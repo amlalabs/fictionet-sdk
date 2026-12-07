@@ -20,8 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ring::{fictionet_layer_tcp::ring::Ring<B>}::extend]:
-    Source: 'layers/tcp/src/ring.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/ring.rs' -/
 def ring.Ring.extend
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))

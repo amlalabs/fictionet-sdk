@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
@@ -67,22 +68,7 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     (unaIss : c.send.una = c.send.iss)
     (ownFin : c.send.fin = .None ∨ c.send.fin = .Queued)
     -- the old row's clauses
-    (old_reset : c.reset = conn.Reset.None)
-    (old_close : c.reports.close = conn.CloseReport.None)
-    (old_shift : tcpShiftFor ((bufLaw laws).view c.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val)
-    (old_r2 : c.retrans.r2_syn_ms = 180000#u64)
-    (old_ts : let net := match c.ends.network with
-        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-      c.send_cold.ts_offset.val =
-        (tcpTsOffset key net (UInt16.ofNat c.ends.local_port.val)
-          (UInt16.ofNat c.ends.remote_port.val)) % 4294967296)
-    (old_rs : c.agreed.receive_shift.val =
-        (match c.state, c.agreed.scaling with
-         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-         | _, .On => tcpShiftFor config.receive_bytes.val
-         | _, .Off => 0))
+    (old : RowClauses laws config key c)
     (old_cfg : 1000 ≤ c.rtt_config.minimum.val ∧
       c.rtt_config =
         { granularity := 1#u64, initial_rto := 1000#u64,
@@ -109,48 +95,17 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
+    -- the new row's cold mask and SND.MAX, which the caller has
+    (cold : ColdMaskSound c')
+    (sendMax : HasFourTuple c'.state →
+      c'.send.max.val ≤ textStart c' + c'.send_buffer.len.val +
+        (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
     reply = .None ∧
     (c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2 ∨
       c'.state = .CloseWait ∨ c'.state = .Closing) ∧
     c'.send.iss = c.send.iss ∧ c.send.una.val < c'.send.una.val ∧
-    -- RowsInv, at the slot
-    (c'.state ≠ .Closed → c'.reset = conn.Reset.None) ∧
-    (c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None) ∧
-    (c'.state = .Established → c'.send.fin = .None) ∧
-    (c'.state = .Established → c'.recv.fin = false) ∧
-    tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val ∧
-    c'.retrans.r2_syn_ms = 180000#u64 ∧
-    (HasFourTuple c'.state →
-      ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧
-      (c'.send.una = c'.send.iss →
-        c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1 ∨
-          c'.state = .Closing)) ∧
-    (HasFourTuple c'.state →
-      let net := match c'.ends.network with
-        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-      c'.send_cold.ts_offset.val =
-        (tcpTsOffset key net (UInt16.ofNat c'.ends.local_port.val)
-          (UInt16.ofNat c'.ends.remote_port.val)) % 4294967296) ∧
-    (HasFourTuple c'.state →
-      c'.agreed.receive_shift.val =
-        (match c'.state, c'.agreed.scaling with
-         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-         | _, .On => tcpShiftFor config.receive_bytes.val
-         | _, .Off => 0)) ∧
-    ((c'.state = .Closed →
-        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
-      (c'.state = .Listen →
-        c'.send.fin = conn.Fin.None ∧ c'.recv.fin = false ∧
-        c'.recv_buffer.len = 0#usize ∧
-        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
-      (c'.state = .SynSent →
-        c'.recv.fin = false ∧ c'.recv_buffer.len = 0#usize ∧
-        c'.send.max.val ≤ c'.send.iss.val + 1 ∧
-        c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
-        c'.early.len = 0#usize)) ∧
+    RowClauses laws config key c' ∧
     -- NotBeforeInv, at the slot
     (1000 ≤ c'.rtt_config.minimum.val ∧
       c'.rtt_config =
@@ -229,37 +184,57 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     rw [e, hlen6, h5buf]
   have hiss' : c'.send.iss = c.send.iss := by rw [k'.2.1]; exact h2iss
   have hlt : c.send.una.val < c'.send.una.val := by rw [k'.2.1]; exact h2una
-  refine ⟨hreply, ?_, hiss', hlt, fun _ => ?_, fun _ => ?_, fun h => ?_, fun h => (hstE.2 h).2,
-    ?_, ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => ?_, fun h => ?_⟩
+  have old_reset : c.reset = conn.Reset.None :=
+    old.live_no_reset (fun h => nomatch state.symm.trans h)
+  refine ⟨hreply, ?_, hiss', hlt, ?_, ?_, fun h => ?_, fun h => ?_⟩
   · rcases hstE.1 with h | h | h | h
     · exact Or.inl h
     · exact Or.inr (Or.inl h)
     · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
-  · rw [k'.1, h2reset]; exact old_reset
-  · rw [hclose']; exact old_close
-  · rw [k'.2.1]; exact h2est (hstE.2 h).1
-  · rw [hbuf']; exact old_shift
-  · rw [k'.2.2.1, h2r2]; exact old_r2
-  · refine ⟨fun h => ?_, fun h => ?_⟩
-    · exfalso
-      rcases hstE.1 with h' | h' | h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
-    · exfalso
-      have hv := congrArg UScalar.val h
-      rw [hiss', ← unaIss] at hv
-      omega
-  · have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
-      rw [k'.2.2.2.1]; exact h2ts
-    have eends : c'.ends = c.ends := k'.2.2.2.2.1.trans h2ends
-    simp only [ets, eends]
-    exact old_ts
-  · have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.1.trans h2agr
-    rw [eagr]
-    revert old_rs
-    rw [hst]
-    rcases hstE.1 with h | h | h | h <;> rw [h] <;> cases c.agreed.scaling <;> exact id
-  · refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exfalso <;>
-      rcases hstE.1 with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
+  · refine old.frame [.coldMask, .coldTx, .coldRx, .state, .reset, .closeReport, .sendFin,
+        .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvStorage,
+        .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps,
+        .activeTsOffer, .stamps] ?_ ?_
+    · row_same
+      case r2Syn => rw [k'.2.2.1, h2r2]
+    · row_rest
+      case coldMaskSound => exact cold
+      case liveNoReset => intro _; rw [k'.1, h2reset]; exact old_reset
+      case liveNoCloseReport =>
+        intro _; rw [hclose']
+        exact old.live_no_close_report (fun h => nomatch state.symm.trans h)
+      case estFinNone => intro h; rw [k'.2.1]; exact h2est (hstE.2 h).1
+      case estRecvFin => exact fun h => (hstE.2 h).2
+      case rxShiftEq => rw [hbuf']; exact old.rx_shift_eq
+      case synUnaIssSync =>
+        intro _
+        refine ⟨fun h => ?_, fun h => ?_⟩
+        · exfalso
+          rcases hstE.1 with h' | h' | h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
+        · exfalso
+          have hv := congrArg UScalar.val h
+          rw [hiss', ← unaIss] at hv
+          omega
+      case tsOffsetSync =>
+        have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
+          rw [k'.2.2.2.1]; exact h2ts
+        have eends : c'.ends = c.ends := k'.2.2.2.2.1.trans h2ends
+        have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.1.trans h2agr
+        exact old.ts_offset_sync.of_stamps (fun _ => connected)
+          (by rcases hstE.1 with h | h | h | h <;> rw [h] <;> nofun) eends ets (by rw [eagr])
+      case receiveShiftSync =>
+        intro _
+        have old_rs := old.receive_shift_sync connected
+        have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.1.trans h2agr
+        rw [eagr]
+        revert old_rs
+        rw [hst]
+        rcases hstE.1 with h | h | h | h <;> rw [h] <;> cases c.agreed.scaling <;> exact id
+      case preSyncClean =>
+        refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exfalso <;>
+          rcases hstE.1 with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
+      case sendMaxLeBuf => exact sendMax
   · rw [k'.2.2.2.2.2.2, h2cfg]; exact old_cfg
   · exfalso
     rcases hstE.1 with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
@@ -269,7 +244,7 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
 
 /-- **The row clauses of the processed SYN-RECEIVED row** (see the module
 comment). The old row `c` (the slot's row with its clock step) meets the
-clauses given as `old_*`; the receive premises are `open_tail_shape`'s. -/
+clauses `old`; the receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {nm : Nat} {l : List (CallsEv Msg)}
@@ -279,22 +254,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
     (unaIss : c.send.una = c.send.iss)
     -- the old row's clauses
-    (old_reset : c.reset = conn.Reset.None)
-    (old_close : c.reports.close = conn.CloseReport.None)
-    (old_shift : tcpShiftFor ((bufLaw laws).view c.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val)
-    (old_r2 : c.retrans.r2_syn_ms = 180000#u64)
-    (old_ts : let net := match c.ends.network with
-        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-      c.send_cold.ts_offset.val =
-        (tcpTsOffset key net (UInt16.ofNat c.ends.local_port.val)
-          (UInt16.ofNat c.ends.remote_port.val)) % 4294967296)
-    (old_rs : c.agreed.receive_shift.val =
-        (match c.state, c.agreed.scaling with
-         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-         | _, .On => tcpShiftFor config.receive_bytes.val
-         | _, .Off => 0))
+    (old : RowClauses laws config key c)
     (old_cfg : 1000 ≤ c.rtt_config.minimum.val ∧
       c.rtt_config =
         { granularity := 1#u64, initial_rto := 1000#u64,
@@ -322,48 +282,17 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
+    -- the new row's cold mask and SND.MAX, which the caller has
+    (cold : ColdMaskSound c')
+    (sendMax : HasFourTuple c'.state →
+      c'.send.max.val ≤ textStart c' + c'.send_buffer.len.val +
+        (match c'.send.fin with | .Sent at' => if c'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)) :
     reply = .None ∧
     (c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2 ∨
       c'.state = .CloseWait ∨ c'.state = .Closing) ∧
     c'.send.iss = c.send.iss ∧ c.send.una.val < c'.send.una.val ∧
-    -- RowsInv, at the slot
-    (c'.state ≠ .Closed → c'.reset = conn.Reset.None) ∧
-    (c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None) ∧
-    (c'.state = .Established → c'.send.fin = .None) ∧
-    (c'.state = .Established → c'.recv.fin = false) ∧
-    tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val ∧
-    c'.retrans.r2_syn_ms = 180000#u64 ∧
-    (HasFourTuple c'.state →
-      ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧
-      (c'.send.una = c'.send.iss →
-        c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1 ∨
-          c'.state = .Closing)) ∧
-    (HasFourTuple c'.state →
-      let net := match c'.ends.network with
-        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-      c'.send_cold.ts_offset.val =
-        (tcpTsOffset key net (UInt16.ofNat c'.ends.local_port.val)
-          (UInt16.ofNat c'.ends.remote_port.val)) % 4294967296) ∧
-    (HasFourTuple c'.state →
-      c'.agreed.receive_shift.val =
-        (match c'.state, c'.agreed.scaling with
-         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-         | _, .On => tcpShiftFor config.receive_bytes.val
-         | _, .Off => 0)) ∧
-    ((c'.state = .Closed →
-        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
-      (c'.state = .Listen →
-        c'.send.fin = conn.Fin.None ∧ c'.recv.fin = false ∧
-        c'.recv_buffer.len = 0#usize ∧
-        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
-      (c'.state = .SynSent →
-        c'.recv.fin = false ∧ c'.recv_buffer.len = 0#usize ∧
-        c'.send.max.val ≤ c'.send.iss.val + 1 ∧
-        c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
-        c'.early.len = 0#usize)) ∧
+    RowClauses laws config key c' ∧
     -- NotBeforeInv, at the slot
     (1000 ≤ c'.rtt_config.minimum.val ∧
       c'.rtt_config =
@@ -373,9 +302,8 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     (c'.state = .SynSent → c'.send.next = c'.send.iss → RowReadyOrDeferred c') ∧
     (c'.reset ≠ conn.Reset.None → c'.owes = true) := by
   rcases Bool.eq_false_or_eq_true seg.header.flags.fin with hfin | hfin
-  · exact synRecv_go_row_clauses_fin state wf unaIss (ownFin hfin) old_reset old_close old_shift old_r2 old_ts
-      old_rs old_cfg hlo hwnd hruns hroom hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes
-      hgo hrun
+  · exact synRecv_go_row_clauses_fin state wf unaIss (ownFin hfin) old old_cfg hlo hwnd hruns hroom
+      hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun cold sendMax
   · have hst : c.state = .SynReceived := state
     have connected : HasFourTuple c.state := by rw [hst]; trivial
     have wf0 := wf
@@ -522,38 +450,60 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
       have e6 : c6.recv.fin = c5.recv.fin := by rw [shape6]
       have e5 : c5.recv = c2.recv := by rw [hc5s]
       rw [e, e6, e5, k2.2.2.2.2.2.2.2.2]; exact hrfin
+    have old_reset : c.reset = conn.Reset.None :=
+      old.live_no_reset (fun h => nomatch state.symm.trans h)
     refine ⟨hreply, (hst'.elim Or.inl
-      (fun h => Or.inr (h.elim Or.inl (fun h => Or.inr (Or.inl h))))), hiss', hlt, fun _ => ?_, fun _ => ?_, fun h => ?_, fun _ => hrfin', ?_, ?_,
-      fun _ => ?_,
-      fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => ?_, fun h => ?_⟩
-    · rw [k'.2.1, k2.1]; exact old_reset
-    · rw [hclose', h2.2.2.2]; exact old_close
-    · -- ESTABLISHED only from an opened ESTABLISHED row, which has no FIN queued
-      rw [k'.2.2.1, h2.2.2.1]
-      exact TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_established_fin_none c w mw wl1 ack cm
-        (h2.2.1 (k'.1.symm.trans h))
-    · rw [hbuf']; exact old_shift
-    · rw [k'.2.2.2.1, k2.2.1]; exact old_r2
-    · -- SND.UNA is past ISS
-      refine ⟨fun h => ?_, fun h => ?_⟩
-      · exfalso
-        rcases hst' with h' | h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
-      · exfalso
-        have hv := congrArg UScalar.val h
-        rw [hiss', ← unaIss] at hv
-        omega
-    · have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
-        rw [k'.2.2.2.2.1]; exact k2.2.2.1
-      have eends : c'.ends = c.ends := k'.2.2.2.2.2.1.trans k2.2.2.2.1
-      simp only [ets, eends]
-      exact old_ts
-    · have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans k2.2.2.2.2.1
-      rw [eagr]
-      revert old_rs
-      rw [hst]
-      rcases hst' with h | h | h <;> rw [h] <;> cases c.agreed.scaling <;> exact id
-    · refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exfalso <;>
-        rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+      (fun h => Or.inr (h.elim Or.inl (fun h => Or.inr (Or.inl h))))), hiss', hlt, ?_, ?_,
+      fun h => ?_, fun h => ?_⟩
+    · refine old.frame [.coldMask, .coldTx, .coldRx, .state, .reset, .closeReport, .sendFin,
+          .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvStorage,
+          .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps,
+          .activeTsOffer, .stamps] ?_ ?_
+      · row_same
+        case r2Syn => rw [k'.2.2.2.1, k2.2.1]
+      · row_rest
+        case coldMaskSound => exact cold
+        case liveNoReset => intro _; rw [k'.2.1, k2.1]; exact old_reset
+        case liveNoCloseReport =>
+          intro _; rw [hclose', h2.2.2.2]
+          exact old.live_no_close_report (fun h => nomatch state.symm.trans h)
+        case estFinNone =>
+          -- ESTABLISHED only from an opened ESTABLISHED row, which has no FIN queued
+          intro h
+          rw [k'.2.2.1, h2.2.2.1]
+          exact TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_established_fin_none c w mw wl1 ack cm
+            (h2.2.1 (k'.1.symm.trans h))
+        case estRecvFin => exact fun _ => hrfin'
+        case rxShiftEq => rw [hbuf']; exact old.rx_shift_eq
+        case synUnaIssSync =>
+          -- SND.UNA is past ISS
+          intro _
+          refine ⟨fun h => ?_, fun h => ?_⟩
+          · exfalso
+            rcases hst' with h' | h' | h' <;> rw [h'] at h <;> rcases h with h | h <;> cases h
+          · exfalso
+            have hv := congrArg UScalar.val h
+            rw [hiss', ← unaIss] at hv
+            omega
+        case tsOffsetSync =>
+          have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
+            rw [k'.2.2.2.2.1]; exact k2.2.2.1
+          have eends : c'.ends = c.ends := k'.2.2.2.2.2.1.trans k2.2.2.2.1
+          have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans k2.2.2.2.2.1
+          exact old.ts_offset_sync.of_stamps (fun _ => connected)
+            (by rcases hst' with h | h | h <;> rw [h] <;> nofun) eends ets (by rw [eagr])
+        case receiveShiftSync =>
+          intro _
+          have old_rs := old.receive_shift_sync connected
+          have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans k2.2.2.2.2.1
+          rw [eagr]
+          revert old_rs
+          rw [hst]
+          rcases hst' with h | h | h <;> rw [h] <;> cases c.agreed.scaling <;> exact id
+        case preSyncClean =>
+          refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exfalso <;>
+            rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
+        case sendMaxLeBuf => exact sendMax
     · rw [k'.2.2.2.2.2.2.2, k2.2.2.2.2.2.1]; exact old_cfg
     · exfalso
       rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h

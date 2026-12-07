@@ -125,7 +125,7 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
     .unwrap();
     a.rows[0].set_timestamps(false);
     a.rows[0].set_ecn(true);
-    a.pull(&mut out, 1).expect("SYN");
+    crate::common::pull(&mut a, &mut out, 1).expect("SYN");
     let iss = a.rows[0].incarnation.send.iss;
     let peer_iss: u64 = 5_000_000;
     // Three segments of the default 536-octet MSS (no MSS option).
@@ -140,27 +140,30 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
         &[],
         2,
     );
-    while a.pull(&mut out, 2).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 2).is_some() {}
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(a.rows[0].incarnation.agreed.ecn, Ecn::On);
 
     // 1. A full window of new data, with ECT.
     let data = vec![b'd'; usize::from(w)];
-    assert_eq!(a.rows[0].send(&data).unwrap(), data.len());
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &data).unwrap(),
+        data.len()
+    );
     let una = a.rows[0].incarnation.send.una;
     assert_eq!(
         a.rows[0].tx_tos(una, 1, ACK) & 3,
         2,
         "new data goes with ECT(0)"
     );
-    while a.pull(&mut out, 3).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 3).is_some() {}
     let max = a.rows[0].incarnation.send.max;
     assert_eq!(max, iss + 1 + u64::from(w));
 
     // 2. The peer's segment at RCV.NXT + 100 is adopted: SND.WL1 moves to it.
     let q = peer_iss + 1;
     from_b(&mut a, &mut out, q + 100, iss + 1, ACK, w, &[b'p'; 10], 4);
-    while a.pull(&mut out, 4).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 4).is_some() {}
     assert_eq!(a.rows[0].incarnation.send.window, u64::from(w));
 
     // 3. The peer's data at RCV.NXT acknowledges SND.MAX with ECN-Echo.
@@ -173,11 +176,11 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
         assert_eq!(row.send.window, 0, "the usable window is closed");
         assert!(row.ecn.cwr_owed, "the ECN-Echo reduced the window");
     }
-    while a.pull(&mut out, 5).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 5).is_some() {}
 
     // 4. New text waits; the persist timer runs out and sends one octet.
-    a.rows[0].send(b"more").unwrap();
-    while a.pull(&mut out, 6).is_some() {}
+    crate::common::row_send(&mut a, 0, b"more").unwrap();
+    while crate::common::pull(&mut a, &mut out, 6).is_some() {}
     let due = a.rows[0].incarnation.timers.persist;
     assert!(due < u64::MAX, "the persist timer runs");
     assert_eq!(a.rows[0].incarnation.send.window, 0);
@@ -186,7 +189,7 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
         0,
         "no ECT on a window probe (RFC 3168 section 6.1.6)"
     );
-    let (len, net) = a.pull(&mut out, due).expect("window probe");
+    let (len, net) = crate::common::pull(&mut a, &mut out, due).expect("window probe");
     let probe = segment::decode(&net, &out[..len]).unwrap();
     let header = usize::from(probe.fields.data_offset) * 4;
     assert_eq!(len - header, 1, "one octet of new text");
@@ -206,7 +209,7 @@ fn probe_into_effective_zero_window_carries_no_ect_or_cwr() {
     from_b(&mut a, &mut out, q + 100, probe_end, ACK, w, &[], due + 1);
     assert_eq!(a.rows[0].incarnation.send.window, u64::from(w));
     let mut cwr_seen = false;
-    while let Some((len, net)) = a.pull(&mut out, due + 1) {
+    while let Some((len, net)) = crate::common::pull(&mut a, &mut out, due + 1) {
         let seg = segment::decode(&net, &out[..len]).unwrap();
         let header = usize::from(seg.fields.data_offset) * 4;
         if len > header {

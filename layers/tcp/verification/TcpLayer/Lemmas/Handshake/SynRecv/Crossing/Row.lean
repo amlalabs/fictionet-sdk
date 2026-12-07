@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Fields.FSndSync
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: the per-slot clauses of the final row
 
@@ -129,26 +130,30 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     show k.cmss.val ≤ 65535
     rw [F.ts_keep.2.2.2.2.2]; exact c1
   exact {
-    cold_mask_sound := hcold
-    live_no_reset := fun _ => hRows.live_no_reset at_ row hslot hcl
-    live_no_close_report := fun _ => hRows.live_no_close_report at_ row hslot hcl
-    est_fin_none := fun h => absurd (show row.state = .Established from h) (by rw [hst]; intro h; cases h)
-    est_recv_fin := fun h => absurd (show row.state = .Established from h) (by rw [hst]; intro h; cases h)
-    rx_shift_eq := hRows.rx_shift_eq at_ row hslot
-    retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
-    syn_una_iss_sync := fun _ => hRows.syn_una_iss_sync at_ row hslot hft
-    ts_offset_sync := fun _ => hRows.ts_offset_sync at_ row hslot hft
-    receive_shift_sync := fun _ => by
-      show k.rsh.val = (match row.state, k.sc with
-        | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-        | _, .On => tcpShiftFor config.receive_bytes.val
-        | _, .Off => 0)
-      rw [hst, hrshift]
-      cases k.sc <;> rfl
-    pre_sync_clean := by
-      refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
-        exact absurd (show row.state = _ from h) (by rw [hst]; intro h; cases h)
-    send_max_le_buf := fun _ => hRows.send_max_le_buf at_ row hslot hft
+    toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .stamps,
+        .receiveShift, .scaling, .recvFin, .recvNext, .recvEdge, .recvLen, .earlyLen,
+        .offerTimestamps, .activeTsOffer]
+      (by row_same <;> first | (rfl))
+      (by
+        row_rest
+        case coldMaskSound =>
+          exact hcold
+        case estRecvFin =>
+          exact fun h => absurd (show row.state = .Established from h) (by rw [hst]; intro h; cases h)
+        case tsOffsetSync =>
+          exact (hRows.ts_offset_sync at_ row hslot).of_stamps (fun _ => hft)
+            (show row.state ≠ .SynSent by rw [hst]; nofun) rfl rfl F.ts_keep.1
+        case receiveShiftSync =>
+          exact fun _ => by
+            show k.rsh.val = (match row.state, k.sc with
+              | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+              | _, .On => tcpShiftFor config.receive_bytes.val
+              | _, .Off => 0)
+            rw [hst, hrshift]
+            cases k.sc <;> rfl
+        case preSyncClean =>
+          refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;>
+            exact absurd (show row.state = _ from h) (by rw [hst]; intro h; cases h))
     slot_wf := by
       refine { (hRows.slot_wf at_ row hslot) with
           challenge_le := hch

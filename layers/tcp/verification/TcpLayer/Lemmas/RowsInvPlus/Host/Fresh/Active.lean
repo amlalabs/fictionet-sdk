@@ -24,7 +24,6 @@ import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.StepFreshOpenActiveWithEstimator
 import TcpLayer.Lemmas.Handshake.Open.Helpers
-import TcpLayer.Lemmas.Handshake.Open.TsOffset
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
@@ -76,9 +75,7 @@ theorem step_fresh_open_active_plus
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
-    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
-    (ts_off : U32)
-    (hts_sync : ts_off.val = (tcpTsOffset key (TcpLayerTopHandshakeArriveBase.netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296) :
+    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -91,7 +88,7 @@ theorem step_fresh_open_active_plus
         row ends eff g = ok (.Ok (), row') ∧
       ev.time = some t ∧
       TcpTopInvPlus mem laws config key
-        { s_in with rows := back (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }),
+        { s_in with rows := back (some row'),
                     generation := g }
         (l ++ [ev])
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
@@ -103,13 +100,12 @@ theorem step_fresh_open_active_plus
   let t := r.clock l now
   obtain ⟨g, row', back, ev, ⟨hg, hmut, hoa, hev_t, hRel', hOT⟩, hev_eq, -, -⟩ :=
     TcpLayerTopHandshakeOpen.step_fresh_open_active_with_estimator now eff at_ la lp ra rp net
-      data row H.toRel heff heq_in hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
-  let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row''), generation := g }
+      data row H.toRel heff heq_in hnet hslot hcl hrst hgen hrep0 hconf href
+  let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'), generation := g }
   let nm' : Nat := slotRecordId at_ row'
   let tg : Tagged Msg := ⟨none, some (.active (UInt16.ofNat lp.val) ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩),
     .entry (.user t (.openActive (some (tcpToAddr la)) false none))⟩
-  have hrow''_facts : row'.state = .SynSent ∧ row'.ends = ends ∧ row'.generation = g := by
+  have hrow'_facts : row'.state = .SynSent ∧ row'.ends = ends ∧ row'.generation = g := by
     obtain ⟨r0, rowFacts, -⟩ := TcpLayerTopHandshakeConnOps.open_active_full_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -121,18 +117,18 @@ theorem step_fresh_open_active_plus
   have hgen_val : row'.generation.val = s.generation.val + 1 := by
     obtain ⟨g0, hg0, hg0_val⟩ := TcpLayerTopHandshakeOpen.next_generation_spec (hgen_in ▸ hgen)
     rw [hg] at hg0; obtain rfl := ok_inj hg0
-    rw [hrow''_facts.2.2, hg0_val, hgen_in]
+    rw [hrow'_facts.2.2, hg0_val, hgen_in]
   have hfresh : nm' ∉ names (toHostLog l) := by
     intro hmem
     obtain ⟨_, _, ⟨hrows, _⟩, _, _⟩ := H.witness
     have hle := hrows.gen_mono at_ row'.generation hmem
     omega
   obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, _⟩ := heq_in
-  obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s_in.rows at_ row back hmut row''
+  obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s_in.rows at_ row back hmut row'
   have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hcnt1.trans hi_cnt
   have hrow' : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      if j = at_ then ok (some row'') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+      if j = at_ then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
     intro j; rw [hrow1 j]; by_cases hja : j = at_ <;> simp [hja, hi_row j]
   have hclk_le : s.clock.val ≤ s'.clock.val := by
     change s.clock.val ≤ s_in.clock.val; rw [hi_clk]; change s.clock.val ≤ eff.val; rw [heff]; exact Nat.le_max_left _ _
@@ -155,20 +151,20 @@ theorem step_fresh_open_active_plus
     rw [hsub_nm] at hrec_nm
     obtain ⟨inc', hcs_eq, hstart, hcar, hown, htag, hok⟩ := recReads_singleton_open hrec_nm rfl
     obtain ⟨n_cnt, hcnt_s, hat_lt0, hrow_s⟩ := hslot
-    have hslot_at' : SlotSome mem s' at_ row'' :=
+    have hslot_at' : SlotSome mem s' at_ row' :=
       ⟨n_cnt, hcnt'.trans hcnt_s, hat_lt0, by rw [hrow' at_]; simp⟩
-    have hft_row'' : HasFourTuple row''.state := by change HasFourTuple row'.state; rw [hrow''_facts.1]; trivial
+    have hft_row' : HasFourTuple row'.state := by rw [hrow'_facts.1]; trivial
     obtain ⟨inc0, hlast0, hrm0, -⟩ :=
-      (hRows_rel'.connected hslot_at' hft_row'').matched
+      (hRows_rel'.connected hslot_at' hft_row').matched
     have hinc0_eq : inc0 = inc' := by
       have : (cs_rel' nm').getLast? = some inc0 := hlast0
       rw [hcs_eq, List.getLast?_singleton, Option.some.injEq] at this
       exact this.symm
     subst inc0
     have hpair_eq : inc'.pair = endsToPair ends := by
-      have hp := hrm0.pair_eq hft_row''
+      have hp := hrm0.pair_eq hft_row'
       change endsToPair row'.ends = inc'.pair at hp
-      rw [hrow''_facts.2.1] at hp
+      rw [hrow'_facts.2.1] at hp
       exact hp.symm
     have hinc'_log : inc'.log = [Ev.entry (Entry.user t (.openActive (some (tcpToAddr la)) false none))] := by
       show inc'.carried ++ inc'.own = _; rw [hcar, hown]; rfl
@@ -307,15 +303,10 @@ theorem call_open_active_fresh_plus
   obtain ⟨s_fl, hfl, heq_fl, -⟩ := TcpLayerTopHandshakeConnSpecs.flush_row_reset_none_spec laws.rows s1 row
     (Or.inr ⟨c, ho, hrst⟩)
   have hkey_fl : s_fl.key = key := heq_fl.2.2.2.1.trans H.clock_inv.key_eq
-  obtain ⟨ts_off, hts_off, hts_val⟩ := TcpLayerTopHandshakeOpen.ts_offset_spec s_fl.key ends
-  have hts_sync :
-      ts_off.val = (tcpTsOffset key (TcpLayerTopHandshakeArriveBase.netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
-    rw [hkey_fl] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
   obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hPlus'', hforward⟩ :=
     step_fresh_open_active_plus now eff row la lp ra rp net data c
-      H heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
-  let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row''), generation := g }
+      H heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href
+  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Named { row := row, generation := g }, []), s'') :=
     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
@@ -333,7 +324,7 @@ theorem call_open_active_fresh_plus
       rw [hc_cl_eq, href, bind_ok]; dsimp only
       rw [hreus1, bind_ok]; simp only [↓reduceIte]
       rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [hfl, bind_ok, hts_off, bind_ok, hg, bind_ok, hmut, bind_ok]
+      rw [hfl, bind_ok, hg, bind_ok, hmut, bind_ok]
       simp only [uncurry_apply_pair]
       rw [hoa, bind_ok]
       simp only [bind_ok, uncurry_apply_pair]

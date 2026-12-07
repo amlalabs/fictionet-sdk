@@ -9,13 +9,12 @@ import RttProofs
 import TcpProtoSpec.Lookup
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
-import TcpLayer.Effect.Icmp.IcmpError
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 import TcpLayer.Effect.Icmp.Reading
 
 /-! # An ICMP error on a connection, against rfc/tcp
 
-`Conn::icmp_error` is what a connection does with an ICMP or ICMPv6 error
+`Conn::icmp_error_with_quote` is what a connection does with an ICMP or ICMPv6 error
 IP passed up for it (RFC 9293 section 3.9.2.2). The error crosses as IP's
 `IcmpMessage` (its Type, its Code, the four octets after the checksum) and
 whether it came in ICMPv6; `rfc/tcp` reads the same error as the shared
@@ -64,20 +63,19 @@ theorem reading_hard (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
   | .hardV4 (kind := kind) (code := code) => exact .inl ⟨rfl, kind, code⟩
   | .hardV6 (kind := kind) (code := code) => exact .inr ⟨rfl, kind, code⟩
 
-/-- What the translated `icmp_error` does, in the message's own terms: it
+/-- What the translated `icmp_error_with_quote` does, in the message's own terms: it
 aborts only on a hard error (ICMPv4 Destination Unreachable codes 2 and 3, or
 ICMPv6 Destination Unreachable codes 1 and 4), and leaves the connection as it
 was on an ICMP Source Quench. -/
 theorem icmp_error_facts (c c' : conn.Conn B E) (m : fictionet_interface_datagrams.IcmpMessage)
-    (v6 : Bool) (q : U32) (eff : icmp.Effect)
-    (h : icmp.Conn.icmp_error iR iM eR eM c m v6 q = ok (eff, c')) :
+    (v6 : Bool) (q : U32) (total ihl : U16) (eff : icmp.Effect)
+    (h : icmp.Conn.icmp_error_with_quote iR iM eR eM c m v6 q total ihl = ok (eff, c')) :
     (eff = .Abort →
       (v6 = false ∧ m.kind = 3#u8 ∧ (m.code = 2#u8 ∨ m.code = 3#u8)) ∨
       (v6 = true ∧ m.kind = 1#u8 ∧ (m.code = 1#u8 ∨ m.code = 4#u8))) ∧
     (v6 = false → m.kind = 4#u8 → eff = .Kept ∧ c' = c) := by
-  rw [TcpEffect.icmp_error_eq] at h
   generalize result : (eff, c') = res at h
-  cases (TcpEffect.icmp_error_with_quote_effect iR iM eR eM c m v6 q 0#u16 0#u16 res).mp h with
+  cases (TcpEffect.icmp_error_with_quote_effect iR iM eR eM c m v6 q total ihl res).mp h with
   | quench _ =>
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
     exact ⟨(fun aborted => nomatch aborted), fun _ _ => ⟨rfl, rfl⟩⟩
@@ -106,14 +104,14 @@ message `m` (an ICMPv6 one when `v6`) is read as: a Source Quench leaves the
 connection as it was (MUST-55); the connection is aborted only for a hard
 error (`AbortCloseOk`, SHLD-26); a soft error never aborts it (MUST-56). -/
 theorem icmp_rfc {Message : Type} (c c' : conn.Conn B E)
-    (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (q : U32) (eff : icmp.Effect)
-    (e : TcpProtoSpec.IcmpError Message)
+    (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (q : U32) (total ihl : U16)
+    (eff : icmp.Effect) (e : TcpProtoSpec.IcmpError Message)
     (hv : e.ipv6 = v6) (ht : e.type = m.kind.val) (hc : e.code = m.code.val)
-    (h : icmp.Conn.icmp_error iR iM eR eM c m v6 q = ok (eff, c')) :
+    (h : icmp.Conn.icmp_error_with_quote iR iM eR eM c m v6 q total ihl = ok (eff, c')) :
     (e.sourceQuench = true → eff = .Kept ∧ c' = c) ∧
     (eff = .Abort → e.hard = true) ∧
     (e.soft = true → eff = .Kept) := by
-  obtain ⟨habort, hquench⟩ := icmp_error_facts iR iM eR eM c c' m v6 q eff h
+  obtain ⟨habort, hquench⟩ := icmp_error_facts iR iM eR eM c c' m v6 q total ihl eff h
   have hard : eff = .Abort → e.hard = true := by
     intro ha
     rcases habort ha with ⟨h6, hk, hcd⟩ | ⟨h6, hk, hcd⟩

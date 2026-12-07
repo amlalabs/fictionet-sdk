@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::addresses_of]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def addresses_of
   (network : fictionet_proto_tcp.segment.Network) :
   Result (fictionet_core.addresses.Address × fictionet_core.addresses.Address)

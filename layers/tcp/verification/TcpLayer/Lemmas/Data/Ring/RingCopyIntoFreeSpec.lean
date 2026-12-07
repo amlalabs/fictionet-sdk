@@ -157,22 +157,6 @@ theorem copy_text_total {B E : Type}
 
 #print axioms copy_text_total
 
-theorem ring_read_at_zero_spec {B : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (out : Slice U8)
-    (hwf : RingWf lw r) (hle : out.length ≤ r.len.val) :
-    ∃ out', ring.Ring.read_at bR bM r 0#usize out = ok out' ∧
-      out'.length = out.length ∧
-      out'.val = (ringBytes lw r).take out.length := by
-  have hfit : (0#usize).val + out.length ≤ (lw.view r.storage).length := by
-    have h0 : (0#usize).val = 0 := rfl
-    have := hwf.2.1; omega
-  obtain ⟨out', hr, hlen, hval⟩ := ring_read_at_spec lw r 0#usize out hwf hfit
-  refine ⟨out', hr, hlen, ?_⟩
-  rw [hval, ringBytes, ringSlice_take, Nat.min_eq_left hle]
-  have h0 : (0#usize).val = 0 := rfl
-  rw [h0, Nat.add_zero]
-
 /-! ## `ring.Ring.write` -/
 
 theorem ring_write_spec {B : Type}
@@ -719,7 +703,6 @@ theorem ring_copy_into_free_spec {B : Type}
           (.whole hlt_fc)), hwf', ht_len, rfl, rfl, hsum_eq, hrb',
         fun j hj => by simpa [Nat.add_zero] using hwr' j hj⟩
 
-#print axioms ring_read_at_zero_spec
 #print axioms ring_write_spec
 #print axioms ring_write_at_spec
 #print axioms ring_copy_into_free_spec

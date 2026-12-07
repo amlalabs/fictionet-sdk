@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.ReopenedOfferingTimestamps
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -725,12 +726,20 @@ theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
       else ok { row with now := now }) = ok live) :
     arrive_row_with iR iM eR eM row key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce now =
-    arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ends ce now := by
+    (do let (reply, row2) ← arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ends ce now
+        let row3 ← TcpLayerReopenedOffering.reopenStamp key row2
+        ok (reply, row3)) := by
   simp only [TcpEffect.arrive_row_with_eq]
   have clock : (if now > row.now then ok now else ok row.now) = ok now := by
     rw [time]; simp
   rw [clock, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, tick, bind_ok, state]
   simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte, findEnds, bind_ok]
+  congr 1
+  funext p
+  obtain ⟨reply, row2⟩ := p
+  simp only [bind_ok, TcpLayerReopenedOffering.reopened_offering_timestamps_eq,
+    TcpLayerReopenedOffering.reopenStamp]
+  cases offering : TcpLayerReopenedOffering.reopenedOffering row2 <;> simp [offering]
 
 end liveTw
 end TcpLayerTopCloseArriveCommon

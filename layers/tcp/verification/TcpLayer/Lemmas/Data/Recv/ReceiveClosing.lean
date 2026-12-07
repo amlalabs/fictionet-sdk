@@ -204,7 +204,7 @@ theorem receive_closing
         rw [hproto_eq, hent_eq, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.rx_urgent_floor hft hne hnf
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-    live_dataUser_step_invs (hr_isn := rfl) (hr_chosen := rfl) (hr_ka_owed := rfl) (hr_ka_from := rfl)
+    live_dataUser_step_invs (hr_isn := rfl) (hr_active := rfl) (hr_chosen := rfl) (hr_ka_owed := rfl) (hr_ka_from := rfl)
       (hr_lka := rfl) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
       now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'

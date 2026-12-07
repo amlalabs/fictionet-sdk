@@ -43,8 +43,7 @@ def icmp.Conn.sent_unacknowledged
     self.incarnation.send.max))
 
 /-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::icmp_error_with_quote]:
-    Source: 'layers/tcp/src/icmp.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/icmp.rs' -/
 def icmp.Conn.icmp_error_with_quote
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
@@ -203,22 +202,5 @@ def icmp.Conn.icmp_error_with_quote
               reports := r
           })
     else ok (icmp.Effect.Kept, self)
-
-/-- [fictionet_layer_tcp::icmp::{fictionet_layer_tcp::conn::Conn<B, E>}::icmp_error]:
-    Source: 'layers/tcp/src/icmp.rs'
-    Visibility: public -/
-def icmp.Conn.icmp_error
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E)
-  (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
-  (quoted_seq : Std.U32) :
-  Result (icmp.Effect × (conn.Conn B E))
-  := do
-  icmp.Conn.icmp_error_with_quote coreconvertAsRefBSliceU8Inst
-    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-    coreconvertAsMutESliceRunInst self message v6 quoted_seq 0#u16 0#u16
 
 end fictionet_layer_tcp

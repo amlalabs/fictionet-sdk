@@ -117,7 +117,7 @@ theorem call_status_plus
       now eff nm.row row row .status H heff hslot hne_cl
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl (fun j => by by_cases hji : j = nm.row <;> simp [hji, s1, ho])
-      hstep_stat (settingRecordsKept_refl row)
+      hstep_stat (hRows.1.ts_offset_sync nm.row row hslot) (settingRecordsKept_refl row)
       (Nat.le_refl _) (Nat.le_trans (H.clock_inv.row_now_le nm.row row hslot) hclk_le)
       trivial
       (fun tr ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ => by

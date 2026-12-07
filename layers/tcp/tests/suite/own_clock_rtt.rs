@@ -42,7 +42,7 @@ fn an_ack_with_a_stale_echo_does_not_inflate_the_rto() {
     };
     let (mut a, b) = pair(opts, 1_000);
     let before = a.rows[0].rto_ms();
-    let _ = a.rows[0].send(b"hello");
+    let _ = crate::common::row_send(&mut a, 0, b"hello");
     let sent = drain(&mut a, 1_010);
     let raw = sent
         .iter()
@@ -109,7 +109,7 @@ fn resend_clears_karn_with_timestamps_and_falls_back_to_echo() {
     // Send "hello" so its first RTO deadline lands exactly at `wrap_t`.
     let rto = a.rows[0].rto_ms();
     let t_send = wrap_t - rto;
-    let _ = a.rows[0].send(b"hello");
+    let _ = crate::common::row_send(&mut a, 0, b"hello");
     let sent = drain(&mut a, t_send);
     assert!(
         a.rows[0].incarnation.karn.active,

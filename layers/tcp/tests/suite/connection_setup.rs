@@ -73,7 +73,7 @@ fn bytes_of(net: &Network, out: &Outgoing, payload: &[u8]) -> Vec<u8> {
 fn drain(h: &mut Host, now: u64) -> Vec<(Decoded, usize)> {
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
-    while let Some((n, net)) = h.pull(&mut out, now) {
+    while let Some((n, net)) = crate::common::pull(h, &mut out, now) {
         let d = segment::decode(&net, &out[..n]).expect("own segment decodes");
         let text = n - (d.fields.data_offset as usize) * 4;
         got.push((d, text));
@@ -137,7 +137,7 @@ fn rto_three_seconds_after_lost_syn_active() {
     let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, 1_100);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     let _ = drain(&mut a, 1_100);
-    let _ = a.rows[0].send(b"hello");
+    let _ = crate::common::row_send(&mut a, 0, b"hello");
     let first: usize = drain(&mut a, 1_100).iter().map(|x| x.1).sum();
     assert_eq!(first, 5);
     for t in [2_100u64, 3_000, 4_099] {
@@ -176,7 +176,7 @@ fn rto_three_seconds_after_lost_syn_ack_passive() {
     };
     let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &ack, &[]), Syns::Taken, 1_100);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
-    let _ = b.rows[0].send(b"hello");
+    let _ = crate::common::row_send(&mut b, 0, b"hello");
     let first: usize = drain(&mut b, 1_100).iter().map(|x| x.1).sum();
     assert_eq!(first, 5);
     for t in [2_100u64, 3_000, 4_099] {
@@ -191,11 +191,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     let mut out = vec![0u8; 70000];
     for _ in 0..1000 {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
@@ -927,7 +927,7 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
             assert_eq!(b.rows[0].incarnation.state, State::Listen);
             assert_eq!(b.owed_len, RESETS);
             let mut out = [0; 60];
-            assert!(b.pull(&mut out, 0).is_some());
+            assert!(crate::common::pull(&mut b, &mut out, 0).is_some());
             assert_eq!(b.take(&A_TO_B, &packet, Syns::Taken, 0), Arrived::Row(0));
             assert_eq!(b.rows[0].incarnation.state, State::Listen);
             assert_eq!(b.rows[0].take_report(), None);
@@ -1026,7 +1026,7 @@ fn time_wait_reopen_defers_a_reply_only_when_the_reset_queue_is_full() {
             assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
             assert_eq!(b.owed_len, RESETS);
             let mut out = [0; 60];
-            assert!(b.pull(&mut out, 1_000).is_some());
+            assert!(crate::common::pull(&mut b, &mut out, 1_000).is_some());
             assert_eq!(
                 b.take(&A_TO_B, &packet, Syns::Taken, 1_000),
                 Arrived::Row(0)
@@ -1120,7 +1120,7 @@ fn unsent() -> Host {
 /// (`Sending::Later`): still SND.MAX = ISS.
 fn deferred() -> Host {
     let mut a = unsent();
-    assert!(a.choose(0).is_some());
+    assert!(crate::common::prepare(&mut a, 0).is_some());
     a.deferred_chosen(0);
     assert_eq!(
         a.rows[0].incarnation.send.max,
@@ -1675,7 +1675,7 @@ fn unsent_syn_ack() -> (Host, u32, u32) {
         Arrived::Row(0)
     );
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
-    assert!(b.choose(0).is_some());
+    assert!(crate::common::prepare(&mut b, 0).is_some());
     b.deferred_chosen(0);
     let row = &b.rows[0].incarnation;
     assert_eq!(row.send.max, row.send.iss, "the SYN,ACK has not gone");
@@ -1926,7 +1926,7 @@ fn passive_syn_received_reset_reports_queued_send() {
     let lost = drain(&mut b, 0);
     assert_eq!(lost.len(), 1);
     assert_eq!(lost[0].0.fields.flags & (F_SYN | F_ACK), F_SYN | F_ACK);
-    assert_eq!(b.rows[0].send(&[7u8; 4096]), Ok(4096));
+    assert_eq!(crate::common::row_send(&mut b, 0, &[7u8; 4096]), Ok(4096));
     let again = from_a(irs, 0, F_SYN, Summary::absent());
     let _ = b.take(&A_TO_B, &again, Syns::Taken, 2_750_000);
     let _ = drain(&mut b, 2_750_000);
@@ -1950,7 +1950,7 @@ fn passive_syn_received_reset_reports_queued_send() {
     );
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let _ = drain(&mut b, 2_750_300);
-    assert_eq!(b.rows[0].send(&[8u8; 100]), Ok(100));
+    assert_eq!(crate::common::row_send(&mut b, 0, &[8u8; 100]), Ok(100));
     let rst2 = from_a(irs2.wrapping_add(1), 0, F_RST, Summary::absent());
     let _ = b.take(&A_TO_B, &rst2, Syns::Taken, 2_750_400);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);

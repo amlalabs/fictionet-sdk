@@ -8,6 +8,7 @@
     clippy::too_many_arguments
 )]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
 use fictionet_layer_tcp::{
@@ -92,12 +93,12 @@ fn settle(a: &mut Host, b: &mut Host, v6: bool, now: u64) -> Vec<usize> {
     let mut sent = Vec::new();
     loop {
         let mut moved = false;
-        while let Some((n, _)) = a.pull(&mut out, now) {
+        while let Some((n, _)) = crate::common::pull(a, &mut out, now) {
             sent.push(n);
             let _ = b.take(&net(v6, true), &out[..n], Syns::Taken, now);
             moved = true;
         }
-        while let Some((n, _)) = b.pull(&mut out, now) {
+        while let Some((n, _)) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&net(v6, false), &out[..n], Syns::Taken, now);
             moved = true;
         }
@@ -181,9 +182,9 @@ fn hard_error_in_passive_syn_received_returns_to_listen() {
         .unwrap();
     a.connect(0, ends(false), 1).unwrap();
     let mut out = [0; 1600];
-    let (n, _) = a.pull(&mut out, 1).expect("send SYN");
+    let (n, _) = crate::common::pull(&mut a, &mut out, 1).expect("send SYN");
     let _ = b.take(&net(false, true), &out[..n], Syns::Taken, 1);
-    let (n, _) = b.pull(&mut out, 1).expect("send SYN and ACK");
+    let (n, _) = crate::common::pull(&mut b, &mut out, 1).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 
@@ -224,11 +225,11 @@ fn hard_error_in_active_syn_received_closes_and_reports() {
     )
     .unwrap();
     let mut out = [0; 1600];
-    a.pull(&mut out, 1).expect("send initial SYN");
-    let (n, _) = b.pull(&mut out, 1).expect("send crossing SYN");
+    crate::common::pull(&mut a, &mut out, 1).expect("send initial SYN");
+    let (n, _) = crate::common::pull(&mut b, &mut out, 1).expect("send crossing SYN");
     let _ = a.take(&net(false, false), &out[..n], Syns::Taken, 2);
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
-    let (n, _) = a.pull(&mut out, 2).expect("send SYN and ACK");
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).expect("send SYN and ACK");
     let syn_ack_seq = seq_of(&out[..n]);
     let icmp_bytes = make_v4_icmp_bytes(3, 3, [0; 4], A4, B4, 44, 10000, 80, syn_ack_seq);
     a.report(Errored {
@@ -257,7 +258,7 @@ fn icmpv6_port_unreachable_aborts_syn_sent() {
         let mut a = made(4096, 1000);
         a.connect(0, ends(true), 1).unwrap();
         let mut out = vec![0u8; 1600];
-        let (n, _) = a.pull(&mut out, 1).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
         let seq = seq_of(&out[..n]);
         let message = IcmpMessage {
             kind: 1,
@@ -265,7 +266,7 @@ fn icmpv6_port_unreachable_aborts_syn_sent() {
             rest: [0; 4],
         };
         assert_eq!(
-            a.rows[0].icmp_error(message, true, seq),
+            crate::common::icmp_error(&mut a, 0, message, seq),
             Effect::Abort,
             "ICMPv6 Destination Unreachable code {code} keeps SYN-SENT open"
         );
@@ -278,12 +279,12 @@ fn icmpv6_port_unreachable_aborts_syn_sent() {
 #[test]
 fn hard_error_in_established_kept_as_soft() {
     let (mut a, _b) = pair(false, 4096);
-    a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     let seq = seq_of(&out[..n]);
     assert_eq!(
-        a.rows[0].icmp_error(PORT_UNREACHABLE_V4, false, seq),
+        crate::common::icmp_error(&mut a, 0, PORT_UNREACHABLE_V4, seq),
         Effect::Kept
     );
     assert_eq!(a.rows[0].incarnation.state, State::Established);
@@ -304,10 +305,10 @@ fn old_router_burst_steps_down_one_plateau() {
     {
         let (mut a, _b) = pair(false, 65536);
         assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1460);
-        a.rows[0].send(&[9; 3 * 1460]).unwrap();
+        crate::common::row_send(&mut a, 0, &[9; 3 * 1460]).unwrap();
         let mut out = vec![0u8; 1600];
         let mut seqs = Vec::new();
-        while let Some((n, _)) = a.pull(&mut out, 2) {
+        while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 2) {
             if n == 20 + 1460 {
                 seqs.push(seq_of(&out[..n]));
             }
@@ -341,10 +342,10 @@ fn old_router_burst_steps_down_one_plateau() {
     {
         let (mut a, _b) = pair(false, 65536);
         assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1460);
-        a.rows[0].send(&[9; 3 * 1460]).unwrap();
+        crate::common::row_send(&mut a, 0, &[9; 3 * 1460]).unwrap();
         let mut out = vec![0u8; 1600];
         let mut seqs = Vec::new();
-        while let Some((n, _)) = a.pull(&mut out, 2) {
+        while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 2) {
             if n == 20 + 1460 {
                 seqs.push(seq_of(&out[..n]));
             }
@@ -379,16 +380,19 @@ fn ipv6_ptb_below_1280_discarded() {
     let (mut a, _b) = pair(true, 4096);
     let before_send = a.rows[0].incarnation.agreed.send_mss;
     let before_path = a.rows[0].incarnation.send_cold.path_mss;
-    a.rows[0].send(&[5; 200]).unwrap();
+    crate::common::row_send(&mut a, 0, &[5; 200]).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     let seq = seq_of(&out[..n]);
     let ptb_1000 = IcmpMessage {
         kind: 2,
         code: 0,
         rest: 1000u32.to_be_bytes(),
     };
-    assert_eq!(a.rows[0].icmp_error(ptb_1000, true, seq), Effect::Kept);
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, ptb_1000, seq),
+        Effect::Kept
+    );
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, before_send);
     assert_eq!(a.rows[0].incarnation.send_cold.path_mss, before_path);
 }
@@ -402,11 +406,11 @@ fn packet_too_big_scales_the_initial_congestion_window() {
         a.rows[0].incarnation.send.una,
         a.rows[0].incarnation.send.iss + 1
     );
-    a.rows[0].send(&[5; 1460]).expect("queue initial data");
+    crate::common::row_send(&mut a, 0, &[5; 1460]).expect("queue initial data");
     let mut out = [0; 1600];
-    let (n, _) = a.pull(&mut out, 2).expect("send initial data");
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).expect("send initial data");
     assert_eq!(
-        a.rows[0].icmp_error(too_big_v4(576), false, seq_of(&out[..n])),
+        crate::common::icmp_error(&mut a, 0, too_big_v4(576), seq_of(&out[..n])),
         Effect::Kept
     );
     assert_eq!(a.rows[0].incarnation.congestion.mss, 536);
@@ -419,16 +423,16 @@ fn packet_too_big_scales_the_initial_congestion_window() {
 #[test]
 fn packet_too_big_after_a_data_ack_preserves_the_congestion_window() {
     let (mut a, mut b) = pair(false, 16384);
-    a.rows[0].send(&[5; 1460]).expect("queue initial data");
+    crate::common::row_send(&mut a, 0, &[5; 1460]).expect("queue initial data");
     settle(&mut a, &mut b, false, 2);
     settle(&mut a, &mut b, false, 250);
     assert!(a.rows[0].incarnation.send.una > a.rows[0].incarnation.send.iss + 1);
     let old = a.rows[0].incarnation.congestion;
-    a.rows[0].send(&[6; 1460]).expect("queue more data");
+    crate::common::row_send(&mut a, 0, &[6; 1460]).expect("queue more data");
     let mut out = [0; 1600];
-    let (n, _) = a.pull(&mut out, 251).expect("send another segment");
+    let (n, _) = crate::common::pull(&mut a, &mut out, 251).expect("send another segment");
     assert_eq!(
-        a.rows[0].icmp_error(too_big_v4(576), false, seq_of(&out[..n])),
+        crate::common::icmp_error(&mut a, 0, too_big_v4(576), seq_of(&out[..n])),
         Effect::Kept
     );
     assert_eq!(a.rows[0].incarnation.congestion.mss, 536);
@@ -440,20 +444,20 @@ fn packet_too_big_after_a_data_ack_preserves_the_congestion_window() {
 #[test]
 fn too_big_segment_goes_again_at_the_new_size() {
     let (mut a, _b) = pair(false, 16384);
-    a.rows[0].send(&[5; 1460]).unwrap();
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     assert_eq!(n, 20 + 1460);
     let seq = seq_of(&out[..n]);
     assert_eq!(
-        a.rows[0].icmp_error(too_big_v4(576), false, seq),
+        crate::common::icmp_error(&mut a, 0, too_big_v4(576), seq),
         Effect::Kept
     );
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
     let mut longest = 0;
     for t in (3..5000).step_by(50) {
-        a.tick(t);
-        while let Some((n, _)) = a.pull(&mut out, t) {
+        a.fire_timers(t);
+        while let Some((n, _)) = crate::common::pull(&mut a, &mut out, t) {
             longest = longest.max(n);
         }
     }
@@ -472,9 +476,9 @@ fn too_big_segment_goes_again_at_the_new_size() {
 #[test]
 fn segment_refused_as_too_large_goes_at_the_path_size() {
     let (mut a, mut b) = pair(false, 16384);
-    a.rows[0].send(&[5; 1460]).unwrap();
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
     let max = a.rows[0].incarnation.send.max;
-    let (len, _) = a.choose(2).unwrap();
+    let (len, _) = crate::common::prepare(&mut a, 2).unwrap();
     assert_eq!(len, 20 + 1460);
     a.too_large_chosen(2, 576);
     assert_eq!(a.rows[0].incarnation.send.max, max);
@@ -495,20 +499,20 @@ fn segment_refused_as_too_large_goes_at_the_path_size() {
 #[test]
 fn fragmentation_needed_below_552_takes_the_smss_down_to_the_path() {
     let (mut a, _b) = pair(false, 16384);
-    a.rows[0].send(&[5; 1460]).unwrap();
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     assert_eq!(n, 20 + 1460);
     let seq = seq_of(&out[..n]);
     assert_eq!(
-        a.rows[0].icmp_error(too_big_v4(68), false, seq),
+        crate::common::icmp_error(&mut a, 0, too_big_v4(68), seq),
         Effect::Kept
     );
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 68 - 20 - 20);
     let mut longest = 0;
     for t in (3..5000).step_by(50) {
-        a.tick(t);
-        while let Some((n, _)) = a.pull(&mut out, t) {
+        a.fire_timers(t);
+        while let Some((n, _)) = crate::common::pull(&mut a, &mut out, t) {
             longest = longest.max(n);
         }
     }
@@ -526,9 +530,9 @@ fn fragmentation_needed_below_552_takes_the_smss_down_to_the_path() {
 #[test]
 fn ipv6_segments_carry_the_rfc_8200_pseudo_header_checksum() {
     let (mut a, mut b) = pair(true, 4096);
-    a.rows[0].send(&[0xab; 333]).unwrap();
+    crate::common::row_send(&mut a, 0, &[0xab; 333]).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, network) = a.pull(&mut out, 2).unwrap();
+    let (n, network) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     assert_eq!(network, net(true, true));
     let mut words: u64 = 0;
     let mut add = |bytes: &[u8]| {
@@ -563,8 +567,8 @@ fn ipv6_segments_carry_the_rfc_8200_pseudo_header_checksum() {
         destination: B6,
     };
     let (mut c, mut d) = pair(true, 4096);
-    c.rows[0].send(&[0xab; 10]).unwrap();
-    let (n, _) = c.pull(&mut out, 2).unwrap();
+    crate::common::row_send(&mut c, 0, &[0xab; 10]).unwrap();
+    let (n, _) = crate::common::pull(&mut c, &mut out, 2).unwrap();
     let _ = d.take(&wrong, &out[..n], Syns::Taken, 2);
     let (x, y) = d.rows[0].readable();
     assert_eq!(x.len() + y.len(), 0);
@@ -575,13 +579,13 @@ fn ipv6_segments_carry_the_rfc_8200_pseudo_header_checksum() {
 #[test]
 fn a_fast_retransmission_of_the_first_segment_rearms_the_retransmission_timer() {
     let (mut a, mut b) = pair(false, 65536);
-    a.rows[0].send(&[5; 12 * 1460]).unwrap();
+    crate::common::row_send(&mut a, 0, &[5; 12 * 1460]).unwrap();
     let mut out = vec![0u8; 70_000];
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     let first = seq_of(&out[..n]);
     let mut resent_at = None;
     let mut queue: Vec<Vec<u8>> = Vec::new();
-    while let Some((n, _)) = a.pull(&mut out, 2) {
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 2) {
         queue.push(out[..n].to_vec());
     }
     let mut now = 2;
@@ -590,14 +594,14 @@ fn a_fast_retransmission_of_the_first_segment_rearms_the_retransmission_timer() 
         let mut acks = Vec::new();
         for s in queue.drain(..) {
             let _ = b.take(&net(false, true), &s, Syns::Taken, now);
-            while let Some((n, _)) = b.pull(&mut out, now) {
+            while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
                 acks.push(out[..n].to_vec());
             }
         }
         now += 1;
         for k in acks {
             let _ = a.take(&net(false, false), &k, Syns::Taken, now);
-            while let Some((n, _)) = a.pull(&mut out, now) {
+            while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
                 if seq_of(&out[..n]) == first && resent_at.is_none() {
                     resent_at = Some(now);
                 } else {
@@ -621,9 +625,9 @@ fn a_fast_retransmission_of_the_first_segment_rearms_the_retransmission_timer() 
 #[test]
 fn report_sets_too_big_only_for_in_window_fragmentation_needed() {
     let (mut a, _b) = pair(false, 4096);
-    a.rows[0].send(&[9; 1000]).unwrap();
+    crate::common::row_send(&mut a, 0, &[9; 1000]).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 2).expect("segment in flight");
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).expect("segment in flight");
     let seq = seq_of(&out[..n]);
     assert!(a.rows[0].sent_unacknowledged(seq));
     assert!(!a.rows[0].sent_unacknowledged(seq.wrapping_add(1 << 30)));

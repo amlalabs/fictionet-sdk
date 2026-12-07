@@ -145,7 +145,7 @@ fn check_row(a: &Host, tag: &str) {
 fn ack_data_owed_then_send() {
     let (mut a, iss) = ack_data_owed(None, 2);
     check_row(&a, "taken");
-    a.rows[0].send(&[5u8; 100]).unwrap();
+    row_send(&mut a, 0, &[5u8; 100]).unwrap();
     check_row(&a, "after send");
     let out = drain(&mut a, 2);
     dump("answer", &out);
@@ -181,7 +181,7 @@ fn ack_data_owed_at_syn_timeout_then_send() {
     let rto_at = a.rows[0].incarnation.timers.retransmit;
     let _ = a.take(&B_TO_A, &synack[0], Syns::Taken, rto_at);
     check_row(&a, "taken at rto");
-    a.rows[0].send(&[5u8; 10]).unwrap();
+    row_send(&mut a, 0, &[5u8; 10]).unwrap();
     check_row(&a, "after send");
     let out = drain(&mut a, rto_at);
     dump("answer", &out);

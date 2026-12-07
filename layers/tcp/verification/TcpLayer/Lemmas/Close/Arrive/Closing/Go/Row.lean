@@ -74,6 +74,73 @@ private theorem bool_cases {b : Bool} {P : Prop} (h0 : b = false → P) (h1 : b 
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- Named clauses of `close_go_row_clauses` for the processed CLOSING, LAST-ACK or CLOSE-WAIT row. -/
+structure CloseGoRowClauses {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (s' : Tcp M Bf Rn Rw Ow) (c c' : conn.Conn Bf Rn) (inc' : Inc Msg) : Prop where
+  state_ok : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait
+  owes_of_ne_closeWait : c.state ≠ .CloseWait → c'.owes = true
+  cold_mask_sound : ColdMaskSound c'
+  live_no_reset : c'.state ≠ .Closed → c'.reset = conn.Reset.None
+  live_no_close_report : c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None
+  est_fin_none : c'.state = .Established → c'.send.fin = .None
+  rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+    tcpShiftFor config.receive_bytes.val
+  retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64
+  syn_una_iss_sync : c'.state ≠ .TimeWait → HasFourTuple c'.state →
+    ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧
+    (c'.send.una = c'.send.iss →
+      c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1 ∨
+        c'.state = .Closing)
+  ts_offset_sync : TsOffsetSync key c'
+  receive_shift_sync : HasFourTuple c'.state →
+    c'.agreed.receive_shift.val =
+      (match c'.state, c'.agreed.scaling with
+       | .SynSent, _ => tcpShiftFor config.receive_bytes.val
+       | _, .On => tcpShiftFor config.receive_bytes.val
+       | _, .Off => 0)
+  pre_sync_clean :
+    (c'.state = .Closed →
+      c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
+    (c'.state = .Listen →
+      c'.send.fin = conn.Fin.None ∧ c'.recv.fin = false ∧
+      c'.recv_buffer.len = 0#usize ∧
+      c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
+    (c'.state = .SynSent →
+      c'.recv.fin = false ∧ c'.recv_buffer.len = 0#usize ∧
+      c'.send.max.val ≤ c'.send.iss.val + 1 ∧
+      c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
+      c'.early.len = 0#usize)
+  rtt_min_floor : 1000 ≤ c'.rtt_config.minimum.val ∧
+    c'.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64,
+        minimum := 1000#u64, maximum := some 60000#u64 }
+  owed_conn_replies : c.state ≠ .CloseWait →
+    TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] → RowReadyOrDeferred c'
+  active_open_syn_due : c'.state = .SynSent → c'.send.next = c'.send.iss → RowReadyOrDeferred c'
+  zwp_armed : c.state ≠ .CloseWait → ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
+    0 < c'.send_buffer.len.val →
+    (c'.send.una = c'.send.next →
+      RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
+        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
+    (c'.send.una.val < c'.send.next.val →
+      RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
+        seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)
+  fin_queued_progress : c'.send.fin = conn.Fin.Queued →
+    RowReadyOrDeferred c' ∨
+    c'.send.una.val < c'.send.max.val ∨
+    TcpLayerTopInv.QueuedOutputTimer c' s'.clock
+  fin_queued_ready : c'.send.fin = conn.Fin.Queued →
+    c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
+    RowReadyOrDeferred c'
+  unsent_progress : c.state ≠ .CloseWait → HasFourTuple c'.state →
+    c'.state ≠ .SynSent →
+    0 < c'.send_buffer.len.val →
+    c'.send.una = c'.send.max →
+    RowReadyOrDeferred c' ∨
+    TcpLayerTopInv.QueuedOutputTimer c' s'.clock
+  pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true
+
 /-- **The row clauses of the processed CLOSING or LAST-ACK row** (see the
 module comment). -/
 theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
@@ -103,77 +170,7 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c')) :
-    (c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait) ∧
-    (c.state ≠ .CloseWait → c'.owes = true) ∧
-    -- RowsInv, at the slot
-    ColdMaskSound c' ∧
-    (c'.state ≠ .Closed → c'.reset = conn.Reset.None) ∧
-    (c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None) ∧
-    (c'.state = .Established → c'.send.fin = .None) ∧
-    tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val ∧
-    c'.retrans.r2_syn_ms = 180000#u64 ∧
-    (c'.state ≠ .TimeWait → HasFourTuple c'.state →
-      ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧
-      (c'.send.una = c'.send.iss →
-        c'.state = .SynSent ∨ c'.state = .SynReceived ∨ c'.state = .FinWait1 ∨
-          c'.state = .Closing)) ∧
-    (HasFourTuple c'.state →
-      let net := match c'.ends.network with
-        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-      c'.send_cold.ts_offset.val =
-        (tcpTsOffset key net (UInt16.ofNat c'.ends.local_port.val)
-          (UInt16.ofNat c'.ends.remote_port.val)) % 4294967296) ∧
-    (HasFourTuple c'.state →
-      c'.agreed.receive_shift.val =
-        (match c'.state, c'.agreed.scaling with
-         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-         | _, .On => tcpShiftFor config.receive_bytes.val
-         | _, .Off => 0)) ∧
-    ((c'.state = .Closed →
-        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
-      (c'.state = .Listen →
-        c'.send.fin = conn.Fin.None ∧ c'.recv.fin = false ∧
-        c'.recv_buffer.len = 0#usize ∧
-        c'.recv.edge.val - c'.recv.next.val ≤ 1073741824) ∧
-      (c'.state = .SynSent →
-        c'.recv.fin = false ∧ c'.recv_buffer.len = 0#usize ∧
-        c'.send.max.val ≤ c'.send.iss.val + 1 ∧
-        c'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
-        c'.early.len = 0#usize)) ∧
-    -- NotBeforeInv, at the slot
-    (1000 ≤ c'.rtt_config.minimum.val ∧
-      c'.rtt_config =
-        { granularity := 1#u64, initial_rto := 1000#u64,
-          minimum := 1000#u64, maximum := some 60000#u64 }) ∧
-    -- DueInv, at the slot (in CLOSE-WAIT our FIN is not queued, so `owes` need not be raised:
-    -- the clauses that read it hold there by the caller's own argument)
-    (c.state ≠ .CloseWait →
-      TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] → RowReadyOrDeferred c') ∧
-    (c'.state = .SynSent → c'.send.next = c'.send.iss → RowReadyOrDeferred c') ∧
-    (c.state ≠ .CloseWait → ∀ b, TcpProtoSpec.peerAckWindow inc'.agreed inc'.proto = some (b, 0) →
-      0 < c'.send_buffer.len.val →
-      (c'.send.una = c'.send.next →
-        RowReadyOrDeferred c' ∨ c'.timers.persist ≠ seq.FAR ∨
-          seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val) ∧
-      (c'.send.una.val < c'.send.next.val →
-        RowReadyOrDeferred c' ∨ c'.timers.retransmit ≠ seq.FAR ∨
-          seq.FAR.val ≤ s'.clock.val + max 1000 c'.rtt.rto.val)) ∧
-    (c'.send.fin = conn.Fin.Queued →
-      RowReadyOrDeferred c' ∨
-      c'.send.una.val < c'.send.max.val ∨
-      TcpLayerTopInv.QueuedOutputTimer c' s'.clock) ∧
-    (c'.send.fin = conn.Fin.Queued →
-      c'.send.una = c'.send.max → c'.send_buffer.len = 0#usize →
-      RowReadyOrDeferred c') ∧
-    (c.state ≠ .CloseWait → HasFourTuple c'.state →
-      c'.state ≠ .SynSent →
-      0 < c'.send_buffer.len.val →
-      c'.send.una = c'.send.max →
-      RowReadyOrDeferred c' ∨
-      TcpLayerTopInv.QueuedOutputTimer c' s'.clock) ∧
-    (c'.reset ≠ conn.Reset.None → c'.owes = true) := by
+    CloseGoRowClauses laws config key s' c c' inc' := by
   obtain ⟨-, hst2, k_st, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -, -, -, hsound', -, -,
     howes', -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst hrfin
@@ -312,13 +309,12 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hu, hi] at hval
         split at hval <;> omega
   · -- ts_offset_sync
-    intro _
-    have old := hRows.ts_offset_sync at_ c hslot hft
     have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
       rw [k.2.2.2.2.2.2.1]; exact htso2
     have eends : c'.ends = c.ends := k.2.2.2.2.2.2.2.1.trans hends2
-    simp only [ets, eends]
-    exact old
+    have eagr : c'.agreed = c.agreed := k.2.2.2.2.2.2.2.2.1.trans hagr2
+    exact (hRows.ts_offset_sync at_ c hslot).of_stamps (fun _ => hft)
+      (by rcases hst' with h | h | h | h <;> rw [h] <;> nofun) eends ets (by rw [eagr])
   · -- receive_shift_sync
     intro _
     have old := hRows.receive_shift_sync at_ c hslot hft
@@ -335,8 +331,6 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   · -- active_open_syn_due: the row is not SYN-SENT
     exfalso
     rcases hst' with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
-
-#print axioms close_go_row_clauses
 
 section CloseWait
 

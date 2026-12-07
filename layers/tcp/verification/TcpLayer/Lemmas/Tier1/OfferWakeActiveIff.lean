@@ -19,7 +19,6 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Arrive.Has
-import TcpLayer.Effect.Icmp.IcmpError
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Effect.Assemble.RunsClear
@@ -1457,13 +1456,13 @@ error whose lifted quoted sequence lies in `[SND.UNA, SND.MAX)` returns
 theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (m : fictionet_interface_datagrams.IcmpMessage)
-    (v6 : Bool) (q : U32) (pos : U64) (eff : icmp.Effect)
+    (v6 : Bool) (q : U32) (total ihl : U16) (pos : U64) (eff : icmp.Effect)
     (e : TcpProtoSpec.IcmpError Message)
     (hv : e.ipv6 = v6) (ht : e.type = m.kind.val) (hc : e.code = m.code.val)
     (hsoft : e.soft = true)
     (hpos : seq.lift_seq c.incarnation.send.una q = ok pos)
     (hin : c.incarnation.send.una.val ≤ pos.val ∧ pos.val < c.incarnation.send.max.val)
-    (h : icmp.Conn.icmp_error iR iM eR eM c m v6 q = ok (eff, c')) :
+    (h : icmp.Conn.icmp_error_with_quote iR iM eR eM c m v6 q total ihl = ok (eff, c')) :
     eff = .Kept ∧
     (c.settings.reports = .On →
       c'.reports.icmp = { active := true, ipv6 := v6, kind := m.kind, code := m.code } ∧
@@ -1486,8 +1485,7 @@ theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
         simp [kind] at hsoft
       · intro kind
         exact ⟨fun code => by simp [kind, code] at hsoft, fun code => by simp [kind, code] at hsoft⟩
-  rw [TcpEffect.icmp_error_eq,
-    (TcpEffect.icmp_error_with_quote_effect iR iM eR eM c m v6 q 0#u16 0#u16 _).mpr
+  rw [(TcpEffect.icmp_error_with_quote_effect iR iM eR eM c m v6 q total ihl _).mpr
       (.ordinary hread (Or.inr rfl) hpos ⟨hin.1, hin.2⟩)] at h
   have reply := Result.ok_injective h
   have effect := congrArg Prod.fst reply

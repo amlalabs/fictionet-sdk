@@ -61,8 +61,7 @@ namespace fictionet_layer_tcp
 @[global_simps, irreducible] def conn.MIN_R2_SYN_MS : Std.U64 := 180000#u64
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::RetransLimits}::DEFAULT]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/conn.rs' -/
 @[global_simps, irreducible]
 def conn.RetransLimits.DEFAULT : conn.RetransLimits :=
   {
@@ -141,8 +140,7 @@ def conn.Incarnation.EMPTY : Result conn.Incarnation := do
     }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::reopen_from_time_wait]:
-    Source: 'layers/tcp/src/arrive.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.reopen_from_time_wait
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
@@ -166,18 +164,7 @@ def arrive.Conn.reopen_from_time_wait
     {
       self1
         with
-        incarnation :=
-          {
-            self1.incarnation
-              with
-              opened := conn.Opened.Active,
-              send_cold :=
-                {
-                  self1.incarnation.send_cold
-                    with
-                    ts_offset := self.incarnation.send_cold.ts_offset
-                }
-          },
+        incarnation := { self1.incarnation with opened := conn.Opened.Active },
         reopen :=
           {
             saved := (some self.incarnation),

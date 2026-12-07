@@ -14,6 +14,7 @@
 
 use fictionet_core::layer::Rows;
 use fictionet_interface_datagrams::SendRefusal;
+use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall};
 use fictionet_stack::AUX_GEN_BIT;
 use fictionet_stack::facade::poll_delay_micros;
 
@@ -22,7 +23,7 @@ use crate::socket::{Socket, tcp, udp};
 use crate::time::Instant;
 
 fn check_set_invariants(set: &SocketSet<'_>) {
-    let slice = set.tcp.rows.storage.as_ref();
+    let slice = set.tcp.slots().as_ref();
     let len = slice.len();
     let mut tcp_seen = 0usize;
     let mut udp_seen = 0usize;
@@ -49,7 +50,7 @@ fn check_set_invariants(set: &SocketSet<'_>) {
 
     assert!(set.bounds.tcp_count == tcp_seen);
     assert!(set.bounds.udp_count == udp_seen);
-    assert!(set.tcp.rows.tcp_end == set.bounds.tcp_end);
+    assert!(set.tcp.host.memory().count() <= len);
     assert!(set.bounds.tcp_end <= len);
     assert!(set.bounds.tcp_end >= max_tcp_end);
     assert!(set.bounds.udp_start <= set.bounds.udp_end);
@@ -62,11 +63,12 @@ fn check_set_invariants(set: &SocketSet<'_>) {
         assert!(set.bounds.udp_end >= max_udp_end);
     }
 
-    // O1: SocketRows reports every TCP row inside 0..count() and none outside.
+    // O1: SocketRows reports every TCP row inside 0..count() and none
+    // outside: the set is keyed, so every TCP socket's row is seated.
     for i in 0..len {
         let is_tcp = matches!(slice[i].socket, Some(Socket::Tcp(_)));
-        assert!(set.tcp.rows.row(i).is_some() == is_tcp);
-        if i >= set.tcp.rows.count() {
+        assert!(set.tcp.host.memory().row(i).is_some() == is_tcp);
+        if i >= set.tcp.host.memory().count() {
             assert!(!is_tcp);
         }
     }
@@ -107,6 +109,7 @@ fn check_set_invariants(set: &SocketSet<'_>) {
 fn verify_socket_set_order(first_udp: bool) {
     let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
     let mut set = SocketSet::new(&mut storage[..]);
+    set.tcp.key([0; 32]);
 
     let mut rx0 = [0u8; 4];
     let mut tx0 = [0u8; 4];
@@ -143,26 +146,27 @@ fn verify_socket_set_order(first_udp: bool) {
     let port_val: u16 = kani::any();
     kani::assume(port_val != 0);
 
-    // O1: Read-after-write on SocketRows::row_mut without affecting UDP slot.
-    if let Some(conn) = set.tcp.rows.row_mut(tcp_h.0) {
-        conn.incarnation.ends.local_port = port_val;
-    }
-    assert!(set.tcp.rows.row(tcp_h.0).is_some());
-    assert!(
-        set.tcp
-            .rows
-            .row(tcp_h.0)
-            .unwrap()
-            .incarnation
-            .ends
-            .local_port
-            == port_val
-    );
-    assert!(set.tcp.rows.row(udp_h.0).is_none());
+    // O1: Read-after-write on SocketRows::row_mut without affecting UDP
+    // slot: a passive OPEN on port `port_val` writes the row
+    // (`Tcp::host_call`), and STATUS reads it back (`Tcp::status`).
+    let name = match set.tcp.host.host_call(
+        0,
+        TcpHostCall::OpenPassive {
+            row: tcp_h.0,
+            local_port: port_val,
+            bound: TcpBound::Any,
+        },
+    ) {
+        TcpHostAnswer::Named(name) => name,
+        _ => panic!("a passive OPEN on a closed row is named"),
+    };
+    assert!(set.tcp.host.memory().row(tcp_h.0).is_some());
+    assert!(set.tcp.host.status(name).unwrap().local_port == port_val);
+    assert!(set.tcp.host.memory().row(udp_h.0).is_none());
 
     // O1: Read-after-write on UdpRowsMut without affecting TCP slot.
     {
-        let slice = &mut set.tcp.rows.storage.as_mut()[set.bounds.udp_start..set.bounds.udp_end];
+        let slice = &mut set.tcp.slots_mut().as_mut()[set.bounds.udp_start..set.bounds.udp_end];
         let mut rows = UdpRowsMut::<true, false>(slice, &mut []);
         if let Some(row) = rows.row_mut(udp_rel_initial) {
             row.port = port_val;
@@ -170,41 +174,23 @@ fn verify_socket_set_order(first_udp: bool) {
         assert!(rows.row(udp_rel_initial).is_some());
         assert!(rows.row(udp_rel_initial).unwrap().port == port_val);
     }
-    assert!(
-        set.tcp
-            .rows
-            .row(tcp_h.0)
-            .unwrap()
-            .incarnation
-            .ends
-            .local_port
-            == port_val
-    );
+    assert!(set.tcp.host.status(name).unwrap().local_port == port_val);
 
     // O2: Removing one socket leaves the other handle and relative index intact.
     let remove_tcp: bool = kani::any();
     if remove_tcp {
         let _ = set.remove(tcp_h);
         check_set_invariants(&set);
-        assert!(set.tcp.rows.row(tcp_h.0).is_none());
+        assert!(set.tcp.host.memory().row(tcp_h.0).is_none());
         assert!(set.bounds.udp_abs_to_rel(udp_h.0) == Some(udp_rel_initial));
-        let slice = set.tcp.rows.storage.as_ref();
+        let slice = set.tcp.slots().as_ref();
         let udp_ref =
             UdpRowsRef::<true, false>(&slice[set.bounds.udp_start..set.bounds.udp_end], &[]);
         assert!(udp_ref.row(udp_rel_initial).unwrap().port == port_val);
     } else {
         let _ = set.remove(udp_h);
         check_set_invariants(&set);
-        assert!(
-            set.tcp
-                .rows
-                .row(tcp_h.0)
-                .unwrap()
-                .incarnation
-                .ends
-                .local_port
-                == port_val
-        );
+        assert!(set.tcp.host.status(name).unwrap().local_port == port_val);
     }
 }
 
@@ -232,6 +218,7 @@ fn kani_socket_set_n3_send_error_and_readd_lawful() {
         SocketStorage::EMPTY,
     ];
     let mut set = SocketSet::new(&mut storage[..]);
+    set.tcp.key([0; 32]);
 
     let mut rx0 = [0u8; 4];
     let mut tx0 = [0u8; 4];
@@ -290,7 +277,7 @@ fn kani_socket_set_n3_send_error_and_readd_lawful() {
     assert!(rel0 != rel1);
     assert!(set.bounds.udp_abs_to_rel(hu0.0) == Some(rel0));
 
-    let slice = set.tcp.rows.storage.as_ref();
+    let slice = set.tcp.slots().as_ref();
     let udp_ref = UdpRowsRef::<true, false>(&slice[set.bounds.udp_start..set.bounds.udp_end], &[]);
     assert!(udp_ref.row(rel0).unwrap().port == p0);
     assert!(udp_ref.row(rel1).unwrap().port == p1);

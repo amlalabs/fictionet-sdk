@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynOffer
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
@@ -50,6 +51,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -159,7 +161,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (finalCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (finalSelected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ =
-      ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }))
+      ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }))
     (finalOther : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     {cs : Nat → List (Inc Msg)}
@@ -369,7 +371,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨nowEq, endsEq⟩
   obtain ⟨hr'_now, hr'_ends⟩ := acceptedFacts
   let finalRow : conn.Conn Bf Rn :=
-    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
   have matchedFinalRow : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm finalRow inc' := by
     cases hrm_new
     constructor <;> assumption
@@ -528,48 +530,68 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
       rows := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
         · exact
-            { cold_mask_sound := by
-                  exact hcms'
-              live_no_reset := fun hne => by
-                  exact hr'_rst
-              live_no_close_report := fun hne => by
-                  exact hr'_rep_cl
-              est_fin_none := fun established => by
-                  rw [hr'_st] at established; cases established
-              est_recv_fin := fun established => by
-                  rw [hr'_st] at established; cases established
-              rx_shift_eq := by
-                  exact hr'_rxsh
-              retrans_limits_wf := by
-                  exact retransLimits
-              syn_una_iss_sync := fun hft => by
-                  have seated : finalRow.send.una = finalRow.send.iss := by
-                    obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, iss, una, -⟩ :=
-                      accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                        mem.coreconvertAsRefSelf_RunsSliceRunInst
-                        mem.coreconvertAsMutSelf_RunsSliceRunInst
-                        (bufLaw laws) { row with now := eff } decoded.options.mss
-                        decoded.options.window_scale decoded.options.sack_permitted sg ends eff
-                    rw [hacc] at accepted
-                    have same : row' = actual := ok_inj accepted
-                    change row'.send.una = row'.send.iss
-                    rw [same]
-                    exact una.trans iss.symm
-                  exact ⟨fun _ => seated, fun _ => Or.inr (Or.inl hr'_st)⟩
-              ts_offset_sync := fun hft => by
-                  dsimp only [finalRow]
-                  rw [hr'_ends]
-                  exact offsetValue
-              receive_shift_sync := fun hft => by
-                  dsimp only [finalRow]
-                  rw [hr'_st]
-                  cases scaling : row'.agreed.scaling <;>
-                    simpa only [scaling] using receiveShift
-              pre_sync_clean := by
-                  refine ⟨?_, ?_, ?_⟩ <;> intro h <;> rw [hr'_st] at h <;> cases h
-              send_max_le_buf := fun hft => by
-                  exact hr'_smax }
+            (hrows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
+                .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin,
+                .recvNext, .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset,
+                .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
+                (by row_same)
+                (by
+                  row_rest
+                  case coldMaskSound =>
+                    exact hcms'
+                  case liveNoReset =>
+                    exact fun hne => by
+                      exact hr'_rst
+                  case liveNoCloseReport =>
+                    exact fun hne => by
+                      exact hr'_rep_cl
+                  case estFinNone =>
+                    exact fun established => by
+                      rw [hr'_st] at established; cases established
+                  case estRecvFin =>
+                    exact fun established => by
+                      rw [hr'_st] at established; cases established
+                  case rxShiftEq =>
+                    exact hr'_rxsh
+                  case retransLimitsWf =>
+                    exact retransLimits
+                  case synUnaIssSync =>
+                    exact fun hft => by
+                      have seated : finalRow.send.una = finalRow.send.iss := by
+                        obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, iss, una, -⟩ :=
+                          accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                            mem.coreconvertAsMutSelf_BufferSliceU8Inst
+                            mem.coreconvertAsRefSelf_RunsSliceRunInst
+                            mem.coreconvertAsMutSelf_RunsSliceRunInst
+                            (bufLaw laws) { row with now := eff } decoded.options.mss
+                            decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+                        rw [hacc] at accepted
+                        have same : row' = actual := ok_inj accepted
+                        change row'.send.una = row'.send.iss
+                        rw [same]
+                        exact una.trans iss.symm
+                      exact ⟨fun _ => seated, fun _ => Or.inr (Or.inl hr'_st)⟩
+                  case tsOffsetSync =>
+                    exact fun hft hmay => by
+                      have hon : row'.incarnation.agreed.stamps = .On := hmay.stamps (by
+                        show row'.incarnation.state ≠ .SynSent
+                        rw [show row'.incarnation.state = .SynReceived from hr'_st]; nofun)
+                      have hoffer := TcpLayerTopHandshakeConnOps.accept_syn_offer_of_stamps _ _ _ _ (bufLaw laws) hlis hacc hon
+                      dsimp only [finalRow]
+                      rw [hr'_ends, show TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off = ts_off by
+                        simp [TcpLayerTopHandshakeConnSpecs.listenOffset, hoffer]]
+                      exact offsetValue
+                  case receiveShiftSync =>
+                    exact fun hft => by
+                      dsimp only [finalRow]
+                      rw [hr'_st]
+                      cases scaling : row'.agreed.scaling <;>
+                        simpa only [scaling] using receiveShift
+                  case preSyncClean =>
+                    refine ⟨?_, ?_, ?_⟩ <;> intro h <;> rw [hr'_st] at h <;> cases h
+                  case sendMaxLeBuf =>
+                    exact fun hft => by
+                      exact hr'_smax)
         · exact hrows.rows j rj hs_old
       reopen_no_syn_data := reopenNoSynData
       listen_start_clean := listenStartClean

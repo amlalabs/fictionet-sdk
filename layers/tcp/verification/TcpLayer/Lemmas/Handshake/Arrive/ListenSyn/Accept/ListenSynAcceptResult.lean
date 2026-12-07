@@ -235,7 +235,7 @@ def ListenSynAcceptFacts (mem : memory.Memory M Bf Rn Rw Ow)
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := tsOff } }) ∧
+      ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' tsOff } }) ∧
     cs (slotRecordId at_ row) = init ++ [inc] ∧
     cs' (slotRecordId at_ row) = init ++ [inc'] ∧
     (∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n) ∧

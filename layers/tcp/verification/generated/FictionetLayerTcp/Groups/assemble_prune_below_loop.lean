@@ -54,8 +54,7 @@ def assemble.prune_below
   ok ((left, cut), rows1)
 
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::prune_below]:
-    Source: 'layers/tcp/src/assemble.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/assemble.rs' -/
 def assemble.Runs.prune_below
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice

@@ -181,8 +181,14 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     rw [has_syn, bind_ok, has_fin, bind_ok, ← hf, hs, hfin] at h
     simp only [Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨row1, hacc, h⟩ := bind_ok_inv h
+    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    have hik : i.agreed = row1.incarnation.agreed ∧ i.state = row1.incarnation.state := by
+      split at hi
+      · obtain ⟨_, -, hi⟩ := bind_ok_inv hi
+        rw [← ok_inj hi]; exact ⟨rfl, rfl⟩
+      · rw [← ok_inj hi]; exact ⟨rfl, rfl⟩
+    rw [hik.1] at h
     split at h
     · -- The effective send MSS is zero: the SYN is answered with a reset.
       rename_i hzero
@@ -217,7 +223,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           rfl
         obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result _ _ _ _ _ _ hr4
         exact hr3_st
-      exact ⟨e1.symm, by rw [← e2]; exact hst, ⟨hdisc, group, hr, ha, hs, Or.inr hfin⟩⟩
+      exact ⟨e1.symm, by rw [← e2]; exact hik.2.trans hst, ⟨hdisc, group, hr, ha, hs, Or.inr hfin⟩⟩
   · intro hr ha hdrop
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h

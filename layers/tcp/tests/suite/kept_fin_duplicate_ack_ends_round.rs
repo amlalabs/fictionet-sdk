@@ -65,9 +65,9 @@ fn run(o: Opts, blocks: bool, delay: u64) -> Option<String> {
     let mut at = 0;
     let mut t = 2;
     while at < data.len() {
-        at += a.rows[0].send(&data[at..]).unwrap();
+        at += row_send(&mut a, 0, &data[at..]).unwrap();
         settle(&mut a, &mut b, t);
-        let n = b.rows[0].receive_queue();
+        let n = b.rows[0].recv_buffer.len;
         b.rows[0].consume(n);
         settle(&mut a, &mut b, t);
         t += 1;
@@ -84,7 +84,7 @@ fn run(o: Opts, blocks: bool, delay: u64) -> Option<String> {
     let mss = a.rows[0].incarnation.congestion.mss;
     let segs = 8u64;
     let more = vec![5u8; (segs * mss) as usize];
-    assert_eq!(a.rows[0].send(&more).unwrap(), more.len());
+    assert_eq!(row_send(&mut a, 0, &more).unwrap(), more.len());
     let _ = drain(&mut a, t);
     // Fast recovery by SACKed duplicates: the first segment lost.
     let una0 = a.rows[0].incarnation.send.una;

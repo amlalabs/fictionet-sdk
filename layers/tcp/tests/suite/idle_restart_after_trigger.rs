@@ -7,6 +7,7 @@
 //! keeps cwnd, and a repair ACK that sets cwnd to ssthresh.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_interface_datagrams::{Errored, Specific};
 
@@ -112,12 +113,12 @@ impl Link {
         while a.rows[0].incarnation.state != State::Established
             || b.rows[0].incarnation.state != State::Established
         {
-            a.tick(now);
-            b.tick(now);
-            while let Some((n, _)) = a.pull(&mut out, now) {
+            a.fire_timers(now);
+            b.fire_timers(now);
+            while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
                 b.take(&AB, &out[..n], Syns::Taken, now);
             }
-            while let Some((n, _)) = b.pull(&mut out, now) {
+            while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
                 a.take(&BA, &out[..n], Syns::Taken, now);
             }
             now += 1;
@@ -155,13 +156,13 @@ impl Link {
     fn write(&mut self, segments: u64) {
         let n = (segments * self.mss()) as usize;
         let data = vec![0x5a; n];
-        assert_eq!(self.a.rows[0].send(&data).unwrap(), n);
+        assert_eq!(crate::common::row_send(&mut self.a, 0, &data).unwrap(), n);
     }
 
     /// Everything A sends now, all lost; answers the text segments.
     fn drain(&mut self) -> u64 {
         let mut segments = 0;
-        while let Some((n, _)) = self.a.pull(&mut self.out, self.now) {
+        while let Some((n, _)) = crate::common::pull(&mut self.a, &mut self.out, self.now) {
             if text_of(&self.out[..n]) > 0 {
                 segments += 1;
             }
@@ -295,7 +296,7 @@ fn idle_restart_right_after_a_discarded_source_quench() {
     );
     assert!(!l.a.rows[0].reports.icmp.active, "and not reported");
 
-    let (len, _) = l.a.choose(l.now).expect("a segment is chosen");
+    let (len, _) = crate::common::prepare(&mut l.a, l.now).expect("a segment is chosen");
     let after = l.a.rows[0].incarnation.congestion;
     assert_eq!(
         after.cwnd, window,
@@ -334,7 +335,7 @@ fn idle_restart_after_a_zero_window_probe_timeout() {
     let mut probes = 0;
     while probes == 0 {
         l.now += 1;
-        l.a.tick(l.now);
+        l.a.fire_timers(l.now);
         probes += l.drain();
         assert!(l.now < 100_000, "the probe goes");
     }
@@ -345,7 +346,7 @@ fn idle_restart_after_a_zero_window_probe_timeout() {
     assert!(fire < u64::MAX / 2);
     let before = l.a.rows[0].incarnation.congestion;
     l.now = fire;
-    l.a.tick(l.now);
+    l.a.fire_timers(l.now);
     let kept = l.a.rows[0].incarnation.congestion;
     assert_eq!(
         (kept.cwnd, kept.ssthresh),
@@ -361,7 +362,7 @@ fn idle_restart_after_a_zero_window_probe_timeout() {
     let rto = l.a.rows[0].rto_ms();
     assert!(probe_at + rto + 1 > l.now);
     l.now = probe_at + rto + 1;
-    let (len, _) = l.a.choose(l.now).expect("the probe is chosen");
+    let (len, _) = crate::common::prepare(&mut l.a, l.now).expect("the probe is chosen");
     let after = l.a.rows[0].incarnation.congestion;
     assert_eq!(after.cwnd, window, "the restart lowers cwnd");
     assert!(after.cwnd > mss, "above one segment");
@@ -419,7 +420,7 @@ fn idle_restart_right_after_a_repair() {
 
     let rto = l.a.rows[0].rto_ms();
     l.now = l.a.rows[0].incarnation.last_send + rto + 1;
-    let (len, _) = l.a.choose(l.now).expect("a segment is chosen");
+    let (len, _) = crate::common::prepare(&mut l.a, l.now).expect("a segment is chosen");
     let after = l.a.rows[0].incarnation.congestion;
     assert_eq!(after.cwnd, window, "the restart lowers cwnd");
     assert_eq!(after.ssthresh, repaired.ssthresh, "and keeps ssthresh");

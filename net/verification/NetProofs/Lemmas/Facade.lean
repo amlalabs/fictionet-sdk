@@ -1114,7 +1114,6 @@ theorem emit_tcp_ip_short_buf_safe
     {M B Rn R O : Type _} (mem : fictionet_layer_tcp.memory.Memory M B Rn R O)
     (s : Stack) (tcp : fictionet_layer_tcp.Tcp M B Rn R O)
     (plan : tx.IpPlan) (out : Slice U8)
-    (_hno_adv : tcp.advice_owed = false)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
     tx.Stack.emit_tcp_ip mem s tcp plan out = ok (s, tcp, out) := by
   unfold tx.Stack.emit_tcp_ip

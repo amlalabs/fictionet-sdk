@@ -144,7 +144,7 @@ impl Host {
     }
 
     fn socket(&mut self, handle: SocketHandle) -> &mut Socket<'static> {
-        self.set.get_mut(handle)
+        self.set.get_mut::<Socket<'static>>(handle)
     }
 
     fn sent(&self) -> Vec<Vec<u8>> {
@@ -470,7 +470,7 @@ fn test_socket_set_iterate_remove_readd() {
     assert_eq!(handles, vec![t, u]);
     for (_, socket) in set.iter_mut() {
         match socket {
-            Any::Tcp(s) => s.listen(80).unwrap(),
+            Any::Tcp(_) => unreachable!("iter_mut gives no TCP socket"),
             Any::Udp(s) => s.bind(53).unwrap(),
             #[cfg(feature = "socket-dhcpv4")]
             Any::Dhcpv4(_) => {}
@@ -478,6 +478,7 @@ fn test_socket_set_iterate_remove_readd() {
             Any::Dns(_) => {}
         }
     }
+    set.get_mut::<tcp::Socket<'_>>(t).listen(80).unwrap();
     assert!(set.get::<tcp::Socket<'_>>(t).is_listening());
     assert!(set.get::<Socket<'_>>(u).is_open());
     let removed = set.remove(t);

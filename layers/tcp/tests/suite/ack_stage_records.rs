@@ -39,6 +39,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::FireTimers;
 use crate::common::Opens;
 
 use common::*;
@@ -132,9 +133,9 @@ fn warm(o: Opts) -> (Host, Host, u64) {
     let mut at = 0;
     let mut t = 2;
     while at < data.len() {
-        at += a.rows[0].send(&data[at..]).unwrap();
+        at += row_send(&mut a, 0, &data[at..]).unwrap();
         settle(&mut a, &mut b, t);
-        let n = b.rows[0].receive_queue();
+        let n = b.rows[0].recv_buffer.len;
         b.rows[0].consume(n);
         settle(&mut a, &mut b, t);
         t += 1;
@@ -235,7 +236,7 @@ fn at_state(o: Opts, st: St) -> Case {
     let (mut a, mut b, t) = warm(o);
     let data = vec![5u8; 60000];
     let deferred = |a: &mut Host, t: u64| {
-        a.rows[0].send(&[7u8; 300]).unwrap();
+        row_send(a, 0, &[7u8; 300]).unwrap();
         a.prepare(t).expect("first segment offered");
         a.deferred(t);
         let r = &a.rows[0].incarnation;
@@ -245,25 +246,25 @@ fn at_state(o: Opts, st: St) -> Case {
     let mut t = t;
     match st {
         St::Established => {
-            a.rows[0].send(&data).unwrap();
+            row_send(&mut a, 0, &data).unwrap();
             let _ = drain(&mut a, t);
         }
         St::FinWait1 => {
-            a.rows[0].send(&data).unwrap();
+            row_send(&mut a, 0, &data).unwrap();
             a.rows[0].close().unwrap();
             let _ = drain(&mut a, t);
         }
         St::CloseWait | St::LastAck => {
             b.rows[0].close().unwrap();
             settle(&mut a, &mut b, t);
-            a.rows[0].send(&data).unwrap();
+            row_send(&mut a, 0, &data).unwrap();
             if st == St::LastAck {
                 a.rows[0].close().unwrap();
             }
             let _ = drain(&mut a, t);
         }
         St::Closing => {
-            a.rows[0].send(&data).unwrap();
+            row_send(&mut a, 0, &data).unwrap();
             a.rows[0].close().unwrap();
             let _ = drain(&mut a, t);
             b.rows[0].close().unwrap();
@@ -276,7 +277,7 @@ fn at_state(o: Opts, st: St) -> Case {
             deferred(&mut a, t);
             t = a.rows[0].incarnation.timers.retransmit;
             assert_ne!(t, FAR);
-            a.tick(t);
+            a.fire_timers(t);
             assert_eq!(
                 a.rows[0].incarnation.retrans.first_handoff,
                 FirstHandoff::Deferred
@@ -288,7 +289,7 @@ fn at_state(o: Opts, st: St) -> Case {
             let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
             assert_eq!(a.rows[0].incarnation.send.window, 0);
             t += 1;
-            a.rows[0].send(&[7u8; 300]).unwrap();
+            row_send(&mut a, 0, &[7u8; 300]).unwrap();
             // A zero window offers a probe, or nothing; put it off when offered.
             if a.prepare(t).is_some() {
                 a.deferred(t);
@@ -704,10 +705,10 @@ fn ack_origin_probe_at_far() {
             let s = to_row(&a, &B_TO_A, una, F_ACK, &[], 0);
             let _ = a.take(&B_TO_A, &s, Syns::Taken, t);
             assert_eq!(a.rows[0].incarnation.send.window, 0, "{o:?}");
-            a.rows[0].send(&[7u8; 300]).unwrap();
+            row_send(&mut a, 0, &[7u8; 300]).unwrap();
             // the zero window arms the persist timer; it is due at the clock's last value
             let _ = drain(&mut a, t + 1);
-            a.tick(FAR);
+            a.fire_timers(FAR);
             let offered = a.prepare(FAR).is_some();
             if offered {
                 a.deferred(FAR);

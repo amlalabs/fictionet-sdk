@@ -24,8 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::send_past_limit]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.send_past_limit
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

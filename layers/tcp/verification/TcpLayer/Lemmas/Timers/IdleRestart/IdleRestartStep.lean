@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -135,41 +136,36 @@ theorem slotInv_after_idleRestart
         exact hold.row_fresh_isn.of_frame id rfl rfl rfl rfl rfl (Nat.le_refl _)
       reports_owed_sound := fun h0 => by rw [hframe.reports]; exact hold.reports_owed_sound h0
       advice_owed_sound := fun h0 => by rw [hframe.retrans]; exact hold.advice_owed_sound h0
-      cold_mask_sound := by
-        obtain ⟨c1, c2⟩ := hold.cold_mask_sound
-        refine ⟨fun h => ?_, fun h => ?_⟩
-        · rw [hframe.cold_mask]; apply c1
-          simpa only [coldTx, hframe.cold_mask, hframe.tos, hframe.hop_limit, hframe.state,
-            hframe.ecn, hframe.agreed, hframe.recovery, hframe.send, hframe.early,
-            hframe.settings, hframe.send_cold] using h
-        · rw [hframe.cold_mask]; apply c2
-          simpa only [coldRx, hframe.cold_mask, hframe.send_cold, hframe.recovery, hframe.sacked,
-            hframe.reopen, hframe.retrans, hframe.ecn, hframe.agreed, hframe.settings,
-            hframe.recv_cold] using h
-      live_no_reset := fun hlive => by
-        rw [hframe.reset]; exact hold.live_no_reset (by rw [← hframe.state]; exact hlive)
-      live_no_close_report := fun hlive => by
-        rw [hframe.reports]; exact hold.live_no_close_report (by rw [← hframe.state]; exact hlive)
-      est_fin_none := fun hest => by
-        rw [hframe.send]; exact hold.est_fin_none (by rw [← hframe.state]; exact hest)
-      est_recv_fin := fun hest => by
-        rw [hframe.recv]; exact hold.est_recv_fin (by rw [← hframe.state]; exact hest)
-      rx_shift_eq := by rw [hframe.recv_buffer]; exact hold.rx_shift_eq
-      retrans_limits_wf := by rw [hframe.retrans]; exact hold.retrans_limits_wf
-      syn_una_iss_sync := fun hft => by
-        rw [hframe.state, hframe.send]; exact hold.syn_una_iss_sync (by rw [← hframe.state]; exact hft)
-      ts_offset_sync := fun hft => by
-        rw [hframe.ends, hframe.send_cold]
-        exact hold.ts_offset_sync (by rw [← hframe.state]; exact hft)
-      receive_shift_sync := fun hft => by
-        rw [hframe.state, hframe.agreed]
-        exact hold.receive_shift_sync (by rw [← hframe.state]; exact hft)
-      pre_sync_clean := by
-        rw [hframe.state, hframe.recv, hframe.recv_buffer, hframe.send, hframe.agreed, hframe.early]
-        exact hold.pre_sync_clean
-      send_max_le_buf := fun hft => by
-        simpa only [textStart, hframe.send, hframe.send_buffer] using
-          hold.send_max_le_buf (by rw [← hframe.state]; exact hft)
+      toRowClauses := hold.toRowClauses.frame [.coldTx, .coldRx]
+        (by
+          row_same <;> first
+            | rw [hframe.state]
+            | rw [hframe.reset]
+            | rw [hframe.reports]
+            | rw [hframe.send]
+            | rw [hframe.recv]
+            | rw [hframe.recv_buffer]
+            | rw [hframe.retrans]
+            | rw [hframe.ends]
+            | rw [hframe.send_cold]
+            | rw [hframe.agreed]
+            | rw [hframe.early]
+            | rw [hframe.send_buffer]
+            | rw [hframe.settings]
+            | rw [hframe.cold_mask])
+        (by
+          row_rest
+          case coldMaskSound =>
+            obtain ⟨c1, c2⟩ := hold.cold_mask_sound
+            refine ⟨fun h => ?_, fun h => ?_⟩
+            · rw [hframe.cold_mask]; apply c1
+              simpa only [coldTx, hframe.cold_mask, hframe.tos, hframe.hop_limit, hframe.state,
+                hframe.ecn, hframe.agreed, hframe.recovery, hframe.send, hframe.early,
+                hframe.settings, hframe.send_cold] using h
+            · rw [hframe.cold_mask]; apply c2
+              simpa only [coldRx, hframe.cold_mask, hframe.send_cold, hframe.recovery, hframe.sacked,
+                hframe.reopen, hframe.retrans, hframe.ecn, hframe.agreed, hframe.settings,
+                hframe.recv_cold] using h)
       slot_wf := by
         have w1 := hold.slot_wf.recv_ring
         have w2 := hold.slot_wf.send_ring

@@ -104,9 +104,30 @@ theorem arrive_row_with_eq
           ok (r, row2)
         else
           let ends ← ends_of network source_port destination_port
-          arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          let (reply, row2) ←
+            arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          let b1 ←
+            arrive.Conn.reopened_offering_timestamps coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst row2
+          if b1
+          then
+            let i1 ← ts_offset key row2.incarnation.ends
+            ok (reply,
+              {
+                row2
+                  with
+                  incarnation :=
+                    {
+                      row2.incarnation
+                        with
+                        send_cold :=
+                          { row2.incarnation.send_cold with ts_offset := i1 }
+                    }
+              })
+          else ok (reply, row2)
       ) : Result (arrive.Reply × (conn.Conn B E))) := rfl
 
 end TcpEffect

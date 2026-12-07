@@ -134,7 +134,7 @@ fn srtt_shrunk_below_a_hole_fill_ends_the_native_round_inside_the_spec_round() {
             break;
         }
         let k = (r.congestion.cwnd / mss).max(1) as usize;
-        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        row_send(&mut a, 0, &vec![1u8; k * mss as usize]).unwrap();
         let out = drain(&mut a, t);
         assert!(!out.is_empty());
         t += 100;
@@ -160,7 +160,7 @@ fn srtt_shrunk_below_a_hole_fill_ends_the_native_round_inside_the_spec_round() {
     let t0 = t;
     let mut first = Vec::new();
     for _ in 0..8 {
-        a.rows[0].send(&[7u8; 200]).unwrap();
+        row_send(&mut a, 0, &[7u8; 200]).unwrap();
         first.extend(drain(&mut a, t));
     }
     assert_eq!(first.len(), 8);
@@ -194,7 +194,7 @@ fn srtt_shrunk_below_a_hole_fill_ends_the_native_round_inside_the_spec_round() {
         if a.rows[0].incarnation.send_cold.ep_seg_sent >= budget {
             break;
         }
-        a.rows[0].send(&[8u8; 200]).unwrap();
+        row_send(&mut a, 0, &[8u8; 200]).unwrap();
         for p in drain(&mut a, t) {
             a_ts = ts_of(&p).0;
             if text_len(&p) > 0 {
@@ -253,7 +253,7 @@ fn srtt_shrunk_below_a_hole_fill_ends_the_native_round_inside_the_spec_round() {
         }
     }
     for _ in 0..8 {
-        a.rows[0].send(&[9u8; 200]).unwrap();
+        row_send(&mut a, 0, &[9u8; 200]).unwrap();
         for p in drain(&mut a, t) {
             if text_len(&p) > 0 {
                 late.push((t, lift_seq(u, seq_of(&p)) - u, text_len(&p)));
@@ -313,7 +313,7 @@ fn sack_of_new_data_inside_min_rtt_ends_the_native_round_inside_the_window() {
             break;
         }
         let k = (r.congestion.cwnd / mss).max(1) as usize;
-        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        row_send(&mut a, 0, &vec![1u8; k * mss as usize]).unwrap();
         let out = drain(&mut a, t);
         assert!(!out.is_empty());
         t += 100;
@@ -330,7 +330,7 @@ fn sack_of_new_data_inside_min_rtt_ends_the_native_round_inside_the_window() {
     let s = |k: u64| u + 200 * k;
     let t0 = t;
     for _ in 0..8 {
-        a.rows[0].send(&[7u8; 200]).unwrap();
+        row_send(&mut a, 0, &[7u8; 200]).unwrap();
         let _ = drain(&mut a, t);
     }
     let mut a_ts = 0;
@@ -357,7 +357,7 @@ fn sack_of_new_data_inside_min_rtt_ends_the_native_round_inside_the_window() {
         if a.rows[0].incarnation.send_cold.ep_seg_sent >= budget {
             break;
         }
-        a.rows[0].send(&[8u8; 200]).unwrap();
+        row_send(&mut a, 0, &[8u8; 200]).unwrap();
         for p in drain(&mut a, t) {
             a_ts = ts_of(&p).0;
             if text_len(&p) > 0 {
@@ -379,7 +379,7 @@ fn sack_of_new_data_inside_min_rtt_ends_the_native_round_inside_the_window() {
         }
     }
     for _ in 0..8 {
-        a.rows[0].send(&[9u8; 200]).unwrap();
+        row_send(&mut a, 0, &[9u8; 200]).unwrap();
         for p in drain(&mut a, t) {
             if text_len(&p) > 0 {
                 sends.push((t, lift_seq(u, seq_of(&p)) - u));
@@ -420,7 +420,7 @@ fn a_new_episode_after_one_with_a_stale_round_end_resends_at_once() {
             break;
         }
         let k = (r.congestion.cwnd / mss).max(1) as usize;
-        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        row_send(&mut a, 0, &vec![1u8; k * mss as usize]).unwrap();
         let out = drain(&mut a, t);
         t += 100;
         let base = a.rows[0].incarnation.send.una;
@@ -436,7 +436,7 @@ fn a_new_episode_after_one_with_a_stale_round_end_resends_at_once() {
     let s = |k: u64| u + 200 * k;
     let t0 = t;
     for _ in 0..8 {
-        a.rows[0].send(&[7u8; 200]).unwrap();
+        row_send(&mut a, 0, &[7u8; 200]).unwrap();
         let _ = drain(&mut a, t);
     }
     t = t0 + 100;
@@ -466,7 +466,7 @@ fn a_new_episode_after_one_with_a_stale_round_end_resends_at_once() {
     assert!(stale > t, "round end {stale} still ahead at {t}");
     // One more segment, acknowledged, takes SND.UNA past the first
     // episode's `recover` (RFC 6582 section 3.2 step 2).
-    a.rows[0].send(&[6u8; 200]).unwrap();
+    row_send(&mut a, 0, &[6u8; 200]).unwrap();
     for p in drain(&mut a, t) {
         a_ts = ts_of(&p).0;
     }
@@ -480,7 +480,7 @@ fn a_new_episode_after_one_with_a_stale_round_end_resends_at_once() {
     let u2 = a.rows[0].incarnation.send.una;
     let s2 = |k: u64| u2 + 200 * k;
     for _ in 0..8 {
-        a.rows[0].send(&[8u8; 200]).unwrap();
+        row_send(&mut a, 0, &[8u8; 200]).unwrap();
         for p in drain(&mut a, t) {
             a_ts = ts_of(&p).0;
         }

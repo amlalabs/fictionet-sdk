@@ -61,6 +61,7 @@ use crate::phy::PacketMeta;
 use crate::socket::Socket as SetSocket;
 #[cfg(feature = "async")]
 use crate::socket::WakerRegistration;
+use crate::socket::tcp::Slots;
 use crate::socket::udp::UdpMetadata;
 use crate::storage::ManagedSlice;
 use crate::wire::{
@@ -234,7 +235,7 @@ impl DnsRuntime {
     /// Returns `true` if any query state changed.
     pub(crate) fn drive(
         &mut self,
-        sockets: &mut [SocketStorage<'_>],
+        sockets: &mut Slots<'_, '_>,
         kept: &mut ServiceSockets<'_>,
         cx: &mut Context,
         now_ms: u64,
@@ -247,7 +248,7 @@ impl DnsRuntime {
     /// [`Self::drive`] up to closing the UDP sockets no query uses.
     fn drive_engine(
         &mut self,
-        sockets: &mut [SocketStorage<'_>],
+        sockets: &mut Slots<'_, '_>,
         kept: &mut ServiceSockets<'_>,
         cx: &mut Context,
         now_ms: u64,
@@ -291,7 +292,7 @@ impl DnsRuntime {
     /// query.
     pub(crate) fn take_replies(
         &mut self,
-        sockets: &mut [SocketStorage<'_>],
+        sockets: &mut Slots<'_, '_>,
         kept: &mut ServiceSockets<'_>,
         now_ms: u64,
     ) -> bool {
@@ -315,7 +316,7 @@ impl DnsRuntime {
 
     /// Cancels the engine lookups no pending query owns any more and drops
     /// their queued sends, so nothing more is sent for them.
-    fn retract_unowned(&mut self, sockets: &mut [SocketStorage<'_>]) {
+    fn retract_unowned(&mut self, sockets: &mut Slots<'_, '_>) {
         if let Some(engine) = self.engine.as_mut() {
             let mut at = 0usize;
             while let Some(handle) = engine.handle_at(at) {
@@ -336,7 +337,7 @@ impl DnsRuntime {
     #[inline(never)]
     fn ensure_engine(
         &mut self,
-        sockets: &mut [SocketStorage<'_>],
+        sockets: &mut Slots<'_, '_>,
         sources: [EngineEndpoint; MAX_SOURCES],
         unicast: [EngineAddress; MAX_SOURCES],
         source_count: usize,
@@ -364,7 +365,7 @@ impl DnsRuntime {
     /// query changed or a datagram was queued.
     fn submit(
         &mut self,
-        sockets: &mut [SocketStorage<'_>],
+        sockets: &mut Slots<'_, '_>,
         kept: &mut ServiceSockets<'_>,
         cx: &mut Context,
         now_ms: u64,
@@ -384,7 +385,7 @@ impl DnsRuntime {
     /// gives it entropy draws while a lookup is due now.
     fn service(
         &mut self,
-        sockets: &mut [SocketStorage<'_>],
+        sockets: &mut Slots<'_, '_>,
         kept: &mut ServiceSockets<'_>,
         cx: &mut Context,
     ) -> bool {
@@ -423,7 +424,7 @@ impl DnsRuntime {
     /// The earliest of the engine's wake and the deadlines of the queries
     /// waiting for room in the engine; now, when such a query waits and
     /// the engine has room again.
-    fn next_wake(&mut self, sockets: &mut [SocketStorage<'_>], now_ms: u64) -> Option<u64> {
+    fn next_wake(&mut self, sockets: &mut Slots<'_, '_>, now_ms: u64) -> Option<u64> {
         let Some(engine) = self.engine.as_mut() else {
             return None;
         };
@@ -446,7 +447,7 @@ impl DnsRuntime {
     /// UDP socket received, through the reply step (`take_reply`).
     fn arrive(
         &mut self,
-        sockets: &mut [SocketStorage<'_>],
+        sockets: &mut Slots<'_, '_>,
         now_ms: u64,
         local: IpEndpoint,
         remote: IpEndpoint,
@@ -479,7 +480,7 @@ impl DnsRuntime {
 /// queued sends.
 fn take_reply(
     engine: &mut DnsEngine,
-    sockets: &mut [SocketStorage<'_>],
+    sockets: &mut Slots<'_, '_>,
     route: &EngineRoute,
     msg: &Reply<'_>,
     payload: &[u8],
@@ -585,7 +586,7 @@ fn owner_of(sockets: &[SocketStorage<'_>], handle: u64) -> Option<(usize, usize)
 /// query changed or a datagram was queued.
 fn drain(
     engine: &mut DnsEngine,
-    sockets: &mut [SocketStorage<'_>],
+    sockets: &mut Slots<'_, '_>,
     kept: &mut ServiceSockets<'_>,
     scratch: &mut Scratch,
     cx: &mut Context,
@@ -626,7 +627,7 @@ fn tick_to(engine: &mut DnsEngine, epoch_ms: u64, now_ms: u64) {
 /// bound to its source address and port, a failure fails it. An output
 /// of a lookup no query owns is dropped. True if a query changed.
 fn dispatch(
-    sockets: &mut [SocketStorage<'_>],
+    sockets: &mut Slots<'_, '_>,
     kept: &mut ServiceSockets<'_>,
     scratch: &mut Scratch,
     out: &EngineOutput,

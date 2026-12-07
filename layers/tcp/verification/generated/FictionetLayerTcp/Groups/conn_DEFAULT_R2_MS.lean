@@ -31,8 +31,7 @@ namespace fictionet_layer_tcp
 @[global_simps, irreducible] def conn.DEFAULT_R2_MS : Std.U64 := 180000#u64
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Settings}::DEFAULT]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/conn.rs' -/
 @[global_simps, irreducible]
 def conn.Settings.DEFAULT : conn.Settings :=
   {

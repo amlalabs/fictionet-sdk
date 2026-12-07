@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.General.Go.Reads
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.ProcRow.CrossingNative
+import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Compose.SelectedCrossingAwaitedReads
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.SynAckOfferedRowFacts
@@ -31,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.OfferWindowRoom
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -134,6 +136,9 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     crossing_native _ _ _ _ row clock mss ws sack seg bytes row.agreed.receive_shift v noAck noRst
       synSet room positive o_rs14 hst huna0 after harr
   have hA_st : after.state = .SynReceived := f_st
+  have stampsN := (TcpLayerTopHandshakeSynSentCrossingCompose.crossing_more_native _ _ _ _ row clock
+    mss ws sack seg bytes row.agreed.receive_shift v noAck noRst synSet room positive o_rs14 hst
+    after harr).2.2.2.1
   have hA_gen : after.generation = row.generation := f_gen
   have hA_ends : after.ends = row.ends := f_ends
   have hA_now : after.now = clock := f_now
@@ -301,32 +306,51 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       omega
   ------------------------------------------------------------------
   exact {
-    cold_mask_sound := n_sound
-    live_no_reset := fun _ => hA_reset.trans
-      (hRows.live_no_reset at_ row hslot (by rw [hst]; intro h; cases h))
-    live_no_close_report := fun _ => by
-      rw [hA_rep]
-      exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
-    est_fin_none := fun h => by rw [hA_st] at h; cases h
-    est_recv_fin := fun h => by rw [hA_st] at h; cases h
-    rx_shift_eq := by rw [hA_rbuf]; exact hRows.rx_shift_eq at_ row hslot
-    retrans_limits_wf := by rw [n_retrans]; exact hRows.retrans_limits_wf at_ row hslot
-    syn_una_iss_sync := fun _ => ⟨fun _ => huna_A, fun _ => Or.inr (Or.inl hA_st)⟩
-    ts_offset_sync := fun _ => by
-      rw [n_tso, hA_ends]
-      exact hRows.ts_offset_sync at_ row hslot hft
-    receive_shift_sync := fun _ => by
-      rw [hA_st, n_scal, n_rsh]
-      cases ws with
-      | none => rfl
-      | some w => exact o_rsv
-    pre_sync_clean := by
-      rw [hA_st]
-      exact ⟨fun h => (by cases h), fun h => (by cases h), fun h => (by cases h)⟩
-    send_max_le_buf := fun _ => by
-      unfold textStart
-      rw [hA_max, hA_una, hA_iss]
-      omega
+    toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
+        .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
+        .recvEdge, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
+        .offerTimestamps, .activeTsOffer, .stamps]
+      (by row_same <;> first | (rw [hA_rbuf]) | (rw [n_retrans]))
+      (by
+        row_rest
+        case coldMaskSound =>
+          exact n_sound
+        case liveNoReset =>
+          exact fun _ => hA_reset.trans
+            (hRows.live_no_reset at_ row hslot (by rw [hst]; intro h; cases h))
+        case liveNoCloseReport =>
+          exact fun _ => by
+            rw [hA_rep]
+            exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
+        case estFinNone =>
+          exact fun h => by rw [hA_st] at h; cases h
+        case estRecvFin =>
+          exact fun h => by rw [hA_st] at h; cases h
+        case synUnaIssSync =>
+          exact fun _ => ⟨fun _ => huna_A, fun _ => Or.inr (Or.inl hA_st)⟩
+        case tsOffsetSync =>
+          exact (hRows.ts_offset_sync at_ row hslot).frame (fun _ => hft)
+            (fun hmay => Or.inr ⟨hst, by
+              have hon : after.incarnation.agreed.stamps = .On := hmay.stamps (by rw [hA_st]; nofun)
+              rw [stampsN] at hon
+              cases hb : (TcpLayerUser.connSynTimestampOffer row && seg.stamps.isSome)
+              · simp only [hb] at hon; cases hon
+              · simp only [Bool.and_eq_true] at hb; exact hb.1⟩)
+            hA_ends n_tso
+        case receiveShiftSync =>
+          exact fun _ => by
+            rw [hA_st, n_scal, n_rsh]
+            cases ws with
+            | none => rfl
+            | some w => exact o_rsv
+        case preSyncClean =>
+          rw [hA_st]
+          exact ⟨fun h => (by cases h), fun h => (by cases h), fun h => (by cases h)⟩
+        case sendMaxLeBuf =>
+          exact fun _ => by
+            unfold textStart
+            rw [hA_max, hA_una, hA_iss]
+            omega)
     slot_wf := by
       refine ⟨by rw [hA_rbuf]; exact o_rwf, by rw [n_sbuf]; exact o_swf,
         by rw [hA_rbuf]; exact o_rcap, by rw [n_sbuf]; exact o_scap,

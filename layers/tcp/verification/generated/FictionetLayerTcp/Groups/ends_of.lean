@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ends_of]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def ends_of
   (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
   (destination_port : Std.U16) :

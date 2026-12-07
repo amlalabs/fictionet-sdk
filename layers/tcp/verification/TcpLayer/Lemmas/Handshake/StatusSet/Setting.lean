@@ -104,6 +104,11 @@ structure SettingWf {B E : Type} (c c' : conn.Conn B E) (setting : fictionet_int
     | _ => c.hop_limit
   syn_opts_ok     : TcpLayerUser.connSynOfferUnsettled c' = true →
     TcpLayerUser.connSynTimestampOffer c' = TcpLayerUser.connSynTimestampOffer c ∧ c'.ecn.enabled = c.ecn.enabled
+  /-- Only a SET turning the Timestamps offer on can turn the SYN's offer on. -/
+  syn_offer_le    : setting ≠ .Timestamps true →
+    TcpLayerUser.connSynTimestampOffer c' = true → TcpLayerUser.connSynTimestampOffer c = true
+  /-- `apply_setting` keeps the timestamp offset; `host_set` seats it after (`setStamp`). -/
+  ts_offset_eq    : c'.send_cold.ts_offset = c.send_cold.ts_offset
 
 theorem start_keeping_wf {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

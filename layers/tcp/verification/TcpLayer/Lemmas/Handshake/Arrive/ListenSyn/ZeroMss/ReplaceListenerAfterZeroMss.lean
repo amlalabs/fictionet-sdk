@@ -51,6 +51,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -168,7 +169,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
           sg ends eff = ok accepted ∧
         arrive.Conn.listen_again mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored ∧
+          { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored ∧
         listener = { restored with incarnation.cold_mask := mask, changed := true } ∧
         (mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
         Tcp.owe_with_ts mem
@@ -476,7 +477,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (restore : arrive.Conn.listen_again
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored)
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true }) :
     TcpLayerTopCloseFrame.SlotWf laws config cs log slot listener := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -497,7 +498,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
   obtain ⟨_, actual, _, restoreRun, layout, _, wake, _, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
-      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   rw [restore] at restoreRun
   obtain rfl := ok_inj restoreRun
   obtain ⟨_, inc, historical, oldMatches, oldGen⟩ :=
@@ -551,7 +552,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (restore : arrive.Conn.listen_again
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored)
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener)
     (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cs log host.clock
@@ -584,7 +585,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
   obtain ⟨_, actual, _, actualRestore, layout, _, _, noReopen, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
-      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   rw [restore] at actualRestore
   obtain rfl := ok_inj actualRestore
   have wf := listener_slot_wf_after_zero_mss rows notBefore selected listening port accepts restore shape
@@ -617,20 +618,48 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       row_fresh_isn := FreshIsnClock.of_no_four noTuple
       reports_owed_sound := fun h => by rw [shape, layout]; rw [reports]; exact old.reports_owed_sound h
       advice_owed_sound := fun _ => by rw [shape, layout]; exact advice
-      cold_mask_sound := cold
-      live_no_reset := fun _ => by rw [shape, layout]; exact reset
-      live_no_close_report := fun h => by
-        rw [shape, layout]; rw [reports]
-        exact old.live_no_close_report (by rw [listening]; exact conn.State.noConfusion)
-      est_fin_none := fun h => by rw [state] at h; cases h
-      est_recv_fin := fun h => by rw [state] at h; cases h
-      rx_shift_eq := by rw [shape, layout]; exact shift
-      retrans_limits_wf := by rw [shape, layout]; exact r2
-      syn_una_iss_sync := fun h => (noTuple h).elim
-      ts_offset_sync := fun h => (noTuple h).elim
-      receive_shift_sync := fun h => (noTuple h).elim
-      pre_sync_clean := ?_
-      send_max_le_buf := fun h => (noTuple h).elim
+      toRowClauses := old.toRowClauses.frame [.coldMask, .coldTx, .coldRx, .state, .reset,
+          .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
+          .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling,
+          .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
+        (by row_same)
+        (by
+          row_rest
+          case coldMaskSound =>
+            exact cold
+          case liveNoReset =>
+            exact fun _ => by rw [shape, layout]; exact reset
+          case liveNoCloseReport =>
+            exact fun h => by
+              rw [shape, layout]; rw [reports]
+              exact old.live_no_close_report (by rw [listening]; exact conn.State.noConfusion)
+          case estFinNone =>
+            exact fun h => by rw [state] at h; cases h
+          case estRecvFin =>
+            exact fun h => by rw [state] at h; cases h
+          case rxShiftEq =>
+            rw [shape, layout]; exact shift
+          case retransLimitsWf =>
+            rw [shape, layout]; exact r2
+          case synUnaIssSync =>
+            exact fun h => (noTuple h).elim
+          case tsOffsetSync =>
+            exact fun h => (noTuple h).elim
+          case receiveShiftSync =>
+            exact fun h => (noTuple h).elim
+          case preSyncClean =>
+            refine ⟨?_, ?_, ?_⟩
+            · intro h
+              rw [state] at h
+              cases h
+            · intro _
+              rw [shape, layout]
+              exact ⟨rfl, rfl, rfl, window⟩
+            · intro h
+              rw [state] at h
+              cases h
+          case sendMaxLeBuf =>
+            exact fun h => (noTuple h).elim)
       slot_wf := wf
       reopen_saved_sync := fun _ _ h => by rw [shape, layout] at h; rw [noReopen] at h; cases h
       rto_floor := ?_
@@ -657,16 +686,6 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       pending_report_pullable := fun inc h pending => by
         have pullable := old.pending_report_pullable inc (oldActive inc h) pending
         exact ⟨by rw [shape, layout]; rw [reports]; exact pullable.1, pullable.2⟩ }
-  · refine ⟨?_, ?_, ?_⟩
-    · intro h
-      rw [state] at h
-      cases h
-    · intro _
-      rw [shape, layout]
-      exact ⟨rfl, rfl, rfl, window⟩
-    · intro h
-      rw [state] at h
-      cases h
   · intro _ _ h
     rw [shape, layout] at h
     simp [conn.Timers.NONE_eq] at h
@@ -715,7 +734,7 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (restore : arrive.Conn.listen_again
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored)
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener) (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
@@ -741,7 +760,7 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
   obtain ⟨_, actual, _, actualRestore, layout, _, _, _, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
-      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   rw [restore] at actualRestore
   obtain rfl := ok_inj actualRestore
   have state : listener.state = .Listen := by rw [shape, layout]

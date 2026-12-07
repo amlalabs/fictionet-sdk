@@ -535,7 +535,9 @@ structure ReopenNativeFacts
   send_wl1 : c'.send.wl1.val = seq.CYCLE.val + seg.seq.val
   send_fin : c'.send.fin = conn.Fin.None
   send_buffer : c'.send_buffer = { c.send_buffer with start := 0#usize, len := 0#usize }
-  send_cold : c'.send_cold = { conn.SendCold.EMPTY with ts_offset := c.send_cold.ts_offset }
+  /-- The send cold state starts empty; the timestamp offset is seated after the reopen
+  (`reopenStamp`). -/
+  send_cold : c'.send_cold = { conn.SendCold.EMPTY with ts_offset := c'.send_cold.ts_offset }
   sacked : c'.sacked = { c.sacked with len := 0#usize, dropped := 0#u64 }
   recv_irs : c'.recv.irs.val = seq.CYCLE.val + seg.seq.val
   recv_next : c'.recv.next.val = seq.CYCLE.val + seg.seq.val + 1
@@ -627,8 +629,6 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     seg ends now txSum txMaxLen shift mss cg mask irs next edge
   let resumed := { accepted with
     incarnation.opened := conn.Opened.Active,
-    incarnation.send_cold := { accepted.incarnation.send_cold with
-      ts_offset := c.incarnation.send_cold.ts_offset },
     reopen := { saved := some c.incarnation, from_tw := true, prev_max := c.incarnation.send.max } }
   obtain ⟨cold, hRefresh, hDefCold, hSound⟩ := refresh_cold_mask_spec iR iM eR eM resumed
   let d := { resumed with incarnation.cold_mask := cold }

@@ -2,6 +2,7 @@
 //! acknowledgments, and the close.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp, layout,
@@ -80,7 +81,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     let mut count = 0;
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let net = Network::V4 {
                 source: A,
                 destination: B,
@@ -98,7 +99,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
             moved = true;
             count += 1;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             assert_eq!(
                 w.1,
                 Network::V4 {
@@ -174,17 +175,17 @@ fn go_back_n_resends_a_later_segment_before_its_own_rto() {
     let (mut a, mut b) = open_pair();
     a.rows[0].set_nagle(false);
     let mut out = vec![0u8; 1600];
-    a.rows[0].send(&[1; 1460]).unwrap();
-    let w1 = a.pull(&mut out, 10).expect("segment 1");
+    crate::common::row_send(&mut a, 0, &[1; 1460]).unwrap();
+    let w1 = crate::common::pull(&mut a, &mut out, 10).expect("segment 1");
     let s1 = seq_of(&out[..w1.0]);
-    a.rows[0].send(&[2; 1460]).unwrap();
-    let w2 = a.pull(&mut out, 900).expect("segment 2");
+    crate::common::row_send(&mut a, 0, &[2; 1460]).unwrap();
+    let w2 = crate::common::pull(&mut a, &mut out, 900).expect("segment 2");
     let s2 = seq_of(&out[..w2.0]);
     assert_eq!(s2, s1.wrapping_add(1460));
     let rto = a.rows[0].incarnation.timers.retransmit;
     eprintln!("seg1 {s1} at 10, seg2 {s2} at 900, retransmit deadline {rto}");
-    a.tick(rto);
-    let r = a.pull(&mut out, rto).expect("timeout resend");
+    a.fire_timers(rto);
+    let r = crate::common::pull(&mut a, &mut out, rto).expect("timeout resend");
     let resent = out[..r.0].to_vec();
     eprintln!(
         "timeout resend seq {} len {} at {rto}",
@@ -196,11 +197,11 @@ fn go_back_n_resends_a_later_segment_before_its_own_rto() {
     // The peer's ACK of segment 1 (immediately or at its delayed-ACK time).
     let mut t = rto;
     let ack = loop {
-        if let Some(w) = b.pull(&mut out, t) {
+        if let Some(w) = crate::common::pull(&mut b, &mut out, t) {
             break out[..w.0].to_vec();
         }
         t += 10;
-        b.tick(t);
+        b.fire_timers(t);
         assert!(t < rto + 1000, "no ACK from the peer");
     };
     deliver(&mut a, false, &ack, t);
@@ -210,7 +211,7 @@ fn go_back_n_resends_a_later_segment_before_its_own_rto() {
         a.rows[0].incarnation.send.next,
         a.rows[0].incarnation.send.max
     );
-    let g = a.pull(&mut out, t).expect("go-back-N resend of segment 2");
+    let g = crate::common::pull(&mut a, &mut out, t).expect("go-back-N resend of segment 2");
     let again = seq_of(&out[..g.0]);
     eprintln!(
         "resend seq {again} at {t}; segment 2 last sent at 900, RTO then {}",

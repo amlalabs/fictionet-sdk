@@ -49,7 +49,7 @@ fn run(near_limit: bool) -> (u16, bool, Vec<Vec<u8>>) {
         r.next = next;
         r.edge = next + offered;
     }
-    b.rows[0].receive_read(40000).unwrap();
+    row_receive(&mut b, 0, 40000).unwrap();
     let owed = b.rows[0].incarnation.ack_owed;
     (before, owed, drain(&mut b, 2000))
 }

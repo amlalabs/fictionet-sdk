@@ -2,7 +2,9 @@
 //! acknowledgments, and the close.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
+use crate::common::row_send_written;
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Syns, Tcp, layout, runs_for,
 };
@@ -83,7 +85,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     let mut count = 0;
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let net = Network::V4 {
                 source: A,
                 destination: B,
@@ -101,7 +103,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
             moved = true;
             count += 1;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             assert_eq!(
                 w.1,
                 Network::V4 {
@@ -153,9 +155,9 @@ fn r1_reached_with_reports_off_then_on_before_the_resend() {
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     a.rows[0].set_reports(false);
     a.rows[0].send_buffer.write(b"hello");
-    a.rows[0].send_written(5).unwrap();
+    row_send_written(&mut a, 0, 5).unwrap();
     let mut out = vec![0u8; 1600];
-    let first = a.pull(&mut out, 0).expect("first send");
+    let first = crate::common::pull(&mut a, &mut out, 0).expect("first send");
     let una = seq_of(&out[..first.0]);
     let mut now = 0u64;
     let mut reports = 0;
@@ -164,11 +166,11 @@ fn r1_reached_with_reports_off_then_on_before_the_resend() {
     loop {
         now += 500;
         assert!(now < 200_000, "R1 never reached");
-        a.tick(now);
+        a.fire_timers(now);
         if a.rows[0].incarnation.retrans.retransmissions >= 3 {
             break;
         }
-        if a.rows[0].take_negative_advice() {
+        if crate::common::take_advice(&mut a) {
             advice += 1;
         }
         while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, now) {
@@ -176,7 +178,7 @@ fn r1_reached_with_reports_off_then_on_before_the_resend() {
                 reports += 1;
             }
         }
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(&mut a, &mut out, now) {
             if seq_of(&out[..w.0]) == una {
                 resends_before += 1;
             }
@@ -198,9 +200,8 @@ fn r1_reached_with_reports_off_then_on_before_the_resend() {
             report_before_resend = true;
         }
     }
-    let w = a
-        .pull(&mut out, now)
-        .expect("the retransmission goes at the expiry");
+    let w =
+        crate::common::pull(&mut a, &mut out, now).expect("the retransmission goes at the expiry");
     let resent = seq_of(&out[..w.0]);
     eprintln!(
         "sent seq {resent} (SND.UNA {una}) at {now}; report before it: {report_before_resend}"

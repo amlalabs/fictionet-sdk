@@ -3,7 +3,7 @@
 
 use fictionet_net::iface::{SocketSet, SocketStorage};
 use fictionet_net::socket::dns::{self, DnsQuery};
-use fictionet_net::socket::{Socket as AnySocket, dhcpv4, tcp, udp};
+use fictionet_net::socket::{Socket as AnySocket, SocketRef, dhcpv4, tcp, udp};
 use fictionet_net::wire::{IpAddress, Ipv4Address};
 
 const DNS1: Ipv4Address = Ipv4Address::new(1, 1, 1, 1);
@@ -43,10 +43,10 @@ fn socket_set_holds_tcp_udp_dhcpv4_and_dns_together() {
     let mut kinds = [0usize; 4];
     for (_, sock) in set.iter() {
         match sock {
-            AnySocket::Tcp(_) => kinds[0] += 1,
-            AnySocket::Udp(_) => kinds[1] += 1,
-            AnySocket::Dhcpv4(_) => kinds[2] += 1,
-            AnySocket::Dns(_) => kinds[3] += 1,
+            SocketRef::Tcp(_) => kinds[0] += 1,
+            SocketRef::Udp(_) => kinds[1] += 1,
+            SocketRef::Dhcpv4(_) => kinds[2] += 1,
+            SocketRef::Dns(_) => kinds[3] += 1,
         }
     }
     assert_eq!(kinds, [1, 1, 1, 1]);

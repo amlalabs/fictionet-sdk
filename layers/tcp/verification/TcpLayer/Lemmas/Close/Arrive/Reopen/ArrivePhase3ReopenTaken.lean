@@ -30,6 +30,8 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc.EndpointReopenSettingsReceived
 import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc.EndpointSnocReopenOld
 import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc.ReopenCarriedTransport
 import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralReopenRetained
+import TcpLayer.Lemmas.Close.Arrive.Reopen.ReopenStamp
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
 import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsSnocReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
@@ -372,10 +374,7 @@ private theorem rmi_reopen_new
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (htw : row.state = .TimeWait)
     (htp02 : TwPreserved row row2 now1)
-    (hreop_ok : arrive.Conn.reopen_from_time_wait
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row2 decoded seg row.ends now1 = ok c')
+    (hrf : TcpLayerTopCloseArriveSpec.ReopenNativeFacts (bufLaw laws) row2 c' decoded seg row.ends now1)
     (hnm_in' : slotRecordId i row ∈ names (toHostLog l'))
     (hnet_ver : (netSwap (TcpSegmentRfc.netOf net)).version =
       match row.ends.network with | .V4 _ _ => .v4 | .V6 _ _ => .v6)
@@ -417,10 +416,6 @@ private theorem rmi_reopen_new
   have hslot := hact.1
   have hrmi := hact.2.2.2
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
-  have hrf := reopen_facts_of_ok
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) hreop_ok
   have hid_eq : slotRecordId i c' = slotRecordId i row := by
     unfold slotRecordId; rw [hrf.generation, htp02.generation]
   have hlog_eq : cNew.log = reopenCarried inc.log y_syn m := List.append_nil _
@@ -533,7 +528,7 @@ private theorem rmi_reopen_new
     exact fun _ passive => by rw [hrf.opened] at passive; cases passive
   case syn_recv_crossing_offer =>
     exact fun _ hcr => by
-        exfalso; apply hcr; simp [hrf.send_cold, conn.SendCold.EMPTY_eq]
+        exfalso; apply hcr; rw [hrf.send_cold]; simp [conn.SendCold.EMPTY_eq]
   case agreed_scaling_sync =>
     exact fun _ _ => by
         have hpss : peerSyns cNew.proto = [segSpec] := by
@@ -880,7 +875,7 @@ private theorem rmi_reopen_new
   case urgent_sync =>
     exact fun _ => by
         rw [hent_eq, htransport.2.1]
-        simp [hrf.send_cold, conn.SendCold.EMPTY_eq]
+        rw [hrf.send_cold]; simp [conn.SendCold.EMPTY_eq]
   case alive_sync =>
     exact fun _ => by
         refine ⟨by rw [hrf.probes_unanswered]; exact Nat.zero_le _, ?_, ?_, ?_⟩
@@ -1096,7 +1091,7 @@ theorem arrive_phase3_reopen_taken
       rw [owed] at clean
       cases clean
     · rfl
-  obtain ⟨row2, c', rows_final, htp02, hreop_ok, htg, hcnt_f, hget_fi, hget_fne⟩ :=
+  obtain ⟨row2, reopened, c', rows_final, htp02, hreop_ok, stamped, htg, hcnt_f, hget_fi, hget_fne⟩ :=
     take_general_reopen_spec mem laws s rows' net bytes sy (dgCeBit dg) now1 hsame hdec hseg hign_seg
       hfind hrow_get htw (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le)
       hnot_tw1 hnot_ut1 hka_far hidle_eq retransmitUnarmed room hrep_sound_i hadv_sound_i hends_ok hcan
@@ -1353,10 +1348,11 @@ theorem arrive_phase3_reopen_taken
   have hslot_other_fwd : ∀ j r, j ≠ i → SlotSome mem s j r → SlotSome mem s' j r := by
     intro j r hji ⟨n, hn, hjlt, hrj⟩
     exact ⟨n, by rw [hcnt_f]; exact hn, hjlt, by rw [hget_fne j hji]; exact hrj⟩
-  have hrf := reopen_facts_of_ok
+  have hrf_reopened := reopen_facts_of_ok
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     (bufLaw laws) hreop_ok
+  have hrf := hrf_reopened.stamp stamped
   have resetNone : c'.reset = conn.Reset.None := by
     rw [hrf.reset, htp02.reset]
     exact hRows.live_no_reset i row hslot hact.2.1
@@ -1369,11 +1365,11 @@ theorem arrive_phase3_reopen_taken
   have hlast_c' : (cs' (slotRecordId i c')).getLast? = some cNew := by
     rw [hid_c', hcs'_nm]; simp
   have hrmi_new : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' cNew :=
-    rmi_reopen_new hRows hact htw htp02 hreop_ok hnm_in' hnet_ver rfl rfl rfl rfl rfl hisInit_s
+    rmi_reopen_new hRows hact htw htp02 hrf hnm_in' hnet_ver rfl rfl rfl rfl rfl hisInit_s
       rfl rfl hstmp_d hfl_s hrep hseq_s hwin_s
       hno_new howed_new hend_new hnrst_new hpab_new hph_new hest_new hos_new hps_new hrcv_new
   have hslotWf_new : SlotWf laws config cs' l' i c' :=
-    slotWf_reopen_new hRows hact htw htp02 hreop_ok hlast_c' hrmi_new
+    slotWf_reopen_new hRows hact htw htp02 hrf hlast_c' hrmi_new
   have hact_new : ActiveRowInc mem laws s' cs' l' i c' cNew :=
     ⟨hslot_i', (by rw [hrf.state]; intro h; cases h), hlast_c', hrmi_new⟩
   have hact_back : ∀ j r' c, ActiveRowInc mem laws s' cs' l' j r' c →
@@ -1618,37 +1614,47 @@ theorem arrive_phase3_reopen_taken
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hcnt_f]; exact hn, hle⟩
         rows := fun j r' hsl' => by
           rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
-          · exact
-              { cold_mask_sound := by
-                    exact hrf.cold_sound
-                live_no_reset := fun hst => by
-                    exact resetNone
-                live_no_close_report := fun hst => by
-                    rw [hrf.reports]; show row2.reports.close = conn.CloseReport.None
-                    rw [htp02.reports]
-                    exact hRows.live_no_close_report j row hslot (by rw [htw]; intro h; cases h)
-                est_fin_none := fun established => by
-                    rw [hrf.state] at established; cases established
-                est_recv_fin := fun established => by
-                    rw [hrf.state] at established; cases established
-                rx_shift_eq := by
-                    rw [hrf.recv_buffer, htp02.recv_buffer]; exact hRows.rx_shift_eq j row hslot
-                retrans_limits_wf := by
-                    exact hrf.r2_syn_ms
-                syn_una_iss_sync := fun hft => by
-                    exact ⟨fun _ => hrf.send_una.trans hrf.send_iss.symm, fun _ => Or.inr (Or.inl hrf.state)⟩
-                ts_offset_sync := fun hft => by
-                    dsimp only
-                    rw [hrf.send_cold, htp02.send_cold, hrf.ends_eq]
-                    exact hRows.ts_offset_sync j row hslot h4t
-                receive_shift_sync := fun hft => by
-                    rw [hrf.state, hrf.agreed_scaling, hrf.agreed_recv_shift, htp02.recv_buffer,
-                        hRows.rx_shift_eq j row hslot]
-                    cases decoded.options.window_scale <;> rfl
-                pre_sync_clean := by
-                    rw [hrf.state]; exact ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩
-                send_max_le_buf := fun hft' => by
-                    rw [hrf.send_max, hrf.send_fin, hrf.send_buffer]; unfold textStart; rw [hrf.send_una, hrf.send_iss]; omega }
+          · refine (hRows.rows j row hslot).frame
+              [.coldMask, .coldTx, .coldRx, .state, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen,
+                .recvFin, .recvNext, .recvEdge, .recvLen, .tsOffset, .receiveShift, .scaling,
+                .earlyLen, .activeTsOffer, .stamps] ?_ ?_
+            · row_same
+              case reset => rw [hrf.reset, htp02.reset]
+              case closeReport => rw [hrf.reports, htp02.reports]
+              case recvStorage => rw [hrf.recv_buffer, htp02.recv_buffer]
+              case r2Syn => exact hrf.r2_syn_ms.trans (hRows.retrans_limits_wf j row hslot).symm
+              case ends => exact hrf.ends_eq
+              case offerTimestamps => rw [hrf.settings, htp02.settings]
+            · row_rest
+              case coldMaskSound => exact hrf.cold_sound
+              case liveNoReset => exact fun _ => resetNone
+              case liveNoCloseReport =>
+                exact fun _ => by
+                  rw [hrf.reports]; show row2.reports.close = conn.CloseReport.None
+                  rw [htp02.reports]
+                  exact hRows.live_no_close_report j row hslot (by rw [htw]; intro h; cases h)
+              case estFinNone =>
+                exact fun established => by rw [hrf.state] at established; cases established
+              case estRecvFin =>
+                exact fun established => by rw [hrf.state] at established; cases established
+              case synUnaIssSync =>
+                exact fun _ => ⟨fun _ => hrf.send_una.trans hrf.send_iss.symm,
+                  fun _ => Or.inr (Or.inl hrf.state)⟩
+              case tsOffsetSync =>
+                have sameKey : s.key = key := hClk.key_eq
+                rw [← sameKey]
+                exact stamped.reopened hrf_reopened.state hrf_reopened.offer_of_stamps
+              case receiveShiftSync =>
+                exact fun _ => by
+                  rw [hrf.state, hrf.agreed_scaling, hrf.agreed_recv_shift, htp02.recv_buffer,
+                    hRows.rx_shift_eq j row hslot]
+                  cases decoded.options.window_scale <;> rfl
+              case preSyncClean =>
+                rw [hrf.state]; exact ⟨(fun h => by cases h), (fun h => by cases h), (fun h => by cases h)⟩
+              case sendMaxLeBuf =>
+                exact fun _ => by
+                  rw [hrf.send_max, hrf.send_fin, hrf.send_buffer]; unfold textStart
+                  rw [hrf.send_una, hrf.send_iss]; omega
           · exact hRows.rows j r' hsl0
         reopen_no_syn_data := hreop_no_data'
         all_syns_ws := hall_ws'
@@ -1930,9 +1936,11 @@ theorem arrive_phase3_reopen_taken
           by rw [hdl_ent, rttKept]; exact (hrmi.rto_sync h4t).2,
           nagleNow, ccNow, r2Now, userTimeout, keepAlive, keepInterval, reportsNow, diffserv, ttl,
           by rw [hdl_ent, openedKept]; exact oldActiveRole,
-          by
+          fun on => by
             simp only [hrf.ends_eq, sendColdKept]
-            exact hRows.ts_offset_sync j row hslot h4t,
+            exact hRows.ts_offset_sync j row hslot h4t (Or.inl (by
+              show row.incarnation.agreed.stamps = .On
+              rw [← agreedKept]; exact on)),
           by
             rw [agreedKept]
             have shift := hRows.receive_shift_sync j row hslot h4t
@@ -2252,10 +2260,18 @@ theorem arrive_phase3_reopen_taken
     TcpLayerTopRowsInvPlusClose.recordsInv_tw_reopen hold hcnt_f hget_fne hslot hget_fi hcs_eq
       hcs'_nm hcs'_ne htw huna_max (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le)
       htp02.last_send htp02 hrf
-      (TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_first_handoff _ _ _ _ (bufLaw laws)
-        _ _ _ _ _ _ hreop_ok)
-      (TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_syn_window _ _ _ _ (bufLaw laws)
-        _ _ _ _ _ _ hreop_ok)
+      (by
+        have handoff := TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_first_handoff _ _ _ _
+          (bufLaw laws) _ reopened _ _ _ _ hreop_ok
+        obtain ⟨_, same⟩ := stamped.rest
+        rw [same]
+        exact handoff)
+      (by
+        have window := TcpLayerTopRowsInvPlusClose.reopen_from_time_wait_syn_window _ _ _ _
+          (bufLaw laws) _ reopened _ _ _ _ hreop_ok
+        obtain ⟨_, same⟩ := stamped.rest
+        rw [same]
+        exact window)
       rfl rfl (by
         intro z
         have zv : c'.agreed.send_mss.val = 0 := congrArg UScalar.val z

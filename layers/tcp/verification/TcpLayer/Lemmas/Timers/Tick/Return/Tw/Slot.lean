@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnTwSlot`): the slot facts of the restored TIME-WAIT row
 
@@ -180,24 +181,41 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
       row_fresh_isn := FreshIsnClock.of_time_wait rfl
       reports_owed_sound := hro
       advice_owed_sound := hao
-      cold_mask_sound := hcold
-      live_no_reset := fun _ => hreset
-      live_no_close_report := fun _ => by
-        show (r1Reports rI).close = conn.CloseReport.None
-        rw [TcpLayerTopTimersTickReturnRows.r1Reports_close]
-        exact hI.live_no_close_report (by rw [hst]; exact fun h0 => by cases h0)
-      est_fin_none := fun established => by cases established
-      est_recv_fin := fun established => by cases established
-      rx_shift_eq := hI.rx_shift_eq
-      retrans_limits_wf := savedWf.r2_syn_ms
-      syn_una_iss_sync := fun _ => rSyn
-      ts_offset_sync := fun _ => by
-        change saved.send_cold.ts_offset.val = _
-        rw [show X.ends = rI.ends from savedEnds]
-        exact s83
-      receive_shift_sync := fun _ => restoredRow_receive_shift (row := rI) saved mask s84
-      pre_sync_clean := rPre
-      send_max_le_buf := fun _ => rSmb
+      toRowClauses := hI.toRowClauses.frame [.coldMask, .coldTx, .coldRx, .state, .reset,
+          .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
+          .recvEdge, .recvLen, .r2Syn, .tsOffset, .receiveShift, .scaling, .earlyLen,
+          .offerTimestamps, .activeTsOffer, .stamps]
+        (by row_same <;> first | (exact savedEnds) | (rfl))
+        (by
+          row_rest
+          case coldMaskSound =>
+            exact hcold
+          case liveNoReset =>
+            exact fun _ => hreset
+          case liveNoCloseReport =>
+            exact fun _ => by
+              show (r1Reports rI).close = conn.CloseReport.None
+              rw [TcpLayerTopTimersTickReturnRows.r1Reports_close]
+              exact hI.live_no_close_report (by rw [hst]; exact fun h0 => by cases h0)
+          case estFinNone =>
+            exact fun established => by cases established
+          case estRecvFin =>
+            exact fun established => by cases established
+          case retransLimitsWf =>
+            exact savedWf.r2_syn_ms
+          case synUnaIssSync =>
+            exact fun _ => rSyn
+          case tsOffsetSync =>
+            exact fun _ hmay => by
+              change saved.send_cold.ts_offset.val = _
+              rw [show X.ends = rI.ends from savedEnds]
+              exact s83 (hmay.stamps rNS)
+          case receiveShiftSync =>
+            exact fun _ => restoredRow_receive_shift (row := rI) saved mask s84
+          case preSyncClean =>
+            exact rPre
+          case sendMaxLeBuf =>
+            exact fun _ => rSmb)
       slot_wf := ?_
       reopen_saved_sync := fun _ _ h => by cases h
       rto_floor := fun _ _ h => absurd hrt h

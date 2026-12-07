@@ -27,9 +27,9 @@ use crate::seq::{max64, min64, sub0};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Run {
     /// The run's first position.
-    pub start: u64,
+    pub(crate) start: u64,
     /// The run's end: one past its last position.
-    pub end: u64,
+    pub(crate) end: u64,
 }
 
 impl Run {
@@ -43,15 +43,15 @@ impl Run {
 #[derive(Debug)]
 pub struct Runs<E> {
     /// The storage, its length the table's capacity.
-    pub rows: E,
+    pub(crate) rows: E,
     /// How many runs.
-    pub len: usize,
+    pub(crate) len: usize,
     /// The end of the highest range dropped for want of a place, or as a
     /// run the cumulative ACK fell in (`prune_below`), since the table was
     /// last cleared, or 0 with none. Every position at or past
     /// it that a range added since then covers is in a run, unless
     /// `reached` or `prune_below` has passed it.
-    pub dropped: u64,
+    pub(crate) dropped: u64,
 }
 
 /// The first of the `len` runs of `rows` that ends at or after `at`, or
@@ -267,7 +267,7 @@ const fn pipe(rows: &[Run], len: usize, una: u64, max: u64, edge: u64, rxt: u64)
 impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     /// A table of no runs on `rows`.
     #[must_use]
-    pub const fn new(rows: E) -> Self {
+    pub(crate) const fn new(rows: E) -> Self {
         Self {
             rows,
             len: 0,
@@ -277,12 +277,12 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
 
     /// The most runs the table holds.
     #[must_use]
-    pub fn capacity(&self) -> usize {
+    pub(crate) fn capacity(&self) -> usize {
         self.rows.as_ref().len()
     }
 
     /// Drops every run, and forgets the ranges dropped.
-    pub const fn clear(&mut self) {
+    pub(crate) const fn clear(&mut self) {
         self.len = 0;
         self.dropped = 0;
     }
@@ -290,7 +290,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     /// Records `start..end` as held, merged with the runs it touches.
     /// Answers the index of the resulting run, or `None` when a new run
     /// would exceed the capacity; `dropped` then reaches `end`.
-    pub fn add_at(&mut self, start: u64, end: u64) -> Option<usize> {
+    pub(crate) fn add_at(&mut self, start: u64, end: u64) -> Option<usize> {
         let (at, len) = add_at(self.rows.as_mut(), self.len, start, end);
         self.len = len;
         if at.is_none() & (start < end) {
@@ -302,13 +302,13 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     /// Records `start..end` as held, merged with the runs it touches.
     /// Answers whether it was recorded: a new run past the last place is
     /// not, and `dropped` then reaches `end`.
-    pub fn add(&mut self, start: u64, end: u64) -> bool {
+    pub(crate) fn add(&mut self, start: u64, end: u64) -> bool {
         self.add_at(start, end).is_some()
     }
 
     /// RCV.NXT moved to `next`: the end of the held text it now reaches,
     /// the first run removed when it starts at or before `next`.
-    pub fn reached(&mut self, next: u64) -> u64 {
+    pub(crate) fn reached(&mut self, next: u64) -> u64 {
         let (end, len) = reached(self.rows.as_mut(), self.len, next);
         self.len = len;
         end
@@ -318,7 +318,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     /// send-range tracking once `SND.UNA` advances to `ack`). A dropped run
     /// that ends past `ack` may hold ranges the peer reported above it, so
     /// `dropped` moves to its end, as for a range the full table drops.
-    pub fn prune_below(&mut self, ack: u64) {
+    pub(crate) fn prune_below(&mut self, ack: u64) {
         let (len, cut) = prune_below(self.rows.as_mut(), self.len, ack);
         self.len = len;
         if cut > self.dropped {
@@ -331,7 +331,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     /// Returns `(from, from)` when everything in `from..max` is `SACKed` or
     /// `from >= max`.
     #[must_use]
-    pub fn first_hole(&self, from: u64, max: u64) -> (u64, u64) {
+    pub(crate) fn first_hole(&self, from: u64, max: u64) -> (u64, u64) {
         first_hole(self.rows.as_ref(), self.len, from, max)
     }
 
@@ -347,7 +347,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     /// dropped, while every gap above is one the peer left. The octets are
     /// counted in every run, each of them `SACKed`.
     #[must_use]
-    pub fn lost_edge(&self, mss: u64) -> u64 {
+    pub(crate) fn lost_edge(&self, mss: u64) -> u64 {
         lost_edge(self.rows.as_ref(), self.len, mss, self.dropped)
     }
 
@@ -357,7 +357,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     /// one below `rxt`, one past the highest position sent again in this
     /// loss recovery, counts once more ("(b) If S1 <= `HighRxt`").
     #[must_use]
-    pub fn pipe(&self, una: u64, max: u64, edge: u64, rxt: u64) -> u64 {
+    pub(crate) fn pipe(&self, una: u64, max: u64, edge: u64, rxt: u64) -> u64 {
         pipe(self.rows.as_ref(), self.len, una, max, edge, rxt)
     }
 }

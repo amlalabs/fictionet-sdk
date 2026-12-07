@@ -57,8 +57,7 @@ def output.Conn.window_field
     ok (UScalar.cast .U16 i3)
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::build]:
-    Source: 'layers/tcp/src/output.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.build
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

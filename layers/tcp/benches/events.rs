@@ -10,9 +10,11 @@ use fictionet_bench_support::Counter;
 use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
-    Arenas, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, Syns, Tcp, runs_for,
+    Arenas, Config, Conn, Memory, NO_RESET, Owed, RESETS, Run, Tcp, runs_for,
 };
-use fictionet_proto_tcp::segment::Network;
+
+#[path = "../tests/wire/mod.rs"]
+mod wire;
 
 /// A host's arenas in vectors, sized once when it is made.
 struct Heap;
@@ -55,10 +57,10 @@ fn receive(h: &mut Host, name: TcpName, now: u64) -> usize {
 
 const EVENTS: [&str; 6] = [
     "SEND (write)",
-    "segment out (pull)",
+    "segment out (emit)",
     "data in (arrive)",
     "RECEIVE (consume)",
-    "ACK out (pull)",
+    "ACK out (emit)",
     "ACK in (arrive)",
 ];
 
@@ -104,14 +106,6 @@ fn main() {
         let b = read();
         overhead = overhead.min(b - a);
     }
-    let up = Network::V4 {
-        source: 0x0a00_0001,
-        destination: 0x0a00_0002,
-    };
-    let down = Network::V4 {
-        source: 0x0a00_0002,
-        destination: 0x0a00_0001,
-    };
     let mut a = host(1000);
     let mut b = host(5000);
     let TcpHostAnswer::Named(bn) = b.host_call(
@@ -138,12 +132,8 @@ fn main() {
     };
     let mut wire = vec![0u8; 1600];
     for _ in 0..3 {
-        while let Some(w) = a.pull(&mut wire, 1) {
-            b.take(&up, &wire[..w.0], Syns::Taken, 1);
-        }
-        while let Some(w) = b.pull(&mut wire, 1) {
-            a.take(&down, &wire[..w.0], Syns::Taken, 1);
-        }
+        wire::moved(&mut a, &mut b, 1);
+        wire::moved(&mut b, &mut a, 1);
     }
     let data = vec![7u8; 1460];
     if std::env::var("PROFILE").is_ok() {
@@ -151,11 +141,11 @@ fn main() {
         for _ in 0..2_000_000u64 {
             now += 1;
             send(&mut a, an, now, black_box(&data[..len]));
-            let w = a.pull(&mut wire, now).unwrap();
-            b.take(&up, black_box(&wire[..w.0]), Syns::Taken, now);
+            let (w, at) = wire::out(&mut a, now, &mut wire).unwrap();
+            wire::into(&mut b, now, black_box(&wire[..w]), at);
             receive(&mut b, bn, now);
-            let w2 = b.pull(&mut wire, now).unwrap();
-            a.take(&down, black_box(&wire[..w2.0]), Syns::Taken, now);
+            let (w2, at2) = wire::out(&mut b, now, &mut wire).unwrap();
+            wire::into(&mut a, now, black_box(&wire[..w2]), at2);
         }
         return;
     }
@@ -166,20 +156,20 @@ fn main() {
         let t0 = read();
         let n = send(&mut a, an, now, black_box(&data[..len]));
         let t1 = read();
-        let w = a.pull(&mut wire, now).unwrap();
+        let (w, at) = wire::out(&mut a, now, &mut wire).unwrap();
         let t2 = read();
-        b.take(&up, black_box(&wire[..w.0]), Syns::Taken, now);
+        wire::into(&mut b, now, black_box(&wire[..w]), at);
         let t3 = read();
         let k = receive(&mut b, bn, now);
         let t4 = read();
-        let w2 = b.pull(&mut wire, now).unwrap();
+        let (w2, at2) = wire::out(&mut b, now, &mut wire).unwrap();
         let t5 = read();
-        a.take(&down, black_box(&wire[..w2.0]), Syns::Taken, now);
+        wire::into(&mut a, now, black_box(&wire[..w2]), at2);
         let t6 = read();
         assert_eq!(n, len);
         assert_eq!(k, len);
-        assert!(a.pull(&mut wire, now).is_none());
-        assert!(b.pull(&mut wire, now).is_none());
+        assert!(wire::out(&mut a, now, &mut wire).is_none());
+        assert!(wire::out(&mut b, now, &mut wire).is_none());
         if round >= 1000 {
             let t = [t0, t1, t2, t3, t4, t5, t6];
             for i in 0..6 {

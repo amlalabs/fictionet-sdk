@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Reopen.ReopenRowSettings
+import TcpLayer.Lemmas.Close.Arrive.Reopen.ReopenStamp
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.ReopenFromTimeWaitFrameSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.ReopenFromTimeWaitSpec
@@ -93,11 +94,13 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
       (if row0.settings.offer_timestamps && seg.stamps.isSome then 12 else 0))
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row0.ends)
     (hcan : canReopenTw row0 seg = true) :
-    ∃ row2 c',
+    ∃ row2 reopened c',
       TwPreserved row0 row2 now1 ∧
       arrive_row_with iR iM eR eM row1 key decoded seg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (arrive.Reply.None, c') ∧
-      arrive.Conn.reopen_from_time_wait iR iM eR eM row2 decoded seg row0.ends now1 = ok c' := by
+      arrive.Conn.reopen_from_time_wait iR iM eR eM row2 decoded seg row0.ends now1 = ok reopened ∧
+      TcpLayerTsStamped.Stamped key reopened c'
+        (TcpLayerReopenedOffering.reopenedOffering reopened) := by
   obtain ⟨row1b, hrun1b, htp1b, hntw1b⟩ :=
     tick_live_time_wait_before_arrival iR iM eR eM row1 now1 htp1.state hka1
       hntw1 hnidl1 hidle1 unarmed
@@ -110,11 +113,13 @@ private theorem arrive_row_with_reopen_spec {B E : Type}
     have zero : c'.agreed.send_mss.val = 0 := congrArg UScalar.val noRoom
     rw [facts.agreed_send_mss, htp02.settings] at zero
     omega
-  refine ⟨row1b, c', htp02, ?_, hreop_ok⟩
+  obtain ⟨stamped, stampRun, stampFacts⟩ := TcpLayerReopenStamp.reopenStamp_stamped key c'
+  refine ⟨row1b, c', stamped, htp02, ?_, hreop_ok, stampFacts⟩
   rw [arrive_row_with_time_wait_reduce iR iM eR eM row1 row1b key decoded seg bytes net
-    row0.ends ce now1 htp1.now htp1b.state hntw1b hends hrun1b]
-  exact arrive_open_with_reopen_accepts iR iM eR eM row1b c' decoded seg bytes
-    row0.ends ce now1 hcan2 hreop_ok usable
+    row0.ends ce now1 htp1.now htp1b.state hntw1b hends hrun1b,
+    arrive_open_with_reopen_accepts iR iM eR eM row1b c' decoded seg bytes
+      row0.ends ce now1 hcan2 hreop_ok usable, bind_ok]
+  simp [stampRun]
 
 private theorem arrive_open_with_reopen_no_room {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -202,8 +207,11 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
   rcases branch with ⟨scope, stale, rfl⟩ | ⟨fresh, reset, zero⟩
   · have scope' := (kept.reopen_scope_eq tw seg).trans scope
     have stale' := kept.cannot_reopen tw seg stale
-    refine ⟨stepped, arrive_open_with_stale_spec iR iM eR eM stepped decoded seg bytes row.ends
-      ce now scope' stale', kept.state, kept.ends, kept.settings, (fun _ => kept), ?_⟩
+    refine ⟨stepped, ?_, kept.state, kept.ends, kept.settings, (fun _ => kept), ?_⟩
+    · rw [arrive_open_with_stale_spec iR iM eR eM stepped decoded seg bytes row.ends
+        ce now scope' stale', bind_ok]
+      have steppedState : stepped.incarnation.state = .TimeWait := kept.state
+      simp [TcpLayerReopenedOffering.reopenStamp_of_ne key (by rw [steppedState]; nofun)]
     intro fresh
     rw [stale] at fresh
     cases fresh
@@ -217,7 +225,13 @@ private theorem arrive_row_with_reopen_retained {B E : Type}
       arrive_open_with_reopen_no_room iR iM eR eM lwB stepped decoded seg bytes ce now admitted kept.state notDue zero'
         reply reset
     rw [kept.ends] at arrived
-    exact ⟨final, arrived, state, restoredEnds.trans kept.ends, settings.trans kept.settings,
+    have stampedRun : (do
+        let (reply, row2) ← arrive.Conn.arrive_open_with iR iM eR eM stepped decoded seg bytes row.ends ce now
+        let row3 ← TcpLayerReopenedOffering.reopenStamp key row2
+        ok (reply, row3)) = ok (reply, final) := by
+      rw [arrived, bind_ok]
+      simp [TcpLayerReopenedOffering.reopenStamp_of_ne key (by rw [state]; nofun)]
+    exact ⟨final, stampedRun, state, restoredEnds.trans kept.ends, settings.trans kept.settings,
       (fun stale => by rw [fresh] at stale; cases stale),
       fun _ => ⟨stepped, tentative, mask, kept, reads, restored, sound, deferred, lim⟩⟩
 
@@ -250,12 +264,14 @@ theorem take_general_reopen_spec
     (hadv_sound : row.retrans.negative_advice_owed = true → s.advice_owed = true)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok row.ends)
     (hcan : canReopenTw row seg = true) :
-    ∃ row2 c' rows_final,
+    ∃ row2 reopened c' rows_final,
       TwPreserved row row2 now1 ∧
       arrive.Conn.reopen_from_time_wait
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row2 decoded seg row.ends now1 = ok c' ∧
+        row2 decoded seg row.ends now1 = ok reopened ∧
+      TcpLayerTsStamped.Stamped s.key reopened c'
+        (TcpLayerReopenedOffering.reopenedOffering reopened) ∧
       Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
         ok (.Row i, { s with clock := now1, rows := rows_final }) ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
@@ -278,7 +294,7 @@ theorem take_general_reopen_spec
       hnot_idl hidle_eq hka_far unarmed hrep_sound hadv_sound
   obtain ⟨o1, back1, ho1, hrm1⟩ := laws.rows.1 rows1 i
   rw [hget1_i] at ho1; obtain rfl := Result.ok_injective ho1
-  obtain ⟨row2, c', htp02, harr_rw, hreop_ok⟩ :=
+  obtain ⟨row2, reopened, c', htp02, harr_rw, hreop_ok, stamped⟩ :=
     arrive_row_with_reopen_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -287,7 +303,7 @@ theorem take_general_reopen_spec
   have hrf := reopen_facts_of_ok
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) hreop_ok
+    (bufLaw laws) hreop_ok |>.stamp stamped
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
   have hrep_eq : c'.reports.pending = row.reports.pending := by
     simp only [hrf.reports]; exact congrArg conn.Reports.pending htp02.reports
@@ -315,7 +331,7 @@ theorem take_general_reopen_spec
         cases stamps : (row1.settings.offer_timestamps && seg.stamps.isSome) <;>
           simp [stamps] at roomLive ⊢ <;> omega
     simp [allowance]
-  refine ⟨row2, c', back1 (some c'), htp02, hreop_ok, ?_,
+  refine ⟨row2, reopened, c', back1 (some c'), htp02, hreop_ok, stamped, ?_,
     hcnt2.trans (hcnt1.trans hsame.1),
     by simpa using hupd2 i,
     fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩
@@ -559,10 +575,7 @@ theorem slotWf_reopen_new
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (htw : row.state = .TimeWait)
     (htp02 : TwPreserved row row2 now1)
-    (hreop_ok : arrive.Conn.reopen_from_time_wait
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row2 decoded seg row.ends now1 = ok c')
+    (hrf : TcpLayerTopCloseArriveSpec.ReopenNativeFacts (bufLaw laws) row2 c' decoded seg row.ends now1)
     (hlast' : (cs' (slotRecordId i c')).getLast? = some cNew)
     (hrmi' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c' cNew) :
     SlotWf laws config cs' l' i c' := by
@@ -581,10 +594,6 @@ theorem slotWf_reopen_new
   have h4t0 := hwf0.connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, _, _, _, hgen0⟩ :=
     h4t0 h4t
-  have hrf := reopen_facts_of_ok
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) hreop_ok
   have hrbuf_eq : row2.recv_buffer = row.recv_buffer := htp02.recv_buffer
   have hsbuf_eq : row2.send_buffer = row.send_buffer := htp02.send_buffer
   have hrearly_eq : row2.early = row.early := htp02.early

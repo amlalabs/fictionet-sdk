@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -277,21 +278,28 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
       fields.isn_eq state maxSent iss (kept .ends (by decide)) fields.isn_chosen_at_eq (Nat.le_refl _)
     reports_owed_sound := ?_
     advice_owed_sound := ?_
-    cold_mask_sound := fields.cold_sound
-    live_no_reset := by simpa only [state, fields.reset_eq] using slot.live_no_reset
-    live_no_close_report := by simpa only [state, fields.close_report_eq] using slot.live_no_close_report
-    est_fin_none := by simpa only [state, fin] using slot.est_fin_none
-    est_recv_fin := by simpa only [state, recvFin] using slot.est_recv_fin
-    rx_shift_eq := by simpa only [recvBuf] using slot.rx_shift_eq
-    retrans_limits_wf := by
-      simpa only [fields.syn_limit_eq] using slot.retrans_limits_wf
-    syn_una_iss_sync := by simpa only [state, una, iss] using slot.syn_una_iss_sync
-    ts_offset_sync := ?_
-    receive_shift_sync := by simpa only [state, agreed] using slot.receive_shift_sync
-    pre_sync_clean := by
-      simpa only [state, recvEdge, recvNext, fin, recvFin, recvBuf, maxSent, iss, agreed, recvEarly] using
-        slot.pre_sync_clean
-    send_max_le_buf := by simpa only [state, maxSent, fin, una, iss, textStart, sendBuf] using slot.send_max_le_buf
+    toRowClauses := slot.toRowClauses.frame [.coldMask, .coldTx, .coldRx, .reset, .closeReport,
+        .r2Syn, .tsOffset, .offerTimestamps, .activeTsOffer]
+      (by
+        row_same <;> first
+          | rw [recvBuf]
+          | rw [sendBuf]
+          | rw [recvEarly]
+          | rw [agreed])
+      (by
+        row_rest
+        case coldMaskSound =>
+          exact fields.cold_sound
+        case liveNoReset =>
+          simpa only [state, fields.reset_eq] using slot.live_no_reset
+        case liveNoCloseReport =>
+          simpa only [state, fields.close_report_eq] using slot.live_no_close_report
+        case retransLimitsWf =>
+          simpa only [fields.syn_limit_eq] using slot.retrans_limits_wf
+        case tsOffsetSync =>
+          exact slot.ts_offset_sync.frame (fun h => state ▸ h)
+            (fun hmay => hmay.of_eq (by rw [agreed]) (fun hs => ⟨state ▸ hs, kept .offerTs (by decide)⟩))
+            ends fields.ts_offset_eq)
     slot_wf := slot_wf_backoff slot branch run last currentMatch
     reopen_saved_sync := ?_
     rto_floor := fun _ _ => rtoFloor
@@ -324,7 +332,6 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
   · intro quiet
     rw [advice] at quiet
     exact (Bool.or_eq_false_iff.mp quiet).1
-  · simpa only [state, ends, fields.ts_offset_eq] using slot.ts_offset_sync
   · intro c activeAfter reopened
     obtain rfl := current c activeAfter
     rw [fields.reopen_eq] at reopened

@@ -1,59 +1,24 @@
-//! The host's connections as the streams interface's provider
-//! (`fictionet-interface-streams`): what a user reads and writes in place on
-//! a connection it names ([`InPlace`]), and RFC 9293 3.9.1's SEND, RECEIVE,
-//! CLOSE, ABORT, STATUS, and settings made on it at once ([`Calls`]).
+//! The host's connections as their user reads them: the octets ready on a
+//! connection it names and the room of its send buffer, where they lie, and
+//! its STATUS. What the user does with them is a host call (`host_call`).
 //!
-//! A slot is a local connection name ([`TcpName`], RFC 9293 3.9.1.1): the row
+//! A name is a local connection name ([`TcpName`], RFC 9293 3.9.1.1): the row
 //! and the OPEN count it was named at. A name from an earlier OPEN of the
 //! row, or a row that has returned to CLOSED (after peer RST, ABORT, R2
-//! timeout, or 2 MSL), names no stream (MUST-41), so it shows nothing and
-//! its calls are answered "error: connection does not exist".
+//! timeout, or 2 MSL), names no stream (MUST-41), so it shows nothing.
 
-use fictionet_core::Time;
 use fictionet_core::layer::Rows;
-use fictionet_interface_streams::over::Ending;
-use fictionet_interface_streams::tcp::{TcpName, TcpSetting, TcpStatus};
-use fictionet_interface_streams::{Call, Called, Calls, InPlace};
+use fictionet_interface_streams::tcp::{TcpError, TcpName, TcpState, TcpStatus};
 
 use crate::assemble::Run;
-use crate::conn::{Conn, State};
+use crate::conn::{Conn, Fin, State};
 use crate::memory::Memory;
-use crate::user::CallError;
-use crate::{Tcp, tcp_status_of};
-
-/// STATUS's answer as this provider gives it (RFC 9293 3.9.1.5).
-///
-/// The connection state, the octets awaiting acceptance (RECEIVE's byte count,
-/// "number of buffers pending receipt"), the octets in the send buffer,
-/// and whether the peer's FIN came after the last of them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Status {
-    /// The connection state (RFC 9293 3.3.2).
-    pub state: State,
-    /// Octets ready to read.
-    pub ready: u64,
-    /// Octets in the send buffer, sent or not.
-    pub queued: u64,
-    /// The peer's FIN came: no octet follows the ready ones (RFC 9293
-    /// 3.10.7.4, eighth check: "signal the user "connection closing"").
-    pub ended: bool,
-}
-
-impl Ending for Status {
-    #[inline]
-    fn ended(&self) -> bool {
-        self.ended
-    }
-
-    #[inline]
-    fn queued(&self) -> u64 {
-        self.queued
-    }
-}
+use crate::{Tcp, tcp_error_of, tcp_status_of};
 
 impl<M: Memory> Tcp<M> {
     /// The row `slot` names, if it still holds that live (non-CLOSED)
     /// connection.
+    #[inline]
     fn named(&self, slot: &TcpName) -> Option<&Conn<M::Buffer, M::Runs>> {
         match self.rows.row(slot.row) {
             Some(row) => {
@@ -70,6 +35,7 @@ impl<M: Memory> Tcp<M> {
 
     /// The row `slot` names, to change, if it still holds that live
     /// (non-CLOSED) connection.
+    #[inline]
     fn named_mut(&mut self, slot: &TcpName) -> Option<&mut Conn<M::Buffer, M::Runs>> {
         match self.rows.row_mut(slot.row) {
             Some(row) => {
@@ -124,143 +90,234 @@ impl<M: Memory> Tcp<M> {
             _ => None,
         }
     }
+
+    /// Whether row `at` holds a live connection with unread octets.
+    #[inline]
+    #[must_use]
+    pub fn row_ready(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => {
+                (row.recv_buffer.len > 0) && !matches!(row.incarnation.state, State::Closed)
+            }
+            None => false,
+        }
+    }
+
+    /// The state of row `at`, or `None` in CLOSED.
+    #[inline]
+    #[must_use]
+    pub fn row_state(&self, at: usize) -> Option<TcpState> {
+        match self.rows.row(at) {
+            Some(row) => crate::tcp_state_of(row.incarnation.state),
+            None => None,
+        }
+    }
+
+    /// Whether row `at` holds a live connection that may queue outbound octets.
+    #[inline]
+    #[must_use]
+    pub fn row_may_send(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => {
+                matches!(row.incarnation.state, State::Established | State::CloseWait)
+                    & matches!(row.incarnation.send.fin, Fin::None)
+            }
+            None => false,
+        }
+    }
+
+    /// Whether row `at` holds a live connection that may receive or has unread
+    /// octets.
+    #[inline]
+    #[must_use]
+    pub fn row_may_recv(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => {
+                !matches!(row.incarnation.state, State::Closed)
+                    & (matches!(
+                        row.incarnation.state,
+                        State::Established | State::FinWait1 | State::FinWait2
+                    ) | (row.recv_buffer.len > 0))
+            }
+            None => false,
+        }
+    }
+
+    /// Whether row `at` holds a live connection that may queue outbound octets
+    /// and has free send-buffer room.
+    #[inline]
+    #[must_use]
+    pub fn row_can_send(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => {
+                matches!(row.incarnation.state, State::Established | State::CloseWait)
+                    & matches!(row.incarnation.send.fin, Fin::None)
+                    & (row.send_buffer.room() > 0)
+            }
+            None => false,
+        }
+    }
+
+    /// Writes as much of `data` as fits into row `at`'s send buffer and
+    /// commits it (SEND, `SendWritten`) in one row lookup.
+    ///
+    /// # Errors
+    ///
+    /// `ConnectionDoesNotExist`, `ConnectionClosing`, or `InsufficientResources`
+    /// per `SendWritten`.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps send fast path inline in caller loops without call overhead"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn write_send_at(&mut self, at: usize, data: &[u8]) -> Result<usize, TcpError> {
+        let Some(row) = self.rows.row_mut(at) else {
+            return Err(TcpError::ConnectionDoesNotExist);
+        };
+        if let Some(e) = row.send_refusal() {
+            return Err(tcp_error_of(e));
+        }
+        if row.send_past_limit() {
+            return Err(TcpError::InsufficientResources);
+        }
+        let count = row.send_buffer.write(data);
+        if count > 0 {
+            row.owes = true;
+        }
+        Ok(count)
+    }
+
+    /// Reads ready octets from row `at` into `out` and consumes them (RECEIVE,
+    /// `ReceiveRead`) in one row lookup, returning `(count, row.owes)`.
+    ///
+    /// # Errors
+    ///
+    /// `ConnectionClosing` once the peer closed and all octets were read,
+    /// `ConnectionDoesNotExist` when the connection cannot receive yet or is
+    /// closed.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps receive fast path inline in caller loops without call overhead"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn read_recv_at(&mut self, at: usize, out: &mut [u8]) -> Result<(usize, bool), TcpError> {
+        let Some(row) = self.rows.row_mut(at) else {
+            return Err(TcpError::ConnectionDoesNotExist);
+        };
+        if matches!(row.incarnation.state, State::Closed) {
+            return Err(TcpError::ConnectionDoesNotExist);
+        }
+        if (row.recv_buffer.len > 0) & !out.is_empty() {
+            let (first, second) = ready_of(row);
+            let taken = copy_prefix(out, first);
+            let mut count = taken;
+            if (taken == first.len()) & (taken < out.len()) & !second.is_empty() {
+                count += copy_prefix(&mut out[taken..], second);
+            }
+            row.consume_nonempty(count);
+            return Ok((count, row.owes));
+        }
+        if row.recv_buffer.len > 0 {
+            return Ok((0, false));
+        }
+        match read_empty_at(row) {
+            None => Ok((0, false)),
+            Some(e) => Err(e),
+        }
+    }
+
+    /// Closes the live connection at row `at` (CLOSE); returns `None` when no
+    /// row is seated at `at`.
+    #[inline]
+    pub fn close_at(&mut self, now: u64, at: usize) -> Option<Result<(), TcpError>> {
+        let now = self.step_clock(now);
+        let Some(row) = self.rows.row_mut(at) else {
+            return None;
+        };
+        if matches!(row.incarnation.state, State::Closed) {
+            return Some(Err(TcpError::ConnectionDoesNotExist));
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        let res = row.close();
+        if row.reports.pending {
+            self.reports_owed = true;
+        }
+        Some(match res {
+            Ok(()) => Ok(()),
+            Err(e) => Err(tcp_error_of(e)),
+        })
+    }
+
+    /// Aborts the live connection at row `at` (ABORT); returns `None` when no
+    /// row is seated at `at`, `Some(false)` when already `CLOSED`, and
+    /// `Some(true)` when aborted.
+    #[inline]
+    pub fn abort_at(&mut self, now: u64, at: usize) -> Option<bool> {
+        let now = self.step_clock(now);
+        let Some(row) = self.rows.row_mut(at) else {
+            return None;
+        };
+        if matches!(row.incarnation.state, State::Closed) {
+            return Some(false);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        if row.time_wait_due(now) {
+            row.tick(now);
+        }
+        let res = row.abort();
+        if row.reports.pending {
+            self.reports_owed = true;
+        }
+        Some(res.is_ok())
+    }
+}
+
+/// Empty-buffer result for `read_recv_at`: `None` when open to receive (`Ok(0)`),
+/// `Some(ConnectionClosing)` after peer FIN or closing states, else
+/// `Some(ConnectionDoesNotExist)`.
+#[cold]
+#[inline(never)]
+const fn read_empty_at<B, E>(row: &Conn<B, E>) -> Option<TcpError> {
+    if row.incarnation.recv.fin
+        | matches!(
+            row.incarnation.state,
+            State::Closing | State::LastAck | State::TimeWait
+        )
+    {
+        return Some(TcpError::ConnectionClosing);
+    }
+    if matches!(
+        row.incarnation.state,
+        State::Established | State::FinWait1 | State::FinWait2
+    ) {
+        None
+    } else {
+        Some(TcpError::ConnectionDoesNotExist)
+    }
+}
+
+/// Copies `src.len().min(dst.len())` bytes from `src` into `dst`.
+#[inline]
+fn copy_prefix(dst: &mut [u8], src: &[u8]) -> usize {
+    let n = if src.len() < dst.len() {
+        src.len()
+    } else {
+        dst.len()
+    };
+    if n > 0 {
+        dst[..n].copy_from_slice(&src[..n]);
+    }
+    n
 }
 
 /// The octets ready on `row`, where they lie.
+#[inline]
 fn ready_of<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &Conn<B, E>,
 ) -> (&[u8], &[u8]) {
     row.readable()
-}
-
-/// STATUS of `row`.
-const fn status_of<B, E>(row: &Conn<B, E>) -> Status {
-    Status {
-        state: row.incarnation.state,
-        ready: row.recv_buffer.len as u64,
-        queued: row.send_buffer.len as u64,
-        ended: row.incarnation.recv.fin,
-    }
-}
-
-impl<M: Memory> InPlace<TcpName> for Tcp<M> {
-    type Info = Status;
-
-    fn readable(&self, slot: &TcpName) -> (&[u8], &[u8]) {
-        match self.named(slot) {
-            Some(row) => ready_of(row),
-            None => (&[], &[]),
-        }
-    }
-
-    fn readable_front_mut(&mut self, _slot: &TcpName) -> Option<&mut [u8]> {
-        // The ready octets are TCP's until RECEIVE: a reader reads them,
-        // it does not change them.
-        None
-    }
-
-    #[allow(
-        clippy::redundant_pattern_matching,
-        reason = "pattern match avoids Option::is_some in Aeneas translation"
-    )]
-    fn writable_front_mut(&mut self, slot: &TcpName) -> Option<&mut [u8]> {
-        match self.named_mut(slot) {
-            Some(row) => {
-                if matches!(row.send_refusal(), Some(_)) {
-                    return None;
-                }
-                let free = row.send_buffer.free_mut();
-                if free.is_empty() { None } else { Some(free) }
-            }
-            None => None,
-        }
-    }
-
-    fn room(&self, slot: &TcpName) -> usize {
-        match self.named(slot) {
-            Some(row) => row.send_buffer.room(),
-            None => 0,
-        }
-    }
-
-    fn ready(&self, slot: &TcpName) -> u64 {
-        match self.named(slot) {
-            Some(row) => row.recv_buffer.len as u64,
-            None => 0,
-        }
-    }
-
-    fn status(&self, slot: &TcpName) -> Option<Status> {
-        match self.named(slot) {
-            Some(row) => Some(status_of(row)),
-            None => None,
-        }
-    }
-}
-
-impl<M: Memory> Calls<TcpName, (), TcpSetting, Status, CallError> for Tcp<M> {
-    fn takes(&self, _slot: &TcpName, _call: &Call<()>) -> bool {
-        // Every call is carried out or refused when it is made.
-        true
-    }
-
-    fn call(&mut self, now: Time, slot: &TcpName, call: Call<()>) -> Called<Call<()>, CallError> {
-        let now = self.step_clock(now.0);
-        let Some(row) = self.named_mut(slot) else {
-            return Called::Gone(CallError::ConnectionDoesNotExist);
-        };
-        if matches!(row.incarnation.state, State::Closed) {
-            return Called::Refused(CallError::ConnectionDoesNotExist);
-        }
-        if now > row.now {
-            row.now = now;
-        }
-        let done = match call {
-            Call::Send { count, params: () } => row.send_written_urgent(count as usize, false),
-            Call::Receive { count } => {
-                if count > row.recv_buffer.len as u64 {
-                    Err(CallError::InsufficientResources)
-                } else {
-                    row.receive_read(count as usize)
-                }
-            }
-            Call::Close => row.close(),
-            Call::Abort => row.abort(),
-        };
-        let reported = row.reports.pending;
-        if reported {
-            self.reports_owed = true;
-        }
-        match done {
-            Ok(()) => Called::Taken,
-            Err(e) => Called::Refused(e),
-        }
-    }
-
-    fn set(
-        &mut self,
-        now: Time,
-        slot: &TcpName,
-        settings: TcpSetting,
-    ) -> Called<TcpSetting, CallError> {
-        let now = self.step_clock(now.0);
-        let Some(row) = self.named_mut(slot) else {
-            return Called::Gone(CallError::ConnectionDoesNotExist);
-        };
-        if matches!(row.incarnation.state, State::Closed) {
-            return Called::Refused(CallError::ConnectionDoesNotExist);
-        }
-        if now > row.now {
-            row.now = now;
-        }
-        row.apply_setting(settings);
-        Called::Taken
-    }
-
-    fn status(&mut self, _now: Time, slot: &TcpName) -> Result<Status, CallError> {
-        match self.named(slot) {
-            Some(row) => Ok(status_of(row)),
-            None => Err(CallError::ConnectionDoesNotExist),
-        }
-    }
 }

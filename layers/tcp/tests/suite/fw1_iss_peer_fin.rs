@@ -94,7 +94,7 @@ fn from_a_options(seq: u32, ack: u32, flags: u8, window: u16, options: Summary) 
 fn drain(h: &mut Host, now: u64) -> Vec<Decoded> {
     let mut out = vec![0u8; 1600];
     let mut got = Vec::new();
-    while let Some((n, net)) = h.pull(&mut out, now) {
+    while let Some((n, net)) = crate::common::pull(h, &mut out, now) {
         got.push(segment::decode(&net, &out[..n]).expect("own segment decodes"));
         assert!(got.len() < 16, "the host keeps sending");
     }

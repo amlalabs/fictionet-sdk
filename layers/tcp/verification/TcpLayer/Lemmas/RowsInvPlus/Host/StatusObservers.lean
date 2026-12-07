@@ -212,9 +212,12 @@ private theorem rmi_snoc_status_or_setting_cong {l : List (CallsEv Msg)} {i : Us
     snoc_status_or_setting_observers inc.agreed (entries inc.log) t uc huc
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log); rw [hent, hp]
-  have hsc : row'.send_cold = { row.send_cold with active_ts_offer := row'.send_cold.active_ts_offer } :=
-    congrArg (fun cold : conn.SendCold => { cold with active_ts_offer := row'.send_cold.active_ts_offer })
-      hpres.send_cold
+  have hsc : row'.send_cold =
+      { row.send_cold with
+        active_ts_offer := row'.send_cold.active_ts_offer
+        ts_offset := row'.send_cold.ts_offset } := by
+    have fields := TcpLayerTopHandshakeStatusSet.send_cold_fields hpres
+    exact fields
   rw [hproto] at hest
   have before := (hrm.cong_sync (hst ▸ hft) hest).2.2.2.2.2.2.2.2.2.2.2
   unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at before ⊢
@@ -315,9 +318,12 @@ theorem rmi_snoc_status_or_setting
       (by cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc <;> rfl)
   have hnot_open : ∀ t0 la, (Ev.entry (Message := Msg) (.user t uc)) ≠ .entry (.user t0 (.openPassive la)) := by
     intro t0 la h0; cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc <;> cases h0
-  have hsc : row'.send_cold = { row.send_cold with active_ts_offer := row'.send_cold.active_ts_offer } :=
-    congrArg (fun cold : conn.SendCold => { cold with active_ts_offer := row'.send_cold.active_ts_offer })
-      hpres.send_cold
+  have hsc : row'.send_cold =
+      { row.send_cold with
+        active_ts_offer := row'.send_cold.active_ts_offer
+        ts_offset := row'.send_cold.ts_offset } := by
+    have fields := TcpLayerTopHandshakeStatusSet.send_cold_fields hpres
+    exact fields
   have hlive' : connectionLive inc.agreed (entries inc'.log) inc.start.isReopened =
       connectionLive inc.agreed (entries inc.log) inc.start.isReopened := by
     unfold connectionLive; rw [hent, hp]; simp only [List.any_append, List.any_cons, List.any_nil, Bool.or_false]

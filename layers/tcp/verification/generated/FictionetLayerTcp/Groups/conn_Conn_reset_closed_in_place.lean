@@ -29,8 +29,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::reset_closed_in_place]:
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/conn.rs' -/
 def conn.Conn.reset_closed_in_place
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

@@ -3,6 +3,7 @@
 
 use crate::common;
 use crate::common::Opens;
+use crate::common::row_send;
 
 use common::{A_TO_B, B_TO_A, F_ACK, Host, drain, made, seq_of, text_len};
 use fictionet_layer_tcp::{Bound, Ends, Recovery, State, Syns, lift_seq, wire};
@@ -72,7 +73,7 @@ fn early_ack_of_original_send_keeps_recovery_round_open() {
             break;
         }
         let k = (r.congestion.cwnd / mss) as usize;
-        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        row_send(&mut a, 0, &vec![1u8; k * mss as usize]).unwrap();
         let _ = drain(&mut a, now);
         let max = a.rows[0].incarnation.send.max;
         now += 40;
@@ -93,11 +94,11 @@ fn early_ack_of_original_send_keeps_recovery_round_open() {
     // Seven segments out at T.
     let u = r.send.una;
     let p = |i: u64| u + i * mss;
-    a.rows[0].send(&vec![2u8; 7 * mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![2u8; 7 * mss as usize]).unwrap();
     let t0 = now;
     let out0 = drain(&mut a, t0);
     assert_eq!(out0.len(), 7, "seven segments");
-    a.rows[0].send(&vec![3u8; 40 * mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![3u8; 40 * mss as usize]).unwrap();
     // T + 40: a duplicate ACK SACKing P1..P3.
     now = t0 + 40;
     b_ack(&mut a, bseq, u, &[(p(1), p(4))], now);

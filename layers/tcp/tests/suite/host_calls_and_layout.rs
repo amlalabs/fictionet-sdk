@@ -1,23 +1,21 @@
 //! Unit tests for Stage 2 (`tcp-pre-inv-fixes`) invariants:
 //! - `Tcp::new` mutable row reset & `MAX_HALF` bounds + overflow-safe `layout`
 //! - `Tcp::host_call` (all arms including `Set` and post-CLOSE receive refusal)
-//! - `stream.rs` (`InPlace` + `Calls` + `Ending`, `State::Closed` guard, over-receive refusal)
+//! - `stream.rs` (the views: `State::Closed` guard, over-receive refusal)
 //! - `alive.rs` (`arm_idle` eligibility & positive clamp)
 //! - `Owed` `{ tos, hop_limit }` propagation on deferred `<RST>`
 //! - Incarnation reuse guards (`reports.pending`, `generation == u64::MAX`, `Reset::Owed`)
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::Opens;
+use fictionet_core::Address;
 use fictionet_core::layer::Layer;
-use fictionet_core::{Address, Time};
-use fictionet_interface_streams::over::Ending;
 use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHopLimit, TcpHostAnswer, TcpHostCall, TcpSetting, TcpState,
 };
-use fictionet_interface_streams::{Call, Called, Calls, InPlace};
 use fictionet_layer_tcp::{
-    Arenas, Bound, COLD_DEFERRED, CallError, CloseReport, Config, Conn, Ends, FAR, MAX_HALF,
-    Memory, NO_RESET, Owed, RESETS, Receive, Reset, Run, State, Syns, Tcp, layout, runs_for,
+    Arenas, Bound, COLD_DEFERRED, CloseReport, Config, Conn, Ends, FAR, MAX_HALF, Memory, NO_RESET,
+    Owed, RESETS, Receive, Reset, Run, State, Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -64,6 +62,16 @@ fn make_host(rows: usize, seed: u32) -> Host {
     .expect("arenas fit layout")
 }
 
+/// `Tcp::new` keeps the ISN key it is given (RFC 6528 section 3: the secret
+/// key of `F()`), as it was given.
+#[test]
+fn new_keeps_the_isn_key() {
+    let host = make_host(1, 0x5eed);
+    let mut key = [0u8; 32];
+    key[..4].copy_from_slice(&0x5eed_u32.to_le_bytes());
+    assert_eq!(host.key, key);
+}
+
 const A_IP: u32 = 0x0a00_0001;
 const B_IP: u32 = 0x0a00_0002;
 
@@ -71,11 +79,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     let mut out = vec![0u8; 1600];
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let _ = b.take(&w.1, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&w.1, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
@@ -299,7 +307,7 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
 }
 
 #[test]
-fn stream_in_place_and_calls_guard_closed_and_over_receive() {
+fn views_and_host_calls_guard_closed_and_over_receive() {
     let mut a = make_host(1, 3);
     let mut b = make_host(1, 4);
     let bn = b.listen(0, 80, Bound::Any).expect("listen");
@@ -319,51 +327,46 @@ fn stream_in_place_and_calls_guard_closed_and_over_receive() {
         .expect("connect");
     settle(&mut a, &mut b, 20);
 
-    // Write via InPlace + Calls on A and read on B.
-    let buf = a.writable_front_mut(&an).expect("writable");
-    buf[..4].copy_from_slice(b"ping");
-    assert!(matches!(
-        Calls::call(
-            &mut a,
-            Time(20),
-            &an,
-            Call::Send {
+    // Write in place in the send room on A, SEND it, and read on B.
+    let (room, _) = a.send_room(an).expect("send room");
+    room[..4].copy_from_slice(b"ping");
+    assert_eq!(
+        a.host_call(
+            20,
+            TcpHostCall::SendWritten {
+                name: an,
                 count: 4,
-                params: (),
+                urgent: false,
             }
         ),
-        Called::Taken
-    ));
+        TcpHostAnswer::Taken
+    );
     settle(&mut a, &mut b, 30);
 
-    let st = InPlace::status(&b, &bn).expect("live status");
+    let st = b.status(bn).expect("live status");
     assert_eq!(st.ready, 4);
-    assert!(!st.ended());
-    assert_eq!(st.queued(), 0);
+    assert!(!st.closed_there);
+    assert_eq!(st.queued, 0);
 
-    // Over-receive (> ready) MUST be refused with InsufficientResources.
-    assert!(matches!(
-        Calls::call(&mut b, Time(30), &bn, Call::Receive { count: 5 }),
-        Called::Refused(CallError::InsufficientResources)
-    ));
-    assert!(matches!(
-        Calls::call(&mut b, Time(30), &bn, Call::Receive { count: 4 }),
-        Called::Taken
-    ));
-    assert_eq!(b.ready(&bn), 0);
+    // A RECEIVE of more than is ready takes what is ready.
+    assert_eq!(
+        b.host_call(30, TcpHostCall::ReceiveRead { name: bn, count: 5 }),
+        TcpHostAnswer::Received(4)
+    );
+    assert_eq!(b.status(bn).expect("live status").ready, 0);
 
-    // After Abort, row is State::Closed: InPlace::status MUST immediately return None!
-    assert!(matches!(
-        Calls::call(&mut b, Time(40), &bn, Call::Abort),
-        Called::Taken
-    ));
-    assert!(InPlace::status(&b, &bn).is_none());
-    assert_eq!(InPlace::readable(&b, &bn), (&[][..], &[][..]));
-    assert!(b.writable_front_mut(&bn).is_none());
-    assert!(matches!(
-        Calls::call(&mut b, Time(40), &bn, Call::Close),
-        Called::Gone(CallError::ConnectionDoesNotExist)
-    ));
+    // After Abort, row is State::Closed: STATUS MUST immediately return None!
+    assert_eq!(
+        b.host_call(40, TcpHostCall::Abort { name: bn }),
+        TcpHostAnswer::Taken
+    );
+    assert!(b.status(bn).is_none());
+    assert_eq!(b.readable(bn), (&[][..], &[][..]));
+    assert!(b.send_room(bn).is_none());
+    assert_eq!(
+        b.host_call(40, TcpHostCall::Close { name: bn }),
+        TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist)
+    );
 }
 
 #[test]

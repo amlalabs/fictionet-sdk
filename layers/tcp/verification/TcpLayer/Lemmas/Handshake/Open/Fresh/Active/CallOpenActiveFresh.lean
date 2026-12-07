@@ -21,7 +21,6 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.StepFreshOpenActiveWithEstimator
 import TcpLayer.Lemmas.Handshake.Open.Helpers
-import TcpLayer.Lemmas.Handshake.Open.TsOffset
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.StatusSet.Times
@@ -72,9 +71,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
-    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
-    (ts_off : U32)
-    (hts_sync : ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296) :
+    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -87,7 +84,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
         row ends eff g = ok (.Ok (), row') ∧
       ev.time = some t ∧
       TcpTopRel mem laws config key
-        { s_in with rows := back (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }),
+        { s_in with rows := back (some row'),
                     generation := g }
         (l ++ [ev])
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
@@ -95,7 +92,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime r l [ev] t t := by
   obtain ⟨g, result, back, event, facts, _⟩ := step_fresh_open_active_with_estimator
     now eff at_ la lp ra rp net data row hRel heff heq_in hnet hslot hcl hrst
-    hgen hrep0 hconf href ts_off hts_sync
+    hgen hrep0 hconf href
   exact ⟨g, result, back, event, facts⟩
 
 /-- A fresh active OPEN with no reset to flush uses the actual prior
@@ -141,15 +138,9 @@ theorem call_open_active_fresh
   have hc_cl_eq : ({ c with incarnation.state := conn.State.Closed } : conn.Conn Bf Rn) = c := by
     rw [← show c.incarnation.state = .Closed from hcl]
   obtain ⟨s_fl, hfl, heq_fl, -⟩ := flush_row_reset_none_spec laws.rows s1 row (Or.inr ⟨c, ho, hrst⟩)
-  obtain ⟨ts_off, hts_off, hts_val⟩ := ts_offset_spec s_fl.key ends
-  have hts_sync :
-      ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
-    have hkey_fl : s_fl.key = key := heq_fl.2.2.2.1.trans hRel.clock_inv.key_eq
-    rw [hkey_fl] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
   obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hRel'', hforward⟩ := step_fresh_open_active now eff row la lp ra rp
-    net data c hRel heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href ts_off hts_sync
-  let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row''), generation := g }
+    net data c hRel heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href
+  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Named { row := row, generation := g }, []), s'') :=
     tcpHostApi_call_eq (by
@@ -168,7 +159,7 @@ theorem call_open_active_fresh
       rw [hc_cl_eq, href, bind_ok]; dsimp only
       rw [hreus1, bind_ok]; simp only [↓reduceIte]
       rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [hfl, bind_ok, hts_off, bind_ok, hg, bind_ok, hmut, bind_ok]
+      rw [hfl, bind_ok, hg, bind_ok, hmut, bind_ok]
       simp only [uncurry_apply_pair]
       rw [hoa, bind_ok]
       simp only [bind_ok, uncurry_apply_pair]

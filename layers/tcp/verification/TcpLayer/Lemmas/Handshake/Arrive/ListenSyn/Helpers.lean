@@ -274,7 +274,7 @@ theorem accept_syn_write_containment
       row mss ws sack seg ends now = ok row')
     (agreed : Agreed) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
     (prefixOk : ∀ e ∈ tr, ListenEntryOk row.bound e) :
-    let written := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+    let written := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some written)) at_ = ok (some written) ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp written.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto agreed (tr ++ [.received rx more])).estimate := by
@@ -284,7 +284,7 @@ theorem accept_syn_write_containment
     (bufLaw laws) row row' mss ws sack seg ends now listening accepted
   dsimp only
   obtain ⟨_, read⟩ := laws.rows.2.1 rows at_ row back mutation
-    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
   refine ⟨by simpa only [↓reduceIte] using read at_, ?_⟩
   rw [rtoAfter_listen_syn tcpEndpointConfig.rto agreed prefixOk rx more]
   change RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate none

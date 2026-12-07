@@ -120,7 +120,7 @@ impl Host {
     }
 
     fn socket(&mut self) -> &mut Socket<'static> {
-        self.set.get_mut(self.socket)
+        self.set.get_mut::<Socket<'static>>(self.socket)
     }
 
     /// Sends `len` octets to `to` and returns the one packet that left.

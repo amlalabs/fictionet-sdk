@@ -825,7 +825,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     accept_syn_spec bR bM eR eM (bufLaw laws) row1 decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock
   let stamped : conn.Conn Bf Rn :=
-    { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+    { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by
     rw [stamps, Option.isSome_map]
   have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
@@ -838,8 +838,8 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have listened : listen bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock = ok (.None, stamped) := by
     rw [(listen_spec bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends clock).2.2.1 noRst noAck (bne_iff_ne.mpr synSet) noFin,
-      offsetRun, bind_ok, acceptRun, bind_ok]
+      decoded.options.sack_permitted seg ends clock).2.2.1 _ offsetRun noRst noAck (bne_iff_ne.mpr synSet) noFin,
+      acceptRun, bind_ok]
     simp only [nonzeroMss, ↓reduceIte]
     rfl
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net

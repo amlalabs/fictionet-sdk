@@ -230,11 +230,11 @@ theorem listen_zero_mss_readback {B E : Type}
       final.reopen.from_tw = false ∧ final.reopen.saved = none ∧
       ∃ restored : conn.Conn B E, ∃ mask : U8,
         arrive.Conn.listen_again bR bM eR eM
-          { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored ∧
+          { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored ∧
         final = { restored with incarnation.cold_mask := mask, changed := true } ∧
         (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   let stamped : conn.Conn B E :=
-    { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+    { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   have stampedState : stamped.incarnation.state = .SynReceived := state
   have stampedPassive : stamped.incarnation.opened = .Passive := passive
   have sameState : ({ stamped with incarnation.state := .SynReceived, incarnation.opened := .Passive } : conn.Conn B E) = stamped := by
@@ -260,8 +260,8 @@ theorem listen_zero_mss_readback {B E : Type}
     simp only [lift, bind_ok, noQueue, ↓reduceIte]
     rw [refreshed, bind_ok]
   have native : listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) := by
-    rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 rst ack syn fin,
-      timestampOffset, bind_ok, acceptedRun, bind_ok]
+    rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 _ timestampOffset rst ack syn fin,
+      acceptedRun, bind_ok]
     simp only [zero, ↓reduceIte]
     change (do let updated ← arrive.Conn.reset bR bM eR eM stamped
                let response ← arrive.reset_for seg

@@ -2,6 +2,7 @@
 //! retransmission timeout limits, and RECEIVE refusal.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled};
@@ -65,11 +66,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     let mut out = vec![0u8; 1600];
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let _ = b.take(&w.1, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&w.1, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
@@ -138,7 +139,7 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
     let mut a = make_host(1, 1);
     a.connect(0, ends_ab(10000), 1).expect("connect");
     let mut out = vec![0u8; 1600];
-    let (n, net) = a.pull(&mut out, 1).expect("A's SYN");
+    let (n, net) = crate::common::pull(&mut a, &mut out, 1).expect("A's SYN");
     let _ = b.take(&net, &out[..n], Syns::Taken, 1);
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 
@@ -155,10 +156,10 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
         TcpHostAnswer::Taken
     );
 
-    let (n, net) = b.pull(&mut out, 3).expect("B's SYN,ACK");
+    let (n, net) = crate::common::pull(&mut b, &mut out, 3).expect("B's SYN,ACK");
     let mut stranger = make_host(1, 9);
     let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
-    let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
+    let (n, net) = crate::common::pull(&mut stranger, &mut out, 3).expect("the stranger's RST");
     let _ = b.take(&net, &out[..n], Syns::Taken, 3);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
 
@@ -182,7 +183,7 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
         ),
         TcpHostAnswer::Taken
     );
-    let (n, _) = b.pull(&mut out, 5).expect("the 1000 octets");
+    let (n, _) = crate::common::pull(&mut b, &mut out, 5).expect("the 1000 octets");
     assert_eq!(n, 20 + 1000);
     assert_eq!(
         call(
@@ -197,7 +198,7 @@ fn setting_made_in_syn_received_persists_across_return_to_listen() {
         ),
         TcpHostAnswer::Taken
     );
-    let short = b.pull(&mut out, 5).map(|(n, _)| n);
+    let short = crate::common::pull(&mut b, &mut out, 5).map(|(n, _)| n);
     assert_eq!(
         short,
         Some(20 + 10),
@@ -262,11 +263,11 @@ fn r2_set_below_r1_closes_after_r1_plus_one_timeouts() {
     let mut closed_at = None;
     let mut advice = Vec::new();
     while t <= 600_000 && closed_at.is_none() {
-        a.tick(t);
-        while a.take_negative_advice().is_some() {
+        a.fire_timers(t);
+        while crate::common::take_advice(&mut a) {
             advice.push((t, sends));
         }
-        while a.pull(&mut out, t).is_some() {
+        while crate::common::pull(&mut a, &mut out, t).is_some() {
             sends += 1;
         }
         while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
@@ -312,12 +313,12 @@ fn return_to_listen_without_a_setting_keeps_nagle_on() {
     let mut a = make_host(1, 1);
     a.connect(0, ends_ab(10000), 1).expect("connect");
     let mut out = vec![0u8; 1600];
-    let (n, net) = a.pull(&mut out, 1).expect("A's SYN");
+    let (n, net) = crate::common::pull(&mut a, &mut out, 1).expect("A's SYN");
     let _ = b.take(&net, &out[..n], Syns::Taken, 1);
-    let (n, net) = b.pull(&mut out, 3).expect("B's SYN,ACK");
+    let (n, net) = crate::common::pull(&mut b, &mut out, 3).expect("B's SYN,ACK");
     let mut stranger = make_host(1, 9);
     let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
-    let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
+    let (n, net) = crate::common::pull(&mut stranger, &mut out, 3).expect("the stranger's RST");
     let _ = b.take(&net, &out[..n], Syns::Taken, 3);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut c = make_host(1, 3);
@@ -336,26 +337,26 @@ fn return_to_listen_without_a_setting_keeps_nagle_on() {
         )
     };
     assert_eq!(send(&mut b, &[1; 1000]), TcpHostAnswer::Taken);
-    assert!(b.pull(&mut out, 5).is_some());
+    assert!(crate::common::pull(&mut b, &mut out, 5).is_some());
     assert_eq!(send(&mut b, &[2; 10]), TcpHostAnswer::Taken);
-    assert!(b.pull(&mut out, 5).is_none(), "Nagle holds the 10 octets");
+    assert!(
+        crate::common::pull(&mut b, &mut out, 5).is_none(),
+        "Nagle holds the 10 octets"
+    );
 }
 
-/// RFC 9293 3.10.3 CLOSED STATE: RECEIVE on a CLOSED row is refused on
-/// every call path (`host_call` and `Calls::call`), and
-/// `Calls::set` also refuses CLOSED rows.
+/// RFC 9293 3.10.3 CLOSED STATE: RECEIVE on a CLOSED row is refused
+/// by the host call, and a setting on a CLOSED row is refused too.
 #[test]
 fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
-    use fictionet_core::Time;
     use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
-    use fictionet_interface_streams::{Call, Called, Calls};
     use fictionet_layer_tcp::Bound;
     let mut a = make_host(1, 1);
     let mut b = make_host(1, 2);
     b.listen(0, 80, Bound::Any).expect("listen");
     let na = a.connect(0, ends_ab(10000), 0).expect("connect");
     settle(&mut a, &mut b, 0);
-    assert_eq!(b.rows[0].send(&[3; 10]).unwrap(), 10);
+    assert_eq!(crate::common::row_send(&mut b, 0, &[3; 10]).unwrap(), 10);
     b.rows[0].close().unwrap();
     settle(&mut a, &mut b, 1);
     assert_eq!(a.rows[0].incarnation.state, State::CloseWait);
@@ -373,15 +374,16 @@ fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
         !matches!(got, TcpHostAnswer::Received(_)),
         "RECEIVE on a CLOSED connection was taken via host_call"
     );
-    let got2 = Calls::call(&mut a, Time(3), &na, Call::Receive { count: 10 });
-    assert!(
-        !matches!(got2, Called::Taken),
-        "RECEIVE on a CLOSED connection was taken via Calls::call"
+    let set_closed = a.host_call(
+        3,
+        TcpHostCall::Set {
+            name: na,
+            setting: TcpSetting::Nagle(false),
+        },
     );
-    let set_closed = Calls::set(&mut a, Time(3), &na, TcpSetting::Nagle(false));
     assert!(
-        !matches!(set_closed, Called::Taken),
-        "Calls::set on a CLOSED connection was taken"
+        !matches!(set_closed, TcpHostAnswer::Taken),
+        "a setting on a CLOSED connection was taken"
     );
 }
 
@@ -393,7 +395,7 @@ fn ttl_set_in_syn_received_persists_across_return_to_listen() {
     let mut a = make_host(1, 1);
     a.connect(0, ends_ab(10000), 1).expect("connect");
     let mut out = vec![0u8; 1600];
-    let (n, net) = a.pull(&mut out, 1).expect("A's SYN");
+    let (n, net) = crate::common::pull(&mut a, &mut out, 1).expect("A's SYN");
     let _ = b.take(&net, &out[..n], Syns::Taken, 1);
     assert_eq!(
         call(
@@ -407,15 +409,15 @@ fn ttl_set_in_syn_received_persists_across_return_to_listen() {
         ),
         TcpHostAnswer::Taken
     );
-    let (n, net) = b.pull(&mut out, 3).expect("B's SYN,ACK");
+    let (n, net) = crate::common::pull(&mut b, &mut out, 3).expect("B's SYN,ACK");
     let mut stranger = make_host(1, 9);
     let _ = stranger.take(&net, &out[..n], Syns::Taken, 3);
-    let (n, net) = stranger.pull(&mut out, 3).expect("the stranger's RST");
+    let (n, net) = crate::common::pull(&mut stranger, &mut out, 3).expect("the stranger's RST");
     let _ = b.take(&net, &out[..n], Syns::Taken, 3);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut c = make_host(1, 3);
     c.connect(0, ends_ab(10001), 4).expect("connect");
-    let (n, net) = c.pull(&mut out, 4).expect("C's SYN");
+    let (n, net) = crate::common::pull(&mut c, &mut out, 4).expect("C's SYN");
     let _ = b.take(&net, &out[..n], Syns::Taken, 4);
     let hdr = b.prepare(4).expect("B's SYN,ACK");
     assert_eq!(
@@ -468,8 +470,8 @@ fn zero_window_ack_restarts_the_stall_and_r1_is_reported_again() {
     let mut stall = |a: &mut Host, from: u64| {
         let mut t = from;
         while t <= from + 60_000 {
-            a.tick(t);
-            while a.pull(&mut out, t).is_some() {}
+            a.fire_timers(t);
+            while crate::common::pull(a, &mut out, t).is_some() {}
             while let Pulled::Up(Notice::Report(r)) = a.pull_report() {
                 if r.report == TcpReport::ExcessiveRetransmission {
                     return Some(t);

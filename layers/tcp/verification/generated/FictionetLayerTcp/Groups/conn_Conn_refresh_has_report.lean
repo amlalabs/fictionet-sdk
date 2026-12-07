@@ -24,8 +24,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::refresh_has_report]:
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/conn.rs' -/
 def conn.Conn.refresh_has_report
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
@@ -67,8 +66,7 @@ def conn.Conn.refresh_has_report
     }
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::take_report]:
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/conn.rs' -/
 def conn.Conn.take_report
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

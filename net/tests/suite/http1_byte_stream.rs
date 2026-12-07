@@ -2,7 +2,7 @@
 //! by an in-memory Ethernet pipe.
 //!
 //! `engines/http1` runs unchanged directly against `SocketStream`, which drives
-//! `net::socket::tcp::Socket` through `TcpSocketFacade`.
+//! `net::socket::tcp::Member` through `TcpSocketFacade`.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::RefCell;
@@ -359,7 +359,7 @@ impl Endpoint {
         }
     }
 
-    fn step(&mut self, sock: &mut tcp::Socket<'_>, now: Time) {
+    fn step(&mut self, sock: &mut tcp::Member<'_>, now: Time) {
         let mut cmds = CmdQueue(std::mem::take(&mut self.pending));
         let _ = SM::<Down<Cmd>>::step(&mut self.engine, now, &mut cmds);
         self.pending = cmds.0;

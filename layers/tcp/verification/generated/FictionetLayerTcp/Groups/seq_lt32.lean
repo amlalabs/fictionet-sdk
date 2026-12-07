@@ -103,8 +103,7 @@ def arrive.Conn.time_wait_syn_freshness
   else ok none
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::can_reopen_time_wait]:
-    Source: 'layers/tcp/src/arrive.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.can_reopen_time_wait
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

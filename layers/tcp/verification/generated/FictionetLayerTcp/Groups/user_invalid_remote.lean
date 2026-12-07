@@ -22,7 +22,6 @@ public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Tcp_connect_conflicts_loop
@@ -68,8 +67,7 @@ def user.invalid_remote
     ok (338953138925153547590470800371487866880#u128 <= destination)
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_active_refusal]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.open_active_refusal
   {B : Type _} {E : Type _} (self : conn.Conn B E) (ends : conn.Ends) :
   Result (Option user.CallError)
@@ -100,8 +98,7 @@ def user.Conn.open_active_refusal
   else ok (some user.CallError.ConnectionAlreadyExists)
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_active]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.open_active
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
@@ -250,8 +247,6 @@ def Tcp.host_open_active
                 self)
             else
               let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
-              let ts_off ←
-                ts_offset self1.key { network, local_port, remote_port }
               let generation ← self1.generation + 1#u64
               let (o2, row_mut_back) ←
                 memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -272,23 +267,7 @@ def Tcp.host_open_active
                     { network, local_port, remote_port } now generation
                 match r with
                 | core.result.Result.Ok _ =>
-                  let t :=
-                    row_mut_back (some
-                      {
-                        c1
-                          with
-                          incarnation :=
-                            {
-                              c1.incarnation
-                                with
-                                send_cold :=
-                                  {
-                                    c1.incarnation.send_cold
-                                      with
-                                      ts_offset := ts_off
-                                  }
-                            }
-                      })
+                  let t := row_mut_back (some c1)
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                     { row, generation }, { self1 with rows := t, generation })
                 | core.result.Result.Err e =>
@@ -339,8 +318,6 @@ def Tcp.host_open_active
                     self)
                 else
                   let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
-                  let ts_off ←
-                    ts_offset self1.key { network, local_port, remote_port }
                   let generation ← self1.generation + 1#u64
                   let (o3, row_mut_back) ←
                     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -361,23 +338,7 @@ def Tcp.host_open_active
                         c1 { network, local_port, remote_port } now generation
                     match r with
                     | core.result.Result.Ok _ =>
-                      let t :=
-                        row_mut_back (some
-                          {
-                            c2
-                              with
-                              incarnation :=
-                                {
-                                  c2.incarnation
-                                    with
-                                    send_cold :=
-                                      {
-                                        c2.incarnation.send_cold
-                                          with
-                                          ts_offset := ts_off
-                                      }
-                                }
-                          })
+                      let t := row_mut_back (some c2)
                       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                         { row, generation },
                         { self1 with rows := t, generation })

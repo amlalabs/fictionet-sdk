@@ -33,7 +33,8 @@ def RowWarm (row : conn.Conn Bf Rn) :=
     row.send.fin, row.send.una, row.send.iss, row.send.max,
     row.recv.fin, row.recv.next, row.recv.edge, row.recv_buffer.storage, row.recv_buffer.len,
     row.send_buffer.len, row.retrans.r2_syn_ms, row.ends, row.send_cold.ts_offset,
-    row.agreed.receive_shift, row.agreed.scaling, row.early.len)
+    row.agreed.receive_shift, row.agreed.scaling, row.early.len,
+    row.settings.offer_timestamps, row.send_cold.active_ts_offer, row.agreed.stamps)
 
 /-- Everything `RowClauses` reads of a row. -/
 def RowReads (row : conn.Conn Bf Rn) :=
@@ -47,7 +48,7 @@ theorem _root_.TcpLayerTopInv.RowClauses.of_cold {mem : memory.Memory M Bf Rn Rw
     (cold : ColdMaskSound row') (e : RowWarm row' = RowWarm row) :
     RowClauses laws config key row' := by
   simp only [RowWarm, Prod.mk.injEq] at e
-  obtain ⟨st, rs, rc, sf, su, si, sm, rf, rn, re, rbs, rbl, sbl, r2, en, ts, ars, asc, el⟩ := e
+  obtain ⟨st, rs, rc, sf, su, si, sm, rf, rn, re, rbs, rbl, sbl, r2, en, ts, ars, asc, el, ot, ato, ast⟩ := e
   have tstart : textStart row' = textStart row := by simp only [textStart, su, si]
   refine
     { cold_mask_sound := cold, live_no_reset := ?_, live_no_close_report := ?_,
@@ -61,7 +62,8 @@ theorem _root_.TcpLayerTopInv.RowClauses.of_cold {mem : memory.Memory M Bf Rn Rw
   · rw [rbs]; exact h.rx_shift_eq
   · rw [r2]; exact h.retrans_limits_wf
   · rw [st, su, si]; exact h.syn_una_iss_sync
-  · rw [st, en, ts]; exact h.ts_offset_sync
+  · exact h.ts_offset_sync.frame (fun hft => st ▸ hft)
+      (fun hmay => hmay.of_eq ast (fun hs => ⟨st ▸ hs, connSynTimestampOffer_eq ato ot⟩)) en ts
   · rw [st, ars, asc]; exact h.receive_shift_sync
   · rw [st, re, rn, sf, rf, rbl, sm, si, ars, el]; exact h.pre_sync_clean
   · rw [st, sm, tstart, sbl, sf, su]; exact h.send_max_le_buf

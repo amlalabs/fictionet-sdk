@@ -33,8 +33,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ring::{fictionet_layer_tcp::ring::Ring<B>}::commit]:
-    Source: 'layers/tcp/src/ring.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/ring.rs' -/
 def ring.Ring.commit
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
@@ -51,8 +50,7 @@ def ring.Ring.commit
   ok { self with len := i1 }
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::send_written_urgent]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.send_written_urgent
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

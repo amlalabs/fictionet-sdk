@@ -1010,11 +1010,11 @@ fn smol_cubic(s: &mut smoltcp::socket::tcp::Socket<'static>) {
 }
 
 const fn ours_reno(s: &mut fictionet_net::socket::tcp::Socket<'static>) {
-    s.set_congestion_control(fictionet_layer_tcp::Algorithm::Reno);
+    s.set_congestion_control(fictionet_net::socket::tcp::Algorithm::Reno);
 }
 
 const fn ours_cubic(s: &mut fictionet_net::socket::tcp::Socket<'static>) {
-    s.set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
+    s.set_congestion_control(fictionet_net::socket::tcp::Algorithm::Cubic);
 }
 
 /// A stack and its congestion controller.

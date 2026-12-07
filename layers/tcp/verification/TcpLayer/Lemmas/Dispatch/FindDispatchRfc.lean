@@ -13,14 +13,11 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
+import TcpLayer.Lemmas.Dispatch.MatchesPeer
+import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Tcp.MatchesRow
-import TcpLayer.Effect.Tcp.SameEnds
-import TcpLayer.Effect.Tcp.WriteReset
-import TcpLayer.Effect.Tcp.Find
-import TcpLayer.Effect.Tcp.FindLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -153,7 +150,7 @@ theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨-, henc_eq, henc⟩ := hm
     have hts' : o.ts_present = false := by rw [ho]; exact hts
     have hwr : Tcp.write_reset mem s out = ok (s1, out') := by
-      simp only [TcpEffect.Tcp.write_reset_eq]
+      unfold Tcp.write_reset
       simp [htake, hab, hts', lift, hw, outgoing]
     have hlen' : out'.length = 20 := by
       have h1 : ⟪out'.val⟫.length = out'.length := by simp [Slice.length]
@@ -291,11 +288,11 @@ theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [TcpProtoSpec.ClosedOk, hdisc, group, hrst, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     exact ⟨r, rfl, hrst_ok⟩
 
-/-! ## `Tcp.find` against `Lookup.Dispatch` -/
+/-! ## `Tcp.find_for` against `Lookup.Dispatch` -/
 
 theorem same_ends_iff (a b : conn.Ends) :
     same_ends a b = ok (decide (endsPair a = endsPair b)) := by
-  simp only [TcpEffect.same_ends_eq]
+  unfold same_ends
   by_cases hp : a.local_port = b.local_port ∧ a.remote_port = b.remote_port
   · obtain ⟨h1, h2⟩ := hp
     have hb : ((a.local_port != b.local_port) || (a.remote_port != b.remote_port)) = false := by
@@ -392,7 +389,7 @@ theorem matches_row_spec {B E : Type} (row : conn.Conn B E) (ends : conn.Ends) :
         endsPair row.incarnation.ends = endsPair ends) ∧
       (m = .Listener ↔
         row.incarnation.state = .Listen ∧ (rowAwaits row).takes (endsPair ends)) := by
-  simp only [TcpEffect.matches_row_eq]
+  unfold matches_row
   cases hs : row.incarnation.state with
   | Listen =>
     have hbd_spec : ∃ b1, bound_to row.bound ends.network = ok b1 ∧
@@ -489,167 +486,153 @@ theorem mem_listening_iff {B E : Type} (rs : List (Option (conn.Conn B E)))
       exact List.getElem_mem hi
     · simp [hs, he]
 
-theorem find_loop_spec {mem : memory.Memory M Bf Rn Rw Ow}
-    (t : Rw) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends) (count : Usize)
-    (hcnt : count.val = rs.length)
+/-- What `find_for` picks, against the rows `rs` the host holds and the
+segment's ends: a row with those ends that is neither CLOSED nor LISTEN;
+else a LISTEN row that takes the segment, with no such connection anywhere;
+else none, with no connection and no listener that takes it. Read through
+`find_for_effect`. -/
+theorem find_for_spec {mem : memory.Memory M Bf Rn Rw Ow}
+    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn)))
+    (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
+    (hends : ends_of network sp dp = ok ends) (count : Usize)
+    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
+    (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (rs[i.val]?.join))
-    (k : Nat) :
-    ∀ (at' listener : Usize), count.val - at'.val ≤ k →
-      (∀ j, j < at'.val → ∀ r, rs[j]? = some (some r) →
-        ¬ (r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ endsPair r.ends = endsPair ends)) →
-      (listener = count → ∀ j, j < at'.val → ∀ r, rs[j]? = some (some r) →
-        ¬ (r.state = .Listen ∧ (rowAwaits r).takes (endsPair ends))) →
-      (listener ≠ count → listener.val < count.val ∧
-        ∃ r, rs[listener.val]? = some (some r) ∧
-          r.state = .Listen ∧ (rowAwaits r).takes (endsPair ends)) →
-      ∃ res, Tcp.find_loop mem t ends count listener at' = ok res ∧
-        match res with
-        | some idx => idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
-            ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ endsPair r.ends = endsPair ends) ∨
-             (r.state = .Listen ∧ (rowAwaits r).takes (endsPair ends) ∧
-               ∀ j, j < rs.length → ∀ r', rs[j]? = some (some r') →
-                 ¬ (r'.state ≠ .Closed ∧ r'.state ≠ .Listen ∧ endsPair r'.ends = endsPair ends)))
-        | none =>
-            (∀ j, j < rs.length → ∀ r, rs[j]? = some (some r) →
-              ¬ (r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ endsPair r.ends = endsPair ends)) ∧
-            (∀ j, j < rs.length → ∀ r, rs[j]? = some (some r) →
-              ¬ (r.state = .Listen ∧ (rowAwaits r).takes (endsPair ends))) := by
-  induction k with
-  | zero =>
-    intro at' listener hk hnoConn hnoList hhasList
-    rw [TcpEffect.Tcp.find_loop_eq]
-    have hge : ¬ (at' < count) := by
-      intro hlt
-      have : at'.val < count.val := hlt
-      omega
-    simp only [hge, ↓reduceIte]
-    have hat : count.val ≤ at'.val := by omega
-    by_cases hl : listener < count
-    · simp only [hl, ↓reduceIte]
-      have hne : listener ≠ count := fun e => by subst e; exact Nat.lt_irrefl _ hl
-      obtain ⟨hlt, r, hr, hst, htk⟩ := hhasList hne
-      refine ⟨some listener, rfl, by omega, r, hr, Or.inr ⟨hst, htk, ?_⟩⟩
-      intro j hj r' hr'
-      exact hnoConn j (by omega) r' hr'
-    · simp only [hl, ↓reduceIte]
-      have heq : listener = count := by
-        by_contra hne
-        have := (hhasList hne).1
-        exact hl this
-      refine ⟨none, rfl, ?_, ?_⟩
-      · intro j hj r hr; exact hnoConn j (by omega) r hr
-      · intro j hj r hr; exact hnoList heq j (by omega) r hr
-  | succ k ih =>
-    intro at' listener hk hnoConn hnoList hhasList
-    rw [TcpEffect.Tcp.find_loop_eq]
-    by_cases hlt : at' < count
-    · simp only [hlt, ↓reduceIte]
-      have hat_lt : at'.val < rs.length := by rw [← hcnt]; exact hlt
-      rw [hrow at' hat_lt, bind_ok]
-      have h1v : (1#usize : Usize).val = 1 := rfl
-      have hadd_le : at'.val + (1#usize).val ≤ UScalar.max .Usize := by
-        have hc := count.hBounds
-        have : at'.val < count.val := hlt
-        scalar_tac
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (UScalar.add_spec (x := at') (y := 1#usize) hadd_le)
-      cases hget : rs[at'.val]?.join with
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join)) :
+    ∃ res, Tcp.find_for mem s network sp dp = ok res ∧
+      match res with
+      | some idx => idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
+          ((r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ endsPair r.ends = endsPair ends) ∨
+           (r.state = .Listen ∧ (rowAwaits r).takes (endsPair ends) ∧
+             ∀ j, j < rs.length → ∀ r', rs[j]? = some (some r') →
+               ¬ (r'.state ≠ .Closed ∧ r'.state ≠ .Listen ∧ endsPair r'.ends = endsPair ends)))
       | none =>
-        dsimp only
-        have hnone : ∀ r, rs[at'.val]? ≠ some (some r) := by
-          intro r hr; rw [hr] at hget; simp at hget
-        simp only [hat1, bind_ok]
-        exact ih at1 listener (by omega)
-          (fun j hj r hr => by
-            by_cases je : j = at'.val
-            · subst je; exact absurd hr (hnone r)
-            · exact hnoConn j (by omega) r hr)
-          (fun hl j hj r hr => by
-            by_cases je : j = at'.val
-            · subst je; exact absurd hr (hnone r)
-            · exact hnoList hl j (by omega) r hr)
-          hhasList
-      | some row =>
-        dsimp only
-        have hsome : rs[at'.val]? = some (some row) := by
-          rw [List.getElem?_eq_getElem hat_lt] at hget ⊢
-          simp only [Option.join_some] at hget
-          rw [hget]
-        obtain ⟨m, hm, hmC, hmL⟩ := matches_row_spec row ends
-        rw [hm, bind_ok]
-        cases m with
-        | Connection =>
-          refine ⟨some at', rfl, hat_lt, row, hsome, Or.inl (hmC.mp rfl)⟩
-        | Listener =>
-          have hnc : ¬ (row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ endsPair row.ends = endsPair ends) := by
-            intro h; exact absurd (hmC.mpr h) (by simp)
-          have hli := hmL.mp rfl
-          by_cases hl : listener = count
-          · simp only [hl, ↓reduceIte, bind_ok, hat1]
-            exact ih at1 at' (by omega)
-              (fun j hj r hr => by
-                by_cases je : j = at'.val
-                · subst je; rw [hsome] at hr; cases hr; exact hnc
-                · exact hnoConn j (by omega) r hr)
-              (fun he => absurd (congrArg UScalar.val he) (by omega))
-              (fun _ => ⟨hlt, row, hsome, hli⟩)
-          · simp only [hl, ↓reduceIte, bind_ok, hat1]
-            exact ih at1 listener (by omega)
-              (fun j hj r hr => by
-                by_cases je : j = at'.val
-                · subst je; rw [hsome] at hr; cases hr; exact hnc
-                · exact hnoConn j (by omega) r hr)
-              (fun he => absurd he hl)
-              hhasList
-        | No =>
-          have hnc : ¬ (row.state ≠ .Closed ∧ row.state ≠ .Listen ∧ endsPair row.ends = endsPair ends) := by
-            intro h; exact absurd (hmC.mpr h) (by simp)
-          have hnl : ¬ (row.state = .Listen ∧ (rowAwaits row).takes (endsPair ends)) := by
-            intro h; exact absurd (hmL.mpr h) (by simp)
-          simp only [hat1, bind_ok]
-          exact ih at1 listener (by omega)
-            (fun j hj r hr => by
-              by_cases je : j = at'.val
-              · subst je; rw [hsome] at hr; cases hr; exact hnc
-              · exact hnoConn j (by omega) r hr)
-            (fun hl j hj r hr => by
-              by_cases je : j = at'.val
-              · subst je; rw [hsome] at hr; cases hr; exact hnl
-              · exact hnoList hl j (by omega) r hr)
-            hhasList
-    · simp only [hlt, ↓reduceIte]
-      have hat : count.val ≤ at'.val := by
-        have : ¬ (at'.val < count.val) := hlt; omega
-      by_cases hl : listener < count
-      · simp only [hl, ↓reduceIte]
-        have hne : listener ≠ count := fun e => by subst e; exact Nat.lt_irrefl _ hl
-        obtain ⟨hlt', r, hr, hst, htk⟩ := hhasList hne
-        refine ⟨some listener, rfl, by omega, r, hr, Or.inr ⟨hst, htk, ?_⟩⟩
-        intro j hj r' hr'
-        exact hnoConn j (by omega) r' hr'
-      · simp only [hl, ↓reduceIte]
-        have heq : listener = count := by
-          by_contra hne
-          have := (hhasList hne).1
-          exact hl this
-        refine ⟨none, rfl, ?_, ?_⟩
-        · intro j hj r hr; exact hnoConn j (by omega) r hr
-        · intro j hj r hr; exact hnoList heq j (by omega) r hr
+          (∀ j, j < rs.length → ∀ r, rs[j]? = some (some r) →
+            ¬ (r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ endsPair r.ends = endsPair ends)) ∧
+          (∀ j, j < rs.length → ∀ r, rs[j]? = some (some r) →
+            ¬ (r.state = .Listen ∧ (rowAwaits r).takes (endsPair ends))) := by
+  -- A slot answers what `matches_row` says of its row; an empty slot `No`.
+  have peer : ∀ r : conn.Conn Bf Rn, matches_peer r network sp dp = matches_row r ends :=
+    fun r => TcpLayerCalls.matches_peer_eq_matches_row r network sp dp ends hends
+  have slot : ∀ (j : Usize) (m : Match), j.val < rs.length →
+      TcpLayerFindFor.Answers mem s.rows network sp dp j m →
+      (rs[j.val]?.join = none ∧ m = .No) ∨
+        ∃ r, rs[j.val]? = some (some r) ∧ matches_row r ends = ok m := by
+    intro j m hj hans
+    rcases hans with ⟨hn, hm⟩ | ⟨r, hr, hm⟩
+    · rw [hrow j hj] at hn
+      exact Or.inl ⟨ok_inj hn, hm⟩
+    · rw [hrow j hj] at hr
+      have hjoin := ok_inj hr
+      refine Or.inr ⟨r, ?_, by rw [← peer r]; exact hm⟩
+      cases hq : rs[j.val]? with
+      | none => rw [hq] at hjoin; cases hjoin
+      | some o =>
+        rw [hq] at hjoin
+        cases o with
+        | none => cases hjoin
+        | some r' => simp only [Option.join_some, Option.some.injEq] at hjoin; rw [hjoin]
+  have every : ∀ j : Usize, j.val < count.val →
+      ∃ m, TcpLayerFindFor.Answers mem s.rows network sp dp j m := by
+    intro j hj
+    have hj' : j.val < rs.length := by omega
+    cases hq : rs[j.val]?.join with
+    | none => exact ⟨.No, Or.inl ⟨by rw [hrow j hj', hq], rfl⟩⟩
+    | some r =>
+      obtain ⟨m, hm, -, -⟩ := matches_row_spec r ends
+      exact ⟨m, Or.inr ⟨r, by rw [hrow j hj', hq], by rw [peer r]; exact hm⟩⟩
+  obtain ⟨res, hres⟩ := TcpLayerFindFor.find_for_ok_of_answers s network sp dp hcnt every
+  obtain ⟨count', hc', picks⟩ := (TcpLayerFindFor.find_for_effect s network sp dp res).mp hres
+  rw [hcnt] at hc'
+  obtain rfl := ok_inj hc'
+  -- The Nat index `j` below the count as a slot index.
+  have slotAt : ∀ j, j < rs.length → ∃ u : Usize, u.val = j := by
+    intro j hj
+    have bound : j < 2 ^ UScalarTy.Usize.numBits := Nat.lt_trans (by omega) count.hBounds
+    exact ⟨UScalar.ofNatCore j bound, UScalar.ofNatCore_val_eq bound⟩
+  -- A slot that answers other than `Connection` holds no connection with the ends.
+  have notConn : ∀ (j : Usize) (m : Match), j.val < rs.length → m ≠ .Connection →
+      TcpLayerFindFor.Answers mem s.rows network sp dp j m →
+      ∀ r, rs[j.val]? = some (some r) →
+        ¬ (r.state ≠ .Closed ∧ r.state ≠ .Listen ∧ endsPair r.ends = endsPair ends) := by
+    intro j m hj hne hans r hr hc
+    rcases slot j m hj hans with ⟨hn, -⟩ | ⟨r', hr', hm⟩
+    · rw [hr] at hn; simp at hn
+    · rw [hr] at hr'
+      obtain rfl := Option.some.inj (Option.some.inj hr')
+      obtain ⟨m', hm', hmC, -⟩ := matches_row_spec r ends
+      rw [hm] at hm'
+      obtain rfl := ok_inj hm'
+      exact hne (hmC.mpr hc)
+  -- A slot that answers `No` holds no listener that takes the segment.
+  have notList : ∀ j : Usize, j.val < rs.length →
+      TcpLayerFindFor.Answers mem s.rows network sp dp j .No →
+      ∀ r, rs[j.val]? = some (some r) → ¬ (r.state = .Listen ∧ (rowAwaits r).takes (endsPair ends)) := by
+    intro j hj hans r hr hl
+    rcases slot j .No hj hans with ⟨hn, -⟩ | ⟨r', hr', hm⟩
+    · rw [hr] at hn; simp at hn
+    · rw [hr] at hr'
+      obtain rfl := Option.some.inj (Option.some.inj hr')
+      obtain ⟨m', hm', -, hmL⟩ := matches_row_spec r ends
+      rw [hm] at hm'
+      obtain rfl := ok_inj hm'
+      cases hmL.mpr hl
+  -- The row a slot that answered `m` holds, with what `matches_row` says of it.
+  have found : ∀ (i : Usize) (m : Match), i.val < count.val → m ≠ .No →
+      TcpLayerFindFor.Answers mem s.rows network sp dp i m →
+      ∃ r, rs[i.val]? = some (some r) ∧ matches_row r ends = ok m := by
+    intro i m hi hne hans
+    rcases slot i m (by omega) hans with ⟨-, rfl⟩ | h
+    · exact absurd rfl hne
+    · exact h
+  refine ⟨res, hres, ?_⟩
+  cases picks with
+  | @connection i lt ans _ =>
+    obtain ⟨r, hr, hm⟩ := found i .Connection lt (fun same => Match.noConfusion same) ans
+    obtain ⟨m', hm', hmC, -⟩ := matches_row_spec r ends
+    rw [hm] at hm'
+    obtain rfl := ok_inj hm'
+    exact ⟨by omega, r, hr, Or.inl (hmC.mp rfl)⟩
+  | @listener i lt ans before after =>
+    obtain ⟨r, hr, hm⟩ := found i .Listener lt (fun same => Match.noConfusion same) ans
+    obtain ⟨m', hm', -, hmL⟩ := matches_row_spec r ends
+    rw [hm] at hm'
+    obtain rfl := ok_inj hm'
+    obtain ⟨hst, htk⟩ := hmL.mp rfl
+    refine ⟨by omega, r, hr, Or.inr ⟨hst, htk, fun j hj r' hr' => ?_⟩⟩
+    obtain ⟨u, rfl⟩ := slotAt j hj
+    rcases Nat.lt_trichotomy u.val i.val with lt' | eq' | gt'
+    · exact notConn u .No hj (fun same => Match.noConfusion same) (before u lt') r' hr'
+    · have same : u = i := UScalar.eq_of_val_eq eq'
+      subst same
+      exact notConn u .Listener hj (fun same => Match.noConfusion same) ans r' hr'
+    · rcases after u gt' (by omega) with a | a
+      · exact notConn u .Listener hj (fun same => Match.noConfusion same) a r' hr'
+      · exact notConn u .No hj (fun same => Match.noConfusion same) a r' hr'
+  | none all =>
+    refine ⟨fun j hj r hr => ?_, fun j hj r hr => ?_⟩
+    · obtain ⟨u, rfl⟩ := slotAt j hj
+      exact notConn u .No hj (fun same => Match.noConfusion same) (all u (by omega)) r hr
+    · obtain ⟨u, rfl⟩ := slotAt j hj
+      exact notList u hj (all u (by omega)) r hr
 
 /-- RFC 9293 sections 3.3.1, 3.9.1.1 and 3.10.7 (`Lookup.Dispatch`): for any
 host `s` whose rows arena holds the list `rs`, any ends `ends`, and any
-non-ignored arrival `arr`, `Tcp.find` completes and matches `Lookup.Dispatch`:
+non-ignored arrival `arr` from `network` with ports `sp`/`dp` (whose ends are
+`ends`), `Tcp.find_for` completes and matches `Lookup.Dispatch`:
 * `some idx` with a non-CLOSED, non-LISTEN row: `Dispatch ... (.tcb pair)`;
 * `some idx` with a LISTEN row: `Dispatch ... (.listen (rowAwaits r))`;
 * `none`: `Dispatch ... (.closed reply)` for every `ClosedOk` reply. -/
 theorem find_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
-    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
+    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn)))
+    (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
+    (hends : ends_of network sp dp = ok ends)
     (arr : TcpProtoSpec.Arrival) (hkept : TcpProtoSpec.Lookup.discardsIngress arr = false) (count : Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hlen : count.val = rs.length)
     (hrow : ∀ i : Usize, i.val < rs.length →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join)) :
-    ∃ res, Tcp.find mem s ends = ok res ∧
+    ∃ res, Tcp.find_for mem s network sp dp = ok res ∧
       match res with
       | some idx =>
           idx.val < rs.length ∧ ∃ r, rs[idx.val]? = some (some r) ∧
@@ -660,13 +643,7 @@ theorem find_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       | none =>
           ∀ reply, TcpProtoSpec.ClosedOk arr reply →
             TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.closed reply) := by
-  obtain ⟨res, hloop, hpost⟩ := find_loop_spec s.rows rs ends count hlen hrow count.val 0#usize count
-    (by simp) (fun j hj => by simp at hj) (fun _ j hj => by simp at hj)
-    (fun h => absurd rfl h)
-  have hfind : Tcp.find mem s ends = ok res := by
-    simp only [TcpEffect.Tcp.find_eq]
-    rw [hcnt, bind_ok]
-    exact hloop
+  obtain ⟨res, hfind, hpost⟩ := find_for_spec s rs network sp dp ends hends count hcnt hlen hrow
   refine ⟨res, hfind, ?_⟩
   cases res with
   | some idx =>

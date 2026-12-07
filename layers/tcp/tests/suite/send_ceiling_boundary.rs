@@ -107,7 +107,7 @@ fn drain(a: &mut Host, now: u64, out: &mut [u8]) -> Vec<Sent> {
     loop {
         let una = a.rows[0].incarnation.send.una;
         let max = a.rows[0].incarnation.send.max;
-        let Some((n, _)) = a.pull(out, now) else {
+        let Some((n, _)) = crate::common::pull(a, out, now) else {
             break;
         };
         let d = segment::decode(&UP, &out[..n]).expect("decodes");
@@ -141,7 +141,7 @@ fn opened(send_bytes: usize) -> (Host, u32, Vec<u8>) {
     };
     a.connect(0, ends, 1).unwrap();
     let mut out = vec![0u8; 70_000];
-    let (n, _) = a.pull(&mut out, 1).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
     let syn = segment::decode(&UP, &out[..n]).unwrap();
     assert!(
         syn.options.window_scale.is_some(),
@@ -167,7 +167,7 @@ fn opened(send_bytes: usize) -> (Host, u32, Vec<u8>) {
 fn grow_cwnd(a: &mut Host, peer: u32, out: &mut [u8], now: &mut u64) {
     let chunk = vec![5u8; 1 << 24];
     while a.rows[0].incarnation.congestion.cwnd < CAP {
-        let _ = a.rows[0].send(&chunk);
+        let _ = crate::common::row_send(a, 0, &chunk);
         *now += 1;
         let sent = drain(a, *now, out);
         assert!(!sent.is_empty());
@@ -202,7 +202,10 @@ fn fin_after_the_largest_window_stays_under_the_ceiling() {
     grow_cwnd(&mut a, peer, &mut out, &mut now);
     let una = a.rows[0].incarnation.send.una;
     let data = vec![6u8; CAP as usize];
-    assert_eq!(a.rows[0].send(&data).unwrap(), CAP as usize);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &data).unwrap(),
+        CAP as usize
+    );
     a.rows[0].close().unwrap();
     now += 1;
     let sent = drain(&mut a, now, &mut out);
@@ -224,7 +227,10 @@ fn fin_past_a_closed_largest_window_stays_under_the_ceiling() {
     grow_cwnd(&mut a, peer, &mut out, &mut now);
     let una = a.rows[0].incarnation.send.una;
     let data = vec![6u8; CAP as usize];
-    assert_eq!(a.rows[0].send(&data).unwrap(), CAP as usize);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &data).unwrap(),
+        CAP as usize
+    );
     now += 1;
     let sent = drain(&mut a, now, &mut out);
     assert!(!sent.iter().any(|s| s.fin));
@@ -254,7 +260,7 @@ fn probe_then_fin_into_a_zero_window_stays_under_the_ceiling() {
     let zero = from_peer(peer, una as u32, ACK, 0, Summary::absent());
     let _ = a.take(&DOWN, &zero, Syns::Taken, now);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
-    assert_eq!(a.rows[0].send(&[6u8]).unwrap(), 1);
+    assert_eq!(crate::common::row_send(&mut a, 0, &[6u8]).unwrap(), 1);
     a.rows[0].close().unwrap();
     now += 1;
     assert!(
@@ -285,7 +291,10 @@ fn probes_into_a_closed_largest_window_stay_one_octet_past_it() {
     grow_cwnd(&mut a, peer, &mut out, &mut now);
     let una = a.rows[0].incarnation.send.una;
     let data = vec![6u8; CAP as usize + 16];
-    assert_eq!(a.rows[0].send(&data).unwrap(), CAP as usize + 16);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &data).unwrap(),
+        CAP as usize + 16
+    );
     now += 1;
     let _ = drain(&mut a, now, &mut out);
     let filled = a.rows[0].incarnation.send.max - una;

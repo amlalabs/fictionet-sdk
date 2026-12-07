@@ -116,18 +116,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// retained for the application (RFC 1122 section 4.2.3.9: "TCP MUST NOT abort the
     /// connection, and it SHOULD make the information available to the
     /// application").
-    #[cfg_attr(feature = "trace", traced(conn::icmp_error))]
-    pub fn icmp_error(&mut self, message: IcmpMessage, v6: bool, quoted_seq: u32) -> Effect {
-        self.icmp_error_with_quote(message, v6, quoted_seq, 0, 0)
-    }
-
-    /// Like [`Conn::icmp_error`], also carrying the quoted IPv4 header's
-    /// Total Length (`quoted_total_len`) and `4 * IHL` (`quoted_ihl_bytes`)
-    /// so an old-router IPv4 Fragmentation Needed notice with Next-Hop MTU 0
-    /// selects the RFC 1191 section 5 plateau below the quoted datagram's
-    /// size rather than walking down on every notice of a burst.
+    ///
+    /// The quoted IPv4 header's Total Length (`quoted_total_len`) and
+    /// `4 * IHL` (`quoted_ihl_bytes`) let an old-router IPv4 Fragmentation
+    /// Needed notice with Next-Hop MTU 0 select the RFC 1191 section 5
+    /// plateau below the quoted datagram's size rather than walking down on
+    /// every notice of a burst.
     #[cfg_attr(feature = "trace", traced(conn::icmp_error_with_quote))]
-    pub fn icmp_error_with_quote(
+    pub(crate) fn icmp_error_with_quote(
         &mut self,
         message: IcmpMessage,
         v6: bool,

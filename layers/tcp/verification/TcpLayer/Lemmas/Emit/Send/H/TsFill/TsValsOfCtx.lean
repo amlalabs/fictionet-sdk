@@ -498,6 +498,34 @@ theorem not_synSent_of_ack (ha : seg.header.flags.ack = true) : row.state ≠ .S
   rw [C.hack_bit, hb4] at ha
   cases ha
 
+/-- A `<SYN>` without ACK goes only from a row in SYN-SENT. -/
+theorem synSent_of_syn_no_ack (hb1 : s'.built.plan.flags.val.testBit 1 = true)
+    (hb4 : s'.built.plan.flags.val.testBit 4 = false) : row.state = .SynSent := by
+  have hfl := C.hff.syn_flags hb1
+  show row.incarnation.state = .SynSent
+  cases hst : row.incarnation.state
+  all_goals first
+    | rfl
+    | (exfalso; rw [hst] at hfl; rw [hfl] at hb4; revert hb4; unfold arrive.SYN arrive.ACK; decide)
+
+/-- A row that puts a TSval on a segment may use Timestamps: it agreed them, or
+the segment is its `<SYN>` and the SYN offers them. -/
+theorem tsMay_of_mem {q : UInt32 × UInt32} (hq : q ∈ seg.tsValues) : TsMay row := by
+  have hw := (CtxTs.wire_ts C).1
+  have hnn : seg.tsValues.isEmpty = false := by
+    cases h : seg.tsValues with
+    | nil => rw [h] at hq; cases hq
+    | cons _ _ => rfl
+  rw [hnn] at hw
+  cases hs : row.incarnation.agreed.stamps with
+  | On => exact Or.inl hs
+  | Off =>
+    have hx : (s'.built.plan.flags.val.testBit 1 && !s'.built.plan.flags.val.testBit 4 &&
+        TcpLayerUser.connSynTimestampOffer row) = true := by
+      simpa [stampsIsOn, hs] using hw.symm
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hx
+    exact Or.inr ⟨synSent_of_syn_no_ack C hx.1.1 hx.1.2, hx.2⟩
+
 /-- Once the peer's SYN is processed the row has left SYN-SENT. -/
 theorem not_synSent_of_peerSyn (hps : (peerSyn inc.proto).isSome = true) : row.state ≠ .SynSent := by
   intro hst
@@ -561,7 +589,7 @@ theorem tsVals_of_ctx
   obtain ⟨⟨tv, htv, hq1⟩, hq2⟩ := (CtxTs.wire_ts C).2 q hq
   refine ⟨Or.inl ?_, fun ha => Or.inl ?_⟩
   · rw [hq1, C.wire_bits.1, C.wire_bits.2.1, ← C.hrm0.pair_eq C.hft, ← C.hnow]
-    have hoff := C.hRows.ts_offset_sync at_ row C.hslot C.hft
+    have hoff := C.hRows.ts_offset_sync at_ row C.hslot C.hft (CtxTs.tsMay_of_mem C hq)
     obtain ⟨native, nativeRun, nativeClock⟩ :=
       TcpLayerTopCloseSpec.tx_tsval_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

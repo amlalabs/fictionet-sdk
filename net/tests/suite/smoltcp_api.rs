@@ -130,12 +130,12 @@ impl World {
         self.sa.add(c)
     }
 
-    fn ca(&mut self, h: SocketHandle) -> &mut tcp::Socket<'static> {
-        self.sa.get_mut(h)
+    fn ca(&mut self, h: SocketHandle) -> &mut tcp::Member<'static> {
+        self.sa.get_mut::<tcp::Socket<'static>>(h)
     }
 
-    fn sb_(&mut self, h: SocketHandle) -> &mut tcp::Socket<'static> {
-        self.sb.get_mut(h)
+    fn sb_(&mut self, h: SocketHandle) -> &mut tcp::Member<'static> {
+        self.sb.get_mut::<tcp::Socket<'static>>(h)
     }
 }
 
@@ -301,9 +301,9 @@ fn poll_at_idle_and_with_data_in_flight() {
     let _ = server;
 }
 
-/// A connection whose socket is removed from the set is gone: the peer's
-/// next segment is answered with a reset, as smoltcp answers a segment
-/// for no socket, and a new socket in the freed place starts clean.
+/// Removing the socket of an open connection from its set is ABORT: the
+/// peer gets the reset at once (RFC 9293 section 3.10.5), the socket
+/// comes back CLOSED, and a new socket in the freed place starts clean.
 #[test]
 fn a_removed_socket_s_connection_is_reset() {
     let mut w = World::new();
@@ -316,22 +316,25 @@ fn a_removed_socket_s_connection_is_reset() {
         fictionet_net::socket::Socket::Tcp(s) => s,
         _ => panic!("not TCP"),
     };
-    assert_eq!(removed.state(), tcp::State::Established);
+    assert_eq!(removed.state(), tcp::State::Closed);
     let mut s2 = tcp_socket();
     s2.listen(81).unwrap();
     let server2 = w.sb.add(s2);
     w.now += 1;
-    assert_eq!(w.ca(c).send_slice(b"abc"), Ok(3));
     w.settle();
-    assert_eq!(w.ca(c).state(), tcp::State::Closed);
+    assert_eq!(
+        w.ca(c).state(),
+        tcp::State::Closed,
+        "the peer took the reset"
+    );
     assert_eq!(w.sb_(server2).state(), tcp::State::Listen);
 }
 
 /// The ephemeral port `connect` takes for a local port of zero is one no
 /// other connection to the same remote uses (RFC 6056 section 3.3.1,
 /// Algorithm 1: the port drawn is used only when `check_suitable_port`
-/// finds the four-tuple free). `connect` cannot see the socket set, so
-/// the port is settled at the first poll, before the SYN goes.
+/// finds the four-tuple free). A socket's `connect` made before `add` is
+/// made at `add`, where the port is drawn again when it is taken.
 #[test]
 fn an_ephemeral_port_is_not_one_a_connection_to_the_remote_uses() {
     // The port a fresh interface draws first.

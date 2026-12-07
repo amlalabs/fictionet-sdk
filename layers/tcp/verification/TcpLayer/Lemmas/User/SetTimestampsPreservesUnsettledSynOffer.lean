@@ -376,6 +376,23 @@ theorem set_timestamps_readback {B E : Type}
     split <;> rfl
   · simp only [bind_ok, ite_eq_right h]
 
+/-- Turning the Timestamps offer off never turns the SYN's offer on. -/
+theorem set_timestamps_offer_le {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row row' : conn.Conn B E) (on : Bool)
+    (run : conn.Conn.set_timestamps br bm er em row on = ok row') (off : on = false)
+    (offered : connSynTimestampOffer row' = true) : connSynTimestampOffer row = true := by
+  rw [set_timestamps_readback] at run
+  obtain rfl := Result.ok_injective run
+  subst off
+  revert offered
+  unfold connSynTimestampOffer
+  simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps]
+  cases active : row.incarnation.send_cold.active_ts_offer <;>
+    cases unsettled : connSynOfferUnsettled row <;>
+    by_cases offer : row.settings.offer_timestamps = true <;> simp [offer]
+
 theorem set_timestamps_preserves_unsettled_syn_offer {B E : Type}
     (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
     (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))

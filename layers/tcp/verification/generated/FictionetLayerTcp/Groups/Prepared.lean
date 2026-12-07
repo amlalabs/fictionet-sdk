@@ -19,8 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::Prepared]
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 @[discriminant isize]
 inductive Prepared where
 | Nothing : Prepared

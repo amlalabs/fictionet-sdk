@@ -7,6 +7,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::row_send;
 
 use common::{B_TO_A, F_ACK, F_FIN, Opts, drain, flags_of, pair, pure_ack, seq_of, text_len};
 use fictionet_layer_tcp::{Recovery, State, Syns};
@@ -21,7 +22,7 @@ fn partial_ack_at_a_resent_fin_sends_the_fin_again() {
         5,
     );
     // Some data first, acknowledged, so SND.UNA is past `recover` (ISS).
-    assert_eq!(a.rows[0].send(&[0x5a; 10]).unwrap(), 10);
+    assert_eq!(row_send(&mut a, 0, &[0x5a; 10]).unwrap(), 10);
     drain(&mut a, 2);
     let una = a.rows[0].incarnation.send.una + 10;
     for now in 3..5 {
@@ -29,7 +30,7 @@ fn partial_ack_at_a_resent_fin_sends_the_fin_again() {
         let _ = a.take(&B_TO_A, &s, Syns::Taken, now);
     }
     assert_eq!(a.rows[0].incarnation.send.una, una);
-    assert_eq!(a.rows[0].send(&[0x5a; 100]).unwrap(), 100);
+    assert_eq!(row_send(&mut a, 0, &[0x5a; 100]).unwrap(), 100);
     a.rows[0].close().unwrap();
     // The data and the FIN go and are lost.
     let first = drain(&mut a, 10);

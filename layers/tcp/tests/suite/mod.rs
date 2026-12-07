@@ -76,13 +76,13 @@ mod send_data_past_limit;
 mod send_room_in_loss_recovery;
 mod send_taking_nothing;
 mod send_window_edge;
+mod smoltcp_row_state;
 mod snd_sync_first_syn;
 mod syn_loss_window;
 mod syn_received_owed_ack_reply;
 mod timers_liveness;
-#[cfg(feature = "trace")]
-mod trace_replay;
 mod ts_off_byte_budget;
+mod ts_offset_when_used;
 mod urgent_far_ahead;
 mod user_calls_and_settings;
 mod waiting_timeout_marker;

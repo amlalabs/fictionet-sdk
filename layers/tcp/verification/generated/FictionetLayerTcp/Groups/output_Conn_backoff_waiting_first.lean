@@ -627,8 +627,7 @@ def output.Conn.retransmit_timeout
         }
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::tick]:
-    Source: 'layers/tcp/src/output.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.tick
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

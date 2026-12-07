@@ -304,8 +304,7 @@ def Tcp.earliest_deferred
       (self.owed_len < i2) count seq.FAR 0#usize
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::earliest]: loop 0:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 @[rust_loop]
 def Tcp.earliest_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -392,8 +391,7 @@ def Tcp.earliest_loop
 partial_fixpoint
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::earliest]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.earliest
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M

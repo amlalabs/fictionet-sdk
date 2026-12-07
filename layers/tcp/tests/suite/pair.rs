@@ -2,7 +2,10 @@
 //! acknowledgments, and the close.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
+use crate::common::row_send_written;
+use crate::common::row_set;
 use fictionet_layer_tcp::{
     Arenas, Arrived, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
     layout, runs_for,
@@ -84,7 +87,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     let mut count = 0;
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let net = Network::V4 {
                 source: A,
                 destination: B,
@@ -102,7 +105,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
             moved = true;
             count += 1;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             assert_eq!(
                 w.1,
                 Network::V4 {
@@ -172,7 +175,10 @@ fn odd_receive_buffer_waits_for_half_to_open_its_window() {
     assert_eq!(settle(&mut a, &mut b, 1), 3);
     assert_eq!(b.rows[0].recv_buffer.capacity(), 1025);
     assert!(b.rows[0].incarnation.agreed.send_mss >= 513);
-    assert_eq!(a.rows[0].send(&[7; 1025]).unwrap(), 1025);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &[7; 1025]).unwrap(),
+        1025
+    );
     settle(&mut a, &mut b, 2);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
 
@@ -188,12 +194,12 @@ fn odd_receive_buffer_waits_for_half_to_open_its_window() {
 #[test]
 fn handshake_text_and_close() {
     let (mut a, mut b) = open_pair();
-    assert_eq!(a.rows[0].send(&[7; 64]).unwrap(), 64);
+    assert_eq!(crate::common::row_send(&mut a, 0, &[7; 64]).unwrap(), 64);
     assert_eq!(settle(&mut a, &mut b, 2), 2);
     let (x, y) = b.rows[0].readable();
     assert_eq!(x.len() + y.len(), 64);
     b.rows[0].consume(64);
-    assert_eq!(a.rows[0].send_queue(), 0);
+    assert_eq!(a.rows[0].send_buffer.len, 0);
     a.rows[0].close().unwrap();
     settle(&mut a, &mut b, 3);
     assert_eq!(a.rows[0].incarnation.state, State::FinWait2);
@@ -203,9 +209,9 @@ fn handshake_text_and_close() {
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(b.rows[0].incarnation.state, State::Closed);
     // TIME-WAIT lasts 2 MSL, the MSL 2 minutes (RFC 9293 3.4.1, 3.10.7.4).
-    a.tick(4 + 2 * 120_000 - 1);
+    a.fire_timers(4 + 2 * 120_000 - 1);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
-    a.tick(4 + 2 * 120_000);
+    a.fire_timers(4 + 2 * 120_000);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
 
@@ -214,9 +220,9 @@ fn old_router_zero_mtu_reduces_the_send_size() {
     use fictionet_interface_datagrams::IcmpMessage;
     let (mut a, _) = open_pair();
     let before = a.rows[0].incarnation.agreed.send_mss;
-    a.rows[0].send(&[1; 1000]).unwrap();
+    crate::common::row_send(&mut a, 0, &[1; 1000]).unwrap();
     let mut out = [0; 1600];
-    a.pull(&mut out, 10).unwrap();
+    crate::common::pull(&mut a, &mut out, 10).unwrap();
     let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
     a.rows[0].icmp_error_with_quote(
         IcmpMessage {
@@ -239,22 +245,23 @@ fn old_router_zero_mtu_reduces_the_send_size() {
 fn timeout_after_path_mtu_reduction_uses_current_segment_size() {
     use fictionet_interface_datagrams::IcmpMessage;
     let (mut a, _) = open_pair();
-    a.rows[0].send(&[1; 1000]).unwrap();
+    crate::common::row_send(&mut a, 0, &[1; 1000]).unwrap();
     let mut out = [0; 1600];
-    a.pull(&mut out, 10).unwrap();
+    crate::common::pull(&mut a, &mut out, 10).unwrap();
     let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
-    a.rows[0].icmp_error(
+    crate::common::icmp_error(
+        &mut a,
+        0,
         IcmpMessage {
             kind: 3,
             code: 4,
             rest: [0, 0, 0, 100],
         },
-        false,
         seq,
     );
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 60);
     let deadline = a.rows[0].incarnation.timers.retransmit;
-    a.tick(deadline);
+    a.fire_timers(deadline);
     assert!(
         a.rows[0].incarnation.congestion.cwnd <= a.rows[0].incarnation.agreed.send_mss,
         "cwnd {} exceeds current SMSS {}; congestion SMSS {}",
@@ -268,16 +275,17 @@ fn timeout_after_path_mtu_reduction_uses_current_segment_size() {
 fn disabling_nagle_releases_already_buffered_small_send() {
     let (mut a, _) = open_pair();
     let mut out = [0; 1600];
-    a.rows[0].send(&[1; 1000]).unwrap();
-    a.pull(&mut out, 10).unwrap();
-    a.rows[0].send(&[2; 10]).unwrap();
-    assert!(a.pull(&mut out, 11).is_none());
+    crate::common::row_send(&mut a, 0, &[1; 1000]).unwrap();
+    crate::common::pull(&mut a, &mut out, 10).unwrap();
+    crate::common::row_send(&mut a, 0, &[2; 10]).unwrap();
+    assert!(crate::common::pull(&mut a, &mut out, 11).is_none());
     assert!(!a.rows[0].owes);
     a.rows[0].set_nagle(false);
     assert!(
-        a.pull(&mut out, 12).is_some(),
-        "Nagle disabled with sendable {} but owes {} and wake {}",
-        a.rows[0].sendable(),
+        crate::common::pull(&mut a, &mut out, 12).is_some(),
+        "Nagle disabled with SND.NXT {} SND.WND {} but owes {} and wake {}",
+        a.rows[0].incarnation.send.next,
+        a.rows[0].incarnation.send.window,
         a.rows[0].owes,
         a.rows[0].incarnation.timers.wake
     );
@@ -289,16 +297,17 @@ fn sack_only_ack_respects_reduced_path_payload_limit() {
     use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
     let (mut a, _) = open_pair();
     let mut out = [0; 1600];
-    a.rows[0].send(&[1; 1000]).unwrap();
-    a.pull(&mut out, 10).unwrap();
+    crate::common::row_send(&mut a, 0, &[1; 1000]).unwrap();
+    crate::common::pull(&mut a, &mut out, 10).unwrap();
     let seq = fictionet_layer_tcp::wire(a.rows[0].incarnation.send.una);
-    a.rows[0].icmp_error(
+    crate::common::icmp_error(
+        &mut a,
+        0,
         IcmpMessage {
             kind: 3,
             code: 4,
             rest: [0, 0, 0, 68],
         },
-        false,
         seq,
     );
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 28);
@@ -324,7 +333,7 @@ fn sack_only_ack_respects_reduced_path_payload_limit() {
         a.take(&net, &packet, Syns::Taken, 11);
     }
     assert_eq!(a.rows[0].early.len, 4);
-    let (len, _) = a.pull(&mut out, 12).unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 12).unwrap();
     assert!(
         len <= 48,
         "SACK-only ACK length {len} exceeds IPv4 path payload limit 48"
@@ -338,7 +347,7 @@ fn bulk_both_ways() {
     for round in 0..200u64 {
         let now = 2 + round;
         let data: Vec<u8> = (0..1000).map(|i| (i as u64 + round) as u8).collect();
-        let n = a.rows[0].send(&data).unwrap();
+        let n = crate::common::row_send(&mut a, 0, &data).unwrap();
         assert!(n > 0);
         settle(&mut a, &mut b, now);
         let (x, y) = b.rows[0].readable();
@@ -364,7 +373,7 @@ fn segment_for_no_connection_is_reset() {
     };
     a.connect(0, ends, 1).unwrap();
     let mut out = vec![0u8; 1600];
-    let w = a.pull(&mut out, 1).unwrap();
+    let w = crate::common::pull(&mut a, &mut out, 1).unwrap();
     assert_eq!(
         b.take(
             &Network::V4 {
@@ -377,7 +386,7 @@ fn segment_for_no_connection_is_reset() {
         ),
         Arrived::Closed
     );
-    let w = b.pull(&mut out, 1).unwrap();
+    let w = crate::common::pull(&mut b, &mut out, 1).unwrap();
     a.take(
         &Network::V4 {
             source: B,
@@ -393,12 +402,12 @@ fn segment_for_no_connection_is_reset() {
 #[test]
 fn lost_segment_is_sent_again() {
     let (mut a, mut b) = open_pair();
-    a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
     let mut out = vec![0u8; 1600];
-    assert!(a.pull(&mut out, 2).is_some());
+    assert!(crate::common::pull(&mut a, &mut out, 2).is_some());
     let wake = a.earliest();
     assert!(wake > 2 && wake < u64::MAX);
-    a.tick(wake);
+    a.fire_timers(wake);
     settle(&mut a, &mut b, wake);
     let (x, y) = b.rows[0].readable();
     assert_eq!(x.len() + y.len(), 100);
@@ -409,11 +418,15 @@ fn early_text_is_held_until_the_gap_fills() {
     let (mut a, mut b) = open_pair();
     let mut out1 = vec![0u8; 1600];
     let mut out2 = vec![0u8; 1600];
-    a.rows[0].set_nagle_off();
-    a.rows[0].send(&[1; 100]).unwrap();
-    let (n1, _) = a.pull(&mut out1, 2).unwrap();
-    a.rows[0].send(&[2; 100]).unwrap();
-    let (n2, _) = a.pull(&mut out2, 2).unwrap();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
+    crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
+    let (n1, _) = crate::common::pull(&mut a, &mut out1, 2).unwrap();
+    crate::common::row_send(&mut a, 0, &[2; 100]).unwrap();
+    let (n2, _) = crate::common::pull(&mut a, &mut out2, 2).unwrap();
     let up = Network::V4 {
         source: A,
         destination: B,
@@ -430,28 +443,38 @@ fn early_text_is_held_until_the_gap_fills() {
 fn delayed_ack_waits_for_its_time_or_a_second_segment() {
     let (mut a, mut b) = open_pair();
     b.rows[0].settings.ack_delay_ms = 10;
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let up = Network::V4 {
         source: A,
         destination: B,
     };
     let mut out = vec![0u8; 1600];
-    a.rows[0].send(&[1; 100]).unwrap();
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     b.take(&up, &out[..n], Syns::Taken, 2);
-    assert!(b.pull(&mut out, 2).is_none(), "the ACK waits");
-    a.rows[0].send(&[1; 100]).unwrap();
-    let (n, _) = a.pull(&mut out, 3).unwrap();
+    assert!(
+        crate::common::pull(&mut b, &mut out, 2).is_none(),
+        "the ACK waits"
+    );
+    crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 3).unwrap();
     b.take(&up, &out[..n], Syns::Taken, 3);
     assert!(
-        b.pull(&mut out, 3).is_some(),
+        crate::common::pull(&mut b, &mut out, 3).is_some(),
         "the second segment is acknowledged at once"
     );
-    a.rows[0].send(&[1; 100]).unwrap();
-    let (n, _) = a.pull(&mut out, 4).unwrap();
+    crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
     b.take(&up, &out[..n], Syns::Taken, 4);
-    assert!(b.pull(&mut out, 4).is_none());
-    assert!(b.pull(&mut out, 14).is_some(), "the delay ran out");
+    assert!(crate::common::pull(&mut b, &mut out, 4).is_none());
+    assert!(
+        crate::common::pull(&mut b, &mut out, 14).is_some(),
+        "the delay ran out"
+    );
 }
 
 /// The sequence number of the segment in `out`.
@@ -479,7 +502,7 @@ fn isn_is_clock_plus_keyed_function() {
     };
     a.connect(0, ends, 1).unwrap();
     let mut out = vec![0u8; 1600];
-    let (len, _) = a.pull(&mut out, 7).unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 7).unwrap();
     assert_eq!(
         seq_of(&out[..len]),
         fictionet_layer_tcp::isn(&a.key, &ends, 7)
@@ -489,7 +512,7 @@ fn isn_is_clock_plus_keyed_function() {
         destination: B,
     };
     let _ = b.take(&net, &out[..len], Syns::Taken, 9);
-    let (len, _) = b.pull(&mut out, 9).unwrap();
+    let (len, _) = crate::common::pull(&mut b, &mut out, 9).unwrap();
     let back = Ends {
         network: Network::V4 {
             source: B,
@@ -534,12 +557,12 @@ fn window_scale_in_effect_only_if_both_sent_it() {
     };
     a.connect(0, ends, 1).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 1).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
     let syn = fictionet_proto_tcp::segment::decode(&ends.network, &out[..n]).unwrap();
     let offered = syn.options.window_scale.expect("the SYN offers a shift");
     assert!(offered > 0);
     let _ = b.take(&ends.network, &out[..n], Syns::Taken, 1);
-    let (n, _) = b.pull(&mut out, 1).unwrap();
+    let (n, _) = crate::common::pull(&mut b, &mut out, 1).unwrap();
     let syn_ack = fictionet_proto_tcp::segment::decode(&back, &out[..n]).unwrap();
     assert_eq!(syn_ack.options.window_scale, Some(0));
     let _ = a.take(&back, &out[..n], Syns::Taken, 1);
@@ -560,23 +583,29 @@ fn nagle_holds_the_short_rest() {
     let (mut a, mut b) = open_pair();
     let mss = a.rows[0].incarnation.agreed.send_mss as usize;
     assert_eq!(mss, 1460, "Eff.snd.MSS without Timestamps (default)");
-    assert_eq!(a.rows[0].send(&[7; 1472]).unwrap(), 1472);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &[7; 1472]).unwrap(),
+        1472
+    );
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     assert_eq!(n, 20 + mss, "a full segment");
-    assert!(a.pull(&mut out, 2).is_none(), "the rest waits");
+    assert!(
+        crate::common::pull(&mut a, &mut out, 2).is_none(),
+        "the rest waits"
+    );
     let source = Network::V4 {
         source: A,
         destination: B,
     };
     let _ = b.take(&source, &out[..n], Syns::Taken, 2);
-    let (n, _) = b.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut b, &mut out, 2).unwrap();
     let back = Network::V4 {
         source: B,
         destination: A,
     };
     let _ = a.take(&back, &out[..n], Syns::Taken, 2);
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     assert_eq!(n, 20 + 12, "the rest, once the first is acknowledged");
 }
 
@@ -588,7 +617,10 @@ fn nagle_holds_the_short_rest() {
 fn sws_hold_and_override() {
     let (mut a, mut b) = open_pair();
     // b reads nothing: its window closes to 100 octets of its 4096.
-    assert_eq!(a.rows[0].send(&[7; 3996]).unwrap(), 3996);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &[7; 3996]).unwrap(),
+        3996
+    );
     settle(&mut a, &mut b, 2);
     assert_eq!(a.rows[0].incarnation.send.window, 100);
     assert_eq!(
@@ -597,13 +629,19 @@ fn sws_hold_and_override() {
     );
     // 1000 octets: not a full segment's worth in the window, not all of
     // them, not half the largest window offered.
-    assert_eq!(a.rows[0].send(&[7; 1000]).unwrap(), 1000);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &[7; 1000]).unwrap(),
+        1000
+    );
     let mut out = vec![0u8; 1600];
-    assert!(a.pull(&mut out, 3).is_none(), "held");
+    assert!(crate::common::pull(&mut a, &mut out, 3).is_none(), "held");
     let wake = a.earliest();
     assert!(wake > 3 && wake < u64::MAX, "the persist timer runs");
-    assert!(a.pull(&mut out, wake - 1).is_none(), "still held");
-    let (n, _) = a.pull(&mut out, wake).unwrap();
+    assert!(
+        crate::common::pull(&mut a, &mut out, wake - 1).is_none(),
+        "still held"
+    );
+    let (n, _) = crate::common::pull(&mut a, &mut out, wake).unwrap();
     assert_eq!(n, 20 + 100, "the override sends what the window takes");
 }
 
@@ -613,7 +651,11 @@ fn sws_hold_and_override() {
 #[test]
 fn ack_after_timeout_covers_what_was_sent() {
     let (mut a, mut b) = open_pair();
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let up = Network::V4 {
         source: A,
         destination: B,
@@ -624,16 +666,16 @@ fn ack_after_timeout_covers_what_was_sent() {
     };
     let mut out = vec![0u8; 1600];
     for _ in 0..3 {
-        a.rows[0].send(&[5; 100]).unwrap();
-        let (n, _) = a.pull(&mut out, 2).unwrap();
+        crate::common::row_send(&mut a, 0, &[5; 100]).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
         b.take(&up, &out[..n], Syns::Taken, 2);
     }
-    let (n, _) = b.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut b, &mut out, 2).unwrap();
     let ack = out[..n].to_vec();
     let wake = a.earliest();
-    a.tick(wake);
+    a.fire_timers(wake);
     a.take(&down, &ack, Syns::Taken, wake);
-    assert_eq!(a.rows[0].send_queue(), 0, "all 300 octets acknowledged");
+    assert_eq!(a.rows[0].send_buffer.len, 0, "all 300 octets acknowledged");
     assert_eq!(
         a.rows[0].incarnation.send.una,
         a.rows[0].incarnation.send.max
@@ -667,13 +709,17 @@ fn rows_take_turns() {
     }
     for at in 0..2 {
         assert_eq!(a.rows[at].incarnation.state, State::Established);
-        a.rows[at].set_nagle_off();
-        a.rows[at].send(&[3; 2000]).unwrap();
+        row_set(
+            &mut a,
+            at,
+            fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+        );
+        crate::common::row_send(&mut a, at, &[3; 2000]).unwrap();
     }
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     let first = u16::from_be_bytes([out[0], out[1]]);
-    let (m, _) = a.pull(&mut out, 2).unwrap();
+    let (m, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     let second = u16::from_be_bytes([out[0], out[1]]);
     assert!(n > 20 && m > 20);
     assert_ne!(first, second, "the second pull is the other row's");
@@ -696,22 +742,25 @@ fn fin_again_restarts_time_wait() {
     settle(&mut a, &mut b, 3);
     b.rows[0].close().unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = b.pull(&mut out, 4).unwrap();
+    let (n, _) = crate::common::pull(&mut b, &mut out, 4).unwrap();
     let fin = out[..n].to_vec();
     a.take(&down, &fin, Syns::Taken, 4);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
-    let (m, _) = a.pull(&mut out, 4).unwrap();
+    let (m, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
     b.take(&up, &out[..m], Syns::Taken, 4);
     let later = 4 + 200_000;
     a.take(&down, &fin, Syns::Taken, later);
-    assert!(a.pull(&mut out, later).is_some(), "the FIN is acknowledged");
-    a.tick(4 + 2 * 120_000);
+    assert!(
+        crate::common::pull(&mut a, &mut out, later).is_some(),
+        "the FIN is acknowledged"
+    );
+    a.fire_timers(4 + 2 * 120_000);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::TimeWait,
         "the timeout restarted"
     );
-    a.tick(later + 2 * 120_000);
+    a.fire_timers(later + 2 * 120_000);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
 
@@ -731,7 +780,7 @@ fn receiver_moves_the_right_edge_in_whole_steps() {
     let mut read = 0u64;
     let mut now = 2;
     while read < step {
-        assert_eq!(a.rows[0].send(&[7; 64]).unwrap(), 64);
+        assert_eq!(crate::common::row_send(&mut a, 0, &[7; 64]).unwrap(), 64);
         settle(&mut a, &mut b, now);
         assert_eq!(
             b.rows[0].incarnation.recv.edge, first,
@@ -741,7 +790,7 @@ fn receiver_moves_the_right_edge_in_whole_steps() {
         read += 64;
         now += 1;
     }
-    assert_eq!(a.rows[0].send(&[7; 64]).unwrap(), 64);
+    assert_eq!(crate::common::row_send(&mut a, 0, &[7; 64]).unwrap(), 64);
     settle(&mut a, &mut b, now);
     let next = b.rows[0].incarnation.recv.next;
     assert_eq!(
@@ -760,7 +809,10 @@ fn receiver_moves_the_right_edge_in_whole_steps() {
 #[test]
 fn a_read_reopening_a_small_window_sends_an_update() {
     let (mut a, mut b) = open_pair();
-    assert_eq!(a.rows[0].send(&[7; 3000]).unwrap(), 3000);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &[7; 3000]).unwrap(),
+        3000
+    );
     settle(&mut a, &mut b, 2);
     assert_eq!(a.rows[0].incarnation.send.window, 4096 - 3000);
     b.rows[0].consume(3000);
@@ -774,13 +826,16 @@ fn a_read_reopening_a_small_window_sends_an_update() {
 #[test]
 fn zero_window_probes_back_off() {
     let (mut a, mut b) = open_pair();
-    assert_eq!(a.rows[0].send(&[7; 4096]).unwrap(), 4096);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &[7; 4096]).unwrap(),
+        4096
+    );
     settle(&mut a, &mut b, 2);
     assert_eq!(
         a.rows[0].incarnation.send.window, 0,
         "b read nothing: its window is zero"
     );
-    assert_eq!(a.rows[0].send(&[7; 10]).unwrap(), 10);
+    assert_eq!(crate::common::row_send(&mut a, 0, &[7; 10]).unwrap(), 10);
     let closed_at = 2;
     let rto = a.rows[0].rto_ms();
     let mut probes = Vec::new();
@@ -794,13 +849,13 @@ fn zero_window_probes_back_off() {
             a.rows[0].incarnation.timers
         );
         now = if wake > now { wake } else { now };
-        if let Some((n, net)) = a.pull(&mut out, now) {
+        if let Some((n, net)) = crate::common::pull(&mut a, &mut out, now) {
             if n > 20 {
                 probes.push(now);
             }
             let _ = b.take(&net, &out[..n], Syns::Taken, now);
             let mut back = vec![0u8; 1600];
-            while let Some((m, net2)) = b.pull(&mut back, now) {
+            while let Some((m, net2)) = crate::common::pull(&mut b, &mut back, now) {
                 let _ = a.take(&net2, &back[..m], Syns::Taken, now);
             }
         } else {
@@ -838,15 +893,19 @@ fn no_segment_is_taken_while_resets_fill_the_queue() {
     };
     c.connect(0, to_closed, 2).unwrap();
     let mut syn = vec![0u8; 1600];
-    let (n, up) = c.pull(&mut syn, 2).unwrap();
+    let (n, up) = crate::common::pull(&mut c, &mut syn, 2).unwrap();
     for _ in 0..RESETS {
         assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 2), Arrived::Closed);
     }
     assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 2), Arrived::Untaken);
-    a.rows[0].set_nagle_off();
-    a.rows[0].send(&[3; 50]).unwrap();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
+    crate::common::row_send(&mut a, 0, &[3; 50]).unwrap();
     let mut text = vec![0u8; 1600];
-    let (m, up2) = a.pull(&mut text, 2).unwrap();
+    let (m, up2) = crate::common::pull(&mut a, &mut text, 2).unwrap();
     assert_eq!(b.take(&up2, &text[..m], Syns::Taken, 2), Arrived::Row(0));
     assert_eq!(
         b.rows[0].readable().0.len(),
@@ -854,7 +913,11 @@ fn no_segment_is_taken_while_resets_fill_the_queue() {
         "open row takes data even while closed-port RST ring is full"
     );
     let mut out = vec![0u8; 1600];
-    assert_eq!(b.pull(&mut out, 2).unwrap().0, 20, "a reset goes");
+    assert_eq!(
+        crate::common::pull(&mut b, &mut out, 2).unwrap().0,
+        20,
+        "a reset goes"
+    );
     assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 2), Arrived::Closed);
 }
 
@@ -877,11 +940,14 @@ fn syn_ignored_by_the_address_rules_changes_nothing() {
     };
     a.connect(0, ends, 1).unwrap();
     let mut syn = vec![0u8; 1600];
-    let (n, up) = a.pull(&mut syn, 1).unwrap();
+    let (n, up) = crate::common::pull(&mut a, &mut syn, 1).unwrap();
     assert_eq!(b.take(&up, &syn[..n], Syns::Ignored, 1), Arrived::Ignored);
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     let mut out = vec![0u8; 1600];
-    assert!(b.pull(&mut out, 1).is_none(), "no reply");
+    assert!(
+        crate::common::pull(&mut b, &mut out, 1).is_none(),
+        "no reply"
+    );
     assert_eq!(b.take(&up, &syn[..n], Syns::Taken, 1), Arrived::Row(0));
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
 }
@@ -1036,7 +1102,7 @@ fn a_tcp_datagram_to_a_group_has_no_reply() {
             );
             let mut reply = [0; 64];
             assert_eq!(
-                receiver.pull(&mut reply, 1).is_some(),
+                crate::common::pull(&mut receiver, &mut reply, 1).is_some(),
                 unicast,
                 "network {network:?}, link {link:?}, listening {listen}"
             );
@@ -1076,7 +1142,7 @@ fn calls_on_names() {
     );
     assert_eq!(a.host_call(2, send(10)), TcpHostAnswer::Taken);
     settle(&mut a, &mut b, 2);
-    assert_eq!(b.rows[0].receive_queue(), 10);
+    assert_eq!(b.rows[0].recv_buffer.len, 10);
     assert_eq!(
         b.host_call(
             3,
@@ -1087,7 +1153,7 @@ fn calls_on_names() {
         ),
         TcpHostAnswer::Received(10)
     );
-    assert_eq!(b.rows[0].receive_queue(), 0);
+    assert_eq!(b.rows[0].recv_buffer.len, 0);
     let close = TcpHostCall::Close { name };
     assert_eq!(a.host_call(3, close), TcpHostAnswer::Taken);
     assert_eq!(
@@ -1215,7 +1281,7 @@ fn resets_owed_fill_the_owed_arena() {
         };
         let mut peer = host(1, 8 + u32::from(port));
         peer.connect(0, ends, 0).unwrap();
-        let (len, _) = peer.pull(&mut out, 0).expect("a SYN");
+        let (len, _) = crate::common::pull(&mut peer, &mut out, 0).expect("a SYN");
         let want = if port < 2 {
             Arrived::Closed
         } else {
@@ -1224,7 +1290,7 @@ fn resets_owed_fill_the_owed_arena() {
         assert_eq!(small.take(&net, &out[..len], Syns::Taken, 0), want);
     }
     let mut sent = 0;
-    while small.pull(&mut out, 0).is_some() {
+    while crate::common::pull(&mut small, &mut out, 0).is_some() {
         sent += 1;
     }
     assert_eq!(sent, 2);
@@ -1238,45 +1304,61 @@ fn resets_owed_fill_the_owed_arena() {
 fn only_rfc_9293_hard_errors_abort() {
     use fictionet_interface_datagrams::IcmpMessage;
     use fictionet_layer_tcp::Effect;
-    let ends = Ends {
-        network: Network::V4 {
-            source: A,
-            destination: B,
+    let ends = |v6: bool| Ends {
+        network: if v6 {
+            Network::V6 {
+                source: 0x2001_0db8 << 96 | u128::from(A),
+                destination: 0x2001_0db8 << 96 | u128::from(B),
+            }
+        } else {
+            Network::V4 {
+                source: A,
+                destination: B,
+            }
         },
         local_port: 10000,
         remote_port: 81,
     };
-    let opening = || {
+    let opening = |v6: bool| {
         let mut a = host(1, 5);
-        a.connect(0, ends, 1).unwrap();
+        a.connect(0, ends(v6), 1).unwrap();
         let mut out = vec![0u8; 1600];
-        let (n, _) = a.pull(&mut out, 1).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
         let seq = seq_of(&out[..n]);
         (a, seq)
     };
-    let (mut a, seq) = opening();
+    let (mut a, seq) = opening(true);
     let v6_soft = IcmpMessage {
         kind: 1,
         code: 0,
         rest: [0; 4],
     };
-    assert_eq!(a.rows[0].icmp_error(v6_soft, true, seq), Effect::Kept);
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, v6_soft, seq),
+        Effect::Kept
+    );
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     assert_eq!(a.rows[0].incarnation.soft_error, Some(v6_soft));
-    let (mut a, seq) = opening();
+    let (mut a, seq) = opening(true);
     let v6_port = IcmpMessage {
         kind: 1,
         code: 4,
         rest: [0; 4],
     };
-    assert_eq!(a.rows[0].icmp_error(v6_port, true, seq), Effect::Abort);
-    let (mut a, seq) = opening();
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, v6_port, seq),
+        Effect::Abort
+    );
+    let (mut a, seq) = opening(false);
     let v4_port = IcmpMessage {
         kind: 3,
         code: 3,
         rest: [0; 4],
     };
-    assert_eq!(a.rows[0].icmp_error(v4_port, false, seq), Effect::Abort);
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, v4_port, seq),
+        Effect::Abort
+    );
 }
 
 /// Gap 1 (RFC 9293 §3.8.3 MUST-20..23): R1 signals negative advice to IP
@@ -1303,9 +1385,9 @@ fn r1_r2_thresholds_and_negative_advice() {
     a.rows[0].set_r2(10_000);
     a.rows[0].set_reports(true);
     a.rows[0].send_buffer.write(b"hello");
-    a.rows[0].send_written(5).unwrap();
+    row_send_written(&mut a, 0, 5).unwrap();
     let mut out = vec![0u8; 1600];
-    assert!(a.pull(&mut out, 0).is_some());
+    assert!(crate::common::pull(&mut a, &mut out, 0).is_some());
 
     // Drop every retransmission and step past R1 (the third retransmission,
     // at about 9 s with the RTO doubling from 1 s) and R2 (10 s).
@@ -1315,8 +1397,8 @@ fn r1_r2_thresholds_and_negative_advice() {
     let mut saw_abort = false;
     for _ in 0..20 {
         now += 1_500;
-        a.tick(now);
-        if a.rows[0].take_negative_advice() {
+        a.fire_timers(now);
+        if crate::common::take_advice(&mut a) {
             saw_neg = true;
         }
         while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, now) {
@@ -1326,7 +1408,7 @@ fn r1_r2_thresholds_and_negative_advice() {
                 _ => {}
             }
         }
-        let _ = a.pull(&mut out, now);
+        let _ = crate::common::pull(&mut a, &mut out, now);
     }
     assert!(saw_neg, "R1 must raise negative advice");
     assert!(saw_r1_report, "R1 must emit upward report when enabled");
@@ -1337,8 +1419,8 @@ fn r1_r2_thresholds_and_negative_advice() {
     let mut syn_host = host(1, 30);
     syn_host.connect(0, ends, 0).unwrap();
     syn_host.rows[0].set_r2(1_000);
-    let _ = syn_host.pull(&mut out, 0);
-    syn_host.tick(5_000);
+    let _ = crate::common::pull(&mut syn_host, &mut out, 0);
+    syn_host.fire_timers(5_000);
     assert_eq!(
         syn_host.rows[0].incarnation.state,
         State::SynSent,
@@ -1368,15 +1450,15 @@ fn non_timestamp_rtt_and_karn() {
     let mut out = vec![0u8; 1600];
 
     // Step handshake with 500 ms RTT: Timestamps are OFF by default on both ends.
-    let (n, net) = a.pull(&mut out, 0).unwrap();
+    let (n, net) = crate::common::pull(&mut a, &mut out, 0).unwrap();
     b.take(&net, &out[..n], Syns::Taken, 250);
     assert!(
         matches!(b.rows[0].incarnation.agreed.stamps, Stamps::Off),
         "Timestamps must be OFF by default"
     );
-    let (n, net) = b.pull(&mut out, 250).unwrap();
+    let (n, net) = crate::common::pull(&mut b, &mut out, 250).unwrap();
     a.take(&net, &out[..n], Syns::Taken, 500);
-    let (n, net) = a.pull(&mut out, 500).unwrap();
+    let (n, net) = crate::common::pull(&mut a, &mut out, 500).unwrap();
     b.take(&net, &out[..n], Syns::Taken, 750);
 
     assert!(
@@ -1391,10 +1473,10 @@ fn non_timestamp_rtt_and_karn() {
     );
 
     // Send data at t=800, ACK at t=1800 (1000 ms RTT) -> RTO updates.
-    a.rows[0].send(&[1u8; 16]).unwrap();
-    let (n, net) = a.pull(&mut out, 800).unwrap();
+    crate::common::row_send(&mut a, 0, &[1u8; 16]).unwrap();
+    let (n, net) = crate::common::pull(&mut a, &mut out, 800).unwrap();
     b.take(&net, &out[..n], Syns::Taken, 1_300);
-    let (n, net) = b.pull(&mut out, 1_300).unwrap();
+    let (n, net) = crate::common::pull(&mut b, &mut out, 1_300).unwrap();
     a.take(&net, &out[..n], Syns::Taken, 1_800);
     let rto_after_data = a.rows[0].rto_ms();
     assert_ne!(
@@ -1403,14 +1485,14 @@ fn non_timestamp_rtt_and_karn() {
     );
 
     // Retransmitted segment must NOT produce a Karn sample (Karn's rule).
-    a.rows[0].send(&[2u8; 16]).unwrap();
-    let _dropped = a.pull(&mut out, 2_000).unwrap();
+    crate::common::row_send(&mut a, 0, &[2u8; 16]).unwrap();
+    let _dropped = crate::common::pull(&mut a, &mut out, 2_000).unwrap();
     let retransmit_at = 2_000 + a.rows[0].rto_ms() + 10;
-    a.tick(retransmit_at);
+    a.fire_timers(retransmit_at);
     let rto_backed_off = a.rows[0].rto_ms();
-    let (n, net) = a.pull(&mut out, retransmit_at).unwrap();
+    let (n, net) = crate::common::pull(&mut a, &mut out, retransmit_at).unwrap();
     b.take(&net, &out[..n], Syns::Taken, retransmit_at + 10);
-    let (n, net) = b.pull(&mut out, retransmit_at + 10).unwrap();
+    let (n, net) = crate::common::pull(&mut b, &mut out, retransmit_at + 10).unwrap();
     a.take(&net, &out[..n], Syns::Taken, retransmit_at + 50);
     assert_eq!(
         a.rows[0].rto_ms(),
@@ -1480,7 +1562,7 @@ fn upward_pull_urgent_and_normal_close() {
         TcpHostAnswer::Taken
     );
     let mut out = vec![0u8; 1600];
-    let (n, net) = a.pull(&mut out, 1).unwrap();
+    let (n, net) = crate::common::pull(&mut a, &mut out, 1).unwrap();
     assert_ne!(
         out[13] & 0x20,
         0,
@@ -1610,14 +1692,14 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     let mut b2 = host(1, 777);
     b2.connect(0, rev_ends, 5_000).unwrap();
     b2.rows[0].seat_iss(wire(a.rows[0].incarnation.recv.next).wrapping_add(100));
-    let (n, net) = b2.pull(&mut out, 5_000).unwrap();
+    let (n, net) = crate::common::pull(&mut b2, &mut out, 5_000).unwrap();
     a.take(&net, &out[..n], Syns::Taken, 5_000);
     assert_eq!(
         a.rows[0].incarnation.state,
         State::SynReceived,
         "RFC 6191 must reopen TIME-WAIT on higher-seq SYN"
     );
-    let (n2, _) = a.pull(&mut out, 5_000).unwrap();
+    let (n2, _) = crate::common::pull(&mut a, &mut out, 5_000).unwrap();
     let new_iss = seq_of(&out[..n2]);
     assert!(
         new_iss.wrapping_sub(prev_snd_max) < 0x8000_0000 && new_iss != prev_snd_max,
@@ -1731,7 +1813,10 @@ fn listener_in_time_wait(unread: &[u8], challenge_acks: u32) -> (Host, Host) {
     assert_lifecycle_settings(&listener.rows[0], 7, 2300);
 
     if !unread.is_empty() {
-        assert_eq!(peer.rows[0].send(unread).unwrap(), unread.len());
+        assert_eq!(
+            crate::common::row_send(&mut peer, 0, unread).unwrap(),
+            unread.len()
+        );
         settle(&mut peer, &mut listener, 3);
     }
     let in_window =
@@ -1784,7 +1869,7 @@ fn settings_survive_a_successful_time_wait_reopen() {
     peer.rows[0].seat_iss(old_next.wrapping_add(100));
 
     let mut bytes = [0; 1600];
-    let (len, net) = peer.pull(&mut bytes, 100).unwrap();
+    let (len, net) = crate::common::pull(&mut peer, &mut bytes, 100).unwrap();
     listener.take(&net, &bytes[..len], Syns::Taken, 100);
     assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
     assert_lifecycle_settings(&listener.rows[0], 7, 2300);
@@ -1914,10 +1999,13 @@ fn sack_and_ecn_end_to_end() {
 
     // Send 2 segments, drop the first, deliver the second with IP CE=true.
     let mss = usize::try_from(a.rows[0].incarnation.agreed.send_mss).unwrap();
-    assert_eq!(a.rows[0].send(&vec![0xAB; mss * 2]).unwrap(), mss * 2);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &vec![0xAB; mss * 2]).unwrap(),
+        mss * 2
+    );
     let mut out = vec![0u8; 1600];
-    let _dropped = a.pull(&mut out, 10).unwrap();
-    let (n2, net2) = a.pull(&mut out, 10).unwrap();
+    let _dropped = crate::common::pull(&mut a, &mut out, 10).unwrap();
+    let (n2, net2) = crate::common::pull(&mut a, &mut out, 10).unwrap();
     b.take_with_ce(&net2, &out[..n2], Syns::Taken, true, 15);
     assert_eq!(b.rows[0].early.len, 1, "out-of-order block queued");
     assert!(
@@ -1926,7 +2014,7 @@ fn sack_and_ecn_end_to_end() {
     );
 
     // Pull SACK+ECE ACK from `b` and feed to `a`.
-    let (ack_len, ack_net) = b.pull(&mut out, 15).unwrap();
+    let (ack_len, ack_net) = crate::common::pull(&mut b, &mut out, 15).unwrap();
     assert_ne!(out[13] & 0x40, 0, "ECE flag must be set on ACK");
     let cwnd_before = a.rows[0].incarnation.congestion.cwnd;
     a.take(&ack_net, &out[..ack_len], Syns::Taken, 20);
@@ -1942,7 +2030,7 @@ fn sack_and_ecn_end_to_end() {
 
     // RTO must clear the SACK scoreboard (RFC 6675 §5.1 / TimeoutResendOk).
     let rto_at = 20 + a.rows[0].rto_ms() + 50;
-    a.tick(rto_at);
+    a.fire_timers(rto_at);
     assert_eq!(a.rows[0].sacked.len, 0, "RTO must clear SACKed ranges");
 }
 
@@ -1970,21 +2058,24 @@ fn pair_with_segments(runs: usize, count: usize) -> (Host, Host, Vec<Vec<u8>>) {
         b.rows[0].incarnation.agreed.sack,
         fictionet_layer_tcp::Sack::On
     ));
-    a.rows[0].set_nagle_off();
-    a.rows[0].send(&[7; 20]).unwrap();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
+    crate::common::row_send(&mut a, 0, &[7; 20]).unwrap();
     settle(&mut a, &mut b, 2);
     assert_eq!(
-        a.rows[0].send_queue(),
-        0,
+        a.rows[0].send_buffer.len, 0,
         "the first segment is acknowledged"
     );
-    let have = b.rows[0].receive_queue();
+    let have = b.rows[0].recv_buffer.len;
     b.rows[0].consume(have);
     let mut out = vec![0u8; 1600];
     let segments = (0..count)
         .map(|_| {
-            a.rows[0].send(&[7; 20]).unwrap();
-            let (n, _) = a.pull(&mut out, 2).unwrap();
+            crate::common::row_send(&mut a, 0, &[7; 20]).unwrap();
+            let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
             out[..n].to_vec()
         })
         .collect();
@@ -2045,7 +2136,7 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         let start = next + 20 * (2 * k as u64 + 1);
         assert_eq!((run.start, run.end), (start, start + 20), "run {k}");
     }
-    let (n, _) = b.pull(&mut out, 3).unwrap();
+    let (n, _) = crate::common::pull(&mut b, &mut out, 3).unwrap();
     let blocks = sack_blocks(&out[..n]);
     let newest = seq_of(&segments[79]);
     assert_eq!(blocks.len(), 4, "four blocks without Timestamps");
@@ -2075,7 +2166,7 @@ fn run_tables_hold_as_many_runs_as_their_arenas() {
         b.rows[0].early.len, 4,
         "evicting the highest run keeps the table at capacity"
     );
-    let (n, _) = b.pull(&mut out, 3).unwrap();
+    let (n, _) = crate::common::pull(&mut b, &mut out, 3).unwrap();
     let newest = seq_of(&segments[9]);
     assert_eq!(
         sack_blocks(&out[..n])[0],
@@ -2122,7 +2213,11 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
         a.rows[0].incarnation.congestion.repair,
         Repair::Sack
     ));
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let mss = usize::try_from(a.rows[0].incarnation.agreed.send_mss).unwrap();
 
     // Slow start until cwnd holds sixteen segments.
@@ -2130,9 +2225,9 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
     let mut wrote = 0usize;
     let mut read = 0usize;
     while a.rows[0].incarnation.congestion.cwnd < 16 * mss as u64 {
-        wrote += a.rows[0].send(&vec![7; 4 * mss]).unwrap();
+        wrote += crate::common::row_send(&mut a, 0, &vec![7; 4 * mss]).unwrap();
         settle(&mut a, &mut b, now);
-        let have = b.rows[0].receive_queue();
+        let have = b.rows[0].recv_buffer.len;
         b.rows[0].consume(have);
         read += have;
         now += 1;
@@ -2141,19 +2236,19 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
     settle(&mut a, &mut b, now);
 
     // Sixteen segments go; the second and the fifth are lost.
-    wrote += a.rows[0].send(&vec![9; 16 * mss]).unwrap();
+    wrote += crate::common::row_send(&mut a, 0, &vec![9; 16 * mss]).unwrap();
     let mut out = vec![0u8; 1600];
     let mut acks: Vec<Vec<u8>> = Vec::new();
     let mut ack = vec![0u8; 1600];
     let mut sent = 0;
-    while let Some((n, net)) = a.pull(&mut out, now) {
+    while let Some((n, net)) = crate::common::pull(&mut a, &mut out, now) {
         assert_eq!(net, up);
         sent += 1;
         if sent == 2 || sent == 5 {
             continue;
         }
         let _ = b.take(&up, &out[..n], Syns::Taken, now);
-        while let Some((m, _)) = b.pull(&mut ack, now) {
+        while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
             acks.push(ack[..m].to_vec());
         }
     }
@@ -2169,11 +2264,11 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
     while at < acks.len() {
         let _ = a.take(&down, &acks[at], Syns::Taken, now);
         at += 1;
-        while let Some((n, _)) = a.pull(&mut out, now) {
+        while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
             let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
             again.push(seq);
             let _ = b.take(&up, &out[..n], Syns::Taken, now);
-            while let Some((m, _)) = b.pull(&mut ack, now) {
+            while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
                 acks.push(ack[..m].to_vec());
             }
         }
@@ -2206,7 +2301,7 @@ fn sack_repairs_two_losses_of_one_window_without_a_timeout() {
         (flight - mss as u64) / 2
     );
     assert_eq!(a.rows[0].sacked.len, 0);
-    assert_eq!(b.rows[0].receive_queue(), 16 * mss);
+    assert_eq!(b.rows[0].recv_buffer.len, 16 * mss);
     let (x, y) = b.rows[0].readable();
     assert!(x.iter().chain(y).all(|&o| o == 9));
     let _ = wrote;
@@ -2241,26 +2336,30 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
     b.listen(0, 80, Bound::Any).unwrap();
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let mss = usize::try_from(a.rows[0].incarnation.agreed.send_mss).unwrap();
     let mut now = 1;
     while a.rows[0].incarnation.congestion.cwnd < 16 * mss as u64 {
-        a.rows[0].send(&vec![7; 4 * mss]).unwrap();
+        crate::common::row_send(&mut a, 0, &vec![7; 4 * mss]).unwrap();
         settle(&mut a, &mut b, now);
-        let have = b.rows[0].receive_queue();
+        let have = b.rows[0].recv_buffer.len;
         b.rows[0].consume(have);
         now += 1;
     }
     settle(&mut a, &mut b, now);
 
     // Twelve segments go; the first arrives after the next five.
-    a.rows[0].send(&vec![9; 12 * mss]).unwrap();
+    crate::common::row_send(&mut a, 0, &vec![9; 12 * mss]).unwrap();
     let mut out = vec![0u8; 1600];
     let mut held = Vec::new();
     let mut acks: Vec<Vec<u8>> = Vec::new();
     let mut ack = vec![0u8; 1600];
     let mut sent = 0;
-    while let Some((n, _)) = a.pull(&mut out, now) {
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
         sent += 1;
         if sent == 1 {
             held = out[..n].to_vec();
@@ -2270,7 +2369,7 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
         if sent == 6 {
             let _ = b.take(&up, &held, Syns::Taken, now);
         }
-        while let Some((m, _)) = b.pull(&mut ack, now) {
+        while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
             acks.push(ack[..m].to_vec());
         }
     }
@@ -2290,10 +2389,10 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
         Recovery::Fast
     ));
     let ssthresh = a.rows[0].incarnation.congestion.ssthresh;
-    while let Some((n, _)) = a.pull(&mut out, now) {
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
         again.push(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
         let _ = b.take(&up, &out[..n], Syns::Taken, now);
-        while let Some((m, _)) = b.pull(&mut ack, now) {
+        while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
             acks.push(ack[..m].to_vec());
         }
     }
@@ -2308,14 +2407,14 @@ fn sack_partial_ack_sends_nothing_again_without_a_lost_segment() {
                 || a.rows[0].incarnation.congestion.cwnd <= ssthresh + 3 * mss as u64,
             "cwnd stays within what the scoreboard shows"
         );
-        while let Some((n, _)) = a.pull(&mut out, now) {
+        while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
             let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
             assert!(
                 seq.wrapping_sub(first) >= 12 * mss as u32,
                 "no segment goes again on a partial acknowledgment"
             );
             let _ = b.take(&up, &out[..n], Syns::Taken, now);
-            while let Some((m, _)) = b.pull(&mut ack, now) {
+            while let Some((m, _)) = crate::common::pull(&mut b, &mut ack, now) {
                 acks.push(ack[..m].to_vec());
             }
         }
@@ -2394,9 +2493,12 @@ fn cubic_rfc9438_fixed_point() {
 fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
     let (mut a, mut b) = open_pair();
     let payload = b"speculative-rx-check-payload-0123456789abcdef";
-    assert_eq!(a.rows[0].send(payload).unwrap(), payload.len());
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, payload).unwrap(),
+        payload.len()
+    );
     let mut out = vec![0u8; 1600];
-    let (len, net) = a.pull(&mut out, 10).expect("data segment");
+    let (len, net) = crate::common::pull(&mut a, &mut out, 10).expect("data segment");
 
     let recv_next_before = b.rows[0].incarnation.recv.next;
     let recv_len_before = b.rows[0].recv_buffer.len;
@@ -2421,13 +2523,12 @@ fn speculative_fused_rx_drops_corrupted_checksum_cleanly() {
         Arrived::Row(0)
     ));
     assert_eq!(b.rows[0].recv_buffer.len, payload.len());
-    let mut got = vec![0u8; payload.len()];
-    b.rows[0].recv_buffer.read_at(0, &mut got);
+    let got = crate::common::received(&b);
     b.rows[0].consume(payload.len());
     assert_eq!(&got, payload);
 
     // Pure ACK with corrupted checksum is also dropped cleanly.
-    let (ack_len, ack_net) = b.pull(&mut out, 10).expect("pure ACK");
+    let (ack_len, ack_net) = crate::common::pull(&mut b, &mut out, 10).expect("pure ACK");
     let una_before = a.rows[0].incarnation.send.una;
     let mut bad_ack = out[..ack_len].to_vec();
     bad_ack[17] ^= 1;
@@ -2484,9 +2585,9 @@ fn timestamps_opt_in_and_default_off() {
     assert!(matches!(b.rows[0].incarnation.agreed.stamps, Stamps::On));
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1448);
     assert_eq!(b.rows[0].incarnation.agreed.send_mss, 1448);
-    assert_eq!(a.rows[0].send(b"hello").unwrap(), 5);
+    assert_eq!(crate::common::row_send(&mut a, 0, b"hello").unwrap(), 5);
     let mut out = vec![0u8; 1600];
-    let (n, net) = a.pull(&mut out, 10).unwrap();
+    let (n, net) = crate::common::pull(&mut a, &mut out, 10).unwrap();
     assert_eq!(n, 32 + 5, "32-byte header with Timestamps option");
     let _ = b.take(&net, &out[..n], Syns::Taken, 15);
     assert_eq!(
@@ -2524,35 +2625,36 @@ fn check_ssthresh_after_unsent_timer_resend(
     use fictionet_interface_datagrams::IcmpMessage;
     let (mut sender, _) = open_pair();
     sender.rows[0].set_congestion_control(algorithm);
-    sender.rows[0].send(&[1; 1000]).unwrap();
+    crate::common::row_send(&mut sender, 0, &[1; 1000]).unwrap();
     let mut out = [0; 1600];
-    sender.pull(&mut out, 10).unwrap();
+    crate::common::pull(&mut sender, &mut out, 10).unwrap();
     let una = sender.rows[0].incarnation.send.una;
     assert_eq!(sender.rows[0].incarnation.send.max - una, 1000);
     let mss = sender.rows[0].incarnation.congestion.mss;
     assert!(mss > 500);
 
     let first_expiry = sender.rows[0].incarnation.timers.retransmit;
-    sender.tick(first_expiry);
+    sender.fire_timers(first_expiry);
     assert_eq!(sender.rows[0].incarnation.congestion.ssthresh, 2 * mss);
     assert_eq!(sender.rows[0].incarnation.send.next, una);
-    sender.rows[0].icmp_error(
+    crate::common::icmp_error(
+        &mut sender,
+        0,
         IcmpMessage {
             kind: 3,
             code: 4,
             rest: [0, 0, 0, 100],
         },
-        false,
         fictionet_layer_tcp::wire(una),
     );
     assert_eq!(sender.rows[0].incarnation.congestion.mss, 60);
     assert_eq!(sender.rows[0].incarnation.send.next, una);
     if refuse {
-        assert!(sender.choose(first_expiry).is_some());
+        assert!(crate::common::prepare(&mut sender, first_expiry).is_some());
         sender.unsent_chosen(first_expiry);
     }
     let held = sender.rows[0].incarnation.congestion.ssthresh;
-    sender.tick(sender.rows[0].incarnation.timers.retransmit);
+    sender.fire_timers(sender.rows[0].incarnation.timers.retransmit);
     assert_eq!(
         sender.rows[0].incarnation.congestion.ssthresh,
         expected.unwrap_or(held)
@@ -2592,15 +2694,19 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
     b.listen(0, 80, Bound::Any).unwrap();
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let mss = a.rows[0].incarnation.congestion.mss;
 
     // Slow start until cwnd holds more than the eighty small segments.
     let mut now = 1;
     while a.rows[0].incarnation.congestion.cwnd < 16 * mss {
-        a.rows[0].send(&vec![7; 4 * mss as usize]).unwrap();
+        crate::common::row_send(&mut a, 0, &vec![7; 4 * mss as usize]).unwrap();
         settle(&mut a, &mut b, now);
-        let have = b.rows[0].receive_queue();
+        let have = b.rows[0].recv_buffer.len;
         b.rows[0].consume(have);
         now += 1;
     }
@@ -2610,8 +2716,9 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
     let mut out = vec![0u8; 1600];
     let mut first: Option<Vec<u8>> = None;
     for _ in 0..80 {
-        assert_eq!(a.rows[0].send(&[9; 100]).unwrap(), 100);
-        let (n, net) = a.pull(&mut out, now).expect("a segment of 100 octets goes");
+        assert_eq!(crate::common::row_send(&mut a, 0, &[9; 100]).unwrap(), 100);
+        let (n, net) =
+            crate::common::pull(&mut a, &mut out, now).expect("a segment of 100 octets goes");
         assert_eq!(net, up);
         if first.is_none() {
             first = Some(out[..n].to_vec());
@@ -2623,12 +2730,10 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
     // The first expiry: equation (4) halves the flight, and the timer's
     // retransmission (one full segment from SND.UNA) is lost.
     let rto_at = a.rows[0].incarnation.timers.retransmit;
-    a.tick(rto_at);
+    a.fire_timers(rto_at);
     let held = a.rows[0].incarnation.congestion.ssthresh;
     assert_eq!(held, 4000);
-    let (n, _) = a
-        .pull(&mut out, rto_at)
-        .expect("the timer's retransmission");
+    let (n, _) = crate::common::pull(&mut a, &mut out, rto_at).expect("the timer's retransmission");
     let seq = u64::from(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
     assert_eq!(seq, una & 0xffff_ffff, "it goes again from SND.UNA");
     assert!(n - 20 > 100, "it is longer than the first segment");
@@ -2640,8 +2745,8 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
     let mut acked = false;
     let mut ack = vec![0u8; 1600];
     for t in [rto_at, rto_at + 500] {
-        b.tick(t);
-        while let Some((m, net)) = b.pull(&mut ack, t) {
+        b.fire_timers(t);
+        while let Some((m, net)) = crate::common::pull(&mut b, &mut ack, t) {
             assert_eq!(net, down);
             let _ = a.take(&down, &ack[..m], Syns::Taken, t);
             acked = true;
@@ -2653,12 +2758,12 @@ fn ssthresh_held_when_the_octet_at_snd_una_was_resent_by_the_timer() {
     assert!(acked);
     assert_eq!(a.rows[0].incarnation.send.una, una + 100);
     // Whatever a sends now is lost.
-    while a.pull(&mut out, rto_at + 500).is_some() {}
+    while crate::common::pull(&mut a, &mut out, rto_at + 500).is_some() {}
 
     // The second expiry: the octet at SND.UNA went with the timer's
     // retransmission, so ssthresh is held.
     let rto_at = a.rows[0].incarnation.timers.retransmit;
-    a.tick(rto_at);
+    a.fire_timers(rto_at);
     assert_eq!(a.rows[0].incarnation.congestion.ssthresh, held);
 }
 
@@ -2686,19 +2791,22 @@ fn r1_comes_at_the_third_retransmission() {
     assert_eq!(settle(&mut a, &mut b, 0), 3);
     a.rows[0].set_reports(true);
     a.rows[0].send_buffer.write(b"hello");
-    a.rows[0].send_written(5).unwrap();
+    row_send_written(&mut a, 0, 5).unwrap();
     let mut out = vec![0u8; 1600];
-    assert!(a.pull(&mut out, 0).is_some(), "the first transmission");
+    assert!(
+        crate::common::pull(&mut a, &mut out, 0).is_some(),
+        "the first transmission"
+    );
     let mut retransmissions = 0;
     let mut r1_at = None;
     let mut now = 0u64;
     while (now < 30_000) && r1_at.is_none() {
         now += 50;
-        a.tick(now);
-        while a.pull(&mut out, now).is_some() {
+        a.fire_timers(now);
+        while crate::common::pull(&mut a, &mut out, now).is_some() {
             retransmissions += 1;
         }
-        let advised = a.rows[0].take_negative_advice();
+        let advised = crate::common::take_advice(&mut a);
         while let Pulled::Up(Notice::Report(ev)) = Takes::pull(&mut a, now) {
             if matches!(ev.report, TcpReport::ExcessiveRetransmission) {
                 r1_at.get_or_insert(retransmissions);
@@ -2742,12 +2850,12 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         let mut count = 0;
         loop {
             let mut moved = false;
-            while let Some((n, net)) = a.pull(&mut out, now) {
+            while let Some((n, net)) = crate::common::pull(a, &mut out, now) {
                 let _ = b.take(&net, &out[..n], Syns::Taken, now);
                 moved = true;
                 count += 1;
             }
-            while let Some((n, net)) = b.pull(&mut out, now) {
+            while let Some((n, net)) = crate::common::pull(b, &mut out, now) {
                 let _ = a.take(&net, &out[..n], Syns::Taken, now);
                 moved = true;
                 count += 1;
@@ -2764,11 +2872,19 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
     ] {
         let mut a = host(1, seed_a);
         let mut b = host(1, seed_b);
-        b.listen(0, listen_port, fictionet_layer_tcp::Bound::Any)
+        let nb = b
+            .listen(0, listen_port, fictionet_layer_tcp::Bound::Any)
             .unwrap();
-        a.connect(0, ends, 10).unwrap();
-        a.rows[0].set_timestamps(true);
-        b.rows[0].set_timestamps(true);
+        let na = a.connect(0, ends, 10).unwrap();
+        for (h, name) in [(&mut a, na), (&mut b, nb)] {
+            let _ = h.host_call(
+                10,
+                fictionet_interface_streams::tcp::TcpHostCall::Set {
+                    name,
+                    setting: fictionet_interface_streams::tcp::TcpSetting::Timestamps(true),
+                },
+            );
+        }
         assert_eq!(settle_any(&mut a, &mut b, 10), 3);
         assert!(matches!(a.rows[0].incarnation.state, State::Established));
         assert!(matches!(b.rows[0].incarnation.state, State::Established));
@@ -2825,8 +2941,14 @@ fn siphash_isn_ts_offset_v4_v6_and_time_wait_reincarnation() {
         // RFC 6191 same-tuple reincarnation while `a` is in TIME-WAIT: `b` opens
         // actively to `a` on the same 4-tuple at a later time (`t = 50`).
         crate::common::drain_reports(&mut b);
-        b.connect(0, peer_ends, 50).unwrap();
-        b.rows[0].set_timestamps(true);
+        let nb = b.connect(0, peer_ends, 50).unwrap();
+        let _ = b.host_call(
+            50,
+            fictionet_interface_streams::tcp::TcpHostCall::Set {
+                name: nb,
+                setting: fictionet_interface_streams::tcp::TcpSetting::Timestamps(true),
+            },
+        );
         assert_eq!(
             b.rows[0].incarnation.send_cold.ts_offset, b_ts_off,
             "same 4-tuple must keep identical timestamp offset across incarnations"
@@ -2881,15 +3003,19 @@ fn ssthresh_after_a_refused_timer_resend_follows_what_went() {
     b.listen(0, 80, Bound::Any).unwrap();
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let mss = a.rows[0].incarnation.congestion.mss;
 
     // Slow start until cwnd holds the flight below.
     let mut now = 1;
     while a.rows[0].incarnation.congestion.cwnd < 16 * mss {
-        a.rows[0].send(&vec![7; 4 * mss as usize]).unwrap();
+        crate::common::row_send(&mut a, 0, &vec![7; 4 * mss as usize]).unwrap();
         settle(&mut a, &mut b, now);
-        let have = b.rows[0].receive_queue();
+        let have = b.rows[0].recv_buffer.len;
         b.rows[0].consume(have);
         now += 1;
     }
@@ -2922,11 +3048,14 @@ fn ssthresh_after_a_refused_timer_resend_follows_what_went() {
     );
     a.take(&down, &packet[..len], Syns::Taken, now);
     assert_eq!(a.rows[0].early.len, 1);
-    while a.pull(&mut out, now).is_some() {}
+    while crate::common::pull(&mut a, &mut out, now).is_some() {}
 
-    assert_eq!(a.rows[0].send(&[1; 10000]).unwrap(), 10000);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &[1; 10000]).unwrap(),
+        10000
+    );
     let mut first_text = 0;
-    while let Some((m, _)) = a.pull(&mut out, now) {
+    while let Some((m, _)) = crate::common::pull(&mut a, &mut out, now) {
         if first_text == 0 {
             first_text = (m - usize::from(out[12] >> 4) * 4) as u64;
         }
@@ -2935,18 +3064,18 @@ fn ssthresh_after_a_refused_timer_resend_follows_what_went() {
     assert!(first_text < mss, "a SACK block shortens each segment");
 
     let rto_at = a.rows[0].incarnation.timers.retransmit;
-    a.tick(rto_at);
+    a.fire_timers(rto_at);
     let held = a.rows[0].incarnation.congestion.ssthresh;
     assert_eq!(a.rows[0].incarnation.send.next, una);
 
     // IP refuses the timer's first retransmission, as long as the first
     // segment; whatever goes after it in the same recovery is lost, and its
     // sequence ranges are kept.
-    assert!(a.choose(rto_at).is_some());
+    assert!(crate::common::prepare(&mut a, rto_at).is_some());
     a.unsent_chosen(rto_at);
     let refused_end = una + first_text;
     let mut resent = Vec::new();
-    while let Some((m, _)) = a.pull(&mut out, rto_at) {
+    while let Some((m, _)) = crate::common::pull(&mut a, &mut out, rto_at) {
         let seq = u64::from(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
         let offset = usize::from(out[12] >> 4) * 4;
         if m > offset {
@@ -2963,14 +3092,14 @@ fn ssthresh_after_a_refused_timer_resend_follows_what_went() {
     );
     a.take(&down, &packet[..len], Syns::Taken, rto_at + 1);
     assert_eq!(a.rows[0].incarnation.send.una, refused_end);
-    while a.pull(&mut out, rto_at + 1).is_some() {}
+    while crate::common::pull(&mut a, &mut out, rto_at + 1).is_some() {}
 
     let wire_una = refused_end & 0xffff_ffff;
     let carried = resent
         .iter()
         .any(|&(seq, len)| seq <= wire_una && wire_una < seq + len);
     let rto_at = a.rows[0].incarnation.timers.retransmit;
-    a.tick(rto_at);
+    a.fire_timers(rto_at);
     assert_eq!(
         a.rows[0].incarnation.congestion.ssthresh == held,
         carried,

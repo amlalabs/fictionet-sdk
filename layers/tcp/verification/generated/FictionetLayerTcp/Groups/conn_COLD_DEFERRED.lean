@@ -35,8 +35,7 @@ namespace fictionet_layer_tcp
 @[global_simps, irreducible] def conn.COLD_DEFERRED : Std.U8 := 4#u8
 
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::refresh_cold_mask]:
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/conn.rs' -/
 def conn.Conn.refresh_cold_mask
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

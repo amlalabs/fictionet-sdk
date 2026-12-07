@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -465,49 +466,63 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hA_os : after.outstanding_since = row.outstanding_since := hf.outstanding_since
   ------------------------------------------------------------------
   exact {
-    cold_mask_sound := sound
-    live_no_reset := fun _ => (show after.reset = row.reset from hf.reset).trans
-      (hRows.live_no_reset at_ row hslot (by rw [hst]; intro h; cases h))
-    live_no_close_report := fun _ => by
-      rw [show after.reports = row.reports from hf.reports]
-      exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
-    est_fin_none := fun _ => by rw [hA_fin]; exact hfinR
-    est_recv_fin := fun _ => by rw [hA_recv]; exact o_rfin
-    rx_shift_eq := by rw [hA_rbuf]; exact hRows.rx_shift_eq at_ row hslot
-    retrans_limits_wf := by rw [hA_retrans.2.2]; exact hRows.retrans_limits_wf at_ row hslot
-    syn_una_iss_sync := fun _ => ⟨fun h => (by
-      rw [hA_st] at h
-      rcases h with h | h <;> cases h), fun h => absurd h hune⟩
-    ts_offset_sync := fun _ => by
-      rw [show after.send_cold = row.send_cold from hf.send_cold,
-        show after.ends = row.ends from hf.ends]
-      exact hRows.ts_offset_sync at_ row hslot hft
-    receive_shift_sync := fun _ => by
-      have hrsA : after.agreed.receive_shift = (TcpLayerTopHandshakeSynSentEstFacts.agreeWs ws
-          shift).2.1 := by
-        show after.incarnation.agreed.receive_shift = _
-        rw [hf.agreed, TcpLayerTopHandshakeSynSentEstRow.synAckAgreed_receive_shift]
-      have hscA : after.agreed.scaling = (TcpLayerTopHandshakeSynSentEstFacts.agreeWs ws
-          shift).2.2 := by
-        show after.incarnation.agreed.scaling = _
-        rw [hf.agreed]
-        unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
-        exact ite_ecn_scaling _ _
-      rw [hA_st, hscA, hrsA]
-      cases ws with
-      | none => rfl
-      | some w =>
-        show shift.val = tcpShiftFor config.receive_bytes.val
-        rw [hshift]; exact o_rsv
-    pre_sync_clean := by
-      rw [hA_st]
-      exact ⟨fun h => (by cases h), fun h => (by cases h), fun h => (by cases h)⟩
-    send_max_le_buf := fun _ => by
-      have ht : textStart after = max ack.val (row.send.iss.val + 1) := by
-        unfold textStart; rw [hA_una, hA_iss]
-      rw [ht, hA_fin, hfinR, hA_max]
-      simp only
-      omega
+    toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
+        .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
+        .recvEdge, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
+        .offerTimestamps, .activeTsOffer, .stamps]
+      (by row_same <;> first | (rw [hA_rbuf]) | (exact hA_retrans.2.2))
+      (by
+        row_rest
+        case coldMaskSound =>
+          exact sound
+        case liveNoReset =>
+          exact fun _ => (show after.reset = row.reset from hf.reset).trans
+            (hRows.live_no_reset at_ row hslot (by rw [hst]; intro h; cases h))
+        case liveNoCloseReport =>
+          exact fun _ => by
+            rw [show after.reports = row.reports from hf.reports]
+            exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro h; cases h)
+        case estFinNone =>
+          exact fun _ => by rw [hA_fin]; exact hfinR
+        case estRecvFin =>
+          exact fun _ => by rw [hA_recv]; exact o_rfin
+        case synUnaIssSync =>
+          exact fun _ => ⟨fun h => (by
+            rw [hA_st] at h
+            rcases h with h | h <;> cases h), fun h => absurd h hune⟩
+        case tsOffsetSync =>
+          exact (hRows.ts_offset_sync at_ row hslot).frame (fun _ => hft)
+            (fun hmay => Or.inr ⟨hst, hf.connSyn_of_stamps
+              (hmay.stamps (by rw [hA_st]; nofun))⟩)
+            hf.ends (congrArg conn.SendCold.ts_offset hf.send_cold)
+        case receiveShiftSync =>
+          exact fun _ => by
+            have hrsA : after.agreed.receive_shift = (TcpLayerTopHandshakeSynSentEstFacts.agreeWs ws
+                shift).2.1 := by
+              show after.incarnation.agreed.receive_shift = _
+              rw [hf.agreed, TcpLayerTopHandshakeSynSentEstRow.synAckAgreed_receive_shift]
+            have hscA : after.agreed.scaling = (TcpLayerTopHandshakeSynSentEstFacts.agreeWs ws
+                shift).2.2 := by
+              show after.incarnation.agreed.scaling = _
+              rw [hf.agreed]
+              unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
+              exact ite_ecn_scaling _ _
+            rw [hA_st, hscA, hrsA]
+            cases ws with
+            | none => rfl
+            | some w =>
+              show shift.val = tcpShiftFor config.receive_bytes.val
+              rw [hshift]; exact o_rsv
+        case preSyncClean =>
+          rw [hA_st]
+          exact ⟨fun h => (by cases h), fun h => (by cases h), fun h => (by cases h)⟩
+        case sendMaxLeBuf =>
+          exact fun _ => by
+            have ht : textStart after = max ack.val (row.send.iss.val + 1) := by
+              unfold textStart; rw [hA_una, hA_iss]
+            rw [ht, hA_fin, hfinR, hA_max]
+            simp only
+            omega)
     slot_wf := by
       refine ⟨by rw [hA_rbuf]; exact o_rwf, by rw [hA_sbuf]; exact o_swf,
         by rw [hA_rbuf]; exact o_rcap, by rw [hA_sbuf]; exact o_scap,

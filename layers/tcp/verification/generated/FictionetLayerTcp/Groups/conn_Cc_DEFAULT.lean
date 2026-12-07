@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Cc}::DEFAULT]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/conn.rs' -/
 @[global_simps, irreducible]
 def conn.Cc.DEFAULT : conn.Cc := { cubic := congestion.Cubic.INITIAL }
 

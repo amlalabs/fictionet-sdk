@@ -107,10 +107,10 @@ fn established() -> (Host, u64, u64) {
     .unwrap();
     a.rows[0].set_timestamps(false);
     a.rows[0].set_ecn(true);
-    a.pull(&mut out, 1).expect("SYN");
+    crate::common::pull(&mut a, &mut out, 1).expect("SYN");
     let iss = a.rows[0].incarnation.send.iss;
     from_b(&mut a, PEER_ISS, iss + 1, SYN | ACK | ECE, &[], false, 2);
-    while a.pull(&mut out, 2).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 2).is_some() {}
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::Established);
     assert_eq!(row.agreed.ecn, Ecn::On);
@@ -129,7 +129,7 @@ fn zero_window_ce_fin_keeps_ecn_echo_off() {
         let take = a.rows[0].receive_window().min(500) as usize;
         let text = vec![0x55u8; take];
         from_b(&mut a, next, iss + 1, ACK, &text, false, now);
-        while a.pull(&mut out, now).is_some() {}
+        while crate::common::pull(&mut a, &mut out, now).is_some() {}
         assert_eq!(a.rows[0].incarnation.recv.next, next + take as u64);
         next += take as u64;
         now += 1;

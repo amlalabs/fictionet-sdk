@@ -19,8 +19,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::DEFERRED_OWED]
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 @[global_simps, irreducible] def DEFERRED_OWED : Std.U8 := 2#u8
 
 end fictionet_layer_tcp

@@ -18,10 +18,12 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.congestion_MIN_RTT_THRESH
 public import FictionetLayerTcp.Groups.seq_lt32
+public import FictionetLayerTcp.Groups.arrive_Conn_reopened_offering_timestamps
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.ISS_PER_MS
+public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetLayerTcp.Groups.listen
@@ -100,8 +102,8 @@ def arrive_row_with
         coreconvertAsMutESliceRunInst { row with now := i } now
     else ok { row with now := i }
   match row1.incarnation.state with
-  | conn.State.Closed => let r ← arrive.reset_for seg
-                         ok (r, row1)
+  | conn.State.Closed => let reply ← arrive.reset_for seg
+                         ok (reply, row1)
   | conn.State.Listen =>
     let ends ← ends_of network source_port destination_port
     listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -170,12 +172,33 @@ def arrive_row_with
         output.Conn.tick coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst row1 now
-      let r ← arrive.reset_for seg
-      ok (r, row2)
+      let reply ← arrive.reset_for seg
+      ok (reply, row2)
     else
       let ends ← ends_of network source_port destination_port
-      arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+      let (reply, row2) ←
+        arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+      let b1 ←
+        arrive.Conn.reopened_offering_timestamps coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst row2
+      if b1
+      then
+        let i1 ← ts_offset key row2.incarnation.ends
+        ok (reply,
+          {
+            row2
+              with
+              incarnation :=
+                {
+                  row2.incarnation
+                    with
+                    send_cold :=
+                      { row2.incarnation.send_cold with ts_offset := i1 }
+                }
+          })
+      else ok (reply, row2)
 
 end fictionet_layer_tcp

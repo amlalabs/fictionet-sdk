@@ -58,7 +58,7 @@ fn a_deferred_datagram_retries_at_the_link_failure_time() {
         .send_slice(b"queued", (IpAddress::v4(10, 0, 0, 9), 6000))
         .unwrap();
 
-    let slice = &mut sockets.tcp.rows.storage.as_mut()[..1];
+    let slice = &mut sockets.tcp.slots_mut().as_mut()[..1];
     let mut udp = sockets.udp.make_tx_view::<false, true>(
         slice,
         &mut sockets.kept[..],
@@ -342,16 +342,13 @@ fn facade_helpers_and_wire_exports() {
         !sock.timestamp_enabled(),
         "RFC 7323 timestamps must be OFF by default"
     );
-    assert!(!sock.conn.settings.offer_timestamps);
     fn custom_tsval() -> u32 {
         42
     }
     sock.set_tsval_generator(Some(custom_tsval));
     assert!(sock.timestamp_enabled());
-    assert!(sock.conn.settings.offer_timestamps);
     sock.set_tsval_generator(None);
     assert!(!sock.timestamp_enabled());
-    assert!(!sock.conn.settings.offer_timestamps);
 
     // Routes default IPv4 & IPv6 add/get/remove.
     let gw6 = Ipv6Address::new(0xfe80, 0, 0, 0, 0, 0, 0, 0xff);

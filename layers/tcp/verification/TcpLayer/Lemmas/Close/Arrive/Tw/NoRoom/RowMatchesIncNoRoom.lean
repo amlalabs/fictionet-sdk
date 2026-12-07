@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -517,25 +518,28 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
   have csbs : c.send_buffer.storage = row.send_buffer.storage := by rw [sbuf]
   have htext : textStart c = textStart row := by unfold textStart; rw [eSend]
   refine
-    { cold_mask_sound := cold
-      live_no_reset := fun _ => eReset.trans (hRows.live_no_reset at_ row H.slot hlive)
-      live_no_close_report := fun _ => by
-        rw [eReports]; exact hRows.live_no_close_report at_ row H.slot hlive
-      est_fin_none := fun h => absurd cst (by rw [h]; intro h'; cases h')
-      est_recv_fin := fun h => absurd cst (by rw [h]; intro h'; cases h')
-      rx_shift_eq := by rw [crbs]; exact hRows.rx_shift_eq at_ row H.slot
-      retrans_limits_wf := r2.trans (hRows.retrans_limits_wf at_ row H.slot)
-      syn_una_iss_sync := fun _ => by
-        rw [cst, eSend]; rw [← hst]; exact hRows.syn_una_iss_sync at_ row H.slot hft
-      ts_offset_sync := fun _ => by
-        rw [eSendCold, eEnds]; exact hRows.ts_offset_sync at_ row H.slot hft
-      receive_shift_sync := fun _ => by
-        rw [cst, eAgreed]; rw [← hst]; exact hRows.receive_shift_sync at_ row H.slot hft
-      pre_sync_clean := ⟨fun h => absurd cst (by rw [h]; intro h'; cases h'),
-        fun h => absurd cst (by rw [h]; intro h'; cases h'),
-        fun h => absurd cst (by rw [h]; intro h'; cases h')⟩
-      send_max_le_buf := fun _ => by
-        rw [htext, csbl, eSend]; exact hRows.send_max_le_buf at_ row H.slot hft
+    { toRowClauses := (hRows.rows at_ row H.slot).frame [.coldMask, .coldTx, .coldRx, .recvFin,
+        .recvNext, .recvEdge, .recvLen, .earlyLen, .offerTimestamps]
+        (by
+          row_same <;> first
+            | (rw [cst, hst])
+            | rw [eReports]
+            | rw [eSend]
+            | rw [eSendCold]
+            | rw [eAgreed])
+        (by
+          row_rest
+          case coldMaskSound =>
+            exact cold
+          case estRecvFin =>
+            exact fun h => absurd cst (by rw [h]; intro h'; cases h')
+          case tsOffsetSync =>
+            exact (hRows.ts_offset_sync at_ row H.slot).of_stamps (fun _ => hft)
+              (by rw [cst]; nofun) eEnds (by rw [eSendCold]) (by rw [eAgreed])
+          case preSyncClean =>
+            exact ⟨fun h => absurd cst (by rw [h]; intro h'; cases h'),
+              fun h => absurd cst (by rw [h]; intro h'; cases h'),
+              fun h => absurd cst (by rw [h]; intro h'; cases h')⟩)
       reopen_no_syn_data := fun y m0 hcar =>
         hRows.reopen_no_syn_data _ H.match0.in_names inc (TcpLayerTopFrameHost.inc_mem H) y m0
           (by rw [← H.start_eq, ← H.carried_eq]; exact hcar)

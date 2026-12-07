@@ -13,6 +13,7 @@
 )]
 
 use crate::common::Opens;
+use crate::common::row_receive;
 use fictionet_layer_tcp::{
     Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
     Tcp, layout, runs_for, wire,
@@ -76,12 +77,12 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     let mut count = 0;
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
             moved = true;
             count += 1;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
             moved = true;
             count += 1;
@@ -145,7 +146,7 @@ fn stamps(value: u32, echo: u32) -> Summary {
 fn drain(b: &mut Host, now: u64) -> Vec<segment::Decoded> {
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
-    while let Some((n, net)) = b.pull(&mut out, now) {
+    while let Some((n, net)) = crate::common::pull(b, &mut out, now) {
         got.push(segment::decode(&net, &out[..n]).expect("B's own segment decodes"));
     }
     got
@@ -454,7 +455,7 @@ fn early_last_run_holds_the_newest_segment() {
             };
             if pick == 1 {
                 let readable = b.rows[0].recv_buffer.len;
-                let _ = b.rows[0].receive_read(readable);
+                let _ = row_receive(&mut b, 0, readable);
                 let _ = drain(&mut b, 1);
                 continue;
             }

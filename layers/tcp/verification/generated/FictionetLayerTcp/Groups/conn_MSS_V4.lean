@@ -28,8 +28,7 @@ namespace fictionet_layer_tcp
 @[global_simps, irreducible] def conn.MSS_V4 : Std.U64 := 1460#u64
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::receive_mss]:
-    Source: 'layers/tcp/src/arrive.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.receive_mss
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

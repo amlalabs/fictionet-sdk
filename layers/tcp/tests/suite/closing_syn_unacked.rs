@@ -99,7 +99,7 @@ fn from_a_options(seq: u32, ack: u32, flags: u8, window: u16, options: Summary) 
 fn drain(h: &mut Host, now: u64) -> Vec<Decoded> {
     let mut out = vec![0u8; 1600];
     let mut got = Vec::new();
-    while let Some((n, net)) = h.pull(&mut out, now) {
+    while let Some((n, net)) = crate::common::pull(h, &mut out, now) {
         got.push(segment::decode(&net, &out[..n]).expect("own segment decodes"));
         assert!(got.len() < 16, "the host keeps sending");
     }
@@ -586,7 +586,7 @@ fn packet_too_big_at_iss_lowers_the_initial_window() {
         code: 4,
         rest: [0, 0, m[0], m[1]],
     };
-    let _ = b.rows[0].icmp_error(too_big, false, iss);
+    let _ = crate::common::icmp_error(&mut b, 0, too_big, iss);
     let c = b.rows[0].incarnation.congestion;
     assert_eq!(c.mss, 536);
     assert!(c.cwnd <= initial_window(536), "cwnd {}", c.cwnd);
@@ -660,7 +660,7 @@ fn syn_ack_resent_after_our_fin_in_fin_wait_1() {
     assert!(rto_at > 10 && rto_at < u64::MAX, "the timer is armed");
     let mut seen = Vec::new();
     let mut buf = vec![0u8; 1600];
-    while let Some((n, net)) = b.pull(&mut buf, rto_at) {
+    while let Some((n, net)) = crate::common::pull(&mut b, &mut buf, rto_at) {
         let fin = b.rows[0].incarnation.send.fin;
         let d = segment::decode(&net, &buf[..n]).expect("own segment decodes");
         seen.push((flags(&d), d.fields.sequence, fin));

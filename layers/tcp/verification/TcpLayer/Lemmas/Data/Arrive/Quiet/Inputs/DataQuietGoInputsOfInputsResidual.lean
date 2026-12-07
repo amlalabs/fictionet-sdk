@@ -536,15 +536,9 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     fun hne => absurd (t_reset.trans hreset0) hne
   have h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 := by
     rw [t_r2s]; exact hRows.retrans_limits_wf at_ c hslot
-  have h_ts_offset_sync : HasFourTuple c'.state →
-      let net0 := match c'.ends.network with
-        | .V4 l0 r0 => TcpProtoSpec.Network.ipv4 l0.bv r0.bv
-        | .V6 l0 r0 => TcpProtoSpec.Network.ipv6 l0.bv r0.bv
-      c'.send_cold.ts_offset.val =
-        (tcpTsOffset key net0 (UInt16.ofNat c'.ends.local_port.val)
-          (UInt16.ofNat c'.ends.remote_port.val)) % 4294967296 := by
-    intro _
-    rw [t_tso, t_ends]; exact hRows.ts_offset_sync at_ c hslot hft
+  have h_ts_offset_sync : TsOffsetSync key c' :=
+    (hRows.ts_offset_sync at_ c hslot).of_stamps (fun _ => hft)
+      (by rw [t_st]; intro hss; rcases hest with e | e | e <;> rw [e] at hss <;> cases hss) t_ends t_tso (by rw [t_agr])
   have h_live_no_close_report : c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None :=
     fun _ => by rw [t_rep.1]; exact hRows.live_no_close_report at_ c hslot hncl0
   have h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =

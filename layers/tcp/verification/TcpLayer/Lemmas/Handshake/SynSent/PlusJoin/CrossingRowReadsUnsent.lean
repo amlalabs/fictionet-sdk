@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -151,6 +152,9 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeSynSentCrossingProcRow.crossing_native _ _ _ _ row clock mss ws sack seg
       bytes row.agreed.receive_shift v noAck noRst synSet room positive o_rs14 hst huna0 after harr
   have hA_st : after.state = .SynReceived := f_st
+  have stampsN := (TcpLayerTopHandshakeSynSentCrossingCompose.crossing_more_native _ _ _ _ row clock
+    mss ws sack seg bytes row.agreed.receive_shift v noAck noRst synSet room positive o_rs14 hst
+    after harr).2.2.2.1
   have hA_gen : after.generation = row.generation := f_gen
   have hA_ends : after.ends = row.ends := f_ends
   have hA_now : after.now = clock := f_now
@@ -292,29 +296,49 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
           fun hh => (by rw [n_idle, hidr] at hh; cases hh),
           fun _ => ⟨by rw [e_ka, kad_far], e_ut⟩, KaOwedDue.of_no e_kao⟩, e_wake⟩
   exact {
-    cold_mask_sound := n_sound
-    live_no_reset := fun _ => hA_reset.trans
-      (hRows.live_no_reset at_ row hslot (by rw [hst]; intro hc; cases hc))
-    live_no_close_report := fun _ => by
-      rw [hA_rep]
-      exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro hc; cases hc)
-    est_fin_none := fun hh => by rw [hA_st] at hh; cases hh
-    est_recv_fin := fun hh => by rw [hA_st] at hh; cases hh
-    rx_shift_eq := by rw [hA_rbuf]; exact hRows.rx_shift_eq at_ row hslot
-    retrans_limits_wf := by rw [n_retrans]; exact hRows.retrans_limits_wf at_ row hslot
-    syn_una_iss_sync := fun _ => ⟨fun _ => huna_A, fun _ => Or.inr (Or.inl hA_st)⟩
-    ts_offset_sync := fun _ => by
-      rw [n_tso, hA_ends]; exact hRows.ts_offset_sync at_ row hslot hft
-    receive_shift_sync := fun _ => by
-      rw [hA_st, n_scal, n_rsh]
-      cases ws with
-      | none => rfl
-      | some _ => exact o_rsv
-    pre_sync_clean := by
-      rw [hA_st]
-      exact ⟨fun hh => (by cases hh), fun hh => (by cases hh), fun hh => (by cases hh)⟩
-    send_max_le_buf := fun _ => by
-      unfold textStart; rw [hA_max, hA_una, hA_iss]; omega
+    toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
+        .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
+        .recvEdge, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
+        .offerTimestamps, .activeTsOffer, .stamps]
+      (by row_same <;> first | (rw [hA_rbuf]) | (rw [n_retrans]))
+      (by
+        row_rest
+        case coldMaskSound =>
+          exact n_sound
+        case liveNoReset =>
+          exact fun _ => hA_reset.trans
+            (hRows.live_no_reset at_ row hslot (by rw [hst]; intro hc; cases hc))
+        case liveNoCloseReport =>
+          exact fun _ => by
+            rw [hA_rep]
+            exact hRows.live_no_close_report at_ row hslot (by rw [hst]; intro hc; cases hc)
+        case estFinNone =>
+          exact fun hh => by rw [hA_st] at hh; cases hh
+        case estRecvFin =>
+          exact fun hh => by rw [hA_st] at hh; cases hh
+        case synUnaIssSync =>
+          exact fun _ => ⟨fun _ => huna_A, fun _ => Or.inr (Or.inl hA_st)⟩
+        case tsOffsetSync =>
+          exact (hRows.ts_offset_sync at_ row hslot).frame (fun _ => hft)
+            (fun hmay => Or.inr ⟨hst, by
+              have hon : after.incarnation.agreed.stamps = .On := hmay.stamps (by rw [hA_st]; nofun)
+              rw [stampsN] at hon
+              cases hb : (TcpLayerUser.connSynTimestampOffer row && seg.stamps.isSome)
+              · simp only [hb] at hon; cases hon
+              · simp only [Bool.and_eq_true] at hb; exact hb.1⟩)
+            hA_ends n_tso
+        case receiveShiftSync =>
+          exact fun _ => by
+            rw [hA_st, n_scal, n_rsh]
+            cases ws with
+            | none => rfl
+            | some _ => exact o_rsv
+        case preSyncClean =>
+          rw [hA_st]
+          exact ⟨fun hh => (by cases hh), fun hh => (by cases hh), fun hh => (by cases hh)⟩
+        case sendMaxLeBuf =>
+          exact fun _ => by
+            unfold textStart; rw [hA_max, hA_una, hA_iss]; omega)
     slot_wf := by
       refine ⟨by rw [hA_rbuf]; exact o_rwf, by rw [n_sbuf]; exact o_swf,
         by rw [hA_rbuf]; exact o_rcap, by rw [n_sbuf]; exact o_scap,

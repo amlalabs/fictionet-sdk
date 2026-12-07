@@ -84,9 +84,12 @@ theorem step_local_setting_bump_plus
   let t := r.clock l now
   let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
   let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
+  have hts : TsOffsetSync key { row with now := i_now } := by
+    obtain ⟨_, _, rows, _, _⟩ := H.toRel.witness
+    exact rows.ts_offset_sync nm.row row hslot
   obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopHandshakeStatusSet.step_local_setting
     now eff nm setting data row { row with now := i_now } H.toRel heff hslot hgen hne_cl
-    hfields hcnt_eq hrow_eq hwf hnow_ge hnow_le hask
+    hfields hcnt_eq hrow_eq hwf hts hnow_ge hnow_le hask
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl ⟨rfl, rfl, rfl⟩ hhost_gen
   refine ⟨?_, hAt, hOT⟩
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness

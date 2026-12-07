@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Timers}::settle]:
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/conn.rs' -/
 def conn.Timers.settle (self : conn.Timers) : Result conn.Timers := do
   let first ← seq.min64 self.retransmit self.persist
   let second ← seq.min64 self.time_wait self.ack

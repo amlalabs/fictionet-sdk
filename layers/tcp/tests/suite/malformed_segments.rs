@@ -73,11 +73,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     let mut out = vec![0u8; 70000];
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let _ = b.take(&UP, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&DOWN, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
@@ -159,14 +159,14 @@ fn seen(h: &Host) -> Seen {
         state: h.rows[0].incarnation.state,
         recv_next: h.rows[0].incarnation.recv.next,
         una: h.rows[0].incarnation.send.una,
-        queue: h.rows[0].receive_queue(),
+        queue: h.rows[0].recv_buffer.len,
     }
 }
 
 fn pulled(h: &mut Host, now: u64) -> Vec<Vec<u8>> {
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
-    while let Some((n, _)) = h.pull(&mut out, now) {
+    while let Some((n, _)) = crate::common::pull(h, &mut out, now) {
         got.push(out[..n].to_vec());
         if got.len() > 16 {
             break;
@@ -225,7 +225,7 @@ fn odd_length_segment_with_a_good_checksum_is_taken() {
     let (rcv, snd) = wires(&b);
     let r = b.take(&UP, &raw(rcv, snd, ACK, 5, &[], b"odd"), Syns::Taken, 2);
     assert!(matches!(r, Arrived::Row(0)), "{r:?}");
-    assert_eq!(b.rows[0].receive_queue(), 3);
+    assert_eq!(b.rows[0].recv_buffer.len, 3);
 }
 
 /// Illegal option lengths (RFC 9293 MUST-7: "be prepared to handle an
@@ -267,9 +267,9 @@ fn illegal_option_lengths_never_break_the_connection() {
             assert_eq!(d.fields.flags & RST, 0, "{name}: a reset");
         }
         if !stamps {
-            assert!(b.rows[0].receive_queue() > 0, "{name}");
+            assert!(b.rows[0].recv_buffer.len > 0, "{name}");
         }
-        let have = b.rows[0].receive_queue();
+        let have = b.rows[0].recv_buffer.len;
         b.rows[0].consume(have);
     }
 }
@@ -280,7 +280,7 @@ fn illegal_option_lengths_never_break_the_connection() {
 fn bogus_sack_blocks_change_nothing() {
     let (mut a, mut b) = pair();
     // B has 3000 octets in flight, unacknowledged.
-    b.rows[0].send(&[1; 3000]).unwrap();
+    crate::common::row_send(&mut b, 0, &[1; 3000]).unwrap();
     let flight = pulled(&mut b, 2);
     assert!(!flight.is_empty());
     let una = b.rows[0].incarnation.send.una as u32;
@@ -360,7 +360,7 @@ fn mutated_segments_never_panic() {
         let bytes = raw(seq, ack, flags | ACK, offset, &area, &text);
         let _ = b.take(&UP, &bytes, Syns::Taken, 2 + u64::from(round));
         let _ = pulled(&mut b, 2 + u64::from(round));
-        let have = b.rows[0].receive_queue();
+        let have = b.rows[0].recv_buffer.len;
         b.rows[0].consume(have);
     }
 }
@@ -399,5 +399,5 @@ fn bad_checksums_on_the_predicted_path_are_dropped() {
     }
     let r = b.take(&UP, &good, Syns::Taken, 2);
     assert!(matches!(r, Arrived::Row(0)), "{r:?}");
-    assert_eq!(b.rows[0].receive_queue(), 5);
+    assert_eq!(b.rows[0].recv_buffer.len, 5);
 }

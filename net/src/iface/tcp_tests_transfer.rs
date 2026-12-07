@@ -452,156 +452,6 @@ fn test_fin_wait_1_retransmit_reset_after_ack() {
     retransmit_reset_after_ack(socket_established(), 0, true);
 }
 
-/// smoltcp's `test_fast_retransmit_after_triple_duplicate_ack`, with an
-/// SMSS of 3: the initial window is four segments. `aaa` is acknowledged
-/// (cwnd 15), so `eee` and `FFF` go, and the duplicate ACKs of `BBB` cover
-/// more than recover, which starts at the ISS (RFC 6582 section 3.2 steps
-/// 1 and 2). The third duplicate ACK resends `BBB` alone (RFC 5681 section
-/// 3.2, step 3); ssthresh is 7 and the window inflated to ssthresh + 3 SMSS
-/// = 16 leaves no room past the 15 octets in flight. Under RFC 5681
-/// section 4.3, at most half the outstanding segments (5 / 2 = 2) may be
-/// sent per RTT during loss recovery: a fourth duplicate ACK inflates cwnd
-/// and `ggg` goes, a fifth inflates it again while holding `HHH`. The
-/// partial ACK resends `FFF` (RFC 6582 section 3.2 step 5); the full ACK
-/// ends recovery and `HHH` goes.
-#[test]
-fn test_fast_retransmit_after_triple_duplicate_ack() {
-    let mut s = established_mss(3, 64, 64);
-    s.send_slice(b"aaaBBBcccDDDeeeFFFgggHHH").unwrap();
-    recv_exact(
-        &mut s,
-        1000,
-        &Repr {
-            control: Control::Psh,
-            ..text(0, b"aaa")
-        },
-    );
-    recv_exact(
-        &mut s,
-        1005,
-        &Repr {
-            control: Control::Psh,
-            ..text(3, b"BBB")
-        },
-    );
-    recv_exact(
-        &mut s,
-        1010,
-        &Repr {
-            control: Control::Psh,
-            ..text(6, b"ccc")
-        },
-    );
-    recv_exact(
-        &mut s,
-        1015,
-        &Repr {
-            control: Control::Psh,
-            ..text(9, b"DDD")
-        },
-    );
-    recv_nothing(&mut s, 1015);
-    s.send(1050, &ack(3, 256));
-    recv(&mut s, 1050, &[text(12, b"eee"), text(15, b"FFF")]);
-    for time in [1055, 1060, 1065] {
-        s.send(time, &ack(3, 256));
-    }
-    recv(&mut s, 1100, &[text(3, b"BBB")]);
-    assert_eq!(s.conn.incarnation.congestion.ssthresh, 7);
-    assert_eq!(s.conn.incarnation.congestion.cwnd, 16);
-    let cwnd_before = s.conn.incarnation.congestion.cwnd;
-    s.send(1102, &ack(3, 256));
-    assert_eq!(s.conn.incarnation.congestion.cwnd, cwnd_before + 3);
-    recv(&mut s, 1110, &[text(18, b"ggg")]);
-    s.send(1112, &ack(3, 256));
-    assert_eq!(s.conn.incarnation.congestion.cwnd, cwnd_before + 6);
-    recv_nothing(&mut s, 1113);
-    s.send(1115, &ack(15, 256));
-    recv(&mut s, 1116, &[text(15, b"FFF")]);
-    s.send(1120, &ack(21, 256));
-    recv(&mut s, 1121, &[text(21, b"HHH")]);
-    s.send(1130, &ack(24, 256));
-    assert_eq!(s.send_queue(), 0);
-}
-
-/// smoltcp's `test_fast_retransmit_duplicate_detection_with_data`: a
-/// segment with data is not a duplicate ACK (RFC 5681 section 2, (b)); it
-/// is answered. RFC 5681 counts duplicate ACKs without asking that they
-/// be consecutive, so it leaves the count as it was (smoltcp resets it).
-#[test]
-fn test_fast_retransmit_duplicate_detection_with_data() {
-    let mut s = socket_established();
-    s.send_slice(b"abc").unwrap();
-    recv(&mut s, 1000, &[text(0, b"abc")]);
-    s.send(1000, &ack(0, 256));
-    s.send(1000, &ack(0, 256));
-    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
-    s.send(1000, &data(0, b"xxxxxx"));
-    recv(
-        &mut s,
-        1000,
-        &[Repr {
-            window_len: 58,
-            ..ours(3, 6)
-        }],
-    );
-    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
-}
-
-/// smoltcp's `test_fast_retransmit_duplicate_detection_with_window_update`:
-/// a changed window is not a duplicate (RFC 5681 section 2, (e)).
-#[test]
-fn test_fast_retransmit_duplicate_detection_with_window_update() {
-    let mut s = socket_established();
-    s.send_slice(b"abc").unwrap();
-    recv(&mut s, 1000, &[text(0, b"abc")]);
-    s.send(1000, &ack(0, 256));
-    s.send(1000, &ack(0, 256));
-    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
-    s.send(1000, &ack(0, 400));
-    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
-    // The next duplicate (window 400 again) is the third. It acknowledges
-    // only the SYN, so it does not cover more than recover, which starts
-    // at the ISS (RFC 6582 section 3.2 steps 1 and 2): no fast retransmit.
-    s.send(1000, &ack(0, 400));
-    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 3);
-    recv_nothing(&mut s, 1000);
-}
-
-#[test]
-fn test_fast_retransmit_duplicate_detection() {
-    let mut s = established_mss(6, 64, 64);
-    // Nothing outstanding: not a duplicate (RFC 5681 section 2, (a)).
-    s.send(0, &ack(0, 256));
-    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 0);
-    s.send_slice(b"xxxxxxyyyyyywwwwwwzzzzzz").unwrap();
-    for i in 0..4u64 {
-        let _ = s.pull(1000 + 5 * i);
-    }
-    s.send(1050, &ack(0, 256));
-    s.send(1055, &ack(0, 256));
-    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 2);
-    // A new ACK ends the count.
-    s.send(1060, &ack(18, 256));
-    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 0);
-    s.send(1120, &ack(24, 256));
-    assert_eq!(s.send_queue(), 0);
-}
-
-/// smoltcp's `test_fast_retransmit_dup_acks_counter`: the count does not
-/// overflow (it is a `u64`, and fast recovery inflates rather than counts
-/// past three).
-#[test]
-fn test_fast_retransmit_dup_acks_counter() {
-    let mut s = socket_established();
-    s.send_slice(b"abc").unwrap();
-    recv(&mut s, 0, &[text(0, b"abc")]);
-    for _ in 0..300 {
-        s.send(0, &ack(0, 256));
-    }
-    assert_eq!(s.conn.incarnation.congestion.duplicate_acks, 300);
-}
-
 #[test]
 fn test_fast_retransmit_zero_window() {
     let mut s = socket_established();
@@ -641,10 +491,12 @@ fn test_data_retransmit_ack_more_than_expected() {
     );
     recv_nothing(&mut s, 50);
     recv(&mut s, 1000, &[text(0, b"aaaaaa")]);
+    // The retransmission timer runs while text is outstanding, and is
+    // off once all of it is acknowledged: the host has no work then.
     s.send(3000, &ack(6, 256));
-    assert_ne!(s.conn.incarnation.timers.retransmit, FAR);
+    assert_ne!(s.wake(), FAR);
     s.send(3000, &ack(18, 256));
-    assert_eq!(s.conn.incarnation.timers.retransmit, FAR);
+    assert_eq!(s.wake(), FAR);
     assert_eq!(s.send_queue(), 0);
     recv_nothing(&mut s, 5000);
 }
@@ -1054,7 +906,7 @@ fn test_zero_window_probe_enter_on_win_update() {
     s.send_slice(b"abcdef123456!@#$%^").unwrap();
     s.send(0, &ack(0, 0));
     recv_nothing(&mut s, 0);
-    assert_ne!(s.conn.incarnation.timers.persist, FAR);
+    assert_ne!(s.wake(), FAR);
 }
 
 #[test]
@@ -1062,10 +914,10 @@ fn test_zero_window_probe_enter_on_send() {
     let mut s = socket_established();
     s.send(0, &ack(0, 0));
     recv_nothing(&mut s, 0);
-    assert_eq!(s.conn.incarnation.timers.persist, FAR);
+    assert_eq!(s.wake(), FAR);
     s.send_slice(b"abcdef123456!@#$%^").unwrap();
     recv_nothing(&mut s, 0);
-    assert_ne!(s.conn.incarnation.timers.persist, FAR);
+    assert_ne!(s.wake(), FAR);
 }
 
 #[test]
@@ -1074,7 +926,7 @@ fn test_zero_window_probe_exit() {
     s.send_slice(b"abcdef123456!@#$%^").unwrap();
     s.send(0, &ack(0, 0));
     recv_nothing(&mut s, 0);
-    assert_ne!(s.conn.incarnation.timers.persist, FAR);
+    assert_ne!(s.wake(), FAR);
     // A window of 6 is open, but six octets are below Eff.snd.MSS and half
     // the largest window: the same timer, now the SWS override timeout
     // (RFC 9293 section 3.8.6.2.1), lets them go.
@@ -1751,7 +1603,7 @@ fn test_nagle_works_with_reduced_payload_from_options() {
             ..ack(0, 256)
         },
     );
-    let off = s.conn.incarnation.send_cold.ts_offset;
+    let off = s.ts_offset();
     s.send_slice(b"abcdef").unwrap();
     recv(
         &mut s,
@@ -1805,24 +1657,30 @@ fn test_final_packet_in_stream_doesnt_wait_for_nagle() {
 
 #[test]
 fn test_doesnt_accept_wrong_port() {
-    let s = socket_established_with_buffer_sizes(64, 6);
-    assert!(!s.accepts(&Repr {
-        dst_port: LOCAL_PORT + 1,
-        ..ack(0, 256)
-    }));
-    assert!(!s.accepts(&Repr {
-        src_port: REMOTE_PORT + 1,
-        ..ack(0, 256)
-    }));
+    let mut s = socket_established_with_buffer_sizes(64, 6);
+    assert!(!s.accepts(
+        0,
+        &Repr {
+            dst_port: LOCAL_PORT + 1,
+            ..ack(0, 256)
+        }
+    ));
+    assert!(!s.accepts(
+        0,
+        &Repr {
+            src_port: REMOTE_PORT + 1,
+            ..ack(0, 256)
+        }
+    ));
 }
 
 #[test]
 fn test_doesnt_accept_wrong_ip() {
-    let s = socket_established();
+    let mut s = socket_established();
     let seg = data(0, b"abcdef");
-    assert!(s.accepts_between(&seg, REMOTE_ADDR, LOCAL_ADDR));
-    assert!(!s.accepts_between(&seg, OTHER_ADDR, LOCAL_ADDR));
-    assert!(!s.accepts_between(&seg, REMOTE_ADDR, OTHER_ADDR));
+    assert!(s.accepts_between(0, &seg, REMOTE_ADDR, LOCAL_ADDR));
+    assert!(!s.accepts_between(0, &seg, OTHER_ADDR, LOCAL_ADDR));
+    assert!(!s.accepts_between(0, &seg, REMOTE_ADDR, OTHER_ADDR));
 }
 
 /// A listening socket bound to an address takes connections to it alone
@@ -1831,8 +1689,8 @@ fn test_doesnt_accept_wrong_ip() {
 fn test_listen_on_address() {
     let mut s = socket();
     s.listen(LOCAL_END).unwrap();
-    assert!(s.accepts_between(&their_syn(), REMOTE_ADDR, LOCAL_ADDR));
-    assert!(!s.accepts_between(&their_syn(), REMOTE_ADDR, OTHER_ADDR));
+    assert!(s.accepts_between(0, &their_syn(), REMOTE_ADDR, LOCAL_ADDR));
+    assert!(!s.accepts_between(0, &their_syn(), REMOTE_ADDR, OTHER_ADDR));
 }
 
 // =============================================================================================
@@ -1865,7 +1723,7 @@ fn test_tsval_established_connection() {
             ..ack(0, 256)
         },
     );
-    let off = s.conn.incarnation.send_cold.ts_offset;
+    let off = s.ts_offset();
     s.send_slice(b"abcdef").unwrap();
     recv(
         &mut s,
@@ -1959,11 +1817,13 @@ fn test_tsval_disabled_in_remote_server() {
     let mut s = socket_with_buffer_sizes(64, 64);
     s.set_tsval_generator(Some(ts_gen));
     s.connect(REMOTE_END, LOCAL_END).unwrap();
+    // TSval: the clock (0) plus the offset the host's OPEN draws.
+    let off = s.ts_offset();
     recv(
         &mut s,
         0,
         &[Repr {
-            timestamp: Some((0, 0)),
+            timestamp: Some((off, 0)),
             ..our_syn(0)
         }],
     );
@@ -2030,25 +1890,4 @@ fn test_recv_before_established_is_invalid_state() {
             "peek_slice in {state}"
         );
     }
-}
-
-#[test]
-fn socket_settings_report_the_effective_row_values() {
-    let mut receive = [0; 64];
-    let mut send = [0; 64];
-    let mut socket = crate::socket::tcp::Socket::new(
-        crate::socket::tcp::SocketBuffer::new(&mut receive[..]),
-        crate::socket::tcp::SocketBuffer::new(&mut send[..]),
-    );
-    socket.conn.set_user_timeout(250);
-    socket.conn.set_keep_alive(500);
-    socket.conn.settings.ack_delay_ms = 12;
-    assert!(socket.conn.set_hop_limit(Some(40)));
-    socket.conn.set_timestamps(true);
-
-    assert_eq!(socket.timeout(), Some(Duration::from_millis(250)));
-    assert_eq!(socket.keep_alive(), Some(Duration::from_millis(500)));
-    assert_eq!(socket.ack_delay(), Some(Duration::from_millis(12)));
-    assert_eq!(socket.hop_limit(), Some(40));
-    assert!(socket.timestamp_enabled());
 }

@@ -1,4 +1,5 @@
 import RfcFormTcpUniq
+import TcpLayer.Lemmas.Handshake.StatusSet.RowClausesOfSetting
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -89,6 +90,7 @@ theorem step_status_or_setting_conn {mem : memory.Memory M Bf Rn Rw Ow}
     (hrow_eq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       if j = i then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hstep : RowStepOk row row' ((tcpHostForm config.receive_bytes key).clock l now))
+    (hts : TsOffsetSync key row')
     (hnow_ge : row.now.val ≤ row'.now.val) (hnow_le : row'.now.val ≤ eff.val)
     (huc : IsStatusOrSetting uc)
     (hsettings_new : ∀ (tr : List (Entry Msg)),
@@ -799,32 +801,7 @@ theorem step_status_or_setting_conn {mem : memory.Memory M Bf Rn Rw Ow}
           exact ⟨n, hcnt_eq.trans h1, h2⟩
         rows := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-          · exact
-              { cold_mask_sound := by
-                    exact hstep.cold_mask_sound
-                live_no_reset := fun hne => by
-                    rw [hpres.reset]; exact hrows.live_no_reset i row hslot (by rw [← hpres.state]; exact hne)
-                live_no_close_report := fun hne => by
-                    rw [hpres.reports_close]; exact hrows.live_no_close_report i row hslot (by rw [← hpres.state]; exact hne)
-                est_fin_none := by
-                    rw [hpres.state, hpres.send]; exact hrows.est_fin_none i row hslot
-                est_recv_fin := by
-                    rw [hpres.state, hpres.recv]; exact hrows.est_recv_fin i row hslot
-                rx_shift_eq := by
-                    rw [hpres.recv_buffer]; exact hrows.rx_shift_eq i row hslot
-                retrans_limits_wf := by
-                    have hwf_ret := hrows.retrans_limits_wf i row hslot
-                    exact hstep.retrans_r2_syn.trans hwf_ret
-                syn_una_iss_sync := fun hft => by
-                    rw [hpres.state, hpres.send]; exact hrows.syn_una_iss_sync i row hslot (hpres.state ▸ hft)
-                ts_offset_sync := fun hft => by
-                    rw [send_cold_fields hpres, hpres.ends]; exact hrows.ts_offset_sync i row hslot (hpres.state ▸ hft)
-                receive_shift_sync := fun hft => by
-                    rw [hpres.agreed, hpres.state]; exact hrows.receive_shift_sync i row hslot (hpres.state ▸ hft)
-                pre_sync_clean := by
-                    rw [hpres.state, hpres.send, hpres.recv, hpres.agreed, hpres.recv_buffer, hpres.early]; exact hrows.pre_sync_clean i row hslot
-                send_max_le_buf := fun hft => by
-                    rw [textStart, hpres.send, hpres.send_buffer]; exact hrows.send_max_le_buf i row hslot (hpres.state ▸ hft) }
+          · exact (hrows.rows i row hslot).of_setting hpres hstep.retrans_r2_syn hstep.cold_mask_sound hts
           · exact hrows.rows j rj hsj
         reopen_no_syn_data := hreopen_clean
         all_syns_ws := fun n hn c0 hc0 hnc => by

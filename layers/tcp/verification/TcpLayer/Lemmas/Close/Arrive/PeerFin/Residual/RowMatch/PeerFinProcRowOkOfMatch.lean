@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.OpenGo.Settle
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -562,34 +563,52 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
     (open_data_state6 hst) (by rw [hcs_nm]; simp) hmatch0
   refine
-    { cold_mask_sound := hcms'
-      live_no_reset := fun _ => by rw [htk.reset, hreset2]; exact hRows.live_no_reset at_ c hslot hncl
-      live_no_close_report := fun _ => by rw [hclose]; exact hRows.live_no_close_report at_ c hslot hncl
-      est_fin_none := fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
-      est_recv_fin := fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
-      rx_shift_eq := hring'.1
-      retrans_limits_wf := by rw [htk.retrans, hr2s2]; exact hRows.retrans_limits_wf at_ c hslot
-      syn_una_iss_sync := hsyn_una
-      ts_offset_sync := fun _ => by
-        have old := hRows.ts_offset_sync at_ c hslot hft
-        have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by rw [htk.send_cold]; exact htso2
-        simp only [ets, g_ends]; exact old
-      receive_shift_sync := fun _ => by
-        have old := hRows.receive_shift_sync at_ c hslot hft
-        rw [g_agr]
-        rcases (open_data_state6 hst) with h0 | h0 | h0 | h0 | h0 | h0
-        · rw [h0] at old; rcases hst'3 with h1 | h1 | h1 <;> rw [h1] <;>
-            cases hs : c.agreed.scaling <;> (simp only [hs] at old ⊢; exact old)
-        · rw [h0] at old; rcases hst'3 with h1 | h1 | h1 <;> rw [h1] <;>
-            cases hs : c.agreed.scaling <;> (simp only [hs] at old ⊢; exact old)
-        · rw [h0] at old; rcases hst'3 with h1 | h1 | h1 <;> rw [h1] <;>
-            cases hs : c.agreed.scaling <;> (simp only [hs] at old ⊢; exact old)
-        · rw [h0] at old; rcases hst'3 with h1 | h1 | h1 <;> rw [h1] <;>
-            cases hs : c.agreed.scaling <;> (simp only [hs] at old ⊢; exact old)
-        · simp [IsOpenDataState, h0] at hst
-        · simp [IsOpenDataState, h0] at hst
-      pre_sync_clean := ⟨fun h => absurd h hncl', fun h => absurd h hnl', fun h => absurd h hnss'⟩
-      send_max_le_buf := fun _ => f_smb
+    { toRowClauses := (hRows.rows at_ c hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
+        .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
+        .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling,
+        .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
+        (by row_same)
+        (by
+          row_rest
+          case coldMaskSound =>
+            exact hcms'
+          case liveNoReset =>
+            exact fun _ => by rw [htk.reset, hreset2]; exact hRows.live_no_reset at_ c hslot hncl
+          case liveNoCloseReport =>
+            exact fun _ => by rw [hclose]; exact hRows.live_no_close_report at_ c hslot hncl
+          case estFinNone =>
+            exact fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
+          case estRecvFin =>
+            exact fun h => by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] at h <;> cases h
+          case rxShiftEq =>
+            exact hring'.1
+          case retransLimitsWf =>
+            rw [htk.retrans, hr2s2]; exact hRows.retrans_limits_wf at_ c hslot
+          case synUnaIssSync =>
+            exact hsyn_una
+          case tsOffsetSync =>
+            exact (hRows.ts_offset_sync at_ c hslot).of_stamps (fun _ => hft)
+              (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> nofun) g_ends
+              (by rw [htk.send_cold]; exact htso2) (by rw [g_agr])
+          case receiveShiftSync =>
+            exact fun _ => by
+              have old := hRows.receive_shift_sync at_ c hslot hft
+              rw [g_agr]
+              rcases (open_data_state6 hst) with h0 | h0 | h0 | h0 | h0 | h0
+              · rw [h0] at old; rcases hst'3 with h1 | h1 | h1 <;> rw [h1] <;>
+                  cases hs : c.agreed.scaling <;> (simp only [hs] at old ⊢; exact old)
+              · rw [h0] at old; rcases hst'3 with h1 | h1 | h1 <;> rw [h1] <;>
+                  cases hs : c.agreed.scaling <;> (simp only [hs] at old ⊢; exact old)
+              · rw [h0] at old; rcases hst'3 with h1 | h1 | h1 <;> rw [h1] <;>
+                  cases hs : c.agreed.scaling <;> (simp only [hs] at old ⊢; exact old)
+              · rw [h0] at old; rcases hst'3 with h1 | h1 | h1 <;> rw [h1] <;>
+                  cases hs : c.agreed.scaling <;> (simp only [hs] at old ⊢; exact old)
+              · simp [IsOpenDataState, h0] at hst
+              · simp [IsOpenDataState, h0] at hst
+          case preSyncClean =>
+            exact ⟨fun h => absurd h hncl', fun h => absurd h hnl', fun h => absurd h hnss'⟩
+          case sendMaxLeBuf =>
+            exact fun _ => f_smb)
       slot_wf := ⟨hring'.2.1, g_sr,
         hring'.2.2.1, g_sc, hearly_cap, g_kc, g_sb, hearly_runs,
         g_ad, g_ch, hkam_wf, hutm_wf, hidle_iff,

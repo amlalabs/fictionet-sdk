@@ -16,12 +16,12 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
+import TcpLayer.Lemmas.Dispatch.MatchesPeer
+import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Tcp.MatchesRow
-import TcpLayer.Effect.Tcp.Find
-import TcpLayer.Effect.Tcp.FindLoop
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -128,111 +128,49 @@ local notation "inArrival(" d ", " n ", " seg ")" =>
 
 variable {M Bf Rn Rw Ow : Type}
 
-private theorem find_loop_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
-    (t : Rw) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends) (count : Usize)
-    (hlen : count.val = rs.length)
-    (hrow : ∀ i : Usize, i.val < rs.length →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t i = ok (rs[i.val]?.join)) :
-    ∀ (n : Nat) (listener at' idx : Usize) (row : conn.Conn Bf Rn),
-      count.val - at'.val ≤ n →
-      (listener.val < count.val → ∃ lr, rs[listener.val]? = some (some lr) ∧ lr.state = .Listen) →
-      Tcp.find_loop mem t ends count listener at' = ok (some idx) →
-      rs[idx.val]? = some (some row) →
-      row.state = .Established →
-      row.ends = ends
-  | 0, listener, at', idx, row, hn, hlis, hfl, hidx, hst => by
-    have hge : ¬ at' < count := fun hlt => by have : at'.val < count.val := hlt; omega
-    rw [TcpEffect.Tcp.find_loop_eq] at hfl
-    simp only [hge, ↓reduceIte] at hfl
-    split at hfl
-    · rename_i hlt
-      obtain rfl := Option.some.inj (ok_inj hfl)
-      obtain ⟨lr, hlr, hlr_st⟩ := hlis hlt
-      rw [hidx] at hlr; obtain rfl := Option.some.inj (Option.some.inj hlr)
-      rw [hst] at hlr_st; cases hlr_st
-    · simp at hfl
-  | n + 1, listener, at', idx, row, hn, hlis, hfl, hidx, hst => by
-    rw [TcpEffect.Tcp.find_loop_eq] at hfl
-    by_cases hlt : at' < count
-    · simp only [hlt, ↓reduceIte] at hfl
-      have hltv : at'.val < rs.length := by have : at'.val < count.val := hlt; omega
-      rw [hrow at' hltv, bind_ok] at hfl
-      cases hrs : rs[at'.val]?.join with
-      | none =>
-        rw [hrs] at hfl
-        obtain ⟨at1, hat1, hfl⟩ := bind_ok_inv hfl
-        have hat1v := TcpLayerArrive.add_ok _ _ _ hat1
-        exact find_loop_established_ends t rs ends count hlen hrow n listener at1 idx row
-          (by simp at hat1v; omega) hlis hfl hidx hst
-      | some r0 =>
-        rw [hrs] at hfl
-        obtain ⟨m, hm, hfl⟩ := bind_ok_inv hfl
-        cases m with
-        | Connection =>
-          obtain rfl := Option.some.inj (ok_inj hfl)
-          have hr0_eq : r0 = row := by
-            rw [hidx] at hrs; simp only [Option.join_some] at hrs; exact Option.some.inj hrs.symm
-          subst hr0_eq
-          simp only [TcpEffect.matches_row_eq] at hm
-          change r0.incarnation.state = .Established at hst
-          rw [hst] at hm
-          simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm
-          obtain ⟨b2, hb2, hm⟩ := bind_ok_inv hm
-          cases b2 with
-          | false => simp at hm
-          | true => exact same_ends_true _ _ hb2
-        | Listener =>
-          obtain ⟨lis1, hlis1, hfl⟩ := bind_ok_inv hfl
-          obtain ⟨at1, hat1, hfl⟩ := bind_ok_inv hfl
-          have hat1v := TcpLayerArrive.add_ok _ _ _ hat1
-          have hr0_st : r0.state = .Listen := by
-            obtain ⟨m', hm', -, hmL⟩ := TcpLayerDispatch.matches_row_spec r0 ends
-            rw [hm] at hm'
-            obtain rfl := ok_inj hm'
-            exact (hmL.mp rfl).1
-          have hlis1_inv : lis1.val < count.val →
-              ∃ lr, rs[lis1.val]? = some (some lr) ∧ lr.state = .Listen := by
-            split at hlis1
-            · rw [← ok_inj hlis1]; intro _
-              cases hq : rs[at'.val]? with
-              | none => simp [hq] at hrs
-              | some o' =>
-                rw [hq] at hrs
-                cases o' with
-                | none => simp at hrs
-                | some r' => simp at hrs; subst hrs; exact ⟨r', rfl, hr0_st⟩
-            · rw [← ok_inj hlis1]; exact hlis
-          exact find_loop_established_ends t rs ends count hlen hrow n lis1 at1 idx row
-            (by simp at hat1v; omega) hlis1_inv hfl hidx hst
-        | No =>
-          obtain ⟨at1, hat1, hfl⟩ := bind_ok_inv hfl
-          have hat1v := TcpLayerArrive.add_ok _ _ _ hat1
-          exact find_loop_established_ends t rs ends count hlen hrow n listener at1 idx row
-            (by simp at hat1v; omega) hlis hfl hidx hst
-    · simp only [hlt, ↓reduceIte] at hfl
-      split at hfl
-      · rename_i hlt'
-        obtain rfl := Option.some.inj (ok_inj hfl)
-        obtain ⟨lr, hlr, hlr_st⟩ := hlis hlt'
-        rw [hidx] at hlr; obtain rfl := Option.some.inj (Option.some.inj hlr)
-        rw [hst] at hlr_st; cases hlr_st
-      · simp at hfl
-
+/-- A row `find_for` picks in ESTABLISHED has the segment's ends: in
+ESTABLISHED it answers `Connection` exactly when `same_ends` holds, and it
+never answers `Listener`. -/
 theorem find_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
-    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn))) (ends : conn.Ends)
-    (count idx : Usize) (row : conn.Conn Bf Rn)
-    (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
-    (hlen : count.val = rs.length)
+    (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn)))
+    (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
+    (hends : ends_of network sp dp = ok ends) (idx : Usize) (row : conn.Conn Bf Rn)
     (hrow : ∀ i : Usize, i.val < rs.length →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
-    (hfind : Tcp.find mem s ends = ok (some idx))
+    (hfind : Tcp.find_for mem s network sp dp = ok (some idx))
     (hidx : rs[idx.val]? = some (some row))
     (hst : row.state = .Established) :
     row.ends = ends := by
-  simp only [TcpEffect.Tcp.find_eq] at hfind
-  rw [hcnt, bind_ok] at hfind
-  exact find_loop_established_ends s.rows rs ends count hlen hrow count.val count 0#usize idx row
-    (by omega) (fun h => by omega) hfind hidx hst
+  obtain ⟨_, -, picks⟩ := (TcpLayerFindFor.find_for_effect s network sp dp _).mp hfind
+  obtain ⟨hi, -⟩ := List.getElem?_eq_some_iff.mp hidx
+  have answered : ∀ m, TcpLayerFindFor.Answers mem s.rows network sp dp idx m →
+      matches_row row ends = ok m := by
+    intro m hans
+    rcases hans with ⟨hn, -⟩ | ⟨r, hr, hm⟩
+    · rw [hrow idx hi, hidx] at hn; simp at hn
+    · rw [hrow idx hi, hidx] at hr
+      have same : row = r := by simpa using ok_inj hr
+      subst same
+      rw [← TcpLayerCalls.matches_peer_eq_matches_row row network sp dp ends hends]
+      exact hm
+  change row.incarnation.state = .Established at hst
+  cases picks with
+  | connection _ ans _ =>
+    have hm := answered .Connection ans
+    simp only [TcpEffect.matches_row_eq] at hm
+    rw [hst] at hm
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm
+    obtain ⟨b2, hb2, hm⟩ := bind_ok_inv hm
+    cases b2 with
+    | false => simp at hm
+    | true => exact same_ends_true _ _ hb2
+  | listener _ ans _ _ =>
+    obtain ⟨m', hm', -, hmL⟩ := TcpLayerDispatch.matches_row_spec row ends
+    rw [answered .Listener ans] at hm'
+    obtain rfl := ok_inj hm'
+    have listen := (hmL.mp rfl).1
+    rw [hst] at listen
+    cases listen
 
 theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (row_tx_base_sum : U64) (row_tx_max_len : Usize) (pc : U64)

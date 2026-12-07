@@ -412,7 +412,7 @@ theorem replace_listener_after_zero_mss_with
     (restore : arrive.Conn.listen_again
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } } = ok restored)
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener) (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
@@ -437,7 +437,7 @@ theorem replace_listener_after_zero_mss_with
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
   obtain ⟨_, actual, _, actualRestore, layout, _, _, _, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
-      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+      { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   rw [restore] at actualRestore; obtain rfl := ok_inj actualRestore
   have state : listener.state = .Listen := by rw [shape, layout]
   have newGen : listener.generation = row.generation := by rw [shape, layout]; exact generation
@@ -477,7 +477,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hslot : SlotSome mem s at_ row)
     (hlis : row.state = .Listen)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }))
+      ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }))
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
     (hacc : user.Conn.accept_syn
@@ -512,7 +512,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
         ⟨hslot, (by rw [hlis]; exact conn.State.noConfusion), hlast0, hrm0⟩ read
       rw [hlis] at h0; cases h0.1
   have hid : slotRecordId at_
-      ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } : conn.Conn Bf Rn) =
+      ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } : conn.Conn Bf Rn) =
       slotRecordId at_ row := by
     unfold slotRecordId; dsimp only; rw [hgen]
   refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun _ => ?_)

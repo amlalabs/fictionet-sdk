@@ -567,6 +567,25 @@ theorem agreeTs_karn_active {B E : Type} (offer : Bool) (x : conn.Conn B E)
   unfold agreeTs
   rcases stamps with _ | ⟨_, _⟩ <;> cases offer <;> rfl
 
+/-- A row the SYN,ACK leaves with Timestamps agreed comes from a SYN-SENT row whose
+SYN offered them (`agree`, RFC 7323 section 3.2). -/
+theorem SynAckRowFacts.connSyn_of_stamps {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {c : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
+    {ack irs nxt ours smss : U64} {cg : congestion.Congestion}
+    {rtt : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn B E}
+    (hf : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg rtt kact row)
+    (h : row.incarnation.agreed.stamps = .On) : TcpLayerUser.connSynTimestampOffer c = true := by
+  rw [hf.agreed, synAckAgreed_stamps] at h
+  cases hb : stampedBy c seg
+  · simp only [hb] at h; cases h
+  · unfold stampedBy at hb
+    simp only [Bool.and_eq_true] at hb
+    exact hb.1
+
+
 theorem agreeTs_karn_seq {B E : Type} (offer : Bool) (x : conn.Conn B E)
     (stamps : Option (U32 × U32)) :
     (agreeTs offer x stamps).2.2.1.seq = x.incarnation.karn.seq := by

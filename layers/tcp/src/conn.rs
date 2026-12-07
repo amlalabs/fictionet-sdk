@@ -145,11 +145,11 @@ pub enum Nagle {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ends {
     /// The addresses, local first.
-    pub network: Network,
+    pub(crate) network: Network,
     /// The local port.
-    pub local_port: u16,
+    pub(crate) local_port: u16,
     /// The remote port.
-    pub remote_port: u16,
+    pub(crate) remote_port: u16,
 }
 
 /// The local address a row in LISTEN takes connections for (RFC 9293
@@ -298,23 +298,23 @@ pub enum Idle {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Timers {
     /// The retransmission timer (RFC 6298 section 5).
-    pub retransmit: u64,
+    pub(crate) retransmit: u64,
     /// The persist timer (RFC 9293 section 3.8.6.1).
-    pub persist: u64,
+    pub(crate) persist: u64,
     /// The 2 MSL timer of TIME-WAIT (section 3.10.7.4).
-    pub time_wait: u64,
+    pub(crate) time_wait: u64,
     /// A delayed acknowledgment is due (section 3.8.6.3).
-    pub ack: u64,
+    pub(crate) ack: u64,
     /// The next keep-alive is due (section 3.8.4) or the user timeout
     /// expires (section 3.9.1.1), whichever is first (`alive.rs`).
-    pub idle: u64,
+    pub(crate) idle: u64,
     /// The earliest of the five.
-    pub wake: u64,
+    pub(crate) wake: u64,
 }
 
 impl Timers {
     /// No timer running.
-    pub const NONE: Self = Self {
+    pub(crate) const NONE: Self = Self {
         retransmit: FAR,
         persist: FAR,
         time_wait: FAR,
@@ -324,7 +324,7 @@ impl Timers {
     };
 
     /// The earliest deadline, worked out again.
-    pub const fn settle(&mut self) {
+    pub(crate) const fn settle(&mut self) {
         let first = min64(self.retransmit, self.persist);
         let second = min64(self.time_wait, self.ack);
         self.wake = min64(min64(first, second), self.idle);
@@ -373,18 +373,18 @@ pub enum CloseReport {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IcmpReport {
     /// Whether an ICMP report is pending.
-    pub active: bool,
+    pub(crate) active: bool,
     /// Whether it came in `ICMPv6`.
-    pub ipv6: bool,
+    pub(crate) ipv6: bool,
     /// ICMP Type field.
-    pub kind: u8,
+    pub(crate) kind: u8,
     /// ICMP Code field.
-    pub code: u8,
+    pub(crate) code: u8,
 }
 
 impl IcmpReport {
     /// No pending ICMP report.
-    pub const NONE: Self = Self {
+    pub(crate) const NONE: Self = Self {
         active: false,
         ipv6: false,
         kind: 0,
@@ -441,24 +441,24 @@ pub enum Report {
 #[derive(Clone, Copy, Debug)]
 pub struct Sending {
     /// ISS, lifted.
-    pub iss: u64,
+    pub(crate) iss: u64,
     /// SND.UNA, lifted.
-    pub una: u64,
+    pub(crate) una: u64,
     /// SND.NXT, lifted.
-    pub next: u64,
+    pub(crate) next: u64,
     /// The highest position sent: SND.NXT goes back to SND.UNA on a
     /// retransmission timeout, and comes up again to here.
-    pub max: u64,
+    pub(crate) max: u64,
     /// SND.WND, in octets (scaled).
-    pub window: u64,
+    pub(crate) window: u64,
     /// SND.WL1, lifted on the receiving side.
-    pub wl1: u64,
+    pub(crate) wl1: u64,
     /// SND.WL2, lifted on the sending side.
-    pub wl2: u64,
+    pub(crate) wl2: u64,
     /// The largest window the peer offered (RFC 5961 section 5.2).
-    pub max_window: u64,
+    pub(crate) max_window: u64,
     /// This end's FIN.
-    pub fin: Fin,
+    pub(crate) fin: Fin,
 }
 
 /// Cold sending-side state (RFC 9293 urgent pointer, RFC 2018 / 6675 SACK
@@ -466,89 +466,89 @@ pub struct Sending {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SendCold {
     /// SND.UP, lifted (RFC 9293 section 3.8.5, 3.10.2).
-    pub urgent: u64,
+    pub(crate) urgent: u64,
     /// Whether urgent data is outstanding (`SND.UP` active).
-    pub urgent_active: bool,
+    pub(crate) urgent_active: bool,
     /// One past `HighRxt`, "the highest sequence number which has been
     /// retransmitted during the current loss recovery phase" (RFC 6675
     /// section 2).
-    pub rxt: u64,
+    pub(crate) rxt: u64,
     /// The octets the pipe leaves for lost segments to go again: ssthresh
     /// less the pipe at the last ACK, less what went again since (RFC 6675
     /// section 5, steps C and C.4).
-    pub room: u64,
+    pub(crate) room: u64,
     /// Start of the window following the previous loss episode (RFC 5681
     /// section 4.3, `PrevLossWindow.start`).
-    pub prev_loss_start: u64,
+    pub(crate) prev_loss_start: u64,
     /// End of the window following the previous loss episode (`0` when no
     /// prior loss window is active; RFC 5681 section 4.3).
-    pub prev_loss_end: u64,
+    pub(crate) prev_loss_end: u64,
     /// `FlightSize` recorded when the current fast-recovery episode started.
-    pub loss_flight: u64,
+    pub(crate) loss_flight: u64,
     /// Octets retransmitted during SACK recovery since the last ACK updated
     /// `congestion.cwnd` (RFC 6675 section 5 step C.4 pipe growth kept separate
     /// from `congestion.cwnd` so ECN does not see a spurious cwnd drop).
-    pub sack_resent: u64,
+    pub(crate) sack_resent: u64,
     /// Per-RTT segment budget for the current fast-recovery episode
     /// (`e.segments / 2`, RFC 5681 section 4.3).
-    pub ep_seg_budget: u64,
+    pub(crate) ep_seg_budget: u64,
     /// Occupying segments transmitted in the current fast-recovery RTT round.
-    pub ep_seg_sent: u64,
+    pub(crate) ep_seg_sent: u64,
     /// Octets released by Limited Transmit before fast recovery.
-    pub limited_sent: u64,
+    pub(crate) limited_sent: u64,
     /// New segments still allowed by the first two duplicate ACKs.
-    pub limited_credit: u8,
+    pub(crate) limited_credit: u8,
     /// Segments of new text sent while SND.UNA = ISS + 1, before any ACK of
     /// new data: the initial window's segment count (RFC 5681 section 3.1).
-    pub iw_sent: u64,
+    pub(crate) iw_sent: u64,
     /// Start of the last occupying segment sent in fast recovery. An ACK
     /// that acknowledges it, cumulatively or by a SACK block, is one RTT
     /// after every segment of the round: `ep_seg_sent` resets for the next.
-    pub ep_last_seq: u64,
+    pub(crate) ep_last_seq: u64,
     /// An ACK that covers the round's last segment ends the round only at or
     /// after this time: the latest, over every round segment sent so far, of
     /// its send time plus the minimum RTT observed when it went (an ACK sooner
     /// than that answers an earlier transmission, not this round). A running
     /// maximum, never cleared: an earlier round's value is already passed or
     /// only makes a later round last longer.
-    pub ep_min_until: u64,
+    pub(crate) ep_min_until: u64,
     /// With SACK, the round ends at the first ACK at or after this time: the
     /// latest, over every round segment sent so far, of its send time plus
     /// the smoothed RTT as it stood then. A later, smaller sample does not
     /// shorten the round. A running maximum, never cleared.
-    pub ep_round_until: u64,
+    pub(crate) ep_round_until: u64,
     /// End of contiguous timer retransmissions that can still cover SND.UNA.
     /// The value is zero before any retransmission has been emitted.
-    pub timer_resent_end: u64,
+    pub(crate) timer_resent_end: u64,
     /// Whether this fast-recovery episode has had a partial ACK: without
     /// SACK, new text then waits so the budget goes to the repairs.
-    pub ep_partial: PartialAck,
+    pub(crate) ep_partial: PartialAck,
     /// Lowest raw path MSS (IP MTU minus IP+TCP fixed headers, before TCP
     /// options) learned via ICMP Fragmentation Needed / Packet Too Big, or
     /// `FAR` if none has been recorded (RFC 1191 / RFC 7323 §4.2, H5).
-    pub path_mss: u64,
+    pub(crate) path_mss: u64,
     /// Largest data segment sent since the flight last became empty.
     /// This bounds the size of every outstanding segment after PMTU changes.
-    pub largest_flight_segment: u64,
+    pub(crate) largest_flight_segment: u64,
     /// Millisecond timestamp of `ts_bytes` accounting for RFC 7323 §5.4
     /// `< 2^31` bytes/ms Timestamp wrap bound (`TsClockOk`).
-    pub ts_bytes_at: u64,
+    pub(crate) ts_bytes_at: u64,
     /// Payload octets transmitted at `ts_bytes_at` while `Stamps::On`
     /// (capped strictly below `2^31` per millisecond).
-    pub ts_bytes: u32,
+    pub(crate) ts_bytes: u32,
     /// Per-connection timestamp clock offset (RFC 7323 section 7.1).
-    pub ts_offset: u32,
+    pub(crate) ts_offset: u32,
     /// The first active SYN's offer, if the future setting has changed.
-    pub active_ts_offer: SynTimestampOffer,
+    pub(crate) active_ts_offer: SynTimestampOffer,
     /// The first SYN,ACK crossing this end's SYN.
-    pub crossing: Crossing,
+    pub(crate) crossing: Crossing,
     /// Whether the SYN,ACK answering a crossing SYN is still to go.
-    pub first_syn_ack: FirstSynAck,
+    pub(crate) first_syn_ack: FirstSynAck,
 }
 
 impl SendCold {
     /// Empty cold send state.
-    pub const EMPTY: Self = Self {
+    pub(crate) const EMPTY: Self = Self {
         urgent: CYCLE,
         urgent_active: false,
         rxt: 0,
@@ -583,19 +583,19 @@ impl SendCold {
 #[derive(Clone, Copy, Debug)]
 pub struct Receiving {
     /// RCV.NXT, lifted.
-    pub next: u64,
+    pub(crate) next: u64,
     /// RCV.NXT + RCV.WND as last offered: the window never shrinks
     /// (section 3.8.6.2.2).
-    pub edge: u64,
+    pub(crate) edge: u64,
     /// IRS, lifted.
-    pub irs: u64,
+    pub(crate) irs: u64,
     /// RCV.UP, lifted (section 3.8.5).
-    pub urgent: u64,
+    pub(crate) urgent: u64,
     /// Segments of text taken since the last acknowledgment sent (RFC 9293
     /// section 3.8.6.3: an ACK for at least every second one).
-    pub unacknowledged: u8,
+    pub(crate) unacknowledged: u8,
     /// The peer's FIN came: RCV.NXT is past it.
-    pub fin: bool,
+    pub(crate) fin: bool,
 }
 
 /// Cold receiving-side state (urgent signaling and SACK trigger block index),
@@ -603,28 +603,28 @@ pub struct Receiving {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecvCold {
     /// The lifted position up to which the application has consumed data.
-    pub consumed: u64,
+    pub(crate) consumed: u64,
     /// Whether the application has been signaled for the current urgent span.
-    pub urgent_signaled: bool,
+    pub(crate) urgent_signaled: bool,
     /// Index in `early` of the most recently inserted/merged run, for RFC
     /// 2018 section 4 first-SACK-block ordering.
-    pub early_last: usize,
+    pub(crate) early_last: usize,
     /// Host time (ms) when `ts_recent` was last recorded (RFC 7323 section 5.5).
-    pub ts_recent_at: u64,
+    pub(crate) ts_recent_at: u64,
     /// Lifted start positions of the most recently reported first SACK blocks,
     /// newest first (RFC 2018 section 4).
-    pub sack_recent: [u64; 4],
+    pub(crate) sack_recent: [u64; 4],
     /// Number of valid entries in `sack_recent` (`0..=4`).
-    pub sack_recent_len: usize,
+    pub(crate) sack_recent_len: usize,
     /// Lifted position of a FIN that came ahead of RCV.NXT right after
     /// held text, taken when the held text joins up to it (RFC 9293
     /// section 3.10.7.4, SHLD-31); `FAR` when none.
-    pub early_fin: u64,
+    pub(crate) early_fin: u64,
 }
 
 impl RecvCold {
     /// Empty cold receive state.
-    pub const EMPTY: Self = Self {
+    pub(crate) const EMPTY: Self = Self {
         consumed: CYCLE,
         urgent_signaled: false,
         early_last: 0,
@@ -649,21 +649,21 @@ pub enum Scaling {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Agreed {
     /// Eff.snd.MSS (RFC 9293 section 3.7.1).
-    pub send_mss: u64,
+    pub(crate) send_mss: u64,
     /// The MSS this end offers.
-    pub receive_mss: u64,
+    pub(crate) receive_mss: u64,
     /// The shift applied to the peer's window field (RFC 7323 section 2.3).
-    pub send_shift: u8,
+    pub(crate) send_shift: u8,
     /// The shift this end applies to its own window field.
-    pub receive_shift: u8,
+    pub(crate) receive_shift: u8,
     /// Timestamps.
-    pub stamps: Stamps,
+    pub(crate) stamps: Stamps,
     /// Window scaling.
-    pub scaling: Scaling,
+    pub(crate) scaling: Scaling,
     /// Selective Acknowledgment (RFC 2018).
-    pub sack: Sack,
+    pub(crate) sack: Sack,
     /// Explicit Congestion Notification (RFC 3168).
-    pub ecn: Ecn,
+    pub(crate) ecn: Ecn,
 }
 
 /// Whether the first occupying segment is still waiting for the link.
@@ -681,37 +681,37 @@ pub enum FirstHandoff {
 pub struct RetransLimits {
     /// R2 retransmission threshold for SYN in milliseconds; at least 180,000
     /// ms (MUST-23).
-    pub r2_syn_ms: u64,
+    pub(crate) r2_syn_ms: u64,
     /// Wire stall origin for the current SND.UNA, used by the user timeout.
-    pub una_since: u64,
+    pub(crate) una_since: u64,
     /// Retry stall origin for R1 and R2. It can start at a lower-layer deferral.
-    pub retry_since: u64,
+    pub(crate) retry_since: u64,
     /// Time of the first unanswered transmission of SND.UNA since the last
     /// processed ACK while `send.window == 0`, or `FAR` if none (RFC 9293
     /// section 3.8.6.1 MUST-37, `probeTransmissions`).
-    pub probe_since: u64,
+    pub(crate) probe_since: u64,
     /// Retransmission timeouts of the current SND.UNA or unanswered
     /// zero-window probe. R1 is reached at [`R1_RETRANSMISSIONS`]
     /// (MUST-20, SHLD-10).
-    pub retransmissions: u8,
+    pub(crate) retransmissions: u8,
     /// The first occupying segment of this stall still awaits its first send.
-    pub first_handoff: FirstHandoff,
+    pub(crate) first_handoff: FirstHandoff,
     /// Whether R1 negative advice was already raised for the current SND.UNA.
-    pub r1_advised: bool,
+    pub(crate) r1_advised: bool,
     /// Whether at least one zero-window probe has been sent in this incarnation
     /// (`probesAnswered`).
-    pub probe_seen: bool,
+    pub(crate) probe_seen: bool,
     /// SND.UNA when the octet there was first sent as a one-octet persist
     /// probe with nothing else outstanding (RFC 9293 section 3.8.6.1), or
     /// `FAR`. Once SND.UNA moves on it no longer names the oldest octet.
-    pub probe_at: u64,
+    pub(crate) probe_at: u64,
     /// Negative advice owed to IP (RFC 9293 section 3.8.3 (b)).
-    pub negative_advice_owed: bool,
+    pub(crate) negative_advice_owed: bool,
 }
 
 impl RetransLimits {
     /// Default RFC 9293 section 3.8.3 limits.
-    pub const DEFAULT: Self = Self {
+    pub(crate) const DEFAULT: Self = Self {
         r2_syn_ms: MIN_R2_SYN_MS,
         una_since: 0,
         retry_since: 0,
@@ -730,16 +730,16 @@ impl RetransLimits {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KarnRtt {
     /// End sequence position of the segment being timed without Timestamps.
-    pub seq: u64,
+    pub(crate) seq: u64,
     /// Timestamp when the Karn-timed segment was first sent.
-    pub sent_at: u64,
+    pub(crate) sent_at: u64,
     /// Whether an unambiguous non-Timestamp RTT measurement is in flight.
-    pub active: bool,
+    pub(crate) active: bool,
 }
 
 impl KarnRtt {
     /// No active non-Timestamp measurement.
-    pub const OFF: Self = Self {
+    pub(crate) const OFF: Self = Self {
         seq: CYCLE,
         sent_at: 0,
         active: false,
@@ -760,26 +760,26 @@ pub enum ReportSwitch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reports {
     /// Pending close report (MUST-12, section 3.10.4).
-    pub close: CloseReport,
+    pub(crate) close: CloseReport,
     /// Pending urgent report (MUST-32).
-    pub urgent: bool,
+    pub(crate) urgent: bool,
     /// Urgent octets remaining when `urgent` was queued (MUST-33).
-    pub urgent_remaining: u64,
+    pub(crate) urgent_remaining: u64,
     /// Pending soft ICMP error report (MUST-47).
-    pub icmp: IcmpReport,
+    pub(crate) icmp: IcmpReport,
     /// Pending excessive-retransmission (R1) report (MUST-47, SHLD-9).
-    pub r1: bool,
+    pub(crate) r1: bool,
     /// Octets SEND queued in passively opened SYN-RECEIVED connections that
     /// a reset returned to LISTEN (RFC 9293 sections 3.10.2, 3.10.7.4),
     /// summed until the user takes the report (`Report::Abandoned`).
-    pub abandoned: u64,
+    pub(crate) abandoned: u64,
     /// Summary flag: whether any report is pending on this row.
-    pub pending: bool,
+    pub(crate) pending: bool,
 }
 
 impl Reports {
     /// No pending reports.
-    pub const EMPTY: Self = Self {
+    pub(crate) const EMPTY: Self = Self {
         close: CloseReport::None,
         urgent: false,
         urgent_remaining: 0,
@@ -797,14 +797,14 @@ pub const DEFAULT_CHALLENGE_INTERVAL_MS: u64 = 1_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChallengeLimit {
     /// Start of the current rate-limit window.
-    pub window_ms: u64,
+    pub(crate) window_ms: u64,
     /// Number of challenge ACKs sent in the current window.
-    pub count: u32,
+    pub(crate) count: u32,
 }
 
 impl ChallengeLimit {
     /// Default challenge-ACK rate limit (100 per 1000 ms).
-    pub const DEFAULT: Self = Self {
+    pub(crate) const DEFAULT: Self = Self {
         window_ms: 0,
         count: 0,
     };
@@ -814,20 +814,20 @@ impl ChallengeLimit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EcnState {
     /// Whether this connection offers and accepts ECN.
-    pub enabled: Ecn,
+    pub(crate) enabled: Ecn,
     /// ECN-Echo owed on outgoing ACKs (set on CE arrival, cleared on CWR).
-    pub ece_owed: bool,
+    pub(crate) ece_owed: bool,
     /// CWR owed on the next new non-probe data segment (section 6.1.2).
-    pub cwr_owed: bool,
+    pub(crate) cwr_owed: bool,
     /// `SND.MAX` at the last congestion reduction (once per window of data).
-    pub reduced_until: u64,
+    pub(crate) reduced_until: u64,
     /// Hold new data until RTO expires after ECE at `cwnd <= SMSS` (`EceTimerOk`).
-    pub timer_hold: bool,
+    pub(crate) timer_hold: bool,
 }
 
 impl EcnState {
     /// ECN disabled and clear.
-    pub const OFF: Self = Self {
+    pub(crate) const OFF: Self = Self {
         enabled: Ecn::Off,
         ece_owed: false,
         cwr_owed: false,
@@ -840,16 +840,16 @@ impl EcnState {
 #[derive(Clone, Copy)]
 pub struct ReopenState {
     /// Saved TIME-WAIT state when reopened by a fresh SYN.
-    pub saved: Option<Incarnation>,
+    pub(crate) saved: Option<Incarnation>,
     /// Whether the current SYN-RECEIVED came from reopening a TIME-WAIT row.
-    pub from_tw: bool,
+    pub(crate) from_tw: bool,
     /// Highest `send.max` of the previous TIME-WAIT incarnation (`ReopenIsnOk`).
-    pub prev_max: u64,
+    pub(crate) prev_max: u64,
 }
 
 impl ReopenState {
     /// Not reopened from TIME-WAIT.
-    pub const NONE: Self = Self {
+    pub(crate) const NONE: Self = Self {
         saved: None,
         from_tw: false,
         prev_max: CYCLE,
@@ -869,36 +869,36 @@ impl ReopenState {
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
     /// Whether Nagle's algorithm is enabled.
-    pub nagle: Nagle,
+    pub(crate) nagle: Nagle,
     /// The data retransmission threshold in milliseconds.
-    pub r2_ms: u64,
+    pub(crate) r2_ms: u64,
     /// The user timeout in milliseconds, or `FAR` for none.
-    pub user_timeout_ms: u64,
+    pub(crate) user_timeout_ms: u64,
     /// The keep-alive interval in milliseconds, or `FAR` for off.
-    pub keep_alive_ms: u64,
+    pub(crate) keep_alive_ms: u64,
     /// Whether asynchronous error reports are enabled.
-    pub reports: ReportSwitch,
+    pub(crate) reports: ReportSwitch,
     /// Per-connection Diffserv / TOS octet.
-    pub tos: u8,
+    pub(crate) tos: u8,
     /// Per-connection IP TTL / Hop Limit.
-    pub hop_limit: Option<u8>,
+    pub(crate) hop_limit: Option<u8>,
     /// Whether to offer RFC 7323 Timestamps on the next handshake.
-    pub offer_timestamps: bool,
+    pub(crate) offer_timestamps: bool,
     /// Whether to offer RFC 3168 ECN on the next handshake.
-    pub offer_ecn: Ecn,
+    pub(crate) offer_ecn: Ecn,
     /// The delayed ACK interval in milliseconds.
-    pub ack_delay_ms: u64,
+    pub(crate) ack_delay_ms: u64,
     /// The congestion control algorithm.
-    pub algorithm: Algorithm,
+    pub(crate) algorithm: Algorithm,
     /// Maximum RFC 5961 challenge ACKs per interval.
-    pub challenge_limit: u32,
+    pub(crate) challenge_limit: u32,
     /// The RFC 5961 challenge ACK interval in milliseconds.
-    pub challenge_interval_ms: u64,
+    pub(crate) challenge_interval_ms: u64,
 }
 
 impl Settings {
     /// Default settings for a new application connection.
-    pub const DEFAULT: Self = Self {
+    pub(crate) const DEFAULT: Self = Self {
         nagle: Nagle::On,
         r2_ms: DEFAULT_R2_MS,
         user_timeout_ms: FAR,
@@ -920,159 +920,159 @@ impl Settings {
 #[derive(Clone, Copy)]
 pub struct Incarnation {
     /// The state.
-    pub state: State,
+    pub(crate) state: State,
     /// An acknowledgment is owed now.
-    pub ack_owed: bool,
+    pub(crate) ack_owed: bool,
     /// Whether keep-alives or the user timeout are on.
-    pub idle: Idle,
+    pub(crate) idle: Idle,
     /// The first unacknowledged segment is owed again now: fast
     /// retransmit (RFC 5681 section 3.2, step 3).
-    pub resend: Resend,
+    pub(crate) resend: Resend,
     /// A keep-alive is owed now.
-    pub keep_alive_owed: KeepAlive,
+    pub(crate) keep_alive_owed: KeepAlive,
     /// TS.Recent (RFC 7323 section 4.3).
-    pub ts_recent: u32,
+    pub(crate) ts_recent: u32,
     /// Hot-line summary mask (`COLD_TX` | `COLD_RX`): zero on steady-state
     /// Reno, Timestamped, non-ECN, non-URG, in-order segments so the bulk
     /// fast path skips all cold tail cache lines.
-    pub cold_mask: u8,
+    pub(crate) cold_mask: u8,
     /// Whether an incoming segment with ACK set has arrived in this incarnation
     /// (RFC 5681 section 2 duplicate-ACK check). Sits in cache-line-0 padding.
-    pub has_rx_ack_window: bool,
+    pub(crate) has_rx_ack_window: bool,
     /// Raw 16-bit advertised window of the last incoming segment with ACK set
     /// (RFC 5681 section 2, `Endpoint.isDuplicateAck`). Sits in cache-line-0 padding.
-    pub last_rx_ack_window: u16,
+    pub(crate) last_rx_ack_window: u16,
     /// Last.ACK.sent (RFC 7323 section 4.3), lifted.
-    pub last_ack_sent: u64,
+    pub(crate) last_ack_sent: u64,
     /// When this end last sent text, for the restart after idle.
-    pub last_send: u64,
+    pub(crate) last_send: u64,
     /// The ends; the local port alone in LISTEN.
-    pub ends: Ends,
+    pub(crate) ends: Ends,
     /// Precomputed constant pseudo-header + ports sum for RFC 1624
     /// incremental checksums on established segments (both TX and RX).
-    pub tx_base_sum: u64,
+    pub(crate) tx_base_sum: u64,
     /// Cached `segment::max_segment_len(&ends.network)`.
-    pub tx_max_len: usize,
+    pub(crate) tx_max_len: usize,
     /// The agreed options.
-    pub agreed: Agreed,
+    pub(crate) agreed: Agreed,
     /// The timers.
-    pub timers: Timers,
+    pub(crate) timers: Timers,
     /// The sending side.
-    pub send: Sending,
+    pub(crate) send: Sending,
     /// The receiving side.
-    pub recv: Receiving,
+    pub(crate) recv: Receiving,
     /// RFC 5681's state.
-    pub congestion: Congestion,
+    pub(crate) congestion: Congestion,
     /// RTT (RFC 6298).
-    pub rtt: Estimator,
+    pub(crate) rtt: Estimator,
     /// Smallest RTT sample taken in the current incarnation.
-    pub min_rtt_sample: Option<u64>,
+    pub(crate) min_rtt_sample: Option<u64>,
     /// Its settings.
-    pub rtt_config: TcpConfig,
+    pub(crate) rtt_config: TcpConfig,
     /// How it was opened.
-    pub opened: Opened,
+    pub(crate) opened: Opened,
     /// Whether its ISS is still to be chosen.
-    pub isn: Isn,
+    pub(crate) isn: Isn,
     /// Keep-alives sent since a segment last arrived.
-    pub probes_unanswered: u8,
+    pub(crate) probes_unanswered: u8,
     /// An acknowledgment arrived since the last zero-window probe went
     /// (section 3.8.6.1, MUST-37).
-    pub probe_answered: Answered,
+    pub(crate) probe_answered: Answered,
     /// Whether the 2 MSL deadline equals `FAR` exactly.
-    pub tw_at_far: bool,
+    pub(crate) tw_at_far: bool,
     /// When a segment last arrived for the row.
-    pub last_heard: u64,
+    pub(crate) last_heard: u64,
     /// The later of `last_heard` and when the last keep-alive went: the
     /// next keep-alive is due an interval after it.
-    pub keep_alive_from: u64,
+    pub(crate) keep_alive_from: u64,
     /// When the last keep-alive no segment has answered went, `FAR` when
     /// there is none: kept through SETTING calls, so a keep-alive goes at
     /// least an RTO after an unanswered one (RFC 9293 section 3.8.4).
-    pub last_keep_alive: u64,
+    pub(crate) last_keep_alive: u64,
     /// A time no earlier than the first transmission of the oldest
     /// position outstanding: the user timeout runs from it.
-    pub outstanding_since: u64,
+    pub(crate) outstanding_since: u64,
     /// When the next keep-alive is due.
-    pub keep_alive_at: u64,
+    pub(crate) keep_alive_at: u64,
     /// When the user timeout expires.
-    pub user_timeout_at: u64,
+    pub(crate) user_timeout_at: u64,
     /// The last soft ICMP error about the connection, for the application
     /// (RFC 1122 section 4.2.3.9).
-    pub soft_error: Option<IcmpMessage>,
+    pub(crate) soft_error: Option<IcmpMessage>,
     /// R1/R2 retransmission thresholds and negative advice (RFC 9293 §3.8.3).
-    pub retrans: RetransLimits,
+    pub(crate) retrans: RetransLimits,
     /// Non-Timestamp Karn RTT state (RFC 6298 §3).
-    pub karn: KarnRtt,
+    pub(crate) karn: KarnRtt,
     /// RFC 5961 §7 challenge-ACK rate limit.
-    pub challenge: ChallengeLimit,
+    pub(crate) challenge: ChallengeLimit,
     /// RFC 3168 ECN runtime state.
-    pub ecn: EcnState,
+    pub(crate) ecn: EcnState,
     /// Cold send-side urgent and SACK state.
-    pub send_cold: SendCold,
+    pub(crate) send_cold: SendCold,
     /// Cold receive-side urgent and SACK state.
-    pub recv_cold: RecvCold,
+    pub(crate) recv_cold: RecvCold,
     /// Congestion control algorithm selection and RFC 9438 CUBIC state.
-    pub cc: Cc,
+    pub(crate) cc: Cc,
     /// Millisecond clock at which the initial send sequence was selected.
-    pub isn_chosen_at: u64,
+    pub(crate) isn_chosen_at: u64,
 }
 
 /// Congestion values after ACK processing, just before entering SACK recovery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecoveryExit {
     /// The congestion window before entering recovery.
-    pub cwnd: u64,
+    pub(crate) cwnd: u64,
     /// The slow-start threshold before entering recovery.
-    pub ssthresh: u64,
+    pub(crate) ssthresh: u64,
     /// The sender maximum segment size before entering recovery.
-    pub mss: u64,
+    pub(crate) mss: u64,
 }
 
 /// One connection, or a row of the host holding none or waiting for one.
 #[repr(C)]
 pub struct Conn<B, E> {
     /// Protocol state of the current incarnation.
-    pub incarnation: Incarnation,
+    pub(crate) incarnation: Incarnation,
     /// Congestion before entering SACK recovery on the last accepted ACK,
     /// when that ACK advanced SND.UNA. Includes any growth or deflation
     /// already applied by the ACK.
-    pub recovery_exit: Option<RecoveryExit>,
+    pub(crate) recovery_exit: Option<RecoveryExit>,
     /// Settings for this application connection.
-    pub settings: Settings,
+    pub(crate) settings: Settings,
     /// The row may owe a segment: set by every call that can make one owed
     /// (an arrival, a timer, a user call), cleared when a pull finds none
     /// owed. A row with it clear is passed over without planning.
-    pub owes: bool,
+    pub(crate) owes: bool,
     /// Something happened the socket layer reads (data, state).
-    pub changed: bool,
+    pub(crate) changed: bool,
     /// The connection's clock, in milliseconds: the latest time it was
     /// stepped at.
-    pub now: u64,
+    pub(crate) now: u64,
     /// The local address a row in LISTEN takes connections for.
-    pub bound: Bound,
+    pub(crate) bound: Bound,
     /// The reset an ABORT owes.
-    pub reset: Reset,
+    pub(crate) reset: Reset,
     /// How many OPENs the row has carried out: with the row's place, the
     /// local connection name an OPEN returns (`Name`; RFC 9293 section
     /// 3.9.1.1). Every OPEN makes a new connection record (MUST-41), so a
     /// name from before it names no connection.
-    pub generation: u64,
+    pub(crate) generation: u64,
     /// Pending upward asynchronous reports (RFC 9293 MUST-12/32/47).
-    pub reports: Reports,
+    pub(crate) reports: Reports,
     /// RFC 6191 TIME-WAIT reuse state.
-    pub reopen: ReopenState,
+    pub(crate) reopen: ReopenState,
     /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
     /// cleared on retransmission timeout (RFC 2018 section 5.1).
-    pub sacked: Runs<E>,
+    pub(crate) sacked: Runs<E>,
     /// Application text waiting to be sent.
-    pub send_buffer: Ring<B>,
+    pub(crate) send_buffer: Ring<B>,
     /// Received application text and storage for early text.
-    pub recv_buffer: Ring<B>,
+    pub(crate) recv_buffer: Ring<B>,
     /// Runs of early text held in the receive buffer.
-    pub early: Runs<E>,
+    pub(crate) early: Runs<E>,
     /// What the clause checker's recorder keeps of the row's own calls.
     #[cfg(feature = "trace")]
-    pub trace: crate::trace::ConnTrace,
+    pub(crate) trace: crate::trace::ConnTrace,
 }
 
 /// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
@@ -1099,12 +1099,12 @@ pub const COLD_LIMITED: u8 = 0x10;
 pub struct Cc {
     /// RFC 9438 CUBIC state (used when `algorithm == Algorithm::Cubic`).
     #[cfg(feature = "cubic")]
-    pub cubic: Cubic,
+    pub(crate) cubic: Cubic,
 }
 
 impl Cc {
     /// Default congestion control state (RFC 5681 Reno).
-    pub const DEFAULT: Self = Self {
+    pub(crate) const DEFAULT: Self = Self {
         #[cfg(feature = "cubic")]
         cubic: Cubic::INITIAL,
     };
@@ -1275,7 +1275,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Reinitializes the row while retaining its backing allocations.
     #[cold]
     #[inline(never)]
-    pub const fn reset_closed_in_place(&mut self) {
+    pub(crate) const fn reset_closed_in_place(&mut self) {
         self.incarnation = Incarnation::EMPTY;
         self.recovery_exit = None;
         self.settings = Settings::DEFAULT;
@@ -1293,11 +1293,28 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.sacked.clear();
     }
 
+    /// Whether `setting` makes this row take its timestamp offset (RFC 7323
+    /// section 5.4): it turns the Timestamps offer on for a connection with
+    /// both ends. A row works the offset out only when it may use
+    /// Timestamps.
+    pub(crate) const fn takes_ts_offset(
+        &self,
+        setting: fictionet_interface_streams::tcp::TcpSetting,
+    ) -> bool {
+        matches!(
+            setting,
+            fictionet_interface_streams::tcp::TcpSetting::Timestamps(true)
+        ) & !matches!(self.incarnation.state, State::Listen | State::Closed)
+    }
+
     /// Applies one per-connection [`TcpSetting`](fictionet_interface_streams::tcp::TcpSetting).
     #[cold]
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(conn::setting))]
-    pub const fn apply_setting(&mut self, setting: fictionet_interface_streams::tcp::TcpSetting) {
+    pub(crate) const fn apply_setting(
+        &mut self,
+        setting: fictionet_interface_streams::tcp::TcpSetting,
+    ) {
         use fictionet_interface_streams::tcp::{TcpHopLimit, TcpSetting};
         match setting {
             TcpSetting::Nagle(on) => self.set_nagle(on),
@@ -1358,7 +1375,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         clippy::redundant_pattern_matching,
         reason = "pattern match avoids Option::is_some in Aeneas translation"
     )]
-    pub const fn refresh_cold_mask(&mut self) {
+    pub(crate) const fn refresh_cold_mask(&mut self) {
         let in_fast = matches!(
             self.incarnation.congestion.recovery,
             crate::congestion::Recovery::Fast
@@ -1407,7 +1424,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// simultaneous open until the crossed SYN,ACK settles the options,
     /// agreement reads the offer that SYN carried (RFC 7323 section 3.2).
     #[cfg_attr(feature = "trace", traced(conn::timestamps))]
-    pub const fn set_timestamps(&mut self, enabled: bool) {
+    pub(crate) const fn set_timestamps(&mut self, enabled: bool) {
         if self.syn_offer_unsettled()
             && matches!(
                 self.incarnation.send_cold.active_ts_offer,
@@ -1446,22 +1463,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Sets the R2 retransmission threshold in milliseconds (`FAR` for
     /// infinity; RFC 9293 section 3.8.3, MUST-21).
     #[cfg_attr(feature = "trace", traced(conn::r2))]
-    pub const fn set_r2(&mut self, ms: u64) {
+    pub(crate) const fn set_r2(&mut self, ms: u64) {
         self.settings.r2_ms = ms;
-    }
-
-    /// Takes any pending negative advice to IP (RFC 9293 section 3.8.3 (b)).
-    #[cfg_attr(feature = "trace", traced(conn::take_advice))]
-    pub const fn take_negative_advice(&mut self) -> bool {
-        let owed = self.incarnation.retrans.negative_advice_owed;
-        self.incarnation.retrans.negative_advice_owed = false;
-        owed
     }
 
     /// Sets the per-connection Diffserv / TOS octet (RFC 9293 section
     /// 3.9.1.9, MUST-48), masking the low two ECN bits (RFC 3168).
     #[cfg_attr(feature = "trace", traced(conn::tos))]
-    pub const fn set_tos(&mut self, tos: u8) {
+    pub(crate) const fn set_tos(&mut self, tos: u8) {
         self.settings.tos = tos & 0xfc;
         self.refresh_cold_mask();
     }
@@ -1469,7 +1478,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Sets the per-connection IP TTL / Hop Limit (RFC 9293 section 3.9.2,
     /// MUST-49); ignores zero (RFC 1122 section 3.2.1.7).
     #[cfg_attr(feature = "trace", traced(conn::hop_limit))]
-    pub const fn set_hop_limit(&mut self, hop_limit: Option<u8>) -> bool {
+    pub(crate) const fn set_hop_limit(&mut self, hop_limit: Option<u8>) -> bool {
         if let Some(v) = hop_limit
             && v == 0
         {
@@ -1482,7 +1491,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Enables or disables asynchronous `ERROR_REPORT` notifications (SHLD-20).
     #[cfg_attr(feature = "trace", traced(conn::reports))]
-    pub const fn set_reports(&mut self, enabled: bool) {
+    pub(crate) const fn set_reports(&mut self, enabled: bool) {
         if enabled & matches!(self.settings.reports, ReportSwitch::Off) {
             self.incarnation.retrans.r1_advised = false;
         }
@@ -1495,7 +1504,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Sets the RFC 5961 section 7 challenge-ACK rate limit per window.
     #[cfg_attr(feature = "trace", traced(conn::challenge_limit))]
-    pub const fn set_challenge_ack_limit(&mut self, limit: u32) {
+    pub(crate) const fn set_challenge_ack_limit(&mut self, limit: u32) {
         self.settings.challenge_limit = limit;
         if self.incarnation.challenge.count > limit {
             self.incarnation.challenge.count = limit;
@@ -1505,7 +1514,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Sets the RFC 5961 section 7 challenge-ACK rate-limit window interval
     /// in milliseconds (minimum 1 ms).
     #[cfg_attr(feature = "trace", traced(conn::challenge_interval))]
-    pub const fn set_challenge_ack_interval(&mut self, interval_ms: u64) {
+    pub(crate) const fn set_challenge_ack_interval(&mut self, interval_ms: u64) {
         self.settings.challenge_interval_ms = if interval_ms == 0 { 1 } else { interval_ms };
     }
 
@@ -1513,7 +1522,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// host clock in ms plus the per-connection offset, modulo 2^32.
     #[inline]
     #[must_use]
-    pub const fn tx_tsval(&self) -> u32 {
+    pub(crate) const fn tx_tsval(&self) -> u32 {
         crate::seq::wire(self.now).wrapping_add(self.incarnation.send_cold.ts_offset)
     }
 
@@ -1529,7 +1538,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Configures ECN negotiation for future handshakes. A SYN already
     /// sent keeps its original offer (RFC 3168 §6.1.1).
     #[cfg_attr(feature = "trace", traced(conn::ecn))]
-    pub const fn set_ecn(&mut self, enabled: bool) {
+    pub(crate) const fn set_ecn(&mut self, enabled: bool) {
         self.settings.offer_ecn = if enabled { Ecn::On } else { Ecn::Off };
         if matches!(self.incarnation.state, State::Closed | State::Listen)
             || (matches!(self.incarnation.state, State::SynSent)
@@ -1543,7 +1552,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Selects the congestion control algorithm (RFC 5681 Reno or RFC 9438 CUBIC).
     /// Changing algorithms clears the CUBIC history.
     #[cfg_attr(feature = "trace", traced(conn::algorithm))]
-    pub const fn set_congestion_control(&mut self, algorithm: Algorithm) {
+    #[cfg_attr(
+        not(any(feature = "cubic", feature = "trace")),
+        expect(
+            dead_code,
+            reason = "only called when cubic or trace is enabled; kept unconditionally for verification"
+        )
+    )]
+    pub(crate) const fn set_congestion_control(&mut self, algorithm: Algorithm) {
         #[cfg(feature = "cubic")]
         if !matches!(
             (self.settings.algorithm, algorithm),
@@ -1557,8 +1573,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Urgent octets remaining to be read by the application (RFC 9293
     /// section 3.8.5, MUST-33).
+    #[allow(
+        dead_code,
+        reason = "used only by the layer's tests and the trace tool; goes when they drive the host through its API"
+    )]
     #[must_use]
-    pub const fn urgent_remaining(&self) -> u64 {
+    pub(crate) const fn urgent_remaining(&self) -> u64 {
         sub0(
             self.incarnation.recv.urgent,
             self.incarnation.recv_cold.consumed,
@@ -1571,7 +1591,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn tx_tos(&self, seq: u64, text: u64, flags: u8) -> u8 {
+    pub(crate) const fn tx_tos(&self, seq: u64, text: u64, flags: u8) -> u8 {
         let ecn = self.incarnation.agreed.ecn;
         if !matches!(ecn, Ecn::On) {
             return self.settings.tos & 0xfc;
@@ -1589,7 +1609,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Recomputes `reports.pending` from the pending report fields.
-    pub const fn refresh_has_report(&mut self) {
+    pub(crate) const fn refresh_has_report(&mut self) {
         let cl = self.reports.close;
         let close_pending = !matches!(cl, CloseReport::None);
         self.reports.pending = close_pending
@@ -1601,7 +1621,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Takes the next pending upward report from this row, if any.
     #[cfg_attr(feature = "trace", traced(conn::take_report))]
-    pub const fn take_report(&mut self) -> Option<Report> {
+    pub(crate) const fn take_report(&mut self) -> Option<Report> {
         if !self.reports.pending {
             return None;
         }
@@ -1656,7 +1676,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Records a challenge ACK if within the RFC 5961 section 7 rate limit.
-    pub const fn owe_challenge_ack(&mut self) {
+    pub(crate) const fn owe_challenge_ack(&mut self) {
         if (self.incarnation.challenge.count == 0)
             | (sub0(self.now, self.incarnation.challenge.window_ms)
                 >= self.settings.challenge_interval_ms)
@@ -1672,21 +1692,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// RCV.WND: the window last offered, less what came since.
     #[must_use]
-    pub const fn receive_window(&self) -> u64 {
+    pub(crate) const fn receive_window(&self) -> u64 {
         sub0(self.incarnation.recv.edge, self.incarnation.recv.next)
     }
 
     /// The octets held but not yet sent once (SND.NXT up to the end of the
     /// buffer).
     #[must_use]
-    pub const fn unsent(&self) -> u64 {
+    pub(crate) const fn unsent(&self) -> u64 {
         let sent = sub0(self.incarnation.send.next, self.incarnation.send.una);
         sub0(self.send_buffer.len as u64, sent)
     }
 
     /// The retransmission timeout in milliseconds.
     #[must_use]
-    pub const fn rto_ms(&self) -> u64 {
+    pub(crate) const fn rto_ms(&self) -> u64 {
         let rto = self.incarnation.rtt.rto();
         if rto > FAR as u128 { FAR } else { rto as u64 }
     }
@@ -1694,7 +1714,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The window this end offers now, before scaling: the free room of
     /// the receive buffer.
     #[must_use]
-    pub fn room(&self) -> u64 {
+    pub(crate) fn room(&self) -> u64 {
         self.recv_buffer.room() as u64
     }
 
@@ -1703,7 +1723,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// and this end's own Eff.snd.MSS ("the receiver must use its own
     /// Eff.snd.MSS").
     #[must_use]
-    pub fn update_step(&self) -> u64 {
+    pub(crate) fn update_step(&self) -> u64 {
         min64(
             self.recv_buffer.capacity().div_ceil(2) as u64,
             self.incarnation.agreed.send_mss,
@@ -1736,7 +1756,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// satisfies: RCV.BUFF - RCV.USER - RCV.WND >= min( Fr * RCV.BUFF,
     /// Eff.snd.MSS )"; then RCV.BUFF - RCV.USER, the free room.
     #[must_use]
-    pub fn window_offered(&self) -> u64 {
+    pub(crate) fn window_offered(&self) -> u64 {
         let kept = self.receive_window();
         let room = self.room();
         if room == kept {
@@ -1753,19 +1773,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Sets the retransmission deadline.
-    pub const fn set_retransmit(&mut self, at: u64) {
+    pub(crate) const fn set_retransmit(&mut self, at: u64) {
         self.incarnation.timers.retransmit = at;
         self.incarnation.timers.settle();
     }
 
-    /// Sets the persist deadline.
-    pub const fn set_persist(&mut self, at: u64) {
-        self.incarnation.timers.persist = at;
-        self.incarnation.timers.settle();
-    }
-
     /// Sets the delayed-ACK deadline.
-    pub const fn set_ack(&mut self, at: u64) {
+    pub(crate) const fn set_ack(&mut self, at: u64) {
         self.incarnation.timers.ack = at;
         self.incarnation.timers.settle();
     }
@@ -1773,7 +1787,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Sets the 2 MSL deadline and stops the others (section 3.10.7.4,
     /// eighth check: "turn off the other timers").
     #[cfg_attr(feature = "trace", traced(conn::enter_time_wait))]
-    pub const fn enter_time_wait(&mut self, now: u64) {
+    pub(crate) const fn enter_time_wait(&mut self, now: u64) {
         self.incarnation.state = State::TimeWait;
         self.incarnation.timers = Timers::NONE;
         self.incarnation.keep_alive_at = FAR;
@@ -1787,7 +1801,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Whether a `TIME-WAIT` row has reached its 2 MSL expiry at `now`,
     /// including the exact `twAnchor + 2 * MSL_MS == FAR` (`u64::MAX`) corner.
     #[must_use]
-    pub const fn time_wait_due(&self, now: u64) -> bool {
+    pub(crate) const fn time_wait_due(&self, now: u64) -> bool {
         if !matches!(self.incarnation.state, State::TimeWait) {
             return false;
         }

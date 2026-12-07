@@ -8,10 +8,10 @@
 //! into the facade's device-token loop with zero overhead.
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Header, Layer, Rows, Sending, Takes};
+use fictionet_core::layer::{Header, Layer, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::Frame;
-use fictionet_layer_tcp::{Memory as TcpMemory, Prepared, Tcp, ToIp};
+use fictionet_layer_tcp::{Memory as TcpMemory, Tcp, ToIp};
 use fictionet_layer_udp::{Memory as UdpMemory, Udp};
 
 use crate::Stack;
@@ -310,22 +310,6 @@ impl Stack {
         }
     }
 
-    /// Drains any pending negative delivery-problem advice (`ADVISE_DELIVPROB`,
-    /// RFC 9293 §3.8.3 (b)) queued by TCP into the stack's IP/link layer hook.
-    #[cold]
-    #[inline(never)]
-    pub fn drain_tcp_advice<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>) {
-        let mut limit = tcp.rows.count().saturating_add(1);
-        while limit > 0 {
-            if tcp.take_negative_advice().is_some() {
-                self.negative_advice_count = self.negative_advice_count.saturating_add(1);
-                limit -= 1;
-            } else {
-                limit = 0;
-            }
-        }
-    }
-
     /// IP refused the TCP segment to `destination` with `why`. A segment
     /// larger than the path to its destination goes to TCP with the path's
     /// MTU, so TCP cuts the segment to it (RFC 1191 section 6.4, RFC 8201
@@ -386,12 +370,9 @@ impl Stack {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn emit_tcp_ip<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, plan: &IpPlan, out: &mut [u8]) {
         let now = self.last_now;
-        if plan.hdr_len <= plan.total && plan.total <= out.len() {
+        if (plan.hdr_len <= plan.total) & (plan.total <= out.len()) {
             tcp.emit(now, &mut out[plan.hdr_len..plan.total]);
             self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
-            if tcp.advice_owed {
-                self.drain_tcp_advice(tcp);
-            }
         }
     }
 
@@ -455,7 +436,7 @@ impl Stack {
     #[inline(never)]
     fn defer_tcp_eth<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, now: u64) -> bool {
         self.sync_link_due();
-        let was_row = matches!(tcp.prepared, Prepared::Row(_));
+        let was_row = tcp.prepared_is_row();
         tcp.deferred(now);
         was_row | (self.link.owed_len > 0)
     }
@@ -497,9 +478,6 @@ impl Stack {
             }
             if total < out.len() {
                 out[total..].fill(0);
-            }
-            if tcp.advice_owed {
-                self.drain_tcp_advice(tcp);
             }
         }
     }
@@ -545,7 +523,7 @@ impl Stack {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn emit_udp_ip<M: UdpMemory>(&mut self, udp: &mut Udp<M>, plan: &IpPlan, out: &mut [u8]) {
         let now = self.last_now;
-        if plan.hdr_len <= plan.total && plan.total <= out.len() {
+        if (plan.hdr_len <= plan.total) & (plan.total <= out.len()) {
             udp.emit(now, &mut out[plan.hdr_len..plan.total]);
             self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
         }

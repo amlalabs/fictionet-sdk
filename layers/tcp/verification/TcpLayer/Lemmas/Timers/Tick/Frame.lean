@@ -22,7 +22,6 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
-import TcpLayer.Lemmas.Frame.Rows.SlotInv
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrame`): one row slot changed, the same log
 
@@ -300,7 +299,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
     (hRows.keep (gen := hup.generation) (fun j g hg => by
         exact hg)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
-      rows := fun j r hs => (hall j r hs).rowClauses
+      rows := fun j r hs => (hall j r hs).toRowClauses
       reopen_no_syn_data := hRows.reopen_no_syn_data
       listen_start_clean := hRows.listen_start_clean
       all_syns_ws := hRows.all_syns_ws

@@ -93,9 +93,9 @@ fn warm(o: Opts) -> (Host, Host, u64) {
     let mut at = 0;
     let mut t = 2;
     while at < data.len() {
-        at += a.rows[0].send(&data[at..]).unwrap();
+        at += row_send(&mut a, 0, &data[at..]).unwrap();
         settle(&mut a, &mut b, t);
-        let n = b.rows[0].receive_queue();
+        let n = b.rows[0].recv_buffer.len;
         b.rows[0].consume(n);
         settle(&mut a, &mut b, t);
         t += 1;
@@ -111,7 +111,7 @@ fn closed(o: Opts, which: Phase, segs: usize) -> (Host, Host, Vec<Vec<u8>>, u64)
     let data = vec![5u8; segs * mss];
     let from_a = match which {
         Phase::Closing => {
-            assert_eq!(a.rows[0].send(&data).unwrap(), data.len());
+            assert_eq!(row_send(&mut a, 0, &data).unwrap(), data.len());
             a.rows[0].close().unwrap();
             let from_a = drain(&mut a, t);
             b.rows[0].close().unwrap();
@@ -124,7 +124,7 @@ fn closed(o: Opts, which: Phase, segs: usize) -> (Host, Host, Vec<Vec<u8>>, u64)
             b.rows[0].close().unwrap();
             settle(&mut a, &mut b, t);
             assert_eq!(a.rows[0].incarnation.state, State::CloseWait);
-            assert_eq!(a.rows[0].send(&data).unwrap(), data.len());
+            assert_eq!(row_send(&mut a, 0, &data).unwrap(), data.len());
             a.rows[0].close().unwrap();
             drain(&mut a, t)
         }
@@ -132,7 +132,7 @@ fn closed(o: Opts, which: Phase, segs: usize) -> (Host, Host, Vec<Vec<u8>>, u64)
             b.rows[0].close().unwrap();
             settle(&mut a, &mut b, t);
             assert_eq!(a.rows[0].incarnation.state, State::CloseWait);
-            assert_eq!(a.rows[0].send(&data).unwrap(), data.len());
+            assert_eq!(row_send(&mut a, 0, &data).unwrap(), data.len());
             drain(&mut a, t)
         }
     };
@@ -766,7 +766,7 @@ fn closing_one_smss(o: Opts) -> (Host, Host, u64) {
     let t = at + 1;
     a.rows[0].set_nagle(false);
     assert_eq!(
-        a.rows[0].send(&vec![6u8; mss as usize]).unwrap(),
+        row_send(&mut a, 0, &vec![6u8; mss as usize]).unwrap(),
         mss as usize
     );
     a.rows[0].close().unwrap();

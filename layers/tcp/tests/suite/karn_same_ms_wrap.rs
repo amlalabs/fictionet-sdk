@@ -83,7 +83,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     let mut count = 0;
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let net = Network::V4 {
                 source: A,
                 destination: B,
@@ -101,7 +101,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
             moved = true;
             count += 1;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             assert_eq!(
                 w.1,
                 Network::V4 {
@@ -178,7 +178,7 @@ fn karn_timed_position_repeats_within_one_millisecond() {
     let m0 = a.rows[0].incarnation.send.max;
     let chunk = vec![7u8; 1 << 20];
     while a.rows[0].incarnation.send.max < m0 + (1u64 << 32) {
-        let _ = a.rows[0].send(&chunk).unwrap();
+        let _ = crate::common::row_send(&mut a, 0, &chunk).unwrap();
         settle(&mut a, &mut b, t);
         let (x, y) = b.rows[0].readable();
         let k = x.len() + y.len();
@@ -190,9 +190,9 @@ fn karn_timed_position_repeats_within_one_millisecond() {
         a.rows[0].incarnation.send.max
     );
     assert!(!a.rows[0].incarnation.karn.active);
-    a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut a, 0, &[1; 100]).unwrap();
     let mut out = [0u8; 1600];
-    a.pull(&mut out, t).unwrap();
+    crate::common::pull(&mut a, &mut out, t).unwrap();
     let r = &a.rows[0].incarnation;
     assert!(r.karn.active);
     assert_eq!(r.karn.sent_at, t);

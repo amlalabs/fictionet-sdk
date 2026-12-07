@@ -41,8 +41,7 @@ namespace fictionet_layer_tcp
 def congestion.LARGEST_WINDOW : Result Std.U64 := 65535#u64 <<< 14#i32
 
 /-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Congestion}::new]:
-    Source: 'layers/tcp/src/congestion.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/congestion.rs' -/
 def congestion.Congestion.new
   (mss : Std.U64) : Result congestion.Congestion := do
   let i ← congestion.initial_window mss
@@ -61,8 +60,7 @@ def congestion.Congestion.new
     }
 
 /-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Congestion}::opened]:
-    Source: 'layers/tcp/src/congestion.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/congestion.rs' -/
 def congestion.Congestion.opened
   (mss : Std.U64) (iss : Std.U64) (repair : congestion.Repair) :
   Result congestion.Congestion
@@ -71,8 +69,7 @@ def congestion.Congestion.opened
   ok { out with recover := iss, repair }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::agree]:
-    Source: 'layers/tcp/src/arrive.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.agree
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

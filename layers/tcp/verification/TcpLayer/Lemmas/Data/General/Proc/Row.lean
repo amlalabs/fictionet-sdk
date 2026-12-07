@@ -51,48 +51,9 @@ row `row'` whose record's last incarnation is `inc'`. -/
 structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg))
-    (at_ : Usize) (row' : conn.Conn Bf Rn) (inc' : Inc Msg) : Prop where
+    (at_ : Usize) (row' : conn.Conn Bf Rn) (inc' : Inc Msg)
+    : Prop extends RowClauses laws config key row' where
   -- RowsInv, at slot `at_`
-  cold_mask_sound : ColdMaskSound row'
-  live_no_reset : row'.state ≠ .Closed → row'.reset = conn.Reset.None
-  live_no_close_report : row'.state ≠ .Closed →
-    row'.reports.close = conn.CloseReport.None
-  est_fin_none : row'.state = .Established → row'.send.fin = .None
-  est_recv_fin : row'.state = .Established → row'.recv.fin = false
-  rx_shift_eq : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val
-  retrans_limits_wf : row'.retrans.r2_syn_ms = 180000#u64
-  syn_una_iss_sync : HasFourTuple row'.state →
-    ((row'.state = .SynSent ∨ row'.state = .SynReceived) → row'.send.una = row'.send.iss) ∧
-    (row'.send.una = row'.send.iss →
-      row'.state = .SynSent ∨ row'.state = .SynReceived ∨ row'.state = .FinWait1 ∨ row'.state = .Closing)
-  ts_offset_sync : HasFourTuple row'.state →
-    let net := match row'.ends.network with
-      | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-      | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-    row'.send_cold.ts_offset.val =
-      (tcpTsOffset key net (UInt16.ofNat row'.ends.local_port.val)
-        (UInt16.ofNat row'.ends.remote_port.val)) % 4294967296
-  receive_shift_sync : HasFourTuple row'.state →
-    row'.agreed.receive_shift.val =
-      (match row'.state, row'.agreed.scaling with
-       | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-       | _, .On => tcpShiftFor config.receive_bytes.val
-       | _, .Off => 0)
-  pre_sync_clean : (row'.state = .Closed →
-      row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
-    (row'.state = .Listen →
-      row'.send.fin = conn.Fin.None ∧ row'.recv.fin = false ∧
-      row'.recv_buffer.len = 0#usize ∧
-      row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
-    (row'.state = .SynSent →
-      row'.recv.fin = false ∧ row'.recv_buffer.len = 0#usize ∧
-      row'.send.max.val ≤ row'.send.iss.val + 1 ∧
-      row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
-      row'.early.len = 0#usize)
-  send_max_le_buf : HasFourTuple row'.state →
-    row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
-      (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
   slot_wf : RowSlotWfWith laws config
     (RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc' ∧
       row'.generation.val > 0) row'

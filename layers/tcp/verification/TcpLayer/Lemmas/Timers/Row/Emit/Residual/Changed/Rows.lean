@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 /-! # TcpLayerTopTimersRowEmitResidual: ChangedRows after the emit -/
 
@@ -459,108 +460,127 @@ theorem changedRows_after_emit
         simp only [hle0, ↓reduceIte]
     · simp only [hfin_b, Bool.false_eq_true, ite_false, ↓reduceIte]
   refine
-    { cold_mask_sound := hpost.cold_mask_sound
-      live_no_reset := fun _ => hcore.reset_eq.trans (hRows.live_no_reset at_ row hslot hnc)
-      live_no_close_report := fun _ => by
-        rw [hcore.reports_eq]; exact hRows.live_no_close_report at_ row hslot hnc
-      est_fin_none := fun hest' => by
-        obtain ⟨hest, hfeq⟩ := sent_established_fin_frame _ _ _ _ s'.clock row row' s'.built hsent ready.rto_ge hest'
-        dsimp only [conn.Conn.send]; rw [hfeq]; exact hRows.est_fin_none at_ row hslot hest
-      est_recv_fin := fun hest' => by
-        obtain ⟨hest, hfeq⟩ := sent_established_fin_frame _ _ _ _ s'.clock row row' s'.built hsent ready.rto_ge hest'
-        dsimp only [conn.Conn.recv]; rw [hcore.recv_fin_eq]; exact hRows.est_recv_fin at_ row hslot hest
-      rx_shift_eq := by rw [hcore.recv_buffer_eq]; exact hRows.rx_shift_eq at_ row hslot
-      retrans_limits_wf := hpost.r2_syn_ms_eq.trans (hRows.retrans_limits_wf at_ row hslot)
-      syn_una_iss_sync := fun _ => by
-        obtain ⟨h1, h2⟩ := hRows.syn_una_iss_sync at_ row hslot hft
-        dsimp only [conn.Conn.send, conn.Conn.state] at h1 h2 ⊢
-        rw [hcore.send_una_eq, hcore.send_iss_eq]
-        constructor
-        · intro hst'
-          apply h1
-          rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨_, e2⟩
-          · rcases hst' with h | h <;> [exact Or.inl (e.symm.trans h); exact Or.inr (e.symm.trans h)]
-          · rcases hst' with h | h <;> (rw [e2] at h; cases h)
-          · rcases hst' with h | h <;> (rw [e2] at h; cases h)
-          · rcases hst' with h | h <;> (rw [e2] at h; cases h)
-        · intro hu
-          have hst := h2 hu
-          rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨e1, _⟩
-          · rwa [e]
-          · exact Or.inr (Or.inr (Or.inl e2))
-          · exact Or.inr (Or.inr (Or.inl e2))
-          · rcases hst with h | h | h | h <;> (rw [e1] at h; cases h)
-      ts_offset_sync := fun _ => by
-        dsimp only [conn.Conn.send_cold, conn.Conn.ends]
-        rw [hpost.ts_offset_eq, hcore.ends_eq]
-        exact hRows.ts_offset_sync at_ row hslot hft
-      receive_shift_sync := fun _ => by
-        have hss_iff : row'.incarnation.state = .SynSent ↔ row.incarnation.state = .SynSent := by
-          rcases hcore.state_step with e | ⟨e1, e2⟩ | ⟨e1, e2⟩ | ⟨e1, e2⟩
-          · rw [e]
-          · constructor <;> intro h <;> [rw [e2] at h; rw [e1] at h] <;> cases h
-          · constructor <;> intro h <;> [rw [e2] at h; rw [e1] at h] <;> cases h
-          · constructor <;> intro h <;> [rw [e2] at h; rw [e1] at h] <;> cases h
-        have h0 := hRows.receive_shift_sync at_ row hslot hft
-        dsimp only [conn.Conn.agreed, conn.Conn.state] at h0 ⊢
-        rw [hcore.agreed_eq]
-        cases hsc : row.incarnation.agreed.scaling with
-        | On =>
-          rw [hsc] at h0
-          have hr1 : (match row'.incarnation.state, conn.Scaling.On with | .SynSent, _ => tcpShiftFor config.receive_bytes.val | _, .On => tcpShiftFor config.receive_bytes.val | _, .Off => 0) = tcpShiftFor config.receive_bytes.val := by
-            cases row'.incarnation.state <;> rfl
-          have hr2 : (match row.incarnation.state, conn.Scaling.On with | .SynSent, _ => tcpShiftFor config.receive_bytes.val | _, .On => tcpShiftFor config.receive_bytes.val | _, .Off => 0) = tcpShiftFor config.receive_bytes.val := by
-            cases row.incarnation.state <;> rfl
-          exact h0.trans (hr2.trans hr1.symm)
-        | Off =>
-          rw [hsc] at h0
-          by_cases h1 : row'.incarnation.state = .SynSent
-          · rw [h1]; have h2 := hss_iff.mp h1; rw [h2] at h0; exact h0
-          · have h2 : row.incarnation.state ≠ .SynSent := fun h => h1 (hss_iff.mpr h)
-            have hr1 : (match row'.incarnation.state, conn.Scaling.Off with | .SynSent, _ => tcpShiftFor config.receive_bytes.val | _, .On => tcpShiftFor config.receive_bytes.val | _, .Off => 0) = 0 := by
-              cases hs' : row'.incarnation.state <;> first | rfl | exact absurd hs' h1
-            have hr2 : (match row.incarnation.state, conn.Scaling.Off with | .SynSent, _ => tcpShiftFor config.receive_bytes.val | _, .On => tcpShiftFor config.receive_bytes.val | _, .Off => 0) = 0 := by
-              cases hs : row.incarnation.state <;> first | rfl | exact absurd hs h2
-            exact h0.trans (hr2.trans hr1.symm)
-      pre_sync_clean := by
-        refine ⟨fun hc => absurd hc hnc', fun hl => absurd hl hnl', fun hss' => ?_⟩
-        have hss : row.incarnation.state = .SynSent := by
-          change row'.incarnation.state = .SynSent at hss'
-          rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨_, e2⟩
-          · exact e.symm.trans hss'
-          · rw [e2] at hss'; cases hss'
-          · rw [e2] at hss'; cases hss'
-          · rw [e2] at hss'; cases hss'
-        obtain ⟨p1, p2, p3, p4, p5⟩ := (hRows.pre_sync_clean at_ row hslot).2.2 hss
-        dsimp only [conn.Conn.recv, conn.Conn.send, conn.Conn.agreed] at p1 p3 p4 ⊢
-        refine ⟨hcore.recv_fin_eq.trans p1, by rw [hcore.recv_buffer_eq]; exact p2, ?_,
-          by rw [hcore.agreed_eq]; exact p4, by rw [hcore.early_eq]; exact p5⟩
-        rw [hcur.max_val, hcore.send_iss_eq]
-        apply Nat.max_le.mpr
-        refine ⟨?_, p3⟩
-        rw [hcur.end_val]
-        by_cases hsyn_b : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true
-        · obtain ⟨hseq_i, htxt0, hfin0⟩ := hff.syn_at_iss (hbit1_of_syn hsyn_b)
-          have hfin_f : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false := by
-            have hf0 : (s'.built.plan.flags &&& arrive.FIN) = 0#u8 := by
-              apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
-              have hf1 : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
-              rw [hf1, Nat.and_two_pow, hfin0]; rfl
-            rw [(syn_fin_fin_eq _).mpr hf0]; decide
-          rw [hsyn_b, hfin_f, hseq_i, htxt0]; simp
-        · have hsyn_f : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false :=
-            Bool.eq_false_iff.mpr hsyn_b
-          by_cases hfin_b : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
-          · exfalso
-            have hbit0 := hbit0_of_fin hfin_b
-            have hbit0_f := (hff.synSent_only hss).2.1
-            rw [hbit0_f] at hbit0; cases hbit0
-          · have hfin_f : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false :=
-              Bool.eq_false_iff.mpr hfin_b
-            have htxt0 : s'.built.plan.text.val = 0 := by rw [(hff.synSent_only hss).1]; rfl
-            rw [hsyn_f, hfin_f, htxt0]; simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-            exact le_trans ready.plan_facts.seq_le_max p3
-      send_max_le_buf := fun _ => hsend_max_buf'
+    { toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state,
+        .reset, .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin,
+        .recvNext, .recvEdge, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
+        .offerTimestamps, .activeTsOffer, .stamps]
+        (by row_same <;> first | (rw [hcore.recv_buffer_eq]) | (exact hpost.r2_syn_ms_eq))
+        (by
+          row_rest
+          case coldMaskSound =>
+            exact hpost.cold_mask_sound
+          case liveNoReset =>
+            exact fun _ => hcore.reset_eq.trans (hRows.live_no_reset at_ row hslot hnc)
+          case liveNoCloseReport =>
+            exact fun _ => by
+              rw [hcore.reports_eq]; exact hRows.live_no_close_report at_ row hslot hnc
+          case estFinNone =>
+            exact fun hest' => by
+              obtain ⟨hest, hfeq⟩ := sent_established_fin_frame _ _ _ _ s'.clock row row' s'.built hsent ready.rto_ge hest'
+              dsimp only [conn.Conn.send]; rw [hfeq]; exact hRows.est_fin_none at_ row hslot hest
+          case estRecvFin =>
+            exact fun hest' => by
+              obtain ⟨hest, hfeq⟩ := sent_established_fin_frame _ _ _ _ s'.clock row row' s'.built hsent ready.rto_ge hest'
+              dsimp only [conn.Conn.recv]; rw [hcore.recv_fin_eq]; exact hRows.est_recv_fin at_ row hslot hest
+          case synUnaIssSync =>
+            exact fun _ => by
+              obtain ⟨h1, h2⟩ := hRows.syn_una_iss_sync at_ row hslot hft
+              dsimp only [conn.Conn.send, conn.Conn.state] at h1 h2 ⊢
+              rw [hcore.send_una_eq, hcore.send_iss_eq]
+              constructor
+              · intro hst'
+                apply h1
+                rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨_, e2⟩
+                · rcases hst' with h | h <;> [exact Or.inl (e.symm.trans h); exact Or.inr (e.symm.trans h)]
+                · rcases hst' with h | h <;> (rw [e2] at h; cases h)
+                · rcases hst' with h | h <;> (rw [e2] at h; cases h)
+                · rcases hst' with h | h <;> (rw [e2] at h; cases h)
+              · intro hu
+                have hst := h2 hu
+                rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨e1, _⟩
+                · rwa [e]
+                · exact Or.inr (Or.inr (Or.inl e2))
+                · exact Or.inr (Or.inr (Or.inl e2))
+                · rcases hst with h | h | h | h <;> (rw [e1] at h; cases h)
+          case tsOffsetSync =>
+            exact (hRows.ts_offset_sync at_ row hslot).frame (fun _ => hft)
+              (fun hmay => hmay.of_eq (congrArg conn.Agreed.stamps hcore.agreed_eq) (fun hs => ⟨by
+                  have hs' : row'.incarnation.state = .SynSent := hs
+                  show row.incarnation.state = .SynSent
+                  rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨_, e2⟩
+                  · rw [e] at hs'; exact hs'
+                  all_goals (rw [e2] at hs'; cases hs'),
+                hcore.same_untouched .offerTs (by decide)⟩))
+              hcore.ends_eq hpost.ts_offset_eq
+          case receiveShiftSync =>
+            exact fun _ => by
+              have hss_iff : row'.incarnation.state = .SynSent ↔ row.incarnation.state = .SynSent := by
+                rcases hcore.state_step with e | ⟨e1, e2⟩ | ⟨e1, e2⟩ | ⟨e1, e2⟩
+                · rw [e]
+                · constructor <;> intro h <;> [rw [e2] at h; rw [e1] at h] <;> cases h
+                · constructor <;> intro h <;> [rw [e2] at h; rw [e1] at h] <;> cases h
+                · constructor <;> intro h <;> [rw [e2] at h; rw [e1] at h] <;> cases h
+              have h0 := hRows.receive_shift_sync at_ row hslot hft
+              dsimp only [conn.Conn.agreed, conn.Conn.state] at h0 ⊢
+              rw [hcore.agreed_eq]
+              cases hsc : row.incarnation.agreed.scaling with
+              | On =>
+                rw [hsc] at h0
+                have hr1 : (match row'.incarnation.state, conn.Scaling.On with | .SynSent, _ => tcpShiftFor config.receive_bytes.val | _, .On => tcpShiftFor config.receive_bytes.val | _, .Off => 0) = tcpShiftFor config.receive_bytes.val := by
+                  cases row'.incarnation.state <;> rfl
+                have hr2 : (match row.incarnation.state, conn.Scaling.On with | .SynSent, _ => tcpShiftFor config.receive_bytes.val | _, .On => tcpShiftFor config.receive_bytes.val | _, .Off => 0) = tcpShiftFor config.receive_bytes.val := by
+                  cases row.incarnation.state <;> rfl
+                exact h0.trans (hr2.trans hr1.symm)
+              | Off =>
+                rw [hsc] at h0
+                by_cases h1 : row'.incarnation.state = .SynSent
+                · rw [h1]; have h2 := hss_iff.mp h1; rw [h2] at h0; exact h0
+                · have h2 : row.incarnation.state ≠ .SynSent := fun h => h1 (hss_iff.mpr h)
+                  have hr1 : (match row'.incarnation.state, conn.Scaling.Off with | .SynSent, _ => tcpShiftFor config.receive_bytes.val | _, .On => tcpShiftFor config.receive_bytes.val | _, .Off => 0) = 0 := by
+                    cases hs' : row'.incarnation.state <;> first | rfl | exact absurd hs' h1
+                  have hr2 : (match row.incarnation.state, conn.Scaling.Off with | .SynSent, _ => tcpShiftFor config.receive_bytes.val | _, .On => tcpShiftFor config.receive_bytes.val | _, .Off => 0) = 0 := by
+                    cases hs : row.incarnation.state <;> first | rfl | exact absurd hs h2
+                  exact h0.trans (hr2.trans hr1.symm)
+          case preSyncClean =>
+            refine ⟨fun hc => absurd hc hnc', fun hl => absurd hl hnl', fun hss' => ?_⟩
+            have hss : row.incarnation.state = .SynSent := by
+              change row'.incarnation.state = .SynSent at hss'
+              rcases hcore.state_step with e | ⟨_, e2⟩ | ⟨_, e2⟩ | ⟨_, e2⟩
+              · exact e.symm.trans hss'
+              · rw [e2] at hss'; cases hss'
+              · rw [e2] at hss'; cases hss'
+              · rw [e2] at hss'; cases hss'
+            obtain ⟨p1, p2, p3, p4, p5⟩ := (hRows.pre_sync_clean at_ row hslot).2.2 hss
+            dsimp only [conn.Conn.recv, conn.Conn.send, conn.Conn.agreed] at p1 p3 p4 ⊢
+            refine ⟨hcore.recv_fin_eq.trans p1, by rw [hcore.recv_buffer_eq]; exact p2, ?_,
+              by rw [hcore.agreed_eq]; exact p4, by rw [hcore.early_eq]; exact p5⟩
+            rw [hcur.max_val, hcore.send_iss_eq]
+            apply Nat.max_le.mpr
+            refine ⟨?_, p3⟩
+            rw [hcur.end_val]
+            by_cases hsyn_b : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = true
+            · obtain ⟨hseq_i, htxt0, hfin0⟩ := hff.syn_at_iss (hbit1_of_syn hsyn_b)
+              have hfin_f : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false := by
+                have hf0 : (s'.built.plan.flags &&& arrive.FIN) = 0#u8 := by
+                  apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
+                  have hf1 : arrive.FIN.val = 2 ^ 0 := arrive.FIN_val
+                  rw [hf1, Nat.and_two_pow, hfin0]; rfl
+                rw [(syn_fin_fin_eq _).mpr hf0]; decide
+              rw [hsyn_b, hfin_f, hseq_i, htxt0]; simp
+            · have hsyn_f : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false :=
+                Bool.eq_false_iff.mpr hsyn_b
+              by_cases hfin_b : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = true
+              · exfalso
+                have hbit0 := hbit0_of_fin hfin_b
+                have hbit0_f := (hff.synSent_only hss).2.1
+                rw [hbit0_f] at hbit0; cases hbit0
+              · have hfin_f : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false :=
+                  Bool.eq_false_iff.mpr hfin_b
+                have htxt0 : s'.built.plan.text.val = 0 := by rw [(hff.synSent_only hss).1]; rfl
+                rw [hsyn_f, hfin_f, htxt0]; simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+                exact le_trans ready.plan_facts.seq_le_max p3
+          case sendMaxLeBuf =>
+            exact fun _ => hsend_max_buf')
       reopen_no_syn_data := fun y m h =>
         hRows.reopen_no_syn_data nm hrm0.in_names inc (by rw [hcs_nm]; simp) y m h
       listen_start_clean := fun hls => absurd hls (nextStart_ne_listen inc2 hrm'.not_ended)

@@ -56,10 +56,10 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
     (hsy : x.incarnation.state ≠ .SynReceived →
       TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
-    (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x sg
+      (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (st, x1)) :
     st = .Go ∧ x1.incarnation.recv = x.incarnation.recv ∧
       (x1.incarnation.state = .Established ∨ x1.incarnation.state = .FinWait1 ∨ x1.incarnation.state = .FinWait2) := by
-  unfold arrive.Conn.arrive_ack at h
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   have hin : TcpEffect.ackLow x ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
     rw [hpv]
@@ -138,9 +138,9 @@ private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) 
     (hsy : x.incarnation.state ≠ .SynReceived →
       TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
-    (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x sg
+      (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (st, x1)) :
     ackReceiveStorage true x1 = ackReceiveStorage true x := by
-  unfold arrive.Conn.arrive_ack at h
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   have hin : TcpEffect.ackLow x ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
     rw [hpv]
@@ -228,7 +228,8 @@ theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (
     (hsy : x.incarnation.state ≠ .SynReceived →
       TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
-    (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x sg
+      (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (st, x1)) :
     st = .Go ∧ x1.incarnation.recv = x.incarnation.recv ∧
       (x1.incarnation.state = .Established ∨ x1.incarnation.state = .FinWait1 ∨ x1.incarnation.state = .FinWait2) ∧
       x1.recv_buffer = x.recv_buffer ∧ x1.early = x.early := by
@@ -246,7 +247,8 @@ theorem arrive_ack_go_ef (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step
     (hsy : x.incarnation.state ≠ .SynReceived →
       TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
-    (h : arrive.Conn.arrive_ack iR iM eR eM x sg = ok (st, x1)) :
+    (h : arrive.Conn.arrive_ack_with iR iM eR eM x sg
+      (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (st, x1)) :
     x1.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin :=
   (Prod.mk.inj (arrive_ack_go_ack_storage iR iM eR eM x sg st x1 hU2 hst hsr hsy h)).1
 

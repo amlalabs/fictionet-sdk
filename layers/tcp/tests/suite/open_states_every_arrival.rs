@@ -100,9 +100,9 @@ fn warm(o: Opts) -> (Host, Host, u64) {
     let mut at = 0;
     let mut t = 2;
     while at < data.len() {
-        at += a.rows[0].send(&data[at..]).unwrap();
+        at += row_send(&mut a, 0, &data[at..]).unwrap();
         settle(&mut a, &mut b, t);
-        let n = b.rows[0].receive_queue();
+        let n = b.rows[0].recv_buffer.len;
         b.rows[0].consume(n);
         settle(&mut a, &mut b, t);
         t += 1;
@@ -118,11 +118,11 @@ fn at_state(o: Opts, st: St, rto: bool) -> (Host, Host, u64) {
     let data = vec![5u8; 8 * mss];
     match st {
         St::Established => {
-            a.rows[0].send(&data).unwrap();
+            row_send(&mut a, 0, &data).unwrap();
             let _ = drain(&mut a, t);
         }
         St::FinWait1 => {
-            a.rows[0].send(&data).unwrap();
+            row_send(&mut a, 0, &data).unwrap();
             a.rows[0].close().unwrap();
             let _ = drain(&mut a, t);
         }
@@ -133,14 +133,14 @@ fn at_state(o: Opts, st: St, rto: bool) -> (Host, Host, u64) {
         St::CloseWait | St::LastAck => {
             b.rows[0].close().unwrap();
             settle(&mut a, &mut b, t);
-            a.rows[0].send(&data).unwrap();
+            row_send(&mut a, 0, &data).unwrap();
             if st == St::LastAck {
                 a.rows[0].close().unwrap();
             }
             let _ = drain(&mut a, t);
         }
         St::Closing => {
-            a.rows[0].send(&data).unwrap();
+            row_send(&mut a, 0, &data).unwrap();
             a.rows[0].close().unwrap();
             let _ = drain(&mut a, t);
             b.rows[0].close().unwrap();
@@ -650,7 +650,7 @@ fn ae_arm_after_rto_clears_the_old_point() {
         // Acknowledge the resent segments one by one until new text is out
         // beyond the old recovery point.
         let old_recover = a.rows[0].incarnation.congestion.recover;
-        a.rows[0].send(&vec![9u8; 16 * 1460]).unwrap();
+        row_send(&mut a, 0, &vec![9u8; 16 * 1460]).unwrap();
         for _ in 0..40 {
             if a.rows[0].incarnation.send.max > old_recover + 1 + 6 * 1460 {
                 break;

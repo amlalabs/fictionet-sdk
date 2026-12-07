@@ -319,9 +319,9 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
     (hproto' : inc'.proto = [.received rx]) :
     RowRecovery
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
-    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
   obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, hiss, huna, hnxt, hmax,
       _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hret, _⟩, -, hsc0, -, -, -, -,
       hsackIff, -⟩ :=
@@ -495,9 +495,9 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hlogNone : lastReductionOffset inc'.agreed (entries inc'.log) = none)
     (hopened : row.opened = conn.Opened.Passive) :
     RowReads
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
-    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+    { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
   obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, hisnDue, _, _, hiss, hunaC, _, hmax, _, hsfin0, _, _, _, _, _, _, _, _, _, _, _, hfin0, _, _, _, _, _, hper0, _, hack0, _⟩, -, hcold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -667,7 +667,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hchal_cnt : row'.challenge.count = 0#u32)
     (hopened : row.opened = conn.Opened.Passive) :
     RowRecords (runsLaw laws)
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' :=
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' :=
   ⟨rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto',
    rowReads_accept_syn laws hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hproto' hece_off hchal_win hchal_cnt
      (by
@@ -713,7 +713,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hchal_cnt : row'.challenge.count = 0#u32)
     (hopened : row.opened = conn.Opened.Passive) :
     LastRecords (runsLaw laws)
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
       (init ++ [inc']) := by
   obtain ⟨acceptedFacts, _, _, _, _⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec

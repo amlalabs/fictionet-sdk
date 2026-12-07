@@ -74,11 +74,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     let mut out = vec![0u8; 70000];
     for _ in 0..10_000 {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
@@ -91,7 +91,7 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
 fn drain(h: &mut Host, now: u64) -> Vec<Vec<u8>> {
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
-    while let Some((n, _)) = h.pull(&mut out, now) {
+    while let Some((n, _)) = crate::common::pull(h, &mut out, now) {
         got.push(out[..n].to_vec());
     }
     got
@@ -116,9 +116,9 @@ fn warm_pair() -> (Host, Host, u64) {
     let mut at = 0;
     let mut t = 2;
     while at < data.len() {
-        at += a.rows[0].send(&data[at..]).unwrap();
+        at += crate::common::row_send(&mut a, 0, &data[at..]).unwrap();
         settle(&mut a, &mut b, t);
-        let n = b.rows[0].receive_queue();
+        let n = b.rows[0].recv_buffer.len;
         b.rows[0].consume(n);
         settle(&mut a, &mut b, t);
         t += 1;
@@ -132,7 +132,10 @@ fn warm_pair() -> (Host, Host, u64) {
 fn closing_pair() -> (Host, Host, Vec<Vec<u8>>, u64) {
     let (mut a, mut b, t) = warm_pair();
     let data = vec![5u8; 8 * 1460];
-    assert_eq!(a.rows[0].send(&data).unwrap(), data.len());
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &data).unwrap(),
+        data.len()
+    );
     a.rows[0].close().unwrap();
     let from_a = drain(&mut a, t);
     b.rows[0].close().unwrap();

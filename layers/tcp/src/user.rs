@@ -52,6 +52,10 @@ pub enum CallError {
     /// (RFC 793 section 2.7, "several pending passive OPENs (recorded in
     /// TCBs) with the same local socket"), and each segment for the port
     /// goes to the lowest row that listens and takes it.
+    #[allow(
+        dead_code,
+        reason = "no call answers it; the translation keeps the error set whole"
+    )]
     PortInUse,
 }
 
@@ -114,7 +118,7 @@ impl<B, E> Conn<B, E> {
     /// without a remote socket, and MUST-46's rejection of a broadcast or
     /// multicast remote.
     #[must_use]
-    pub const fn open_active_refusal(&self, ends: &Ends) -> Option<CallError> {
+    pub(crate) const fn open_active_refusal(&self, ends: &Ends) -> Option<CallError> {
         let state = self.incarnation.state;
         if !matches!(state, State::Closed | State::Listen) {
             return Some(CallError::ConnectionAlreadyExists);
@@ -132,7 +136,7 @@ impl<B, E> Conn<B, E> {
     /// "error: remote socket unspecified" in LISTEN, "error: connection
     /// already exists" in the states after.
     #[must_use]
-    pub const fn open_passive_refusal(&self) -> Option<CallError> {
+    pub(crate) const fn open_passive_refusal(&self) -> Option<CallError> {
         let state = self.incarnation.state;
         match state {
             State::Closed => None,
@@ -145,8 +149,9 @@ impl<B, E> Conn<B, E> {
     /// queued: "error: connection closing" after CLOSE and in the states
     /// after this end's FIN, "error: connection does not exist" in CLOSED,
     /// "error: remote socket unspecified" in LISTEN.
+    #[inline]
     #[must_use]
-    pub const fn send_refusal(&self) -> Option<CallError> {
+    pub(crate) const fn send_refusal(&self) -> Option<CallError> {
         let fin = self.incarnation.send.fin;
         if !matches!(fin, Fin::None) {
             return Some(CallError::ConnectionClosing);
@@ -165,7 +170,7 @@ impl<B, E> Conn<B, E> {
     /// and in the states after this end's FIN, "error: connection does not
     /// exist" in CLOSED.
     #[must_use]
-    pub const fn close_refusal(&self) -> Option<CallError> {
+    pub(crate) const fn close_refusal(&self) -> Option<CallError> {
         let fin = self.incarnation.send.fin;
         if !matches!(fin, Fin::None) {
             return Some(CallError::ConnectionClosing);
@@ -185,7 +190,7 @@ impl<B, E> Conn<B, E> {
     /// The refusal of an ABORT (section 3.10.5), or `None`: "error:
     /// connection does not exist" in CLOSED alone.
     #[must_use]
-    pub const fn abort_refusal(&self) -> Option<CallError> {
+    pub(crate) const fn abort_refusal(&self) -> Option<CallError> {
         let state = self.incarnation.state;
         match state {
             State::Closed => Some(CallError::ConnectionDoesNotExist),
@@ -269,7 +274,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// to go, in SYN-SENT or SYN-RECEIVED with nothing sent (SND.NXT never
     /// past ISS), and no ISS was seated.
     #[must_use]
-    pub const fn syn_unsent(&self) -> bool {
+    pub(crate) const fn syn_unsent(&self) -> bool {
         if !matches!(self.incarnation.isn, Isn::Due) {
             return false;
         }
@@ -283,7 +288,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// (SND.UNA = SND.MAX = ISS, the ISS seated or not): no SYN of this end
     /// exists.
     #[must_use]
-    pub const fn syn_ack_unsent(&self) -> bool {
+    pub(crate) const fn syn_ack_unsent(&self) -> bool {
         matches!(self.incarnation.state, State::SynReceived)
             & (self.incarnation.send.max == self.incarnation.send.iss)
             & (self.incarnation.send.una == self.incarnation.send.iss)
@@ -294,7 +299,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// is sent (RFC 9293 section 3.4.1). RFC 6582's `recover` is seated with
     /// it.
     #[cfg_attr(feature = "trace", traced(conn::seat_iss))]
-    pub fn seat_iss(&mut self, iss: u32) {
+    pub(crate) fn seat_iss(&mut self, iss: u32) {
         let start = CYCLE + u64::from(iss);
         if self.incarnation.send_cold.urgent_active {
             let off = crate::seq::sub0(
@@ -344,7 +349,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `RemoteSocketUnspecified` for a remote address or port of zero;
     /// `InvalidRemote` for a broadcast or multicast remote (MUST-46).
     #[cfg_attr(feature = "trace", traced(conn::open_active))]
-    pub fn open_active(&mut self, ends: Ends, now: u64, generation: u64) -> Result<(), CallError> {
+    pub(crate) fn open_active(
+        &mut self,
+        ends: Ends,
+        now: u64,
+        generation: u64,
+    ) -> Result<(), CallError> {
         if let Some(e) = self.open_active_refusal(&ends) {
             return Err(e);
         }
@@ -398,7 +408,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// "If the remote socket was not specified, then return "error: remote
     /// socket unspecified""), `ConnectionAlreadyExists` in the states after.
     #[cfg_attr(feature = "trace", traced(conn::open_passive))]
-    pub const fn open_passive(
+    pub(crate) const fn open_passive(
         &mut self,
         port: u16,
         bound: Bound,
@@ -421,7 +431,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// A SYN in LISTEN (section 3.10.7.2, fourth check), from the peer at
     /// `ends`: SYN-RECEIVED; the SYN,ACK goes at the next pull, with the
     /// ISN chosen then.
-    pub fn accept_syn(
+    pub(crate) fn accept_syn(
         &mut self,
         mss: Option<u16>,
         window_scale: Option<u8>,
@@ -469,8 +479,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// headroom covers the ISS seat, which moves SND.UNA up from the
     /// placeholder `CYCLE` by less than a cycle. Every SEND entry point
     /// refuses with `InsufficientResources` when it holds.
+    #[inline]
     #[must_use]
-    pub fn send_past_limit(&self) -> bool {
+    pub(crate) fn send_past_limit(&self) -> bool {
         let cap = self.send_buffer.capacity() as u64;
         self.incarnation
             .send
@@ -481,30 +492,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             >= crate::seq::LIMIT
     }
 
-    /// SEND (section 3.10.2): as much of `data` as the send buffer has
-    /// room for; in SYN-SENT and SYN-RECEIVED it is queued for after the
-    /// handshake. Answers the octets taken. A SEND that takes none (an
-    /// empty `data`, or a full buffer) leaves the connection as it was: it
-    /// owes no segment it did not owe before.
-    ///
-    /// # Errors
-    ///
-    /// `ConnectionClosing` after CLOSE and in the states after this end's
-    /// FIN; `ConnectionDoesNotExist` in CLOSED; `RemoteSocketUnspecified`
-    /// in LISTEN.
-    #[cfg_attr(feature = "trace", traced(conn::send))]
-    pub fn send(&mut self, data: &[u8]) -> Result<usize, CallError> {
-        if let Some(e) = self.send_refusal() {
-            return Err(e);
-        }
-        if self.send_past_limit() {
-            return Err(CallError::InsufficientResources);
-        }
-        let taken = self.send_buffer.write(data);
-        self.owes |= taken > 0;
-        Ok(taken)
-    }
-
     /// What a RECEIVE finds now (section 3.10.3, section 3.6).
     ///
     /// In CLOSED, returns `DoesNotExist`. While unread octets are buffered in
@@ -513,7 +500,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// dropped. Once drained after peer FIN (or in CLOSING/LAST-ACK/TIME-WAIT),
     /// returns `Closing`.
     #[must_use]
-    pub const fn receive(&self) -> Receive {
+    pub(crate) const fn receive(&self) -> Receive {
         if matches!(self.incarnation.state, State::Closed) {
             return Receive::DoesNotExist;
         }
@@ -532,8 +519,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The octets ready to read, in the one or two runs they lie in.
+    #[inline]
     #[must_use]
-    pub fn readable(&self) -> (&[u8], &[u8]) {
+    pub(crate) fn readable(&self) -> (&[u8], &[u8]) {
         self.recv_buffer.front(self.recv_buffer.len)
     }
 
@@ -546,8 +534,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// a larger window moves with the next acknowledgment the text owes. A
     /// read that freed nothing owes nothing. Nothing else a pull sends
     /// changes with the room read.
+    #[inline]
     #[cfg_attr(feature = "trace", traced(conn::consume))]
-    pub fn consume(&mut self, count: usize) {
+    pub(crate) fn consume(&mut self, count: usize) {
         let freed = if count < self.recv_buffer.len {
             count
         } else {
@@ -578,6 +567,45 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
+    /// Schedules a window update when freeing octets opens a larger scaled
+    /// receive window from at most half the buffer.
+    #[cold]
+    #[inline(never)]
+    fn consume_window_update(&mut self, offered: u64) {
+        let next = self.window_offered();
+        let shift = self.incarnation.agreed.receive_shift;
+        let scaled = crate::seq::min64(next >> shift, 65_535) << shift;
+        if scaled > offered {
+            self.incarnation.ack_owed = true;
+            self.owes = true;
+        }
+    }
+
+    /// Variant of [`Self::consume`] when the caller already proved `count > 0`
+    /// and `self.recv_buffer.len > 0`.
+    #[inline]
+    pub(crate) fn consume_nonempty(&mut self, count: usize) {
+        if (count >= self.recv_buffer.len) & (self.early.len == 0) {
+            self.recv_buffer.clear();
+        } else {
+            self.recv_buffer.consume(count);
+        }
+        if (self.incarnation.cold_mask & COLD_RX) != 0 {
+            self.consume_cold();
+        }
+        let synchronized = matches!(
+            self.incarnation.state,
+            State::Established | State::FinWait1 | State::FinWait2
+        );
+        if synchronized {
+            let offered = self.receive_window();
+            let cap = self.recv_buffer.capacity() as u64;
+            if 2 * offered <= cap {
+                self.consume_window_update(offered);
+            }
+        }
+    }
+
     /// Updates cold urgent-consumption state when `COLD_RX` is active.
     #[cold]
     #[inline(never)]
@@ -604,7 +632,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `ConnectionDoesNotExist` in CLOSED, and `ConnectionClosing` after
     /// an earlier CLOSE.
     #[cfg_attr(feature = "trace", traced(conn::close))]
-    pub const fn close(&mut self) -> Result<(), CallError> {
+    pub(crate) const fn close(&mut self) -> Result<(), CallError> {
         if let Some(e) = self.close_refusal() {
             return Err(e);
         }
@@ -623,7 +651,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 // Queue the FIN and stay in SYN-RECEIVED until the FIN is
                 // actually sent on the wire (`after_fin_sent` transitions to
                 // FIN-WAIT-1) or the peer's ACK completes the handshake
-                // (`arrive_ack` transitions to FIN-WAIT-1), RFC 9293 §3.10.4.
+                // (`arrive_ack_with` transitions to FIN-WAIT-1), RFC 9293 §3.10.4.
                 self.incarnation.send.fin = Fin::Queued;
                 self.owes = true;
             }
@@ -659,7 +687,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ///
     /// `ConnectionDoesNotExist` in CLOSED.
     #[cfg_attr(feature = "trace", traced(conn::abort))]
-    pub const fn abort(&mut self) -> Result<(), CallError> {
+    pub(crate) const fn abort(&mut self) -> Result<(), CallError> {
         if let Some(e) = self.abort_refusal() {
             return Err(e);
         }
@@ -701,18 +729,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
-    /// Counts `count` octets the user wrote in place into the send
-    /// buffer's free room (`Ring::free_mut`) as held (SEND in place). A
-    /// commit that holds no new octets owes nothing new.
-    #[cfg_attr(feature = "trace", traced(conn::commit))]
-    pub fn commit(&mut self, count: usize) {
-        let before = self.send_buffer.len;
-        self.send_buffer.commit(count);
-        self.owes |= self.send_buffer.len != before;
-    }
-
     /// SEND of `count` octets the user wrote in place, in the send buffer's
-    /// free room (section 3.10.2): held for sending.
+    /// free room, with the URGENT flag (RFC 9293 section 3.8.5 MUST-30/31,
+    /// section 3.10.2): held for sending. The connection owes a segment when
+    /// the SEND held new octets or moved the urgent mark; a SEND of no octets
+    /// that leaves the mark where it was owes nothing new.
     ///
     /// # Errors
     ///
@@ -720,22 +741,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// than `count` ("If there is insufficient space to remember this
     /// buffer, simply return "error: insufficient resources""), or when
     /// `send_past_limit` holds.
-    #[cfg_attr(feature = "trace", traced(conn::send_written))]
-    pub fn send_written(&mut self, count: usize) -> Result<(), CallError> {
-        self.send_written_urgent(count, false)
-    }
-
-    /// SEND of `count` octets written in place, with the URGENT flag
-    /// (RFC 9293 section 3.8.5 MUST-30/31, section 3.10.2). The connection
-    /// owes a segment when the SEND held new octets or moved the urgent
-    /// mark; a SEND of no octets that leaves the mark where it was owes
-    /// nothing new.
-    ///
-    /// # Errors
-    ///
-    /// As `send_written`.
+    #[inline]
     #[cfg_attr(feature = "trace", traced(conn::send_written_urgent))]
-    pub fn send_written_urgent(&mut self, count: usize, urgent: bool) -> Result<(), CallError> {
+    pub(crate) fn send_written_urgent(
+        &mut self,
+        count: usize,
+        urgent: bool,
+    ) -> Result<(), CallError> {
         if let Some(e) = self.send_refusal() {
             return Err(e);
         }
@@ -762,58 +774,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         Ok(())
     }
-
-    /// RECEIVE of `count` ready octets the user read in place (section
-    /// 3.10.3): their room is free again (`consume`).
-    ///
-    /// # Errors
-    ///
-    /// `ConnectionClosing` once the peer's FIN came and every octet before
-    /// it was read; `ConnectionDoesNotExist` in CLOSED.
-    #[cfg_attr(feature = "trace", traced(conn::receive_read))]
-    pub fn receive_read(&mut self, count: usize) -> Result<(), CallError> {
-        match self.receive() {
-            Receive::Ready => {
-                self.consume(count);
-                Ok(())
-            }
-            Receive::Closing => Err(CallError::ConnectionClosing),
-            Receive::DoesNotExist => Err(CallError::ConnectionDoesNotExist),
-        }
-    }
-
-    /// The octets in the send buffer: sent and not acknowledged, and not
-    /// yet sent (STATUS, section 3.10.6: "send buffer").
-    #[must_use]
-    pub const fn send_queue(&self) -> usize {
-        self.send_buffer.len
-    }
-
-    /// The octets ready to read (STATUS, section 3.10.6: "number of
-    /// octets awaiting acceptance").
-    #[must_use]
-    pub const fn receive_queue(&self) -> usize {
-        self.recv_buffer.len
-    }
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Enables or disables Nagle's algorithm (RFC 9293 section 3.7.4, MUST-17).
     /// Disabling Nagle immediately schedules any buffered small send.
     #[cfg_attr(feature = "trace", traced(conn::nagle))]
-    pub const fn set_nagle(&mut self, enabled: bool) {
+    pub(crate) const fn set_nagle(&mut self, enabled: bool) {
         self.settings.nagle = if enabled { Nagle::On } else { Nagle::Off };
         if !enabled {
             self.release_nagle();
         }
-    }
-
-    /// Turns Nagle's algorithm off: small segments go at once, releasing any
-    /// already buffered small send immediately.
-    #[cfg_attr(feature = "trace", traced(conn::nagle_off))]
-    pub const fn set_nagle_off(&mut self) {
-        self.settings.nagle = Nagle::Off;
-        self.release_nagle();
     }
 
     /// Marks the row as owing output when disabling Nagle releases buffered

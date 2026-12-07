@@ -1,4 +1,5 @@
 import TcpProtoSpec.Progress
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -615,22 +616,12 @@ theorem arrive_nonProcess_step_rel_of_tcb
     · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [hs'_cnt]; exact hc, hle⟩
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · refine
-          { cold_mask_sound := ?_, live_no_reset := ?_, live_no_close_report := ?_, est_fin_none := ?_
-            est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_, syn_una_iss_sync := ?_
-            ts_offset_sync := ?_, receive_shift_sync := ?_, pre_sync_clean := ?_, send_max_le_buf := ?_ }
-        · subst i; subst r0; exact hcold'
-        · intro hne0; subst i; subst r0; rw [hreset]; exact hRows.live_no_reset at_ row hslot (hstate ▸ hne0)
-        · intro hne0; subst i; subst r0; rw [hreports]; exact hRows.live_no_close_report at_ row hslot (hstate ▸ hne0)
-        · subst i; subst r0; rw [hstate, hsend]; exact hRows.est_fin_none at_ row hslot
-        · subst i; subst r0; rw [hstate, hrecv_f]; exact hRows.est_recv_fin at_ row hslot
-        · subst i; subst r0; rw [hrecvBuf]; exact hRows.rx_shift_eq at_ row hslot
-        · subst i; subst r0; rw [hretrans]; exact hRows.retrans_limits_wf at_ row hslot
-        · intro hft0; subst i; subst r0; rw [hstate, hsend]; exact hRows.syn_una_iss_sync at_ row hslot hft
-        · intro hft0; subst i; subst r0; rw [hends, hscold]; exact hRows.ts_offset_sync at_ row hslot hft
-        · intro hft0; subst i; subst r0; rw [hstate, hagreed]; exact hRows.receive_shift_sync at_ row hslot hft
-        · subst i; subst r0; rw [hstate, hsend, hrecv_f, hrecvBuf, hearly, hagreed]; exact hRows.pre_sync_clean at_ row hslot
-        · intro hft0; subst i; subst r0; unfold textStart; rw [hsend, hsendBuf]; exact hRows.send_max_le_buf at_ row hslot hft
+      · subst i; subst r0
+        refine (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx] ?_ ?_
+        · row_same <;> simp only [hstate, hreset, hreports, hsend, hrecv_f, hrecvBuf, hretrans, hends,
+            hsettings, hscold, hagreed, hearly, hsendBuf]
+        · row_rest
+          case coldMaskSound => exact hcold'
       · exact hRows.rows i r0 hs
     · intro nm0 hnm0 inc0 hinc0 hcr
       have hnm_l := (hnames_eq nm0).mp hnm0

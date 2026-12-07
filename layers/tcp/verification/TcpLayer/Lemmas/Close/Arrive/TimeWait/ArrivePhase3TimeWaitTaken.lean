@@ -79,6 +79,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -495,33 +496,38 @@ private theorem finish_tw_stay
       rows := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨-, hsl0⟩
         · exact
-            { cold_mask_sound := by
-                  exact hstay.cold_sound
-              live_no_reset := fun hst => by
-                  exact hstay.reset
-              live_no_close_report := fun hst => by
-                  rw [hstay.reports]; exact hRows.live_no_close_report j row hslot (by rw [htw]; intro h0; cases h0)
-              est_fin_none := fun established => by
-                  rw [hstay.state] at established; cases established
-              est_recv_fin := fun established => by
-                  rw [hstay.state] at established; cases established
-              rx_shift_eq := by
-                  rw [hstay.recv_buf_storage]; exact hRows.rx_shift_eq j row hslot
-              retrans_limits_wf := by
-                  rw [hstay.retrans]; exact hRows.retrans_limits_wf j row hslot
-              syn_una_iss_sync := fun hft => by
-                  have h0 := hRows.syn_una_iss_sync j row hslot h4t
-                  rw [htw] at h0; rw [hstay.state, hstay.send_una, hstay.send_iss]; exact h0
-              ts_offset_sync := fun hft => by
-                  rw [hstay.send_cold, hstay.ends]; exact hRows.ts_offset_sync j row hslot h4t
-              receive_shift_sync := fun hft => by
-                  have h0 := hRows.receive_shift_sync j row hslot h4t
-                  rw [htw] at h0; rw [hstay.agreed, hstay.state]; exact h0
-              pre_sync_clean := by
-                  rw [hstay.state]; exact ⟨(fun h0 => by cases h0), (fun h0 => by cases h0), (fun h0 => by cases h0)⟩
-              send_max_le_buf := fun hft => by
-                  unfold textStart; rw [hstay.send_max, hstay.send_una, hstay.send_iss, hstay.send_buf_len, hstay.send_fin]
-                  exact hRows.send_max_le_buf j row hslot h4t }
+            (hRows.rows j row hslot).frame [.coldMask, .coldTx, .coldRx, .reset, .recvFin,
+                .recvNext, .recvEdge, .recvLen, .earlyLen, .offerTimestamps]
+                (by
+                  row_same <;> first
+                    | (rw [hstay.state, htw])
+                    | rw [hstay.send_una]
+                    | rw [hstay.send_iss]
+                    | rw [hstay.send_max]
+                    | rw [hstay.send_buf_len]
+                    | rw [hstay.send_fin]
+                    | rw [hstay.recv_buf_storage]
+                    | rw [hstay.retrans]
+                    | rw [hstay.ends]
+                    | rw [hstay.send_cold]
+                    | rw [hstay.agreed]
+                    | rw [hstay.reports])
+                (by
+                  row_rest
+                  case coldMaskSound =>
+                    exact hstay.cold_sound
+                  case liveNoReset =>
+                    exact fun hst => by
+                      exact hstay.reset
+                  case estRecvFin =>
+                    exact fun established => by
+                      rw [hstay.state] at established; cases established
+                  case tsOffsetSync =>
+                    exact (hRows.ts_offset_sync j row hslot).of_stamps (fun _ => h4t)
+                      (by rw [hstay.state]; nofun) hstay.ends (by rw [hstay.send_cold])
+                      (by rw [hstay.agreed])
+                  case preSyncClean =>
+                    rw [hstay.state]; exact ⟨(fun h0 => by cases h0), (fun h0 => by cases h0), (fun h0 => by cases h0)⟩)
         · exact hRows.rows j r' hsl0
       listen_start_clean := hlisten'
       reopen_no_syn_data := hreop_no_data'
@@ -1757,7 +1763,7 @@ theorem arrive_phase3_timeWait_stale_taken
     cases hao : s.advice_owed
     · have := hQ.advice_owed_sound hao i row hslot; rw [hp] at this; cases this
     · rfl
-  obtain ⟨ticked, c', rows_final, step, quiet, _, htg, hcnt_f, hget_fi, hget_fne⟩ :=
+  obtain ⟨ticked, c', rows_final, step, quiet, _, written⟩ :=
     take_general_tw_no_reopen_spec mem laws s rows' net bytes sy (dgCeBit dg) now1 hsame hdec hseg hign_seg
       hfind hrow_get htw hrecv_fin hB (by omega) hW_le (by omega) hsh_snd htext_le
       (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le) hnot_tw1 hnot_ut1 farRto hka_far hidle_eq
@@ -1784,6 +1790,9 @@ theorem arrive_phase3_timeWait_stale_taken
       exact ⟨(a :: rest).dropLast, (List.dropLast_append_getLast hne).symm⟩
   have final : c' = ticked := quiet scope
   subst c'
+  obtain ⟨htg, hcnt_f, hget_fi, hget_fne⟩ := written (by
+    have state : ticked.incarnation.state = .TimeWait := step.pres.state
+    rw [state]; nofun)
   obtain ⟨x, hxt, hxb, hxs, hxarr, silent, offered, challenge, quietRead, hrecv_ok⟩ :=
     TcpLayerTopCloseArriveReopen.stale_reopen_observation
       (now := now1) hR hRows hNb hact htw hrec_net hrep hseq_s hfl_s hstmp_s hdis_f hloc_f scope stale
@@ -2058,7 +2067,7 @@ theorem arrive_phase3_timeWait_taken
     cases hao : s.advice_owed
     · have := hQ.advice_owed_sound hao i row hslot; rw [hp] at this; cases this
     · rfl
-  obtain ⟨row2, c', rows_final, hst02, haow, htg, hcnt_f, hget_fi, hget_fne⟩ :=
+  obtain ⟨row2, c', rows_final, hst02, haow, written⟩ :=
     take_general_tw_spec mem laws s rows' net bytes sy (dgCeBit dg) now1 hsame hdec hseg hign_seg
       hfind hrow_get htw hrecv_fin hB (by omega) hW_le (by omega) hsh_snd htext_le
       (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le) hnot_tw1 hnot_ut1 farRto hka_far hidle_eq
@@ -2157,7 +2166,10 @@ theorem arrive_phase3_timeWait_taken
       · exact Nat.lt_of_le_of_lt hnow_le (Nat.lt_of_le_of_ne (Nat.le_of_not_lt hlt) (Ne.symm heq))
   -- Dispatch to unified Stay or Reset finisher!
   rcases hstay_or_rst with ⟨hact_stay, hstay⟩ | ⟨hact_rst, hrst⟩
-  · have hrep_stay : (if c'.reports.pending = true then true else s.reports_owed) = s.reports_owed := by
+  · obtain ⟨htg, hcnt_f, hget_fi, hget_fne⟩ := written (by
+      have state : c'.incarnation.state = .TimeWait := hstay.state
+      rw [state]; nofun)
+    have hrep_stay : (if c'.reports.pending = true then true else s.reports_owed) = s.reports_owed := by
       rw [hstay.reports]
       cases hp : row.reports.pending
       · rfl
@@ -2174,7 +2186,10 @@ theorem arrive_phase3_timeWait_taken
       hnet_pair harr hcnt_f hget_fi hget_fne hxt hxb hxarr hnsyn hact_stay hrecv_ok offer challenge hag_ok hrs hq
       hdone hstay hports htw_lt h2g.crossing_settled (hopen_all cs inc c' x now1 hact hstay)
       ingress
-  · have hrep_rst : (if c'.reports.pending = true then true else s.reports_owed) = true := by
+  · obtain ⟨htg, hcnt_f, hget_fi, hget_fne⟩ := written (by
+      have state : c'.incarnation.state = .Closed := hrst.state
+      rw [state]; nofun)
+    have hrep_rst : (if c'.reports.pending = true then true else s.reports_owed) = true := by
       rw [hrst.reports]; rfl
     have harr : (tcpTakes mem).arrive s now b =
         ok (.Done, { s with clock := now1, rows := rows_final, reports_owed := true }) := by

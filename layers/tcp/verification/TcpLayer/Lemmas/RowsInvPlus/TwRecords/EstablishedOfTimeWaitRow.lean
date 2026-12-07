@@ -496,7 +496,7 @@ theorem rowRecovery_tw_reopen
       (IdleProbeFar.of_far facts.probe_since))
     (UnaSinceFar.of_disarmed (by simp [facts.timers, conn.Timers.NONE_eq]))
     (ResentSync.of_fresh (by rw [facts.send_max, facts.send_una])
-      (by simp [facts.send_cold, conn.SendCold.EMPTY_eq])
+      (by rw [facts.send_cold]; simp [conn.SendCold.EMPTY_eq])
       (by rw [hent]; exact timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
     (TcpLayerTopRowRecovery.dupIdle_of_zero (by
@@ -513,7 +513,7 @@ theorem rowRecovery_tw_reopen
     (TcpLayerTopRowRecovery.FastGate.of_not_fast
       (fun _ hne => (hne (by rw [facts.send_next, facts.send_max])).elim)
       (fun _ _ ho => facts.sack_repair ho)
-      (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by simp [facts.send_cold, conn.SendCold.EMPTY_eq]))
+      (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by rw [facts.send_cold]; simp [conn.SendCold.EMPTY_eq]))
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
     (by
       intro _ _ _ fast

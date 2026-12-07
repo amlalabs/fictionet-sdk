@@ -2,6 +2,7 @@ import TcpLayer.Inv.TopInv.RowDefs.ActiveRow
 import TcpLayer.Inv.TopInv.RowDefs.ColdMask
 import TcpLayer.Inv.TopInv.RowDefs.ReopenBody
 import TcpLayer.Inv.TopInv.RowDefs.SlotWf
+import TcpLayer.Inv.TopInv.RowDefs.TsOffset
 
 /-! # Group 1 of the invariant: the rows (`RowsInv`)
 
@@ -29,7 +30,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The clauses of `RowsBody` that read one row only, for row `row`: cold mask,
 no reset or close report while live, FIN and shift bounds, `MUST-41`
-retransmission limit, ISS / timestamp offset / window-shift links, the clean
+retransmission limit, ISS / timestamp offset (`TsOffsetSync`) / window-shift links, the clean
 pre-sync states and SND.MAX within the queued text. -/
 structure RowClauses {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
@@ -50,13 +51,7 @@ structure RowClauses {mem : memory.Memory M Bf Rn Rw Ow}
     ((row.state = .SynSent ∨ row.state = .SynReceived) → row.send.una = row.send.iss) ∧
     (row.send.una = row.send.iss →
       row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .Closing)
-  ts_offset_sync : HasFourTuple row.state →
-    let net := match row.ends.network with
-      | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-      | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-    row.send_cold.ts_offset.val =
-      (tcpTsOffset key net (UInt16.ofNat row.ends.local_port.val)
-        (UInt16.ofNat row.ends.remote_port.val)) % 4294967296
+  ts_offset_sync : TsOffsetSync key row
   receive_shift_sync : HasFourTuple row.state →
     row.agreed.receive_shift.val =
       (match row.state, row.agreed.scaling with
@@ -185,13 +180,7 @@ theorem RowsBody.syn_una_iss_sync (h : RowsBody mem laws config key s cs l) :
           row.state = .Closing) :=
   fun i row hs => (h.rows i row hs).syn_una_iss_sync
 theorem RowsBody.ts_offset_sync (h : RowsBody mem laws config key s cs l) :
-    ∀ i row, SlotSome mem s i row → HasFourTuple row.state →
-      let net := match row.ends.network with
-        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-      row.send_cold.ts_offset.val =
-        (tcpTsOffset key net (UInt16.ofNat row.ends.local_port.val)
-          (UInt16.ofNat row.ends.remote_port.val)) % 4294967296 :=
+    ∀ i row, SlotSome mem s i row → TsOffsetSync key row :=
   fun i row hs => (h.rows i row hs).ts_offset_sync
 theorem RowsBody.receive_shift_sync (h : RowsBody mem laws config key s cs l) :
     ∀ i row, SlotSome mem s i row → HasFourTuple row.state →

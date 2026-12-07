@@ -74,7 +74,7 @@ fn from_a(seq: u32, ack: u32, flags: u8, options: Summary) -> Vec<u8> {
 fn drain(h: &mut Host, now: u64) -> Vec<Decoded> {
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
-    while let Some((n, net)) = h.pull(&mut out, now) {
+    while let Some((n, net)) = crate::common::pull(h, &mut out, now) {
         got.push(segment::decode(&net, &out[..n]).expect("own segment decodes"));
         if got.len() > 64 {
             break;

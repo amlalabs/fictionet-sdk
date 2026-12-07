@@ -93,7 +93,7 @@ fn from_peer(iss: u32, ack: u64, flags: u8, sack: &[(u64, u64)], options: Summar
 
 fn pull(a: &mut Host, iss: u32, now: u64) -> Option<(u64, u64)> {
     let mut out = vec![0u8; 2000];
-    let (n, _) = a.pull(&mut out, now)?;
+    let (n, _) = crate::common::pull(a, &mut out, now)?;
     let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]).wrapping_sub(iss);
     Some((u64::from(seq), (n - usize::from(out[12] >> 4) * 4) as u64))
 }
@@ -114,7 +114,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
     )
     .unwrap();
     let mut syn_buf = vec![0u8; 200];
-    a.pull(&mut syn_buf, 0).expect("SYN");
+    crate::common::pull(&mut a, &mut syn_buf, 0).expect("SYN");
     let iss = u32::from_be_bytes([syn_buf[4], syn_buf[5], syn_buf[6], syn_buf[7]]);
     let mut o = Summary::absent();
     o.mss = Some(SMSS as u16);
@@ -134,7 +134,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
     a.rows[0].refresh_cold_mask();
     let mut base = 1u64;
     let mut now = 20;
-    a.rows[0].send(&[1u8; SMSS as usize]).unwrap();
+    crate::common::row_send(&mut a, 0, &[1u8; SMSS as usize]).unwrap();
     assert_eq!(pull(&mut a, iss, now), Some((base, SMSS)));
     base += SMSS;
     now += 10;
@@ -147,7 +147,7 @@ fn check(algorithm: Algorithm, sack: bool, cwnd0: u64, ssthresh0: u64) {
     a.rows[0].incarnation.congestion.cwnd = cwnd0;
     a.rows[0].incarnation.congestion.ssthresh = ssthresh0;
     let segs = cwnd0 / SMSS;
-    a.rows[0].send(&vec![2u8; (segs * SMSS) as usize]).unwrap();
+    crate::common::row_send(&mut a, 0, &vec![2u8; (segs * SMSS) as usize]).unwrap();
     for i in 0..segs {
         assert_eq!(pull(&mut a, iss, now), Some((base + i * SMSS, SMSS)));
     }
@@ -253,7 +253,7 @@ fn quiet_fast(algorithm: Algorithm) {
     )
     .unwrap();
     let mut syn_buf = vec![0u8; 200];
-    a.pull(&mut syn_buf, 0).expect("SYN");
+    crate::common::pull(&mut a, &mut syn_buf, 0).expect("SYN");
     let iss = u32::from_be_bytes([syn_buf[4], syn_buf[5], syn_buf[6], syn_buf[7]]);
     let mut o = Summary::absent();
     o.mss = Some(SMSS as u16);
@@ -270,7 +270,7 @@ fn quiet_fast(algorithm: Algorithm) {
     a.rows[0].refresh_cold_mask();
     let mut base = 1u64;
     let mut now = 20;
-    a.rows[0].send(&[1u8; SMSS as usize]).unwrap();
+    crate::common::row_send(&mut a, 0, &[1u8; SMSS as usize]).unwrap();
     assert_eq!(pull(&mut a, iss, now), Some((base, SMSS)));
     base += SMSS;
     now += 10;
@@ -281,7 +281,7 @@ fn quiet_fast(algorithm: Algorithm) {
         now,
     );
     a.rows[0].incarnation.congestion.cwnd = 10 * SMSS;
-    a.rows[0].send(&vec![2u8; (10 * SMSS) as usize]).unwrap();
+    crate::common::row_send(&mut a, 0, &vec![2u8; (10 * SMSS) as usize]).unwrap();
     while pull(&mut a, iss, now).is_some() {}
     now += 10;
     for _ in 0..3 {

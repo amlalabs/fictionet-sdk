@@ -31,7 +31,6 @@ import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.OnTime.HostReadsClean
 import TcpLayer.Lemmas.Handshake.Open.FlushReset
 import TcpLayer.Lemmas.Handshake.Open.Helpers
-import TcpLayer.Lemmas.Handshake.Open.TsOffset
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
@@ -54,6 +53,8 @@ import TcpLayer.Effect.Conn.ChallengeLimitDefault
 import TcpLayer.Effect.Conn.EcnStateOff
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.SettingsDefault
+import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.RowsInvPlus.Host.ActiveFields
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -99,9 +100,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
-    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
-    (ts_off : U32)
-    (hts_sync : ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296) :
+    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -116,7 +115,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       TcpTopRel mem laws config key
         { s_in with
           generation := g
-          rows := back (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }) }
+          rows := back (some row') }
         (l ++ [ev])
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
@@ -125,8 +124,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         ⟨none, some (.active (UInt16.ofNat lp.val) ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩),
           .entry (.user t (.openActive (some (tcpToAddr la)) false none))⟩) ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-        (back (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } })) at_ =
-        ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }) ∧
+        (back (some row')) at_ =
+        ok (some row') ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto defaultAgreed
           ([.user t (.openActive (some (tcpToAddr la)) false none)] : List (Entry Msg))).estimate := by
@@ -159,16 +158,26 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row row' ends eff hcl href hoa
-  let row_ts : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+  have hr'_noOffer : ¬ TsMay row' := by
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, active, -⟩ :=
+      TcpLayerTopRowsInvPlusHost.open_active_records_fields
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        (bufLaw laws) row row' ends eff hcl href hoa
+    rintro (on | ⟨-, offer⟩)
+    · rw [hr'_stamps_off] at on; cases on
+    · simp only [TcpLayerUser.connSynTimestampOffer, conn.Conn.offer_timestamps, active, hr'_set]
+        at offer
+      simp [conn.Settings.DEFAULT] at offer
   have hr'_rto_lo : 1000 ≤ row'.rtt.rto.val := by omega
   have hr'_rto_hi : row'.rtt.rto.val ≤ 60000 := by omega
   have hr'_ss_le : row'.agreed.send_shift.val ≤ 14 := by simp [hr'_ss0]
-  let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row_ts), generation := g }
-  obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s_in.rows at_ row back hmut row_ts
+  let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'), generation := g }
+  obtain ⟨hcnt1, hrow1⟩ := laws.rows.2.1 s_in.rows at_ row back hmut row'
   have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := hcnt1.trans hi_cnt
   have hrow' : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      if j = at_ then ok (some row_ts) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+      if j = at_ then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
     intro j; rw [hrow1 j]; by_cases hja : j = at_ <;> simp [hja, hi_row j]
   -- Clean witness `cs` outside `names (toHostLog l)` so `recordAt cs` is empty for non-names
   obtain ⟨cs0, hreads0, hrows0, hnb0, hdue0⟩ := hRel.witness
@@ -334,7 +343,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       rw [downs_append, List.flatMap_append]
       exact forall₂_append hRel.kept.down (by simp [xs, downs, ev, he, tg, CallsEv.down, HostEv.down, Tagged.down])
   have hslot_cases : ∀ j rj, SlotSome mem s' j rj ↔
-      (at_ = j ∧ row_ts = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj) := by
+      (at_ = j ∧ row' = rj) ∨ (j ≠ at_ ∧ SlotSome mem s j rj) := by
     intro j rj; constructor
     · rintro ⟨n, hn, hj, hr⟩
       rw [hcnt'] at hn; rw [hrow' j] at hr
@@ -362,9 +371,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       (fun i _ _ _ _ _ _ hi => by cases i <;> simp at hi),
       (fun i _ hi => by cases i <;> simp at hi),
       (fun i _ hi => by cases i <;> simp at hi)⟩
-  have hrm_new : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row_ts inc := by
-    refine rowMatchesInc_set_ts_offset ts_off
-      (TcpLayerTopFrame.rowMatchesInc_of_states [.SynSent] (List.mem_singleton.mpr hr'_st) ?_)
+  have hrm_new : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc := by
+    refine TcpLayerTopFrame.rowMatchesInc_of_states [.SynSent] (List.mem_singleton.mpr hr'_st) ?_
     intro f off
     cases f <;> try exact absurd off (by decide)
     case in_names =>
@@ -594,10 +602,10 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop hftw
         exact ⟨b1, b2, b3, b4, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)] at b5; exact b5, b6, b7⟩ }
   have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ [ev]) j rj c0 →
-      (at_ = j ∧ row_ts = rj ∧ inc = c0) ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs0 l j rj c0) := by
+      (at_ = j ∧ row' = rj ∧ inc = c0) ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs0 l j rj c0) := by
     rintro j rj c0 ⟨hsj, hne, hlast, hm0⟩
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
-    · simp only [cs', show slotRecordId at_ row_ts = nm from rfl, ↓reduceIte,
+    · simp only [cs', show slotRecordId at_ row' = nm from rfl, ↓reduceIte,
         List.getLast?_singleton, Option.some.injEq] at hlast
       exact Or.inl ⟨rfl, rfl, hlast⟩
     · have hne_id := hslot_ne_nm j rj hja hsj
@@ -631,41 +639,44 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
 
           rows := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact
-                { cold_mask_sound := by
-                      exact hcms'
-                  live_no_reset := fun hne => by
-                      exact hr'_rst.trans hrst
-                  live_no_close_report := fun hne => by
-                      exact hr'_rep_cl
-                  est_fin_none := fun established => by
-                      rw [hr'_st] at established; cases established
-                  est_recv_fin := fun established => by
-                      rw [hr'_st] at established; cases established
-                  rx_shift_eq := by
-                      rw [hr'_rbs]; exact hrows0.rx_shift_eq at_ row hslot
-                  retrans_limits_wf := by
-                      rw [hr'_r2s]
-                      (rewrite [conn.RetransLimits.DEFAULT_eq]; rewrite [conn.MIN_R2_SYN_MS_eq])
-                      rfl
-                  syn_una_iss_sync := fun hft => by
-                      exact ⟨fun _ => by change row'.send.una = row'.send.iss; rw [hr'_una, hr'_iss],
-                             fun _ => Or.inl hr'_st⟩
-                  ts_offset_sync := fun hft => by
-                      dsimp only [row_ts]; rw [hr'_ends]; dsimp only [ends]; cases net <;> exact hts_sync
-                  receive_shift_sync := fun hft => by
-                      dsimp only [row_ts]; rw [hr'_st]; exact hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot)
-                  pre_sync_clean := by
-                      exact ⟨(fun h => by rw [hr'_st] at h; cases h),
-                        (fun h => by rw [hr'_st] at h; cases h),
-                        (fun _ => ⟨hr'_rfin, hr'_rbl, by rw [hr'_max, hr'_iss]; omega,
-                          hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot), hr'_el⟩)⟩
-                  send_max_le_buf := fun hft => by
-                      change row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
-                        (match row'.send.fin with
-                        | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0
-                        | _ => 0)
-                      simp [textStart, hr'_max, hr'_iss, hr'_una, hr'_sbl, hr'_sfin] }
+            · refine (hrows0.rows at_ row hslot).frame
+                [.coldMask, .coldTx, .coldRx, .state, .closeReport, .sendFin, .sendUna, .sendIss,
+                  .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvLen, .r2Syn, .ends,
+                  .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer,
+                  .stamps] ?_ ?_
+              · row_same
+              · row_rest
+                case coldMaskSound => exact hcms'
+                case liveNoReset => exact fun _ => hr'_rst.trans hrst
+                case liveNoCloseReport => exact fun _ => hr'_rep_cl
+                case estFinNone =>
+                  exact fun established => by rw [hr'_st] at established; cases established
+                case estRecvFin =>
+                  exact fun established => by rw [hr'_st] at established; cases established
+                case retransLimitsWf =>
+                  rw [hr'_r2s]
+                  rewrite [conn.RetransLimits.DEFAULT_eq]
+                  rewrite [conn.MIN_R2_SYN_MS_eq]
+                  rfl
+                case synUnaIssSync =>
+                  exact fun _ => ⟨fun _ => by rw [hr'_una, hr'_iss],
+                    fun _ => Or.inl hr'_st⟩
+                case tsOffsetSync => exact TsOffsetSync.of_not_may hr'_noOffer
+                case receiveShiftSync =>
+                  exact fun _ => by
+                    rw [hr'_st]; exact hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot)
+                case preSyncClean =>
+                  exact ⟨(fun h => by rw [hr'_st] at h; cases h),
+                    (fun h => by rw [hr'_st] at h; cases h),
+                    (fun _ => ⟨hr'_rfin, hr'_rbl, by rw [hr'_max, hr'_iss]; omega,
+                      hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot), hr'_el⟩)⟩
+                case sendMaxLeBuf =>
+                  exact fun _ => by
+                    change row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
+                      (match row'.send.fin with
+                      | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0
+                      | _ => 0)
+                    simp [textStart, hr'_max, hr'_iss, hr'_una, hr'_sbl, hr'_sfin]
             · exact hrows0.rows j rj hsj
           reopen_no_syn_data := fun n hn c0 hc0 y m hcar => by
             rw [hnames_eq, List.mem_append, List.mem_singleton] at hn
@@ -696,14 +707,11 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               exact hrows0.listen_start_clean n hn_old c0 hc0 hns
           slot_wf := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
-            · dsimp only [row_ts]
-              have hwf := hrows0.slot_wf at_ row hslot
+            · have hwf := hrows0.slot_wf at_ row hslot
               refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
                 (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sr]; exact hwf.sacked_rows),
                 ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
                 Or.inl hr'_ka, Or.inl hr'_ut, (by
-                  change row'.idle = .Off ↔
-                    row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR
                   simp [hr'_idl, hr'_ka, hr'_ut]),
                 (fun h => by rw [hr'_st] at h; cases h),
                 (fun h => by rw [hr'_st] at h; cases h),
@@ -734,7 +742,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                   by rw [hr'_os, hr'_now], by rw [hr'_lh, hr'_now],
                   hr'_txm, hr'_cgwf, (fun _ hfin => by rw [hr'_sfin] at hfin; cases hfin),
                   by rw [hr'_redg, hr'_rnxt]; simp, Or.inl hr'_ps,
-                  inc, (by change (cs' nm).getLast? = some inc; simp [cs']), hrm_new, by dsimp only; omega⟩
+                  inc, (by change (cs' nm).getLast? = some inc; simp [cs']), hrm_new, by omega⟩
             · have hwf := hrows0.slot_wf j rj hsj
               have hne_id := hslot_ne_nm j rj hja hsj
               refine { hwf with
@@ -755,8 +763,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             rw [hnames_eq, List.mem_append, List.mem_singleton] at hn
             by_cases hnn : n = nm
             · subst n; simp only [cs', ↓reduceIte, List.mem_singleton] at hc0; subst hc0
-              exfalso; exact hna ⟨at_, row_ts, (hslot_cases at_ row_ts).mpr (Or.inl ⟨rfl, rfl⟩),
-                by dsimp only [row_ts]; rw [hr'_st]; simp, rfl, hrm_new⟩
+              exfalso; exact hna ⟨at_, row', (hslot_cases at_ row').mpr (Or.inl ⟨rfl, rfl⟩),
+                by rw [hr'_st]; simp, rfl, hrm_new⟩
             · have hn_old := hn.resolve_right hnn
               simp only [cs', hnn, ↓reduceIte, cs, hn_old] at hc0
               have hcs : cs' n = cs0 n := by simp [cs', hnn, cs, hn_old]
@@ -817,9 +825,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             · exact hnb0.idle_positive_and_eligible j rj hsj hid
           idle_deadlines_exact := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · dsimp only [row_ts]
-              refine ⟨by
-                change row'.timers.idle.val = min row'.keep_alive_at.val row'.user_timeout_at.val
+            · refine ⟨by
                 simp [hr'_ti, hr'_kaa, hr'_uta],
                 fun _ => hr'_kow,
                 fun _ => ⟨hr'_kaa, hr'_uta, hr'_kow⟩,
@@ -831,10 +837,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             · exact hnb0.rtt_min_floor j rj hsj
           timers_wake_eq := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · change row'.timers.wake.val = min row'.timers.retransmit.val
-                (min row'.timers.ack.val
-                  (min row'.timers.time_wait.val (min row'.timers.persist.val row'.timers.idle.val)))
-              simp [hr'_tw, hr'_tr, hr'_ta, hr'_ttw, hr'_tp, hr'_ti]
+            · simp [hr'_tw, hr'_tr, hr'_ta, hr'_ttw, hr'_tp, hr'_ti]
             · exact hnb0.timers_wake_eq j rj hsj }
     · refine
         { owed_conn_replies := fun j rj c0 ha => by
@@ -952,7 +955,6 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               dsimp only [s']; rw [hi_clk]
               rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
               · exact fun _ _ hold _ => by
-                  dsimp only [row_ts] at hold
                   rw [hr'_ecn] at hold
                   simp [conn.EcnState.OFF_eq] at hold
               · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
@@ -1015,8 +1017,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                 rw [hrep0] at this; cases this
               refine ⟨prs, by rw [hrep_eq]; exact h1, hnd_p, fun j rj hsj => ?_, fun nm1 r1 => ?_⟩
               · rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-                · have hpt : rowPendingReports row_ts = [] := by
-                    change rowPendingReports row' = []; rw [hpend_eq, hrow_nil]
+                · have hpt : rowPendingReports row' = [] := by
+                    rw [hpend_eq, hrow_nil]
                   rw [hpt]; change row'.reports.pending = true ↔ [] ≠ []; simp [hr'_repp]
                 · exact h2 j rj hsj
               · rw [h3 nm1 r1]; constructor
@@ -1027,8 +1029,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                   exact ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hid, hrp⟩
                 · rintro ⟨j, rj, hsj, hid, hrp⟩
                   rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-                  · have hpt : rowPendingReports row_ts = [] := by
-                      change rowPendingReports row' = []; rw [hpend_eq, hrow_nil]
+                  · have hpt : rowPendingReports row' = [] := by
+                      rw [hpend_eq, hrow_nil]
                     rw [hpt] at hrp; cases hrp
                   · exact ⟨j, rj, hsj, hid, hrp⟩ }
         witness := ⟨cs', hreads', assembled.1, assembled.2.1, assembled.2.2⟩ }
@@ -1053,15 +1055,15 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       · subst n
         simp only [cs', ↓reduceIte, List.mem_singleton] at member
         subst c0
-        exact False.elim (inactive ⟨at_, row_ts,
-          (hslot_cases at_ row_ts).mpr (Or.inl ⟨rfl, rfl⟩),
-          by dsimp only [row_ts]; rw [hr'_st]; simp, rfl, hrm_new⟩)
+        exact False.elim (inactive ⟨at_, row',
+          (hslot_cases at_ row').mpr (Or.inl ⟨rfl, rfl⟩),
+          by rw [hr'_st]; simp, rfl, hrm_new⟩)
       · left
         have namedOld := named.resolve_right same
         simp only [cs', same, ↓reduceIte, cs, namedOld] at member
         exact ⟨namedOld, member, fun active => inactive (hown_mpr n c0 active)⟩
     · exact hRel'.kept.allowed.2.2.2.2.1
-  have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row_ts) := by
+  have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row') := by
     rw [hrow']
     simp only [↓reduceIte]
   have containment : RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate

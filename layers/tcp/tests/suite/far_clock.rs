@@ -61,11 +61,11 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) {
     let mut out = vec![0u8; 1600];
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let _ = b.take(&w.1, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&w.1, &out[..w.0], Syns::Taken, now);
             moved = true;
         }
@@ -123,13 +123,16 @@ fn zero_window_ack(a: &mut Host, upto: u64, now: u64) {
 #[test]
 fn probe_over_outstanding_data_at_far() {
     let mut a = establish(72);
-    let _ = a.rows[0].send(b"abcdefgh").expect("send");
+    let _ = crate::common::row_send(&mut a, 0, b"abcdefgh").expect("send");
     let mut buf = [0u8; 256];
-    let _ = a.pull(&mut buf, 110).expect("data");
+    let _ = crate::common::pull(&mut a, &mut buf, 110).expect("data");
     let una = a.rows[0].incarnation.send.una;
     zero_window_ack(&mut a, una + 4, 120);
     assert_eq!(a.rows[0].incarnation.retrans.probe_since, FAR);
-    assert!(a.pull(&mut buf, FAR).is_some(), "the probe went at FAR");
+    assert!(
+        crate::common::pull(&mut a, &mut buf, FAR).is_some(),
+        "the probe went at FAR"
+    );
     assert_eq!(a.rows[0].now, FAR - 1);
     assert_eq!(a.rows[0].incarnation.retrans.probe_since, FAR - 1);
 }
@@ -138,16 +141,19 @@ fn probe_over_outstanding_data_at_far() {
 #[test]
 fn fresh_probe_at_far() {
     let mut a = establish(74);
-    let _ = a.rows[0].send(b"data").expect("send");
+    let _ = crate::common::row_send(&mut a, 0, b"data").expect("send");
     let mut buf = [0u8; 256];
-    let _ = a.pull(&mut buf, 110).expect("data");
+    let _ = crate::common::pull(&mut a, &mut buf, 110).expect("data");
     let max = a.rows[0].incarnation.send.max;
     zero_window_ack(&mut a, max, 120);
-    let _ = a.rows[0].send(b"more").expect("send");
+    let _ = crate::common::row_send(&mut a, 0, b"more").expect("send");
     // A pull with nothing to send arms the persist timer.
-    assert!(a.pull(&mut buf, 130).is_none());
+    assert!(crate::common::pull(&mut a, &mut buf, 130).is_none());
     assert_ne!(a.rows[0].incarnation.timers.persist, FAR, "persist armed");
-    assert!(a.pull(&mut buf, FAR).is_some(), "the probe went at FAR");
+    assert!(
+        crate::common::pull(&mut a, &mut buf, FAR).is_some(),
+        "the probe went at FAR"
+    );
     assert_eq!(a.rows[0].now, FAR - 1);
     assert_eq!(a.rows[0].incarnation.retrans.probe_since, FAR - 1);
 }

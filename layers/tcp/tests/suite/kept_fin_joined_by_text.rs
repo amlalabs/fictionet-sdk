@@ -115,10 +115,10 @@ fn drive_last(k: &Case, twin: bool) -> (Host, Host, Snap, Vec<u8>, Vec<u8>) {
         Alive::UserTimeout => b.rows[0].set_user_timeout(100_000),
     }
     b.rows[0].settings.ack_delay_ms = k.delay;
-    let b0 = b.rows[0].receive_queue();
+    let b0 = b.rows[0].recv_buffer.len;
     b.rows[0].consume(b0);
     if k.class != AckClass::SameIdle {
-        assert_eq!(b.rows[0].send(&[3; 100]).unwrap(), 100);
+        assert_eq!(row_send(&mut b, 0, &[3; 100]).unwrap(), 100);
         let lost = drain(&mut b, 2);
         assert!(!lost.is_empty(), "B's text, lost on the way");
     }
@@ -127,10 +127,10 @@ fn drive_last(k: &Case, twin: bool) -> (Host, Host, Snap, Vec<u8>, Vec<u8>) {
     let mut segs = Vec::new();
     let mut sent = Vec::new();
     for (i, v) in [7u8, 8, 9].into_iter().enumerate() {
-        a.rows[0].send(&[v; 20]).unwrap();
+        row_send(&mut a, 0, &[v; 20]).unwrap();
         sent.extend_from_slice(&[v; 20]);
         if i < 2 || k.fin == FinKind::Bare {
-            let (n, _) = a.pull(&mut out, 2).unwrap();
+            let (n, _) = pull(&mut a, &mut out, 2).unwrap();
             segs.push(out[..n].to_vec());
         }
     }

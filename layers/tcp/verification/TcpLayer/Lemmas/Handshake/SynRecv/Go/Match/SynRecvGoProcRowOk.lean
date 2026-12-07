@@ -3499,22 +3499,7 @@ theorem synRecv_go_procRowOk
     (old_smb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (old_reads : TcpLayerTopRowReads.RowReads c inc)
-    (old_reset : c.reset = conn.Reset.None)
-    (old_close : c.reports.close = conn.CloseReport.None)
-    (old_shift : tcpShiftFor ((bufLaw laws).view c.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val)
-    (old_r2 : c.retrans.r2_syn_ms = 180000#u64)
-    (old_ts : let net := match c.ends.network with
-        | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-        | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-      c.send_cold.ts_offset.val =
-        (tcpTsOffset key net (UInt16.ofNat c.ends.local_port.val)
-          (UInt16.ofNat c.ends.remote_port.val)) % 4294967296)
-    (old_rs : c.agreed.receive_shift.val =
-        (match c.state, c.agreed.scaling with
-         | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-         | _, .On => tcpShiftFor config.receive_bytes.val
-         | _, .Off => 0))
+    (old : RowClauses laws config key c)
     (old_cfg : 1000 ≤ c.rtt_config.minimum.val ∧
       c.rtt_config =
         { granularity := 1#u64, initial_rto := 1000#u64,
@@ -3609,11 +3594,6 @@ theorem synRecv_go_procRowOk
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
       hrwnd hq htsv hinv hinw hxt hurgp hes hone hwire hnpo fields
-  obtain ⟨-, -, -, -, r_reset, r_close, r_estfin, -, r_shift, r_r2, r_syn, r_ts, r_rs, r_pre, r_cfg,
-    r_syn_due, r_reset_owes⟩ :=
-    TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old_reset
-      old_close old_shift old_r2 old_ts old_rs old_cfg hlo hwnd hruns hroom hnot hseg hrst hsyn hack
-      (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun
   obtain ⟨t_rto, t_persist, t_wake_p, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
     t_kam, t_utm, t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (clk' := s'.clock) state wf
@@ -3654,24 +3634,12 @@ theorem synRecv_go_procRowOk
   have hnxt_eq : c'.send.next.val = c'.send.una.val := by
     have := congrArg UScalar.val heq; omega
   have hbuffered : 0 < c'.send_buffer.len.val → c'.owes = true := fun h => r_owes (by omega)
+  obtain ⟨-, -, -, -, r_rows, r_cfg, r_syn_due, r_reset_owes⟩ :=
+    TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old old_cfg
+      hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo
+      hrun r_cms (fun _ => hsmb')
   exact
-    { cold_mask_sound := r_cms
-      live_no_reset := r_reset
-      live_no_close_report := r_close
-      est_fin_none := r_estfin
-      est_recv_fin := fun est => by
-        cases h : c'.recv.fin
-        · rfl
-        · exfalso
-          rcases k.recv_fin.mp h with closed | closed <;> rw [est] at closed <;>
-            cases closed
-      rx_shift_eq := r_shift
-      retrans_limits_wf := r_r2
-      syn_una_iss_sync := r_syn
-      ts_offset_sync := r_ts
-      receive_shift_sync := r_rs
-      pre_sync_clean := r_pre
-      send_max_le_buf := fun _ => hsmb'
+    { toRowClauses := r_rows
       slot_wf := synRecv_go_slot_wf state wf hui hfin0 (old_reads.synrecv_max state) hlo hwnd hruns hroom hnot hseg hrst
         hsyn hack hverd hrfin hnoKept hbytes hgo hrun t_kam t_utm t_iff t_rlo t_rhi t_kaf t_us t_os
         t_lh t_ps hrm

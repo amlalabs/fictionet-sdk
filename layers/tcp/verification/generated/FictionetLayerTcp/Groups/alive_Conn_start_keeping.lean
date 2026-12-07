@@ -76,8 +76,7 @@ def alive.Conn.start_keeping
         }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::set_keep_alive]:
-    Source: 'layers/tcp/src/alive.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/alive.rs' -/
 def alive.Conn.set_keep_alive
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
@@ -134,8 +133,7 @@ def alive.Conn.set_keep_alive
     coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self2
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::set_user_timeout]:
-    Source: 'layers/tcp/src/alive.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/alive.rs' -/
 def alive.Conn.set_user_timeout
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

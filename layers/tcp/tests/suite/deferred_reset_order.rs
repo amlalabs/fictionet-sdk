@@ -104,7 +104,7 @@ fn sent(net: &Network, bytes: &[u8]) -> (u8, u32, u32) {
 fn drain(h: &mut Host, now: u64) -> Vec<(u8, u32, u32)> {
     let mut got = Vec::new();
     let mut out = [0u8; 1600];
-    while let Some((n, net)) = h.pull(&mut out, now) {
+    while let Some((n, net)) = crate::common::pull(h, &mut out, now) {
         got.push(sent(&net, &out[..n]));
         assert!(got.len() < 16);
     }
@@ -144,7 +144,7 @@ fn syn_sent_reply_reset_deferred_then_crossing_syn_ack_goes_first() {
     assert_eq!(row.state, State::SynSent);
     assert_eq!(a.owed_len, 1, "the reply reset is in the host's queue");
     // The host chooses that reset and the layer below answers Later.
-    assert!(a.choose(1).is_some());
+    assert!(crate::common::prepare(&mut a, 1).is_some());
     assert!(matches!(a.prepared, Prepared::Reset));
     a.deferred_chosen(1);
     assert_eq!(a.owed_len, 1);
@@ -158,7 +158,7 @@ fn syn_sent_reply_reset_deferred_then_crossing_syn_ack_goes_first() {
     assert_eq!(wire(row.send.max), iss.wrapping_add(1));
     // The host chooses again at the same clock: the row's SYN,ACK, ahead of
     // the deferred reset.
-    let (len, net) = a.choose(1).expect("a segment is owed");
+    let (len, net) = crate::common::prepare(&mut a, 1).expect("a segment is owed");
     assert!(matches!(a.prepared, Prepared::Row(0)));
     let mut out = vec![0u8; len];
     a.write_chosen(1, &mut out);

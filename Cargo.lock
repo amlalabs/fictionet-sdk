@@ -1600,6 +1600,7 @@ dependencies = [
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-frames",
  "fictionet-interface-packets",
+ "fictionet-interface-streams",
  "fictionet-layer-ip",
  "fictionet-layer-link",
  "fictionet-layer-tcp",

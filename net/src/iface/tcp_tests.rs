@@ -31,6 +31,9 @@ use super::harness::{
     socket_with_buffer_sizes,
 };
 use crate::socket::tcp::{ConnectError, ListenError, State};
+
+#[path = "tcp_tests_settings.rs"]
+mod settings;
 use crate::wire::{IpAddress, Ipv4Address};
 
 /// The active SYN this end sends at `time` ms.
@@ -293,12 +296,15 @@ pub fn socket_recved() -> TestSocket {
 
 #[test]
 fn test_closed_reject() {
-    let s = socket();
+    let mut s = socket();
     assert_eq!(s.state(), State::Closed);
-    assert!(!s.accepts(&Repr {
-        control: Control::Syn,
-        ..SEND_TEMPL
-    }));
+    assert!(!s.accepts(
+        0,
+        &Repr {
+            control: Control::Syn,
+            ..SEND_TEMPL
+        }
+    ));
 }
 
 #[test]
@@ -306,10 +312,13 @@ fn test_closed_reject_after_listen() {
     let mut s = socket();
     s.listen(LOCAL_END).unwrap();
     s.close();
-    assert!(!s.accepts(&Repr {
-        control: Control::Syn,
-        ..SEND_TEMPL
-    }));
+    assert!(!s.accepts(
+        0,
+        &Repr {
+            control: Control::Syn,
+            ..SEND_TEMPL
+        }
+    ));
 }
 
 #[test]
@@ -387,23 +396,6 @@ fn test_listen_syn_win_scale_buffers() {
             }],
         );
     }
-}
-
-/// smoltcp's `test_listen_syn_tiny_mss_is_clamped`: smoltcp raises an MSS
-/// below its minimum; here Eff.snd.MSS is RFC 9293 section 3.7.1's
-/// `min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize`, the peer's 10.
-#[test]
-fn test_listen_syn_tiny_mss_is_clamped() {
-    let mut s = socket_listen();
-    s.send(
-        0,
-        &Repr {
-            max_seg_size: Some(10),
-            ..their_syn()
-        },
-    );
-    assert_eq!(s.state(), State::SynReceived);
-    assert_eq!(s.conn.incarnation.agreed.send_mss, 10);
 }
 
 /// smoltcp's `test_listen_syn_zero_mss_is_ignored`: smoltcp takes an MSS
@@ -666,65 +658,6 @@ fn test_syn_received_rst() {
     assert_eq!(s.remote_endpoint(), None);
 }
 
-#[test]
-fn test_syn_received_no_window_scaling() {
-    let mut s = socket_listen();
-    s.send(0, &their_syn());
-    assert_eq!(s.state(), State::SynReceived);
-    assert_eq!(s.local_endpoint(), Some(LOCAL_END));
-    assert_eq!(s.remote_endpoint(), Some(REMOTE_END));
-    recv(&mut s, 0, &[our_syn_ack()]);
-    s.send(
-        0,
-        &Repr {
-            seq_number: REMOTE_SEQ + 1,
-            ack_number: Some(LOCAL_SEQ + 1),
-            ..SEND_TEMPL
-        },
-    );
-    assert_eq!(s.conn.incarnation.agreed.send_shift, 0);
-    assert_eq!(
-        s.conn.incarnation.agreed.scaling,
-        fictionet_layer_tcp::Scaling::Off
-    );
-}
-
-#[test]
-fn test_syn_received_window_scaling() {
-    for scale in 0..14 {
-        let mut s = socket_listen();
-        s.send(
-            0,
-            &Repr {
-                window_scale: Some(scale),
-                ..their_syn()
-            },
-        );
-        assert_eq!(s.state(), State::SynReceived);
-        recv(
-            &mut s,
-            0,
-            &[Repr {
-                window_scale: Some(0),
-                ..our_syn_ack()
-            }],
-        );
-        s.send(
-            0,
-            &Repr {
-                seq_number: REMOTE_SEQ + 1,
-                ack_number: Some(LOCAL_SEQ + 1),
-                ..SEND_TEMPL
-            },
-        );
-        assert_eq!(s.conn.incarnation.agreed.send_shift, scale);
-        assert_eq!(
-            s.conn.incarnation.agreed.scaling,
-            fictionet_layer_tcp::Scaling::On
-        );
-    }
-}
-
 /// CLOSE in SYN-RECEIVED with nothing queued: stays SYN-RECEIVED until the
 /// FIN is sent on the wire (RFC 9293 section 3.10.4, 3.10.7.4), then enters
 /// FIN-WAIT-1 once the SYN,ACK and FIN go out.
@@ -826,28 +759,6 @@ fn test_connect() {
     assert_eq!(s.state(), State::Established);
 }
 
-/// smoltcp's `test_connect_synack_tiny_mss_is_clamped`: Eff.snd.MSS is the
-/// peer's 10 (RFC 9293 section 3.7.1); smoltcp raises it to its minimum.
-#[test]
-fn test_connect_synack_tiny_mss_is_clamped() {
-    let mut s = socket();
-    s.connect(REMOTE_END, LOCAL_END.port).unwrap();
-    recv(&mut s, 0, &[our_syn(0)]);
-    s.send(
-        0,
-        &Repr {
-            control: Control::Syn,
-            seq_number: REMOTE_SEQ,
-            ack_number: Some(LOCAL_SEQ + 1),
-            max_seg_size: Some(10),
-            window_scale: Some(0),
-            ..SEND_TEMPL
-        },
-    );
-    assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.incarnation.agreed.send_mss, 10);
-}
-
 /// smoltcp's `test_connect_synack_zero_mss_is_ignored`: SendMSS is the
 /// zero the peer sent (RFC 9293 section 3.7.1), so the connection could
 /// never send text: the SYN,ACK is answered with a reset and the user told.
@@ -881,8 +792,8 @@ fn test_connect_synack_zero_mss_is_ignored() {
     );
     assert_eq!(s.state(), State::Closed);
     assert_eq!(
-        s.conn.take_report(),
-        Some(fictionet_layer_tcp::Report::Aborted)
+        s.take_report(),
+        Some(fictionet_interface_streams::tcp::TcpReport::Aborted)
     );
 }
 
@@ -1173,37 +1084,6 @@ fn test_syn_sent_close() {
     recv_nothing(&mut s, 0);
 }
 
-/// smoltcp's `test_syn_sent_sack_option`: negotiates SACK when the peer's
-/// SYN,ACK carries SACK-Permitted (RFC 2018 section 2).
-#[test]
-fn test_syn_sent_sack_option() {
-    for offered in [true, false] {
-        let mut s = socket_syn_sent();
-        recv(&mut s, 0, &[our_syn(0)]);
-        s.send(
-            0,
-            &Repr {
-                control: Control::Syn,
-                seq_number: REMOTE_SEQ,
-                ack_number: Some(LOCAL_SEQ + 1),
-                max_seg_size: Some(BASE_MSS - 80),
-                window_scale: Some(0),
-                sack_permitted: offered,
-                ..SEND_TEMPL
-            },
-        );
-        assert_eq!(s.state(), State::Established);
-        assert_eq!(
-            s.conn.incarnation.agreed.sack,
-            if offered {
-                fictionet_layer_tcp::Sack::On
-            } else {
-                fictionet_layer_tcp::Sack::Off
-            }
-        );
-    }
-}
-
 /// smoltcp's `test_syn_sent_win_scale_buffers`, the shifts as in
 /// `test_listen_syn_win_scale_buffers`.
 #[test]
@@ -1237,40 +1117,6 @@ fn test_syn_sent_win_scale_buffers() {
 }
 
 #[test]
-fn test_syn_sent_syn_ack_no_window_scaling() {
-    let mut s = socket_syn_sent_with_buffer_sizes(1048576, 1048576);
-    recv(
-        &mut s,
-        0,
-        &[Repr {
-            // Scaling does not apply to the window of a SYN.
-            window_len: 65535,
-            window_scale: Some(5),
-            ..our_syn(0)
-        }],
-    );
-    s.send(
-        0,
-        &Repr {
-            control: Control::Syn,
-            seq_number: REMOTE_SEQ,
-            ack_number: Some(LOCAL_SEQ + 1),
-            max_seg_size: Some(BASE_MSS - 80),
-            window_scale: None,
-            window_len: 42,
-            ..SEND_TEMPL
-        },
-    );
-    assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.incarnation.agreed.receive_shift, 0);
-    assert_eq!(
-        s.conn.incarnation.agreed.scaling,
-        fictionet_layer_tcp::Scaling::Off
-    );
-    assert_eq!(s.conn.incarnation.send.window, 42);
-}
-
-#[test]
 fn constructors_reach_their_states() {
     assert_eq!(socket_fin_wait_2().state(), State::FinWait2);
     assert_eq!(socket_closing().state(), State::Closing);
@@ -1281,22 +1127,52 @@ fn constructors_reach_their_states() {
     let _ = IpAddress::Ipv4(REMOTE_ADDR);
 }
 
-/// `Socket::set_nagle_enabled` forwards to `Conn::set_nagle`
-/// and survives `connect`/`listen` via `restore_socket_settings`.
+/// `Socket::set_nagle_enabled` reaches the connection and survives
+/// `connect`/`listen`: with Nagle on, a small segment waits while one is
+/// unacknowledged (RFC 9293 section 3.7.4); off, it goes at once.
 #[test]
 fn test_socket_nagle_setting_forwarded_to_conn() {
+    let small = |sent: u32, payload: &[u8]| Repr {
+        seq_number: LOCAL_SEQ + 1 + sent,
+        ack_number: Some(REMOTE_SEQ + 1),
+        payload: payload.to_vec(),
+        ..RECV_TEMPL
+    };
     let mut s = socket_established();
-    assert_eq!(s.conn.settings.nagle, fictionet_layer_tcp::Nagle::On);
+    assert!(s.nagle_enabled());
+    s.send_slice(b"a").unwrap();
+    recv(&mut s, 0, &[small(0, b"a")]);
+    s.send_slice(b"b").unwrap();
+    recv_nothing(&mut s, 0);
     s.set_nagle_enabled(false);
     assert!(!s.nagle_enabled());
-    assert_eq!(s.conn.settings.nagle, fictionet_layer_tcp::Nagle::Off);
+    recv(&mut s, 0, &[small(1, b"b")]);
     s.set_nagle_enabled(true);
     assert!(s.nagle_enabled());
-    assert_eq!(s.conn.settings.nagle, fictionet_layer_tcp::Nagle::On);
+    s.send_slice(b"c").unwrap();
+    recv_nothing(&mut s, 0);
 
     // Disable Nagle before connect: must persist after connect resets Conn settings.
     let mut s2 = socket();
     s2.set_nagle_enabled(false);
     s2.connect(REMOTE_END, LOCAL_END).unwrap();
-    assert_eq!(s2.conn.settings.nagle, fictionet_layer_tcp::Nagle::Off);
+    let _ = s2.pull(0).expect("SYN");
+    s2.send(
+        0,
+        &Repr {
+            control: Control::Syn,
+            seq_number: REMOTE_SEQ,
+            ack_number: Some(LOCAL_SEQ + 1),
+            window_scale: Some(0),
+            ..SEND_TEMPL
+        },
+    );
+    assert_eq!(s2.state(), State::Established);
+    let _ = s2.pull(0).expect("the ACK of the SYN,ACK");
+    s2.send_slice(b"a").unwrap();
+    let first = s2.pull(0).expect("the first small segment");
+    assert_eq!(first.payload, b"a");
+    s2.send_slice(b"b").unwrap();
+    let second = s2.pull(0).expect("the second small segment, Nagle off");
+    assert_eq!(second.payload, b"b");
 }

@@ -68,7 +68,6 @@ structure Stack where
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)
-  negative_advice_count : Std.U64
   link_failed : Bool
 
 end fictionet_stack

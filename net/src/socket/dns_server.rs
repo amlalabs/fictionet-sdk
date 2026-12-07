@@ -122,7 +122,7 @@ impl<'b> Connection<'b> {
     }
 
     /// Hands the socket as much of the unsent reply frames as it takes.
-    fn flush(&mut self, socket: &mut tcp::Socket<'_>) {
+    fn flush(&mut self, socket: &mut tcp::Member<'_>) {
         let written = self.written.min(self.out.len());
         self.written = written;
         self.sent = self.sent.min(written);

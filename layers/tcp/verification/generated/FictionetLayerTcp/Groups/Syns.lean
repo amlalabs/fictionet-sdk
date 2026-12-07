@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::Syns]
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 @[discriminant isize]
 inductive Syns where
 | Taken : Syns
@@ -81,8 +80,7 @@ impl_def Syns.Insts.CoreCmpEq : core.cmp.Eq Syns := {
 }
 
 /-- [fictionet_layer_tcp::syns_of]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def syns_of
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result Syns

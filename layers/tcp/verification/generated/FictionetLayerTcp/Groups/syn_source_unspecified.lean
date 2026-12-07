@@ -53,8 +53,7 @@ def syn_ignored_at
     ok ((b1 || b2) || b3)
 
 /-- [fictionet_layer_tcp::syn_ignored]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def syn_ignored
   (flags : Std.U8) (syns : Syns)
   (network : fictionet_proto_tcp.segment.Network) :

@@ -19,6 +19,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::FireTimers;
 use crate::common::Opens;
 
 use std::collections::BTreeMap;
@@ -1146,13 +1147,13 @@ impl Episode {
     fn pull_all(&mut self, i: usize, rep: &mut Report) {
         let mut out = vec![0u8; 70000];
         // Timers due now run first, so each pull plans from the row it sees.
-        self.call(i, Call::Tick, rep, |h, now| h.tick(now));
+        self.call(i, Call::Tick, rep, |h, now| h.fire_timers(now));
         for _ in 0..200 {
             let pre = self.hosts[i].rows[0].incarnation;
             let now = self.now;
             let mut got = None;
             self.call(i, Call::Pull, rep, |h, now| {
-                got = h.pull(&mut out, now).map(|(n, _)| n);
+                got = pull(h, &mut out, now).map(|(n, _)| n);
             });
             let Some(n) = got else { break };
             let mut seg = out[..n].to_vec();
@@ -1267,7 +1268,7 @@ impl Episode {
         let p = self.chan.remove(k);
         // Timers due now run first (a take steps the clock and would run
         // them inside the arrival).
-        self.call(p.to, Call::Tick, rep, |h, now| h.tick(now));
+        self.call(p.to, Call::Tick, rep, |h, now| h.fire_timers(now));
         let r = self.hosts[p.to].rows[0].incarnation;
         let call = Call::Take {
             flags: flags_of(&p.bytes),
@@ -1299,14 +1300,14 @@ impl Episode {
         let take = self.rng.below(8000) as usize;
         let step = self.step;
         let ends = self.ends;
-        self.call(i, Call::Tick, rep, |h, now| h.tick(now));
+        self.call(i, Call::Tick, rep, |h, now| h.fire_timers(now));
         self.call(i, Call::User, rep, |h, now| {
             let row = &mut h.rows[0];
             if what < 55 {
                 let data = vec![(step & 0xff) as u8; len];
-                let _ = row.send(&data);
+                let _ = row_send(h, 0, &data);
             } else if what < 85 {
-                let n = row.receive_queue().min(take);
+                let n = row.recv_buffer.len.min(take);
                 row.consume(n);
             } else if what < 89 + (step / 100) as u64 && (step > 40 || mode == 1) {
                 let _ = row.close();
@@ -1356,7 +1357,7 @@ impl Episode {
                     self.now += 1000;
                 }
                 for i in 0..2 {
-                    self.call(i, Call::Tick, rep, |h, now| h.tick(now));
+                    self.call(i, Call::Tick, rep, |h, now| h.fire_timers(now));
                 }
             }
             rep.steps += 1;
@@ -1759,7 +1760,7 @@ fn syn_received(rtos: usize, waiting: bool, seed: u32) -> (Host, Host, u64) {
         let at = b.rows[0].incarnation.timers.retransmit;
         assert_ne!(at, FAR);
         now = at;
-        b.tick(now);
+        b.fire_timers(now);
         b.unblocked();
     }
     for _ in 0..rtos {
@@ -1767,7 +1768,7 @@ fn syn_received(rtos: usize, waiting: bool, seed: u32) -> (Host, Host, u64) {
         let at = b.rows[0].incarnation.timers.retransmit;
         assert_ne!(at, FAR);
         now = at;
-        b.tick(now);
+        b.fire_timers(now);
     }
     for s in drain(&mut b, now) {
         let _ = a.take(&B_TO_A, &s, Syns::Taken, now);
@@ -1874,10 +1875,10 @@ fn reno_inflation_past_largest_then_cubic_drop() -> (Option<String>, Option<Stri
     let (mut a, mut b) = pair(o, 77);
     let mss = a.rows[0].incarnation.congestion.mss;
     // Some data acknowledged first (RFC 6582: SND.UNA past recover = ISS).
-    a.rows[0].send(&vec![1u8; mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![1u8; mss as usize]).unwrap();
     settle(&mut a, &mut b, 2);
     let data = vec![3u8; 8 * mss as usize];
-    assert_eq!(a.rows[0].send(&data).unwrap(), data.len());
+    assert_eq!(row_send(&mut a, 0, &data).unwrap(), data.len());
     let lost = drain(&mut a, 2);
     assert!(lost.len() >= 2);
     let una = a.rows[0].incarnation.send.una;
@@ -1960,18 +1961,18 @@ fn zero_window_resend_keeps_probes_answered() {
     let _ = &mut b;
     let mut now = 10;
     // One segment out, acknowledged with window 0.
-    a.rows[0].send(&vec![1u8; mss]).unwrap();
+    row_send(&mut a, 0, &vec![1u8; mss]).unwrap();
     let _ = drain(&mut a, now);
     let max = a.rows[0].incarnation.send.max;
     let zero = to_a(&a, seq_b, max, F_ACK, 0, &[]);
     let _ = a.take(&B_TO_A, &zero, Syns::Taken, now);
     // Data waits; the persist timer sends the probe.
-    a.rows[0].send(&vec![2u8; 4 * mss]).unwrap();
+    row_send(&mut a, 0, &vec![2u8; 4 * mss]).unwrap();
     let _ = drain(&mut a, now);
     let mut probe = None;
     for _ in 0..20 {
         now = a.earliest().max(now + 1);
-        a.tick(now);
+        a.fire_timers(now);
         let got = drain(&mut a, now);
         if let Some(s) = got.iter().find(|s| text_len(s) == 1) {
             probe = Some(s.clone());
@@ -2016,7 +2017,7 @@ fn zero_window_resend_keeps_probes_answered() {
     let mut resend = None;
     for _ in 0..20 {
         now = a.earliest().max(now + 1);
-        a.tick(now);
+        a.fire_timers(now);
         let got = drain(&mut a, now);
         if let Some(s) = got.iter().find(|s| text_len(s) > 0) {
             resend = Some(s.clone());
@@ -2101,7 +2102,7 @@ fn ecn_hold_never_at_iss_after_syn_ack_timeouts() {
         };
         a.connect(0, ends, 1).unwrap();
         a.rows[0].set_ecn(true);
-        let (n, _) = a.pull(&mut out, 1).expect("SYN");
+        let (n, _) = pull(&mut a, &mut out, 1).expect("SYN");
         let syn = out[..n].to_vec();
         b.take(&A_TO_B, &syn, Syns::Taken, 1);
         let mut now = 1;
@@ -2110,7 +2111,7 @@ fn ecn_hold_never_at_iss_after_syn_ack_timeouts() {
         assert!(ecn_on(&b.rows[0].incarnation));
         for _ in 0..rtos {
             now = b.rows[0].incarnation.timers.retransmit;
-            b.tick(now);
+            b.fire_timers(now);
             drain(&mut b, now);
         }
         if close {
@@ -2215,7 +2216,7 @@ fn syn_sent_timeout_keeps_cwnd_at_most_smss() {
                 };
                 a.connect(0, ends, 1).unwrap();
                 if opts & 8 != 0 {
-                    let _ = a.rows[0].send(&[7; 3000]);
+                    let _ = row_send(&mut a, 0, &[7; 3000]);
                 }
                 let _ = drain(&mut a, 1);
                 let mut check = |a: &Host, what: &str| {
@@ -2235,14 +2236,14 @@ fn syn_sent_timeout_keeps_cwnd_at_most_smss() {
                 for k in 0..4u64 {
                     if mtu != 0 && k == icmp_at {
                         let iss = a.rows[0].incarnation.send.iss;
-                        let _ = a.rows[0].icmp_error(too_big(mtu), false, wire(iss));
+                        let _ = icmp_error(&mut a, 0, too_big(mtu), wire(iss));
                         check(&a, "icmp");
                     }
                     let now = a.rows[0].incarnation.timers.retransmit;
                     if now == FAR {
                         break;
                     }
-                    a.tick(now);
+                    a.fire_timers(now);
                     check(&a, "tick");
                     let _ = drain(&mut a, now);
                     check(&a, "drain");
@@ -2307,7 +2308,7 @@ fn unseated_rows_cwnd_above_smss_targeted() {
             checked += 1;
             if mtu != 0 {
                 let iss = a.rows[0].incarnation.send.iss;
-                let _ = a.rows[0].icmp_error(too_big(mtu), false, wire(iss));
+                let _ = icmp_error(&mut a, 0, too_big(mtu), wire(iss));
                 check(&a.rows[0].incarnation, &format!("{what} icmp"));
                 checked += 1;
             }
@@ -2344,7 +2345,7 @@ fn unseated_rows_cwnd_above_smss_targeted() {
                 checked += 1;
                 if mtu != 0 {
                     let iss = b.rows[0].incarnation.send.iss;
-                    let _ = b.rows[0].icmp_error(too_big(mtu), false, wire(iss));
+                    let _ = icmp_error(&mut b, 0, too_big(mtu), wire(iss));
                     check(&b.rows[0].incarnation, &format!("{what} icmp"));
                     checked += 1;
                 }

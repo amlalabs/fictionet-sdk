@@ -290,7 +290,7 @@ impl Host {
     }
 
     fn dns_mut(&mut self, handle: SocketHandle) -> &mut DnsSocket<'static> {
-        self.set.get_mut(handle)
+        self.set.get_mut::<DnsSocket<'static>>(handle)
     }
 }
 

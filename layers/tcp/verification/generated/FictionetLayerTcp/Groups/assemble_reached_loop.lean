@@ -57,8 +57,7 @@ def assemble.reached
   ok ((cur, left), rows1)
 
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::reached]:
-    Source: 'layers/tcp/src/assemble.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/assemble.rs' -/
 def assemble.Runs.reached
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice

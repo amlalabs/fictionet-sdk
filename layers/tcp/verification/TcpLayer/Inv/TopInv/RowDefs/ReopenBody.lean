@@ -196,7 +196,8 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
     (match settings.hop_limit with | none => tcpEndpointConfig.ttl | some v => v.val) ∧
   TcpProtoSpec.openedPassively pTr =
     (match sv.opened with | .Passive => true | .Active => false) ∧
-  (let net := match ends.network with
+  (sv.agreed.stamps = .On →
+   let net := match ends.network with
     | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
     | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
    sv.send_cold.ts_offset.val =

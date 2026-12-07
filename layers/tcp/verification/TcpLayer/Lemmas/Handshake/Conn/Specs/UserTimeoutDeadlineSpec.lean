@@ -390,6 +390,11 @@ theorem quoted_ends_spec (orig : Slice U8) :
           exact ⟨.V4 (core.num.U32.from_be_bytes a4) (core.num.U32.from_be_bytes b4),
             by simp [TcpEffect.network_of_eq, lift]⟩⟩
 
+/-- The timestamp offset a SYN taken in LISTEN leaves on the accepted row: the
+connection's offset `ts_off` when the row offers Timestamps, else the row's own. -/
+def listenOffset {B E : Type} (accepted : conn.Conn B E) (ts_off : U32) : U32 :=
+  if accepted.settings.offer_timestamps then ts_off else accepted.send_cold.ts_offset
+
 theorem listen_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -401,12 +406,13 @@ theorem listen_spec {B E : Type}
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.None, row)) ∧
     ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) != 0#u8 →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.Reset seg.ack, row)) ∧
-    ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 → (seg.flags &&& arrive.SYN) != 0#u8 →
+    (∀ ts_off, ts_offset key ends = ok ts_off →
+      (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 → (seg.flags &&& arrive.SYN) != 0#u8 →
       (seg.flags &&& arrive.FIN) = 0#u8 →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now =
-        (do let ts_off ← ts_offset key ends
-            let accepted ← user.Conn.accept_syn bR bM eR eM row mss window_scale sack_permitted seg ends now
-            let stamped := { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := ts_off } }
+        (do let accepted ← user.Conn.accept_syn bR bM eR eM row mss window_scale sack_permitted seg ends now
+            let stamped := { accepted with incarnation.send_cold :=
+              { accepted.send_cold with ts_offset := listenOffset accepted ts_off } }
             if accepted.agreed.send_mss = 0#u64 then
               let closed ← arrive.Conn.reset bR bM eR eM stamped
               let reply ← arrive.reset_for seg
@@ -420,7 +426,13 @@ theorem listen_spec {B E : Type}
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hrst; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst]
   · intro hrst hack; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack]
-  · intro hrst hack hsyn hfin; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn, hfin]
+  · intro ts_off hts hrst hack hsyn hfin
+    simp only [TcpEffect.listen_eq]
+    rw [hhas, bind_ok]
+    simp [hrst, hhas, hack, hsyn, hfin]
+    congr 1
+    funext accepted
+    cases h : accepted.settings.offer_timestamps <;> simp [listenOffset, h, hts]
   · intro hrst hack hdrop
     simp only [TcpEffect.listen_eq]
     rw [hhas, bind_ok]

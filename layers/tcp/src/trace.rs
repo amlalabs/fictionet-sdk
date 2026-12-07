@@ -45,10 +45,6 @@
 //!   `Conn::closed` on zeroed buffers), key `seed.to_le_bytes()` then zeros.
 //! - `HK <connections> <receive_bytes> <send_bytes> <runs> <resets> <key>`:
 //!   the same with any key and `resets`.
-//! - `N`: the socket set's host (`fictionet-net`), made as the set makes it:
-//!   no rows (`count` 0), `owed` `[NO_RESET; RESETS]`, key zero, `turn` 0,
-//!   `prepared` `Nothing`, `built` `NONE`, both flags false,
-//!   `deferred_mask` 0, `deferred_at` `u64::MAX`, `clock` 0.
 //!
 //! The host's calls (the lines of `clause_corpus.rs` kept as they are):
 //!
@@ -67,10 +63,7 @@
 //!   Syns::Taken, ce, now)` (`take` is `take_with_ce` with `ce` 0).
 //!   `TG <now> <ce> <syns> NET <bytes> = <Arrived>`: the same over any network,
 //!   `syns` 1 for `Taken`, 0 for `Ignored`.
-//! - `P <now> none` or `P <now> <src> <dst> <bytes>`: `pull(&mut [0; 1600],
-//!   now)`; `PG <now> <len> none` or `PG <now> <len> NET <bytes>`: with a
-//!   buffer of `len` octets, or a V6 segment.
-//! - `K <now>`: `tick(now)`. `L <now>`: an arrival that held nothing for a
+//! - `L <now>`: an arrival that held nothing for a
 //!   row (`Takes::arrive` with no segment, or before an ICMP error): the
 //!   host's clock stepped to `now`.
 //! - `R <packet> <start> <upper> <end> <protocol> <hop_limit> <fragment>
@@ -79,11 +72,10 @@
 //!   `unsent <now>`, `deferred <now>`, `unblock`: the `Layer` calls
 //!   (`prepare`, `write_chosen`, `unsent_chosen`, `deferred_chosen`,
 //!   `clear_deferred`). `toolarge <now>
-//!   <mtu>`: `too_large_chosen(now, mtu)`. `choose <now> = none|<len> NET`.
+//!   <mtu>`: `too_large_chosen(now, mtu)`.
 //! - `pull_report = <pulled>`,
-//!   `report <now> = <pulled>` (`Takes::pull`), `advice = none|<Query
-//!   Debug>`; `pulled` is `readable <n>`, `report <Debug>`, `refused <e>`,
-//!   `taken` or `nothing`.
+//!   `report <now> = <pulled>` (`Takes::pull`); `pulled` is `readable <n>`,
+//!   `report <Debug>`, `refused <e>`, `taken` or `nothing`.
 //!
 //! What the caller changed between two calls, before the next:
 //!
@@ -93,21 +85,20 @@
 //!   `Conn::closed` on zeroed buffers and run tables of those lengths.
 //!   `empty <row>`: the place holds no row.
 //! - `U <row> <call>`: a call on the row itself: `close = RESULT`, `abort =
-//!   RESULT`, `open_passive <port> BOUND = RESULT`, `open_active ENDS <now> =
-//!   RESULT`, `set nagle|ts|ecn|reports <0|1>`, `set
+//!   RESULT`, `open_passive <port> BOUND <generation> = RESULT`, `open_active ENDS
+//!   <now> <generation> = RESULT` (`generation` the one the caller gave), `set nagle|ts|ecn|reports <0|1>`, `set
 //!   keepalive|usertimeout|r2|challengeinterval <ms>`, `set tos|challengelimit
-//!   <n>`, `nagle_off`, `hop_limit -|<n> = <0|1>`, `algorithm reno|cubic`,
-//!   `setting <setting>` (`apply_setting`), `take_advice = <0|1>`,
+//!   <n>`, `hop_limit -|<n> = <0|1>`, `algorithm reno|cubic`,
+//!   `setting <setting>` (`apply_setting`),
 //!   `take_report = <Debug>`, `enter_time_wait <now>`, `seat_iss <iss>`,
-//!   `send <octets> = ok <n>|err <e>`, `consume <n>`, `receive_read <n> = RESULT`, `commit <octets>`,
-//!   `send_written <octets> = RESULT`, `send_written_urgent <octets>
+//!   `consume <n>`, `send_written_urgent <octets>
 //!   <urgent> = RESULT` (the octets were written in the send buffer's free
-//!   room first), `icmp_error <kind> <code> <rest> <v6> <seq> = <Effect>`,
+//!   room first),
 //!   `icmp_error_with_quote <kind> <code> <rest> <v6> <seq> <total> <ihl> =
-//!   <Effect>`; and the socket layer's own writes, `settings <nagle> <r2>
-//!   <user_timeout> <keep_alive> <reports> <tos> <hop|-> <timestamps> <ecn>
-//!   <ack_delay> reno|cubic <challenge_limit> <challenge_interval>` (the
-//!   row's settings, every field) and `ends ENDS <tx_base_sum>`.
+//!   <Effect>`; and `settings <nagle> <r2> <user_timeout> <keep_alive>
+//!   <reports> <tos> <hop|-> <timestamps> <ecn> <ack_delay> reno|cubic
+//!   <challenge_limit> <challenge_interval>`: the caller wrote the row's
+//!   settings itself, with no call of the row's in between (every field).
 
 use core::fmt::{Debug, Write as _};
 use std::borrow::ToOwned;
@@ -134,7 +125,7 @@ use crate::{Algorithm, Bound, CallError, Conn, Ends, Memory, Settings, Tcp};
 pub mod replay;
 
 /// The places a row keeps for its own calls between two host calls.
-pub const NOTES: usize = 32;
+pub(crate) const NOTES: usize = 32;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static FILES: Mutex<Option<HashMap<String, usize>>> = Mutex::new(None);
@@ -229,7 +220,7 @@ fn file_name(label: &str) -> String {
 
 /// `x` and the octets in lowercase hex.
 #[must_use]
-pub fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len() * 2 + 1);
     s.push('x');
     for b in bytes {
@@ -239,7 +230,7 @@ pub fn hex(bytes: &[u8]) -> String {
 }
 
 /// A value's `Debug` with its whitespace taken out: one token.
-pub fn dbg<T: Debug>(t: &T) -> String {
+pub(crate) fn dbg<T: Debug>(t: &T) -> String {
     format!("{t:?}")
         .chars()
         .filter(|c| !c.is_whitespace())
@@ -248,7 +239,7 @@ pub fn dbg<T: Debug>(t: &T) -> String {
 
 /// `N4 <source> <destination>` or `N6 <source hex> <destination hex>`.
 #[must_use]
-pub fn net(n: &Network) -> String {
+pub(crate) fn net(n: &Network) -> String {
     match *n {
         Network::V4 {
             source,
@@ -267,13 +258,13 @@ pub fn net(n: &Network) -> String {
 
 /// The network as the segments this host sends read it, then the ports.
 #[must_use]
-pub fn ends(e: &Ends) -> String {
+pub(crate) fn ends(e: &Ends) -> String {
     format!("{} {} {}", net(&e.network), e.local_port, e.remote_port)
 }
 
 /// A v4 address as its u32, a v6 one as `x` and its 16 octets.
 #[must_use]
-pub fn address(a: &Address) -> String {
+pub(crate) fn address(a: &Address) -> String {
     match a {
         Address::V4(b) => u32::from_be_bytes(*b).to_string(),
         Address::V6(b) => hex(b),
@@ -282,8 +273,8 @@ pub fn address(a: &Address) -> String {
 
 /// `any`, `v4 <a>` or `v6 <hex>`.
 #[must_use]
-pub fn bound(b: &Bound) -> String {
-    match *b {
+pub(crate) fn bound(b: Bound) -> String {
+    match b {
         Bound::Any => "any".to_owned(),
         Bound::V4(a) => format!("v4 {a}"),
         Bound::V6(a) => format!("v6 {}", hex(&a.to_be_bytes())),
@@ -292,7 +283,7 @@ pub fn bound(b: &Bound) -> String {
 
 /// `ok` or `err <CallError>`.
 #[must_use]
-pub fn unit(r: &Result<(), CallError>) -> String {
+pub(crate) fn unit(r: &Result<(), CallError>) -> String {
     match r {
         Ok(()) => "ok".to_owned(),
         Err(e) => format!("err {e:?}"),
@@ -301,7 +292,7 @@ pub fn unit(r: &Result<(), CallError>) -> String {
 
 /// A setting as the `set` call of a `C` line names it.
 #[must_use]
-pub fn setting(s: &TcpSetting) -> String {
+pub(crate) fn setting(s: &TcpSetting) -> String {
     match *s {
         TcpSetting::Nagle(on) => format!("nagle {}", u8::from(on)),
         TcpSetting::Timestamps(on) => format!("ts {}", u8::from(on)),
@@ -323,7 +314,7 @@ pub fn setting(s: &TcpSetting) -> String {
 
 /// Every field of a row's settings, in declaration order.
 #[must_use]
-pub fn settings(s: &Settings) -> String {
+pub(crate) fn settings(s: &Settings) -> String {
     format!(
         "{} {} {} {} {} {} {} {} {} {} {} {} {}",
         u8::from(matches!(s.nagle, crate::Nagle::On)),
@@ -353,7 +344,7 @@ const fn algorithm(a: Algorithm) -> &'static str {
 
 /// A host call as `clause_corpus.rs` writes it.
 #[must_use]
-pub fn host_call(call: &TcpHostCall) -> String {
+pub(crate) fn host_call(call: &TcpHostCall) -> String {
     match *call {
         TcpHostCall::OpenActive {
             row,
@@ -400,7 +391,7 @@ pub fn host_call(call: &TcpHostCall) -> String {
 /// A host call's answer, and the octets a RECEIVE took (`got`: the ready
 /// octets it was made on), as `clause_corpus.rs` writes them.
 #[must_use]
-pub fn host_answer(answer: &TcpHostAnswer, got: &[u8]) -> String {
+pub(crate) fn host_answer(answer: &TcpHostAnswer, got: &[u8]) -> String {
     let a = match answer {
         TcpHostAnswer::Named(n) => format!("named {} {}", n.row, n.generation),
         TcpHostAnswer::Taken => "taken".to_owned(),
@@ -417,7 +408,7 @@ pub fn host_answer(answer: &TcpHostAnswer, got: &[u8]) -> String {
 
 /// An ICMP error as the `R` line writes it.
 #[must_use]
-pub fn errored(e: &Errored<&[u8]>) -> String {
+pub(crate) fn errored(e: &Errored<&[u8]>) -> String {
     let specific = match e.specific {
         Specific::Destination => "dst".to_owned(),
         Specific::Own4(a) => format!("own4 {}", u32::from_be_bytes(a)),
@@ -441,30 +432,24 @@ pub fn errored(e: &Errored<&[u8]>) -> String {
 
 /// A row call kept until the host's next call.
 #[derive(Clone, Copy)]
-pub enum Note {
+pub(crate) enum Note {
     /// No call.
     Empty,
     /// A `const` call with its arguments and answer.
     Call(Const),
-    /// The caller wrote the row's settings (the socket layer).
-    Settings(Settings),
-    /// The caller wrote the row's ends and their sum (the socket layer).
-    Ends(Ends, u64),
 }
 
 /// The `const` row calls, with their arguments and answers.
 #[derive(Clone, Copy)]
-pub enum Const {
+pub(crate) enum Const {
     /// `close`.
     Close(Result<(), CallError>),
     /// `abort`.
     Abort(Result<(), CallError>),
-    /// `open_passive(port, bound)`.
-    OpenPassive(u16, Bound, Result<(), CallError>),
+    /// `open_passive(port, bound, generation)`.
+    OpenPassive(u16, Bound, u64, Result<(), CallError>),
     /// `set_nagle`.
     Nagle(bool),
-    /// `set_nagle_off`.
-    NagleOff,
     /// `set_keep_alive`.
     KeepAlive(u64),
     /// `set_user_timeout`.
@@ -473,8 +458,6 @@ pub enum Const {
     Timestamps(bool),
     /// `set_r2`.
     R2(u64),
-    /// `take_negative_advice`.
-    TakeAdvice(bool),
     /// `set_tos`.
     Tos(u8),
     /// `set_hop_limit`.
@@ -502,14 +485,14 @@ impl Const {
         match self {
             Self::Close(r) => format!("close = {}", unit(r)),
             Self::Abort(r) => format!("abort = {}", unit(r)),
-            Self::OpenPassive(p, b, r) => format!("open_passive {p} {} = {}", bound(b), unit(r)),
+            Self::OpenPassive(p, b, g, r) => {
+                format!("open_passive {p} {} {g} = {}", bound(*b), unit(r))
+            }
             Self::Nagle(on) => format!("set nagle {}", u8::from(*on)),
-            Self::NagleOff => "nagle_off".to_owned(),
             Self::KeepAlive(ms) => format!("set keepalive {ms}"),
             Self::UserTimeout(ms) => format!("set usertimeout {ms}"),
             Self::Timestamps(on) => format!("set ts {}", u8::from(*on)),
             Self::R2(ms) => format!("set r2 {ms}"),
-            Self::TakeAdvice(b) => format!("take_advice = {}", u8::from(*b)),
             Self::Tos(t) => format!("set tos {t}"),
             Self::HopLimit(h, ok) => format!(
                 "hop_limit {} = {}",
@@ -529,7 +512,7 @@ impl Const {
 }
 
 /// What a row keeps of its own calls (a field of `Conn` with the feature).
-pub struct ConnTrace {
+pub(crate) struct ConnTrace {
     notes: [Note; NOTES],
     len: usize,
     depth: u32,
@@ -545,7 +528,7 @@ pub struct ConnTrace {
 
 impl ConnTrace {
     /// No calls, in no host.
-    pub const NEW: Self = Self {
+    pub(crate) const NEW: Self = Self {
         notes: [Note::Empty; NOTES],
         len: 0,
         depth: 0,
@@ -587,15 +570,13 @@ fn note_text(n: &Note) -> Option<String> {
     Some(match n {
         Note::Empty => return None,
         Note::Call(k) => k.text(),
-        Note::Settings(s) => format!("settings {}", settings(s)),
-        Note::Ends(e, sum) => format!("ends {} {sum}", ends(e)),
     })
 }
 
 /// Whether the call is the row's outermost: a row's call made by another
 /// of its calls is not recorded.
 #[derive(Clone, Copy)]
-pub struct ConnMark {
+pub(crate) struct ConnMark {
     outer: bool,
 }
 
@@ -620,25 +601,8 @@ fn conn_leave_text<B, E>(m: ConnMark, c: &mut Conn<B, E>, text: impl FnOnce() ->
     }
 }
 
-/// The socket layer wrote `c.settings` (or a field of it).
-pub const fn wrote_settings<B, E>(c: &mut Conn<B, E>) {
-    if c.trace.depth == 0 {
-        let s = c.settings;
-        c.trace.note(Note::Settings(s));
-    }
-}
-
-/// The socket layer wrote `c.incarnation.ends` and `tx_base_sum`.
-pub const fn wrote_ends<B, E>(c: &mut Conn<B, E>) {
-    if c.trace.depth == 0 {
-        let e = c.incarnation.ends;
-        let s = c.incarnation.tx_base_sum;
-        c.trace.note(Note::Ends(e, s));
-    }
-}
-
 /// The hooks of a row's calls (`#[traced(conn::...)]`).
-pub mod conn {
+pub(crate) mod conn {
     use super::{
         Bound, CallError, Conn, ConnMark, Const, Ends, String, TcpSetting, conn_enter, conn_leave,
         conn_leave_text, dbg, ends, format, hex,
@@ -662,10 +626,6 @@ pub mod conn {
 
     constant!(close_before, close_after, (), Result<(), CallError>, |r| Const::Close(*r));
     constant!(abort_before, abort_after, (), Result<(), CallError>, |r| Const::Abort(*r));
-    constant!(nagle_off_before, nagle_off_after, (), (), |_r| {
-        Const::NagleOff
-    });
-
     macro_rules! one {
         ($before:ident, $after:ident, $ty:ty, $ret:ty, |$v:ident, $r:ident| $note:expr) => {
             #[doc = "Recorder hook."]
@@ -732,14 +692,6 @@ pub mod conn {
     );
 
     /// Recorder hook.
-    pub const fn take_advice_before<B, E>(c: &mut Conn<B, E>) -> ConnMark {
-        conn_enter(c)
-    }
-    /// Recorder hook.
-    pub const fn take_advice_after<B, E>(m: ConnMark, c: &mut Conn<B, E>, r: &mut bool) {
-        conn_leave(m, c, Const::TakeAdvice(*r));
-    }
-    /// Recorder hook.
     pub const fn take_report_before<B, E>(c: &mut Conn<B, E>) -> ConnMark {
         conn_enter(c)
     }
@@ -756,17 +708,17 @@ pub mod conn {
         c: &mut Conn<B, E>,
         port: &u16,
         bound: &Bound,
-        _generation: &u64,
-    ) -> (ConnMark, u16, Bound) {
-        (conn_enter(c), *port, *bound)
+        generation: &u64,
+    ) -> (ConnMark, u16, Bound, u64) {
+        (conn_enter(c), *port, *bound, *generation)
     }
     /// Recorder hook.
     pub const fn open_passive_after<B, E>(
-        m: (ConnMark, u16, Bound),
+        m: (ConnMark, u16, Bound, u64),
         c: &mut Conn<B, E>,
         r: &mut Result<(), CallError>,
     ) {
-        conn_leave(m.0, c, Const::OpenPassive(m.1, m.2, *r));
+        conn_leave(m.0, c, Const::OpenPassive(m.1, m.2, m.3, *r));
     }
 
     // The calls that are not `const`: written out at once.
@@ -776,9 +728,12 @@ pub mod conn {
         c: &mut Conn<B, E>,
         e: &Ends,
         now: &u64,
-        _generation: &u64,
+        generation: &u64,
     ) -> (ConnMark, String) {
-        (conn_enter(c), format!("open_active {} {now}", ends(e)))
+        (
+            conn_enter(c),
+            format!("open_active {} {now} {generation}", ends(e)),
+        )
     }
     /// Recorder hook.
     pub fn open_active_after<B, E>(
@@ -797,29 +752,6 @@ pub mod conn {
         conn_leave_text(m.0, c, move || format!("seat_iss {}", m.1));
     }
     /// Recorder hook.
-    pub fn send_before<B, E>(c: &mut Conn<B, E>, data: &&[u8]) -> (ConnMark, String) {
-        let m = conn_enter(c);
-        (
-            m,
-            if m.outer && super::recording() {
-                hex(data)
-            } else {
-                String::new()
-            },
-        )
-    }
-    /// Recorder hook.
-    pub fn send_after<B, E>(
-        m: (ConnMark, String),
-        c: &mut Conn<B, E>,
-        r: &mut Result<usize, CallError>,
-    ) {
-        conn_leave_text(m.0, c, move || match r {
-            Ok(n) => format!("send {} = ok {n}", m.1),
-            Err(e) => format!("send {} = err {e:?}", m.1),
-        });
-    }
-    /// Recorder hook.
     pub const fn consume_before<B, E>(c: &mut Conn<B, E>, n: &usize) -> (ConnMark, usize) {
         (conn_enter(c), *n)
     }
@@ -827,30 +759,18 @@ pub mod conn {
     pub fn consume_after<B, E>(m: (ConnMark, usize), c: &mut Conn<B, E>, _r: &mut ()) {
         conn_leave_text(m.0, c, move || format!("consume {}", m.1));
     }
-    /// Recorder hook.
-    pub const fn receive_read_before<B, E>(c: &mut Conn<B, E>, n: &usize) -> (ConnMark, usize) {
-        (conn_enter(c), *n)
-    }
-    /// Recorder hook.
-    pub fn receive_read_after<B, E>(
-        m: (ConnMark, usize),
-        c: &mut Conn<B, E>,
-        r: &mut Result<(), CallError>,
-    ) {
-        conn_leave_text(m.0, c, move || {
-            format!("receive_read {} = {}", m.1, super::unit(r))
-        });
-    }
-
     /// The octets the caller wrote in place at the front of the send
     /// buffer's free room.
     fn written<B: AsRef<[u8]> + AsMut<[u8]>, E>(c: &mut Conn<B, E>, n: usize) -> String {
-        let free = c.send_buffer.free_mut();
+        let free: &mut [u8] = match c.send_buffer.free_runs_mut() {
+            Some((first, _)) => first,
+            None => &mut [],
+        };
         hex(&free[..n.min(free.len())])
     }
 
-    /// Recorder hook.
-    pub fn commit_before<B: AsRef<[u8]> + AsMut<[u8]>, E>(
+    /// What the hooks of a SEND in place keep: its octets.
+    fn written_before<B: AsRef<[u8]> + AsMut<[u8]>, E>(
         c: &mut Conn<B, E>,
         n: &usize,
     ) -> (ConnMark, String) {
@@ -863,33 +783,12 @@ pub mod conn {
         (m, s)
     }
     /// Recorder hook.
-    pub fn commit_after<B, E>(m: (ConnMark, String), c: &mut Conn<B, E>, _r: &mut ()) {
-        conn_leave_text(m.0, c, move || format!("commit {}", m.1));
-    }
-    /// Recorder hook.
-    pub fn send_written_before<B: AsRef<[u8]> + AsMut<[u8]>, E>(
-        c: &mut Conn<B, E>,
-        n: &usize,
-    ) -> (ConnMark, String) {
-        commit_before(c, n)
-    }
-    /// Recorder hook.
-    pub fn send_written_after<B, E>(
-        m: (ConnMark, String),
-        c: &mut Conn<B, E>,
-        r: &mut Result<(), CallError>,
-    ) {
-        conn_leave_text(m.0, c, move || {
-            format!("send_written {} = {}", m.1, super::unit(r))
-        });
-    }
-    /// Recorder hook.
     pub fn send_written_urgent_before<B: AsRef<[u8]> + AsMut<[u8]>, E>(
         c: &mut Conn<B, E>,
         n: &usize,
         urgent: &bool,
     ) -> (ConnMark, String) {
-        let (m, s) = commit_before(c, n);
+        let (m, s) = written_before(c, n);
         (m, format!("{s} {}", u8::from(*urgent)))
     }
     /// Recorder hook.
@@ -901,32 +800,6 @@ pub mod conn {
         conn_leave_text(m.0, c, move || {
             format!("send_written_urgent {} = {}", m.1, super::unit(r))
         });
-    }
-    /// Recorder hook.
-    pub fn icmp_error_before<B, E>(
-        c: &mut Conn<B, E>,
-        message: &IcmpMessage,
-        v6: &bool,
-        quoted_seq: &u32,
-    ) -> (ConnMark, String) {
-        (
-            conn_enter(c),
-            format!(
-                "icmp_error {} {} {} {} {quoted_seq}",
-                message.kind,
-                message.code,
-                hex(&message.rest),
-                u8::from(*v6)
-            ),
-        )
-    }
-    /// Recorder hook.
-    pub fn icmp_error_after<B, E>(
-        m: (ConnMark, String),
-        c: &mut Conn<B, E>,
-        r: &mut crate::Effect,
-    ) {
-        conn_leave_text(m.0, c, move || format!("{} = {}", m.1, dbg(r)));
     }
     /// Recorder hook.
     pub fn icmp_error_with_quote_before<B, E>(
@@ -962,13 +835,12 @@ pub mod conn {
 // The host.
 
 /// What a host keeps of its trace (a field of `Tcp` with the feature).
-pub struct HostTrace {
+pub(crate) struct HostTrace {
     id: u64,
     label: String,
     lines: Vec<String>,
     started: bool,
     stopped: Option<String>,
-    net: bool,
     seen: Vec<Option<usize>>,
     count: usize,
     key: [u8; 32],
@@ -977,7 +849,10 @@ pub struct HostTrace {
 }
 
 impl HostTrace {
-    fn make(net: bool) -> Self {
+    /// The trace of a host `Tcp::new` makes: its header is written when it
+    /// is made.
+    #[must_use]
+    pub(crate) fn new() -> Self {
         let id = if recording() {
             NEXT_ID.fetch_add(1, Ordering::Relaxed)
         } else {
@@ -993,27 +868,12 @@ impl HostTrace {
             lines: Vec::new(),
             started: false,
             stopped: None,
-            net,
             seen: Vec::new(),
             count: 0,
             key: [0; 32],
             turn: 0,
             bytes: 0,
         }
-    }
-
-    /// The trace of a host `Tcp::new` makes: its header is written when it
-    /// is made.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::make(false)
-    }
-
-    /// The trace of the socket set's host (`fictionet-net`), made with every
-    /// field as the set makes it: no rows, key zero (the `N` header).
-    #[must_use]
-    pub fn net() -> Self {
-        Self::make(true)
     }
 
     fn stop(&mut self, why: String) {
@@ -1069,7 +929,7 @@ impl Drop for HostTrace {
 }
 
 /// Whether a host call is its host's outermost recorded one.
-pub struct Mark {
+pub(crate) struct Mark {
     outer: bool,
     line: String,
 }
@@ -1092,12 +952,7 @@ fn row_shape<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[crate::Run]>>(
     reason = "one pass per kind of change, in the order they are written"
 )]
 fn sync<M: Memory>(t: &mut Tcp<M>) {
-    if !t.trace.started {
-        t.trace.started = true;
-        if t.trace.net {
-            t.trace.push("N".to_owned());
-        }
-    }
+    t.trace.started = true;
     if t.key != t.trace.key {
         t.trace.key = t.key;
         let line = format!("key {}", hex(&t.key));
@@ -1220,15 +1075,13 @@ fn leave<M: Memory>(t: &mut Tcp<M>, m: Mark, output: impl FnOnce() -> String) {
 }
 
 /// The hooks of the host's calls (`#[traced(host::...)]`).
-pub mod host {
+pub(crate) mod host {
     use super::{
         Debug, Errored, Mark, Memory, Network, String, Tcp, ToOwned, Vec, dbg, enter, errored,
         format, hex, host_answer, host_call, leave, net,
     };
     use crate::{Arenas, Arrived, Config, Syns, ToIp, ToUser, layout};
-    use fictionet_core::Address;
     use fictionet_core::layer::{Header, Pulled, Rows};
-    use fictionet_interface_datagrams::Query;
     use fictionet_interface_streams::Notice;
     use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
 
@@ -1375,59 +1228,6 @@ pub mod host {
     }
 
     /// Recorder hook.
-    pub fn choose_before<M: Memory>(t: &mut Tcp<M>, now: &u64) -> Mark {
-        begin(t, || format!("choose {now}"))
-    }
-    /// Recorder hook.
-    pub fn choose_after<M: Memory>(m: Mark, t: &mut Tcp<M>, r: &mut Option<(usize, Network)>) {
-        leave(t, m, || match r {
-            None => "none".to_owned(),
-            Some((len, n)) => format!("{len} {}", net(n)),
-        });
-    }
-
-    /// Recorder hook.
-    pub fn pull_before<M: Memory>(t: &mut Tcp<M>, out: &&mut [u8], now: &u64) -> Mark {
-        let len = out.len();
-        begin(t, || {
-            if len == 1600 {
-                format!("P {now}")
-            } else {
-                format!("PG {now} {len}")
-            }
-        })
-    }
-    /// Recorder hook.
-    pub fn pull_after<M: Memory>(
-        m: Mark,
-        t: &mut Tcp<M>,
-        out: &&mut [u8],
-        r: &mut Option<(usize, Network)>,
-    ) {
-        // The `P` line of `clause_corpus.rs`: no ` = `.
-        let Mark { outer, line: head } = m;
-        let line = match r {
-            None => format!("{head} none"),
-            Some((len, n)) => {
-                let bytes = hex(&out[..*len]);
-                match (head.starts_with("P "), *n) {
-                    (
-                        true,
-                        Network::V4 {
-                            source,
-                            destination,
-                        },
-                    ) => format!("{head} {source} {destination} {bytes}"),
-                    (true, _) => format!("PG {} 1600 {} {bytes}", &head[2..], net(n)),
-                    (false, _) => format!("{head} {} {bytes}", net(n)),
-                }
-            }
-        };
-        let m = Mark { outer, line };
-        leave(t, m, String::new);
-    }
-
-    /// Recorder hook.
     pub fn write_chosen_before<M: Memory>(t: &mut Tcp<M>, now: &u64, out: &&mut [u8]) -> Mark {
         begin(t, || format!("emit {now} {}", out.len()))
     }
@@ -1460,7 +1260,6 @@ pub mod host {
     pub fn too_large_chosen_after<M: Memory>(m: Mark, t: &mut Tcp<M>, _r: &mut ()) {
         leave(t, m, String::new);
     }
-    at_now!(tick_before, tick_after, "K");
 
     /// Recorder hook.
     pub fn clear_deferred_before<M: Memory>(t: &mut Tcp<M>) -> Mark {
@@ -1533,18 +1332,6 @@ pub mod host {
     /// Recorder hook.
     pub fn takes_pull_after<M: Memory>(m: Mark, t: &mut Tcp<M>, r: &mut Pulled<ToUser>) {
         leave(t, m, || pulled_text(r));
-    }
-    /// Recorder hook.
-    pub fn take_negative_advice_before<M: Memory>(t: &mut Tcp<M>) -> Mark {
-        begin(t, || "advice".to_owned())
-    }
-    /// Recorder hook.
-    pub fn take_negative_advice_after<M: Memory>(
-        m: Mark,
-        t: &mut Tcp<M>,
-        r: &mut Option<Query<Address>>,
-    ) {
-        leave(t, m, || option_dbg(r.as_ref()));
     }
     /// Recorder hook.
     pub fn prepare_before<M: Memory>(t: &mut Tcp<M>, now: &u64) -> Mark {

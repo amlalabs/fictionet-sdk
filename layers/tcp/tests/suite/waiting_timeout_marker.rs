@@ -2,6 +2,7 @@
 //! window as reduced. A later ECN-Echo for it does not request CWR.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_core::layer::Layer;
 use fictionet_layer_tcp::{
@@ -92,7 +93,7 @@ fn defer_first_and_expire(a: &mut Host, now: u64) -> u64 {
     assert_eq!(row.send.una, row.send.iss);
     let expiry = row.timers.retransmit;
     assert_ne!(expiry, FAR);
-    a.tick(expiry);
+    a.fire_timers(expiry);
     expiry
 }
 
@@ -125,7 +126,7 @@ fn passive_waiting_syn_ack_timeout_prevents_a_second_reduction() {
 
     // The SYN,ACK goes out; B's ACK of it carries ECN-Echo.
     a.unblocked();
-    while a.pull(&mut out, now).is_some() {}
+    while crate::common::pull(&mut a, &mut out, now).is_some() {}
     assert_eq!(a.rows[0].incarnation.send.max, iss + 1);
     assert!(!a.rows[0].incarnation.ecn.cwr_owed);
     now += 1;
@@ -162,12 +163,12 @@ fn active_waiting_syn_timeout_marker_survives_ecn_setup() {
     assert_eq!(row.ecn.reduced_until, iss + 1);
 
     a.unblocked();
-    while a.pull(&mut out, now).is_some() {}
+    while crate::common::pull(&mut a, &mut out, now).is_some() {}
     assert_eq!(a.rows[0].incarnation.send.max, iss + 1);
     let peer_iss = 5_000_000;
     now += 1;
     from_b(&mut a, &mut out, peer_iss, iss + 1, SYN | ACK | ECE, now);
-    while a.pull(&mut out, now).is_some() {}
+    while crate::common::pull(&mut a, &mut out, now).is_some() {}
     let row = &a.rows[0].incarnation;
     assert_eq!(row.state, State::Established);
     assert_eq!(row.agreed.ecn, Ecn::On);

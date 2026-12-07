@@ -5,23 +5,22 @@
 //! the native host makes from its inputs alone.
 
 use std::borrow::ToOwned;
+use std::boxed::Box;
 use std::format;
 use std::string::String;
 use std::vec;
 use std::vec::Vec;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Layer, Places, Rows, Takes};
+use fictionet_core::layer::{Layer, Rows, Takes};
 use fictionet_interface_datagrams::{Errored, IcmpMessage, Specific};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHopLimit, TcpHostCall, TcpName, TcpSetting};
 use fictionet_proto_tcp::segment::Network;
 
-use super::{
-    Const, HostTrace, dbg, ends, errored, hex, host_answer, host_call, net, quiet, settings, unit,
-};
+use super::{Const, dbg, ends, errored, hex, host_answer, host_call, net, quiet, settings, unit};
 use crate::{
-    Algorithm, Arenas, Bound, Built, Config, Conn, Ecn, Ends, Memory, NO_RESET, Nagle, Owed,
-    Prepared, RESETS, ReportSwitch, Run, Settings, Syns, Tcp, layout,
+    Algorithm, Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Nagle, Owed, RESETS,
+    ReportSwitch, Run, Settings, Syns, Tcp, layout,
 };
 
 /// A row of the replay's hosts.
@@ -35,52 +34,6 @@ impl Memory for Heap {
     type Runs = Vec<Run>;
     type Rows = Vec<Row>;
     type Owed = Vec<Owed>;
-}
-
-/// The rows of a socket set's host: places that may hold a row, the first
-/// `count` of them the host's.
-pub struct Slots {
-    /// The places.
-    pub places: Vec<Option<Row>>,
-    /// How many the host looks at.
-    pub count: usize,
-}
-
-impl Rows<Row> for Slots {
-    fn count(&self) -> usize {
-        self.count
-    }
-    fn row(&self, at: usize) -> Option<&Row> {
-        self.places.get(at).and_then(Option::as_ref)
-    }
-    fn row_mut(&mut self, at: usize) -> Option<&mut Row> {
-        self.places.get_mut(at).and_then(Option::as_mut)
-    }
-}
-
-impl Places<Row> for Slots {
-    fn place(&mut self, at: usize, row: Row) -> Result<(), Row> {
-        match self.places.get_mut(at) {
-            Some(p @ None) => {
-                *p = Some(row);
-                Ok(())
-            }
-            _ => Err(row),
-        }
-    }
-    fn take(&mut self, at: usize) -> Option<Row> {
-        self.places.get_mut(at).and_then(Option::take)
-    }
-}
-
-/// The memory of a socket set's host.
-pub struct SlotHeap;
-
-impl Memory for SlotHeap {
-    type Buffer = Vec<u8>;
-    type Runs = Vec<Run>;
-    type Rows = Slots;
-    type Owed = [Owed; RESETS];
 }
 
 /// The row changes a trace makes (`seat`, `empty`, `count`).
@@ -108,29 +61,6 @@ impl Seats for Vec<Row> {
     }
 }
 
-impl Seats for Slots {
-    fn seat(&mut self, at: usize, row: Row) -> Result<(), String> {
-        if self.places.len() <= at {
-            self.places.resize_with(at + 1, || None);
-        }
-        self.places[at] = Some(row);
-        Ok(())
-    }
-    fn empty(&mut self, at: usize) -> Result<(), String> {
-        if let Some(p) = self.places.get_mut(at) {
-            *p = None;
-        }
-        Ok(())
-    }
-    fn set_count(&mut self, n: usize) -> Result<(), String> {
-        if self.places.len() < n {
-            self.places.resize_with(n, || None);
-        }
-        self.count = n;
-        Ok(())
-    }
-}
-
 /// What a replay found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Replayed {
@@ -147,11 +77,6 @@ pub struct Replayed {
 #[must_use]
 pub fn replay(text: &str) -> Replayed {
     quiet(|| replay_quiet(text))
-}
-
-enum Host {
-    Made(std::boxed::Box<Tcp<Heap>>),
-    Set(std::boxed::Box<Tcp<SlotHeap>>),
 }
 
 fn replay_quiet(text: &str) -> Replayed {
@@ -173,11 +98,7 @@ fn replay_quiet(text: &str) -> Replayed {
     };
     out.same = 1;
     for (i, line) in lines.iter().enumerate().skip(1) {
-        let got = match &mut host {
-            Host::Made(t) => step(t, line),
-            Host::Set(t) => step(t, line),
-        };
-        match got {
+        match step(&mut host, line) {
             Ok(again) if again == *line => out.same += 1,
             Ok(again) => {
                 out.differs = Some((i + 1, (*line).to_owned(), again));
@@ -360,7 +281,7 @@ fn key_of(w: &str) -> Result<[u8; 32], String> {
 // ---------------------------------------------------------------------
 // Making the host.
 
-fn header(line: &str) -> Result<Host, String> {
+fn header(line: &str) -> Result<Box<Tcp<Heap>>, String> {
     let mut w = Words::new(line);
     match w.word()? {
         "H" | "HK" => {
@@ -400,30 +321,9 @@ fn header(line: &str) -> Result<Host, String> {
                 owed: vec![NO_RESET; need.owed],
             };
             Tcp::new(&config, arenas, key)
-                .map(|t| Host::Made(std::boxed::Box::new(t)))
+                .map(Box::new)
                 .ok_or_else(|| "Tcp::new refused the header's arenas".to_owned())
         }
-        "N" => Ok(Host::Set(std::boxed::Box::new(Tcp {
-            rows: Slots {
-                places: Vec::new(),
-                count: 0,
-            },
-            owed: [NO_RESET; RESETS],
-            owed_start: 0,
-            owed_len: 0,
-            key: [0; 32],
-            generation: 0,
-            turn: 0,
-            prepared: Prepared::Nothing,
-            built: Built::NONE,
-            reports_owed: false,
-            advice_owed: false,
-            too_big: None,
-            deferred_mask: 0,
-            deferred_at: u64::MAX,
-            clock: 0,
-            trace: HostTrace::net(),
-        }))),
         k => Err(format!("not a header: {k}")),
     }
 }
@@ -441,7 +341,10 @@ fn closed(rx: usize, tx: usize, early: usize, sacked: usize) -> Row {
 }
 
 fn written(row: &mut Row, bytes: &[u8]) -> Result<(), String> {
-    let free = row.send_buffer.free_mut();
+    let free: &mut [u8] = match row.send_buffer.free_runs_mut() {
+        Some((first, _)) => first,
+        None => &mut [],
+    };
     let room = free
         .get_mut(..bytes.len())
         .ok_or("more octets than the send buffer's room")?;
@@ -590,38 +493,6 @@ where
                 )
             }
         }
-        "P" | "PG" => {
-            let now: u64 = w.num()?;
-            let len = if kind == "P" { 1600 } else { w.num()? };
-            let mut out = vec![0; len];
-            let head = if kind == "P" {
-                format!("P {now}")
-            } else {
-                format!("PG {now} {len}")
-            };
-            match t.pull(&mut out, now) {
-                None => format!("{head} none"),
-                Some((n, network)) => {
-                    let bytes = hex(&out[..n]);
-                    match (kind, network) {
-                        (
-                            "P",
-                            Network::V4 {
-                                source,
-                                destination,
-                            },
-                        ) => format!("{head} {source} {destination} {bytes}"),
-                        ("P", _) => format!("PG {now} 1600 {} {bytes}", net(&network)),
-                        _ => format!("{head} {} {bytes}", net(&network)),
-                    }
-                }
-            }
-        }
-        "K" => {
-            let now = w.num()?;
-            t.tick(now);
-            line.to_owned()
-        }
         "L" => {
             let now = w.num()?;
             let _ = t.step_clock(now);
@@ -654,14 +525,6 @@ where
             };
             t.report(e);
             format!("R {}", errored(&e))
-        }
-        "choose" => {
-            let now = w.num()?;
-            let r = t.choose(now);
-            match r {
-                None => format!("choose {now} = none"),
-                Some((len, n)) => format!("choose {now} = {len} {}", net(&n)),
-            }
         }
         "emit" => {
             let now = w.num()?;
@@ -699,13 +562,6 @@ where
             let r = Takes::pull(t, now);
             format!("report {now} = {}", super::host::pulled_text(&r))
         }
-        "advice" => {
-            let r = t.take_negative_advice();
-            format!(
-                "advice = {}",
-                r.map_or_else(|| "none".to_owned(), |q| dbg(&q))
-            )
-        }
         "prepare" => {
             let now: u64 = w.num()?;
             let r = Layer::prepare(t, now);
@@ -728,7 +584,8 @@ fn row_step(row: &mut Row, w: &mut Words<'_>) -> Result<String, String> {
         "open_passive" => {
             let port = w.num()?;
             let b = w.bound()?;
-            Const::OpenPassive(port, b, row.open_passive(port, b, row.generation + 1))
+            let generation = w.num()?;
+            Const::OpenPassive(port, b, generation, row.open_passive(port, b, generation))
         }
         "set" => match w.word()? {
             "nagle" => {
@@ -783,11 +640,6 @@ fn row_step(row: &mut Row, w: &mut Words<'_>) -> Result<String, String> {
             }
             s => return Err(format!("not a row setter: {s}")),
         },
-        "nagle_off" => {
-            row.set_nagle_off();
-            Const::NagleOff
-        }
-        "take_advice" => Const::TakeAdvice(row.take_negative_advice()),
         "hop_limit" => {
             let h = w.hop()?;
             Const::HopLimit(h, row.set_hop_limit(h))
@@ -820,52 +672,22 @@ fn text_step(row: &mut Row, kind: &str, w: &mut Words<'_>) -> Result<String, Str
             row.settings = w.settings()?;
             format!("settings {}", settings(&row.settings))
         }
-        "ends" => {
-            let e = w.ends()?;
-            let sum: u64 = w.num()?;
-            row.incarnation.ends = e;
-            row.incarnation.tx_base_sum = sum;
-            format!("ends {} {sum}", ends(&e))
-        }
         "open_active" => {
             let e = w.ends()?;
             let now: u64 = w.num()?;
-            let r = row.open_active(e, now, row.generation + 1);
-            format!("open_active {} {now} = {}", ends(&e), unit(&r))
+            let generation: u64 = w.num()?;
+            let r = row.open_active(e, now, generation);
+            format!("open_active {} {now} {generation} = {}", ends(&e), unit(&r))
         }
         "seat_iss" => {
             let iss: u32 = w.num()?;
             row.seat_iss(iss);
             format!("seat_iss {iss}")
         }
-        "send" => {
-            let data = w.bytes()?;
-            match row.send(&data) {
-                Ok(n) => format!("send {} = ok {n}", hex(&data)),
-                Err(e) => format!("send {} = err {e:?}", hex(&data)),
-            }
-        }
         "consume" => {
             let n = w.num()?;
             row.consume(n);
             format!("consume {n}")
-        }
-        "receive_read" => {
-            let n = w.num()?;
-            let r = row.receive_read(n);
-            format!("receive_read {n} = {}", unit(&r))
-        }
-        "commit" => {
-            let bytes = w.bytes()?;
-            written(row, &bytes)?;
-            row.commit(bytes.len());
-            format!("commit {}", hex(&bytes))
-        }
-        "send_written" => {
-            let bytes = w.bytes()?;
-            written(row, &bytes)?;
-            let r = row.send_written(bytes.len());
-            format!("send_written {} = {}", hex(&bytes), unit(&r))
         }
         "send_written_urgent" => {
             let bytes = w.bytes()?;
@@ -879,7 +701,7 @@ fn text_step(row: &mut Row, kind: &str, w: &mut Words<'_>) -> Result<String, Str
                 unit(&r)
             )
         }
-        "icmp_error" | "icmp_error_with_quote" => {
+        "icmp_error_with_quote" => {
             let kind_no: u8 = w.num()?;
             let code: u8 = w.num()?;
             let rest: [u8; 4] = w
@@ -898,15 +720,10 @@ fn text_step(row: &mut Row, kind: &str, w: &mut Words<'_>) -> Result<String, Str
                 hex(&rest),
                 u8::from(v6)
             );
-            if kind == "icmp_error" {
-                let r = row.icmp_error(message, v6, seq);
-                format!("{head} = {}", dbg(&r))
-            } else {
-                let total: u16 = w.num()?;
-                let ihl: u16 = w.num()?;
-                let r = row.icmp_error_with_quote(message, v6, seq, total, ihl);
-                format!("{head} {total} {ihl} = {}", dbg(&r))
-            }
+            let total: u16 = w.num()?;
+            let ihl: u16 = w.num()?;
+            let r = row.icmp_error_with_quote(message, v6, seq, total, ihl);
+            format!("{head} {total} {ihl} = {}", dbg(&r))
         }
         k => return Err(format!("not a row call: {k}")),
     })

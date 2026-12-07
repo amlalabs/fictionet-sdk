@@ -54,8 +54,7 @@ inductive user.CallError where
 | PortInUse : user.CallError
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::abort_refusal]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.abort_refusal
   {B : Type _} {E : Type _} (self : conn.Conn B E) :
   Result (Option user.CallError)
@@ -74,8 +73,7 @@ def user.Conn.abort_refusal
   | conn.State.TimeWait => ok none
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::abort]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.abort
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
@@ -249,8 +247,7 @@ def Tcp.host_abort
           { self with rows := t, reports_owed := b1 })
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::close_refusal]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.close_refusal
   {B : Type _} {E : Type _} (self : conn.Conn B E) :
   Result (Option user.CallError)
@@ -277,8 +274,7 @@ def user.Conn.close_refusal
   else ok (some user.CallError.ConnectionClosing)
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::close]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.close
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

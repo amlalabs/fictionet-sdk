@@ -52,7 +52,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Whether keep-alives or the user timeout are on.
     #[inline]
     #[must_use]
-    pub const fn idle_on(&self) -> bool {
+    pub(crate) const fn idle_on(&self) -> bool {
         let idle = self.incarnation.idle;
         matches!(idle, Idle::On)
     }
@@ -83,7 +83,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// A segment arrived for the row at `now`: it answers every keep-alive
     /// sent, so the next waits only the interval from now (MUST-26).
     #[inline]
-    pub const fn heard(&mut self, now: u64) {
+    pub(crate) const fn heard(&mut self, now: u64) {
         if !self.idle_on() {
             if self.incarnation.last_keep_alive != FAR {
                 self.forget_keep_alive();
@@ -219,7 +219,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Finite values are clamped to `[1, MAX_IDLE_MS]` so armed deadlines
     /// always lie strictly in the future and below `FAR`.
     #[cfg_attr(feature = "trace", traced(conn::keep_alive))]
-    pub const fn set_keep_alive(&mut self, interval_ms: u64) {
+    pub(crate) const fn set_keep_alive(&mut self, interval_ms: u64) {
         self.start_keeping();
         let was_off = self.settings.keep_alive_ms == FAR;
         if was_off {
@@ -241,7 +241,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Finite values are clamped to `[1, MAX_IDLE_MS]` so armed deadlines
     /// always lie strictly in the future and below `FAR`.
     #[cfg_attr(feature = "trace", traced(conn::user_timeout))]
-    pub const fn set_user_timeout(&mut self, timeout_ms: u64) {
+    pub(crate) const fn set_user_timeout(&mut self, timeout_ms: u64) {
         self.start_keeping();
         if self.settings.user_timeout_ms == FAR {
             self.incarnation.outstanding_since =

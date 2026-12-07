@@ -23,7 +23,7 @@ fn fin_waits_for_the_fast_retransmit_a_closed_window_holds() {
     let (mut a, b) = pair(o, 4242);
     // RFC 6582 section 3.2 step 2: SND.UNA must pass `recover` (ISS at
     // first) before a fast retransmit: one segment acknowledged first.
-    a.rows[0].send(&[7u8; 500]).unwrap();
+    row_send(&mut a, 0, &[7u8; 500]).unwrap();
     assert_eq!(drain(&mut a, 5).len(), 1);
     let first = a.rows[0].incarnation.send.max;
     let window = a.rows[0].incarnation.last_rx_ack_window;
@@ -33,7 +33,7 @@ fn fin_waits_for_the_fast_retransmit_a_closed_window_holds() {
     assert_eq!(una0, first);
     let mut t = 10;
     for _ in 0..3 {
-        a.rows[0].send(&[7u8; 500]).unwrap();
+        row_send(&mut a, 0, &[7u8; 500]).unwrap();
         let out = drain(&mut a, t);
         assert_eq!(out.len(), 1);
         assert_eq!(text_len(&out[0]), 500);

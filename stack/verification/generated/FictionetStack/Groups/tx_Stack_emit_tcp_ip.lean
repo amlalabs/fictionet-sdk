@@ -8,7 +8,6 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.tx_IpPlan
-public import FictionetStack.Groups.tx_Stack_drain_tcp_advice_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,38 +38,27 @@ def tx.Stack.emit_tcp_ip
   Result (Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs
     Clause0_Rows Clause0_Owed) × (Slice Std.U8))
   := do
-  if plan.hdr_len <= plan.total
+  let i := Slice.len out
+  if (plan.hdr_len <= plan.total) && (plan.total <= i)
   then
-    let i := Slice.len out
-    if plan.total <= i
-    then
-      let (s, index_mut_back) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
-          { start := plan.hdr_len, «end» := plan.total }
-      let (tcp1, s1) ←
-        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-          fictionet_layer_tcpmemoryMemoryInst tcp self.last_now s
-      let out1 := index_mut_back s1
-      let (s2, index_mut_back1) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out1
-          { «end» := plan.total }
-      let (i1, s3) ←
-        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-          self.ip self.last_now plan.request s2
-      if tcp1.advice_owed
-      then
-        let (self1, tcp2) ←
-          tx.Stack.drain_tcp_advice fictionet_layer_tcpmemoryMemoryInst
-            { self with ip := i1 } tcp1
-        let out2 := index_mut_back1 s3
-        ok (self1, tcp2, out2)
-      else
-        let out2 := index_mut_back1 s3
-        ok ({ self with ip := i1 }, tcp1, out2)
-    else ok (self, tcp, out)
+    let (s, index_mut_back) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+        { start := plan.hdr_len, «end» := plan.total }
+    let (tcp1, s1) ←
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+        fictionet_layer_tcpmemoryMemoryInst tcp self.last_now s
+    let out1 := index_mut_back s1
+    let (s2, index_mut_back1) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out1
+        { «end» := plan.total }
+    let (i1, s3) ←
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        self.ip self.last_now plan.request s2
+    let out2 := index_mut_back1 s3
+    ok ({ self with ip := i1 }, tcp1, out2)
   else ok (self, tcp, out)
 
 end fictionet_stack

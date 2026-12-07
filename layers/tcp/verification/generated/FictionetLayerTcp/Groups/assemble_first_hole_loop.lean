@@ -66,8 +66,7 @@ def assemble.first_hole
   else assemble.first_hole_loop rows len max «from» 0#usize
 
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::first_hole]:
-    Source: 'layers/tcp/src/assemble.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/assemble.rs' -/
 def assemble.Runs.first_hole
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice

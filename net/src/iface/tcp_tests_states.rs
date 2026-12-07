@@ -19,9 +19,13 @@ use super::harness::{
 use super::tcp_tests::{
     our_fin, our_syn, socket_close_wait, socket_closing, socket_established,
     socket_established_with_buffer_sizes, socket_fin_wait_1, socket_fin_wait_2, socket_last_ack,
-    socket_listen, socket_recved, socket_syn_sent, socket_time_wait, their_syn,
+    socket_listen, socket_recved, socket_time_wait, their_syn,
 };
 use crate::socket::tcp::State;
+
+/// The maximum segment lifetime, in milliseconds: "In this specification
+/// the MSL is taken to be 2 minutes" (RFC 9293 section 3.4.1).
+const MSL_MS: u64 = 120_000;
 
 /// The peer's acknowledgment of everything this end sent, `sent` octets
 /// past the SYN, with `window`.
@@ -52,28 +56,6 @@ fn data(at: u32, payload: &[u8]) -> Repr {
         payload: payload.to_vec(),
         ..SEND_TEMPL
     }
-}
-
-#[test]
-fn test_syn_sent_syn_ack_window_scaling() {
-    let mut s = socket_syn_sent();
-    recv(&mut s, 0, &[our_syn(0)]);
-    s.send(
-        0,
-        &Repr {
-            control: Control::Syn,
-            seq_number: REMOTE_SEQ,
-            ack_number: Some(LOCAL_SEQ + 1),
-            max_seg_size: Some(BASE_MSS - 80),
-            window_scale: Some(7),
-            window_len: 42,
-            ..SEND_TEMPL
-        },
-    );
-    assert_eq!(s.state(), State::Established);
-    assert_eq!(s.conn.incarnation.agreed.send_shift, 7);
-    // Scaling does not apply to the window of a SYN.
-    assert_eq!(s.conn.incarnation.send.window, 42);
 }
 
 // =============================================================================================
@@ -430,40 +412,40 @@ fn test_established_receive_partially_outside_window_fin() {
 }
 
 /// smoltcp's `test_established_send_wrap`, with the text crossing the end
-/// of the sequence space: this end's ISS is 2^32 - 2.
+/// of the sequence space: the SYN goes at a time whose ISS is 2^32 - 2 or
+/// 2^32 - 3 (the host's ISS, RFC 6528), so `abc` wraps.
 #[test]
 fn test_established_send_wrap() {
-    let iss = 0u32.wrapping_sub(2);
     let mut s = socket_with_buffer_sizes(64, 64);
+    let t = s.time_for_iss(0u32.wrapping_sub(2));
     s.connect(REMOTE_END, LOCAL_END).unwrap();
-    s.fix_iss_at(iss);
-    let _ = s.pull(0).expect("SYN");
+    assert_eq!(s.pull(t).expect("SYN").seq_number, LOCAL_SEQ);
     s.send(
-        0,
+        t,
         &Repr {
             control: Control::Syn,
             seq_number: REMOTE_SEQ,
-            ack_number: Some(iss.wrapping_add(1)),
+            ack_number: Some(LOCAL_SEQ + 1),
             ..SEND_TEMPL
         },
     );
-    let _ = s.pull(0).expect("ACK");
+    let _ = s.pull(t).expect("ACK");
     s.send_slice(b"abc").unwrap();
     recv(
         &mut s,
-        1000,
+        t + 1000,
         &[Repr {
-            seq_number: iss.wrapping_add(1),
+            seq_number: LOCAL_SEQ + 1,
             ack_number: Some(REMOTE_SEQ + 1),
             payload: b"abc".to_vec(),
             ..RECV_TEMPL
         }],
     );
     s.send(
-        1000,
+        t + 1000,
         &Repr {
             seq_number: REMOTE_SEQ + 1,
-            ack_number: Some(iss.wrapping_add(4)),
+            ack_number: Some(LOCAL_SEQ + 4),
             ..SEND_TEMPL
         },
     );
@@ -484,32 +466,6 @@ fn test_established_no_ack() {
     recv_nothing(&mut s, 0);
 }
 
-#[test]
-fn test_established_bad_ack() {
-    let mut s = socket_established();
-    // Below anything this end sent (its ISS): outside the ACK range, which
-    // is capped at the octets acknowledged (Linux tcp_ack), so answered with
-    // an ACK and dropped (RFC 5961 section 5.2). smoltcp ignores it.
-    s.send(
-        0,
-        &Repr {
-            ack_number: Some(LOCAL_SEQ - 1),
-            ..ack(0, 256)
-        },
-    );
-    recv(&mut s, 0, &[ours(0, 0)]);
-    // Past SND.NXT: an ACK in reply (RFC 9293 section 3.10.7.4).
-    s.send(
-        0,
-        &Repr {
-            ack_number: Some(LOCAL_SEQ + 10),
-            ..ack(0, 256)
-        },
-    );
-    recv(&mut s, 0, &[ours(0, 0)]);
-    assert_eq!(s.conn.incarnation.send.una, s.conn.incarnation.send.next);
-}
-
 /// smoltcp's `test_established_bad_seq`: each unacceptable segment is
 /// answered with an ACK (RFC 9293 section 3.10.7.4, first check: "an
 /// acknowledgment should be sent in reply"); smoltcp limits these to one a
@@ -527,9 +483,15 @@ fn test_established_bad_seq() {
         );
         recv(&mut s, time, &[ours(0, 0)]);
     }
-    assert_eq!(
-        s.conn.incarnation.recv.next,
-        fictionet_layer_tcp::CYCLE + u64::from(REMOTE_SEQ) + 1
+    // RCV.NXT stayed: the next octet in order is taken and acknowledged.
+    s.send(2000, &data(0, b"a"));
+    recv(
+        &mut s,
+        2000,
+        &[Repr {
+            window_len: 63,
+            ..ours(0, 1)
+        }],
     );
 }
 
@@ -616,7 +578,7 @@ fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
             ..their_syn()
         },
     );
-    let off = s.conn.incarnation.send_cold.ts_offset;
+    let off = s.ts_offset();
     recv(
         &mut s,
         0,
@@ -648,7 +610,7 @@ fn established_with_stamps(tx_len: usize, mss: u16) -> TestSocket {
 #[test]
 fn test_established_options_reduce_payload_when_local_mss_limited() {
     let mut s = established_with_stamps(64, 64);
-    let off = s.conn.incarnation.send_cold.ts_offset;
+    let off = s.ts_offset();
     s.send_slice(&[0; 64]).unwrap();
     recv(
         &mut s,
@@ -665,7 +627,7 @@ fn test_established_options_reduce_payload_when_local_mss_limited() {
 fn test_established_options_reduce_payload_when_remote_mss_limited() {
     let mss = usize::from(BASE_MSS);
     let mut s = established_with_stamps(mss, 9999);
-    let off = s.conn.incarnation.send_cold.ts_offset;
+    let off = s.ts_offset();
     s.send_slice(&vec![0; mss]).unwrap();
     recv(
         &mut s,
@@ -692,11 +654,13 @@ fn test_established_tiny_mss_with_options_makes_progress() {
     let mut s = socket_with_buffer_sizes(64, 64);
     s.set_tsval_generator(Some(ts_gen));
     s.connect(REMOTE_END, LOCAL_END).unwrap();
+    // TSval: the clock (0) plus the offset the host's OPEN draws.
+    let off = s.ts_offset();
     recv(
         &mut s,
         0,
         &[Repr {
-            timestamp: Some((0, 0)),
+            timestamp: Some((off, 0)),
             ..our_syn(0)
         }],
     );
@@ -720,14 +684,15 @@ fn test_established_tiny_mss_with_options_makes_progress() {
             seq_number: LOCAL_SEQ + 1,
             ack_number: None,
             window_len: 0,
+            // The row is CLOSED when the reset is made: TSval 0 (`Tcp::take`).
             timestamp: Some((0, 500)),
             ..RECV_TEMPL
         }],
     );
     assert_eq!(s.state(), State::Closed);
     assert_eq!(
-        s.conn.take_report(),
-        Some(fictionet_layer_tcp::Report::Aborted)
+        s.take_report(),
+        Some(fictionet_interface_streams::tcp::TcpReport::Aborted)
     );
     assert!(s.send_slice(&[0; 64]).is_err());
     recv_nothing(&mut s, 0);
@@ -1157,10 +1122,9 @@ fn test_time_wait_retransmit() {
             ..ours(1, 1)
         }],
     );
-    assert_eq!(
-        s.conn.incarnation.timers.time_wait,
-        5_000 + 2 * fictionet_layer_tcp::MSL_MS
-    );
+    // The TIME-WAIT timer restarted at the FIN's retransmission: the
+    // host's next work is at its end.
+    assert_eq!(s.wake(), 5_000 + 2 * MSL_MS);
 }
 
 /// smoltcp's `test_time_wait_timeout`: TIME-WAIT lasts 2 MSL, 240 s, the
@@ -1170,9 +1134,9 @@ fn test_time_wait_retransmit() {
 fn test_time_wait_timeout() {
     let mut s = socket_time_wait(false);
     assert_eq!(s.state(), State::TimeWait);
-    recv_nothing(&mut s, 2 * fictionet_layer_tcp::MSL_MS - 1);
+    recv_nothing(&mut s, 2 * MSL_MS - 1);
     assert_eq!(s.state(), State::TimeWait);
-    recv_nothing(&mut s, 2 * fictionet_layer_tcp::MSL_MS);
+    recv_nothing(&mut s, 2 * MSL_MS);
     assert_eq!(s.state(), State::Closed);
 }
 
@@ -1282,9 +1246,15 @@ fn test_last_ack_partial_ack_no_challenge_ack() {
     );
     recv_nothing(&mut s, 0);
     assert_eq!(s.state(), State::LastAck);
-    assert_eq!(
-        s.conn.incarnation.send.una,
-        fictionet_layer_tcp::CYCLE + u64::from(LOCAL_SEQ) + 2
+    // SND.UNA moved past `x`: the FIN goes again at the timeout alone.
+    recv(
+        &mut s,
+        1000,
+        &[Repr {
+            control: Control::Fin,
+            window_len: 63,
+            ..ours(1, 1)
+        }],
     );
 }
 

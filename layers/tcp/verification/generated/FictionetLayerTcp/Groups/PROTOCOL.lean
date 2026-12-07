@@ -28,8 +28,7 @@ namespace fictionet_layer_tcp
 @[global_simps, irreducible] def PROTOCOL : Std.U8 := 6#u8
 
 /-- [fictionet_layer_tcp::send_of_with]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def send_of_with
   (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize)
   (tos : Std.U8) (hop_limit : Option Std.U8) :
@@ -50,14 +49,5 @@ def send_of_with
       receiver_limit := none,
       initializing := false
     }
-
-/-- [fictionet_layer_tcp::send_of]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def send_of
-  (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize) :
-  Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  := do
-  send_of_with network len 0#u8 none
 
 end fictionet_layer_tcp

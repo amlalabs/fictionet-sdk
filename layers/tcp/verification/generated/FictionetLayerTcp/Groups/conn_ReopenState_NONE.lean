@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::ReopenState}::NONE]
-    Source: 'layers/tcp/src/conn.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/conn.rs' -/
 @[global_simps, irreducible]
 def conn.ReopenState.NONE : conn.ReopenState :=
   { saved := none, from_tw := false, prev_max := seq.CYCLE }

@@ -19,6 +19,7 @@
 //!   `segments` is the number outstanding when the loss was detected.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Repair, Run,
@@ -363,7 +364,7 @@ impl<'c> Sim<'c> {
             let una = self.a.rows[0].incarnation.send.una;
             let iss1 = self.a.rows[0].incarnation.send.iss + 1;
             let fast = self.a.rows[0].incarnation.congestion.recovery == Recovery::Fast;
-            let Some((n, _)) = self.a.pull(&mut self.out, now) else {
+            let Some((n, _)) = crate::common::pull(&mut self.a, &mut self.out, now) else {
                 break;
             };
             let p = self.out[..n].to_vec();
@@ -419,7 +420,7 @@ impl<'c> Sim<'c> {
 
     /// Everything B sends now, each segment answered on its own.
     fn pull_b(&mut self, now: u64) {
-        while let Some((n, _)) = self.b.pull(&mut self.out, now) {
+        while let Some((n, _)) = crate::common::pull(&mut self.b, &mut self.out, now) {
             self.ba.push(Packet {
                 at: now + self.c.delay,
                 bytes: self.out[..n].to_vec(),
@@ -505,8 +506,8 @@ impl<'c> Sim<'c> {
     }
 
     fn step(&mut self, now: u64) -> Result<bool, String> {
-        self.a.tick(now);
-        self.b.tick(now);
+        self.a.fire_timers(now);
+        self.b.fire_timers(now);
         let recovery = self.a.rows[0].incarnation.congestion.recovery;
         if recovery == Recovery::Timeout && !self.timed_out {
             self.o.timeouts += 1;
@@ -538,7 +539,7 @@ impl<'c> Sim<'c> {
             let n = room.min(self.data.len() - self.written);
             if n > 0 {
                 let from = self.written;
-                self.a.rows[0].send(&self.data[from..from + n]).unwrap();
+                crate::common::row_send(&mut self.a, 0, &self.data[from..from + n]).unwrap();
                 self.written += n;
             }
         }
@@ -893,10 +894,8 @@ fn sack_loss_enters_recovery_even_when_the_ack_window_changes() {
         },
     );
     assert_eq!(row.incarnation.rtt.smoothed_rtt(), Some(0));
-    let (n, _) = sim
-        .a
-        .pull(&mut sim.out, now)
-        .expect("retransmit the lost segment");
+    let (n, _) =
+        crate::common::pull(&mut sim.a, &mut sim.out, now).expect("retransmit the lost segment");
     assert!(text_of(&sim.out[..n]) > 0);
     assert_eq!(seq_of(&sim.out[..n]), wire(una));
     let previous = sim.a.rows[0].incarnation.send_cold.ep_seg_sent;

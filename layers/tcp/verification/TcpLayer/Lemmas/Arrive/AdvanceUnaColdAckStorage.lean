@@ -373,9 +373,9 @@ theorem arrive_ack_drop (x : conn.Conn B E) (sg : arrive.Seg)
     (hU2 : x.incarnation.send.una.val < 2 ^ 62)
     (hout : ¬ (TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)) :
-    arrive.Conn.arrive_ack iR iM eR eM x sg =
+    arrive.Conn.arrive_ack_with iR iM eR eM x sg
+      (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 =
       ok (.Drop, { x with incarnation.ack_owed := true }) := by
-  unfold arrive.Conn.arrive_ack
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   exact (TcpEffect.arrive_ack_with_effect iR iM eR eM _ _ _ _ _).mpr
     (.drop hp (fun inside => hout ⟨by rw [← hpv]; exact inside.low, by rw [← hpv]; exact inside.high⟩))
@@ -388,9 +388,9 @@ theorem arrive_ack_reset (x : conn.Conn B E) (sg : arrive.Seg)
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (hout : ¬ (x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)) :
-    arrive.Conn.arrive_ack iR iM eR eM x sg =
+    arrive.Conn.arrive_ack_with iR iM eR eM x sg
+      (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 =
       ok (.Reset (.Reset sg.ack), x) := by
-  unfold arrive.Conn.arrive_ack
   obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
   rw [← hpv] at hin hout
   exact (TcpEffect.arrive_ack_with_effect iR iM eR eM _ _ _ _ _).mpr

@@ -38,7 +38,7 @@ fn pull_checked(h: &mut Host, now: u64, bad: &mut Vec<(u16, u64)>) -> Vec<Vec<u8
     let mut got = Vec::new();
     loop {
         let next = h.rows[0].incarnation.recv.next;
-        let Some((n, _)) = h.pull(&mut out, now) else {
+        let Some((n, _)) = pull(h, &mut out, now) else {
             break;
         };
         let s = out[..n].to_vec();

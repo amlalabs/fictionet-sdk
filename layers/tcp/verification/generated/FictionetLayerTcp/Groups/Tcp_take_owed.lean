@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.segment_FIXED_LEN
-public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetProtoTcp.Groups.segment_seal
 public import FictionetLayerTcp.Groups.seq_FAR
@@ -13,7 +12,6 @@ public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.after
 public import FictionetLayerTcp.Groups.seq_clock_at
-public import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
 public import FictionetLayerTcp.Groups.output_Conn_resend_waits
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 @[expose] public section
@@ -107,8 +105,7 @@ def Tcp.write_reset
   ok (self1, out1)
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::write_chosen]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.write_chosen
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
@@ -169,34 +166,5 @@ def Tcp.write_chosen
       ok
         ({ self1 with rows := t, turn := 0#usize, prepared := Prepared.Nothing
          }, out1)
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::pull]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
-def Tcp.pull
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (out : Slice Std.U8) (now : Std.U64) :
-  Result ((Option (Std.Usize × fictionet_proto_tcp.segment.Network)) × (Tcp M
-    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))
-  := do
-  let (o, self1) ← Tcp.choose memoryMemoryInst self now
-  match o with
-  | none => ok (none, self1, out)
-  | some p =>
-    let (len, _) := p
-    let i := Slice.len out
-    if i < len
-    then ok (none, { self1 with prepared := Prepared.Nothing }, out)
-    else
-      let (s, index_mut_back) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out
-          { «end» := len }
-      let (self2, s1) ← Tcp.write_chosen memoryMemoryInst self1 now s
-      let out1 := index_mut_back s1
-      ok (o, self2, out1)
 
 end fictionet_layer_tcp

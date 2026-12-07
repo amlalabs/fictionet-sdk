@@ -101,7 +101,7 @@ theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
       (entries inc.log) reopened)
     (tsNow : tsOkNow inc.agreed inc.proto = rxTsOn c)
     (decode : SegRel sg x.seg) (clock : x.t = c.now.val)
-    (offset : c.send_cold.ts_offset.val =
+    (offset : TsMay c → c.send_cold.ts_offset.val =
       tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296)
     (ports : ∀ y ∈ inc.proto.filterMap (fun ev => match ev with
         | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
@@ -178,7 +178,7 @@ theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
       rw [h2] at h
       omega
     have age : (core.num.U32.wrapping_sub tv echoed).val < 2147483648 := by
-      rw [core.num.U32.wrapping_sub_val_eq, period, nowNat, echoNat, offset, ← clock]
+      rw [core.num.U32.wrapping_sub_val_eq, period, nowNat, echoNat, offset (Or.inl enabled), ← clock]
       omega
     rw [rttOf_of_advancing hadv]
     by_cases hka : c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val
@@ -216,7 +216,7 @@ theorem honce_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
     (postUna : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
     (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
     (decode : SegRel sg x.seg) (clock : x.t = c.now.val)
-    (offset : c.send_cold.ts_offset.val =
+    (offset : TsMay c → c.send_cold.ts_offset.val =
       tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296)
     (ports : ∀ y ∈ inc.proto.filterMap (fun ev => match ev with
         | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
@@ -257,8 +257,9 @@ theorem ts_offset_of_pair {mem : memory.Memory M Bf Rn Rw Ow}
     (four : HasFourTuple c.state) (hpair : endsToPair c.ends = inc.pair)
     (hnet : network inc.pair = some net)
     (hdp : dp = inc.pair.localSocket.port) (hsp : sp = inc.pair.remoteSocket.port) :
-    c.send_cold.ts_offset.val = tcpTsOffset key net dp sp % 4294967296 := by
-  have hoff := hRows.ts_offset_sync at_ c hslot four
+    TsMay c → c.send_cold.ts_offset.val = tcpTsOffset key net dp sp % 4294967296 := by
+  intro may
+  have hoff := hRows.ts_offset_sync at_ c hslot four may
   dsimp only at hoff
   have hinfo := TcpLayerTopCloseHelpers.network_of_endsToPair hpair
   have hnet_eq : net = (match c.ends.network with
@@ -383,7 +384,7 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     have h : row.state = .SynReceived := env.state
     rw [h]; trivial
   have four : HasFourTuple c.state := fourRow
-  have offset : c.send_cold.ts_offset.val =
+  have offset : TsMay c → c.send_cold.ts_offset.val =
       tcpTsOffset key net arv.segment.header.dstPort arv.segment.header.srcPort % 4294967296 :=
     ts_offset_of_pair (c := row) hRows hslot fourRow (hm1.pair_eq four) hnet hdst hsrc
   exact rtt_inputs_core config.receive_bytes key net hm1 four env.send_cycle env.send_iss_una

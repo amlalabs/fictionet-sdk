@@ -11,6 +11,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::Opens;
+use crate::common::row_set;
 use fictionet_layer_tcp::{
     ACK, Arenas, Config, Conn, ECE, Ecn, Ends, Fin, Memory, NO_RESET, Owed, RESETS, Run, SYN,
     State, Syns, Tcp, layout, runs_for, wire,
@@ -115,7 +116,7 @@ impl Rig {
         .unwrap();
         a.rows[0].set_timestamps(false);
         a.rows[0].set_ecn(ecn);
-        a.pull(&mut out, 1).expect("SYN");
+        crate::common::pull(&mut a, &mut out, 1).expect("SYN");
         let iss = a.rows[0].incarnation.send.iss;
         let flags = SYN | ACK | if ecn { ECE } else { 0 };
         let mut rig = Self {
@@ -132,7 +133,7 @@ impl Rig {
         assert_eq!(row.agreed.ecn == Ecn::On, ecn);
         // One segment goes and is acknowledged, so SND.UNA is past `recover`
         // and three duplicate ACKs can start fast retransmit (RFC 6582).
-        rig.a.rows[0].send(&[1u8; 536]).unwrap();
+        crate::common::row_send(&mut rig.a, 0, &[1u8; 536]).unwrap();
         rig.drain(2);
         rig.ack(rig.max(), 0, window, 2);
         rig.drain(2);
@@ -249,7 +250,7 @@ impl Rig {
         let mut all = Vec::new();
         loop {
             let una = self.una();
-            let Some((n, net)) = self.a.pull(&mut self.out, now) else {
+            let Some((n, net)) = crate::common::pull(&mut self.a, &mut self.out, now) else {
                 return all;
             };
             let seg = segment::decode(&net, &self.out[..n]).expect("segment");
@@ -288,7 +289,7 @@ impl Rig {
 #[test]
 fn a_zero_window_retransmission_uses_the_retransmit_timer_with_data_in_flight() {
     let mut r = Rig::new(false, 8 * 536);
-    r.a.rows[0].send(&vec![7u8; 4 * 536]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &vec![7u8; 4 * 536]).unwrap();
     r.drain(3);
     let una = r.una();
     assert!(r.max() - una >= 3 * MSS, "a flight of segments");
@@ -334,7 +335,7 @@ fn a_zero_window_retransmission_uses_the_retransmit_timer_with_data_in_flight() 
 #[test]
 fn a_fast_retransmission_of_snd_una_under_the_ecn_hold_keeps_the_deadline_a_full_rto_out() {
     let mut r = Rig::new(true, 8 * 536);
-    r.a.rows[0].send(&[7u8; 536]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &[7u8; 536]).unwrap();
     r.drain(3);
     // The timeout brings cwnd to one segment and resends the segment; its
     // ACK does not raise cwnd.
@@ -346,7 +347,7 @@ fn a_fast_retransmission_of_snd_una_under_the_ecn_hold_keeps_the_deadline_a_full
     // Two fresh segments, then more text. An ECN-Echo for them lowers cwnd
     // to one segment and one new segment goes. A second ECN-Echo, for that
     // segment, finds cwnd at one segment: the hold starts.
-    r.a.rows[0].send(&vec![8u8; 2000]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &vec![8u8; 2000]).unwrap();
     r.drain(due + 20);
     // The ACKs come 800 ms after the segments they cover: the RTO rises
     // above the 1000 ms the persist timer runs with an open window.
@@ -397,7 +398,7 @@ fn a_fast_retransmission_of_snd_una_under_the_ecn_hold_keeps_the_deadline_a_full
 #[test]
 fn the_other_sends_of_snd_una_keep_the_retransmission_deadline_a_full_rto_out() {
     let mut r = Rig::new(false, 8 * 536);
-    r.a.rows[0].send(&vec![7u8; 6 * 536]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &vec![7u8; 6 * 536]).unwrap();
     r.drain(3);
     let una = r.una();
     // Fast retransmission on three duplicate ACKs.
@@ -424,9 +425,13 @@ fn the_other_sends_of_snd_una_keep_the_retransmission_deadline_a_full_rto_out() 
 fn ecn_one_segment_with_empty_flight(window: u16) -> (Rig, u64) {
     let mut r = Rig::new(true, window);
     let mut t = 10;
-    r.a.rows[0].set_nagle_off();
+    row_set(
+        &mut r.a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     while r.row().incarnation.congestion.cwnd / 2 > MSS {
-        r.a.rows[0].send(&[7]).unwrap();
+        crate::common::row_send(&mut r.a, 0, &[7]).unwrap();
         r.drain(t);
         r.ack(r.max(), ECE, window, t + 5);
         r.drain(t + 5);
@@ -436,12 +441,12 @@ fn ecn_one_segment_with_empty_flight(window: u16) -> (Rig, u64) {
 
     // Cut to one segment, then acknowledge another octet without increasing cwnd.
     let una = r.una();
-    r.a.rows[0].send(&[7]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &[7]).unwrap();
     r.drain(t);
     r.ack(una, ECE, window, t + 5);
     r.drain(t + 5);
     assert_eq!(r.row().incarnation.congestion.cwnd, MSS);
-    r.a.rows[0].send(&[7]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &[7]).unwrap();
     r.drain(t + 6);
     assert_eq!(r.max(), una + 2);
     r.ack(una + 2, ECE, window, t + 8);
@@ -455,7 +460,7 @@ fn a_deferred_first_fin_waits_for_the_ecn_hold_and_gets_a_full_rto() {
     let window = 8 * 536;
     let (mut r, deferred) = ecn_one_segment_with_empty_flight(window);
     r.a.rows[0].close().unwrap();
-    assert!(r.a.choose(deferred).is_some());
+    assert!(crate::common::prepare(&mut r.a, deferred).is_some());
     r.a.deferred_chosen(deferred);
     let una = r.una();
     let held = deferred + 100;
@@ -465,7 +470,7 @@ fn a_deferred_first_fin_waits_for_the_ecn_hold_and_gets_a_full_rto() {
     let before_deadline = held + 500;
     assert!(before_deadline < old_deadline);
 
-    while let Some((len, net)) = r.a.pull(&mut r.out, before_deadline) {
+    while let Some((len, net)) = crate::common::pull(&mut r.a, &mut r.out, before_deadline) {
         let segment = segment::decode(&net, &r.out[..len]).expect("segment");
         assert_eq!(
             segment.fields.flags & fictionet_layer_tcp::FIN,
@@ -477,7 +482,7 @@ fn a_deferred_first_fin_waits_for_the_ecn_hold_and_gets_a_full_rto() {
     assert!(r.row().incarnation.ecn.timer_hold);
     assert_eq!(r.deadline(), old_deadline);
 
-    let (len, net) = r.a.pull(&mut r.out, old_deadline).expect("first FIN");
+    let (len, net) = crate::common::pull(&mut r.a, &mut r.out, old_deadline).expect("first FIN");
     let fin = segment::decode(&net, &r.out[..len]).expect("first FIN");
     assert_ne!(fin.fields.flags & fictionet_layer_tcp::FIN, 0);
     assert_eq!(fin.fields.sequence, wire(una));
@@ -491,10 +496,10 @@ fn a_deferred_zero_window_probe_waits_for_the_ecn_hold_and_gets_a_full_rto() {
     let (mut r, t) = ecn_one_segment_with_empty_flight(8 * 536);
     let una = r.una();
     r.ack(una, 0, 0, t);
-    r.a.rows[0].send(&[9; 100]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &[9; 100]).unwrap();
     assert!(r.drain(t).is_empty());
     let deferred = r.row().incarnation.timers.persist;
-    assert!(r.a.choose(deferred).is_some());
+    assert!(crate::common::prepare(&mut r.a, deferred).is_some());
     r.a.deferred_chosen(deferred);
     let held = deferred + 100;
     r.ack(una, ECE, 0, held);
@@ -537,7 +542,7 @@ fn a_deferred_zero_window_probe_waits_for_the_ecn_hold_and_gets_a_full_rto() {
 fn a_queued_fin_with_data_outstanding_never_stops_the_retransmission_timer() {
     for window in [2 * 536, 8 * 536] {
         let mut r = Rig::new(false, window);
-        r.a.rows[0].send(&vec![7u8; 6 * 536]).unwrap();
+        crate::common::row_send(&mut r.a, 0, &vec![7u8; 6 * 536]).unwrap();
         r.drain(3);
         assert!(r.una() < r.max());
         r.a.rows[0].close().unwrap();
@@ -569,7 +574,7 @@ fn a_queued_fin_with_data_outstanding_never_stops_the_retransmission_timer() {
 fn a_queued_fin_under_the_ecn_hold_keeps_the_retransmission_timer_running() {
     let window = 8 * 536;
     let (mut r, t) = ecn_one_segment_with_empty_flight(window);
-    r.a.rows[0].send(&vec![7u8; 3 * 536]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &vec![7u8; 3 * 536]).unwrap();
     r.drain(t);
     assert!(r.una() < r.max(), "a segment in flight");
     r.a.rows[0].close().unwrap();
@@ -601,7 +606,7 @@ fn a_queued_fin_under_the_ecn_hold_keeps_the_retransmission_timer_running() {
 #[test]
 fn a_late_clock_resend_keeps_the_timeout_count() {
     let mut r = Rig::new(false, 8 * 536);
-    r.a.rows[0].send(&vec![7u8; 2 * 536]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &vec![7u8; 2 * 536]).unwrap();
     r.drain(3);
     assert!(r.una() < r.max());
     let late = u64::MAX - 10;
@@ -624,13 +629,13 @@ fn a_late_clock_resend_keeps_the_timeout_count() {
 fn a_late_clock_resend_under_the_ecn_hold_keeps_the_stall_start() {
     let mut r = Rig::new(true, 8 * 536);
     let base = u64::MAX - 3500;
-    r.a.rows[0].send(&[7u8; 536]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &[7u8; 536]).unwrap();
     r.drain(base);
     let due = r.deadline();
     r.drain(due);
     r.ack(r.max(), 0, 8 * 536, due + 10);
     r.drain(due + 10);
-    r.a.rows[0].send(&vec![8u8; 2000]).unwrap();
+    crate::common::row_send(&mut r.a, 0, &vec![8u8; 2000]).unwrap();
     r.drain(due + 20);
     let t1 = due + 820;
     r.ack(r.max(), ECE, 8 * 536, t1);

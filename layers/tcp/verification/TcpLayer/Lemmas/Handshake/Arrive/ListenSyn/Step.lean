@@ -159,7 +159,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ =
-        ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }) ∧
+        ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }) ∧
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       s2.generation = s.generation := by
@@ -220,7 +220,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row1 decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff
-  let row_ts : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
+  let row_ts : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
   have hrst_iff : ((sg.flags &&& arrive.RST) != 0#u8) = true ↔ seg.header.flags.rst = true := by
     rw [flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST_eq]) (by omega), hseg_hdr, gfl]; rfl
   have hack_iff : ((sg.flags &&& arrive.ACK) != 0#u8) = true ↔ seg.header.flags.ack = true := by
@@ -245,12 +245,12 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     have hsp := (listen_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff).2.2.1
+      sg ends eff).2.2.1 ts_off hts_off
       (by by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hrst] at this; cases this)
       (by by_contra hne; have := hack_iff.mp (by simp [hne]); rw [hack] at this; cases this)
       (hsyn_iff.mpr hsyn)
       (by by_contra hne; have := hfin_iff.mp (by simp [hne]); rw [hfin] at this; cases this)
-    rw [hsp, hts_off, bind_ok, hacc_syn, bind_ok]
+    rw [hsp, hacc_syn, bind_ok]
     simp only [nonzeroMss, ↓reduceIte]
     rfl
   obtain ⟨o_mut, back, ho_mut, hmut⟩ := laws.rows.1 s0.rows at_

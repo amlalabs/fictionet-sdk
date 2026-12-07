@@ -283,7 +283,8 @@ theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨rtt, hobs, hsome, hnone, hsel⟩ :=
     synAck_rtt (m := m) hm hst sent maxBound una stampsOff noProc htr good hf hdata valid bounded
       ha hact hackf hackw htime ht htv hsamp htsOk
-      (fun _ _ _ hst' recent => synAck_echo htr offset ports hst' htsHead htime recent)
+      (fun hon _ _ hst' recent => synAck_echo htr (offset (by
+        simp only [stampedBy, Bool.and_eq_true] at hon; exact hon.1)) ports hst' htsHead htime recent)
   -- An active marker on the SYN-SENT row times our SYN: SEG.ACK reaches it and it was set by a
   -- send in the log, so no later than now; with no sample it was not active.
   have karnIdle : rtt = none → stampedBy c seg = false → c.incarnation.karn.active = false := by

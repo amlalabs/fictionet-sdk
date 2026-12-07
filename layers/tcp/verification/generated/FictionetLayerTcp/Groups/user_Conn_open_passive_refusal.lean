@@ -27,8 +27,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_passive_refusal]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.open_passive_refusal
   {B : Type _} {E : Type _} (self : conn.Conn B E) :
   Result (Option user.CallError)
@@ -47,8 +46,7 @@ def user.Conn.open_passive_refusal
   | conn.State.TimeWait => ok (some user.CallError.ConnectionAlreadyExists)
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_passive]:
-    Source: 'layers/tcp/src/user.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/user.rs' -/
 def user.Conn.open_passive
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

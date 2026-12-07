@@ -37,7 +37,8 @@ use super::{
     MAX_LOOKUPS, Socket, decode_reply, ip_from_engine, take_reply,
 };
 use crate::iface::{Context, SocketHandle, SocketStorage};
-use crate::socket::{Socket as SetSocket, tcp};
+use crate::socket::Socket as SetSocket;
+use crate::socket::tcp::{self, Slots};
 use crate::storage::ManagedSlice;
 use crate::wire::{IpEndpoint, IpListenEndpoint};
 
@@ -159,7 +160,7 @@ impl<'a> Sends<'a> {
     /// far as it has room (SEND, RFC 9293 section 3.10.2, which takes what
     /// the buffer has room for and refuses in a state that takes no data);
     /// a frame written whole leaves the queue.
-    fn write(&mut self, sock: &mut tcp::Socket<'_>) {
+    fn write(&mut self, sock: &mut tcp::Member<'_>) {
         while self.queued > 0 {
             let Some(end) = self.entry_len(0) else {
                 self.clear();
@@ -175,12 +176,13 @@ impl<'a> Sends<'a> {
             };
             // Written in place into the send buffer's free room, one run
             // at a time, then held for sending.
-            let room = sock.conn.send_buffer.free_mut();
-            let n = crate::storage::copy_prefix(room, rest);
-            if n == 0 {
+            let Ok(n) = sock.send(|room| {
+                let n = crate::storage::copy_prefix(room, rest);
+                (n, n)
+            }) else {
                 return;
-            }
-            if sock.conn.send_written(n).is_err() {
+            };
+            if n == 0 {
                 return;
             }
             self.written = self.written.saturating_add(n);
@@ -266,18 +268,12 @@ impl Tcp<'_> {
     }
 }
 
-/// The TCP socket at `handle` among `sockets`.
+/// The TCP socket at `handle` among `sockets`, as the set's member.
 fn tcp_at<'s, 'a>(
-    sockets: &'s mut [SocketStorage<'a>],
+    sockets: &'s mut Slots<'_, 'a>,
     handle: SocketHandle,
-) -> Option<&'s mut tcp::Socket<'a>> {
-    match sockets
-        .get_mut(handle.0)
-        .and_then(|slot| slot.socket.as_mut())
-    {
-        Some(SetSocket::Tcp(sock)) => Some(sock),
-        _ => None,
-    }
+) -> Option<&'s mut tcp::Member<'a>> {
+    sockets.tcp(handle.0)
 }
 
 /// The socket slot of the DNS socket whose connection is the engine's
@@ -299,7 +295,7 @@ fn link_of(sockets: &[SocketStorage<'_>], key: u64) -> Option<usize> {
 
 /// The socket slot of a DNS socket whose connection is free and whose TCP
 /// socket is closed, ready to open.
-fn free_link(sockets: &mut [SocketStorage<'_>]) -> Option<(usize, SocketHandle)> {
+fn free_link(sockets: &mut Slots<'_, '_>) -> Option<(usize, SocketHandle)> {
     let mut at = 0usize;
     while at < sockets.len() {
         let handle = match sockets.get(at).and_then(|s| s.socket.as_ref()) {
@@ -339,7 +335,7 @@ fn tcp_of<'s, 'a>(sockets: &'s mut [SocketStorage<'a>], at: usize) -> Option<&'s
 /// (`Input::ConnectFailed`).
 pub(super) fn connect(
     engine: &mut DnsEngine,
-    sockets: &mut [SocketStorage<'_>],
+    sockets: &mut Slots<'_, '_>,
     cx: &mut Context,
     local: EngineEndpoint,
     remote: EngineEndpoint,
@@ -373,7 +369,7 @@ pub(super) fn connect(
 /// it has room; what does not fit follows on later polls. True if it was
 /// queued.
 pub(super) fn send(
-    sockets: &mut [SocketStorage<'_>],
+    sockets: &mut Slots<'_, '_>,
     scratch: &mut Scratch,
     owner: u64,
     key: u64,
@@ -409,7 +405,7 @@ pub(super) fn send(
 
 /// The queue of the DNS socket's connection at slot `at` goes into its TCP
 /// socket's send buffer as far as the buffer has room.
-fn write(sockets: &mut [SocketStorage<'_>], at: usize) {
+fn write(sockets: &mut Slots<'_, '_>, at: usize) {
     let Some(tcp) = tcp_of(sockets, at) else {
         return;
     };
@@ -427,7 +423,7 @@ fn write(sockets: &mut [SocketStorage<'_>], at: usize) {
 /// lookup `keep` refuses, given the sockets, so nothing more is sent for
 /// it.
 pub(super) fn retract(
-    sockets: &mut [SocketStorage<'_>],
+    sockets: &mut Slots<'_, '_>,
     keep: impl Fn(&[SocketStorage<'_>], u64) -> bool,
 ) {
     let mut at = 0usize;
@@ -445,7 +441,7 @@ pub(super) fn retract(
 
 /// `Output::Close`: the engine closed its connection `key`; the TCP socket
 /// closes and the connection is free again.
-pub(super) fn close(sockets: &mut [SocketStorage<'_>], key: u64) {
+pub(super) fn close(sockets: &mut Slots<'_, '_>, key: u64) {
     let Some(at) = link_of(sockets, key) else {
         return;
     };
@@ -462,7 +458,7 @@ pub(super) fn close(sockets: &mut [SocketStorage<'_>], key: u64) {
 impl DnsRuntime {
     /// The engine was rebuilt: its connections are gone, so every DNS
     /// connection is reset and free.
-    pub(super) fn reset_links(sockets: &mut [SocketStorage<'_>]) {
+    pub(super) fn reset_links(sockets: &mut Slots<'_, '_>) {
         let mut at = 0usize;
         while at < sockets.len() {
             let handle = match tcp_of(sockets, at) {
@@ -497,7 +493,7 @@ impl DnsRuntime {
     /// query frames go on into its send buffer, the whole reply frames
     /// received are taken (`take_reply`), and its end is told to the
     /// engine. True if a query changed.
-    pub(super) fn poll_links(&mut self, sockets: &mut [SocketStorage<'_>]) -> bool {
+    pub(super) fn poll_links(&mut self, sockets: &mut Slots<'_, '_>) -> bool {
         let mut changed = false;
         let mut at = 0usize;
         while at < sockets.len() {
@@ -508,7 +504,7 @@ impl DnsRuntime {
     }
 
     /// The DNS connection of the socket at slot `at`, if it has one.
-    fn poll_link(&mut self, sockets: &mut [SocketStorage<'_>], at: usize) -> bool {
+    fn poll_link(&mut self, sockets: &mut Slots<'_, '_>, at: usize) -> bool {
         let Some(engine) = self.engine.as_mut() else {
             return false;
         };
@@ -558,7 +554,7 @@ impl DnsRuntime {
     /// (`Input::Closed`) and the connection is freed.
     fn read_link(
         &mut self,
-        sockets: &mut [SocketStorage<'_>],
+        sockets: &mut Slots<'_, '_>,
         at: usize,
         handle: SocketHandle,
         key: u64,
@@ -622,12 +618,7 @@ impl DnsRuntime {
     /// Each whole reply frame at the front of `held`, in order, from the
     /// connection `key`. Answers the octets taken and whether a lookup
     /// settled.
-    fn take_frames(
-        &mut self,
-        sockets: &mut [SocketStorage<'_>],
-        key: u64,
-        held: &[u8],
-    ) -> (usize, bool) {
+    fn take_frames(&mut self, sockets: &mut Slots<'_, '_>, key: u64, held: &[u8]) -> (usize, bool) {
         let mut settled = false;
         let mut taken = 0usize;
         while let Some(rest) = held.get(taken..) {
@@ -652,12 +643,7 @@ impl DnsRuntime {
 
     /// One whole reply frame on the connection `key`, through the same
     /// reply step as a datagram.
-    fn take_frame(
-        &mut self,
-        sockets: &mut [SocketStorage<'_>],
-        key: u64,
-        payload: &[u8],
-    ) -> DnsArrival {
+    fn take_frame(&mut self, sockets: &mut Slots<'_, '_>, key: u64, payload: &[u8]) -> DnsArrival {
         let Some(engine) = self.engine.as_mut() else {
             return DnsArrival::Claimed;
         };

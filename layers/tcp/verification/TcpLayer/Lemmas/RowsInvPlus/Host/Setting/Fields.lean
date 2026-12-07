@@ -253,9 +253,12 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log)
     rw [hlog, TcpLayerTopHandshakeUserTrace.proj_snoc_user _ _ _ hnc]
-  have hsc : row'.send_cold = { row.send_cold with active_ts_offer := row'.send_cold.active_ts_offer } := by
-    exact congrArg (fun cold : conn.SendCold =>
-      { cold with active_ts_offer := row'.send_cold.active_ts_offer }) hpres.send_cold
+  have hsc : row'.send_cold =
+      { row.send_cold with
+        active_ts_offer := row'.send_cold.active_ts_offer
+        ts_offset := row'.send_cold.ts_offset } := by
+    have fields := TcpLayerTopHandshakeStatusSet.send_cold_fields hpres
+    exact fields
   obtain ⟨rec0, reads0, path0, sack0⟩ := h
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact rec0.append_quiet

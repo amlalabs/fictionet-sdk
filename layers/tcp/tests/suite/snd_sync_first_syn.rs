@@ -110,7 +110,7 @@ fn peer_syn_before_our_first_syn_leaves() {
     assert_eq!(row.recv.irs, CYCLE + 7000);
     let max_window = row.send.max_window;
     let mut buf = [0u8; 256];
-    let sent = a.pull(&mut buf, 110).expect("SYN,ACK");
+    let sent = crate::common::pull(&mut a, &mut buf, 110).expect("SYN,ACK");
     let row = &a.rows[0].incarnation;
     eprintln!(
         "after pull: len {} state {:?} iss {} max {} max_window {}",

@@ -1,7 +1,9 @@
 //! Receive-side checks against RFC 9293, RFC 2018, RFC 3168 and RFC 7323.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
+use crate::common::row_set;
 use fictionet_layer_tcp::{
     Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack, Scaling,
     State, Syns, Tcp, layout, runs_for,
@@ -73,12 +75,12 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     let mut count = 0;
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let _ = b.take(&up(), &out[..w.0], Syns::Taken, now);
             moved = true;
             count += 1;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&down(), &out[..w.0], Syns::Taken, now);
             moved = true;
             count += 1;
@@ -113,21 +115,24 @@ fn pair(mut a: Host, mut b: Host, ecn: bool) -> (Host, Host) {
 /// no longer limits the `count` that follow; `b` reads it, so its receive
 /// buffer is empty and its run table untouched.
 fn small_segments(a: &mut Host, b: &mut Host, count: usize) -> Vec<Vec<u8>> {
-    a.rows[0].set_nagle_off();
-    a.rows[0].send(&[7; 20]).unwrap();
+    row_set(
+        a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
+    crate::common::row_send(a, 0, &[7; 20]).unwrap();
     settle(a, b, 2);
     assert_eq!(
-        a.rows[0].send_queue(),
-        0,
+        a.rows[0].send_buffer.len, 0,
         "the first segment is acknowledged"
     );
-    let have = b.rows[0].receive_queue();
+    let have = b.rows[0].recv_buffer.len;
     b.rows[0].consume(have);
     let mut out = vec![0u8; 1600];
     (0..count)
         .map(|_| {
-            a.rows[0].send(&[7; 20]).unwrap();
-            let (n, _) = a.pull(&mut out, 2).unwrap();
+            crate::common::row_send(a, 0, &[7; 20]).unwrap();
+            let (n, _) = crate::common::pull(a, &mut out, 2).unwrap();
             out[..n].to_vec()
         })
         .collect()
@@ -166,9 +171,8 @@ fn sack_blocks_after_the_first_repeat_the_most_recently_reported() {
     let mut last = Vec::new();
     for &k in &order {
         b.take(&up(), &segments[k], Syns::Taken, 3);
-        let (n, _) = b
-            .pull(&mut out, 3)
-            .expect("an immediate ACK for early text");
+        let (n, _) =
+            crate::common::pull(&mut b, &mut out, 3).expect("an immediate ACK for early text");
         last = sack_blocks(&out[..n]);
         firsts.push(last[0]);
     }
@@ -190,13 +194,11 @@ fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
     let mut out = vec![0u8; 1600];
     for k in [1, 3] {
         b.take(&up(), &segments[k], Syns::Taken, 3);
-        let _ = b.pull(&mut out, 3).expect("ACK");
+        let _ = crate::common::pull(&mut b, &mut out, 3).expect("ACK");
     }
     assert_eq!(b.rows[0].early.len, 2, "the table is full");
     b.take(&up(), &segments[5], Syns::Taken, 4);
-    let (n, _) = b
-        .pull(&mut out, 4)
-        .expect("an immediate ACK for early text");
+    let (n, _) = crate::common::pull(&mut b, &mut out, 4).expect("an immediate ACK for early text");
     let blocks = sack_blocks(&out[..n]);
     let newest = word(&segments[5], 4);
     assert!(!blocks.is_empty());
@@ -212,9 +214,9 @@ fn first_sack_block_reports_the_newest_segment_when_the_run_table_is_full() {
 fn ce_on_an_out_of_window_segment_is_ignored() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 61), made(4096, 4096, 8, 62), true);
     assert!(matches!(b.rows[0].incarnation.agreed.ecn, Ecn::On));
-    a.rows[0].send(&[9; 100]).unwrap();
+    crate::common::row_send(&mut a, 0, &[9; 100]).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 5).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 5).unwrap();
     let old = out[..n].to_vec();
     b.take(&up(), &old, Syns::Taken, 5);
     settle(&mut a, &mut b, 5);
@@ -271,9 +273,9 @@ fn ce_on_a_zero_window_ack_allowance_is_ignored() {
 fn ce_on_data_without_ack_is_ignored() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 65), made(4096, 4096, 8, 66), true);
     assert!(matches!(b.rows[0].incarnation.agreed.ecn, Ecn::On));
-    a.rows[0].send(&[9; 100]).unwrap();
+    crate::common::row_send(&mut a, 0, &[9; 100]).unwrap();
     let mut sent = [0; 1600];
-    let (len, _) = a.pull(&mut sent, 5).unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut sent, 5).unwrap();
     let decoded = segment::decode(&up(), &sent[..len]).unwrap();
     let header = 4 * usize::from(decoded.fields.data_offset);
     let payload = &sent[header..len];
@@ -299,11 +301,11 @@ fn ce_on_data_without_ack_is_ignored() {
     ));
 
     b.take_with_ce(&up(), &without_ack, Syns::Taken, true, 6);
-    assert_eq!(b.rows[0].receive_queue(), 0);
+    assert_eq!(b.rows[0].recv_buffer.len, 0);
     assert!(!b.rows[0].incarnation.ecn.ece_owed);
 
     b.take_with_ce(&up(), &sent[..len], Syns::Taken, true, 6);
-    assert_eq!(b.rows[0].receive_queue(), payload.len());
+    assert_eq!(b.rows[0].recv_buffer.len, payload.len());
     assert!(b.rows[0].incarnation.ecn.ece_owed);
 }
 
@@ -311,9 +313,9 @@ fn ce_on_data_without_ack_is_ignored() {
 #[test]
 fn ce_on_a_segment_past_the_window_is_ignored() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 63), made(4096, 4096, 8, 64), true);
-    a.rows[0].send(&[9; 100]).unwrap();
+    crate::common::row_send(&mut a, 0, &[9; 100]).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 5).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 5).unwrap();
     let mut spoof = out[..n].to_vec();
     let decoded = segment::decode(&up(), &spoof).unwrap();
     let seq = decoded.fields.sequence.wrapping_add(1_000_000);
@@ -354,15 +356,19 @@ fn scaled_window_right_edge_retraction_bounded_by_scale_granularity() {
     assert!(matches!(b.rows[0].incarnation.agreed.scaling, Scaling::On));
     let shift = b.rows[0].incarnation.agreed.receive_shift;
     assert_eq!(shift, 2);
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let mut out = vec![0u8; 1600];
     let mut edges = Vec::new();
     for (i, size) in [1000usize, 1001].into_iter().enumerate() {
-        a.rows[0].send(&vec![5; size]).unwrap();
+        crate::common::row_send(&mut a, 0, &vec![5; size]).unwrap();
         let t = 10 + i as u64;
-        let (n, _) = a.pull(&mut out, t).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, t).unwrap();
         b.take(&up(), &out[..n], Syns::Taken, t);
-        let (m, _) = b.pull(&mut out, t).expect("ACK");
+        let (m, _) = crate::common::pull(&mut b, &mut out, t).expect("ACK");
         let ack = word(&out, 8);
         let window = u32::from(u16::from_be_bytes([out[14], out[15]]));
         edges.push(ack.wrapping_add(window << shift));
@@ -381,28 +387,32 @@ fn scaled_window_right_edge_retraction_bounded_by_scale_granularity() {
 #[test]
 fn acks_reach_a_receiver_whose_window_is_zero() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 81), made(4096, 4096, 8, 82), false);
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let mut t = 10;
     let mut sent = 0;
     while sent < 4096 {
-        sent += a.rows[0].send(&vec![1; 4096 - sent]).unwrap();
+        sent += crate::common::row_send(&mut a, 0, &vec![1; 4096 - sent]).unwrap();
         settle(&mut a, &mut b, t);
         t += 1;
     }
     assert_eq!(b.rows[0].receive_window(), 0, "b's window is closed");
-    a.rows[0].send(&[2; 100]).unwrap();
+    crate::common::row_send(&mut a, 0, &[2; 100]).unwrap();
     settle(&mut a, &mut b, t);
     for _ in 0..3 {
         t += 2_000;
-        a.tick(t);
-        b.tick(t);
+        a.fire_timers(t);
+        b.fire_timers(t);
         settle(&mut a, &mut b, t);
     }
     assert!(
         a.rows[0].incarnation.send.max > a.rows[0].incarnation.send.una,
         "a has a probe octet out"
     );
-    b.rows[0].send(&[3; 100]).unwrap();
+    crate::common::row_send(&mut b, 0, &[3; 100]).unwrap();
     t += 1;
     settle(&mut a, &mut b, t);
     assert_eq!(a.rows[0].recv_buffer.len, 100, "a took b's text");
@@ -416,27 +426,31 @@ fn acks_reach_a_receiver_whose_window_is_zero() {
 #[test]
 fn zero_receive_window_does_not_abort_a_live_connection() {
     let (mut a, mut b) = pair(made(4096, 4096, 8, 83), made(4096, 4096, 8, 84), false);
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let mut t = 10;
     let mut sent = 0;
     while sent < 4096 {
-        sent += a.rows[0].send(&vec![1; 4096 - sent]).unwrap();
+        sent += crate::common::row_send(&mut a, 0, &vec![1; 4096 - sent]).unwrap();
         settle(&mut a, &mut b, t);
         t += 1;
     }
-    a.rows[0].send(&[2; 100]).unwrap();
+    crate::common::row_send(&mut a, 0, &[2; 100]).unwrap();
     settle(&mut a, &mut b, t);
     t += 2_000;
-    a.tick(t);
-    b.tick(t);
+    a.fire_timers(t);
+    b.fire_timers(t);
     settle(&mut a, &mut b, t);
-    b.rows[0].send(&[3; 100]).unwrap();
+    crate::common::row_send(&mut b, 0, &[3; 100]).unwrap();
     settle(&mut a, &mut b, t);
     let end = t + 400_000;
     while t < end && b.rows[0].incarnation.state != State::Closed {
         t += 500;
-        a.tick(t);
-        b.tick(t);
+        a.fire_timers(t);
+        b.fire_timers(t);
         settle(&mut a, &mut b, t);
     }
     assert_ne!(
@@ -456,14 +470,14 @@ fn fin_ahead_of_rcv_nxt_is_taken_when_the_gap_fills() {
     for bare in [false, true] {
         let (mut a, mut b) = pair(made(4096, 4096, 8, 1), made(4096, 4096, 8, 2), false);
         let mut segs = small_segments(&mut a, &mut b, 2);
-        a.rows[0].send(&[7; 20]).unwrap();
+        crate::common::row_send(&mut a, 0, &[7; 20]).unwrap();
         let mut out = vec![0u8; 1600];
         if bare {
-            let (n, _) = a.pull(&mut out, 2).unwrap();
+            let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
             segs.push(out[..n].to_vec());
         }
         a.rows[0].close().unwrap();
-        while let Some((n, _)) = a.pull(&mut out, 2) {
+        while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 2) {
             segs.push(out[..n].to_vec());
         }
         let fin = segs.last().unwrap();
@@ -477,7 +491,7 @@ fn fin_ahead_of_rcv_nxt_is_taken_when_the_gap_fills() {
             State::CloseWait,
             "bare FIN {bare}: the held FIN is taken once the gap fills"
         );
-        assert_eq!(b.rows[0].receive_queue(), 60);
+        assert_eq!(b.rows[0].recv_buffer.len, 60);
         settle(&mut a, &mut b, 4);
         assert_eq!(
             a.rows[0].incarnation.state,
@@ -540,7 +554,7 @@ fn text_past_a_held_fin_does_not_extend_the_stream() {
         let segs = small_segments(&mut a, &mut b, 2);
         let mut out = vec![0u8; 1600];
         a.rows[0].close().unwrap();
-        let (n, _) = a.pull(&mut out, 2).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
         let fin = out[..n].to_vec();
         assert_ne!(fin[13] & 1, 0, "a bare FIN after the text");
         let first = word(&segs[0], 4);
@@ -563,11 +577,10 @@ fn text_past_a_held_fin_does_not_extend_the_stream() {
             "in order {in_order}: the held FIN is taken when the gap fills"
         );
         assert_eq!(
-            b.rows[0].receive_queue(),
-            40,
+            b.rows[0].recv_buffer.len, 40,
             "in order {in_order}: no text past the FIN is taken"
         );
-        let (n, _) = b.pull(&mut out, 3).unwrap();
+        let (n, _) = crate::common::pull(&mut b, &mut out, 3).unwrap();
         assert_eq!(
             word(&out[..n], 8),
             fin_seq.wrapping_add(1),
@@ -604,10 +617,10 @@ fn the_earliest_retained_fin_ends_the_stream() {
 
     let gap = text_at(&segs[0], first, 22);
     let _ = b.take(&up(), &gap, Syns::Taken, 3);
-    assert_eq!(b.rows[0].receive_queue(), 10);
+    assert_eq!(b.rows[0].recv_buffer.len, 10);
     assert_eq!(b.rows[0].incarnation.state, State::CloseWait);
     let mut out = vec![0u8; 1600];
-    let (n, _) = b.pull(&mut out, 3).unwrap();
+    let (n, _) = crate::common::pull(&mut b, &mut out, 3).unwrap();
     assert_eq!(word(&out[..n], 8), first.wrapping_add(11));
 }
 
@@ -658,10 +671,10 @@ fn a_fin_inside_a_held_run_cuts_the_run() {
         );
         // [0, 40) fills the gap: the FIN is taken.
         let _ = b.take(&up(), &text_at(&segs[0], first, 40), Syns::Taken, 3);
-        assert_eq!(b.rows[0].receive_queue(), 60, "later run {later_run}");
+        assert_eq!(b.rows[0].recv_buffer.len, 60, "later run {later_run}");
         assert_eq!(b.rows[0].incarnation.state, State::CloseWait);
         let mut out = vec![0u8; 1600];
-        let (n, _) = b.pull(&mut out, 3).unwrap();
+        let (n, _) = crate::common::pull(&mut b, &mut out, 3).unwrap();
         assert_eq!(word(&out[..n], 8), first.wrapping_add(61));
     }
     // Held [40, 70); a bare FIN at 40 finds no run that reaches it.
@@ -697,7 +710,7 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
     let segs = small_segments(&mut a, &mut b, 2);
     let mut out = vec![0u8; 1600];
     a.rows[0].close().unwrap();
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     let fin = out[..n].to_vec();
     let first = word(&segs[0], 4);
     let fin_seq = word(&fin, 4);
@@ -731,7 +744,7 @@ fn a_kept_fin_is_forgotten_when_its_run_is_evicted() {
         Syns::Taken,
         3,
     );
-    assert_eq!(b.rows[0].receive_queue(), 70, "the later text is taken");
+    assert_eq!(b.rows[0].recv_buffer.len, 70, "the later text is taken");
     assert_eq!(
         b.rows[0].incarnation.state,
         State::Established,
@@ -750,7 +763,7 @@ fn text_off_rcv_nxt_keeps_a_kept_fin() {
     let segs = small_segments(&mut a, &mut b, 2);
     let mut out = vec![0u8; 1600];
     a.rows[0].close().unwrap();
-    let (n, _) = a.pull(&mut out, 2).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
     let fin = out[..n].to_vec();
     let first = word(&segs[0], 4);
     // [0, 10) in order, then [20, 40) and the FIN at 40 held.
@@ -772,7 +785,7 @@ fn text_off_rcv_nxt_keeps_a_kept_fin() {
     assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, kept);
     assert_eq!(b.rows[0].early.len, runs + 1);
     assert!(b.rows[0].incarnation.ack_owed);
-    let _ = b.pull(&mut out, 3);
+    let _ = crate::common::pull(&mut b, &mut out, 3);
     // Out of order at the FIN: [40, 50) is not held, the FIN stays.
     let _ = b.take(
         &up(),
@@ -784,7 +797,7 @@ fn text_off_rcv_nxt_keeps_a_kept_fin() {
     assert_eq!(b.rows[0].incarnation.recv_cold.early_fin, kept);
     assert_eq!(b.rows[0].early.len, runs + 1);
     assert!(b.rows[0].incarnation.ack_owed);
-    let _ = b.pull(&mut out, 3);
+    let _ = crate::common::pull(&mut b, &mut out, 3);
     // All below RCV.NXT: [0, 10) again only owes an ACK.
     let _ = b.take(&up(), &text_at(&segs[0], first, 10), Syns::Taken, 3);
     assert_eq!(b.rows[0].incarnation.recv.next, next);
@@ -806,13 +819,13 @@ fn text_joining_a_kept_fin_in_fin_wait_arms_the_ack_timer_in_time_wait() {
         let mut out = vec![0u8; 1600];
         let first = word(&segs[0], 4);
         a.rows[0].close().unwrap();
-        let (n, _) = a.pull(&mut out, 2).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
         let a_fin = out[..n].to_vec();
         b.rows[0].close().unwrap();
-        let (n, _) = b.pull(&mut out, 2).unwrap();
+        let (n, _) = crate::common::pull(&mut b, &mut out, 2).unwrap();
         let b_fin = out[..n].to_vec();
         let _ = a.take(&down(), &b_fin, Syns::Taken, 2);
-        let (n, _) = a.pull(&mut out, 2).unwrap();
+        let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
         let a_ack = out[..n].to_vec();
         if acked_first {
             let _ = b.take(&up(), &a_ack, Syns::Taken, 3);
@@ -826,7 +839,7 @@ fn text_joining_a_kept_fin_in_fin_wait_arms_the_ack_timer_in_time_wait() {
             next + 40,
             "the FIN at 40 is kept"
         );
-        while b.pull(&mut out, 3).is_some() {}
+        while crate::common::pull(&mut b, &mut out, 3).is_some() {}
         if !acked_first {
             assert_eq!(b.rows[0].incarnation.state, State::FinWait1);
         }
@@ -865,19 +878,19 @@ fn a_fin_at_the_right_window_edge_is_not_kept() {
     );
     // [0, 20) fills the gap; the window is now closed.
     let _ = b.take(&up(), &text_at(&segs[0], first, 20), Syns::Taken, 3);
-    assert_eq!(b.rows[0].receive_queue(), room as usize);
+    assert_eq!(b.rows[0].recv_buffer.len, room as usize);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     // The application reads it all and the window opens.
     b.rows[0].consume(room as usize);
     let mut out = vec![0u8; 1600];
-    while b.pull(&mut out, 4).is_some() {}
+    while crate::common::pull(&mut b, &mut out, 4).is_some() {}
     let _ = b.take(
         &up(),
         &text_at(&segs[0], first.wrapping_add(room), 10),
         Syns::Taken,
         5,
     );
-    assert_eq!(b.rows[0].receive_queue(), 10, "text past the edge is taken");
+    assert_eq!(b.rows[0].recv_buffer.len, 10, "text past the edge is taken");
     assert_eq!(b.rows[0].incarnation.state, State::Established);
 }
 
@@ -959,14 +972,13 @@ fn zero_length_ack_outside_a_zero_time_wait_window_owes_ack() {
     let at_next = to_time_wait(&a, next as u32, fictionet_layer_tcp::ACK);
     a.take(&down(), &at_next, Syns::Taken, 3);
     assert!(!a.rows[0].incarnation.ack_owed);
-    assert!(a.pull(&mut out, 3).is_none());
+    assert!(crate::common::pull(&mut a, &mut out, 3).is_none());
 
     let past = to_time_wait(&a, (next as u32).wrapping_add(1), fictionet_layer_tcp::ACK);
     a.take(&down(), &past, Syns::Taken, 4);
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
-    let (len, _) = a
-        .pull(&mut out, 4)
-        .expect("ACK for the outside-window segment");
+    let (len, _) =
+        crate::common::pull(&mut a, &mut out, 4).expect("ACK for the outside-window segment");
     let decoded = segment::decode(&up(), &out[..len]).expect("valid ACK");
     assert_eq!(
         decoded.fields.flags & fictionet_layer_tcp::ACK,

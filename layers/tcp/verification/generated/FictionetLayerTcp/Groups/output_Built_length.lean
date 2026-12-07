@@ -20,8 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::output::Built}::length]:
-    Source: 'layers/tcp/src/output.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/output.rs' -/
 def output.Built.length (self : output.Built) : Result Std.Usize := do
   let i ← lift (UScalar.cast .Usize self.plan.text)
   self.header + i

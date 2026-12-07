@@ -181,13 +181,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     ((row'.state = .SynSent ∨ row'.state = .SynReceived) → row'.send.una = row'.send.iss) ∧
     (row'.send.una = row'.send.iss →
       row'.state = .SynSent ∨ row'.state = .SynReceived ∨ row'.state = .FinWait1 ∨ row'.state = .Closing)
-  ts_offset : HasFourTuple row'.state →
-    let net := match row'.ends.network with
-      | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-      | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-    row'.send_cold.ts_offset.val =
-      (tcpTsOffset key net (UInt16.ofNat row'.ends.local_port.val)
-        (UInt16.ofNat row'.ends.remote_port.val)) % 4294967296
+  ts_offset : TsOffsetSync key row'
   receive_shift : HasFourTuple row'.state →
     row'.agreed.receive_shift.val =
       (match row'.state, row'.agreed.scaling with

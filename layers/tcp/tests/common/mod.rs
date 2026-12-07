@@ -4,7 +4,10 @@
 //! snapshots of one row's fields for before/after comparisons.
 #![allow(dead_code, clippy::pedantic, clippy::nursery)]
 
-use fictionet_interface_streams::tcp::{TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName};
+use fictionet_core::layer::Rows;
+use fictionet_interface_streams::tcp::{
+    TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpSetting,
+};
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Bound, Config, Conn, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, Sack,
     Stamps, State, Syns, Tcp, addresses_of, layout, runs_for, wire,
@@ -240,7 +243,7 @@ pub fn strip_sack_permitted(net: &Network, seg: &[u8]) -> Vec<u8> {
 pub fn drain(h: &mut Host, now: u64) -> Vec<Vec<u8>> {
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
-    while let Some((n, _)) = h.pull(&mut out, now) {
+    while let Some((n, _)) = pull(h, &mut out, now) {
         got.push(out[..n].to_vec());
     }
     got
@@ -252,7 +255,7 @@ pub fn settle_with(a: &mut Host, b: &mut Host, now: u64, sack: bool) {
     let mut out = vec![0u8; 70000];
     for _ in 0..10_000 {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = pull(a, &mut out, now) {
             let mut s = out[..w.0].to_vec();
             if !sack && flags_of(&s) & F_SYN != 0 {
                 s = strip_sack_permitted(&A_TO_B, &s);
@@ -260,7 +263,7 @@ pub fn settle_with(a: &mut Host, b: &mut Host, now: u64, sack: bool) {
             let _ = b.take(&A_TO_B, &s, Syns::Taken, now);
             moved = true;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = pull(b, &mut out, now) {
             let mut s = out[..w.0].to_vec();
             if !sack && flags_of(&s) & F_SYN != 0 {
                 s = strip_sack_permitted(&B_TO_A, &s);
@@ -378,10 +381,14 @@ pub fn snap(h: &Host) -> Snap {
 }
 
 /// The received octets a row holds, in order.
-pub fn received(h: &Host) -> Vec<u8> {
-    let r = &h.rows[0].recv_buffer;
-    let cap = r.storage.len();
-    (0..r.len).map(|i| r.storage[(r.start + i) % cap]).collect()
+pub fn received<M: Memory>(h: &Tcp<M>) -> Vec<u8> {
+    let Some(row) = h.rows.row(0) else {
+        panic!("no row at 0");
+    };
+    let r = &row.recv_buffer;
+    let storage = r.storage.as_ref();
+    let cap = storage.len();
+    (0..r.len).map(|i| storage[(r.start + i) % cap]).collect()
 }
 
 /// The OPENs the tests make, as host calls (`Tcp::host_call`), at the
@@ -462,8 +469,265 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> SendData for 
     }
 }
 
+/// The next segment `host` owes at `now`, chosen and kept for `emit`
+/// (`Layer::prepare`): its length and the addresses it goes with.
+pub fn prepare<M: Memory>(host: &mut Tcp<M>, now: u64) -> Option<(usize, Network)> {
+    let header = fictionet_core::layer::Layer::prepare(host, now)?;
+    let network = match (header.requested.source, header.requested.destination) {
+        (fictionet_core::Address::V4(s), fictionet_core::Address::V4(d)) => Network::V4 {
+            source: u32::from_be_bytes(s),
+            destination: u32::from_be_bytes(d),
+        },
+        (fictionet_core::Address::V6(s), fictionet_core::Address::V6(d)) => Network::V6 {
+            source: u128::from_be_bytes(s),
+            destination: u128::from_be_bytes(d),
+        },
+        _ => panic!("a SEND across families"),
+    };
+    Some((header.len, network))
+}
+
+/// The next segment `host` sends at `now`, written into the front of `out`
+/// through the network side, as IP takes it (`Layer::prepare`, then
+/// `Layer::emit`): its length and the addresses it goes with.
+pub fn pull<M: Memory>(host: &mut Tcp<M>, out: &mut [u8], now: u64) -> Option<(usize, Network)> {
+    let (len, network) = prepare(host, now)?;
+    assert!(out.len() >= len, "a segment longer than the buffer");
+    fictionet_core::layer::Layer::emit(host, now, &mut out[..len]);
+    Some((len, network))
+}
+
+/// SEND of as much of `data` as the send room of the row at `row` holds,
+/// the way a user makes it: written at the start of the room
+/// (`Tcp::send_room`), then the `SendWritten` host call, made at the row's
+/// own clock. Answers how many octets were sent, or the error the call was
+/// refused with.
+pub fn row_send<M: Memory>(
+    host: &mut Tcp<M>,
+    row: usize,
+    data: &[u8],
+) -> Result<usize, fictionet_layer_tcp::CallError> {
+    let Some(conn) = host.rows.row(row) else {
+        return Err(fictionet_layer_tcp::CallError::ConnectionDoesNotExist);
+    };
+    let (now, name) = (
+        conn.now,
+        TcpName {
+            row,
+            generation: conn.generation,
+        },
+    );
+    let count = match host.send_room(name) {
+        Some((first, second)) => {
+            let a = first.len().min(data.len());
+            first[..a].copy_from_slice(&data[..a]);
+            let b = second.len().min(data.len() - a);
+            second[..b].copy_from_slice(&data[a..a + b]);
+            a + b
+        }
+        None => 0,
+    };
+    match host.host_call(
+        now,
+        TcpHostCall::SendWritten {
+            name,
+            count,
+            urgent: false,
+        },
+    ) {
+        TcpHostAnswer::Taken => Ok(count),
+        TcpHostAnswer::Refused(e) => Err(call_error_of(e)),
+        a => panic!("a SEND answered {a:?}"),
+    }
+}
+
+/// The name of the connection the row at `row` holds now, and its clock.
+fn row_name<M: Memory>(host: &Tcp<M>, row: usize) -> (u64, TcpName) {
+    match host.rows.row(row) {
+        Some(conn) => (
+            conn.now,
+            TcpName {
+                row,
+                generation: conn.generation,
+            },
+        ),
+        None => panic!("no row at {row}"),
+    }
+}
+
+/// SEND of `count` octets the user already wrote at the start of the send
+/// room of the row at `row`: the `SendWritten` host call, at the row's own
+/// clock.
+pub fn row_send_written<M: Memory>(
+    host: &mut Tcp<M>,
+    row: usize,
+    count: usize,
+) -> Result<(), fictionet_layer_tcp::CallError> {
+    let (now, name) = row_name(host, row);
+    let urgent = false;
+    match host.host_call(
+        now,
+        TcpHostCall::SendWritten {
+            name,
+            count,
+            urgent,
+        },
+    ) {
+        TcpHostAnswer::Taken => Ok(()),
+        TcpHostAnswer::Refused(e) => Err(call_error_of(e)),
+        a => panic!("a SEND answered {a:?}"),
+    }
+}
+
+/// RECEIVE of `count` ready octets of the row at `row`, read in place: the
+/// `ReceiveRead` host call, at the row's own clock. Every octet asked for
+/// must be ready.
+pub fn row_receive<M: Memory>(
+    host: &mut Tcp<M>,
+    row: usize,
+    count: usize,
+) -> Result<(), fictionet_layer_tcp::CallError> {
+    let (now, name) = row_name(host, row);
+    match host.host_call(now, TcpHostCall::ReceiveRead { name, count }) {
+        TcpHostAnswer::Received(n) => {
+            assert_eq!(n, count, "a RECEIVE of more than is ready");
+            Ok(())
+        }
+        TcpHostAnswer::Refused(e) => Err(call_error_of(e)),
+        a => panic!("a RECEIVE answered {a:?}"),
+    }
+}
+
+/// The setting `setting` made on the connection the row at `row` holds: the
+/// `Set` host call, at the row's own clock.
+pub fn row_set<M: Memory>(host: &mut Tcp<M>, row: usize, setting: TcpSetting) {
+    let (now, name) = row_name(host, row);
+    let answer = host.host_call(now, TcpHostCall::Set { name, setting });
+    assert_eq!(answer, TcpHostAnswer::Taken, "the setting {setting:?}");
+}
+
+/// The call error a host call's refusal names.
+pub const fn call_error_of(e: TcpError) -> fictionet_layer_tcp::CallError {
+    use fictionet_layer_tcp::CallError;
+    match e {
+        TcpError::ConnectionDoesNotExist => CallError::ConnectionDoesNotExist,
+        TcpError::ConnectionClosing => CallError::ConnectionClosing,
+        TcpError::ConnectionAlreadyExists => CallError::ConnectionAlreadyExists,
+        TcpError::RemoteSocketUnspecified => CallError::RemoteSocketUnspecified,
+        TcpError::InvalidRemote => CallError::InvalidRemote,
+        TcpError::InsufficientResources => CallError::InsufficientResources,
+        TcpError::PortInUse => CallError::PortInUse,
+    }
+}
+
 /// Pulls every report the host owes the user, as a user does between its
 /// calls; an OPEN on a row whose report is still owed is refused.
 pub fn drain_reports<M: Memory>(h: &mut Tcp<M>) {
     while let fictionet_core::layer::Pulled::Up(_) = h.pull_report() {}
+}
+
+/// An ICMP error `message` about the segment the row at `row` sent with
+/// sequence number `seq`, handed up the way IP hands it (`Takes::arrive` of
+/// an `Upward::Error`) at the host's own clock: an ICMPv6 message for an
+/// IPv6 row, quoting the row's addresses, ports and `seq` (the quoted IPv4
+/// header's Total Length zero). What it did to the connection:
+/// `Effect::Abort` when it closed the opening connection (back to CLOSED, or
+/// LISTEN for a passive one), else `Effect::Kept`.
+pub fn icmp_error<M: Memory>(
+    host: &mut Tcp<M>,
+    row: usize,
+    message: fictionet_interface_datagrams::IcmpMessage,
+    seq: u32,
+) -> fictionet_layer_tcp::Effect {
+    use fictionet_interface_datagrams::{Errored, Specific, Up, Upward};
+    let Some(conn) = host.rows.row(row) else {
+        panic!("no row at {row}");
+    };
+    let before = conn.incarnation.state;
+    let ends = conn.incarnation.ends;
+    let mut packet = vec![message.kind, message.code, 0, 0];
+    packet.extend_from_slice(&message.rest);
+    match ends.network {
+        Network::V4 {
+            source,
+            destination,
+        } => {
+            let mut header = [0u8; 20];
+            header[0] = 0x45;
+            header[9] = 6;
+            header[12..16].copy_from_slice(&source.to_be_bytes());
+            header[16..20].copy_from_slice(&destination.to_be_bytes());
+            packet.extend_from_slice(&header);
+        }
+        Network::V6 {
+            source,
+            destination,
+        } => {
+            let mut header = [0u8; 40];
+            header[0] = 0x60;
+            header[6] = 6;
+            header[8..24].copy_from_slice(&source.to_be_bytes());
+            header[24..40].copy_from_slice(&destination.to_be_bytes());
+            packet.extend_from_slice(&header);
+        }
+    }
+    let upper = packet.len() as u32;
+    packet.extend_from_slice(&ends.local_port.to_be_bytes());
+    packet.extend_from_slice(&ends.remote_port.to_be_bytes());
+    packet.extend_from_slice(&seq.to_be_bytes());
+    let e = Errored {
+        packet: &packet[..],
+        start: 0,
+        upper,
+        end: packet.len() as u32,
+        protocol: 6,
+        hop_limit: 64,
+        fragment_header: false,
+        specific: Specific::Destination,
+    };
+    let now = host.clock;
+    let _ = fictionet_core::layer::Takes::arrive(
+        host,
+        now,
+        Up::Upward(Upward::Error { protocol: 6, e }),
+    );
+    let after = host.rows.row(row).map(|c| c.incarnation.state);
+    if after != Some(before) && matches!(after, Some(State::Closed | State::Listen)) {
+        fictionet_layer_tcp::Effect::Abort
+    } else {
+        fictionet_layer_tcp::Effect::Kept
+    }
+}
+
+/// Runs the timers due at `now` the way the network side runs them: the
+/// host chooses the next segment it owes (`Layer::prepare`), ticking every
+/// row it passes whose deadline has come, and keeps it for a later `emit`.
+pub trait FireTimers {
+    /// The host's timers due at `now`, fired.
+    fn fire_timers(&mut self, now: u64);
+}
+
+impl<M: Memory> FireTimers for Tcp<M> {
+    fn fire_timers(&mut self, now: u64) {
+        let _ = prepare(self, now);
+    }
+}
+
+/// Whether a row of `host` owed IP negative advice (RFC 9293 section 3.8.3
+/// (b)), as the IP layer would take it: the first such row's advice is
+/// taken (its mark cleared), so a later expiry owes fresh advice. The
+/// network side hands no advice down (IP has no `ADVISE_DELIVPROB` input),
+/// so the test reads and clears the row's mark itself.
+pub fn take_advice<M: Memory>(host: &mut Tcp<M>) -> bool {
+    let count = host.rows.count();
+    for at in 0..count {
+        if let Some(row) = host.rows.row_mut(at)
+            && row.incarnation.retrans.negative_advice_owed
+        {
+            row.incarnation.retrans.negative_advice_owed = false;
+            return true;
+        }
+    }
+    host.advice_owed = false;
+    false
 }

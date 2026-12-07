@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Tcp_connection_loop
+import FictionetLayerTcp.Groups.bound_to
 
 /-! # `Tcp::report`, the one place proofs read it
 

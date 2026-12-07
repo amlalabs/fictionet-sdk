@@ -41,8 +41,7 @@ def alive.Conn.forget_keep_alive
     }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::heard]:
-    Source: 'layers/tcp/src/alive.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/alive.rs' -/
 def alive.Conn.heard
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

@@ -176,8 +176,7 @@ def output.Conn.resend_waits
       else ok false
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::sent]:
-    Source: 'layers/tcp/src/output.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/output.rs' -/
 def output.Conn.sent
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice

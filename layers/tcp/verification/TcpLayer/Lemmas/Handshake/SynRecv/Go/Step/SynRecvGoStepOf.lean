@@ -94,6 +94,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -549,9 +550,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       (clk := s.clock)
       htrR hsr timedSlot hm1 env env.phase env.una_iss env.fin hshift
       (hRows.send_max_le_buf at_ row hslot hft) readsC
-      (hRows.live_no_reset at_ row hslot hncl) (hRows.live_no_close_report at_ row hslot hncl)
-      (hRows.rx_shift_eq at_ row hslot) (hRows.retrans_limits_wf at_ row hslot)
-      (hRows.ts_offset_sync at_ row hslot hft) (hRows.receive_shift_sync at_ row hslot hft)
+      ((hRows.rows at_ row hslot).frame [] (by row_same <;> rfl) (by row_rest))
       old_cfg old_persist_floor (hNB.persist_at_una at_ row inc hactive) old_tw_only
       ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf t_us t_os t_lh
       t_ps (hDue.owed_conn_replies at_ row inc hactive) old_armed

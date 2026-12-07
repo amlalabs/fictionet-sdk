@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Tcp_connection_loop
+import FictionetLayerTcp.Groups.bound_to
 
 /-! Read the result of `Tcp.connection` through its translation. -/
 

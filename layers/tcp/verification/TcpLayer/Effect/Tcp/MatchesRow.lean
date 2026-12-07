@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Match
+import FictionetLayerTcp.Groups.bound_to
 
 /-! # `matches_row`, the one place proofs read it
 

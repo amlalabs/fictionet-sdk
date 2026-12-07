@@ -58,12 +58,12 @@ fn second_read_near_limit_still_sends_a_window_update() {
         r.next = next;
         r.edge = next + offered;
     }
-    b.rows[0].receive_read(first as usize).unwrap();
+    row_receive(&mut b, 0, first as usize).unwrap();
     assert!(
         b.rows[0].incarnation.ack_owed,
         "the first read owes a window update"
     );
-    b.rows[0].receive_read((held - first) as usize).unwrap();
+    row_receive(&mut b, 0, (held - first) as usize).unwrap();
     assert_eq!(
         b.rows[0].window_offered(),
         LIMIT - 2 - next,

@@ -3,6 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::row_send;
 
 use common::{B_TO_A, F_ACK, Host, Opts, drain, pair, text_len};
 use fictionet_layer_tcp::{Recovery, Sack, wire};
@@ -44,7 +45,7 @@ fn limited_transmit_after_a_duplicate_ack_without_new_sack_information() {
     let bseq = b.rows[0].incarnation.send.next;
     let mss = a.rows[0].incarnation.congestion.mss;
     let now = 10;
-    a.rows[0].send(&vec![7u8; 20 * mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![7u8; 20 * mss as usize]).unwrap();
     let first = drain(&mut a, now);
     let r0 = a.rows[0].incarnation;
     let u = r0.send.una;
@@ -98,7 +99,7 @@ fn newreno_partial_ack_resend_past_a_deflated_cwnd() {
             break;
         }
         let k = (r.congestion.cwnd / mss) as usize;
-        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        row_send(&mut a, 0, &vec![1u8; k * mss as usize]).unwrap();
         let _ = drain(&mut a, now);
         let max = a.rows[0].incarnation.send.max;
         now += 40;
@@ -112,7 +113,7 @@ fn newreno_partial_ack_resend_past_a_deflated_cwnd() {
     }
     let r = a.rows[0].incarnation;
     assert!(r.congestion.cwnd >= 10 * mss, "cwnd {}", r.congestion.cwnd);
-    a.rows[0].send(&vec![2u8; 10 * mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![2u8; 10 * mss as usize]).unwrap();
     let out0 = drain(&mut a, now);
     assert_eq!(out0.len(), 10);
     let u = a.rows[0].incarnation.send.una;
@@ -171,7 +172,7 @@ fn limited_transmit_past_the_initial_window_count() {
         4
     };
     let now = 10;
-    a.rows[0].send(&vec![5u8; 20 * mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![5u8; 20 * mss as usize]).unwrap();
     let first: Vec<_> = drain(&mut a, now)
         .into_iter()
         .filter(|s| text_len(s) > 0)
@@ -244,7 +245,7 @@ fn sack_fast_retransmit_past_a_run_at_snd_una() {
             break;
         }
         let k = (r.congestion.cwnd / mss).max(1) as usize;
-        a.rows[0].send(&vec![1u8; k * mss as usize]).unwrap();
+        row_send(&mut a, 0, &vec![1u8; k * mss as usize]).unwrap();
         let _ = drain(&mut a, now);
         let max = a.rows[0].incarnation.send.max;
         now += 40;
@@ -266,7 +267,7 @@ fn sack_fast_retransmit_past_a_run_at_snd_una() {
         r.congestion.cwnd,
         r.congestion.ssthresh
     );
-    a.rows[0].send(&vec![2u8; 8 * mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![2u8; 8 * mss as usize]).unwrap();
     let out0 = drain(&mut a, now);
     assert_eq!(out0.iter().filter(|s| text_len(s) > 0).count(), 8);
     let u = a.rows[0].incarnation.send.una;

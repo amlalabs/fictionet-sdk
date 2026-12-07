@@ -31,8 +31,7 @@ def congestion.initial_window_segments (mss : Std.U64) : Result Std.U64 := do
        else ok 4#u64
 
 /-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Congestion}::lowered_before_data]:
-    Source: 'layers/tcp/src/congestion.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/congestion.rs' -/
 def congestion.Congestion.lowered_before_data
   (self : congestion.Congestion) (mss : Std.U64) :
   Result congestion.Congestion

@@ -25,7 +25,6 @@ import TcpLayer.Lemmas.Handshake.Open.FlushReset
 import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.CallOpenActiveFresh
 import TcpLayer.Lemmas.Handshake.Open.Helpers
 import TcpLayer.Lemmas.Generation.Keep
-import TcpLayer.Lemmas.Handshake.Open.TsOffset
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
@@ -159,16 +158,11 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                     simpa [row_fl, hcl] using href
                   have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow) = s_fl := by
                     cases s_fl; simp at hfl_clk; subst hfl_clk; rfl
-                  obtain ⟨ts_off, hts_off, hts_val⟩ := ts_offset_spec s_fl.key ends
-                  have hts_sync :
-                      ts_off.val = (tcpTsOffset key (netOf net) (UInt16.ofNat lp.val) (UInt16.ofNat rp.val)) % 4294967296 := by
-                    rw [hRel_fl.clock_inv.key_eq] at hts_val; dsimp only [ends] at hts_val; cases net <;> exact hts_val
                   obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hRel'', hfw⟩ :=
                     step_fresh_open_active (s_in := s_fl) now eff row la lp ra rp net data row_fl
                     hRel_fl heff_fl (by rw [hs_fl_eq]; exact tcpRowsEquiv_refl mem s_fl)
-                    hnet hslot_fl rfl rfl (by rw [hgen_fl]; exact hgen) hrep0 hconf_fl href_fl ts_off hts_sync
-                  let row'' : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-                  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row''), generation := g }
+                    hnet hslot_fl rfl rfl (by rw [hgen_fl]; exact hgen) hrep0 hconf_fl href_fl
+                  let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
                   have hclk_eq_fl : r.clock (l ++ [ev_fl]) now = t := by
                     have hlat_fl : r.latest (l ++ [ev_fl]) = t := latest_append_eq_clock l ev_fl now rfl
                     change max (callTime now) (r.latest (l ++ [ev_fl])) = max (callTime now) (r.latest l)
@@ -192,7 +186,7 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                       rw [hc_cl_eq, href, bind_ok]; dsimp only
                       rw [hreus1, bind_ok]; simp only [↓reduceIte]
                       rw [howed1, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
-                      rw [hfl, bind_ok, hts_off, bind_ok, hg, bind_ok, hmut, bind_ok]
+                      rw [hfl, bind_ok, hg, bind_ok, hmut, bind_ok]
                       simp only [uncurry_apply_pair]
                       rw [hoa, bind_ok]
                       simp only [bind_ok, uncurry_apply_pair]

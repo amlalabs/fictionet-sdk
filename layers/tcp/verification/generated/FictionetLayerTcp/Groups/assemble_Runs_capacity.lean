@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::capacity]:
-    Source: 'layers/tcp/src/assemble.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/assemble.rs' -/
 def assemble.Runs.capacity
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice

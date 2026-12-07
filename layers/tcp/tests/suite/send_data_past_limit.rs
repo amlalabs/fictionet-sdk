@@ -105,7 +105,7 @@ fn opened() -> Host {
     };
     a.connect(0, ends, 1).unwrap();
     let mut out = vec![0u8; 70_000];
-    let (n, _) = a.pull(&mut out, 1).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
     let syn = segment::decode(&UP, &out[..n]).unwrap();
     let iss = syn.fields.sequence;
     let syn_ack = from_peer(1000, iss.wrapping_add(1), 0x12, 65535);
@@ -160,7 +160,7 @@ fn run(near_limit: bool) -> (u64, bool) {
     }
     let taken = a.rows[0].send_data(&[9u8; 2000], false).is_ok();
     let mut out = vec![0u8; 70_000];
-    while a.pull(&mut out, 2).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 2).is_some() {}
     (a.rows[0].incarnation.send.max, taken)
 }
 
@@ -188,10 +188,9 @@ enum Entry {
 
 /// Calls `entry` with 100 octets on row 0; returns whether it took them.
 fn send_via(a: &mut Host, entry: Entry) -> bool {
-    let row = &mut a.rows[0];
     match entry {
-        Entry::Send => row.send(&[9u8; 100]).is_ok_and(|n| n > 0),
-        Entry::SendWritten => row.send_written_urgent(100, false).is_ok(),
+        Entry::Send => crate::common::row_send(a, 0, &[9u8; 100]).is_ok_and(|n| n > 0),
+        Entry::SendWritten => a.rows[0].send_written_urgent(100, false).is_ok(),
     }
 }
 

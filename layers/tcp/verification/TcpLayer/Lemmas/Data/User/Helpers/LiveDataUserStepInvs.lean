@@ -1,4 +1,5 @@
 import TcpProtoSpec.SendStream
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -129,6 +130,7 @@ theorem live_dataUser_step_invs
     (hr_ka_owed : row'.keep_alive_owed = row.keep_alive_owed)
     (hr_ka_from : row'.keep_alive_from = row.keep_alive_from)
     (hr_lka : row'.last_keep_alive = row.last_keep_alive)
+    (hr_active : row'.send_cold.active_ts_offer = row.send_cold.active_ts_offer)
     (hr_rtt_min : 1000 ≤ row'.rtt_config.minimum.val ∧
       row'.rtt_config =
         { granularity := 1#u64, initial_rto := 1000#u64,
@@ -449,22 +451,17 @@ theorem live_dataUser_step_invs
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · refine
-          { cold_mask_sound := ?_, live_no_reset := ?_, live_no_close_report := ?_, est_fin_none := ?_
-            est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_, syn_una_iss_sync := ?_
-            ts_offset_sync := ?_, receive_shift_sync := ?_, pre_sync_clean := ?_, send_max_le_buf := ?_ }
-        · exact hr_cold
-        · intro hne; rw [hr_reset]; exact hrows.live_no_reset nm.row row hslot (hr_state ▸ hne)
-        · intro hne; rw [hr_reports]; exact hrows.live_no_close_report nm.row row hslot (hr_state ▸ hne)
-        · rw [hr_state, hr_fin]; exact hrows.est_fin_none nm.row row hslot
-        · exact hr_estfin
-        · exact hr_rxsh
-        · rw [hr_retrans]; exact hrows.retrans_limits_wf nm.row row hslot
-        · intro hft; rw [hr_state, hr_una, hr_iss]; exact hrows.syn_una_iss_sync nm.row row hslot (hr_state ▸ hft)
-        · intro hft; rw [hr_ends, hr_ts_offset]; exact hrows.ts_offset_sync nm.row row hslot (hr_state ▸ hft)
-        · intro hft; rw [hr_state, hr_agreed]; exact hrows.receive_shift_sync nm.row row hslot (hr_state ▸ hft)
-        · exact hr_presync
-        · intro hft; exact hr_maxbuf hft
+      · refine (hrows.rows nm.row row hslot).frame
+          [.coldMask, .coldTx, .coldRx, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge,
+            .recvStorage, .recvLen, .earlyLen] ?_ ?_
+        · row_same <;> simp only [hr_state, hr_reset, hr_reports, hr_fin, hr_retrans, hr_una, hr_iss,
+            hr_agreed, hr_ends, hr_ts_offset, hr_active, hr_settings]
+        · row_rest
+          case coldMaskSound => exact hr_cold
+          case estRecvFin => exact hr_estfin
+          case rxShiftEq => exact hr_rxsh
+          case preSyncClean => exact hr_presync
+          case sendMaxLeBuf => exact fun hft => hr_maxbuf hft
       · exact hrows.rows i r0 hs
     · intro nm' hnm' inc hinc hcr
       have hnm_l := (hnames_eq nm').mp hnm'

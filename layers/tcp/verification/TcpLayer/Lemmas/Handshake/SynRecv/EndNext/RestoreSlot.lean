@@ -632,10 +632,10 @@ theorem endNextStep_restore {mem : memory.Memory M Bf Rn Rw Ow}
       from_tw := rfl, ends_eq := fun _ => hsavedEnds,
       retrans_wf := hSavedWf.r2_syn_ms,
       syn_una_iss := fun _ => rSyn,
-      ts_offset := fun _ => by
+      ts_offset := fun _ hmay => by
         change sv.send_cold.ts_offset.val = _
         rw [show (restoredRow { row with now := n' } sv mask).ends = row.ends from hsavedEnds]
-        exact s83,
+        exact s83 (hmay.stamps rNS),
       receive_shift := fun _ => restoredRow_receive_shift sv mask s84,
       pre_sync := rPre, send_max_le_buf := fun _ => rSmb,
       slot_wf := restoredRow_slotWf sv mask hsv1 hst (slotWf_now_bump (slotWf_of_rowsInv hRows hslot) hn) hm' hshifts

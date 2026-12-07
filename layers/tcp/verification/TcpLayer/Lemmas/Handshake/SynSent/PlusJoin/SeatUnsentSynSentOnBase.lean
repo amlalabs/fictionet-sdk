@@ -40,7 +40,6 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
-import TcpLayer.Lemmas.Frame.Rows.SlotInv
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.ArriveRowWith
@@ -236,7 +235,7 @@ private theorem rel_invs_of_slot_update_in_cs
   have hRows' : RowsInv mem laws config key s' cs l :=
     (hRows.keep (gen := hup.generation) (fun _ _ hg => hg)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
-      rows := fun j r hs => (hall j r hs).rowClauses
+      rows := fun j r hs => (hall j r hs).toRowClauses
       reopen_no_syn_data := hRows.reopen_no_syn_data
       listen_start_clean := hRows.listen_start_clean
       all_syns_ws := hRows.all_syns_ws

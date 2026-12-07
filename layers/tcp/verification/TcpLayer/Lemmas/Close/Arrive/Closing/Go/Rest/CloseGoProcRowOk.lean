@@ -963,8 +963,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rcases k.state with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnl' : c'.state ≠ .Listen := by
     rcases k.state with h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  obtain ⟨-, r_owes', r_cms, r_lnr, r_lncr, r_efn, r_rse, r_rlw, r_sui, r_tso, r_rss, r_psc, r_rmf,
-    r_ocr', r_aos, r_zwp', r_fqp, r_fqr, r_up', r_prt⟩ :=
+  have rc :=
     TcpLayerTopCloseArriveClosingGoRow.close_go_row_clauses
       (inc' := procInc inc (Entry.received x m :: es)) (s' := s') hRows hNB hslot hmatch0 env hst
       hrfin hseg hrst hsyn hack hverd hgo hrun
@@ -998,7 +997,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     intro hlt
     by_cases hcw : c.state = .CloseWait
     · exact hcw_rto hcw hlt
-    · exact Or.inl (Or.inl (r_owes' hcw))
+    · exact Or.inl (Or.inl (rc.owes_of_ne_closeWait hcw))
   have h_ocr : TcpProtoSpec.owedReplies (procInc inc (Entry.received x m :: es)).agreed
       (procInc inc (Entry.received x m :: es)).proto ≠ [] → RowReadyOrDeferred c' := by
     by_cases hcw : c.state = .CloseWait
@@ -1016,19 +1015,19 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         rwa [hagrI, proto_procInc, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws,
           howed] at hne
       · exact Or.inl (hout (rxInWin_of_outside hv))
-    · exact r_ocr' hcw
+    · exact rc.owed_conn_replies hcw
   refine
-    { cold_mask_sound := r_cms
-      live_no_reset := r_lnr
-      live_no_close_report := r_lncr
-      est_fin_none := r_efn
+    { cold_mask_sound := rc.cold_mask_sound
+      live_no_reset := rc.live_no_reset
+      live_no_close_report := rc.live_no_close_report
+      est_fin_none := rc.est_fin_none
       est_recv_fin := fun h => by rcases k.state with h0 | h0 | h0 | h0 <;> rw [h0] at h <;> cases h
-      rx_shift_eq := r_rse
-      retrans_limits_wf := r_rlw
+      rx_shift_eq := rc.rx_shift_eq
+      retrans_limits_wf := rc.retrans_limits_wf
       syn_una_iss_sync := fun four => ?_
-      ts_offset_sync := r_tso
-      receive_shift_sync := r_rss
-      pre_sync_clean := r_psc
+      ts_offset_sync := rc.ts_offset_sync
+      receive_shift_sync := rc.receive_shift_sync
+      pre_sync_clean := rc.pre_sync_clean
       send_max_le_buf := fun _ => f_smb
       slot_wf := ⟨by rw [k.recv_buffer]; exact w_rr, g_sr,
         by rw [k.recv_buffer]; exact w_rc, g_sc, by rw [k.early]; exact w_ec,
@@ -1061,10 +1060,10 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       user_timeout_valid := t_ut
       idle_positive_and_eligible := t_idle
       idle_deadlines_exact := ⟨t_ide.1, t_ide.2.1, t_ide.2.2.1, t_ide.2.2.2, KaOwedDue.of_no hkao0⟩
-      rtt_min_floor := r_rmf
+      rtt_min_floor := rc.rtt_min_floor
       timers_wake_eq := t_wake
       owed_conn_replies := h_ocr
-      active_open_syn_due := fun state next => Or.inl (r_aos state next)
+      active_open_syn_due := fun state next => Or.inl (rc.active_open_syn_due state next)
       ack_deadline_armed := by rw [hrid]; exact hreact
       unacked_rto_armed := fun t0 ht0 => ?_
       unacked_retransmit_armed := hretx
@@ -1073,12 +1072,12 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         · obtain ⟨-, hu, -⟩ := hcw_ready hcw
           exact ⟨fun same => Or.inl (Or.inl (hu (by rw [same]; omega))),
             fun hlt => h_rto (Nat.lt_of_lt_of_le hlt g_nm)⟩
-        · obtain ⟨persist, retransmit⟩ := r_zwp' hcw b peer buffered
+        · obtain ⟨persist, retransmit⟩ := rc.zwp_armed hcw b peer buffered
           exact ⟨fun same => (persist same).imp id
               (fun armed => armed.imp id (fun near => Or.inr (Or.inl near))),
             fun hlt => (retransmit hlt).imp id (fun h => h.imp id Or.inl)⟩
-      fin_queued_progress := r_fqp
-      fin_queued_ready := fun q u e _ => r_fqr q u e
+      fin_queued_progress := rc.fin_queued_progress
+      fin_queued_ready := fun q u e _ => rc.fin_queued_ready q u e
       unsent_progress := fun four nss buffered same => by
         by_cases hcw : c.state = .CloseWait
         · obtain ⟨-, hu, -⟩ := hcw_ready hcw
@@ -1086,8 +1085,8 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           have e : c'.send.una.val = c'.send.max.val := by rw [same]
           have := g_nm
           omega
-        · exact r_up' hcw four nss buffered same
-      pending_reset_tracked := r_prt
+        · exact rc.unsent_progress hcw four nss buffered same
+      pending_reset_tracked := rc.pending_reset_tracked
       pending_report_pullable := fun h => absurd named.no_pending_obl h
       from_tw_clear := t_ftw
       ecn_hold_clock := hecn_hold_clock
@@ -1101,7 +1100,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have hu1 := congrArg UScalar.val hui
       have hu2 := congrArg UScalar.val hum
       omega
-    · exact r_sui htw four
+    · exact rc.syn_una_iss_sync htw four
   · obtain ⟨htw0, hfar0⟩ := t_tw htw
     have hpost : timeWait inc.agreed (inc.proto ++ [.received x] ++ proj es) = true := by
       have h0 := (hM.state_sync hft').1

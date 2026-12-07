@@ -59,7 +59,7 @@ changes its state keeps it.
   through those two: `write_reset_queue`, `write_chosen_queue`,
   `unsent_chosen_queue`, `deferred_chosen_queue` (`emit`, `unsent` and
   `deferred`); `offer_reset_queue`, `offer_queue`, `clear_deferred_queue`,
-  `choose_len_loop_queue`, `choose_queue` (`prepare`);
+  `choose_len_loop_queue` (`prepare`);
   `take_queue`, `report_queue`, `arrive_queue` (`arrive`). -/
 
 -- Close a leaf whose state is the host `hq` is about, with only its rows,

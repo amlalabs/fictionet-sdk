@@ -3,6 +3,7 @@
 //! segment and every ACK.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     Algorithm, Arenas, Config, Conn, ECE, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
@@ -152,8 +153,8 @@ fn run(s: Setup) {
     let limit = 600_000u64;
     let mut now = 1u64;
     while now < limit {
-        a.tick(now);
-        b.tick(now);
+        a.fire_timers(now);
+        b.fire_timers(now);
         if !opened
             && a.rows[0].incarnation.state == State::Established
             && b.rows[0].incarnation.state == State::Established
@@ -170,7 +171,7 @@ fn run(s: Setup) {
             let room = a.rows[0].send_buffer.room();
             let n = room.min(s.total - written);
             if n > 0 {
-                a.rows[0].send(&data[written..written + n]).unwrap();
+                crate::common::row_send(&mut a, 0, &data[written..written + n]).unwrap();
                 written += n;
             }
         }
@@ -186,7 +187,7 @@ fn run(s: Setup) {
                 .sacked
                 .pipe(una, max, edge, a.rows[0].incarnation.send_cold.rxt);
             let sack_on = a.rows[0].incarnation.agreed.sack == Sack::On;
-            let Some((n, _)) = a.pull(&mut out, now) else {
+            let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) else {
                 break;
             };
             let p = &out[..n];
@@ -237,7 +238,7 @@ fn run(s: Setup) {
                 });
             }
         }
-        while let Some((n, _)) = b.pull(&mut out, now) {
+        while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
             if !rng.chance(s.ack_loss) {
                 let j = if s.jitter > 0 {
                     rng.next() % s.jitter
@@ -461,7 +462,7 @@ mod scripted {
     /// What A sent: (sequence relative to ISS, text length).
     fn pull(a: &mut Host, iss: u32, now: u64) -> Option<(u64, u64)> {
         let mut out = vec![0u8; 2000];
-        let (n, _) = a.pull(&mut out, now)?;
+        let (n, _) = crate::common::pull(a, &mut out, now)?;
         let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]).wrapping_sub(iss);
         Some((u64::from(seq), (n - usize::from(out[12] >> 4) * 4) as u64))
     }
@@ -491,7 +492,7 @@ mod scripted {
         )
         .unwrap();
         let mut syn_buf = vec![0u8; 200];
-        let (_, _) = a.pull(&mut syn_buf, 0).expect("SYN");
+        let (_, _) = crate::common::pull(&mut a, &mut syn_buf, 0).expect("SYN");
         let iss = u32::from_be_bytes([syn_buf[4], syn_buf[5], syn_buf[6], syn_buf[7]]);
         let mut o = Summary::absent();
         o.mss = Some(SMSS as u16);
@@ -505,7 +506,7 @@ mod scripted {
         let mut base = 1u64;
         let mut now = 20;
         for _ in 0..5 {
-            a.rows[0].send(&[1u8; SMSS as usize]).unwrap();
+            crate::common::row_send(&mut a, 0, &[1u8; SMSS as usize]).unwrap();
             assert_eq!(pull(&mut a, iss, now), Some((base, SMSS)));
             base += SMSS;
             now += 10;
@@ -513,7 +514,7 @@ mod scripted {
             a.take(&PEER, &ack, Syns::Taken, now);
         }
         assert_eq!(a.rows[0].incarnation.congestion.cwnd, 9 * SMSS);
-        a.rows[0].send(&[2u8; 9 * SMSS as usize]).unwrap();
+        crate::common::row_send(&mut a, 0, &[2u8; 9 * SMSS as usize]).unwrap();
         for i in 0..9 {
             assert_eq!(pull(&mut a, iss, now), Some((base + i * SMSS, SMSS)));
         }
@@ -526,7 +527,7 @@ mod scripted {
         assert_eq!(a.rows[0].incarnation.congestion.ssthresh, 4500);
         assert_eq!(pull(&mut a, iss, now), Some((at(0), SMSS)));
         assert_eq!(pull(&mut a, iss, now), None);
-        a.rows[0].send(&[3u8; 10 * SMSS as usize]).unwrap();
+        crate::common::row_send(&mut a, 0, &[3u8; 10 * SMSS as usize]).unwrap();
         now += 1;
         dup(&mut a, iss, base, &[(at(3), at(6)), (at(1), at(2))], now);
         dup(&mut a, iss, base, &[(at(3), at(7)), (at(1), at(2))], now);
@@ -597,7 +598,7 @@ mod scripted {
         )
         .unwrap();
         let mut syn_buf = vec![0u8; 200];
-        let (_, _) = a.pull(&mut syn_buf, 0).expect("SYN");
+        let (_, _) = crate::common::pull(&mut a, &mut syn_buf, 0).expect("SYN");
         let iss = u32::from_be_bytes([syn_buf[4], syn_buf[5], syn_buf[6], syn_buf[7]]);
         let mut o = Summary::absent();
         o.mss = Some(SMSS as u16);
@@ -611,7 +612,7 @@ mod scripted {
         // One segment acknowledged, so SND.UNA covers `recover`.
         let mut base = 1u64;
         let mut now = 20;
-        a.rows[0].send(&[1u8; SMSS as usize]).unwrap();
+        crate::common::row_send(&mut a, 0, &[1u8; SMSS as usize]).unwrap();
         assert_eq!(pull(&mut a, iss, now), Some((base, SMSS)));
         base += SMSS;
         now += 10;
@@ -623,7 +624,7 @@ mod scripted {
         );
         a.rows[0].incarnation.congestion.cwnd = 8 * SMSS;
         a.rows[0].incarnation.congestion.ssthresh = 2 * SMSS;
-        a.rows[0].send(&[2u8; 8 * SMSS as usize]).unwrap();
+        crate::common::row_send(&mut a, 0, &[2u8; 8 * SMSS as usize]).unwrap();
         for i in 0..8 {
             assert_eq!(pull(&mut a, iss, now), Some((base + i * SMSS, SMSS)));
         }

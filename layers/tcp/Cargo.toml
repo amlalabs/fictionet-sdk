@@ -39,6 +39,13 @@ fictionet-layer-tcp-trace-derive = { version = "0.1.0", path = "trace-derive", o
 [dev-dependencies]
 fictionet-bench-support = { path = "../../tools/bench/support" }
 
+# The native replay check of the clause checker's traces (`cargo xtask
+# clause-traces` runs it as `--test trace_replay`): its own binary, since the
+# recorder reads CLAUSE_TRACE_DIR once per process.
+[[test]]
+name = "trace_replay"
+required-features = ["trace"]
+
 [[bench]]
 name = "events"
 harness = false

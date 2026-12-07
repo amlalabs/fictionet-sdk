@@ -16,11 +16,6 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Effect.Tcp.Constants
-import TcpLayer.Effect.Tcp.SendOf
-import TcpLayer.Effect.Tcp.SendOfWith
-import TcpLayer.Effect.Tcp.LayerHeader
-import TcpLayer.Effect.Tcp.LayerPrepare
-import TcpLayer.Effect.Tcp.ChooseLen
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -76,13 +71,6 @@ local notation "tcpTakes " a:max =>
   Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
     a
 
-theorem send_of_ok (n : fictionet_proto_tcp.segment.Network) (len : Usize) :
-    ∃ r, send_of n len = ok r := by
-  obtain ⟨p, hp⟩ := length_ok len
-  cases n with
-  | V4 s d => exact ⟨_, by simp only [TcpEffect.send_of_eq, TcpEffect.send_of_with_eq]; simp only [addresses_of_v4, hp, bind_ok]; rfl⟩
-  | V6 s d => exact ⟨_, by simp only [TcpEffect.send_of_eq, TcpEffect.send_of_with_eq]; simp only [addresses_of_v6, hp, bind_ok]; rfl⟩
-
 /-- Whenever the host owes at least one closed-port reset (`s.owed_len > 0`)
 and no deferrals are pending (`s.deferred_mask = 0`), `prepare` immediately
 answers that reset (`OwesPrepare`). -/
@@ -109,7 +97,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     have hc : Tcp.choose_len mem s now =
         ok (some fictionet_proto_tcp.segment.FIXED_LEN,
           { s1 with prepared := Prepared.Reset }) := by
-      simp only [TcpEffect.Tcp.choose_len_eq]
+      unfold Tcp.choose_len
       rw [TcpLayerStepClock.clock_at_eq, bind_ok]
       simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
         lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,
@@ -117,7 +105,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
       { s1 with prepared := Prepared.Reset }, ?_⟩
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    simp only [TcpEffect.Tcp.layer_prepare_eq]
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     rw [hc, bind_ok]
     simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
   | true =>
@@ -127,7 +115,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     obtain ⟨r, hr⟩ := send_of_owed_ok o len32
     have hc : Tcp.choose_len mem s now =
         ok (some len32, { s1 with prepared := Prepared.Reset }) := by
-      simp only [TcpEffect.Tcp.choose_len_eq]
+      unfold Tcp.choose_len
       rw [TcpLayerStepClock.clock_at_eq, bind_ok]
       simp only [hpos, hdef, hsc, hs1_def, hs1_len, hs1_owed, hs1_start, hmask0, lw.as_ref, ho, hts,
         hadd, lift, bind_ok, uncurry_apply_pair, decide_true, Bool.true_or, ↓reduceIte,
@@ -135,7 +123,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     refine ⟨{ len := len32, requested := r, least := 0#usize },
       { s1 with prepared := Prepared.Reset }, ?_⟩
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    simp only [TcpEffect.Tcp.layer_prepare_eq]
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     rw [hc, bind_ok]
     simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
 
@@ -176,7 +164,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
 link). -/
 theorem pads_nothing : Machines.Calls.PadsNothing (tcpTakes mem) (fun _ => True) := by
   intro s rq hd _ h
-  simp [TcpEffect.Tcp.layer_header_eq] at h
+  simp [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header] at h
 
 end room
 

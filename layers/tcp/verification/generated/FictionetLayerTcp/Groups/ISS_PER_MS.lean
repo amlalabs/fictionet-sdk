@@ -26,8 +26,7 @@ namespace fictionet_layer_tcp
 @[global_simps, irreducible] def ISS_PER_MS : Std.U32 := 250#u32
 
 /-- [fictionet_layer_tcp::isn]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def isn
   (key : Array Std.U8 32#usize) (ends : conn.Ends) (now : Std.U64) :
   Result Std.U32

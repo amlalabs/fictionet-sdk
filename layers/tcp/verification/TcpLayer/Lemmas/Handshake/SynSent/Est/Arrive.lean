@@ -285,7 +285,7 @@ theorem synAck_rttmOk {B E : Type}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {x : Rx} {seg : arrive.Seg} {tv : U32}
     (hsamp : x.d.rttSampleTicks = synAckSample c seg tv)
     (htv : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
-    (offset : c.send_cold.ts_offset.val =
+    (offset : TcpLayerUser.connSynTimestampOffer c = true → c.send_cold.ts_offset.val =
       tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296)
     (htime : x.t = c.now.val) (hact : x.d.action = .process)
     (hack : x.seg.header.flags.ack = true) (hrst : x.seg.header.flags.rst = false)
@@ -314,7 +314,9 @@ theorem synAck_rttmOk {B E : Type}
             rw [htsHead, hst]
             rfl
           have clock := TcpLayerTopDataGeneralGoHost.tx_tsval_config_clock rb key net
-            x.seg.header.dstPort x.seg.header.srcPort offset htv
+            x.seg.header.dstPort x.seg.header.srcPort (offset (by
+              simp only [TcpLayerTopHandshakeSynSentEstFacts.stampedBy, Bool.and_eq_true] at hon
+              exact hon.1)) htv
           have measured : UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val =
               UInt32.ofNat tv.val - UInt32.ofNat echo.val := by
             apply UInt32.toNat_inj.mp
@@ -460,8 +462,8 @@ def SynAckBareReact (mem : memory.Memory M Bf Rn Rw Ow)
     x.d.rttSampleTicks = synAckSample c seg tv →
     tsOkNow a' (inc.proto ++ [.received x]) = TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg →
     (∀ e ∈ entries inc.log, e.time ≤ x.t) →
-    c.send_cold.ts_offset.val =
-      tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296 →
+    (TcpLayerUser.connSynTimestampOffer c = true → c.send_cold.ts_offset.val =
+      tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296) →
     ConnectionPortsOk (inc.proto ++ [.received x]) →
     ∃ rtt : Option Nat,
       ((rtt = none ∧ after.rtt = dataRtt) ∨

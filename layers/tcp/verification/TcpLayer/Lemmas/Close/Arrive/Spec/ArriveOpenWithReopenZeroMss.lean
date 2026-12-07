@@ -425,14 +425,13 @@ theorem reopen_from_time_wait_settings_saved (c d : conn.Conn B E)
     (h : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d) :
     d.settings = c.settings ∧ d.reopen.saved = some c.incarnation ∧
       d.reopen.from_tw = true ∧ d.reopen.prev_max = c.incarnation.send.max ∧
-      d.incarnation.opened = .Active ∧
-      d.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset := by
+      d.incarnation.opened = .Active := by
   unfold arrive.Conn.reopen_from_time_wait at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨accepted, haccepted, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d h
   have hs := reopen_accept_syn_settings iR iM eR eM _ accepted _ _ _ _ _ _ haccepted
-  exact ⟨hs.1, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨hs.1, rfl, rfl, rfl, rfl⟩
 
 theorem pseudo_const_ok (net : fictionet_proto_tcp.segment.Network) :
     ∃ pc : U64, fictionet_proto_tcp.segment.pseudo_const net = ok pc ∧ pc.val < 2 ^ 36 := by

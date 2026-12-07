@@ -83,8 +83,7 @@ def assemble.add_at
           ok ((some i, left), rows2)
 
 /-- [fictionet_layer_tcp::assemble::{fictionet_layer_tcp::assemble::Runs<E>}::add_at]:
-    Source: 'layers/tcp/src/assemble.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/assemble.rs' -/
 def assemble.Runs.add_at
   {E : Type _} (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice

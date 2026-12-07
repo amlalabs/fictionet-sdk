@@ -566,7 +566,7 @@ theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
       row mss ws sack_perm sg ends eff = ok row')
     (hproto' : inc'.proto = [.received rx]) :
     RowSackCong (runsLaw laws)
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, _, huna0, _, hmax0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, _⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -591,7 +591,7 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       row mss ws sack_perm sg ends eff = ok row')
     (hproto' : inc'.proto = [.received rx]) :
     RowPathCong
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } inc' := by
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   obtain ⟨actual, ⟨hrun, -⟩, -, hcold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -599,7 +599,7 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row mss ws sack_perm sg ends eff
   rw [hacc] at hrun; obtain rfl := ok_inj hrun
-  have hfar : ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } :
+  have hfar : ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } :
       conn.Conn Bf Rn).send_cold.path_mss = seq.FAR := by
     change row'.send_cold.path_mss = seq.FAR
     rw [hcold]; simp [conn.SendCold.EMPTY_eq]

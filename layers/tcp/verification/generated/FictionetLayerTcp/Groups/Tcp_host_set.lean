@@ -6,9 +6,11 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Conn_takes_ts_offset
 public import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
+public import FictionetLayerTcp.Groups.ts_offset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -78,8 +80,33 @@ def Tcp.host_set
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
           { row with now := i } setting
-      let t := row_mut_back (some row1)
-      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,
-        { self with rows := t })
+      let b1 ←
+        conn.Conn.takes_ts_offset
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1 setting
+      if b1
+      then
+        let i1 ← ts_offset self.key row1.incarnation.ends
+        let t :=
+          row_mut_back (some
+            {
+              row1
+                with
+                incarnation :=
+                  {
+                    row1.incarnation
+                      with
+                      send_cold :=
+                        { row1.incarnation.send_cold with ts_offset := i1 }
+                  }
+            })
+        ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,
+          { self with rows := t })
+      else
+        let t := row_mut_back (some row1)
+        ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,
+          { self with rows := t })
 
 end fictionet_layer_tcp

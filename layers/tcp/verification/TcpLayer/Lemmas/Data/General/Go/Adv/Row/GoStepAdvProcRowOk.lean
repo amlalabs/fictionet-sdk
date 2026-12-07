@@ -86,6 +86,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1274,34 +1275,47 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       rfl
     exact (h_unacked _ heo).2
   refine ⟨{
-    cold_mask_sound := go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.recv_ring
-      hwf.early_runs hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hverd hbytes
-    live_no_reset := fun _ => t_reset.trans (hRows.live_no_reset at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h))
-    live_no_close_report := fun _ => by
-      rw [t_rep.1]; exact hRows.live_no_close_report at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h)
-    est_fin_none := fun h => by
-      rw [k_sfin]
-      exact hRows.est_fin_none at_ c hslot (TcpLayerTopDataGeneralGoTakesText.ackedState_eq_established (t_stA.symm.trans h))
-    est_recv_fin := fun _ => h_no_recv_fin
-    rx_shift_eq := by rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
-    retrans_limits_wf := by
-      rw [t_r2s]; exact hRows.retrans_limits_wf at_ c hslot
-    syn_una_iss_sync := by
-      intro _
-      refine ⟨fun h => ?_, fun h => (hsyn_acked h).elim⟩
-      exact absurd h (by rcases ht' with e | e | e <;> rw [e] <;> intro hh <;> rcases hh with hh | hh <;> cases hh)
-    ts_offset_sync := fun _ => by
-      rw [t_tso, t_ends]
-      exact hRows.ts_offset_sync at_ c hslot hft
-    receive_shift_sync := fun _ => by
-      have h0 := hRows.receive_shift_sync at_ c hslot hft
-      rw [t_agr]
-      rcases hest.1 with he | he <;> rcases ht' with e | e | e <;> rw [he] at h0 <;> rw [e] <;>
-        exact h0.trans (by cases c.agreed.scaling <;> rfl)
-    pre_sync_clean := by
-      rcases ht' with e | e | e <;> rw [e] <;>
-        exact ⟨(fun hh => by cases hh), (fun hh => by cases hh), (fun hh => by cases hh)⟩
-    send_max_le_buf := fun _ => sendSpace
+    toRowClauses := (hRows.rows at_ c hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
+        .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
+        .recvEdge, .recvStorage, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
+        .offerTimestamps, .activeTsOffer, .stamps]
+      (by row_same)
+      (by
+        row_rest
+        case coldMaskSound =>
+          exact go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.recv_ring
+            hwf.early_runs hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hverd hbytes
+        case liveNoReset =>
+          exact fun _ => t_reset.trans (hRows.live_no_reset at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h))
+        case liveNoCloseReport =>
+          exact fun _ => by
+            rw [t_rep.1]; exact hRows.live_no_close_report at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h)
+        case estFinNone =>
+          exact fun h => by
+            rw [k_sfin]
+            exact hRows.est_fin_none at_ c hslot (TcpLayerTopDataGeneralGoTakesText.ackedState_eq_established (t_stA.symm.trans h))
+        case estRecvFin =>
+          exact fun _ => h_no_recv_fin
+        case rxShiftEq =>
+          rw [t_slen]; exact hRows.rx_shift_eq at_ c hslot
+        case synUnaIssSync =>
+          intro _
+          refine ⟨fun h => ?_, fun h => (hsyn_acked h).elim⟩
+          exact absurd h (by rcases ht' with e | e | e <;> rw [e] <;> intro hh <;> rcases hh with hh | hh <;> cases hh)
+        case tsOffsetSync =>
+          exact (hRows.ts_offset_sync at_ c hslot).of_stamps (fun _ => hft)
+            (by rcases ht' with e | e | e <;> rw [e] <;> nofun) t_ends t_tso (by rw [t_agr])
+        case receiveShiftSync =>
+          exact fun _ => by
+            have h0 := hRows.receive_shift_sync at_ c hslot hft
+            rw [t_agr]
+            rcases hest.1 with he | he <;> rcases ht' with e | e | e <;> rw [he] at h0 <;> rw [e] <;>
+              exact h0.trans (by cases c.agreed.scaling <;> rfl)
+        case preSyncClean =>
+          rcases ht' with e | e | e <;> rw [e] <;>
+            exact ⟨(fun hh => by cases hh), (fun hh => by cases hh), (fun hh => by cases hh)⟩
+        case sendMaxLeBuf =>
+          exact fun _ => sendSpace)
     slot_wf := by
       obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w14, w15, w16⟩ := h_slot_wf hmatch'
       refine ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, by rw [k_kam]; exact o_kam,

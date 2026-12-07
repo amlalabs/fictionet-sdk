@@ -16,6 +16,7 @@ use fictionet_interface_datagrams::{
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{Frame, IpInput, Taken, ToIp};
+use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName, TcpState};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
     Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
@@ -25,14 +26,13 @@ use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium,
 };
 use fictionet_layer_tcp::{
-    Arenas as TcpArenas, Bound, Config as TcpConfig, Conn, Ends, Memory as TcpMemory, NO_RESET,
-    Owed as TcpOwed, RESETS, Run, State as TcpState, Tcp, runs_for,
+    Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpMemory, NO_RESET, Owed as TcpOwed,
+    RESETS, Run, Tcp, runs_for,
 };
 use fictionet_layer_udp::{
     Arenas as UdpArenas, Config as UdpConfig, Entry, HostConfig as UdpHostConfig,
     Memory as UdpMemory, Meta, Queue as UdpQueue, Socket as UdpRow, Udp,
 };
-use fictionet_proto_tcp::segment::Network;
 use smoltcp::wire::{IpProtocol, Ipv4Address, Ipv4Packet, UdpPacket};
 
 // ---------------------------------------------------------------- the parts
@@ -129,13 +129,12 @@ fn ip(last: u8) -> Ip<IpArena> {
 }
 
 fn tcp(last: u8) -> Tcp<Streams> {
-    let mut conn = Conn::closed(
+    let conn = Conn::closed(
         vec![0; TCP_BUF],
         vec![0; TCP_BUF],
         vec![Run::EMPTY; runs_for(TCP_BUF)],
         vec![Run::EMPTY; runs_for(TCP_BUF)],
     );
-    conn.settings.ack_delay_ms = 0;
     let config = TcpConfig {
         connections: 1,
         receive_bytes: TCP_BUF,
@@ -273,12 +272,47 @@ where
 
 // ------------------------------------------------------------ the exchanges
 
-fn read_all(conn: &mut Conn<Vec<u8>, Vec<Run>>) -> Vec<u8> {
-    let n = conn.recv_buffer.len;
-    let mut out = vec![0; n];
-    if n > 0 {
-        conn.recv_buffer.read_at(0, &mut out);
-        conn.consume(n);
+/// The connection an OPEN named.
+fn opened(answer: TcpHostAnswer) -> TcpName {
+    let TcpHostAnswer::Named(name) = answer else {
+        panic!("OPEN refused: {answer:?}");
+    };
+    name
+}
+
+/// The state STATUS gives for `name`; none in CLOSED.
+fn state(tcp: &Tcp<Streams>, name: TcpName) -> Option<TcpState> {
+    tcp.status(name).map(|status| status.state)
+}
+
+/// SEND of `data`, written in place into the send room: how many octets
+/// the host took.
+fn send(tcp: &mut Tcp<Streams>, now: u64, name: TcpName, data: &[u8]) -> usize {
+    let (first, second) = tcp.send_room(name).expect("send room");
+    let a = data.len().min(first.len());
+    first[..a].copy_from_slice(&data[..a]);
+    let b = (data.len() - a).min(second.len());
+    second[..b].copy_from_slice(&data[a..a + b]);
+    let call = TcpHostCall::SendWritten {
+        name,
+        count: a + b,
+        urgent: false,
+    };
+    assert_eq!(tcp.host_call(now, call), TcpHostAnswer::Taken);
+    a + b
+}
+
+/// RECEIVE of every ready octet, read where it lies.
+fn read_all(tcp: &mut Tcp<Streams>, now: u64, name: TcpName) -> Vec<u8> {
+    let (first, second) = tcp.readable(name);
+    let mut out = first.to_vec();
+    out.extend_from_slice(second);
+    if !out.is_empty() {
+        let call = TcpHostCall::ReceiveRead {
+            name,
+            count: out.len(),
+        };
+        assert_eq!(tcp.host_call(now, call), TcpHostAnswer::Received(out.len()));
     }
     out
 }
@@ -286,49 +320,68 @@ fn read_all(conn: &mut Conn<Vec<u8>, Vec<Run>>) -> Vec<u8> {
 /// A TCP connection from A to B, data each way, then both close.
 fn tcp_exchange<A, B>(
     world: &mut World<A, B>,
-    row_a: fn(&mut A) -> &mut Conn<Vec<u8>, Vec<Run>>,
-    row_b: fn(&mut B) -> &mut Conn<Vec<u8>, Vec<Run>>,
+    host_a: fn(&mut A) -> &mut Tcp<Streams>,
+    host_b: fn(&mut B) -> &mut Tcp<Streams>,
 ) where
     A: for<'a> Takes<'a, Below = Wire<&'a [u8]>>,
     B: for<'a> Takes<'a, Below = Wire<&'a [u8]>>,
 {
-    row_b(&mut world.b)
-        .open_passive(TCP_PORT, Bound::Any, 1)
-        .expect("listen");
-    let ends = Ends {
-        network: Network::V4 {
-            source: v4_bits(1),
-            destination: v4_bits(2),
-        },
+    let now = world.now;
+    let listen = TcpHostCall::OpenPassive {
+        row: 0,
+        local_port: TCP_PORT,
+        bound: TcpBound::Any,
+    };
+    let b = host_b(&mut world.b);
+    let answer = b.host_call(now, listen);
+    let name_b = opened(answer);
+    let connect = TcpHostCall::OpenActive {
+        row: 0,
+        local_address: Address::V4(v4(1)),
         local_port: 40000,
+        remote_address: Address::V4(v4(2)),
         remote_port: TCP_PORT,
     };
-    row_a(&mut world.a)
-        .open_active(ends, world.now, 1)
-        .expect("open");
+    let a = host_a(&mut world.a);
+    let answer = a.host_call(now, connect);
+    let name_a = opened(answer);
     world.settle();
-    assert_eq!(row_a(&mut world.a).incarnation.state, TcpState::Established);
-    assert_eq!(row_b(&mut world.b).incarnation.state, TcpState::Established);
+    assert_eq!(
+        state(host_a(&mut world.a), name_a),
+        Some(TcpState::Established)
+    );
+    assert_eq!(
+        state(host_b(&mut world.b), name_b),
+        Some(TcpState::Established)
+    );
 
     let ask = b"GET / over a swapped stack";
-    assert_eq!(row_a(&mut world.a).send(ask).expect("send"), ask.len());
+    let now = world.now;
+    assert_eq!(send(host_a(&mut world.a), now, name_a, ask), ask.len());
     world.settle();
-    assert_eq!(read_all(row_b(&mut world.b)), ask);
+    let now = world.now;
+    assert_eq!(read_all(host_b(&mut world.b), now, name_b), ask);
 
     let answer = b"200 from the other host";
     assert_eq!(
-        row_b(&mut world.b).send(answer).expect("send"),
+        send(host_b(&mut world.b), now, name_b, answer),
         answer.len()
     );
     world.settle();
-    assert_eq!(read_all(row_a(&mut world.a)), answer);
+    let now = world.now;
+    assert_eq!(read_all(host_a(&mut world.a), now, name_a), answer);
 
-    let _ = row_a(&mut world.a).close();
+    let close_a = TcpHostCall::Close { name: name_a };
+    let _ = host_a(&mut world.a).host_call(now, close_a);
     world.settle();
-    let _ = row_b(&mut world.b).close();
+    let close_b = TcpHostCall::Close { name: name_b };
+    let _ = host_b(&mut world.b).host_call(world.now, close_b);
     world.settle();
-    assert_eq!(row_b(&mut world.b).incarnation.state, TcpState::Closed);
-    assert_eq!(row_a(&mut world.a).incarnation.state, TcpState::TimeWait);
+    assert_eq!(state(host_b(&mut world.b), name_b), None);
+    assert_eq!(
+        state(host_a(&mut world.a), name_a),
+        Some(TcpState::TimeWait)
+    );
 }
 
 const fn outbound(source_port: u16) -> Entry {
@@ -436,8 +489,8 @@ fn out_of_order_ipv4_fragments_deliver_udp_larger_than_the_link_mtu() {
     assert_eq!(received, payload);
 }
 
-fn real_tcp(s: &mut Real) -> &mut Conn<Vec<u8>, Vec<Run>> {
-    &mut s.upper.first.rows[0]
+const fn real_tcp(s: &mut Real) -> &mut Tcp<Streams> {
+    &mut s.upper.first
 }
 
 fn real_udp(s: &mut Real) -> &mut UdpRow<Vec<Meta>, Vec<u8>> {
@@ -575,8 +628,8 @@ fn with_discard(last: u8) -> WithDiscard {
     )
 }
 
-fn discard_tcp(s: &mut WithDiscard) -> &mut Conn<Vec<u8>, Vec<Run>> {
-    &mut s.upper.first.rows[0]
+const fn discard_tcp(s: &mut WithDiscard) -> &mut Tcp<Streams> {
+    &mut s.upper.first
 }
 
 #[test]
@@ -708,8 +761,8 @@ fn over_raw(last: u8) -> OverRaw {
     Chain::new(Chain::new(RawIp::default(), ip(last)), transports(last))
 }
 
-fn raw_tcp(s: &mut OverRaw) -> &mut Conn<Vec<u8>, Vec<Run>> {
-    &mut s.upper.first.rows[0]
+const fn raw_tcp(s: &mut OverRaw) -> &mut Tcp<Streams> {
+    &mut s.upper.first
 }
 
 #[test]

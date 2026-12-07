@@ -374,8 +374,10 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   tw_at_far       : c'.incarnation.tw_at_far = c.incarnation.tw_at_far
   ts_recent       : c'.ts_recent = c.ts_recent
   resend          : c'.resend = c.resend
-  send_cold       : { c'.send_cold with active_ts_offer := .Current } =
-      { c.send_cold with active_ts_offer := .Current }
+  /-- The send cold state but the pinned SYN offer and the timestamp offset, which
+  `Set(Timestamps(true))` seats (`host_set`). -/
+  send_cold       : { c'.send_cold with active_ts_offer := .Current, ts_offset := 0#u32 } =
+      { c.send_cold with active_ts_offer := .Current, ts_offset := 0#u32 }
   recv_cold       : c'.recv_cold = c.recv_cold
   reports_pending : c'.reports.pending = c.reports.pending
   reports_close   : c'.reports.close = c.reports.close

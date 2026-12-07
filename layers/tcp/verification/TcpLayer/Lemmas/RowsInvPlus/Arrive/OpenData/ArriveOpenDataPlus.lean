@@ -1320,7 +1320,7 @@ theorem finish_open_due_listener_zero_mss_plus
     obtain ⟨_, actual, _, actualRestore, layout, -⟩ := TcpLayerTopTimersTickRto.listen_again_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { acceptedRow with incarnation.send_cold := { acceptedRow.send_cold with ts_offset := offset } }
+      { acceptedRow with incarnation.send_cold := { acceptedRow.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset acceptedRow offset } }
     rw [restore] at actualRestore; obtain rfl := ok_inj actualRestore
     rw [shape, layout]
   have rec2 : RecordsInv laws final cs0 :=
@@ -1411,7 +1411,7 @@ theorem finish_open_due_listener_accept_plus
     accept_syn_spec bR bM eR eM (bufLaw laws) row1 decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock
   let stamped : conn.Conn Bf Rn :=
-    { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := offset } }
+    { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by rw [stamps, Option.isSome_map]
   have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
       synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false := by
@@ -1430,8 +1430,8 @@ theorem finish_open_due_listener_accept_plus
   have listened : listen bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock = ok (.None, stamped) := by
     rw [(listen_spec bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends clock).2.2.1 noRst noAck (bne_iff_ne.mpr synSet) noFin,
-      offsetRun, bind_ok, acceptRun, bind_ok]
+      decoded.options.sack_permitted seg ends clock).2.2.1 offset offsetRun noRst noAck
+      (bne_iff_ne.mpr synSet) noFin, acceptRun, bind_ok]
     simp only [nonzeroMss, ↓reduceIte]; rfl
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce clock = ok (.None, stamped) :=

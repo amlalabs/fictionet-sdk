@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
+import TcpLayer.Effect.Arrive.ReopenedOfferingTimestamps
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
@@ -478,17 +479,20 @@ theorem take_general_tw_no_reopen_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row2 decoded seg bytes row.ends ce now1 = ok (arrive.Reply.None, c') ∧
-      Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
-        ok (.Row i,
-          { s with
-            clock := now1,
-            rows := rows_final,
-            reports_owed := if c'.reports.pending then true else s.reports_owed }) ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c') ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
+      -- The TIME-WAIT arm writes `c'` back unless the segment reopened the row
+      -- (`reopenStamp`); the callers show `c'` stays out of SYN-RECEIVED.
+      (c'.incarnation.state ≠ .SynReceived →
+        Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
+          ok (.Row i,
+            { s with
+              clock := now1,
+              rows := rows_final,
+              reports_owed := if c'.reports.pending then true else s.reports_owed }) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c') ∧
+        (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hsc1 : Tcp.step_clock mem s1 now1 = ok (now1, s1) :=
     TcpLayerStepClock.step_clock_at_clock mem rfl
@@ -637,7 +641,7 @@ theorem take_general_tw_no_reopen_spec
       exact ⟨row1b, noReceive, fun _ => rfl⟩
   have hrow1_tw : ({ row1 with incarnation.state := conn.State.TimeWait } : conn.Conn Bf Rn) = row1 := by
     rw [← hst1.pres.state]
-  have harr_rw : arrive_row_with
+  have harr_rw (notReopened : c'.incarnation.state ≠ .SynReceived) : arrive_row_with
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row1 s.key decoded seg bytes net decoded.fields.source_port decoded.fields.destination_port ce now1 =
@@ -648,6 +652,8 @@ theorem take_general_tw_no_reopen_spec
     have state : row1b.incarnation.state = .TimeWait := hst1b.pres.state
     rw [hi_eq, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, hrun1b, bind_ok, state]
     simp only [htw_far_f, Bool.false_eq_true, ↓reduceIte, hends, bind_ok, haow]
+    simp [TcpLayerReopenedOffering.reopened_offering_timestamps_eq,
+      TcpLayerReopenedOffering.reopenedOffering_of_ne notReopened]
   obtain ⟨hcnt2, hupd2⟩ := laws.rows.2.1 rows1 i row1 back1 hrm1 c'
   have hwo_false : Tcp.row_would_owe_reset mem { s1 with rows := rows1 } i seg = ok false :=
     row_would_owe_reset_phase3_spec mem { s1 with rows := rows1 } i row1 seg hget1_i
@@ -668,12 +674,12 @@ theorem take_general_tw_no_reopen_spec
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec _ _ _ _ _ _ hget1_i notSynSent,
       state1, cannotOpen]
     simp
-  refine ⟨row1b, c', back1 (some c'), hst02, quiet, haow, ?_,
+  refine ⟨row1b, c', back1 (some c'), hst02, quiet, haow, fun notReopened => ⟨?_,
     hcnt2.trans (hcnt1.trans hsame.1),
     by simpa using hupd2 i,
-    fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩
+    fun j hj => by rw [hupd2 j]; simp only [hj, ↓reduceIte]; rw [hget1_ne j hj]; exact hsame.2 j⟩⟩
   rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc1 hdec hseg hign hfind1 htick
-    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo_false, hlisten_false⟩) hrm1 harr_rw]
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo_false, hlisten_false⟩) hrm1 (harr_rw notReopened)]
   cases hp : c'.reports.pending
   · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
   · rw [ite_eq_left rfl, ite_eq_left rfl]

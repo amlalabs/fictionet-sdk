@@ -9,6 +9,7 @@
 //!   not one, so no segment after it carries CWR.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, CWR, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run,
@@ -112,12 +113,12 @@ impl Link {
         while a.rows[0].incarnation.state != State::Established
             || b.rows[0].incarnation.state != State::Established
         {
-            a.tick(now);
-            b.tick(now);
-            while let Some((n, _)) = a.pull(&mut out, now) {
+            a.fire_timers(now);
+            b.fire_timers(now);
+            while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
                 b.take(&AB, &out[..n], Syns::Taken, now);
             }
-            while let Some((n, _)) = b.pull(&mut out, now) {
+            while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
                 a.take(&BA, &out[..n], Syns::Taken, now);
             }
             now += 1;
@@ -155,13 +156,13 @@ impl Link {
     fn write(&mut self, segments: u64) {
         let n = (segments * self.mss()) as usize;
         let data = vec![0x5a; n];
-        assert_eq!(self.a.rows[0].send(&data).unwrap(), n);
+        assert_eq!(crate::common::row_send(&mut self.a, 0, &data).unwrap(), n);
     }
 
     /// Everything A sends now, all lost; answers the text segments.
     fn drain(&mut self) -> u64 {
         let mut segments = 0;
-        while let Some((n, _)) = self.a.pull(&mut self.out, self.now) {
+        while let Some((n, _)) = crate::common::pull(&mut self.a, &mut self.out, self.now) {
             if text_of(&self.out[..n]) > 0 {
                 segments += 1;
             }
@@ -258,7 +259,7 @@ fn idle_restart_lowers_cwnd_first_and_owes_no_cwr(algorithm: Algorithm) {
     l.write(grown / mss);
 
     // The first segment after the idle period, chosen and not yet written.
-    let (len, _) = l.a.choose(l.now).expect("a segment is chosen");
+    let (len, _) = crate::common::prepare(&mut l.a, l.now).expect("a segment is chosen");
     assert_eq!(
         l.a.rows[0].incarnation.congestion.cwnd, window,
         "cwnd is lowered before the first segment is built"
@@ -271,7 +272,7 @@ fn idle_restart_lowers_cwnd_first_and_owes_no_cwr(algorithm: Algorithm) {
             l.a.write_chosen(l.now, &mut l.out[..len]);
             len
         } else {
-            match l.a.pull(&mut l.out, l.now) {
+            match crate::common::pull(&mut l.a, &mut l.out, l.now) {
                 Some((n, _)) => n,
                 None => break,
             }
@@ -320,6 +321,6 @@ fn idle_sender_with_no_frame_keeps_its_congestion_window() {
     let row = &l.a.rows[0];
     l.now = row.incarnation.last_send + row.rto_ms() + 1;
     l.write(1);
-    assert!(l.a.choose(l.now).is_none());
+    assert!(crate::common::prepare(&mut l.a, l.now).is_none());
     assert_eq!(l.a.rows[0].incarnation.congestion.cwnd, grown);
 }

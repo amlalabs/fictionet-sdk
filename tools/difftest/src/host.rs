@@ -113,11 +113,11 @@ impl Host {
         }
     }
 
-    fn tcp(&self, socket: usize) -> &tcp::Socket<'static> {
+    fn tcp(&self, socket: usize) -> TcpRef<'_> {
         self.sockets.get::<tcp::Socket<'static>>(self.handles[socket])
     }
 
-    fn tcp_mut(&mut self, socket: usize) -> &mut tcp::Socket<'static> {
+    fn tcp_mut(&mut self, socket: usize) -> &mut TcpMut {
         self.sockets.get_mut::<tcp::Socket<'static>>(self.handles[socket])
     }
 
@@ -186,9 +186,10 @@ impl Stack for Host {
             AckDelay::Ms(ms) => socket.set_ack_delay(Some(Duration::from_millis(ms))),
         }
         socket.set_hop_limit(options.hop_limit);
-        set_congestion(&mut socket, options.congestion);
         let handle = self.sockets.add(socket);
-        self.add(handle)
+        let at = self.add(handle);
+        set_congestion(self.tcp_mut(at), options.congestion);
+        at
     }
 
     fn tcp_listen(&mut self, socket: usize, port: u16) -> Result<(), String> {

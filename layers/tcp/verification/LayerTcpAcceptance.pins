@@ -1302,7 +1302,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerDispatch.find_dispatch_rfc
-statement 3688755905
+statement 1594444399
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
@@ -1323,7 +1323,7 @@ spec StackBoundary StackBoundary.Arrival.mk 12283644859871294903
 spec StackBoundary StackBoundary.Arrival.segment 13446183342327960472
 spec StackBoundary StackBoundary.Arrival.sourceUnspecified 12639250460995212160
 spec StackBoundary StackBoundary.Arrival.sourceValid 6617676229980066449
-own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.find_loop_spec.match_1 8658029258342151298
+own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.find_for_spec.match_1 8658029258342151298
 own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.matches_row_spec.match_1 90070117415341559
 own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.mem_tcbs_iff._sparseCasesOn_1 12388409124256319609
 own TcpLayer.Lemmas.Dispatch.FindDispatchRfc TcpLayerDispatch.mem_tcbs_iff._sparseCasesOn_6 8877107759989008090
@@ -1747,7 +1747,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.Network.remoteGroup.match_1 123263924174
 spec TcpProtoSpec TcpProtoSpec.Network.version.match_1 12326392417445592968
 
 theorem TcpLayerIcmp.icmp_rfc
-statement 660766345
+statement 530139188
 spec StackBoundary StackBoundary.Control 9844535428959501123
 spec StackBoundary StackBoundary.TransportError 5679801646525191959
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError 15679372777722055951
@@ -2910,7 +2910,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.invalidRemote 3520202762442818
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError.remoteSocketUnspecified 3520202762442818418
 
 theorem TcpLayerTier1.icmp_soft_report_rfc
-statement 2747136264
+statement 3951994005
 spec StackBoundary StackBoundary.Control 9844535428959501123
 spec StackBoundary StackBoundary.TransportError 5679801646525191959
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError 15679372777722055951
@@ -3526,7 +3526,7 @@ spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
 spec TcpWireSpec TcpProtoSpec.Flags.urg 15467541201668657659
 
 theorem TcpLayerTier1.upward_reports_and_urgent_rfc
-statement 1707117349
+statement 1403191217
 spec StackBoundary StackBoundary.Control 9844535428959501123
 spec StackBoundary StackBoundary.TransportError 5679801646525191959
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015

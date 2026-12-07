@@ -12,10 +12,10 @@ public import FictionetLayerLink.Groups.Link_destination
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.memory_Arrays
-public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
+public import FictionetLayerTcp.Groups.Tcp_prepared_is_row
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetStack.Groups.IpArena
@@ -53,16 +53,12 @@ def tx.Stack.defer_tcp_eth
     Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let self1 ← Stack.sync_link_due self
-  let (p, was_row) ←
-    match tcp.prepared with
-    | fictionet_layer_tcp.Prepared.Nothing =>
-      ok (fictionet_layer_tcp.Prepared.Nothing, false)
-    | fictionet_layer_tcp.Prepared.Reset =>
-      ok (fictionet_layer_tcp.Prepared.Reset, false)
-    | fictionet_layer_tcp.Prepared.Row _ => ok (tcp.prepared, true)
+  let was_row ←
+    fictionet_layer_tcp.Tcp.prepared_is_row fictionet_layer_tcpmemoryMemoryInst
+      tcp
   let tcp1 ←
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
-      fictionet_layer_tcpmemoryMemoryInst { tcp with prepared := p } now
+      fictionet_layer_tcpmemoryMemoryInst tcp now
   ok (was_row || (self1.link.owed_len > 0#usize), self1, tcp1)
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_tcp_eth]:

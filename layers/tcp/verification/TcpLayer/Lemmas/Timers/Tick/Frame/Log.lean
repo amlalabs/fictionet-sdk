@@ -28,7 +28,6 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
-import TcpLayer.Lemmas.Frame.Rows.SlotInv
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrameLog`): one slot changed, one record's log grown
 
@@ -375,7 +374,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         · exact hg'
         · exact hg' ▸ hnm_names)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
-      rows := fun j r hs => (hall j r hs).rowClauses
+      rows := fun j r hs => (hall j r hs).toRowClauses
       reopen_no_syn_data := fun n hn c hc => by
         rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩
         · exact hRows.reopen_no_syn_data n h1 c h2

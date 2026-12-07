@@ -70,6 +70,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Inv.TopInv.RowClauses.Frame
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the backoff branch -/
 
@@ -730,21 +731,24 @@ theorem deferred_backoff_branch
           hwf.isn hwf.state hwf.send hwf.ends hwf.isn_chosen_at (Nat.le_refl _)
         reports_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
         advice_owed_sound := fun h0 => (Bool.or_eq_false_iff.1 h0).1
-        cold_mask_sound := hcold1
-        live_no_reset := by simpa only [hwf.state, hwf.reset] using hS.live_no_reset
-        live_no_close_report := by simpa only [hwf.state, hcloseRepEq] using hS.live_no_close_report
-        est_fin_none := by simpa only [hwf.state, hwf.send] using hS.est_fin_none
-        est_recv_fin := by simpa only [hwf.state, hwf.recv] using hS.est_recv_fin
-        rx_shift_eq := by simpa only [hwf.recv_buffer] using hS.rx_shift_eq
-        retrans_limits_wf := by simpa only [hr2SynEq] using hS.retrans_limits_wf
-        syn_una_iss_sync := by simpa only [hwf.state, hwf.send] using hS.syn_una_iss_sync
-        ts_offset_sync := by simpa only [hwf.state, hwf.ends, hwf.send_cold] using hS.ts_offset_sync
-        receive_shift_sync := by simpa only [hwf.state, hwf.agreed] using hS.receive_shift_sync
-        pre_sync_clean := by
-          simpa only [hwf.state, hwf.send, hwf.recv, hwf.recv_buffer, hwf.send_buffer, hwf.early,
-            hwf.agreed] using hS.pre_sync_clean
-        send_max_le_buf := by
-          simpa only [hwf.state, hwf.send, textStart, hwf.send_buffer] using hS.send_max_le_buf
+        toRowClauses := hS.toRowClauses.frame [.coldMask, .coldTx, .coldRx]
+          (by
+            row_same <;> first
+              | rw [hwf.state]
+              | rw [hwf.reset]
+              | rw [hwf.send]
+              | rw [hwf.recv]
+              | rw [hwf.recv_buffer]
+              | rw [hwf.ends]
+              | rw [hwf.send_cold]
+              | rw [hwf.agreed]
+              | rw [hwf.settings]
+              | rw [hwf.early]
+              | rw [hwf.send_buffer])
+          (by
+            row_rest
+            case coldMaskSound =>
+              exact hcold1)
         slot_wf := by
           have w := hS.slot_wf
           exact

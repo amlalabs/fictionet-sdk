@@ -166,7 +166,8 @@ theorem apply_setting_wf {B E : Type}
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at hset
       simp only [TcpEffect.release_nagle_eq, TcpEffect.nagleReleased, TcpEffect.nagleCanSend] at hset
@@ -184,7 +185,8 @@ theorem apply_setting_wf {B E : Type}
           hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, (fun h => hlis_wake (hst.symm ▸ h)),
           (fun hft => htimes (hst.symm ▸ hft)),
           hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-          (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+          (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
       cases hst : c.state <;> (
         simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.true_and,
           Bool.false_eq_true, ↓reduceIte] at hset
@@ -198,7 +200,8 @@ theorem apply_setting_wf {B E : Type}
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
       hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-      (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+      (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
   | R1Ms ms =>
     rewrite [conn.Conn.apply_setting_eq] at hset; dsimp only at hset
     obtain rfl := ok_inj hset
@@ -207,7 +210,8 @@ theorem apply_setting_wf {B E : Type}
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
       hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-      (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+      (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
   | UserTimeoutMs ms =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
@@ -318,7 +322,9 @@ theorem apply_setting_wf {B E : Type}
         (fun _ h => by cases h), (fun _ => h1_ka),
         by simpa [c2] using congrArg conn.Settings.reports h1_cfg,
         by simpa [c2] using h1_tos, by simpa [c2] using h1_hl,
-        fun _ => ⟨by simp [c2, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc], by simpa [c2] using congrArg conn.EcnState.enabled h1_ecn⟩⟩
+        fun _ => ⟨by simp [c2, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc], by simpa [c2] using congrArg conn.EcnState.enabled h1_ecn⟩,
+          fun _ offered => by simpa [c2, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc] using offered,
+          by simpa [c2] using congrArg conn.SendCold.ts_offset h1_sc⟩
       intro hlis
       have hlis_c : c.state = .Listen := h1_st ▸ hlis
       obtain ⟨h1, h2, h3, h4⟩ := hlis_of_wake hlis_c
@@ -419,7 +425,9 @@ theorem apply_setting_wf {B E : Type}
         (fun h => False.elim (h ms rfl)),
         by simpa [c2] using congrArg conn.Settings.reports h1_cfg,
         by simpa [c2] using h1_tos, by simpa [c2] using h1_hl,
-        fun _ => ⟨by simp [c2, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc], by simpa [c2] using congrArg conn.EcnState.enabled h1_ecn⟩⟩
+        fun _ => ⟨by simp [c2, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc], by simpa [c2] using congrArg conn.EcnState.enabled h1_ecn⟩,
+          fun _ offered => by simpa [c2, TcpLayerUser.connSynTimestampOffer, h1_cfg, h1_sc] using offered,
+          by simpa [c2] using congrArg conn.SendCold.ts_offset h1_sc⟩
       intro hlis
       have hlis_c : c.state = .Listen := h1_st ▸ hlis
       obtain ⟨h1, h2, h3, h4⟩ := hlis_of_wake hlis_c
@@ -448,7 +456,8 @@ theorem apply_setting_wf {B E : Type}
           hack_le, hchal_le,
           hka_ms, hut_ms, hidle_iff, hlis_wake, htimes, hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl,
           (fun _ h => by cases h), (fun _ => rfl), (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl,
-          fun _ => ⟨rfl, rfl⟩⟩
+          fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
       | false =>
         simp only [hrep, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at hset
         obtain rfl := ok_inj hset
@@ -458,7 +467,8 @@ theorem apply_setting_wf {B E : Type}
           hout_sync, (fun _ h => by cases h), hcms, hack_le, hchal_le,
           hka_ms, hut_ms, hidle_iff, hlis_wake, htimes, hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl,
           (fun _ h => by cases h), (fun _ => rfl), (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl,
-          fun _ => ⟨rfl, rfl⟩⟩
+          fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
     | On =>
       cases on <;> (
         simp only [hrep, Bool.and_false, Bool.false_eq_true, ↓reduceIte, bind_ok] at hset
@@ -469,7 +479,8 @@ theorem apply_setting_wf {B E : Type}
           hout_sync, (fun _ _ => hrep), hcms, hack_le, hchal_le,
           hka_ms, hut_ms, hidle_iff, hlis_wake, htimes, hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl,
           (fun _ h => by cases h), (fun _ => rfl), (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl,
-          fun _ => ⟨rfl, rfl⟩⟩)
+          fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩)
   | Tos v =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
@@ -484,7 +495,8 @@ theorem apply_setting_wf {B E : Type}
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
       hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-      (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+      (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
   | HopLimit hl =>
     cases hl with
     | Default =>
@@ -500,7 +512,8 @@ theorem apply_setting_wf {B E : Type}
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
     | Set v =>
       rewrite [conn.Conn.apply_setting_eq] at hset
       dsimp only at hset
@@ -513,7 +526,8 @@ theorem apply_setting_wf {B E : Type}
           (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
           hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
           hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-          (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, by simp [hv], fun _ => ⟨rfl, rfl⟩⟩
+          (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, by simp [hv], fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
       · simp only [hv, ↓reduceIte] at hset
         obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM { c with settings.hop_limit := some v }
         have hsound := refresh_cold_mask_sound bR bM eR eM { c with settings.hop_limit := some v } m hm
@@ -524,9 +538,11 @@ theorem apply_setting_wf {B E : Type}
           (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
           hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
           hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-          (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, by simp [hv], fun _ => ⟨rfl, rfl⟩⟩
+          (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, by simp [hv], fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
   | Timestamps on =>
     have run : conn.Conn.set_timestamps bR bM eR eM c on = ok c' := hset
+    have setRun := run
     have wireOffer : TcpLayerUser.connSynOfferUnsettled c' = true →
         TcpLayerUser.connSynTimestampOffer c' = TcpLayerUser.connSynTimestampOffer c := by
       intro hopen
@@ -546,7 +562,9 @@ theorem apply_setting_wf {B E : Type}
       (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
       hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
       hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-      (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun hopen => ⟨wireOffer hopen, rfl⟩⟩
+      (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun hopen => ⟨wireOffer hopen, rfl⟩,
+      fun notOn offered => TcpLayerUser.set_timestamps_offer_le bR bM eR eM c _ on setRun
+        (by cases on; rfl; exact absurd rfl notOn) offered, rfl⟩
   | Ecn on =>
     let offer : conn.Ecn := if on then .On else .Off
     let requested := { c with settings.offer_ecn := offer }
@@ -580,7 +598,8 @@ theorem apply_setting_wf {B E : Type}
             rw [same] at hlt
             exact (lt_irrefl _ hlt).elim
           · have state : c.incarnation.state = .SynReceived := hs
-            simp [updateWire, state] at hu⟩
+            simp [updateWire, state] at hu,
+        fun _ offered => offered, rfl⟩
     · rw [readback, ite_eq_right hu] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -588,7 +607,8 @@ theorem apply_setting_wf {B E : Type}
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
   | AckDelayMs ms =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
@@ -601,7 +621,8 @@ theorem apply_setting_wf {B E : Type}
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, h200, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
     · simp only [hgt, ↓reduceIte] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -609,7 +630,8 @@ theorem apply_setting_wf {B E : Type}
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, by scalar_tac, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
   | Cubic on =>
     rw [apply_setting_cubic_readback bR bM eR eM c on] at hset
     dsimp only at hset
@@ -623,7 +645,8 @@ theorem apply_setting_wf {B E : Type}
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hsound, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩)
+        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩)
   | ChallengeAckLimit limit =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
@@ -636,7 +659,8 @@ theorem apply_setting_wf {B E : Type}
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, Nat.le_refl _, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
     · simp only [hgt, ↓reduceIte] at hset
       obtain rfl := ok_inj hset
       have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -644,7 +668,8 @@ theorem apply_setting_wf {B E : Type}
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, by scalar_tac, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
+        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩
   | ChallengeAckIntervalMs ms =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
@@ -656,6 +681,7 @@ theorem apply_setting_wf {B E : Type}
         (fun hon => Or.inr ⟨hon, rfl⟩), (fun hon => Or.inr ⟨hon, rfl⟩),
         hout_sync, fun _ h => h, hcms, hack_le, hchal_le, hka_ms, hut_ms, hidle_iff, hlis_wake, htimes,
         hdl.1, hdl.2.1, hdl.2.2, rfl, rfl, rfl, (fun _ h => by cases h), (fun _ => rfl),
-        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩)
+        (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+        fun _ offered => offered, rfl⟩)
 
 end TcpLayerTopHandshakeStatusSet

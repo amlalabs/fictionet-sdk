@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.bound_to_peer
+import FictionetLayerTcp.Groups.Match
 
 /-! Read one row of the search for a matching connection or listener. -/
 

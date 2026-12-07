@@ -1,7 +1,7 @@
-//! Byte-stream adapter wiring for [`crate::socket::tcp::Socket`].
+//! Byte-stream adapter wiring for [`crate::socket::tcp::Member`].
 //!
-//! Implements [`TcpSocketFacade`] using only [`tcp::Socket`]'s
-//! public methods, so [`SocketStream`] drives any byte-stream protocol engine
+//! Implements [`TcpSocketFacade`] using only [`tcp::Member`]'s
+//! public methods (`SocketSet::get_mut::<tcp::Socket>` hands one out), so [`SocketStream`] drives any byte-stream protocol engine
 //! (such as HTTP/1) directly over a TCP socket in a [`crate::iface::SocketSet`].
 
 use crate::socket::tcp::{self, RecvError, SendError, State};
@@ -10,7 +10,7 @@ pub use fictionet_interface_byte_stream::socket::{
     MakeBuffer, RecvOutcome, SendOutcome, SocketStream, TcpSocketFacade,
 };
 
-impl TcpSocketFacade for tcp::Socket<'_> {
+impl TcpSocketFacade for tcp::Member<'_> {
     #[inline]
     fn recv_ready(&self) -> usize {
         if self.can_recv() {

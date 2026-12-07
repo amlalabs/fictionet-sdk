@@ -42,17 +42,13 @@ theorem hold_fin_keeps_earlier {B E : Type}
 #print axioms hold_fin_keeps_earlier
 
 /-- RFC 9293 §3.8.3 MUST-20/21: `set_r2` configures R2 per connection (a time
-limit of its own; R1 stays `R1_RETRANSMISSIONS`), and `take_negative_advice`
-delivers/clears pending negative advice to IP. -/
+limit of its own; R1 stays `R1_RETRANSMISSIONS`). -/
 theorem retrans_limits_control_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (ms : U64) :
     conn.Conn.set_r2 iR iM eR eM c ms =
-      ok { c with settings.r2_ms := ms } ∧
-    conn.Conn.take_negative_advice iR iM eR eM c =
-      ok (c.incarnation.retrans.negative_advice_owed,
-        { c with incarnation.retrans := { c.incarnation.retrans with negative_advice_owed := false } }) :=
-  ⟨rfl, rfl⟩
+      ok { c with settings.r2_ms := ms } :=
+  rfl
 
 /-! ## Gap 4: Upward asynchronous reports & urgent data -/
 
@@ -72,14 +68,15 @@ theorem takes_pull_fast_path_rfc
 /-- Combined Tier-1 Gap 4 theorem (`upward_reports_and_urgent_rfc`):
 summarizes the zero-cost `Takes::pull` fast path, `take_report` upward delivery
 and clearing, `note_urgent`, `send_written_urgent` + `outgoing` URG framing,
-and `icmp_error` soft-error upward reporting against `TcpProtoSpec`. -/
+and `icmp_error_with_quote` soft-error upward reporting against `TcpProtoSpec`. -/
 theorem upward_reports_and_urgent_rfc {Message : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (c c_rep c_urg c_wr c_icmp : conn.Conn Bf Rn)
     (rep : Option conn.Report) (seg : arrive.Seg) (base up rem : U64)
     (count : Usize) (plan : output.Plan) (window : U16)
     (out : fictionet_proto_tcp.segment.Outgoing)
-    (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (q : U32) (pos : U64)
+    (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (q : U32) (total ihl : U16)
+    (pos : U64)
     (eff : icmp.Effect) (e : TcpProtoSpec.IcmpError Message)
     (h_rep : conn.Conn.take_report
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -100,9 +97,9 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c plan window = ok out)
     (hv : e.ipv6 = v6) (ht : e.type = m.kind.val) (hc : e.code = m.code.val)
     (hpos : seq.lift_seq c.incarnation.send.una q = ok pos)
-    (h_icmp : icmp.Conn.icmp_error
+    (h_icmp : icmp.Conn.icmp_error_with_quote
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c m v6 q = ok (eff, c_icmp)) :
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c m v6 q total ihl = ok (eff, c_icmp)) :
     (s.reports_owed = false →
       Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
         mem s now = ok (.Nothing, s)) ∧
@@ -168,7 +165,7 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
   intro hsoft hlo hhi
   exact icmp_soft_report_rfc
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    c c_icmp m v6 q pos eff e hv ht hc hsoft hpos ⟨hlo, hhi⟩ h_icmp
+    c c_icmp m v6 q total ihl pos eff e hv ht hc hsoft hpos ⟨hlo, hhi⟩ h_icmp
 
 /-- RFC 9293 §3.9.1.1 (MUST-41, MUST-42) and RFC 793 §2.7 ("several pending
 passive OPENs (recorded in TCBs) with the same local socket"):

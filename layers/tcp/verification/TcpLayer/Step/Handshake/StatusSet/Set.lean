@@ -1,4 +1,5 @@
 import RfcFormTcpUniq
+import TcpLayer.Lemmas.Handshake.StatusSet.SetStamp
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -31,10 +32,6 @@ import TcpLayer.Lemmas.Handshake.StatusSet.StepLocal.StepLocalSetting
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Tcp.HostCall
-import TcpLayer.Effect.Tcp.HostSet
-import TcpLayer.Effect.Conn.ApplySetting
-import TcpLayer.Effect.Conn.SetHopLimit
 
 /-! # TcpLayerTopHandshakeStatusSet: Phase1Handshake.call_set -/
 
@@ -133,25 +130,22 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
         (fun hne =>
           let ⟨he, ta, hta, hlt'⟩ := hnb.idle_positive_and_eligible nm.row row hslot hne
           ⟨he, ta, Nat.le_trans hta hnow_ge, hlt'⟩)
-      have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row1) }) := by
-        simp only [TcpEffect.Tcp.host_set_eq]
-        have hmut1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows nm.row = ok (some row, back) := hmut
-        have hne_gen : (row.generation != nm.generation) = false := by simp [hgen]
-        rw [hmut1, bind_ok]
-        simp only [uncurry_apply_pair]
-        cases hst : row.incarnation.state with
-        | Closed => exact absurd hst hne_cl
-        | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-          simp only [hst, bind_ok, hne_gen, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
-          simp only [hi_now_eq, bind_ok, show ({ row with now := i_now } : conn.Conn Bf Rn) = row_now from rfl, happly]
+      obtain ⟨row2, hstamp, stamped⟩ := setStamp_stamped key row1 setting
+      have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row2) }) :=
+        TcpLayerHostSet.host_set_taken mem s1 eff nm setting hmut hne_cl hgen happly
+          (by rw [show s1.key = key from hRel.clock_inv.key_eq]; exact hstamp)
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
-          ok ((.Taken, []), { s1 with rows := back (some row1) }) :=
+          ok ((.Taken, []), { s1 with rows := back (some row2) }) :=
         tcpHostApi_call_eq (by
-          simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1, hset_res])
-      obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
+      obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row2
       have hrow1_now : row1.now = i_now := hwf1.preserves.now
+      have hrow2_now : row2.now = i_now := by
+        obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact hrow1_now
+      have hts2 : TsOffsetSync key row2 :=
+        (hrows.ts_offset_sync nm.row row hslot).setting (by simpa [row_now, hrow1_now] using hwf1) stamped
       have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [hgen]
       have hr2s_fix : row1.retrans.r2_syn_ms = row.retrans.r2_syn_ms :=
         hwf1.preserves.retrans_r2_syn
@@ -168,13 +162,16 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
           CallObl mem laws config key s l h now (.Set nm setting, data) := by
         intro uc huc hne_stat htoask hsyn
         obtain ⟨hRel', hAt, hOT⟩ := step_status_or_setting_conn
-          (s' := { s1 with rows := back (some row1) })
+          (s' := { s1 with rows := back (some row2) })
           (xs := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))])
-          now eff nm.row row row1 uc hRel heff hslot hne_cl
+          now eff nm.row row row2 uc hRel heff hslot hne_cl
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          hcnt' hrow' hstep1
-          (by rw [hrow1_now]; exact hnow_ge) (by rw [hrow1_now]; exact hnow_le)
-          huc hsyn (fun tr prior => settingsReads_snoc_setting hreads1 htoask prior)
+          hcnt' hrow' (hstep1.stamp stamped) hts2
+          (by rw [hrow2_now]; exact hnow_ge) (by rw [hrow2_now]; exact hnow_le)
+          huc (fun tr prior => by obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact hsyn tr prior)
+          (fun tr prior => by
+            obtain ⟨_, same⟩ := stamped.rest; rw [same]
+            exact settingsReads_snoc_setting hreads1 htoask prior)
           (by simp [tookBelow])
           (by simp [tookAbove, tcpReading, hnm_eq, htoask])
           (by
@@ -188,7 +185,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
             simp only [ups, tcpReading]
             exact .cons ⟨_, rfl⟩ .nil)
           (by simp [downs])
-        exact ⟨(.Taken, []), { s1 with rows := back (some row1) }, _, hcall, hRel', hAt, hOT⟩
+        exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hRel', hAt, hOT⟩
       have hdispatch_typed (uc : UserCall)
           (other : match uc with
             | .setTimestampOffer _ | .setEcnOffer _ | .setAckDelay _
@@ -223,15 +220,17 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
            row1.probes_unanswered = row.probes_unanswered ∧ row1.retrans.r1_advised = row.retrans.r1_advised) →
           CallObl mem laws config key s l h now (.Set nm setting, data) := by
         intro hask hleq
+        have kept : row2 = row1 := stamped.kept (takesOffset_of_local hask)
         obtain ⟨hRel', hAt, hOT⟩ := step_local_setting
-          (s' := { s1 with rows := back (some row1) })
-          now eff nm setting data row row1
+          (s' := { s1 with rows := back (some row2) })
+          now eff nm setting data row row2
           hRel heff hslot hgen hne_cl
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          hcnt' hrow' (by simpa [row_now, hrow1_now] using hwf1)
-          (by rw [hrow1_now]; exact hnow_ge) (by rw [hrow1_now]; exact hnow_le)
-          hask hleq hr2s_fix (settingReadsStep_local hreads1 hask)
-        exact ⟨(.Taken, []), { s1 with rows := back (some row1) }, _, hcall, hRel', hAt, hOT⟩
+          hcnt' hrow' (by rw [kept]; simpa [row_now, hrow1_now] using hwf1) hts2
+          (by rw [hrow2_now]; exact hnow_ge) (by rw [hrow2_now]; exact hnow_le)
+          hask (by rw [kept]; exact hleq) (by rw [kept]; exact hr2s_fix)
+          (by rw [kept]; exact settingReadsStep_local hreads1 hask)
+        exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hRel', hAt, hOT⟩
       have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
       cases setting with
       | Nagle on =>
@@ -378,8 +377,8 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
         | Set v =>
           by_cases hv : v = 0#u8
           · have hrow1_eq : row1 = row_now := by
-              simp only [conn.Conn.apply_setting_eq, conn.Conn.set_hop_limit_eq] at happly
-              simp only [hv, ↓reduceIte, bind_ok, uncurry_apply_pair] at happly
+              unfold conn.Conn.apply_setting conn.Conn.set_hop_limit at happly
+              simp only [hv, ↓reduceIte, bind_ok] at happly
               exact (ok_inj happly).symm
             exact hdispatch_local (by simp [tcpSettingAsk, hv]) (by rw [hrow1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
           · have hv0 : v.val ≠ 0 := fun h0 => hv (UScalar.eq_of_val_eq h0)
@@ -398,7 +397,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
                 · simp only [ttlNow, settingsNow, Settings.read]; rw [lastCall_snoc_some _ _ _ _ v.val rfl, hwf1.hop_limit_eq]; simp [hv])
       | R1Ms _ =>
         have hrow1_eq : row1 = row_now := by
-          rewrite [conn.Conn.apply_setting_eq] at happly; exact (ok_inj happly).symm
+          unfold conn.Conn.apply_setting at happly; exact (ok_inj happly).symm
         exact hdispatch_local rfl (by rw [hrow1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
       | Timestamps on =>
         exact hdispatch_typed (.setTimestampOffer on) trivial rfl

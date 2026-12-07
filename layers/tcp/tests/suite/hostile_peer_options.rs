@@ -2,6 +2,7 @@
 //! with hostile-segment and PAWS regressions.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
@@ -66,12 +67,12 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
     let mut count = 0;
     loop {
         let mut moved = false;
-        while let Some(w) = a.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(a, &mut out, now) {
             let _ = b.take(&A_TO_B, &out[..w.0], Syns::Taken, now);
             moved = true;
             count += 1;
         }
-        while let Some(w) = b.pull(&mut out, now) {
+        while let Some(w) = crate::common::pull(b, &mut out, now) {
             let _ = a.take(&B_TO_A, &out[..w.0], Syns::Taken, now);
             moved = true;
             count += 1;
@@ -135,7 +136,7 @@ fn stamps(value: u32, echo: u32) -> Summary {
 fn drain(b: &mut Host, now: u64) -> Vec<segment::Decoded> {
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
-    while let Some((n, net)) = b.pull(&mut out, now) {
+    while let Some((n, net)) = crate::common::pull(b, &mut out, now) {
         got.push(segment::decode(&net, &out[..n]).expect("B's own segment decodes"));
     }
     got
@@ -173,8 +174,8 @@ fn hostile_segments_never_panic() {
         let (mut a, mut b) = pair_at(stamps_on, 1);
         let mut now = 1u64;
         let data = vec![7u8; 3000];
-        let _ = b.rows[0].send(&data[..2000]);
-        let _ = a.rows[0].send(&data[..2000]);
+        let _ = crate::common::row_send(&mut b, 0, &data[..2000]);
+        let _ = crate::common::row_send(&mut a, 0, &data[..2000]);
         settle(&mut a, &mut b, now);
         for step in 0..2000 {
             let r = &b.rows[0];
@@ -265,17 +266,17 @@ fn hostile_segments_never_panic() {
             let _ = b.take(&A_TO_B, &bytes, Syns::Taken, now);
             match rng.below(8) {
                 0 => {
-                    let _ = b.rows[0].send(&data[..rng.below(3000) as usize]);
+                    let _ = crate::common::row_send(&mut b, 0, &data[..rng.below(3000) as usize]);
                 }
                 1 => {
-                    let n = b.rows[0].receive_queue();
+                    let n = b.rows[0].recv_buffer.len;
                     b.rows[0].consume(n);
                 }
                 2 => {
                     let _ = drain(&mut b, now);
                 }
                 3 => {
-                    b.tick(now);
+                    b.fire_timers(now);
                 }
                 _ => {}
             }
@@ -286,13 +287,13 @@ fn hostile_segments_never_panic() {
                 let (na, nb) = pair_at(stamps_on, now);
                 a = na;
                 b = nb;
-                let _ = b.rows[0].send(&data[..2000]);
-                let _ = a.rows[0].send(&data[..2000]);
+                let _ = crate::common::row_send(&mut b, 0, &data[..2000]);
+                let _ = crate::common::row_send(&mut a, 0, &data[..2000]);
                 settle(&mut a, &mut b, now);
             }
         }
         let _ = drain(&mut b, now);
-        b.tick(now.saturating_add(1 << 40));
+        b.fire_timers(now.saturating_add(1 << 40));
         let _ = drain(&mut b, now.saturating_add(1 << 40));
     }
     assert!(total > 10_000, "{total} segments");
@@ -300,9 +301,9 @@ fn hostile_segments_never_panic() {
 
 fn forged_timestamp_then_text(flags: u8) -> (u32, u32, usize) {
     let (mut a, mut b) = pair_at(true, 1);
-    let _ = a.rows[0].send(b"warm up");
+    let _ = crate::common::row_send(&mut a, 0, b"warm up");
     settle(&mut a, &mut b, 10);
-    let n = b.rows[0].receive_queue();
+    let n = b.rows[0].recv_buffer.len;
     b.rows[0].consume(n);
     let before = b.rows[0].incarnation.ts_recent;
     let r = &b.rows[0];
@@ -318,13 +319,13 @@ fn forged_timestamp_then_text(flags: u8) -> (u32, u32, usize) {
     let _ = b.take(&A_TO_B, &bytes, Syns::Taken, 20);
     let after_forged = b.rows[0].incarnation.ts_recent;
     let _ = drain(&mut b, 20);
-    let _ = a.rows[0].send(b"hello");
+    let _ = crate::common::row_send(&mut a, 0, b"hello");
     for t in [30u64, 2_000, 6_000, 14_000, 30_000] {
-        a.tick(t);
-        b.tick(t);
+        a.fire_timers(t);
+        b.fire_timers(t);
         settle(&mut a, &mut b, t);
     }
-    (before, after_forged, b.rows[0].receive_queue())
+    (before, after_forged, b.rows[0].recv_buffer.len)
 }
 
 /// RFC 5961 §5.2 bad-ACK drop must not poison TS.Recent.
@@ -372,15 +373,15 @@ fn warm_pair() -> (Host, Host) {
     let mut at = 0;
     let mut t = 2;
     while at < data.len() {
-        at += a.rows[0].send(&data[at..]).unwrap();
+        at += crate::common::row_send(&mut a, 0, &data[at..]).unwrap();
         settle(&mut a, &mut b, t);
-        let n = b.rows[0].receive_queue();
+        let n = b.rows[0].recv_buffer.len;
         b.rows[0].consume(n);
         settle(&mut a, &mut b, t);
         t += 1;
     }
-    a.tick(t + 500);
-    b.tick(t + 500);
+    a.fire_timers(t + 500);
+    b.fire_timers(t + 500);
     settle(&mut a, &mut b, t + 500);
     assert!(
         a.rows[0].incarnation.congestion.cwnd >= 9 * 1460,
@@ -396,11 +397,11 @@ fn warm_pair() -> (Host, Host) {
 fn unacceptable_segments_do_not_reset_duplicate_ack_counting() {
     let (mut a, mut b) = warm_pair();
     let data = vec![5u8; 8 * 1460];
-    let sent = a.rows[0].send(&data).unwrap();
+    let sent = crate::common::row_send(&mut a, 0, &data).unwrap();
     assert_eq!(sent, data.len());
     let mut out = vec![0u8; 70000];
     let mut segs = Vec::new();
-    while let Some((n, _)) = a.pull(&mut out, 1000) {
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 1000) {
         segs.push(out[..n].to_vec());
     }
     assert!(
@@ -411,7 +412,7 @@ fn unacceptable_segments_do_not_reset_duplicate_ack_counting() {
     let mut dupacks = Vec::new();
     for s in &segs[1..] {
         let _ = b.take(&A_TO_B, s, Syns::Taken, 1010);
-        while let Some((n, _)) = b.pull(&mut out, 1010) {
+        while let Some((n, _)) = crate::common::pull(&mut b, &mut out, 1010) {
             dupacks.push(out[..n].to_vec());
         }
     }
@@ -437,7 +438,7 @@ fn unacceptable_segments_do_not_reset_duplicate_ack_counting() {
         let _ = a.take(&B_TO_A, d, Syns::Taken, 1020);
     }
     let mut resent_at_once = false;
-    while let Some((n, _)) = a.pull(&mut out, 1020) {
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 1020) {
         let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
         let text = n - 4 * (out[12] >> 4) as usize;
         if seq == first_seq && text > 0 {
@@ -455,17 +456,17 @@ fn unacceptable_segments_do_not_reset_duplicate_ack_counting() {
 fn duplicate_acks_alone_trigger_a_fast_retransmit() {
     let (mut a, mut b) = warm_pair();
     let data = vec![5u8; 8 * 1460];
-    a.rows[0].send(&data).unwrap();
+    crate::common::row_send(&mut a, 0, &data).unwrap();
     let mut out = vec![0u8; 70000];
     let mut segs = Vec::new();
-    while let Some((n, _)) = a.pull(&mut out, 1000) {
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 1000) {
         segs.push(out[..n].to_vec());
     }
     let first_seq = u32::from_be_bytes([segs[0][4], segs[0][5], segs[0][6], segs[0][7]]);
     let mut dupacks = Vec::new();
     for s in &segs[1..] {
         let _ = b.take(&A_TO_B, s, Syns::Taken, 1010);
-        while let Some((n, _)) = b.pull(&mut out, 1010) {
+        while let Some((n, _)) = crate::common::pull(&mut b, &mut out, 1010) {
             dupacks.push(out[..n].to_vec());
         }
     }
@@ -473,7 +474,7 @@ fn duplicate_acks_alone_trigger_a_fast_retransmit() {
         let _ = a.take(&B_TO_A, d, Syns::Taken, 1020);
     }
     let mut resent_at_once = false;
-    while let Some((n, _)) = a.pull(&mut out, 1020) {
+    while let Some((n, _)) = crate::common::pull(&mut a, &mut out, 1020) {
         let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
         if seq == first_seq && n > 4 * (out[12] >> 4) as usize {
             resent_at_once = true;
@@ -515,7 +516,7 @@ fn an_abort_reset_carries_timestamps_when_agreed() {
     let (mut a, _b) = pair_at(true, 1);
     a.rows[0].abort().unwrap();
     let mut out = vec![0u8; 100];
-    let (n, net) = a.pull(&mut out, 5).expect("the abort's reset");
+    let (n, net) = crate::common::pull(&mut a, &mut out, 5).expect("the abort's reset");
     let rst = segment::decode(&net, &out[..n]).unwrap();
     assert_eq!(rst.fields.flags & F_RST, F_RST);
     assert!(
@@ -532,7 +533,7 @@ fn a_reset_for_no_connection_echoes_the_segments_tsval() {
     let bytes = seg_bytes(&A_TO_B, &o, &[]);
     assert_eq!(b.take(&A_TO_B, &bytes, Syns::Taken, 1), Arrived::Closed);
     let mut out = vec![0u8; 100];
-    let (n, net) = b.pull(&mut out, 1).expect("the reset");
+    let (n, net) = crate::common::pull(&mut b, &mut out, 1).expect("the reset");
     let rst = segment::decode(&net, &out[..n]).unwrap();
     assert_eq!(
         rst.options.timestamps,
@@ -555,11 +556,17 @@ fn tsvals_carry_a_per_connection_offset() {
             local_port: port,
             remote_port: 80,
         };
-        a.connect(row, ends, 5_000).unwrap();
-        a.rows[row].set_timestamps(true);
+        let name = a.connect(row, ends, 5_000).unwrap();
+        let _ = a.host_call(
+            5_000,
+            fictionet_interface_streams::tcp::TcpHostCall::Set {
+                name,
+                setting: fictionet_interface_streams::tcp::TcpSetting::Timestamps(true),
+            },
+        );
     }
     let mut out = vec![0u8; 100];
-    while let Some((n, net)) = a.pull(&mut out, 5_000) {
+    while let Some((n, net)) = crate::common::pull(&mut a, &mut out, 5_000) {
         let syn = segment::decode(&net, &out[..n]).unwrap();
         tsvals.push(syn.options.timestamps.unwrap().value);
     }
@@ -579,11 +586,11 @@ fn tsvals_carry_a_per_connection_offset() {
 #[test]
 fn a_full_reset_queue_does_not_drop_an_ack_that_owes_no_reset() {
     let (mut a, mut b) = pair_at(false, 1);
-    a.rows[0].send(&[3u8; 100]).unwrap();
+    crate::common::row_send(&mut a, 0, &[3u8; 100]).unwrap();
     let mut out = vec![0u8; 2000];
-    let (n, _) = a.pull(&mut out, 10).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 10).unwrap();
     let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 10);
-    let (m, _) = b.pull(&mut out, 10).expect("B's ACK");
+    let (m, _) = crate::common::pull(&mut b, &mut out, 10).expect("B's ACK");
     let ack = out[..m].to_vec();
     let due = a.rows[0].incarnation.timers.retransmit;
     assert!(due < u64::MAX);
@@ -633,9 +640,9 @@ fn challenge_ack_interval_is_tunable() {
 #[test]
 fn tolerant_option_decode_accepts_nonzero_eol_padding_and_skips_wrong_length() {
     let (mut a, mut b) = pair_at(false, 1);
-    a.rows[0].send(b"hello").unwrap();
+    crate::common::row_send(&mut a, 0, b"hello").unwrap();
     let mut out = vec![0u8; 2000];
-    let _ = a.pull(&mut out, 10).unwrap();
+    let _ = crate::common::pull(&mut a, &mut out, 10).unwrap();
     // Build a segment with wrong-length MSS (kind=2, len=3, 1 byte data),
     // then EOL=0 followed by non-zero padding, carrying "hi".
     let r = &b.rows[0];
@@ -661,7 +668,7 @@ fn tolerant_option_decode_accepts_nonzero_eol_padding_and_skips_wrong_length() {
     assert!(segment::decode(&A_TO_B, &raw).is_err());
     assert!(segment::decode_received(&A_TO_B, &raw).is_ok());
     assert_eq!(b.take(&A_TO_B, &raw, Syns::Taken, 20), Arrived::Row(0));
-    assert_eq!(b.rows[0].receive_queue(), 2);
+    assert_eq!(b.rows[0].recv_buffer.len, 2);
 }
 
 /// PAWS across 32-bit wrap and RFC 7323 §5.5 24-day invalidation.
@@ -675,9 +682,9 @@ fn paws_wraps_and_invalidates_after_24_days() {
         (1_000, false, true),
     ] {
         let (mut a, mut b) = pair_at(true, 1);
-        let _ = a.rows[0].send(b"x");
+        let _ = crate::common::row_send(&mut a, 0, b"x");
         settle(&mut a, &mut b, 5);
-        let n = b.rows[0].receive_queue();
+        let n = b.rows[0].recv_buffer.len;
         b.rows[0].consume(n);
         b.rows[0].incarnation.ts_recent = 0xffff_fff0;
         let now = 5 + idle;
@@ -693,10 +700,10 @@ fn paws_wraps_and_invalidates_after_24_days() {
         let bytes = seg_bytes(&A_TO_B, &o, b"abc");
         let _ = b.take(&A_TO_B, &bytes, Syns::Taken, now);
         assert_eq!(
-            b.rows[0].receive_queue() == 3,
+            b.rows[0].recv_buffer.len == 3,
             taken,
             "idle {idle} tsval {tsval:#x}: taken {}",
-            b.rows[0].receive_queue()
+            b.rows[0].recv_buffer.len
         );
         if taken {
             assert_eq!(b.rows[0].incarnation.ts_recent, tsval);

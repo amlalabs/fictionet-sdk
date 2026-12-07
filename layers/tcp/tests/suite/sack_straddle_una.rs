@@ -7,6 +7,7 @@
 //! peer's block straddled SND.UNA and the resend skipped past it.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
@@ -107,12 +108,12 @@ impl Link {
         while a.rows[0].incarnation.state != State::Established
             || b.rows[0].incarnation.state != State::Established
         {
-            a.tick(now);
-            b.tick(now);
-            while let Some((n, _)) = a.pull(&mut out, now) {
+            a.fire_timers(now);
+            b.fire_timers(now);
+            while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
                 b.take(&AB, &out[..n], Syns::Taken, now);
             }
-            while let Some((n, _)) = b.pull(&mut out, now) {
+            while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
                 a.take(&BA, &out[..n], Syns::Taken, now);
             }
             now += 1;
@@ -148,13 +149,13 @@ impl Link {
     fn write(&mut self, segments: u64) {
         let n = (segments * self.mss()) as usize;
         let data = vec![0x5a; n];
-        assert_eq!(self.a.rows[0].send(&data).unwrap(), n);
+        assert_eq!(crate::common::row_send(&mut self.a, 0, &data).unwrap(), n);
     }
 
     /// Everything A sends now, all lost; answers the text segments.
     fn drain(&mut self) -> u64 {
         let mut segments = 0;
-        while let Some((n, _)) = self.a.pull(&mut self.out, self.now) {
+        while let Some((n, _)) = crate::common::pull(&mut self.a, &mut self.out, self.now) {
             if text_of(&self.out[..n]) > 0 {
                 segments += 1;
             }
@@ -216,7 +217,7 @@ impl Link {
     /// The sequence number of the first text segment A sends now.
     fn first_text_seq(&mut self) -> Option<u32> {
         let mut first = None;
-        while let Some((n, _)) = self.a.pull(&mut self.out, self.now) {
+        while let Some((n, _)) = crate::common::pull(&mut self.a, &mut self.out, self.now) {
             if first.is_none() && text_of(&self.out[..n]) > 0 {
                 first = Some(u32::from_be_bytes(self.out[4..8].try_into().unwrap()));
             }

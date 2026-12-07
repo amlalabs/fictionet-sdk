@@ -3,6 +3,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::Opens;
+use crate::common::row_set;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, ECE, Ends, Memory, NO_RESET, Owed, RESETS, Recovery, Run,
     SYN, State, Syns, Tcp, layout, runs_for,
@@ -95,7 +96,7 @@ struct Sent {
 
 fn pull(a: &mut Host, now: u64) -> Option<Sent> {
     let mut out = vec![0u8; 2000];
-    let (n, _) = a.pull(&mut out, now)?;
+    let (n, _) = crate::common::pull(a, &mut out, now)?;
     let offset = usize::from(out[12] >> 4) * 4;
     Some(Sent {
         seq: u32::from_be_bytes([out[4], out[5], out[6], out[7]]),
@@ -159,8 +160,12 @@ fn switching_congestion_control_restarts_cubic_growth() {
     use fictionet_layer_tcp::{Cubic, cubic_new_ack};
 
     let (mut a, iss) = open(true, 131_072);
-    a.rows[0].set_nagle_off();
-    a.rows[0].send(&[0; MSS as usize]).unwrap();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
+    crate::common::row_send(&mut a, 0, &[0; MSS as usize]).unwrap();
     assert_eq!(pull_all(&mut a, 20).len(), 1);
     let base = 1 + MSS;
     ack(&mut a, iss, base, 0, 30);
@@ -186,7 +191,10 @@ fn switching_congestion_control_restarts_cubic_growth() {
     row.set_congestion_control(Algorithm::Reno);
     let reno_entry = row.incarnation.cc.cubic;
     let flight = congestion.cwnd as usize;
-    assert_eq!(row.send(&vec![0; flight]).unwrap(), flight);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &vec![0; flight]).unwrap(),
+        flight
+    );
     assert_eq!(
         pull_all(&mut a, 40).iter().map(|s| s.text).sum::<usize>(),
         flight
@@ -195,7 +203,7 @@ fn switching_congestion_control_restarts_cubic_growth() {
     let reduced = a.rows[0].incarnation.congestion.cwnd;
     assert_eq!(reduced, congestion.cwnd / 2);
 
-    a.rows[0].send(&[0; MSS as usize]).unwrap();
+    crate::common::row_send(&mut a, 0, &[0; MSS as usize]).unwrap();
     assert_eq!(pull_all(&mut a, 60).len(), 1);
     let una = base + flight as u64 + MSS;
     ack(&mut a, iss, una, 0, 70);
@@ -207,7 +215,7 @@ fn switching_congestion_control_restarts_cubic_growth() {
     let cubic_entry = row.incarnation.cc.cubic;
 
     // Leave queued data so the ACK exercises CUBIC congestion avoidance.
-    row.send(&vec![0; 2 * before as usize]).unwrap();
+    crate::common::row_send(&mut a, 0, &vec![0; 2 * before as usize]).unwrap();
     assert!(pull_all(&mut a, 80).len() > 1);
     ack(&mut a, iss, una + MSS, 0, 90);
     let after = a.rows[0].incarnation.congestion.cwnd;
@@ -226,11 +234,11 @@ fn into_fast_recovery(ecn: bool, algorithm: Algorithm) -> (Host, u32) {
     let (mut a, iss) = open(ecn, 8192);
     a.rows[0].set_congestion_control(algorithm);
     // One segment acknowledged first, so SND.UNA covers `recover` (ISS).
-    a.rows[0].send(&[1u8; MSS as usize]).expect("send");
+    crate::common::row_send(&mut a, 0, &[1u8; MSS as usize]).expect("send");
     assert_eq!(pull_all(&mut a, 20).len(), 1);
     ack(&mut a, iss, 1 + MSS, 0, 30);
     let base = 1 + MSS;
-    a.rows[0].send(&[2u8; 4 * MSS as usize]).expect("send");
+    crate::common::row_send(&mut a, 0, &[2u8; 4 * MSS as usize]).expect("send");
     let sent = pull_all(&mut a, 40);
     assert!(
         sent.len() >= 4,
@@ -326,7 +334,7 @@ fn each_partial_ack_retransmits_the_next_hole() {
     let mut acked = 1u64;
     let mut now = 20;
     while a.rows[0].incarnation.congestion.cwnd < 12 * MSS {
-        a.rows[0].send(&[1u8; MSS as usize]).expect("send");
+        crate::common::row_send(&mut a, 0, &[1u8; MSS as usize]).expect("send");
         assert_eq!(pull_all(&mut a, now).len(), 1);
         acked += MSS;
         now += 10;
@@ -334,7 +342,7 @@ fn each_partial_ack_retransmits_the_next_hole() {
         now += 10;
     }
     let base = acked;
-    a.rows[0].send(&[2u8; 40 * MSS as usize]).expect("send");
+    crate::common::row_send(&mut a, 0, &[2u8; 40 * MSS as usize]).expect("send");
     let sent = pull_all(&mut a, now);
     assert!(sent.len() >= 12, "twelve segments in flight");
     // Nine of the twelve arrive, each ACK sent twice: eighteen duplicate
@@ -377,13 +385,17 @@ fn each_partial_ack_retransmits_the_next_hole() {
 fn stale_echo_during_deflation_is_no_reduction_and_the_next_window_cuts() {
     let (mut a, iss) = open(true, 8192);
     a.rows[0].set_congestion_control(Algorithm::Reno);
-    a.rows[0].set_nagle_off();
-    a.rows[0].send(&[1u8; MSS as usize]).expect("send");
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
+    crate::common::row_send(&mut a, 0, &[1u8; MSS as usize]).expect("send");
     assert_eq!(pull_all(&mut a, 20).len(), 1);
     ack(&mut a, iss, 1 + MSS, 0, 30);
     let base = 1 + MSS;
     let flight = 4 * MSS + 10;
-    a.rows[0].send(&vec![2u8; flight as usize]).expect("send");
+    crate::common::row_send(&mut a, 0, &vec![2u8; flight as usize]).expect("send");
     assert_eq!(pull_all(&mut a, 40).len(), 5);
     for t in 50..53 {
         ack(&mut a, iss, base, 0, t);
@@ -393,7 +405,7 @@ fn stale_echo_during_deflation_is_no_reduction_and_the_next_window_cuts() {
     let m0 = a.rows[0].incarnation.send.max;
     assert_eq!(a.rows[0].incarnation.ecn.reduced_until, m0);
     // 100 new octets go out in recovery.
-    a.rows[0].send(&[3u8; 100]).expect("send");
+    crate::common::row_send(&mut a, 0, &[3u8; 100]).expect("send");
     assert_eq!(pull_all(&mut a, 54).len(), 1);
     assert_eq!(a.rows[0].incarnation.send.max, m0 + 100);
     // Partial ACKs of the fast-retransmit window, each under one SMSS and
@@ -437,7 +449,7 @@ fn ack_of_fin_counts_data_octets_only() {
         // Text and FIN acknowledged by one ACK.
         let (mut a, iss) = open(false, 8192);
         a.rows[0].set_congestion_control(algorithm);
-        a.rows[0].send(&[1u8; 100]).expect("send");
+        crate::common::row_send(&mut a, 0, &[1u8; 100]).expect("send");
         a.rows[0].close().expect("close");
         assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
         let sent = pull_all(&mut a, 20);
@@ -458,7 +470,7 @@ fn ack_of_fin_counts_data_octets_only() {
         // Text acknowledged first, then an ACK of the FIN alone.
         let (mut a, iss) = open(false, 8192);
         a.rows[0].set_congestion_control(algorithm);
-        a.rows[0].send(&[1u8; 100]).expect("send");
+        crate::common::row_send(&mut a, 0, &[1u8; 100]).expect("send");
         let _ = pull_all(&mut a, 20);
         ack(&mut a, iss, 1 + 100, 0, 30);
         a.rows[0].close().expect("close");
@@ -501,7 +513,7 @@ fn cubic_avoidance_stays_within_the_log_bounds() {
     let mut ca_acks = 0;
     let mut epochs = 0;
     for _ in 0..400 {
-        let _ = a.rows[0].send(&[3u8; 4 * MSS as usize]);
+        let _ = crate::common::row_send(&mut a, 0, &[3u8; 4 * MSS as usize]);
         let _ = pull_all(&mut a, now);
         let row = &a.rows[0].incarnation;
         let (c, cb) = (row.congestion, row.cc.cubic);
@@ -566,11 +578,15 @@ fn cubic_avoidance_stays_within_the_log_bounds() {
 fn echo_full_ack_leaves_one_smss() {
     let (mut a, iss) = open(true, 65536);
     a.rows[0].set_congestion_control(Algorithm::Reno);
-    a.rows[0].set_nagle_off();
+    row_set(
+        &mut a,
+        0,
+        fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+    );
     let mut acked = 1u64;
     let mut now = 20;
     while a.rows[0].incarnation.congestion.cwnd < 14 * MSS {
-        a.rows[0].send(&[1u8; MSS as usize]).expect("send");
+        crate::common::row_send(&mut a, 0, &[1u8; MSS as usize]).expect("send");
         assert_eq!(pull_all(&mut a, now).len(), 1);
         acked += MSS;
         now += 10;
@@ -579,7 +595,7 @@ fn echo_full_ack_leaves_one_smss() {
     }
     let base = acked;
     let flight = 12 * MSS + 10;
-    a.rows[0].send(&vec![2u8; flight as usize]).expect("send");
+    crate::common::row_send(&mut a, 0, &vec![2u8; flight as usize]).expect("send");
     assert_eq!(pull_all(&mut a, now).len(), 13);
     for _ in 0..3 {
         now += 1;
@@ -603,7 +619,7 @@ fn echo_full_ack_leaves_one_smss() {
     assert_eq!(c.recovery, Recovery::None);
     assert_eq!(c.cwnd, MSS, "cwnd bounded below by one SMSS");
     assert_eq!(c.ssthresh, MSS);
-    a.rows[0].send(&[4u8; 100]).expect("send");
+    crate::common::row_send(&mut a, 0, &[4u8; 100]).expect("send");
     let out = pull_all(&mut a, now + 1);
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].text, 100);

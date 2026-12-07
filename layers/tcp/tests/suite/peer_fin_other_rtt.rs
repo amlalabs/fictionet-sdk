@@ -99,7 +99,7 @@ fn from_b(a: &mut Host, seq: u64, ack: u64, flags: u8, text: &[u8], now: u64) {
 
 fn drain(a: &mut Host, now: u64) {
     let mut out = vec![0u8; 70000];
-    while a.pull(&mut out, now).is_some() {}
+    while crate::common::pull(a, &mut out, now).is_some() {}
 }
 
 /// ESTABLISHED with ECN agreed and `octets` of our data sent, none acknowledged.
@@ -124,7 +124,7 @@ fn established(octets: usize) -> (Host, u64) {
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(a.rows[0].incarnation.agreed.ecn, Ecn::On);
     if octets > 0 {
-        a.rows[0].send(&vec![7u8; octets]).expect("queued");
+        crate::common::row_send(&mut a, 0, &vec![7u8; octets]).expect("queued");
         drain(&mut a, 3);
         assert_eq!(a.rows[0].incarnation.send.max, iss + 1 + octets as u64);
     }

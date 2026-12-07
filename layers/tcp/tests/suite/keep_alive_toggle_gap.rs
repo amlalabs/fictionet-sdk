@@ -11,6 +11,7 @@
 //! toggle keeps it and the RTO wait.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     Arenas, Config, Conn, Ends, KeepAlive, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
@@ -110,7 +111,7 @@ fn from_peer_text(seq: u32, ack: u32, flags: u8, window: u16, text: &[u8]) -> Ve
 /// One segment the host sent: (time, sequence number, text length).
 fn pulled(a: &mut Host, now: u64, out: &mut [u8]) -> Vec<(u64, u32, usize)> {
     let mut sent = Vec::new();
-    while let Some((n, _)) = a.pull(out, now) {
+    while let Some((n, _)) = crate::common::pull(a, out, now) {
         let d = segment::decode(&UP, &out[..n]).expect("decodes");
         let text = n - 4 * usize::from(d.fields.data_offset);
         sent.push((now, d.fields.sequence, text));
@@ -123,7 +124,7 @@ fn pulled(a: &mut Host, now: u64, out: &mut [u8]) -> Vec<(u64, u32, usize)> {
 fn keep_alives(a: &mut Host, from: u64, to: u64, out: &mut [u8]) -> Vec<u64> {
     let mut at = Vec::new();
     for now in from..=to {
-        a.tick(now);
+        a.fire_timers(now);
         for (t, seq, text) in pulled(a, now, out) {
             let next = a.rows[0].incarnation.send.next as u32;
             if text == 0 && seq == next.wrapping_sub(1) {
@@ -143,7 +144,7 @@ fn opened() -> (Host, Vec<u8>) {
     };
     a.connect(0, ends, 1).unwrap();
     let mut out = vec![0u8; 70_000];
-    let (n, _) = a.pull(&mut out, 1).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
     let syn = segment::decode(&UP, &out[..n]).unwrap();
     let iss = syn.fields.sequence;
     let syn_ack = from_peer(1000, iss.wrapping_add(1), 0x12, 65535);
@@ -198,13 +199,13 @@ fn keep_alive_answered_while_off_waits_only_the_interval() {
     a.rows[0].set_keep_alive(FAR);
     let iss = a.rows[0].incarnation.send.iss as u32;
     let ack = from_peer(1001, iss.wrapping_add(1), 0x10, 65535);
-    a.tick(60);
+    a.fire_timers(60);
     let _ = a.take(&DOWN, &ack, Syns::Taken, 60);
     assert_eq!(
         a.rows[0].incarnation.last_keep_alive, FAR,
         "the answer is heard"
     );
-    a.tick(61);
+    a.fire_timers(61);
     a.rows[0].set_keep_alive(5);
     let second = keep_alives(&mut a, 61, 3000, &mut out);
     assert!(!second.is_empty(), "a keep-alive follows the SETTING call");
@@ -229,7 +230,7 @@ fn keep_alive_answered_by_text_while_off_waits_only_the_interval() {
     a.rows[0].set_keep_alive(FAR);
     let iss = a.rows[0].incarnation.send.iss as u32;
     let text = from_peer_text(1001, iss.wrapping_add(1), 0x10, 65535, b"ping");
-    a.tick(60);
+    a.fire_timers(60);
     let _ = a.take(&DOWN, &text, Syns::Taken, 60);
     assert_eq!(
         a.rows[0].incarnation.recv.next as u32, 1005,
@@ -240,7 +241,7 @@ fn keep_alive_answered_by_text_while_off_waits_only_the_interval() {
         "the answer is heard"
     );
     let _ = pulled(&mut a, 60, &mut out);
-    a.tick(61);
+    a.fire_timers(61);
     a.rows[0].set_keep_alive(5);
     let second = keep_alives(&mut a, 61, 3000, &mut out);
     assert!(!second.is_empty(), "a keep-alive follows the SETTING call");
@@ -268,9 +269,15 @@ fn owed_keep_alive_waits_for_the_backed_off_rto() {
     assert_eq!(first.len(), 1, "{first:?}");
     let t0 = first[0];
     // The user's data goes to the layer below, which answers Later.
-    a.tick(10);
-    assert_eq!(a.rows[0].send(&[0x5a; 100]).unwrap(), 100);
-    assert!(a.choose(10).is_some(), "the data segment is chosen");
+    a.fire_timers(10);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &[0x5a; 100]).unwrap(),
+        100
+    );
+    assert!(
+        crate::common::prepare(&mut a, 10).is_some(),
+        "the data segment is chosen"
+    );
     a.deferred_chosen(10);
     let row = &a.rows[0].incarnation;
     assert_eq!(row.send.max, row.send.una, "the first segment waits");
@@ -285,14 +292,14 @@ fn owed_keep_alive_waits_for_the_backed_off_rto() {
     let retry = a.rows[0].incarnation.timers.retransmit;
     let rto_before = a.rows[0].rto_ms();
     for now in 12..retry {
-        a.tick(now);
+        a.fire_timers(now);
     }
-    a.tick(retry);
+    a.fire_timers(retry);
     let rto = a.rows[0].rto_ms();
     assert!(rto > rto_before, "the retry backed off the RTO");
     let mut after = Vec::new();
     for now in retry..=t0 + 3 * rto {
-        a.tick(now);
+        a.fire_timers(now);
         for (t, seq, text) in pulled(&mut a, now, &mut out) {
             let next = a.rows[0].incarnation.send.next as u32;
             if text == 0 && seq == next.wrapping_sub(1) {
@@ -319,9 +326,15 @@ fn owed_keep_alive_waits_for_the_backed_off_rto() {
 #[test]
 fn owed_keep_alive_still_due_after_the_backoff_stays_owed() {
     let (mut a, mut out) = opened();
-    a.tick(10);
-    assert_eq!(a.rows[0].send(&[0x5a; 100]).unwrap(), 100);
-    assert!(a.choose(10).is_some(), "the data segment is chosen");
+    a.fire_timers(10);
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &[0x5a; 100]).unwrap(),
+        100
+    );
+    assert!(
+        crate::common::prepare(&mut a, 10).is_some(),
+        "the data segment is chosen"
+    );
     a.deferred_chosen(10);
     let iss = a.rows[0].incarnation.send.iss as u32;
     let zero = from_peer(1001, iss.wrapping_add(1), 0x10, 0);
@@ -329,11 +342,11 @@ fn owed_keep_alive_still_due_after_the_backoff_stays_owed() {
     a.rows[0].set_keep_alive(5);
     let retry = a.rows[0].incarnation.timers.retransmit;
     for now in 12..retry {
-        a.tick(now);
+        a.fire_timers(now);
     }
     assert_eq!(a.rows[0].incarnation.keep_alive_owed, KeepAlive::Owed);
     let rto_before = a.rows[0].rto_ms();
-    a.tick(retry);
+    a.fire_timers(retry);
     assert!(
         a.rows[0].rto_ms() > rto_before,
         "the retry backed off the RTO"

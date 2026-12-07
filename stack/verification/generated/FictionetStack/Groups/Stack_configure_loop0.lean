@@ -434,7 +434,6 @@ def Stack.new
             gateway6 := 0#u128,
             link := link1,
             ip,
-            negative_advice_count := 0#u64,
             link_failed := false
           } a1 0#usize a2 0#usize Routing.NONE
       ok (some stack)

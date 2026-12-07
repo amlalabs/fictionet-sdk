@@ -4,6 +4,8 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::FireTimers;
+use crate::common::row_send;
 
 use common::{B_TO_A, F_ACK, Host, Opts, drain, pair};
 use fictionet_layer_tcp::{Recovery, Sack, wire};
@@ -63,7 +65,7 @@ fn limited_transmit_credit_from_a_block_reported_before_the_timeout() {
     let bseq = b.rows[0].incarnation.send.next;
     let mss = a.rows[0].incarnation.congestion.mss;
     let now = 10;
-    a.rows[0].send(&vec![7u8; 20 * mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![7u8; 20 * mss as usize]).unwrap();
     let _ = drain(&mut a, now);
     show("sent", &a);
     let u = a.rows[0].incarnation.send.una;
@@ -74,7 +76,7 @@ fn limited_transmit_credit_from_a_block_reported_before_the_timeout() {
     let _ = drain(&mut a, now + 1);
     show("pulled", &a);
     let t = a.rows[0].incarnation.timers.retransmit;
-    a.tick(t);
+    a.fire_timers(t);
     let _ = drain(&mut a, t);
     show("timeout", &a);
     assert_eq!(a.rows[0].incarnation.congestion.duplicate_acks, 0);
@@ -101,7 +103,7 @@ fn limited_transmit_send_from_a_block_reported_before_the_timeout() {
     let bseq = b.rows[0].incarnation.send.next;
     let mss = a.rows[0].incarnation.congestion.mss;
     let now = 10;
-    a.rows[0].send(&vec![7u8; mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![7u8; mss as usize]).unwrap();
     let _ = drain(&mut a, now);
     show("sent one", &a);
     let u = a.rows[0].incarnation.send.una;
@@ -114,13 +116,13 @@ fn limited_transmit_send_from_a_block_reported_before_the_timeout() {
     assert_eq!(a.rows[0].incarnation.congestion.duplicate_acks, 1);
     assert_eq!(a.rows[0].incarnation.send_cold.limited_credit, 0);
     let t = a.rows[0].incarnation.timers.retransmit;
-    a.tick(t);
+    a.fire_timers(t);
     let _ = drain(&mut a, t);
     show("timeout", &a);
     let r = a.rows[0].incarnation;
     assert_eq!(r.send.next, r.send.max);
     assert_eq!(r.congestion.cwnd, mss);
-    a.rows[0].send(&vec![8u8; 4 * mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![8u8; 4 * mss as usize]).unwrap();
     let held = drain(&mut a, t);
     show("queued", &a);
     assert_eq!(
@@ -185,14 +187,14 @@ fn limited_transmit_from_a_block_the_full_scoreboard_dropped() {
     let mss = a.rows[0].incarnation.congestion.mss;
     let cap = a.rows[0].sacked.rows.len() as u64;
     let now = 10;
-    a.rows[0].send(&vec![7u8; mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![7u8; mss as usize]).unwrap();
     let _ = drain(&mut a, now);
     let u = a.rows[0].incarnation.send.una;
     let t = a.rows[0].incarnation.timers.retransmit;
-    a.tick(t);
+    a.fire_timers(t);
     let _ = drain(&mut a, t);
     show("timeout", &a);
-    a.rows[0].send(&vec![8u8; 8 * mss as usize]).unwrap();
+    row_send(&mut a, 0, &vec![8u8; 8 * mss as usize]).unwrap();
     let _ = drain(&mut a, t);
     show("queued", &a);
     // One-octet blocks at u + 100 + 2k, four per ACK; the window alternates

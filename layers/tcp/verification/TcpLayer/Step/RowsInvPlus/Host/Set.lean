@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.StatusSet.SetStamp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -32,10 +33,6 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.StepConn
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
-import TcpLayer.Effect.Tcp.HostCall
-import TcpLayer.Effect.Tcp.HostSet
-import TcpLayer.Effect.Conn.ApplySetting
-import TcpLayer.Effect.Conn.SetHopLimit
 
 /-! # TcpLayerTopRowsInvPlusHost: call_set over TcpTopInvPlus -/
 
@@ -127,9 +124,9 @@ theorem call_set_plus
     have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
         ok ((.Refused .ConnectionDoesNotExist, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-        simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
-        rw [hs1]; simp only [TcpEffect.Tcp.host_set_eq, s1, hmut, bind_ok, uncurry_apply_pair, hb])
+        rw [hs1]; simp only [Tcp.host_set, s1, hmut, bind_ok, uncurry_apply_pair, hb])
     exact callOblPlus_of_refused_rowsEquiv now eff (.Set nm setting) data
       .ConnectionDoesNotExist .connectionDoesNotExist H heff hcall
       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
@@ -137,7 +134,7 @@ theorem call_set_plus
     by_cases hbad : row.generation ≠ nm.generation ∨ row.state = .Closed
     · have hset : Tcp.host_set mem s1 eff nm setting =
           ok (.Refused .ConnectionDoesNotExist, { s1 with rows := back (some row) }) := by
-        simp only [TcpEffect.Tcp.host_set_eq]; rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
+        unfold Tcp.host_set; rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
         cases hst : row.incarnation.state with
         | Closed => simp only [bind_ok, Bool.true_or, ↓reduceIte]
         | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
@@ -146,7 +143,7 @@ theorem call_set_plus
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Refused .ConnectionDoesNotExist, []), { s1 with rows := back (some row) }) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-          simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1, hset])
       obtain ⟨hc1, hr1⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
@@ -210,23 +207,23 @@ theorem call_set_plus
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           row_now row1 setting hiss_row happly
         exact ⟨retrySince, f1, f2, f3, f4, f5, f6, f7, f8⟩
-      have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row1) }) := by
-        simp only [TcpEffect.Tcp.host_set_eq]
-        have hne_gen : (row.generation != nm.generation) = false := by simp [hgen]
-        rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
-        cases hst : row.incarnation.state with
-        | Closed => exact absurd hst hne_cl
-        | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-          simp only [hst, bind_ok, hne_gen, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-            hi_now_eq, show ({ row with now := i_now } : conn.Conn Bf Rn) = row_now from rfl, happly]
+      obtain ⟨row2, hstamp, stamped⟩ := TcpLayerTopHandshakeStatusSet.setStamp_stamped key row1 setting
+      have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row2) }) :=
+        TcpLayerHostSet.host_set_taken mem s1 eff nm setting hmut hne_cl hgen happly
+          (by rw [show s1.key = key from H.clock_inv.key_eq]; exact hstamp)
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
-          ok ((.Taken, []), { s1 with rows := back (some row1) }) :=
+          ok ((.Taken, []), { s1 with rows := back (some row2) }) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-          simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1, hset_res])
-      obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
+      obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row2
       have hrow1_now : row1.now = i_now := hwf1.preserves.now
+      have hrow2_now : row2.now = i_now := by
+        obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact hrow1_now
+      have hts2 : TsOffsetSync key row2 :=
+        (hRows.1.ts_offset_sync nm.row row hslot).setting (by simpa [row_now, hrow1_now] using hwf1)
+          stamped
       have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [hgen]
       have hstep1 : TcpLayerTopHandshakeStatusSet.RowStepOk row row1
           ((tcpHostForm config.receive_bytes key).clock l now) :=
@@ -241,13 +238,17 @@ theorem call_set_plus
           CallOblPlus mem laws config key s l h now (.Set nm setting, data) := by
         intro uc huc hne_stat htoask hsyn
         obtain ⟨hPlus', hAt, hOT⟩ := step_status_or_setting_conn_plus
-          (s' := { s1 with rows := back (some row1) })
+          (s' := { s1 with rows := back (some row2) })
           (xs := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))])
-          now eff nm.row row row1 uc H heff hslot hne_cl
+          now eff nm.row row row2 uc H heff hslot hne_cl
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          hcnt' hrow' hstep1 hkept1
-          (by rw [hrow1_now]; exact hnow_ge) (by rw [hrow1_now]; exact hnow_le)
-          huc hsyn (fun tr prior => TcpLayerTopHandshakeStatusSet.settingsReads_snoc_setting hreads1 htoask prior)
+          hcnt' hrow' (hstep1.stamp stamped) hts2
+          (by obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact { hkept1 with })
+          (by rw [hrow2_now]; exact hnow_ge) (by rw [hrow2_now]; exact hnow_le)
+          huc (fun tr prior => by obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact hsyn tr prior)
+          (fun tr prior => by
+            obtain ⟨_, same⟩ := stamped.rest; rw [same]
+            exact TcpLayerTopHandshakeStatusSet.settingsReads_snoc_setting hreads1 htoask prior)
           (by simp [tookBelow]) (by simp [tookAbove, tcpReading, hnm_eq, htoask])
           (by
             have hup_uc : (HostEv.conn (Message := Msg) (slotRecordId nm.row row)
@@ -258,7 +259,7 @@ theorem call_set_plus
               all_goals rfl
             rw [hup_uc]; simp only [ups, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
           (by simp [downs])
-        exact ⟨(.Taken, []), { s1 with rows := back (some row1) }, _, hcall, hPlus', hAt, hOT⟩
+        exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hPlus', hAt, hOT⟩
       have hdispatch_typed (uc : UserCall)
           (other : match uc with
             | .setTimestampOffer _ | .setEcnOffer _ | .setAckDelay _
@@ -285,13 +286,14 @@ theorem call_set_plus
             exact prior
       have hdispatch_local_bump (hask : tcpSettingAsk setting = .setLocal) (hrow1_eq : row1 = row_now) :
           CallOblPlus mem laws config key s l h now (.Set nm setting, data) := by
+        have kept : row2 = row1 := stamped.kept (TcpLayerTopHandshakeStatusSet.takesOffset_of_local hask)
         obtain ⟨hPlus', hAt, hOT⟩ := step_local_setting_bump_plus
-          (s' := { s1 with rows := back (some row1) })
+          (s' := { s1 with rows := back (some row2) })
           now eff nm setting data row i_now H heff hslot hgen hne_cl
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          hcnt' (by simpa [hrow1_eq] using hrow') (by simpa [row_now, hrow1_eq] using hwf1)
+          hcnt' (by simpa [kept, hrow1_eq] using hrow') (by simpa [row_now, hrow1_eq] using hwf1)
           hnow_ge hnow_le hask
-        exact ⟨(.Taken, []), { s1 with rows := back (some row1) }, _, hcall, hPlus', hAt, hOT⟩
+        exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hPlus', hAt, hOT⟩
       have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
       cases setting with
       | Nagle on =>
@@ -436,8 +438,8 @@ theorem call_set_plus
         | Set v =>
           by_cases hv : v = 0#u8
           · have hrow1_eq : row1 = row_now := by
-              simp only [conn.Conn.apply_setting_eq, conn.Conn.set_hop_limit_eq] at happly
-              simp only [hv, ↓reduceIte, bind_ok, uncurry_apply_pair] at happly; exact (ok_inj happly).symm
+              unfold conn.Conn.apply_setting conn.Conn.set_hop_limit at happly
+              simp only [hv, ↓reduceIte, bind_ok] at happly; exact (ok_inj happly).symm
             exact hdispatch_local_bump (by simp [tcpSettingAsk, hv]) hrow1_eq
           · have hv0 : v.val ≠ 0 := fun h0 => hv (UScalar.eq_of_val_eq h0)
             exact hdispatch_rfc (.setTtl v.val) trivial (by simp) (by simp [tcpSettingAsk, hv0, UserCall.toAsk])
@@ -454,7 +456,7 @@ theorem call_set_plus
                 · simp only [diffservNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.tos_eq]; exact h8
                 · simp only [ttlNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_some _ _ _ _ v.val rfl, hwf1.hop_limit_eq]; simp [hv])
       | R1Ms _ =>
-        have hrow1_eq : row1 = row_now := by rewrite [conn.Conn.apply_setting_eq] at happly; exact (ok_inj happly).symm
+        have hrow1_eq : row1 = row_now := by unfold conn.Conn.apply_setting at happly; exact (ok_inj happly).symm
         exact hdispatch_local_bump rfl hrow1_eq
       | Timestamps on =>
         exact hdispatch_typed (.setTimestampOffer on) trivial rfl

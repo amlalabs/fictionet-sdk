@@ -82,7 +82,7 @@ fn zero_octet_receive_owes_no_window_update() {
     // The ICMP Packet Too Big quoting it lowers the send MSS to 536; the
     // offer grows with no read.
     assert_eq!(
-        b.rows[0].icmp_error(too_big_v4(576), false, seq_of(&sent[0])),
+        icmp_error(&mut b, 0, too_big_v4(576), seq_of(&sent[0])),
         Effect::Kept
     );
     assert_eq!(b.rows[0].incarnation.agreed.send_mss, 536);

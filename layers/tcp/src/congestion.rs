@@ -12,28 +12,28 @@ pub const LARGEST_WINDOW: u64 = 65535 << 14;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Congestion {
     /// cwnd.
-    pub cwnd: u64,
+    pub(crate) cwnd: u64,
     /// ssthresh.
-    pub ssthresh: u64,
+    pub(crate) ssthresh: u64,
     /// SMSS.
-    pub mss: u64,
+    pub(crate) mss: u64,
     /// The duplicate ACKs counted since the last new ACK.
-    pub duplicate_acks: u64,
+    pub(crate) duplicate_acks: u64,
     /// In fast recovery (section 3.2).
-    pub recovery: Recovery,
+    pub(crate) recovery: Recovery,
     /// SND.NXT when congestion avoidance last raised cwnd: the next raise
     /// waits for an ACK at or past it, so cwnd grows once per RTT there
     /// (section 3.1, "SHOULD increment cwnd per equation (2) once per RTT";
     /// "MUST NOT be increased by more than SMSS bytes per RTT").
-    pub round_end: u64,
+    pub(crate) round_end: u64,
     /// RFC 6582 `recover`: the highest sequence number transmitted when fast
     /// retransmit was last entered or the retransmission timer last expired
     /// (RFC 6582 section 3.2 steps 1, 2 and 4).
-    pub recover: u64,
+    pub(crate) recover: u64,
     /// How fast recovery repairs loss.
-    pub repair: Repair,
+    pub(crate) repair: Repair,
     /// `HyStart++` in the initial slow start (RFC 9406).
-    pub hystart: HyStart,
+    pub(crate) hystart: HyStart,
 }
 
 /// RFC 9406 section 4.3: `MIN_RTT_THRESH`, in milliseconds.
@@ -153,7 +153,7 @@ pub const fn initial_window_segments(mss: u64) -> u64 {
 impl Congestion {
     /// The state at the start of a connection whose SMSS is `mss`.
     #[must_use]
-    pub const fn new(mss: u64) -> Self {
+    pub(crate) const fn new(mss: u64) -> Self {
         Self {
             cwnd: initial_window(mss),
             ssthresh: LARGEST_WINDOW,
@@ -172,7 +172,7 @@ impl Congestion {
     /// to the initial send sequence number" (RFC 6582 section 3.2 step 1).
     /// Fast recovery repairs loss as `repair` says.
     #[must_use]
-    pub const fn opened(mss: u64, iss: u64, repair: Repair) -> Self {
+    pub(crate) const fn opened(mss: u64, iss: u64, repair: Repair) -> Self {
         let mut out = Self::new(mss);
         out.recover = iss;
         out.repair = repair;
@@ -188,7 +188,7 @@ impl Congestion {
     /// a sender after a correctly transmitted SYN MUST be one segment
     /// consisting of at most SMSS bytes").
     #[must_use]
-    pub const fn lowered_before_data(self, mss: u64) -> Self {
+    pub(crate) const fn lowered_before_data(self, mss: u64) -> Self {
         let mut out = self;
         out.mss = mss;
         if self.cwnd <= self.mss {
@@ -554,31 +554,31 @@ pub const fn icbrt(n: u64) -> u64 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cubic {
     /// `W_max` in octets (RFC 9438 section 4.1.2).
-    pub w_max: u64,
+    pub(crate) w_max: u64,
     /// `cwnd_prior` in octets (RFC 9438 section 4.1.2).
-    pub cwnd_prior: u64,
+    pub(crate) cwnd_prior: u64,
     /// `cwnd_epoch` in octets (RFC 9438 section 4.1.2).
-    pub cwnd_epoch: u64,
+    pub(crate) cwnd_epoch: u64,
     /// `W_est` in octets, Reno-friendly window estimate (RFC 9438 section 4.3).
-    pub w_est: u64,
+    pub(crate) w_est: u64,
     /// `K` in milliseconds (RFC 9438 section 4.2, Figure 2).
-    pub k_ms: u64,
+    pub(crate) k_ms: u64,
     /// `t_epoch` in milliseconds (RFC 9438 section 4.1.2).
-    pub t_epoch: u64,
+    pub(crate) t_epoch: u64,
     /// Whether the current congestion avoidance epoch has started.
-    pub epoch_active: bool,
+    pub(crate) epoch_active: bool,
     /// Whether fast convergence is enabled (RFC 9438 section 4.7).
-    pub fast_convergence: bool,
+    pub(crate) fast_convergence: bool,
     /// Fractional accumulator for concave/convex `(target - cwnd) * mss / cwnd`.
-    pub cwnd_cnt: u64,
+    pub(crate) cwnd_cnt: u64,
     /// Fractional remainder mod `17 * cwnd` for `W_est` updates.
-    pub est_rem: u64,
+    pub(crate) est_rem: u64,
 }
 
 #[cfg(feature = "cubic")]
 impl Cubic {
     /// Initial CUBIC state at connection start (fast convergence enabled).
-    pub const INITIAL: Self = Self {
+    pub(crate) const INITIAL: Self = Self {
         w_max: 0,
         cwnd_prior: 0,
         cwnd_epoch: 0,

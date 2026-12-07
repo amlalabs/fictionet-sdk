@@ -13,6 +13,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common;
+use crate::common::FireTimers;
 use crate::common::Opens;
 use crate::common::SendData;
 
@@ -570,7 +571,7 @@ fn run(a: &mut Host, b: &mut Host, now: u64, w: &mut Wire) {
                     (&mut *b, &mut *a, B_TO_A, 1)
                 };
                 let pre = pre_of(x);
-                let Some((len, _)) = x.pull(&mut out, now) else {
+                let Some((len, _)) = pull(x, &mut out, now) else {
                     break;
                 };
                 let mut s = out[..len].to_vec();
@@ -676,8 +677,8 @@ fn has(h: &std::collections::BTreeMap<&'static str, usize>, keys: &[&str]) {
 
 fn ticks(a: &mut Host, b: &mut Host, w: &mut Wire, at: &[u64]) {
     for &t in at {
-        a.tick(t);
-        b.tick(t);
+        a.fire_timers(t);
+        b.fire_timers(t);
         run(a, b, t, w);
     }
 }
@@ -689,12 +690,12 @@ fn open_text_both_ways_and_closes() {
             open(o, a, 1);
             run(a, b, 1, w);
             assert_eq!(a.rows[0].incarnation.state, State::Established);
-            a.rows[0].send(&vec![7u8; 20000]).unwrap();
-            b.rows[0].send(&vec![8u8; 5000]).unwrap();
+            row_send(a, 0, &vec![7u8; 20000]).unwrap();
+            row_send(b, 0, &vec![8u8; 5000]).unwrap();
             run(a, b, 2, w);
-            let n = b.rows[0].receive_queue();
+            let n = b.rows[0].recv_buffer.len;
             b.rows[0].consume(n);
-            let n = a.rows[0].receive_queue();
+            let n = a.rows[0].recv_buffer.len;
             a.rows[0].consume(n);
             run(a, b, 3, w);
             if first_closer {
@@ -704,7 +705,7 @@ fn open_text_both_ways_and_closes() {
             } else {
                 b.rows[0].close().unwrap();
                 run(a, b, 4, w);
-                a.rows[0].send(&[1u8; 300]).unwrap();
+                row_send(a, 0, &[1u8; 300]).unwrap();
                 a.rows[0].close().unwrap();
             }
             run(a, b, 5, w);
@@ -718,7 +719,7 @@ fn simultaneous_close_and_simultaneous_open() {
     let n = each("closing", 65536, &|o, a, b, w| {
         open(o, a, 1);
         run(a, b, 1, w);
-        a.rows[0].send(&vec![7u8; 3000]).unwrap();
+        row_send(a, 0, &vec![7u8; 3000]).unwrap();
         a.rows[0].close().unwrap();
         b.rows[0].close().unwrap();
         run(a, b, 2, w);
@@ -741,11 +742,11 @@ fn simultaneous_close_and_simultaneous_open() {
         // Both SYNs leave before either arrives.
         let mut out = vec![0u8; 1600];
         let pa = pre_of(a);
-        let (na, _) = a.pull(&mut out, 1).unwrap();
+        let (na, _) = pull(a, &mut out, 1).unwrap();
         let sa = out[..na].to_vec();
         check(&pa, a, &A_TO_B, &sa, 1, &mut w.memo[0], &w.tag);
         let pb = pre_of(&b2);
-        let (nb, _) = b2.pull(&mut out, 1).unwrap();
+        let (nb, _) = pull(&mut b2, &mut out, 1).unwrap();
         let sb = out[..nb].to_vec();
         check(&pb, &b2, &B_TO_A, &sb, 1, &mut w.memo[1], &w.tag);
         let (sa, sb) = if o.sack {
@@ -760,7 +761,7 @@ fn simultaneous_close_and_simultaneous_open() {
         let _ = a.take(&B_TO_A, &sb, Syns::Taken, 1);
         run(a, &mut b2, 1, w);
         ticks(a, &mut b2, w, &[1_200, 4_000, 10_000]);
-        a.rows[0].send(&[3u8; 500]).unwrap();
+        row_send(a, 0, &[3u8; 500]).unwrap();
         run(a, &mut b2, 10_001, w);
     });
     has(&n, &["syn-ack after own syn"]);
@@ -788,13 +789,13 @@ fn losses_resent() {
             open(o, a, 1);
             run(a, b, 1, w);
             ticks(a, b, w, &[1_100, 3_500]);
-            a.rows[0].send(&vec![9u8; 8000]).unwrap();
+            row_send(a, 0, &vec![9u8; 8000]).unwrap();
             if lose == 3 {
                 a.rows[0].close().unwrap();
             }
             run(a, b, 3_600, w);
             ticks(a, b, w, &[5_000, 8_000, 15_000, 30_000, 60_000]);
-            let n = b.rows[0].receive_queue();
+            let n = b.rows[0].recv_buffer.len;
             b.rows[0].consume(n);
             run(a, b, 60_001, w);
             assert_eq!(
@@ -817,13 +818,13 @@ fn zero_window_probes_keep_alives_urgent() {
     let n = each("zero window", 4096, &|o, a, b, w| {
         open(o, a, 1);
         run(a, b, 1, w);
-        a.rows[0].send(&vec![2u8; 8000]).unwrap();
+        row_send(a, 0, &vec![2u8; 8000]).unwrap();
         run(a, b, 2, w);
         // B's window is shut and A holds more text: A probes.
-        a.rows[0].send(&vec![2u8; 2000]).unwrap();
+        row_send(a, 0, &vec![2u8; 2000]).unwrap();
         run(a, b, 3, w);
         ticks(a, b, w, &[2_000, 6_000, 14_000]);
-        let n = b.rows[0].receive_queue();
+        let n = b.rows[0].recv_buffer.len;
         b.rows[0].consume(n);
         run(a, b, 14_001, w);
         ticks(a, b, w, &[30_000, 60_000]);
@@ -865,7 +866,7 @@ fn time_wait_takes_a_new_syn() {
         };
         open(&o, &mut a, 1);
         run(&mut a, &mut b, 1, &mut w);
-        b.rows[0].send(&[1u8; 100]).unwrap();
+        row_send(&mut b, 0, &[1u8; 100]).unwrap();
         b.rows[0].close().unwrap();
         run(&mut a, &mut b, 2, &mut w);
         a.rows[0].consume(100);

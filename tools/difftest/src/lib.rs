@@ -76,17 +76,23 @@ pub fn untraced<R>(f: impl FnOnce() -> R) -> R {
 pub mod ours {
     use fictionet_net as net;
 
+    /// What `SocketSet::get` gives for a TCP socket: a view of the set's
+    /// host.
+    type TcpRef<'s> = tcp::View<'s, 'static>;
+    /// What `SocketSet::get_mut` gives for a TCP socket: the set's member.
+    type TcpMut = tcp::Member<'static>;
+
     /// Sets the socket's congestion controller (RFC 5681 Reno, RFC 9438 CUBIC).
-    const fn set_congestion(socket: &mut tcp::Socket<'_>, congestion: crate::stack::Congestion) {
+    fn set_congestion(socket: &mut TcpMut, congestion: crate::stack::Congestion) {
         socket.set_congestion_control(match congestion {
-            crate::stack::Congestion::Reno => fictionet_layer_tcp::Algorithm::Reno,
-            crate::stack::Congestion::Cubic => fictionet_layer_tcp::Algorithm::Cubic,
+            crate::stack::Congestion::Reno => tcp::Algorithm::Reno,
+            crate::stack::Congestion::Cubic => tcp::Algorithm::Cubic,
         });
     }
 
     /// Octets queued in SYN-RECEIVED that went with a connection returned
     /// to LISTEN. This branch's socket does not report them.
-    const fn abandoned(_: &mut tcp::Socket<'_>) -> u64 {
+    const fn abandoned(_: &mut TcpMut) -> u64 {
         0
     }
 
@@ -117,11 +123,16 @@ pub mod ours {
 pub mod smol {
     use smoltcp as net;
 
+    /// What `SocketSet::get` gives for a TCP socket.
+    type TcpRef<'s> = &'s tcp::Socket<'static>;
+    /// What `SocketSet::get_mut` gives for a TCP socket.
+    type TcpMut = tcp::Socket<'static>;
+
     /// smoltcp here is built with no congestion controller to choose.
-    const fn set_congestion(_: &mut tcp::Socket<'_>, _: crate::stack::Congestion) {}
+    const fn set_congestion(_: &mut TcpMut, _: crate::stack::Congestion) {}
 
     /// smoltcp takes no data before ESTABLISHED, so none goes back to LISTEN.
-    const fn abandoned(_: &mut tcp::Socket<'_>) -> u64 {
+    const fn abandoned(_: &mut TcpMut) -> u64 {
         0
     }
 

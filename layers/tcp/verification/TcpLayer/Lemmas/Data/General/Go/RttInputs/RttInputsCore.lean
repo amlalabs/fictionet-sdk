@@ -285,7 +285,7 @@ theorem ts_sample_witness (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
     (decode : SegRel sg arv.segment) (tsNow : tsOkNow a p = rxTsOn c)
     (noSyn : arv.segment.header.flags.syn = false) (noRst : arv.segment.header.flags.rst = false)
     (isAck : arv.segment.header.flags.ack = true)
-    (offset : c.send_cold.ts_offset.val =
+    (offset : TsMay c → c.send_cold.ts_offset.val =
       tcpTsOffset key net arv.segment.header.dstPort arv.segment.header.srcPort % 4294967296)
     (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
     (acks : ∀ x : Rx, x.arrival = arv → x.d.action = .process → acksNew a p x = true)
@@ -310,7 +310,7 @@ theorem ts_sample_witness (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
         have negotiated : tsOkNow a p = true := by rw [tsNow]; simp [rxTsOn, hst]
         have rttm := TcpLayerTopDataGeneralGoHost.rttm_ok_open_native_timestamp rb key net
           (p := p) (bytes := bytes) (ce := ceHon) (queued := queued)
-          decode hstamps hst negotiated noSyn noRst isAck offset tsval (acks _ rfl rfl)
+          decode hstamps hst negotiated noSyn noRst isAck (offset (Or.inl hst)) tsval (acks _ rfl rfl)
         obtain ⟨-, -, -, -, -, q, hq, htsv, hsample⟩ := rttm
         exact ⟨negotiated, acks _ rfl rfl, q, hq, htsv, hsample⟩
       · simp only [tsSample, hst, hstamps, age, ↓reduceIte] at hs
@@ -400,7 +400,7 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     (decode : SegRel sg arv.segment)
     (noSyn : arv.segment.header.flags.syn = false) (noRst : arv.segment.header.flags.rst = false)
     (isAck : arv.segment.header.flags.ack = true)
-    (offset : c.send_cold.ts_offset.val =
+    (offset : TsMay c → c.send_cold.ts_offset.val =
       tcpTsOffset key net arv.segment.header.dstPort arv.segment.header.srcPort % 4294967296)
     (lift : seq.lift_seq c.send.una sg.ack = ok ack)
     (inRange : c.send.una.val < ack.val → ack.val ≤ c.send.max.val)

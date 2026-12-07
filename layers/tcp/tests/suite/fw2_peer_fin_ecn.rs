@@ -104,17 +104,17 @@ fn fin_wait_2() -> (Host, u64) {
     .unwrap();
     a.rows[0].set_timestamps(false);
     a.rows[0].set_ecn(true);
-    a.pull(&mut out, 1).expect("SYN");
+    crate::common::pull(&mut a, &mut out, 1).expect("SYN");
     let iss = a.rows[0].incarnation.send.iss;
     from_b(&mut a, PEER_ISS, iss + 1, SYN | ACK | ECE, 2);
-    while a.pull(&mut out, 2).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 2).is_some() {}
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(a.rows[0].incarnation.agreed.ecn, Ecn::On);
-    a.rows[0].send(b"data").expect("queued data");
-    a.pull(&mut out, 3).expect("data");
+    crate::common::row_send(&mut a, 0, b"data").expect("queued data");
+    crate::common::pull(&mut a, &mut out, 3).expect("data");
     from_b(&mut a, PEER_ISS + 1, iss + 5, ACK, 4);
     a.rows[0].close().expect("CLOSE");
-    while a.pull(&mut out, 5).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 5).is_some() {}
     assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
     assert_eq!(a.rows[0].incarnation.send.max, iss + 6);
     from_b(&mut a, PEER_ISS + 1, iss + 6, ACK, 6);

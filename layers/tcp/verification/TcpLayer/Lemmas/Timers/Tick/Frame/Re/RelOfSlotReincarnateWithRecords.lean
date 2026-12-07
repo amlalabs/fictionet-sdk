@@ -29,7 +29,6 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
-import TcpLayer.Lemmas.Frame.Rows.SlotInv
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -376,7 +375,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
         · exact hg'
         · exact hg' ▸ hnm_names)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
-      rows := fun j r hs => (hall j r hs).rowClauses
+      rows := fun j r hs => (hall j r hs).toRowClauses
       reopen_no_syn_data := reopenClean
       listen_start_clean := listenClean
       all_syns_ws := synClean

@@ -71,9 +71,14 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 theorem send_cold_fields {B E : Type} {c c' : conn.Conn B E}
     (h : SettingPreserves c c') :
-    c'.send_cold = { c.send_cold with active_ts_offer := c'.send_cold.active_ts_offer } := by
+    c'.send_cold =
+      { c.send_cold with
+        active_ts_offer := c'.send_cold.active_ts_offer
+        ts_offset := c'.send_cold.ts_offset } := by
   exact congrArg (fun cold : conn.SendCold =>
-    { cold with active_ts_offer := c'.send_cold.active_ts_offer }) h.send_cold
+    { cold with
+      active_ts_offer := c'.send_cold.active_ts_offer
+      ts_offset := c'.send_cold.ts_offset }) h.send_cold
 
 /-! ## Pure trace & `IncReopens` helpers for appending `.entry (.user t c)` -/
 

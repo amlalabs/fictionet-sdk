@@ -124,7 +124,7 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl
       (fun j => by by_cases hji : j = nm.row <;> simp [hji, s1, ho])
-      hstep_stat
+      hstep_stat (hrows.ts_offset_sync nm.row row hslot)
       (Nat.le_refl _) (Nat.le_trans (hRel.clock_inv.row_now_le nm.row row hslot) hclk_le)
       trivial
       (fun tr ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9⟩ => by

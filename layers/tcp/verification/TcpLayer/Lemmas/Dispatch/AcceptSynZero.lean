@@ -109,7 +109,7 @@ The host-level arrival rules of RFC 9293 sections 3.3.1, 3.9.1.1, 3.5.2 and
   (section 3.10.7.2): an incoming RST is ignored, an ACK is answered with
   `<SEQ=SEG.ACK><CTL=RST>`, a SYN opens a connection into `SYN-RECEIVED`,
   and any other segment is ignored.
-* `find_dispatch_rfc`: `Tcp.find` over any rows arena represented by a list
+* `find_dispatch_rfc`: `Tcp.find_for` over any rows arena represented by a list
   `rs` meets `TcpProtoSpec.Lookup.Dispatch` (sections 3.3.1, 3.9.1.1,
   3.10.7): an exact TCB match takes precedence over every listener, else the
   first matching listener in `LISTEN` takes the segment, else no TCB or

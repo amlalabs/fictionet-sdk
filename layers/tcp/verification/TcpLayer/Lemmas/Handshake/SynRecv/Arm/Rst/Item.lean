@@ -251,20 +251,23 @@ theorem resetTsval_ok {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hstate]
     exact ⟨fun h0 => by rw [h0] at four; exact four, fun h0 => by rw [h0] at four; exact four⟩
   have hoff0 := hRows.ts_offset_sync at_ row hslot four
-  dsimp only at hoff0
   have hinfo := TcpLayerTopCloseHelpers.network_of_endsToPair (hm.pair_eq four)
   have hnet_eq : net = (match row.ends.network with
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
       | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv) := by
     rw [hinfo.network_eq] at hnet; exact Option.some.inj hnet.symm
-  have hoff : c.send_cold.ts_offset.val = tcpTsOffset key net dp sp % 4294967296 := by
+  have hoff : row.agreed.stamps = .On →
+      c.send_cold.ts_offset.val = tcpTsOffset key net dp sp % 4294967296 := by
+    intro hon
+    have hoff1 := hoff0 (Or.inl hon)
+    dsimp only at hoff1
     rw [hoffset, hdp, hsp, hinfo.local_port, hinfo.remote_port, hnet_eq]
-    exact hoff0
+    exact hoff1
   cases hon : row.agreed.stamps with
   | On =>
     have hcon : c.agreed.stamps = .On := hstamps.trans hon
     have hstep := (hm.ts_sync four hon).2.2.2.1
-    refine ⟨Or.inl (resetTimestampValue_tsValue c hlive hcon hoff hclock), fun _ => ?_⟩
+    refine ⟨Or.inl (resetTimestampValue_tsValue c hlive hcon (hoff hon) hclock), fun _ => ?_⟩
     exact TcpLayerTopTimersSendRfc.tsClockOk_of_bytesSent_step inc.proto (fun t0 => by
       rw [show (2 : Nat) ^ 31 = 2147483648 from rfl]
       exact hstep t0)

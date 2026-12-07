@@ -115,6 +115,7 @@ mod direct {
     use fictionet_core::layer::{Chain, Layer, Pair, Places, Rows, Takes};
     use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
     use fictionet_interface_frames::Wire;
+    use fictionet_interface_streams::tcp::{TcpName, TcpState};
     use fictionet_layer_ip::{
         ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
         Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message, NO_CIDR4, NO_CIDR6,
@@ -125,16 +126,18 @@ mod direct {
         Medium as LinkMedium,
     };
     use fictionet_layer_tcp::{
-        Arenas as TcpArenas, Bound, Config as TcpConfig, Conn, Ends, Memory as TcpMemory, NO_RESET,
-        Owed as TcpOwed, RESETS, Run, State as TcpState, Tcp, runs_for,
+        Arenas as TcpArenas, Config as TcpConfig, Conn, Memory as TcpMemory, NO_RESET,
+        Owed as TcpOwed, RESETS, Run, Tcp, runs_for,
     };
     use fictionet_layer_udp::{
         Arenas as UdpArenas, Config as UdpConfig, Entry, HostConfig as UdpHostConfig,
         Memory as UdpMemory, Meta, Queue as UdpQueue, Socket as UdpRow, Udp,
     };
-    use fictionet_proto_tcp::segment::Network;
 
     use crate::{make_v4_udp_fragments, pattern, stamp_v4_id};
+
+    mod flow;
+    use flow::{Flow, open_active, open_passive, unnamed};
 
     const REASSEMBLY_DATA: usize = 3072;
     const TCP_BUF: usize = 65535;
@@ -299,14 +302,12 @@ mod direct {
 
         let mut rows = Vec::with_capacity(tcp_flows);
         for _ in 0..tcp_flows {
-            let mut conn = Conn::closed(
+            rows.push(Conn::closed(
                 vec![0; TCP_BUF],
                 vec![0; TCP_BUF],
                 vec![Run::EMPTY; runs_for(TCP_BUF)],
                 vec![Run::EMPTY; runs_for(TCP_BUF)],
-            );
-            conn.settings.ack_delay_ms = 0;
-            rows.push(conn);
+            ));
         }
         let tcp_cfg = TcpConfig {
             connections: tcp_flows,
@@ -394,38 +395,20 @@ mod direct {
         }
     }
 
+    /// The connection `name` names on `stack`'s TCP host, at `now`.
     #[inline]
-    fn tcp_row_mut(stack: &mut Stack) -> &mut Conn<Vec<u8>, Vec<Run>> {
-        &mut stack.upper.first.rows.rows[0]
+    const fn flow(stack: &mut Stack, name: TcpName, now: u64) -> Flow<'_, DirectTcp> {
+        Flow::new(&mut stack.upper.first, name, now)
     }
 
-    #[inline]
-    fn tcp_row(stack: &Stack) -> &Conn<Vec<u8>, Vec<Run>> {
-        &stack.upper.first.rows.rows[0]
-    }
-
-    #[inline]
-    fn tcp_row_at_mut(stack: &mut Stack, idx: usize) -> &mut Conn<Vec<u8>, Vec<Run>> {
-        &mut stack.upper.first.rows.rows[idx]
-    }
-
-    #[inline]
-    fn tcp_row_at(stack: &Stack, idx: usize) -> &Conn<Vec<u8>, Vec<Run>> {
-        &stack.upper.first.rows.rows[idx]
+    /// The state of the connection `name` names on `stack`; none in CLOSED.
+    fn tcp_state(stack: &Stack, name: TcpName) -> Option<TcpState> {
+        flow::state(&stack.upper.first, name)
     }
 
     #[inline]
     const fn udp_row_mut(stack: &mut Stack) -> &mut DirectUdpRow {
         &mut stack.upper.second.rows.0[0]
-    }
-
-    fn tcp_read_all(conn: &mut Conn<Vec<u8>, Vec<Run>>, dst: &mut [u8]) -> usize {
-        let n = conn.recv_buffer.len.min(dst.len());
-        if n > 0 {
-            conn.recv_buffer.read_at(0, &mut dst[..n]);
-            conn.consume(n);
-        }
-        n
     }
 
     pub struct World {
@@ -438,6 +421,9 @@ mod direct {
         frag_id: u16,
         ipv6: bool,
         tcp_flows: usize,
+        /// The connections of each host's rows.
+        names_a: [TcpName; MAX_TCP_FLOWS],
+        names_b: [TcpName; MAX_TCP_FLOWS],
         tx_buf: Vec<u8>,
         reply_buf: Vec<u8>,
         rx_buf: Vec<u8>,
@@ -465,6 +451,8 @@ mod direct {
                 frag_id: 1,
                 ipv6,
                 tcp_flows,
+                names_a: core::array::from_fn(unnamed),
+                names_b: core::array::from_fn(unnamed),
                 tx_buf,
                 reply_buf: pattern(256, 0xa5),
                 rx_buf: vec![0; 65536],
@@ -477,48 +465,32 @@ mod direct {
             world
         }
 
-        const fn ends(&self, local_port: u16, remote_port: u16) -> Ends {
-            let network = if self.ipv6 {
-                Network::V6 {
-                    source: v6_bits(1),
-                    destination: v6_bits(2),
-                }
-            } else {
-                Network::V4 {
-                    source: v4_bits(1),
-                    destination: v4_bits(2),
-                }
-            };
-            Ends {
-                network,
-                local_port,
-                remote_port,
-            }
-        }
-
         fn connect_all(&mut self, base_local_port: u16) {
             for idx in 0..self.tcp_flows {
                 let remote_port = 80 + idx as u16;
                 let local_port = base_local_port + idx as u16;
-                tcp_row_at_mut(&mut self.b, idx)
-                    .open_passive(remote_port, Bound::Any, 1)
-                    .unwrap();
-                let ends = self.ends(local_port, remote_port);
-                tcp_row_at_mut(&mut self.a, idx)
-                    .open_active(ends, self.now, 1)
-                    .unwrap();
+                self.names_b[idx] =
+                    open_passive(&mut self.b.upper.first, self.now, idx, remote_port);
+                let (local, remote) = self.addrs();
+                self.names_a[idx] = open_active(
+                    &mut self.a.upper.first,
+                    self.now,
+                    idx,
+                    (local, local_port),
+                    (remote, remote_port),
+                );
             }
             for _ in 0..8 {
                 self.poll_until_quiet();
             }
             for idx in 0..self.tcp_flows {
                 assert_eq!(
-                    tcp_row_at(&self.a, idx).incarnation.state,
-                    TcpState::Established
+                    tcp_state(&self.a, self.names_a[idx]),
+                    Some(TcpState::Established)
                 );
                 assert_eq!(
-                    tcp_row_at(&self.b, idx).incarnation.state,
-                    TcpState::Established
+                    tcp_state(&self.b, self.names_b[idx]),
+                    Some(TcpState::Established)
                 );
             }
         }
@@ -537,14 +509,17 @@ mod direct {
         pub fn segment(&mut self, len: usize) -> usize {
             self.now += 1;
             assert_eq!(
-                tcp_row_mut(&mut self.a).send(&self.tx_buf[..len]).unwrap(),
+                flow(&mut self.a, self.names_a[0], self.now)
+                    .send(&self.tx_buf[..len])
+                    .unwrap(),
                 len
             );
             let mut read = 0;
             loop {
                 poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
-                let got = tcp_read_all(tcp_row_mut(&mut self.b), &mut self.rx_buf[read..]);
+                let got =
+                    flow(&mut self.b, self.names_b[0], self.now).read(&mut self.rx_buf[read..]);
                 read += got;
                 if self.a_to_b.queue.is_empty() && self.b_to_a.queue.is_empty() {
                     assert_eq!(&self.rx_buf[..read], &self.tx_buf[..len]);
@@ -560,14 +535,15 @@ mod direct {
             let mut recv = 0;
             while recv < total {
                 if sent < total {
-                    let c = tcp_row_mut(&mut self.a);
-                    if c.send_buffer.room() > 0 {
+                    let mut c = flow(&mut self.a, self.names_a[0], self.now);
+                    if c.room() > 0 {
                         sent += c.send(&self.tx_buf[sent..total]).unwrap();
                     }
                 }
                 poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
-                recv += tcp_read_all(tcp_row_mut(&mut self.b), &mut self.rx_buf[recv..total]);
+                recv += flow(&mut self.b, self.names_b[0], self.now)
+                    .read(&mut self.rx_buf[recv..total]);
             }
             self.poll_until_quiet();
             assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
@@ -577,19 +553,21 @@ mod direct {
         pub fn rpc_pingpong(&mut self, len: usize) {
             self.now += 1;
             assert_eq!(
-                tcp_row_mut(&mut self.a).send(&self.tx_buf[..len]).unwrap(),
+                flow(&mut self.a, self.names_a[0], self.now)
+                    .send(&self.tx_buf[..len])
+                    .unwrap(),
                 len
             );
             let mut request_got = 0;
             while request_got < len {
                 poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
-                request_got +=
-                    tcp_read_all(tcp_row_mut(&mut self.b), &mut self.rx_buf[request_got..len]);
+                request_got += flow(&mut self.b, self.names_b[0], self.now)
+                    .read(&mut self.rx_buf[request_got..len]);
             }
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
             assert_eq!(
-                tcp_row_mut(&mut self.b)
+                flow(&mut self.b, self.names_b[0], self.now)
                     .send(&self.reply_buf[..len])
                     .unwrap(),
                 len
@@ -598,8 +576,8 @@ mod direct {
             while reply_got < len {
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
                 poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
-                reply_got +=
-                    tcp_read_all(tcp_row_mut(&mut self.a), &mut self.rx_buf[reply_got..len]);
+                reply_got += flow(&mut self.a, self.names_a[0], self.now)
+                    .read(&mut self.rx_buf[reply_got..len]);
             }
             self.poll_until_quiet();
             assert_eq!(&self.rx_buf[..len], &self.reply_buf[..len]);
@@ -614,44 +592,52 @@ mod direct {
             } else {
                 self.port + 1
             };
-            let _ = tcp_row_mut(&mut self.b).abort();
-            let _ = tcp_row_mut(&mut self.a).abort();
+            let _ = flow(&mut self.b, self.names_b[0], self.now).abort();
+            let _ = flow(&mut self.a, self.names_a[0], self.now).abort();
             self.poll_until_quiet();
 
-            tcp_row_mut(&mut self.b)
-                .open_passive(80, Bound::Any, 1)
-                .unwrap();
-            let ends = self.ends(port, 80);
-            tcp_row_mut(&mut self.a)
-                .open_active(ends, self.now, 1)
-                .unwrap();
-            while tcp_row(&self.a).incarnation.state != TcpState::Established
-                || tcp_row(&self.b).incarnation.state != TcpState::Established
+            self.names_b[0] = open_passive(&mut self.b.upper.first, self.now, 0, 80);
+            let (local, remote) = self.addrs();
+            self.names_a[0] = open_active(
+                &mut self.a.upper.first,
+                self.now,
+                0,
+                (local, port),
+                (remote, 80),
+            );
+            while tcp_state(&self.a, self.names_a[0]) != Some(TcpState::Established)
+                || tcp_state(&self.b, self.names_b[0]) != Some(TcpState::Established)
             {
                 poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
             }
             assert_eq!(
-                tcp_row_mut(&mut self.a).send(&self.tx_buf[..len]).unwrap(),
+                flow(&mut self.a, self.names_a[0], self.now)
+                    .send(&self.tx_buf[..len])
+                    .unwrap(),
                 len
             );
             let mut got = 0;
             while got < len {
                 poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
-                got += tcp_read_all(tcp_row_mut(&mut self.b), &mut self.rx_buf[got..len]);
+                got +=
+                    flow(&mut self.b, self.names_b[0], self.now).read(&mut self.rx_buf[got..len]);
             }
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
 
-            let _ = tcp_row_mut(&mut self.a).close();
+            let _ = flow(&mut self.a, self.names_a[0], self.now).close();
             self.poll_until_quiet();
-            let _ = tcp_row_mut(&mut self.b).close();
+            let _ = flow(&mut self.b, self.names_b[0], self.now).close();
             self.poll_until_quiet();
-            assert_eq!(tcp_row(&self.b).incarnation.state, TcpState::Closed);
-            assert_eq!(tcp_row(&self.a).incarnation.state, TcpState::TimeWait);
+            assert_eq!(tcp_state(&self.b, self.names_b[0]), None);
+            assert_eq!(
+                tcp_state(&self.a, self.names_a[0]),
+                Some(TcpState::TimeWait)
+            );
         }
 
-        const fn udp_addrs(&self) -> (Address, Address) {
+        const fn addrs(&self) -> (Address, Address) {
             if self.ipv6 {
                 (Address::v6(v6_bits(1)), Address::v6(v6_bits(2)))
             } else {
@@ -662,7 +648,7 @@ mod direct {
         /// Single UDP datagram of `len` bytes, verified byte-for-byte.
         pub fn udp_one(&mut self, len: usize) {
             self.now += 1;
-            let (local, remote) = self.udp_addrs();
+            let (local, remote) = self.addrs();
             let entry = Entry::Outbound {
                 source_port: 5000,
                 tos: 0,
@@ -690,7 +676,7 @@ mod direct {
         /// Burst of `count` UDP datagrams of `len` bytes each.
         pub fn udp_burst(&mut self, count: usize, len: usize) {
             self.now += 1;
-            let (local, remote) = self.udp_addrs();
+            let (local, remote) = self.addrs();
             let entry = Entry::Outbound {
                 source_port: 5000,
                 tos: 0,
@@ -729,8 +715,8 @@ mod direct {
             let mut recv = 0;
             while recv < total {
                 if sent < total {
-                    let c = tcp_row_mut(&mut self.a);
-                    if c.send_buffer.room() > 0 {
+                    let mut c = flow(&mut self.a, self.names_a[0], self.now);
+                    if c.room() > 0 {
                         sent += c.send(&self.tx_buf[sent..total]).unwrap();
                     }
                 }
@@ -741,7 +727,8 @@ mod direct {
                     q.swap(2 * p, 2 * p + 1);
                 }
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
-                recv += tcp_read_all(tcp_row_mut(&mut self.b), &mut self.rx_buf[recv..total]);
+                recv += flow(&mut self.b, self.names_b[0], self.now)
+                    .read(&mut self.rx_buf[recv..total]);
             }
             self.poll_until_quiet();
             assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
@@ -756,8 +743,8 @@ mod direct {
             let mut dropped = false;
             while recv < total {
                 if sent < total {
-                    let c = tcp_row_mut(&mut self.a);
-                    if c.send_buffer.room() > 0 {
+                    let mut c = flow(&mut self.a, self.names_a[0], self.now);
+                    if c.room() > 0 {
                         sent += c.send(&self.tx_buf[sent..total]).unwrap();
                     }
                 }
@@ -770,7 +757,8 @@ mod direct {
                     dropped = true;
                 }
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
-                recv += tcp_read_all(tcp_row_mut(&mut self.b), &mut self.rx_buf[recv..total]);
+                recv += flow(&mut self.b, self.names_b[0], self.now)
+                    .read(&mut self.rx_buf[recv..total]);
                 if recv < total && self.a_to_b.queue.is_empty() && self.b_to_a.queue.is_empty() {
                     self.now += 50;
                 }
@@ -813,7 +801,7 @@ mod direct {
         )]
         pub fn mixed_4flows(&mut self) {
             self.now += 1;
-            let (local, remote) = self.udp_addrs();
+            let (local, remote) = self.addrs();
             let entry = Entry::Outbound {
                 source_port: 5000,
                 tos: 0,
@@ -831,17 +819,17 @@ mod direct {
                     );
                 }
             }
-            let mut s0_sent = tcp_row_at_mut(&mut self.a, 0)
+            let mut s0_sent = flow(&mut self.a, self.names_a[0], self.now)
                 .send(&self.tx_buf[..4096])
                 .unwrap();
             assert_eq!(
-                tcp_row_at_mut(&mut self.a, 1)
+                flow(&mut self.a, self.names_a[1], self.now)
                     .send(&self.tx_buf[..128])
                     .unwrap(),
                 128
             );
             assert_eq!(
-                tcp_row_at_mut(&mut self.a, 2)
+                flow(&mut self.a, self.names_a[2], self.now)
                     .send(&self.tx_buf[..256])
                     .unwrap(),
                 256
@@ -859,23 +847,22 @@ mod direct {
 
             while s0_got < 4096 || r1_rep < 128 || r2_rep < 256 {
                 if s0_sent < 4096 {
-                    let c = tcp_row_at_mut(&mut self.a, 0);
-                    if c.send_buffer.room() > 0 {
+                    let mut c = flow(&mut self.a, self.names_a[0], self.now);
+                    if c.room() > 0 {
                         s0_sent += c.send(&self.tx_buf[s0_sent..4096]).unwrap();
                     }
                 }
                 poll_stack(&mut self.a, self.now, &mut self.b_to_a, &mut self.a_to_b);
                 poll_stack(&mut self.b, self.now, &mut self.a_to_b, &mut self.b_to_a);
-                s0_got += tcp_read_all(
-                    tcp_row_at_mut(&mut self.b, 0),
-                    &mut self.rx_buf[s0_got..4096],
-                );
+                s0_got += flow(&mut self.b, self.names_b[0], self.now)
+                    .read(&mut self.rx_buf[s0_got..4096]);
                 if r1_req < 128 {
-                    r1_req += tcp_read_all(tcp_row_at_mut(&mut self.b, 1), &mut r1_buf[r1_req..]);
+                    r1_req +=
+                        flow(&mut self.b, self.names_b[1], self.now).read(&mut r1_buf[r1_req..]);
                     if r1_req == 128 && !r1_sent {
                         assert_eq!(&r1_buf, &self.tx_buf[..128]);
                         assert_eq!(
-                            tcp_row_at_mut(&mut self.b, 1)
+                            flow(&mut self.b, self.names_b[1], self.now)
                                 .send(&self.reply_buf[..128])
                                 .unwrap(),
                             128
@@ -884,11 +871,12 @@ mod direct {
                     }
                 }
                 if r2_req < 256 {
-                    r2_req += tcp_read_all(tcp_row_at_mut(&mut self.b, 2), &mut r2_buf[r2_req..]);
+                    r2_req +=
+                        flow(&mut self.b, self.names_b[2], self.now).read(&mut r2_buf[r2_req..]);
                     if r2_req == 256 && !r2_sent {
                         assert_eq!(&r2_buf, &self.tx_buf[..256]);
                         assert_eq!(
-                            tcp_row_at_mut(&mut self.b, 2)
+                            flow(&mut self.b, self.names_b[2], self.now)
                                 .send(&self.reply_buf[..256])
                                 .unwrap(),
                             256
@@ -897,10 +885,12 @@ mod direct {
                     }
                 }
                 if r1_sent && r1_rep < 128 {
-                    r1_rep += tcp_read_all(tcp_row_at_mut(&mut self.a, 1), &mut r1_buf[r1_rep..]);
+                    r1_rep +=
+                        flow(&mut self.a, self.names_a[1], self.now).read(&mut r1_buf[r1_rep..]);
                 }
                 if r2_sent && r2_rep < 256 {
-                    r2_rep += tcp_read_all(tcp_row_at_mut(&mut self.a, 2), &mut r2_buf[r2_rep..]);
+                    r2_rep +=
+                        flow(&mut self.a, self.names_a[2], self.now).read(&mut r2_buf[r2_rep..]);
                 }
             }
             self.poll_until_quiet();

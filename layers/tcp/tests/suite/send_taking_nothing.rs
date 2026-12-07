@@ -3,9 +3,9 @@
 //! application that calls SEND on every wake while its send buffer is full
 //! must not make the host ask to run again at once.
 
-use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
+use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer, TcpHostCall, TcpName};
 
-use crate::common::{Host, Opts, drain, pair};
+use crate::common::{Host, Opts, drain, pair, row_send};
 
 fn name(h: &Host) -> TcpName {
     TcpName {
@@ -18,7 +18,7 @@ fn name(h: &Host) -> TcpName {
 /// answers, so the text stays in the buffer until acknowledged.
 fn filled(h: &mut Host, now: u64) {
     let room = h.rows[0].send_buffer.room();
-    assert_eq!(h.rows[0].send(&vec![7; room]), Ok(room));
+    assert_eq!(row_send(h, 0, &vec![7; room]), Ok(room));
     let sent = drain(h, now);
     assert!(!sent.is_empty(), "the first flight goes");
     assert_eq!(h.rows[0].send_buffer.room(), 0, "the buffer is full");
@@ -32,7 +32,7 @@ fn a_send_into_a_full_buffer_owes_nothing() {
     let wake = a.earliest();
     assert!(wake > 2, "the host rests until a timer");
     for _ in 0..3 {
-        assert_eq!(a.rows[0].send(b"more"), Ok(0));
+        assert_eq!(row_send(&mut a, 0, b"more"), Ok(0));
         assert!(!a.rows[0].owes);
         assert_eq!(a.earliest(), wake);
         assert_eq!(drain(&mut a, 2), Vec::<Vec<u8>>::new());
@@ -40,18 +40,39 @@ fn a_send_into_a_full_buffer_owes_nothing() {
 }
 
 #[test]
-fn an_empty_send_and_an_empty_commit_owe_nothing() {
+fn an_empty_send_and_a_send_past_room_owe_nothing() {
     let (mut a, _b) = pair(Opts::PLAIN, 32);
+    let n = name(&a);
     let wake = a.earliest();
-    assert_eq!(a.rows[0].send(&[]), Ok(0));
+    assert_eq!(row_send(&mut a, 0, &[]), Ok(0));
     assert!(!a.rows[0].owes);
-    a.rows[0].commit(0);
+    assert_eq!(
+        a.host_call(
+            2,
+            TcpHostCall::SendWritten {
+                name: n,
+                count: 0,
+                urgent: false,
+            },
+        ),
+        TcpHostAnswer::Taken
+    );
     assert!(!a.rows[0].owes);
     assert_eq!(a.earliest(), wake);
     filled(&mut a, 2);
     let wake = a.earliest();
-    a.rows[0].commit(5);
-    assert!(!a.rows[0].owes, "a commit past the room holds nothing");
+    assert_eq!(
+        a.host_call(
+            2,
+            TcpHostCall::SendWritten {
+                name: n,
+                count: 5,
+                urgent: false,
+            },
+        ),
+        TcpHostAnswer::Refused(TcpError::InsufficientResources)
+    );
+    assert!(!a.rows[0].owes, "a send past the room holds nothing");
     assert_eq!(a.earliest(), wake);
 }
 
@@ -82,7 +103,7 @@ fn an_urgent_send_of_no_octets_owes_only_when_it_moves_the_mark() {
     let (mut a, _b) = pair(Opts::PLAIN, 34);
     let n = name(&a);
     let room = a.rows[0].send_buffer.room();
-    assert_eq!(a.rows[0].send(&vec![7; room]), Ok(room));
+    assert_eq!(row_send(&mut a, 0, &vec![7; room]), Ok(room));
     let urgent = TcpHostCall::SendWritten {
         name: n,
         count: 0,

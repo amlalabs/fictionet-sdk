@@ -6,6 +6,7 @@
 //! and must not cut the congestion window a second time.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Arenas, CWR, Config, Conn, ECE, Ecn, Ends, Memory, NO_RESET, Owed, RESETS, Run, SYN,
@@ -100,14 +101,14 @@ fn ece_after_syn_timeout_in_the_same_window_does_not_cut_again() {
     a.connect(0, ends, now).unwrap();
     a.rows[0].set_timestamps(false);
     a.rows[0].set_ecn(true);
-    while a.pull(&mut out, now).is_some() {}
+    while crate::common::pull(&mut a, &mut out, now).is_some() {}
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     let iss = a.rows[0].incarnation.send.iss;
 
     // The SYN times out: a retransmission timeout in SYN-SENT.
     now = a.rows[0].incarnation.timers.retransmit;
-    a.tick(now);
-    while a.pull(&mut out, now).is_some() {}
+    a.fire_timers(now);
+    while crate::common::pull(&mut a, &mut out, now).is_some() {}
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
     assert_eq!(a.rows[0].incarnation.agreed.ecn, Ecn::Off);
 
@@ -125,7 +126,7 @@ fn ece_after_syn_timeout_in_the_same_window_does_not_cut_again() {
     );
     assert_eq!(a.rows[0].incarnation.state, State::SynReceived);
     assert_eq!(a.rows[0].incarnation.agreed.ecn, Ecn::On);
-    while a.pull(&mut out, now).is_some() {}
+    while crate::common::pull(&mut a, &mut out, now).is_some() {}
     let before = a.rows[0].incarnation.congestion;
 
     // B's ACK of the SYN,ACK, with ECN-Echo.
@@ -165,7 +166,7 @@ fn ece_after_zero_window_timeout_does_not_cut_again() {
     .unwrap();
     a.rows[0].set_timestamps(false);
     a.rows[0].set_ecn(true);
-    a.pull(&mut out, 1).expect("SYN");
+    crate::common::pull(&mut a, &mut out, 1).expect("SYN");
     let iss = a.rows[0].incarnation.send.iss;
     let peer_iss = 5_000_000;
     from_b(
@@ -177,12 +178,12 @@ fn ece_after_zero_window_timeout_does_not_cut_again() {
         u16::MAX,
         2,
     );
-    while a.pull(&mut out, 2).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 2).is_some() {}
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(a.rows[0].incarnation.agreed.ecn, Ecn::On);
 
-    a.rows[0].send(b"data").expect("queued data");
-    a.pull(&mut out, 3).expect("data");
+    crate::common::row_send(&mut a, 0, b"data").expect("queued data");
+    crate::common::pull(&mut a, &mut out, 3).expect("data");
     let ack = iss + 2;
     from_b(&mut a, &mut out, peer_iss + 1, ack, ACK, 0, 4);
     let before = &a.rows[0].incarnation;
@@ -192,7 +193,7 @@ fn ece_after_zero_window_timeout_does_not_cut_again() {
     let max = before.send.max;
     let due = before.timers.retransmit;
     assert!(due < u64::MAX);
-    let _ = a.pull(&mut out, due);
+    let _ = crate::common::pull(&mut a, &mut out, due);
     let timed = &a.rows[0].incarnation;
     assert_eq!(timed.congestion.recover, max - 1);
     let before = timed.congestion;
@@ -230,7 +231,7 @@ fn check_fin_only_ece(first_ack_flags: u8) {
     .unwrap();
     a.rows[0].set_timestamps(false);
     a.rows[0].set_ecn(true);
-    a.pull(&mut out, 1).expect("SYN");
+    crate::common::pull(&mut a, &mut out, 1).expect("SYN");
     let iss = a.rows[0].incarnation.send.iss;
     let peer_iss = 5_000_000;
     from_b(
@@ -242,10 +243,10 @@ fn check_fin_only_ece(first_ack_flags: u8) {
         u16::MAX,
         2,
     );
-    while a.pull(&mut out, 2).is_some() {}
+    while crate::common::pull(&mut a, &mut out, 2).is_some() {}
     assert_eq!(a.rows[0].incarnation.agreed.ecn, Ecn::On);
-    a.rows[0].send(b"data").unwrap();
-    a.pull(&mut out, 3).expect("data");
+    crate::common::row_send(&mut a, 0, b"data").unwrap();
+    crate::common::pull(&mut a, &mut out, 3).expect("data");
     let data_end = a.rows[0].incarnation.send.max;
     from_b(
         &mut a,
@@ -264,7 +265,7 @@ fn check_fin_only_ece(first_ack_flags: u8) {
     }
     assert_eq!(first.send.una, data_end);
     a.rows[0].close().unwrap();
-    let (len, net) = a.pull(&mut out, 5).expect("FIN");
+    let (len, net) = crate::common::pull(&mut a, &mut out, 5).expect("FIN");
     let fin = segment::decode(&net, &out[..len]).unwrap();
     assert_ne!(fin.fields.flags & fictionet_layer_tcp::FIN, 0);
     assert_eq!(len, usize::from(fin.fields.data_offset) * 4);

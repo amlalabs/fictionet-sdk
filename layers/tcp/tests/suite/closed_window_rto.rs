@@ -62,7 +62,7 @@ fn closed_window_expiry_with_text_outstanding_cuts_cwnd_to_smss() {
     drop(b);
     let mss = a.rows[0].incarnation.congestion.mss;
     let una = a.rows[0].incarnation.send.una;
-    assert_eq!(a.rows[0].send(&[1; 300]).unwrap(), 300);
+    assert_eq!(row_send(&mut a, 0, &[1; 300]).unwrap(), 300);
     assert_eq!(drain(&mut a, 10).len(), 1);
     b_ack(&mut a, bseq, una, 0, 20);
     let r = a.rows[0].incarnation;
@@ -87,7 +87,7 @@ fn closed_window_expiry_with_text_outstanding_owes_cwr() {
     let bseq = b.rows[0].incarnation.send.next;
     drop(b);
     let una = a.rows[0].incarnation.send.una;
-    assert_eq!(a.rows[0].send(&[1; 300]).unwrap(), 300);
+    assert_eq!(row_send(&mut a, 0, &[1; 300]).unwrap(), 300);
     assert_eq!(
         a.rows[0].tx_tos(una, 300, F_ACK | F_PSH) & 0x03,
         0x02,
@@ -107,7 +107,7 @@ fn closed_window_expiry_with_text_outstanding_owes_cwr() {
         a.rows[0].incarnation.ecn.cwr_owed,
         "still owed: no new data yet"
     );
-    assert_eq!(a.rows[0].send(&[2; 100]).unwrap(), 100);
+    assert_eq!(row_send(&mut a, 0, &[2; 100]).unwrap(), 100);
     let out = drain(&mut a, due + 5);
     let new = out
         .iter()
@@ -129,12 +129,12 @@ fn probe_expiry_keeps_cwnd_and_owes_no_cwr() {
     let (mut a, b) = pair(o, 717);
     let bseq = b.rows[0].incarnation.send.next;
     drop(b);
-    assert_eq!(a.rows[0].send(&[1; 100]).unwrap(), 100);
+    assert_eq!(row_send(&mut a, 0, &[1; 100]).unwrap(), 100);
     assert_eq!(drain(&mut a, 10).len(), 1);
     let end = a.rows[0].incarnation.send.max;
     b_ack(&mut a, bseq, end, 0, 20);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
-    assert_eq!(a.rows[0].send(&[2; 100]).unwrap(), 100);
+    assert_eq!(row_send(&mut a, 0, &[2; 100]).unwrap(), 100);
     assert!(drain(&mut a, 20).is_empty(), "the window is closed");
     let (_, _, r2) = until_expiry(&mut a);
     assert_eq!(r2.send.max - r2.send.una, 1, "only the probe octet");

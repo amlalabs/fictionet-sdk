@@ -40,6 +40,7 @@
 //! holds on every case, and that the false clause is hit.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Bound, CWR, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Incarnation,
@@ -291,7 +292,7 @@ impl Link {
     /// Everything A sends now, all lost. Answers the number of text segments.
     fn drain(&mut self) -> u64 {
         let mut segments = 0;
-        while let Some((n, _)) = self.a.pull(&mut self.out, self.now) {
+        while let Some((n, _)) = crate::common::pull(&mut self.a, &mut self.out, self.now) {
             if text_of(&self.out[..n]) > 0 {
                 segments += 1;
             }
@@ -302,7 +303,10 @@ impl Link {
 
     fn write(&mut self, segments: u64) {
         let n = (segments * self.mss()) as usize;
-        assert_eq!(self.a.rows[0].send(&vec![0x5a; n]).unwrap(), n);
+        assert_eq!(
+            crate::common::row_send(&mut self.a, 0, &vec![0x5a; n]).unwrap(),
+            n
+        );
     }
 
     /// Slow start until cwnd is at least `segments` segments, with unsent data queued all
@@ -538,7 +542,7 @@ fn history(r: &mut Rng, l: &mut Link, case: &mut Case) {
                 let at = row.timers.retransmit;
                 if at != fictionet_layer_tcp::FAR {
                     l.now = l.now.max(at);
-                    l.a.tick(l.now);
+                    l.a.fire_timers(l.now);
                     case.history.push(format!("timeout at {at}"));
                 }
             }

@@ -21,8 +21,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::same_ends]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def same_ends (a : conn.Ends) (b : conn.Ends) : Result Bool := do
   if (a.local_port != b.local_port) || (a.remote_port != b.remote_port)
   then ok false

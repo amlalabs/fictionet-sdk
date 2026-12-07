@@ -54,21 +54,21 @@ pub enum Reply {
 #[derive(Clone, Copy, Debug)]
 pub struct Seg {
     /// SEG.SEQ.
-    pub seq: u32,
+    pub(crate) seq: u32,
     /// SEG.ACK.
-    pub ack: u32,
+    pub(crate) ack: u32,
     /// The control bits.
-    pub flags: u8,
+    pub(crate) flags: u8,
     /// SEG.WND, unscaled.
-    pub window: u16,
+    pub(crate) window: u16,
     /// SEG.UP.
-    pub urgent: u16,
+    pub(crate) urgent: u16,
     /// The text's offset in the segment's octets.
-    pub at: usize,
+    pub(crate) at: usize,
     /// The text's length.
-    pub text: usize,
+    pub(crate) text: usize,
     /// `TSval` and `TSecr`, when the segment carries the option.
-    pub stamps: Option<(u32, u32)>,
+    pub(crate) stamps: Option<(u32, u32)>,
 }
 
 /// Whether the control bit `bit` is set in `flags`.
@@ -146,7 +146,7 @@ pub const fn reset_for(seg: Seg) -> Reply {
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// This end's MSS (`MMS_S` less twenty) for its network.
     #[must_use]
-    pub const fn receive_mss(&self) -> u64 {
+    pub(crate) const fn receive_mss(&self) -> u64 {
         if matches!(
             self.incarnation.ends.network,
             fictionet_proto_tcp::segment::Network::V6 { .. }
@@ -165,7 +165,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// carries when this end offers Timestamps and the segment carries them
     /// (`stamps`, RFC 7323 section 3.2).
     #[must_use]
-    pub const fn send_mss_for(&self, mss: Option<u16>, stamps: bool) -> u64 {
+    pub(crate) const fn send_mss_for(&self, mss: Option<u16>, stamps: bool) -> u64 {
         let v6 = matches!(
             self.incarnation.ends.network,
             fictionet_proto_tcp::segment::Network::V6 { .. }
@@ -199,7 +199,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// peer's MSS option or the default, window scaling when both sides
     /// sent the option, timestamps when both did. After a lost SYN the
     /// initial window is one SMSS (RFC 5681 section 3.1).
-    pub const fn agree(
+    pub(crate) const fn agree(
         &mut self,
         mss: Option<u16>,
         window_scale: Option<u8>,
@@ -265,7 +265,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     #[allow(clippy::too_many_lines)]
-    pub fn arrive_syn_sent(
+    pub(crate) fn arrive_syn_sent(
         &mut self,
         mss: Option<u16>,
         window_scale: Option<u8>,
@@ -464,7 +464,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `CloseReport::Aborted` (MUST-12).
     #[cold]
     #[inline(never)]
-    pub const fn reset(&mut self) {
+    pub(crate) const fn reset(&mut self) {
         if matches!(self.incarnation.state, State::SynReceived)
             & self.reopen.from_tw
             & self.reopen.has_saved()
@@ -506,7 +506,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// (2), RFC 6191).
     #[cold]
     #[inline(never)]
-    pub const fn restore_time_wait(&mut self) {
+    pub(crate) const fn restore_time_wait(&mut self) {
         let Some(saved) = self.reopen.saved else {
             return;
         };
@@ -554,7 +554,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Whether an eligible SYN can reopen this TIME-WAIT row.
     #[must_use]
-    pub const fn can_reopen_time_wait(&self, seg: &Seg) -> bool {
+    pub(crate) const fn can_reopen_time_wait(&self, seg: &Seg) -> bool {
         matches!(self.time_wait_syn_freshness(seg), Some(true))
     }
 
@@ -594,6 +594,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         Some(seq_gt)
     }
 
+    /// Whether a TIME-WAIT row that took a segment was reopened by it
+    /// (SYN-RECEIVED) and offers Timestamps.
+    pub(crate) const fn reopened_offering_timestamps(&self) -> bool {
+        matches!(self.incarnation.state, State::SynReceived) & self.settings.offer_timestamps
+    }
+
     /// Reopens a TIME-WAIT row on a fresh SYN (RFC 6191 section 2, RFC 9293
     /// section 3.6.1 MAY-2): saves the TIME-WAIT state in case the SYN turns
     /// out to be an old duplicate, records `tw_prev_max` so the new ISS is
@@ -601,7 +607,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// application settings.
     #[cold]
     #[inline(never)]
-    pub fn reopen_from_time_wait(
+    pub(crate) fn reopen_from_time_wait(
         &mut self,
         decoded: &Decoded,
         seg: Seg,
@@ -610,7 +616,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ) {
         let saved = self.incarnation;
         let prev_max = saved.send.max;
-        let prev_ts_offset = saved.send_cold.ts_offset;
         self.incarnation = crate::conn::Incarnation::EMPTY;
         self.recovery_exit = None;
         self.accept_syn(
@@ -621,7 +626,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             ends,
             now,
         );
-        self.incarnation.send_cold.ts_offset = prev_ts_offset;
         self.incarnation.opened = Opened::Active;
         self.reopen.saved = Some(saved);
         self.reopen.from_tw = true;
@@ -633,7 +637,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// TIME-WAIT SYN reuse, RFC 2018 SACK block ingestion, and RFC 3168 ECN
     /// CE marking, delegating core RFC 9293 section 3.10.7.4 processing to
     /// `arrive_open`.
-    pub fn arrive_open_with(
+    pub(crate) fn arrive_open_with(
         &mut self,
         decoded: &Decoded,
         seg: Seg,
@@ -901,7 +905,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The row back in LISTEN on its port, its buffers empty.
-    pub const fn listen_again(&mut self) {
+    pub(crate) const fn listen_again(&mut self) {
         self.recovery_exit = None;
         self.incarnation.state = State::Listen;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
@@ -924,7 +928,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The row CLOSED: the TCB deleted (section 3.10.7.4).
-    pub const fn close_row(&mut self) {
+    pub(crate) const fn close_row(&mut self) {
         self.incarnation.state = State::Closed;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
         self.incarnation.timers = crate::conn::Timers::NONE;
@@ -944,7 +948,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The window this end offers from now on: `window_offered`, scaled,
     /// and never shrinking (section 3.8.6.2.2).
-    pub fn offer_window(&mut self) {
+    pub(crate) fn offer_window(&mut self) {
         let shift = self.incarnation.agreed.receive_shift;
         let field = min64(self.window_offered() >> shift, 65535);
         let edge = self.incarnation.recv.next + (field << shift);
@@ -953,21 +957,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The window a SYN,ACK offers, unscaled (RFC 7323 section 2.2), offered
     /// from RCV.NXT: no scaling is in force before that SYN,ACK has gone.
-    pub fn offer_syn_window(&mut self) {
+    pub(crate) fn offer_syn_window(&mut self) {
         self.incarnation.recv.edge = self.incarnation.recv.next + min64(self.room(), 65535);
     }
 
     /// The window field `field` went on a SYN: the window it offers,
     /// unscaled (RFC 7323 section 2.2), is offered from now on, never
     /// shrinking.
-    pub fn offered_syn(&mut self, field: u16) {
+    pub(crate) fn offered_syn(&mut self, field: u16) {
         let edge = self.incarnation.recv.next + u64::from(field);
         self.incarnation.recv.edge = max64(self.incarnation.recv.edge, edge);
     }
 
     /// The window field `field` went on a segment other than a SYN: the
     /// window it offers, scaled, is offered from now on, never shrinking.
-    pub fn offered(&mut self, field: u16) {
+    pub(crate) fn offered(&mut self, field: u16) {
         let edge = self.incarnation.recv.next
             + (u64::from(field) << self.incarnation.agreed.receive_shift);
         self.incarnation.recv.edge = max64(self.incarnation.recv.edge, edge);
@@ -1014,7 +1018,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "inlining header prediction into Tcp::take keeps Seg in registers and avoids stack STLF"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn arrive_open(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
+    pub(crate) fn arrive_open(&mut self, seg: Seg, bytes: &[u8]) -> Reply {
         let predicted = matches!(self.incarnation.state, State::Established)
             & ((seg.flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
             & (seg.seq == wire(self.incarnation.recv.next))
@@ -1184,7 +1188,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Whether the row awaits the first SYN,ACK crossing its SYN: only
     /// such a row's segment can be marked `Crossing::Arrived`.
     #[must_use]
-    pub const fn crossing_awaited(&self) -> bool {
+    pub(crate) const fn crossing_awaited(&self) -> bool {
         matches!(self.incarnation.state, State::SynReceived)
             & matches!(self.incarnation.send_cold.crossing, Crossing::Awaited)
     }
@@ -1400,18 +1404,6 @@ pub enum Step {
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The fifth check, the ACK field (section 3.10.7.4, RFC 5961 section
-    /// 5.2), by state, with no incoming SACK blocks.
-    #[allow(
-        clippy::inline_always,
-        reason = "inlining into arrive_open keeps Seg in registers and eliminates stack STLF"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn arrive_ack(&mut self, seg: &Seg) -> Step {
-        let empty = [SackBlock { left: 0, right: 0 }; 4];
-        self.arrive_ack_with(seg, &empty, 0)
-    }
-
-    /// The fifth check, the ACK field (section 3.10.7.4, RFC 5961 section
     /// 5.2), with optional SACK blocks ingested only once the ACK passes
     /// RFC 5961 and SYN-RECEIVED validation.
     #[allow(
@@ -1548,7 +1540,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// TIME-WAIT, LAST-ACK to CLOSED.
     #[allow(
         clippy::inline_always,
-        reason = "tiny established-state check inside arrive_ack"
+        reason = "tiny established-state check inside arrive_ack_with"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     const fn after_ack(&mut self) -> Step {
@@ -1782,7 +1774,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// stops (RFC 6298 5.2, 5.3).
     #[allow(
         clippy::inline_always,
-        reason = "inlining into arrive_ack and speculative RX keeps Seg in registers and avoids stack STLF"
+        reason = "inlining into arrive_ack_with and speculative RX keeps Seg in registers and avoids stack STLF"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn advance_una(&mut self, ack: u64, stamps: Option<(u32, u32)>) {
@@ -1805,7 +1797,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Inner implementation of `advance_una` with optional ECN ECE growth hold.
     #[allow(
         clippy::inline_always,
-        reason = "inlining into arrive_ack keeps Seg in registers and avoids stack STLF"
+        reason = "inlining into arrive_ack_with keeps Seg in registers and avoids stack STLF"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn advance_una_inner(&mut self, ack: u64, stamps: Option<(u32, u32)>, ece_block: bool) {
@@ -1912,7 +1904,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Whether the SYN,ACK answering a crossing SYN is still to go.
     #[must_use]
-    pub const fn first_syn_ack_owed(&self) -> bool {
+    pub(crate) const fn first_syn_ack_owed(&self) -> bool {
         matches!(self.incarnation.send_cold.first_syn_ack, FirstSynAck::Owed)
     }
 

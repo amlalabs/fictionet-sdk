@@ -11,6 +11,7 @@
 //!   also with ECN-Echo inside the window of an earlier loss.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Fin, Memory, NO_RESET, Owed, RESETS,
@@ -119,12 +120,12 @@ impl Link {
         while a.rows[0].incarnation.state != State::Established
             || b.rows[0].incarnation.state != State::Established
         {
-            a.tick(now);
-            b.tick(now);
-            while let Some((n, _)) = a.pull(&mut out, now) {
+            a.fire_timers(now);
+            b.fire_timers(now);
+            while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
                 b.take(&AB, &out[..n], Syns::Taken, now);
             }
-            while let Some((n, _)) = b.pull(&mut out, now) {
+            while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
                 a.take(&BA, &out[..n], Syns::Taken, now);
             }
             now += 1;
@@ -162,13 +163,13 @@ impl Link {
     fn write(&mut self, segments: u64) {
         let n = (segments * self.mss()) as usize;
         let data = vec![0x5a; n];
-        assert_eq!(self.a.rows[0].send(&data).unwrap(), n);
+        assert_eq!(crate::common::row_send(&mut self.a, 0, &data).unwrap(), n);
     }
 
     /// Everything A sends now, all lost; answers the text segments.
     fn drain(&mut self) -> u64 {
         let mut segments = 0;
-        while let Some((n, _)) = self.a.pull(&mut self.out, self.now) {
+        while let Some((n, _)) = crate::common::pull(&mut self.a, &mut self.out, self.now) {
             if text_of(&self.out[..n]) > 0 {
                 segments += 1;
             }
@@ -250,8 +251,11 @@ fn recovery_budget_is_at_most_half_the_outstanding_segment_starts() {
     let mut sends: Vec<(u64, u64)> = Vec::new();
     for &size in &sizes {
         let data = vec![0x5a; size as usize];
-        assert_eq!(l.a.rows[0].send(&data).unwrap(), data.len());
-        while let Some((n, _)) = l.a.pull(&mut l.out, l.now) {
+        assert_eq!(
+            crate::common::row_send(&mut l.a, 0, &data).unwrap(),
+            data.len()
+        );
+        while let Some((n, _)) = crate::common::pull(&mut l.a, &mut l.out, l.now) {
             let p = &l.out[..n];
             let text = text_of(p) as u64;
             if text > 0 {
@@ -708,7 +712,7 @@ fn fast_recovery_keeps_snd_una_at_or_below_recover() {
             );
             for _ in 0..4000 {
                 l.now += 1;
-                l.a.tick(l.now);
+                l.a.fire_timers(l.now);
                 l.drain();
                 assert_fast_una_le_recover(&l, &what);
                 if l.a.rows[0].incarnation.congestion.recovery != Recovery::Fast {

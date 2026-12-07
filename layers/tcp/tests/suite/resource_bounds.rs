@@ -88,7 +88,7 @@ fn bytes_of(net: &Network, out: &Outgoing, payload: &[u8]) -> Vec<u8> {
 fn drain(h: &mut Host, now: u64) -> Vec<(Decoded, usize)> {
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
-    while let Some((n, net)) = h.pull(&mut out, now) {
+    while let Some((n, net)) = crate::common::pull(h, &mut out, now) {
         let d = segment::decode(&net, &out[..n]).expect("own segment decodes");
         let text = n - (d.fields.data_offset as usize) * 4;
         got.push((d, text));
@@ -164,7 +164,7 @@ fn ack_of_octets_never_sent_is_dropped() {
 #[test]
 fn ack_window_low_edge_is_the_first_octet_sent() {
     let (mut b, xnext, bnext) = established(Summary::absent());
-    b.rows[0].send(&[7u8; 100]).unwrap();
+    crate::common::row_send(&mut b, 0, &[7u8; 100]).unwrap();
     let _ = drain(&mut b, 2);
     let a = bytes_of(
         &to_b(X),

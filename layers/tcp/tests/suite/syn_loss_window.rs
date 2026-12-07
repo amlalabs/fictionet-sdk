@@ -133,14 +133,14 @@ impl World {
                     i += 1;
                 }
             }
-            while let Some((n, _)) = self.a.pull(&mut out, now) {
+            while let Some((n, _)) = crate::common::pull(&mut self.a, &mut out, now) {
                 if !drop(Dir::AtoB, shape(&out[..n]).0) {
                     self.flight
                         .push((now + DELAY, Dir::AtoB, out[..n].to_vec()));
                 }
                 any = true;
             }
-            while let Some((n, _)) = self.b.pull(&mut out, now) {
+            while let Some((n, _)) = crate::common::pull(&mut self.b, &mut out, now) {
                 if !drop(Dir::BtoA, shape(&out[..n]).0) {
                     self.flight
                         .push((now + DELAY, Dir::BtoA, out[..n].to_vec()));
@@ -224,10 +224,10 @@ fn syn_ack(flags: u8) -> bool {
 fn burst(host: &mut Host, now: u64) -> (u64, Vec<usize>) {
     let smss = host.rows[0].incarnation.agreed.send_mss;
     let data = vec![7u8; 4 * smss as usize];
-    assert_eq!(host.rows[0].send(&data).unwrap(), data.len());
+    assert_eq!(crate::common::row_send(host, 0, &data).unwrap(), data.len());
     let mut out = vec![0u8; 70_000];
     let mut sizes = Vec::new();
-    while let Some((n, _)) = host.pull(&mut out, now) {
+    while let Some((n, _)) = crate::common::pull(host, &mut out, now) {
         let (_, len) = shape(&out[..n]);
         if len > 0 {
             sizes.push(len);
@@ -244,8 +244,8 @@ fn small_writes(host: &mut Host, now: u64, writes: usize, nagle: bool) -> Vec<us
     let mut out = vec![0u8; 70_000];
     let mut sizes = Vec::new();
     for _ in 0..writes {
-        assert_eq!(host.rows[0].send(&[9u8; 100]).unwrap(), 100);
-        while let Some((n, _)) = host.pull(&mut out, now) {
+        assert_eq!(crate::common::row_send(host, 0, &[9u8; 100]).unwrap(), 100);
+        while let Some((n, _)) = crate::common::pull(host, &mut out, now) {
             let (_, len) = shape(&out[..n]);
             if len > 0 {
                 sizes.push(len);
@@ -410,8 +410,11 @@ fn lost_syn_then_packet_too_big_keeps_one_segment() {
     w.handshake(&mut lose_first(Dir::AtoB, initial_syn));
     let now = w.now;
     let mut out = vec![0u8; 70_000];
-    assert_eq!(w.a.rows[0].send(&[9u8; 100]).unwrap(), 100);
-    let (n, _) = w.a.pull(&mut out, now).expect("the first segment");
+    assert_eq!(
+        crate::common::row_send(&mut w.a, 0, &[9u8; 100]).unwrap(),
+        100
+    );
+    let (n, _) = crate::common::pull(&mut w.a, &mut out, now).expect("the first segment");
     assert_eq!(shape(&out[..n]).1, 100);
     let seq = u32::from_be_bytes([out[4], out[5], out[6], out[7]]);
     let m = 576u16.to_be_bytes();
@@ -420,7 +423,7 @@ fn lost_syn_then_packet_too_big_keeps_one_segment() {
         code: 4,
         rest: [0, 0, m[0], m[1]],
     };
-    let _ = w.a.rows[0].icmp_error(too_big, false, seq);
+    let _ = crate::common::icmp_error(&mut w.a, 0, too_big, seq);
     assert_eq!(w.a.rows[0].incarnation.congestion.mss, 536);
     let r = &w.a.rows[0].incarnation.congestion;
     assert!(
@@ -430,9 +433,12 @@ fn lost_syn_then_packet_too_big_keeps_one_segment() {
         r.mss
     );
     let data = vec![7u8; 4000];
-    assert_eq!(w.a.rows[0].send(&data).unwrap(), data.len());
+    assert_eq!(
+        crate::common::row_send(&mut w.a, 0, &data).unwrap(),
+        data.len()
+    );
     let mut sizes = Vec::new();
-    while let Some((n, _)) = w.a.pull(&mut out, now) {
+    while let Some((n, _)) = crate::common::pull(&mut w.a, &mut out, now) {
         let (_, len) = shape(&out[..n]);
         if len > 0 {
             sizes.push(len);
@@ -461,15 +467,18 @@ fn lost_syn_then_path_refusal_sends_one_segment() {
     let now = w.now;
     let smss = w.a.rows[0].incarnation.agreed.send_mss;
     let data = vec![7u8; 4 * smss as usize];
-    assert_eq!(w.a.rows[0].send(&data).unwrap(), data.len());
-    let (len, _) = w.a.choose(now).unwrap();
+    assert_eq!(
+        crate::common::row_send(&mut w.a, 0, &data).unwrap(),
+        data.len()
+    );
+    let (len, _) = crate::common::prepare(&mut w.a, now).unwrap();
     assert!(len as u64 > 576 - 20, "the first segment is {len} octets");
     w.a.too_large_chosen(now, 576);
     let smss = w.a.rows[0].incarnation.agreed.send_mss;
     assert!(smss <= 536, "SMSS {smss} after the refusal");
     let mut out = vec![0u8; 70_000];
     let mut sizes = Vec::new();
-    while let Some((n, _)) = w.a.pull(&mut out, now) {
+    while let Some((n, _)) = crate::common::pull(&mut w.a, &mut out, now) {
         let (_, len) = shape(&out[..n]);
         if len > 0 {
             sizes.push(len);
@@ -489,14 +498,17 @@ fn path_refusal_keeps_the_initial_window_of_the_new_smss() {
     let now = w.now;
     let smss = w.a.rows[0].incarnation.agreed.send_mss;
     let data = vec![7u8; 8 * smss as usize];
-    assert_eq!(w.a.rows[0].send(&data).unwrap(), data.len());
-    let (len, _) = w.a.choose(now).unwrap();
+    assert_eq!(
+        crate::common::row_send(&mut w.a, 0, &data).unwrap(),
+        data.len()
+    );
+    let (len, _) = crate::common::prepare(&mut w.a, now).unwrap();
     assert!(len as u64 > 576 - 20, "the first segment is {len} octets");
     w.a.too_large_chosen(now, 576);
     let smss = w.a.rows[0].incarnation.agreed.send_mss;
     let mut out = vec![0u8; 70_000];
     let mut sizes = Vec::new();
-    while let Some((n, _)) = w.a.pull(&mut out, now) {
+    while let Some((n, _)) = crate::common::pull(&mut w.a, &mut out, now) {
         let (_, len) = shape(&out[..n]);
         if len > 0 {
             sizes.push(len);

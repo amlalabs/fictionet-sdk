@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.bound_to_peer
+import FictionetLayerTcp.Groups.Match
 
 /-! # `matches_peer`, the one place proofs read it
 

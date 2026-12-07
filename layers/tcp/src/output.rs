@@ -40,16 +40,16 @@ pub const fn shift_for(capacity: usize) -> u8 {
 #[derive(Clone, Copy, Debug)]
 pub struct Built {
     /// The segment.
-    pub plan: Plan,
+    pub(crate) plan: Plan,
     /// Its header's length.
-    pub header: usize,
+    pub(crate) header: usize,
     /// The window field written into the header and recorded in `sent`.
-    pub window: u16,
+    pub(crate) window: u16,
 }
 
 impl Built {
     /// No segment: what a host keeps before it builds one.
-    pub const NONE: Self = Self {
+    pub(crate) const NONE: Self = Self {
         plan: Plan {
             seq: 0,
             text: 0,
@@ -61,7 +61,7 @@ impl Built {
 
     /// The whole segment's length.
     #[must_use]
-    pub const fn length(&self) -> usize {
+    pub(crate) const fn length(&self) -> usize {
         self.header + self.plan.text as usize
     }
 }
@@ -92,31 +92,15 @@ const fn segment_or_nothing(plan: Option<Plan>) -> Planned {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plan {
     /// The first position it covers.
-    pub seq: u64,
+    pub(crate) seq: u64,
     /// The octets of text.
-    pub text: u64,
+    pub(crate) text: u64,
     /// The control bits.
-    pub flags: u8,
+    pub(crate) flags: u8,
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
-    /// The text a segment may carry now from SND.NXT, by the sender's SWS
-    /// avoidance (RFC 9293 section 3.8.6.2.1) with Nagle's bracket
-    /// (section 3.7.4): with U the usable window SND.UNA + SND.WND -
-    /// SND.NXT and D the octets queued and not yet sent, text goes when
-    /// min(D,U) >= Eff.snd.MSS; or, with Nagle off or nothing
-    /// unacknowledged (SND.NXT = SND.UNA), when all of D fits U (every
-    /// SEND is pushed) or min(D,U) is at least half the largest window
-    /// the peer offered (Fs = 1/2). Then as much as the window, cwnd and
-    /// one segment take. In the initial window, once its segments of new
-    /// text have gone, only text sent before goes again
-    /// (`sendable_counted`).
-    #[must_use]
-    pub const fn sendable(&self) -> u64 {
-        self.sendable_counted(self.unsent(), self.data_mss())
-    }
-
-    /// As [`sendable`](Self::sendable) before the initial window's segment
+    /// The octets that may go now, before the initial window's segment
     /// count, with `unsent` and effective `mss` already computed.
     #[inline]
     const fn sendable_unsent(&self, unsent: u64, mss: u64) -> u64 {
@@ -228,7 +212,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// What a pull sends now, if anything.
     #[must_use]
-    pub fn plan(&self) -> Planned {
+    pub(crate) fn plan(&self) -> Planned {
         match self.incarnation.state {
             State::Closed | State::Listen | State::TimeWait => segment_or_nothing(self.plan_ack()),
             State::SynSent => segment_or_nothing(self.plan_syn(SYN)),
@@ -1091,7 +1075,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// length. `None` when its options do not fit forty octets.
     #[inline]
     #[must_use]
-    pub fn build(&self, plan: &Plan) -> Option<Built> {
+    pub(crate) fn build(&self, plan: &Plan) -> Option<Built> {
         let window = self.window_field(plan.flags);
         let text = plan.text as usize;
         if !self.needs_full_header(plan) {
@@ -1131,7 +1115,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// copied and summed into the checksum in one pass. Answers whether
     /// it was written.
     #[inline]
-    pub fn write(&self, built: &Built, out: &mut [u8]) -> bool {
+    pub(crate) fn write(&self, built: &Built, out: &mut [u8]) -> bool {
         let header = built.header;
         let text = built.plan.text as usize;
         if out.len() != header + text {
@@ -1205,7 +1189,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     #[must_use]
-    pub const fn restart_after_idle(&mut self, now: u64) -> bool {
+    pub(crate) const fn restart_after_idle(&mut self, now: u64) -> bool {
         let prev_cwnd = self.incarnation.congestion.cwnd;
         let idle = sub0(now, self.incarnation.last_send);
         let rto = self.rto_ms();
@@ -1359,7 +1343,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// nothing of the flight, so SND.NXT stays where it was.
     #[cold]
     #[inline(never)]
-    pub const fn refused_after_sent(&mut self, plan: &Plan) {
+    pub(crate) const fn refused_after_sent(&mut self, plan: &Plan) {
         let occupied = (plan.text > 0) | (plan.flags & (SYN | FIN) != 0);
         if occupied
             & matches!(
@@ -1388,7 +1372,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "once for every segment sent: keeps post-send state update inlined with lazy rto and dirty timer tracking"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn sent(&mut self, built: &Built, now: u64) {
+    pub(crate) fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.incarnation.send.max;
         if !matches!(self.incarnation.resend, Resend::No)
@@ -1610,7 +1594,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// timer starts. The per-millisecond timestamp byte cap can schedule a
     /// retry at `now + 1` in the same deadline slot. While data is outstanding
     /// that retry cannot send a persist probe.
-    pub const fn hold(&mut self, now: u64) {
+    pub(crate) const fn hold(&mut self, now: u64) {
         self.arm_persist(now);
         if matches!(self.incarnation.agreed.stamps, Stamps::On)
             & ((self.ts_byte_room() == 0)
@@ -1658,7 +1642,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The timers due at `now` (RFC 6298 section 5, RFC 9293 sections
     /// 3.8.6.1, 3.8.6.3 and 3.10.8).
     #[inline]
-    pub fn tick(&mut self, now: u64) {
+    pub(crate) fn tick(&mut self, now: u64) {
         if now > self.now {
             self.now = now;
         }

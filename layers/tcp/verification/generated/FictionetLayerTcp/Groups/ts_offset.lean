@@ -22,8 +22,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::ts_offset]:
-    Source: 'layers/tcp/src/lib.rs'
-    Visibility: public -/
+    Source: 'layers/tcp/src/lib.rs' -/
 def ts_offset
   (key : Array Std.U8 32#usize) (ends : conn.Ends) : Result Std.U32 := do
   let («local», remote) ← addresses_of ends.network

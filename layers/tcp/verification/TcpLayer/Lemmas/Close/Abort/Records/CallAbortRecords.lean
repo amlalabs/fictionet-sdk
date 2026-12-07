@@ -306,7 +306,7 @@ theorem call_abort_records
         | On =>
           simp only [ts_opt, hstmp, Option.some.injEq, Prod.mk.injEq] at hts_eq
           obtain ⟨rfl, -⟩ := hts_eq
-          have hoff := hrows.ts_offset_sync nm.row r hslI hft
+          have hoff := hrows.ts_offset_sync nm.row r hslI hft (Or.inl hstmp)
           dsimp only at hoff
           have hoff' : r.send_cold.ts_offset.val =
               tcpTsOffset key net inc.pair.localSocket.port inc.pair.remoteSocket.port % 4294967296 := by

@@ -312,48 +312,8 @@ and call log `l'`, and for the record's last log `inc2`. -/
 structure ChangedRows (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
     (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg))
-    (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
-  cold_mask_sound : ColdMaskSound row'
-  live_no_reset : row'.state ≠ .Closed → row'.reset = conn.Reset.None
-  live_no_close_report : row'.state ≠ .Closed → row'.reports.close = conn.CloseReport.None
-  est_fin_none : row'.state = .Established → row'.send.fin = .None
-  est_recv_fin : row'.state = .Established → row'.recv.fin = false
-  rx_shift_eq :
-    tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
-      tcpShiftFor config.receive_bytes.val
-  retrans_limits_wf : row'.retrans.r2_syn_ms = 180000#u64
-  syn_una_iss_sync : HasFourTuple row'.state →
-    ((row'.state = .SynSent ∨ row'.state = .SynReceived) → row'.send.una = row'.send.iss) ∧
-    (row'.send.una = row'.send.iss →
-      row'.state = .SynSent ∨ row'.state = .SynReceived ∨ row'.state = .FinWait1 ∨ row'.state = .Closing)
-  ts_offset_sync : HasFourTuple row'.state →
-    let net := match row'.ends.network with
-      | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
-      | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv
-    row'.send_cold.ts_offset.val =
-      (tcpTsOffset key net (UInt16.ofNat row'.ends.local_port.val)
-        (UInt16.ofNat row'.ends.remote_port.val)) % 4294967296
-  receive_shift_sync : HasFourTuple row'.state →
-    row'.agreed.receive_shift.val =
-      (match row'.state, row'.agreed.scaling with
-       | .SynSent, _ => tcpShiftFor config.receive_bytes.val
-       | _, .On => tcpShiftFor config.receive_bytes.val
-       | _, .Off => 0)
-  pre_sync_clean :
-    (row'.state = .Closed →
-      row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
-    (row'.state = .Listen →
-      row'.send.fin = conn.Fin.None ∧ row'.recv.fin = false ∧
-      row'.recv_buffer.len = 0#usize ∧
-      row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
-    (row'.state = .SynSent →
-      row'.recv.fin = false ∧ row'.recv_buffer.len = 0#usize ∧
-      row'.send.max.val ≤ row'.send.iss.val + 1 ∧
-      row'.agreed.receive_shift.val = tcpShiftFor config.receive_bytes.val ∧
-      row'.early.len = 0#usize)
-  send_max_le_buf : HasFourTuple row'.state →
-    row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
-      (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
+    (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg)
+    : Prop extends RowClauses laws config key row' where
   reopen_no_syn_data : ∀ y m, (inc2.start = .reopened ∧
     inc2.carried.getLast? = some (.entry (.received y m))) →
     y.d.queued = [] ∧ y.seg.header.flags.fin = false
@@ -430,15 +390,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
-/-- The row clauses of the changed row. -/
-theorem ChangedRows.rowClauses {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
-    {at_ : Usize} {row' : conn.Conn Bf Rn} {inc2 : Inc Msg}
-    (C : ChangedRows mem laws config key s' cs' l' at_ row' inc2) : RowClauses laws config key row' :=
-  { cold_mask_sound := C.cold_mask_sound, live_no_reset := C.live_no_reset, live_no_close_report := C.live_no_close_report
-    est_fin_none := C.est_fin_none, est_recv_fin := C.est_recv_fin, rx_shift_eq := C.rx_shift_eq, retrans_limits_wf := C.retrans_limits_wf
-    syn_una_iss_sync := C.syn_una_iss_sync, ts_offset_sync := C.ts_offset_sync, receive_shift_sync := C.receive_shift_sync
-    pre_sync_clean := C.pre_sync_clean, send_max_le_buf := C.send_max_le_buf }
-
 theorem rowsInv_after
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -474,7 +425,7 @@ theorem rowsInv_after
   · obtain ⟨n, hc, hle⟩ := hRows.count_ok; exact ⟨n, by rw [H.count]; exact hc, hle⟩
   · intro i r0 hs0
     rcases slot_after H i r0 hs0 with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-    · exact C.rowClauses
+    · exact C.toRowClauses
     · exact hRows.rows i r0 hs
   · intro nm0 hnm0 inc0 hinc0 hcr
     have hnm_l := (names_after H nm0).mp hnm0

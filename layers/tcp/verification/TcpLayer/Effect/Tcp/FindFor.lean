@@ -379,23 +379,14 @@ theorem find_for_of_rows {s s' : Tcp M Bf Rn Rw Ow} (sameRows : s'.rows = s.rows
   simp only [TcpEffect.Tcp.find_for_eq]
   rw [sameRows]
 
-/-- Over lawful rows `find_for` always answers. -/
-theorem find_for_ok
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+/-- When every slot below the row count answers, `find_for` answers. -/
+theorem find_for_ok_of_answers
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
     {count : Usize}
-    (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count) :
+    (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
+    (every : ∀ j : Usize, j.val < count.val → ∃ m, Answers mem s.rows net sp dp j m) :
     ∃ res, Tcp.find_for mem s net sp dp = ok res := by
-  -- Every slot answers; the walk then picks the first connection, else the
-  -- first listener, else none.
-  have every : ∀ j : Usize, ∃ m, Answers mem s.rows net sp dp j m := by
-    intro j
-    obtain ⟨o, -, ho, -⟩ := hRows.1 s.rows j
-    cases o with
-    | none => exact ⟨_, Or.inl ⟨ho, rfl⟩⟩
-    | some r =>
-      obtain ⟨m, hm⟩ := matches_peer_ok r net sp dp
-      exact ⟨m, Or.inr ⟨r, ho, hm⟩⟩
+  -- The walk picks the first connection, else the first listener, else none.
   have walk : ∀ (fuel : Nat) (listener at_ : Usize), count.val - at_.val ≤ fuel →
       ∃ res, Tcp.find_for_loop mem s.rows net sp dp count listener at_ = ok res := by
     intro fuel
@@ -413,7 +404,7 @@ theorem find_for_ok
       · have hltv : at_.val < count.val := hlt
         obtain ⟨at1, hat1, hat1v⟩ := Loop.loopIndex_next at_ count hltv
         simp only [hlt, ↓reduceIte]
-        obtain ⟨m, here⟩ := every at_
+        obtain ⟨m, here⟩ := every at_ hltv
         rcases here with ⟨ho, rfl⟩ | ⟨r, ho, hm⟩
         · rw [ho, bind_ok]; simp only []; rw [hat1, bind_ok]
           exact ih listener at1 (by omega)
@@ -431,5 +422,20 @@ theorem find_for_ok
   simp only [TcpEffect.Tcp.find_for_eq]
   rw [hc, bind_ok]
   exact walk count.val count 0#usize (by omega)
+
+/-- Over lawful rows `find_for` always answers. -/
+theorem find_for_ok
+    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+    {count : Usize}
+    (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count) :
+    ∃ res, Tcp.find_for mem s net sp dp = ok res := by
+  refine find_for_ok_of_answers s net sp dp hc (fun j _ => ?_)
+  obtain ⟨o, -, ho, -⟩ := hRows.1 s.rows j
+  cases o with
+  | none => exact ⟨_, Or.inl ⟨ho, rfl⟩⟩
+  | some r =>
+    obtain ⟨m, hm⟩ := matches_peer_ok r net sp dp
+    exact ⟨m, Or.inr ⟨r, ho, hm⟩⟩
 
 end TcpLayerFindFor

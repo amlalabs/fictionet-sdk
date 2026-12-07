@@ -499,8 +499,9 @@ theorem arrive_synSent_synAck_bare_records_of
     exact TcpLayerTopHandshakeSynSentEstKept.lt32_succ _
   have offset0 := TcpLayerTopDataGeneralGoRttInputs.ts_offset_of_pair rows slot fourTuple pair
     pairNetwork ports.1 ports.2.1
-  have offset : c.send_cold.ts_offset.val =
-      tcpTsOffset key net' x.seg.header.dstPort x.seg.header.srcPort % 4294967296 := offset0
+  have offset : TcpLayerUser.connSynTimestampOffer c = true → c.send_cold.ts_offset.val =
+      tcpTsOffset key net' x.seg.header.dstPort x.seg.header.srcPort % 4294967296 :=
+    fun ho => offset0 (Or.inr ⟨state, ho⟩)
   have rttm : RttmOk net' (tcpLocalConfigOf config.receive_bytes key) a' inc.proto x :=
     synAck_rttmOk (c := c) (a := a') (p := inc.proto) (x := x) (seg := sg) config.receive_bytes
       key net' rfl htv offset nativeAt.symm rfl specAckOn

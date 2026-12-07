@@ -1,4 +1,4 @@
-#![no_std]
+#![cfg_attr(not(test), no_std)]
 //! TCP as one layer of Fictionet's fused stack (RFC 9293, with RFC 7323's
 //! window scaling and timestamps, RFC 6298's retransmission timer, RFC
 //! 5681's congestion control and RFC 5961's checks).
@@ -30,38 +30,72 @@ mod ring;
 mod seq;
 mod stream;
 #[cfg(feature = "trace")]
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    clippy::needless_pass_by_ref_mut,
+    reason = "the recorder's hooks take each argument and result of a traced call by reference, as the derive hands them"
+)]
 pub mod trace;
 mod user;
 
-#[cfg(feature = "trace")]
+#[cfg(all(feature = "trace", not(test)))]
 extern crate std;
 
-pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
-pub use assemble::{Run, Runs};
-pub use congestion::{Algorithm, Congestion, HyStart, Recovery, Repair};
+// The layer's tests (`tests/common`, `tests/suite`) are built inside the
+// crate, so they can read the fields of `Tcp` and `Conn`, which are the
+// crate's own. They name the crate `fictionet_layer_tcp`, as a caller does.
+#[cfg(test)]
+extern crate self as fictionet_layer_tcp;
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod common;
+#[cfg(test)]
+#[path = "../tests/suite/mod.rs"]
+mod suite;
+
+// The crate's own names for what its modules hold; the API is `pub`. The
+// layer's tests and the trace tool read the rest.
+pub(crate) use arrive::seg_of;
+pub(crate) use arrive::{ACK, CWR, ECE, FIN, RST, Reply, SYN, Seg, URG, has};
+#[cfg(test)]
+pub(crate) use arrive::{PSH, acceptable};
+pub use assemble::Run;
+#[cfg(test)]
+pub(crate) use assemble::Runs;
+#[cfg(any(test, feature = "trace"))]
+pub(crate) use congestion::Algorithm;
+#[cfg(test)]
+pub(crate) use congestion::{Congestion, Recovery, Repair};
+#[cfg(test)]
 #[cfg(feature = "cubic")]
-pub use congestion::{
-    CUBIC_DELTA_MAX_MS, Cubic, cubic_duplicate_ack, cubic_idle_restart, cubic_k_ms, cubic_new_ack,
-    cubic_on_ece, cubic_on_loss, cubic_ssthresh, cubic_target, cubic_timeout, cubic_w,
-    cubic_w_max_update, icbrt,
+pub(crate) use congestion::{
+    Cubic, cubic_k_ms, cubic_new_ack, cubic_on_loss, cubic_ssthresh, cubic_timeout, cubic_w, icbrt,
 };
-pub use conn::{
-    Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,
-    Conn, Crossing, DEFAULT_CHALLENGE_LIMIT, DEFAULT_R2_MS, Ecn, EcnState, Ends, Fin, FirstHandoff,
-    FirstSynAck, IcmpReport, Idle, Incarnation, Isn, KarnRtt, KeepAlive, MIN_R2_SYN_MS, MSL_MS,
-    Nagle, Opened, PartialAck, R1_RETRANSMISSIONS, RecoveryExit, RecvCold, ReopenState, Report,
-    ReportSwitch, Reports, Reset, RetransLimits, Sack, Scaling, SendCold, Settings, Stamps, State,
-    Timers,
+pub use conn::Conn;
+#[cfg(any(test, feature = "trace"))]
+pub(crate) use conn::ReportSwitch;
+#[cfg(test)]
+pub(crate) use conn::{Answered, MSL_MS, Opened, Reports, Sack, Scaling};
+pub(crate) use conn::{Bound, Ends, Fin, Idle, KeepAlive, Report, Reset, State};
+pub(crate) use conn::{COLD_DEFERRED, COLD_TX, RecoveryExit, Stamps};
+#[cfg(test)]
+pub(crate) use conn::{
+    COLD_RX, ChallengeLimit, CloseReport, FirstHandoff, FirstSynAck, Incarnation, Isn,
+    R1_RETRANSMISSIONS, ReopenState, RetransLimits,
 };
-pub use icmp::{Effect, MTU_MIN_V4, MTU_MIN_V6};
+#[cfg(any(test, feature = "trace"))]
+pub(crate) use conn::{Ecn, Nagle, Settings};
+pub(crate) use icmp::Effect;
 pub use memory::{Arenas, Config, Layout, MAX_HALF, Memory, layout, runs_for};
-pub use output::{Built, Plan, Planned, shift_for};
-pub use ring::Ring;
-pub use seq::{CYCLE, FAR, lift_seq, lt32, reached, sub0, wire};
-pub use stream::Status;
-pub use user::{
-    CallError, EPHEMERAL_FIRST, Receive, ephemeral_port, invalid_remote, unspecified_remote,
-};
+#[cfg(test)]
+pub(crate) use output::shift_for;
+pub(crate) use output::{Built, Plan, Planned};
+#[cfg(test)]
+pub(crate) use seq::CYCLE;
+pub(crate) use seq::{FAR, reached, wire};
+pub(crate) use seq::{lift_seq, lt32, sub0};
+pub(crate) use user::{CallError, Receive};
+pub use user::{EPHEMERAL_FIRST, ephemeral_port, invalid_remote, unspecified_remote};
 
 use fictionet_codec::checksum::Internet;
 use fictionet_core::Address;
@@ -69,8 +103,7 @@ use fictionet_core::endpoints::{isn_hash, ts_offset_hash};
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_core::layer::{Places, Rows};
 use fictionet_interface_datagrams::{
-    Datagram, Errored, IpSend, LinkCast, PortUnreachable, Query, SendRefusal, TooBig, Up, Upward,
-    length,
+    Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
 };
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
@@ -101,7 +134,7 @@ use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 /// What IP's facts about a datagram let TCP do with a SYN it carries
 /// (RFC 9293 section 3.9.2.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Syns {
+pub(crate) enum Syns {
     /// Take it.
     Taken,
     /// Ignore it: "An incoming SYN with an invalid source address MUST be
@@ -118,8 +151,12 @@ pub enum Syns {
 /// from a source invalid as a source (a directed broadcast, or an IPv6
 /// anycast address). The addresses themselves TCP tests on the segment's
 /// network (`syn_ignored`).
+#[allow(
+    dead_code,
+    reason = "used only by the layer's tests and the trace tool; goes when they drive the host through its API"
+)]
 #[must_use]
-pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
+pub(crate) const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
     let link = d.link;
     let to_broadcast = d.directed_broadcast | !matches!(link, LinkCast::Unicast);
     let from_invalid = d.source_directed_broadcast | d.source_anycast;
@@ -143,7 +180,7 @@ pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
 /// section 2.5.2).
 #[must_use]
 #[inline]
-pub const fn syn_ignored(flags: u8, syns: Syns, network: &Network) -> bool {
+pub(crate) const fn syn_ignored(flags: u8, syns: Syns, network: &Network) -> bool {
     if !has(flags, SYN) {
         return false;
     }
@@ -172,23 +209,23 @@ const fn syn_source_unspecified(network: &Network) -> bool {
 #[derive(Clone, Copy, Debug)]
 pub struct Owed {
     /// The ends, as a segment this host sends reads them.
-    pub ends: Ends,
+    pub(crate) ends: Ends,
     /// The reset's sequence number.
-    pub seq: u32,
+    pub(crate) seq: u32,
     /// Its acknowledgment number; zero without the ACK bit.
-    pub ack: u32,
+    pub(crate) ack: u32,
     /// Its control bits: RST, or RST and ACK.
-    pub flags: u8,
+    pub(crate) flags: u8,
     /// Per-connection Diffserv / TOS octet (RFC 9293 MUST-48).
-    pub tos: u8,
+    pub(crate) tos: u8,
     /// Per-connection IP TTL / Hop Limit (RFC 9293 MUST-49).
-    pub hop_limit: Option<u8>,
+    pub(crate) hop_limit: Option<u8>,
     /// Whether the reset carries an RFC 7323 Timestamps option.
-    pub ts_present: bool,
+    pub(crate) ts_present: bool,
     /// `TSval` carried when `ts_present` is true.
-    pub ts_val: u32,
+    pub(crate) ts_val: u32,
     /// `TSecr` carried when `ts_present` is true.
-    pub ts_ecr: u32,
+    pub(crate) ts_ecr: u32,
 }
 
 impl PartialEq for Owed {
@@ -213,7 +250,7 @@ pub const RESETS: usize = 4;
 
 /// What became of a segment from IP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Arrived {
+pub(crate) enum Arrived {
     /// Not taken: the host holds as many resets as it can, and sends one
     /// at the next pull. The segment is lost, as one lost on the wire.
     Untaken,
@@ -230,7 +267,7 @@ pub enum Arrived {
 
 /// The segment `prepare` chose: a reset the host owes, or a row's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Prepared {
+pub(crate) enum Prepared {
     /// None.
     Nothing,
     /// The first reset owed.
@@ -240,66 +277,75 @@ pub enum Prepared {
 }
 
 /// Bit in `Tcp::deferred_mask`: at least one row has `COLD_DEFERRED` set.
-pub const DEFERRED_ROWS: u8 = 0x01;
+pub(crate) const DEFERRED_ROWS: u8 = 0x01;
 /// Bit in `Tcp::deferred_mask`: the head closed-port reset in `owed` was
 /// deferred by the layer below at `deferred_at`.
-pub const DEFERRED_OWED: u8 = 0x02;
+pub(crate) const DEFERRED_OWED: u8 = 0x02;
 
 /// The host: its rows, and the resets it owes, in the arenas `M` names.
 pub struct Tcp<M: Memory> {
     /// The rows.
-    pub rows: M::Rows,
+    ///
+    /// Public because the stack's fused egress (`stack/src/tx.rs`, translated
+    /// and proved) reads it.
+    pub(crate) rows: M::Rows,
     /// The resets owed, `owed_len` from `owed_start` round, in the owed
     /// arena.
-    pub owed: M::Owed,
+    pub(crate) owed: M::Owed,
     /// Where the first owed lies.
-    pub owed_start: usize,
+    pub(crate) owed_start: usize,
     /// How many.
-    pub owed_len: usize,
+    pub(crate) owed_len: usize,
     /// The secret key of the ISN's keyed function `F()` (RFC 6528 section
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
-    pub key: [u8; 32],
+    pub(crate) key: [u8; 32],
     /// The generation of the last name an OPEN gave. Every OPEN takes the
     /// next one, so a name is never given twice in the host's life, even
     /// to a row seated again in the same place.
-    pub generation: u64,
+    pub(crate) generation: u64,
     /// The row a pull looks at first.
-    pub turn: usize,
+    pub(crate) turn: usize,
     /// What `prepare` chose.
-    pub prepared: Prepared,
+    ///
+    /// Public because the stack's fused egress (`stack/src/tx.rs`, translated
+    /// and proved) reads it.
+    pub(crate) prepared: Prepared,
     /// The row's segment `prepare` chose, built, kept in place for `emit`
     /// to write.
-    pub built: Built,
+    pub(crate) built: Built,
     /// Fast-path flag: true only when at least one row has a pending upward
     /// report for `pull` (0 extra work on steady-state hot path).
-    pub reports_owed: bool,
+    pub(crate) reports_owed: bool,
     /// Fast-path flag: true only when at least one row has pending negative
     /// delivery advice for IP (`ADVISE_DELIVPROB`, RFC 9293 §3.8.3 (b)).
-    pub advice_owed: bool,
+    ///
+    /// Public because the stack's fused egress (`stack/src/tx.rs`, translated
+    /// and proved) reads it.
+    pub(crate) advice_owed: bool,
     /// What the last ICMP error [`Tcp::report`] took reports of a path,
     /// when it was a Fragmentation Needed or Packet Too Big quoting a
     /// sequence number of a connection's in SND.UNA up to SND.MAX: IP may
     /// lower the path MTU (Linux `tcp_v4_err` checks the sequence number
     /// before `tcp_v4_mtu_reduced`). The layer that hands TCP its errors
     /// reads and clears it.
-    pub too_big: Option<TooBig>,
+    pub(crate) too_big: Option<TooBig>,
     /// Fast-path bitmask: `DEFERRED_ROWS` when at least one row was deferred,
     /// `DEFERRED_OWED` when the head owed reset was deferred at `deferred_at`.
-    pub deferred_mask: u8,
+    pub(crate) deferred_mask: u8,
     /// Timestamp `now` at which outputs were deferred by the layer below.
-    pub deferred_at: u64,
+    pub(crate) deferred_at: u64,
     /// Host-wide monotonic clock (maximum `now` seen across all host entries),
     /// matching `Rfc.clock l now = max (latest l) now`.
-    pub clock: u64,
+    pub(crate) clock: u64,
     /// What the clause checker's recorder keeps of the host's calls.
     #[cfg(feature = "trace")]
-    pub trace: trace::HostTrace,
+    pub(crate) trace: trace::HostTrace,
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
 /// with its ports, seen from this host.
 #[must_use]
-pub const fn ends_of(network: &Network, source_port: u16, destination_port: u16) -> Ends {
+pub(crate) const fn ends_of(network: &Network, source_port: u16, destination_port: u16) -> Ends {
     let local = match network {
         Network::V4 {
             source,
@@ -325,7 +371,7 @@ pub const fn ends_of(network: &Network, source_port: u16, destination_port: u16)
 
 /// Whether two ends are the same pair of sockets.
 #[must_use]
-pub const fn same_ends(a: &Ends, b: &Ends) -> bool {
+pub(crate) const fn same_ends(a: &Ends, b: &Ends) -> bool {
     if (a.local_port != b.local_port) | (a.remote_port != b.remote_port) {
         return false;
     }
@@ -361,7 +407,7 @@ const ISS_PER_MS: u32 = 250;
 /// The local and remote addresses of `network`, a network as a segment
 /// this host sends reads it (local source).
 #[must_use]
-pub const fn addresses_of(network: &Network) -> (Address, Address) {
+pub(crate) const fn addresses_of(network: &Network) -> (Address, Address) {
     match *network {
         Network::V4 {
             source,
@@ -384,7 +430,7 @@ pub const fn addresses_of(network: &Network) -> (Address, Address) {
 #[must_use]
 #[cold]
 #[inline(never)]
-pub fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
+pub(crate) fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
     let (local, remote) = addresses_of(&ends.network);
     let offset = isn_hash(key, &local, ends.local_port, &remote, ends.remote_port);
     offset.wrapping_add((now as u32).wrapping_mul(ISS_PER_MS))
@@ -398,7 +444,7 @@ pub fn isn(key: &[u8; 32], ends: &Ends, now: u64) -> u32 {
 #[must_use]
 #[cold]
 #[inline(never)]
-pub fn ts_offset(key: &[u8; 32], ends: &Ends) -> u32 {
+pub(crate) fn ts_offset(key: &[u8; 32], ends: &Ends) -> u32 {
     let (local, remote) = addresses_of(&ends.network);
     ts_offset_hash(key, &local, ends.local_port, &remote, ends.remote_port)
 }
@@ -436,7 +482,7 @@ const fn quoted_ends(original: &[u8]) -> Option<(Address, Address)> {
 /// The addresses of an IP header as TCP's pseudo-header reads them; `None`
 /// when the two are of different families.
 #[must_use]
-pub const fn network_of(source: Address, destination: Address) -> Option<Network> {
+pub(crate) const fn network_of(source: Address, destination: Address) -> Option<Network> {
     match (source, destination) {
         (Address::V4(s), Address::V4(d)) => Some(Network::V4 {
             source: u32::from_be_bytes(s),
@@ -450,22 +496,20 @@ pub const fn network_of(source: Address, destination: Address) -> Option<Network
     }
 }
 
-/// The SEND of a segment over `network` (RFC 1122 3.4; RFC 9293 3.9.2).
-///
-/// Its addresses and protocol, the default TOS and hop limit, DF set (RFC
-/// 7323 section 5.7: "The only way to protect against incorrect IP
-/// fragment reassembly is to not allow the segments to be fragmented"),
-/// no options; the segment's length (RFC 1122 3.4 SEND's `len`), the
-/// segment written in place behind IP's header.
-#[must_use]
-pub const fn send_of(network: &Network, len: usize) -> ToIp {
-    send_of_with(network, len, 0, None)
-}
-
 /// The SEND of a segment over `network` with per-connection `tos` (Diffserv /
 /// ECN, RFC 9293 MUST-48, RFC 3168) and `hop_limit` (TTL, RFC 9293 MUST-49).
+///
+/// Its addresses and protocol, DF set (RFC 7323 section 5.7: "The only way
+/// to protect against incorrect IP fragment reassembly is to not allow the
+/// segments to be fragmented"), no options; the segment's length (RFC 1122
+/// 3.4 SEND's `len`), the segment written in place behind IP's header.
 #[must_use]
-pub const fn send_of_with(network: &Network, len: usize, tos: u8, hop_limit: Option<u8>) -> ToIp {
+pub(crate) const fn send_of_with(
+    network: &Network,
+    len: usize,
+    tos: u8,
+    hop_limit: Option<u8>,
+) -> ToIp {
     let (source, destination) = addresses_of(network);
     IpSend {
         source,
@@ -574,41 +618,9 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// The row whose connection the segment with `ends` belongs to: a
-    /// synchronizing or synchronized row with those ends, or else a row in
-    /// LISTEN on the local port.
-    #[allow(
-        clippy::inline_always,
-        reason = "inlining into Tcp::take keeps Ends in registers and avoids stack STLF"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    #[must_use]
-    pub fn find(&self, ends: &Ends) -> Option<usize> {
-        let count = self.rows.count();
-        let mut listener = count;
-        let mut at = 0;
-        while at < count {
-            if let Some(row) = self.rows.row(at) {
-                match matches_row(row, ends) {
-                    Match::Connection => return Some(at),
-                    Match::Listener => {
-                        if listener == count {
-                            listener = at;
-                        }
-                    }
-                    Match::No => {}
-                }
-            }
-            at += 1;
-        }
-        if listener < count {
-            Some(listener)
-        } else {
-            None
-        }
-    }
-
-    /// Like [`find`](Self::find), comparing against the incoming `network`
+    /// The row whose connection a segment belongs to: a synchronizing or
+    /// synchronized row with its ends, or else a row in LISTEN on the
+    /// local port. It compares against the incoming `network`
     /// (peer as source) and ports in place without copying `Network` into
     /// `Ends` on the hot path.
     #[allow(
@@ -649,7 +661,7 @@ impl<M: Memory> Tcp<M> {
     /// The row holding the connection with `ends`, synchronizing or
     /// synchronized; a listener does not count.
     #[must_use]
-    pub fn connection(&self, ends: &Ends) -> Option<usize> {
+    pub(crate) fn connection(&self, ends: &Ends) -> Option<usize> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
@@ -673,7 +685,7 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::report))]
-    pub fn report(&mut self, e: Errored<&[u8]>) {
+    pub(crate) fn report(&mut self, e: Errored<&[u8]>) {
         self.too_big = None;
         if e.protocol != 6 || e.bytes().len() < 2 {
             return;
@@ -801,7 +813,13 @@ impl<M: Memory> Tcp<M> {
         reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
     )]
     #[cfg_attr(feature = "trace", traced(host::take))]
-    pub fn take(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
+    pub(crate) fn take(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        now: u64,
+    ) -> Arrived {
         let now = self.step_clock(now);
         if bytes.len() >= 20 {
             let w0 = be32(bytes, 0);
@@ -966,7 +984,7 @@ impl<M: Memory> Tcp<M> {
     /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
     /// (RFC 3168 section 6.1).
     #[cfg_attr(feature = "trace", traced(host::take_with_ce))]
-    pub fn take_with_ce(
+    pub(crate) fn take_with_ce(
         &mut self,
         network: &Network,
         bytes: &[u8],
@@ -1202,29 +1220,6 @@ impl<M: Memory> Tcp<M> {
             }
     }
 
-    /// The next segment owed at `now`, chosen and kept for `emit`: a reset
-    /// the host owes, else a row's, each row in turn. Its length and
-    /// addresses.
-    #[allow(
-        clippy::inline_always,
-        reason = "the walk over clear rows is a few instructions, made in every pull"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    #[cfg_attr(feature = "trace", traced(host::choose))]
-    pub fn choose(&mut self, now: u64) -> Option<(usize, Network)> {
-        let Some(len) = self.choose_len(now) else {
-            return None;
-        };
-        match self.prepared {
-            Prepared::Reset => Some((len, self.owed.as_ref()[self.owed_start].ends.network)),
-            Prepared::Row(at) => match self.rows.row(at) {
-                Some(row) => Some((len, row.incarnation.ends.network)),
-                None => None,
-            },
-            Prepared::Nothing => None,
-        }
-    }
-
     /// Chooses the next segment owed at `now`, recording it in `self.prepared`,
     /// and returns only its wire length so callers can read its `Network` in
     /// place without copying the 48-byte enum through the stack.
@@ -1448,26 +1443,10 @@ impl<M: Memory> Tcp<M> {
         })
     }
 
-    /// Chooses the next segment and writes it into the start of `out`.
-    /// Its length and addresses, or `None` when nothing is owed or `out` is
-    /// too short.
-    #[cfg_attr(feature = "trace", traced(host::pull, out))]
-    pub fn pull(&mut self, out: &mut [u8], now: u64) -> Option<(usize, Network)> {
-        let Some((len, network)) = self.choose(now) else {
-            return None;
-        };
-        if out.len() < len {
-            self.prepared = Prepared::Nothing;
-            return None;
-        }
-        self.write_chosen(now, &mut out[..len]);
-        Some((len, network))
-    }
-
-    /// Writes the segment `choose` chose into `out`, as long as it said,
+    /// Writes the segment `prepare` chose into `out`, as long as it said,
     /// and records that it went.
     #[cfg_attr(feature = "trace", traced(host::write_chosen, out))]
-    pub fn write_chosen(&mut self, now: u64, out: &mut [u8]) {
+    pub(crate) fn write_chosen(&mut self, now: u64, out: &mut [u8]) {
         let now = self.step_clock(now);
         match self.prepared {
             Prepared::Reset => self.write_reset(out),
@@ -1490,7 +1469,7 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Nothing;
     }
 
-    /// The segment `choose` chose can never go: IP answered its SEND with
+    /// The segment `prepare` chose can never go: IP answered its SEND with
     /// an error (RFC 1122 3.4). It is recorded as sent, as one lost on the
     /// way: a reset is not owed again (RFC 9293 3.10.7.1 answers the next
     /// segment), and a row's segment goes again on its retransmission
@@ -1499,7 +1478,7 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::unsent_chosen))]
-    pub fn unsent_chosen(&mut self, now: u64) {
+    pub(crate) fn unsent_chosen(&mut self, now: u64) {
         let now = self.step_clock(now);
         match self.prepared {
             Prepared::Reset => {
@@ -1525,7 +1504,7 @@ impl<M: Memory> Tcp<M> {
         self.prepared = Prepared::Nothing;
     }
 
-    /// IP refused the segment `choose` chose as larger than the path to its
+    /// IP refused the segment `prepare` chose as larger than the path to its
     /// destination carries, and the path's MTU is `mtu` (RFC 1191 section
     /// 6.4 and RFC 8201 section 5.4: TCP uses the PMTU IP holds for the
     /// destination, however IP learned it; RFC 9293 section 3.7.1: `MMS_S`
@@ -1557,7 +1536,7 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::clear_deferred))]
-    pub fn clear_deferred(&mut self) {
+    pub(crate) fn clear_deferred(&mut self) {
         let had_rows = (self.deferred_mask & DEFERRED_ROWS) != 0;
         self.deferred_mask = 0;
         self.deferred_at = FAR;
@@ -1576,7 +1555,7 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// The segment `choose` chose cannot go yet: the layer below answered
+    /// The segment `prepare` chose cannot go yet: the layer below answered
     /// `Sending::Later` at `now`. Marks that row (or the head owed reset)
     /// deferred at `now` until time advances or `Layer::unblocked` fires, so
     /// `earliest` stops returning `0` while the layer below resolves and
@@ -1584,7 +1563,7 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::deferred_chosen))]
-    pub fn deferred_chosen(&mut self, now: u64) {
+    pub(crate) fn deferred_chosen(&mut self, now: u64) {
         let now = self.step_clock(now);
         match self.prepared {
             Prepared::Row(row) => {
@@ -1652,7 +1631,7 @@ impl<M: Memory> Tcp<M> {
     /// a segment is owed or held text waits for its persist timer to
     /// start; else the earliest deadline of its rows.
     #[must_use]
-    pub fn earliest(&self) -> u64 {
+    pub(crate) fn earliest(&self) -> u64 {
         if (self.owed_len > 0) & ((self.deferred_mask & DEFERRED_OWED) == 0) {
             return 0;
         }
@@ -1776,7 +1755,7 @@ impl<M: Memory> Tcp<M> {
     /// Whether another row (excluding `skip`) already holds an active TCB
     /// with `ends`.
     #[must_use]
-    pub fn connect_conflicts(&self, skip: usize, ends: &Ends) -> bool {
+    pub(crate) fn connect_conflicts(&self, skip: usize, ends: &Ends) -> bool {
         let count = self.rows.count();
         let mut i = 0;
         while i < count {
@@ -1796,8 +1775,7 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Whether `self.owed` currently holds a pending reset for `ends`.
-    #[cold]
-    #[inline(never)]
+    #[inline]
     fn owed_matches_ends(&self, ends: &Ends) -> bool {
         let places = self.owed.as_ref();
         let size = places.len();
@@ -1828,8 +1806,7 @@ impl<M: Memory> Tcp<M> {
     /// Checks whether row `at` can be reused for a new OPEN (a generation
     /// left to give, no unread upward report, and any pending abort reset
     /// can be flushed into `self.owed`).
-    #[cold]
-    #[inline(never)]
+    #[inline]
     fn row_reusable(&self, at: usize) -> bool {
         let Some(row) = self.rows.row(at) else {
             return false;
@@ -1845,8 +1822,7 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Flushes any pending abort reset on row `at` into `self.owed`.
-    #[cold]
-    #[inline(never)]
+    #[inline]
     fn flush_row_reset(&mut self, at: usize) {
         let Some(row) = self.rows.row_mut(at) else {
             return;
@@ -1884,7 +1860,11 @@ impl<M: Memory> Tcp<M> {
     /// `send_room` and reads the octets it receives in `readable`, then
     /// says how many. The calls that move data stay inline; the others go
     /// out of line.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "inlined into each caller, the call's kind is known there and the match folds away"
+    )]
+    #[inline(always)]
     #[cfg_attr(feature = "trace", traced(host::host_call))]
     pub fn host_call(&mut self, now: u64, call: TcpHostCall) -> TcpHostAnswer {
         let now = self.step_clock(now);
@@ -1958,14 +1938,12 @@ impl<M: Memory> Tcp<M> {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
         self.flush_row_reset(row);
-        let ts_off = ts_offset(&self.key, &ends);
         let generation = self.generation + 1;
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         };
         match c.open_active(ends, now, generation) {
             Ok(()) => {
-                c.incarnation.send_cold.ts_offset = ts_off;
                 self.generation = generation;
                 TcpHostAnswer::Named(TcpName { row, generation })
             }
@@ -1999,6 +1977,55 @@ impl<M: Memory> Tcp<M> {
                 TcpHostAnswer::Named(TcpName { row, generation })
             }
             Err(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
+        }
+    }
+
+    /// The caller's memory the rows live in, for what else the caller
+    /// keeps there. A row in it changes only through the host's calls.
+    #[inline]
+    #[must_use]
+    pub const fn memory(&self) -> &M::Rows {
+        &self.rows
+    }
+
+    /// The caller's memory the rows live in, to change what else the caller
+    /// keeps there. A row in it changes only through the host's calls.
+    #[inline]
+    pub const fn memory_mut(&mut self) -> &mut M::Rows {
+        &mut self.rows
+    }
+
+    /// Takes the path error recorded by the last [`Tcp::report`], if any.
+    #[inline]
+    #[must_use]
+    pub const fn take_too_big(&mut self) -> Option<TooBig> {
+        let too_big = self.too_big;
+        self.too_big = None;
+        too_big
+    }
+
+    /// Whether the segment `prepare` chose belongs to a connection row.
+    #[inline]
+    #[must_use]
+    pub const fn prepared_is_row(&self) -> bool {
+        matches!(self.prepared, Prepared::Row(_))
+    }
+
+    /// Whether the host currently owes no more segments for at most one row,
+    /// returning its next nonzero timer deadline when known without a full wake
+    /// scan, or `0` when it may still owe or has work now.
+    #[inline]
+    #[must_use]
+    pub fn single_row_idle_wake(&self) -> u64 {
+        if (self.owed_len | (self.deferred_mask as usize)) == 0
+            && self.rows.count() <= 1
+            && self.clock < FAR / 2
+            && let Some(row) = self.rows.row(0)
+            && !row.owes
+        {
+            row.incarnation.timers.wake
+        } else {
+            0
         }
     }
 
@@ -2073,7 +2100,11 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "inlined into the caller's RECEIVE, so the answer is not written to memory and read back"
+    )]
+    #[inline(always)]
     fn host_receive(&mut self, now: u64, name: TcpName, count: usize) -> TcpHostAnswer {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
@@ -2096,8 +2127,11 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    #[cold]
-    #[inline(never)]
+    #[allow(
+        clippy::inline_always,
+        reason = "inlined into the caller, whose row lookup it shares"
+    )]
+    #[inline(always)]
     fn host_close(&mut self, now: u64, name: TcpName) -> TcpHostAnswer {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
@@ -2119,8 +2153,11 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    #[cold]
-    #[inline(never)]
+    #[allow(
+        clippy::inline_always,
+        reason = "inlined into the caller, whose row lookup it shares"
+    )]
+    #[inline(always)]
     fn host_abort(&mut self, now: u64, name: TcpName) -> TcpHostAnswer {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
@@ -2174,6 +2211,9 @@ impl<M: Memory> Tcp<M> {
             row.now = now;
         }
         row.apply_setting(setting);
+        if row.takes_ts_offset(setting) {
+            row.incarnation.send_cold.ts_offset = ts_offset(&self.key, &row.incarnation.ends);
+        }
         TcpHostAnswer::Taken
     }
 
@@ -2183,7 +2223,7 @@ impl<M: Memory> Tcp<M> {
     #[cold]
     #[inline(never)]
     #[cfg_attr(feature = "trace", traced(host::pull_report))]
-    pub fn pull_report(&mut self) -> Pulled<ToUser> {
+    pub(crate) fn pull_report(&mut self) -> Pulled<ToUser> {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
@@ -2213,62 +2253,6 @@ impl<M: Memory> Tcp<M> {
         let _ = self.step_clock(now);
         self.pull_report()
     }
-
-    /// Pulls the next pending negative delivery advice for IP across all rows
-    /// (RFC 9293 §3.8.3 (b), RFC 1122 §3.4 `ADVISE_DELIVPROB`). Out of line so
-    /// steady-state TX pays zero cycles when `!self.advice_owed`.
-    #[cold]
-    #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(host::take_negative_advice))]
-    pub fn take_negative_advice(&mut self) -> Option<Query<Address>> {
-        let count = self.rows.count();
-        let mut at = 0;
-        while at < count {
-            if let Some(row) = self.rows.row_mut(at)
-                && row.incarnation.retrans.negative_advice_owed
-            {
-                let _ = row.take_negative_advice();
-                let (local_address, remote) = addresses_of(&row.incarnation.ends.network);
-                return Some(Query::Advise {
-                    positive: false,
-                    local_address,
-                    remote,
-                    tos: row.settings.tos,
-                });
-            }
-            at += 1;
-        }
-        self.advice_owed = false;
-        None
-    }
-
-    /// Runs every row's timers due at `now`.
-    #[cfg_attr(feature = "trace", traced(host::tick))]
-    pub fn tick(&mut self, now: u64) {
-        let now = self.step_clock(now);
-        let count = self.rows.count();
-        let mut at = 0;
-        while at < count {
-            let (reported, advised) = if let Some(row) = self.rows.row_mut(at)
-                && (reached(row.incarnation.timers.wake, now) || row.time_wait_due(now))
-            {
-                row.tick(now);
-                (
-                    row.reports.pending,
-                    row.incarnation.retrans.negative_advice_owed,
-                )
-            } else {
-                (false, false)
-            };
-            if reported {
-                self.reports_owed = true;
-            }
-            if advised {
-                self.advice_owed = true;
-            }
-            at += 1;
-        }
-    }
 }
 
 /// Converts an internal [`Report`] into the shared boundary [`TcpReport`].
@@ -2287,6 +2271,7 @@ const fn tcp_report_of(r: Report) -> TcpReport {
 }
 
 /// Converts an internal [`CallError`] into the shared boundary [`TcpError`].
+#[inline]
 const fn tcp_error_of(e: CallError) -> TcpError {
     match e {
         CallError::ConnectionDoesNotExist => TcpError::ConnectionDoesNotExist,
@@ -2301,6 +2286,7 @@ const fn tcp_error_of(e: CallError) -> TcpError {
 
 /// Converts a live internal [`State`] into the shared boundary [`TcpState`],
 /// or `None` for `State::Closed`.
+#[inline]
 const fn tcp_state_of(state: State) -> Option<TcpState> {
     match state {
         State::Closed => None,
@@ -2318,6 +2304,8 @@ const fn tcp_state_of(state: State) -> Option<TcpState> {
 }
 
 /// STATUS of `row` (RFC 9293 section 3.10.6), or `None` in CLOSED.
+/// Inlined: a caller that reads one field of it computes only that one.
+#[inline]
 pub(crate) fn tcp_status_of<B: AsRef<[u8]> + AsMut<[u8]>, E>(
     row: &Conn<B, E>,
 ) -> Option<TcpStatus> {
@@ -2539,7 +2527,8 @@ fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[R
 /// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
 /// The timestamp offset (`send_cold.ts_offset`) is already seated when the
-/// row acquires its four-tuple (`open_active`, `listen`, or TIME-WAIT reopen).
+/// row may use Timestamps (`listen`, `host_set`, or the TIME-WAIT reopen in
+/// `arrive_row_with`).
 fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     key: &[u8; 32],
@@ -2711,7 +2700,14 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
                 return arrive::reset_for(seg);
             }
             let ends = ends_of(network, source_port, destination_port);
-            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
+            let reply = row.arrive_open_with(decoded, seg, bytes, ends, ce, now);
+            // A row reopened from TIME-WAIT by a fresh SYN takes its
+            // timestamp offset only when it offers Timestamps, as a SYN
+            // taken in LISTEN does: the agreement read the same offer.
+            if row.reopened_offering_timestamps() {
+                row.incarnation.send_cold.ts_offset = ts_offset(key, &row.incarnation.ends);
+            }
+            reply
         }
         _ => {
             let ends = ends_of(network, source_port, destination_port);
@@ -2742,9 +2738,12 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) & !has(seg.flags, FIN) {
-        let ts_off = ts_offset(key, &ends);
         row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
-        row.incarnation.send_cold.ts_offset = ts_off;
+        // The timestamp offset only for a row that offers Timestamps: the
+        // agreement `accept_syn` made read the same offer.
+        if row.settings.offer_timestamps {
+            row.incarnation.send_cold.ts_offset = ts_offset(key, &ends);
+        }
         if row.incarnation.agreed.send_mss == 0 {
             // An effective send MSS of 0 (RFC 9293 section 3.7.1) leaves no
             // room for text: back to LISTEN, the SYN answered with a reset.
@@ -2796,22 +2795,16 @@ const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run
 /// addresses and keeps what they carry; it sends its segments down with
 /// the addresses to send them with. It is the top of the chain: its user
 /// calls go to its rows.
-impl<'a, M: Memory> Takes<'a> for Tcp<M> {
-    type Below = FromIp<'a>;
-    type Above = ToUser;
-    type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
-    type UpperRefusal = TcpError;
-
-    /// A datagram from IP: the segment it carries, read where it lies in
-    /// the packet, over the addresses of its header; or an ICMP error, for
-    /// the connection it reports on.
+impl<M: Memory> Tcp<M> {
+    /// Out-of-line slow arrival path for IPv6, ECN CE, multicast/broadcast,
+    /// ICMP errors, and probe notifications.
+    #[cold]
+    #[inline(never)]
     #[allow(
-        clippy::inline_always,
-        reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
+        clippy::needless_pass_by_value,
+        reason = "Aeneas requires owned FromIp across match joins"
     )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    #[cfg_attr(feature = "trace", traced(host::arrive))]
-    fn arrive(
+    fn arrive_slow<'a>(
         &mut self,
         now: u64,
         below: FromIp<'a>,
@@ -2865,6 +2858,55 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
             }
         }
         Arrival::Done
+    }
+}
+
+impl<'a, M: Memory> Takes<'a> for Tcp<M> {
+    type Below = FromIp<'a>;
+    type Above = ToUser;
+    type Refusal = PortUnreachable<Datagram<&'a [u8]>>;
+    type UpperRefusal = TcpError;
+
+    /// A datagram from IP: the segment it carries, read where it lies in
+    /// the packet, over the addresses of its header; or an ICMP error, for
+    /// the connection it reports on.
+    #[allow(
+        clippy::inline_always,
+        reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    #[cfg_attr(feature = "trace", traced(host::arrive))]
+    fn arrive(
+        &mut self,
+        now: u64,
+        below: FromIp<'a>,
+    ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
+        match below {
+            Up::Upward(Upward::Transport { protocol, d }) => {
+                if !d.has_ipv6_header()
+                    & !d.directed_broadcast
+                    & matches!(d.link, LinkCast::Unicast)
+                {
+                    let (source, destination) = d.ipv4_endpoints();
+                    let network = Network::V4 {
+                        source,
+                        destination,
+                    };
+                    let ok = (destination >> 28 != 14) & (destination != u32::MAX);
+                    if ok && !ce_of(&network, &d) {
+                        let syns = if d.source_directed_broadcast | d.source_anycast {
+                            Syns::Ignored
+                        } else {
+                            Syns::Taken
+                        };
+                        let _ = self.take(&network, d.datagram(), syns, now);
+                        return Arrival::Done;
+                    }
+                }
+                self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }))
+            }
+            other => self.arrive_slow(now, other),
+        }
     }
 
     fn refused(&mut self, _now: u64, _why: TcpError) {}

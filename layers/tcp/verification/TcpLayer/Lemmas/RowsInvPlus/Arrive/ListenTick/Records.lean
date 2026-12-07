@@ -436,7 +436,7 @@ theorem listen_tick_records
             TcpLayerTopHandshakeConnOps.accept_syn_spec bR bM eR eM (bufLaw laws) row1
               decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends eff
           let stamped : conn.Conn Bf Rn :=
-            { acceptedRow with incarnation.send_cold := { acceptedRow.send_cold with ts_offset := offsetTs } }
+            { acceptedRow with incarnation.send_cold := { acceptedRow.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset acceptedRow offsetTs } }
           have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
               synHdrSize (current.settings.offer_timestamps && seg.stamps.isSome))) = false := by
             rw [stampsPresent]; exact usable
@@ -447,7 +447,7 @@ theorem listen_tick_records
               decoded.options.window_scale decoded.options.sack_permitted seg ends eff = ok (.None, stamped) := by
             rw [(TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM row1 after.key decoded.options.mss
               decoded.options.window_scale decoded.options.sack_permitted seg ends eff).2.2.1
-              noRst noAck (bne_iff_ne.mpr synSet) noFin, offsetRun, bind_ok, acceptRun, bind_ok]
+              offsetTs offsetRun noRst noAck (bne_iff_ne.mpr synSet) noFin, acceptRun, bind_ok]
             simp only [nonzeroMss, ↓reduceIte]; rfl
           have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
               decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.None, stamped) :=

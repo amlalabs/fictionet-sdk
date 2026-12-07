@@ -19,6 +19,7 @@
 //! the same starting window as the native transition.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
 use fictionet_layer_tcp::{
     ACK, Algorithm, Arenas, Config, Conn, ECE, Ecn, Ends, FIN, Memory, NO_RESET, Owed, RESETS,
@@ -136,12 +137,12 @@ impl Link {
         while a.rows[0].incarnation.state != State::Established
             || b.rows[0].incarnation.state != State::Established
         {
-            a.tick(now);
-            b.tick(now);
-            while let Some((n, _)) = a.pull(&mut out, now) {
+            a.fire_timers(now);
+            b.fire_timers(now);
+            while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
                 b.take(&AB, &out[..n], Syns::Taken, now);
             }
-            while let Some((n, _)) = b.pull(&mut out, now) {
+            while let Some((n, _)) = crate::common::pull(&mut b, &mut out, now) {
                 a.take(&BA, &out[..n], Syns::Taken, now);
             }
             now += 1;
@@ -172,13 +173,13 @@ impl Link {
     fn write(&mut self, segments: u64) {
         let n = (segments * self.mss()) as usize;
         let data = vec![0x5a; n];
-        assert_eq!(self.a.rows[0].send(&data).unwrap(), n);
+        assert_eq!(crate::common::row_send(&mut self.a, 0, &data).unwrap(), n);
     }
 
     /// Everything A sends now, all lost; counts the text segments.
     fn drain(&mut self) -> u64 {
         let mut segments = 0;
-        while let Some((n, _)) = self.a.pull(&mut self.out, self.now) {
+        while let Some((n, _)) = crate::common::pull(&mut self.a, &mut self.out, self.now) {
             if text_of(&self.out[..n]) > 0 {
                 segments += 1;
             }
@@ -485,10 +486,8 @@ fn sack_reentry_retransmits_the_new_una_first() {
         Recovery::Fast
     );
     let sequence = loop {
-        let (size, _) = link
-            .a
-            .pull(&mut link.out, link.now)
-            .expect("retransmission");
+        let (size, _) =
+            crate::common::pull(&mut link.a, &mut link.out, link.now).expect("retransmission");
         if text_of(&link.out[..size]) > 0 {
             break u32::from_be_bytes(link.out[4..8].try_into().unwrap());
         }
@@ -524,7 +523,7 @@ fn growth_before_an_entry_inside_a_previous_loss_window_is_recorded() {
     // The retransmission timeout inside the recovery.
     for _ in 0..4000 {
         l.now += 1;
-        l.a.tick(l.now);
+        l.a.fire_timers(l.now);
         if l.a.rows[0].incarnation.congestion.recovery != Recovery::Fast {
             break;
         }
@@ -548,7 +547,7 @@ fn growth_before_an_entry_inside_a_previous_loss_window_is_recorded() {
     // Six one-octet new segments.
     l.a.rows[0].set_nagle(false);
     for _ in 0..6 {
-        assert_eq!(l.a.rows[0].send(&[0x5a]).unwrap(), 1);
+        assert_eq!(crate::common::row_send(&mut l.a, 0, &[0x5a]).unwrap(), 1);
         assert_eq!(l.drain(), 1);
     }
     let max = l.max();
@@ -620,7 +619,7 @@ fn sack_entry_first_resend_goes_after_the_runs_merge() {
     let row = link.a.rows[0].incarnation;
     assert_eq!(row.congestion.duplicate_acks, 2);
     assert_eq!(format!("{:?}", row.resend), "First");
-    let (size, _) = link.a.pull(&mut link.out, link.now).expect("a segment");
+    let (size, _) = crate::common::pull(&mut link.a, &mut link.out, link.now).expect("a segment");
     let sequence = u32::from_be_bytes(link.out[4..8].try_into().unwrap());
     assert_eq!(sequence, wire(una));
     assert_eq!(text_of(&link.out[..size]) as u64, mss);

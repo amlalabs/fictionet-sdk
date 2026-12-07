@@ -58,45 +58,33 @@ def listen
       let b3 ← arrive.has seg.flags arrive.FIN
       if b2 && (¬ b3)
       then
-        let ts_off ← ts_offset key ends
         let row1 ←
           user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
             seg ends now
-        if row1.incarnation.agreed.send_mss = 0#u64
+        let i ←
+          if row1.settings.offer_timestamps
+          then
+            do
+            let i1 ← ts_offset key ends
+            ok
+              {
+                row1.incarnation
+                  with
+                  send_cold :=
+                    { row1.incarnation.send_cold with ts_offset := i1 }
+              }
+          else ok row1.incarnation
+        if i.agreed.send_mss = 0#u64
         then
           let row2 ←
             arrive.Conn.reset coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                row1
-                  with
-                  incarnation :=
-                    {
-                      row1.incarnation
-                        with
-                        send_cold :=
-                          { row1.incarnation.send_cold with ts_offset := ts_off
-                          }
-                    }
-              }
+              coreconvertAsMutESliceRunInst { row1 with incarnation := i }
           let r ← arrive.reset_for seg
           ok (r, row2)
-        else
-          ok (arrive.Reply.None,
-            {
-              row1
-                with
-                incarnation :=
-                  {
-                    row1.incarnation
-                      with
-                      send_cold :=
-                        { row1.incarnation.send_cold with ts_offset := ts_off }
-                  }
-            })
+        else ok (arrive.Reply.None, { row1 with incarnation := i })
       else ok (arrive.Reply.None, row)
 
 end fictionet_layer_tcp

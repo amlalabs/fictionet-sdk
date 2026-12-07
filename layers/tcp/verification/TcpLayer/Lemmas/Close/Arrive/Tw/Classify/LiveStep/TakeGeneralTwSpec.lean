@@ -77,22 +77,23 @@ theorem take_general_tw_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row2 decoded seg bytes row.ends ce now1 = ok (arrive.Reply.None, c') ∧
-      Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
-        ok (.Row i,
-          { s with
-            clock := now1,
-            rows := rows_final,
-            reports_owed := if c'.reports.pending then true else s.reports_owed }) ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c') ∧
-      (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
-  obtain ⟨ticked, row', rows, step, _, received, taken, count, chosen, other⟩ :=
+      (c'.incarnation.state ≠ .SynReceived →
+        Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes syns ce now1 =
+          ok (.Row i,
+            { s with
+              clock := now1,
+              rows := rows_final,
+              reports_owed := if c'.reports.pending then true else s.reports_owed }) ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows_final =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final i = ok (some c') ∧
+        (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)) := by
+  obtain ⟨ticked, row', rows, step, _, received, written⟩ :=
     take_general_tw_no_reopen_spec mem laws s rows' net bytes syns ce now1
       hsame hdec hseg hign hfind hrow htw hrfin hB hrx_lim hW huna_lim hsh htext hnow hnot_tw
       hnot_ut farRto hka_far hidle_eq hwake0 hrep_sound hadv_sound hends (Or.inl hno_reop)
-  exact ⟨ticked, row', rows, step, received, taken, count, chosen, other⟩
+  exact ⟨ticked, row', rows, step, received, written⟩
 
 #print axioms TcpLayerTopCloseArriveTwClassify.take_general_tw_spec
 

@@ -57,8 +57,6 @@ theorem Tcp.host_open_active_eq
                     self)
                 else
                   let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
-                  let ts_off ←
-                    ts_offset self1.key { network, local_port, remote_port }
                   let generation ← self1.generation + 1#u64
                   let (o2, row_mut_back) ←
                     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -79,23 +77,7 @@ theorem Tcp.host_open_active_eq
                         { network, local_port, remote_port } now generation
                     match r with
                     | core.result.Result.Ok _ =>
-                      let t :=
-                        row_mut_back (some
-                          {
-                            c1
-                              with
-                              incarnation :=
-                                {
-                                  c1.incarnation
-                                    with
-                                    send_cold :=
-                                      {
-                                        c1.incarnation.send_cold
-                                          with
-                                          ts_offset := ts_off
-                                      }
-                                }
-                          })
+                      let t := row_mut_back (some c1)
                       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                         { row, generation }, { self1 with rows := t, generation })
                     | core.result.Result.Err e =>
@@ -146,8 +128,6 @@ theorem Tcp.host_open_active_eq
                         self)
                     else
                       let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
-                      let ts_off ←
-                        ts_offset self1.key { network, local_port, remote_port }
                       let generation ← self1.generation + 1#u64
                       let (o3, row_mut_back) ←
                         memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
@@ -168,23 +148,7 @@ theorem Tcp.host_open_active_eq
                             c1 { network, local_port, remote_port } now generation
                         match r with
                         | core.result.Result.Ok _ =>
-                          let t :=
-                            row_mut_back (some
-                              {
-                                c2
-                                  with
-                                  incarnation :=
-                                    {
-                                      c2.incarnation
-                                        with
-                                        send_cold :=
-                                          {
-                                            c2.incarnation.send_cold
-                                              with
-                                              ts_offset := ts_off
-                                          }
-                                    }
-                              })
+                          let t := row_mut_back (some c2)
                           ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
                             { row, generation },
                             { self1 with rows := t, generation })

@@ -86,7 +86,7 @@ fn from_peer(seq: u32, ack: u32, flags: u8, window: u16, payload: &[u8]) -> Vec<
 fn drain(a: &mut Host, now: u64) -> Vec<(u32, u32)> {
     let mut out = vec![0u8; 1600];
     let mut sent = Vec::new();
-    while let Some((n, _)) = a.pull(&mut out, now) {
+    while let Some((n, _)) = crate::common::pull(a, &mut out, now) {
         let d = segment::decode(&UP, &out[..n]).expect("decodes");
         let text = n - 4 * usize::from(d.fields.data_offset);
         sent.push((d.fields.sequence, text as u32));
@@ -109,7 +109,7 @@ fn una_advanced_by_an_old_segment_keeps_the_offered_edge() {
     };
     a.connect(0, ends, 1).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 1).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
     let syn = segment::decode(&UP, &out[..n]).unwrap();
     let iss = syn.fields.sequence;
     let peer_isn: u32 = 1000;
@@ -120,7 +120,7 @@ fn una_advanced_by_an_old_segment_keeps_the_offered_edge() {
     let _ = drain(&mut a, 1);
 
     // Two segments fill the window of 1072: the edge is ISS + 1 + 1072.
-    a.rows[0].send(&[9; 4000]).unwrap();
+    crate::common::row_send(&mut a, 0, &[9; 4000]).unwrap();
     let sent = drain(&mut a, 2);
     let edge = iss.wrapping_add(1 + 1072);
     for (seq, len) in &sent {
@@ -174,13 +174,13 @@ fn una_advanced_by_a_predicted_old_ack_keeps_the_offered_edge() {
     };
     a.connect(0, ends, 1).unwrap();
     let mut out = vec![0u8; 1600];
-    let (n, _) = a.pull(&mut out, 1).unwrap();
+    let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
     let iss = segment::decode(&UP, &out[..n]).unwrap().fields.sequence;
     let peer_isn: u32 = 1000;
     let syn_ack = from_peer(peer_isn, iss.wrapping_add(1), 0x12, 1072, &[]);
     let _ = a.take(&DOWN, &syn_ack, Syns::Taken, 1);
     let _ = drain(&mut a, 1);
-    a.rows[0].send(&[9; 4000]).unwrap();
+    crate::common::row_send(&mut a, 0, &[9; 4000]).unwrap();
     let _ = drain(&mut a, 2);
     let edge = iss.wrapping_add(1 + 1072);
 

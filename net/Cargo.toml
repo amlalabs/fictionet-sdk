@@ -20,7 +20,7 @@ workspace = true
 
 [features]
 # Inline hints stop forcing inlining, for the smallest code.
-small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-engine-dhcp?/small", "fictionet-engine-dns?/small", "fictionet-interface-byte-stream/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-datagrams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-dhcp?/small", "fictionet-proto-dns?/small", "fictionet-proto-tcp/small", "fictionet-proto-udp/small", "fictionet-stack/small"]
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-engine-dhcp?/small", "fictionet-engine-dns?/small", "fictionet-interface-byte-stream/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-dhcp?/small", "fictionet-proto-dns?/small", "fictionet-proto-tcp/small", "fictionet-proto-udp/small", "fictionet-stack/small"]
 default = ["std", "async", "socket-dhcpv4", "socket-dns", "socket-tcp-cubic"]
 std = ["alloc"]
 alloc = []
@@ -54,6 +54,7 @@ fictionet-layer-link = { version = "0.1.0", path = "../layers/link" }
 fictionet-layer-tcp = { version = "0.1.0", path = "../layers/tcp", default-features = false }
 fictionet-layer-udp = { version = "0.1.0", path = "../layers/udp" }
 fictionet-interface-datagrams-with-ports = { version = "0.1.0", path = "../interfaces/datagrams-with-ports" }
+fictionet-interface-streams = { version = "0.1.0", path = "../interfaces/streams" }
 fictionet-proto-dhcp = { version = "0.1.0", path = "../protocols/dhcp", optional = true }
 fictionet-proto-dns = { version = "0.1.0", path = "../protocols/dns", optional = true }
 fictionet-proto-tcp = { version = "0.1.0", path = "../protocols/tcp" }
@@ -63,6 +64,5 @@ fictionet-stack = { version = "0.1.0", path = "../stack", default-features = fal
 [dev-dependencies]
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 fictionet-engine-http1 = { path = "../engines/http1" }
-fictionet-interface-streams = { path = "../interfaces/streams" }
 fictionet-proto-http1 = { path = "../protocols/http1" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp"] }

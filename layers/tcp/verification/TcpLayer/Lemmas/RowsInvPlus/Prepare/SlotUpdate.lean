@@ -47,7 +47,6 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
-import TcpLayer.Lemmas.Frame.Rows.SlotInv
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the congestion-control update and the slot update in the connection set -/
 
@@ -375,7 +374,7 @@ theorem rel_of_slot_update_in_cs_plus
     (hRows.1.keep (gen := hup.generation) (fun j g hg => by
         exact hg)
     { count_ok := by rw [hup.count]; exact hRows.1.count_ok
-      rows := fun j r hs => (hall j r hs).rowClauses
+      rows := fun j r hs => (hall j r hs).toRowClauses
       reopen_no_syn_data := hRows.1.reopen_no_syn_data
       listen_start_clean := hRows.1.listen_start_clean
       all_syns_ws := hRows.1.all_syns_ws

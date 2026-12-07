@@ -5,7 +5,10 @@
 //! progress or ends when the RFCs say it must.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+use crate::common::FireTimers;
 use crate::common::Opens;
+use crate::common::row_receive;
+use crate::common::row_set;
 use fictionet_layer_tcp::{
     ACK, Arenas, Built, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, Plan, Prepared, RESETS,
     Recovery, Run, Stamps, State, Syns, Tcp, layout, runs_for,
@@ -301,7 +304,7 @@ impl World {
                     i += 1;
                 }
             }
-            while let Some((n, net)) = self.a.pull(&mut out, now) {
+            while let Some((n, net)) = crate::common::pull(&mut self.a, &mut out, now) {
                 assert_eq!(net, AB);
                 let mut s = Seen::of(now, Dir::AtoB, &out[..n]);
                 s.dropped = drop(&s, self);
@@ -311,7 +314,7 @@ impl World {
                 self.log.push(s);
                 any = true;
             }
-            while let Some((n, net)) = self.b.pull(&mut out, now) {
+            while let Some((n, net)) = crate::common::pull(&mut self.b, &mut out, now) {
                 assert_eq!(net, BA);
                 let mut s = Seen::of(now, Dir::BtoA, &out[..n]);
                 s.dropped = drop(&s, self);
@@ -490,7 +493,7 @@ fn lost_syns_back_off_and_data_starts_at_three_seconds() {
 fn silent_peer_with_data_outstanding_is_closed_by_r2() {
     let mut w = connected(4096, 4096);
     let t0 = w.now;
-    w.a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
     let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
@@ -569,7 +572,7 @@ fn simultaneous_close_with_loss_ends() {
 #[test]
 fn zero_window_answered_for_hours_stays_open() {
     let mut w = connected(2048, 16384);
-    w.a.rows[0].send(&[1; 16384]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 16384]).unwrap();
     let stop = w.run(w.now + 4 * 3_600_000, &mut never);
     assert!(matches!(stop, Stop::End), "{stop:?}");
     assert_eq!(w.a.rows[0].incarnation.state, State::Established);
@@ -586,10 +589,10 @@ fn zero_window_answered_for_hours_stays_open() {
 #[test]
 fn zero_window_with_lost_window_update_recovers() {
     let mut w = connected(2048, 16384);
-    w.a.rows[0].send(&[1; 16384]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 16384]).unwrap();
     let stop = w.run(w.now + 5_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    let got = w.b.rows[0].receive_queue();
+    let got = w.b.rows[0].recv_buffer.len;
     assert!(got > 0);
     w.b.rows[0].consume(got);
     let t_read = w.now;
@@ -621,11 +624,11 @@ fn zero_window_with_lost_window_update_recovers() {
 #[test]
 fn fin_into_answered_zero_window_stays_open() {
     let mut w = connected(2048, 16384);
-    w.a.rows[0].send(&[1; 2048]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 2048]).unwrap();
     let stop = w.run(w.now + 5_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    assert_eq!(w.a.rows[0].send_queue(), 0, "all 2048 acknowledged");
-    assert_eq!(w.b.rows[0].receive_queue(), 2048);
+    assert_eq!(w.a.rows[0].send_buffer.len, 0, "all 2048 acknowledged");
+    assert_eq!(w.b.rows[0].recv_buffer.len, 2048);
     w.a.rows[0].close().unwrap();
     let t_close = w.now;
     let stop = w.run(w.now + 3_600_000, &mut never);
@@ -693,18 +696,18 @@ fn keep_alive_silent_peer_with_user_timeout_closes() {
 fn keep_alive_due_does_not_swallow_an_owed_window_update() {
     let mut w = connected(4096, 4096);
     w.a.rows[0].set_keep_alive(10_000);
-    w.b.rows[0].send(&[2; 4096]).unwrap();
+    crate::common::row_send(&mut w.b, 0, &[2; 4096]).unwrap();
     let stop = w.run(w.now + 2_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    assert_eq!(w.a.rows[0].receive_queue(), 4096);
+    assert_eq!(w.a.rows[0].recv_buffer.len, 4096);
     assert_eq!(w.b.rows[0].incarnation.send.window, 0);
     let due = w.a.rows[0].incarnation.keep_alive_at;
     let stop = w.run(due - 1, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     w.now = due;
-    w.a.tick(due);
+    w.a.fire_timers(due);
     w.a.rows[0].consume(4096);
-    w.b.rows[0].send(&[3; 1000]).unwrap();
+    crate::common::row_send(&mut w.b, 0, &[3; 1000]).unwrap();
     let stop = w.run(due + 5_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     let update = w
@@ -818,7 +821,11 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
         knobs.push("delack");
     }
     if rng.below(3) == 0 {
-        w.a.rows[0].set_nagle_off();
+        row_set(
+            &mut w.a,
+            0,
+            fictionet_interface_streams::tcp::TcpSetting::Nagle(false),
+        );
         knobs.push("nonagle");
     }
     if rng.below(3) == 0 {
@@ -877,8 +884,8 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
                     a.incarnation.state != State::Closed && b.incarnation.state != State::Closed;
                 let work = a.incarnation.send.max > a.incarnation.send.una
                     || b.incarnation.send.max > b.incarnation.send.una
-                    || (a.unsent() > 0 && b.receive_queue() < 100)
-                    || (b.unsent() > 0 && a.receive_queue() < 100);
+                    || (a.unsent() > 0 && b.recv_buffer.len < 100)
+                    || (b.unsent() > 0 && a.recv_buffer.len < 100);
                 if live && work {
                     return Err(format!(
                         "stuck: both quiet with work at {}\nrowA {}\nrowB {}",
@@ -898,19 +905,19 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
         if wrote_a < total_a && !a_closed && rng.below(2) == 0 {
             let n = (1 + rng.below(3000) as usize).min(total_a - wrote_a);
             let data: Vec<u8> = (wrote_a..wrote_a + n).map(|i| i as u8).collect();
-            if let Ok(k) = w.a.rows[0].send(&data) {
+            if let Ok(k) = crate::common::row_send(&mut w.a, 0, &data) {
                 wrote_a += k;
             }
         }
         if wrote_b < total_b && !b_closed && rng.below(3) == 0 {
             let n = (1 + rng.below(500) as usize).min(total_b - wrote_b);
             let data: Vec<u8> = (wrote_b..wrote_b + n).map(|i| (i as u8) ^ 0x55).collect();
-            if let Ok(k) = w.b.rows[0].send(&data) {
+            if let Ok(k) = crate::common::row_send(&mut w.b, 0, &data) {
                 wrote_b += k;
             }
         }
         if (!slow && rng.below(3) != 0) || (slow && rng.below(150) == 0) {
-            let q = w.b.rows[0].receive_queue();
+            let q = w.b.rows[0].recv_buffer.len;
             let k = if q == 0 {
                 0
             } else {
@@ -921,7 +928,7 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
             read_b += k;
         }
         if rng.below(2) == 0 {
-            let q = w.a.rows[0].receive_queue();
+            let q = w.a.rows[0].recv_buffer.len;
             check_read(&w.a.rows[0], read_a, q, 0x55)?;
             w.a.rows[0].consume(q);
             read_a += q;
@@ -964,8 +971,8 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
                 dump(&w.b.rows[0]),
                 w.a.rows[0].incarnation.state,
                 w.b.rows[0].incarnation.state,
-                w.a.rows[0].send_queue(),
-                w.b.rows[0].send_queue(),
+                w.a.rows[0].send_buffer.len,
+                w.b.rows[0].send_buffer.len,
                 w.a.rows[0].reports.close,
                 w.b.rows[0].reports.close,
                 tail(&timeline(&w, Dir::AtoB), 20),
@@ -975,22 +982,22 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
         if wrote_a < total_a {
             let n = (total_a - wrote_a).min(4000);
             let data: Vec<u8> = (wrote_a..wrote_a + n).map(|i| i as u8).collect();
-            if let Ok(k) = w.a.rows[0].send(&data) {
+            if let Ok(k) = crate::common::row_send(&mut w.a, 0, &data) {
                 wrote_a += k;
             }
         }
         if wrote_b < total_b {
             let n = total_b - wrote_b;
             let data: Vec<u8> = (wrote_b..wrote_b + n).map(|i| (i as u8) ^ 0x55).collect();
-            if let Ok(k) = w.b.rows[0].send(&data) {
+            if let Ok(k) = crate::common::row_send(&mut w.b, 0, &data) {
                 wrote_b += k;
             }
         }
-        let q = w.b.rows[0].receive_queue();
+        let q = w.b.rows[0].recv_buffer.len;
         check_read(&w.b.rows[0], read_b, q, 0)?;
         w.b.rows[0].consume(q);
         read_b += q;
-        let q = w.a.rows[0].receive_queue();
+        let q = w.a.rows[0].recv_buffer.len;
         check_read(&w.a.rows[0], read_a, q, 0x55)?;
         w.a.rows[0].consume(q);
         read_a += q;
@@ -1049,16 +1056,12 @@ fn one_lifetime(seed: u64) -> Result<(), String> {
                     }
                     return Ok(());
                 }
-                let a_work = w.a.rows[0].send_queue() > 0;
-                let b_work = w.b.rows[0].send_queue() > 0;
+                let a_work = w.a.rows[0].send_buffer.len > 0;
+                let b_work = w.b.rows[0].send_buffer.len > 0;
                 if (a_work || b_work) && w.now == before {
                     return Err(format!(
                         "stuck: no wake with work left at {}: A {:?} sendq {} B {:?} sendq {}",
-                        w.now,
-                        a,
-                        w.a.rows[0].send_queue(),
-                        b,
-                        w.b.rows[0].send_queue()
+                        w.now, a, w.a.rows[0].send_buffer.len, b, w.b.rows[0].send_buffer.len
                     ));
                 }
             }
@@ -1159,14 +1162,14 @@ fn tail(s: &str, n: usize) -> String {
 #[test]
 fn zero_window_reopened_after_long_answered_period_delivers() {
     let mut w = connected(2048, 16384);
-    w.a.rows[0].send(&[1; 16384]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 16384]).unwrap();
     let stop = w.run(w.now + 600_000, &mut never);
     assert!(matches!(stop, Stop::End), "{stop:?}");
     assert_eq!(w.a.rows[0].incarnation.state, State::Established);
     let mut read = 0;
     let mut busy = None;
     for _ in 0..200 {
-        let q = w.b.rows[0].receive_queue();
+        let q = w.b.rows[0].recv_buffer.len;
         w.b.rows[0].consume(q);
         read += q;
         if let Stop::Busy(t, wa, wb) = w.run(w.now + 5_000, &mut never) {
@@ -1177,7 +1180,7 @@ fn zero_window_reopened_after_long_answered_period_delivers() {
             break;
         }
     }
-    let q = w.b.rows[0].receive_queue();
+    let q = w.b.rows[0].recv_buffer.len;
     read += q;
     assert!(
         busy.is_none() && read == 16384 && w.a.rows[0].incarnation.state == State::Established,
@@ -1211,7 +1214,7 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
     );
     // B's one segment is lost once: the RTO brings cwnd to one SMSS; its
     // retransmission arrives CE-marked.
-    w.b.rows[0].send(&[2; 100]).unwrap();
+    crate::common::row_send(&mut w.b, 0, &[2; 100]).unwrap();
     let mut first = true;
     let stop = w.run(1050, &mut |s: &Seen, _| {
         if s.dir == Dir::BtoA && s.len > 0 && first {
@@ -1225,14 +1228,14 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
     let stop = w.run(2_100, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     w.ce = 0;
-    assert_eq!(w.a.rows[0].receive_queue(), 100);
+    assert_eq!(w.a.rows[0].recv_buffer.len, 100);
     assert!(
         w.a.rows[0].incarnation.ecn.ece_owed,
         "A echoes ECE until CWR"
     );
     // Send one fresh segment at cwnd == 1 SMSS so a new-window ECE arms timer_hold,
     // then close immediately: FIN must still leave without waiting forever.
-    w.b.rows[0].send(&[4; 10]).unwrap();
+    crate::common::row_send(&mut w.b, 0, &[4; 10]).unwrap();
     w.ce = 100;
     let stop = w.run(2_200, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
@@ -1244,8 +1247,8 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
     w.b.rows[0].close().unwrap();
     let t_close = w.now;
     for _ in 0..240 {
-        w.a.rows[0].send(&[3; 10]).unwrap();
-        let q = w.b.rows[0].receive_queue();
+        crate::common::row_send(&mut w.a, 0, &[3; 10]).unwrap();
+        let q = w.b.rows[0].recv_buffer.len;
         w.b.rows[0].consume(q);
         let stop = w.run(w.now + 500, &mut never);
         assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
@@ -1274,13 +1277,13 @@ fn ece_echo_stream_does_not_hold_fin_forever() {
 #[test]
 fn window_update_at_rto_expiry_does_not_busy_poll() {
     let mut w = connected(2048, 16384);
-    w.a.rows[0].send(&[1; 16384]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 16384]).unwrap();
     let stop = w.run(w.now + 600_000, &mut never);
     assert!(matches!(stop, Stop::End), "{stop:?}");
     let rto_at = w.a.rows[0].incarnation.timers.retransmit;
     let stop = w.run(rto_at - w.delay, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    let q = w.b.rows[0].receive_queue();
+    let q = w.b.rows[0].recv_buffer.len;
     w.b.rows[0].consume(q);
     let stop = w.run(rto_at + 1_000, &mut never);
     assert!(
@@ -1297,14 +1300,14 @@ fn window_update_at_rto_expiry_does_not_busy_poll() {
 fn zero_window_reopened_data_waits_for_backed_off_rto() {
     let mut w = connected(2048, 16384);
     w.a.rows[0].set_r2(FAR);
-    w.a.rows[0].send(&[1; 16384]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 16384]).unwrap();
     let stop = w.run(w.now + 600_000, &mut never);
     assert!(matches!(stop, Stop::End), "{stop:?}");
     // Read just after the next probe is answered.
     let probe_at = w.a.rows[0].incarnation.timers.retransmit;
     let stop = w.run(probe_at + 2 * w.delay + 1, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    let q = w.b.rows[0].receive_queue();
+    let q = w.b.rows[0].recv_buffer.len;
     w.b.rows[0].consume(q);
     let t_read = w.now;
     let stop = w.run(w.now + 120_000, &mut never);
@@ -1325,14 +1328,14 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
     use fictionet_proto_tcp::segment::{Outgoing, Summary, encode};
 
     let mut w = connected(4096, 4096);
-    w.a.rows[0].send(&[7; 200]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[7; 200]).unwrap();
     let mut sent = [0; 4096];
-    let (length, _) = w.a.pull(&mut sent, w.now).expect("send data");
+    let (length, _) = crate::common::pull(&mut w.a, &mut sent, w.now).expect("send data");
     let original = Seen::of(w.now, Dir::AtoB, &sent[..length]);
     assert_eq!(original.len, 200);
 
     let due = w.a.rows[0].incarnation.timers.retransmit;
-    w.a.tick(due);
+    w.a.fire_timers(due);
     let una = w.a.rows[0].incarnation.send.una;
     let max = w.a.rows[0].incarnation.send.max;
     assert_eq!(w.a.rows[0].incarnation.send.next, una);
@@ -1358,8 +1361,7 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
     let _ = w.a.take(&BA, &peer(0, &[1]), Syns::Taken, due);
     assert_eq!(w.a.rows[0].incarnation.send.window, 0);
     let (length, _) =
-        w.a.pull(&mut sent, due)
-            .expect("out-of-order data owes an ACK");
+        crate::common::pull(&mut w.a, &mut sent, due).expect("out-of-order data owes an ACK");
     let ack = Seen::of(due, Dir::AtoB, &sent[..length]);
     assert_eq!(ack.len, 0);
     assert_eq!(ack.seq, max as u32);
@@ -1367,9 +1369,8 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
     let _ = w.a.take(&BA, &peer(4096, &[]), Syns::Taken, due);
     assert_eq!(w.a.rows[0].incarnation.send.una, una);
     assert!(w.a.rows[0].incarnation.send.window > 0);
-    let (length, _) =
-        w.a.pull(&mut sent, due)
-            .expect("window opening permits the owed resend");
+    let (length, _) = crate::common::pull(&mut w.a, &mut sent, due)
+        .expect("window opening permits the owed resend");
     let resent = Seen::of(due, Dir::AtoB, &sent[..length]);
     assert_eq!(resent.seq, original.seq);
     assert_eq!(resent.len, original.len);
@@ -1388,7 +1389,7 @@ fn clock_near_u64_max_lost_segment() {
     let stop = w.run(FAR - 500, &mut never);
     assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
     w.now = FAR - 500;
-    w.a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
     let mut first = true;
     let stop = w.run(FAR - 2, &mut |s: &Seen, _| {
         let d = s.dir == Dir::AtoB && s.len > 0 && first;
@@ -1426,7 +1427,7 @@ fn ece_echo_stream_does_not_starve_retransmission() {
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     // A's first segment is lost: the RTO brings cwnd to one SMSS. Its
     // retransmission arrives CE-marked, so B echoes ECE.
-    w.a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
     let mut first = true;
     let stop = w.run(1050, &mut |s: &Seen, _| {
         let d = s.dir == Dir::AtoB && s.len > 0 && first;
@@ -1448,12 +1449,12 @@ fn ece_echo_stream_does_not_starve_retransmission() {
     // Let A's hold run out, then A's next segment (with CWR) is lost.
     let stop = w.run(10_000, &mut never);
     assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-    w.a.rows[0].send(&[2; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[2; 100]).unwrap();
     let t_lost = w.now;
     let mut lost = false;
     for _ in 0..400 {
-        w.b.rows[0].send(&[3; 10]).unwrap();
-        let q = w.a.rows[0].receive_queue();
+        crate::common::row_send(&mut w.b, 0, &[3; 10]).unwrap();
+        let q = w.a.rows[0].recv_buffer.len;
         w.a.rows[0].consume(q);
         let stop = w.run(w.now + 300, &mut |s: &Seen, _| {
             let d = s.dir == Dir::AtoB && s.len > 0 && !lost;
@@ -1497,13 +1498,13 @@ fn deferred_first_send_timeout_covers_the_previous_data_window() {
     w.run(1100, &mut never);
     assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
 
-    w.a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
     w.run(1300, &mut never);
     let sent_end = w.a.rows[0].incarnation.send.max;
     assert_eq!(w.a.rows[0].incarnation.send.una, sent_end);
     assert!(w.a.rows[0].incarnation.ecn.reduced_until < sent_end);
 
-    w.a.rows[0].send(&[2; 10]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[2; 10]).unwrap();
     let offer = w.now + 1;
     w.a.prepare(offer).expect("first data offer");
     w.a.deferred(offer);
@@ -1511,7 +1512,7 @@ fn deferred_first_send_timeout_covers_the_previous_data_window() {
     assert_eq!(row.retrans.first_handoff, FirstHandoff::Deferred);
     let expiry = row.timers.retransmit;
     assert_ne!(expiry, FAR);
-    w.a.tick(expiry);
+    w.a.fire_timers(expiry);
     let row = &w.a.rows[0].incarnation;
     assert_eq!(row.send.max, sent_end);
     let before_echo = (row.congestion.cwnd, row.ecn.cwr_owed, row.ecn.timer_hold);
@@ -1558,7 +1559,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
     w.run(1100, &mut never);
     assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
 
-    w.a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
     let sent = w.now;
     let mut lost = false;
     w.run(sent + 50, &mut |segment, _| {
@@ -1581,7 +1582,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
     );
     assert_eq!(row.incarnation.ecn.reduced_until, row.incarnation.send.max);
 
-    w.a.rows[0].send(&[2; 10]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[2; 10]).unwrap();
     w.run(w.now + 150, &mut never);
     let row = &w.a.rows[0];
     assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
@@ -1594,7 +1595,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
 
     w.a.rows[0].set_r2(500);
     let handoff = w.now + 1;
-    w.a.rows[0].send(&[3; 10]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[3; 10]).unwrap();
     w.a.prepare(handoff).expect("first data offer");
     w.a.deferred(handoff);
     let row = &w.a.rows[0];
@@ -1632,7 +1633,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
     let rto_before = row.incarnation.rtt.rto();
     assert!(release > armed && release != FAR);
 
-    w.a.tick(release);
+    w.a.fire_timers(release);
     let row = &w.a.rows[0];
     assert!(!row.incarnation.ecn.timer_hold);
     assert_eq!(row.incarnation.retrans.retry_since, handoff);
@@ -1643,7 +1644,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
     for count in 2..=3 {
         let retry = w.a.rows[0].incarnation.timers.retransmit;
         assert_ne!(retry, FAR);
-        w.a.tick(retry);
+        w.a.fire_timers(retry);
         let row = &w.a.rows[0];
         assert_eq!(row.incarnation.retrans.retry_since, handoff);
         assert_eq!(row.incarnation.retrans.retransmissions, count);
@@ -1653,7 +1654,7 @@ fn same_ack_ece_keeps_the_deferred_first_data_retry() {
     assert!(w.a.rows[0].incarnation.retrans.r1_advised);
     let retry = w.a.rows[0].incarnation.timers.retransmit;
     assert_ne!(retry, FAR);
-    w.a.tick(retry);
+    w.a.fire_timers(retry);
     assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
     assert_eq!(
         w.a.rows[0].incarnation.retrans.first_handoff,
@@ -1688,7 +1689,7 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
     w.run(1100, &mut never);
     assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
 
-    w.a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
     let sent = w.now;
     let mut lost = false;
     w.run(sent + 50, &mut |segment, _| {
@@ -1703,7 +1704,7 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
     let rto = w.a.rows[0].incarnation.timers.retransmit;
     assert_ne!(rto, FAR);
     w.run(rto + 150, &mut never);
-    w.a.rows[0].send(&[2; 10]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[2; 10]).unwrap();
     w.run(w.now + 150, &mut never);
     let row = &w.a.rows[0];
     assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
@@ -1714,7 +1715,7 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
     assert!(row.incarnation.send.max > row.incarnation.ecn.reduced_until);
 
     let handoff = w.now + 1;
-    w.a.rows[0].send(&[3; 10]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[3; 10]).unwrap();
     w.a.prepare(handoff).expect("first data offer");
     w.a.deferred(handoff);
     let row = &w.a.rows[0];
@@ -1762,7 +1763,7 @@ fn zero_window_ack_moves_the_held_deferred_deadline_past_the_hold() {
     );
 
     // The hold's timer: TickHeldDeferred and not DeferredDeadlineDue.
-    w.a.tick(release);
+    w.a.fire_timers(release);
     let row = &w.a.rows[0];
     assert!(!row.incarnation.ecn.timer_hold, "hold released");
     assert_eq!(row.incarnation.retrans.retransmissions, 0, "no timeout ran");
@@ -1792,7 +1793,7 @@ fn window_opening_at_the_last_clock_leaves_no_timer_on_a_far_stall() {
     w.run(1100, &mut never);
 
     let handoff = w.now + 1;
-    w.a.rows[0].send(&[3; 10]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[3; 10]).unwrap();
     w.a.prepare(handoff).expect("first data offer");
     w.a.deferred(handoff);
     let row = &w.a.rows[0];
@@ -1861,7 +1862,7 @@ fn ece_hold_deadline_saturates_at_far() {
     w.run(start + 100, &mut never);
     assert_eq!(w.a.rows[0].incarnation.agreed.ecn, Ecn::On);
 
-    w.a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
     let sent = w.now;
     let mut lost = false;
     w.run(sent + 50, &mut |segment, _| {
@@ -1876,7 +1877,7 @@ fn ece_hold_deadline_saturates_at_far() {
     let rto = w.a.rows[0].incarnation.timers.retransmit;
     assert_ne!(rto, FAR);
     w.run(rto + 150, &mut never);
-    w.a.rows[0].send(&[2; 10]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[2; 10]).unwrap();
     w.run(w.now + 150, &mut never);
     let row = &w.a.rows[0];
     assert_eq!(row.incarnation.send.una, row.incarnation.send.max);
@@ -1887,7 +1888,7 @@ fn ece_hold_deadline_saturates_at_far() {
     assert!(row.incarnation.send.max > row.incarnation.ecn.reduced_until);
 
     let handoff = w.now + 1;
-    w.a.rows[0].send(&[3; 10]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[3; 10]).unwrap();
     w.a.prepare(handoff).expect("first data offer");
     w.a.deferred(handoff);
     let position = w.a.rows[0].incarnation.send.una;
@@ -1925,7 +1926,7 @@ fn ece_hold_deadline_saturates_at_far() {
         "the held deadline saturates to FAR"
     );
     // No tick up to the last clock value releases the hold.
-    w.a.tick(FAR - 1);
+    w.a.fire_timers(FAR - 1);
     let row = &w.a.rows[0];
     assert!(row.incarnation.ecn.timer_hold, "the hold is never released");
     assert_eq!(row.incarnation.timers.retransmit, FAR);
@@ -1962,12 +1963,12 @@ fn ece_hold_saturated_deadline_is_not_lowered() {
     // Three slow round trips raise the RTO.
     w.delay = 400;
     for _ in 0..3 {
-        w.a.rows[0].send(&[2; 10]).unwrap();
+        crate::common::row_send(&mut w.a, 0, &[2; 10]).unwrap();
         w.run(w.now + 3000, &mut never);
     }
     // A loss and its RTO on a short path: cwnd falls to one SMSS.
     w.delay = 5;
-    w.a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
     let mut lost = false;
     w.run(w.now + 8000, &mut |segment, _| {
         if segment.dir == Dir::AtoB && segment.len > 0 && !lost {
@@ -1987,7 +1988,7 @@ fn ece_hold_saturated_deadline_is_not_lowered() {
     // Near the far edge, one segment goes out.
     let echo_at = FAR - held_rto + 30;
     w.now = echo_at - 1;
-    w.a.rows[0].send(&[3; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[3; 100]).unwrap();
     w.run(echo_at, &mut never);
     let row = &w.a.rows[0];
     assert!(
@@ -2092,9 +2093,8 @@ fn owed_ack_rcv_nxt_stops_at_the_offered_edge() {
         let at = w.a.rows[0].incarnation.recv.next;
         let data = segment(&w.a.rows[0], at as u32, &chunk);
         w.a.take(&BA, &data, Syns::Taken, now);
-        let row = &mut w.a.rows[0];
-        let queued = row.receive_queue();
-        row.receive_read(queued).unwrap();
+        let queued = w.a.rows[0].recv_buffer.len;
+        row_receive(&mut w.a, 0, queued).unwrap();
     }
     let row = &w.a.rows[0];
     assert!(row.incarnation.ack_owed, "the ACK is still owed");
@@ -2143,12 +2143,12 @@ fn simultaneous_open_with_loss_completes() {
             State::Established,
             "drops {drops}"
         );
-        w.a.rows[0].send(&[1; 3000]).unwrap();
-        w.b.rows[0].send(&[2; 3000]).unwrap();
+        crate::common::row_send(&mut w.a, 0, &[1; 3000]).unwrap();
+        crate::common::row_send(&mut w.b, 0, &[2; 3000]).unwrap();
         let stop = w.run(w.now + 10_000, &mut never);
         assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-        assert_eq!(w.a.rows[0].receive_queue(), 3000);
-        assert_eq!(w.b.rows[0].receive_queue(), 3000);
+        assert_eq!(w.a.rows[0].recv_buffer.len, 3000);
+        assert_eq!(w.b.rows[0].recv_buffer.len, 3000);
         w.a.rows[0].close().unwrap();
         w.b.rows[0].close().unwrap();
         let stop = w.run(w.now + 600_000, &mut never);
@@ -2198,7 +2198,7 @@ fn time_wait_at_far_sends_its_owed_ack() {
     w.now = t - 10;
     w.b.rows[0].close().unwrap();
     let mut out = vec![0u8; 70000];
-    let (n, _) = w.b.pull(&mut out, t - 10).expect("B sends its FIN");
+    let (n, _) = crate::common::pull(&mut w.b, &mut out, t - 10).expect("B sends its FIN");
     let fin = out[..n].to_vec();
     let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, t);
     let r = &w.a.rows[0];
@@ -2207,7 +2207,10 @@ fn time_wait_at_far_sends_its_owed_ack() {
     assert_eq!(r.incarnation.timers.time_wait, FAR);
     assert_eq!(r.incarnation.timers.wake, FAR);
     assert!(r.owes);
-    assert!(w.a.pull(&mut out, FAR).is_some(), "the owed ACK goes");
+    assert!(
+        crate::common::pull(&mut w.a, &mut out, FAR).is_some(),
+        "the owed ACK goes"
+    );
     assert_eq!(w.a.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(w.a.rows[0].now, FAR - 1);
 }
@@ -2238,7 +2241,7 @@ fn deferred_time_wait_ack_then_fin_again_at_the_same_clock() {
     w.now = 9_990;
     w.b.rows[0].close().unwrap();
     let mut out = vec![0u8; 70000];
-    let (n, _) = w.b.pull(&mut out, 9_990).expect("B sends its FIN");
+    let (n, _) = crate::common::pull(&mut w.b, &mut out, 9_990).expect("B sends its FIN");
     let fin = out[..n].to_vec();
     let _ = w.a.take_with_ce(&BA, &fin, Syns::Taken, false, 10_000);
     let r = &w.a.rows[0];
@@ -2248,7 +2251,7 @@ fn deferred_time_wait_ack_then_fin_again_at_the_same_clock() {
     assert_eq!(deadline, 10_000 + 2 * 120_000);
     let t = deadline - 1;
     // The ACK is chosen at T; the layer below answers Later.
-    let (len, _) = w.a.choose(t).expect("the ACK of the FIN is owed");
+    let (len, _) = crate::common::prepare(&mut w.a, t).expect("the ACK of the FIN is owed");
     assert!(len > 0);
     assert!(matches!(w.a.prepared, Prepared::Row(0)));
     w.a.deferred_chosen(t);
@@ -2268,7 +2271,7 @@ fn deferred_time_wait_ack_then_fin_again_at_the_same_clock() {
     assert!(r.owes);
     assert!(w.a.deferred_at < r.incarnation.timers.time_wait);
     // The pull at T sends the ACK, the clock below the row's deadline.
-    let sent = w.a.pull(&mut out, t);
+    let sent = crate::common::pull(&mut w.a, &mut out, t);
     let (n, _) = sent.expect("A sends the ACK at T");
     let s = Seen::of(t, Dir::AtoB, &out[..n]);
     assert_eq!(s.flags & 0x10, 0x10);
@@ -2306,12 +2309,12 @@ fn ece_hold_saturated_deadline_pure_ack_with_data_outstanding() {
     // Three slow round trips raise the RTO.
     w.delay = 400;
     for _ in 0..3 {
-        w.a.rows[0].send(&[2; 10]).unwrap();
+        crate::common::row_send(&mut w.a, 0, &[2; 10]).unwrap();
         w.run(w.now + 3000, &mut never);
     }
     // A loss and its RTO on a short path: cwnd falls to one SMSS.
     w.delay = 5;
-    w.a.rows[0].send(&[1; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
     let mut lost = false;
     w.run(w.now + 8000, &mut |segment, _| {
         if segment.dir == Dir::AtoB && segment.len > 0 && !lost {
@@ -2331,7 +2334,7 @@ fn ece_hold_saturated_deadline_pure_ack_with_data_outstanding() {
     // Near the far edge, one segment of 100 octets goes out; the wire loses it.
     let echo_at = FAR - held_rto + 30;
     w.now = echo_at - 1;
-    w.a.rows[0].send(&[3; 100]).unwrap();
+    crate::common::row_send(&mut w.a, 0, &[3; 100]).unwrap();
     w.run(echo_at - 1, &mut never);
     let data = w
         .flight
@@ -2443,7 +2446,7 @@ fn ece_hold_saturated_deadline_pure_ack_with_data_outstanding() {
     let mut out = vec![0u8; 70000];
     let mut t = at;
     let sent = loop {
-        if let Some((n, _)) = w.a.pull(&mut out, t) {
+        if let Some((n, _)) = crate::common::pull(&mut w.a, &mut out, t) {
             break (t, Seen::of(t, Dir::AtoB, &out[..n]));
         }
         let wake = w.a.earliest();
@@ -2490,11 +2493,11 @@ fn bulk_to_b(total: usize, keep_alive: Option<u64>) -> u64 {
         );
         if written < total {
             let chunk = (total - written).min(4096);
-            written += w.a.rows[0].send(&vec![1; chunk]).unwrap_or(0);
+            written += crate::common::row_send(&mut w.a, 0, &vec![1; chunk]).unwrap_or(0);
         }
         let stop = w.run(w.now + 5, &mut never);
         assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-        let q = w.b.rows[0].receive_queue();
+        let q = w.b.rows[0].recv_buffer.len;
         w.b.rows[0].consume(q);
         read += q;
     }

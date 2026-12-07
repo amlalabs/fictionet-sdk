@@ -110,7 +110,6 @@ import TcpLayer.Effect.Output.Write
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Output.SentKarn
 import TcpLayer.Effect.Alive.SettleIdle
-import TcpLayer.Effect.Icmp.IcmpError
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 import TcpLayer.Effect.Icmp.Reading
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
@@ -1146,19 +1145,20 @@ theorem quench_reading : icmp.reading quenchMsg false = ok .Quench := by
   exact (TcpEffect.reading_effect quenchMsg false .Quench).mpr (.quench (kind := rfl))
 
 theorem quench_kept :
-    icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns row quenchMsg false 0#u32 = ok (.Kept, row) := by
-  rw [TcpEffect.icmp_error_eq]
+    icmp.Conn.icmp_error_with_quote asRef asMut asRefRuns asMutRuns row quenchMsg false 0#u32 0#u16 0#u16 =
+      ok (.Kept, row) := by
   exact (TcpEffect.icmp_error_with_quote_effect _ _ _ _ _ _ _ _ _ _ _).mpr (.quench quench_reading)
 
 #rfc_acceptance TcpLayerIcmp.icmp_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, Unit, row, row, quenchMsg, false, 0#u32, .Kept,
-    quenchErr, rfl, rfl, rfl, quench_kept, trivial⟩)
-  (mutant icmp.Conn.icmp_error := fun _ _ _ _ c _ _ _ => ok (.Abort, c))
+  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, Unit, row, row, quenchMsg, false, 0#u32,
+    0#u16, 0#u16, .Kept, quenchErr, rfl, rfl, rfl, quench_kept, trivial⟩)
+  (mutant icmp.Conn.icmp_error_with_quote := fun _ _ _ _ c _ _ _ _ _ => ok (.Abort, c))
   (refutes := fun claim => by
-    have h := (claim asRef asMut asRefRuns asMutRuns row row quenchMsg false 0#u32 .Abort quenchErr rfl rfl rfl rfl).1
+    have h := (claim asRef asMut asRefRuns asMutRuns row row quenchMsg false 0#u32 0#u16 0#u16 .Abort quenchErr
+      rfl rfl rfl rfl).1
       (by decide)
     exact absurd h.1 (by simp))
-  (pin := 16385788150660280356)
+  (pin := 9373571900211478045)
 
 /-! ## Host dispatch, CLOSED and LISTEN (`TcpLayerDispatch`) -/
 
@@ -1373,13 +1373,13 @@ theorem testHost_count : testMem.fictionet_corelayerPlacesSelf_RowsConnInst.Rows
 
 #rfc_acceptance TcpLayerDispatch.find_dispatch_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
-    testHost, [some row], row.ends, plainRstArr, by decide, 1#usize,
+    testHost, [some row], v4, 0#u16, 0#u16, row.ends, rfl, plainRstArr, by decide, 1#usize,
     testHost_count, rfl,
     fun _ _ => by simp [testMem, sliceRows, testHost, sl1], trivial⟩)
-  (mutant Tcp.find := fun _ _ _ => ok none)
+  (mutant Tcp.find_for := fun _ _ _ _ _ => ok none)
   (refutes := fun claim => by
-    obtain ⟨res, hfind, hpost⟩ := claim (mem := testMem) testHost [some row] row.ends plainRstArr
-      (by decide) 1#usize testHost_count rfl
+    obtain ⟨res, hfind, hpost⟩ := claim (mem := testMem) testHost [some row] v4 0#u16 0#u16 row.ends rfl
+      plainRstArr (by decide) 1#usize testHost_count rfl
       (fun _ _ => by simp [testMem, sliceRows, testHost, sl1])
     have e := TcpLayerArrive.ok_inj hfind
     subst e
@@ -1388,7 +1388,7 @@ theorem testHost_count : testMem.fictionet_corelayerPlacesSelf_RowsConnInst.Rows
       have : (TcpProtoSpec.Flags.ofNat 4).rst = true := by decide
       simp [this])
     exact hd.1 (by simp [row]))
-  (pin := 14491428916133519457)
+  (pin := 12638948198415117190)
 
 /-! ## SYN-SENT arrival (`TcpLayerSynSent`) -/
 
@@ -3038,8 +3038,8 @@ theorem soft_icmp_reading : icmp.reading softIcmpMsg false = ok .Soft := by
       (notUnreachable := fun _ => ⟨by decide, by decide, by decide⟩))
 
 theorem soft_icmp_error_wit :
-    ∃ c', icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns icmpWindowRow softIcmpMsg false 0#u32 = ok (.Kept, c') := by
-  rw [TcpEffect.icmp_error_eq]
+    ∃ c', icmp.Conn.icmp_error_with_quote asRef asMut asRefRuns asMutRuns icmpWindowRow softIcmpMsg false 0#u32
+      0#u16 0#u16 = ok (.Kept, c') := by
   exact ⟨_, (TcpEffect.icmp_error_with_quote_effect _ _ _ _ _ _ _ _ _ _ _).mpr
     (.ordinary soft_icmp_reading (Or.inr rfl) soft_icmp_lift_wit ⟨by decide, by decide⟩)⟩
 
@@ -3047,15 +3047,15 @@ theorem soft_icmp_error_wit :
   (witness := by
     obtain ⟨c', hc'⟩ := soft_icmp_error_wit
     exact ⟨Slice U8, Slice assemble.Run, Unit, asRef, asMut, asRefRuns, asMutRuns, icmpWindowRow, c', softIcmpMsg, false, 0#u32,
-      4294967296#u64, .Kept, softIcmpErr, rfl, rfl, rfl, by decide, soft_icmp_lift_wit,
+      0#u16, 0#u16, 4294967296#u64, .Kept, softIcmpErr, rfl, rfl, rfl, by decide, soft_icmp_lift_wit,
       ⟨by decide, by decide⟩, hc', trivial⟩)
-  (mutant icmp.Conn.icmp_error := fun _ _ _ _ c _ _ _ => ok (.Abort, c))
+  (mutant icmp.Conn.icmp_error_with_quote := fun _ _ _ _ c _ _ _ _ _ => ok (.Abort, c))
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns icmpWindowRow icmpWindowRow softIcmpMsg false 0#u32
-      4294967296#u64 .Abort softIcmpErr rfl rfl rfl (by decide) soft_icmp_lift_wit
+      0#u16 0#u16 4294967296#u64 .Abort softIcmpErr rfl rfl rfl (by decide) soft_icmp_lift_wit
       ⟨by decide, by decide⟩ rfl).1
     cases h)
-  (pin := 12536163868119036862)
+  (pin := 13767424067753999131)
 
 #rfc_acceptance TcpLayerTier1.upward_reports_and_urgent_rfc
   (witness := by
@@ -3067,7 +3067,7 @@ theorem soft_icmp_error_wit :
       rewrite [conn.Conn.take_report_eq]; simp [row, defReports]
     exact ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, Unit, testMem,
       testHost, 0#u64, row, row, c_urg, c_wr, row, none, ackSegR, 4294967296#u64, 4294967296#u64,
-      rem, 0#usize, ackPlan, 0#u16, out, quenchMsg, false, 0#u32, 4294967296#u64, .Kept,
+      rem, 0#usize, ackPlan, 0#u16, out, quenchMsg, false, 0#u32, 0#u16, 0#u16, 4294967296#u64, .Kept,
       quenchErr, hrep, hup, hnote, hrem, hwr, hout, rfl, rfl, rfl, hpos, quench_kept, trivial⟩)
   (mutant conn.Conn.take_report := fun _ _ _ _ c => ok (none, c))
   (refutes := fun claim => by
@@ -3077,15 +3077,15 @@ theorem soft_icmp_error_wit :
     obtain ⟨c_wr, hwr⟩ := send_written_urgent_row_wit rep defSendCold
     obtain ⟨out, hout⟩ := outgoing_row_reports_wit rep
     have hpos : seq.lift_seq rRep.incarnation.send.una 0#u32 = ok 4294967296#u64 := soft_icmp_lift_wit
-    have hicmp : icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns rRep quenchMsg false 0#u32 = ok (.Kept, rRep) := by
-      rw [TcpEffect.icmp_error_eq]
+    have hicmp : icmp.Conn.icmp_error_with_quote asRef asMut asRefRuns asMutRuns rRep quenchMsg false 0#u32
+        0#u16 0#u16 = ok (.Kept, rRep) := by
       exact (TcpEffect.icmp_error_with_quote_effect _ _ _ _ _ _ _ _ _ _ _).mpr (.quench quench_reading)
     have h := (claim (mem := testMem) testHost 0#u64 rRep rRep c_urg c_wr rRep none ackSegR
-      4294967296#u64 4294967296#u64 rem 0#usize ackPlan 0#u16 out quenchMsg false 0#u32
+      4294967296#u64 4294967296#u64 rem 0#usize ackPlan 0#u16 out quenchMsg false 0#u32 0#u16 0#u16
       4294967296#u64 .Kept quenchErr rfl hup hnote hrem hwr hout rfl rfl rfl hpos hicmp).2.1.1
       rfl rfl
     cases h.1)
-  (pin := 4967999025052155399)
+  (pin := 14537200844045119630)
 
 /-! ## Several passive OPENs on one port -/
 
