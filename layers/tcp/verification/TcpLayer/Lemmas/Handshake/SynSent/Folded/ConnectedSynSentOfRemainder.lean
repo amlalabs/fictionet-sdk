@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Handshake.Specs.StepNoopEvent
 import TcpLayer.Lemmas.Handshake.SynRecv.Front.Now
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step.PhaseSynSentOfRow
+import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
 import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
 import TcpLayer.Lemmas.Handshake.SynSent.Take
 import TcpLayer.Lemmas.Scoreboard
@@ -88,7 +89,7 @@ theorem arrive_synSent_full_reset_with
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (guard : QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key).clock l now)
-      row decoded.fields.flags decoded.fields.acknowledgment)
+      row decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
@@ -98,7 +99,6 @@ theorem arrive_synSent_full_reset_with
       now (.Upward (.Transport proto dg)) := by
   obtain ⟨full, sent, quiet, ackSet, noRst, badAck⟩ := guard
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
-  obtain ⟨input, below, inputBytes, _⟩ := below_transport_eq h proto dg addresses network datagram
   have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
@@ -193,7 +193,7 @@ theorem arrive_synSent_full_reset_with
     dsimp only [parseHeader, byteAt] at offset
     have byteFits : ((tcpOcts bytes.val).getD 12 0).toNat < 256 := UInt8.toNat_lt _
     omega
-  obtain ⟨sg, segRead, _, wireAck, flags, _, _, _, _, _⟩ :=
+  obtain ⟨sg, segRead, _, wireAck, flags, _, _, _, _, stampsEq⟩ :=
     TcpLayerTopHandshakeRowSpecs.seg_of_spec decoded (Slice.len bytes) offsetFits headerFits
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   have tuple : HasFourTuple row.state := by rw [state]; trivial
@@ -205,28 +205,23 @@ theorem arrive_synSent_full_reset_with
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
-  have wouldReset : ∀ (host : Tcp M Bf Rn Rw Ow) (r : conn.Conn Bf Rn),
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows slot = ok (some r) →
-      r.state = .SynSent → r.send = row.send →
-      Tcp.row_would_owe_reset mem host slot sg = ok true := by
-    intro host r read rstate rsend
-    have rUna : r.send.una.val < 2 ^ 62 := by rw [rsend]; exact unaLimit
+  have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
+    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
+    rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
+  have sgStamps : sg.stamps = decodedStamps decoded := stampsEq
+  have willReset : Tcp.row_would_owe_reset mem next slot sg = ok true := by
     obtain ⟨ack, lift, resetEq⟩ :=
-      TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem host slot r sg read rstate rUna
-    rw [wireAck, rsend] at lift
-    rw [resetEq, flags, noRst, ackSet, rsend]
-    simp only [Bool.false_eq_true, ↓reduceIte, badAck ack lift]
-  have originalReset := wouldReset s row rowRun state rfl
-  have willReset := wouldReset next stepped update.at_row state rfl
-  have control : (tcpHostForm config.receive_bytes key).controlOnly l
-      (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-    rw [below]
-    exact controlOnly_of_row_would_owe_reset src dst net bytes input decoded segment slot sg rel
-      network segRead find originalReset (by
-        intro other otherSlot _
-        obtain ⟨_, _, _, sameRow⟩ := otherSlot
-        obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj (rowRun.symm.trans sameRow))
-        exact sent) wire header inputBytes
+      TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem next slot stepped sg
+        update.at_row state unaLimit
+    rw [wireAck] at lift
+    rw [resetEq, flags, noRst, ackSet]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    change ok ((((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row eff.val sg.stamps)) = ok true
+    rw [time, sgStamps, badAck ack lift]
+  have control := TcpLayerTopHandshakeSynSentDue.synSent_sent_controlOnly (proto := proto)
+    rel selected state sent addresses network datagram decode segRead find
+    (by rw [flags]; exact noRst)
   have fullNext : next.owed_len = Slice.len ((owedLaw laws).view next.owed) := by
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, owed, owedLen]
@@ -276,7 +271,7 @@ theorem arrive_synSent_full_reset
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (guard : QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key).clock l now)
-      row decoded.fields.flags decoded.fields.acknowledgment) :
+      row decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowBump
@@ -288,21 +283,22 @@ theorem arrive_synSent_full_reset
 private theorem quiet_synSent_partition
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
-    {time : Nat} {flags : U8} {wireAck : U32}
+    {time : Nat} {flags : U8} {wireAck : U32} {stamps : Option (U32 × U32)}
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR))
     (unaBound : row.send.una.val < 2 ^ 62)
     (capacity : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length) :
-    QuietSynSentNonProcess laws s time row flags wireAck ∨
-      QuietSynSentFullReset laws s time row flags wireAck ∨
-      SynSentProcessGuard row flags wireAck := by
+    QuietSynSentNonProcess laws s time row flags wireAck stamps ∨
+      QuietSynSentFullReset laws s time row flags wireAck stamps ∨
+      SynSentProcessGuard row time flags wireAck stamps := by
   have withoutReset (noRst : ((flags &&& arrive.RST) != 0#u8) = false)
       (acceptable : ((flags &&& arrive.ACK) != 0#u8) = true →
         ∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
-          ((ack <= row.send.iss) || (ack > row.send.max)) = false) :
-      QuietSynSentNonProcess laws s time row flags wireAck ∨
-        QuietSynSentFullReset laws s time row flags wireAck ∨
-        SynSentProcessGuard row flags wireAck := by
+          (((ack <= row.send.iss) || (ack > row.send.max)) ||
+            TcpEffect.echoesUnsentAt row time stamps) = false) :
+      QuietSynSentNonProcess laws s time row flags wireAck stamps ∨
+        QuietSynSentFullReset laws s time row flags wireAck stamps ∨
+        SynSentProcessGuard row time flags wireAck stamps := by
     by_cases syn : ((flags &&& arrive.SYN) != 0#u8) = true
     · exact Or.inr (Or.inr ⟨syn, noRst, acceptable⟩)
     · refine Or.inl ⟨sent, quiet, .dropSilent, Or.inl (Bool.eq_false_iff.mpr syn), ?_⟩
@@ -311,16 +307,19 @@ private theorem quiet_synSent_partition
   by_cases ackSet : ((flags &&& arrive.ACK) != 0#u8) = true
   · obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una wireAck unaBound)
     have check : ∀ picked, seq.lift_seq row.send.una wireAck = ok picked →
-        ((picked <= row.send.iss) || (picked > row.send.max)) =
-        ((ack <= row.send.iss) || (ack > row.send.max)) := by
+        (((picked <= row.send.iss) || (picked > row.send.max)) ||
+          TcpEffect.echoesUnsentAt row time stamps) =
+        (((ack <= row.send.iss) || (ack > row.send.max)) ||
+          TcpEffect.echoesUnsentAt row time stamps) := by
       intro picked cameFrom
       obtain rfl := TcpLayerArrive.ok_inj (cameFrom.symm.trans lifted)
       rfl
-    by_cases bad : ((ack <= row.send.iss) || (ack > row.send.max)) = true
+    by_cases bad : (((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsentAt row time stamps) = true
     · by_cases rstSet : ((flags &&& arrive.RST) != 0#u8) = true
       · exact Or.inl ⟨sent, quiet, .dropSilent, Or.inr rstSet,
           fun _ picked native => (check picked native).trans (bad.trans rstSet.symm)⟩
-      · have reply : SynSentReplyResetGuard row flags wireAck :=
+      · have reply : SynSentReplyResetGuard row time flags wireAck stamps :=
           ⟨ackSet, Bool.eq_false_iff.mpr rstSet, fun picked native => (check picked native).trans bad⟩
         by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
         · exact Or.inl ⟨sent, quiet, .replyRst, reply, room⟩
@@ -357,7 +356,8 @@ def SynSentRemainder (mem : memory.Memory M Bf Rn Rw Ow)
     (row.send.max.val ≤ row.send.iss.val ∨
       (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
         row.timers.wake < seq.FAR) ∨
-      SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment) →
+      SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) →
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
 
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
@@ -406,7 +406,8 @@ theorem connected_synSent_of_remainder_stamps
   have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have unaBound : row.send.una.val < 2 ^ 62 := by rw [limit] at limitBound; omega
   rcases quiet_synSent_partition sent due unaBound rel.clock_inv.owed_len_le
-      (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment) with quiet | full | process
+      (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment)
+      (stamps := decodedStamps decoded) with quiet | full | process
   · let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
     have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,

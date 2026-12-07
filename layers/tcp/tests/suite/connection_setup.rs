@@ -3,7 +3,7 @@
 //! SYN timers.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use crate::common::Opens;
+use crate::common::{Opens, with_flags};
 use fictionet_layer_tcp::{
     Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
     Tcp, layout, runs_for,
@@ -87,17 +87,18 @@ fn drain(h: &mut Host, now: u64) -> Vec<(Decoded, usize)> {
 /// A, active from port 10000 to B:80, has sent its SYN at `now`; answers
 /// A and the SYN's sequence number.
 fn active(now: u64) -> (Host, u32) {
+    let (a, syn) = active_syn(now, false);
+    (a, syn.fields.sequence)
+}
+
+fn active_syn(now: u64, timestamps: bool) -> (Host, Decoded) {
     let mut a = made(1, 65536, 7);
-    let ends = Ends {
-        network: A_TO_B,
-        local_port: 10000,
-        remote_port: 80,
-    };
-    a.connect(0, ends, now).unwrap();
+    a.connect(0, a_ends(), now).unwrap();
+    a.rows[0].set_timestamps(timestamps);
     let got = drain(&mut a, now);
     assert_eq!(got.len(), 1);
     assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN);
-    (a, got[0].0.fields.sequence)
+    (a, got[0].0)
 }
 
 fn from_b(seq: u32, ack: u32, flags: u8, options: Summary) -> Outgoing {
@@ -1241,6 +1242,148 @@ fn fill_resets(h: &mut Host, now: u64) {
         assert_eq!(got, Arrived::Closed);
         port += 1;
     }
+}
+
+fn active_with_stamps(now: u64) -> (Host, u32, u32) {
+    let (a, syn) = active_syn(now, true);
+    let ts = syn.options.timestamps.expect("the SYN offers Timestamps");
+    (a, syn.fields.sequence, ts.value)
+}
+
+fn syn_ack_echo(iss: u32, echo: u32) -> Vec<u8> {
+    syn_ack_for(
+        iss,
+        Summary {
+            timestamps: Some(segment::Timestamps { value: 900, echo }),
+            ..Summary::absent()
+        },
+    )
+}
+
+/// A SYN,ACK whose TSecr is not a TSval this end sent (RFC 7323 section
+/// 4.1: TSecr echoes a TSval sent by this TCP; only values from the SYN's
+/// TSval up to now were sent) is answered with a reset and leaves the
+/// connection in SYN-SENT.
+#[test]
+fn a_syn_ack_echoing_an_unsent_timestamp_does_not_open_the_connection() {
+    let now = 5_000;
+    let (mut a, iss, tsval) = active_with_stamps(now);
+    let echo = tsval.wrapping_sub(1 << 30);
+    let syn_ack = syn_ack_echo(iss, echo);
+    let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, now + 20);
+    let state = a.rows[0].incarnation.state;
+    let rto = a.rows[0].rto_ms();
+    assert_eq!(
+        state,
+        State::SynSent,
+        "the SYN,ACK echoing TSecr {echo:#x} (SYN's TSval {tsval:#x}) opened the \
+         connection; RTO now {rto} ms"
+    );
+    let replies = drain(&mut a, now + 20);
+    assert_eq!(replies.len(), 1, "one reset reply");
+    assert_eq!(replies[0].0.fields.flags & F_RST, F_RST);
+    assert_eq!(replies[0].0.fields.sequence, iss.wrapping_add(1));
+}
+
+/// A RST,ACK in SYN-SENT whose TSecr lies outside the TSvals sent is ignored
+/// and leaves the connection in SYN-SENT with no reply.
+#[test]
+fn a_rst_ack_echoing_an_unsent_timestamp_in_syn_sent_is_ignored() {
+    let now = 5_000;
+    let (mut a, iss, tsval) = active_with_stamps(now);
+    let echo = tsval.wrapping_sub(1 << 30);
+    let rst_ack = with_flags(&B_TO_A, &syn_ack_echo(iss, echo), F_RST, F_SYN);
+    let _ = a.take(&B_TO_A, &rst_ack, Syns::Taken, now + 20);
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+    assert!(drain(&mut a, now + 20).is_empty());
+}
+
+/// A SYN,ACK echoing a zero TSecr or the SYN's own TSval still opens the
+/// connection.
+#[test]
+fn a_syn_ack_echoing_zero_or_sent_timestamp_opens_the_connection() {
+    for zero_echo in [true, false] {
+        let now = 5_000;
+        let (mut a, iss, tsval) = active_with_stamps(now);
+        let echo = if zero_echo { 0 } else { tsval };
+        let syn_ack = syn_ack_echo(iss, echo);
+        let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, now + 20);
+        assert_eq!(a.rows[0].incarnation.state, State::Established);
+    }
+}
+
+#[test]
+fn a_syn_ack_timestamp_echo_must_be_inside_the_opening_interval() {
+    let now = 5_000;
+    let (mut a, iss, first) = active_with_stamps(now);
+    let arrival = now + 20;
+    let latest = first.wrapping_add(20);
+    assert_ne!(latest, 0);
+    let at_right_edge = syn_ack_echo(iss, latest);
+    let decoded = segment::decode(&B_TO_A, &at_right_edge).expect("the SYN,ACK decodes");
+    let ack = crate::arrive::seg_of(&decoded, at_right_edge.len());
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+    assert!(a.row_would_owe_reset(0, &ack));
+    let previous_now = a.rows[0].now;
+    a.rows[0].now = arrival;
+    assert!(!a.row_would_owe_reset(0, &ack));
+    a.rows[0].now = previous_now;
+
+    for echo in [first.wrapping_sub(1), latest.wrapping_add(1)] {
+        assert_ne!(echo, 0);
+        let _ = a.take(&B_TO_A, &syn_ack_echo(iss, echo), Syns::Taken, arrival);
+        assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+        let replies = drain(&mut a, arrival);
+        assert_eq!(replies.len(), 1);
+        assert_eq!(replies[0].0.fields.flags & F_RST, F_RST);
+    }
+    let _ = a.take(&B_TO_A, &at_right_edge, Syns::Taken, arrival);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+}
+
+#[test]
+fn a_syn_ack_can_echo_a_retransmitted_syn_after_the_timestamp_wraps() {
+    let mut probe = made(1, 65536, 7);
+    probe.connect(0, a_ends(), 0).unwrap();
+    let offset = probe.rows[0].incarnation.send_cold.ts_offset;
+    let wrap = (1u64 << 32) + u64::from(0u32.wrapping_sub(offset));
+    let (mut a, iss, first) = active_with_stamps(wrap - 16);
+    assert_eq!(first, u32::MAX - 15);
+    let retry_at = a.rows[0].incarnation.timers.wake;
+    let retry = drain(&mut a, retry_at);
+    assert_eq!(retry.len(), 1);
+    assert_eq!(retry[0].0.fields.sequence, iss);
+    let echo = retry[0]
+        .0
+        .options
+        .timestamps
+        .expect("the retry offers Timestamps")
+        .value;
+    assert!(echo > 0 && echo < first, "the timestamp clock has wrapped");
+    let _ = a.take(
+        &B_TO_A,
+        &syn_ack_echo(iss, echo),
+        Syns::Taken,
+        retry_at + 20,
+    );
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+}
+
+/// When the owed-reset ring is full, a SYN,ACK in SYN-SENT whose TSecr was
+/// never sent is refused (`Untaken`) rather than dropping its reset reply.
+#[test]
+fn a_syn_ack_echoing_an_unsent_timestamp_is_untaken_when_reset_ring_is_full() {
+    let now = 5_000;
+    let (mut a, iss, tsval) = active_with_stamps(now);
+    fill_resets(&mut a, now + 10);
+    assert_eq!(a.owed_len, RESETS);
+    let echo = tsval.wrapping_sub(1 << 30);
+    let syn_ack = syn_ack_echo(iss, echo);
+    assert_eq!(
+        a.take(&B_TO_A, &syn_ack, Syns::Taken, now + 20),
+        Arrived::Untaken
+    );
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
 }
 
 /// RFC 9293 section 3.7.1: a SYN leaving an effective send MSS of 0 is

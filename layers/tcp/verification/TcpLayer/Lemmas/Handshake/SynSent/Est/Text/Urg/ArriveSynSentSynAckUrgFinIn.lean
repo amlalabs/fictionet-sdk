@@ -88,6 +88,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Run.SynAckUrgRunRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Urg.LeafArriveOkSplit
+import TcpLayer.Lemmas.Handshake.SynSent.UnsentEcho
 import TcpLayer.Lemmas.Handshake.SynSent.ZeroMss
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Tags
@@ -219,6 +220,7 @@ def SynAckUrgProcRowOk : Prop :=
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq row.send.una seg.ack = ok ack)
     (good : ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent { row with now := clock } seg.stamps = false)
     (accepts : ((row.send.una < ack) && (ack <= row.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -440,8 +442,8 @@ theorem arrive_synSent_synAck_urgPast
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckLeafGuard mem row decoded bytes
-        (urgPastLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
+      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row
+        decoded bytes (urgPastLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckUrgProcRowOk) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b := by
@@ -608,8 +610,11 @@ theorem arrive_synSent_synAck_urgPast
     exact positive
   -- The lifted ACK.
   obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
-  have good : ((ack <= row.send.iss) || (ack > row.send.max)) = false :=
-    goodAll ack (by rw [← ackBits]; exact lifted)
+  obtain ⟨good, echoRaw⟩ := Bool.or_eq_false_iff.mp (goodAll ack (by rw [← ackBits]; exact lifted))
+  have echoOk : TcpEffect.echoesUnsent c sg.stamps = false := by
+    change TcpEffect.echoesUnsentAt row nativeClock.val sg.stamps = false
+    rw [nativeAt, stampsEq]
+    exact echoRaw
   have hgood := good
   simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
   have ackVal : ack.val = row.send.iss.val + 1 := by
@@ -639,7 +644,7 @@ theorem arrive_synSent_synAck_urgPast
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text mem laws (bufLaw laws)
       (runsLaw laws) base net bytes sy ce effective decode segment notIgnored nativeFind slot state
-      sent clockAtMax oldClock quietAtClock far unaLimit ackSet lifted good accepts noRst synSet room
+      sent clockAtMax oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room
       positive shiftBound rttValid rttBounded rfin0 early0 fx.early_far hwf hlt hfit textual
   -- The SYN-SENT row facts and log facts.
   have fxc : SynSentFacts c inc :=
@@ -785,6 +790,8 @@ theorem arrive_synSent_synAck_urgPast
       (by rw [← hsndA]; exact hak) rfl rfl rfl rfl rttm rfl rfl rfl specSynOn specRstOff
       specAckOn received admitted
       (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
+      (fun _ => (TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsent_eq_synSentUnsentEcho (x := x)
+        reads rows slot list matched state sent nativeAt optionsRep.ts segment).symm.trans echoOk)
   have hinit : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true :=
     fun o member => TcpLayerTopHandshakeSynSentCrossingArrive.ourSyns_initial_of_noProc _ _ _ _
       eventsOld noProc o member
@@ -878,7 +885,7 @@ theorem arrive_synSent_synAck_urgPast
       (hnext0 := bound.next_le_max) (hnoCong := hnoCong) (lwB := bufLaw laws)
       (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := urg) matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid
-      rttBounded ackSet lifted good accepts noRst synSet roomAll shiftBound hshiftC hfit arrival
+      rttBounded ackSet lifted good echoOk accepts noRst synSet roomAll shiftBound hshiftC hfit arrival
       urgSet finOkX htext65 noProc phaseEq hfin0 hrs hsa0 ⟨syn, hlastSyn, hsynWin⟩ rfl
       specAckOn specUrgOn hurgx specSynOn rfl rfl hdlen hdataX hackw hseqx hw
       specWindow.symm validNew hest fx.ack_far fx.unacked_zero fx.urgent_clear fx.no_owed
@@ -980,7 +987,7 @@ theorem arrive_synSent_synAck_urgPast
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
-    accepts noRst synSet roomAll rfl hlt hfit arrival textual repNone repSome hdata hobs noProc
+    echoOk accepts noRst synSet roomAll rfl hlt hfit arrival textual repNone repSome hdata hobs noProc
     traceAll matchedAfter
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names
@@ -1092,8 +1099,8 @@ theorem arrive_synSent_synAck_urgFinIn
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckLeafGuard mem row decoded bytes
-        (urgFinInLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
+      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row
+        decoded bytes (urgFinInLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckUrgProcRowOk) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b := by
@@ -1260,8 +1267,11 @@ theorem arrive_synSent_synAck_urgFinIn
     exact positive
   -- The lifted ACK.
   obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
-  have good : ((ack <= row.send.iss) || (ack > row.send.max)) = false :=
-    goodAll ack (by rw [← ackBits]; exact lifted)
+  obtain ⟨good, echoRaw⟩ := Bool.or_eq_false_iff.mp (goodAll ack (by rw [← ackBits]; exact lifted))
+  have echoOk : TcpEffect.echoesUnsent c sg.stamps = false := by
+    change TcpEffect.echoesUnsentAt row nativeClock.val sg.stamps = false
+    rw [nativeAt, stampsEq]
+    exact echoRaw
   have hgood := good
   simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
   have ackVal : ack.val = row.send.iss.val + 1 := by
@@ -1292,7 +1302,7 @@ theorem arrive_synSent_synAck_urgFinIn
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text mem laws (bufLaw laws)
       (runsLaw laws) base net bytes sy ce effective decode segment notIgnored nativeFind slot state
-      sent clockAtMax oldClock quietAtClock far unaLimit ackSet lifted good accepts noRst synSet room
+      sent clockAtMax oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room
       positive shiftBound rttValid rttBounded rfin0 early0 fx.early_far hwf hlt hfit textual
   -- The SYN-SENT row facts and log facts.
   have fxc : SynSentFacts c inc :=
@@ -1438,6 +1448,8 @@ theorem arrive_synSent_synAck_urgFinIn
       (by rw [← hsndA]; exact hak) rfl rfl rfl rfl rttm rfl rfl rfl specSynOn specRstOff
       specAckOn received admitted
       (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
+      (fun _ => (TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsent_eq_synSentUnsentEcho (x := x)
+        reads rows slot list matched state sent nativeAt optionsRep.ts segment).symm.trans echoOk)
   have hinit : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true :=
     fun o member => TcpLayerTopHandshakeSynSentCrossingArrive.ourSyns_initial_of_noProc _ _ _ _
       eventsOld noProc o member
@@ -1547,7 +1559,7 @@ theorem arrive_synSent_synAck_urgFinIn
       (lwE := runsLaw laws) (l := l ++ prelude) (m := m)
       (urg := urg) (x := x) (a' := a')
       matchedC state sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded
-      ackSet lifted good accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgSet
+      ackSet lifted good echoOk accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgSet
       finSet htext65 hfinIn noProc phaseEq hfin0 hrs hsa0 hac ⟨syn, hlastSyn, hsynWin⟩ rfl
       specAckOn specSynOn specFinOn htaken rfl hdlen (fun j hj => hdataX j hj) hackw specSeq hw
       specWindow.symm validNew hest fx.ack_far fx.unacked_zero fx.urgent_clear fx.no_owed
@@ -1636,7 +1648,7 @@ theorem arrive_synSent_synAck_urgFinIn
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
-    accepts noRst synSet roomAll rfl hlt hfit arrival textual repNone repSome hdata hobs noProc
+    echoOk accepts noRst synSet roomAll rfl hlt hfit arrival textual repNone repSome hdata hobs noProc
     traceAll matchedAfter
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names

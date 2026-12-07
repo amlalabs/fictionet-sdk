@@ -59,14 +59,17 @@ and no ECE change, and `RecvOk` comes from `recvOk_preSync_np`.
 -/
 
 /-- Native SYN-SENT drops either carry RST or leave the SYN flag clear.
-An ACK selects the drop when it is acceptable without RST or unacceptable
+An ACK selects the drop when it is acceptable (in range and without an unsent
+timestamp echo) without RST, or rejected (out of range or unsent timestamp echo)
 with RST. -/
-def SynSentDropGuard {Bf Rn : Type} (row : conn.Conn Bf Rn)
-    (flags : U8) (wireAck : U32) : Prop :=
+def SynSentDropGuard {Bf Rn : Type} (row : conn.Conn Bf Rn) (time : Nat)
+    (flags : U8) (wireAck : U32) (stamps : Option (U32 × U32)) : Prop :=
   (((flags &&& arrive.SYN) != 0#u8) = false ∨ ((flags &&& arrive.RST) != 0#u8) = true) ∧
   (((flags &&& arrive.ACK) != 0#u8) = true → ∀ ack,
     seq.lift_seq row.send.una wireAck = ok ack →
-    ((ack <= row.send.iss) || (ack > row.send.max)) = ((flags &&& arrive.RST) != 0#u8))
+    (((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row time stamps) =
+      ((flags &&& arrive.RST) != 0#u8))
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -377,7 +380,7 @@ theorem take_general_synSent_drop_quiet
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)
-    (drop : SynSentDropGuard row sg.flags sg.ack) :
+    (drop : SynSentDropGuard row clock.val sg.flags sg.ack sg.stamps) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := clock
@@ -394,7 +397,8 @@ theorem take_general_synSent_drop_quiet
   obtain ⟨ack, hlift, _⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec stepped.send.una sg.ack huna)
   have check (hasAck : ((sg.flags &&& arrive.ACK) != 0#u8) = true) :
-      ((ack <= stepped.send.iss) || (ack > stepped.send.max)) = ((sg.flags &&& arrive.RST) != 0#u8) :=
+      (((ack <= stepped.send.iss) || (ack > stepped.send.max)) ||
+        TcpEffect.echoesUnsent stepped sg.stamps) = ((sg.flags &&& arrive.RST) != 0#u8) :=
     drop.2 hasAck ack hlift
   have noReset (ticked : Tcp M Bf Rn Rw Ow)
       (rowRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i = ok (some stepped)) :
@@ -428,12 +432,25 @@ theorem take_general_synSent_drop_quiet
         ok (.None, { stepped with owes := true }) := by
     by_cases reset : ((sg.flags &&& arrive.RST) != 0#u8) = true
     · by_cases hasAck : ((sg.flags &&& arrive.ACK) != 0#u8) = true
-      · have run := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_badAck_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-          sg bytes stepped.agreed.receive_shift ack hasAck hlift ((check hasAck).trans reset)
-        simpa only [reset, ↓reduceIte] using run
+      · cases hbad : ((ack <= stepped.send.iss) || (ack > stepped.send.max)) with
+        | true =>
+          have run := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_badAck_spec
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+            sg bytes stepped.agreed.receive_shift ack hasAck hlift hbad
+          simpa only [reset, ↓reduceIte] using run
+        | false =>
+          have hunsent : TcpEffect.echoesUnsent stepped sg.stamps = true := by
+            have hc := (check hasAck).trans reset
+            rw [hbad, Bool.false_or] at hc
+            exact hc
+          have run := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_unsentEcho_spec
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+            sg bytes stepped.agreed.receive_shift ack hasAck hlift hbad hunsent
+          simpa only [reset, ↓reduceIte] using run
       · exact TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_rstDrop_spec _ _ _ _
           stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
           sg bytes stepped.agreed.receive_shift ack hlift reset (Or.inl (Bool.eq_false_iff.mpr hasAck))
@@ -442,7 +459,8 @@ theorem take_general_synSent_drop_quiet
       exact TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_noSyn_spec _ _ _ _
         stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
         sg bytes stepped.agreed.receive_shift ack hlift noReset noSyn
-        (fun hasAck => (check hasAck).trans noReset)
+        (fun hasAck => (Bool.or_eq_false_iff.mp ((check hasAck).trans noReset)).1)
+        (fun hasAck => (Bool.or_eq_false_iff.mp ((check hasAck).trans noReset)).2)
   rw [hleaf] at harr
   obtain ⟨rows', took, count, lookup, other⟩ := take_general_synSent_quiet_none_of_arrival
     mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst hnow oldClock hwake htw noReset
@@ -470,7 +488,7 @@ theorem take_general_synSent_drop
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)
-    (drop : SynSentDropGuard row sg.flags sg.ack) :
+    (drop : SynSentDropGuard row clock.val sg.flags sg.ack sg.stamps) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := clock
@@ -510,7 +528,8 @@ theorem take_general_synSent_ack_reply_reset
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (badAck : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
-      ((ack <= row.send.iss) || (ack > row.send.max)) = true)
+      (((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = true)
     (capPos : 0 < ((owedLaw laws).view s.owed).length)
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
@@ -563,13 +582,32 @@ theorem take_general_synSent_ack_reply_reset
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped s.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port
     ce clock rfl wakeNotReached hst (Or.inr ackSet)
-  have bad := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_badAck_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
-    stepped.agreed.receive_shift ack ackSet lift (badAck ack lift)
+  have bad : arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg bytes
+      stepped.agreed.receive_shift = ok (.Reset sg.ack, replyRow) := by
+    cases hbad : ((ack <= stepped.send.iss) || (ack > stepped.send.max)) with
+    | true =>
+      have run := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_badAck_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+        sg bytes stepped.agreed.receive_shift ack ackSet lift hbad
+      simpa only [noRst, Bool.false_eq_true, ↓reduceIte] using run
+    | false =>
+      have hunsent : TcpEffect.echoesUnsent stepped sg.stamps = true := by
+        have hc : (((ack <= stepped.send.iss) || (ack > stepped.send.max)) ||
+            TcpEffect.echoesUnsent stepped sg.stamps) = true := badAck ack lift
+        rw [hbad, Bool.false_or] at hc
+        exact hc
+      have run := TcpLayerTopHandshakeSynSentTake.arrive_syn_sent_unsentEcho_spec
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+        sg bytes stepped.agreed.receive_shift ack ackSet lift hbad hunsent
+      simpa only [noRst, Bool.false_eq_true, ↓reduceIte] using run
   rw [bad] at arrived
-  simp only [noRst, Bool.false_eq_true, ↓reduceIte] at arrived
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     take_general_synSent_quiet_front_of_lookup (wouldReset := true) mem laws s net bytes sy ce now
       hdec hseg hign hfind hslot hst hnow oldClock hwake htw (by
@@ -577,7 +615,8 @@ theorem take_general_synSent_ack_reply_reset
         obtain ⟨picked, lifted, native⟩ :=
           TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem ticked i stepped
             sg selected hst huna
-        have isBad : ((picked <= stepped.send.iss) || (picked > stepped.send.max)) = true :=
+        have isBad : (((picked <= stepped.send.iss) || (picked > stepped.send.max)) ||
+            TcpEffect.echoesUnsent stepped sg.stamps) = true :=
           badAck picked lifted
         simp only [native, noRst, ackSet, Bool.false_eq_true, ↓reduceIte, isBad])
       (fun _ _ full => False.elim
@@ -656,7 +695,8 @@ theorem take_general_synSent_reply_reset
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (badAck : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
-      ((ack <= row.send.iss) || (ack > row.send.max)) = true)
+      (((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = true)
     (capPos : 0 < ((owedLaw laws).view s.owed).length)
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)

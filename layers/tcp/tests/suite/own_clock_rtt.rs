@@ -182,11 +182,10 @@ fn resend_clears_karn_with_timestamps_and_falls_back_to_echo() {
 }
 
 /// Resending a SYN,ACK after a crossing SYN agreed Timestamps clears Karn's
-/// marker, and a once-sent SYN answered with a stale TSecr takes its own
-/// clock RTT.
+/// marker. An ACK with an unsent echo leaves the active open in SYN-SENT.
+/// A later accepted echo still uses the local clock for a once-sent SYN.
 #[test]
 fn syn_ack_resend_after_crossing_clears_karn_and_once_sent_syn_uses_clock() {
-    // 1. Once-sent SYN answered by SYN,ACK with a stale TSecr uses our clock (25 ms), not 60 s.
     let now = 5_000;
     let mut a = made(65536, 3_000);
     let ends = Ends {
@@ -201,16 +200,27 @@ fn syn_ack_resend_after_crossing_clears_karn_and_once_sent_syn_uses_clock() {
     assert!(a.rows[0].incarnation.karn.active);
     let syn = segment::decode(&A_TO_B, &syn_raw[0]).expect("decodes");
     let syn_ts = syn.options.timestamps.expect("TSopt").value;
-    let syn_ack = seg_bytes(
-        &B_TO_A,
-        &from_b(
-            77_000,
-            syn.fields.sequence.wrapping_add(1),
-            F_SYN | F_ACK,
-            stamps(900, syn_ts.wrapping_sub(1 << 30)),
-        ),
-    );
-    let _ = a.take(&B_TO_A, &syn_ack, Syns::Taken, now + 25);
+    let syn_ack = |echo| {
+        seg_bytes(
+            &B_TO_A,
+            &from_b(
+                77_000,
+                syn.fields.sequence.wrapping_add(1),
+                F_SYN | F_ACK,
+                stamps(900, echo),
+            ),
+        )
+    };
+    let stale = syn_ack(syn_ts.wrapping_sub(1 << 30));
+    let _ = a.take(&B_TO_A, &stale, Syns::Taken, now + 10);
+    assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+    assert_eq!(a.rows[0].incarnation.min_rtt_sample, None);
+    assert_eq!(drain(&mut a, now + 10).len(), 1);
+
+    // A timestamp inside the opening interval gives an echo sample of 24 ms.
+    // The once-sent SYN must instead use its first send time.
+    let within_range = syn_ack(syn_ts.wrapping_add(1));
+    let _ = a.take(&B_TO_A, &within_range, Syns::Taken, now + 25);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(a.rows[0].incarnation.min_rtt_sample, Some(25));
     assert!(a.rows[0].rto_ms() < 60_000);

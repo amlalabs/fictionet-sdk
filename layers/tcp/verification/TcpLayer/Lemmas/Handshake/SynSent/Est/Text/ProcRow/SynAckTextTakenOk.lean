@@ -58,9 +58,9 @@ after the arrival. -/
 theorem synAckTextProcRowOk : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
-    lifted good accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr hmatch'
+    lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr hmatch'
   exact synAck_text_procRowOk hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet lifted good
-    accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr
+    echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr
     (fun n hn => by
       rw [TcpLayerTopDataGeneralGoReact.toHostLog_reactCalls] at hn
       exact TcpLayerTopHandshakeSynSentEstProcRow.names_map_conn _ _ _ _ hn)
@@ -73,10 +73,10 @@ queued, the reactions then the report after the arrival. -/
 theorem synAckUrgProcRowOk : TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt urg hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
-    lifted good accepts noRst synSet room hshift hlt hfit hrun htextual _hrepNone _hrepSome hdata
+    lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual _hrepNone _hrepSome hdata
     hobs hnp htr hmatch'
   exact synAck_text_procRowOk hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet lifted good
-    accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr
+    echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr
     (fun n hn => by
       rw [TcpLayerTopHandshakeSynSentEstTextUrg.toHostLog_synAckUrgRest] at hn
       exact TcpLayerTopHandshakeSynSentEstProcRow.names_map_conn _ _ _ _ hn)

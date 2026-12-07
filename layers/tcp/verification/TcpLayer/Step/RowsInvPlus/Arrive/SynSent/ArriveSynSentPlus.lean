@@ -122,7 +122,8 @@ theorem arrive_synSent_process_plus
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment) :
+    (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
   · exact arriveOblPlus_of_takenArriveOblPlus
@@ -150,11 +151,11 @@ theorem arrive_synSent_process_plus
         by_cases text : TcpLayerTopHandshakeSynSentEstText.Textual sg = true
         · exact arriveOblPlus_of_takenArriveOblPlus (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk
             synSentFactsOk_of_records synAckReactOk H target state sent quiet
-            (controls (fun bs d => SynSentSynAckTextGuard mem row d bs)
+            (controls (fun bs d => SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row d bs)
               ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,
                 fun sg' hsg' => by rw [ok_inj (hsg'.symm.trans segRun)]; exact text⟩))
         · exact arrive_synSent_synAck_bare_plus H target state sent quiet
-            (controls (fun bs d => SynSentSynAckBareGuard mem row d bs)
+            (controls (fun bs d => SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row d bs)
               ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,
                 fun sg' hsg' => by rw [ok_inj (hsg'.symm.trans segRun)]; exact Bool.eq_false_iff.mpr text⟩)
       · exact arrive_synSent_crossing_plus H target state sent quiet
@@ -300,7 +301,8 @@ theorem arrive_synSent_due_sent_plus_obl
       have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega
     rcases quiet_synSent_partition hsent1 hnotWake huna' hRel_after.clock_inv.owed_len_le
-        (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment) with
+        (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment)
+        (stamps := decodedStamps decoded) with
         quiet | full | process
     · let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
       have htarg_after : TargetsRow mem after (.Upward (.Transport proto dg)) slot current hasFin :=
@@ -310,8 +312,10 @@ theorem arrive_synSent_due_sent_plus_obl
       have htaken := arrive_synSent_quiet_taken_plus (outcome := action) hPlus_after htarg_after
         hss1 (Or.inl hsent1) (by rw [hclkAfter]; exact hnotWake)
         (same_decoded_loc (proto := proto) haddr hnet hbytes hdec
-          (fun _ d => SynSentQuietOutcome laws after current d.fields.flags d.fields.acknowledgment action)
-          outcomeQuiet)
+          (fun _ d => SynSentQuietOutcome laws after
+            ((tcpHostForm config.receive_bytes key).clock (l ++ events) (effNow s now)) current
+            d.fields.flags d.fields.acknowledgment (decodedStamps d) action)
+          (by rw [hclkAfter]; exact outcomeQuiet))
       exact arriveOblPlus_of_open_tick_taken hs0_clk hafter_clk heff_clk haddr hnet hunicast hbytes hdec
         hsg hsy ceRead hign_sg hrec_raw hseg_hdr hfind_s0 htick hfind_after hslot_after hnotEst hneCl
         hnotWakeVal hnotFar hnowEq hPlus_after hAt hOT hpublic htaken
@@ -324,7 +328,8 @@ theorem arrive_synSent_due_sent_plus_obl
       have hnoRst : ((sg.flags &&& arrive.RST) != 0#u8) = false := by rw [hsg_fl]; exact full.2.2.2.2.1
       have hfull_after : QuietSynSentFullReset laws after
           ((tcpHostForm config.receive_bytes key).clock (l ++ events) (effNow s now))
-          current decoded.fields.flags decoded.fields.acknowledgment := by rw [hclkAfter]; exact full
+          current decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) := by
+        rw [hclkAfter]; exact full
       have hobl := TcpLayerTopRowsInvPlusFolds.arrive_synSent_full_reset_plus (proto := proto) hPlus_after
         (prepare (effNow s now) hPlus_after) haddr hnet hbytes hdec hunicast hsy hign
         hfind_after hslot_after hss1 hfull_after
@@ -336,10 +341,14 @@ theorem arrive_synSent_due_sent_plus_obl
         hnotFar hnowEq hPlus_after hAt hOT hpublic hobl
     · have hnoRst : ((sg.flags &&& arrive.RST) != 0#u8) = false := by rw [hsg_fl]; exact process.2.1
       have hlenEq : after.owed_len = s.owed_len := hframe.owed_len.trans hs0_owed_len
+      have hproc_after : SynSentProcessGuard current
+          ((tcpHostForm config.receive_bytes key).clock (l ++ events) (effNow s now))
+          decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) := by
+        rw [hclkAfter]; exact process
       by_cases hpos_s : 0 < s.owed_len.val
       · have hobl := arrive_synSent_process_plus (proto := proto) hPlus_after (prepare (effNow s now) hPlus_after)
           haddr hnet hbytes hdec hunicast hsy hign hfind_after hslot_after hss1 hsent1
-          (by rw [hclkAfter]; exact hnotWake) process
+          (by rw [hclkAfter]; exact hnotWake) hproc_after
         exact arriveOblPlus_of_open_tick_owed_pos hpos_s (prepare now H)
           (synSent_sent_controlOnly (proto := proto) rel hslot hss hsent haddr hnet hbytes hdec hsg
             hfind hnoRst)
@@ -351,7 +360,7 @@ theorem arrive_synSent_due_sent_plus_obl
           rw [h0]; exact hRel_after.clock_inv.owed_cap_pos
         have htaken := arrive_synSent_process_taken_plus (proto := proto) hPlus_after hroom_after
           haddr hnet hbytes hdec hsy hign hfind_after hslot_after hss1 hsent1
-          (by rw [hclkAfter]; exact hnotWake) process
+          (by rw [hclkAfter]; exact hnotWake) hproc_after
         exact arriveOblPlus_of_open_tick_taken hs0_clk hafter_clk heff_clk haddr hnet hunicast
           hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr hfind_s0 htick hfind_after
           hslot_after hnotEst hneCl hnotWakeVal hnotFar hnowEq hPlus_after hAt hOT hpublic htaken
@@ -401,7 +410,8 @@ theorem arrive_synSent_plus
       have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
       have unaBound : row.send.una.val < 2 ^ 62 := by rw [limit] at limitBound; omega
       rcases quiet_synSent_partition sent due unaBound H.clock_inv.owed_len_le
-          (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment) with
+          (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment)
+          (stamps := decodedStamps decoded) with
           quiet | full | process
       · let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
         have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
@@ -410,7 +420,8 @@ theorem arrive_synSent_plus
         obtain ⟨action, outcome⟩ := quiet.2.2
         exact arrive_synSent_quiet_plus (outcome := action) H target state (Or.inl quiet.1) quiet.2.1
           (same_decoded_loc (proto := proto) addresses network datagram decode
-            (fun _ d => SynSentQuietOutcome laws s row d.fields.flags d.fields.acknowledgment action)
+            (fun _ d => SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now)
+              row d.fields.flags d.fields.acknowledgment (decodedStamps d) action)
             outcome)
       · exact TcpLayerTopRowsInvPlusFolds.arrive_synSent_full_reset_plus H (prepare now H) addresses network datagram decode
           unicast syns admitted find selected state full

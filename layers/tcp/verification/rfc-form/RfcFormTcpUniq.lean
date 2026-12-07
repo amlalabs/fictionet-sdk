@@ -1300,7 +1300,9 @@ theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List 
       · split at h <;> (rw [hr] at h; cases h)
       · split at h
         · split at h <;> (rw [hr] at h; cases h)
-        · split at h <;> (rw [hr] at h; rcases h with h | ⟨-, h⟩ <;> cases h)
+        · split at h
+          · split at h <;> (rw [hr] at h; cases h)
+          · split at h <;> (rw [hr] at h; rcases h with h | ⟨-, h⟩ <;> cases h)
     | synReceived | synchronized =>
       rw [hph] at h; dsimp only at h
       rcases h with ⟨htw, hinit, hrst, -⟩ | hrest

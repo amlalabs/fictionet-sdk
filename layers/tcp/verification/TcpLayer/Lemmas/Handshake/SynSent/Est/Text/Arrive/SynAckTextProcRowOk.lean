@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Arrive.EchoesUnsent
 import TcpLayer.Effect.Arrive.Has
 
 open Aeneas Aeneas.Std Result
@@ -87,14 +88,16 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The native text `<SYN,ACK>` branch of `arrive.Conn.arrive_syn_sent`: ACK
 set and acceptable, no RST, a SYN, a nonzero effective send MSS, text and
 neither URG nor FIN (RFC 9293 section 3.10.7.3). -/
-def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
     Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true ∧
   (∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
-    ((ack <= row.send.iss) || (ack > row.send.max)) = false) ∧
+    (((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row time
+        (decoded.options.timestamps.map fun ts => (ts.value, ts.echo))) = false) ∧
   (∃ v : U64, arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -105,14 +108,16 @@ def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- `SynSentSynAckTextGuard` with the FIN allowed when the text reaches the
 window `win` our SYN offered (the FIN then lies outside it and is not taken). -/
-def SynSentSynAckTextOutGuard (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckTextOutGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (win : Nat) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true ∧
   (∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
-    ((ack <= row.send.iss) || (ack > row.send.max)) = false) ∧
+    (((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row time
+        (decoded.options.timestamps.map fun ts => (ts.value, ts.echo))) = false) ∧
   (∃ v : U64, arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -124,14 +129,16 @@ def SynSentSynAckTextOutGuard (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- `SynSentSynAckTextOutGuard` with the text allowed empty for a FIN on a zero
 window `win` (the FIN is then outside it and not taken). -/
-def SynSentSynAckPastGuard (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckPastGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (win : Nat) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true ∧
   (∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
-    ((ack <= row.send.iss) || (ack > row.send.max)) = false) ∧
+    (((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row time
+        (decoded.options.timestamps.map fun ts => (ts.value, ts.echo))) = false) ∧
   (∃ v : U64, arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -143,14 +150,16 @@ def SynSentSynAckPastGuard (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- `SynSentSynAckTextGuard` for a FIN and no URG, the text and the FIN inside
 the window `win` our SYN offered (`text < win`). -/
-def SynSentSynAckFinInGuard (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckFinInGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (win : Nat) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true ∧
   (∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
-    ((ack <= row.send.iss) || (ack > row.send.max)) = false) ∧
+    (((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row time
+        (decoded.options.timestamps.map fun ts => (ts.value, ts.echo))) = false) ∧
   (∃ v : U64, arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -230,6 +239,7 @@ def SynAckTextProcRowOk : Prop :=
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq row.send.una seg.ack = ok ack)
     (good : ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent { row with now := clock } seg.stamps = false)
     (accepts : ((row.send.una < ack) && (ack <= row.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)

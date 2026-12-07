@@ -84,17 +84,17 @@ theorem arrive_syn_sent_zeroMss_bare_spec {B E : Type}
       (do
         let r ← arrive.reset_for seg
         ok (r, { c with owes := true })) := by
-  have hna : (seg.flags &&& arrive.ACK) = 0#u8 := by
-    by_contra hne; exact Bool.noConfusion ((bne_iff_ne.mpr hne).symm.trans noAck)
-  have hnr : (seg.flags &&& arrive.RST) = 0#u8 := by
-    by_contra hne; exact Bool.noConfusion ((bne_iff_ne.mpr hne).symm.trans noRst)
-  have his : (seg.flags &&& arrive.SYN) ≠ 0#u8 := bne_iff_ne.mp synSet
-  rw [TcpEffect.arrive_syn_sent_zero_mss_eq bR bM eR eM (.no_ack hna) hnr his zero]
-  rfl
+  have hnoAck0 : (seg.flags &&& arrive.ACK) = 0#u8 := by simpa [bne_eq_false_iff_eq] using noAck
+  have hnoRst0 : (seg.flags &&& arrive.RST) = 0#u8 := by simpa [bne_eq_false_iff_eq] using noRst
+  have hzero' : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      seg.stamps.isSome = ok 0#u64 := by rwa [Library.option_is_some] at zero
+  simpa only [Bool.false_eq_true, ↓reduceIte, bind_ok] using
+    TcpEffect.arrive_syn_sent_zero_mss_eq bR bM eR eM (.no_ack hnoAck0) hnoRst0
+      (bne_iff_ne.mp synSet) hzero'
 
-/-- A `<SYN,ACK>` with an acceptable ACK and no RST that leaves no send room:
-the row is reset (`arrive.Conn.reset`), and the reply is `reset_for` of the
-segment. -/
+/-- A `<SYN,ACK>` with an acceptable ACK, no unsent timestamp echo, and no RST
+that leaves no send room: the row is reset (`arrive.Conn.reset`), and the reply
+is `reset_for` of the segment. -/
 theorem arrive_syn_sent_zeroMss_synAck_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -104,6 +104,7 @@ theorem arrive_syn_sent_zeroMss_synAck_spec {B E : Type}
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -114,16 +115,19 @@ theorem arrive_syn_sent_zeroMss_synAck_spec {B E : Type}
         let c' ← arrive.Conn.reset bR bM eR eM { c with owes := true }
         let r ← arrive.reset_for seg
         ok (r, c')) := by
-  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt, not_le, not_lt] at good
-  have hst := TcpEffect.SynSentAckStatus.ack (bne_iff_ne.mp ackSet) lifted good.1 good.2
-  have huna : decide (c.incarnation.send.una < ack) = true := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at accepts
-    exact decide_eq_true accepts.1
-  rw [huna] at hst
-  have hnr : (seg.flags &&& arrive.RST) = 0#u8 := by
-    by_contra hne; exact Bool.noConfusion ((bne_iff_ne.mpr hne).symm.trans noRst)
-  rw [TcpEffect.arrive_syn_sent_zero_mss_eq bR bM eR eM hst hnr (bne_iff_ne.mp synSet) zero]
-  rfl
+  have hbounds : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max := by
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt] at good
+    exact ⟨Nat.lt_of_not_le good.1, Nat.le_of_not_lt good.2⟩
+  have huna : decide (c.incarnation.send.una < ack) = true := (Bool.and_eq_true _ _).mp accepts |>.1
+  have hstatus : TcpEffect.SynSentAckStatus c seg.flags seg.ack seg.stamps true := by
+    rw [← huna]
+    exact .ack (bne_iff_ne.mp ackSet) lifted hbounds.1 hbounds.2 echoOk
+  have hnoRst0 : (seg.flags &&& arrive.RST) = 0#u8 := by simpa [bne_eq_false_iff_eq] using noRst
+  have hzero' : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      seg.stamps.isSome = ok 0#u64 := by rwa [Library.option_is_some] at zero
+  simpa only [↓reduceIte] using
+    TcpEffect.arrive_syn_sent_zero_mss_eq bR bM eR eM hstatus hnoRst0
+      (bne_iff_ne.mp synSet) hzero'
 
 /-- `reset_for` of a segment with ACK and no RST: `<SEQ=SEG.ACK><CTL=RST>`. -/
 theorem reset_for_ack_spec (seg : arrive.Seg)
@@ -178,7 +182,8 @@ private theorem no_reset_of_process
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (acceptable : ((sg.flags &&& arrive.ACK) != 0#u8) = true →
       ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
-        ((ack <= row.send.iss) || (ack > row.send.max)) = false) :
+        (((ack <= row.send.iss) || (ack > row.send.max)) ||
+          TcpEffect.echoesUnsent row sg.stamps) = false) :
     Tcp.row_would_owe_reset mem s i sg = ok false := by
   obtain ⟨ack, lifted, native⟩ := row_would_owe_reset_synSent_spec mem s i row sg read hst huna
   rw [native]
@@ -220,7 +225,8 @@ theorem take_general_synSent_process
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (acceptable : ((sg.flags &&& arrive.ACK) != 0#u8) = true →
       ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
-        ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+        (((ack <= row.send.iss) || (ack > row.send.max)) ||
+          TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = false)
     (mss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true }
@@ -435,7 +441,8 @@ theorem take_general_synSent_zeroMss_synAck
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
     (acceptable : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
-      ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+      (((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = false)
     (zero : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true }
@@ -474,7 +481,11 @@ theorem take_general_synSent_zeroMss_synAck
       item.seq = sg.ack ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST := by
   let stepped : conn.Conn Bf Rn := { row with now := clock }
   obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec stepped.send.una sg.ack huna)
-  have inRange := acceptable ack lifted
+  have inRangeBoth := acceptable ack lifted
+  have inRange : ((ack <= row.send.iss) || (ack > row.send.max)) = false :=
+    (Bool.or_eq_false_iff.mp inRangeBoth).1
+  have echoOk : TcpEffect.echoesUnsent stepped sg.stamps = false :=
+    (Bool.or_eq_false_iff.mp inRangeBoth).2
   have accepts : ((stepped.send.una < ack) && (ack <= stepped.send.max)) = true := by
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at inRange
     change (¬ ack.val ≤ row.send.iss.val) ∧ ¬ row.send.max.val < ack.val at inRange
@@ -504,7 +515,7 @@ theorem take_general_synSent_zeroMss_synAck
     ce clock rfl (reached_false hwake) hst sent
   rw [arrive_syn_sent_zeroMss_synAck_spec _ _ _ _ stepped decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes
-    stepped.agreed.receive_shift ack ackSet lifted inRange accepts noRst synSet zero,
+    stepped.agreed.receive_shift ack ackSet lifted inRange echoOk accepts noRst synSet zero,
     resetRun, bind_ok, reset_for_ack_spec sg ackSet noRst, bind_ok] at rowWith
   obtain ⟨rowsTick, back, ends, present, ecr, take, rowMut, count, other, endRead, stamp⟩ :=
     TcpLayerTopHandshakeSynSentDropStep.take_general_synSent_quiet_front (wouldReset := false)

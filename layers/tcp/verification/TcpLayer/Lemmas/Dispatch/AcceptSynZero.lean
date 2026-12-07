@@ -371,7 +371,9 @@ theorem accept_syn_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_sc
   · exact Or.inl h0
   · have hrow : connSynTimestampOffer s1 = true := ho
     unfold connSynTimestampOffer at hrow
-    rw [hsnap, hoff] at hrow
+    rw [hsnap] at hrow
+    change s1.offer_timestamps = true at hrow
+    rw [hoff] at hrow
     exact Or.inr ⟨h12, hrow, hst⟩
 
 /-- The MSS option the decoder takes from a segment is one of its MSS options,

@@ -74,7 +74,7 @@ theorem arrive_synSent_full_reset_records
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (guard : QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key).clock l now)
-      row decoded.fields.flags decoded.fields.acknowledgment)
+      row decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hrows : RowsInv mem laws config key s cs l)
@@ -104,7 +104,7 @@ theorem arrive_synSent_full_reset_plus
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (guard : QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key).clock l now)
-      row decoded.fields.flags decoded.fields.acknowledgment) :
+      row decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_synSent_full_reset_records H.toRel prepare addresses network datagram decode unicast syns admitted find selected state guard reads rows notBefore due
@@ -346,7 +346,8 @@ theorem arrive_synSent_zeroMss_full_reset_records
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (proc : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment)
+    (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     (zero : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -383,7 +384,8 @@ theorem arrive_synSent_zeroMss_full_reset_plus
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (proc : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment)
+    (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     (zero : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -447,7 +449,8 @@ theorem arrive_synSent_zeroMss_full_records
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment)
+    (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     (zero : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -484,7 +487,8 @@ theorem arrive_synSent_zeroMss_full_plus
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment)
+    (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     (zero : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss

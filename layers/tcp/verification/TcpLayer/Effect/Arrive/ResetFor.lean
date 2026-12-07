@@ -114,4 +114,13 @@ theorem reset_for_ack {seg : arrive.Seg} (hnr : (seg.flags &&& arrive.RST) = 0#u
     arrive.reset_for seg = ok (arrive.Reply.Reset seg.ack) :=
   (reset_for_effect seg (arrive.Reply.Reset seg.ack)).mpr (.ack hnr hack)
 
+/-- An ACK is answered with a reset unless the incoming segment is a reset. -/
+theorem reset_for_with_ack {seg : arrive.Seg} (ack : (seg.flags &&& arrive.ACK) ≠ 0#u8) :
+    arrive.reset_for seg =
+      ok (if ((seg.flags &&& arrive.RST) != 0#u8) = true then arrive.Reply.None
+          else arrive.Reply.Reset seg.ack) := by
+  by_cases resetFlag : (seg.flags &&& arrive.RST) = 0#u8
+  · simpa [resetFlag] using reset_for_ack resetFlag ack
+  · simpa [bne_iff_ne.mpr resetFlag] using reset_for_rst resetFlag
+
 end TcpEffect

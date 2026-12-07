@@ -60,6 +60,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Drop.Spec.ReducedThisWindowSnocNp
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Step.PhaseSynSentOfRow
 import TcpLayer.Lemmas.Handshake.SynSent.Process.Step
 import TcpLayer.Lemmas.Handshake.SynSent.Recv
+import TcpLayer.Lemmas.Handshake.SynSent.UnsentEcho
 import TcpLayer.Lemmas.Handshake.SynSent.ZeroMss
 import TcpLayer.Lemmas.Handshake.SynSent.ZeroMss.Abort.CloseRelOfRecords
 import TcpLayer.Lemmas.Handshake.SynSent.ZeroMss.Trace.NoRoomAbortCloseTrace
@@ -127,7 +128,7 @@ theorem arrive_synSent_zeroMss_synAck
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroSynAckGuard laws s row decoded) :
+      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key).clock l now) row decoded) :
     ArriveObl mem laws config key s l h now b := by
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -257,8 +258,23 @@ theorem arrive_synSent_zeroMss_synAck
   have maxBound := ((rows.pre_sync_clean at_ row slot).2.2 state).2.2.1
   have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
   -- The native arrival: the row is reset and the reply is `<SEQ=SEG.ACK><CTL=RST>`.
+  obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
+    TcpLayerStepClock.step_clock_spec mem base effective
+  have clockAtMax : nativeClock.val = max (callTime effective) base.clock.val :=
+    nativeTime.trans (Nat.max_comm _ _)
+  have callTime : nativeClock.val = t := by
+    rw [clockAtMax, baseRel.clock_inv.clock_eq]
+    exact clock
+  have oldClock : row.now.val ≤ nativeClock.val :=
+    (baseRel.clock_inv.row_now_le at_ row slot).trans (by rw [clockAtMax]; exact Nat.le_max_right _ _)
   obtain ⟨ackL, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
-  have inRange := acceptable ackL lifted
+  have acceptableAt : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
+      (((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsentAt row nativeClock.val sg.stamps) = false := by
+    intro ack hlift
+    rw [callTime, stampsEq]
+    exact acceptable ack hlift
+  obtain ⟨inRange, echoOff⟩ := Bool.or_eq_false_iff.mp (acceptableAt ackL lifted)
   have accepts : ((row.send.una < ackL) && (ackL <= row.send.max)) = true := by
     have inRange' := inRange
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at inRange'
@@ -267,7 +283,9 @@ theorem arrive_synSent_zeroMss_synAck
     change row.send.una.val < ackL.val ∧ ackL.val ≤ row.send.max.val
     rw [una]
     omega
-  have notSynRecv : ({ row with owes := true } : conn.Conn Bf Rn).state ≠ .SynReceived := by
+  let rowC : conn.Conn Bf Rn := { row with now := nativeClock }
+  have matchedC := TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock
+  have notSynRecv : ({ rowC with owes := true } : conn.Conn Bf Rn).state ≠ .SynReceived := by
     change row.state ≠ .SynReceived
     rw [state]
     intro impossible
@@ -275,17 +293,23 @@ theorem arrive_synSent_zeroMss_synAck
   obtain ⟨cm0, resetRun0, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    { row with owes := true } notSynRecv
+    { rowC with owes := true } notSynRecv
   have nativeArrive := TcpLayerTopHandshakeSynSentProcessStep.arrive_syn_sent_zeroMss_synAck_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes 0#u8
-    ackL ackSet lifted inRange accepts noRst synSet (zeroAt row.now true)
+    rowC decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes 0#u8
+    ackL ackSet lifted inRange echoOff accepts noRst synSet (zeroAt nativeClock true)
   rw [resetRun0, bind_ok, TcpLayerTopHandshakeSynSentProcessStep.reset_for_ack_spec sg ackSet noRst,
     bind_ok] at nativeArrive
   have phaseSent := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
-  have hours : TcpLayerUser.connSynTimestampOffer row = true → ourTsOffered inc.proto = true :=
-    TcpLayerTopHandshakeSynSentZeroMss.ourTsOffered_of_row matched state phaseSent
+  have hours : TcpLayerUser.connSynTimestampOffer rowC = true → ourTsOffered inc.proto = true :=
+    TcpLayerTopHandshakeSynSentZeroMss.ourTsOffered_of_row matchedC state phaseSent
+  have hechoUnsent : x.seg.header.flags.ack = true →
+      TcpEffect.echoesUnsent rowC sg.stamps =
+        ((tcpLocalConfigOf config.receive_bytes key).checkSynSentTsEcho &&
+          TcpProtoSpec.synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x) :=
+    fun _ => TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsent_eq_synSentUnsentEcho
+      reads rows slot list matched state sent callTime optionsRep.ts segment
   have hseqX : x.seg.header.seq = UInt32.ofNat sg.seq.val := seqSpec
   have hackX : x.seg.header.ack = UInt32.ofNat sg.ack.val := specAck
   have hflagX : x.seg.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := flagSpec
@@ -294,10 +318,10 @@ theorem arrive_synSent_zeroMss_synAck
   have synOn : x.seg.header.flags.syn = true := wireSyn.trans synSet
   have clean := (rows.pre_sync_clean at_ row slot).2.2 state
   obtain ⟨act, actOk, -, replied, -, processed⟩ := TcpLayerTopHandshakeSynSentClassify.classify_synSent
-    config.receive_bytes key matched decoded sg bytes 0#u8 _ x state sent
+    config.receive_bytes key matchedC decoded sg bytes 0#u8 _ x state sent
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 hseqX hackX hflagX textEq textBound (Slice.len bytes) optionsRep segment
-    hpath hours nativeArrive
+    hpath hours hechoUnsent nativeArrive
   have actCases : act = .process ∨ act = .replyRst :=
     action_of_actionOk_synSent_synAck _ inc.agreed inc.proto { x with d := { x.d with action := act } }
       phaseSent ackOn rstOff synOn actOk
@@ -345,15 +369,6 @@ theorem arrive_synSent_zeroMss_synAck
       localAdmitted
     simp only [kept, unicast, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     exact action
-  obtain ⟨nativeClock, _, nativeTime, _, _⟩ :=
-    TcpLayerStepClock.step_clock_spec mem base effective
-  have clockAtMax : nativeClock.val = max (callTime effective) base.clock.val :=
-    nativeTime.trans (Nat.max_comm _ _)
-  have callTime : nativeClock.val = t := by
-    rw [clockAtMax, baseRel.clock_inv.clock_eq]
-    exact clock
-  have oldClock : row.now.val ≤ nativeClock.val :=
-    (baseRel.clock_inv.row_now_le at_ row slot).trans (by rw [clockAtMax]; exact Nat.le_max_right _ _)
   have quietAtClock : ¬ (row.timers.wake ≤ nativeClock ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
     have dueTime : row.timers.wake.val ≤ nativeClock.val := due
@@ -389,7 +404,7 @@ theorem arrive_synSent_zeroMss_synAck
     itemTos, itemHop, itemPresent, itemStamp, itemEcho, itemSeq, itemAck, itemFlags⟩ :=
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_synAck
       mem laws base net bytes sy ce effective decode segment notIgnored nativeFind slot state sent
-      clockAtMax oldClock quietAtClock far unaLimit una ackSet noRst synSet acceptable
+      clockAtMax oldClock quietAtClock far unaLimit una ackSet noRst synSet acceptableAt
       (zeroAt nativeClock true)
       geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
   -- The reset row.

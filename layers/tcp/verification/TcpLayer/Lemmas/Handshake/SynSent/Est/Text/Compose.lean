@@ -72,14 +72,16 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The native `<SYN,ACK>` branch that runs the text stage (ACK set and
 acceptable, no RST, a SYN, a nonzero effective send MSS), the segment meeting
 `P`. -/
-def SynSentSynAckLeafGuard (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckLeafGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8)
     (P : arrive.Seg → Prop) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true ∧
   (∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
-    ((ack <= row.send.iss) || (ack > row.send.max)) = false) ∧
+    (((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row time
+        (decoded.options.timestamps.map fun ts => (ts.value, ts.echo))) = false) ∧
   (∃ v : U64, arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -104,7 +106,7 @@ def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckLeafGuard mem row decoded bytes
+      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes
         (P (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))) →
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
 
@@ -126,7 +128,8 @@ def SynAckTextTakenOk : Prop :=
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      TcpLayerTopHandshakeSynSentProcess.SynSentSynAckTextGuard mem row decoded bytes) →
+      TcpLayerTopHandshakeSynSentProcess.SynSentSynAckTextGuard mem
+        ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes) →
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
 
 /-- The plain arrival of a taken textual `<SYN,ACK>`. -/
@@ -245,7 +248,7 @@ theorem synAckTextArriveOk_of (facts : SynSentFactsOk) (react : SynAckReactOk)
           network_of src dst = ok (some net) →
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
           fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          SynSentSynAckLeafGuard mem row decoded bytes Q := by
+          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes Q := by
       intro Q hQ proto dg src dst net bytes decoded hb ha hn hd hdec
       have same := hb0.symm.trans hb
       cases same

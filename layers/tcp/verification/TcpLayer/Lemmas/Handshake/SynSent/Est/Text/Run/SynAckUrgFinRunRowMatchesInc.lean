@@ -81,6 +81,7 @@ theorem synAck_plainPast_after
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -129,7 +130,7 @@ theorem synAck_plainPast_after
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, markerKept, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg
-      bytes shift ack ackSet lifted good accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
+      bytes shift ack ackSet lifted good echoOk accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
       (by omega) hfit hrun
   have htextual : TcpLayerTopHandshakeSynSentEstText.Textual seg = true := by
     unfold TcpLayerTopHandshakeSynSentEstText.Textual
@@ -366,6 +367,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -444,7 +446,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, -, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg
-      bytes shift ack ackSet lifted good accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
+      bytes shift ack ackSet lifted good echoOk accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
       (by omega) hfit hrun
   have htextual : TcpLayerTopHandshakeSynSentEstText.Textual seg = true := by
     unfold TcpLayerTopHandshakeSynSentEstText.Textual

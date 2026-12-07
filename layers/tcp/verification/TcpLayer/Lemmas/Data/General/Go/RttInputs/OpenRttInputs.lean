@@ -166,7 +166,8 @@ theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
       rw [UInt32.toNat_ofNat_of_lt' tvBound, UInt32.toNat_add, UInt32.toNat_ofNat',
         UInt32.toNat_ofNat'] at h
       rw [h2] at h
-      omega
+      rw [Nat.add_mod c.now.val c.send_cold.ts_offset.val]
+      exact h
     have echoNat : echoed.val =
         (tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort + s.t) % 4294967296 := by
       have h1 : v.1 = q.2 := hecho

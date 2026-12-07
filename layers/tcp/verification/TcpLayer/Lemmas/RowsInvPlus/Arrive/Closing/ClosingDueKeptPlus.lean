@@ -677,7 +677,7 @@ theorem closing_due_kept_plus
           state1 hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hce_back hnet_pair
           hloc_a.symm
           hloc_port hrem_port (by simp [arv, dgArrival])
-          hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd hact
+          hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hnd (by rw [hnow1]; exact hact)
           hgo hrun hclk' rfl rfl rfl rfl rfl hrep' rfl rfl rfl ecount' hother' hat'
           (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (dgCeBit dg) (by
             have h1 := TcpLayerArrive.has_ack sg.flags
@@ -719,7 +719,7 @@ theorem closing_due_kept_plus
         rel1 reads1 rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
         (fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net) (decoded := decoded)
           rel1 reads1 rows1 nb1 due1 curSlot (IsCloseOrOpenState.of_closing state1) hcs_eq hmatch oldRec
-          (fun hn _ => hrtoFar1 (hnow1.symm.trans hn)) env hgo hrun hsr hflags hverd hact (by omega)
+          (fun hn _ => hrtoFar1 (hnow1.symm.trans hn)) env hgo hrun hsr hflags hverd (by rw [hnow1]; exact hact) (by omega)
           hrep (TcpLayerTopCloseArriveClosingGo.runSack_arg cT0 decoded sg (dgCeBit dg) (by
             have h1 := TcpLayerArrive.has_ack sg.flags
             rw [TcpLayerHas.has_eq] at h1

@@ -211,26 +211,6 @@ def AbortSends : conn.State → Prop
   | .SynReceived | .Established | .FinWait1 | .FinWait2 | .CloseWait => True
   | _ => False
 
-/-- `conn.Conn.tx_tsval`: wire-truncated `now` plus per-connection `ts_offset` mod 2^32. -/
-theorem tx_tsval_spec (c : conn.Conn B E) :
-    ∃ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv ∧
-      UInt32.ofNat tv.val = UInt32.ofNat c.now.val + UInt32.ofNat c.send_cold.ts_offset.val := by
-  obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.now
-  rewrite [conn.Conn.tx_tsval_eq]
-  rw [hw]; simp only [bind_ok]
-  refine ⟨core.num.U32.wrapping_add w c.send_cold.ts_offset, rfl, ?_⟩
-  have hwa : (core.num.U32.wrapping_add w c.send_cold.ts_offset).val =
-      (w.val + c.send_cold.ts_offset.val) % 4294967296 := by
-    rw [core.num.U32.wrapping_add_val_eq]
-    have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
-      rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl
-    rw [h32]
-  apply UInt32.toNat_inj.mp
-  rw [UInt32.toNat_add, hwa, hwv]
-  simp only [UInt32.toNat_ofNat']
-  have h1 : c.send_cold.ts_offset.val < 2 ^ 32 := c.send_cold.ts_offset.hBounds
-  omega
-
 /-- A connection's timestamp clock, reduced to the wire width. -/
 def txTimestampValue (c : conn.Conn B E) : U32 :=
   let time := UInt32.ofNat c.now.val + UInt32.ofNat c.send_cold.ts_offset.val

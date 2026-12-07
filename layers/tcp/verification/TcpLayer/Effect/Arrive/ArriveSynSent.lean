@@ -1,4 +1,5 @@
-import FictionetLayerTcp
+import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
+import TcpLayer.Effect.Arrive.EchoesUnsent
 import TcpLayer.Effect.Arrive.Has
 import Library
 
@@ -10,7 +11,10 @@ handles an incoming segment in `SYN-SENT` (RFC 9293 section 3.10.7.3):
 1. If `ACK` is set, `seg.ack` is lifted from `SND.UNA`:
    - If `ack ≤ SND.ISS` or `ack > SND.MAX`, `arrive.reset_for seg` answers and
      `owes` is set to `true`.
-   - Otherwise `ack ∈ (SND.ISS, SND.MAX]` and is acceptable when `SND.UNA < ack`.
+   - Else if `echoes_unsent` is true, `arrive.reset_for seg` answers while
+     keeping `owes := true`.
+   - Otherwise `ack ∈ (SND.ISS, SND.MAX]`, `echoesUnsent self seg.stamps = false`,
+     and `ack` is acceptable when `SND.UNA < ack`.
 2. If `RST` is set:
    - With an acceptable `ACK`, `arrive.Conn.reset` resets `{ self with owes := true }`
      and answers `Reply.None`.
@@ -42,26 +46,31 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- Outcome of the `SYN-SENT` acknowledgment check before `RST`/`SYN` inspection:
-either `ACK` is clear (`ack_acceptable = false`), or `ACK` is set and
-`seq.lift_seq` places it in `(SND.ISS, SND.MAX]` with `ack_acceptable = decide (SND.UNA < ack)`. -/
-inductive SynSentAckStatus (self : conn.Conn B E) (flags : U8) (wire_ack : U32) : Bool → Prop
+/-- Outcome of the `SYN-SENT` acknowledgment and timestamp-echo checks before
+`RST`/`SYN` inspection: either `ACK` is clear (`ack_acceptable = false`), or
+`ACK` is set, `seq.lift_seq` places it in `(SND.ISS, SND.MAX]`, its timestamp
+echo is not unsent (`echoesUnsent self stamps = false`), and
+`ack_acceptable = decide (SND.UNA < ack)`. -/
+inductive SynSentAckStatus (self : conn.Conn B E) (flags : U8) (wire_ack : U32)
+    (stamps : Option (U32 × U32)) : Bool → Prop
   /-- `ACK` is clear: no acknowledgment is acceptable. -/
   | no_ack (no_ack : (flags &&& arrive.ACK) = 0#u8) :
-      SynSentAckStatus self flags wire_ack false
-  /-- `ACK` is set and lifted into `(SND.ISS, SND.MAX]`: acceptable when above `SND.UNA`. -/
+      SynSentAckStatus self flags wire_ack stamps false
+  /-- `ACK` is set, lifted into `(SND.ISS, SND.MAX]`, and carries no unsent
+  timestamp echo: acceptable when above `SND.UNA`. -/
   | ack {ack : U64}
       (is_ack : (flags &&& arrive.ACK) ≠ 0#u8)
       (lift_ok : seq.lift_seq self.incarnation.send.una wire_ack = ok ack)
       (gt_iss : self.incarnation.send.iss < ack)
-      (le_max : ack ≤ self.incarnation.send.max) :
-      SynSentAckStatus self flags wire_ack (decide (self.incarnation.send.una < ack))
+      (le_max : ack ≤ self.incarnation.send.max)
+      (echo_ok : echoesUnsent self stamps = false) :
+      SynSentAckStatus self flags wire_ack stamps (decide (self.incarnation.send.una < ack))
 
 /-- Every `SYN-SENT` acknowledgment status determines the same `ack_acceptable` boolean. -/
 theorem SynSentAckStatus.det {self : conn.Conn B E} {flags : U8} {wire_ack : U32}
-    {b1 b2 : Bool}
-    (h1 : SynSentAckStatus self flags wire_ack b1)
-    (h2 : SynSentAckStatus self flags wire_ack b2) : b1 = b2 := by
+    {stamps : Option (U32 × U32)} {b1 b2 : Bool}
+    (h1 : SynSentAckStatus self flags wire_ack stamps b1)
+    (h2 : SynSentAckStatus self flags wire_ack stamps b2) : b1 = b2 := by
   match h1 with
   | .no_ack (no_ack := hna1) =>
     match h2 with
@@ -174,22 +183,33 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       (reset_for_ok : arrive.reset_for seg = ok reply) :
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
         (reply, { self with owes := true })
+  /-- An in-range `ACK` that echoes an unsent timestamp answers through
+  `reset_for` and keeps `owes := true`. -/
+  | unsent_echo {ack : U64} {reply : arrive.Reply}
+      (is_ack : (seg.flags &&& arrive.ACK) ≠ 0#u8)
+      (lift_ok : seq.lift_seq self.incarnation.send.una seg.ack = ok ack)
+      (gt_iss : self.incarnation.send.iss < ack)
+      (le_max : ack ≤ self.incarnation.send.max)
+      (unsent : echoesUnsent self seg.stamps = true)
+      (reset_for_ok : arrive.reset_for seg = ok reply) :
+      ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
+        (reply, { self with owes := true })
   /-- `RST` is set with an acceptable `ACK`: resets `{ self with owes := true }`. -/
   | rst_reset {out : conn.Conn B E}
-      (ack_status : SynSentAckStatus self seg.flags seg.ack true)
+      (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
       (is_rst : (seg.flags &&& arrive.RST) ≠ 0#u8)
       (reset_ok : arrive.Conn.reset iR iM eR eM { self with owes := true } = ok out) :
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
         (arrive.Reply.None, out)
   /-- `RST` is set without an acceptable `ACK`: drops the segment with `owes := true`. -/
   | rst_ignored
-      (ack_status : SynSentAckStatus self seg.flags seg.ack false)
+      (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps false)
       (is_rst : (seg.flags &&& arrive.RST) ≠ 0#u8) :
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
         (arrive.Reply.None, { self with owes := true })
   /-- `RST` and `SYN` are both clear: drops the segment with `owes := true`. -/
   | no_syn {ack_acceptable : Bool}
-      (ack_status : SynSentAckStatus self seg.flags seg.ack ack_acceptable)
+      (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps ack_acceptable)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (no_syn : (seg.flags &&& arrive.SYN) = 0#u8) :
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
@@ -197,7 +217,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
   /-- `SYN` is set with an acceptable `ACK`, but `send_mss_for` returns `0`:
   resets `{ self with owes := true }` and replies via `reset_for`. -/
   | zero_mss_reset {out : conn.Conn B E} {reply : arrive.Reply}
-      (ack_status : SynSentAckStatus self seg.flags seg.ack true)
+      (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
       (mss_ok : arrive.Conn.send_mss_for iR iM eR eM { self with owes := true } mss
@@ -208,7 +228,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
   /-- `SYN` is set without an acceptable `ACK`, and `send_mss_for` returns `0`:
   keeps `{ self with owes := true }` and replies via `reset_for`. -/
   | zero_mss_keep {reply : arrive.Reply}
-      (ack_status : SynSentAckStatus self seg.flags seg.ack false)
+      (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps false)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
       (mss_ok : arrive.Conn.send_mss_for iR iM eR eM { self with owes := true } mss
@@ -220,7 +240,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
   transitions to `ESTABLISHED` via `syn_acked` and `offer_window`. -/
   | established {mss_val : U64} {self4 : conn.Conn B E} {ack1 : U64}
       {self5 self6 : conn.Conn B E}
-      (ack_status : SynSentAckStatus self seg.flags seg.ack true)
+      (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
       (mss_ok : arrive.Conn.send_mss_for iR iM eR eM { self with owes := true } mss
@@ -243,7 +263,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
   transitions to `ESTABLISHED` and processes the rest via `arrive_text`. -/
   | established_text {mss_val : U64} {self4 : conn.Conn B E} {ack1 : U64}
       {self5 self6 self7 : conn.Conn B E}
-      (ack_status : SynSentAckStatus self seg.flags seg.ack true)
+      (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
       (mss_ok : arrive.Conn.send_mss_for iR iM eR eM { self with owes := true } mss
@@ -264,7 +284,7 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
         (arrive.Reply.None, self7)
   /-- `SYN` without an acceptable `ACK` and nonzero MSS: moves to `SYN-RECEIVED`. -/
   | syn_received {mss_val : U64} {self4 self5 : conn.Conn B E} {wl2' : U64}
-      (ack_status : SynSentAckStatus self seg.flags seg.ack false)
+      (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps false)
       (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
       (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
       (mss_ok : arrive.Conn.send_mss_for iR iM eR eM { self with owes := true } mss
@@ -278,16 +298,18 @@ inductive ArriveSynSentRun (self : conn.Conn B E) (mss : Option U16)
       ArriveSynSentRun self mss window_scale sack_permitted seg bytes shift
         (arrive.Reply.None, synSentSynReceivedOutput self5 wl2')
 
-private theorem synSentAckStatus_cases {self : conn.Conn B E} {flags : U8} {wire_ack : U32}
-    {b : Bool} (h : SynSentAckStatus self flags wire_ack b) :
+theorem synSentAckStatus_cases {self : conn.Conn B E} {flags : U8} {wire_ack : U32}
+    {stamps : Option (U32 × U32)} {b : Bool}
+    (h : SynSentAckStatus self flags wire_ack stamps b) :
     ((flags &&& arrive.ACK) = 0#u8 ∧ b = false) ∨
       (∃ ack, (flags &&& arrive.ACK) ≠ 0#u8 ∧
         seq.lift_seq self.incarnation.send.una wire_ack = ok ack ∧
         self.incarnation.send.iss < ack ∧ ack ≤ self.incarnation.send.max ∧
+        echoesUnsent self stamps = false ∧
         b = decide (self.incarnation.send.una < ack)) := by
   cases h with
   | no_ack hna => exact Or.inl ⟨hna, rfl⟩
-  | ack ha hl hgt hle => exact Or.inr ⟨_, ha, hl, hgt, hle, rfl⟩
+  | ack ha hl hgt hle he => exact Or.inr ⟨_, ha, hl, hgt, hle, he, rfl⟩
 
 private def recoveryIsTimeout : congestion.Recovery → Bool
   | .Timeout => true
@@ -520,18 +542,23 @@ private def body (self : conn.Conn B E) (mss : Option U16)
       let r ← arrive.reset_for seg
       ok (r, { self with owes := true })
     else
-      let b1 ← arrive.has seg.flags arrive.RST
+      let b1 ← arrive.Conn.echoes_unsent iR iM eR eM { self with owes := true } seg.stamps
       if b1 then
-        if (self.incarnation.send.una < ack) && (ack <= self.incarnation.send.max) then
-          let self1 ← arrive.Conn.reset iR iM eR eM { self with owes := true }
-          ok (arrive.Reply.None, self1)
-        else ok (arrive.Reply.None, { self with owes := true })
+        let r ← arrive.reset_for seg
+        ok (r, { self with owes := true })
       else
-        let b2 ← arrive.has seg.flags arrive.SYN
+        let b2 ← arrive.has seg.flags arrive.RST
         if b2 then
-          synTail iR iM eR eM self mss window_scale sack_permitted seg bytes shift
-            ((self.incarnation.send.una < ack) && (ack <= self.incarnation.send.max))
-        else ok (arrive.Reply.None, { self with owes := true })
+          if (self.incarnation.send.una < ack) && (ack <= self.incarnation.send.max) then
+            let self1 ← arrive.Conn.reset iR iM eR eM { self with owes := true }
+            ok (arrive.Reply.None, self1)
+          else ok (arrive.Reply.None, { self with owes := true })
+        else
+          let b3 ← arrive.has seg.flags arrive.SYN
+          if b3 then
+            synTail iR iM eR eM self mss window_scale sack_permitted seg bytes shift
+              ((self.incarnation.send.una < ack) && (ack <= self.incarnation.send.max))
+          else ok (arrive.Reply.None, { self with owes := true })
   else
     let b1 ← arrive.has seg.flags arrive.RST
     if b1 then ok (arrive.Reply.None, { self with owes := true })
@@ -559,7 +586,8 @@ private theorem arrive_syn_sent_body (self : conn.Conn B E) (mss : Option U16)
       | false => rfl
       | true =>
         simp only [↓reduceIte]
-        unfold synTail; dsimp only
+        unfold synTail
+        dsimp only
         refine congrArg (Std.bind _) (funext fun i => ?_)
         by_cases hi : i = 0#u64
         · simp only [hi, Bool.false_eq_true, ↓reduceIte]; rw [bind_ok]
@@ -575,22 +603,27 @@ private theorem arrive_syn_sent_body (self : conn.Conn B E) (mss : Option U16)
     · simp only [hout]
       refine congrArg (Std.bind _) (funext fun b1 => ?_)
       cases b1 with
+      | true => rfl
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
         refine congrArg (Std.bind _) (funext fun b2 => ?_)
         cases b2 with
-        | false => rfl
-        | true =>
-          simp only [↓reduceIte]
-          unfold synTail
-          rfl
-      | true => rfl
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          refine congrArg (Std.bind _) (funext fun b3 => ?_)
+          cases b3 with
+          | false => rfl
+          | true =>
+            simp only [↓reduceIte]
+            unfold synTail
+            rfl
+        | true => rfl
 
 private theorem synTail_to_run {self : conn.Conn B E} {mss : Option U16}
     {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack_acceptable : Bool}
     {out : arrive.Reply × conn.Conn B E}
-    (ack_status : SynSentAckStatus self seg.flags seg.ack ack_acceptable)
+    (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps ack_acceptable)
     (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
     (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
     (h : synTail iR iM eR eM self mss window_scale sack_permitted seg bytes shift ack_acceptable =
@@ -723,95 +756,29 @@ private theorem synTail_handshake_of_run {self self4 : conn.Conn B E}
     · have hfalse : ack_acceptable = false := Bool.eq_false_iff.mpr hacc
       simp only [hfalse, Bool.false_eq_true, ↓reduceIte, synSentSynReceivedInput_step]; rfl
 
-private theorem badAck_false {ack iss mx : U64} (hgt : iss < ack) (hle : ack ≤ mx) :
-    ((ack <= iss) || (ack > mx)) = false := by
-  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt]
-  exact ⟨Nat.not_le.mpr hgt, Nat.not_lt.mpr hle⟩
-
 private theorem arrive_syn_sent_syn_eq {self : conn.Conn B E} {mss : Option U16}
     {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack_acceptable : Bool}
-    (ack_status : SynSentAckStatus self seg.flags seg.ack ack_acceptable)
+    (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps ack_acceptable)
     (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
     (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8) :
     arrive.Conn.arrive_syn_sent iR iM eR eM self mss window_scale sack_permitted seg bytes shift =
       synTail iR iM eR eM self mss window_scale sack_permitted seg bytes shift ack_acceptable := by
-  rw [arrive_syn_sent_body]; unfold body
+  rw [arrive_syn_sent_body]
+  unfold body
   have hrst : ((seg.flags &&& arrive.RST) != 0#u8) = false := by simp [no_rst]
   have hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = true := bne_iff_ne.mpr is_syn
-  rcases synSentAckStatus_cases ack_status with ⟨hna, rfl⟩ | ⟨ack, ha, hlift, hgt, hle, rfl⟩
+  rcases synSentAckStatus_cases ack_status with ⟨hna, rfl⟩ | ⟨ack, ha, hlift, hgt, hle, hecho, rfl⟩
   · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = false := by simp [hna]
     simp only [TcpLayerHas.has_eq, bind_ok, hack, hrst, hsyn, Bool.false_eq_true, ↓reduceIte]
   · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr ha
+    have hout : ((ack <= self.incarnation.send.iss) || (ack > self.incarnation.send.max)) =
+        false := by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt]
+      exact ⟨Nat.not_le.mpr hgt, Nat.not_lt.mpr hle⟩
     have hle' : decide (ack ≤ self.incarnation.send.max) = true := decide_eq_true hle
-    simp only [TcpLayerHas.has_eq, bind_ok, hack, hlift, badAck_false hgt hle, hrst, hsyn, hle',
-      Bool.and_true, Bool.false_eq_true, ↓reduceIte]
-
-theorem arrive_syn_sent_rstAck_eq {self : conn.Conn B E} {mss : Option U16}
-    {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
-    {seg : arrive.Seg} {bytes : Slice U8} {shift : U8}
-    (ack_status : SynSentAckStatus self seg.flags seg.ack true)
-    (is_rst : (seg.flags &&& arrive.RST) ≠ 0#u8) :
-    arrive.Conn.arrive_syn_sent iR iM eR eM self mss window_scale sack_permitted seg bytes shift =
-      (do let self1 ← arrive.Conn.reset iR iM eR eM { self with owes := true }
-          ok (arrive.Reply.None, self1)) := by
-  rw [arrive_syn_sent_body]; unfold body
-  have hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true := bne_iff_ne.mpr is_rst
-  rcases synSentAckStatus_cases ack_status with ⟨_, hf⟩ | ⟨ack, ha, hlift, hgt, hle, heq⟩
-  · cases hf
-  · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr ha
-    have hle' : decide (ack ≤ self.incarnation.send.max) = true := decide_eq_true hle
-    have huna : decide (self.incarnation.send.una < ack) = true := heq.symm
-    simp only [TcpLayerHas.has_eq, bind_ok, hack, hlift, badAck_false hgt hle,
-      Bool.false_eq_true, ↓reduceIte, hrst, hle', huna, Bool.and_true]
-
-theorem arrive_syn_sent_zero_mss_eq {self : conn.Conn B E} {mss : Option U16}
-    {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
-    {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack_acceptable : Bool}
-    (ack_status : SynSentAckStatus self seg.flags seg.ack ack_acceptable)
-    (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
-    (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
-    (mss_ok : arrive.Conn.send_mss_for iR iM eR eM { self with owes := true } mss
-      seg.stamps.isSome = ok 0#u64) :
-    arrive.Conn.arrive_syn_sent iR iM eR eM self mss window_scale sack_permitted seg bytes shift =
-      (if ack_acceptable then do
-          let c' ← arrive.Conn.reset iR iM eR eM { self with owes := true }
-          let r ← arrive.reset_for seg
-          ok (r, c')
-      else do
-          let r ← arrive.reset_for seg
-          ok (r, { self with owes := true })) := by
-  rw [arrive_syn_sent_syn_eq iR iM eR eM ack_status no_rst is_syn]
-  unfold synTail; simp only [Library.option_is_some, mss_ok, bind_ok, ↓reduceIte]
-  split <;> simp only [bind_ok]
-
-theorem arrive_syn_sent_synAck_text_eq {self self4 self5 self6 : conn.Conn B E} {mss : Option U16}
-    {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
-    {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {mss_val ack1 : U64}
-    (ack_status : SynSentAckStatus self seg.flags seg.ack true)
-    (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
-    (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
-    (mss_ok : arrive.Conn.send_mss_for iR iM eR eM { self with owes := true } mss
-      seg.stamps.isSome = ok mss_val)
-    (mss_ne : mss_val ≠ 0#u64)
-    (handshake : SynSentHandshake iR iM eR eM self mss window_scale sack_permitted seg shift
-      true self4)
-    (ack1_ok : seq.lift_seq self4.incarnation.send.una seg.ack = ok ack1)
-    (syn_acked_ok : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput self4 seg ack1)
-      seg = ok self5)
-    (offer_window_ok : arrive.Conn.offer_window iR iM eR eM
-      { self5 with incarnation := { self5.incarnation with ack_owed := true }, changed := true } =
-      ok self6) :
-    arrive.Conn.arrive_syn_sent iR iM eR eM self mss window_scale sack_permitted seg bytes shift =
-      if (((seg.flags &&& arrive.URG) != 0#u8) || decide (seg.text > 0#usize)) ||
-          ((seg.flags &&& arrive.FIN) != 0#u8) then
-        do
-          let self7 ← arrive.Conn.arrive_text iR iM eR eM self6 seg bytes
-          ok (arrive.Reply.None, self7)
-      else ok (arrive.Reply.None, self6) := by
-  rw [arrive_syn_sent_syn_eq iR iM eR eM ack_status no_rst is_syn,
-    synTail_handshake_of_run iR iM eR eM mss_ok mss_ne handshake]
-  simp only [↓reduceIte, ack1_ok, bind_ok, syn_acked_ok, offer_window_ok, TcpLayerHas.has_eq]
+    simp only [TcpLayerHas.has_eq, echoes_unsent_eq, echoesUnsent_with_owes, bind_ok,
+      hack, hlift, hout, hecho, hrst, hsyn, hle', Bool.and_true, Bool.false_eq_true, ↓reduceIte]
 
 theorem arrive_syn_sent_to_run {self : conn.Conn B E} {mss : Option U16}
     {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
@@ -861,36 +828,45 @@ theorem arrive_syn_sent_to_run {self : conn.Conn B E} {mss : Option U16}
         Nat.lt_of_not_le (fun hle => hout (Or.inl hle))
       have hle_max : ack ≤ self.incarnation.send.max :=
         Nat.le_of_not_lt (fun hgt => hout (Or.inr hgt))
-      have hack_status := SynSentAckStatus.ack hack hlift hgt_iss hle_max
-      have hack_eq : ((self.incarnation.send.una < ack) && (ack <= self.incarnation.send.max)) =
-          decide (self.incarnation.send.una < ack) := by
-        have hle' : decide (ack ≤ self.incarnation.send.max) = true := decide_eq_true hle_max
-        simp only [hle', Bool.and_true]
-      rw [TcpLayerHas.has_eq, bind_ok] at h
-      by_cases hrst : (seg.flags &&& arrive.RST) = 0#u8
-      · simp only [hrst, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
+      rw [echoes_unsent_eq, echoesUnsent_with_owes, bind_ok] at h
+      cases hecho : echoesUnsent self seg.stamps with
+      | true =>
+        simp only [hecho, ↓reduceIte] at h
+        obtain ⟨reply, reset, result⟩ := Library.bind_ok_inv h
+        rw [← Library.ok_inj result]
+        exact .unsent_echo hack hlift hgt_iss hle_max hecho reset
+      | false =>
+        simp only [hecho, Bool.false_eq_true, ↓reduceIte] at h
+        have hack_status := SynSentAckStatus.ack hack hlift hgt_iss hle_max hecho
+        have hack_eq : ((self.incarnation.send.una < ack) && (ack <= self.incarnation.send.max)) =
+            decide (self.incarnation.send.una < ack) := by
+          have hle' : decide (ack ≤ self.incarnation.send.max) = true := decide_eq_true hle_max
+          simp only [hle', Bool.and_true]
         rw [TcpLayerHas.has_eq, bind_ok] at h
-        by_cases hsyn : (seg.flags &&& arrive.SYN) = 0#u8
-        · simp only [hsyn, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
-          rw [← Library.ok_inj h]
-          exact .no_syn hack_status hrst hsyn
-        · have hsyn' : ((seg.flags &&& arrive.SYN) != 0#u8) = true := bne_iff_ne.mpr hsyn
-          simp only [hsyn', ↓reduceIte, hack_eq] at h
-          exact synTail_to_run iR iM eR eM hack_status hrst hsyn h
-      · have hrst' : ((seg.flags &&& arrive.RST) != 0#u8) = true := bne_iff_ne.mpr hrst
-        simp only [hrst', ↓reduceIte, hack_eq] at h
-        by_cases huna : self.incarnation.send.una < ack
-        · have huna' : decide (self.incarnation.send.una < ack) = true := decide_eq_true huna
-          simp only [huna', ↓reduceIte] at h
-          rw [huna'] at hack_status
-          obtain ⟨self1, hreset, h⟩ := Library.bind_ok_inv h
-          rw [← Library.ok_inj h]
-          exact .rst_reset hack_status hrst hreset
-        · have huna' : decide (self.incarnation.send.una < ack) = false := decide_eq_false huna
-          simp only [huna', Bool.false_eq_true, ↓reduceIte] at h
-          rw [huna'] at hack_status
-          rw [← Library.ok_inj h]
-          exact .rst_ignored hack_status hrst
+        by_cases hrst : (seg.flags &&& arrive.RST) = 0#u8
+        · simp only [hrst, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
+          rw [TcpLayerHas.has_eq, bind_ok] at h
+          by_cases hsyn : (seg.flags &&& arrive.SYN) = 0#u8
+          · simp only [hsyn, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
+            rw [← Library.ok_inj h]
+            exact .no_syn hack_status hrst hsyn
+          · have hsyn' : ((seg.flags &&& arrive.SYN) != 0#u8) = true := bne_iff_ne.mpr hsyn
+            simp only [hsyn', ↓reduceIte, hack_eq] at h
+            exact synTail_to_run iR iM eR eM hack_status hrst hsyn h
+        · have hrst' : ((seg.flags &&& arrive.RST) != 0#u8) = true := bne_iff_ne.mpr hrst
+          simp only [hrst', ↓reduceIte, hack_eq] at h
+          by_cases huna : self.incarnation.send.una < ack
+          · have huna' : decide (self.incarnation.send.una < ack) = true := decide_eq_true huna
+            simp only [huna', ↓reduceIte] at h
+            rw [huna'] at hack_status
+            obtain ⟨self1, hreset, h⟩ := Library.bind_ok_inv h
+            rw [← Library.ok_inj h]
+            exact .rst_reset hack_status hrst hreset
+          · have huna' : decide (self.incarnation.send.una < ack) = false := decide_eq_false huna
+            simp only [huna', Bool.false_eq_true, ↓reduceIte] at h
+            rw [huna'] at hack_status
+            rw [← Library.ok_inj h]
+            exact .rst_ignored hack_status hrst
 
 theorem arrive_syn_sent_of_run {self : conn.Conn B E} {mss : Option U16}
     {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
@@ -910,53 +886,92 @@ theorem arrive_syn_sent_of_run {self : conn.Conn B E} {mss : Option U16}
       simp only [Bool.or_eq_true, decide_eq_true_eq, gt_iff_lt]
       exact out_of_range
     simp only [TcpLayerHas.has_eq, bind_ok, hack, lift_ok, hout, ↓reduceIte, reset_for_ok]
+  | .unsent_echo (ack := ack) (is_ack := is_ack) (lift_ok := lift_ok) (gt_iss := gt_iss)
+      (le_max := le_max) (unsent := unsent) (reset_for_ok := reset_for_ok) =>
+    rw [arrive_syn_sent_body]
+    unfold body
+    have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr is_ack
+    have hout : ((ack <= self.incarnation.send.iss) || (ack > self.incarnation.send.max)) =
+        false := by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt]
+      exact ⟨Nat.not_le.mpr gt_iss, Nat.not_lt.mpr le_max⟩
+    simp only [TcpLayerHas.has_eq, echoes_unsent_eq, echoesUnsent_with_owes, bind_ok, hack,
+      lift_ok, hout, unsent, Bool.false_eq_true, ↓reduceIte, reset_for_ok]
   | .rst_reset (ack_status := ack_status) (is_rst := is_rst) (reset_ok := reset_ok) =>
-    rw [arrive_syn_sent_rstAck_eq iR iM eR eM ack_status is_rst, reset_ok, bind_ok]
-  | .rst_ignored (ack_status := ack_status) (is_rst := is_rst) =>
-    rw [arrive_syn_sent_body]; unfold body
+    rw [arrive_syn_sent_body]
+    unfold body
     have hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true := bne_iff_ne.mpr is_rst
-    rcases synSentAckStatus_cases ack_status with ⟨hna, _⟩ | ⟨ack, ha, hlift, hgt, hle, heq⟩
+    rcases synSentAckStatus_cases ack_status with ⟨_, hf⟩ | ⟨ack, ha, hlift, hgt, hle, hecho, heq⟩
+    · cases hf
+    · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr ha
+      have hout : ((ack <= self.incarnation.send.iss) || (ack > self.incarnation.send.max)) =
+          false := by
+        simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt]
+        exact ⟨Nat.not_le.mpr hgt, Nat.not_lt.mpr hle⟩
+      have hle' : decide (ack ≤ self.incarnation.send.max) = true := decide_eq_true hle
+      have huna : decide (self.incarnation.send.una < ack) = true := heq.symm
+      simp only [TcpLayerHas.has_eq, echoes_unsent_eq, echoesUnsent_with_owes, bind_ok, hack,
+        hlift, hout, hecho, Bool.false_eq_true, ↓reduceIte, hrst, hle', huna, Bool.and_true,
+        reset_ok]
+  | .rst_ignored (ack_status := ack_status) (is_rst := is_rst) =>
+    rw [arrive_syn_sent_body]
+    unfold body
+    have hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true := bne_iff_ne.mpr is_rst
+    rcases synSentAckStatus_cases ack_status with ⟨hna, _⟩ | ⟨ack, ha, hlift, hgt, hle, hecho, heq⟩
     · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = false := by simp [hna]
       simp only [TcpLayerHas.has_eq, bind_ok, hack, hrst, Bool.false_eq_true, ↓reduceIte]
     · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr ha
+      have hout : ((ack <= self.incarnation.send.iss) || (ack > self.incarnation.send.max)) =
+          false := by
+        simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt]
+        exact ⟨Nat.not_le.mpr hgt, Nat.not_lt.mpr hle⟩
       have hle' : decide (ack ≤ self.incarnation.send.max) = true := decide_eq_true hle
       have huna : decide (self.incarnation.send.una < ack) = false := heq.symm
-      simp only [TcpLayerHas.has_eq, bind_ok, hack, hlift, badAck_false hgt hle,
-        Bool.false_eq_true, ↓reduceIte, hrst, hle', huna, Bool.and_true]
+      simp only [TcpLayerHas.has_eq, echoes_unsent_eq, echoesUnsent_with_owes, bind_ok, hack,
+        hlift, hout, hecho, Bool.false_eq_true, ↓reduceIte, hrst, hle', huna, Bool.and_true]
   | .no_syn (ack_status := ack_status) (no_rst := no_rst) (no_syn := no_syn) =>
-    rw [arrive_syn_sent_body]; unfold body
+    rw [arrive_syn_sent_body]
+    unfold body
     have hrst : ((seg.flags &&& arrive.RST) != 0#u8) = false := by simp [no_rst]
     have hsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false := by simp [no_syn]
-    rcases synSentAckStatus_cases ack_status with ⟨hna, _⟩ | ⟨ack, ha, hlift, hgt, hle, _⟩
+    rcases synSentAckStatus_cases ack_status with ⟨hna, _⟩ | ⟨ack, ha, hlift, hgt, hle, hecho, _⟩
     · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = false := by simp [hna]
       simp only [TcpLayerHas.has_eq, bind_ok, hack, hrst, hsyn, Bool.false_eq_true, ↓reduceIte]
     · have hack : ((seg.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr ha
-      simp only [TcpLayerHas.has_eq, bind_ok, hack, hlift, badAck_false hgt hle, hrst, hsyn,
-        Bool.false_eq_true, ↓reduceIte]
+      have hout : ((ack <= self.incarnation.send.iss) || (ack > self.incarnation.send.max)) =
+          false := by
+        simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt]
+        exact ⟨Nat.not_le.mpr hgt, Nat.not_lt.mpr hle⟩
+      simp only [TcpLayerHas.has_eq, echoes_unsent_eq, echoesUnsent_with_owes, bind_ok, hack,
+        hlift, hout, hecho, hrst, hsyn, Bool.false_eq_true, ↓reduceIte]
   | .zero_mss_reset (ack_status := ack_status) (no_rst := no_rst) (is_syn := is_syn)
       (mss_ok := mss_ok) (reset_ok := reset_ok) (reset_for_ok := reset_for_ok) =>
-    rw [arrive_syn_sent_zero_mss_eq iR iM eR eM ack_status no_rst is_syn mss_ok]
-    simp only [↓reduceIte, reset_ok, bind_ok, reset_for_ok]
+    rw [arrive_syn_sent_syn_eq iR iM eR eM ack_status no_rst is_syn]
+    unfold synTail
+    simp only [Library.option_is_some, mss_ok, bind_ok, ↓reduceIte, reset_ok, reset_for_ok]
   | .zero_mss_keep (ack_status := ack_status) (no_rst := no_rst) (is_syn := is_syn)
       (mss_ok := mss_ok) (reset_for_ok := reset_for_ok) =>
-    rw [arrive_syn_sent_zero_mss_eq iR iM eR eM ack_status no_rst is_syn mss_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte, reset_for_ok, bind_ok]
+    rw [arrive_syn_sent_syn_eq iR iM eR eM ack_status no_rst is_syn]
+    unfold synTail
+    simp only [Library.option_is_some, mss_ok, bind_ok, Bool.false_eq_true, ↓reduceIte,
+      reset_for_ok]
   | .established (ack_status := ack_status) (no_rst := no_rst) (is_syn := is_syn)
       (mss_ok := mss_ok) (mss_ne := mss_ne) (handshake := handshake) (ack1_ok := ack1_ok)
       (syn_acked_ok := syn_acked_ok) (offer_window_ok := offer_window_ok)
       (no_urg := no_urg) (no_text := no_text) (no_fin := no_fin) =>
-    rw [arrive_syn_sent_synAck_text_eq iR iM eR eM ack_status no_rst is_syn mss_ok mss_ne
-      handshake ack1_ok syn_acked_ok offer_window_ok]
+    rw [arrive_syn_sent_syn_eq iR iM eR eM ack_status no_rst is_syn]
+    rw [synTail_handshake_of_run iR iM eR eM mss_ok mss_ne handshake]
     have hurg : ((seg.flags &&& arrive.URG) != 0#u8) = false := by simp [no_urg]
     have hfin : ((seg.flags &&& arrive.FIN) != 0#u8) = false := by simp [no_fin]
     have hlen : ¬ (seg.text > 0#usize) := by rw [no_text]; exact Nat.lt_irrefl _
-    simp only [hurg, hfin, Bool.false_or, decide_eq_false hlen, Bool.false_eq_true, ↓reduceIte]
+    simp only [bind_ok, ↓reduceIte, ack1_ok, syn_acked_ok, offer_window_ok,
+      TcpLayerHas.has_eq, hurg, hfin, Bool.false_or, decide_eq_false hlen, Bool.false_eq_true]
   | .established_text (ack_status := ack_status) (no_rst := no_rst) (is_syn := is_syn)
       (mss_ok := mss_ok) (mss_ne := mss_ne) (handshake := handshake) (ack1_ok := ack1_ok)
       (syn_acked_ok := syn_acked_ok) (offer_window_ok := offer_window_ok)
       (has_text_or_ctrl := has_text_or_ctrl) (arrive_text_ok := arrive_text_ok) =>
-    rw [arrive_syn_sent_synAck_text_eq iR iM eR eM ack_status no_rst is_syn mss_ok mss_ne
-      handshake ack1_ok syn_acked_ok offer_window_ok]
+    rw [arrive_syn_sent_syn_eq iR iM eR eM ack_status no_rst is_syn]
+    rw [synTail_handshake_of_run iR iM eR eM mss_ok mss_ne handshake]
     have hctrl : ((((seg.flags &&& arrive.URG) != 0#u8) || decide (seg.text > 0#usize)) ||
         ((seg.flags &&& arrive.FIN) != 0#u8)) = true := by
       simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq, gt_iff_lt]
@@ -964,7 +979,8 @@ theorem arrive_syn_sent_of_run {self : conn.Conn B E} {mss : Option U16}
       · exact Or.inl (Or.inl h)
       · exact Or.inl (Or.inr h)
       · exact Or.inr h
-    simp only [hctrl, ↓reduceIte, arrive_text_ok, bind_ok]
+    simp only [bind_ok, ↓reduceIte, ack1_ok, syn_acked_ok, offer_window_ok,
+      TcpLayerHas.has_eq, hctrl, arrive_text_ok]
   | .syn_received (ack_status := ack_status) (no_rst := no_rst) (is_syn := is_syn)
       (mss_ok := mss_ok) (mss_ne := mss_ne) (handshake := handshake)
       (refresh2_ok := refresh2_ok) (wl2_ok := wl2_ok) =>
@@ -993,5 +1009,54 @@ theorem ArriveSynSentRun.det {self : conn.Conn B E} {mss : Option U16}
   Library.ok_inj
     ((arrive_syn_sent_of_run iR iM eR eM h1).symm.trans
       (arrive_syn_sent_of_run iR iM eR eM h2))
+
+/-- Monadic equality for `arrive.Conn.arrive_syn_sent` when `send_mss_for` returns `0`. -/
+theorem arrive_syn_sent_zero_mss_eq {self : conn.Conn B E} {mss : Option U16}
+    {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack_acceptable : Bool}
+    (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps ack_acceptable)
+    (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
+    (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (mss_ok : arrive.Conn.send_mss_for iR iM eR eM { self with owes := true } mss
+      seg.stamps.isSome = ok 0#u64) :
+    arrive.Conn.arrive_syn_sent iR iM eR eM self mss window_scale sack_permitted seg bytes shift =
+      (do
+        let self1 ←
+          if ack_acceptable then arrive.Conn.reset iR iM eR eM { self with owes := true }
+          else ok { self with owes := true }
+        let r ← arrive.reset_for seg
+        ok (r, self1)) := by
+  rw [arrive_syn_sent_syn_eq iR iM eR eM ack_status no_rst is_syn]
+  unfold synTail
+  simp only [Library.option_is_some, mss_ok, bind_ok, ↓reduceIte]
+
+/-- Monadic equality for `arrive.Conn.arrive_syn_sent` on a `SYN,ACK` that
+completes the handshake through `offer_window`, before the `arrive_text` branch. -/
+theorem arrive_syn_sent_synAck_eq {self self4 self5 self6 : conn.Conn B E} {mss : Option U16}
+    {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {mss_val ack1 : U64}
+    (ack_status : SynSentAckStatus self seg.flags seg.ack seg.stamps true)
+    (no_rst : (seg.flags &&& arrive.RST) = 0#u8)
+    (is_syn : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (mss_ok : arrive.Conn.send_mss_for iR iM eR eM { self with owes := true } mss
+      seg.stamps.isSome = ok mss_val)
+    (mss_ne : mss_val ≠ 0#u64)
+    (hs : SynSentHandshake iR iM eR eM self mss window_scale sack_permitted seg shift true self4)
+    (ack1_ok : seq.lift_seq self4.incarnation.send.una seg.ack = ok ack1)
+    (syn_acked_ok : arrive.Conn.syn_acked iR iM eR eM (synSentSynAckedInput self4 seg ack1)
+      seg = ok self5)
+    (offer_window_ok : arrive.Conn.offer_window iR iM eR eM
+      { self5 with incarnation := { self5.incarnation with ack_owed := true }, changed := true } =
+      ok self6) :
+    arrive.Conn.arrive_syn_sent iR iM eR eM self mss window_scale sack_permitted seg bytes shift =
+      (if (((seg.flags &&& arrive.URG) != 0#u8) || (seg.text > 0#usize)) ||
+          ((seg.flags &&& arrive.FIN) != 0#u8) then
+        (do
+          let self7 ← arrive.Conn.arrive_text iR iM eR eM self6 seg bytes
+          ok (arrive.Reply.None, self7))
+      else ok (arrive.Reply.None, self6)) := by
+  rw [arrive_syn_sent_syn_eq iR iM eR eM ack_status no_rst is_syn]
+  rw [synTail_handshake_of_run iR iM eR eM mss_ok mss_ne hs]
+  simp only [↓reduceIte, ack1_ok, syn_acked_ok, offer_window_ok, bind_ok, TcpLayerHas.has_eq]
 
 end TcpEffect

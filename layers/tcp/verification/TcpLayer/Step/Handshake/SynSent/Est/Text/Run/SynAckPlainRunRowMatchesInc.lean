@@ -79,6 +79,7 @@ theorem synAck_plain_after
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -124,7 +125,7 @@ theorem synAck_plain_after
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, markerKept, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg
-      bytes shift ack ackSet lifted good accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
+      bytes shift ack ackSet lifted good echoOk accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
       (by omega) hfit hrun
   have htextual : TcpLayerTopHandshakeSynSentEstText.Textual seg = true := by
     have h0 : seg.text > 0#usize := htext
@@ -283,6 +284,7 @@ theorem synAck_plainOut_after
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -327,7 +329,7 @@ theorem synAck_plainOut_after
         (after.timers.ack = seq.FAR ∨ 0 < after.recv.unacknowledged.val) ∧
         after.ack_owed = true ∧ keptPeerFin after = none ∧ smss.val ≤ 1460 :=
   synAck_plainPast_after lwE hst hmax1 hearly0 hrbuf0 hrfin0 far hwf hvalid hbnd ackSet lifted good
-    accepts noRst synSet room shiftOk hshiftC hfit hrun urgClear finOk (Or.inl htext) htext65 hackFar
+    echoOk accepts noRst synSet room shiftOk hshiftC hfit hrun urgClear finOk (Or.inl htext) htext65 hackFar
     hunack
 
 /-- `synAck_plain_run_rowMatchesInc` with the row before the text named and
@@ -354,6 +356,7 @@ theorem synAck_plain_run_facts {Secret : Type} {cfgOf : Secret → LocalConfig}
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -414,7 +417,7 @@ theorem synAck_plain_run_facts {Secret : Type} {cfgOf : Secret → LocalConfig}
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, markerKept, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg
-      bytes shift ack ackSet lifted good accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
+      bytes shift ack ackSet lifted good echoOk accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
       (by omega) hfit hrun
   have htextual : TcpLayerTopHandshakeSynSentEstText.Textual seg = true := by
     have h0 : seg.text > 0#usize := htext
@@ -598,6 +601,7 @@ theorem synAck_plain_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Local
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -652,7 +656,7 @@ theorem synAck_plain_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Local
           RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) := by
   obtain ⟨hrep, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hn, he, hA, hmatch⟩ :=
     synAck_plain_run_facts (hnoCong := hnoCong) (es := es) hm hst hsent hmax1 huna0 hearly0 hrbuf0 hrfin0 far hwf hvalid
-      hbnd ackSet lifted good accepts noRst synSet room shiftOk hshiftC hfit hrun urgClear finClear
+      hbnd ackSet lifted good echoOk accepts noRst synSet room shiftOk hshiftC hfit hrun urgClear finClear
       htext htext65 hnp hph hfin0 hrs hsa0 hsynw hact hackf hurg hsyn hfinx htaken hq hdlen hdata
       hackw hseq hw hwin hv hest hackFar hunack hsig hnoOwed (hres0 := hres0) (hnext0 := hnext0)
   exact ⟨hrep, by rw [hA]; exact hf.state, offered, irs, nxt, ours, smss, cgN, rttN, kact, hf, hn,

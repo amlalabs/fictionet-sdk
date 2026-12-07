@@ -491,7 +491,7 @@ theorem row_would_owe_reset_spec
           (fun _ hne => False.elim (hne ha0)), (fun hc => by rw [hst] at hc; cases hc)⟩
       | true =>
         obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec row.send.una seg.ack (huna row ho))
-        refine ⟨TcpLayerRowWouldOweReset.synSentUnacceptable row ack,
+        refine ⟨TcpLayerRowWouldOweReset.synSentUnacceptable row ack seg.stamps,
           TcpLayerRowWouldOweReset.of_run mem (.synSent ho noRst hst hba hack),
           fun row' h _ => ?_, fun row' h hbf => ?_⟩
         · obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
@@ -504,8 +504,8 @@ theorem row_would_owe_reset_spec
             decide_eq_false_iff_not] at hbf
           intro hbad
           rcases hbad with h1 | h2
-          · exact hbf.1 (by scalar_tac)
-          · exact hbf.2 (by scalar_tac)
+          · exact hbf.1.1 (by scalar_tac)
+          · exact hbf.1.2 (by scalar_tac)
     | SynReceived =>
       cases ba with
       | false =>

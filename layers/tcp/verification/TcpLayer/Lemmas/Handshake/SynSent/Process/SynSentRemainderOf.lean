@@ -114,7 +114,8 @@ theorem arrive_synSent_zeroMss_full_with
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment)
+    (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     (zero : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -235,6 +236,10 @@ theorem arrive_synSent_zeroMss_full_with
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
+  have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
+    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
+    rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
+  have sgStamps : sg.stamps = decodedStamps decoded := stampsEq
   have legacy : Tcp.row_would_owe_reset mem next slot sg = ok false := by
     obtain ⟨ack, lift, resetEq⟩ :=
       TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem next slot stepped sg
@@ -245,7 +250,9 @@ theorem arrive_synSent_zeroMss_full_with
       have good := acceptable ackSet ack lift
       rw [ackSet]
       simp only [Bool.false_eq_true, ↓reduceIte]
-      exact congrArg ok good
+      change ok ((((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsentAt row eff.val sg.stamps)) = ok false
+      rw [time, sgStamps, good]
     · rw [Bool.eq_false_iff.mpr ackSet]
       simp only [Bool.false_eq_true, ↓reduceIte]
   have frame : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -332,7 +339,8 @@ theorem arrive_synSent_zeroMss_full
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment)
+    (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     (zero : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -377,7 +385,8 @@ theorem arrive_synSent_process
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment) :
+    (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row
@@ -396,7 +405,7 @@ theorem arrive_synSent_process
     · by_cases ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
       · exact arrive_synSent_zeroMss_synAck rel target state sent quiet
           (pathRoom H selected state)
-          (controls (fun _ d => SynSentZeroSynAckGuard laws s row d)
+          (controls (fun _ d => SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key).clock l now) row d)
             ⟨ackSet, noRst, synSet, acceptable ackSet, mssRead, room⟩)
       · exact arrive_synSent_zeroMss_bare rel target state sent quiet
           (pathRoom H selected state)
@@ -410,7 +419,7 @@ theorem arrive_synSent_process
   · by_cases ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
     · by_cases bare : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → Textual sg = false
       · exact arrive_synSent_synAck_bare H target state sent quiet
-          (controls (fun b d => SynSentSynAckBareGuard mem row d b)
+          (controls (fun b d => SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row d b)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩, bare⟩)
           facts react
       · have textual : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → Textual sg = true := by
@@ -423,7 +432,7 @@ theorem arrive_synSent_process
             exact plain
           · rfl
         exact text H target state sent quiet
-          (controls (fun b d => SynSentSynAckTextGuard mem row d b)
+          (controls (fun b d => SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row d b)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩, textual⟩)
     · exact arrive_synSent_crossing H target state sent quiet
         (controls (fun _ d => SynSentCrossingGuard mem row d)
@@ -465,7 +474,8 @@ theorem process_after_tick
     (selected : SlotSome mem after slot current) (state : current.state = .SynSent)
     (sent : current.send.iss.val < current.send.max.val)
     (quiet : ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment) :
+    (process : SynSentProcessGuard current (effNow s now).val
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
   have clockEq : (tcpHostForm config.receive_bytes key).clock l' (effNow s now) =
       (effNow s now).val := by
@@ -473,7 +483,7 @@ theorem process_after_tick
     rw [← H.toRel.clock_inv.clock_eq, clock]; clock_max
   exact arrive_synSent_process H (prepareAfter H) pathRoom crossingOk facts react text
     addresses network datagram decode unicast syns admitted find selected state sent
-    (by rw [clockEq]; exact quiet) process
+    (by rw [clockEq]; exact quiet) (by rw [clockEq]; exact process)
 
 /-- Named: the two post-tick continuations of `SynSentDueInputs`, in its
 plain-relation form. The leaves of the split read the row records, so
@@ -509,7 +519,8 @@ structure SynSentAfterTickOk
     current.now = effNow s now →
     current.send.iss.val < current.send.max.val →
     ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
-    SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment →
+    SynSentProcessGuard current (effNow s now).val
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
     ArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
   /-- Open `SynSentProcessGuard` arm (taken) on a ticked quiet `SYN-SENT` row when `after.owed_len.val = 0`
   (the reset ring is empty so no reset reply can block). -/
@@ -536,7 +547,8 @@ structure SynSentAfterTickOk
     current.now = effNow s now →
     current.send.iss.val < current.send.max.val →
     ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
-    SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment →
+    SynSentProcessGuard current (effNow s now).val
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
     TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
 
 /-- `SynSentRemainder` (TcpLayerTopHandshakeSynSentFolded): the unsent arm

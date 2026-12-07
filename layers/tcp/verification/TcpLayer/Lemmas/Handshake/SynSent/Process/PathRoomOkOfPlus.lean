@@ -90,14 +90,16 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The native SYN,ACK branch that runs the text stage: ACK set and
 acceptable, no RST, a SYN, a nonzero effective send MSS, and URG, text or FIN
 (`Textual`). -/
-def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
     Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true ∧
   (∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
-    ((ack <= row.send.iss) || (ack > row.send.max)) = false) ∧
+    (((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row time
+        (decoded.options.timestamps.map fun ts => (ts.value, ts.echo))) = false) ∧
   (∃ v : U64, arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -122,7 +124,7 @@ def SynAckTextArriveOk : Prop :=
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckTextGuard mem row decoded bytes) →
+      SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes) →
     ArriveObl mem laws config key s l h now b
 
 /-- A SYN-SENT row's learned path MSS leaves room past the Timestamps option. -/

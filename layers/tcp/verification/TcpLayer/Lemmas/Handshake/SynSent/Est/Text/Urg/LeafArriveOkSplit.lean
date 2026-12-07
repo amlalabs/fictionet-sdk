@@ -179,7 +179,7 @@ theorem leafArriveOk_split {P Q : Nat → arrive.Seg → Prop}
           network_of src dst = ok (some net) →
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
           fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          SynSentSynAckLeafGuard mem row decoded bytes R := by
+          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes R := by
       intro R hR proto dg src dst net bytes decoded hb ha hn hd hdec
       have same := hb0.symm.trans hb
       cases same

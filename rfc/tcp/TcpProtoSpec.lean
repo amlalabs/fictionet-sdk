@@ -2740,6 +2740,11 @@ structure LocalConfig where
   acknowledged after it (`ackedStreamOffset`), as Linux `tcp_ack`
   (`min(max_window, bytes_acked)`). -/
   boundAckByAcknowledged : Bool := false
+  /-- In SYN-SENT, an ACK carrying a nonzero timestamp echo outside the
+  timestamps sent since the opening SYN (`synSentUnsentEcho`) is answered with
+  a reset (or silently dropped when RST is set), as Linux
+  `tcp_rcv_synsent_state_process`. -/
+  checkSynSentTsEcho : Bool := false
   /-- It implements the RFC 5961 §7 ACK throttling mechanism (SHOULD), so a
   challenge ACK of the second or fourth check may be withheld
   (`ChallengeOk`). -/
@@ -5794,6 +5799,29 @@ def rfc6191Honor (tsForNew : Bool) (a : Agreed) (p : List Event) (s : Segment) :
 def ourTsOffered (p : List Event) : Bool :=
   (ourSyns p).any fun o => !o.tsValues.isEmpty
 
+/-- Whether, in SYN-SENT, `x` carries a nonzero `TSecr` outside the `TSval`
+range this end could have sent between its opening SYN and `x.t` (RFC 7323
+section 4.1). Only checked when the opening SYN carried Timestamps; a zero
+`TSecr` is accepted. -/
+def synSentUnsentEcho (cfg : LocalConfig) (p : List Event) (x : Rx) : Bool :=
+  match (txs p).find? (fun t => t.seg.isSyn) with
+  | none => false
+  | some firstSyn =>
+    match firstSyn.seg.tsValues.head?, x.seg.tsValues.head? with
+    | some (first, _), some (_, echo) =>
+      echo != 0 &&
+        (UInt32.ofNat (cfg.clock.ticks x.t) - UInt32.ofNat (cfg.clock.ticks firstSyn.t) <
+          echo - first)
+    | _, _ => false
+
+/-- A valid timestamp echo cannot select the unsent-echo receive branch. -/
+theorem synSentUnsentEcho_guard_false {cfg : LocalConfig} {p : List Event} {x : Rx} {ack : Prop}
+    (echo : cfg.checkSynSentTsEcho = true → synSentUnsentEcho cfg p x = false) :
+    ¬ (cfg.checkSynSentTsEcho = true ∧ ack ∧ synSentUnsentEcho cfg p x = true) := by
+  rintro ⟨enabled, _, unsent⟩
+  rw [echo enabled] at unsent
+  cases unsent
+
 /-- A <SYN> that may reopen a connection in TIME-WAIT (RFC 9293 §3.6.1
 MAY-2, RFC 6191 §2) reopens it (`RxAction.reopen`), or, by the named
 exception of `noSendRoom` (RFC 9293 §3.7.1), when the new incarnation's
@@ -5850,6 +5878,8 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
     | .synSent =>
       let ak := s.header.ack
       if f.ack = true ∧ (le32 ak (st.iss.getD 0) = true ∨ lt32 st.nxt ak = true) then
+        x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyRst)
+      else if cfg.checkSynSentTsEcho = true ∧ f.ack = true ∧ synSentUnsentEcho cfg p x = true then
         x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyRst)
       else if f.rst = true then
         x.d.action = (if f.ack then RxAction.reset else RxAction.dropSilent)
@@ -7341,6 +7371,35 @@ def EventOk (net : Network) (cfg : LocalConfig) (a : Agreed) (pe : List Event ×
       seq = (sndState a pe.1).nxt ∧ pathLimit pathCfg pe.1 < n ∧
       n ≤ pathCfg.initialPathLimit ∧ n ≤ maxSegmentLen net
   | .closed t c => CloseOk a pe.1 t c
+
+theorem EventOk.sent_ok {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {x : Tx} (event : EventOk net cfg a (p, .sent x)) : SendOk net cfg a p x := by
+  obtain ⟨_, _, _, _, _, _, send⟩ := event
+  exact send
+
+theorem EventOk.sent_rules {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {x : Tx} (event : EventOk net cfg a (p, .sent x)) : SendRules net cfg a p x := by
+  obtain ⟨_, rules, _⟩ := event.sent_ok
+  exact rules
+
+theorem SendRules.syn_uses_iss {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {x : Tx} (rules : SendRules net cfg a p x)
+    (syn : x.seg.header.flags.syn = true) {iss : UInt32} (selected : (sndState a p).iss = some iss) :
+    x.seg.header.seq = iss := by
+  obtain ⟨_, _, _, synSequence, _⟩ := rules
+  exact synSequence syn iss selected
+
+/-- A non-reset segment sends its configured timestamp value. -/
+theorem EventOk.sent_timestamp {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {p : List Event} {x : Tx} (event : EventOk net cfg a (p, .sent x))
+    (notReset : x.seg.header.flags.rst = false) {timestamp : UInt32 × UInt32}
+    (member : timestamp ∈ x.seg.tsValues) :
+    timestamp.1 = cfg.tsValue net x.seg.header.srcPort x.seg.header.dstPort x.t := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, timestamps, _⟩ := event.sent_rules
+  rcases (timestamps _ member).1 with clock | reset
+  · exact clock
+  · rw [notReset] at reset
+    cases reset.1
 
 /-- Data octets sent by time `t`. -/
 def bytesSent (tr : List Event) (t : Nat) : Nat :=

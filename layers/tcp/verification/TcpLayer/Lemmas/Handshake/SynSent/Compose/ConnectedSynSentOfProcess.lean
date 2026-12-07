@@ -337,7 +337,8 @@ theorem arrive_synSent_zeroMss_full_reset_with
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (proc : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment)
+    (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     (zero : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -459,6 +460,10 @@ theorem arrive_synSent_zeroMss_full_reset_with
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
+  have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
+    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
+    rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
+  have sgStamps : sg.stamps = decodedStamps decoded := stampsEq
   have legacyFalse : Tcp.row_would_owe_reset mem next slot sg = ok false := by
     obtain ⟨ack, lift, resetEq⟩ :=
       TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem next slot stepped sg
@@ -468,7 +473,9 @@ theorem arrive_synSent_zeroMss_full_reset_with
     by_cases ackFlag : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
     · have hacc := acceptable ackFlag ack lift
       simp only [Bool.false_eq_true, ↓reduceIte, ackFlag]
-      exact congrArg ok hacc
+      change ok ((((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsentAt row eff.val sg.stamps)) = ok false
+      rw [time, sgStamps, hacc]
     · simp only [Bool.false_eq_true, ↓reduceIte, ackFlag]
   have zeroStepped : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -546,7 +553,8 @@ theorem arrive_synSent_zeroMss_full_reset
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (proc : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment)
+    (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     (zero : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -720,7 +728,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
     (hpath : 12 < row.send_cold.path_mss.val)
-    (guard : SynSentZeroSynAckGuard laws s row decoded) :
+    (guard : SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key).clock l now) row decoded) :
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
@@ -798,6 +806,9 @@ theorem arrive_synSent_zeroMss_synAck_taken
       decoded.options.mss (core.option.Option.is_some sg.stamps) = ok 0#u64 := by
     rw [send_mss_for_frame, stampsEq, isSome_map]
     exact zero
+  have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
+    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
+    rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
   have geom := rel.clock_inv
   obtain ⟨after, closed, rowsFinal, _, _, _, _, _, _, resetRun, _, htg, hframe, hcnt, hatRow, hother, hq, _⟩ :=
     TcpLayerTopHandshakeSynSentProcessStep.take_general_synSent_zeroMss_synAck
@@ -805,7 +816,12 @@ theorem arrive_synSent_zeroMss_synAck_taken
       startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
       (by rw [twFar]; simp) unaLimit sameUna (by rw [flags]; exact ackSet)
       (by rw [flags]; exact noRst) (by rw [flags]; exact synSet)
-      (by rw [ackBits]; exact acceptable) zeroAt
+      (fun ack' lift' => by
+        rw [ackBits] at lift'
+        change (((ack' <= row.send.iss) || (ack' > row.send.max)) ||
+          TcpEffect.echoesUnsentAt row eff.val sg.stamps) = false
+        rw [time, stampsEq]
+        exact acceptable ack' lift') zeroAt
       (by rw [owed]; exact geom.owed_cap_pos) (by rw [owed]; exact geom.owed_cap_ok)
       (by rw [owed, owedStart]; exact geom.owed_start_lt) (by rw [owed, owedLen]; exact room)
   obtain ⟨cm, resetRun0, -, -⟩ := TcpLayerTopCloseArriveSyncSpec.reset_sync_spec
@@ -1000,7 +1016,9 @@ private theorem synAck_native_after_est
     (noRst : ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true)
     (goodAll : ∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
-      ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+      (((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsentAt row ((tcpHostForm config.receive_bytes key).clock l now)
+          (decodedStamps decoded)) = false)
     (room0 : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
@@ -1092,9 +1110,15 @@ private theorem synAck_native_after_est
     rw [roomAt] at hw
     obtain rfl := ok_inj hw
     exact pos
+  have time : eff.val = (tcpHostForm config.receive_bytes key).clock l now := by
+    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
+    rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
   obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
-  have good : ((ack <= row.send.iss) || (ack > row.send.max)) = false :=
-    goodAll ack (by rw [← ackBits]; exact lifted)
+  obtain ⟨good, echoOff⟩ := Bool.or_eq_false_iff.mp
+    (goodAll ack (by rw [← ackBits]; exact lifted))
+  have echoOffAt : TcpEffect.echoesUnsent { row with now := eff } sg.stamps = false := by
+    change TcpEffect.echoesUnsentAt row eff.val sg.stamps = false
+    rw [time, stampsEq]; exact echoOff
   have accepts : ((row.send.una < ack) && (ack <= row.send.max)) = true := by
     have hgood := good
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
@@ -1126,14 +1150,14 @@ private theorem synAck_native_after_est
         mem laws (bufLaw laws) (runsLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
         (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit
-        (by rw [flags]; exact ackSet) lifted good accepts (by rw [flags]; exact noRst)
+        (by rw [flags]; exact ackSet) lifted good echoOffAt accepts (by rw [flags]; exact noRst)
         (by rw [flags]; exact synSet) roomAt pos hshift rttValid rttBounded rfin0 early0
         far hwfRing textBound hfit htex
     · exact TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare
         mem laws (bufLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
         (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit
-        (by rw [flags]; exact ackSet) lifted good accepts (by rw [flags]; exact noRst)
+        (by rw [flags]; exact ackSet) lifted good echoOffAt accepts (by rw [flags]; exact noRst)
         (by rw [flags]; exact synSet) roomAt pos hshift rttValid rttBounded hwfRing.2.1
         (Bool.eq_false_iff.mpr htex)
   obtain ⟨-, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, _, _, hagree,
@@ -1143,7 +1167,7 @@ private theorem synAck_native_after_est
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws) { row with now := eff } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
-      ack (by rw [flags]; exact ackSet) lifted good accepts (by rw [flags]; exact noRst)
+      ack (by rw [flags]; exact ackSet) lifted good echoOffAt accepts (by rw [flags]; exact noRst)
       (by rw [flags]; exact synSet) roomAll hshift rfin0 early0 far hwfRing textBound hfit hArrRow
   obtain ⟨-, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, o_gen, _, _, _⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.synAck_offered_facts
@@ -1198,7 +1222,7 @@ theorem arrive_synSent_synAck_bare_taken
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (guard : SynSentSynAckBareGuard mem row decoded bytes)
+    (guard : SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes)
     (facts : SynSentFactsOk)
     (react : SynAckReactOk) :
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
@@ -1251,7 +1275,7 @@ theorem arrive_synSent_synAck_text_taken
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (guard : SynSentSynAckTextGuard mem row decoded bytes)
+    (guard : SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes)
     (facts : SynSentFactsOk)
     (text : SynAckTextArriveOk) :
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
@@ -1306,7 +1330,8 @@ theorem arrive_synSent_synAck_taken
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (proc : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment)
+    (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
     (ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true)
     (room0 : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1365,7 +1390,8 @@ structure SynSentComposeInputs
     row.send.iss.val < row.send.max.val →
     ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR) →
-    SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment →
+    SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
     ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true →
     arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1395,7 +1421,8 @@ structure SynSentComposeInputs
     row.send.iss.val < row.send.max.val →
     ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR) →
-    SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment →
+    SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
     ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true →
     arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1462,7 +1489,8 @@ theorem arrive_synSent_process_taken_of_arms
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (proc : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment) :
+    (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨v, hv⟩ := send_mss_for_total mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1516,7 +1544,8 @@ theorem arrive_synSent_process_taken
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
       row.timers.wake < seq.FAR))
-    (proc : SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment) :
+    (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
   arrive_synSent_process_taken_of_arms H hroom
     (synSentComposeInputs_of_process pathRoom crossingOk facts react text)
@@ -1557,7 +1586,8 @@ theorem takenEmpty_of_process
     (_currentNow : current.now = effNow s now)
     (sent : current.send.iss.val < current.send.max.val)
     (quiet : ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment) :
+    (process : SynSentProcessGuard current (effNow s now).val
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
   have clockEq : (tcpHostForm config.receive_bytes key).clock l' (effNow s now) =
       (effNow s now).val := by
@@ -1567,7 +1597,7 @@ theorem takenEmpty_of_process
     rw [empty]; exact H.toRel.clock_inv.owed_cap_pos
   exact arrive_synSent_process_taken H room pathRoom crossingOk facts react text
     addresses network datagram decode unicast syns admitted find selected state sent
-    (by rw [clockEq]; exact quiet) process
+    (by rw [clockEq]; exact quiet) (by rw [clockEq]; exact process)
 
 /-- **Top `SYN-SENT` composer (`connected_synSent_of_process`):** connects
 `TcpLayerTopHandshakeSynSentFolded.connected_synSent_of_remainder` directly to

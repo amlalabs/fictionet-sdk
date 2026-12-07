@@ -205,7 +205,7 @@ theorem stall_outstanding {M : Type} (a : Agreed) (net : Network) (cfg : LocalCo
   | nil => intro _ h; exact absurd rfl h
   | append_singleton init e ih =>
     intro events hne
-    rw [TcpLayerTopTimersUserTimeout.stalledSince_snoc] at hne
+    rw [TcpProtoSpec.stalledSince_append_singleton] at hne
     cases e with
     | sent x m =>
       rw [proj_snoc_sent] at events ⊢
@@ -287,7 +287,7 @@ theorem stall_none_of_iss_none {M : Type} (a : Agreed) (net : Network) (cfg : Lo
   | nil => intro _ _; rfl
   | append_singleton init e ih =>
     intro events hiss
-    rw [TcpLayerTopTimersUserTimeout.stalledSince_snoc]
+    rw [TcpProtoSpec.stalledSince_append_singleton]
     cases e with
     | sent x m =>
       rw [proj_snoc_sent] at events hiss

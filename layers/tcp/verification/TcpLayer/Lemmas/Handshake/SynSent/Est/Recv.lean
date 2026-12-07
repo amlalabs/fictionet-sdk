@@ -108,7 +108,8 @@ theorem recvOk_synAck (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List
     (hack : x.seg.header.flags.ack = true)
     (hrec : Received net x.bytes (.accept x.seg))
     (hadmit : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false)
-    (hts : OptionChoice (x.seg.tsValues.map Prod.fst) x.d.tsVal) :
+    (hts : OptionChoice (x.seg.tsValues.map Prod.fst) x.d.tsVal)
+    (hnoUnsent : cfg.checkSynSentTsEcho = true → synSentUnsentEcho cfg p x = false) :
     RecvOk net cfg a p x := by
   have hps := peerSyn_none_of_noProc hnp
   have hsy := TcpLayerTopHandshakeSynSentRecv.synced_false_of_peerSyn_none (a := a) hps
@@ -139,8 +140,11 @@ theorem recvOk_synAck (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List
     unfold ActionOk
     rw [hph]
     dsimp only
-    rw [ite_eq_right (by simp [hrst]), ite_eq_right hgood, ite_eq_right (by simp [hrst]),
-      ite_eq_left hsyn]
+    have hnotUnsent : ¬ (cfg.checkSynSentTsEcho = true ∧ x.seg.header.flags.ack = true ∧
+        synSentUnsentEcho cfg p x = true) :=
+      synSentUnsentEcho_guard_false hnoUnsent
+    rw [ite_eq_right (by simp [hrst]), ite_eq_right hgood, ite_eq_right hnotUnsent,
+      ite_eq_right (by simp [hrst]), ite_eq_left hsyn]
     exact Or.inl hact
 
 #print axioms peerSyns_nil_of_noProc

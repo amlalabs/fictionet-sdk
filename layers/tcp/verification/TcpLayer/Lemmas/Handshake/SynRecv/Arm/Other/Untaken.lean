@@ -63,13 +63,14 @@ open TcpLayerArrive (ok_inj)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `Tcp.row_would_owe_reset` is the same on two hosts whose slot `at_` holds
-the same row but for its clock. -/
+the same non-`SYN-SENT` row but for its clock. -/
 theorem row_would_owe_reset_now_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (s s' : Tcp M Bf Rn Rw Ow) (at_ : Usize) (sg : arrive.Seg) (row : conn.Conn Bf Rn) (n : U64)
+    (notSynSent : row.incarnation.state ≠ .SynSent)
     (h1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (h2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some { row with now := n })) :
     Tcp.row_would_owe_reset mem s' at_ sg = Tcp.row_would_owe_reset mem s at_ sg :=
-  TcpLayerRowWouldOweReset.eq_of_incarnation mem sg h2 h1 rfl
+  TcpLayerRowWouldOweReset.eq_of_incarnation mem sg h2 h1 notSynSent rfl
 
 /-- Read the selected SYN-RECEIVED slot's native reset precheck. -/
 theorem synRecv_row_would_owe_reset_spec
@@ -160,7 +161,9 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     hprep (by rw [hlen_eq]; exact hRel.clock_inv.owed_cap_pos)
   -- Only the control path reads the segment.
   have hwould_s : Tcp.row_would_owe_reset mem s at_ sg = ok true := by
-    rw [← row_would_owe_reset_now_spec mem s s2 at_ sg row eff hrow_at F.at2]; exact hwould
+    rw [← row_would_owe_reset_now_spec mem s s2 at_ sg row eff
+      (by change row.state ≠ .SynSent; rw [hsr]; exact conn.State.noConfusion) hrow_at F.at2]
+    exact hwould
   have hctrl : (tcpHostForm config.receive_bytes key).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     rw [hbelow_eq]

@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.SynSent.ArriveTextSynAck
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveSynSent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,6 +68,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -222,46 +224,32 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
       ack_owed := true, recv := { acked.incarnation.recv with edge := edge } },
     changed := true }, irs, nxt, hheard, by rw [hirsv, hcast], by rw [hnxtv]; rfl, hagree,
     hmasked, hack1, hacked, hoffered, ?_⟩
-  unfold arrive.Conn.arrive_syn_sent
-  simp only [TcpLayerHas.has_eq, lift, bind_ok]
-  simp only [ackSet, ↓reduceIte]
-  rw [lifted, bind_ok]
-  simp only [good, Bool.false_eq_true, ↓reduceIte]
-  simp only [noRst, Bool.false_eq_true, ↓reduceIte]
-  simp only [synSet, ↓reduceIte]
-  rw [mssv, bind_ok]
-  simp only [nonzero, ↓reduceIte]
-  have accLt : c.incarnation.send.una.val < ack.val := by
-    have a := accepts; simp only [Bool.and_eq_true, decide_eq_true_eq] at a; scalar_tac
-  have accLe : ack.val ≤ c.incarnation.send.max.val := by
-    have a := accepts; simp only [Bool.and_eq_true, decide_eq_true_eq] at a; scalar_tac
-  refine (bind_eq_of_ok hheard).trans ?_
-  refine (bind_eq_of_ok hirs).trans ?_
-  refine (bind_eq_of_ok hnxt).trans ?_
-  refine (bind_eq_of_ok
-    (v := (heardRow.incarnation.congestion.recovery,
-      decide (heardRow.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
-  · cases heardRow.incarnation.congestion.recovery <;> rfl
-  refine (bind_eq_of_ok hagree).trans ?_
-  simp only [accepts, not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true,
-    ↓reduceIte, bind_ok]
-  refine (bind_eq_of_ok (v := (agreedRow.incarnation.ecn.enabled,
-    match agreedRow.incarnation.ecn.enabled with | .On => true | .Off => false)) ?_).trans ?_
-  · cases agreedRow.incarnation.ecn.enabled <;> rfl
-  refine (bind_eq_of_ok (v := synAckAgreed agreedRow.incarnation.agreed
-    agreedRow.incarnation.ecn.enabled seg.flags) ?_).trans ?_
-  · unfold synAckAgreed
-    cases agreedRow.incarnation.ecn.enabled <;>
+  have hbounds : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max := by
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt] at good
+    exact ⟨Nat.lt_of_not_le good.1, Nat.le_of_not_lt good.2⟩
+  have huna : decide (c.incarnation.send.una < ack) = true := (Bool.and_eq_true _ _).mp accepts |>.1
+  have hstatus : TcpEffect.SynSentAckStatus c seg.flags seg.ack seg.stamps true := by
+    rw [← huna]
+    exact .ack (bne_iff_ne.mp ackSet) lifted hbounds.1 hbounds.2 echoOk
+  have hnoRst0 : (seg.flags &&& arrive.RST) = 0#u8 := by simpa [bne_eq_false_iff_eq] using noRst
+  have hmms' : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      seg.stamps.isSome = ok v := by rwa [Library.option_is_some] at mssv
+  have hecn : TcpEffect.synSentEcnInput (TcpEffect.synSentAfterAgree heardRow agreedRow true)
+      seg.flags true =
+      { agreedRow with
+        incarnation :=
+          { agreedRow.incarnation with
+            agreed := synAckAgreed agreedRow.incarnation.agreed
+              agreedRow.incarnation.ecn.enabled seg.flags } } := by
+    unfold TcpEffect.synSentEcnInput TcpEffect.synSentAfterAgree synAckAgreed
+    cases h : agreedRow.incarnation.ecn.enabled <;>
       cases ((seg.flags &&& arrive.ECE) != 0#u8) <;>
       cases ((seg.flags &&& arrive.CWR) != 0#u8) <;>
-      simp
-  refine (bind_eq_of_ok hmasked).trans ?_
-  refine (bind_eq_of_ok (v := ack) hack1).trans ?_
-  refine (bind_eq_of_ok (v := next) ?_).trans ?_
-  · by_cases hc : agreedRow.incarnation.send.next < ack <;> simp [next, hc]
-  refine (bind_eq_of_ok hacked).trans ?_
-  refine (bind_eq_of_ok hoffered).trans ?_
-  rfl
+      simp [h]
+  have hhs : TcpEffect.SynSentHandshake bR bM eR eM c mss ws sack_perm seg shift true _ :=
+    .intro hheard hirs hnxt hagree (by rw [hecn]; exact hmasked)
+  exact TcpEffect.arrive_syn_sent_synAck_eq bR bM eR eM hstatus hnoRst0 (bne_iff_ne.mp synSet)
+    hmms' nonzero hhs hack1 hacked hoffered
 
 #print axioms arrive_syn_sent_synAck_run_rows
 
@@ -491,6 +479,7 @@ theorem synAck_after_facts {B E : Type}
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -550,7 +539,7 @@ theorem synAck_after_facts {B E : Type}
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, ack1, next, hheard, hirsv,
     hnxtv, hagree, hmasked, hack1, hnext, hacked, hoffered, stage⟩ :=
     arrive_syn_sent_synAck_steps bR bM eR eM c mss ws sack_perm seg bytes shift ack ackSet lifted
-      good accepts noRst synSet room h
+      good echoOk accepts noRst synSet room h
   have facts := synAck_offered_facts bR bM eR eM c mss ws sack_perm seg shift ack shiftOk lifted
     hheard hagree hmasked hack1 hnext hacked hoffered
   obtain ⟨rfl, edge, o_st, -, o_recv, o_ackow, -, -, -, -, -, -, -, -, -, o_early, o_rbuf, -⟩ :=
@@ -613,6 +602,7 @@ theorem take_general_synSent_synAck_text
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq row.send.una sg.ack = ok ack)
     (good : ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent { row with now := clock } sg.stamps = false)
     (accepts : ((row.send.una < ack) && (ack <= row.send.max)) = true)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -652,7 +642,7 @@ theorem take_general_synSent_synAck_text
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst lw { row with now := clock } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
-      ack v ackSet lifted good accepts noRst synSet mssv nonzero shiftOk hvalid hbnd hwf.2.1
+      ack v ackSet lifted good echoOk accepts noRst synSet mssv nonzero shiftOk hvalid hbnd hwf.2.1
   obtain ⟨-, edge, o_st, -, o_recv, o_ackow, -, -, -, -, -, -, -, -, -, o_early, o_rbuf, -⟩ :=
     synAck_offered_facts mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -698,7 +688,8 @@ theorem take_general_synSent_synAck_text
       (fun _ picked native => by
         rw [lifted] at native
         obtain rfl := ok_inj native
-        exact good)
+        rw [good, echoOk]
+        rfl)
       mssv nonzero arrival
   exact ⟨after, rows_final, arrival, take, count, slot, others⟩
 

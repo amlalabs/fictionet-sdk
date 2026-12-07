@@ -2313,7 +2313,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerSynSent.arrive_syn_sent_rfc
-statement 1147326422
+statement 2551061310
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -2324,7 +2324,7 @@ spec SerialArithmetic SerialArithmetic.instDecidableValid 9076233473406060398
 spec SerialArithmetic SerialArithmetic.modulus 2549772936384884675
 spec SerialArithmetic SerialArithmetic.tcpBits 1210962411058730897
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
-spec TcpProtoSpec TcpProtoSpec.ActionOk 7364616947042787974
+spec TcpProtoSpec TcpProtoSpec.ActionOk 15279829691717278796
 spec TcpProtoSpec TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
@@ -2333,7 +2333,7 @@ spec TcpProtoSpec TcpProtoSpec.CloseCause 9639285507615127098
 spec TcpProtoSpec TcpProtoSpec.Event 15509078916685722120
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
-spec TcpProtoSpec TcpProtoSpec.LocalConfig 1349393985857705305
+spec TcpProtoSpec TcpProtoSpec.LocalConfig 2974361467397078238
 spec TcpWireSpec TcpProtoSpec.Network 652923842222667294
 spec TcpProtoSpec TcpProtoSpec.PawsVerdict 7717026648921752753
 spec TcpProtoSpec TcpProtoSpec.Phase 15835985171342012489
@@ -2415,6 +2415,7 @@ spec TcpProtoSpec TcpProtoSpec.synAckStep 9850245607032650110
 spec TcpProtoSpec TcpProtoSpec.synHdrSize 7401884220331690049
 spec TcpProtoSpec TcpProtoSpec.synInWindow 17821960024948815201
 spec TcpProtoSpec.Endpoint TcpProtoSpec.synSentNoRoomAbort 11043078105973006013
+spec TcpProtoSpec TcpProtoSpec.synSentUnsentEcho 17531142767787710435
 spec TcpProtoSpec TcpProtoSpec.timeWait 2435562466496648383
 spec TcpProtoSpec TcpProtoSpec.tsAfterSend 10295506935381439527
 spec TcpProtoSpec TcpProtoSpec.tsInitFrom 14241353356071838902
@@ -2477,14 +2478,16 @@ spec TcpWireSpec TcpProtoSpec.Header.flags 2809621881414376198
 spec TcpWireSpec TcpProtoSpec.Header.mk 14945876721817724467
 spec TcpWireSpec TcpProtoSpec.Header.seq 863634307536314934
 spec TcpWireSpec TcpProtoSpec.Header.window 2494391224625304117
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.ackThrottle 10280312962778082422
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.ackThrottle 6234065914565940386
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.boundAckByAcknowledged 13584637579321326586
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.checkSynSentTsEcho 10280312962778082422
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.clock 9778108785073922625
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.maxSndWndCap 3290954505675648623
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.mk 12071639762400564551
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.mk 17815707308567227032
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc5961Ack 88590603870218513
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc5961Rst 9695598142490889335
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc5961Syn 7044505970416545460
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc6191 11979054154328871281
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc6191 11434217689615616740
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rstEchoCheck 11793320421109956321
 spec TcpWireSpec TcpProtoSpec.Network.ipv4 15024243841979548292
 spec TcpWireSpec TcpProtoSpec.Network.ipv6 3403021205408629711
@@ -2583,6 +2586,7 @@ spec TcpWireSpec TcpProtoSpec.TcpOption.timestamps 7057550271499245898
 spec TcpWireSpec TcpProtoSpec.TcpOption.unknown 3393029884017589129
 spec TcpWireSpec TcpProtoSpec.TcpOption.windowScale 80931561279594232
 spec TcpProtoSpec TcpProtoSpec.TsClock.mk 653330659922955793
+spec TcpProtoSpec TcpProtoSpec.TsClock.ticks 11214457548780318443
 spec TcpProtoSpec TcpProtoSpec.TsConn.lastRecordMs 17842414362007869651
 spec TcpProtoSpec TcpProtoSpec.TsConn.mk 10400075322131597673
 spec TcpProtoSpec TcpProtoSpec.TsConn.st 8180601282946371804
@@ -2625,6 +2629,8 @@ spec TcpProtoSpec TcpProtoSpec.sndStep.match_1 16434416799100853948
 spec TcpProtoSpec TcpProtoSpec.synAckStep._sparseCasesOn_1 1545622046761805900
 spec TcpProtoSpec TcpProtoSpec.synAckStep.match_1 16614952644428079084
 spec TcpProtoSpec TcpProtoSpec.synInWindow.match_1 16427245573443491996
+spec TcpProtoSpec TcpProtoSpec.synSentUnsentEcho.match_1 17619309618961843599
+spec TcpProtoSpec TcpProtoSpec.synSentUnsentEcho.match_3 2231492217147489289
 spec TcpProtoSpec TcpProtoSpec.withPrefixAux._f 1058265777268213400
 spec TcpProtoSpec TcpProtoSpec.withPrefixAux.match_1 5009863866338611490
 spec TcpProtoSpec TcpProtoSpec.Event.rx?._sparseCasesOn_1 8187569421670042602
@@ -3310,12 +3316,12 @@ spec TcpProtoSpec TcpProtoSpec.Event.time.match_1 3158586902503953180
 theorem TcpLayerTier1.owe_challenge_ack_rfc
 statement 108632213
 spec TcpProtoSpec TcpProtoSpec.ChallengeOk 6027550754774568321
-spec TcpProtoSpec TcpProtoSpec.LocalConfig 1349393985857705305
+spec TcpProtoSpec TcpProtoSpec.LocalConfig 2974361467397078238
 spec TcpWireSpec TcpProtoSpec.Network 652923842222667294
 spec TcpProtoSpec TcpProtoSpec.RxAction 9107357923082598201
 spec TcpProtoSpec TcpProtoSpec.TsClock 4426740906965600079
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.ackThrottle 10280312962778082422
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.mk 12071639762400564551
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.ackThrottle 6234065914565940386
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.mk 17815707308567227032
 spec TcpWireSpec TcpProtoSpec.Network.ipv4 15024243841979548292
 spec TcpWireSpec TcpProtoSpec.Network.ipv6 3403021205408629711
 spec TcpProtoSpec TcpProtoSpec.RxAction.dropSilent 10135124298730955253
@@ -3580,7 +3586,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.AbortCloseOk 8788719989863696292
 spec TcpProtoSpec TcpProtoSpec.AckCountOk 15677852945505106882
 spec TcpProtoSpec TcpProtoSpec.AckDeadlinesOk 16430982533062725266
 spec TcpProtoSpec TcpProtoSpec.AckTrigger 5620677686588594546
-spec TcpProtoSpec TcpProtoSpec.ActionOk 7364616947042787974
+spec TcpProtoSpec TcpProtoSpec.ActionOk 15279829691717278796
 spec TcpProtoSpec.Endpoint TcpProtoSpec.ActiveOpenSentOk 3612788313662686521
 spec TcpProtoSpec TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec TcpProtoSpec.AgreedOk 103466270941731511
@@ -3644,7 +3650,7 @@ framework RfcFormTcp TcpProtoSpec.Linked 2658819973338061799
 spec TcpProtoSpec TcpProtoSpec.ListenOk 4189272246196885931
 spec TcpProtoSpec TcpProtoSpec.ListenOutcome 9296346256301083207
 spec TcpProtoSpec.Endpoint TcpProtoSpec.LocalAddressOk 9504799469350254390
-spec TcpProtoSpec TcpProtoSpec.LocalConfig 1349393985857705305
+spec TcpProtoSpec TcpProtoSpec.LocalConfig 2974361467397078238
 spec TcpProtoSpec.Endpoint TcpProtoSpec.LossDetectedOk 7837284850923262544
 spec TcpProtoSpec.Endpoint TcpProtoSpec.LossEpisode 15890011453260547499
 spec TcpProtoSpec.Endpoint TcpProtoSpec.LossRecoveryOk 18001684514206870491
@@ -4046,6 +4052,7 @@ spec TcpProtoSpec TcpProtoSpec.synInWindow 17821960024948815201
 spec TcpProtoSpec.Endpoint TcpProtoSpec.synLost 18038952875585096655
 spec TcpProtoSpec.Endpoint TcpProtoSpec.synRtoReinit 18098953868267084963
 spec TcpProtoSpec.Endpoint TcpProtoSpec.synSentNoRoomAbort 11043078105973006013
+spec TcpProtoSpec TcpProtoSpec.synSentUnsentEcho 17531142767787710435
 spec TcpProtoSpec TcpProtoSpec.synced 6079857316820414722
 spec TcpProtoSpec.Endpoint TcpProtoSpec.thresholds 11898789173271758915
 spec TcpProtoSpec TcpProtoSpec.timeWait 2435562466496648383
@@ -4458,29 +4465,30 @@ spec TcpProtoSpec TcpProtoSpec.ListenOutcome.ignore 14563041595347999846
 spec TcpProtoSpec TcpProtoSpec.ListenOutcome.opens 14563041595347999846
 spec TcpProtoSpec TcpProtoSpec.ListenOutcome.rec 13928114213546797695
 spec TcpProtoSpec TcpProtoSpec.ListenOutcome.reply 13556866317471750737
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.acceptRightEdgeEmpty 15929766738138513939
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.acceptWindowOverlap 15383021946987985116
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.ackThrottle 10280312962778082422
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.acceptRightEdgeEmpty 12274685670461615482
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.acceptWindowOverlap 15929766738138513939
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.ackThrottle 6234065914565940386
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.boundAckByAcknowledged 13584637579321326586
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.checkSynSentTsEcho 10280312962778082422
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.clock 9778108785073922625
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.dropListenSynFin 11434217689615616740
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.hostChallengeLimit 4396911801659731360
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.dropListenSynFin 15383021946987985116
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.hostChallengeLimit 13251417913323451171
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.initialIpv6PathLimit 1444367483121152963
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.initialPathLimit 12865443783233489869
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.isnClock 12920291275874741161
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.isnOffset 15834444613849498468
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.maxOooRuns 13534650461682683090
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.maxSndWndCap 3290954505675648623
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.mk 12071639762400564551
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.mk 17815707308567227032
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.mmsR 13111220214113273993
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.pathVersion 12155282522041177740
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.pathVersion 9018559527014634438
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rcvBuff 12798526556099150152
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rcvMss 10645409577719888806
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rcvShiftWanted 12517122239813585440
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc5961Ack 88590603870218513
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc5961Rst 9695598142490889335
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc5961Syn 7044505970416545460
-spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc6191 11979054154328871281
+spec TcpProtoSpec TcpProtoSpec.LocalConfig.rfc6191 11434217689615616740
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.rstEchoCheck 11793320421109956321
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.timestampsForNew 17506847906368139024
 spec TcpProtoSpec TcpProtoSpec.LocalConfig.tsOffset 8023352222728554779
@@ -5021,6 +5029,8 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.stalledSince.match_1 1570225961916837168
 spec TcpProtoSpec TcpProtoSpec.synAckStep._sparseCasesOn_1 1545622046761805900
 spec TcpProtoSpec TcpProtoSpec.synAckStep.match_1 16614952644428079084
 spec TcpProtoSpec TcpProtoSpec.synInWindow.match_1 16427245573443491996
+spec TcpProtoSpec TcpProtoSpec.synSentUnsentEcho.match_1 17619309618961843599
+spec TcpProtoSpec TcpProtoSpec.synSentUnsentEcho.match_3 2231492217147489289
 spec TcpProtoSpec TcpProtoSpec.synced._sparseCasesOn_1 2220570356419687368
 spec TcpProtoSpec TcpProtoSpec.synced.match_1 7957886789176715989
 spec TcpProtoSpec.Endpoint TcpProtoSpec.timerResentPosition._sparseCasesOn_1 11552680996165256881

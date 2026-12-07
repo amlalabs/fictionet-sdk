@@ -48,10 +48,10 @@ def TsOffsetSync (key : Std.Array U8 32#usize) (row : conn.Conn Bf Rn) : Prop :=
 /-- The SYN's offer read from equal fields. -/
 theorem connSynTimestampOffer_eq {row row' : conn.Conn Bf Rn}
     (active : row'.send_cold.active_ts_offer = row.send_cold.active_ts_offer)
-    (offer : row'.settings.offer_timestamps = row.settings.offer_timestamps) :
+    (offer : row'.offer_timestamps = row.offer_timestamps) :
     TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row := by
   unfold TcpLayerUser.connSynTimestampOffer
-  rw [active, show row'.offer_timestamps = row.offer_timestamps from offer]
+  rw [active, offer]
 
 /-- `TsMay` read from equal fields. -/
 theorem TsMay.of_eq {row row' : conn.Conn Bf Rn} (h : TsMay row')

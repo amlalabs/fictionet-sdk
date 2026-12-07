@@ -456,6 +456,14 @@ theorem rst_no_syn {p : List Event} {x : Tx} (h : SendRules net cfg a p x)
       | ack _ | ackData | synAck => cases hq'
     · exact hs
 
+/-- A SYN this side sends has no RST. -/
+theorem syn_no_rst {p : List Event} {x : Tx} (h : SendRules net cfg a p x)
+    (syn : x.seg.header.flags.syn = true) : x.seg.header.flags.rst = false := by
+  cases rst : x.seg.header.flags.rst
+  · rfl
+  · rw [rst_no_syn h rst] at syn
+    cases syn
+
 /-- SYN-SENT is left only by processing a SYN: an ACK that acknowledges this
 side's SYN is processed only once the peer's SYN is (§3.10.7.3: in SYN-SENT
 a segment without SYN is dropped). So once this side's SYN is acknowledged,
@@ -502,7 +510,7 @@ theorem synAcked_peerSyn : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk
               · exfalso
                 revert hact
                 rw [hproc]
-                split <;> (try split) <;> simp_all
+                split <;> (try split) <;> (try split) <;> simp_all
       · split at hsa <;> exact absurd hsa ih
   | sent x =>
     rw [peerSyn_notReceived _ _ rfl]
@@ -2132,8 +2140,10 @@ theorem isSyn_of_process_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a 
       · split at hao
         · rw [hact] at hao; split at hao <;> cases hao
         · split at hao
-          · rename_i hsy; exact hsy
-          · rw [hact] at hao; cases hao
+          · rw [hact] at hao; split at hao <;> cases hao
+          · split at hao
+            · rename_i hsy; exact hsy
+            · rw [hact] at hao; cases hao
 
 private theorem sndOctetsInv_of_eventOk {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} (hevs : ∀ pe ∈ withPrefix p, EventOk net cfg a pe) :
@@ -3802,8 +3812,10 @@ theorem taken_not_rst {cfg : LocalConfig} {p : List Event} {x : Rx} (h : RecvOk 
           split at hact <;> cases hact
         · split at hact
           · split at hact <;> rw [hp] at hact <;> cases hact
-          · simp only [↓reduceIte] at hact
-            split at hact <;> rw [hp] at hact <;> cases hact
+          · split at hact
+            · split at hact <;> rw [hp] at hact <;> cases hact
+            · simp only [↓reduceIte] at hact
+              split at hact <;> rw [hp] at hact <;> cases hact
         all_goals
           rcases hact with ⟨-, -, h2, -⟩ | hact
           · exact absurd h2 (by simp)
@@ -3846,11 +3858,8 @@ theorem syn_seq_iss : ∀ p : List Event, (∀ pe ∈ withPrefix p, EventOk net 
     | sent y =>
       simp only [Event.tx?, Option.toList_some, List.mem_singleton] at hx
       subst hx
-      have hrules := hev.2.2.2.2.2.2.2.1
-      have hrst : x.seg.header.flags.rst = false := by
-        cases h : x.seg.header.flags.rst
-        · rfl
-        · rw [rst_no_syn hrules h] at hsyn; cases hsyn
+      have hrules := hev.sent_rules
+      have hrst := syn_no_rst hrules hsyn
       have hka : keepAliveForm (sndState a p) x.seg = false := by simp [keepAliveForm, hsyn]
       rw [ZeroWindow.sndState_append]
       unfold sndStep

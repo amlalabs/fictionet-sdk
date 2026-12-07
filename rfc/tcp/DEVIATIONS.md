@@ -297,3 +297,16 @@ Kinds:
   RCV.NXT plus the window, so a bare ACK from a peer that has filled our
   receive window is processed rather than dropped.
 - **Goes away:** no.
+
+## SYN-SENT rejects acknowledgments with an unsent timestamp echo
+
+- **Does:** in SYN-SENT, an ACK carrying a nonzero timestamp echo outside the
+  timestamps sent since the opening SYN is answered with a reset (or silently
+  dropped when RST is set), leaving the connection in SYN-SENT. Enabled in the
+  specification via `LocalConfig.checkSynSentTsEcho`.
+- **RFC 7323 4.1:** specifies the timestamp echo. **RFC 9293 3.10.7.3:** gives
+  the SYN-SENT acknowledgment checks.
+- **Kind:** Adds a limit.
+- **Why:** follows Linux `tcp_rcv_synsent_state_process` and prevents an unsent
+  echo from opening the connection or seeding the RTT estimate.
+- **Goes away:** no.

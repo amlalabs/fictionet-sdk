@@ -314,7 +314,8 @@ theorem no_reset_of_process
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (acceptable : ((sg.flags &&& arrive.ACK) != 0#u8) = true →
       ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
-        ((ack <= row.send.iss) || (ack > row.send.max)) = false) :
+        (((ack <= row.send.iss) || (ack > row.send.max)) ||
+          TcpEffect.echoesUnsent row sg.stamps) = false) :
     Tcp.row_would_owe_reset mem s i sg = ok false := by
   obtain ⟨ack, lifted, native⟩ :=
     TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec mem s i row sg read hst huna

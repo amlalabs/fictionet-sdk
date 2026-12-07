@@ -1089,21 +1089,22 @@ theorem synSent_due_tick_plus
 private theorem quiet_synSent_partition
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
-    {time : Nat} {flags : U8} {wireAck : U32}
+    {time : Nat} {flags : U8} {wireAck : U32} {stamps : Option (U32 × U32)}
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR))
     (unaBound : row.send.una.val < 2 ^ 62)
     (capacity : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length) :
-    QuietSynSentNonProcess laws s time row flags wireAck ∨
-      QuietSynSentFullReset laws s time row flags wireAck ∨
-      SynSentProcessGuard row flags wireAck := by
+    QuietSynSentNonProcess laws s time row flags wireAck stamps ∨
+      QuietSynSentFullReset laws s time row flags wireAck stamps ∨
+      SynSentProcessGuard row time flags wireAck stamps := by
   have withoutReset (noRst : ((flags &&& arrive.RST) != 0#u8) = false)
       (acceptable : ((flags &&& arrive.ACK) != 0#u8) = true →
         ∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
-          ((ack <= row.send.iss) || (ack > row.send.max)) = false) :
-      QuietSynSentNonProcess laws s time row flags wireAck ∨
-        QuietSynSentFullReset laws s time row flags wireAck ∨
-        SynSentProcessGuard row flags wireAck := by
+          (((ack <= row.send.iss) || (ack > row.send.max)) ||
+            TcpEffect.echoesUnsentAt row time stamps) = false) :
+      QuietSynSentNonProcess laws s time row flags wireAck stamps ∨
+        QuietSynSentFullReset laws s time row flags wireAck stamps ∨
+        SynSentProcessGuard row time flags wireAck stamps := by
     by_cases syn : ((flags &&& arrive.SYN) != 0#u8) = true
     · exact Or.inr (Or.inr ⟨syn, noRst, acceptable⟩)
     · refine Or.inl ⟨sent, quiet, .dropSilent, Or.inl (Bool.eq_false_iff.mpr syn), ?_⟩
@@ -1112,16 +1113,19 @@ private theorem quiet_synSent_partition
   by_cases ackSet : ((flags &&& arrive.ACK) != 0#u8) = true
   · obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una wireAck unaBound)
     have check : ∀ picked, seq.lift_seq row.send.una wireAck = ok picked →
-        ((picked <= row.send.iss) || (picked > row.send.max)) =
-        ((ack <= row.send.iss) || (ack > row.send.max)) := by
+        (((picked <= row.send.iss) || (picked > row.send.max)) ||
+          TcpEffect.echoesUnsentAt row time stamps) =
+        (((ack <= row.send.iss) || (ack > row.send.max)) ||
+          TcpEffect.echoesUnsentAt row time stamps) := by
       intro picked cameFrom
       obtain rfl := TcpLayerArrive.ok_inj (cameFrom.symm.trans lifted)
       rfl
-    by_cases bad : ((ack <= row.send.iss) || (ack > row.send.max)) = true
+    by_cases bad : (((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsentAt row time stamps) = true
     · by_cases rstSet : ((flags &&& arrive.RST) != 0#u8) = true
       · exact Or.inl ⟨sent, quiet, .dropSilent, Or.inr rstSet,
           fun _ picked native => (check picked native).trans (bad.trans rstSet.symm)⟩
-      · have reply : SynSentReplyResetGuard row flags wireAck :=
+      · have reply : SynSentReplyResetGuard row time flags wireAck stamps :=
           ⟨ackSet, Bool.eq_false_iff.mpr rstSet, fun picked native => (check picked native).trans bad⟩
         by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
         · exact Or.inl ⟨sent, quiet, .replyRst, reply, room⟩
@@ -1181,7 +1185,8 @@ structure SynSentDuePlusInputs
     current.now = effNow s now →
     current.send.iss.val < current.send.max.val →
     ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
-    SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment →
+    SynSentProcessGuard current (effNow s now).val
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
     ArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
   /-- Open `SynSentProcessGuard` arm (taken) on a ticked quiet `SYN-SENT` row when
   `after.owed_len.val = 0`, receiving the carried `TcpTopInvPlus` invariant on `after`. -/
@@ -1209,7 +1214,8 @@ structure SynSentDuePlusInputs
     current.now = effNow s now →
     current.send.iss.val < current.send.max.val →
     ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
-    SynSentProcessGuard current decoded.fields.flags decoded.fields.acknowledgment →
+    SynSentProcessGuard current (effNow s now).val
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
     TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
 
 /-- **Main theorem (sent `<SYN>`, carried `TcpTopInvPlus`):** a decoded unicast
@@ -1381,7 +1387,8 @@ theorem arrive_synSent_due_sent_plus
       have : current.send.una.val ≤ current.send.max.val := Nat.le_trans hwf'.una_le_next hwf'.next_le_max
       omega
     rcases quiet_synSent_partition hsent1 hnotWake huna' hRel_after.clock_inv.owed_len_le
-        (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment) with
+        (flags := decoded.fields.flags) (wireAck := decoded.fields.acknowledgment)
+        (stamps := decodedStamps decoded) with
         quiet | full | process
     · -- Branch 1: `QuietSynSentNonProcess` -> `arrive_synSent_quiet_taken` + `arriveObl_of_open_tick_taken`.
       let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
@@ -1408,6 +1415,7 @@ theorem arrive_synSent_due_sent_plus
         have sameDecode : decoded = decoded' := by
           have equal := ok_inj decode'; cases equal; rfl
         subst decoded'
+        rw [hclkAfter]
         exact outcomeQuiet
       exact arriveObl_of_open_tick_taken hs0_clk hafter_clk heff_clk haddr hnet hunicast hbytes hdec
         hsg hsy ceRead hign_sg hrec_raw hseg_hdr hfind_s0 htick hfind_after hslot_after hnotEst hneCl
@@ -1424,7 +1432,7 @@ theorem arrive_synSent_due_sent_plus
         rw [hsg_fl]; exact full.2.2.2.2.1
       have hfull_after : QuietSynSentFullReset laws after
           ((tcpHostForm config.receive_bytes key).clock (l ++ events) (effNow s now))
-          current decoded.fields.flags decoded.fields.acknowledgment := by
+          current decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) := by
         rw [hclkAfter]; exact full
       have hobl := TcpLayerTopHandshakeSynSentFolded.arrive_synSent_full_reset (proto := proto)
         hRel_after (inputs.prepareAfter hPlus_after) haddr hnet hbytes hdec hunicast hsy hign
@@ -1558,7 +1566,8 @@ theorem synSentRemainder_of_plus
       row.send.iss.val < row.send.max.val →
       ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
         row.timers.wake < seq.FAR) →
-      SynSentProcessGuard row decoded.fields.flags decoded.fields.acknowledgment →
+      SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))) :
     SynSentRemainder mem laws config key s l h now := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast

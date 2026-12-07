@@ -370,8 +370,9 @@ private theorem arrive_synSent_unsent_quiet_plus
     · exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_takenArriveOblPlus
         (TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
           (Or.inr (Or.inr rfl)) quiet (sameDecoded (P := fun dec =>
-            SynSentQuietOutcome laws s row dec.fields.flags dec.fields.acknowledgment .dropSilent)
-            ⟨.inr rst, fun _ ack _ => (invalidAck ack).trans rst.symm⟩))
+            SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now) row
+              dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
+            ⟨.inr rst, fun _ ack _ => by rw [invalidAck ack, Bool.true_or, rst]⟩))
     have noRst := Bool.eq_false_iff.mpr rst
     by_cases ack : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
     · have owe := prepare (by rw [full]; exact H.toRel.clock_inv.owed_cap_pos)
@@ -401,7 +402,8 @@ private theorem arrive_synSent_unsent_quiet_plus
     · exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_takenArriveOblPlus
         (TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
           (Or.inr (Or.inr rfl)) quiet (sameDecoded (P := fun dec =>
-            SynSentQuietOutcome laws s row dec.fields.flags dec.fields.acknowledgment .dropSilent)
+            SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now) row
+              dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
             ⟨.inl (Bool.eq_false_iff.mpr syn), fun ackSet => absurd ackSet ack⟩))
   · have room := lt_of_le_of_ne H.toRel.clock_inv.owed_len_le full
     exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_takenArriveOblPlus
@@ -665,7 +667,7 @@ private theorem arrive_synSent_unsent_due_plus
           rw [hdec] at decode'
           have sameDecode : decoded = decoded' := by cases ok_inj decode'; rfl
           subst decoded'
-          exact ⟨.inr rstDec, fun _ ack _ => (invalidAck1 ack).trans rstDec.symm⟩
+          exact ⟨.inr rstDec, fun _ ack _ => by rw [invalidAck1 ack, Bool.true_or, rstDec]⟩
         exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_open_tick_taken hs0_clk hafter_clk
           heff_clk haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
           hfind_s0 htick_false hfind_after hslot_after hnotEst hneCl hnotWakeVal hnotFar hnowEq
@@ -847,9 +849,11 @@ private theorem arrive_synSent_unsent_due_plus
       · have htaken := TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus
           hPlus_after htarg_after hss1 (Or.inr (Or.inr rfl)) hnotWakeAfter
           (sameDecoded (P := fun dec =>
-            SynSentQuietOutcome laws after current dec.fields.flags dec.fields.acknowledgment
-              .dropSilent)
-            ⟨.inr rst, fun _ ack _ => (invalidAck1 ack).trans rst.symm⟩)
+            SynSentQuietOutcome laws after
+              ((tcpHostForm config.receive_bytes key).clock (l ++ clockEvents) (effNow s now))
+              current
+              dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
+            ⟨.inr rst, fun _ ack _ => by rw [invalidAck1 ack, Bool.true_or, rst]⟩)
         exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_open_tick_taken hs0_clk hafter_clk
           heff_clk haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr
           hfind_s0 htick_false hfind_after hslot_after hnotEst hneCl hnotWakeVal hnotFar hnowEq
@@ -911,8 +915,10 @@ private theorem arrive_synSent_unsent_due_plus
       · have htaken := TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus
           hPlus_after htarg_after hss1 (Or.inr (Or.inr rfl)) hnotWakeAfter
           (sameDecoded (P := fun dec =>
-            SynSentQuietOutcome laws after current dec.fields.flags dec.fields.acknowledgment
-              .dropSilent)
+            SynSentQuietOutcome laws after
+              ((tcpHostForm config.receive_bytes key).clock (l ++ clockEvents) (effNow s now))
+              current
+              dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
             ⟨.inl (Bool.eq_false_iff.mpr syn), fun ackSet => absurd ackSet ack⟩)
         exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_open_tick_taken hs0_clk hafter_clk
           heff_clk haddr hnet hunicast hbytes hdec hsg hsy ceRead hign_sg hrec_raw hseg_hdr

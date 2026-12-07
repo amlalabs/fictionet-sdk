@@ -66,7 +66,8 @@ theorem take_general_synSent_reset_ack
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (rstSet : ((sg.flags &&& arrive.RST) != 0#u8) = true)
     (acceptable : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
-      ((ack <= row.send.iss) || (ack > row.send.max)) = false) :
+      (((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = false) :
     ∃ after rows_final,
       arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -85,7 +86,11 @@ theorem take_general_synSent_reset_ack
   let stepped : conn.Conn Bf Rn := { row with now := clock }
   obtain ⟨ack, lifted, _⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec stepped.send.una sg.ack huna)
-  have inRange := acceptable ack lifted
+  have inRangeBoth := acceptable ack lifted
+  have inRange : ((ack <= row.send.iss) || (ack > row.send.max)) = false :=
+    (Bool.or_eq_false_iff.mp inRangeBoth).1
+  have echoOk : TcpEffect.echoesUnsent stepped sg.stamps = false :=
+    (Bool.or_eq_false_iff.mp inRangeBoth).2
   have sent : row.send.iss.val < row.send.max.val := by
     have bounds := inRange
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at bounds
@@ -134,8 +139,8 @@ theorem take_general_synSent_reset_ack
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     stepped decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg bytes
-    stepped.agreed.receive_shift ack ackSet lifted inRange rstSet acceptsReset
-  rw [native, reset, bind_ok] at arrival
+    stepped.agreed.receive_shift ack ackSet lifted inRange echoOk rstSet acceptsReset reset
+  rw [native] at arrival
   obtain ⟨rows', take, count, get, other⟩ := take_general_synSent_quiet_none
     mem laws s net bytes sy ce now hdec hseg hign hfind hslot hst sent hnow oldClock hwake htw noPendingReply
     (fun ticked _ _ => no_opening_reset_of_flags mem ticked i sg decoded.options.mss (Or.inr rstSet)) arrival

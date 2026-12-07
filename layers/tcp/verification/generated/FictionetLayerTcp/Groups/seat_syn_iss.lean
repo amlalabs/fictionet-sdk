@@ -16,7 +16,7 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.congestion_MIN_RTT_THRESH
+public import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.arrive_Conn_reopened_offering_timestamps
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss

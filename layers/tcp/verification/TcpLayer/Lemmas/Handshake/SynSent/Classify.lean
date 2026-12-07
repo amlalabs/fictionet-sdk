@@ -76,6 +76,9 @@ theorem classify_synSent {Bf Rn : Type}
     (hseg : arrive.seg_of d len = ok sg)
     (hpath : 12 < row.incarnation.send_cold.path_mss.val)
     (htimestamps : TcpLayerUser.connSynTimestampOffer row = true → ourTsOffered inc.proto = true)
+    (hechoUnsent : x.seg.header.flags.ack = true →
+      TcpEffect.echoesUnsent row sg.stamps =
+        synSentUnsentEcho (tcpLocalConfigOf rb key) inc.proto x)
     (h : arrive.Conn.arrive_syn_sent bR bM eR eM row d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : RxAction,
@@ -113,7 +116,10 @@ theorem classify_synSent {Bf Rn : Type}
     hseg hpath
     (fun offered => htimestamps (by
       rw [TcpLayerUser.syn_timestamp_offer_readback] at offered
-      exact TcpLayerArrive.ok_inj offered)) h
+      exact TcpLayerArrive.ok_inj offered))
+    (fun hack' => by
+      rw [TcpEffect.echoes_unsent_eq]
+      exact congrArg ok (by simpa [tcpLocalConfigOf] using hechoUnsent hack')) h
 
 #print axioms classify_synSent
 

@@ -10,6 +10,7 @@ import Pool
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.ArriveSynSent
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
@@ -129,17 +130,18 @@ theorem arrive_syn_sent_without_ack_early_fin (c d : conn.Conn B E) (mss : Optio
   have hno_ack : (seg.flags &&& arrive.ACK) = 0#u8 := by
     have heq := (TcpLayerHas.has_eq seg.flags arrive.ACK).symm.trans noAck
     simpa [bne_eq_false_iff_eq] using heq
-  have ack_absurd : TcpEffect.SynSentAckStatus c seg.flags seg.ack true → False := by
+  have ack_absurd : TcpEffect.SynSentAckStatus c seg.flags seg.ack seg.stamps true → False := by
     intro hs
-    suffices h' : ∀ b, TcpEffect.SynSentAckStatus c seg.flags seg.ack b → b = true → False from
+    suffices h' : ∀ b, TcpEffect.SynSentAckStatus c seg.flags seg.ack seg.stamps b → b = true → False from
       h' true hs rfl
     intro b hs hb
     cases hs with
     | no_ack => cases hb
-    | ack is_ack _ _ _ => exact is_ack hno_ack
+    | ack is_ack _ _ _ _ => exact is_ack hno_ack
   match (TcpEffect.arrive_syn_sent_effect iR iM eR eM c mss scale sack seg bytes shift (reply, d)).mp
       run with
   | .unacceptable_ack (is_ack := is_ack) .. => exact absurd hno_ack is_ack
+  | .unsent_echo (is_ack := is_ack) .. => exact absurd hno_ack is_ack
   | .rst_reset (ack_status := ack_status) .. => exact (ack_absurd ack_status).elim
   | .rst_ignored .. => rfl
   | .no_syn .. => rfl

@@ -76,6 +76,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Run.SynAckFinRunRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Run.SynAckUrgFinRunRowMatchesInc
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.TakeGeneralSynSentSynAckText
+import TcpLayer.Lemmas.Handshake.SynSent.UnsentEcho
 import TcpLayer.Lemmas.Handshake.SynSent.ZeroMss
 import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Row.Path
@@ -140,8 +141,8 @@ theorem arrive_synSent_synAck_past
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckPastGuard mem row decoded bytes
-        (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
+      SynSentSynAckPastGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row
+        decoded bytes (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckTextProcRowOk) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b := by
@@ -307,8 +308,11 @@ theorem arrive_synSent_synAck_past
     exact positive
   -- The lifted ACK.
   obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
-  have good : ((ack <= row.send.iss) || (ack > row.send.max)) = false :=
-    goodAll ack (by rw [← ackBits]; exact lifted)
+  obtain ⟨good, echoRaw⟩ := Bool.or_eq_false_iff.mp (goodAll ack (by rw [← ackBits]; exact lifted))
+  have echoOk : TcpEffect.echoesUnsent c sg.stamps = false := by
+    change TcpEffect.echoesUnsentAt row nativeClock.val sg.stamps = false
+    rw [nativeAt, stampsEq]
+    exact echoRaw
   have hgood := good
   simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
   have ackVal : ack.val = row.send.iss.val + 1 := by
@@ -342,7 +346,7 @@ theorem arrive_synSent_synAck_past
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text mem laws (bufLaw laws)
       (runsLaw laws) base net bytes sy ce effective decode segment notIgnored nativeFind slot state
-      sent clockAtMax oldClock quietAtClock far unaLimit ackSet lifted good accepts noRst synSet room
+      sent clockAtMax oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room
       positive shiftBound rttValid rttBounded rfin0 early0 fx.early_far hwf hlt hfit textual
   -- The SYN-SENT row facts and log facts.
   have fxc : SynSentFacts c inc :=
@@ -389,7 +393,7 @@ theorem arrive_synSent_synAck_past
       hsmss⟩ :=
     TcpLayerTopHandshakeSynSentEstTextRun.synAck_plainPast_after (lwB := bufLaw laws) (runsLaw laws)
       (c := c) state maxBound early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted
-      good accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgClear finOk
+      good echoOk accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgClear finOk
       (htextPos.imp id fun ⟨finSet, win0⟩ => ⟨finSet, by
         show ((bufLaw laws).view row.recv_buffer.storage).length = 0
         omega⟩)
@@ -500,6 +504,8 @@ theorem arrive_synSent_synAck_past
       (by rw [← hsndA]; exact hak) rfl rfl rfl rfl rttm rfl rfl rfl specSynOn specRstOff
       specAckOn received admitted
       (TcpLayerTopHandshakeListenSynTrace.optionChoice_tsVal_of_decode spec _ tsChoice)
+      (fun _ => (TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsent_eq_synSentUnsentEcho (x := x)
+        reads rows slot list matched state sent nativeAt optionsRep.ts segment).symm.trans echoOk)
   have hinit : ∀ o ∈ ourSyns inc.proto, o.isInitialSyn = true :=
     fun o member => TcpLayerTopHandshakeSynSentCrossingArrive.ourSyns_initial_of_noProc _ _ _ _
       eventsOld noProc o member
@@ -716,7 +722,7 @@ theorem arrive_synSent_synAck_past
     fun n hn => by rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn; exact traceNew
   have rowClauses := procRow (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
-    accepts noRst synSet roomAll rfl hlt hfit arrival textual hdata hobs noProc traceAll matchedAfter
+    echoOk accepts noRst synSet roomAll rfl hlt hfit arrival textual hdata hobs noProc traceAll matchedAfter
   have hstart : inc.start = .fresh ∨ inc.start = .listen := by
     have hrecs := reads.1 _ matched.in_names
     rw [list] at hrecs

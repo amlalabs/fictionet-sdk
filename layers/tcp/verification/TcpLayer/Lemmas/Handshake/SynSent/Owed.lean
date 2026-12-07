@@ -92,16 +92,18 @@ theorem action_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
         split at hact
         · rw [hact]; cases hr0 : x.seg.header.flags.rst <;> simp
         · split at hact
-          · rw [hact]; cases ha0 : x.seg.header.flags.ack <;> simp
+          · rw [hact]; cases hr0 : x.seg.header.flags.rst <;> simp
           · split at hact
-            · rename_i hs
-              -- A SYN leaving no send room may be answered with a reset (`noSendRoom`).
-              rcases hact with hact | ⟨-, hact⟩
-              · refine Or.inr (Or.inr (Or.inr ⟨hact, ?_⟩))
-                unfold Segment.isSyn
-                exact hs
-              · exact Or.inr (Or.inl hact)
-            · exact Or.inl hact
+            · rw [hact]; cases ha0 : x.seg.header.flags.ack <;> simp
+            · split at hact
+              · rename_i hs
+                -- A SYN leaving no send room may be answered with a reset (`noSendRoom`).
+                rcases hact with hact | ⟨-, hact⟩
+                · refine Or.inr (Or.inr (Or.inr ⟨hact, ?_⟩))
+                  unfold Segment.isSyn
+                  exact hs
+                · exact Or.inr (Or.inl hact)
+              · exact Or.inl hact
 
 /-- Removing the reset a sent RST answers keeps only replies that were owed. -/
 theorem mem_of_removeAnsweredRst {s : Segment} :

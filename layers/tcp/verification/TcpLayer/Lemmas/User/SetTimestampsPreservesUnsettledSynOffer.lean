@@ -308,22 +308,6 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
     rw [hgrp] at hg
     exact open_active_rejects c ends hu hg port hs
 
-/-- The Timestamp offer for the current active SYN, as read by retransmission
-and negotiation. A later user request lives in the separate future setting. -/
-def connSynTimestampOffer {B E : Type} (row : conn.Conn B E) : Bool :=
-  match row.send_cold.active_ts_offer with
-  | .Current => row.offer_timestamps
-  | .Off => false
-  | .On => true
-
-theorem syn_timestamp_offer_readback {B E : Type}
-    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
-    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) :
-    conn.Conn.syn_timestamp_offer br bm er em row = ok (connSynTimestampOffer row) := by
-  rewrite [conn.Conn.syn_timestamp_offer_eq]; unfold connSynTimestampOffer
-  cases row.send_cold.active_ts_offer <;> rfl
-
 def connSynOfferUnsettled {B E : Type} (row : conn.Conn B E) : Bool :=
   match row.state with
   | .SynSent => decide (row.send.iss < row.send.max)
