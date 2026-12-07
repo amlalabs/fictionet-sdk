@@ -356,7 +356,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 17856082380780589023)
+  (pin := 6120163691985345003)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc
@@ -461,7 +461,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 7445958498602513945)
+  (pin := 8318620038415777810)
 
 #rfc_acceptance LinkNdHostRfc.dad_done_rfc
   (witness := ⟨1#u32, 1000#u64, 0#u64, 1000#u64, ⟨1#u32⟩, trivial⟩)
@@ -471,7 +471,7 @@ def waiting : nd.Entry := ⟨.Incomplete, Array.repeat 6#usize 0#u8, .No⟩
     rw [Std.WP.spec_ok] at h
     revert h
     decide +kernel)
-  (pin := 14817011178816081481)
+  (pin := 4148662520585767404)
 
 #rfc_coverage (spec := Link.Spec.NdHost)
   Link.Nd.Host.nsLearn => LinkNdHostRfc.ns_learn_rfc

@@ -919,7 +919,7 @@ spec Link.Spec.Wire Link.Nd.RawOption.type 11485318095050393882
 spec Link.Spec.Wire Link.Nd.maskPrefix._proof_2 14959581516075897859
 
 theorem LinkRfc.nd_receive_rfc
-statement 1085163873
+statement 3184392701
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040
@@ -950,7 +950,7 @@ spec Link.Spec.Wire Link.Nd.PrefixInfo 8084371562118800770
 spec Link.Spec.Wire Link.Nd.RawOption 9258946468007505154
 spec Link.Spec.Interface Link.Nd.Receiver 8509330968318819024
 spec Link.Spec.Wire Link.Nd.Receives 10564204960309842437
-spec Link.Spec.Wire Link.Nd.ReceivesConfigured 1750738365733252742
+spec Link.Spec.Wire Link.Nd.ReceivesConfiguredFor 6735571283487904602
 spec Link.Spec.Interface Link.Nd.Role 18348592425813624413
 spec Link.Spec.Wire Link.Nd.Valid 2342791489834105826
 spec Link.Spec.Wire Link.Nd.bodyOf 13213898665233077498
@@ -982,6 +982,7 @@ spec Link.Spec.Wire Link.Nd.mustIgnore 9939093358678169703
 spec Link.Spec.Wire Link.Nd.mustIgnoreConfigured 16210053206225237000
 spec Link.Spec.Wire Link.Nd.onesSum 18332886177947508215
 spec Link.Spec.Wire Link.Nd.optMtu 16649671537832994372
+spec Link.Spec.Wire Link.Nd.optNonce 17979311980876902178
 spec Link.Spec.Wire Link.Nd.optPrefixInfo 10654481951765554580
 spec Link.Spec.Wire Link.Nd.optRedirectedHeader 7308589242456108156
 spec Link.Spec.Wire Link.Nd.optSourceLinkAddr 4033374244608145070
@@ -993,6 +994,7 @@ spec Link.Spec.Wire Link.Nd.scanOptionsAux 8896165188509615811
 spec Link.Spec.Wire Link.Nd.solicitedNode 7804135595572924465
 spec Link.Spec.Wire Link.Nd.unusableOnEthernet 16519575252338346867
 spec Link.Spec.Wire Link.Nd.usedOptions 11627372810166977957
+spec Link.Spec.Wire Link.Nd.usedOptionsWithNonce 1055955016661337190
 own LinkRfc LinkRfc.nd_fixed_emit_rfc.match_1 3728592358684904112
 own LinkRfc LinkRfc.nd_put_option_rfc.match_1 8646030027668872713
 own LinkRfc LinkRfc.nd_receive_rfc.match_1 2309182496088733334
@@ -1053,6 +1055,7 @@ spec Link.Spec.Wire Link.Nd.Kind.routerAdvertisement 5507237433016857279
 spec Link.Spec.Wire Link.Nd.Kind.routerSolicitation 5507237433016857279
 spec Link.Spec.Wire Link.Nd.Kind.type 9433509400926977600
 spec Link.Spec.Wire Link.Nd.Kind.uses 10613190714173065634
+spec Link.Spec.Wire Link.Nd.Kind.usesWithNonce 6163353161523327266
 spec Link.Spec.Wire Link.Nd.Lifetime.infinity 6617621722482784507
 spec Link.Spec.Wire Link.Nd.Lifetime.seconds 17715512864439077706
 spec Link.Spec.Wire Link.Nd.Message.body 80916070696790598
@@ -1126,6 +1129,8 @@ spec Link.Spec.Wire Link.Nd.scanOptionsAux._unary 13900436094538000807
 spec Link.Spec.Wire Link.Nd.scanOptionsAux.match_1 1311533077223779025
 spec Link.Spec.Wire Link.Nd.unusableOnEthernet._sparseCasesOn_1 17327955929111310961
 spec Link.Spec.Wire Link.Nd.unusableOnEthernet.match_1 12693624776909854882
+spec Link.Spec.Wire Link.Nd.Kind.usesWithNonce._sparseCasesOn_1 2189191635199733895
+spec Link.Spec.Wire Link.Nd.Kind.usesWithNonce.match_1 13760752315107590100
 spec Link.Spec.Wire Link.Nd.instReprBody.repr.match_1 14851435305677601270
 spec Link.Spec.Wire Link.Nd.instReprKind.repr.match_1 4593384932671005180
 spec Link.Spec.Wire Link.Nd.instReprOption'.repr.match_1 18363979175528097497
