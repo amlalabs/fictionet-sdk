@@ -20,6 +20,7 @@ import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Icmp.PathMtu
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Icmp.PlateauBelow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,8 +45,7 @@ namespace TcpLayerTopHandshakeIcmpSpecs
 
 theorem plateau_below_spec (mtu : U64) :
     ∃ r : U32, icmp.plateau_below mtu = ok r := by
-  unfold icmp.plateau_below
-  repeat (first | exact ⟨_, rfl⟩ | split)
+  exact ⟨_, TcpEffect.plateau_below_eq mtu⟩
 
 theorem min64_readback (a b result : U64) (run : seq.min64 a b = ok result) :
     result = if a < b then a else b := by
@@ -305,7 +305,7 @@ def pathMtuReject
 
 theorem plateau_below_at_least_floor {x : U64} {reported : U32}
     (run : icmp.plateau_below x = ok reported) : 68 ≤ reported.val := by
-  (unfold icmp.plateau_below at run; rewrite [icmp.MTU_MIN_V4_eq] at run)
+  rw [TcpEffect.plateau_below_eq, TcpEffect.plateauBelow, icmp.MTU_MIN_V4_eq] at run
   split_ifs at run <;> simp only [ok.injEq] at run <;> subst run <;> scalar_tac
 
 theorem pathV6_eq {B E : Type} (row : conn.Conn B E) :

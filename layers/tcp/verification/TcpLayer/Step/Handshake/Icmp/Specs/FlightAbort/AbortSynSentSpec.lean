@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Icmp.HardIcmpClose
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,42 +60,33 @@ theorem hard_icmp_close_spec {B E : Type}
       ColdMaskSound after ∧
       (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       after.reopen.saved = none ∧ after.reopen.from_tw = false ∧ after.tw_at_far = false := by
-  unfold icmp.Conn.hard_icmp_close
   cases opened : row.incarnation.opened with
   | Active =>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
-      reduceCtorEq]
-    have same : ({ row with incarnation.opened := .Active } : conn.Conn B E) = row := by
-      rw [← opened]
-    rw [same]
     obtain ⟨_, closed, _, run, shape, deferred, saved, fromTw, _⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
-    rw [run, bind_ok]
-    simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, bind_ok]
     let cleared := { closed with
       send_buffer := { closed.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
       early := { closed.early with len := 0#usize, dropped := 0#u64 } }
     obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
-    rw [refresh]
     have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
-    refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl, ?_, rfl, sound,
+    have close := (TcpEffect.hard_icmp_close_effect bR bM eR eM row _).mpr
+      (.active (opened := opened) (close := run) (clearSend := TcpEffect.ring_clear_eq bR bM closed.send_buffer)
+        (clearRecv := TcpEffect.ring_clear_eq bR bM closed.recv_buffer)
+        (clearEarly := TcpEffect.runs_clear_eq eR eM closed.early) (refresh := refresh))
+    refine ⟨_, close, ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl, ?_, rfl, sound,
       kept.trans deferred, ?_, ?_, ?_⟩
     all_goals simp only [cleared, shape]
     · exact saved
     · exact fromTw
   | Passive =>
-    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-    have same : ({ row with incarnation.opened := .Passive } : conn.Conn B E) = row := by
-      rw [← opened]
-    rw [same]
     obtain ⟨_, listener, _, run, shape, deferred, _, fromTw, saved⟩ :=
       TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM row
-    rw [run, bind_ok]
     obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM listener
-    rw [refresh]
     have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM listener mask refresh
-    refine ⟨_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sound,
+    have close := (TcpEffect.hard_icmp_close_effect bR bM eR eM row _).mpr
+      (.passive (opened := opened) (listen := run) (refresh := refresh))
+    refine ⟨_, close, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, sound,
       kept.trans deferred, by rw [shape]; exact saved, by rw [shape]; exact fromTw, ?_⟩ <;>
       rw [shape]
 

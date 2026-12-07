@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.ConnLogs
+import TcpLayer.Effect.Icmp.Reading
 
 /-! # TcpLayerTopHandshakeArriveIcmp: trace observers after a lone matched .icmp entry -/
 
@@ -408,30 +409,7 @@ theorem smssCap_snoc_icmp {M : Type} (cfg : LocalConfig) (net : Network) (a : Ag
 theorem icmp_reading_quench (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (reading : icmp.reading msg v6 = ok .Quench) :
     v6 = false ∧ msg.kind.val = 4 := by
-  cases v6 with
-  | false =>
-    refine ⟨rfl, ?_⟩
-    by_contra hk
-    have hk' : msg.kind ≠ 4#u8 := fun h => hk (by rw [h]; rfl)
-    unfold icmp.reading at reading
-    simp only [Bool.false_eq_true, ↓reduceIte, hk'] at reading
-    split at reading
-    · split at reading
-      · iterate 6
-          obtain ⟨_, _, reading⟩ := TcpLayerArrive.bind_ok_inv reading
-        cases TcpLayerArrive.ok_inj reading
-      · split at reading <;> cases TcpLayerArrive.ok_inj reading
-    · cases TcpLayerArrive.ok_inj reading
-  | true =>
-    exfalso
-    unfold icmp.reading at reading
-    simp only [↓reduceIte] at reading
-    split at reading
-    · iterate 14
-        obtain ⟨_, _, reading⟩ := TcpLayerArrive.bind_ok_inv reading
-      cases TcpLayerArrive.ok_inj reading
-    · split at reading
-      · split at reading <;> cases TcpLayerArrive.ok_inj reading
-      · cases TcpLayerArrive.ok_inj reading
+  match (TcpEffect.reading_effect msg v6 .Quench).mp reading with
+  | .quench (kind := kind) => exact ⟨rfl, by rw [kind]; rfl⟩
 
 end TcpLayerTopHandshakeArriveIcmp

@@ -26,6 +26,7 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Icmp.Reading
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1416,50 +1417,21 @@ theorem icmp_soft_report_rfc {B E : Type} {Message : Type}
   have hread : icmp.reading m v6 = ok .Soft := by
     unfold TcpProtoSpec.IcmpError.soft at hsoft
     rw [hv, ht, hc] at hsoft
-    unfold icmp.reading
+    apply (TcpEffect.reading_effect m v6 .Soft).mpr
     cases v6
-    · simp only [Bool.false_eq_true, ↓reduceIte] at hsoft ⊢
-      have hne4 : ¬ (m.kind = 4#u8) := by
-        intro hk
-        have hkv : m.kind.val = 4 := by rw [hk]; rfl
-        rw [hkv] at hsoft; simp at hsoft
-      rw [ite_eq_right hne4]
-      by_cases h3 : m.kind = 3#u8
-      · rw [ite_eq_left h3]
-        have h3v : m.kind.val = 3 := by rw [h3]; rfl
-        rw [h3v] at hsoft
-        have hne4c : ¬ (m.code = 4#u8) := by
-          intro hcd
-          have hcv : m.code.val = 4 := by rw [hcd]; rfl
-          rw [hcv] at hsoft; simp at hsoft
-        have hne23 : ¬ ((decide (m.code = 2#u8) || decide (m.code = 3#u8)) = true) := by
-          simp only [Bool.or_eq_true, decide_eq_true_eq]
-          rintro (hcd | hcd)
-          · have hcv : m.code.val = 2 := by rw [hcd]; rfl
-            rw [hcv] at hsoft; simp at hsoft
-          · have hcv : m.code.val = 3 := by rw [hcd]; rfl
-            rw [hcv] at hsoft; simp at hsoft
-        rw [ite_eq_right hne4c, ite_eq_right hne23]
-      · rw [ite_eq_right h3]
-    · simp only [↓reduceIte] at hsoft ⊢
-      have hne2 : ¬ (m.kind = 2#u8) := by
-        intro hk
-        have hkv : m.kind.val = 2 := by rw [hk]; rfl
-        rw [hkv] at hsoft; simp at hsoft
-      rw [ite_eq_right hne2]
-      by_cases h1 : m.kind = 1#u8
-      · rw [ite_eq_left h1]
-        have h1v : m.kind.val = 1 := by rw [h1]; rfl
-        rw [h1v] at hsoft
-        have hne14 : ¬ ((decide (m.code = 1#u8) || decide (m.code = 4#u8)) = true) := by
-          simp only [Bool.or_eq_true, decide_eq_true_eq]
-          rintro (hcd | hcd)
-          · have hcv : m.code.val = 1 := by rw [hcd]; rfl
-            rw [hcv] at hsoft; simp at hsoft
-          · have hcv : m.code.val = 4 := by rw [hcd]; rfl
-            rw [hcv] at hsoft; simp at hsoft
-        rw [ite_eq_right hne14]
-      · rw [ite_eq_right h1]
+    · simp only [Bool.false_eq_true, ↓reduceIte] at hsoft
+      refine .softV4 (notQuench := ?_) (notUnreachable := ?_)
+      · intro kind
+        simp [kind] at hsoft
+      · intro kind
+        exact ⟨fun code => by simp [kind, code] at hsoft,
+          fun code => by simp [kind, code] at hsoft, fun code => by simp [kind, code] at hsoft⟩
+    · simp only [↓reduceIte] at hsoft
+      refine .softV6 (notTooBig := ?_) (notHard := ?_)
+      · intro kind
+        simp [kind] at hsoft
+      · intro kind
+        exact ⟨fun code => by simp [kind, code] at hsoft, fun code => by simp [kind, code] at hsoft⟩
   rw [TcpEffect.icmp_error_eq,
     (TcpEffect.icmp_error_with_quote_effect iR iM eR eM c m v6 q 0#u16 0#u16 _).mpr
       (.ordinary hread (Or.inr rfl) hpos ⟨hin.1, hin.2⟩)] at h

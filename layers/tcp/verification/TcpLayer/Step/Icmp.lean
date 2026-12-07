@@ -11,6 +11,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Effect.Icmp.IcmpError
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
+import TcpLayer.Effect.Icmp.Reading
 
 /-! # An ICMP error on a connection, against rfc/tcp
 
@@ -45,7 +46,7 @@ set_option autoImplicit false
 
 namespace TcpLayerIcmp
 
-open TcpLayerArrive (bind_ok_inv ok_inj)
+open Library (ok_inj)
 
 section conn
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -53,39 +54,15 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 theorem reading_quench (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (hv : v6 = false) (hk : m.kind = 4#u8) : icmp.reading m v6 = ok .Quench := by
   subst hv
-  unfold icmp.reading
-  simp [hk]
+  exact (TcpEffect.reading_effect m false .Quench).mpr (.quench (kind := hk))
 
 theorem reading_hard (m : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (h : icmp.reading m v6 = ok .Hard) :
     (v6 = false ∧ m.kind = 3#u8 ∧ (m.code = 2#u8 ∨ m.code = 3#u8)) ∨
     (v6 = true ∧ m.kind = 1#u8 ∧ (m.code = 1#u8 ∨ m.code = 4#u8)) := by
-  unfold icmp.reading at h
-  split at h
-  · rename_i hv
-    split at h
-    · iterate 14 obtain ⟨_, _, h⟩ := bind_ok_inv h
-      exact absurd (ok_inj h) (by simp)
-    · split at h
-      · rename_i hk
-        split at h
-        · rename_i hc
-          exact Or.inr ⟨hv, hk, by simpa using hc⟩
-        · exact absurd (ok_inj h) (by simp)
-      · exact absurd (ok_inj h) (by simp)
-  · rename_i hv
-    split at h
-    · exact absurd (ok_inj h) (by simp)
-    · split at h
-      · rename_i hk
-        split at h
-        · iterate 6 obtain ⟨_, _, h⟩ := bind_ok_inv h
-          exact absurd (ok_inj h) (by simp)
-        · split at h
-          · rename_i hc
-            exact Or.inl ⟨by simpa using hv, hk, by simpa using hc⟩
-          · exact absurd (ok_inj h) (by simp)
-      · exact absurd (ok_inj h) (by simp)
+  match (TcpEffect.reading_effect m v6 .Hard).mp h with
+  | .hardV4 (kind := kind) (code := code) => exact .inl ⟨rfl, kind, code⟩
+  | .hardV6 (kind := kind) (code := code) => exact .inr ⟨rfl, kind, code⟩
 
 /-- What the translated `icmp_error` does, in the message's own terms: it
 aborts only on a hard error (ICMPv4 Destination Unreachable codes 2 and 3, or

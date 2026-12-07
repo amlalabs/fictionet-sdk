@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Listen.Log
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Icmp.HardIcmpClose
 
 /-! # Phase 1 (`Handshake`): ICMP `SynSent` Hard-Abort (`arrive_icmp_abort_syn_sent`) & Top `arrive_icmp_plus`
 
@@ -124,23 +125,17 @@ theorem hard_icmp_close_passive_shape {B E : Type}
         incarnation.cold_mask := mask }
       icmp.Conn.hard_icmp_close bR bM eR eM row = ok listener ∧
       ColdMaskSound listener ∧ (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-  unfold icmp.Conn.hard_icmp_close
-  rw [opened]
-  simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-  have same : ({ row with incarnation.opened := .Passive } : conn.Conn B E) = row := by
-    rw [← opened]
-  rw [same]
   obtain ⟨rs, listener, noneRun, run, shape, deferred, _, fromTw, saved⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM row
-  rw [run, bind_ok]
   obtain ⟨mask, refresh, kept⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM listener
-  rw [refresh]
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM
     listener mask refresh
   refine ⟨rs, mask, noneRun, fromTw, saved, ?_, ?_, kept.trans deferred⟩
-  · rw [shape]
-    rfl
+  · have close := (TcpEffect.hard_icmp_close_effect bR bM eR eM row _).mpr
+        (.passive (opened := opened) (listen := run) (refresh := refresh))
+    rw [shape] at close
+    exact close
   · rw [shape] at sound
     exact sound
 

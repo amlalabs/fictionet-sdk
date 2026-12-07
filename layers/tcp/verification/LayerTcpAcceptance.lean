@@ -103,6 +103,7 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Icmp.IcmpError
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
+import TcpLayer.Effect.Icmp.Reading
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Seq.Min64
@@ -1018,7 +1019,7 @@ def quenchErr : TcpProtoSpec.IcmpError Unit where
   message := ()
 
 theorem quench_reading : icmp.reading quenchMsg false = ok .Quench := by
-  simp [icmp.reading, quenchMsg]
+  exact (TcpEffect.reading_effect quenchMsg false .Quench).mpr (.quench (kind := rfl))
 
 theorem quench_kept :
     icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns row quenchMsg false 0#u32 = ok (.Kept, row) := by
@@ -2848,12 +2849,9 @@ theorem soft_icmp_lift_wit :
   rw [hp]; exact congrArg ok (UScalar.eq_of_val_eq (by rw [hpv]; decide))
 
 theorem soft_icmp_reading : icmp.reading softIcmpMsg false = ok .Soft := by
-  unfold icmp.reading
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  rw [ite_eq_right (show ¬ (softIcmpMsg.kind = 4#u8) from by decide)]
-  rw [ite_eq_left (show softIcmpMsg.kind = 3#u8 from by decide)]
-  rw [ite_eq_right (show ¬ (softIcmpMsg.code = 4#u8) from by decide)]
-  rw [ite_eq_right (show ¬ ((decide (softIcmpMsg.code = 2#u8) || decide (softIcmpMsg.code = 3#u8)) = true) from by decide)]
+  exact (TcpEffect.reading_effect softIcmpMsg false .Soft).mpr
+    (.softV4 (notQuench := by decide)
+      (notUnreachable := fun _ => ⟨by decide, by decide, by decide⟩))
 
 theorem soft_icmp_error_wit :
     ∃ c', icmp.Conn.icmp_error asRef asMut asRefRuns asMutRuns icmpWindowRow softIcmpMsg false 0#u32 = ok (.Kept, c') := by

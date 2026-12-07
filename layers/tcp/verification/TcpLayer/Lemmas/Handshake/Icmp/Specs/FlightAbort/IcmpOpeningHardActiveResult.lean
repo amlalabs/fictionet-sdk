@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Icmp.HardIcmpClose
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -207,24 +208,22 @@ theorem hard_icmp_close_active_exact {B E : Type}
         ok ({ synSentAbortedRow row rs with incarnation.cold_mask := mask }) ∧
       ColdMaskSound { synSentAbortedRow row rs with incarnation.cold_mask := mask } ∧
       (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-  unfold icmp.Conn.hard_icmp_close
-  have same : ({ row with incarnation.opened := .Active } : conn.Conn B E) = row := by
-    rw [← opened]
-  simp only [opened, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, same]
   obtain ⟨rs, closed, _, close, shape, deferred, _, fromTw, _⟩ :=
     TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
-  rw [close, bind_ok]
-  simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, bind_ok]
   let cleared := { closed with
     send_buffer := { closed.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
     early := { closed.early with len := 0#usize, dropped := 0#u64 } }
   obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
-  rw [refresh]
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
   have frame : cleared = synSentAbortedRow row rs := by
     simp only [cleared, shape, synSentAbortedRow, reset]
-  exact ⟨rs, mask, fromTw, by rw [frame], by rw [← frame]; exact sound, kept.trans deferred⟩
+  have closedRun := (TcpEffect.hard_icmp_close_effect bR bM eR eM row _).mpr
+    (.active (opened := opened) (close := close) (clearSend := TcpEffect.ring_clear_eq bR bM closed.send_buffer)
+      (clearRecv := TcpEffect.ring_clear_eq bR bM closed.recv_buffer)
+      (clearEarly := TcpEffect.runs_clear_eq eR eM closed.early) (refresh := refresh))
+  exact ⟨rs, mask, fromTw, by simpa only [frame] using closedRun,
+    by rw [← frame]; exact sound, kept.trans deferred⟩
 
 #print axioms hard_icmp_close_active_exact
 
