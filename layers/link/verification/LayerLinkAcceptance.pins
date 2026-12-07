@@ -77,7 +77,7 @@ framework RfcFormLinkCalls Link.Calls.OwnRefused 4518623323866643263
 framework RfcFormLinkCalls Link.Calls.SendRefusable 14934732736979721626
 framework RfcFormLinkCalls Link.Calls.Solicited 8697058450131515250
 framework RfcFormLinkCalls Link.Calls.State 11563763877087593658
-framework RfcFormLinkCalls Link.Calls.Step 1334711510615574392
+framework RfcFormLinkCalls Link.Calls.Step 5953425243721478765
 framework RfcFormLinkCalls Link.Calls.StepOwn 17622567370901831888
 framework RfcFormLinkCalls Link.Calls.Up 8154276676063570538
 framework RfcFormLinkCalls Link.Calls.filterAssignedNa 6236622698530296555
@@ -1145,10 +1145,13 @@ spec Link.Spec.NdHost Link.Nd.Host.DadVerdict.report.match_1 7099633522028275441
 spec Link.Spec.NdHost Link.Nd.Host.instReprAddressState.repr.match_1 10250332275944621316
 
 theorem LinkNdHostRfc.dad_done_rfc
-statement 1188489882
+statement 575697064
 own LinkLayer.Lemmas.Nd.HostRfc LinkNdHostRfc.dad_on_ns_rfc.match_1 15909473176656725194
+spec Link.Spec.NdHost Link.Nd.Host.Dad 17260293966319392541
 spec Link.Spec.NdHost Link.Nd.Host.DadVerdict 4258955839450862111
-spec Link.Spec.NdHost Link.Nd.Host.dadDoneSent 6675746768299188232
+spec Link.Spec.NdHost Link.Nd.Host.dadDone 734088764904471987
+spec Link.Spec.NdHost Link.Nd.Host.Dad.mk 9013762324561040259
+spec Link.Spec.NdHost Link.Nd.Host.Dad.sent 11140070338521596807
 spec Link.Spec.NdHost Link.Nd.Host.DadVerdict.duplicate 3633283885597852369
 spec Link.Spec.NdHost Link.Nd.Host.DadVerdict.pending 3633283885597852369
 spec Link.Spec.NdHost Link.Nd.Host.DadVerdict.unique 3633283885597852369
