@@ -33,6 +33,7 @@ import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.User.CloseRefusal
 import TcpLayer.Lemmas.User.SeatIssShape
 import TcpLayer.Effect.User.Close
+import TcpLayer.Effect.Conn.Derive.StateEq
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -2595,7 +2596,7 @@ def offerWakeActive {B E : Type} (row : conn.Conn B E) : Bool :=
 theorem offer_time_wait_read (state : conn.State) :
     conn.State.Insts.CoreCmpPartialEqState.eq state .TimeWait =
       ok (match state with | .TimeWait => true | _ => false) := by
-  cases state <;> simp [conn.State.Insts.CoreCmpPartialEqState.eq, conn.State.read_discriminant]
+  cases state <;> simp [conn.State.eq_eq, conn.State.read_discriminant]
 
 theorem offer_wake_active_read {B E : Type} (row : conn.Conn B E) :
     (decide (row.incarnation.timers.wake < seq.FAR) ||
