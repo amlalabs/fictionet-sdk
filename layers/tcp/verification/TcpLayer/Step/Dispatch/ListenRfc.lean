@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Tcp.Listen
+import TcpLayer.Effect.User.AcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,7 +207,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     · left
       obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
       have hst : row1.state = .SynReceived := by
-        unfold user.Conn.accept_syn at hacc
+        simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at hacc
         iterate 18 (obtain ⟨_, _, hacc⟩ := bind_ok_inv hacc)
         obtain ⟨r3, hr3, hacc⟩ := bind_ok_inv hacc
         obtain ⟨r4, hr4, hacc⟩ := bind_ok_inv hacc

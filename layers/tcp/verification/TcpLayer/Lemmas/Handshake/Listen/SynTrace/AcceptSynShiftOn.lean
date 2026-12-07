@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.User.AcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -659,7 +660,7 @@ theorem accept_syn_shift_on {B E : Type}
     (now : U64) (_listen : c.state = .Listen)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
     c'.agreed.scaling = .On → ∃ sh : U8, ws = some sh ∧ c'.agreed.send_shift.val = min sh.val 14 := by
-  unfold user.Conn.accept_syn at run
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   obtain ⟨capacity, _, run⟩ := bind_ok_inv run

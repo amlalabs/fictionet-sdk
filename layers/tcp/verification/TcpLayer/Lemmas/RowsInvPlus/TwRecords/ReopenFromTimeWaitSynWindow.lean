@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFirstHandoffNone
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.User.AcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -56,7 +57,7 @@ private theorem reopen_first_handoff_and_syn_window {B E : Type}
   obtain ⟨accepted, hAcc, hRest⟩ := TcpLayerArrive.bind_ok_inv hrun
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' hRest
   have firstHandoff := TcpLayerTopHandshakeConnOps.accept_syn_first_handoff_none hAcc
-  unfold user.Conn.accept_syn at hAcc
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   simp only [lift, bind_ok] at hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc

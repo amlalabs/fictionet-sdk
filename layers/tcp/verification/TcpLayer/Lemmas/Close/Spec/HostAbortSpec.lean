@@ -18,6 +18,8 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Tcp.HostAbort
+import TcpLayer.Effect.User.AbortRefusal
+import TcpLayer.Effect.User.Abort
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -293,7 +295,7 @@ theorem abort_spec (c : conn.Conn B E) :
   | Closed =>
     refine ⟨.Err user.CallError.ConnectionDoesNotExist, c, ?_, fun _ => ⟨rfl, rfl⟩,
       fun h => absurd rfl h⟩
-    unfold user.Conn.abort user.Conn.abort_refusal
+    simp only [TcpEffect.abort_eq, TcpEffect.abortPayload, TcpEffect.abortSendsReset, TcpEffect.abortPrepared]; simp only [TcpEffect.abort_refusal_eq, TcpEffect.abortRefusal]
     simp [hs]
   | Listen | SynSent | Closing | LastAck | TimeWait =>
     let c' : conn.Conn B E := { closedRow c with
@@ -302,7 +304,7 @@ theorem abort_spec (c : conn.Conn B E) :
       early := { c.early with len := 0#usize, dropped := 0#u64 } }
     refine ⟨.Ok (), c', ?_, (fun h => by cases h), fun _ =>
       ⟨rfl, rfl, (fun h => by exact False.elim h), fun _ => rfl⟩⟩
-    unfold user.Conn.abort user.Conn.abort_refusal
+    simp only [TcpEffect.abort_eq, TcpEffect.abortPayload, TcpEffect.abortSendsReset, TcpEffect.abortPrepared]; simp only [TcpEffect.abort_refusal_eq, TcpEffect.abortRefusal]
     simp only [hs, bind_ok, Bool.false_eq_true, ↓reduceIte, close_row_spec,
       TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, c']
     rfl
@@ -320,7 +322,7 @@ theorem abort_spec (c : conn.Conn B E) :
       dsimp only [w']; split_ifs <;> [exact hwv; rfl]
     refine ⟨.Ok (), c', ?_, (fun h => by cases h), fun _ =>
       ⟨rfl, rfl, (fun _ => ⟨w', tv, hw'_val, htvv, rfl⟩), fun h => absurd trivial h⟩⟩
-    unfold user.Conn.abort user.Conn.abort_refusal
+    simp only [TcpEffect.abort_eq, TcpEffect.abortPayload, TcpEffect.abortSendsReset, TcpEffect.abortPrepared]; simp only [TcpEffect.abort_refusal_eq, TcpEffect.abortRefusal]
     by_cases hgt : c.send.iss.val < c.send.max.val
     · have hgt' : c.send.max > c.send.iss := hgt
       cases hst : c.agreed.stamps <;> (

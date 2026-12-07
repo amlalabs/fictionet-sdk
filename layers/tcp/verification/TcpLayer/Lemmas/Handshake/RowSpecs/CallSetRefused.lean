@@ -34,6 +34,8 @@ import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Congestion.Constants
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostSet
+import TcpLayer.Effect.User.ReleaseNagle
+import TcpLayer.Effect.User.SetNagle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -438,14 +440,14 @@ theorem apply_setting_spec {B E : Type}
   cases setting with
   | Nagle on =>
     cases on
-    · unfold conn.Conn.apply_setting user.Conn.set_nagle user.Conn.release_nagle
+    · unfold conn.Conn.apply_setting; simp only [TcpEffect.set_nagle_eq, TcpEffect.release_nagle_eq, TcpEffect.nagleReleased, TcpEffect.nagleCanSend]
       cases hst : c.incarnation.state <;> simp only [hst, Bool.false_eq_true, Bool.false_and,
         Bool.true_and, ↓reduceIte, bind_ok, uncurry_apply_pair]
       all_goals try split
       all_goals
         refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
-        constructor <;> first | rfl | exact hst.symm | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
-    · simp only [conn.Conn.apply_setting, user.Conn.set_nagle, ↓reduceIte, bind_ok]
+        constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
+    · simp only [conn.Conn.apply_setting, TcpEffect.set_nagle_eq, ↓reduceIte, bind_ok]
       refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
       constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
   | R2Ms ms =>

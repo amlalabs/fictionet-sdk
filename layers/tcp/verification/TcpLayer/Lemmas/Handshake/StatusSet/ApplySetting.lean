@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.SetKeepAlive
 import TcpLayer.Effect.Alive.SetUserTimeout
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.User.ReleaseNagle
+import TcpLayer.Effect.User.SetNagle
 
 /-! # TcpLayerTopHandshakeStatusSet: the invariant-preservation spec of conn.Conn.apply_setting and the refreshed cold mask -/
 
@@ -149,7 +151,7 @@ theorem apply_setting_wf {B E : Type}
   cases setting with
   | Nagle on =>
     unfold conn.Conn.apply_setting at hset; dsimp only at hset
-    unfold user.Conn.set_nagle at hset
+    simp only [TcpEffect.set_nagle_eq] at hset
     cases on with
     | true =>
       simp only [↓reduceIte, bind_ok] at hset
@@ -162,7 +164,7 @@ theorem apply_setting_wf {B E : Type}
         (fun _ h => by cases h), (fun _ => rfl), rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at hset
-      unfold user.Conn.release_nagle at hset
+      simp only [TcpEffect.release_nagle_eq, TcpEffect.nagleReleased, TcpEffect.nagleCanSend] at hset
       have hfin_nag : ∀ (st : conn.State) (hst : c.state = st) (ow ch : Bool),
           c' = { c with incarnation.state := st, owes := ow, changed := ch, settings.nagle := .Off } →
           SettingWf c c' (.Nagle false) := by
@@ -182,7 +184,7 @@ theorem apply_setting_wf {B E : Type}
         simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.true_and,
           Bool.false_eq_true, ↓reduceIte] at hset
         try (split at hset)
-        all_goals exact hfin_nag _ hst _ _ (ok_inj hset).symm)
+        all_goals exact hfin_nag _ hst _ _ (by rw [← hst]; exact (ok_inj hset).symm))
   | R2Ms ms =>
     have eq : c' = { c with settings.r2_ms := ms } := (ok_inj hset).symm
     subst c'

@@ -12,6 +12,9 @@ import TcpLayer.Effect.Alive.ClampIdleMs
 import TcpLayer.Effect.Alive.SetKeepAlive
 import TcpLayer.Effect.Alive.SetUserTimeout
 import TcpLayer.Effect.Alive.StartKeeping
+import TcpLayer.Effect.User.AbortRefusal
+import TcpLayer.Effect.User.CloseRefusal
+import TcpLayer.Effect.User.SendRefusal
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,7 +56,7 @@ theorem calls_sockets {B E : Type} (c : conn.Conn B E) (n : Nat)
           | none => some user.CallError.ConnectionDoesNotExist) := by
   obtain ⟨h1, h2⟩ := held
   cases hs : c.state <;> cases hf : c.send.fin <;>
-    simp_all [user.Conn.send_refusal, user.Conn.close_refusal, user.Conn.abort_refusal,
+    simp_all [TcpEffect.send_refusal_eq, TcpEffect.sendRefusal, TcpEffect.close_refusal_eq, TcpEffect.closeRefusal, TcpEffect.abort_refusal_eq, TcpEffect.abortRefusal,
       Sockets.afterCommand]
 
 /-- The live connection of an endpoint log: OPENed (or reopened from

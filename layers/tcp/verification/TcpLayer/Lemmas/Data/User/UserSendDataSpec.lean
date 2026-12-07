@@ -31,6 +31,10 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Commit
+import TcpLayer.Effect.User.Receive
+import TcpLayer.Effect.User.SendRefusal
+import TcpLayer.Effect.User.SendPastLimit
+import TcpLayer.Effect.User.ConsumeCold
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -310,7 +314,7 @@ theorem user_receive_spec {B E : Type}
         r = .Closing) ∧
       (c.incarnation.state ≠ .Closed → c.recv_buffer.len.val = 0 → c.incarnation.recv.fin = false →
         c.incarnation.state ≠ .Closing → c.incarnation.state ≠ .LastAck → c.incarnation.state ≠ .TimeWait → r = .Ready) := by
-  unfold user.Conn.receive
+  simp only [TcpEffect.receive_eq, TcpEffect.receiveAnswer]
   cases hst : c.incarnation.state with
   | Closed =>
     simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
@@ -374,8 +378,6 @@ theorem user_consume_cold_spec {B E : Type}
         (c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) ∧
       (c'.incarnation.cold_mask.val &&& conn.COLD_IW.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_IW.val) := by
-  unfold user.Conn.consume_cold
-  simp only [lift, bind_ok]
   have hb_len : (UScalar.cast .U64 c.recv_buffer.len).val = c.recv_buffer.len.val := cast_usize_u64 _
   have hb_fin : (UScalar.cast_fromBool .U64 c.incarnation.recv.fin).val = if c.incarnation.recv.fin then 1 else 0 := by
     cases c.incarnation.recv.fin <;> rfl
@@ -391,15 +393,13 @@ theorem user_consume_cold_spec {B E : Type}
         rw [h64, hb_len, hb_fin]
         cases h : c.incarnation.recv.fin <;> simp only [h, Bool.false_eq_true, ↓reduceIte] <;> omega))
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (sub0_spec c.incarnation.recv.next held)
-  rw [hheld, bind_ok, hi2, bind_ok]
   have hi2_eq : i2.val = c.incarnation.recv.next.val - (c.recv_buffer.len.val + if c.incarnation.recv.fin then 1 else 0) := by
     rw [hi2v, hheldv, hb_len, hb_fin]
   by_cases hge : i2 >= c.incarnation.recv.urgent
   · have hgev : c.incarnation.recv.urgent.val ≤ i2.val := hge
-    simp only [hge, ↓reduceIte]
     obtain ⟨c', hc', hc'eq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
       { c with incarnation.recv_cold := { c.incarnation.recv_cold with consumed := i2, urgent_signaled := false } }
-    refine ⟨c', hc', ?_, hdef, ?_, ?_, ?_, ?_, ?_, (have h := refresh_cold_mask_lim bR bM eR eM _ c' hc'; h),
+    refine ⟨c', (TcpEffect.consume_cold_effect bR bM eR eM c c').mpr (.past hheld hi2 hge hc'), ?_, hdef, ?_, ?_, ?_, ?_, ?_, (have h := refresh_cold_mask_lim bR bM eR eM _ c' hc'; h),
       (have h := refresh_cold_mask_iw bR bM eR eM _ c' hc'; h)⟩
     · rw [hc'eq]
     · rw [hc'eq]; exact hi2_eq
@@ -408,8 +408,8 @@ theorem user_consume_cold_spec {B E : Type}
     · rw [hc'eq]; simp [hgev]
     · rw [hc'eq]
   · have hlt : ¬ c.incarnation.recv.urgent.val ≤ i2.val := hge
-    simp only [hge, ↓reduceIte]
-    refine ⟨{ c with incarnation.recv_cold := { c.incarnation.recv_cold with consumed := i2 } }, rfl, rfl, rfl, hi2_eq, rfl, rfl, ?_, rfl, rfl, rfl⟩
+    refine ⟨{ c with incarnation.recv_cold := { c.incarnation.recv_cold with consumed := i2 } },
+      (TcpEffect.consume_cold_effect bR bM eR eM c _).mpr (.before hheld hi2 hge), rfl, rfl, hi2_eq, rfl, rfl, ?_, rfl, rfl, rfl⟩
     simp [hlt]
 
 /-! ## `user.Conn.send_refusal` and `user.Conn.send_data` -/
@@ -425,7 +425,7 @@ theorem user_send_refusal_spec {B E : Type} (c : conn.Conn B E) :
         c.incarnation.send.fin ≠ .None ∨
         c.incarnation.state = .FinWait1 ∨ c.incarnation.state = .FinWait2 ∨
         c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck ∨ c.incarnation.state = .TimeWait) := by
-  unfold user.Conn.send_refusal
+  simp only [TcpEffect.send_refusal_eq, TcpEffect.sendRefusal]
   cases hfin : c.incarnation.send.fin with
   | None =>
     simp only [bind_ok, ↓reduceIte]
@@ -446,10 +446,11 @@ theorem user_send_past_limit_spec {B E : Type}
     ∃ b, user.Conn.send_past_limit bR bM eR eM c = ok b ∧
       (b = false ↔ c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 +
         seq.CYCLE.val < seq.LIMIT.val) := by
-  unfold user.Conn.send_past_limit
-  rw [TcpEffect.capacity_lawful lw, bind_ok]
-  simp only [lift, bind_ok]
+  have hcap : ring.Ring.capacity bR bM c.send_buffer = ok (Slice.len (lw.view c.send_buffer.storage)) := by
+    exact TcpEffect.capacity_lawful lw c.send_buffer
+  rw [TcpEffect.send_past_limit_eq bR bM eR eM hcap]
   refine ⟨_, rfl, ?_⟩
+  unfold TcpEffect.pastLimit
   have hc := cast_usize_u64 (Slice.len (lw.view c.send_buffer.storage))
   rw [Slice.len_val] at hc
   have hmax : UScalar.max .U64 = 18446744073709551615 := by
@@ -643,16 +644,9 @@ theorem user_consume_cold_sound {B E : Type}
     (h : user.Conn.consume_cold bR bM eR eM c = ok c')
     (hcm : ColdMaskSound c) :
     ColdMaskSound c' := by
-  unfold user.Conn.consume_cold at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨held, hheld, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  by_cases hge : i2 >= c.incarnation.recv.urgent
-  · simp only [hge, ↓reduceIte] at h
-    exact refresh_cold_mask_sound bR bM eR eM _ c' h
-  · simp only [hge, ↓reduceIte] at h
-    obtain rfl := ok_inj h
-    exact hcm
+  cases (TcpEffect.consume_cold_effect bR bM eR eM c c').mp h with
+  | past _ _ _ refresh => exact refresh_cold_mask_sound bR bM eR eM _ c' refresh
+  | before _ _ _ => exact hcm
 
 theorem user_send_written_cold_sound {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}

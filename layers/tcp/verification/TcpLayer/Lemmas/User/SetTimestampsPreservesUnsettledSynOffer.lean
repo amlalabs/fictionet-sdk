@@ -1,9 +1,16 @@
+import TcpLayer.Effect.User.OpenPassiveRefusal
+import TcpLayer.Effect.User.OpenActiveRefusal
 import FictionetLayerTcp
 import TcpProtoSpec.Endpoint
 import Sockets.Spec.Core
 import TcpProtoSpec.SackRecovery
 import Pool
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.User.AbortRefusal
+import TcpLayer.Effect.User.CloseRefusal
+import TcpLayer.Effect.User.InvalidRemote
+import TcpLayer.Effect.User.SendRefusal
+import TcpLayer.Effect.User.UnspecifiedRemote
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,9 +102,9 @@ theorem send_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallError)
     (e = .ConnectionDoesNotExist ∧ c.state = conn.State.Closed) ∨
     (e = .RemoteSocketUnspecified ∧ c.state = conn.State.Listen) := by
   cases hf : c.send.fin
-  · cases hs : c.state <;> simp_all [user.Conn.send_refusal]
-  · simp_all [user.Conn.send_refusal]
-  · simp_all [user.Conn.send_refusal]
+  · cases hs : c.state <;> simp_all [TcpEffect.send_refusal_eq, TcpEffect.sendRefusal]
+  · simp_all [TcpEffect.send_refusal_eq, TcpEffect.sendRefusal]
+  · simp_all [TcpEffect.send_refusal_eq, TcpEffect.sendRefusal]
 
 theorem close_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallError)
     (h : user.Conn.close_refusal c = ok (some e))
@@ -107,20 +114,20 @@ theorem close_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallError)
     (e = .ConnectionClosing ∧ c.send.fin ≠ conn.Fin.None) ∨
     (e = .ConnectionDoesNotExist ∧ c.state = conn.State.Closed) := by
   cases hf : c.send.fin
-  · cases hs : c.state <;> simp_all [user.Conn.close_refusal]
-  · simp_all [user.Conn.close_refusal]
-  · simp_all [user.Conn.close_refusal]
+  · cases hs : c.state <;> simp_all [TcpEffect.close_refusal_eq, TcpEffect.closeRefusal]
+  · simp_all [TcpEffect.close_refusal_eq, TcpEffect.closeRefusal]
+  · simp_all [TcpEffect.close_refusal_eq, TcpEffect.closeRefusal]
 
 theorem abort_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallError)
     (h : user.Conn.abort_refusal c = ok (some e)) :
     e = .ConnectionDoesNotExist ∧ c.state = conn.State.Closed := by
-  cases hs : c.state <;> simp_all [user.Conn.abort_refusal]
+  cases hs : c.state <;> simp_all [TcpEffect.abort_refusal_eq, TcpEffect.abortRefusal]
 
 theorem open_passive_refusals {B E : Type} (c : conn.Conn B E) (e : user.CallError)
     (h : user.Conn.open_passive_refusal c = ok (some e)) :
     (e = .RemoteSocketUnspecified ∧ c.state = conn.State.Listen) ∨
     (e = .ConnectionAlreadyExists ∧ c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen) := by
-  cases hs : c.state <;> simp_all [user.Conn.open_passive_refusal]
+  cases hs : c.state <;> simp_all [TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal]
 
 /-- RFC 9293 section 3.10 as `rfc/tcp` states it (`RefusedOk`): every
 refusal of SEND, CLOSE, ABORT and a passive OPEN is one the RFC allows,
@@ -192,7 +199,7 @@ theorem send_after_close_rfc {B E M : Type} (c : conn.Conn B E)
   rw [forall_snoc]
   refine ⟨prior, ?_⟩
   have hf : c.send.fin = conn.Fin.None := by
-    cases hf : c.send.fin <;> simp_all [user.Conn.send_refusal]
+    cases hf : c.send.fin <;> simp_all [TcpEffect.send_refusal_eq, TcpEffect.sendRefusal]
   simp only
   cases hc : List.any tr TcpProtoSpec.Entry.closeCall
   · rfl
@@ -214,7 +221,7 @@ theorem invalid_remote_eq (n : fictionet_proto_tcp.segment.Network) :
   | V4 s d =>
     have hd : d.bv.toNat = d.val := rfl
     have hb : d.val < 2 ^ 32 := by scalar_tac
-    simp only [user.invalid_remote, TcpProtoSpec.Network.remoteGroup, hd, ok.injEq]
+    simp only [TcpEffect.invalid_remote_eq, TcpEffect.invalidRemote, TcpProtoSpec.Network.remoteGroup, hd, ok.injEq]
     rw [Bool.eq_iff_iff]
     simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, UScalar.le_equiv,
       UScalar.lt_equiv, UScalar.eq_equiv]
@@ -225,7 +232,7 @@ theorem invalid_remote_eq (n : fictionet_proto_tcp.segment.Network) :
   | V6 s d =>
     have hd : d.bv.toNat = d.val := rfl
     have hb : d.val < 2 ^ 128 := by scalar_tac
-    simp only [user.invalid_remote, TcpProtoSpec.Network.remoteGroup, hd, ok.injEq]
+    simp only [TcpEffect.invalid_remote_eq, TcpEffect.invalidRemote, TcpProtoSpec.Network.remoteGroup, hd, ok.injEq]
     rw [Bool.eq_iff_iff]
     simp only [decide_eq_true_eq, UScalar.le_equiv]
     have c1 : (338953138925153547590470800371487866880#u128 : U128).val =
@@ -241,14 +248,18 @@ theorem open_active_refusals {B E : Type} (c : conn.Conn B E) (ends : conn.Ends)
     (h : user.Conn.open_active_refusal c ends = ok (some e)) :
     (e = .ConnectionAlreadyExists ∧ c.state ≠ conn.State.Closed ∧ c.state ≠ conn.State.Listen) ∨
     (e = .InvalidRemote ∧ g = true) := by
-  cases g <;> cases hs : c.state <;> simp_all [user.Conn.open_active_refusal]
+  rw [TcpEffect.unspecified_remote_eq] at hu
+  rw [TcpEffect.invalid_remote_eq] at hg
+  cases g <;> cases hs : c.state <;> simp_all [TcpEffect.open_active_refusal_eq, TcpEffect.openActiveRefusal]
 
 theorem open_active_rejects {B E : Type} (c : conn.Conn B E) (ends : conn.Ends)
     (hu : user.unspecified_remote ends.network = ok false)
     (hg : user.invalid_remote ends.network = ok true) (port : ends.remote_port ≠ 0#u16)
     (hs : c.state = conn.State.Closed ∨ c.state = conn.State.Listen) :
     user.Conn.open_active_refusal c ends = ok (some user.CallError.InvalidRemote) := by
-  rcases hs with hs | hs <;> simp_all [user.Conn.open_active_refusal]
+  rw [TcpEffect.unspecified_remote_eq] at hu
+  rw [TcpEffect.invalid_remote_eq] at hg
+  rcases hs with hs | hs <;> simp_all [TcpEffect.open_active_refusal_eq, TcpEffect.openActiveRefusal]
 
 /-- RFC 9293 sections 3.9.1.1 and 3.10.1 as `rfc/tcp` states them: an
 active OPEN to a specified remote (`rfc/tcp`'s OPEN names its remote) is
@@ -277,7 +288,7 @@ theorem open_active_rfc {B E M : Type} (c : conn.Conn B E) (net : TcpProtoSpec.N
     ((c.incarnation.state = conn.State.Closed ∨ c.incarnation.state = conn.State.Listen) → net.remoteGroup = true →
       user.Conn.open_active_refusal c ends = ok (some user.CallError.InvalidRemote)) := by
   have hu : user.unspecified_remote ends.network = ok false := by
-    cases hn : ends.network <;> simp_all [user.unspecified_remote]
+    cases hn : ends.network <;> simp_all [TcpEffect.unspecified_remote_eq, TcpEffect.unspecifiedRemote]
   have hi := invalid_remote_eq ends.network
   have hg : user.invalid_remote ends.network = ok net.remoteGroup := by
     rw [hi, addresses]; cases ends.network <;> rfl

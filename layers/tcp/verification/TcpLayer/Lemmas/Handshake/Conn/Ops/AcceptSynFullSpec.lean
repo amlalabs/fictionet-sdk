@@ -28,6 +28,10 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.User.MssFor
+import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Effect.User.OpenActiveRefusal
+import TcpLayer.Effect.User.StartSending
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -116,7 +120,7 @@ theorem start_sending_with_initial_count_spec {B E : Type}
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none ∧ c'.send_cold.iw_sent = 0#u64 ∧
       c'.send_cold = conn.SendCold.EMPTY ∧ c'.send.wl2 = seq.CYCLE := by
-  unfold user.Conn.start_sending
+  simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow]
   obtain ⟨start, urg, hs1, hstartv, -⟩ := seat_iss_spec bR bM eR eM c 0#u32
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
@@ -621,7 +625,7 @@ theorem open_active_ecn_spec {B E : Type}
       h1_fin, h1_sbs, h1_sbst, h1_sbl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
       h1_sr, h1_sl, h1_shle, h1_sheq, -, -, -, -, h1_aecn, h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, h1_cd⟩ := h1facts
   have hc_cl : c.state = .Closed ∨ c.state = .Listen := by
-    unfold user.Conn.open_active_refusal at href
+    simp only [TcpEffect.open_active_refusal_eq, TcpEffect.openActiveRefusal] at href
     cases hst : c.state <;> simp [hst] at href
     · exact Or.inl rfl
     · exact Or.inr rfl
@@ -638,7 +642,7 @@ theorem open_active_ecn_spec {B E : Type}
       s1.tos = 0#u8 ∧ s1.hop_limit = none ∧ s1.challenge = conn.ChallengeLimit.DEFAULT ∧
       s1.ecn = conn.EcnState.OFF ∧ s1.cc = conn.Cc.DEFAULT ∧ s1.offer_timestamps = false ∧
       s1.settings.reports = conn.ReportSwitch.On := by
-    unfold user.Conn.start_sending at hs1
+    simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
     obtain ⟨start, urg, hst, -, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     rw [hst, bind_ok] at hs1
     simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at hs1
@@ -693,7 +697,7 @@ theorem open_active_ecn_spec {B E : Type}
   have hmss : ∃ r_mss s_mss : U64,
       user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
       0 < s_mss.val ∧ s_mss.val ≤ 65535 := by
-    unfold user.Conn.mss_for
+    simp only [TcpEffect.mss_for_eq, TcpEffect.mssFor]
     cases ends.network with
     | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], by simp [conn.DEFAULT_MSS_V4_eq]⟩
     | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.DEFAULT_MSS_V6_eq]⟩
@@ -775,7 +779,7 @@ theorem accept_syn_full_spec {B E : Type}
       c'.send.wl2 = c'.send.iss ∧ c'.opened = c.opened ∧
       (c'.congestion.repair = .Sack ↔ c'.agreed.sack = .On) ∧
       c'.congestion.recovery = .None := by
-  unfold user.Conn.accept_syn
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow]
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok]
   simp only [lift, bind_ok]

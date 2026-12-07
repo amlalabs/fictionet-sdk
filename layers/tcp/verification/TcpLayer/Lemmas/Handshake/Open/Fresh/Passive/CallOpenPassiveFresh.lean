@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.RowReusable
+import TcpLayer.Effect.User.OpenPassiveRefusal
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -73,7 +74,7 @@ theorem call_open_passive_fresh
   rw [canReuse] at reusable
   obtain ⟨refusal, refused, closed, _⟩ := open_passive_refusal_spec row
   have noRefusal : refusal = none := by
-    unfold user.Conn.open_passive_refusal at refused
+    simp only [TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal] at refused
     rw [show row.incarnation.state = .Closed from hcl] at refused
     exact (ok_inj refused).symm
   rw [noRefusal] at refused

@@ -36,6 +36,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.SeatSynIss
+import TcpLayer.Effect.User.SynUnsent
+import TcpLayer.Lemmas.User.SeatIssShape
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -404,32 +406,16 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
     | true =>
       simp only [↓reduceIte] at hrow_p
       have hsyn_st : row1.incarnation.state = .SynSent ∨ row1.incarnation.state = .SynReceived := by
-        unfold user.Conn.syn_unsent at hbsyn
-        obtain ⟨b0, _, hbsyn⟩ := bind_ok_inv hbsyn
-        split at hbsyn
-        · obtain ⟨b1, hb1, hbsyn⟩ := bind_ok_inv hbsyn
-          cases hst : row1.incarnation.state <;> rw [hst] at hb1 <;> obtain rfl := ok_inj hb1 <;>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hbsyn
-          · cases ok_inj hbsyn
-          · cases ok_inj hbsyn
-          · exact Or.inl rfl
-          · exact Or.inr rfl
-          all_goals cases ok_inj hbsyn
-        · cases ok_inj hbsyn
+        rw [TcpEffect.syn_unsent_eq] at hbsyn
+        obtain ⟨_, state, _⟩ := (TcpEffect.synUnsent_true _).mp (Result.ok_injective hbsyn)
+        exact state
       simp only [TcpEffect.seat_syn_iss_eq] at hrow_p
       obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
       obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
       obtain ⟨_, seating, stamp⟩ := bind_ok_inv hrow_p
       rw [← ok_inj stamp]
-      unfold user.Conn.seat_iss at seating
-      simp only [lift, bind_ok] at seating
-      obtain ⟨_, _, hrow_p⟩ := bind_ok_inv seating
-      split at hrow_p
-      · obtain ⟨_, _, hrow_p⟩ := bind_ok_inv hrow_p
-        obtain rfl := ok_inj hrow_p
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h1 h2 => by rcases hsyn_st with h | h <;> contradiction⟩
-      · obtain rfl := ok_inj hrow_p
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h1 h2 => by rcases hsyn_st with h | h <;> contradiction⟩
+      obtain ⟨_, _, -, rfl, -⟩ := ((TcpEffect.seat_iss_effect _ _ _ _ _ _ _).mp seating).shape
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun h1 h2 => by rcases hsyn_st with h | h <;> contradiction⟩
   obtain ⟨p, hp, hplan⟩ := bind_ok_inv hplan
   cases p with
   | Segment pl =>

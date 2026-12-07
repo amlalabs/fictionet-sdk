@@ -52,6 +52,8 @@ import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.User.MssFor
+import TcpLayer.Effect.User.StartSending
 
 /-! # TcpLayerTopRowsInvPlusHost: the records fields and RowRecords of an active open -/
 
@@ -112,7 +114,7 @@ theorem open_active_records_fields {B E : Type}
         s1.recv_cold.early_fin = seq.FAR ∧ s1.send_cold.active_ts_offer = .Current ∧
         s1.send_cold.timer_resent_end = 0#u64 ∧ s1.send_cold.limited_credit = 0#u8 ∧
         s1.send_cold.first_syn_ack = .Gone := by
-      unfold user.Conn.start_sending at hs1
+      simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
       obtain ⟨start, urg, hseat, -, -⟩ := TcpLayerTopHandshakeConnSpecs.seat_iss_spec bR bM eR eM _ 0#u32
       rw [hseat, bind_ok] at hs1
       simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at hs1
@@ -153,7 +155,7 @@ theorem open_active_records_fields {B E : Type}
     have hsm2 : smss.val ≤ 65535 ∧ 0 < smss.val := by
       have hmss2 : ∃ r s : U64,
           user.Conn.mss_for bR bM eR eM ends.network = ok (r, s) ∧ s.val ≤ 65535 ∧ 0 < s.val := by
-        unfold user.Conn.mss_for
+        simp only [TcpEffect.mss_for_eq, TcpEffect.mssFor]
         cases ends.network with
         | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq],
             by simp [conn.DEFAULT_MSS_V4_eq]⟩

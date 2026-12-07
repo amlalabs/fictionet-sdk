@@ -29,6 +29,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.User.AcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -315,7 +316,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       c'.congestion.cwnd.val = TcpProtoSpec.initialWindow c'.congestion.mss.val ∧
       c'.congestion.ssthresh.val = 65535 * 2 ^ 14) ∧
     c'.cc.cubic.epoch_active = false := by
-  unfold user.Conn.accept_syn at h
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
   simp only [lift, bind_ok] at h
@@ -675,7 +676,7 @@ theorem accept_syn_retrans_and_repair {B E : Type}
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
     c'.retrans.probe_seen = false ∧ c'.retrans.probe_at = seq.FAR ∧ c'.retrans.first_handoff = .None ∧
     (c'.congestion.repair = .Sack → c'.agreed.sack = .On) := by
-  unfold user.Conn.accept_syn at run
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   obtain ⟨facts, _, _, _, _, cleared, handoff, _, probeAt⟩ :=
@@ -736,7 +737,7 @@ theorem accept_syn_stamps {B E : Type}
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
     (match c'.agreed.stamps with | .On => true | .Off => false) =
       (c.settings.offer_timestamps && seg.stamps.isSome) := by
-  unfold user.Conn.accept_syn at run
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   obtain ⟨_, settings, _, current, _, _, _⟩ := start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun

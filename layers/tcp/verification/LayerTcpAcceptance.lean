@@ -126,6 +126,11 @@ import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Tcp.SynsOf
 import TcpLayer.Effect.Tcp.TsOffset
+import TcpLayer.Effect.User.SendRefusal
+import TcpLayer.Effect.User.SynAckUnsent
+import TcpLayer.Effect.User.SynUnsent
+import TcpLayer.Effect.User.SendPastLimit
+import TcpLayer.Effect.User.SeatIss
 
 /-! # RFC acceptance: the TCP layer
 
@@ -249,7 +254,7 @@ theorem no_refusals (net : TcpProtoSpec.Network) (a : TcpProtoSpec.Agreed) :
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, Unit, heldRow, [], 0, [], by
       intro pe h; simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux] at h,
-    by simp, by simp [heldRow, user.Conn.send_refusal], trivial⟩)
+    by simp, by simp [heldRow, TcpEffect.send_refusal_eq, TcpEffect.sendRefusal], trivial⟩)
   (mutant user.Conn.send_refusal := fun _ => ok none)
   (refutes := fun claim => by
     have h := claim closingRow [TcpProtoSpec.Entry.user (Message := Unit) 0 .close] 0 []
@@ -442,7 +447,7 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     obtain ⟨p, hp, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec c.incarnation.recv.next sg.seq hB2)
     obtain ⟨hne0, hne1⟩ := hp_ne p hp
     have huns : user.Conn.syn_ack_unsent iR iM eR eM c = ok false := by
-      unfold user.Conn.syn_ack_unsent; rw [hst]; simp
+      simp only [TcpEffect.syn_ack_unsent_eq, TcpEffect.synAckUnsent, hst]
     have hpaws : arrive.Conn.paws_rejects iR iM eR eM c sg = ok false := by
       rw [TcpLayerArrive.paws_rejects_eq, hrst, hstam]
       rfl
@@ -2310,7 +2315,7 @@ theorem witness_arrive_open_with :
         noAckSegR (sl []) dummyDecoded.options.sack dummyDecoded.options.sack_len true = ok (.None, c'') ∧
         c''.incarnation.agreed.ecn = .On := by
       have huns : user.Conn.syn_ack_unsent asRef asMut asRefRuns asMutRuns ecnAgreedRow = ok false := by
-        unfold user.Conn.syn_ack_unsent; simp [ecnAgreedRow, row]
+        simp [TcpEffect.syn_ack_unsent_eq, TcpEffect.synAckUnsent, ecnAgreedRow, row]
       obtain ⟨li, hli, -⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.lift_seq_spec ecnAgreedRow.incarnation.recv.next noAckSegR.seq (by decide))
       have hurg : (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).urg = false := by decide
@@ -2723,11 +2728,11 @@ theorem send_past_limit_small (c : conn.Conn (Slice U8) (Slice assemble.Run))
     (h0 : (Slice.len c.send_buffer.storage).val = 0)
     (hu : c.incarnation.send.una.val < 1099511627776) :
     user.Conn.send_past_limit asRef asMut asRefRuns asMutRuns c = ok false := by
-  unfold user.Conn.send_past_limit
-  rw [TcpEffect.capacity_eq (show asRef.as_ref c.send_buffer.storage = ok c.send_buffer.storage from rfl),
-    bind_ok]
-  simp only [lift, bind_ok]
+  have hcap : ring.Ring.capacity asRef asMut c.send_buffer = ok (Slice.len c.send_buffer.storage) := by
+    exact TcpEffect.capacity_eq (show asRef.as_ref c.send_buffer.storage = ok c.send_buffer.storage from rfl)
+  rw [TcpEffect.send_past_limit_eq asRef asMut asRefRuns asMutRuns hcap]
   congr 1
+  unfold TcpEffect.pastLimit
   apply decide_eq_false
   show ¬ (seq.LIMIT.val ≤ _)
   have hmax : UScalar.max .U64 = 18446744073709551615 := by
@@ -2746,8 +2751,7 @@ theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
   let c : conn.Conn (Slice U8) (Slice assemble.Run) :=
     { row with reports := rep, incarnation := { row.incarnation with send_cold := sc } }
   have hrefusal : user.Conn.send_refusal c = ok none := by
-    unfold user.Conn.send_refusal
-    simp [c, row]
+    simp [TcpEffect.send_refusal_eq, TcpEffect.sendRefusal, c, row]
   have hpast : user.Conn.send_past_limit asRef asMut asRefRuns asMutRuns c = ok false :=
     send_past_limit_small _ (by simp [c, row, sl]) (by simp [c, row])
   have hlen : ∀ h, Slice.len (sl ([] : List U8) h) = 0#usize := fun _ =>
@@ -3614,7 +3618,7 @@ def reopenRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
 
 theorem syn_unsent_reopen_wit :
     user.Conn.syn_unsent asRef asMut asRefRuns asMutRuns reopenRow = ok true := by
-  unfold user.Conn.syn_unsent
+  simp only [TcpEffect.syn_unsent_eq, TcpEffect.synUnsent]
   simp [reopenRow, row]
 
 theorem plan_row_reopen_wit :
@@ -3645,17 +3649,21 @@ theorem plan_row_reopen_wit :
     · rw [ite_eq_right hc]; exact ⟨_, rfl⟩
   obtain ⟨iss1, hiss1_eq⟩ := hiss1
   rw [hiss1_eq, bind_ok]
-  (unfold user.Conn.seat_iss; rewrite [seq.CYCLE_eq])
-  simp only [lift, bind_ok]
   obtain ⟨st, hst, -⟩ := TcpLayerAcceptable.ok_of_spec
     (UScalar.add_spec (x := 4294967296#u64) (y := core.convert.num.FromU64U32.from iss1)
       (by have : (core.convert.num.FromU64U32.from iss1).val = iss1.val :=
             core.convert.num.FromU64U32.from_val_eq iss1
           have : iss1.val < 4294967296 := by scalar_tac
           scalar_tac))
-  rw [hst, bind_ok]
-  have hu : row.incarnation.send_cold.urgent_active = false := by decide +kernel
-  simp only [hu, Bool.false_eq_true, ↓reduceIte, bind_ok]
+  have hst' : seq.CYCLE + core.convert.num.FromU64U32.from iss1 = ok st := by
+    rw [seq.CYCLE_eq]; exact hst
+  have hseat : ∀ c : conn.Conn (Slice U8) (Slice assemble.Run),
+      c.incarnation.send_cold.urgent_active = false →
+      user.Conn.seat_iss asRef asMut asRefRuns asMutRuns c iss1 = ok (TcpEffect.seated c st) :=
+    fun c hc => (TcpEffect.seat_iss_effect asRef asMut asRefRuns asMutRuns c iss1 _).mpr (.quiet hst' hc)
+  rw [hseat _ ?quiet, bind_ok]
+  case quiet => decide +kernel
+  simp only [bind_ok, TcpEffect.seated]
   have hplan_syn : ∀ (c : conn.Conn (Slice U8) (Slice assemble.Run)),
       c.incarnation.state = .SynSent → c.incarnation.send.next = c.incarnation.send.iss →
       output.Conn.plan asRef asMut asRefRuns asMutRuns c =

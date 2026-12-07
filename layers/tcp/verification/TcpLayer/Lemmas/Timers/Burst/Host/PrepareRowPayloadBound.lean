@@ -49,6 +49,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.IdleRestart
 import TcpLayer.Effect.Congestion.CubicIdleRestart
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.User.SynUnsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -434,18 +435,8 @@ private theorem plan_row_ready_or_retry {B E : Type}
     | true =>
       simp only [↓reduceIte] at hrow1
       have hsyn_st : (row.state = .SynSent ∨ row.state = .SynReceived) ∧ row.send.max = row.send.iss := by
-        unfold user.Conn.syn_unsent at hbsyn
-        cases seated : row.incarnation.isn with
-        | Seated => simp [seated] at hbsyn
-        | Due =>
-          simp only [seated, bind_ok, ↓reduceIte] at hbsyn
-          cases state : row.incarnation.state <;>
-            simp only [state, bind_ok, Bool.false_eq_true, ↓reduceIte] at hbsyn ⊢
-          · exact absurd (ok_inj hbsyn) (by decide)
-          · exact absurd (ok_inj hbsyn) (by decide)
-          · exact ⟨Or.inl trivial, by simpa using ok_inj hbsyn⟩
-          · exact ⟨Or.inr trivial, by simpa using ok_inj hbsyn⟩
-          all_goals exact absurd (ok_inj hbsyn) (by decide)
+        rw [TcpEffect.syn_unsent_eq] at hbsyn
+        exact ((TcpEffect.synUnsent_true _).mp (Result.ok_injective hbsyn)).2
       have hft : HasFourTuple row.state := by rcases hsyn_st.1 with h1 | h1 <;> rw [h1] <;> trivial
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, _⟩ := hwf.ft hft
       obtain ⟨_, start, seated, seat, _, _, hlim, _, _, fields⟩ :=

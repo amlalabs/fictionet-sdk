@@ -22,6 +22,7 @@ import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Seq.InWindow
+import TcpLayer.Effect.User.SynAckUnsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -451,7 +452,7 @@ theorem syn_ack_unsent_spec {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         | .SynReceived => decide (c.incarnation.send.max = c.incarnation.send.iss) &&
             decide (c.incarnation.send.una = c.incarnation.send.iss)
         | _ => false) := by
-  unfold user.Conn.syn_ack_unsent
+  simp only [TcpEffect.syn_ack_unsent_eq, TcpEffect.synAckUnsent]
   cases h : c.incarnation.state <;> simp [h]
 
 /-- A row outside SYN-RECEIVED, or whose SYN,ACK has gone, is not unsent. -/

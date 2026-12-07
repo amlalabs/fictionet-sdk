@@ -29,6 +29,7 @@ import TcpLayer.Effect.Tcp.Listen
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.QuotedEnds
+import TcpLayer.Effect.User.SeatIss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -346,8 +347,6 @@ theorem seat_iss_spec {B E : Type}
               incarnation.send_cold := { c.incarnation.send_cold with urgent := urg } } ∧
       start.val = seq.CYCLE.val + iss.val ∧
       (c.incarnation.send_cold.urgent_active = false → urg = c.incarnation.send_cold.urgent) := by
-  unfold user.Conn.seat_iss
-  simp only [lift, bind_ok]
   have hiss : (core.convert.num.FromU64U32.from iss).val = iss.val := by
     have hb : iss.val < 2 ^ 64 := by scalar_tac
     change (BitVec.setWidth 64 iss.bv).toNat = iss.val
@@ -358,19 +357,19 @@ theorem seat_iss_spec {B E : Type}
     rw [hiss, hcyc]; scalar_tac
   obtain ⟨start, hstart, hstartv⟩ := ok_of_spec
     (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from iss) hsum)
-  rw [hstart, bind_ok]
-  have hsc : { c.incarnation.send_cold with urgent := c.incarnation.send_cold.urgent } = c.incarnation.send_cold := by
-    cases c.incarnation.send_cold; rfl
-  split
-  · rename_i hu
-    simp only [TcpEffect.sub0_eq, lift, bind_ok]
-    exact ⟨start, _, rfl, by rw [hstartv, hiss], fun h => Bool.noConfusion (h.symm.trans hu)⟩
-  · refine ⟨start, c.incarnation.send_cold.urgent, ?_, by rw [hstartv, hiss], fun _ => rfl⟩
-    exact congrArg ok (congrArg (fun sc =>
-      { c with
-        incarnation.send := { c.incarnation.send with iss := start, una := start, next := start, max := start, wl2 := start },
-        incarnation.congestion := { c.incarnation.congestion with recover := start },
-        incarnation.isn := conn.Isn.Seated, incarnation.send_cold := sc }) hsc.symm)
+  cases hu : c.incarnation.send_cold.urgent_active with
+  | true =>
+    have offset : seq.sub0 c.incarnation.send_cold.urgent
+        (core.num.U64.saturating_add c.incarnation.send.iss 1#u64) =
+        ok (core.num.U64.saturating_sub c.incarnation.send_cold.urgent
+          (core.num.U64.saturating_add c.incarnation.send.iss 1#u64)) := by
+      exact TcpEffect.sub0_eq _ _
+    exact ⟨start, _, (TcpEffect.seat_iss_effect bR bM eR eM c iss _).mpr (.urgent hstart hu offset),
+      by rw [hstartv, hiss], fun h => Bool.noConfusion h⟩
+  | false =>
+    exact ⟨start, c.incarnation.send_cold.urgent,
+      (TcpEffect.seat_iss_effect bR bM eR eM c iss _).mpr (.quiet hstart hu), by rw [hstartv, hiss],
+      fun _ => rfl⟩
 
 /-! ## `quoted_ends`, `listen`, and `Tcp.flush_row_reset` -/
 

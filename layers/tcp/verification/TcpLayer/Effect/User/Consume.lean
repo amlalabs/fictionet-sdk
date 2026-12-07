@@ -77,7 +77,7 @@ theorem consume_eq (row : conn.Conn B E) (count : Usize) :
     unfold user.Conn.consume consumeTrim consumeRemember consumeWindowUpdate
     simp only [lift, bind_ok]; rfl
 
-theorem consume_effect (row : conn.Conn B E) (count : Usize) (answer : conn.Conn B E) :
+theorem conn_consume_effect (row : conn.Conn B E) (count : Usize) (answer : conn.Conn B E) :
     user.Conn.consume bufferRef bufferMut runsRef runsMut row count = ok answer ↔
       ConnConsumeRun bufferRef bufferMut runsRef runsMut row count answer := by
   have freed :

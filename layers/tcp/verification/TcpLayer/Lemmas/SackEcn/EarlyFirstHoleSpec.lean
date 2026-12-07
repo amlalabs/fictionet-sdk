@@ -19,6 +19,7 @@ import TcpLayer.Effect.Assemble.PruneBelow
 import TcpLayer.Effect.Assemble.Remove
 import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Tcp.CeOf
+import TcpLayer.Effect.User.SynAckUnsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -572,7 +573,7 @@ theorem syn_ack_unsent_true
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (h : user.Conn.syn_ack_unsent iR iM eR eM c = ok true) :
     c.incarnation.state = .SynReceived ∧ c.incarnation.send.una = c.incarnation.send.max := by
-  unfold user.Conn.syn_ack_unsent at h
+  simp only [TcpEffect.syn_ack_unsent_eq, TcpEffect.synAckUnsent] at h
   cases hs : c.incarnation.state <;> simp [hs] at h
   exact ⟨rfl, h.2.trans h.1.symm⟩
 

@@ -39,7 +39,7 @@ def initializedSendRow (seated : conn.Conn B E) (sacked : assemble.Runs E) (send
     incarnation :=
       { seated.incarnation with
         ack_owed := false,
-        cold_mask := seated.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED,
+        cold_mask := cold,
         has_rx_ack_window := false,
         last_rx_ack_window := 0#u16,
         agreed :=

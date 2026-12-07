@@ -30,6 +30,8 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.Constants
 import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Effect.User.StartSending
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -90,7 +92,7 @@ theorem start_sending_listen_readback {B E : Type}
     s1.recv_cold.early_fin = seq.FAR ∧ s1.retrans.probe_seen = false ∧
     s1.retrans.first_handoff = c.retrans.first_handoff ∧
     s1.cc.cubic.epoch_active = false ∧ s1.retrans.probe_at = seq.FAR := by
-  unfold user.Conn.start_sending at hs1
+  simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
   obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
@@ -160,7 +162,7 @@ theorem accept_syn_zero_of_header {B E : Type}
     (small : mss.val + 20 ≤ synHdrSize (c.settings.offer_timestamps && seg.stamps.isSome))
     (run : user.Conn.accept_syn bR bM eR eM c (some mss) ws sack seg ends now = ok c') :
     c'.agreed.send_mss = 0#u64 := by
-  unfold user.Conn.accept_syn at run
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   obtain ⟨_, settings, _, current, _, _, _⟩ := start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun

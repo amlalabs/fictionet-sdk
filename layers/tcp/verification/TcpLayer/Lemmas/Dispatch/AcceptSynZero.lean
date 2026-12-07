@@ -24,6 +24,9 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.After
+import TcpLayer.Effect.User.SeatIss
+import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.User.AcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -259,27 +262,19 @@ private theorem arm_idle_cold (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR 
 private theorem start_sending_path_and_offer (x d : conn.Conn B E)
     (h : user.Conn.start_sending iR iM eR eM x = ok d) :
     d.send_cold.path_mss = seq.FAR ∧ d.send_cold.active_ts_offer = .Current := by
-  unfold user.Conn.start_sending at h
-  iterate 12 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  obtain ⟨settled, settleRun, h⟩ := bind_ok_inv h
-  obtain ⟨started, startRun, h⟩ := bind_ok_inv h
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
-  rw [TcpEffect.start_idle_arm] at startRun
-  rw [arm_idle_cold iR iM eR eM _ _ startRun]
-  rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
-  rw [← ok_inj settleRun]
-  simp [conn.Conn.send_cold, conn.SendCold.EMPTY]
+  match (TcpEffect.start_sending_effect iR iM eR eM x d).mp h with
+  | .started (settleIdle := settleRun) (startIdle := startRun) (refreshColdMask := refreshRun) .. =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refreshRun
+    rw [TcpEffect.start_idle_arm] at startRun
+    rw [arm_idle_cold iR iM eR eM _ _ startRun]
+    rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
+    rw [← ok_inj settleRun]
+    simp [conn.Conn.send_cold, conn.SendCold.EMPTY, TcpEffect.initializedSendRow]
 
 /-- `seat_iss` leaves the Timestamps setting. -/
 private theorem seat_iss_offer (x d : conn.Conn B E) (iss : U32)
     (h : user.Conn.seat_iss iR iM eR eM x iss = ok d) : d.offer_timestamps = x.offer_timestamps := by
-  unfold user.Conn.seat_iss at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    rw [← ok_inj h]
-  · rw [← ok_inj h]
+  cases (TcpEffect.seat_iss_effect iR iM eR eM x iss d).mp h <;> rfl
 
 /-- `arm_idle` leaves the Timestamps setting. -/
 private theorem arm_idle_offer (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
@@ -290,18 +285,16 @@ private theorem arm_idle_offer (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR
 /-- `start_sending` leaves the Timestamps setting. -/
 private theorem start_sending_offer (x d : conn.Conn B E)
     (h : user.Conn.start_sending iR iM eR eM x = ok d) : d.offer_timestamps = x.offer_timestamps := by
-  unfold user.Conn.start_sending at h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-  iterate 11 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  obtain ⟨settled, settleRun, h⟩ := bind_ok_inv h
-  obtain ⟨started, startRun, h⟩ := bind_ok_inv h
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
-  rw [TcpEffect.start_idle_arm] at startRun
-  rw [arm_idle_offer iR iM eR eM _ _ startRun]
-  rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
-  have unchanged := seat_iss_offer iR iM eR eM _ _ _ hs1
-  rw [← ok_inj settleRun]
-  exact unchanged
+  match (TcpEffect.start_sending_effect iR iM eR eM x d).mp h with
+  | .started (seatIss := seatRun) (settleIdle := settleRun) (startIdle := startRun)
+      (refreshColdMask := refreshRun) .. =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refreshRun
+    rw [TcpEffect.start_idle_arm] at startRun
+    rw [arm_idle_offer iR iM eR eM _ _ startRun]
+    rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
+    have unchanged := seat_iss_offer iR iM eR eM _ _ _ seatRun
+    rw [← ok_inj settleRun]
+    exact unchanged
 
 /-- RFC 9293 section 3.7.1 on `send_mss_for`: with a path MSS above the
 twelve octets of the Timestamps option, Eff.snd.MSS is zero only for an MSS
@@ -344,7 +337,7 @@ theorem accept_syn_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_sc
     (hzero : row1.agreed.send_mss = 0#u64) :
     ∃ m : U16, mss = some m ∧
       (m.val = 0 ∨ (m.val ≤ 12 ∧ row.offer_timestamps = true ∧ sg.stamps.isSome = true)) := by
-  unfold user.Conn.accept_syn at h
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at h
   iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)

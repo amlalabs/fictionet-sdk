@@ -43,6 +43,8 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Tcp.New
+import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Effect.User.StartSending
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -485,7 +487,7 @@ theorem start_sending_tw_challenge_facts {B E : Type}
     c'.reopen = c.reopen ∧
     c'.incarnation.challenge = c.incarnation.challenge ∧
     c'.now = c.now := by
-  unfold user.Conn.start_sending at h
+  simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at h
   obtain ⟨start, _, hs1, _⟩ := seat_iss_spec bR bM eR eM c 0#u32
   rw [hs1, bind_ok] at h
   simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at h
@@ -641,7 +643,7 @@ theorem RowTwFacts.of_accept_syn {B E : Type}
     · have hsr := facts.reopen_from_tw_state hftw
       rw [listen] at hsr
       cases hsr
-  unfold user.Conn.accept_syn at h
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

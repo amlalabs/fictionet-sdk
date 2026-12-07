@@ -25,6 +25,8 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.Tcp.TickIfNotDeferred
+import TcpLayer.Effect.User.SynUnsent
+import TcpLayer.Lemmas.User.SeatIssShape
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,37 +84,22 @@ theorem plan_row_burst_and_mss {B E : Type}
     | true =>
       simp only [↓reduceIte] at hrow1
       have hsyn1 : synUnsentBit row = 1 := by
-        unfold user.Conn.syn_unsent at hbsyn
+        rw [TcpEffect.syn_unsent_eq] at hbsyn
+        obtain ⟨hi, hst, hm⟩ := (TcpEffect.synUnsent_true _).mp (Result.ok_injective hbsyn)
         unfold synUnsentBit
-        cases hi : row.incarnation.isn with
-        | Seated => simp [hi] at hbsyn
-        | Due =>
-          simp only [hi, bind_ok, ↓reduceIte] at hbsyn
-          cases hst : row.incarnation.state <;> simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte] at hbsyn ⊢
-          · exact absurd (ok_inj hbsyn) (by decide)
-          · exact absurd (ok_inj hbsyn) (by decide)
-          · have hm : row.incarnation.send.max = row.incarnation.send.iss := by simpa using ok_inj hbsyn
-            simp [hm]
-          · have hm : row.incarnation.send.max = row.incarnation.send.iss := by simpa using ok_inj hbsyn
-            simp [hm]
-          all_goals exact absurd (ok_inj hbsyn) (by decide)
+        rcases hst with hst | hst <;> simp [hi, hst, hm]
       simp only [TcpEffect.seat_syn_iss_eq] at hrow1
       obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
       obtain ⟨iss1, _, hrow1⟩ := bind_ok_inv hrow1
       obtain ⟨_, hrow1, stamp⟩ := bind_ok_inv hrow1
-      unfold user.Conn.seat_iss at hrow1
-      simp only [lift, bind_ok] at hrow1
-      obtain ⟨start, _, hrow1⟩ := bind_ok_inv hrow1
+      obtain ⟨start, _, -, rfl, -⟩ := ((TcpEffect.seat_iss_effect _ _ _ _ _ _ _).mp hrow1).shape
       have hseat_f : row1.incarnation.state = row.incarnation.state ∧ row1.reopen = row.reopen ∧
           row1.incarnation.tw_at_far = row.incarnation.tw_at_far ∧
           row1.incarnation.probe_answered = row.incarnation.probe_answered ∧ row1.incarnation.cold_mask = row.incarnation.cold_mask ∧
           row1.incarnation.timers = row.incarnation.timers ∧ row1.reset = row.reset ∧
           row1.incarnation.isn = conn.Isn.Seated ∧ rowMssBudget row1 = rowMssBudget row := by
         rw [← ok_inj stamp]
-        split at hrow1
-        · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-          obtain rfl := ok_inj hrow1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · obtain rfl := ok_inj hrow1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       obtain ⟨state, reopen, far, probe, cold, timers, reset, seated, mss⟩ := hseat_f
       have hpa_eq : probeAnsBit row1 = probeAnsBit row := by
         unfold probeAnsBit

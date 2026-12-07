@@ -30,6 +30,9 @@ import TcpLayer.Effect.Icmp.Reading
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.User.CloseRefusal
+import TcpLayer.Lemmas.User.SeatIssShape
+import TcpLayer.Effect.User.Close
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1138,7 +1141,7 @@ theorem close_report_rfc {B E : Type}
     rw [← e.2, ← hc1]
     exact ⟨e.1.symm, rfl, rfl, rfl⟩
   · intro hst hfin hpos
-    unfold user.Conn.close user.Conn.close_refusal at h_close
+    simp only [TcpEffect.close_eq, TcpEffect.closePrepared, TcpEffect.finQueued, TcpEffect.closeFinish] at h_close; simp only [TcpEffect.close_refusal_eq, TcpEffect.closeRefusal] at h_close
     rw [hfin, hst] at h_close
     have hgt : c.send_buffer.len > 0#usize := hpos
     simp only [bind_ok, hgt, ↓reduceIte, TcpEffect.ring_clear_eq] at h_close
@@ -2105,15 +2108,8 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
     obtain ⟨seated, hrow1, stamp⟩ := bind_ok_inv hrow1
     rw [← ok_inj stamp]
     change UInt32.ofNat seated.send.iss.val = UInt32.ofNat iss1.val
-    unfold user.Conn.seat_iss at hrow1
-    simp only [lift, bind_ok] at hrow1
-    obtain ⟨st, hst, hrow1⟩ := bind_ok_inv hrow1
-    have hrow1_s_iss : seated.send.iss = st := by
-      split at hrow1
-      · obtain ⟨_, _, hrow1⟩ := bind_ok_inv hrow1
-        rw [← ok_inj hrow1]
-      · rw [← ok_inj hrow1]
-    rw [hrow1_s_iss]
+    obtain ⟨st, _, hst, rfl, -⟩ := ((TcpEffect.seat_iss_effect _ _ _ _ _ _ _).mp hrow1).shape
+    change UInt32.ofNat st.val = UInt32.ofNat iss1.val
     have hst_v := add_ok_val hst
     have hcy : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
     have hfr : (core.convert.num.FromU64U32.from iss1).val = iss1.val :=

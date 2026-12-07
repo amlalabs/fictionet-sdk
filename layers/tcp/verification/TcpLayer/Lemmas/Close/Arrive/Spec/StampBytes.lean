@@ -33,6 +33,8 @@ import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.User.SeatIss
+import TcpLayer.Effect.User.StartSending
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -371,17 +373,12 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
         incarnation.congestion := { c.incarnation.congestion with recover := seq.CYCLE },
         incarnation.isn := conn.Isn.Seated,
         incarnation.send_cold := sc' } := by
-    unfold user.Conn.seat_iss
-    rw [lift, bind_ok, hseat0, bind_ok]
     cases hu : c.incarnation.send_cold.urgent_active
-    · exact ⟨c.incarnation.send_cold, by simp [hu]⟩
-    · let u_new : U64 := core.num.U64.saturating_add (core.num.U64.saturating_add seq.CYCLE 1#u64)
-        (core.num.U64.saturating_sub c.incarnation.send_cold.urgent (core.num.U64.saturating_add c.incarnation.send.iss 1#u64))
-      refine ⟨{ c.incarnation.send_cold with urgent := u_new }, ?_⟩
-      simp only [hu, ↓reduceIte, lift, TcpEffect.sub0_eq, bind_ok, u_new]
+    · exact ⟨c.incarnation.send_cold, (TcpEffect.seat_iss_effect _ _ _ _ c 0#u32 _).mpr (.quiet hseat0 hu)⟩
+    · exact ⟨_, (TcpEffect.seat_iss_effect _ _ _ _ c 0#u32 _).mpr (.urgent hseat0 hu (TcpEffect.sub0_eq _ _))⟩
   obtain ⟨sc', hseat_run⟩ := hseat_ok
   have hrun : user.Conn.start_sending iR iM eR eM c = ok { c_idle with incarnation.cold_mask := cm1 } := by
-    unfold user.Conn.start_sending
+    simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow]
     simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq]
     have hsl : lwB.view c.recv_buffer.storage = sl := rfl
     change Std.bind (user.Conn.seat_iss iR iM eR eM c 0#u32) _ = _

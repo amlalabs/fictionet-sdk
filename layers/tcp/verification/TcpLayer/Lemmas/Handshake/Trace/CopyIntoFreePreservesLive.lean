@@ -22,6 +22,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Ring.CopyIntoFree
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
+import TcpLayer.Effect.User.UnspecifiedRemote
+import TcpLayer.Effect.User.OpenActiveRefusal
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -75,7 +77,7 @@ theorem unspecified_remote_eq (n : fictionet_proto_tcp.segment.Network) :
     user.unspecified_remote n = ok (netOf n).remoteUnspecified := by
   cases n with
   | V4 s d =>
-    unfold user.unspecified_remote netOf Network.remoteUnspecified
+    unfold netOf Network.remoteUnspecified; simp only [TcpEffect.unspecified_remote_eq, TcpEffect.unspecifiedRemote]
     simp only [ok.injEq]
     have hd : d.bv.toNat = d.val := rfl
     rw [hd, Bool.eq_iff_iff]
@@ -84,7 +86,7 @@ theorem unspecified_remote_eq (n : fictionet_proto_tcp.segment.Network) :
     · intro h; rw [h]; rfl
     · intro h; exact UScalar.eq_of_val_eq h
   | V6 s d =>
-    unfold user.unspecified_remote netOf Network.remoteUnspecified
+    unfold netOf Network.remoteUnspecified; simp only [TcpEffect.unspecified_remote_eq, TcpEffect.unspecifiedRemote]
     simp only [ok.injEq]
     have hd : d.bv.toNat = d.val := rfl
     rw [hd, Bool.eq_iff_iff]
@@ -98,15 +100,16 @@ theorem open_active_refusal_none_facts {B E : Type} (c : conn.Conn B E) (ends : 
     (c.state = .Closed ∨ c.state = .Listen) ∧
     ends.remote_port ≠ 0#u16 ∧
     (netOf ends.network).remoteInvalid = false := by
-  have hunsp := unspecified_remote_eq ends.network
-  have hinv := TcpLayerUser.invalid_remote_eq ends.network
-  have hinv' : user.invalid_remote ends.network = ok (netOf ends.network).remoteGroup := by
-    rw [hinv]; cases ends.network <;> rfl
-  unfold user.Conn.open_active_refusal at href
-  rw [hunsp, hinv'] at href
+  have hunsp : TcpEffect.unspecifiedRemote ends.network = (netOf ends.network).remoteUnspecified :=
+    Result.ok_injective ((TcpEffect.unspecified_remote_eq _).symm.trans (unspecified_remote_eq _))
+  have invalid : user.invalid_remote ends.network = ok (netOf ends.network).remoteGroup := by
+    rw [TcpLayerUser.invalid_remote_eq ends.network]
+    cases ends.network <;> rfl
+  have hinv := Result.ok_injective ((TcpEffect.invalid_remote_eq ends.network).symm.trans invalid)
+  simp only [TcpEffect.open_active_refusal_eq, TcpEffect.openActiveRefusal, hunsp, hinv] at href
   cases hst : c.state with
   | Closed | Listen =>
-    simp only [hst, bind_ok] at href
+    simp only [hst] at href
     cases hru : (netOf ends.network).remoteUnspecified with
     | true => simp [hru] at href
     | false =>

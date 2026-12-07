@@ -34,6 +34,9 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.User.ResetSettings
+import TcpLayer.Effect.User.OpenPassive
+import TcpLayer.Effect.User.OpenPassiveRefusal
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -114,7 +117,7 @@ theorem reset_settings_spec {B E : Type}
                cold_mask := mask },
              settings := conn.Settings.DEFAULT } ∧
       (mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) := by
-  unfold user.Conn.reset_settings
+  simp only [TcpEffect.reset_settings_eq, TcpEffect.settingsReset]
   exact refresh_cold_mask_spec bR bM eR eM _
 
 theorem open_passive_spec {B E : Type}
@@ -126,7 +129,7 @@ theorem open_passive_spec {B E : Type}
       (row.state = .Listen → r = .Err .RemoteSocketUnspecified ∧ row' = row) ∧
       (HasFourTuple row.state → r = .Err .ConnectionAlreadyExists ∧ row' = row) := by
   have hreop_none := reopenState_none_spec
-  unfold user.Conn.open_passive user.Conn.open_passive_refusal
+  simp only [TcpEffect.open_passive_eq, TcpEffect.passiveRow, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal]
   have aliases : row.incarnation.state = row.state := rfl
   rw [aliases]
   cases hst : row.state with

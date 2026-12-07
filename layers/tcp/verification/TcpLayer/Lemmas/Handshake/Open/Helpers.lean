@@ -32,6 +32,11 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Tcp.BoundOf
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.User.MssFor
+import TcpLayer.Effect.User.OpenActiveRefusal
+import TcpLayer.Effect.User.OpenPassive
+import TcpLayer.Effect.User.OpenPassiveRefusal
+import TcpLayer.Effect.User.StartSending
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
@@ -228,7 +233,7 @@ theorem open_passive_cold_mask_sound {B E : Type}
     row'.incarnation.tw_at_far = false ∧
     row'.agreed = row.agreed ∧
     row'.settings = conn.Settings.DEFAULT := by
-  unfold user.Conn.open_passive user.Conn.open_passive_refusal at h
+  simp only [TcpEffect.open_passive_eq, TcpEffect.passiveRow, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal] at h
   rw [show row.incarnation.state = .Closed from hcl] at h
   simp only [lift, bind_ok] at h
   obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
@@ -327,7 +332,7 @@ theorem open_active_extra_spec {B E : Type}
         s1.karn.active = false ∧
         s1.agreed.ecn = conn.Ecn.Off ∧ s1.settings = conn.Settings.DEFAULT ∧
         s1.retrans.probe_at = seq.FAR := by
-      unfold user.Conn.start_sending at hs1
+      simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
       obtain ⟨start, urg, hseat, hstartv, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
       have hstart_eq : start = seq.CYCLE :=
         UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
@@ -373,7 +378,7 @@ theorem open_active_extra_spec {B E : Type}
     have hmss : ∃ r_mss s_mss : U64,
         user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
         s_mss.val ≤ 65535 ∧ r_mss.val + 20 ≤ 1480 := by
-      unfold user.Conn.mss_for
+      simp only [TcpEffect.mss_for_eq, TcpEffect.mssFor]
       cases ends.network with
       | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], by simp [conn.MSS_V4_eq]⟩
       | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.MSS_V6_eq]⟩
@@ -399,7 +404,7 @@ theorem open_passive_refusal_spec {B E : Type} (c : conn.Conn B E) :
     ∃ o, user.Conn.open_passive_refusal c = ok o ∧
       (o = none → c.state = .Closed) ∧
       (∀ e, o = some e → e ≠ .PortInUse) := by
-  unfold user.Conn.open_passive_refusal
+  simp only [TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal]
   cases hst : c.incarnation.state with
   | Closed => exact ⟨none, rfl, (fun _ => hst), (fun _ h => by cases h)⟩
   | Listen => exact ⟨some .RemoteSocketUnspecified, rfl, (fun h => by cases h), (fun e h => by cases h; simp)⟩
@@ -409,23 +414,9 @@ theorem open_passive_refusal_spec {B E : Type} (c : conn.Conn B E) :
 theorem open_active_refusal_spec {B E : Type} (c : conn.Conn B E) (ends : conn.Ends) :
     ∃ o, user.Conn.open_active_refusal c ends = ok o ∧
       (∀ e, o = some e → e ≠ .PortInUse) := by
-  unfold user.Conn.open_active_refusal
-  cases hst : c.incarnation.state with
-  | Closed | Listen =>
-    simp only [bind_ok, ↓reduceIte]
-    rw [unspecified_remote_eq ends.network, bind_ok]
-    have hinv : user.invalid_remote ends.network = ok (netOf ends.network).remoteGroup := by
-      rw [TcpLayerUser.invalid_remote_eq ends.network]; cases ends.network <;> rfl
-    cases (netOf ends.network).remoteUnspecified with
-    | true => exact ⟨some .RemoteSocketUnspecified, by simp, (fun e h => by cases h; simp)⟩
-    | false =>
-      by_cases hp : ends.remote_port = 0#u16
-      · exact ⟨some .RemoteSocketUnspecified, by simp [hp], (fun e h => by cases h; simp)⟩
-      · rw [hinv]
-        cases (netOf ends.network).remoteGroup with
-        | true => exact ⟨some .InvalidRemote, by simp [hp], (fun e h => by cases h; simp)⟩
-        | false => exact ⟨none, by simp [hp], (fun _ h => by cases h)⟩
-  | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    exact ⟨some .ConnectionAlreadyExists, by simp, (fun e h => by cases h; simp)⟩
+  refine ⟨_, TcpEffect.open_active_refusal_eq c ends, ?_⟩
+  unfold TcpEffect.openActiveRefusal
+  cases c.incarnation.state <;> simp
+  all_goals split <;> simp
 
 end TcpLayerTopHandshakeOpen

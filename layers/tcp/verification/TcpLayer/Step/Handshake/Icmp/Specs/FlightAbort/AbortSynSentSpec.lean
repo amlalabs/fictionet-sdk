@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Icmp.HardIcmpClose
+import TcpLayer.Effect.User.AbortRefusal
+import TcpLayer.Effect.User.Abort
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -100,7 +102,7 @@ theorem abort_syn_sent_exact {B E : Type}
     ∃ rs : conn.ReopenState, conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧
       user.Conn.abort bR bM eR eM row = ok (.Ok (), synSentAbortedRow row rs) ∧
       ((synSentAbortedRow row rs).cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-  unfold user.Conn.abort user.Conn.abort_refusal
+  simp only [TcpEffect.abort_eq, TcpEffect.abortPayload, TcpEffect.abortSendsReset, TcpEffect.abortPrepared]; simp only [TcpEffect.abort_refusal_eq, TcpEffect.abortRefusal]
   simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
   have unchanged : ({ row with incarnation.state := .SynSent } : conn.Conn B E) = row := by
     rw [← hst]

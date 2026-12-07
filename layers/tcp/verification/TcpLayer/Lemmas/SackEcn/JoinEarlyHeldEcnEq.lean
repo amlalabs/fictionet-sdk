@@ -20,6 +20,7 @@ import TcpLayer.Effect.Congestion.LossThreshold
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.User.SynAckUnsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -671,9 +672,8 @@ theorem syn_ack_unsent_false_of_ack_go
   · have inactive : c.incarnation.state ≠ .SynReceived := fun state =>
       arrive_ack_with_flat_not_go iR iM eR eM c c2 seg sack sack_len state
         (flat.2.trans flat.1.symm) run
-    unfold user.Conn.syn_ack_unsent
-    cases state : c.incarnation.state <;> simp_all
-  · unfold user.Conn.syn_ack_unsent
+    simp only [TcpEffect.syn_ack_unsent_eq, TcpEffect.synAckUnsent]
+  · simp only [TcpEffect.syn_ack_unsent_eq, TcpEffect.synAckUnsent]
     by_cases maxIsIss : c.incarnation.send.max = c.incarnation.send.iss
     · have unaIsNotIss : c.incarnation.send.una ≠ c.incarnation.send.iss :=
         fun unaIsIss => flat ⟨maxIsIss, unaIsIss⟩

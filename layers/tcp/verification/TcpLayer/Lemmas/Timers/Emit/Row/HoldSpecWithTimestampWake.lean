@@ -22,6 +22,8 @@ import TcpLayer.Effect.Output.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.User.SynUnsent
+import TcpLayer.Effect.User.SeatIss
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -76,12 +78,7 @@ theorem syn_unsent_spec {B E : Type}
       ok (decide (row.incarnation.isn = conn.Isn.Due ∧
         (row.incarnation.state = conn.State.SynSent ∨ row.incarnation.state = conn.State.SynReceived) ∧
         row.incarnation.send.max = row.incarnation.send.iss)) := by
-  unfold user.Conn.syn_unsent
-  cases hi : row.incarnation.isn with
-  | Seated => simp [hi]
-  | Due =>
-    simp only [bind_ok, ↓reduceIte]
-    cases hs : row.incarnation.state <;> simp [hi, hs]
+  rw [TcpEffect.syn_unsent_eq, TcpEffect.synUnsent_eq_decide]
 
 theorem seat_iss_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -105,8 +102,6 @@ theorem seat_iss_spec {B E : Type}
                   (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
                     (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
             else row.incarnation.send_cold } := by
-  unfold user.Conn.seat_iss
-  simp only [lift, bind_ok]
   have hfrom : (core.convert.num.FromU64U32.from iss).val = iss.val := rfl
   have hcy_v : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hlim_v : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
@@ -114,17 +109,21 @@ theorem seat_iss_spec {B E : Type}
   have hlt : seq.CYCLE.val + (core.convert.num.FromU64U32.from iss).val ≤ UScalar.max UScalarTy.U64 := by
     rw [hfrom, hcy_v]; simp only [UScalar.max, UScalarTy.numBits]; omega
   obtain ⟨start, hstart, hstartv⟩ := ok_of_spec (UScalar.add_spec (x := seq.CYCLE) (y := core.convert.num.FromU64U32.from iss) hlt)
-  rw [hstart, bind_ok]
   have hsv : start.val = seq.CYCLE.val + iss.val := by rw [hstartv, hfrom]
   have hlim : start.val < seq.LIMIT.val - 1 := by omega
   refine ⟨start, hsv, by omega, hlim, ?_⟩
   cases hua : row.incarnation.send_cold.urgent_active with
   | true =>
-    simp only [↓reduceIte, lift, TcpEffect.sub0_eq, bind_ok]
-    exact ⟨_, rfl, rfl⟩
+    have offset : seq.sub0 row.incarnation.send_cold.urgent
+        (core.num.U64.saturating_add row.incarnation.send.iss 1#u64) =
+        ok (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
+          (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) := by
+      exact TcpEffect.sub0_eq _ _
+    exact ⟨_, (TcpEffect.seat_iss_effect bR bM eR eM row iss _).mpr (.urgent hstart hua offset), by
+      simp only [TcpEffect.seatedUrgent, ↓reduceIte]⟩
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, rfl, rfl⟩
+    exact ⟨_, (TcpEffect.seat_iss_effect bR bM eR eM row iss _).mpr (.quiet hstart hua), by
+      simp only [TcpEffect.seated, Bool.false_eq_true, ↓reduceIte]⟩
 
 /-! ## 3. `output.Conn.arm_persist` and `output.Conn.hold` -/
 

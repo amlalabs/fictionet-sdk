@@ -21,6 +21,8 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Tcp.HostClose
+import TcpLayer.Effect.User.CloseRefusal
+import TcpLayer.Effect.User.Close
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -152,7 +154,7 @@ theorem close_spec (c : conn.Conn B E) :
                 keep_alive_at := seq.FAR,
                 user_timeout_at := finWait1UserTimeout c,
                 timers := { c.timers with idle := finWait1UserTimeout c, wake := w } } })) := by
-  unfold user.Conn.close user.Conn.close_refusal
+  simp only [TcpEffect.close_eq, TcpEffect.closePrepared, TcpEffect.finQueued, TcpEffect.closeFinish]; simp only [TcpEffect.close_refusal_eq, TcpEffect.closeRefusal]
   simp only [close_finish_spec]
   cases hf : c.send.fin with
   | Queued =>
@@ -219,7 +221,6 @@ theorem close_spec (c : conn.Conn B E) :
     | SynSent =>
       simp [hs, ClosingState, close_row_spec, TcpEffect.ring_clear_eq, closeIwMask, unsentNat,
         closedRow, conn.Conn.cold_mask, mask_clear_again]
-      split <;> simp_all
     | SynReceived | CloseWait =>
       simp [hs, ClosingState, closeIwMask, unsentNat]
       rfl

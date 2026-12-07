@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.User.SynUnsent
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: host-step `*_spec` lemmas
 
@@ -81,11 +82,10 @@ theorem syn_unsent_synSent_spec {B E : Type}
       ok (match c.incarnation.isn with
         | .Due => decide (c.send.max = c.send.iss)
         | .Seated => false) := by
-  unfold user.Conn.syn_unsent
+  rw [TcpEffect.syn_unsent_eq]
   have state : c.incarnation.state = .SynSent := hst
-  cases hi : c.incarnation.isn with
-  | Due => simp only [bind_ok, ↓reduceIte, state]
-  | Seated => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+  unfold TcpEffect.synUnsent
+  cases c.incarnation.isn <;> simp [state]
 
 /-! ## `arrive_row_with` on a quiet `SynSent` row -/
 

@@ -39,6 +39,9 @@ import TcpLayer.Effect.Congestion.New
 import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Lt32
+import TcpLayer.Lemmas.User.SeatIssShape
+import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.User.AcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -283,18 +286,8 @@ theorem refresh_cold_mask_spec (c : conn.Conn B E) :
 
 private theorem reopen_seat_iss_settings (c d : conn.Conn B E) (iss : U32)
     (h : user.Conn.seat_iss iR iM eR eM c iss = ok d) : d.settings = c.settings := by
-  unfold user.Conn.seat_iss at h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  split at h
-  · obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-    obtain rfl := TcpLayerArrive.ok_inj h
-    rfl
-  · obtain rfl := TcpLayerArrive.ok_inj h
-    rfl
+  obtain ⟨_, _, -, rfl, -⟩ := ((TcpEffect.seat_iss_effect iR iM eR eM c iss d).mp h).shape
+  rfl
 
 private theorem reopen_settle_idle_settings (c d : conn.Conn B E)
     (h : alive.Conn.settle_idle iR iM eR eM c = ok d) : d.settings = c.settings ∧
@@ -313,29 +306,16 @@ private theorem reopen_start_idle_settings (c d : conn.Conn B E)
 private theorem reopen_start_sending_settings (c d : conn.Conn B E)
     (h : user.Conn.start_sending iR iM eR eM c = ok d) : d.settings = c.settings ∧
       d.incarnation.recv_cold.early_fin = seq.FAR := by
-  unfold user.Conn.start_sending at h
-  obtain ⟨seat, hseat, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨settled, hsettled, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨started, hstarted, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM started d h
-  obtain ⟨hstartSettings, hstartFin⟩ := reopen_start_idle_settings iR iM eR eM settled started hstarted
-  obtain ⟨hsettleSettings, hsettleFin⟩ := reopen_settle_idle_settings iR iM eR eM _ settled hsettled
-  change started.settings = c.settings ∧ started.incarnation.recv_cold.early_fin = seq.FAR
-  change settled.incarnation.recv_cold.early_fin = conn.RecvCold.EMPTY.early_fin at hsettleFin
-  refine ⟨hstartSettings.trans (hsettleSettings.trans
-    (reopen_seat_iss_settings iR iM eR eM c seat _ hseat)), hstartFin.trans ?_⟩
-  simpa only [conn.RecvCold.EMPTY] using hsettleFin
+  cases (TcpEffect.start_sending_effect iR iM eR eM c d).mp h with
+  | @started seat _ _ _ _ _ _ _ _ _ settled started _ hseat _ _ _ _ _ _ _ _ _ hsettled hstarted h =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
+    obtain ⟨hstartSettings, hstartFin⟩ := reopen_start_idle_settings iR iM eR eM settled started hstarted
+    obtain ⟨hsettleSettings, hsettleFin⟩ := reopen_settle_idle_settings iR iM eR eM _ settled hsettled
+    change started.settings = c.settings ∧ started.incarnation.recv_cold.early_fin = seq.FAR
+    change settled.incarnation.recv_cold.early_fin = conn.RecvCold.EMPTY.early_fin at hsettleFin
+    refine ⟨hstartSettings.trans (hsettleSettings.trans
+      (reopen_seat_iss_settings iR iM eR eM c seat _ hseat)), hstartFin.trans ?_⟩
+    simpa only [conn.RecvCold.EMPTY] using hsettleFin
 
 theorem reopen_agree_settings (c d : conn.Conn B E) (mss : Option U16)
     (scale : Option U8) (stamps : Option (U32 × U32))
@@ -383,7 +363,7 @@ theorem reopen_accept_syn_settings (c d : conn.Conn B E) (mss : Option U16)
     (h : user.Conn.accept_syn iR iM eR eM c mss scale sack seg ends now = ok d) :
     d.settings = c.settings ∧
       d.incarnation.recv_cold.early_fin = seq.FAR := by
-  unfold user.Conn.accept_syn at h
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h

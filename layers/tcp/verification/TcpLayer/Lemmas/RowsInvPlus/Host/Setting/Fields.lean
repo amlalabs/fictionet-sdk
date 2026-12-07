@@ -47,6 +47,8 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.User.ReleaseNagle
+import TcpLayer.Effect.User.SetNagle
 
 /-! # TcpLayerTopRowsInvPlusHost: the records fields of apply_setting and RowRecords from RowStepOk -/
 
@@ -77,12 +79,12 @@ theorem apply_setting_records_fields {B E : Type}
   cases setting with
   | Nagle on =>
     cases on
-    · unfold conn.Conn.apply_setting user.Conn.set_nagle user.Conn.release_nagle at hset
+    · unfold conn.Conn.apply_setting at hset; simp only [TcpEffect.set_nagle_eq, TcpEffect.release_nagle_eq, TcpEffect.nagleReleased, TcpEffect.nagleCanSend] at hset
       cases hst : c.incarnation.state <;> simp only [hst, Bool.false_eq_true, Bool.false_and,
         Bool.true_and, ↓reduceIte, bind_ok, uncurry_apply_pair] at hset
       all_goals try split at hset
       all_goals obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
-    · simp only [conn.Conn.apply_setting, user.Conn.set_nagle, ↓reduceIte, bind_ok] at hset
+    · simp only [conn.Conn.apply_setting, TcpEffect.set_nagle_eq, ↓reduceIte, bind_ok] at hset
       obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
   | R2Ms ms =>
     unfold conn.Conn.apply_setting at hset; obtain rfl := ok_inj hset

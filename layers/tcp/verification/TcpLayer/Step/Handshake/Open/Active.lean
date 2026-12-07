@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.RowReusable
+import TcpLayer.Effect.User.OpenActiveRefusal
 
 /-! # TcpLayerTopHandshakeOpen: the complete CallObl for OpenActive -/
 
@@ -152,7 +153,7 @@ theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
                       rw [hconf] at hbc0; obtain rfl := ok_inj hbc0
                       exact absurd (hbc0_iff.mpr ⟨j, rj, hjr, ⟨n2, hn2, hj_lt, hrj⟩, hft, heq⟩) (by decide)
                   have href_fl : user.Conn.open_active_refusal row_fl ends = ok none := by
-                    unfold user.Conn.open_active_refusal at href ⊢
+                    simp only [TcpEffect.open_active_refusal_eq, TcpEffect.openActiveRefusal] at href ⊢
                     simpa [row_fl, hcl] using href
                   have hs_fl_eq : ({ s_fl with clock := eff } : Tcp M Bf Rn Rw Ow) = s_fl := by
                     cases s_fl; simp at hfl_clk; subst hfl_clk; rfl

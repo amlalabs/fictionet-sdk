@@ -21,6 +21,8 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.User.CloseRefusal
+import TcpLayer.Effect.User.Close
 
 /-! # An accepted CLOSE queues a FIN, against `rfc/tcp`
 
@@ -114,7 +116,7 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B E) (a : TcpProtoSpec.Agreed)
     (c.incarnation.state = conn.State.SynReceived → c'.incarnation.state = conn.State.SynReceived) := by
   have hnc : c.incarnation.state ≠ conn.State.Closed := by rcases hs with h | h | h <;> rw [h] <;> simp
   have hnl : c.incarnation.state ≠ conn.State.Listen := by rcases hs with h | h | h <;> rw [h] <;> simp
-  unfold user.Conn.close at hclose
+  simp only [TcpEffect.close_eq, TcpEffect.closePrepared, TcpEffect.finQueued, TcpEffect.closeFinish] at hclose
   simp only [TcpLayerTopCloseSpec.close_finish_spec] at hclose
   obtain ⟨o, ho, hclose⟩ := bind_ok_inv hclose
   -- A CLOSE taken was not refused: no FIN was queued or sent before it.
@@ -122,15 +124,15 @@ theorem close_rfc {M : Type} (c c' : conn.Conn B E) (a : TcpProtoSpec.Agreed)
     cases hf : c.incarnation.send.fin with
     | None => rfl
     | Queued =>
-      unfold user.Conn.close_refusal at ho
+      simp only [TcpEffect.close_refusal_eq, TcpEffect.closeRefusal] at ho
       simp [hf] at ho
       subst ho; simp at hclose
     | Sent _ =>
-      unfold user.Conn.close_refusal at ho
+      simp only [TcpEffect.close_refusal_eq, TcpEffect.closeRefusal] at ho
       simp [hf] at ho
       subst ho; simp at hclose
   have hon : o = none := by
-    unfold user.Conn.close_refusal at ho
+    simp only [TcpEffect.close_refusal_eq, TcpEffect.closeRefusal] at ho
     rcases hs with h | h | h <;> simp [hnone, h] at ho <;> exact ho.symm
   subst hon
   have hncl : List.any tr TcpProtoSpec.Entry.closeCall = false := by

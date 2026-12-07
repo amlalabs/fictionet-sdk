@@ -28,6 +28,7 @@ import TcpLayer.Effect.Congestion.New
 import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.User.AcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -400,7 +401,7 @@ theorem accept_syn_first_handoff_none {Bf Rn : Type}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
     (run : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok row') :
     row'.retrans.first_handoff = .None := by
-  unfold user.Conn.accept_syn at run
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
   simp only [lift, bind_ok] at run
   iterate 4 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
   obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run

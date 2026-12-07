@@ -1,5 +1,6 @@
 import Library
 import FictionetLayerTcp
+import TcpLayer.Effect.User.OpenPassiveRefusal
 
 /-! # `Tcp::host_open_passive`, the one place proofs read it
 
@@ -31,7 +32,7 @@ theorem open_passive_refusal_eq {B E : Type} (c : conn.Conn B E) :
       | .Closed => none
       | .Listen => some .RemoteSocketUnspecified
       | _ => some .ConnectionAlreadyExists) := by
-  unfold user.Conn.open_passive_refusal
+  simp only [TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal]
   cases c.incarnation.state <;> rfl
 
 /-- What a passive OPEN on row `at_` with local port `port` and address

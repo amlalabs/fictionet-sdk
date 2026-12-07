@@ -26,6 +26,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Tcp.HostReceive
 import TcpLayer.Effect.Tcp.HostSend
+import TcpLayer.Effect.User.Consume
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -78,7 +79,7 @@ theorem user_consume_spec {B E : Type}
               c.incarnation.agreed.receive_shift.val
               (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val))
             c.incarnation.agreed.receive_shift.val) := by
-  unfold user.Conn.consume
+  simp only [TcpEffect.consume_eq, TcpEffect.consumeTrim, TcpEffect.consumeRemember, TcpEffect.consumeWindowUpdate]
   obtain ⟨freed, hfr, hfv⟩ : ∃ freed : Usize,
       (if count < c.recv_buffer.len then ok count else ok c.recv_buffer.len : Result Usize) =
         ok freed ∧ freed.val = min count.val c.recv_buffer.len.val := by
@@ -550,7 +551,7 @@ theorem user_consume_urgent_and_cold {B E : Type}
     c'.incarnation.recv_cold.ts_recent_at = c.incarnation.recv_cold.ts_recent_at ∧
     c'.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin ∧
     c'.incarnation.recv_cold.early_last = c.incarnation.recv_cold.early_last := by
-  unfold user.Conn.consume at h
+  simp only [TcpEffect.consume_eq, TcpEffect.consumeTrim, TcpEffect.consumeRemember, TcpEffect.consumeWindowUpdate] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   have hr_props : RingWf lw r ∧
