@@ -386,9 +386,9 @@ structure ReceivesAcceptValidPost (rx : _root_.Link.Nd.Receiver) (ip : _root_.Li
 theorem receives_accept_valid {rx : _root_.Link.Nd.Receiver} {ip : _root_.Link.Nd.IpFields}
     {icmp : _root_.Link.Bytes} {body : _root_.Link.Nd.Body} {os : List _root_.Link.Nd.Option'}
     (hrole : rx.role = .host)
-    (hrec : _root_.Link.Nd.Receives rx ip icmp (.accept body os)) :
+    (hrec : _root_.Link.Nd.ReceivesConfigured rx ip icmp (.accept body os)) :
     ∃ k, ReceivesAcceptValidPost rx ip icmp body k := by
-  unfold _root_.Link.Nd.Receives at hrec
+  unfold _root_.Link.Nd.ReceivesConfigured at hrec
   rw [hrole] at hrec
   simp only [reduceCtorEq, false_and, ↓reduceIte] at hrec
   rcases hrec.2 with ⟨-, hdis⟩ | ⟨m, ⟨-, k, hk, hbr, -, hdec⟩, hcase⟩
@@ -422,10 +422,10 @@ theorem kindOf_eq_iff {b : Nat} {k : _root_.Link.Nd.Kind} :
   unfold _root_.Link.Nd.kindOf _root_.Link.Nd.Kind.type
   split <;> intro h <;> cases h <;> rfl
 
-theorem receives_accept_ns {n : _root_.Link.Calls.NdState} {t : Nat}
+theorem receives_accept_ns {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     {ip : _root_.Link.Nd.IpFields} {icmp : _root_.Link.Bytes}
     {target : _root_.Link.Nd.Ip6} {os : List _root_.Link.Nd.Option'}
-    (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp (.accept (.ns target) os)) :
+    (hrec : _root_.Link.Nd.ReceivesConfigured (n.rx c t) ip icmp (.accept (.ns target) os)) :
     _root_.Link.byteAt icmp 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
     _root_.Link.Nd.commonBroken .neighborSolicitation ip icmp = [] ∧
     _root_.Link.Nd.ip6At icmp 8 = target ∧
@@ -449,11 +449,11 @@ theorem receives_accept_ns {n : _root_.Link.Calls.NdState} {t : Nat}
     exact brokenIf_eq_nil_iff.mp hcb.2.1.1
   exact ⟨htyp, hcb, htar, hnm⟩
 
-theorem receives_accept_na {n : _root_.Link.Calls.NdState} {t : Nat}
+theorem receives_accept_na {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     {ip : _root_.Link.Nd.IpFields} {icmp : _root_.Link.Bytes}
     {router solicited override : Bool} {target : _root_.Link.Nd.Ip6}
     {os : List _root_.Link.Nd.Option'}
-    (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp (.accept (.na router solicited override target) os)) :
+    (hrec : _root_.Link.Nd.ReceivesConfigured (n.rx c t) ip icmp (.accept (.na router solicited override target) os)) :
     _root_.Link.Nd.isMulticast target = false := by
   obtain ⟨k, receives_accept_valid_post⟩ := receives_accept_valid rfl hrec
   have hcb := receives_accept_valid_post.common_nil
@@ -468,11 +468,11 @@ theorem receives_accept_na {n : _root_.Link.Calls.NdState} {t : Nat}
   repeat rw [List.append_eq_nil_iff] at hcb
   exact brokenIf_eq_nil_iff.mp hcb.2.1
 
-theorem receives_accept_ra {n : _root_.Link.Calls.NdState} {t : Nat}
+theorem receives_accept_ra {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     {ip : _root_.Link.Nd.IpFields} {icmp : _root_.Link.Bytes}
     {hop : Option Nat} {managed other : Bool} {lifetime : Nat}
     {reachable retrans : Option Nat} {os : List _root_.Link.Nd.Option'}
-    (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp
+    (hrec : _root_.Link.Nd.ReceivesConfigured (n.rx c t) ip icmp
       (.accept (.ra hop managed other lifetime reachable retrans) os)) :
     _root_.Link.Nd.isLinkLocal ip.src = true := by
   obtain ⟨k, receives_accept_valid_post⟩ := receives_accept_valid rfl hrec
@@ -489,10 +489,10 @@ theorem receives_accept_ra {n : _root_.Link.Calls.NdState} {t : Nat}
   have hll := brokenIf_eq_nil_iff.mp hcb.2
   simpa using hll
 
-theorem receives_accept_redirect {n : _root_.Link.Calls.NdState} {t : Nat}
+theorem receives_accept_redirect {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     {ip : _root_.Link.Nd.IpFields} {icmp : _root_.Link.Bytes}
     {target dest : _root_.Link.Nd.Ip6} {os : List _root_.Link.Nd.Option'}
-    (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp (.accept (.redirect target dest) os)) :
+    (hrec : _root_.Link.Nd.ReceivesConfigured (n.rx c t) ip icmp (.accept (.redirect target dest) os)) :
     _root_.Link.Nd.isLinkLocal ip.src = true ∧
     _root_.Link.Nd.isMulticast dest = false ∧
     (_root_.Link.Nd.isLinkLocal target = true ∨ target = dest) ∧

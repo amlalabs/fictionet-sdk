@@ -26,9 +26,9 @@ namespace LinkBareIpFrame
 /-- One field of `BareIpInv`. -/
 inductive BareFld where
   | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | upwardNoticesLe | supportsLifetimesEq
-  | medium | receiveLimitEq | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
+  | medium | receiveLimitEq | deviceMtuEq | deviceMtuLe | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
   | addrs4Eq | nbEmpty | arpDueMax | keepMsPos | ndCacheNone | ndRoutersNone
-  | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Enabled
+  | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Disabled
   | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | ownLenLe | ownNodup
   | ownAssigned | ownEq | cacheEmpty | routersEmpty | enabledNo | solicitAtMax
   | solicitationsZero | dueMax | owedStartLt | owedLenZero | owedUpStartLt | owedUpLenLe
@@ -46,6 +46,8 @@ def BareFld.reads : BareFld → List Part
   | .supportsLifetimesEq => []
   | .medium => [.medium]
   | .receiveLimitEq => [.receiveLimit]
+  | .deviceMtuEq => [.deviceMtu]
+  | .deviceMtuLe => [.deviceMtu]
   | .clockEq => [.now]
   | .arpTableNil => []
   | .arpOwedNil => []
@@ -63,12 +65,12 @@ def BareFld.reads : BareFld → List Part
   | .ndOwedNsNil => []
   | .ndEnabledNone => []
   | .ndRsNil => []
-  | .ndIpv6Enabled => []
+  | .ndIpv6Disabled => [.deviceMtu]
   | .ndNotMissed => []
   | .dupsNil => []
-  | .varsMtu => []
+  | .varsMtu => [.deviceMtu]
   | .varsHop => []
-  | .sMtu => [.ndLinkMtu]
+  | .sMtu => [.ndLinkMtu, .deviceMtu]
   | .sHop => [.ndCurHopLimit]
   | .sRetransPos => [.ndRetransMs]
   | .ownLenLe => [.ndOwnLen]
@@ -98,6 +100,8 @@ def BareFld.specReads : BareFld → List SpecPart
   | .supportsLifetimesEq => []
   | .medium => []
   | .receiveLimitEq => []
+  | .deviceMtuEq => []
+  | .deviceMtuLe => []
   | .clockEq => [.arpClock]
   | .arpTableNil => [.arpTable]
   | .arpOwedNil => [.arpOwed]
@@ -115,7 +119,7 @@ def BareFld.specReads : BareFld → List SpecPart
   | .ndOwedNsNil => [.ndOwedNs]
   | .ndEnabledNone => [.ndEnabled]
   | .ndRsNil => [.ndRs]
-  | .ndIpv6Enabled => [.ndIpv6Disabled]
+  | .ndIpv6Disabled => [.ndIpv6Disabled]
   | .ndNotMissed => [.ndMissedDeadline]
   | .dupsNil => [.dups]
   | .varsMtu => [.ndVars]
@@ -155,6 +159,8 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .supportsLifetimesEq => c.supportsLifetimes = false
   | .medium => s.medium = .Ip
   | .receiveLimitEq => s.receive_limit = core.num.Usize.MAX
+  | .deviceMtuEq => c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
+  | .deviceMtuLe => s.device_mtu.val ≤ 65535
   | .clockEq => q.arp.clock = s.now.val
   | .arpTableNil => q.arp.table = []
   | .arpOwedNil => q.arp.owed = []
@@ -173,12 +179,12 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .ndOwedNsNil => q.nd.owedNs = []
   | .ndEnabledNone => q.nd.enabled = none
   | .ndRsNil => q.nd.rs = []
-  | .ndIpv6Enabled => q.nd.ipv6Disabled = false
+  | .ndIpv6Disabled => q.nd.ipv6Disabled = decide (s.device_mtu.val < 1280)
   | .ndNotMissed => q.nd.missedDeadline = false
   | .dupsNil => q.dups = []
-  | .varsMtu => q.nd.vars.linkMtu = 1500
+  | .varsMtu => q.nd.vars.linkMtu = s.device_mtu.val
   | .varsHop => q.nd.vars.curHopLimit = 0
-  | .sMtu => s.nd.link_mtu = 1500#u32
+  | .sMtu => s.nd.link_mtu = s.device_mtu
   | .sHop => s.nd.cur_hop_limit = 0#u8
   | .sRetransPos => 0 < s.nd.retrans_ms.val
   | .ownLenLe => s.nd.own_len.val ≤ 4
@@ -213,6 +219,8 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | supportsLifetimesEq => exact h.supportsLifetimes_eq
   | medium => exact h.medium
   | receiveLimitEq => exact h.receive_limit_eq
+  | deviceMtuEq => exact h.device_mtu_eq
+  | deviceMtuLe => exact h.device_mtu_le
   | clockEq => exact h.clock_eq
   | arpTableNil => exact h.arp_table_nil
   | arpOwedNil => exact h.arp_owed_nil
@@ -230,7 +238,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | ndOwedNsNil => exact h.nd_owedNs_nil
   | ndEnabledNone => exact h.nd_enabled_none
   | ndRsNil => exact h.nd_rs_nil
-  | ndIpv6Enabled => exact h.nd_ipv6_enabled
+  | ndIpv6Disabled => exact h.nd_ipv6_disabled
   | ndNotMissed => exact h.nd_not_missed
   | dupsNil => exact h.dups_nil
   | varsMtu => exact h.vars_mtu
@@ -292,6 +300,16 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
   | receiveLimitEq =>
     have e0 : s'.receive_limit = s.receive_limit := ha .receiveLimit (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | deviceMtuEq =>
+    have e0 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | deviceMtuLe =>
+    have e0 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
     simp only [BareFld.holds] at h ⊢
     simp only [e0]
     exact h
@@ -384,10 +402,11 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [BareFld.holds] at h ⊢
     simp only [g0]
     exact h
-  | ndIpv6Enabled =>
+  | ndIpv6Disabled =>
+    have e0 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
     have g0 : q'.nd.ipv6Disabled = q.nd.ipv6Disabled := hq .ndIpv6Disabled (by decide)
     simp only [BareFld.holds] at h ⊢
-    simp only [g0]
+    simp only [e0, g0]
     exact h
   | ndNotMissed =>
     have g0 : q'.nd.missedDeadline = q.nd.missedDeadline := hq .ndMissedDeadline (by decide)
@@ -400,9 +419,10 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [g0]
     exact h
   | varsMtu =>
+    have e0 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
     have g0 : q'.nd.vars = q.nd.vars := hq .ndVars (by decide)
     simp only [BareFld.holds] at h ⊢
-    simp only [g0]
+    simp only [e0, g0]
     exact h
   | varsHop =>
     have g0 : q'.nd.vars = q.nd.vars := hq .ndVars (by decide)
@@ -411,8 +431,9 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
   | sMtu =>
     have e0 : s'.nd.link_mtu = s.nd.link_mtu := ha .ndLinkMtu (by decide)
+    have e1 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
     simp only [BareFld.holds] at h ⊢
-    simp only [e0]
+    simp only [e0, e1]
     exact h
   | sHop =>
     have e0 : s'.nd.cur_hop_limit = s.nd.cur_hop_limit := ha .ndCurHopLimit (by decide)
@@ -523,6 +544,8 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         supportsLifetimes_eq := h .supportsLifetimesEq
         medium := h .medium
         receive_limit_eq := h .receiveLimitEq
+        device_mtu_eq := h .deviceMtuEq
+        device_mtu_le := h .deviceMtuLe
         clock_eq := h .clockEq
         arp_table_nil := h .arpTableNil
         arp_owed_nil := h .arpOwedNil
@@ -540,7 +563,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         nd_owedNs_nil := h .ndOwedNsNil
         nd_enabled_none := h .ndEnabledNone
         nd_rs_nil := h .ndRsNil
-        nd_ipv6_enabled := h .ndIpv6Enabled
+        nd_ipv6_disabled := h .ndIpv6Disabled
         nd_not_missed := h .ndNotMissed
         dups_nil := h .dupsNil
         vars_mtu := h .varsMtu

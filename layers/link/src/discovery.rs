@@ -8,9 +8,8 @@ use fictionet_proto_link::ndp;
 
 use crate::nd::{
     self, ALL_NODES, ALL_ROUTERS, Actions, DELAY_FIRST_PROBE_TIME_MS, Entry, Event, IsRouter,
-    MAX_ETHERNET_MTU, MAX_RTR_SOLICITATION_DELAY_MS, MAX_RTR_SOLICITATIONS, MIN_LINK_MTU,
-    NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, OwnState, RTR_SOLICITATION_INTERVAL_MS,
-    Reach, Routers, Solicit, Verdict,
+    MAX_RTR_SOLICITATION_DELAY_MS, MAX_RTR_SOLICITATIONS, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6,
+    Neighbour6, Own, OwnState, RTR_SOLICITATION_INTERVAL_MS, Reach, Routers, Solicit, Verdict,
 };
 use crate::ndwire::{self, Envelope, LinkOption, NdOut, Read};
 use crate::{Link, Medium, Memory, Owed, When};
@@ -33,6 +32,9 @@ impl<M: Memory> Link<M> {
     #[cold]
     #[inline(never)]
     pub fn discovery(&mut self, now: u64, _from: [u8; 6], p: &[u8]) -> bool {
+        if self.ipv6_disabled() {
+            return true;
+        }
         let Some(envelope) = ndwire::envelope(p) else {
             return false;
         };
@@ -55,6 +57,7 @@ impl<M: Memory> Link<M> {
             self.nd.dests.as_ref(),
             self.nd.cache.as_ref(),
             self.nd.routers.as_ref(),
+            self.device_mtu,
         ) else {
             return true;
         };
@@ -248,7 +251,7 @@ impl<M: Memory> Link<M> {
             self.nd.retrans_ms = clamp_ms(retrans_timer, u64::from(u32::MAX));
         }
         let timing_changed = reachable_changed | (retrans_timer != 0);
-        if (read.mtu >= MIN_LINK_MTU) & (read.mtu <= MAX_ETHERNET_MTU) {
+        if read.mtu != 0 {
             self.nd.link_mtu = read.mtu;
         }
         if (self.nd.cur_hop_limit != old_hop) | (self.nd.link_mtu != old_mtu) {
@@ -629,7 +632,7 @@ impl<M: Memory> Link<M> {
     #[cold]
     #[inline(never)]
     pub fn resolve6(&mut self, now: u64, address: u128) {
-        if (address == 0) | (address == 1) | nd::is_multicast(address) {
+        if self.ipv6_disabled() | (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
         }
         if now >= self.due {
@@ -689,6 +692,9 @@ impl<M: Memory> Link<M> {
     #[cold]
     #[inline(never)]
     pub fn sending6(&mut self, now: u64, address: u128, destination: u128) {
+        if self.ipv6_disabled() {
+            return;
+        }
         if !nd::is_multicast(address) & !nd::is_multicast(destination) & (destination != 0) {
             self.nd.set_dest(destination, address);
         }
@@ -716,6 +722,9 @@ impl<M: Memory> Link<M> {
     /// Advice from above that the path to a neighbour works (`Confirm`,
     /// RFC 4861 section 7.3.1).
     pub fn confirm6(&mut self, now: u64, confirm: Confirm) {
+        if self.ipv6_disabled() {
+            return;
+        }
         let address = confirm.neighbor;
         let before = self.nd.entry(address);
         let (after, actions) = nd::nud_step(before, Event::UpperConfirm);
@@ -751,7 +760,7 @@ impl<M: Memory> Link<M> {
 
     /// Installs `address`.
     fn install(&mut self, now: u64, address: u128, anycast: bool) {
-        if (address == 0) | (address == 1) | nd::is_multicast(address) {
+        if self.ipv6_disabled() | (address == 0) | (address == 1) | nd::is_multicast(address) {
             return;
         }
         // An address installed again replaces the one held, its test

@@ -77,12 +77,12 @@ theorem set_ipv4_broadcasts_loop0_spec (cap : Usize) (broadcasts places : Slice 
         have : at_.val < finalAt.val := by rw [hfin, hs1Len]; scalar_tac
         omega)]
 
-/-- Pack a `Link` into the 24-tuple returned by `Link.set_ipv4_broadcasts_loop1`. -/
+/-- Pack a `Link` into the 25-tuple returned by `Link.set_ipv4_broadcasts_loop1`. -/
 private def packLink {M A N O N6 R6 D6 Ow OU : Type _} (s : Link M A N O N6 R6 D6 Ow OU) :=
-  (s.medium, s.receive_limit, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts,
-    s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint,
-    s.keep_ms, s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up,
-    s.owed_up_start, s.owed_up_len, s.upward_notices, s.now, s.due, s.arp_due)
+  (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len,
+    s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used,
+    s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len,
+    s.owed_up, s.owed_up_start, s.owed_up_len, s.upward_notices, s.now, s.due, s.arp_due)
 
 /-- Pure inductive effect relation of the neighbour-clearing loop in
     `Link.set_ipv4_broadcasts`. -/
@@ -165,8 +165,8 @@ private theorem loop1_of_run
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     {cur final : Link M A N O N6 R6 D6 Ow OU} {at_ : Usize}
     (r : SetIpv4BroadcastsLoopRun mem cur at_ final) :
-    Link.set_ipv4_broadcasts_loop1 mem cur.medium cur.receive_limit cur.address cur.addresses
-      cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
+    Link.set_ipv4_broadcasts_loop1 mem cur.medium cur.receive_limit cur.device_mtu cur.address
+      cur.addresses cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
       cur.neighbours cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms
       cur.nd cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
       cur.upward_notices cur.now cur.due cur.arp_due at_ =
@@ -192,8 +192,8 @@ private theorem loop1_to_run_aux
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU) :
     ∀ (fuel : Nat) (cur final : Link M A N O N6 R6 D6 Ow OU) (at_ : Usize),
       Usize.max - at_.val ≤ fuel →
-      Link.set_ipv4_broadcasts_loop1 mem cur.medium cur.receive_limit cur.address cur.addresses
-        cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
+      Link.set_ipv4_broadcasts_loop1 mem cur.medium cur.receive_limit cur.device_mtu cur.address
+        cur.addresses cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
         cur.neighbours cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms
         cur.nd cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
         cur.upward_notices cur.now cur.due cur.arp_due at_ =
@@ -213,7 +213,7 @@ private theorem loop1_to_run_aux
     have hEq : cur = final := by
       cases cur; cases final
       simp only [packLink, Prod.mk.injEq] at h
-      rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl
     subst hEq
@@ -259,7 +259,7 @@ private theorem loop1_to_run_aux
       have hEq : cur = final := by
         cases cur; cases final
         simp only [packLink, Prod.mk.injEq] at h
-        rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rcases h with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         rfl
       subst hEq
@@ -275,16 +275,16 @@ theorem set_ipv4_broadcasts_to_run
   unfold Link.set_ipv4_broadcasts at h
   obtain ⟨⟨places, back⟩, hmut, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨places1, len⟩, hcopy, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨m, rl, a, addrs, alen, bc, bcap, blen, nb, nbu, nbh, km, um, nd_, ow, ows, owl,
+  obtain ⟨⟨m, rl, dm, a, addrs, alen, bc, bcap, blen, nb, nbu, nbh, km, um, nd_, ow, ows, owl,
     owu, owus, owul, upn, now_, due_, arpd⟩, hloop, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
   let afterLoop : Link M A N O N6 R6 D6 Ow OU :=
-    { medium := m, receive_limit := rl, address := a, addresses := addrs, addresses_len := alen,
-      ipv4_broadcasts := bc, broadcasts_capacity := bcap, broadcasts_len := blen,
-      neighbours := nb, neighbours_used := nbu, neighbour_hint := nbh, keep_ms := km,
-      unreachable_ms := um, nd := nd_, owed := ow, owed_start := ows, owed_len := owl,
-      owed_up := owu, owed_up_start := owus, owed_up_len := owul, upward_notices := upn,
-      now := now_, due := due_, arp_due := arpd }
+    { medium := m, receive_limit := rl, device_mtu := dm, address := a, addresses := addrs,
+      addresses_len := alen, ipv4_broadcasts := bc, broadcasts_capacity := bcap,
+      broadcasts_len := blen, neighbours := nb, neighbours_used := nbu, neighbour_hint := nbh,
+      keep_ms := km, unreachable_ms := um, nd := nd_, owed := ow, owed_start := ows,
+      owed_len := owl, owed_up := owu, owed_up_start := owus, owed_up_len := owul,
+      upward_notices := upn, now := now_, due := due_, arp_due := arpd }
   obtain ⟨afterTrim, htrim, h⟩ := Library.bind_ok_inv h
   obtain ⟨arpDue, harp, h⟩ := Library.bind_ok_inv h
   obtain rfl := Result.ok_injective h

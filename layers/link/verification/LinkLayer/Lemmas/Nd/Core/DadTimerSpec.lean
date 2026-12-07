@@ -312,7 +312,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
 /-- What `timers_loop0_spec` gives about `s'`, `es`, `q'`. -/
 structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop0 Mem s s.now at' = ok
-      (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
+      (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
        s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
@@ -446,14 +446,15 @@ theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : 
   exact ⟨hnew, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 abbrev LinkStateFields :=
-  Medium × Usize × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
+  Medium × Usize × U32 × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × Usize × NeighbourHint ×
     U64 × U64 × ArrayNd × Std.Array Owed 8#usize ×
     Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64
 
 abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let payload := fields.2
-  let addresses := payload.2.2
+  let device := payload.2
+  let addresses := device.2.2
   let bcasts := addresses.2.2
   let neighbours := bcasts.2.2.2
   let keep := neighbours.2.2.2
@@ -462,7 +463,8 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let clocks := owedUp.2.2.2.2
   { medium := fields.1
     receive_limit := payload.1
-    address := payload.2.1
+    device_mtu := device.1
+    address := device.2.1
     addresses := addresses.1
     addresses_len := addresses.2.1
     ipv4_broadcasts := bcasts.1

@@ -96,8 +96,9 @@ def discovery.Link.install
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  let b ← nd.is_multicast address
-  if ((address = 0#u128) || (address = 1#u128)) || b
+  let b ← Link.ipv6_disabled memoryMemoryInst self
+  let b1 ← nd.is_multicast address
+  if ((b || (address = 0#u128)) || (address = 1#u128)) || b1
   then ok self
   else
     let prev ← nd.Nd.own_place memoryMemoryInst self.nd address
@@ -109,12 +110,12 @@ def discovery.Link.install
           memoryMemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref
             self.nd.own
         let old ← Slice.index_usize s prev
-        let b1 ←
+        let b2 ←
           match old.state with
           | nd.OwnState.Tentative => ok false
           | nd.OwnState.Assigned => ok true
           | nd.OwnState.Duplicate => ok false
-        ok ((b1 && old.anycast) && anycast)
+        ok ((b2 && old.anycast) && anycast)
       else ok false
     let self1 ←
       if keep_na
@@ -129,12 +130,12 @@ def discovery.Link.install
         match self2.medium with
         | Medium.Ethernet => ok (Medium.Ethernet, true)
         | Medium.Ip => ok (Medium.Ip, false)
-      let (e, b1) ←
+      let (e, b2) ←
         match self2.nd.enabled with
         | nd.Enabled.No => ok (nd.Enabled.No, true)
         | nd.Enabled.Yes => ok (nd.Enabled.Yes, false)
       let self3 ←
-        if ethernet && b1
+        if ethernet && b2
         then
           do
           let i1 ← nd.MAX_RTR_SOLICITATION_DELAY_MS - 1#u64

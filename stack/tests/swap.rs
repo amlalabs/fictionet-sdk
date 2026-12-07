@@ -93,6 +93,7 @@ fn ethernet_link(last: u8) -> Link<LinkArrays> {
         Medium::Ethernet,
         [2, 0, 0, 0, 0, last],
         fictionet_core::NdSource::new([last; 32]),
+        fictionet_layer_link::MTU,
     )
     .expect("link arenas");
     link.addresses[0] = v4_bits(last);
@@ -433,6 +434,7 @@ fn out_of_order_ipv4_fragments_deliver_udp_larger_than_the_link_mtu() {
         Medium::Ip,
         [0; 6],
         fictionet_core::NdSource::new([2; 32]),
+        fictionet_layer_link::MTU,
     )
     .expect("link arenas");
     let mut stack = Chain::new(Chain::new(link, ip(2)), transports(2));

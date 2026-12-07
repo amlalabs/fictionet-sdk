@@ -96,7 +96,7 @@ structure SimInv (c : _root_.Link.Calls.Config) (dom rdom : List Ip6)
   not_overdue : ¬ q.nd.Overdue c cur_t
   transmits_one : c.transmits = 1
   bareIp_false : c.bareIp = false
-  mtu_bounds : minLinkMtu ≤ q.nd.vars.linkMtu ∧ q.nd.vars.linkMtu ≤ maxEthernetMtu
+  mtu_bounds : minLinkMtu ≤ q.nd.vars.linkMtu ∧ q.nd.vars.linkMtu ≤ c.deviceMtu
   own_nodup : (q.nd.own.map (·.address)).Nodup
   own_valid : ∀ o ∈ q.nd.own, OwnValid o
   dad_inv : ∀ o ∈ q.nd.own, ∀ d, o.status = .tentative d → d.sent ≤ 1
@@ -160,7 +160,7 @@ theorem SimInv.test_of_mem {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
 
 theorem SimInv.sender_wf {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t : Nat} (si : SimInv c dom rdom q cur_t) :
-    (q.nd.sender c).WellFormed := by
+    (q.nd.sender c).WellFormedUpTo c.deviceMtu := by
   refine ⟨si.mtu_bounds.1, si.mtu_bounds.2, c.station.recog.station_individual, ?_, ?_⟩
   · intro a ha
     rcases ha with hass | hprox | hdad
@@ -407,7 +407,8 @@ theorem sim_step_na {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       simp [_root_.Link.Calls.NdState.assigned, hmid_own]
     · funext a
       simp [_root_.Link.Calls.NdState.tentative, _root_.Link.Calls.NdState.test, hmid_own]
-  have hwf : (q_mid.nd.sender c).WellFormed := by rw [hsnd]; exact si.sender_wf
+  have hwf : (q_mid.nd.sender c).WellFormedUpTo c.deviceMtu := by
+    rw [hsnd]; exact si.sender_wf
   obtain ⟨opts, ip, icmp, r, w, hip_dst, hr_dst, hopt, heie⟩ :=
     build_na_encodes hwf rfl (fun _ => id) s1 anyc dstMac
       (by rw [hsnd, hs1_tgt]; exact hass)

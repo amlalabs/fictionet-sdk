@@ -200,7 +200,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       not_overdue := hnod
       transmits_one := by rw [inv.transmits_eq, inv.dad_one]; rfl
       bareIp_false := inv.bareIp_false
-      mtu_bounds := by rw [inv.vars_eq]; exact inv.mtu_bounds
+      mtu_bounds := by rw [inv.vars_eq, inv.device_mtu_eq]; exact inv.mtu_bounds
       own_nodup := hown_nodup
       own_valid := fun o ho => by
         rw [inv.own_eq, List.mem_filterMap] at ho

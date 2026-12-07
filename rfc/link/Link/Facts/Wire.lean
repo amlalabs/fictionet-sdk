@@ -187,6 +187,153 @@ theorem Nd.mustIgnoreConfigured_eq_mustIgnore (rx : Nd.Receiver)
         simp [hvc, hmax]
   | _ => rfl
 
+/-- When no configured MTU is set, or the configured MTU is at most 1500,
+`Nd.ReceivesConfigured` agrees with canonical `Nd.Receives`. -/
+theorem Nd.receivesConfigured_iff_receives (rx : Nd.Receiver)
+    (hle : ∀ c, rx.configuredMtu = some c → c ≤ Nd.maxEthernetMtu)
+    (ip : Nd.IpFields) (icmp : Bytes) (out : Nd.Outcome) :
+    Nd.ReceivesConfigured rx ip icmp out ↔ Nd.Receives rx ip icmp out := by
+  have hfun : Nd.mustIgnoreConfigured rx = Nd.mustIgnore rx :=
+    funext (Nd.mustIgnoreConfigured_eq_mustIgnore rx hle)
+  unfold Nd.ReceivesConfigured Nd.Receives
+  rw [hfun]
+
+/-- Header length of an Ethernet request: 18 octets with an outer C-tag, 14
+octets without one (IEEE 802.3 clause 3.2; IEEE 802.1Q clause 9.3). -/
+private theorem Eth.header_len_eq (r : Eth.Request) :
+    (Eth.header r).length = if r.tag.isSome then 18 else 14 := by
+  cases r with
+  | mk dst src tag body =>
+    cases tag <;> cases body <;>
+      simp [Eth.header, Eth.Client.lengthType, Eth.tciBytes, u16]
+
+/-- On untagged frames at `maxData = maxClientData` (1500), `Eth.EncodesUpTo`
+is equivalent to canonical `Eth.EncodesFor .basic` (1514 octets without FCS). -/
+theorem Eth.encodesUpTo_maxClientData_untagged_iff_basic (r : Eth.Request) (b : Bytes)
+    (huntagged : r.tag = none) :
+    Eth.EncodesUpTo Eth.maxClientData r b ↔ Eth.EncodesFor .basic r b := by
+  have hhdr : (Eth.header r).length = 14 := by simp [Eth.header_len_eq, huntagged]
+  constructor
+  · rintro ⟨hgrp, hllc, htyp, hctag, hvid, hpad⟩
+    have hdata : r.body.data.length ≤ Eth.maxClientData := by
+      cases hb : r.body with
+      | llc d => exact hllc d hb
+      | typed et d => exact (htyp et d hb).2.2
+    refine ⟨?_, hgrp, ?_, hllc, fun et d h => ⟨(htyp et d h).1, (htyp et d h).2.1⟩,
+      hctag, hvid, hpad⟩
+    · simp only [hhdr, Eth.FrameLimit.withoutFcs, Eth.maxClientData] at hdata ⊢; omega
+    · simp only [hhdr, Eth.FrameLimit.withoutFcs, Eth.maxClientData] at hdata ⊢; omega
+  · rintro ⟨hbasic, hgrp, -, hllc, htyp, hctag, hvid, hpad⟩
+    refine ⟨hgrp, hllc, fun et d h => ?_, hctag, hvid, hpad⟩
+    have hlt := htyp et d h
+    refine ⟨hlt.1, hlt.2, ?_⟩
+    simp only [hhdr, h, Eth.Client.data, Eth.FrameLimit.withoutFcs, Eth.maxClientData] at hbasic ⊢
+    omega
+
+/-- On C-tagged frames at `maxData = maxClientData` (1500), `Eth.EncodesUpTo`
+is equivalent to canonical `Eth.EncodesFor .qTagged` (1518 octets without FCS). -/
+theorem Eth.encodesUpTo_maxClientData_tagged_iff_qTagged (r : Eth.Request) (b : Bytes)
+    (htagged : r.tag.isSome = true) :
+    Eth.EncodesUpTo Eth.maxClientData r b ↔ Eth.EncodesFor .qTagged r b := by
+  have hhdr : (Eth.header r).length = 18 := by simp [Eth.header_len_eq, htagged]
+  constructor
+  · rintro ⟨hgrp, hllc, htyp, hctag, hvid, hpad⟩
+    have hdata : r.body.data.length ≤ Eth.maxClientData := by
+      cases hb : r.body with
+      | llc d => exact hllc d hb
+      | typed et d => exact (htyp et d hb).2.2
+    refine ⟨?_, hgrp, ?_, hllc, fun et d h => ⟨(htyp et d h).1, (htyp et d h).2.1⟩,
+      hctag, hvid, hpad⟩
+    · simp only [hhdr, Eth.FrameLimit.withoutFcs, Eth.maxClientData] at hdata ⊢; omega
+    · simp only [hhdr, Eth.FrameLimit.withoutFcs, Eth.maxClientData] at hdata ⊢; omega
+  · rintro ⟨hq, hgrp, -, hllc, htyp, hctag, hvid, hpad⟩
+    refine ⟨hgrp, hllc, fun et d h => ?_, hctag, hvid, hpad⟩
+    have hlt := htyp et d h
+    refine ⟨hlt.1, hlt.2, ?_⟩
+    simp only [hhdr, h, Eth.Client.data, Eth.FrameLimit.withoutFcs, Eth.maxClientData] at hq ⊢
+    omega
+
+/-- Frame length bound for `Eth.EncodesUpTo`: an untagged typed frame carrying
+client data up to `maxData` octets has wire length at most `max 60 (14 + maxData)`
+(and a C-tagged typed frame at most `max 64 (18 + maxData)`). -/
+theorem Eth.encodesUpTo_typed_length_le {maxData et : Nat} {d : Bytes} {r : Eth.Request} {b : Bytes}
+    (h : Eth.EncodesUpTo maxData r b) (hb : r.body = .typed et d) :
+    b.length ≤ max (if r.tag.isSome then 64 else Eth.minFrameNoFcs)
+      ((if r.tag.isSome then 18 else 14) + maxData) := by
+  rcases h with ⟨-, -, htyp, -, -, pad, hpad, rfl⟩
+  have hd : d.length ≤ maxData := (htyp et d hb).2.2
+  have hhdr : (Eth.header r).length = if r.tag.isSome then 18 else 14 := Eth.header_len_eq r
+  have hlen : (Eth.header r ++ r.body.data ++ pad).length =
+      (if r.tag.isSome then 18 else 14) + d.length + pad.length := by
+    simp [hhdr, hb, Eth.Client.data, Nat.add_assoc]
+  rw [hlen]
+  unfold Eth.padLengthOk at hpad
+  unfold Eth.minFrameNoFcs at hpad ⊢
+  simp only [hb, Eth.Client.data] at hpad
+  cases htag : r.tag.isSome <;>
+    simp only [htag, Bool.false_eq_true, ↓reduceIte] at hpad ⊢ <;> omega
+
+/-- At `maxMtu = maxClientData` (1500), `Eth.Ipv4EncodesUpTo` agrees with
+canonical `Eth.Ipv4Encodes` (both untagged and C-tagged). -/
+theorem Eth.ipv4EncodesUpTo_maxClientData_iff (dst src : Eth.Mac) (tag : Option Eth.Tci)
+    (datagram b : Bytes) :
+    Eth.Ipv4EncodesUpTo Eth.maxClientData dst src tag datagram b ↔
+      Eth.Ipv4Encodes dst src tag datagram b := by
+  unfold Eth.Ipv4EncodesUpTo Eth.Ipv4Encodes
+  dsimp only
+  cases tag with
+  | none =>
+    rw [Eth.encodesUpTo_maxClientData_untagged_iff_basic _ _ rfl]
+    constructor
+    · rintro ⟨hd, ⟨-, he⟩, hz⟩; exact ⟨hd, he, hz⟩
+    · rintro ⟨hd, he, hz⟩
+      refine ⟨hd, ⟨?_, he⟩, hz⟩
+      have hhdr : (Eth.header ⟨dst, src, none, .typed Eth.etherTypeIPv4 datagram⟩).length = 14 := by
+        simp [Eth.header_len_eq]
+      simp only [hhdr, Eth.Client.data, Eth.FrameLimit.withoutFcs, Eth.maxClientData] at hd ⊢
+      omega
+  | some t =>
+    rw [Eth.encodesUpTo_maxClientData_tagged_iff_qTagged _ _ rfl]
+    constructor
+    · rintro ⟨hd, ⟨-, he⟩, hz⟩; exact ⟨hd, he, hz⟩
+    · rintro ⟨hd, he, hz⟩
+      refine ⟨hd, ⟨?_, he⟩, hz⟩
+      have hhdr : (Eth.header ⟨dst, src, some t, .typed Eth.etherTypeIPv4 datagram⟩).length = 18 := by
+        simp [Eth.header_len_eq]
+      simp only [hhdr, Eth.Client.data, Eth.FrameLimit.withoutFcs, Eth.maxClientData] at hd ⊢
+      omega
+
+/-- At `maxMtu = maxEthernetMtu` (1500), `Nd.Sender.WellFormedUpTo` agrees
+with canonical `Nd.Sender.WellFormed`. -/
+theorem Nd.sender_wellFormedUpTo_maxEthernetMtu_iff (s : Nd.Sender) :
+    s.WellFormedUpTo Nd.maxEthernetMtu ↔ s.WellFormed := Iff.rfl
+
+/-- At `maxMtu = maxEthernetMtu` (1500), `Nd.EncodesUpTo` agrees with
+canonical `Nd.Encodes`. -/
+theorem Nd.encodesUpTo_maxEthernetMtu_iff (s : Nd.Sender) (cause : Nd.Cause) (body : Nd.Body)
+    (opts : List Nd.RawOption) (ip : Nd.IpFields) (icmp : Bytes) :
+    Nd.EncodesUpTo Nd.maxEthernetMtu s cause body opts ip icmp ↔
+      Nd.Encodes s cause body opts ip icmp := by
+  unfold Nd.EncodesUpTo
+  constructor
+  · rintro ⟨hwf, -, henc⟩
+    have hcl : max Nd.minLinkMtu (min s.linkMtu Nd.maxEthernetMtu) = s.linkMtu := by
+      have hlo := hwf.1
+      have hhi := hwf.2.1
+      omega
+    have hs : { s with linkMtu := max Nd.minLinkMtu (min s.linkMtu Nd.maxEthernetMtu) } = s := by
+      cases s; simp [hcl]
+    rwa [hs] at henc
+  · intro henc
+    have hwf : s.WellFormed := henc.1
+    have hlo := hwf.1
+    have hhi := hwf.2.1
+    have hcl : max Nd.minLinkMtu (min s.linkMtu Nd.maxEthernetMtu) = s.linkMtu := by omega
+    have hs : { s with linkMtu := max Nd.minLinkMtu (min s.linkMtu Nd.maxEthernetMtu) } = s := by
+      cases s; simp [hcl]
+    refine ⟨hwf, henc.2.2.2.2.2.2.2.2.2.2.2.2.2.1, ?_⟩
+    rwa [hs]
+
 end Link
 
 end

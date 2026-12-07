@@ -354,8 +354,7 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
     have hon' := finish_topRel_post.on_time
     exact ⟨s_u, es_all', hun, hrel'', hat', hon'⟩
 
-theorem arp_output_at {c : _root_.Link.Calls.Config}
-    {emission : ArrayLink} {state : _root_.Link.Calls.State} (valid : StateInv c emission state)
+theorem arp_output_at {emission : ArrayLink} (ownLen : emission.nd.own_len.val ≤ 4)
     (now : U64) (heldClock : min now.val (U64.max - 1) ≤ emission.now.val)
     (ready : emission.owed_len = 0#usize)
     (noNd : discovery.Link.nd_ready_len Mem emission emission.now = ok 0#usize)
@@ -370,7 +369,7 @@ theorem arp_output_at {c : _root_.Link.Calls.Config}
   have noAdvance : Link.advance Mem emission now = ok emission := by
     rw [advance_spec, ite_eq_right (not_callNow_gt heldClock)]
   obtain ⟨length, dad, ns, _, rs, nd_ready_len_post⟩ :=
-    LinkLayerNdWire.nd_ready_len_spec emission emission.now valid.own_len_le
+    LinkLayerNdWire.nd_ready_len_spec emission emission.now ownLen
   have dadRead := nd_ready_len_post.dad_run
   have nsRead := nd_ready_len_post.ns_run
   have rsRead := nd_ready_len_post.rs_run

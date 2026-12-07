@@ -29,7 +29,7 @@ theorem optModel_cons2 (rx : Link.Nd.Receiver) (k : Link.Nd.Kind) (src : Link.Nd
       else match LinkNdModel.optModel rx k src ((rest.map Link.ofWire).drop (8 * u.val - 2)) with
         | none => none
         | some tail => some
-            (if k.uses.contains t.val && !Link.Nd.mustIgnore rx (Link.Nd.interpret
+            (if k.uses.contains t.val && !Link.Nd.mustIgnoreConfigured rx (Link.Nd.interpret
                 ⟨t.val, u.val, (rest.map Link.ofWire).take (8 * u.val - 2)⟩)
               then Link.Nd.interpret ⟨t.val, u.val, (rest.map Link.ofWire).take (8 * u.val - 2)⟩ :: tail
               else tail) := by
@@ -317,7 +317,7 @@ theorem option_step (rx : Link.Nd.Receiver) (rcv : R)
         | .Ok (o2, d) => ((LinkNdOptions.headerKind H).uses.contains t.val &&
             Link.Nd.unusableOnEthernet (Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩)) = false ∧
           d = ((LinkNdOptions.headerKind H).uses.contains t.val &&
-            !Link.Nd.mustIgnore rx (Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩)) ∧
+            !Link.Nd.mustIgnoreConfigured rx (Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩)) ∧
           (d = true → LinkNdOptionRead.meaning icmp o2 =
             Link.Nd.interpret ⟨t.val, u.val, body.map Link.ofWire⟩)) →
       ∃ r, (do let a ← (t :: u :: rest).foldl (LinkNdDrive.step inst) (ok (.ok (evs, s)))

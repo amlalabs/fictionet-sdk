@@ -1087,13 +1087,13 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
               (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val) := by
   have resolved : ∃ x, Link.destination mi s (.V4 a) = ok (some x) ∧ hd = LinkEffect.resolvedHeader := by
     cases (LinkEffect.header_effect mi s rq _).mp answered with
-    | bare _ ip => rw [eth] at ip; cases ip
+    | bare _ _ ip => rw [eth] at ip; cases ip
     | v4 _ _ hop' send =>
       rw [hop] at hop'
       cases hop'
       cases send with
       | resolved dest _ => exact ⟨_, dest, rfl⟩
-    | v6 _ _ hop' _ => rw [hop] at hop'; cases hop'
+    | v6 _ _ _ hop' _ => rw [hop] at hop'; cases hop'
   obtain ⟨x, er, rfl⟩ := resolved
   unfold Link.destination at er
   obtain ⟨⟨o, slot⟩, eslot, er⟩ := Library.bind_ok_inv er
@@ -1136,7 +1136,7 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     unfold Link.wrap_resolved
     rw [Machines.call_time_eq, Std.bind_ok]
     cases s' with
-    | mk m rl addr addrs al bc bcap blen nb nbu nbh km um nd ow os ol ou ous oul un nw du ad =>
+    | mk m rl dm addr addrs al bc bcap blen nb nbu nbh km um nd ow os ol ou ous oul un nw du ad =>
       simp only at hmed' haddr'
       subst hmed' haddr'
       simp [hop, ether_type, Std.bind_ok, ew]
@@ -1184,6 +1184,144 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
         simp only [Link.Eth.Client.typed.injEq] at h
         obtain ⟨rfl, -⟩ := h
         decide
+      · intro _ d h
+        simp only [Link.Eth.Client.typed.injEq] at h
+        exact absurd h.1 (by decide)
+      · intro t h; cases h
+      · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hd, List.length_replicate,
+          Link.Eth.padLengthOk, Link.Eth.minFrameNoFcs, Link.Eth.Client.data]
+        omega
+
+/-- The device-MTU sibling of `wrap_sends`: when the output slice fits within
+`s.device_mtu + 14` octets, the padded Ethernet frame satisfies
+`Eth.SendsIpv4UpTo s.device_mtu.val`. -/
+theorem wrap_sends_up_to (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
+    (hv : mi.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok v)
+    (bcast : Slice U32)
+    (hb : mi.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref s.ipv4_broadcasts = ok bcast)
+    (now : U64) (rq : fictionet_interface_packets.Frame Std.U32)
+    (a : Std.Array U8 4#usize) (out : Slice U8) (st : Link.Arp.Station) (tbl : Link.Arp.Table)
+    (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
+    (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
+    (answered : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mi s rq =
+      ok (.Now hd))
+    (room : hd.len.val ≤ out.length) (fits : out.length ≤ s.device_mtu.val + 14)
+    (hrd : st.hrd = Link.Arp.hrdEthernet) (hw : st.hw = s.address.val.map Link.ofWire)
+    (individual : (s.address.val.getD 0 0#u8).val % 2 = 0)
+    (cache : ∀ n ∈ v.val, n.kept = .Resolved → s.now.val < n.until.val →
+      ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
+        (⟨Link.Eth.etherTypeIPv4, b.val.map Link.ofWire, n.link.val.map Link.ofWire⟩ : Link.Arp.Entry) ∈ tbl)
+    (hint_ok : s.neighbour_hint.until ≠ 0#u64 →
+      ∃ n, v.val[s.neighbour_hint.at.val]? = some n ∧ n.kept = .Resolved ∧
+        n.address = s.neighbour_hint.address ∧ n.link = s.neighbour_hint.link ∧
+        n.until = s.neighbour_hint.until) :
+    ∃ s' out', Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap mi s now rq out =
+        ok (s', out') ∧ s' = { s with neighbour_hint := s'.neighbour_hint } ∧
+      hd.len.val = 14 ∧ hd.least.val = 60 ∧ out'.length = out.length ∧
+      out'.val.drop 14 = out.val.drop 14 ∧
+      Link.Eth.SendsIpv4UpTo s.device_mtu.val st tbl
+        ⟨a.val.map Link.ofWire, (out.val.drop 14).map Link.ofWire, rq.tos.val⟩
+        (.frame (out'.val.map Link.ofWire ++ List.replicate (hd.least.val - out.length) 0))
+        (fun p => p = [255, 255, 255, 255] ∨
+          ∃ b : Std.Array U8 4#usize, p = b.val.map Link.ofWire ∧
+            let address := core.num.U32.from_be_bytes b
+            address = core.num.U32.MAX ∨
+              (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val) := by
+  have resolved : ∃ x, Link.destination mi s (.V4 a) = ok (some x) ∧ hd = LinkEffect.resolvedHeader := by
+    cases (LinkEffect.header_effect mi s rq _).mp answered with
+    | bare _ _ ip => rw [eth] at ip; cases ip
+    | v4 _ _ hop' send =>
+      rw [hop] at hop'
+      cases hop'
+      cases send with
+      | resolved dest _ => exact ⟨_, dest, rfl⟩
+    | v6 _ _ _ hop' _ => rw [hop] at hop'; cases hop'
+  obtain ⟨x, er, rfl⟩ := resolved
+  unfold Link.destination at er
+  obtain ⟨⟨o, slot⟩, eslot, er⟩ := Library.bind_ok_inv er
+  simp only [Std.uncurry_apply_pair, ok.injEq] at er
+  subst er
+  obtain ⟨hslot, hr⟩ := destination_slot_v4_of_ok mi s v hv bcast hb hint_ok a (some x) slot eslot
+  obtain ⟨s', edfs, hframe⟩ : ∃ s', Link.destination_for_send mi s (.V4 a) = ok (some x, s') ∧
+      s' = { s with neighbour_hint := s'.neighbour_hint } := by
+    unfold Link.destination_for_send
+    rw [eslot, Std.bind_ok]
+    simp only [Std.uncurry_apply_pair]
+    by_cases hmax : slot = core.num.Usize.MAX
+    · simp only [hmax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+      exact ⟨s, rfl, rfl⟩
+    · simp only [bne_iff_ne, ne_eq, hmax, not_false_eq_true, ↓reduceIte]
+      obtain ⟨hlt, n, hget, -, -, -, -⟩ := hslot hmax
+      obtain ⟨n', en', -⟩ := ok_of_spec (Slice.index_usize_spec v slot (by scalar_tac))
+      unfold Link.remember_neighbour
+      rw [hv, Std.bind_ok, en', Std.bind_ok, Std.bind_ok]
+      exact ⟨{ s with neighbour_hint := { «at» := slot, address := n'.address, link := n'.link, «until» := n'.until } },
+        rfl, rfl⟩
+  have h14 : (HEADER : Usize).val = 14 := by simp [HEADER]
+  have h60 : (MIN_FRAME : Usize).val = 60 := by simp [MIN_FRAME]
+  simp only [LinkEffect.resolvedHeader, h14, h60] at room ⊢
+  obtain ⟨out', ew, hw'⟩ := ok_of_spec (write_header_spec out x s.address IPV4 room)
+  have hx6 : x.val.length = 6 := x.property
+  have ha6 : s.address.val.length = 6 := s.address.property
+  have hb2 : (core.num.U16.to_be_bytes IPV4).val.length = 2 := (core.num.U16.to_be_bytes IPV4).property
+  have hol : 14 ≤ out.val.length := room
+  have hlen : out'.val.length = out.val.length := by
+    rw [hw']; simp only [List.length_append, List.length_drop, hx6, ha6, hb2]; omega
+  have hdrop : out'.val.drop 14 = out.val.drop 14 := by
+    rw [hw', List.drop_append, List.drop_append, List.drop_append]
+    simp [hx6, ha6, hb2]
+  refine ⟨s', out', ?_, hframe, by simp, by simp, hlen, hdrop, ?_⟩
+  · rw [wrap_eth mi s now rq out a eth hop, edfs, Std.bind_ok]
+    simp only [Std.uncurry_apply_pair]
+    have hmed' : s'.medium = .Ethernet := by rw [hframe]; exact eth
+    have haddr' : s'.address = s.address := by rw [hframe]
+    unfold Link.wrap_resolved
+    rw [Machines.call_time_eq, Std.bind_ok]
+    cases s' with
+    | mk m rl dm addr addrs al bc bcap blen nb nbu nbh km um nd ow os ol ou ous oul un nw du ad =>
+      simp only at hmed' haddr'
+      subst hmed' haddr'
+      simp [hop, ether_type, Std.bind_ok, ew]
+  · refine ⟨hrd, macOf x, macOf s.address, by rw [macOf_toList, hw], ?_, ?_⟩
+    · obtain ⟨x0, x1, x2, x3, hx⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by
+        have ha := a.property
+        match h : a.val, ha with
+        | [x0, x1, x2, x3], _ => exact ⟨x0, x1, x2, x3, rfl⟩
+      rcases hr x rfl with ⟨hb, rfl⟩ | ⟨hm, hxv⟩ | ⟨n, hn, hna, h0, hnt, rfl⟩
+      · right; left
+        refine ⟨hb, ?_⟩
+        apply Vector.toList_inj.mp
+        rw [macOf_toList]
+        simp [BROADCAST, Array.repeat, Link.Eth.broadcast]
+        rfl
+      · right; right
+        refine ⟨Link.ofWire x0, Link.ofWire x1, Link.ofWire x2, Link.ofWire x3, by simp [hx], ?_, ?_⟩
+        · rw [ofWire_toNat]; simpa [hx] using hm
+        · apply Vector.toList_inj.mp
+          rw [macOf_toList, hxv]
+          simp [hx, ofWire_and127]
+          and_intros <;> rfl
+      · left
+        exact ⟨_, cache n hn h0 hnt a hna.symm, rfl, rfl, by rw [macOf_toList]⟩
+    · have hd : ((out.val.drop 14).map Link.ofWire).length = out.length - 14 := by
+        simp [Slice.length]
+      have hframe : out'.val.map Link.ofWire ++ List.replicate (60 - out.length) 0 =
+          Link.Eth.header ⟨macOf x, macOf s.address, none,
+            .typed Link.Eth.etherTypeIPv4 ((out.val.drop 14).map Link.ofWire)⟩ ++
+            (out.val.drop 14).map Link.ofWire ++ List.replicate (60 - out.length) 0 := by
+        rw [header_bytes, macOf_toList, macOf_toList, hw']
+        simp
+      refine ⟨by rw [hd]; omega, ⟨?_, ?_, ?_, ?_, ?_, ⟨List.replicate (60 - out.length) 0, ?_, hframe⟩⟩,
+        ⟨List.replicate (60 - out.length) 0, by simp, hframe⟩⟩
+      · have e0 : (macOf s.address)[0] = Link.ofWire (s.address.val.getD 0 0#u8) := by
+          simp [macOf]
+        simp only [Link.Eth.isGroup, beq_eq_false_iff_ne, e0, ofWire_toNat]
+        omega
+      · intro d h; cases h
+      · intro et d h
+        simp only [Link.Eth.Client.typed.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨by decide, by decide, by rw [hd]; omega⟩
       · intro _ d h
         simp only [Link.Eth.Client.typed.injEq] at h
         exact absurd h.1 (by decide)

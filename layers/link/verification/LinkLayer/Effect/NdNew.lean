@@ -42,6 +42,7 @@ structure NdNewRun
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6) (dests : D6)
+    (linkMtu : U32)
     (out : nd.Nd M A N O N6 R6 D6 Ow OU) (w : NdNewWitness O N6 R6 D6) : Prop where
   intoStream : fictionet_core.entropy.NdSource.into_stream source = ok w.stream
   sampleCall : nd.sample_from w.stream nd.REACHABLE_TIME_MS = ok (w.reachableMs, w.nextStream)
@@ -67,7 +68,7 @@ structure NdNewRun
   reachableEq : out.reachable_ms = w.reachableMs
   retransEq : out.retrans_ms = nd.RETRANS_TIMER_MS
   curHopLimitEq : out.cur_hop_limit = 0#u8
-  linkMtuEq : out.link_mtu = nd.MAX_ETHERNET_MTU
+  linkMtuEq : out.link_mtu = linkMtu
   dadTransmitsEq : out.dad_transmits = nd.DUP_ADDR_DETECT_TRANSMITS
   loopbackEq : out.loopback = nd.Loopback.No
   solicitationsEq : out.solicitations = 0#u8
@@ -86,9 +87,10 @@ theorem nd_new_to_run
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6) (dests : D6)
+    (linkMtu : U32)
     (out : nd.Nd M A N O N6 R6 D6 Ow OU)
-    (h : nd.Nd.new mem source own cache routers dests = ok out) :
-    ∃ w, NdNewRun mem source own cache routers dests out w := by
+    (h : nd.Nd.new mem source own cache routers dests linkMtu = ok out) :
+    ∃ w, NdNewRun mem source own cache routers dests linkMtu out w := by
   unfold nd.Nd.new at h
   obtain ⟨stream, hinto, h⟩ := bind_ok_elim h
   obtain ⟨⟨reachableMs, nextStream⟩, hsample, h⟩ := bind_ok_elim h
@@ -156,9 +158,10 @@ theorem nd_new_of_run
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6) (dests : D6)
+    (linkMtu : U32)
     (out : nd.Nd M A N O N6 R6 D6 Ow OU) {w : NdNewWitness O N6 R6 D6}
-    (r : NdNewRun mem source own cache routers dests out w) :
-    nd.Nd.new mem source own cache routers dests = ok out := by
+    (r : NdNewRun mem source own cache routers dests linkMtu out w) :
+    nd.Nd.new mem source own cache routers dests linkMtu = ok out := by
   unfold nd.Nd.new
   simp only [Std.bind_ok, r.intoStream, r.sampleCall, r.ownMut, r.ownFill,
     r.cacheMut, r.cacheFill, r.routersMut, r.routersFill, r.destsMut, r.destsFill,
@@ -180,10 +183,11 @@ theorem nd_new_effect
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
     (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6) (dests : D6)
+    (linkMtu : U32)
     (out : nd.Nd M A N O N6 R6 D6 Ow OU) :
-    nd.Nd.new mem source own cache routers dests = ok out ↔
-      ∃ w, NdNewRun mem source own cache routers dests out w :=
-  ⟨nd_new_to_run mem source own cache routers dests out,
-   fun ⟨_, r⟩ => nd_new_of_run mem source own cache routers dests out r⟩
+    nd.Nd.new mem source own cache routers dests linkMtu = ok out ↔
+      ∃ w, NdNewRun mem source own cache routers dests linkMtu out w :=
+  ⟨nd_new_to_run mem source own cache routers dests linkMtu out,
+   fun ⟨_, r⟩ => nd_new_of_run mem source own cache routers dests linkMtu out r⟩
 
 end LinkEffect

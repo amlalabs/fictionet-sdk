@@ -46,7 +46,7 @@ namespace fictionet_layer_link
 /-- [fictionet_layer_link::arrive_ip]:
     Source: 'layers/link/src/lib.rs' -/
 def arrive_ip
-  (octets : Slice Std.U8) :
+  (octets : Slice Std.U8) (ipv6_disabled : Bool) :
   Result (fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice
     Std.U8)) fictionet_interface_frames.Device)
   := do
@@ -66,13 +66,16 @@ def arrive_ip
         ok (fictionet_core.layer.Arrival.Up
           (fictionet_interface_packets.ToIp.Packet input))
     | 6#uscalar =>
-      let o ←
-        input_of IPV6 fictionet_interface_packets.LinkCast.Unicast octets
-      match o with
-      | none => ok fictionet_core.layer.Arrival.Done
-      | some input =>
-        ok (fictionet_core.layer.Arrival.Up
-          (fictionet_interface_packets.ToIp.Packet input))
+      if ipv6_disabled
+      then ok fictionet_core.layer.Arrival.Done
+      else
+        let o ←
+          input_of IPV6 fictionet_interface_packets.LinkCast.Unicast octets
+        match o with
+        | none => ok fictionet_core.layer.Arrival.Done
+        | some input =>
+          ok (fictionet_core.layer.Arrival.Up
+            (fictionet_interface_packets.ToIp.Packet input))
     | _ => ok fictionet_core.layer.Arrival.Done
 
 /-- [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::arrive]:
@@ -105,8 +108,10 @@ def
   then
     if i > self.receive_limit
     then ok (fictionet_core.layer.Arrival.Done, { self with medium := m })
-    else let a ← arrive_ip below.bytes
-         ok (a, { self with medium := m })
+    else
+      let b1 ← Link.ipv6_disabled memoryMemoryInst { self with medium := m }
+      let a ← arrive_ip below.bytes b1
+      ok (a, { self with medium := m })
   else
     let self1 ← Link.advance memoryMemoryInst { self with medium := m } now1
     if i > self.receive_limit

@@ -798,12 +798,8 @@ theorem deliver_option_total (header : ndp.Header) (option : ndp.NdOption) (role
       split <;> exact ⟨_, rfl⟩
     | Mtu m =>
       obtain ⟨e, he⟩ := LinkNdDerived.role_eq role .Host |>.imp fun _ h => h.1
-      simp only [he, bind_ok]
-      split
-      · exact ⟨_, rfl⟩
-      · cases mtu with
-        | none => exact ⟨_, rfl⟩
-        | some limit => simp only; split <;> exact ⟨_, rfl⟩
+      cases mtu <;> simp only [he, bind_ok, core.option.Option.unwrap_or, lift] <;>
+        split <;> exact ⟨_, rfl⟩
     | _ => exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 

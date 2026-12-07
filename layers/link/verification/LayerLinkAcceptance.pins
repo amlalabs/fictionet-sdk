@@ -1,5 +1,5 @@
 theorem LinkLayerNdBridge.link_meets_rfc
-statement 2863389420
+statement 2578762022
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040
@@ -62,10 +62,10 @@ spec Link.Spec.Wire Link.Arp.opRequest 4033374244608145070
 spec Link.Spec.HostRules Link.Arp.receive 3818044322050458958
 spec Link.Spec.HostRules Link.Arp.receiveWithLock 11598186731260669224
 framework RfcFormLinkCalls Link.Calls.Above 16034097681468910514
-framework RfcFormLinkCalls Link.Calls.Accepts 9478624182533346709
+framework RfcFormLinkCalls Link.Calls.Accepts 12257374928621842886
 framework RfcFormLinkCalls Link.Calls.Below 16819428355878686761
 framework RfcFormLinkCalls Link.Calls.CarriesNd 9634427357552847700
-framework RfcFormLinkCalls Link.Calls.Config 3607489884923852465
+framework RfcFormLinkCalls Link.Calls.Config 3836708009578380441
 framework RfcFormLinkCalls Link.Calls.Done 17012285878803086483
 framework RfcFormLinkCalls Link.Calls.Down 13357239973293235235
 framework RfcFormLinkCalls Link.Calls.Ev 11193697444081307354
@@ -74,28 +74,28 @@ framework RfcFormLinkCalls Link.Calls.NaUnicastDstOk 4753630694244338588
 framework RfcFormLinkCalls Link.Calls.NdState 18075872909699637088
 framework RfcFormLinkCalls Link.Calls.NsAddressed 10539886331522106279
 framework RfcFormLinkCalls Link.Calls.OwnRefused 4518623323866643263
-framework RfcFormLinkCalls Link.Calls.SendRefusable 13547913380879573490
+framework RfcFormLinkCalls Link.Calls.SendRefusable 14934732736979721626
 framework RfcFormLinkCalls Link.Calls.Solicited 8697058450131515250
 framework RfcFormLinkCalls Link.Calls.State 11563763877087593658
-framework RfcFormLinkCalls Link.Calls.Step 6254614645026342079
-framework RfcFormLinkCalls Link.Calls.StepOwn 10955063622447888044
+framework RfcFormLinkCalls Link.Calls.Step 16958244769066564845
+framework RfcFormLinkCalls Link.Calls.StepOwn 2582585687337201626
 framework RfcFormLinkCalls Link.Calls.Up 8154276676063570538
 framework RfcFormLinkCalls Link.Calls.filterAssignedNa 6236622698530296555
 framework RfcFormLinkReading Link.Calls.linkAddressOf 15706913321887964346
 framework RfcFormLinkReading Link.Calls.linkAddressReportOf 7733591991461348396
 framework RfcFormLinkReading Link.Calls.linkBytes16 2665648667073617679
 framework RfcFormLinkReading Link.Calls.linkBytes4 543111150095614929
-framework RfcFormLinkReading Link.Calls.linkLayerConfig 5100458909105002002
+framework RfcFormLinkReading Link.Calls.linkLayerConfig 8296854562967144386
 framework RfcFormLinkReading Link.Calls.linkMacOf 14049629574346979560
 framework RfcFormLinkReading Link.Calls.linkMacOrDefault 909204007441705750
 framework RfcFormLinkReading Link.Calls.linkMacOrDefault_individual 2878185044751421812
-framework RfcFormLinkReading Link.Calls.linkMaxFrame 8962812714700689197
+framework RfcFormLinkReading Link.Calls.linkMaxFrameFor 7053602041520285417
 framework RfcFormLinkReading Link.Calls.linkParametersOf 11096090673806167612
 framework RfcFormLinkReading Link.Calls.linkReading 6197583472200806275
 framework RfcFormLinkReading Link.Calls.linkRouterPlaces 13248138340414901812
 framework RfcFormLinkReading Link.Calls.linkSendRefusalOf 12917986858570384796
 framework RfcFormLinkReading Link.Calls.linkSized 14403478283452753611
-framework RfcFormLinkReading Link.Calls.linkSizedDown 4078357402191637866
+framework RfcFormLinkReading Link.Calls.linkSizedDownFor 6056054425734981188
 framework RfcFormLinkCalls Link.Calls.missedAt 9753062332749323597
 framework RfcFormLinkCalls Link.Calls.mtus 6063860297596291672
 framework RfcFormLinkCalls Link.Calls.nsReplyMac 15223115472000040024
@@ -106,12 +106,13 @@ framework RfcFormLinkCalls Link.Calls.slla 4046979493213737878
 framework RfcFormLinkCalls Link.Calls.tlla 5768431144056777017
 spec Link.Spec.Wire Link.Eth.Client 7356657957213287018
 spec Link.Spec.Wire Link.Eth.Encodes 2644249470176333537
+spec Link.Spec.Wire Link.Eth.EncodesUpTo 6008080611999209732
 spec Link.Spec.Wire Link.Eth.Error 12356548377839118349
 spec Link.Spec.Wire Link.Eth.Frame 11611754395832327811
 spec Link.Spec.Wire Link.Eth.FrameLimit 14584031991975328429
 spec Link.Spec.HostRules Link.Eth.HandsUp 16985990325075326416
 spec Link.Spec.HostRules Link.Eth.HandsUpClient 5231102431054894263
-spec Link.Spec.Wire Link.Eth.Ipv4Encodes 10431231620820767429
+spec Link.Spec.Wire Link.Eth.Ipv4EncodesUpTo 6362320714616455007
 spec Link.Spec.HostRules Link.Eth.Ipv4Sent 581366013310945269
 spec Link.Spec.Interface Link.Eth.Mac 929761111598729135
 spec Link.Spec.HostRules Link.Eth.OwnMulticast 4759294288412145133
@@ -119,7 +120,7 @@ spec Link.Spec.Wire Link.Eth.Payload 10895787138324520457
 spec Link.Spec.Wire Link.Eth.Receives 5660921889685015751
 spec Link.Spec.HostRules Link.Eth.Recognition 14500572253687906111
 spec Link.Spec.Wire Link.Eth.Request 5351521372080638774
-spec Link.Spec.HostRules Link.Eth.SendsIpv4 7758381510364957870
+spec Link.Spec.HostRules Link.Eth.SendsIpv4UpTo 10868478490519097457
 spec Link.Spec.Wire Link.Eth.Tci 13618125260226724531
 spec Link.Spec.Wire Link.Eth.ZeroPadded 16919053081226373769
 spec Link.Spec.Wire Link.Eth.broadcast 1188751331603061430
@@ -151,14 +152,15 @@ spec Link.Spec.Interface Link.Nd.AdvertisementState 11106499109769937329
 spec Link.Spec.Wire Link.Nd.Body 14523201248413663305
 spec Link.Spec.Wire Link.Nd.Cause 9700486089091598907
 spec Link.Spec.Wire Link.Nd.Encodes 17210309894010725266
-spec Link.Spec.Core Link.Nd.EncodesInEthernet 8368526478887588693
+spec Link.Spec.Core Link.Nd.EncodesInEthernetUpTo 16255726841786166487
+spec Link.Spec.Wire Link.Nd.EncodesUpTo 15661213142999229590
 spec Link.Spec.Wire Link.Nd.Error 4365595898033416793
 spec Link.Spec.Core Link.Nd.EthFrameOk 5524838216611707245
 spec Link.Spec.HostRules Link.Nd.Expiry 35579149499642985
 spec Link.Spec.Core Link.Nd.ExtensionChain 10464563882319549355
 spec Link.Spec.Interface Link.Nd.Ip6 18048150728350328710
 spec Link.Spec.Wire Link.Nd.IpFields 17262692718816330127
-spec Link.Spec.Core Link.Nd.Ipv6Encodes 4959628325672951012
+spec Link.Spec.Core Link.Nd.Ipv6EncodesUpTo 9321099166126438021
 spec Link.Spec.Core Link.Nd.Ipv6Layer 14599502751454081662
 spec Link.Spec.Core Link.Nd.Ipv6PacketMatches 9634855378224307025
 spec Link.Spec.Wire Link.Nd.Kind 13652528395898548481
@@ -172,6 +174,7 @@ spec Link.Spec.Core Link.Nd.ProtectedRedirectMaximal 18318534344009535090
 spec Link.Spec.Wire Link.Nd.RawOption 9258946468007505154
 spec Link.Spec.Interface Link.Nd.Receiver 8509330968318819024
 spec Link.Spec.Wire Link.Nd.Receives 10564204960309842437
+spec Link.Spec.Wire Link.Nd.ReceivesConfigured 1750738365733252742
 spec Link.Spec.Wire Link.Nd.RedirectHop 3867806944667903323
 spec Link.Spec.Wire Link.Nd.RedirectQuote 3620731890740804291
 spec Link.Spec.Interface Link.Nd.Role 18348592425813624413
@@ -215,6 +218,7 @@ spec Link.Spec.Wire Link.Nd.mayIgnore 13718575219903379675
 spec Link.Spec.Interface Link.Nd.minLinkMtu 17587227853999984808
 spec Link.Spec.Wire Link.Nd.multicastMac 13258713362399737098
 spec Link.Spec.Wire Link.Nd.mustIgnore 9939093358678169703
+spec Link.Spec.Wire Link.Nd.mustIgnoreConfigured 16210053206225237000
 spec Link.Spec.Wire Link.Nd.onesSum 18332886177947508215
 spec Link.Spec.Wire Link.Nd.optMtu 16649671537832994372
 spec Link.Spec.Wire Link.Nd.optPrefixInfo 10654481951765554580
@@ -231,12 +235,12 @@ spec Link.Spec.Wire Link.Nd.solicitedNode 7804135595572924465
 spec Link.Spec.HostRules Link.Nd.unspecified 10962319111096782372
 spec Link.Spec.Wire Link.Nd.unusableOnEthernet 16519575252338346867
 spec Link.Spec.Wire Link.Nd.usedOptions 11627372810166977957
-framework RfcFormLinkStation Link.Station.Config 5002864048306851266
+framework RfcFormLinkStation Link.Station.Config 11537608982443800283
 framework RfcFormLinkStation Link.Station.Done 5118245061720947602
 framework RfcFormLinkStation Link.Station.Ev 17592527149732287684
 framework RfcFormLinkStation Link.Station.Owed 5155675556054011797
 framework RfcFormLinkStation Link.Station.State 7360450837496043747
-framework RfcFormLinkStation Link.Station.Step 16851497656031371813
+framework RfcFormLinkStation Link.Station.Step 16723632657843379995
 framework RfcFormLinkStation Link.Station.lockMs 9336625717736773060
 framework LayerRfc Machines.Calls.Api 15461962142918795654
 framework LayerRfc Machines.Calls.Asked 9627159116702367509
@@ -392,6 +396,8 @@ framework RfcFormLinkCalls Link.Calls.Below.rec 4021066285439969756
 framework RfcFormLinkCalls Link.Calls.Config.allowClaimEviction 1216376379784445522
 framework RfcFormLinkCalls Link.Calls.Config.answerOnlyKnownNs 17786993966986207378
 framework RfcFormLinkCalls Link.Calls.Config.bareIp 9018630321177782417
+framework RfcFormLinkCalls Link.Calls.Config.configuredMtuBound 8120915272817523901
+framework RfcFormLinkCalls Link.Calls.Config.deviceMtu 17896964844560971751
 framework RfcFormLinkCalls Link.Calls.Config.hardwareLinkLocal 16060381215849454449
 framework RfcFormLinkCalls Link.Calls.Config.loopback 11410553089981576634
 framework RfcFormLinkCalls Link.Calls.Config.maxAddrs4 9615671194894056117
@@ -401,7 +407,7 @@ framework RfcFormLinkCalls Link.Calls.Config.maxResolutionOwedUp 188465751633447
 framework RfcFormLinkCalls Link.Calls.Config.maxRouters 16883172519295290025
 framework RfcFormLinkCalls Link.Calls.Config.maxRtrAdvInterval 15076620107898307797
 framework RfcFormLinkCalls Link.Calls.Config.minRtrAdvInterval 15909945126911651812
-framework RfcFormLinkCalls Link.Calls.Config.mk 9761812628832093167
+framework RfcFormLinkCalls Link.Calls.Config.mk 13816721076752956935
 framework RfcFormLinkCalls Link.Calls.Config.resolutionOwedUp 17892114173165596577
 framework RfcFormLinkCalls Link.Calls.Config.station 15202988732303394477
 framework RfcFormLinkCalls Link.Calls.Config.supportsLifetimes 17238522797452211634
@@ -485,7 +491,7 @@ framework RfcFormLinkCalls Link.Calls.NdState.ras 12039972146842907941
 framework RfcFormLinkCalls Link.Calls.NdState.retransChangedAt 1677086329989786209
 framework RfcFormLinkCalls Link.Calls.NdState.routers 10236792592763435411
 framework RfcFormLinkCalls Link.Calls.NdState.rs 864281972253776413
-framework RfcFormLinkCalls Link.Calls.NdState.rx 17047771273791136107
+framework RfcFormLinkCalls Link.Calls.NdState.rx 14554895001628312204
 framework RfcFormLinkCalls Link.Calls.NdState.sender 16951983538836985192
 framework RfcFormLinkCalls Link.Calls.NdState.sent 8415740224336378154
 framework RfcFormLinkCalls Link.Calls.NdState.setEntry 14597421212616672687
@@ -522,11 +528,11 @@ framework RfcFormLinkCalls Link.Calls.State.arp 12353964246854070064
 framework RfcFormLinkCalls Link.Calls.State.at 8443028649302612098
 framework RfcFormLinkCalls Link.Calls.State.dups 4679887319601620837
 framework RfcFormLinkCalls Link.Calls.State.failed4 13740161049208235880
-framework RfcFormLinkCalls Link.Calls.State.initial 13729361112713296341
+framework RfcFormLinkCalls Link.Calls.State.initial 3046437395739530727
 framework RfcFormLinkCalls Link.Calls.State.mk 2224564393273699708
 framework RfcFormLinkCalls Link.Calls.State.nd 9783433623170943798
 framework RfcFormLinkCalls Link.Calls.State.reportOf 8318056259007036164
-framework RfcFormLinkCalls Link.Calls.State.station 16190155075860700621
+framework RfcFormLinkCalls Link.Calls.State.station 3713315032587524358
 framework RfcFormLinkCalls Link.Calls.Step._proof_1 16358006786845817143
 framework RfcFormLinkCalls Link.Calls.Step._sparseCasesOn_1 3003787699615399106
 framework RfcFormLinkCalls Link.Calls.Step._sparseCasesOn_13 768155284825156237
@@ -831,6 +837,7 @@ spec Link.Spec.Core Link.Nd.SameEncapsulation.esp 9925642211546213314
 spec Link.Spec.Core Link.Nd.SameEncapsulation.extension 9149422917545067432
 spec Link.Spec.Core Link.Nd.SameEncapsulation.upper 12765395591893325557
 spec Link.Spec.Interface Link.Nd.Sender.WellFormed 9166176936700676474
+spec Link.Spec.Interface Link.Nd.Sender.WellFormedUpTo 11536540463285629329
 spec Link.Spec.Interface Link.Nd.Sender.advertisements 231090524962527613
 spec Link.Spec.Interface Link.Nd.Sender.assigned 15937735759678014063
 spec Link.Spec.Interface Link.Nd.Sender.dadInProgress 789256330668102075
@@ -888,13 +895,14 @@ spec Link.Spec.Wire Link.Nd.scanOptionsAux._unary 13900436094538000807
 spec Link.Spec.Wire Link.Nd.scanOptionsAux.match_1 1311533077223779025
 spec Link.Spec.Wire Link.Nd.unusableOnEthernet._sparseCasesOn_1 17327955929111310961
 spec Link.Spec.Wire Link.Nd.unusableOnEthernet.match_1 12693624776909854882
+framework RfcFormLinkStation Link.Station.Config.deviceMtu 15224632109450135226
 framework RfcFormLinkStation Link.Station.Config.discardsArpGroup 17921101721204447199
 framework RfcFormLinkStation Link.Station.Config.discardsSenderHw 3192465213384612146
 framework RfcFormLinkStation Link.Station.Config.flushes 7448064329833027814
 framework RfcFormLinkStation Link.Station.Config.ipv4ArpGroup 18010161067752634829
 framework RfcFormLinkStation Link.Station.Config.ipv4Broadcasts 118420049517886567
 framework RfcFormLinkStation Link.Station.Config.isIpv4Broadcast 5277340952837734876
-framework RfcFormLinkStation Link.Station.Config.mk 12629336387304806836
+framework RfcFormLinkStation Link.Station.Config.mk 3405724814608462789
 framework RfcFormLinkStation Link.Station.Config.recog 7578340276994923209
 framework RfcFormLinkStation Link.Station.Config.st 10152710158544808795
 framework RfcFormLinkStation Link.Station.Config.timeout 17373319845716258969
@@ -1332,7 +1340,7 @@ spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_1 9972373924833131775
 spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_6 7607849267245363283
 
 theorem LinkStationSend.wrap_sends
-statement 4210051127
+statement 2003849441
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.ofWire 16304475292387999300
 spec Link.Spec.Wire Link.u16 9053811777824134339

@@ -1099,7 +1099,7 @@ pub const fn own_in(own: &[Own], address: u128, state: OwnState) -> bool {
 impl<M: Memory> Nd<M> {
     /// No addresses, no neighbours, the protocol's default variables, and
     /// random draws from `source`, with all entries in the supplied arenas
-    /// initialized as empty.
+    /// initialized as empty and `LinkMTU` set to `link_mtu`.
     #[must_use]
     pub fn new(
         source: NdSource,
@@ -1107,6 +1107,7 @@ impl<M: Memory> Nd<M> {
         cache: M::Neighbours6,
         routers: M::Routers6,
         dests: M::Destinations6,
+        link_mtu: u32,
     ) -> Self {
         let mut random = source.into_stream();
         let reachable_ms = sample_from(&mut random, REACHABLE_TIME_MS);
@@ -1126,7 +1127,7 @@ impl<M: Memory> Nd<M> {
             reachable_ms,
             retrans_ms: RETRANS_TIMER_MS,
             cur_hop_limit: 0,
-            link_mtu: MAX_ETHERNET_MTU,
+            link_mtu,
             dad_transmits: DUP_ADDR_DETECT_TRANSMITS,
             loopback: Loopback::No,
             solicitations: 0,

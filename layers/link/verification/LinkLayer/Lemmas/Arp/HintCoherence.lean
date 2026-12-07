@@ -75,6 +75,7 @@ fabricated live hint pointing `255.255.255.255` at `fabricatedMac`. -/
 def fabricatedHintLink : ArrayLink :=
   { medium := .Ethernet
     receive_limit := core.num.Usize.MAX
+    device_mtu := 1500#u32
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
     addresses := Std.Array.repeat 4#usize 0#u32
     addresses_len := 0#usize
@@ -233,7 +234,7 @@ theorem wrap_sends_needs_coherent_hint :
   refine ⟨rfl, rfl, rfl, ?_, hroom, by simp [zeroFrameBuf], rfl, rfl, by decide, ?_,
     ⟨out', hwrap, htake6⟩, ?_⟩
   · exact (LinkEffect.header_effect Mem fabricatedHintLink toLimitedBroadcast _).mpr
-      (.v4 (by simp [toLimitedBroadcast, LinkEffect.sendMtu, MTU]) rfl rfl
+      (.v4 (by simp [toLimitedBroadcast, LinkEffect.sendMtu, fabricatedHintLink]) rfl rfl
         (.resolved fabricated_destination (LinkEffect.stale_v4 Mem fabricatedHintLink limitedBroadcastV4)))
   · intro n hn hres
     change n ∈ List.replicate 8 NO_NEIGHBOUR at hn
@@ -356,12 +357,12 @@ private theorem slice_getElem_eq_array (s : ArrayLink) (i : Nat) :
 /-- `Link::new` establishes `LinkCoherent` for every constructed link. -/
 theorem link_new_coherent (config : memory.Config) (arenas : ArrayArenas)
     (medium : Medium) (address : Std.Array U8 6#usize)
-    (source : fictionet_core.entropy.NdSource) (s : ArrayLink)
-    (h : Link.new Mem config arenas medium address source = ok (some s)) :
+    (source : fictionet_core.entropy.NdSource) (deviceMtu : U32) (s : ArrayLink)
+    (h : Link.new Mem config arenas medium address source deviceMtu = ok (some s)) :
     LinkCoherent s := by
-  cases (link_new_effect Mem config arenas medium address source (some s)).mp h with
+  cases (link_new_effect Mem config arenas medium address source deviceMtu (some s)).mp h with
   | @created layout ndState nbSlice nbFilled nbBack upSlice upFilled upBack _
-      _ _ _ _ _ nbMut nbFill _ _ fields =>
+      _ _ _ _ _ _ nbMut nbFill _ _ fields =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at nbMut
     obtain ⟨rfl, rfl⟩ := nbMut
     have hfill : nbFilled.val = List.replicate 8 NO_NEIGHBOUR := by
@@ -852,16 +853,20 @@ theorem destination_for_send_preserves_coherent {s s' : ArrayLink}
     obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
     have hsl : slot = core.num.Usize.MAX := by
       split at hslot
-      · obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
-        obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
-        obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
-        obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
-        rw [ok.injEq, Prod.mk.injEq] at hslot
+      · rw [ok.injEq, Prod.mk.injEq] at hslot
         exact hslot.2.symm
       · obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
-        obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
-        rw [ok.injEq, Prod.mk.injEq] at hslot
-        exact hslot.2.symm
+        split at hslot
+        · obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
+          obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
+          obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
+          obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
+          rw [ok.injEq, Prod.mk.injEq] at hslot
+          exact hslot.2.symm
+        · obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
+          obtain ⟨_, -, hslot⟩ := Library.bind_ok_inv hslot
+          rw [ok.injEq, Prod.mk.injEq] at hslot
+          exact hslot.2.symm
     rw [hsl] at h
     simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
     rw [← h.2]

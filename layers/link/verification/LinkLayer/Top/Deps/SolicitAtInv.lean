@@ -527,7 +527,7 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
   rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, now0, _, _⟩
   obtain ⟨res1, hl1, h⟩ := bind_ok_elim h
   have hn1 := Prod.mk.inj (hloop1 _ 0#usize res1 hl1)
-  rcases res1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, n0, _, _, _, _, _, _, _, now1, _, _⟩
+  rcases res1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, n0, _, _, _, _, _, _, _, now1, _, _⟩
   obtain ⟨n1, hl2, h⟩ := bind_ok_elim h
   have hn2 := hloop2 n0 0#usize n1 hl2
   obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -607,6 +607,7 @@ theorem resolve6_now_solicit {s s' : ArrayLink} {now : U64} {addr : U128}
     s'.now = s.now ∧ (SolicitAtInv s → SolicitAtInv s') := by
   unfold discovery.Link.resolve6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, id⟩
   · obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
@@ -633,40 +634,46 @@ theorem confirm6_rs_eq {s s' : ArrayLink} {now : U64} {cf : fictionet_interface_
     (h : discovery.Link.confirm6 Mem s now cf = ok s') : rsFields s'.nd = rsFields s.nd := by
   unfold discovery.Link.confirm6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  exact (apply6_now_rs h).2
+  split at h
+  · rw [ok.injEq] at h; rw [← h]
+  · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+    exact (apply6_now_rs h).2
 
 private theorem sending6_rs_eq {s s' : ArrayLink} {now : U64} {addr dst : U128}
     (h : discovery.Link.sending6 Mem s now addr dst = ok s') : rsFields s'.nd = rsFields s.nd := by
   unfold discovery.Link.sending6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have h1 : rsFields s1.nd = rsFields s.nd := by
-    split at hs1
-    · obtain ⟨n1, hsd, hs1⟩ := bind_ok_elim hs1
-      rw [ok.injEq] at hs1; rw [← hs1]; exact set_dest_rs hsd
-    · rw [ok.injEq] at hs1; rw [← hs1]
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
-  · rw [ok.injEq] at h; rw [← h]; exact h1
+  · rw [ok.injEq] at h; rw [← h]
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-    have h2 : rsFields s2.nd = rsFields s1.nd := by
-      split at hs2
-      · exact (neighbour_timer_now_rs hs2).2
-      · rw [ok.injEq] at hs2; rw [← hs2]
+    obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
+    have h1 : rsFields s1.nd = rsFields s.nd := by
+      split at hs1
+      · obtain ⟨n1, hsd, hs1⟩ := bind_ok_elim hs1
+        rw [ok.injEq] at hs1; rw [← hs1]; exact set_dest_rs hsd
+      · rw [ok.injEq] at hs1; rw [← hs1]
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     split at h
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      exact (apply6_now_rs h).2.trans (h2.trans h1)
-    · rw [ok.injEq] at h; rw [← h]; exact h2.trans h1
+    · rw [ok.injEq] at h; rw [← h]; exact h1
+    · obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+      obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
+      have h2 : rsFields s2.nd = rsFields s1.nd := by
+        split at hs2
+        · exact (neighbour_timer_now_rs hs2).2
+        · rw [ok.injEq] at hs2; rw [← hs2]
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+      split at h
+      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+        exact (apply6_now_rs h).2.trans (h2.trans h1)
+      · rw [ok.injEq] at h; rw [← h]; exact h2.trans h1
 
 theorem wrapping6_rs_eq {s s' : ArrayLink} {now : U64} {hop : U128} {out : Slice U8}
     (h : Link.wrapping6 Mem s now hop out = ok s') : rsFields s'.nd = rsFields s.nd := by
@@ -718,6 +725,7 @@ theorem request_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
     split at h
     · rw [ok.injEq] at h; rw [← h]; exact hsol
     · unfold discovery.Link.install at h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       split at h
       · rw [ok.injEq] at h; rw [← h]; exact hsol

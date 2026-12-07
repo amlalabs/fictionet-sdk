@@ -198,13 +198,13 @@ local macro "validCfg!" config:term:max : term =>
 theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     {s l h} (rq : fictionet_interface_packets.Frame U32) (hrel : TopRel c s l h) :
     ∃ o, linkLayer.header s rq = ok o ∧
-      (∀ hd, o = .Now hd → hd.len.val ≤ 1514 ∧ hd.least.val ≤ 1514 ∧
+      (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c.station.deviceMtu) ∧
         (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
           out.length - hd.len.val = rq.bytes.val →
           ∃ s' out' es, linkLayer.wrap s now rq out = ok (s', out') ∧
             out'.length = out.length ∧
             out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-            (Machines.Calls.pad hd.least.val out'.val).length ≤ 1514 ∧
+            (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) ∧
             TopRel c s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
               .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -270,9 +270,10 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       intro now out hout_ge hout_eq
       obtain ⟨s', out', q_step, hwr, hs'_f, inv', hlen', hdrop, hstep, hq_eq⟩ := hwrap now out hout_ge hout_eq
       rw [hq_eq] at hstep inv'
-      have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ 1514 := by
-        rw [Machines.Calls.pad_length, h60]
-        change max 60 out'.length ≤ 1514
+      have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) := by
+        rw [Machines.Calls.pad_length, h60, inv.station_device_mtu_eq]
+        change max 60 out'.length ≤ max 60 (14 + s.device_mtu.val)
+        have := inv.mtu_bounds.2
         rw [hlen']; rw [h14] at hout_ge hout_eq; omega
       let ev := _root_.Link.Calls.Ev.station (.send
         ⟨a.val.map _root_.Link.ofWire, (out.val.drop 14).map _root_.Link.ofWire, rq.tos.val⟩
@@ -520,15 +521,17 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           _root_.Link.Calls.Step c qF
             (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) qF := by
         cases (LinkEffect.header_effect Mem s rq _).mp ho with
-        | tooLarge big =>
+        | disabledV6 dis =>
+          obtain ⟨⟨_, h⟩, -⟩ := dis; rw [hhop] at h; cases h
+        | tooLarge _ big =>
           rw [hhop] at big
-          have hgt : rq.bytes.val > 1500 := by
-            have hmtu : MTU.val = 1500 := by simp [MTU]
-            change rq.bytes > MTU at big
+          have hgt : c.deviceMtu < rq.bytes.val := by
+            rw [inv.device_mtu_eq]
+            change rq.bytes > s.device_mtu at big
             scalar_tac
           exact ⟨[], q, .nil rfl, by simp, rfl, rfl, inv, hfresh,
             ⟨Or.inl ⟨rfl, Or.inl ⟨by simp [a.property], hgt⟩⟩, rfl⟩⟩
-        | v6 _ _ hop' _ => rw [hhop] at hop'; cases hop'
+        | v6 _ _ _ hop' _ => rw [hhop] at hop'; cases hop'
         | v4 _ _ hop' send =>
           rw [hhop] at hop'
           cases hop'
@@ -604,7 +607,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     · intro hd heq
       subst heq
       obtain ⟨rfl, hle_mtu, -, -, -, -⟩ := hnow _ rfl
-      have hmtu_le : s.nd.link_mtu.val ≤ 1500 := inv.mtu_bounds.2
+      have hmtu_le : s.nd.link_mtu.val ≤ c.station.deviceMtu := by
+        rw [inv.station_device_mtu_eq]; exact inv.mtu_bounds.2
       refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, hnow_devref _⟩
       intro now out hout_ge hout_eq
       obtain ⟨s1, out', es, q1, wrap_v6_full_post⟩ :=
@@ -660,9 +664,10 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             have h2 : s_d.nd = s.nd := by rw [hsd_eq]
             simpa [rsFields, h2] using h1
         exact solicitAtInv_of_rsFields hw_rs hsol
-      have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ 1514 := by
-        rw [Machines.Calls.pad_length, h60]
-        change max 60 out'.length ≤ 1514
+      have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) := by
+        rw [Machines.Calls.pad_length, h60, inv.station_device_mtu_eq]
+        change max 60 out'.length ≤ max 60 (14 + s.device_mtu.val)
+        have := inv.mtu_bounds.2
         rw [hlen']; rw [h14] at hout_ge hout_eq; omega
       obtain ⟨es_all, _, finish_topRel_post⟩ :=
         finish_topRel hrun hkept inv hrun_es (now := now)
@@ -711,7 +716,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok .Later at ho_u
         cases (LinkEffect.header_effect Mem s rq _).mp ho_u with
         | v4 _ _ hop' _ => rw [hhop] at hop'; cases hop'
-        | v6 _ _ hop' send =>
+        | v6 _ _ _ hop' send =>
           rw [hhop] at hop'
           cases hop'
           cases send with

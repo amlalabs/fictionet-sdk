@@ -45,6 +45,7 @@ structure nd.Own where
     Source: 'layers/link/src/ndwire.rs'
     Visibility: public -/
 structure ndwire.View where
+  max_mtu : Std.U32
   own : Slice nd.Own
   dests : Slice nd.Dest6
   cache : Slice nd.Neighbour6
@@ -55,6 +56,6 @@ structure ndwire.View where
     Visibility: public -/
 def ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu
   (self : ndwire.View) : Result (Option Std.U32) := do
-  ok none
+  ok (some self.max_mtu)
 
 end fictionet_layer_link

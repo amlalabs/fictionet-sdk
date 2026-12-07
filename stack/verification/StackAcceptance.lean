@@ -50,6 +50,7 @@ def baseRandom : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 :
 def baseLink : ArrayLink :=
   { medium := .Ethernet
     receive_limit := core.num.Usize.MAX
+    device_mtu := 1500#u32
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
     addresses := Std.Array.repeat 4#usize 0#u32
     addresses_len := 0#usize
@@ -284,7 +285,7 @@ theorem ready_owed_prepares :
     have hexp : fictionet_layer_link.discovery.Link.expire_anycast_owed LinkMem s1 s1.now = ok s1 := by
       unfold fictionet_layer_link.discovery.Link.expire_anycast_owed
       have hloop0 : fictionet_layer_link.discovery.Link.expire_anycast_owed_loop LinkMem s1 s1.now 8#usize 0#usize = ok
-          (s1.medium, s1.receive_limit, s1.address, s1.addresses, s1.addresses_len, s1.ipv4_broadcasts,
+          (s1.medium, s1.receive_limit, s1.device_mtu, s1.address, s1.addresses, s1.addresses_len, s1.ipv4_broadcasts,
            s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours, s1.neighbours_used, s1.neighbour_hint,
            s1.keep_ms, s1.unreachable_ms, s1.nd, s1.owed, s1.owed_start, s1.owed_len,
            s1.owed_up, s1.owed_up_start, s1.owed_up_len, s1.upward_notices, s1.now, s1.due, s1.arp_due) := by

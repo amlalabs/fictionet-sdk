@@ -406,15 +406,16 @@ theorem step_agree {c : _root_.Link.Calls.Config}
         cases rq with
         | withdraw _ => exact hc1.elim
         | install a _ pref val =>
-          rcases hc1 with hinv | ⟨hsf, hpv⟩ | ⟨hcap, hno, hnd⟩
-          · exact hinv hc2.1
-          · rcases hc2.2.1 with hst | ⟨hp, hv⟩
+          rcases hc1 with hdis | hinv | ⟨hsf, hpv⟩ | ⟨hcap, hno, hnd⟩
+          · rw [h.ipv6Disabled_eq, hc2.1] at hdis; cases hdis
+          · exact hinv hc2.2.1
+          · rcases hc2.2.2.1 with hst | ⟨hp, hv⟩
             · rw [hsf] at hst; cases hst
             · rcases hpv with hp' | hv'
               · cases pref <;> simp at hp hp'
               · cases val <;> simp at hv hv'
           · rw [← h.own_eq, ← h.dups_eq] at hc2
-            rcases hc2.2.2 with hf | ho | hd
+            rcases hc2.2.2.2 with hf | ho | hd
             · rw [hcap] at hf; cases hf
             · simp [ho] at hno
             · simp [hd] at hnd
@@ -423,15 +424,16 @@ theorem step_agree {c : _root_.Link.Calls.Config}
         cases rq with
         | withdraw _ => exact hc2.elim
         | install a _ pref val =>
-          rcases hc2 with hinv | ⟨hsf, hpv⟩ | ⟨hcap, hno, hnd⟩
-          · exact hinv hc1.1
-          · rcases hc1.2.1 with hst | ⟨hp, hv⟩
+          rcases hc2 with hdis | hinv | ⟨hsf, hpv⟩ | ⟨hcap, hno, hnd⟩
+          · rw [← h.ipv6Disabled_eq, hc1.1] at hdis; cases hdis
+          · exact hinv hc1.2.1
+          · rcases hc1.2.2.1 with hst | ⟨hp, hv⟩
             · rw [hsf] at hst; cases hst
             · rcases hpv with hp' | hv'
               · cases pref <;> simp at hp hp'
               · cases val <;> simp at hv hv'
           · rw [h.own_eq, h.dups_eq] at hc1
-            rcases hc1.2.2 with hf | ho | hd
+            rcases hc1.2.2.2 with hf | ho | hd
             · rw [hcap] at hf; cases hf
             · simp [ho] at hno
             · simp [hd] at hnd

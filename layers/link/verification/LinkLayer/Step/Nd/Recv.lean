@@ -50,7 +50,14 @@ theorem discovery_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
             q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c s.now.val) ∧
           RsFieldsPreserved s s' ∧
           StateInv c s' q') := by
+  have hdis_f : Link.ipv6_disabled Mem s = ok false := by
+    unfold Link.ipv6_disabled
+    have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+    have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+      intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+    simp [this]
   unfold discovery.Link.discovery
+  rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide)]
   obtain ⟨o_env, henv_ok, henv_spec⟩ := LinkLayerReceive.envelope_spec p
   rw [henv_ok, Std.bind_ok]
   cases o_env with

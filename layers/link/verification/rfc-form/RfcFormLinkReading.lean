@@ -27,6 +27,12 @@ namespace Calls
 /-- Maximum Ethernet frame length without FCS (IEEE 802.3 clause 3.2, RFC 894). -/
 def linkMaxFrame : Nat := 1514
 
+/-- Maximum emitted Ethernet frame length without FCS on a device carrying
+IP datagrams up to `deviceMtu` octets (RFC 894 minimum 60 octets, else
+14-octet Ethernet header plus `deviceMtu`). -/
+def linkMaxFrameFor (deviceMtu : Std.U32) : Nat :=
+  max 60 (14 + deviceMtu.val)
+
 /-- The translated 6-byte hardware address read as `Link.Eth.Mac`. -/
 def linkMacOf (a : Std.Array Std.U8 6#usize) : Link.Eth.Mac :=
   Vector.ofFn fun i : Fin 6 => Link.ofWire (a.val.getD i.val 0#u8)
@@ -217,7 +223,7 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs : Std.U64) (unreachableMs : Std.U64) (upwardNotices : Std.Usize)
-    (reachableBase : Std.U64) (routerPlaces : Nat) : Link.Calls.Config :=
+    (reachableBase : Std.U64) (routerPlaces : Nat) (deviceMtu : Std.U32) : Link.Calls.Config :=
   let reachable : Nat :=
     match (do let random ← source.into_stream; sampleFn random reachableBase).match with
     | .ok (rm, _) => rm.val
@@ -227,8 +233,9 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
         recog := ⟨linkMacOrDefault address, linkMacOrDefault_individual address,
           Link.Eth.isGroup, fun _ g => g, false⟩
         timeout := max 1 keepMs.val
-        flushes := ⟨by simp, by simp⟩ }
-    vars₀ := ⟨1500, 0, 30000, reachable, 1000⟩
+        flushes := ⟨by simp, by simp⟩
+        deviceMtu := deviceMtu.val }
+    vars₀ := ⟨deviceMtu.val, 0, 30000, reachable, 1000⟩
     transmits := if bareIp then 0 else 1
     loopback := false
     maxRtrAdvInterval := 600
@@ -243,14 +250,17 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     supportsLifetimes := false
     unreachableMs := unreachableMs.val
     answerOnlyKnownNs := true
-    allowClaimEviction := true }
+    allowClaimEviction := true
+    deviceMtu := deviceMtu.val
+    configuredMtuBound := true }
 
 attribute [rfc_from_config] Link.Calls.Config.station Link.Calls.Config.vars₀
   Link.Calls.Config.loopback Link.Calls.Config.timerSlack Link.Calls.Config.bareIp
   Link.Calls.Config.maxAddrs4 Link.Calls.Config.maxAddrs6 Link.Calls.Config.maxRouters
   Link.Calls.Config.maxOwedUp Link.Calls.Config.maxResolutionOwedUp
-  Link.Calls.Config.supportsLifetimes
+  Link.Calls.Config.supportsLifetimes Link.Calls.Config.unreachableMs
   Link.Calls.Config.answerOnlyKnownNs Link.Calls.Config.allowClaimEviction
+  Link.Calls.Config.deviceMtu Link.Calls.Config.configuredMtuBound
 
 /-- The reading tests each tentative address with one solicitation on
 Ethernet and runs no test on a bare IP medium, which carries no Neighbor
@@ -261,8 +271,9 @@ theorem linkLayerConfig_transmits (address : Std.Array Std.U8 6#usize)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64)
-    (routerPlaces : Nat) :
-    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase routerPlaces).transmits =
+    (routerPlaces : Nat) (deviceMtu : Std.U32) :
+    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase
+      routerPlaces deviceMtu).transmits =
       if bareIp then 0 else 1 := rfl
 
 /-- The reading's MAC accepts every group address, as the Rust hands up every
@@ -273,8 +284,9 @@ theorem linkLayerConfig_active (address : Std.Array Std.U8 6#usize)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64)
-    (routerPlaces : Nat) :
-    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase routerPlaces).station.recog.active =
+    (routerPlaces : Nat) (deviceMtu : Std.U32) :
+    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase
+      routerPlaces deviceMtu).station.recog.active =
       Link.Eth.isGroup := rfl
 
 /-- Request sizing predicate for `Link`: the payload octets equal `rq.bytes`. -/
@@ -285,6 +297,12 @@ def linkSized (rq : fictionet_interface_packets.Frame U32) (n : Nat) : Prop :=
 the Ethernet maximum frame without FCS (`1514` octets). -/
 def linkSizedDown (_ : fictionet_interface_frames.Device) (n : Nat) : Prop :=
   n ≤ linkMaxFrame
+
+/-- Downward frame sizing predicate for `Link` on a device carrying datagrams
+up to `deviceMtu` octets: every emitted frame fits in `linkMaxFrameFor deviceMtu`. -/
+def linkSizedDownFor (deviceMtu : Std.U32) (_ : fictionet_interface_frames.Device)
+    (n : Nat) : Prop :=
+  n ≤ linkMaxFrameFor deviceMtu
 
 end Calls
 end Link

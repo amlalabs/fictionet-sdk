@@ -143,3 +143,38 @@ is, why, and whether it is meant to go away. Kinds are as in
   matches Linux neighbor garbage collection freeing a destroyed neighbor's
   unresolved queue.
 - **Goes away:** no.
+
+## Jumbo Ethernet frames up to the device MTU
+
+- **Does:** Ethernet typed frames, IPv4 datagrams, IPv6 packets, and Neighbor
+  Discovery senders are bounded by the configured device MTU rather than
+  stopping at 1500 octets (or the 1996-octet IEEE 802.3 envelope frame limit):
+  `Eth.EncodesUpTo`, `Eth.Ipv4EncodesUpTo`, `Eth.SendsIpv4UpTo`,
+  `Nd.Sender.WellFormedUpTo`, `Nd.EncodesUpTo`, `Nd.EncodesInEthernetUpTo`, and
+  `Nd.Ipv6EncodesUpTo`. IEEE 802.3 length (LLC) frames still stop at 1500
+  octets, and the canonical 1500-octet predicates stay unchanged.
+- **IEEE 802.3 clause 3.2.7, RFC 894, RFC 2464 section 2:** specify 1500 octets
+  of MAC client data for standard IPv4 and IPv6 frames over Ethernet and a
+  2000-octet maximum envelope frame size including FCS.
+- **Kind:** Departs.
+- **Why:** supports jumbo Ethernet links (such as 9000-octet links) when the
+  device advertises a larger MTU while agreeing with the canonical 1500-octet
+  rules whenever the configured device MTU is 1500.
+- **Goes away:** no.
+
+## Device MTU ceiling
+
+- **Does:** `Link::new` rejects a device MTU above 65535 octets
+  (`MAX_DEVICE_MTU`), and when the device MTU is below the IPv6 minimum link
+  MTU of 1280 octets (RFC 8200 section 5), keeps IPv4 active while disabling
+  IPv6 across ingress, egress, address installation, and Neighbor Discovery
+  scheduling.
+- **RFC 791 section 3.1, RFC 8200 section 5:** IPv4 Total Length is a 16-bit
+  field (65535 octets maximum), and IPv6 requires every link to have an MTU of
+  at least 1280 octets.
+- **Kind:** Adds a limit.
+- **Why:** matches the IP layer's 16-bit datagram length ceiling, guarantees
+  emitted Ethernet frame sizes stay within `14 + 65535 = 65549` octets without
+  32-bit `usize` overflow, and prevents IPv6 Neighbor Discovery from running on
+  links unable to carry the minimum IPv6 packet size.
+- **Goes away:** no.

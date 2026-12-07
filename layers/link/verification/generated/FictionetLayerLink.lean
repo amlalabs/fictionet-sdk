@@ -2,8 +2,6 @@
 module
 public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.ndwire_Gathered
-public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
-public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_Solicit
@@ -43,6 +41,7 @@ public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.nd_is_multicast
+public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
@@ -131,6 +130,7 @@ public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.discovery_Link_dad_refused
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
+public import FictionetLayerLink.Groups.MAX_DEVICE_MTU
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.ARP_LEN
@@ -190,6 +190,9 @@ public import FictionetLayerLink.Groups.memory_at_least_one
 public import FictionetLayerLink.Groups.memory_Config
 public import FictionetLayerLink.Groups.Link_impl_receive_limit
 public import FictionetLayerLink.Groups.Link_set_receive_limit
+public import FictionetLayerLink.Groups.Link_mtu_for
+public import FictionetLayerLink.Groups.Link_supports_family
+public import FictionetLayerLink.Groups.Link_fits_mtu
 public import FictionetLayerLink.Groups.Link_set_addresses_loop
 public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
@@ -264,6 +267,7 @@ public import FictionetLayerLink.Groups.memory_Layout_Insts_CoreMarkerStructural
 public import FictionetLayerLink.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq
 public import FictionetLayerLink.Groups.memory_Layout_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerLink.Groups.memory_Arrays
+public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
 public import FictionetLayerLink.Groups.nd_Reach_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Reach_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.nd_Reach_Insts_CoreCmpPartialEqReach_eq

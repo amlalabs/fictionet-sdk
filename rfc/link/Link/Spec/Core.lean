@@ -287,6 +287,15 @@ def Ipv6Encodes (linkMtu : Nat) (dst : Ip6) (packet : Bytes) (r : Eth.Request)
   linkMtu ≤ maxEthernetMtu ∧ packet.length ≤ linkMtu
   ∧ r.body = .typed Eth.etherTypeIPv6 packet ∧ EthFrameOk dst r ∧ Eth.Encodes r wire
 
+/-- Profile clause for `Ipv6Encodes` on a device carrying datagrams up to
+`maxMtu` octets (`rfc/link/DEVIATIONS.md`, Departs from RFC 2464 section 2 and
+IEEE 802.3 clause 3.2.7). At `maxMtu = maxEthernetMtu` (1500), equivalent to
+canonical `Ipv6Encodes`. -/
+def Ipv6EncodesUpTo (maxMtu : Nat) (linkMtu : Nat) (dst : Ip6) (packet : Bytes)
+    (r : Eth.Request) (wire : Bytes) : Prop :=
+  linkMtu ≤ maxMtu ∧ packet.length ≤ linkMtu
+  ∧ r.body = .typed Eth.etherTypeIPv6 packet ∧ EthFrameOk dst r ∧ Eth.EncodesUpTo maxMtu r wire
+
 /-- Two payloads use the same encapsulation choices while carrying different
 ICMP bytes. Ordinary extension bytes stay fixed. AH retains its fixed
 fields and header size but regenerates its integrity data. ESP retains
@@ -357,6 +366,19 @@ def EncodesInEthernet (s : Sender) (cause : Cause) (body : Body)
       ∧ Ipv6PacketMatches layer true ip icmp packet
       ∧ (ip.securityOverhead = 0 ∨ ProtectedRedirectMaximal layer s cause body opts packet)
 
+/-- Profile clause for `EncodesInEthernet` on a device carrying datagrams up to
+`maxMtu` octets (`rfc/link/DEVIATIONS.md`, Departs from RFC 2464 section 2 and
+IEEE 802.3 clause 3.2.7). At `maxMtu = maxEthernetMtu` (1500), equivalent to
+canonical `EncodesInEthernet`. -/
+def EncodesInEthernetUpTo (maxMtu : Nat) (s : Sender) (cause : Cause) (body : Body)
+    (opts : List RawOption) (ip : IpFields) (icmp : Bytes)
+    (r : Eth.Request) (wire : Bytes) (layer : Ipv6Layer := {}) : Prop :=
+  EncodesUpTo maxMtu s cause body opts ip icmp
+  ∧ r.src = s.mac ∧ EthFrameOk ip.dst r ∧ Eth.EncodesUpTo maxMtu r wire
+  ∧ ∃ packet, r.body = .typed Eth.etherTypeIPv6 packet
+      ∧ Ipv6PacketMatches layer true ip icmp packet
+      ∧ (ip.securityOverhead = 0 ∨ ProtectedRedirectMaximal layer s cause body opts packet)
+
 /-- Receive composition at the IPv6 delivery boundary. The IP layer first
 applies its option actions and routing rules; `wire` is the actual Ethernet
 frame and its payload length separates IPv6 from Ethernet padding (RFC
@@ -375,6 +397,18 @@ def ReceivesInEthernet (rx : Receiver) (wire : Bytes) (out : Outcome)
     ∧ let packet := data.take (40 + be16At data 4)
       let binding := fun ip icmp => Ipv6PacketMatches layer false ip icmp packet
       ((∃ ip icmp, binding ip icmp ∧ Receives rx ip icmp out)
+        ∨ ((¬ ∃ ip icmp, binding ip icmp) ∧ out = .discard))
+
+/-- Profile clause for `ReceivesInEthernet` (`rfc/link/DEVIATIONS.md`, Departs
+from RFC 2464 section 2): uses `ReceivesConfigured` so MTU options are checked
+against `rx.configuredMtu` when set. When `rx.configuredMtu` is `none` or at
+most 1500, equivalent to canonical `ReceivesInEthernet`. -/
+def ReceivesInEthernetConfigured (rx : Receiver) (wire : Bytes) (out : Outcome)
+    (layer : Ipv6Layer := {}) : Prop :=
+  ∃ f data, Eth.Receives wire (.ok f) ∧ f.tag = none ∧ f.payload = .typed Eth.etherTypeIPv6 data
+    ∧ let packet := data.take (40 + be16At data 4)
+      let binding := fun ip icmp => Ipv6PacketMatches layer false ip icmp packet
+      ((∃ ip icmp, binding ip icmp ∧ ReceivesConfigured rx ip icmp out)
         ∨ ((¬ ∃ ip icmp, binding ip icmp) ∧ out = .discard))
 
 end Nd

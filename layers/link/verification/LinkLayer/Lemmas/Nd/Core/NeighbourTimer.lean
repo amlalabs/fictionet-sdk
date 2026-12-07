@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Header
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -111,6 +112,7 @@ structure Resolve6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
 theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) :
     ∃ s' es q', Resolve6SpecPost c s q address s' es q' := by
+  have hdis_f := LinkEffect.ipv6_disabled_false Mem s inv.device_mtu_bounds.1
   have hmcast := (is_multicast_spec address).1
   by_cases hskip : address = 0#u128 ∨ address = 1#u128 ∨ address.val / 2 ^ 120 = 0xff
   · have hcond : (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff))) = true := by
@@ -120,7 +122,7 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       · have hd : decide (address.val / 2 ^ 120 = 0xff) = true := decide_eq_true h
         simp only [hd, Bool.or_true]
     refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rsFieldsUnchangedOrCleared_refl s, inv⟩
-    unfold discovery.Link.resolve6; rw [hmcast, Std.bind_ok]; simp only [hcond, ↓reduceIte]
+    unfold discovery.Link.resolve6; rw [hdis_f, Std.bind_ok, hmcast, Std.bind_ok]; simp only [Bool.false_or, hcond, ↓reduceIte]
   · push Not at hskip
     obtain ⟨haddr_nz, haddr_ne1, haddr_nm⟩ := hskip
     have hcond_f : (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff))) = false := by
@@ -155,7 +157,8 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       fun e he => (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_now ▸ hsil2 e h),
       hs'_now.trans hs1_now, rsFieldsUnchangedOrCleared_trans hrs1 keptRs, hinv'⟩
     unfold discovery.Link.resolve6
-    rw [hmcast, Std.bind_ok]; simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hs1_exec, Std.bind_ok]
+    rw [hdis_f, Std.bind_ok, hmcast, Std.bind_ok]
+    simp only [Bool.false_or, hcond_f, Bool.false_eq_true, ↓reduceIte, hs1_exec, Std.bind_ok]
     rw [← hs1_now]; exact hrn
 
 end LinkLayerNdCore

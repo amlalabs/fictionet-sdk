@@ -919,7 +919,7 @@ spec Link.Spec.Wire Link.Nd.RawOption.type 11485318095050393882
 spec Link.Spec.Wire Link.Nd.maskPrefix._proof_2 14959581516075897859
 
 theorem LinkRfc.nd_receive_rfc
-statement 1695841114
+statement 1085163873
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040
@@ -950,6 +950,7 @@ spec Link.Spec.Wire Link.Nd.PrefixInfo 8084371562118800770
 spec Link.Spec.Wire Link.Nd.RawOption 9258946468007505154
 spec Link.Spec.Interface Link.Nd.Receiver 8509330968318819024
 spec Link.Spec.Wire Link.Nd.Receives 10564204960309842437
+spec Link.Spec.Wire Link.Nd.ReceivesConfigured 1750738365733252742
 spec Link.Spec.Interface Link.Nd.Role 18348592425813624413
 spec Link.Spec.Wire Link.Nd.Valid 2342791489834105826
 spec Link.Spec.Wire Link.Nd.bodyOf 13213898665233077498
@@ -978,6 +979,7 @@ spec Link.Spec.Interface Link.Nd.maxEthernetMtu 8914078261431228845
 spec Link.Spec.Wire Link.Nd.mayIgnore 13718575219903379675
 spec Link.Spec.Interface Link.Nd.minLinkMtu 17587227853999984808
 spec Link.Spec.Wire Link.Nd.mustIgnore 9939093358678169703
+spec Link.Spec.Wire Link.Nd.mustIgnoreConfigured 16210053206225237000
 spec Link.Spec.Wire Link.Nd.onesSum 18332886177947508215
 spec Link.Spec.Wire Link.Nd.optMtu 16649671537832994372
 spec Link.Spec.Wire Link.Nd.optPrefixInfo 10654481951765554580

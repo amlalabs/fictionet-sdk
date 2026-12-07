@@ -34,7 +34,7 @@ namespace fictionet_stack
     Source: 'stack/src/lib.rs' -/
 def link_layer
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (nd : fictionet_core.entropy.NdSource) :
+  (mtu : Std.U32) (nd : fictionet_core.entropy.NdSource) :
   Result (Option (fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
     (Array Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize)
     (Array fictionet_layer_link.nd.Own 4#usize) (Array
@@ -47,6 +47,6 @@ def link_layer
     fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays
   fictionet_layer_link.Link.new
     fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-    fictionet_layer_link.memory.Config.DEFAULT a medium address nd
+    fictionet_layer_link.memory.Config.DEFAULT a medium address nd mtu
 
 end fictionet_stack

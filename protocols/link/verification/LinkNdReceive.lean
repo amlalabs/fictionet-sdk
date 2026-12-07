@@ -137,7 +137,7 @@ theorem valid_no_rejects (rx : Link.Nd.Receiver) (ip : Link.Nd.IpFields) (D : Li
   cases he
 
 /-- Every outcome of a whole message, as a caller receives it, is one
-`Link.Nd.Receives` allows: the header and the options it delivers, each
+`Link.Nd.ReceivesConfigured` allows: the header and the options it delivers, each
 meaning what `Link.Nd.interpret` reads, or a discard. -/
 theorem received_receives (rx : Link.Nd.Receiver) (hwf : rx.WellFormed) (rcv : R)
     (hcalls : LinkNdHeader.ReceiverCalls inst rcv rx)
@@ -153,9 +153,9 @@ theorem received_receives (rx : Link.Nd.Receiver) (hwf : rx.WellFormed) (rcv : R
       match r with
       | .ok evs => ∃ (H : ndp.Header) (os : List ndp.NdOption),
           evs = .Header H :: os.map .Option ++ [.End] ∧
-          Link.Nd.Receives rx ip (icmp.map Link.ofWire)
+          Link.Nd.ReceivesConfigured rx ip (icmp.map Link.ofWire)
             (.accept (LinkNdValidate.bodyView H) (os.map (LinkNdOptionRead.meaning icmp)))
-      | .error _ => Link.Nd.Receives rx ip (icmp.map Link.ofWire) .discard := by
+      | .error _ => Link.Nd.ReceivesConfigured rx ip (icmp.map Link.ofWire) .discard := by
   obtain ⟨r, hr, hm⟩ := received_model inst rx rcv hcalls hmtu env ip hsrc hdst hhop hsource
     hdestination icmp hlen
   refine ⟨r, hr, ?_⟩

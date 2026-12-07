@@ -37,10 +37,9 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
       HasHole y.nd.cache ∨ ∀ j < 8, ∀ n, y.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) := by
   unfold discovery.Link.timers at htim
   obtain ⟨r0, hr0, htim⟩ := result_bind_eq_ok htim
-  rcases r0 with ⟨m, rl, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, l, i9, i10,
-    i11, i12, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22⟩
+  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, l, i9, i10, i11, i12, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22⟩
   let s0 : ArrayLink := {
-    medium := m, receive_limit := rl, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := ab,
+    medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := ab,
     broadcasts_capacity := bc, broadcasts_len := bl,
     neighbours := t1, neighbours_used := nu_, neighbour_hint := nh_, keep_ms := i1, unreachable_ms := u,
     nd := {
@@ -52,9 +51,9 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     upward_notices := unot, now := i20, due := i21, arp_due := i22 }
   have hs0_p := timers_loop0_preserves_cache_now x.nd.own_len.val x s0 now 0#usize (Nat.zero_le _) (by simp) hr0
   obtain ⟨r1, hr1, htim⟩ := result_bind_eq_ok htim
-  rcases r1 with ⟨m1, rl1, a3, t6, i23, ab1, bc1, bl1, t7, nu1_, nh1_, i24, u1, n1, t8, i25, i26, a4, i27, i28, unot1, i29, i30, i31⟩
+  rcases r1 with ⟨m1, rl1, dmtu1, a3, t6, i23, ab1, bc1, bl1, t7, nu1_, nh1_, i24, u1, n1, t8, i25, i26, a4, i27, i28, unot1, i29, i30, i31⟩
   let s1 : ArrayLink := {
-    medium := m1, receive_limit := rl1, address := a3, addresses := t6, addresses_len := i23, ipv4_broadcasts := ab1,
+    medium := m1, receive_limit := rl1, device_mtu := dmtu1, address := a3, addresses := t6, addresses_len := i23, ipv4_broadcasts := ab1,
     broadcasts_capacity := bc1, broadcasts_len := bl1,
     neighbours := t7, neighbours_used := nu1_, neighbour_hint := nh1_, keep_ms := i24, unreachable_ms := u1,
     nd := n1, owed := t8, owed_start := i25, owed_len := i26, owed_up := a4, owed_up_start := i27, owed_up_len := i28,
@@ -172,7 +171,7 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
   have hloop : ∀ (m : Nat) (a b : ArrayLink) (sz k : Usize),
       k.val ≤ a.owed_len.val → a.owed_len.val - k.val = m →
       discovery.Link.expire_anycast_owed_loop Mem a now sz k = ok
-        (b.medium, b.receive_limit, b.address, b.addresses, b.addresses_len, b.ipv4_broadcasts, b.broadcasts_capacity, b.broadcasts_len, b.neighbours, b.neighbours_used, b.neighbour_hint, b.keep_ms,
+        (b.medium, b.receive_limit, b.device_mtu, b.address, b.addresses, b.addresses_len, b.ipv4_broadcasts, b.broadcasts_capacity, b.broadcasts_len, b.neighbours, b.neighbours_used, b.neighbour_hint, b.keep_ms,
          b.unreachable_ms, b.nd, b.owed, b.owed_start, b.owed_len, b.owed_up, b.owed_up_start, b.owed_up_len,
          b.upward_notices,
          b.now, b.due, b.arp_due) →
@@ -209,7 +208,7 @@ private theorem expire_anycast_preserves_nd_now_due {x y : ArrayLink} {now : U64
   unfold discovery.Link.expire_anycast_owed at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8⟩
+  rcases r with ⟨m, rl, dmtu, a, t, i, ab, bcc, bcl, t1, nu_, nh_, i1, u, n, t2, i2, i3, a1, i4, i5, unot, i6, i7, i8⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop x.owed_len.val x _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -367,7 +366,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
       (∀ j, pl.val ≤ j → j < 8 → ∀ nb, x.nd.cache.val[j]? = some nb →
         nb.address = addr → nb.failed = true ∧ nb.deadline.val ≤ x.now.val) →
       ∀ (y : ArrayLink), discovery.Link.timers_loop1 Mem x x.now pl =
-        ok (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
+        ok (y.medium, y.receive_limit, y.device_mtu, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
             y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
             y.upward_notices,
             y.now, y.due, y.arp_due) →
@@ -378,7 +377,7 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
     intro x _ pl hle hm hpre _ y hy
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
       ite_eq_right (show ¬ (pl < 8#usize) by scalar_tac), ok.injEq] at hy
-    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have : x = y := by cases x; cases y; simp only [Prod.mk.injEq] at hy; rcases hy with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst this
     refine ⟨fun nb hnb => ?_, fun hup0 nb hnb => ?_⟩
     · obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb

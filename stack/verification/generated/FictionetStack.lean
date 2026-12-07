@@ -93,6 +93,7 @@ public import FictionetStack.Groups.tx_Stack_prepare_link
 public import FictionetStack.Groups.tx_Stack_emit_link
 public import FictionetStack.Groups.tx_Stack_prepare_ip_loop
 public import FictionetStack.Groups.tx_Stack_emit_ip
+public import FictionetStack.Groups.tx_Stack_tx_ip_header
 public import FictionetStack.Groups.tx_Stack_tcp_unsent
 public import FictionetStack.Groups.tx_Stack_emit_tcp_ip
 public import FictionetStack.Groups.tx_Stack_defer_tcp_eth

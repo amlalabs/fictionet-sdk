@@ -78,7 +78,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
             | _ => true
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_loop Mem s addr 8#usize k =
-          ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
+          ok (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
             s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
@@ -208,7 +208,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
         | .Nd out => !((out.destination == dst) && (out.destination != nd.ALL_NODES))
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_to_loop Mem s dst 8#usize k =
-          ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
+          ok (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
             s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
@@ -1282,7 +1282,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, rl, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad⟩
+        rcases s1 with ⟨med, rl, dmtu, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
       refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩
@@ -1458,8 +1458,16 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
   have hcond_f : ¬ (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff)) = true) := by
     rw [decide_eq_false haddr_nz, decide_eq_false haddr_ne1, decide_eq_false haddr_nm]; decide
   have hinst_exec : discovery.Link.install Mem s s.now address anycast = ok s' := by
+    have hdis_f : Link.ipv6_disabled Mem s = ok false := by
+      unfold Link.ipv6_disabled
+      have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+      have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+        intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+      simp [this]
     unfold discovery.Link.install
-    rw [hmc_exec, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hcond_f), hprev, Std.bind_ok]
+    rw [hdis_f, Std.bind_ok, hmc_exec, Std.bind_ok]
+    simp only [Bool.false_or]
+    rw [ite_eq_right_of_eq_false _ _ (eq_false hcond_f), hprev, Std.bind_ok]
     refine (hkeep_exec _).trans ?_
     rw [hs1a_exec, Std.bind_ok, hs1_wo, Std.bind_ok, hs1_cap, Std.bind_ok,
         ite_eq_right_of_eq_false _ _ (eq_false hs1_len_ne4)]
@@ -1531,7 +1539,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · left
         rw [own_dups_count_eq inv, inv.maxAddrs6_eq]; simp; omega
     refine ⟨by rw [inv.clock_eq], m, hm, Or.inr ⟨hall,
-      ⟨⟨ip6Of address, ip6Of_toList address, hu_f, hlb_f, hmc_f⟩, Or.inr ⟨rfl, rfl⟩, hguard⟩, ?_⟩⟩
+      ⟨inv.ipv6_enabled, ⟨ip6Of address, ip6Of_toList address, hu_f, hlb_f, hmc_f⟩, Or.inr ⟨rfl, rfl⟩, hguard⟩, ?_⟩⟩
     dsimp only [q', p_inner]
     rw [state_at_self q s.now.val inv.clock_eq, inv.bareIp_false]
     cases q.nd.enabled <;> rfl
@@ -2009,7 +2017,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         case varsEq =>
           rw [hs'_nd]; exact inv.vars_eq
         case mtuBounds =>
-          rw [hs'_nd]; exact inv.mtu_bounds
+          rw [hs'_nd, hs'_keep.device_mtu]; exact inv.mtu_bounds
         case retransBounds =>
           rw [hs'_nd]; exact inv.retrans_bounds
         case reachableBounds =>

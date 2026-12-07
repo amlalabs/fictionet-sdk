@@ -82,8 +82,8 @@ private theorem bind_pair_fst_ne_ok {α β : Type} {m : Result α} {a₀ : α} {
   | vis _ _ => simp [Std.bind_tc_vis]
   | div => simp [Std.bind_tc_div]
 
-private theorem arrive_ip_ne_held (octets : Slice U8) :
-    fictionet_layer_link.arrive_ip octets ≠ ok .Held := by
+private theorem arrive_ip_ne_held (octets : Slice U8) (ipv6_disabled : Bool) :
+    fictionet_layer_link.arrive_ip octets ipv6_disabled ≠ ok .Held := by
   unfold fictionet_layer_link.arrive_ip
   apply bind_ne_ok_of; intro b
   split
@@ -93,8 +93,12 @@ private theorem arrive_ip_ne_held (octets : Slice U8) :
     split
     · apply bind_ne_ok_of; intro o
       cases o <;> simp
-    · apply bind_ne_ok_of; intro o
-      cases o <;> simp
+    · cases ipv6_disabled with
+      | true => simp
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        apply bind_ne_ok_of; intro o
+        cases o <;> simp
     · simp
 
 private theorem link_client_ne_held {M A N O N6 R6 D6 Ow OU : Type}
@@ -118,9 +122,14 @@ private theorem link_client_ne_held {M A N O N6 R6 D6 Ow OU : Type}
     | some inp =>
       by_cases hkind : kind = fictionet_layer_link.IPV6
       · simp only [hkind, ↓reduceIte]
-        apply bind_ne_ok_of; intro p
-        rcases p with ⟨b1, s1⟩
-        cases b1 <;> simp
+        apply bind_ne_ok_of; intro bdis
+        cases bdis with
+        | true => simp
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte]
+          apply bind_ne_ok_of; intro p
+          rcases p with ⟨b1, s1⟩
+          cases b1 <;> simp
       · simp only [hkind, ↓reduceIte]; simp
 
 /-- `Link.arrive` never answers `Arrival.Held` (it hands up directly from the
@@ -134,7 +143,7 @@ theorem link_arrive_ne_held {M A N O N6 R6 D6 Ow OU : Type}
       mem).arrive t now b ≠ ok (.Held, t') := by
   intro h
   cases (LinkEffect.arrive_effect mem t now b (.Held, t')).mp h with
-  | ip _ _ _ ha => exact absurd ha (arrive_ip_ne_held b.bytes)
+  | ip _ _ _ ha => exact absurd ha (arrive_ip_ne_held b.bytes _)
   | eth _ _ _ _ heth =>
     cases heth with
     | client _ _ _ _ _ _ _ hcli => exact absurd hcli (link_client_ne_held mem _ _ _ _ _ t')
@@ -262,19 +271,25 @@ theorem tcpReadingN_down_len
 
 /-- The combined header/unit bounds of Link + IP + max(TCP, UDP) fit inside `Usize.max`
 on every platform (`iface_reach_joined` association). -/
-theorem iface_bounds_le_usize_max :
-    _root_.Link.Calls.linkMaxFrame + RfcFormIpReading.ipMaxPacketLen +
+theorem iface_bounds_le_usize_max (deviceMtu : Std.U32) (hmtu : deviceMtu.val ≤ 65535) :
+    _root_.Link.Calls.linkMaxFrameFor deviceMtu + RfcFormIpReading.ipMaxPacketLen +
       max TcpProtoSpec.maxIpPayload Udp.maxLength ≤ Usize.max := by
-  unfold _root_.Link.Calls.linkMaxFrame RfcFormIpReading.ipMaxPacketLen
+  unfold _root_.Link.Calls.linkMaxFrameFor RfcFormIpReading.ipMaxPacketLen
     TcpProtoSpec.maxIpPayload Udp.maxLength
-  rw [Usize.max_def]
-  rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
+  have hbits : 32 ≤ Usize.numBits := by
+    rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
+  have hpow : 2 ^ 32 ≤ 2 ^ Usize.numBits := Nat.pow_le_pow_right (by decide) hbits
+  have hmax : 4294967295 ≤ Usize.max := by
+    rw [Usize.max_def]
+    have : 2 ^ 32 = 4294967296 := by norm_num
+    omega
+  omega
 
 /-- The combined header/unit bounds fit inside `Usize.max` (`stack_reach_joined` association). -/
-theorem stack_bounds_le_usize_max :
-    _root_.Link.Calls.linkMaxFrame + (RfcFormIpReading.ipMaxPacketLen +
+theorem stack_bounds_le_usize_max (deviceMtu : Std.U32) (hmtu : deviceMtu.val ≤ 65535) :
+    _root_.Link.Calls.linkMaxFrameFor deviceMtu + (RfcFormIpReading.ipMaxPacketLen +
       max TcpProtoSpec.maxIpPayload Udp.maxLength) ≤ Usize.max := by
-  have h := iface_bounds_le_usize_max
+  have h := iface_bounds_le_usize_max deviceMtu hmtu
   omega
 
 /-! ## Section 2: Layer abbreviations and generic four-layer join combinators -/
@@ -364,6 +379,8 @@ theorem iface_reach_joined_of_link_and_tcp
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
     (linkRouters : Nat)
+    (deviceMtu : Std.U32)
+    (hmtu : deviceMtu.val ≤ 65535)
     -- IP
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -515,11 +532,12 @@ theorem iface_reach_joined_of_link_and_tcp
             linkHold
             linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS
-            linkRouters))
+            linkRouters
+            deviceMtu))
         _root_.Link.Calls.linkReading
-        _root_.Link.Calls.linkMaxFrame
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel₁
-        _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown)
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.lower.upper))
     (startTcp : ∃ Rel₃, Rel₃ s₀.upper.first [] [] ∧
@@ -567,7 +585,8 @@ theorem iface_reach_joined_of_link_and_tcp
         linkHold
         linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
-        linkRouters)
+        linkRouters
+        deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -612,7 +631,7 @@ theorem iface_reach_joined_of_link_and_tcp
       m₁ m₂ m₃ m₄ p₂ p₃ p₄
       (link_arrive_ne_held arrayLinkMem)
       ipUpRouted_total
-      iface_bounds_le_usize_max
+      (iface_bounds_le_usize_max deviceMtu hmtu)
       run hRel₁ hRel₂ hRel₃ hRel₄
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j₁₂, j₂₃₄⟩
 
@@ -627,6 +646,8 @@ theorem stack_reach_joined_of_link_and_tcp
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
     (linkRouters : Nat)
+    (deviceMtu : Std.U32)
+    (hmtu : deviceMtu.val ≤ 65535)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -774,11 +795,12 @@ theorem stack_reach_joined_of_link_and_tcp
             linkHold
             linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS
-            linkRouters))
+            linkRouters
+            deviceMtu))
         _root_.Link.Calls.linkReading
-        _root_.Link.Calls.linkMaxFrame
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel₁
-        _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown)
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.upper.lower))
     (startTcp : ∃ Rel₃, Rel₃ s₀.upper.upper.first [] [] ∧
@@ -809,7 +831,8 @@ theorem stack_reach_joined_of_link_and_tcp
         linkHold
         linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
-        linkRouters)
+        linkRouters
+        deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -853,7 +876,7 @@ theorem stack_reach_joined_of_link_and_tcp
     Machines.Calls.stack_reach_joined
       m₁ m₂ m₃ m₄ p₂ p₃ p₄
       ipUpRouted_total
-      stack_bounds_le_usize_max
+      (stack_bounds_le_usize_max deviceMtu hmtu)
       run hRel₁ hRel₂ hRel₃ hRel₄
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j₁₂, j₂₃₄⟩
 
@@ -872,6 +895,8 @@ theorem iface_reach_joined_of_link_real
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
     (linkRouters : Nat)
+    (deviceMtu : Std.U32)
+    (hmtu : deviceMtu.val ≤ 65535)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -928,11 +953,12 @@ theorem iface_reach_joined_of_link_real
             linkHold
             linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS
-            linkRouters))
+            linkRouters
+            deviceMtu))
         _root_.Link.Calls.linkReading
-        _root_.Link.Calls.linkMaxFrame
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel₁
-        _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown)
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.lower.upper))
     (hTcpLen : s₀.upper.first.owed_len = 0#usize)
@@ -987,7 +1013,8 @@ theorem iface_reach_joined_of_link_real
         linkHold
         linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
-        linkRouters)
+        linkRouters
+        deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -1012,7 +1039,7 @@ theorem iface_reach_joined_of_link_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters
+    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters deviceMtu hmtu
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (Api.none _)
     (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcpCfg)
@@ -1032,6 +1059,8 @@ theorem stack_reach_joined_of_link_real
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
     (linkRouters : Nat)
+    (deviceMtu : Std.U32)
+    (hmtu : deviceMtu.val ≤ 65535)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1088,11 +1117,12 @@ theorem stack_reach_joined_of_link_real
             linkHold
             linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS
-            linkRouters))
+            linkRouters
+            deviceMtu))
         _root_.Link.Calls.linkReading
-        _root_.Link.Calls.linkMaxFrame
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel₁
-        _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown)
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.upper.lower))
     (hTcpLen : s₀.upper.upper.first.owed_len = 0#usize)
@@ -1133,7 +1163,8 @@ theorem stack_reach_joined_of_link_real
         linkHold
         linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
-        linkRouters)
+        linkRouters
+        deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -1158,7 +1189,7 @@ theorem stack_reach_joined_of_link_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters
+    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters deviceMtu hmtu
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (Api.none _)
     (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcpCfg)
@@ -1178,6 +1209,8 @@ theorem iface_reach_joined_of_link_open_api
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
     (linkRouters : Nat)
+    (deviceMtu : Std.U32)
+    (hmtu : deviceMtu.val ≤ 65535)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1240,11 +1273,12 @@ theorem iface_reach_joined_of_link_open_api
             linkHold
             linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS
-            linkRouters))
+            linkRouters
+            deviceMtu))
         _root_.Link.Calls.linkReading
-        _root_.Link.Calls.linkMaxFrame
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel₁
-        _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown)
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.lower.upper))
     (startTcp : fictionet_layer_tcp.Tcp.new tcpMem tcpCfg tcpArenas tcpKey =
@@ -1291,7 +1325,8 @@ theorem iface_reach_joined_of_link_open_api
         linkHold
         linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
-        linkRouters)
+        linkRouters
+        deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -1316,7 +1351,7 @@ theorem iface_reach_joined_of_link_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters
+    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters deviceMtu hmtu
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (tcpHostApi tcpMem)
     (TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey)
@@ -1336,6 +1371,8 @@ theorem stack_reach_joined_of_link_open_api
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
     (linkRouters : Nat)
+    (deviceMtu : Std.U32)
+    (hmtu : deviceMtu.val ≤ 65535)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1398,11 +1435,12 @@ theorem stack_reach_joined_of_link_open_api
             linkHold
             linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS
-            linkRouters))
+            linkRouters
+            deviceMtu))
         _root_.Link.Calls.linkReading
-        _root_.Link.Calls.linkMaxFrame
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel₁
-        _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown)
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu))
     (startIp : fictionet_layer_ip.Ip.build ipMem ipCfg ipLimits ipArenas addrs4 addrs6
       groups4 groups6 = ok (some s₀.upper.lower))
     (startTcp : fictionet_layer_tcp.Tcp.new tcpMem tcpCfg tcpArenas tcpKey =
@@ -1432,7 +1470,8 @@ theorem stack_reach_joined_of_link_open_api
         linkHold
         linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS
-        linkRouters)
+        linkRouters
+        deviceMtu)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -1457,7 +1496,7 @@ theorem stack_reach_joined_of_link_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters
+    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters deviceMtu hmtu
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (tcpHostApi tcpMem)
     (TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey)

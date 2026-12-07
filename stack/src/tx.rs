@@ -310,6 +310,15 @@ impl Stack {
         }
     }
 
+    /// Plans a transport datagram only when the device supports its family.
+    #[inline]
+    fn tx_ip_header(&self, request: &fictionet_layer_ip::Send) -> Sending<Frame<u32>, SendRefusal> {
+        if !self.link.supports_family(&request.destination) {
+            return Sending::Never(SendRefusal::LocalNetwork);
+        }
+        self.ip.header(request)
+    }
+
     /// IP refused the TCP segment to `destination` with `why`. A segment
     /// larger than the path to its destination goes to TCP with the path's
     /// MTU, so TCP cuts the segment to it (RFC 1191 section 6.4, RFC 8201
@@ -341,7 +350,7 @@ impl Stack {
         let Some(unit) = tcp.prepare(now) else {
             return TcpIpStep::None;
         };
-        match self.ip.header(&unit.requested) {
+        match self.tx_ip_header(&unit.requested) {
             Sending::Now(ip_hdr) => {
                 let hdr_len = ip_hdr.len;
                 TcpIpStep::Emit(IpPlan {
@@ -387,7 +396,7 @@ impl Stack {
         let Some(unit) = tcp.prepare(now) else {
             return TcpEthStep::None;
         };
-        let ip_hdr = match self.ip.header(&unit.requested) {
+        let ip_hdr = match self.tx_ip_header(&unit.requested) {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
@@ -399,7 +408,7 @@ impl Stack {
                 return TcpEthStep::Retry;
             }
         };
-        if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
+        if !self.link.fits_mtu(&ip_hdr.requested) {
             tcp.unsent(now, SendRefusal::TooLarge);
             return TcpEthStep::Retry;
         }
@@ -493,7 +502,7 @@ impl Stack {
         let Some(unit) = udp.prepare(now) else {
             return UdpIpStep::None;
         };
-        match self.ip.header(&unit.requested) {
+        match self.tx_ip_header(&unit.requested) {
             Sending::Now(ip_hdr) => {
                 let hdr_len = ip_hdr.len;
                 UdpIpStep::Emit(IpPlan {
@@ -555,7 +564,7 @@ impl Stack {
         now: u64,
         unit: &Header<fictionet_layer_udp::ToIp>,
     ) -> UdpEthStep {
-        let ip_hdr = match self.ip.header(&unit.requested) {
+        let ip_hdr = match self.tx_ip_header(&unit.requested) {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
@@ -568,7 +577,7 @@ impl Stack {
                 return UdpEthStep::Retry;
             }
         };
-        if ip_hdr.requested.bytes > fictionet_layer_link::MTU {
+        if !self.link.fits_mtu(&ip_hdr.requested) {
             udp.unsent(now, SendRefusal::TooLarge);
             drain_udp_pulls(udp, now);
             return UdpEthStep::Retry;

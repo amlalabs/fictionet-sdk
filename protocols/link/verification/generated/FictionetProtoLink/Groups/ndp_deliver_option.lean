@@ -47,14 +47,10 @@ def ndp.deliver_option
     | ndp.NdOption.RedirectedHeader _ => ok true
     | ndp.NdOption.Mtu mtu =>
       let b1 ← ndp.Role.Insts.CoreCmpPartialEqRole.eq role ndp.Role.Host
-      if (b1 && (mtu < 1280#u32)) || (mtu > 1500#u32)
+      let i1 ← lift (core.option.Option.unwrap_or configured_mtu 1500#u32)
+      if (b1 && (mtu < 1280#u32)) || (mtu > i1)
       then ok false
-      else
-        match configured_mtu with
-        | none => ok true
-        | some limit => if mtu > limit
-                        then ok false
-                        else ok true
+      else ok true
     | ndp.NdOption.Unknown _ _ => ok true
   else ok false
 

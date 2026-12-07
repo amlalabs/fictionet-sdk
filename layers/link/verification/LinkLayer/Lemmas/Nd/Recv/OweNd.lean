@@ -754,7 +754,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     (hident : _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst)
     (hnlb : _root_.Link.Nd.isLoopback ip.src = false)
     (hnmc : _root_.Link.Nd.isMulticast ip.src = false)
-    (hrec : _root_.Link.Nd.Receives (q.nd.rx s.now.val) ip icmp
+    (hrec : _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp
       (.accept (.na router solicited overrides (ip6Of target)) os))
     (htlla : tlla.map macOf = _root_.Link.Calls.tlla os)
     (htest_none : q.nd.test (ip6Of target) = none)
@@ -868,7 +868,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
   have hstep_nd : _root_.Link.Calls.Step c q
       (.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false) q_app := by
     refine LinkStep.nd_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm, outcome := ⟨n_nd, hacc_nd, ?_, ?_⟩ }⟩
-    · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
+    · simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
     · rw [Bool.or_false]
       exact setEntry_act_ipv6Disabled q.nd s.now.val (ip6Of target) (after.map readEntry)
         (solicited && (after.map readEntry).any (·.reach == .reachable)) (readActions acts)

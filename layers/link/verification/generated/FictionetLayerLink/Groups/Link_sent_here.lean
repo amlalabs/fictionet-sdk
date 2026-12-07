@@ -92,13 +92,18 @@ def Link.client
     | some input =>
       if kind = IPV6
       then
-        let (b1, self1) ←
-          discovery.Link.discovery memoryMemoryInst self self.now «from» data
+        let b1 ← Link.ipv6_disabled memoryMemoryInst self
         if b1
-        then ok (fictionet_core.layer.Arrival.Done, self1)
+        then ok (fictionet_core.layer.Arrival.Done, self)
         else
-          ok (fictionet_core.layer.Arrival.Up
-            (fictionet_interface_packets.ToIp.Packet input), self1)
+          let (b2, self1) ←
+            discovery.Link.discovery memoryMemoryInst self self.now «from»
+              data
+          if b2
+          then ok (fictionet_core.layer.Arrival.Done, self1)
+          else
+            ok (fictionet_core.layer.Arrival.Up
+              (fictionet_interface_packets.ToIp.Packet input), self1)
       else
         ok (fictionet_core.layer.Arrival.Up
           (fictionet_interface_packets.ToIp.Packet input), self)

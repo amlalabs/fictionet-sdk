@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_NdSource
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.MAX_DEVICE_MTU
 public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.Neighbour_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
@@ -83,38 +84,39 @@ def Link.new
   (arenas : memory.Arenas M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (medium : Medium) (address : Array Std.U8 6#usize)
-  (source : fictionet_core.entropy.NdSource) :
+  (source : fictionet_core.entropy.NdSource) (device_mtu : Std.U32) :
   Result (Option (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp))
   := do
   let l ← memory.layout config
   let b ← memory.Arenas.fit memoryMemoryInst arenas l
-  if (¬ b) || (config.unreachable_ms = 0#u64)
+  let i ← MAX_DEVICE_MTU
+  if ((¬ b) || (config.unreachable_ms = 0#u64)) || (device_mtu > i)
   then ok none
   else
     let b1 ←
       match medium with
       | Medium.Ethernet => ok true
       | Medium.Ip => ok false
-    let i ← Array.index_usize address 0#usize
-    let i1 ← lift (i &&& 1#u8)
-    let i2 ← Array.index_usize address 1#usize
-    let i3 ← lift (i ||| i2)
-    let i4 ← Array.index_usize address 2#usize
-    let i5 ← lift (i3 ||| i4)
-    let i6 ← Array.index_usize address 3#usize
-    let i7 ← lift (i5 ||| i6)
-    let i8 ← Array.index_usize address 4#usize
-    let i9 ← lift (i7 ||| i8)
-    let i10 ← Array.index_usize address 5#usize
-    let i11 ← lift (i9 ||| i10)
-    if b1 && ((i1 != 0#u8) || (i11 = 0#u8))
+    let i1 ← Array.index_usize address 0#usize
+    let i2 ← lift (i1 &&& 1#u8)
+    let i3 ← Array.index_usize address 1#usize
+    let i4 ← lift (i1 ||| i3)
+    let i5 ← Array.index_usize address 2#usize
+    let i6 ← lift (i4 ||| i5)
+    let i7 ← Array.index_usize address 3#usize
+    let i8 ← lift (i6 ||| i7)
+    let i9 ← Array.index_usize address 4#usize
+    let i10 ← lift (i8 ||| i9)
+    let i11 ← Array.index_usize address 5#usize
+    let i12 ← lift (i10 ||| i11)
+    if b1 && ((i2 != 0#u8) || (i12 = 0#u8))
     then ok none
     else
       let n ←
         nd.Nd.new memoryMemoryInst source arenas.own arenas.neighbours6
-          arenas.routers6 arenas.destinations6
+          arenas.routers6 arenas.destinations6 device_mtu
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
           arenas.neighbours
@@ -131,6 +133,7 @@ def Link.new
         {
           medium,
           receive_limit := core.num.Usize.MAX,
+          device_mtu,
           address,
           addresses := arenas.addresses,
           addresses_len := 0#usize,

@@ -26,9 +26,10 @@ theorem copy_from_slice_u8_spec (dst src : Slice U8) (h : dst.length = src.lengt
 /-- Writing the IPv6 packet for a valid `NdOut` produces the exact 40-byte IPv6 header
 followed by the ICMPv6 bytes emitted by `PutMessage`, matching `Ipv6PacketMatches`. -/
 theorem ndwire_write_spec
+    {maxMtu : Nat}
     (out : ndwire.NdOut) (link : Std.Array U8 6#usize) (p : Slice U8)
     (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause)
-    (hwf : s.WellFormed)
+    (hwf : s.WellFormedUpTo maxMtu)
     (hmac : link.val.map _root_.Link.ofWire = s.mac.toList)
     (hk_opt : out.option = .Target → (LinkNdEmitRfc.kindOf out.header) = .neighborAdvertisement)
     (hlen : p.val.length = 40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out)
@@ -82,18 +83,29 @@ theorem ndwire_write_spec
       ndwire.write out link p = ok p' ∧
       p'.val.length = p.val.length ∧
       W.length = (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ∧
-      _root_.Link.Nd.Encodes s cause (LinkNdEmitRfc.bodyOf out.header) (optRawList out link)
+      _root_.Link.Nd.EncodesUpTo maxMtu s cause (LinkNdEmitRfc.bodyOf out.header) (optRawList out link)
         ip (W.map _root_.Link.ofWire) ∧
       _root_.Link.Nd.Ipv6PacketMatches {} true ip (W.map _root_.Link.ofWire)
         (p'.val.map _root_.Link.ofWire) := by
   intro ip
-  obtain ⟨arr, len, sl, pm, W, hoop, hsl, hslv, hpm, -, hwrites, hWlen, henc⟩ :=
-    ndwire_put_message_ok out link s cause hwf hmac hk_opt hspec_ok
-  have hplen_ge40 : 40 ≤ p.val.length := by omega
   have hplen_le88 : p.val.length ≤ 88 := by
     rw [hlen]
-    cases hh : out.header <;> cases ho : out.option <;>
+    cases out.header <;> cases ho : out.option <;>
       simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen, ho]
+  let s' : _root_.Link.Nd.Sender :=
+    { s with linkMtu := max _root_.Link.Nd.minLinkMtu (min s.linkMtu _root_.Link.Nd.maxEthernetMtu) }
+  have hwf' : s'.WellFormed :=
+    ⟨le_max_left _ _, by dsimp only [s', _root_.Link.Nd.minLinkMtu, _root_.Link.Nd.maxEthernetMtu]; omega,
+      hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2⟩
+  obtain ⟨arr, len, sl, pm, W, hoop, hsl, hslv, hpm, -, hwrites, hWlen, henc⟩ :=
+    ndwire_put_message_ok out link s' cause hwf' hmac hk_opt
+      ⟨hspec_ok.1, hspec_ok.2.1, hspec_ok.2.2.1,
+        by have := hwf'.1; have : _root_.Link.Nd.minLinkMtu = 1280 := rfl; omega,
+        hspec_ok.2.2.2.2⟩
+  have henc_up : _root_.Link.Nd.EncodesUpTo maxMtu s cause (LinkNdEmitRfc.bodyOf out.header) (optRawList out link)
+      ip (W.map _root_.Link.ofWire) :=
+    ⟨hwf, by simp [_root_.Link.Nd.IpFields.packetSize, ip, hWlen]; have := hspec_ok.2.2.2.1; omega, henc⟩
+  have hplen_ge40 : 40 ≤ p.val.length := by omega
   have hp_len_eq : p.len.val = p.val.length := Slice.len_val p
   obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := p.len) (y := ndwire.IPV6_HEADER)
@@ -268,7 +280,7 @@ theorem ndwire_write_spec
       hp3, Std.bind_ok, hp4, Std.bind_ok, hidx2', bind_pair_ok, hcp2, Std.bind_ok,
       hidx3', bind_pair_ok, hcp3, Std.bind_ok, hidx4', bind_pair_ok, hemit', Std.bind_ok]
     rfl
-  refine ⟨p', W, hrun, by rw [hp'v, List.length_append, hhdr_len]; omega, hWlen, henc, ?_⟩
+  refine ⟨p', W, hrun, by rw [hp'v, List.length_append, hhdr_len]; omega, hWlen, henc_up, ?_⟩
   -- Prove `Ipv6PacketMatches {} true ip (W.map Link.ofWire) (p'.val.map Link.ofWire)`
   have ha1_pair : a1.val = [Wire.byte (payload.val / 256), Wire.byte payload.val] := by
     simp [ha1v, Wire.beBytes]
@@ -376,7 +388,7 @@ theorem ndwire_write_eth_spec
       r.dst = macOf msg.to ∧
       r.src = c.station.recog.station ∧
       r.tag = none ∧
-      _root_.Link.Nd.EncodesInEthernet (q.nd.sender c) cause (LinkNdEmitRfc.bodyOf msg.header)
+      _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) cause (LinkNdEmitRfc.bodyOf msg.header)
         (optRawList msg s.address) ip icmp r (out'.val.map _root_.Link.ofWire) := by
   intro ip
   have hwf := sender_wellFormed inv
@@ -451,20 +463,13 @@ theorem ndwire_write_eth_spec
   have hopt_le : optLen msg ≤ 8 := by unfold optLen; cases msg.option <;> decide
   have hpkt_len : pkt.length = 40 + (LinkNdEmitRfc.kindOf msg.header).fixedLen + optLen msg := by
     simp only [pkt, List.length_map, hsl1_len, hsl_len]
-  refine ⟨c.station.recog.station_individual, ?_, (fun _ h => by cases h), ?_, ?_,
+  refine ⟨c.station.recog.station_individual, (fun _ h => by cases h), ?_, ?_,
     (fun _ h => by cases h), [], ?_, hframe⟩
-  · have hto6 : msg.to.val.length = 6 := msg.to.property
-    have hsa6 : s.address.val.length = 6 := s.address.property
-    have hbv2 : (core.num.U16.to_be_bytes IPV6).val.length = 2 := (core.num.U16.to_be_bytes IPV6).property
-    rw [hhdr]
-    have hlim : _root_.Link.Eth.FrameLimit.envelope.withoutFcs = 1996 := by
-      simp [_root_.Link.Eth.FrameLimit.withoutFcs]
-    simp only [r, hlim, List.length_map, List.length_append, hto6, hsa6, hbv2,
-      _root_.Link.Eth.Client.data, hpkt_len]
-    omega
   · intro et d h
     cases h
-    decide
+    have hmtu_ge : 1280 ≤ c.deviceMtu := by
+      rw [inv.device_mtu_eq]; exact Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+    exact ⟨by decide, by decide, by omega⟩
   · intro _ d h
     cases h
   · unfold _root_.Link.Eth.padLengthOk
@@ -542,7 +547,7 @@ theorem ndwire_write_eth_parts
       r.dst = macOf msg.to ∧
       r.src = c.station.recog.station ∧
       r.tag = none ∧
-      _root_.Link.Nd.EncodesInEthernet (q.nd.sender c) cause (LinkNdEmitRfc.bodyOf msg.header)
+      _root_.Link.Nd.EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) cause (LinkNdEmitRfc.bodyOf msg.header)
         (optRawList msg s.address) ip icmp r ((back sl1).val.map _root_.Link.ofWire) := by
   intro ip
   obtain ⟨out', icmp, r, hrun, hout'_len, hrdst, hrsrc, hrtag, henc⟩ :=

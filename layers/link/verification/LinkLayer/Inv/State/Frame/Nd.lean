@@ -36,7 +36,7 @@ def NdFld.reads : NdFld → List Part
   | .destNextLt => [.ndDestNext]
   | .destsEq => [.ndDests]
   | .varsEq => [.ndLinkMtu, .ndCurHopLimit, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs]
-  | .mtuBounds => [.ndLinkMtu]
+  | .mtuBounds => [.ndLinkMtu, .deviceMtu]
   | .retransBounds => [.ndRetransMs]
   | .reachableBounds => [.ndReachableMs, .ndBaseReachableMs]
   | .enabledEq => [.ndEnabled, .ndEnabledAt]
@@ -97,7 +97,7 @@ def NdFld.holds (f : NdFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q :
   | .varsEq => q.nd.vars =
         ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val, s.nd.base_reachable_ms.val,
          s.nd.reachable_ms.val, s.nd.retrans_ms.val⟩
-  | .mtuBounds => 1280 ≤ s.nd.link_mtu.val ∧ s.nd.link_mtu.val ≤ 1500
+  | .mtuBounds => 1280 ≤ s.nd.link_mtu.val ∧ s.nd.link_mtu.val ≤ s.device_mtu.val
   | .retransBounds => 0 < s.nd.retrans_ms.val ∧ s.nd.retrans_ms.val ≤ U32.max
   | .reachableBounds => 0 < s.nd.reachable_ms.val ∧ s.nd.base_reachable_ms.val ≤ U32.max ∧
         _root_.Link.Nd.Host.ReachableTimeOk s.nd.base_reachable_ms.val s.nd.reachable_ms.val
@@ -198,8 +198,9 @@ theorem NdFld.frame (f : NdFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     exact h
   | mtuBounds =>
     have e0 : s'.nd.link_mtu = s.nd.link_mtu := ha .ndLinkMtu (by decide)
+    have e1 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
     simp only [NdFld.holds] at h ⊢
-    simp only [e0]
+    simp only [e0, e1]
     exact h
   | retransBounds =>
     have e0 : s'.nd.retrans_ms = s.nd.retrans_ms := ha .ndRetransMs (by decide)

@@ -696,19 +696,20 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     intro hnz
     obtain ⟨_, n, hget, hres, hna, hnl, hnu⟩ := inv.nb_hint_valid hnz
     exact ⟨n, by simpa [Array.val_to_slice] using hget, hres, hna, hnl, hnu⟩
+  have hnot_dis : ¬ LinkEffect.v6DisabledHop s rq.next_hop := by
+    rintro ⟨⟨_, h⟩, _⟩; rw [hhop] at h; cases h
   have ofRun := fun o => (LinkEffect.header_effect Mem s rq o).mpr
   obtain ⟨r, er, hr⟩ := LinkStationSend.ok_of_spec
     (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
       s.ipv4_broadcasts.to_slice rfl hused_le hhint_ok a)
-  by_cases hbig : rq.bytes > MTU
-  · refine ⟨.Never .TooLarge, { run := ofRun _ (.tooLarge (by rw [hhop]; exact hbig)),
+  by_cases hbig : rq.bytes > s.device_mtu
+  · refine ⟨.Never .TooLarge, { run := ofRun _ (.tooLarge hnot_dis (by rw [hhop]; exact hbig)),
                                 now_case := (fun _ h => by cases h),
                                 later_case := (fun h => by cases h), never_case := fun f hf => ?_ }⟩
     cases hf
-    have hgt : _root_.Link.Eth.maxClientData < rq.bytes.val := by
-      have : rq.bytes.val > MTU.val := by scalar_tac
-      simp [MTU, _root_.Link.Eth.maxClientData] at this ⊢; exact this
-    have href : _root_.Link.Calls.SendRefusable q (a.val.map _root_.Link.ofWire) rq.bytes.val .tooLarge :=
+    have hgt : c.deviceMtu < rq.bytes.val := by
+      rw [inv.device_mtu_eq]; scalar_tac
+    have href : _root_.Link.Calls.SendRefusable c q (a.val.map _root_.Link.ofWire) rq.bytes.val .tooLarge :=
       Or.inl ⟨rfl, Or.inl ⟨by simp [ha4], hgt⟩⟩
     have hstep : _root_.Link.Calls.Step c q (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val .tooLarge) q :=
       ⟨href, rfl⟩
@@ -716,9 +717,9 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q from .snoc (.nil rfl) hstep,
       rfl, rfl, rfl, rfl, fun e he => by simp at he; subst he; exact Or.inl rfl, inv⟩
   · have within : ¬ rq.bytes > LinkEffect.sendMtu s rq.next_hop := by rw [hhop]; exact hbig
-    have hle_mtu : rq.bytes.val ≤ 1500 := by
-      have : ¬ (rq.bytes.val > MTU.val) := fun hc => hbig (by scalar_tac)
-      simp [MTU] at this; omega
+    have hle_mtu : rq.bytes.val ≤ s.device_mtu.val := by
+      have : ¬ (rq.bytes.val > s.device_mtu.val) := fun hc => hbig (by scalar_tac)
+      omega
     cases r with
     | some dst =>
       have hans : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
@@ -729,7 +730,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
                                               never_case := (fun _ h => by cases h) }⟩
       cases hhd
       refine ⟨rfl, fun now out hroom hsz => ?_⟩
-      have hfits : out.length ≤ 1514 := by simp [HEADER, Slice.length] at hroom hsz ⊢; omega
+      have hfits : out.length ≤ s.device_mtu.val + 14 := by simp [HEADER, Slice.length] at hroom hsz ⊢; omega
       have hind : (s.address.val.getD 0 0#u8).val % 2 = 0 := by
         have h1 : _root_.Link.Eth.isGroup (macOf s.address) = false := by
           rw [← inv.station_mac]; exact c.station.recog.station_individual
@@ -755,7 +756,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
           exact decide_eq_true (by omega)
         · rw [← hb, bytes4_from_be_bytes]; rfl
       obtain ⟨s', out', hwrap, hframe, -, -, hlen', hdrop', hsends⟩ :=
-        LinkStationSend.wrap_sends Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
+        LinkStationSend.wrap_sends_up_to Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
           s.ipv4_broadcasts.to_slice rfl
           now rq a out (q.station c).st (q.arp.fresh c.station.timeout) ⟨HEADER, (), MIN_FRAME⟩
           inv.medium hhop hans hroom hfits inv.station_hrd inv.station_hw hind hcache hhint_ok
@@ -804,10 +805,11 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
             refine ⟨hat_lt, n, ?_, hres, hna, hnl, hnu⟩
             have hnb : s'.neighbours = s.neighbours := by rw [hframe]
             rw [hnb]; exact hget)
-      have sends : _root_.Link.Eth.SendsIpv4 (q.station c).st (q.arp.fresh c.station.timeout)
+      have sends : _root_.Link.Eth.SendsIpv4UpTo c.station.deviceMtu (q.station c).st (q.arp.fresh c.station.timeout)
           ⟨a.val.map _root_.Link.ofWire, (out.val.drop 14).map _root_.Link.ofWire, rq.tos.val⟩
           (.frame ((out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0))
           (q.station c).isIpv4Broadcast := by
+        rw [inv.station_device_mtu_eq]
         obtain ⟨ethernet, dst, src, source, destination, encoded⟩ := hsends
         refine ⟨ethernet, dst, src, source, ?_, by simpa [MIN_FRAME] using encoded⟩
         rcases destination with resolved | ⟨broadcast, mac⟩ | multicast

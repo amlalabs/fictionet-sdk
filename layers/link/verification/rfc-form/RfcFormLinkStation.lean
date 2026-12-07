@@ -91,6 +91,9 @@ structure Config where
   flushes : Arp.FlushOk [.timeout timeout]
   /-- IPv4 directed broadcasts configured for this interface. -/
   ipv4Broadcasts : List Bytes := []
+  /-- Largest IPv4 datagram the device carries, Ethernet header excluded
+  (`rfc/link/DEVIATIONS.md`; defaults to RFC 894's 1500 octets). -/
+  deviceMtu : Nat := maxClientData
 
 /-- The limited broadcast and configured IPv4 directed broadcasts. The low
 two bits test matches the station's configured broadcast lookup. -/
@@ -249,7 +252,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         Ethernet address (of all binary ones, FF-FF-FF-FF-FF-FF hex).
   -/
   | .send f w, q' =>
-      SendsIpv4 c.st (q.fresh c.timeout) f (.frame w) c.isIpv4Broadcast ∧ q' = q
+      SendsIpv4UpTo c.deviceMtu c.st (q.fresh c.timeout) f (.frame w) c.isIpv4Broadcast ∧ q' = q
   | .flush t e a, q' => q.clock ≤ t ∧ (e, a) ∈ q.table ∧ a + c.timeout ≤ t ∧
       q' = { q with table := q.table.erase (e, a), clock := t }
   /-
@@ -328,7 +331,7 @@ def yRecognition : Recognition where
   promiscuous := false
 
 /-- Y, with the one-minute flush timeout of RFC 1122 section 2.3.2.1. -/
-def y : Config := ⟨yStation, yRecognition, 60000, ⟨by simp, by simp⟩, []⟩
+def y : Config := ⟨yStation, yRecognition, 60000, ⟨by simp, by simp⟩, [], maxClientData⟩
 
 /-- X's request, broadcast, padded with 18 zero octets to the minimum. -/
 def requestFrame : Bytes :=

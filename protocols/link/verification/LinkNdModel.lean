@@ -45,7 +45,7 @@ def optModel (rx : Receiver) (k : Kind) (src : Ip6) (b : Bytes) : Option (List O
         | none => none
         | some tail => some
             (if k.uses.contains t.toNat &&
-                !mustIgnore rx (interpret ⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩)
+                !mustIgnoreConfigured rx (interpret ⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩)
               then interpret ⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩ :: tail
               else tail)
 termination_by b.length
@@ -82,7 +82,7 @@ def Usable (k : Kind) (src : Ip6) (raws : List RawOption) : Prop :=
 
 /-- The options `optModel` delivers from the scanned options. -/
 def delivered (rx : Receiver) (k : Kind) (raws : List RawOption) : List Option' :=
-  (raws.filter fun o => k.uses.contains o.type && !mustIgnore rx (interpret o)).map interpret
+  (raws.filter fun o => k.uses.contains o.type && !mustIgnoreConfigured rx (interpret o)).map interpret
 
 theorem usable_cons (k : Kind) (src : Ip6) (o : RawOption)
     (raws : List RawOption) :
@@ -315,12 +315,12 @@ theorem ndModel_some (rx : Receiver) (ip : IpFields) (b : Bytes) (body : Body)
   exact ⟨k, raws, rfl, hhop, by omega, hcode, hallow, haddr, hsc, hus, hsum, h.1.symm,
     by rw [← h.2, hd]⟩
 
-/-- The used options of a decoded message, filtered as `Receives` filters
+/-- The used options of a decoded message, filtered as `ReceivesConfigured` filters
 them, are the ones `optModel` delivers, when every used option is usable. -/
 theorem delivered_eq (rx : Receiver) (k : Kind) (b : Bytes) (raws : List RawOption)
     (hus : ∀ o ∈ raws, k.uses.contains o.type = true → unusableOnEthernet (interpret o) = false) :
     (usedOptions ⟨bodyOf k b, raws.map interpret⟩).filter
-      (fun o => !unusableOnEthernet o && !mustIgnore rx o && !false) = delivered rx k raws := by
+      (fun o => !unusableOnEthernet o && !mustIgnoreConfigured rx o && !false) = delivered rx k raws := by
   simp only [usedOptions, bodyOf_kind, delivered, List.filter_map, List.filter_filter]
   congr 1
   apply List.filter_congr
@@ -331,11 +331,11 @@ theorem delivered_eq (rx : Receiver) (k : Kind) (b : Bytes) (raws : List RawOpti
   · simp [hus o ho hc]
 
 /-- What `ndModel` accepts is a valid message (`Link.Nd.Valid`), and
-`Link.Nd.Receives` allows accepting it with the options `ndModel`
+`Link.Nd.ReceivesConfigured` allows accepting it with the options `ndModel`
 delivers. -/
 theorem model_some_receives (rx : Receiver) (hwf : rx.WellFormed) (ip : IpFields) (b : Bytes)
     (body : Body) (os : List Option') (h : ndModel rx ip b = some (body, os)) :
-    Receives rx ip b (.accept body os) := by
+    ReceivesConfigured rx ip b (.accept body os) := by
   obtain ⟨k, raws, hk, hhop, hfull, hcode, hallow, haddr, hsc, hus, hsum, hbody, hos⟩ :=
     ndModel_some rx ip b body os h
   have notShort : ¬ b.length < k.fixedLen := by omega
@@ -432,11 +432,11 @@ theorem model_complete (rx : Receiver) (ip : IpFields) (b : Bytes) (m : Message)
     optModel_of_scan rx k ip.src _ raws hsc hus, hsum]
   simp
 
-/-- What `Link.Nd.Receives` allows for each verdict of `ndModel`:
+/-- What `Link.Nd.ReceivesConfigured` allows for each verdict of `ndModel`:
 accepting what it accepts, with the options it delivers, and discarding
 what it refuses. -/
 theorem model_receives (rx : Receiver) (hwf : rx.WellFormed) (ip : IpFields) (b : Bytes) :
-    Receives rx ip b (match ndModel rx ip b with
+    ReceivesConfigured rx ip b (match ndModel rx ip b with
       | some (body, os) => .accept body os
       | none => .discard) := by
   rcases h : ndModel rx ip b with _ | ⟨body, os⟩

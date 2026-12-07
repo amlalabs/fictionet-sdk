@@ -507,6 +507,10 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   -- 1. Static configuration
   medium : s.medium = .Ethernet
   receive_limit_eq : s.receive_limit = core.num.Usize.MAX
+  device_mtu_eq : c.deviceMtu = s.device_mtu.val
+  station_device_mtu_eq : c.station.deviceMtu = s.device_mtu.val
+  device_mtu_bounds : 1280 ≤ s.device_mtu.val ∧ s.device_mtu.val ≤ 65535
+  configured_mtu_bound : c.configuredMtuBound = true
   station_hrd : c.station.st.hrd = 1
   station_hw : c.station.st.hw = s.address.val.map _root_.Link.ofWire
   station_mac : c.station.recog.station = macOf s.address
@@ -681,7 +685,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   vars_eq : q.nd.vars =
     ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val, s.nd.base_reachable_ms.val,
      s.nd.reachable_ms.val, s.nd.retrans_ms.val⟩
-  mtu_bounds : 1280 ≤ s.nd.link_mtu.val ∧ s.nd.link_mtu.val ≤ 1500
+  mtu_bounds : 1280 ≤ s.nd.link_mtu.val ∧ s.nd.link_mtu.val ≤ s.device_mtu.val
   retrans_bounds : 0 < s.nd.retrans_ms.val ∧ s.nd.retrans_ms.val ≤ U32.max
   reachable_bounds : 0 < s.nd.reachable_ms.val ∧ s.nd.base_reachable_ms.val ≤ U32.max ∧
     _root_.Link.Nd.Host.ReachableTimeOk s.nd.base_reachable_ms.val s.nd.reachable_ms.val

@@ -47,60 +47,64 @@ def discovery.Link.sending6
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  let b ← nd.is_multicast address
-  let b1 ← nd.is_multicast destination
-  let self1 ←
-    if ((¬ b) && (¬ b1)) && (destination != 0#u128)
-    then
-      do
-      let n ← nd.Nd.set_dest memoryMemoryInst self.nd destination address
-      ok { self with nd := n }
-    else ok self
-  let «at» ← nd.Nd.place memoryMemoryInst self1.nd address
-  let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
-  if «at» = i
-  then ok self1
+  let b ← Link.ipv6_disabled memoryMemoryInst self
+  if b
+  then ok self
   else
-    let s ←
-      memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-        self1.nd.cache
-    let n ← Slice.index_usize s «at»
-    let (r, b2) ←
-      match n.entry.reach with
-      | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
-      | nd.Reach.Reachable => ok (nd.Reach.Reachable, true)
-      | nd.Reach.Stale => ok (nd.Reach.Stale, false)
-      | nd.Reach.Delay => ok (nd.Reach.Delay, false)
-      | nd.Reach.Probe => ok (nd.Reach.Probe, false)
-    let (s1, b3) ←
-      match n.want_ns with
-      | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
-      | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
-      | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
-    let self2 ←
-      if b2 && b3
+    let b1 ← nd.is_multicast address
+    let b2 ← nd.is_multicast destination
+    let self1 ←
+      if ((¬ b1) && (¬ b2)) && (destination != 0#u128)
       then
-        discovery.Link.neighbour_timer memoryMemoryInst self1 now
-          { n with entry := { n.entry with reach := r }, want_ns := s1 }
-      else ok self1
-    let s2 ←
-      memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
-        self2.nd.cache
-    let n1 ← Slice.index_usize s2 «at»
-    let (r1, b4) ←
-      match n1.entry.reach with
-      | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
-      | nd.Reach.Reachable => ok (nd.Reach.Reachable, false)
-      | nd.Reach.Stale => ok (nd.Reach.Stale, true)
-      | nd.Reach.Delay => ok (nd.Reach.Delay, false)
-      | nd.Reach.Probe => ok (nd.Reach.Probe, false)
-    if b4
-    then
-      let (after1, actions) ←
-        nd.nud_step (some { n1.entry with reach := r1 }) (nd.Event.Send
-          n1.entry.router)
-      discovery.Link.apply6 memoryMemoryInst self2 now address after1 actions
-        discovery.Confirmed.No
-    else ok self2
+        do
+        let n ← nd.Nd.set_dest memoryMemoryInst self.nd destination address
+        ok { self with nd := n }
+      else ok self
+    let «at» ← nd.Nd.place memoryMemoryInst self1.nd address
+    let i ← nd.Nd.cache_len memoryMemoryInst self1.nd
+    if «at» = i
+    then ok self1
+    else
+      let s ←
+        memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+          self1.nd.cache
+      let n ← Slice.index_usize s «at»
+      let (r, b3) ←
+        match n.entry.reach with
+        | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
+        | nd.Reach.Reachable => ok (nd.Reach.Reachable, true)
+        | nd.Reach.Stale => ok (nd.Reach.Stale, false)
+        | nd.Reach.Delay => ok (nd.Reach.Delay, false)
+        | nd.Reach.Probe => ok (nd.Reach.Probe, false)
+      let (s1, b4) ←
+        match n.want_ns with
+        | nd.Solicit.Nothing => ok (nd.Solicit.Nothing, true)
+        | nd.Solicit.Multicast => ok (nd.Solicit.Multicast, false)
+        | nd.Solicit.Unicast => ok (nd.Solicit.Unicast, false)
+      let self2 ←
+        if b3 && b4
+        then
+          discovery.Link.neighbour_timer memoryMemoryInst self1 now
+            { n with entry := { n.entry with reach := r }, want_ns := s1 }
+        else ok self1
+      let s2 ←
+        memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+          self2.nd.cache
+      let n1 ← Slice.index_usize s2 «at»
+      let (r1, b5) ←
+        match n1.entry.reach with
+        | nd.Reach.Incomplete => ok (nd.Reach.Incomplete, false)
+        | nd.Reach.Reachable => ok (nd.Reach.Reachable, false)
+        | nd.Reach.Stale => ok (nd.Reach.Stale, true)
+        | nd.Reach.Delay => ok (nd.Reach.Delay, false)
+        | nd.Reach.Probe => ok (nd.Reach.Probe, false)
+      if b5
+      then
+        let (after1, actions) ←
+          nd.nud_step (some { n1.entry with reach := r1 }) (nd.Event.Send
+            n1.entry.router)
+        discovery.Link.apply6 memoryMemoryInst self2 now address after1 actions
+          discovery.Confirmed.No
+      else ok self2
 
 end fictionet_layer_link

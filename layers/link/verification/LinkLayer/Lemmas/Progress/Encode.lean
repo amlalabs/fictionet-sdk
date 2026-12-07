@@ -23,7 +23,7 @@ set_option autoImplicit false
 
 namespace LinkLayerProgress
 
-theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .host)
+theorem build_na_encodes {maxMtu : Nat} {s : Sender} (hwf : s.WellFormedUpTo maxMtu) (hrole : s.role = .host)
     (hprox : ∀ a, ¬ s.proxied a)
     (sol : _root_.Link.Calls.Solicited) (anyc : Bool) (dstMac : Mac)
     (hass : s.assigned sol.target)
@@ -38,7 +38,7 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
     ∃ opts ip icmp r w,
       ip.dst = rep.destination ∧ r.dst = dstMac ∧
       hasOption opts optTargetLinkAddr = rep.tlla.isSome ∧
-      EncodesInEthernet s (.answers sol.ip sol.icmp)
+      EncodesInEthernetUpTo maxMtu s (.answers sol.ip sol.icmp)
         (.na rep.router rep.solicited rep.override rep.target) opts ip icmp r w := by
   dsimp only
   set rep := naReply false s.mac sol.ip.src sol.ip.dst sol.target anyc false true
@@ -68,8 +68,8 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
   let icmp := build ip (.na rep.router rep.solicited rep.override rep.target) [opt]
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ :=
     build_common_na ip rep.router rep.solicited rep.override rep.target [opt]
-  have htgt_ok := hwf.addresses_ok sol.target (Or.inl hass)
-  have hnot_dad : ¬ s.dadInProgress sol.target := fun hd => hwf.dad_unassigned sol.target hd hass
+  have htgt_ok := hwf.2.2.2.1 sol.target (Or.inl hass)
+  have hnot_dad : ¬ s.dadInProgress sol.target := fun hd => hwf.2.2.2.2 sol.target hd hass
   have hdst_unspec : isUnspecified rep.destination = false := by
     rw [hdst_eq]
     cases hu : isUnspecified sol.ip.src
@@ -90,10 +90,15 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
     · rfl
   have hlen32 : icmp.length = 32 := by
     simpa [icmp, opt, RawOption.bytes] using hlen
-  have henc : _root_.Link.Nd.Encodes s (.answers sol.ip sol.icmp)
+  let s' : Sender := { s with linkMtu := max minLinkMtu (min s.linkMtu maxEthernetMtu) }
+  have hwf' : s'.WellFormed := ⟨le_max_left _ _, by dsimp only [s', minLinkMtu, maxEthernetMtu]; omega, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2⟩
+  have henc : _root_.Link.Nd.EncodesUpTo maxMtu s (.answers sol.ip sol.icmp)
       (.na rep.router rep.solicited rep.override rep.target) [opt] ip icmp := by
-    refine ⟨hwf, by simp [Body.kind, Kind.fixedLen, hlen32], h0, h1, hbody, hdrop, hres, hcs,
+    refine ⟨hwf, ?_, hwf', by simp [Body.kind, Kind.fixedLen, hlen32], h0, h1, hbody, hdrop, hres, hcs,
       ?_, rfl, hdst_unspec, hdst_loop, htgt_ok.2.1, ?_, ?_⟩
+    · have := hwf.1
+      simp only [IpFields.packetSize, ip, hlen32, List.length_nil, minLinkMtu] at this ⊢
+      omega
     · intro o ho
       simp only [List.mem_singleton] at ho; subst ho
       refine ⟨?_, ?_⟩
@@ -103,7 +108,7 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
           fun h => by simp [opt, optTargetLinkAddr, optRedirectedHeader] at h,
           fun h => by simp [opt, optTargetLinkAddr, optMtu] at h⟩
       · exact ⟨fun h => by simp [opt, optTargetLinkAddr, optSourceLinkAddr] at h, fun _ => rfl⟩
-    · have := hwf.1
+    · have := hwf'.1
       simp only [IpFields.packetSize, ip, hlen32, List.length_nil, minLinkMtu] at this ⊢
       omega
     · refine ⟨hass, ?_, htgt_ok.2.2, hmcast_sol, ?_⟩

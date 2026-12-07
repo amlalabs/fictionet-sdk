@@ -83,7 +83,7 @@ theorem next_due_loop0_spec (due : U64) (owned : Slice nd.Own) (k : Usize)
 
 theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighbour6) (k : Usize)
     (hk : k.val ≤ cache.val.length) :
-    ∃ d, discovery.Link.next_due_loop1 Mem s.medium s.receive_limit s.address s.addresses s.addresses_len
+    ∃ d, discovery.Link.next_due_loop1 Mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len
         s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
         s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
         s.nd.link_mtu s.nd.dad_transmits s.nd.loopback s.nd.solicitations s.nd.solicit_at
@@ -149,7 +149,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
         simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨ra, hra, hrav⟩ := ns_ready_at_spec s n.ns_spaced_from
         have hra' : discovery.Link.ns_ready_at Mem
-            { medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses,
+            { medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses,
               addresses_len := s.addresses_len, ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len,
               neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms,
               nd :=
@@ -195,7 +195,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
         simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨ra, hra, hrav⟩ := ns_ready_at_spec s n.ns_spaced_from
         have hra' : discovery.Link.ns_ready_at Mem
-            { medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses,
+            { medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses,
               addresses_len := s.addresses_len, ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len,
               neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms,
               nd :=
@@ -484,7 +484,7 @@ def nsReadyPred (s : ArrayLink) (now : U64) (n : nd.Neighbour6) : Prop :=
 
 /-- What `ready_ns_loop_spec` gives about `idx`. -/
 structure ReadyNsLoopSpecPost (s : ArrayLink) (now : U64) (count : Usize) (cache : Slice nd.Neighbour6) (k : Usize) (idx : Aeneas.Std.Usize) : Prop where
-  run : discovery.Link.ready_ns_loop Mem s.medium s.receive_limit s.address s.addresses s.addresses_len
+  run : discovery.Link.ready_ns_loop Mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len
       s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd.own s.nd.own_len s.nd.cache s.nd.routers
       s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms s.nd.cur_hop_limit
       s.nd.link_mtu s.nd.dad_transmits s.nd.loopback s.nd.solicitations s.nd.solicit_at
@@ -519,7 +519,7 @@ theorem ready_ns_loop_spec (s : ArrayLink) (now : U64) (count : Usize) (cache : 
     have hn_get : cache.val[k.val]? = some n := by
       rw [List.getElem?_eq_getElem (by omega), hn_eq]
     have hnsr : discovery.Link.ns_ready Mem
-        { medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses,
+        { medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses,
           addresses_len := s.addresses_len, ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len,
               neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms,
           nd :=

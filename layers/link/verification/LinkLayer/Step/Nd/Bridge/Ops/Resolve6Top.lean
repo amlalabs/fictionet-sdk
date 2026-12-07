@@ -46,7 +46,7 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
     ∀ (m : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
       ∀ (at' : Usize), at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = m →
       discovery.Link.timers_loop0 Mem s s.now at' = ok
-        (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
+        (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
          s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
          s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
@@ -67,10 +67,10 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
     have hnot : ¬ (at' < s.nd.own_len) := by scalar_tac
     rw [discovery.Link.timers_loop0.eq_1, ite_eq_right hnot, ok.injEq] at hl0
     have hs_eq : s = s' := by
-      cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
-      cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
+      cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
+      cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
       cases nd0; cases nd1; simp only [Prod.mk.injEq] at hl0
-      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst hs_eq
     rcases hcond with h | ⟨hle2, -⟩
     · exact ⟨o, ho, h⟩
@@ -353,6 +353,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
       · exact reachable_quiet_wake_and_prepare inv' hq' hreach'
     have hresolve_pres : HasActiveOrTentative s → HasActiveOrTentative s' := by
       intro hhat
+      have ipv6On := LinkEffect.ipv6_disabled_false Mem s inv.device_mtu_bounds.1
       have hmcast := (is_multicast_spec addr).1
       by_cases hskip : addr = 0#u128 ∨ addr = 1#u128 ∨ addr.val / 2 ^ 120 = 0xff
       · have hcond : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = true := by
@@ -360,13 +361,16 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
           · simp [h]
           · simp [h]
           · rw [decide_eq_true h]; simp
-        unfold discovery.Link.resolve6 at hres; rw [hmcast, Std.bind_ok, ite_eq_left hcond, ok.injEq] at hres
+        unfold discovery.Link.resolve6 at hres
+        rw [ipv6On, Std.bind_ok, hmcast, Std.bind_ok] at hres
+        simp only [Bool.false_or, hcond, ↓reduceIte, ok.injEq] at hres
         subst hres; exact hhat
       · push Not at hskip; obtain ⟨h0, h1, hm⟩ := hskip
         have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
           rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
         unfold discovery.Link.resolve6 at hres
-        simp only [hmcast, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres
+        rw [ipv6On, Std.bind_ok, hmcast, Std.bind_ok] at hres
+        simp only [Bool.false_or, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres
         by_cases hdue : s.due ≤ s.now
         · obtain ⟨s1, _, q1, timers_post⟩ := LinkLayerNdCore.timers_spec inv hdue
           have htim := timers_post.run
@@ -573,8 +577,14 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
               rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
             have hres_u := hres
+            have hdis_f : Link.ipv6_disabled Mem s = ok false := by
+              unfold Link.ipv6_disabled
+              have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+              have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+                intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+              simp [this]
             unfold discovery.Link.resolve6 at hres_u
-            simp only [(is_multicast_spec addr).1, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
+            simp only [hdis_f, Std.bind_ok, Bool.false_or, (is_multicast_spec addr).1, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
             obtain ⟨s1, _, q1, timers_quiescent_full_post⟩ :=
               timers_quiescent_full inv hdue
             have htim := timers_quiescent_full_post.run
@@ -621,7 +631,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 exfalso
                 rcases hguard_s' with ⟨_, hac7'⟩ | hdest_none'
                 · rw [hc_eq] at hac7'; omega
-                · obtain ⟨om, hom, -, hne255⟩ := LinkLayerNdWire.destination_v6_spec s' a
+                · obtain ⟨om, hom, -, hne255⟩ := LinkLayerNdWire.destination_v6_spec s' a (Nat.le_trans inv'.mtu_bounds.1 inv'.mtu_bounds.2)
                   rw [hdest_none', ok.injEq] at hom; subst hom
                   have hres_none' : nd.Nd.resolved Mem s'.nd addr = ok none := by
                     have := hne255 ha0_ne255; rw [haddr_eq, ← this]; exact hdest_none'
@@ -675,7 +685,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   intro heq; subst s'
                   rcases hguard_s' with ⟨_, hac7'⟩ | hdest_none'
                   · omega
-                  · obtain ⟨om, hom, -, hne255⟩ := LinkLayerNdWire.destination_v6_spec s1 a
+                  · obtain ⟨om, hom, -, hne255⟩ := LinkLayerNdWire.destination_v6_spec s1 a (Nat.le_trans inv1.mtu_bounds.1 inv1.mtu_bounds.2)
                     rw [hdest_none', ok.injEq] at hom; subst hom
                     have hres_none' : nd.Nd.resolved Mem s1.nd addr = ok none := by
                       have := hne255 ha0_ne255; rw [haddr_eq, ← this]; exact hdest_none'
@@ -790,8 +800,14 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
             have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
               rw [decide_eq_false h0, decide_eq_false h1, decide_eq_false hm]; rfl
             have hres_u := hres
+            have hdis_f : Link.ipv6_disabled Mem s = ok false := by
+              unfold Link.ipv6_disabled
+              have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+              have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+                intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+              simp [this]
             unfold discovery.Link.resolve6 at hres_u
-            simp only [(is_multicast_spec addr).1, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
+            simp only [hdis_f, Std.bind_ok, Bool.false_or, (is_multicast_spec addr).1, hcond_f, Bool.false_eq_true, ↓reduceIte] at hres_u
             have hphase1 : ∃ s1 q1,
                 (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
                 s1.now = s.now ∧ StateInv c s1 q1 ∧
@@ -819,7 +835,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   omega
                 rw [h255] at hbyte0; exact hm hbyte0
               have hres_s_none : nd.Nd.resolved Mem s.nd addr = ok none := by
-                obtain ⟨om, hom, -, hne255⟩ := LinkLayerNdWire.destination_v6_spec s a
+                obtain ⟨om, hom, -, hne255⟩ := LinkLayerNdWire.destination_v6_spec s a (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
                 rw [hdest_none, ok.injEq] at hom; subst hom
                 have := hne255 ha0_ne255; rw [haddr_eq, ← this]; exact hdest_none
               have habs_or_failed_s : ∀ nb ∈ s.nd.cache.val, nb.address = addr → nb.failed = true ∧ nb.deadline.val ≤ s.now.val := by
@@ -950,7 +966,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 have h1001v : (1001#u64).val = 1001 := rfl
                 rw [h1001v, hsol_step, Std.bind_ok] at htim_u
                 have hs2_repack : ({
-                    medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
+                    medium := s2.medium, receive_limit := s2.receive_limit, device_mtu := s2.device_mtu, address := s2.address, addresses := s2.addresses,
                     addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
                     neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
                     nd := {
@@ -972,7 +988,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   (by change n3.own_len.val ≤ 4; rw [hn3_ownl, hs2_ownl, hs0_ownl]; exact inv.own_len_le)
                 rw [hs2_repack, hd', Std.bind_ok] at htim_u
                 have hs1_eq_d' : ({
-                    medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
+                    medium := s2.medium, receive_limit := s2.receive_limit, device_mtu := s2.device_mtu, address := s2.address, addresses := s2.addresses,
                     addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
                     neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
                     nd := {

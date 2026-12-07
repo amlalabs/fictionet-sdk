@@ -73,7 +73,7 @@ theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hnot_dad : ¬ (q.nd.sender c).dadInProgress (ip6Of target) := by
     rw [htgt_eq]
     intro hdad
-    exact (hwf.dad_unassigned sol.target hdad) (by simpa [_root_.Link.Calls.NdState.sender] using hass)
+    exact (hwf.2.2.2.2 sol.target hdad) (by simpa [_root_.Link.Calls.NdState.sender] using hass)
   have hmtu_ge : 1280 ≤ (q.nd.sender c).linkMtu := by
     have := inv.mtu_bounds.1
     simpa [_root_.Link.Calls.NdState.sender, inv.vars_eq] using this
@@ -97,7 +97,7 @@ theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · simp [hu, hnlb_src]
   have hsrc_nlb : _root_.Link.Nd.isLoopback (ip6Of out.source) = false := by
     rw [hsrc, htgt_eq]
-    exact (hwf.addresses_ok sol.target (Or.inl (by simp [_root_.Link.Calls.NdState.sender, hass]))).2.1
+    exact (hwf.2.2.2.1 sol.target (Or.inl (by simp [_root_.Link.Calls.NdState.sender, hass]))).2.1
   have hdst_mc_sol :
       _root_.Link.Nd.isMulticast (ip6Of out.destination) = true →
       (_root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target

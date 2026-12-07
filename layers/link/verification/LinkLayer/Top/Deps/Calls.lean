@@ -851,7 +851,7 @@ theorem later_v4_guards {c : _root_.Link.Calls.Config} {s : ArrayLink}
       cases hop'
       cases send with
       | waiting dest failed _ => exact ⟨dest, failed⟩
-    | v6 _ _ hop' _ => rw [hop] at hop'; cases hop'
+    | v6 _ _ _ hop' _ => rw [hop] at hop'; cases hop'
   rw [noDestination] at read
   cases Result.ok_injective read
   rw [notFailed] at failureRead

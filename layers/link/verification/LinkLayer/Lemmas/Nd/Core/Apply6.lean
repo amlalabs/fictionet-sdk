@@ -2996,7 +2996,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
             case varsEq =>
               rw [hqfin_vars, hs'_nd]; exact inv.vars_eq
             case mtuBounds =>
-              rw [hs'_nd]; exact inv.mtu_bounds
+              rw [hs'_nd, hs'_keep.device_mtu]; exact inv.mtu_bounds
             case retransBounds =>
               rw [hs'_nd]; exact inv.retrans_bounds
             case reachableBounds =>

@@ -80,7 +80,7 @@ partial_fixpoint
 def ndwire.read
   (p : Slice Std.U8) (envelope : ndwire.Envelope) (own : Slice nd.Own)
   (dests : Slice nd.Dest6) (cache : Slice nd.Neighbour6)
-  (routers : Slice nd.Router6) :
+  (routers : Slice nd.Router6) (max_mtu : Std.U32) :
   Result (Option ndwire.Read)
   := do
   let i ← envelope.start - ndwire.IPV6_HEADER
@@ -94,7 +94,7 @@ def ndwire.read
         extension_length := i,
         security_overhead := 0#usize,
         checksum_destination := none
-      } { own, dests, cache, routers }
+      } { max_mtu, own, dests, cache, routers }
   match r with
   | core.result.Result.Ok m =>
     let s ←

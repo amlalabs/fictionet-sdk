@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_NdSource
-public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
@@ -52,7 +51,7 @@ def nd.Nd.new
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (source : fictionet_core.entropy.NdSource) (own : Clause0_Own)
   (cache : Clause0_Neighbours6) (routers : Clause0_Routers6)
-  (dests : Clause0_Destinations6) :
+  (dests : Clause0_Destinations6) (link_mtu : Std.U32) :
   Result (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
@@ -91,7 +90,7 @@ def nd.Nd.new
       reachable_ms,
       retrans_ms := nd.RETRANS_TIMER_MS,
       cur_hop_limit := 0#u8,
-      link_mtu := nd.MAX_ETHERNET_MTU,
+      link_mtu,
       dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS,
       loopback := nd.Loopback.No,
       solicitations := 0#u8,

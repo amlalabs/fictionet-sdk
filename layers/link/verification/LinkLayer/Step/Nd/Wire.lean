@@ -741,18 +741,23 @@ theorem wrap_v6_eth_spec
       subst ho
       have hmax : slot = core.num.Usize.MAX := by
         unfold Link.destination_slot at eslot
-        obtain ⟨b0, hb0, eslot⟩ := Library.bind_ok_inv eslot
-        by_cases hff : b0 = 255#u8
-        · rw [ite_eq_left hff] at eslot
-          obtain ⟨b12, _, eslot⟩ := Library.bind_ok_inv eslot
-          obtain ⟨b13, _, eslot⟩ := Library.bind_ok_inv eslot
-          obtain ⟨b14, _, eslot⟩ := Library.bind_ok_inv eslot
-          obtain ⟨b15, _, eslot⟩ := Library.bind_ok_inv eslot
+        obtain ⟨bdis, _, eslot⟩ := Library.bind_ok_inv eslot
+        by_cases hdis : bdis = true
+        · rw [ite_eq_left hdis] at eslot
           exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
-        · rw [ite_eq_right hff] at eslot
-          simp only [lift, Std.bind_ok] at eslot
-          obtain ⟨lk, _, eslot⟩ := Library.bind_ok_inv eslot
-          exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
+        · rw [ite_eq_right hdis] at eslot
+          obtain ⟨b0, hb0, eslot⟩ := Library.bind_ok_inv eslot
+          by_cases hff : b0 = 255#u8
+          · rw [ite_eq_left hff] at eslot
+            obtain ⟨b12, _, eslot⟩ := Library.bind_ok_inv eslot
+            obtain ⟨b13, _, eslot⟩ := Library.bind_ok_inv eslot
+            obtain ⟨b14, _, eslot⟩ := Library.bind_ok_inv eslot
+            obtain ⟨b15, _, eslot⟩ := Library.bind_ok_inv eslot
+            exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
+          · rw [ite_eq_right hff] at eslot
+            simp only [lift, Std.bind_ok] at eslot
+            obtain ⟨lk, _, eslot⟩ := Library.bind_ok_inv eslot
+            exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
       rw [hmax] at eslot
       exact eslot
     unfold Link.destination_for_send
@@ -788,7 +793,7 @@ theorem wrap_v6_eth_spec
   have hsa6 : s.address.val.length = 6 := s.address.property
   have hbv2 : (core.num.U16.to_be_bytes IPV6).val.length = 2 := (core.num.U16.to_be_bytes IPV6).property
   -- Prove `Eth.Encodes r wire`
-  have heth_enc : _root_.Link.Eth.Encodes r wire := by
+  have heth_enc : _root_.Link.Eth.EncodesUpTo c.deviceMtu r wire := by
     have hhdr : _root_.Link.Eth.header r =
         (toMac.val ++ s.address.val ++ (core.num.U16.to_be_bytes IPV6).val).map _root_.Link.ofWire := by
       change _root_.Link.Eth.header ⟨macOf toMac, c.station.recog.station, none,
@@ -798,15 +803,8 @@ theorem wrap_v6_eth_spec
     have hframe : wire = _root_.Link.Eth.header r ++ r.body.data ++ pad := by
       dsimp only [wire, r, _root_.Link.Eth.Client.data, pkt]
       rw [hwhv, List.map_append, hhdr]
-    have hlim : _root_.Link.Eth.FrameLimit.envelope.withoutFcs = 1996 := by
-      simp [_root_.Link.Eth.FrameLimit.withoutFcs]
-    have hmtu_le : s.nd.link_mtu.val ≤ 1500 := inv.mtu_bounds.2
-    have hhdr_data_le : (_root_.Link.Eth.header r).length + r.body.data.length ≤
-        _root_.Link.Eth.FrameLimit.envelope.withoutFcs := by
-      rw [hhdr, hlim]
-      simp only [r, List.length_map, List.length_append, hto6, hsa6, hbv2,
-        _root_.Link.Eth.Client.data, hpkt_len]
-      omega
+    have hmtu_le : s.nd.link_mtu.val ≤ c.deviceMtu := by
+      rw [inv.device_mtu_eq]; exact inv.mtu_bounds.2
     have hpad_ok : _root_.Link.Eth.padLengthOk
         (if r.tag.isSome then 18 else 14) r.body.data.length pad.length := by
       unfold _root_.Link.Eth.padLengthOk
@@ -819,11 +817,13 @@ theorem wrap_v6_eth_spec
       by_cases h60 : 60 ≤ 14 + rq.bytes.val
       · left; omega
       · right; omega
-    exact ⟨c.station.recog.station_individual, hhdr_data_le, (fun _ h => by cases h),
-      (fun _ _ h => by cases h; decide), (fun _ _ h => by cases h),
-      (fun _ h => by cases h), pad, hpad_ok, hframe⟩
+    refine ⟨c.station.recog.station_individual, (fun _ h => by cases h), ?_,
+      (fun _ _ h => by cases h), (fun _ h => by cases h), pad, hpad_ok, hframe⟩
+    intro et d hd
+    cases hd
+    exact ⟨by decide, by decide, by omega⟩
   -- Prove `EthFrameOk hop r` and destination relation
-  obtain ⟨om', hdst', hmcast_dst, hunicast_dst⟩ := destination_v6_spec s a
+  obtain ⟨om', hdst', hmcast_dst, hunicast_dst⟩ := destination_v6_spec s a (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
   rw [hdst, ok.injEq] at hdst'; subst hdst'
   have hmcast_ok : _root_.Link.Nd.isMulticast hop = true → r.dst = _root_.Link.Nd.multicastMac hop := by
     intro hm
@@ -832,9 +832,9 @@ theorem wrap_v6_eth_spec
     obtain ⟨macArr, hsome, hmac⟩ := hmcast_dst ha0
     cases hsome
     exact hmac
-  have hipv6_enc : _root_.Link.Nd.Ipv6Encodes q.nd.vars.linkMtu hop pkt r wire := by
+  have hipv6_enc : _root_.Link.Nd.Ipv6EncodesUpTo c.deviceMtu q.nd.vars.linkMtu hop pkt r wire := by
     refine ⟨?_, ?_, rfl, ⟨⟨pkt, rfl⟩, rfl, hmcast_ok⟩, heth_enc⟩
-    · rw [inv.vars_eq]; exact inv.mtu_bounds.2
+    · rw [inv.vars_eq, inv.device_mtu_eq]; exact inv.mtu_bounds.2
     · rw [inv.vars_eq, hpkt_len]; exact hrq_mtu
   have ha0_ne_of : _root_.Link.Nd.isMulticast hop = false →
       a.val[0]'(by have h16 : a.val.length = 16 := a.property; omega) ≠ 255#u8 := by

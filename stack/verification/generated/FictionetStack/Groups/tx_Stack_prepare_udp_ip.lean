@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
@@ -13,6 +12,7 @@ public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.tx_UdpIpStep
 public import FictionetStack.Groups.tx_drain_udp_pulls_loop
+public import FictionetStack.Groups.tx_Stack_tx_ip_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,10 +49,7 @@ def tx.Stack.prepare_udp_ip
   match o with
   | none => ok (tx.UdpIpStep.None, self, udp1)
   | some unit =>
-    let s ←
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip unit.requested
+    let s ← tx.Stack.tx_ip_header self unit.requested
     match s with
     | fictionet_core.layer.Sending.Now ip_hdr =>
       let i ← ip_hdr.len + unit.len

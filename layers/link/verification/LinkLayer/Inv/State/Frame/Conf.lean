@@ -21,7 +21,8 @@ namespace LinkStateFrame
 
 /-- One field of `StateInv` in this group. -/
 inductive ConfFld where
-  | medium | receiveLimitEq | stationHrd | stationHw | stationMac | stationActive | stationPromisc
+  | medium | receiveLimitEq | deviceMtuEq | stationDeviceMtuEq | deviceMtuBounds
+  | configuredMtuBound | stationHrd | stationHw | stationMac | stationActive | stationPromisc
   | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | loopbackC | loopbackS
   | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxRoutersEq | maxOwedUpEq | upwardNoticesLe
   | maxResolutionOwedUpEq | supportsLifetimesEq | unreachableEq | unreachablePos
@@ -32,6 +33,10 @@ inductive ConfFld where
 def ConfFld.reads : ConfFld → List Part
   | .medium => [.medium]
   | .receiveLimitEq => [.receiveLimit]
+  | .deviceMtuEq => [.deviceMtu]
+  | .stationDeviceMtuEq => [.deviceMtu]
+  | .deviceMtuBounds => [.deviceMtu]
+  | .configuredMtuBound => []
   | .stationHrd => []
   | .stationHw => [.address]
   | .stationMac => [.address]
@@ -62,6 +67,10 @@ def ConfFld.reads : ConfFld → List Part
 def ConfFld.specReads : ConfFld → List SpecPart
   | .medium => []
   | .receiveLimitEq => []
+  | .deviceMtuEq => []
+  | .stationDeviceMtuEq => []
+  | .deviceMtuBounds => []
+  | .configuredMtuBound => []
   | .stationHrd => []
   | .stationHw => []
   | .stationMac => []
@@ -97,6 +106,10 @@ def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   match f with
   | .medium => s.medium = .Ethernet
   | .receiveLimitEq => s.receive_limit = core.num.Usize.MAX
+  | .deviceMtuEq => c.deviceMtu = s.device_mtu.val
+  | .stationDeviceMtuEq => c.station.deviceMtu = s.device_mtu.val
+  | .deviceMtuBounds => 1280 ≤ s.device_mtu.val ∧ s.device_mtu.val ≤ 65535
+  | .configuredMtuBound => c.configuredMtuBound = true
   | .stationHrd => c.station.st.hrd = 1
   | .stationHw => c.station.st.hw = s.address.val.map _root_.Link.ofWire
   | .stationMac => c.station.recog.station = macOf s.address
@@ -131,6 +144,10 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   cases f with
   | medium => exact h.medium
   | receiveLimitEq => exact h.receive_limit_eq
+  | deviceMtuEq => exact h.device_mtu_eq
+  | stationDeviceMtuEq => exact h.station_device_mtu_eq
+  | deviceMtuBounds => exact h.device_mtu_bounds
+  | configuredMtuBound => exact h.configured_mtu_bound
   | stationHrd => exact h.station_hrd
   | stationHw => exact h.station_hw
   | stationMac => exact h.station_mac
@@ -172,6 +189,24 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
     have e0 : s'.receive_limit = s.receive_limit := ha .receiveLimit (by decide)
     simp only [ConfFld.holds] at h ⊢
     simp only [e0]
+    exact h
+  | deviceMtuEq =>
+    have e0 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
+    simp only [ConfFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | stationDeviceMtuEq =>
+    have e0 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
+    simp only [ConfFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | deviceMtuBounds =>
+    have e0 : s'.device_mtu = s.device_mtu := ha .deviceMtu (by decide)
+    simp only [ConfFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | configuredMtuBound =>
+    simp only [ConfFld.holds] at h ⊢
     exact h
   | stationHrd =>
     simp only [ConfFld.holds] at h ⊢

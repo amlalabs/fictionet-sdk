@@ -75,7 +75,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
     (hip_dst : ip.dst = ip6Of env.destination)
     (hnlb : _root_.Link.Nd.isLoopback ip.src = false)
     (hnmc : _root_.Link.Nd.isMulticast ip.src = false)
-    (hrec : _root_.Link.Nd.Receives (q.nd.rx s.now.val) ip icmp (.accept (.ns (ip6Of target)) os))
+    (hrec : _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp (.accept (.ns (ip6Of target)) os))
     (hslla : slla.map macOf = _root_.Link.Calls.slla os)
     (hlt_val : idx.val < s.nd.own_len.val)
     (ho : s.nd.own.val[idx.val]? = some o)
@@ -283,7 +283,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
           ethernet := inv.bareIp_false
           carries := hcarries
           recognized := hrecog
-          receives := by simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
+          receives := by simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
           missed := hm0
           outcome := ⟨n_nd, hacc,
             by cases declined <;> simp [n_nd, _root_.Link.Calls.NdState.observe, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry], ?_⟩ }⟩
@@ -500,7 +500,7 @@ theorem solicited_assigned_branch {c : _root_.Link.Calls.Config} (deps : NdRecvD
               ethernet := inv.bareIp_false
               carries := hcarries
               recognized := hrecog
-              receives := by simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
+              receives := by simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
               missed := hm0
               outcome := ⟨n_nd,
                 by

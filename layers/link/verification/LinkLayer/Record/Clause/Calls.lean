@@ -89,7 +89,10 @@ structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Fra
   receives :
     (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst ∧
           isLoopback ip.src = false ∧ isMulticast ip.src = false then
-          Nd.Receives (q.nd.rx t) ip icmp out
+          if c.configuredMtuBound = true then
+            Nd.ReceivesConfigured (q.nd.rx c t) ip icmp out
+          else
+            Nd.Receives (q.nd.rx c t) ip icmp out
         else out = .discard)
   missed : missedAt c q.nd t m
   outcome :
@@ -135,7 +138,7 @@ structure Na (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solic
     Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)]
   encodes :
-    EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
+    EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w
   dst_eq : ip.dst = reply.destination
   unicast_resolved : NaUnicastDstOk c q.nd s ip r
@@ -199,7 +202,7 @@ structure Ns (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (target : 
   owed : (target, act) ∈ q.nd.owedNs
   addressed : NsAddressed q.nd target act ip r
   spacing : NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t])
-  encodes : EncodesInEthernet (q.nd.sender c) .none (.ns target) opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns target) opts ip icmp r w
   missed : missedAt c q.nd t m
   next :
     q' = { q.at t with nd := { q.nd with
@@ -252,7 +255,7 @@ structure DadNs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip
     | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt a); due ≤ t
   src_eq : ip.src = unspecified
   dst_eq : ip.dst = solicitedNode a
-  encodes : EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w
   missed : missedAt c q.nd t m
   next :
     q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
@@ -297,7 +300,7 @@ structure Rs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (opts : Li
     (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras)
   dst_eq : ip.dst = allRouters
-  encodes : EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none .rs opts ip icmp r w
   missed : missedAt c q.nd t m
   next : q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 
@@ -363,7 +366,7 @@ structure Send6 (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (f : St
         t < q.nd.since hop + q.nd.vars.reachableTime)
   src_eq : r.src = c.station.recog.station
   untagged : r.tag = none
-  encodes : Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w
+  encodes : Ipv6EncodesUpTo c.deviceMtu q.nd.vars.linkMtu hop f.bytes r w
   missed : missedAt c q.nd t m
   next :
     let dst := ip6At f.bytes 24

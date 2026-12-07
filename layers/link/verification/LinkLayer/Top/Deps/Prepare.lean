@@ -202,7 +202,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     ∃ o s' es, linkLayer.prepare s now = ok (o, s') ∧
       TopRel c s' (l ++ es) h ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
-      (∀ hd, o = some hd → hd.len.val ≤ 1514 ∧ hd.len.val ≤ 1514 ∧
+      (∀ hd, o = some hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
@@ -398,7 +398,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       ∃ o s_out es_out, linkLayer.prepare s now = ok (o, s_out) ∧
         TopRel c s_out (l ++ es_out) h ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_out ∧
-        (∀ hd, o = some hd → hd.len.val ≤ 1514 ∧ hd.len.val ≤ 1514 ∧
+        (∀ hd, o = some hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es_out
             ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) ∧
           (∀ out : Slice U8, out.length = hd.len.val →
@@ -470,7 +470,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (within : index.val < 8) := by
     have heldClock : min now.val (U64.max - 1) ≤ emission.now.val := by rw [clock]; exact hnow_le_now1
     have frameLength : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
-    have output := arp_output_at valid now heldClock ready noNd recheck
+    have output := arp_output_at valid.own_len_le now heldClock ready noNd recheck
     exact hbuild_emit_unsent ⟨MIN_FRAME, (), 0#usize⟩ rel (by dsimp only; omega)
       (fun refusal scratch back scratchRead final out emitted => by
         rw [output.2 refusal scratch back scratchRead, emitted, Std.bind_ok]
@@ -551,6 +551,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len := by
           rw [hs3_now]; exact hlen_ok
         have hnow_le3 : min now.val (U64.max - 1) ≤ s3.now.val := by rw [hs3_now]; exact hnow_le_now1
+        have h1280 : 1280 ≤ c.station.deviceMtu := by rw [inv3.station_device_mtu_eq]; exact inv3.device_mtu_bounds.1
         by_cases hdr : ∃ dad, discovery.Link.ready_dad Mem s3 s3.now = ok dad ∧ dad.val < s3.nd.own_len.val
         · obtain ⟨dad, hdad, hdlt⟩ := hdr
           obtain ⟨hemit_part, hunsent_part⟩ :=
@@ -675,7 +676,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               exact nd_ready_len_zero_of_nd s3 s4 s3.now (by rw [fields]) inv3.own_len_le original
             have owedRead : s4.owed_len = 0#usize := by rw [fields]; exact hreq_eq
             obtain ⟨emit, unsent⟩ := arpParts link inv4 stateClock owedRead noNd repeated index wanted within
-            have fits : MIN_FRAME.val ≤ 1514 := by simp [MIN_FRAME]
+            have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [MIN_FRAME]
             exact ⟨fits, fits, onTime, emit, unsent, hdef_of link⟩
     · -- Branch A3: `s1.now < s3.due`, check `arp_due` / `request_header`
       by_cases hlt_arp : s1.now < s3.arp_due
@@ -744,7 +745,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             exact nd_ready_len_zero_of_nd s3 s4 s3.now (by rw [fields]) inv3.own_len_le original
           have owedRead : s4.owed_len = 0#usize := by rw [fields]; exact hreq_eq
           obtain ⟨emit, unsent⟩ := arpParts link inv4 stateClock owedRead noNd repeated index wanted within
-          have fits : MIN_FRAME.val ≤ 1514 := by simp [MIN_FRAME]
+          have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [MIN_FRAME]
           exact ⟨fits, fits, onTime, emit, unsent, hdef_of link⟩
   · -- Branch B: `s3.owed_len ≠ 0#usize`, emit queued ARP reply or queued ND NA!
     have hready_lt : (0#usize).val < s3.owed_len.val := by
@@ -756,7 +757,10 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (Slice.index_usize_spec s3.owed.to_slice s3.owed_start hidx_len)
     obtain ⟨n_len, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
     have hn_ok := owed_len_of_post.run
-    have hn_le1514 := owed_len_of_post.len_le
+    have hn_le : n_len.val ≤ max 60 (14 + c.station.deviceMtu) := by
+      have h102 := owed_len_of_post.len_le
+      have h1280 : 1280 ≤ c.station.deviceMtu := by rw [inv.station_device_mtu_eq]; exact inv.device_mtu_bounds.1
+      omega
     have hn_arp := owed_len_of_post.arp_len
     have hn_nd := owed_len_of_post.nd_len
     have hprep_ow : linkLayer.prepare s now =
@@ -986,6 +990,6 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             by rw [hmax_s3]; exact hclean_na,
             fun e he _ t a opts ip icmp r w heq => by
               simp only [List.mem_singleton] at he; subst he; simp [ev] at heq⟩)
-    exact ⟨hn_le1514, hn_le1514, hon, hemit_part, hunsent_part, hdef_of hrel_h⟩
+    exact ⟨hn_le, hn_le, hon, hemit_part, hunsent_part, hdef_of hrel_h⟩
 
 end LinkLayerTop

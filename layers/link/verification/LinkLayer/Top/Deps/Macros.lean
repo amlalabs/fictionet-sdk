@@ -164,13 +164,14 @@ local macro "linkApi!" : term =>
       (fun s now q => fictionet_layer_link.Link.call memInst! s now q)
       (fun _ _ => True))
 
-local macro "linkCfg!" address:term:max individual:term:max reachable:term:max unreachable:term:max upwardNotices:term:max : term =>
+local macro "linkCfg!" address:term:max individual:term:max reachable:term:max unreachable:term:max upwardNotices:term:max deviceMtu:term:max : term =>
   `(_root_.Link.Calls.Config.mk
       { st := ⟨_root_.Link.Arp.hrdEthernet, ($address).val.map _root_.Link.ofWire, []⟩
         recog := ⟨macOf! ($address), ($individual), _root_.Link.Eth.isGroup, fun _ g => g, false⟩
         timeout := fictionet_layer_link.KEEP_MS.val
-        flushes := ⟨by simp, by simp [fictionet_layer_link.KEEP_MS]⟩ }
-      ⟨1500, 0, 30000, ($reachable), 1000⟩
+        flushes := ⟨by simp, by simp [fictionet_layer_link.KEEP_MS]⟩
+        deviceMtu := ($deviceMtu) }
+      ⟨($deviceMtu), 0, 30000, ($reachable), 1000⟩
       1
       false
       600
@@ -185,6 +186,8 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max u
       false
       ($unreachable)
       true
+      true
+      ($deviceMtu)
       true)
 
 local macro "validCfg!" config:term:max : term =>
@@ -199,9 +202,9 @@ theorem linkApi_macro_eq : linkApi! = linkApi := rfl
 
 theorem linkCfg_macro_eq (address : Std.Array U8 6#usize)
     (individual : _root_.Link.Eth.isGroup (macOf! address) = false)
-    (reachable unreachable upwardNotices : Nat) :
-    linkCfg! address individual reachable unreachable upwardNotices =
-      linkCfg address individual reachable unreachable upwardNotices := rfl
+    (reachable unreachable upwardNotices deviceMtu : Nat) :
+    linkCfg! address individual reachable unreachable upwardNotices deviceMtu =
+      linkCfg address individual reachable unreachable upwardNotices deviceMtu := rfl
 
 theorem linkReading_macro_eq : linkReading! = linkReading := by
   unfold linkReading
@@ -230,8 +233,9 @@ theorem linkReading_macro_eq : linkReading! = linkReading := by
 /-- When `config` exceeds the fixed `Arrays` arena capacities, `Link.new` returns `ok none`. -/
 theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
     (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (deviceMtu : U32)
     (hbad : ¬ validCfg! config) :
-    fictionet_layer_link.Link.new Mem config arenas .Ethernet address source = ok none := by
+    fictionet_layer_link.Link.new Mem config arenas .Ethernet address source deviceMtu = ok none := by
   have halo : ∀ x : Usize, ∃ y, memory.at_least_one x = ok y ∧
       (x.val = 0 → y.val = 1) ∧ (x.val ≠ 0 → y = x) := by
     intro x
@@ -307,7 +311,7 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
               · have h6 : ¬ n4.val ≤ 8 := fun hle =>
                   hbad_l ⟨by omega, by omega, by omega, by omega, by omega, by omega, hle⟩
                 simp [h1, h2, h3, h4, h5, h5', h6]
-  exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address source none).mpr
+  exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address source deviceMtu none).mpr
     (.unfit hlay hfit_false)
 
 /-! ## Section 2: Core `Runs`, `Kept`, `Clock`, `CleanAt`, `TopExtra`, and `TopRel` lemmas -/

@@ -144,26 +144,26 @@ theorem cache_is_router_in_spec (cache : Slice nd.Neighbour6) (address : U128) :
     simp only [hz, ↓reduceIte, hnz, Bool.true_and]
     simpa using cache_is_router_in_loop_spec cache address cache.val.length 0#usize rfl (Nat.zero_le _)
 
-/-- `ndwire.View` for a `StateInv` state satisfies `LinkNdHeader.ReceiverCalls` with `q.nd.rx`. -/
+/-- `ndwire.View` for a `StateInv` state satisfies `LinkNdHeader.ReceiverCalls` with `q.nd.rx c`. -/
 theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (ownSl : Slice nd.Own) (hownSl : ownSl.val = s.nd.own.val.take s.nd.own_len.val)
     (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
     let v : ndwire.View :=
-      { own := ownSl, dests := s.nd.dests.to_slice, cache := s.nd.cache.to_slice,
-        routers := s.nd.routers.to_slice }
-    LinkNdHeader.ReceiverCalls ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView v (q.nd.rx s.now.val) ∧
-    ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu v = ok none ∧
-    (q.nd.rx s.now.val).configuredMtu = none ∧
-    (q.nd.rx s.now.val).WellFormed := by
+      { max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
+        cache := s.nd.cache.to_slice, routers := s.nd.routers.to_slice }
+    LinkNdHeader.ReceiverCalls ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView v (q.nd.rx c s.now.val) ∧
+    ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu v = ok (some s.device_mtu) ∧
+    (q.nd.rx c s.now.val).configuredMtu = some s.device_mtu.val ∧
+    (q.nd.rx c s.now.val).WellFormed := by
   have hip : ∀ x : U128, LinkWire.ip6 x.val = ip6Of x := fun x => by
     rw [← LinkRfc.ip6At_beBytes]; rfl
   let v : ndwire.View :=
-    { own := ownSl, dests := s.nd.dests.to_slice, cache := s.nd.cache.to_slice,
-      routers := s.nd.routers.to_slice }
+    { max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
+      cache := s.nd.cache.to_slice, routers := s.nd.routers.to_slice }
   have hvalid_eq : ∀ a : U128,
       ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.valid v a =
-        ok ((q.nd.rx s.now.val).valid (LinkWire.ip6 a.val)) := by
+        ok ((q.nd.rx c s.now.val).valid (LinkWire.ip6 a.val)) := by
     intro a
     unfold ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.valid
     rw [own_in_spec ownSl a .Assigned (by rw [hownSl]; exact inv.own_nodup), hownSl, hip]
@@ -184,7 +184,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
     | Duplicate => simp
   have htent_eq : ∀ a : U128,
       ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.tentative v a =
-        ok ((q.nd.rx s.now.val).tentative (LinkWire.ip6 a.val)) := by
+        ok ((q.nd.rx c s.now.val).tentative (LinkWire.ip6 a.val)) := by
     intro a
     unfold ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.tentative
     rw [own_in_spec ownSl a .Tentative (by rw [hownSl]; exact inv.own_nodup), hownSl, hip]
@@ -280,7 +280,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · subst ho_eq
         simp only at hx_res
         split at hx_res <;> cases hx_res
-  refine ⟨?_, rfl, rfl, ?_⟩
+  refine ⟨?_, rfl, by simp [_root_.Link.Calls.NdState.rx, inv.device_mtu_eq, inv.configured_mtu_bound], ?_⟩
   · exact
       { role := rfl
         valid := hvalid_eq
@@ -553,7 +553,7 @@ def gatherOne (got : ndwire.Gathered) (ev : fictionet_proto_link.ndp.Event) : nd
     match opt with
     | .SourceLinkLayer link => if got.slla.isNone then { got with slla := some link } else got
     | .TargetLinkLayer link => if got.tlla.isNone then { got with tlla := some link } else got
-    | .Mtu mtu => if mtu.val ≥ 1280 ∧ mtu.val ≤ 1500 then { got with mtu := mtu } else got
+    | .Mtu mtu => { got with mtu := mtu }
     | _ => got
   | .End => got
 
@@ -572,28 +572,14 @@ theorem gather_eq (got : ndwire.Gathered) (ev : fictionet_proto_link.ndp.Event) 
       cases got.tlla <;> rfl
     | PrefixInformation _ => rfl
     | RedirectedHeader _ => rfl
-    | Mtu mtu =>
-      unfold ndwire.gather gatherOne
-      dsimp only
-      have hmin : nd.MIN_LINK_MTU.val = 1280 := by simp [nd.MIN_LINK_MTU]
-      have hmax : nd.MAX_ETHERNET_MTU.val = 1500 := by simp [nd.MAX_ETHERNET_MTU]
-      by_cases h1 : 1280 ≤ mtu.val ∧ mtu.val ≤ 1500
-      · have hc : ((mtu >= nd.MIN_LINK_MTU) && (mtu <= nd.MAX_ETHERNET_MTU)) = true := by
-          have : mtu ≥ nd.MIN_LINK_MTU := by scalar_tac
-          have : mtu ≤ nd.MAX_ETHERNET_MTU := by scalar_tac
-          simp [*]
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hc), ite_eq_left_of_eq_true _ _ (eq_true h1)]
-      · have hc : ((mtu >= nd.MIN_LINK_MTU) && (mtu <= nd.MAX_ETHERNET_MTU)) = false := by
-          by_cases ha : mtu ≥ nd.MIN_LINK_MTU
-          · have : ¬ mtu ≤ nd.MAX_ETHERNET_MTU := by intro hb; apply h1; constructor <;> scalar_tac
-            simp [ha, this]
-          · simp [ha]
-        rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [hc]; decide)),
-          ite_eq_right_of_eq_false _ _ (eq_false h1)]
+    | Mtu mtu => rfl
     | Unknown _ _ => rfl
 
-/-- Folding `gatherOne` over `Header H :: os.map Option` extracts `H`, `slla`, `tlla`, and `mtu`. -/
-theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (icmp : List U8) :
+/-- Folding `gatherOne` over `Header H :: os.map Option` extracts `H`, `slla`, `tlla`, and `mtu`
+when every `Mtu` option in `os` already lies in `[1280, bound]`. -/
+theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (icmp : List U8)
+    (bound : Nat)
+    (hmtus : ∀ o ∈ os, ∀ m, o = .Mtu m → 1280 ≤ m.val ∧ m.val ≤ bound) :
     ∀ (got : ndwire.Gathered),
       let res := (os.map .Option).foldl gatherOne got
       res.header = got.header ∧
@@ -603,7 +589,7 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
         _root_.Link.Calls.tlla (os.map (LinkNdOptionRead.meaning icmp))) ∧
       (if res.mtu = 0#u32 then none else some res.mtu.val) =
         (_root_.Link.Calls.mtus (os.map (LinkNdOptionRead.meaning icmp))).foldl
-          (fun m x => if 1280 ≤ x ∧ x ≤ 1500 then some x else m)
+          (fun m x => if 1280 ≤ x ∧ x ≤ bound then some x else m)
           (if got.mtu = 0#u32 then none else some got.mtu.val) := by
   induction os with
   | nil =>
@@ -612,7 +598,7 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
   | cons o os ih =>
     intro got
     simp only [List.map_cons, List.foldl_cons]
-    obtain ⟨hh, hs, ht, hm⟩ := ih (gatherOne got (.Option o))
+    obtain ⟨hh, hs, ht, hm⟩ := ih (fun o' ho' => hmtus o' (List.mem_cons_of_mem _ ho')) (gatherOne got (.Option o))
     have hgh : (gatherOne got (.Option o)).header = got.header := by
       cases o <;> simp only [gatherOne] <;> split <;> rfl
     have hh' : ((os.map .Option).foldl gatherOne (gatherOne got (.Option o))).header = got.header :=
@@ -665,20 +651,15 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
       · simpa [gatherOne, _root_.Link.Calls.tlla, LinkNdOptionRead.meaning] using ht
       · exact hm
     | Mtu m =>
+      have hok : 1280 ≤ m.val ∧ m.val ≤ bound := hmtus (.Mtu m) List.mem_cons_self m rfl
       refine ⟨hh', ?_, ?_, ?_⟩
-      · have : (gatherOne got (.Option (.Mtu m))).slla = got.slla := by
-          unfold gatherOne; dsimp only; split <;> rfl
-        rw [hs, this]; simp [_root_.Link.Calls.slla, LinkNdOptionRead.meaning]
-      · have : (gatherOne got (.Option (.Mtu m))).tlla = got.tlla := by
-          unfold gatherOne; dsimp only; split <;> rfl
-        rw [ht, this]; simp [_root_.Link.Calls.tlla, LinkNdOptionRead.meaning]
+      · rw [hs]; simp [gatherOne, _root_.Link.Calls.slla, LinkNdOptionRead.meaning]
+      · rw [ht]; simp [gatherOne, _root_.Link.Calls.tlla, LinkNdOptionRead.meaning]
       · rw [hm]
         unfold _root_.Link.Calls.mtus
-        simp only [List.filterMap_cons, LinkNdOptionRead.meaning, List.foldl_cons, gatherOne]
-        split <;> rename_i hok
-        · have hnz : m ≠ 0#u32 := fun e => by rw [e] at hok; exact absurd hok.1 (by decide)
-          simp [hnz]
-        · simp
+        simp only [List.filterMap_cons, LinkNdOptionRead.meaning, List.foldl_cons, gatherOne, hok, and_self, ↓reduceIte]
+        have hnz : m ≠ 0#u32 := fun e => by rw [e] at hok; exact absurd hok.1 (by decide)
+        simp [hnz]
     | Unknown _ _ =>
       refine ⟨hh', ?_, ?_, ?_⟩
       · simpa [gatherOne, _root_.Link.Calls.slla, LinkNdOptionRead.meaning] using hs

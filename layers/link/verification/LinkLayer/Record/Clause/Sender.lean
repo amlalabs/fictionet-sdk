@@ -24,6 +24,21 @@ theorem dad_unassigned {s : Link.Nd.Sender} (h : s.WellFormed) :
 
 end Link.Nd.Sender.WellFormed
 
+namespace Link.Nd.Sender.WellFormedUpTo
+
+/-- Assigned, proxied and tentative addresses are unicast and not loopback. -/
+theorem addresses_ok {maxMtu : Nat} {s : Link.Nd.Sender} (h : s.WellFormedUpTo maxMtu) :
+    ∀ a, s.assigned a ∨ s.proxied a ∨ s.dadInProgress a →
+      Link.Nd.isUnspecified a = false ∧ Link.Nd.isLoopback a = false ∧ Link.Nd.isMulticast a = false :=
+  h.2.2.2.1
+
+/-- A tentative address is not assigned. -/
+theorem dad_unassigned {maxMtu : Nat} {s : Link.Nd.Sender} (h : s.WellFormedUpTo maxMtu) :
+    ∀ a, s.dadInProgress a → ¬ s.assigned a :=
+  h.2.2.2.2
+
+end Link.Nd.Sender.WellFormedUpTo
+
 namespace Link.Nd.Encodes
 
 /-- An ND message is sent with Hop Limit 255. -/
@@ -39,3 +54,19 @@ theorem size_le_mtu {s : Link.Nd.Sender} {cause : Link.Nd.Cause} {body : Link.Nd
   h.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 end Link.Nd.Encodes
+
+namespace Link.Nd.EncodesUpTo
+
+/-- An ND message is sent with Hop Limit 255. -/
+theorem hop_limit {maxMtu : Nat} {s : Link.Nd.Sender} {cause : Link.Nd.Cause} {body : Link.Nd.Body}
+    {opts : List Link.Nd.RawOption} {ip : Link.Nd.IpFields} {icmp : Link.Bytes}
+    (h : Link.Nd.EncodesUpTo maxMtu s cause body opts ip icmp) : ip.hopLimit = 255 :=
+  h.2.2.hop_limit
+
+/-- An ND message fits the link MTU. -/
+theorem size_le_mtu {maxMtu : Nat} {s : Link.Nd.Sender} {cause : Link.Nd.Cause} {body : Link.Nd.Body}
+    {opts : List Link.Nd.RawOption} {ip : Link.Nd.IpFields} {icmp : Link.Bytes}
+    (h : Link.Nd.EncodesUpTo maxMtu s cause body opts ip icmp) : ip.packetSize icmp.length ≤ s.linkMtu :=
+  h.2.1
+
+end Link.Nd.EncodesUpTo

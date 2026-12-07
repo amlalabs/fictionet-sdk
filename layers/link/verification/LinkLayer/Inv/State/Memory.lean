@@ -855,7 +855,7 @@ theorem resolution_failed4_read (s : ArrayLink) (address : Std.Array U8 4#usize)
 /-- A native IPv4 cooldown returns a network refusal when no destination is resolved. -/
 theorem header_refuses_failed4 (s : ArrayLink) (request : fictionet_interface_packets.Frame U32)
     (address : Std.Array U8 4#usize) (ethernet : s.medium = .Ethernet)
-    (nextHop : request.next_hop = .V4 address) (fits : ¬ request.bytes > MTU)
+    (nextHop : request.next_hop = .V4 address) (fits : ¬ request.bytes > s.device_mtu)
     (unresolved : fictionet_layer_link.Link.destination Mem s (.V4 address) = ok none)
     (failure : ∃ row ∈ s.neighbours.val,
       row.kept = .Empty ∧ row.address = core.num.U32.from_be_bytes address ∧ s.now.val < row.until.val) :

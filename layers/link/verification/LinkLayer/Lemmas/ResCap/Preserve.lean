@@ -138,58 +138,63 @@ private theorem discovery_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     (hr : ResCapInv s) (h : discovery.Link.discovery Mem s now src p = ok (b, s')) :
     ResCapInv s' := by
   unfold discovery.Link.discovery at h
-  obtain ⟨o, -, h⟩ := result_bind_eq_ok h
-  cases o with
-  | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr
-  | some env =>
-    dsimp only at h
-    obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
-    have hr1 : ResCapInv s1 := by
-      split_ifs at hs1
-      · exact timers_preserves_resCapInv hr hs1
-      · rw [ok.injEq] at hs1; subst hs1; exact hr
-    obtain ⟨bl, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨bm, -, h⟩ := result_bind_eq_ok h
-    by_cases hskip : ((decide ¬bl = true || decide (env.source = 1#u128)) || bm) = true
-    · rw [ite_eq_left hskip, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1
-    · rw [ite_eq_right hskip] at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      obtain ⟨o1, -, h⟩ := result_bind_eq_ok h
-      cases o1 with
-      | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1
-      | some rd =>
-        dsimp only at h
-        obtain ⟨s2, hs2, h⟩ := result_bind_eq_ok h
-        have hr2 : ResCapInv s2 := by
-          split_ifs at hs2
-          · have he := expire_anycast_owed_fields hs2
-            exact resCapInv_frame hr1 he.1 (congrArg nd.Nd.cache he.2.1) (by rw [he.2.2.1]) he.2.2.2
-          · rw [ok.injEq] at hs2; subst hs2; exact hr1
-        cases hhdr : rd.header with
-        | RouterSolicitation => rw [hhdr, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr2
-        | RouterAdvertisement _ _ _ _ _ _ =>
-          rw [hhdr] at h; dsimp only at h
-          obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact router_advertised_preserves_resCapInv hr2 hs3
-        | NeighborSolicitation tgt =>
-          rw [hhdr] at h; dsimp only at h
-          obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact solicited_preserves_resCapInv hr2 hs3
-        | NeighborAdvertisement r sol ov tgt =>
-          rw [hhdr] at h; dsimp only at h
-          obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact advertised_preserves_resCapInv hr2 hs3
-        | Redirect tgt dst =>
-          rw [hhdr] at h; dsimp only at h
-          obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact redirected_preserves_resCapInv hr2 hs3
+  obtain ⟨bdis, -, h⟩ := result_bind_eq_ok h
+  cases bdis with
+  | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    obtain ⟨o, -, h⟩ := result_bind_eq_ok h
+    cases o with
+    | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr
+    | some env =>
+      dsimp only at h
+      obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
+      have hr1 : ResCapInv s1 := by
+        split_ifs at hs1
+        · exact timers_preserves_resCapInv hr hs1
+        · rw [ok.injEq] at hs1; subst hs1; exact hr
+      obtain ⟨bl, -, h⟩ := result_bind_eq_ok h
+      obtain ⟨bm, -, h⟩ := result_bind_eq_ok h
+      by_cases hskip : ((decide ¬bl = true || decide (env.source = 1#u128)) || bm) = true
+      · rw [ite_eq_left hskip, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1
+      · rw [ite_eq_right hskip] at h
+        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨o1, -, h⟩ := result_bind_eq_ok h
+        cases o1 with
+        | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr1
+        | some rd =>
+          dsimp only at h
+          obtain ⟨s2, hs2, h⟩ := result_bind_eq_ok h
+          have hr2 : ResCapInv s2 := by
+            split_ifs at hs2
+            · have he := expire_anycast_owed_fields hs2
+              exact resCapInv_frame hr1 he.1 (congrArg nd.Nd.cache he.2.1) (by rw [he.2.2.1]) he.2.2.2
+            · rw [ok.injEq] at hs2; subst hs2; exact hr1
+          cases hhdr : rd.header with
+          | RouterSolicitation => rw [hhdr, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr2
+          | RouterAdvertisement _ _ _ _ _ _ =>
+            rw [hhdr] at h; dsimp only at h
+            obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
+            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+            exact router_advertised_preserves_resCapInv hr2 hs3
+          | NeighborSolicitation tgt =>
+            rw [hhdr] at h; dsimp only at h
+            obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
+            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+            exact solicited_preserves_resCapInv hr2 hs3
+          | NeighborAdvertisement r sol ov tgt =>
+            rw [hhdr] at h; dsimp only at h
+            obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
+            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+            exact advertised_preserves_resCapInv hr2 hs3
+          | Redirect tgt dst =>
+            rw [hhdr] at h; dsimp only at h
+            obtain ⟨s3, hs3, h⟩ := result_bind_eq_ok h
+            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+            exact redirected_preserves_resCapInv hr2 hs3
 
 private theorem learn_preserves_resCapInv {s s' : ArrayLink} {addr : U32}
     {link : Std.Array U8 6#usize} {now : U64} {ins : Insert} {ann : Announced} {b : Bool}
@@ -376,61 +381,64 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
           obtain ⟨dst, -, hw6⟩ := result_bind_eq_ok hw6
           unfold discovery.Link.sending6 at hw6
           obtain ⟨_, -, hw6⟩ := result_bind_eq_ok hw6
-          obtain ⟨_, -, hw6⟩ := result_bind_eq_ok hw6
-          obtain ⟨sa, hsa, hw6⟩ := result_bind_eq_ok hw6
-          have hra : ResCapInv sa := by
-            split_ifs at hsa
-            · obtain ⟨n1, hsd', hsa⟩ := result_bind_eq_ok hsa
-              rw [ok.injEq] at hsa; subst hsa
-              exact resCapInv_frame hr_d rfl (set_dest_cache hsd') (le_refl _)
-            · rw [ok.injEq] at hsa; subst hsa; exact resCapInv_frame hr_d rfl rfl (le_refl _)
-          obtain ⟨pl, hpl, hw6⟩ := result_bind_eq_ok hw6
-          rw [cache_len_ok, Std.bind_ok] at hw6
           split_ifs at hw6
-          · rw [ok.injEq] at hw6; subst hw6; exact hra.1
-          · simp only [array_as_ref_eq, Std.bind_ok] at hw6
-            obtain ⟨n, hn, hw6⟩ := result_bind_eq_ok hw6
-            obtain ⟨hpl8, hread_n⟩ := slice_index_ok_bounds sa.nd.cache pl n hn
-            rw [cache_len_8] at hpl8
-            obtain ⟨⟨r0, b2⟩, hr0, hw6⟩ := result_bind_eq_ok hw6
-            simp only [uncurry_apply_pair] at hw6
-            obtain ⟨⟨s0, b3⟩, -, hw6⟩ := result_bind_eq_ok hw6
-            simp only [uncurry_apply_pair] at hw6
-            obtain ⟨sb, hsb, hw6⟩ := result_bind_eq_ok hw6
-            have hrb : ResCapInv sb := by
-              by_cases hbt : (b2 && b3) = true
-              · simp only [hbt, ↓reduceIte] at hsb
-                have hr0_eq : r0 = n.entry.reach := by
-                  cases hrc : n.entry.reach <;> rw [hrc, ok.injEq, Prod.mk.injEq] at hr0 <;> exact hr0.1.symm
-                have hpl_nz : n.address ≠ 0#u128 := by
-                  obtain ⟨pl', place_post⟩ := place_spec sa.nd hop
-                  have hpl' := place_post.run
-                  have hpl_lt := place_post.found
-                  rw [hpl, ok.injEq] at hpl'; subst hpl'
-                  obtain ⟨hnz, nb', hread', haddr'⟩ := hpl_lt hpl8
-                  rw [hread_n, Option.some.injEq] at hread'; subst hread'; exact haddr' ▸ hnz
-                exact neighbour_timer_preserves_resCapInv
-                  (n := { n with entry := { n.entry with reach := r0 }, want_ns := s0 })
-                  hra hpl8 hread_n rfl hpl_nz rfl hr0_eq hsb
-              · rw [ite_eq_right hbt, ok.injEq] at hsb; subst hsb; exact hra
-            obtain ⟨n1, -, hw6⟩ := result_bind_eq_ok hw6
-            obtain ⟨⟨r1, b4⟩, hr1, hw6⟩ := result_bind_eq_ok hw6
-            simp only [uncurry_apply_pair] at hw6
-            cases b4 with
-            | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hw6; subst hw6; exact hrb.1
-            | true =>
-              simp only [↓reduceIte] at hw6
-              have hr1_st : r1 = .Stale := by
-                cases hrc : n1.entry.reach <;> rw [hrc, ok.injEq, Prod.mk.injEq] at hr1 <;>
-                  (rcases hr1 with ⟨rfl, hb4⟩; first | rfl | cases hb4)
-              subst hr1_st
-              obtain ⟨⟨aft, act⟩, hnud, hw6⟩ := result_bind_eq_ok hw6
+          · rw [ok.injEq] at hw6; subst hw6; exact (resCapInv_frame hr_d rfl rfl (le_refl _)).1
+          · obtain ⟨_, -, hw6⟩ := result_bind_eq_ok hw6
+            obtain ⟨_, -, hw6⟩ := result_bind_eq_ok hw6
+            obtain ⟨sa, hsa, hw6⟩ := result_bind_eq_ok hw6
+            have hra : ResCapInv sa := by
+              split_ifs at hsa
+              · obtain ⟨n1, hsd, hsa⟩ := result_bind_eq_ok hsa
+                rw [ok.injEq] at hsa; subst hsa
+                exact resCapInv_frame hr_d rfl (set_dest_cache hsd) (le_refl _)
+              · rw [ok.injEq] at hsa; subst hsa; exact resCapInv_frame hr_d rfl rfl (le_refl _)
+            obtain ⟨pl, hpl, hw6⟩ := result_bind_eq_ok hw6
+            rw [cache_len_ok, Std.bind_ok] at hw6
+            split_ifs at hw6
+            · rw [ok.injEq] at hw6; subst hw6; exact hra.1
+            · simp only [array_as_ref_eq, Std.bind_ok] at hw6
+              obtain ⟨n, hn, hw6⟩ := result_bind_eq_ok hw6
+              obtain ⟨hpl8, hread_n⟩ := slice_index_ok_bounds sa.nd.cache pl n hn
+              rw [cache_len_8] at hpl8
+              obtain ⟨⟨r0, b2⟩, hr0, hw6⟩ := result_bind_eq_ok hw6
               simp only [uncurry_apply_pair] at hw6
-              rw [LinkEffect.nud_step_send_stale (en := { n1.entry with reach := .Stale }) _ rfl,
-                ok.injEq, Prod.mk.injEq] at hnud
-              rcases hnud with ⟨rfl, rfl⟩
-              exact (apply6_resCapInv hrb (by simp [LinkEffect.no_actions_eq])
-                (Or.inl fun _ heq hinc => by cases heq; cases hinc) hw6).1.1
+              obtain ⟨⟨s0, b3⟩, -, hw6⟩ := result_bind_eq_ok hw6
+              simp only [uncurry_apply_pair] at hw6
+              obtain ⟨sb, hsb, hw6⟩ := result_bind_eq_ok hw6
+              have hrb : ResCapInv sb := by
+                by_cases hbt : (b2 && b3) = true
+                · simp only [hbt, ↓reduceIte] at hsb
+                  have hr0_eq : r0 = n.entry.reach := by
+                    cases hrc : n.entry.reach <;> rw [hrc, ok.injEq, Prod.mk.injEq] at hr0 <;> exact hr0.1.symm
+                  have hpl_nz : n.address ≠ 0#u128 := by
+                    obtain ⟨pl', place_post⟩ := place_spec sa.nd hop
+                    have hpl' := place_post.run
+                    have hpl_lt := place_post.found
+                    rw [hpl, ok.injEq] at hpl'; subst hpl'
+                    obtain ⟨hnz, nb', hread', haddr'⟩ := hpl_lt hpl8
+                    rw [hread_n, Option.some.injEq] at hread'; subst hread'; exact haddr' ▸ hnz
+                  exact neighbour_timer_preserves_resCapInv
+                    (n := { n with entry := { n.entry with reach := r0 }, want_ns := s0 })
+                    hra hpl8 hread_n rfl hpl_nz rfl hr0_eq hsb
+                · rw [ite_eq_right hbt, ok.injEq] at hsb; subst hsb; exact hra
+              obtain ⟨n1, -, hw6⟩ := result_bind_eq_ok hw6
+              obtain ⟨⟨r1, b4⟩, hr1, hw6⟩ := result_bind_eq_ok hw6
+              simp only [uncurry_apply_pair] at hw6
+              cases b4 with
+              | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hw6; subst hw6; exact hrb.1
+              | true =>
+                simp only [↓reduceIte] at hw6
+                have hr1_st : r1 = .Stale := by
+                  cases hrc : n1.entry.reach <;> rw [hrc, ok.injEq, Prod.mk.injEq] at hr1 <;>
+                    (rcases hr1 with ⟨rfl, hb4⟩; first | rfl | cases hb4)
+                subst hr1_st
+                obtain ⟨⟨aft, act⟩, hnud, hw6⟩ := result_bind_eq_ok hw6
+                simp only [uncurry_apply_pair] at hw6
+                rw [LinkEffect.nud_step_send_stale (en := { n1.entry with reach := .Stale }) _ rfl,
+                  ok.injEq, Prod.mk.injEq] at hnud
+                rcases hnud with ⟨rfl, rfl⟩
+                exact (apply6_resCapInv hrb (by simp [LinkEffect.no_actions_eq])
+                  (Or.inl fun _ heq hinc => by cases heq; cases hinc) hw6).1.1
 
 /-- `Link.emit` preserves `ResolutionCapacity`. -/
 theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out out' : Slice U8}
@@ -672,9 +680,14 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
           dsimp only at hcli
           by_cases hv6 : kind = IPV6
           · rw [ite_eq_left hv6] at hcli
-            obtain ⟨⟨_, s2⟩, hd, hcli⟩ := result_bind_eq_ok hcli
-            simp only [uncurry_apply_pair] at hcli
-            split_ifs at hcli <;> (rw [ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact (discovery_preserves_resCapInv hr1 hd).1)
+            obtain ⟨bdis, -, hcli⟩ := result_bind_eq_ok hcli
+            cases bdis with
+            | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
+            | false =>
+              simp only [Bool.false_eq_true, ↓reduceIte] at hcli
+              obtain ⟨⟨_, s2⟩, hd, hcli⟩ := result_bind_eq_ok hcli
+              simp only [uncurry_apply_pair] at hcli
+              split_ifs at hcli <;> (rw [ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact (discovery_preserves_resCapInv hr1 hd).1)
           · rw [ite_eq_right hv6, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
 
 end LinkLayerResCap

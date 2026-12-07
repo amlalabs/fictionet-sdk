@@ -123,6 +123,13 @@ structure Config where
   /-- Whether bounded Neighbor Cache replacement follows host claim classes
   (peer, host send, listed router) while protecting listed routers. -/
   allowClaimEviction : Bool := false
+  /-- Largest IP datagram the device carries, Ethernet header excluded
+  (`rfc/link/DEVIATIONS.md`; defaults to 1500 octets). -/
+  deviceMtu : Nat := maxEthernetMtu
+  /-- Whether Neighbor Discovery MTU option filtering uses the configured
+  device MTU bound (`Nd.ReceivesConfigured` and `raVariables ... c.deviceMtu`)
+  rather than canonical 1500 (`rfc/link/DEVIATIONS.md`). -/
+  configuredMtuBound : Bool := false
 
 /-- The capacity available to a terminal address-resolution notice. -/
 def Config.resolutionOwedUp (c : Config) : Option Nat :=
@@ -308,9 +315,11 @@ def NdState.firstHopRouter (n : NdState) (t : Nat) (d : Ip6) : Option Ip6 :=
 /-- What the receiving rules read at time `t` (`Nd.Receiver`): a host, its
 first-hop router for a destination from the Destination Cache (verified to be
 an off-link live router, RFC 4861 section 8.1), its assigned addresses valid,
-its tentative ones, no proxy service, no configured MTU. -/
-def NdState.rx (n : NdState) (t : Nat) : Receiver :=
-  ⟨.host, n.firstHopRouter t, n.assigned, fun _ => false, n.tentative, none⟩
+its tentative ones, no proxy service, and its configured MTU when
+`c.configuredMtuBound` is set. -/
+def NdState.rx (c : Config) (n : NdState) (t : Nat) : Receiver :=
+  ⟨.host, n.firstHopRouter t, n.assigned, fun _ => false, n.tentative,
+    if c.configuredMtuBound then some c.deviceMtu else none⟩
 
 /-- What the sending rules read (`Nd.Sender`). -/
 def NdState.sender (c : Config) (n : NdState) : Sender where
@@ -610,7 +619,7 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes)
   | .ra hop _ _ lifetime reachable retrans =>
     ∃ sample vars', ReachableTimeOk (raBaseReachableTime n.vars (reachable.getD 0)) sample ∧
       vars' = raVariables n.vars (hop.getD 0) (reachable.getD 0) (retrans.getD 0) (mtus os)
-        maxEthernetMtu sample ∧
+        (if c.configuredMtuBound then c.deviceMtu else maxEthernetMtu) sample ∧
       n.WithObservation c t ip.src (raLearn (slla os) (n.cache ip.src)) declined fun n1 =>
       let deadline := routerUpdate t lifetime (n.routers ip.src)
       let base : NdState := { n1 with
@@ -794,10 +803,10 @@ def State.ArpRetriesExhausted (q : State) (nextHop : Bytes) : Prop :=
 /-- Whether the link may refuse a SEND of `bytes` octets to `nextHop` with
 `f` under RFC 894, RFC 826, RFC 2464 section 2, RFC 4291 sections 2.5.2 and
 2.5.3, and RFC 4861 section 7.2.2. -/
-def SendRefusable (q : State) (nextHop : List UInt8) (bytes : Nat)
+def SendRefusable (c : Config) (q : State) (nextHop : List UInt8) (bytes : Nat)
     (f : StackBoundary.SendRefusal) : Prop :=
   (f = .tooLarge ∧
-    ((nextHop.length = 4 ∧ maxClientData < bytes) ∨
+    ((nextHop.length = 4 ∧ c.deviceMtu < bytes) ∨
      (nextHop.length = 16 ∧ q.nd.vars.linkMtu < bytes))) ∨
   (f = .localNetwork ∧ nextHop.length = 4 ∧ nextHop ≠ [255, 255, 255, 255] ∧
     byteAt nextHop 0 / 16 ≠ 14 ∧
@@ -957,7 +966,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
       Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
-      EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w ∧
       ip.dst = reply.destination ∧
       NaUnicastDstOk c q.nd s ip r ∧
@@ -967,7 +976,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
       NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
-      EncodesInEthernet (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
@@ -1000,7 +1009,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
   | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
-      EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w ∧
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none .rs opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 
@@ -1117,7 +1126,10 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       c.station.recog.Recognizes f.dst ∧
       (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst ∧
           isLoopback ip.src = false ∧ isMulticast ip.src = false then
-          Nd.Receives (q.nd.rx t) ip icmp out
+          if c.configuredMtuBound then
+            Nd.ReceivesConfigured (q.nd.rx c t) ip icmp out
+          else
+            Nd.Receives (q.nd.rx c t) ip icmp out
         else out = .discard) ∧
       ∃ m, missedAt c q.nd t m ∧
       match out with
@@ -1138,7 +1150,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
       Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
-      EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w ∧
       ip.dst = reply.destination ∧
       NaUnicastDstOk c q.nd s ip r ∧
@@ -1167,7 +1179,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
       NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t]) ∧
-      EncodesInEthernet (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns target) opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with
         owedNs := q.nd.owedNs.erase (target, act)
@@ -1192,7 +1204,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt a)
       due ≤ t ∧
       ip.src = unspecified ∧ ip.dst = solicitedNode a ∧
-      EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
         dadTimes := fun x => if x = a then q.nd.dadTimes x ++ [t] else q.nd.dadTimes x
@@ -1207,7 +1219,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .rs t opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras) ∧ ip.dst = allRouters ∧
-      EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w ∧
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none .rs opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
   /-
@@ -1269,7 +1281,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (∀ en, q.nd.cache hop = some en → en.reach = .reachable →
         t < q.nd.since hop + q.nd.vars.reachableTime) ∧
       r.src = c.station.recog.station ∧ r.tag = none ∧
-      Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w ∧
+      Ipv6EncodesUpTo c.deviceMtu q.nd.vars.linkMtu hop f.bytes r w ∧
       ∃ m, missedAt c q.nd t m ∧
       let dst := ip6At f.bytes 24
       let qt := { q.at t with nd := { q.nd with missedDeadline := m } }
@@ -1324,6 +1336,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       ∃ m, missedAt c q.nd t m ∧
       (((match rq with
          | .install a _ pref val =>
+             q.nd.ipv6Disabled = true ∨
              (¬ ∃ addr : Ip6, addr.toList = a ∧
                isUnspecified addr = false ∧ isLoopback addr = false ∧ isMulticast addr = false) ∨
              (c.supportsLifetimes = false ∧ (pref.isSome ∨ val.isSome)) ∨
@@ -1336,6 +1349,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
        (AddressRequestAllowed c.transmits t q.nd.own rq own' reports ∧
         (match rq with
          | .install a _ pref val =>
+             q.nd.ipv6Disabled = false ∧
              (∃ addr : Ip6, addr.toList = a ∧
                isUnspecified addr = false ∧ isLoopback addr = false ∧ isMulticast addr = false) ∧
              (c.supportsLifetimes = true ∨ (pref.isNone ∧ val.isNone)) ∧
@@ -1379,7 +1393,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
        ((¬ ∃ a : Ip6, a.toList = cf.neighbor) ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }))
   | .queryReport a rep, q' => rep = q.reportOf a ∧ q' = q
   | .queryParameters p, q' => p = q.nd.vars.parameters ∧ q' = q
-  | .sendRefused nextHop bytes f, q' => SendRefusable q nextHop bytes f ∧ q' = q
+  | .sendRefused nextHop bytes f, q' => SendRefusable c q nextHop bytes f ∧ q' = q
   | .deviceRefusedSend _ _ _, q' => q' = q
   | .deviceRefusedOwn _ dropped, q' => StepOwn c q dropped q'
   | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
@@ -1388,12 +1402,13 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       out = match b with
         | b0 :: _ =>
           if b0.toNat / 16 = 4 then some (.ipv4 b .unicast)
-          else if b0.toNat / 16 = 6 then some (.ipv6 b false)
+          else if b0.toNat / 16 = 6 then
+            if q.nd.ipv6Disabled then none else some (.ipv6 b false)
           else none
         | [] => none
   | .bareIpOut f, q' => c.bareIp = true ∧ q' = q ∧
-      ((f.nextHop.length = 4 ∧ f.bytes.length ≤ maxClientData) ∨
-       (f.nextHop.length = 16 ∧ f.bytes.length ≤ q.nd.vars.linkMtu))
+      ((f.nextHop.length = 4 ∧ f.bytes.length ≤ c.deviceMtu) ∨
+       (f.nextHop.length = 16 ∧ q.nd.ipv6Disabled = false ∧ f.bytes.length ≤ q.nd.vars.linkMtu))
 
 /-- Nothing owed (`Finished`). When IPv6 operation has been disabled on the
 interface (RFC 4862 section 5.4.5), IPv4 station obligations and owed upward
@@ -1431,7 +1446,8 @@ def State.initial (c : Config) : State where
       rs := []
       ras := []
       enabled := none
-      owedUp := [] }
+      owedUp := []
+      ipv6Disabled := decide (c.deviceMtu < minLinkMtu) }
 
 /-- The host rules of `rfc/link` for a layer of calls. -/
 def rfc (c : Config) : Rfc Ev Below Up Above Down :=
@@ -1648,7 +1664,7 @@ def xRecognition : Recognition where
 
 /-- Station X, holding `xLl` for IPv6, with the one-minute ARP timeout. -/
 def x : Config :=
-  { station := ⟨Link.HostModel.station, xRecognition, 60000, ⟨by simp, by simp⟩, []⟩
+  { station := ⟨Link.HostModel.station, xRecognition, 60000, ⟨by simp, by simp⟩, [], maxClientData⟩
     vars₀ := ⟨1500, 0, 30000, 30000, 1000⟩
     transmits := 1
     loopback := false
@@ -1670,8 +1686,8 @@ def n1 : NdState :=
   { (n0.setObservedEntry 0 nsIp.src (nsLearn nsIp.src (slla nsOptions) (n0.cache nsIp.src)) false) with
     owedNa := [⟨0, nsIp, nsWire, xLl, none⟩] }
 
-theorem rx_x : n0.rx 0 = receiverX := by
-  simp only [NdState.rx, receiverX]
+theorem rx_x : n0.rx x 0 = receiverX := by
+  simp only [NdState.rx, receiverX, x]
   congr 1
   · funext a
     simp only [NdState.assigned, n0, xOwn, List.any_cons, List.any_nil, Bool.or_false, Bool.and_true]
@@ -1683,7 +1699,7 @@ theorem rx_x : n0.rx 0 = receiverX := by
     simp [NdState.tentative, NdState.test, n0, xOwn]
 
 /-- X's view takes Y's solicitation as valid. -/
-theorem ns_valid_x : Valid (n0.rx 0) nsIp nsWire ⟨.ns xLl, nsOptions⟩ := rx_x ▸ ns_valid
+theorem ns_valid_x : Valid (n0.rx x 0) nsIp nsWire ⟨.ns xLl, nsOptions⟩ := rx_x ▸ ns_valid
 
 theorem test_x : n0.test xLl = none := by simp [NdState.test, n0, xOwn]
 theorem assigned_x : n0.assigned xLl = true := by simp [NdState.assigned, n0, xOwn]
@@ -1724,11 +1740,17 @@ theorem sender_x : n1.sender x = senderX := by
   rw [ha, ht]
   rfl
 
-theorem na_in_ethernet : EncodesInEthernet (n1.sender x) (.answers nsIp nsWire) naBody [xLinkOpt]
+theorem na_in_ethernet : EncodesInEthernetUpTo x.deviceMtu (n1.sender x) (.answers nsIp nsWire) naBody [xLinkOpt]
     naIp naWire naFrame (Model.frame naFrame) := by
   rw [sender_x]
-  refine ⟨na_encodes, rfl, ⟨⟨_, rfl⟩, rfl, fun h => absurd h (by decide)⟩,
-    (Model.encodes_frame (by decide +kernel)).1, naPacket, rfl,
+  have hwf : senderX.WellFormedUpTo x.deviceMtu := na_encodes.1
+  have henc_nd : Nd.EncodesUpTo x.deviceMtu senderX (.answers nsIp nsWire) naBody [xLinkOpt] naIp naWire := by
+    exact (Link.Nd.encodesUpTo_maxEthernetMtu_iff _ _ _ _ _ _).mpr na_encodes
+  have henc_eth : Eth.EncodesUpTo x.deviceMtu naFrame (Model.frame naFrame) :=
+    (Link.Eth.encodesUpTo_maxClientData_untagged_iff_basic naFrame (Model.frame naFrame) rfl).mpr
+      ⟨by decide +kernel, (Model.encodes_frame (by decide +kernel)).1⟩
+  refine ⟨henc_nd, rfl, ⟨⟨_, rfl⟩, rfl, fun h => absurd h (by decide)⟩,
+    henc_eth, naPacket, rfl,
     ⟨naHeader, naWire, none, rfl, rfl, by decide, by decide +kernel, by decide, by decide,
       by decide, ?_, by decide +kernel, rfl⟩, Or.inl rfl⟩
   exact .upper true
@@ -1812,7 +1834,7 @@ theorem addr6_at_cap_noops :
     Step xCap1 { State.initial xCap1 with nd := n0 }
       (.request 0 (.install yLl.toList false none none) n0.own [])
       { State.initial xCap1 with nd := n0 } := by
-  refine ⟨Nat.le_refl _, false, ?_, Or.inl ⟨Or.inr (Or.inr ?_), rfl, rfl, rfl⟩⟩
+  refine ⟨Nat.le_refl _, false, ?_, Or.inl ⟨Or.inr (Or.inr (Or.inr ?_)), rfl, rfl, rfl⟩⟩
   · have hno : ¬ n0.Overdue xCap1 0 := by
       rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, -⟩ | ⟨a, act, h, -⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩ <;>
         simp [n0, xOwn, State.initial, NdState.test] at h
@@ -1828,7 +1850,8 @@ theorem addr6_below_cap_cannot_noop :
         (State.initial xCap1) := by
   rintro ⟨-, m, -, hnoop | ⟨hallow, -, -⟩⟩
   · obtain ⟨hcond, -⟩ := hnoop
-    rcases hcond with hinv | hlife | hcap
+    rcases hcond with hdis | hinv | hlife | hcap
+    · simp [xCap1, State.initial, x, maxEthernetMtu, minLinkMtu] at hdis
     · exact hinv ⟨yLl, rfl, by decide, by decide, by decide⟩
     · simp at hlife
     · simp [xCap1, State.initial] at hcap

@@ -1,4 +1,5 @@
 import LinkLayer.Effect.Header
+import LinkLayer.Effect.Header
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -540,7 +541,8 @@ theorem multicastMac_from_be_bytes (a : Std.Array U8 16#usize) :
   interval_cases j <;>
     simp [macOf, _root_.Link.Nd.multicastMac, from_be_bytes_get, _root_.Link.ofWire]
 
-theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
+theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize)
+    (h1280 : 1280 ≤ s.device_mtu.val) :
     let ha : a.val.length = 16 := a.property
     ∃ om, Link.destination Mem s (.V6 a) = ok om ∧
       (a.val[0]'(by omega) = 255#u8 → ∃ macArr, om = some macArr ∧
@@ -548,6 +550,7 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
       (a.val[0]'(by omega) ≠ 255#u8 →
         Link.destination Mem s (.V6 a) = nd.Nd.resolved Mem s.nd (core.num.U128.from_be_bytes a)) := by
   intro ha
+  have hdis_f := LinkEffect.ipv6_disabled_false Mem s h1280
   obtain ⟨b0, hb0, hb0_eq⟩ := LinkStationSend.ok_of_spec
     (Array.index_usize_spec a 0#usize (by simp [ha]))
   by_cases hff : a.val[0]'(by omega) = 255#u8
@@ -563,8 +566,10 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
     let macArr := Std.Array.make 6#usize [51#u8, 51#u8, b12, b13, b14, b15]
     refine ⟨some macArr, ?_, ?_, fun h => absurd hff h⟩
     · unfold Link.destination Link.destination_slot
-      simp only [hb0, Std.bind_ok, hb0_ff, ↓reduceIte, hb12, hb13, hb14, hb15, macArr,
-        Std.uncurry_apply_pair]
+      dsimp only
+      rw [hdis_f, Std.bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, hb0, Std.bind_ok, hb0_ff, hb12, hb13, hb14, hb15,
+        macArr, Std.uncurry_apply_pair]
     · intro _
       refine ⟨macArr, rfl, ?_⟩
       simpa [macArr, hb12_eq, hb13_eq, hb14_eq, hb15_eq] using multicastMac_from_be_bytes a
@@ -572,7 +577,10 @@ theorem destination_v6_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
     obtain ⟨om, hom, -, -⟩ := nd_resolved_spec s.nd (core.num.U128.from_be_bytes a)
     have hrun : Link.destination Mem s (.V6 a) = ok om := by
       unfold Link.destination Link.destination_slot
-      simp only [hb0, Std.bind_ok, hb0_ne, ↓reduceIte, lift, hom, Std.uncurry_apply_pair]
+      dsimp only
+      rw [hdis_f, Std.bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, hb0, Std.bind_ok, hb0_ne, lift, hom,
+        Std.uncurry_apply_pair]
     refine ⟨om, hrun, fun h => absurd h hff, fun _ => by rw [hrun, hom]⟩
 
 theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize) :
@@ -633,6 +641,7 @@ theorem stale_would_fill_active_spec (s : ArrayLink) (a : Std.Array U8 16#usize)
 next hop before checking for an assigned or tentative source. -/
 theorem header_v6_cooldown (s : ArrayLink) (rq : fictionet_interface_packets.Frame U32)
     (a : Std.Array U8 16#usize) (hhop : rq.next_hop = .V6 a) (hmed : s.medium = .Ethernet)
+    (h1280 : 1280 ≤ s.device_mtu.val)
     (fits : ¬ rq.bytes > s.nd.link_mtu)
     (nonzero : core.num.U128.from_be_bytes a ≠ 0#u128)
     (notLoopback : core.num.U128.from_be_bytes a ≠ 1#u128)
@@ -640,12 +649,16 @@ theorem header_v6_cooldown (s : ArrayLink) (rq : fictionet_interface_packets.Fra
     (cooling : Link.resolution_failed Mem s (.V6 a) = ok true) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
       ok (.Never .LocalNetwork) := by
+  have hnot_lt : ¬ s.device_mtu < nd.MIN_LINK_MTU := by
+    intro hlt
+    have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt
+    simp [nd.MIN_LINK_MTU] at this; omega
   have within : ¬ rq.bytes > LinkEffect.sendMtu s rq.next_hop := by rw [hhop]; exact fits
   have usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128) := by
     rintro (h | h)
     · exact nonzero h
     · exact notLoopback h
-  exact (LinkEffect.header_effect Mem s rq _).mpr (.v6 within hmed hhop (.failed usable unresolved cooling))
+  exact (LinkEffect.header_effect Mem s rq _).mpr (.v6 hnot_lt within hmed hhop (.failed usable unresolved cooling))
 
 /-- What `header_v6_spec` gives about `o`. -/
 structure HeaderV6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize) (o : fictionet_core.layer.Sending fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal) : Prop where
@@ -675,9 +688,15 @@ theorem header_v6_spec
     (hhop : rq.next_hop = .V6 a) :
     ∃ o, HeaderV6SpecPost c s q rq a o := by
   have ha16 : a.val.length = 16 := a.property
+  have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+  have hnot_lt : ¬ s.device_mtu < nd.MIN_LINK_MTU := by
+    intro hlt
+    have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt
+    simp [nd.MIN_LINK_MTU] at this; omega
+  have hnot_dis : ¬ LinkEffect.v6DisabledHop s rq.next_hop := fun ⟨_, hlt⟩ => hnot_lt hlt
   have ofRun := fun o => (LinkEffect.header_effect Mem s rq o).mpr
   by_cases hbig : rq.bytes > s.nd.link_mtu
-  · refine ⟨.Never .TooLarge, { run := ofRun _ (.tooLarge (by rw [hhop]; exact hbig)),
+  · refine ⟨.Never .TooLarge, { run := ofRun _ (.tooLarge hnot_dis (by rw [hhop]; exact hbig)),
                                 now := (fun _ h => by cases h),
                                 later := (fun h => by cases h),
                                 never := fun f hf => ?_ }⟩
@@ -691,7 +710,7 @@ theorem header_v6_spec
       omega
     let addr := core.num.U128.from_be_bytes a
     by_cases hspec : (addr = 0#u128) || (addr = 1#u128)
-    · refine ⟨.Never .LocalNetwork, { run := (ofRun _ (.v6 within inv.medium hhop
+    · refine ⟨.Never .LocalNetwork, { run := (ofRun _ (.v6 hnot_lt within inv.medium hhop
                                         (.special (by simpa using hspec)))),
                                       now := (fun _ h => by cases h),
                                       later := (fun h => by cases h),
@@ -713,7 +732,7 @@ theorem header_v6_spec
         rintro (h | h)
         · exact hne0 h
         · exact hne1 h
-      obtain ⟨om, hdst, hmcast_dst, hunicast_dst⟩ := destination_v6_spec s a
+      obtain ⟨om, hdst, hmcast_dst, hunicast_dst⟩ := destination_v6_spec s a h1280
       cases om with
       | some toMac =>
         obtain ⟨b2, hst, hst_iff⟩ := stale_would_fill_active_spec s a
@@ -735,12 +754,12 @@ theorem header_v6_spec
               have hlen8 : s.nd.cache.val.length = 8 := s.nd.cache.property
               omega
             omega
-          exact ⟨.Later, { run := ofRun _ (.v6 within inv.medium hhop (.stale usable hdst hst)),
+          exact ⟨.Later, { run := ofRun _ (.v6 hnot_lt within inv.medium hhop (.stale usable hdst hst)),
                             now := (fun _ h => by cases h),
                             later := fun _ => ⟨hle_mtu, Or.inl ⟨hst, hac7⟩⟩,
                             never := (fun _ h => by cases h) }⟩
         | false =>
-          refine ⟨.Now ⟨HEADER, (), MIN_FRAME⟩, { run := (ofRun _ (.v6 within inv.medium hhop
+          refine ⟨.Now ⟨HEADER, (), MIN_FRAME⟩, { run := (ofRun _ (.v6 hnot_lt within inv.medium hhop
                                                     (.resolved usable hdst hst))),
                                                   now := ?_,
                                                   later := (fun h => by cases h),
@@ -764,7 +783,7 @@ theorem header_v6_spec
         obtain ⟨coolingNow, cooling, seen⟩ := resolution_failed6_lookup inv a hne0
         cases coolingNow with
         | true =>
-          refine ⟨.Never .LocalNetwork, { run := (header_v6_cooldown s rq a hhop inv.medium
+          refine ⟨.Never .LocalNetwork, { run := (header_v6_cooldown s rq a hhop inv.medium h1280
                                               hbig hne0 hne1 hdst cooling),
                                           now := (fun _ h => by cases h),
                                           later := (fun h => by cases h),
@@ -790,7 +809,7 @@ theorem header_v6_spec
               simp only [Bool.and_eq_true, decide_eq_true_eq] at href_cond
               obtain ⟨noAddress, notTentative⟩ := href_cond
               exact ⟨noAddress, by simpa using notTentative⟩
-            refine ⟨.Never .LocalNetwork, { run := (ofRun _ (.v6 within inv.medium hhop
+            refine ⟨.Never .LocalNetwork, { run := (ofRun _ (.v6 hnot_lt within inv.medium hhop
                                               (.noSource usable hdst cooling hsrc htent noSource))),
                                             now := (fun _ h => by cases h),
                                             later := (fun h => by cases h),
@@ -826,7 +845,7 @@ theorem header_v6_spec
               rintro ⟨hs0, hb0⟩
               apply href_cond
               simp [hs0, hb0]
-            refine ⟨.Later, { run := (ofRun _ (.v6 within inv.medium hhop
+            refine ⟨.Later, { run := (ofRun _ (.v6 hnot_lt within inv.medium hhop
                                 (.waiting usable hdst cooling hsrc htent someSource))),
                               now := (fun _ h => by cases h),
                               later := fun _ => ?_,

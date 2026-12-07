@@ -469,7 +469,7 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             let s5 ← lift (Array.to_slice st0.nd.dests)
             let s6 ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref st0.nd.cache
             let s7 ← Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref st0.nd.routers
-            let o1 ← ndwire.read p env s4 s5 s6 s7
+            let o1 ← ndwire.read p env s4 s5 s6 s7 st0.device_mtu
             match o1 with
             | none => ok (true, st0)
             | some read => do
@@ -517,18 +517,21 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
             rw [ok.injEq, Prod.mk.injEq] at hrb; rw [← hrb.2]
             exact solicitAtInv_of_rsFields (hred_step st4 st5 t target destination rd.tlla h5) hso4
     unfold discovery.Link.discovery at hd
-    obtain ⟨o, -, hd⟩ := bind_ok_elim hd
-    cases o with
-    | none => rw [ok.injEq, Prod.mk.injEq] at hd; rw [← hd.2]; exact hso
-    | some env =>
-      dsimp only at hd
-      obtain ⟨after, timed, hd⟩ := bind_ok_elim hd
-      have solicit : SolicitAtInv after := by
-        split at timed
-        · exact (timers_now_solicit timed).2 hso
-        · rw [← ok.injEq.mp timed]
-          exact hso
-      exact hread_branch after env solicit hd
+    obtain ⟨_, -, hd⟩ := bind_ok_elim hd
+    split at hd
+    · rw [ok.injEq, Prod.mk.injEq] at hd; rw [← hd.2]; exact hso
+    · obtain ⟨o, -, hd⟩ := bind_ok_elim hd
+      cases o with
+      | none => rw [ok.injEq, Prod.mk.injEq] at hd; rw [← hd.2]; exact hso
+      | some env =>
+        dsimp only at hd
+        obtain ⟨after, timed, hd⟩ := bind_ok_elim hd
+        have solicit : SolicitAtInv after := by
+          split at timed
+          · exact (timers_now_solicit timed).2 hso
+          · rw [← ok.injEq.mp timed]
+            exact hso
+        exact hread_branch after env solicit hd
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = ok (a, s') at h
   have hs_eth : ({ s with medium := .Ethernet } : ArrayLink) = s := by
     cases s; simp only at hmed; subst hmed; rfl
@@ -571,8 +574,11 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
       | some inp =>
         dsimp only at h
         split at h
-        · obtain ⟨b, s2, hdisc, h⟩ := bind_pair_ok_elim h
-          split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hdisc_step s1 s2 _ _ _ b hdisc hso1)
+        · obtain ⟨_, -, h⟩ := bind_ok_elim h
+          split at h
+          · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
+          · obtain ⟨b, s2, hdisc, h⟩ := bind_pair_ok_elim h
+            split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hdisc_step s1 s2 _ _ _ b hdisc hso1)
         · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hso1
 
 private theorem arp_queue_up_now_eq {s after : ArrayLink} {item : fictionet_layer_link.OwedUp}

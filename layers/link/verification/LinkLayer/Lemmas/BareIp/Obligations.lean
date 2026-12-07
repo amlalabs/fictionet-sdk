@@ -45,7 +45,8 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now))) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  have harr_eq : linkTakes.arrive s now below = (do let a ← arrive_ip below.bytes; ok (a, s)) := by
+  have harr_eq : linkTakes.arrive s now below =
+      (do let a ← arrive_ip below.bytes (decide (s.device_mtu < nd.MIN_LINK_MTU)); ok (a, s)) := by
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     have hm := inv.medium
     have hlim : ¬ Slice.len below.bytes > s.receive_limit := by
@@ -130,23 +131,52 @@ theorem bare_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     · by_cases hv6 : b0.val / 16 = 6
       · split at harr_eq
         · change 4 = b0.val / 16 at hv_val; omega
-        · simp only [input_of, IPV4, IPV6, Std.bind_ok, show ¬ (0x86dd#u16 = 0x0800#u16) by decide,
-            not_true_eq_false, decide_false, ↓reduceIte] at harr_eq
-          have hst : _root_.Link.Calls.Step c q (.bareIpIn raw (some (.ipv6 raw false))) q :=
-            ⟨inv.bareIp_true, rfl, by simp [raw, hbytes, hb0_of, hv6]⟩
-          have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
-          have hkept' := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hst) hkept
-            (xs := .below below :: Machines.Calls.answer (.Up (.Packet (.Ipv6 below.bytes false))))
-            (by simp [Machines.Calls.answer, Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, raw])
-            (by simp [Machines.Calls.answer, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-            (by simp [Machines.Calls.answer, Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, raw])
-            (by simp [Machines.Calls.answer, Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-          have hrel' : BareIpRel c s (l ++ [.bareIpIn raw (some (.ipv6 raw false))])
-              (h ++ .below below :: Machines.Calls.answer (.Up (.Packet (.Ipv6 below.bytes false)))) :=
-            ⟨q, hrun', hkept', inv⟩
-          exact ⟨.Up (.Packet (.Ipv6 below.bytes false)), s, harr_eq, trivial, Or.inl ⟨[.bareIpIn raw (some (.ipv6 raw false))], hrel',
-            fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-            bare_onTime hrun' inv _ _, (fun hc => by cases hc), href_helper _ _ hrel'⟩⟩
+        · by_cases hdis : s.device_mtu.val < 1280
+          · have hdis_b : decide (s.device_mtu < nd.MIN_LINK_MTU) = true := by
+              have : s.device_mtu < nd.MIN_LINK_MTU := by
+                change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [nd.MIN_LINK_MTU]; exact hdis
+              exact decide_eq_true this
+            rw [hdis_b] at harr_eq
+            simp only [↓reduceIte, Std.bind_ok] at harr_eq
+            have hqdis : q.nd.ipv6Disabled = true := by
+              rw [inv.nd_ipv6_disabled]; exact decide_eq_true hdis
+            have hst : _root_.Link.Calls.Step c q (.bareIpIn raw none) q :=
+              ⟨inv.bareIp_true, rfl, by simp [raw, hbytes, hb0_of, hv6, hqdis]⟩
+            have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
+            have hkept' := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hst) hkept (xs := [.below below])
+              (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, raw])
+              (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+              (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+              (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+            have hrel' : BareIpRel c s (l ++ [.bareIpIn raw none]) (h ++ .below below :: Machines.Calls.answer .Done) :=
+              ⟨q, hrun', hkept', inv⟩
+            exact ⟨.Done, s, harr_eq, trivial, Or.inl ⟨[.bareIpIn raw none], hrel',
+              fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+              bare_onTime hrun' inv _ _, (fun hc => by cases hc), href_helper .Done _ hrel'⟩⟩
+          · have hdis_b : decide (s.device_mtu < nd.MIN_LINK_MTU) = false := by
+              have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+                intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; exact hdis this
+              exact decide_eq_false this
+            rw [hdis_b] at harr_eq
+            simp only [Bool.false_eq_true, ↓reduceIte, input_of, IPV4, IPV6, Std.bind_ok,
+              show ¬ (0x86dd#u16 = 0x0800#u16) by decide, not_true_eq_false, decide_false] at harr_eq
+            have hqdis : q.nd.ipv6Disabled = false := by
+              rw [inv.nd_ipv6_disabled]; exact decide_eq_false hdis
+            have hst : _root_.Link.Calls.Step c q (.bareIpIn raw (some (.ipv6 raw false))) q :=
+              ⟨inv.bareIp_true, rfl, by simp [raw, hbytes, hb0_of, hv6, hqdis]⟩
+            have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
+            have hkept' := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hst) hkept
+              (xs := .below below :: Machines.Calls.answer (.Up (.Packet (.Ipv6 below.bytes false))))
+              (by simp [Machines.Calls.answer, Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, raw])
+              (by simp [Machines.Calls.answer, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+              (by simp [Machines.Calls.answer, Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, raw])
+              (by simp [Machines.Calls.answer, Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+            have hrel' : BareIpRel c s (l ++ [.bareIpIn raw (some (.ipv6 raw false))])
+                (h ++ .below below :: Machines.Calls.answer (.Up (.Packet (.Ipv6 below.bytes false)))) :=
+              ⟨q, hrun', hkept', inv⟩
+            exact ⟨.Up (.Packet (.Ipv6 below.bytes false)), s, harr_eq, trivial, Or.inl ⟨[.bareIpIn raw (some (.ipv6 raw false))], hrel',
+              fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+              bare_onTime hrun' inv _ _, (fun hc => by cases hc), href_helper _ _ hrel'⟩⟩
         · rename_i _ hne6; exact absurd (UScalar.eq_of_val_eq (by rw [hv_val, hv6]; rfl)) hne6
       · split at harr_eq
         · exact absurd (by change 4 = b0.val / 16 at hv_val; omega) hv4
@@ -315,13 +345,13 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
 theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
     (rq : fictionet_interface_packets.Frame U32) (hrel : BareIpRel c s l h) :
     ∃ o, linkLayer.header s rq = ok o ∧
-      (∀ hd, o = .Now hd → hd.len.val ≤ _root_.Link.Calls.linkMaxFrame ∧ hd.least.val ≤ _root_.Link.Calls.linkMaxFrame ∧
+      (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c.station.deviceMtu) ∧
         (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
           _root_.Link.Calls.linkSized rq (out.length - hd.len.val) →
           ∃ s' out' es, linkLayer.wrap s now rq out = ok (s', out') ∧
             out'.length = out.length ∧
             out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-            _root_.Link.Calls.linkSizedDown hd.requested (Machines.Calls.pad hd.least.val out'.val).length ∧
+            (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) ∧
             BareIpRel c s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
               .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -342,31 +372,23 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  have hhdr_unfold : linkLayer.header s rq =
-      (if rq.bytes > 1500#u32 then ok (.Never .TooLarge)
-       else ok (.Now { len := 0#usize, requested := (), least := 0#usize })) := by
-    change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = _
-    have mtu : LinkEffect.sendMtu s rq.next_hop = 1500#u32 := by
-      cases hnh : rq.next_hop <;> simp [LinkEffect.sendMtu, MTU, inv.s_mtu]
-    by_cases big : rq.bytes > 1500#u32
-    · rw [ite_eq_left big]
-      exact (LinkEffect.header_effect Mem s rq _).mpr (.tooLarge (by rw [mtu]; exact big))
-    · rw [ite_eq_right big]
-      exact (LinkEffect.header_effect Mem s rq _).mpr (.bare (by rw [mtu]; exact big) inv.medium)
-  by_cases hbig : rq.bytes > 1500#u32
-  · rw [ite_eq_left hbig] at hhdr_unfold
-    refine ⟨.Never .TooLarge, hhdr_unfold, (fun _ hc => by cases hc), (fun hc => by cases hc), ?_⟩
+  by_cases hdis : LinkEffect.v6DisabledHop s rq.next_hop
+  · have hhdr : linkLayer.header s rq = ok (.Never .LocalNetwork) :=
+      (LinkEffect.header_effect Mem s rq _).mpr (.disabledV6 hdis)
+    refine ⟨.Never .LocalNetwork, hhdr, (fun _ hc => by cases hc), (fun hc => by cases hc), ?_⟩
     intro f hf now; cases hf
-    have href : _root_.Link.Calls.SendRefusable q (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val .tooLarge := by
-      left; refine ⟨rfl, ?_⟩
-      cases hnh : rq.next_hop with
-      | V4 b => left; exact ⟨by simp [_root_.Link.Calls.linkAddressOf, b.property], by simpa [_root_.Link.Eth.maxClientData] using hbig⟩
-      | V6 b => right; exact ⟨by simp [_root_.Link.Calls.linkAddressOf, b.property], by rw [inv.vars_mtu]; exact hbig⟩
-    let ev := _root_.Link.Calls.Ev.sendRefused (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val .tooLarge
+    obtain ⟨⟨a, hnh⟩, hlt⟩ := hdis
+    have hlt_nat : s.device_mtu.val < 1280 := by
+      have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+    have hqdis : q.nd.ipv6Disabled = true := by
+      rw [inv.nd_ipv6_disabled]; exact decide_eq_true hlt_nat
+    have href : _root_.Link.Calls.SendRefusable c q (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val .localNetwork := by
+      right; right; left; exact ⟨rfl, by simp [_root_.Link.Calls.linkAddressOf, hnh, a.property], hqdis⟩
+    let ev := _root_.Link.Calls.Ev.sendRefused (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val .localNetwork
     have hst : _root_.Link.Calls.Step c q ev q := ⟨href, rfl⟩
     have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
     have hkept' := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hst) hkept
-      (xs := [.above (.request rq), .up (.never .TooLarge)])
+      (xs := [.above (.request rq), .up (.never .LocalNetwork)])
       (by simp [Machines.Calls.tookBelow, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkSendRefusalOf])
@@ -374,53 +396,84 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
     exact ⟨[ev], ⟨q, hrun', hkept', inv⟩,
       fun e he => by simp at he; subst he; simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
       bare_onTime hrun' inv _ _⟩
-  · rw [ite_eq_right hbig] at hhdr_unfold
-    have hle1500 : rq.bytes.val ≤ 1500 := by have : ¬ (1500 < rq.bytes.val) := hbig; omega
-    refine ⟨.Now { len := 0#usize, requested := (), least := 0#usize }, hhdr_unfold, ?_, (fun hc => by cases hc), (fun _ hc => by cases hc)⟩
-    intro hd hhd; cases hhd
-    refine ⟨by simp [_root_.Link.Calls.linkMaxFrame], by simp [_root_.Link.Calls.linkMaxFrame], ?_, ?_⟩
-    · intro now out _ hsz
-      have hlen_out : out.val.length = rq.bytes.val := by
-        simpa [_root_.Link.Calls.linkSized, Slice.length] using hsz
-      have hwrap : linkLayer.wrap s now rq out = ok (s, out) := by
-        change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = _
-        unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
-        have hm := inv.medium
-        have hs_ip : { s with medium := .Ip } = s := by cases s; simp only at hm; subst hm; rfl
-        simp [hm, hs_ip]
-      let f : _root_.StackBoundary.Frame :=
-        ⟨_root_.Link.Calls.linkAddressOf rq.next_hop, out.val.map _root_.Link.ofWire, rq.tos.val⟩
-      have hst : _root_.Link.Calls.Step c q (.bareIpOut f) q := by
-        refine ⟨inv.bareIp_true, rfl, ?_⟩
+  · have mtu : LinkEffect.sendMtu s rq.next_hop = s.device_mtu := by
+      cases hnh : rq.next_hop <;> simp [LinkEffect.sendMtu, inv.s_mtu]
+    by_cases hbig : rq.bytes > s.device_mtu
+    · have hhdr : linkLayer.header s rq = ok (.Never .TooLarge) :=
+        (LinkEffect.header_effect Mem s rq _).mpr (.tooLarge hdis (by rw [mtu]; exact hbig))
+      refine ⟨.Never .TooLarge, hhdr, (fun _ hc => by cases hc), (fun hc => by cases hc), ?_⟩
+      intro f hf now; cases hf
+      have href : _root_.Link.Calls.SendRefusable c q (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val .tooLarge := by
+        left; refine ⟨rfl, ?_⟩
         cases hnh : rq.next_hop with
-        | V4 b => left; exact ⟨by simp [f, _root_.Link.Calls.linkAddressOf, hnh, b.property], by simp [f, _root_.Link.Eth.maxClientData, hlen_out]; omega⟩
-        | V6 b => right; exact ⟨by simp [f, _root_.Link.Calls.linkAddressOf, hnh, b.property], by simp [f, inv.vars_mtu, hlen_out]; omega⟩
-      have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
-      have hpad0 : Machines.Calls.pad 0 out.val = out.val := by simp [Machines.Calls.pad]
-      have hkept' := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hst) hkept
-        (xs := [.above (.unit rq (out.val.drop 0)), .down (.unit () (Machines.Calls.pad 0 out.val))])
-        (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, f])
-        (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-        (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, f, hpad0])
-      exact ⟨s, out, [.bareIpOut f], hwrap, rfl, rfl,
-        by simp [_root_.Link.Calls.linkSizedDown, _root_.Link.Calls.linkMaxFrame, hpad0, hlen_out]; omega,
-        ⟨q, hrun', hkept', inv⟩,
-        fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
-        bare_onTime hrun' inv _ _⟩
-    · intro now f
-      let ev := _root_.Link.Calls.Ev.deviceRefusedSend (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val (_root_.Link.Calls.linkSendRefusalOf f)
-      have hst : _root_.Link.Calls.Step c q ev q := rfl
+        | V4 b => left; exact ⟨by simp [_root_.Link.Calls.linkAddressOf, b.property], by rw [inv.device_mtu_eq.1]; exact hbig⟩
+        | V6 b => right; exact ⟨by simp [_root_.Link.Calls.linkAddressOf, b.property], by rw [inv.vars_mtu]; exact hbig⟩
+      let ev := _root_.Link.Calls.Ev.sendRefused (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val .tooLarge
+      have hst : _root_.Link.Calls.Step c q ev q := ⟨href, rfl⟩
       have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
       have hkept' := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hst) hkept
-        (xs := [.above (.request rq), .down (.request ()), .unsent f, .up (.never f)])
-        (by simp [Machines.Calls.tookBelow, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
+        (xs := [.above (.request rq), .up (.never .TooLarge)])
+        (by simp [Machines.Calls.tookBelow, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
-        (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
-        (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
+        (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkSendRefusalOf])
+        (by simp [Machines.Calls.downs, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
       exact ⟨[ev], ⟨q, hrun', hkept', inv⟩,
         fun e he => by simp at he; subst he; simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
         bare_onTime hrun' inv _ _⟩
+    · have hhdr : linkLayer.header s rq = ok (.Now { len := 0#usize, requested := (), least := 0#usize }) :=
+        (LinkEffect.header_effect Mem s rq _).mpr (.bare hdis (by rw [mtu]; exact hbig) inv.medium)
+      have hle_mtu : rq.bytes.val ≤ s.device_mtu.val := by have : ¬ (s.device_mtu.val < rq.bytes.val) := hbig; omega
+      refine ⟨.Now { len := 0#usize, requested := (), least := 0#usize }, hhdr, ?_, (fun hc => by cases hc), (fun _ hc => by cases hc)⟩
+      intro hd hhd; cases hhd
+      refine ⟨by simp, by simp, ?_, ?_⟩
+      · intro now out _ hsz
+        have hlen_out : out.val.length = rq.bytes.val := by
+          simpa [_root_.Link.Calls.linkSized, Slice.length] using hsz
+        have hwrap : linkLayer.wrap s now rq out = ok (s, out) := by
+          change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = _
+          unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
+          have hm := inv.medium
+          have hs_ip : { s with medium := .Ip } = s := by cases s; simp only at hm; subst hm; rfl
+          simp [hm, hs_ip]
+        let f : _root_.StackBoundary.Frame :=
+          ⟨_root_.Link.Calls.linkAddressOf rq.next_hop, out.val.map _root_.Link.ofWire, rq.tos.val⟩
+        have hst : _root_.Link.Calls.Step c q (.bareIpOut f) q := by
+          refine ⟨inv.bareIp_true, rfl, ?_⟩
+          cases hnh : rq.next_hop with
+          | V4 b => left; exact ⟨by simp [f, _root_.Link.Calls.linkAddressOf, hnh, b.property], by rw [inv.device_mtu_eq.1]; simp [f, hlen_out]; omega⟩
+          | V6 b =>
+            have hnot_lt : ¬ (s.device_mtu.val < 1280) := by
+              intro hlt
+              exact hdis ⟨⟨b, hnh⟩, by change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [nd.MIN_LINK_MTU]; exact hlt⟩
+            have hqdis : q.nd.ipv6Disabled = false := by
+              rw [inv.nd_ipv6_disabled]; exact decide_eq_false hnot_lt
+            right; exact ⟨by simp [f, _root_.Link.Calls.linkAddressOf, hnh, b.property], hqdis, by simp [f, inv.vars_mtu, hlen_out]; omega⟩
+        have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
+        have hpad0 : Machines.Calls.pad 0 out.val = out.val := by simp [Machines.Calls.pad]
+        have hkept' := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hst) hkept
+          (xs := [.above (.unit rq (out.val.drop 0)), .down (.unit () (Machines.Calls.pad 0 out.val))])
+          (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, f])
+          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+          (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, f, hpad0])
+        exact ⟨s, out, [.bareIpOut f], hwrap, rfl, rfl,
+          by rw [inv.device_mtu_eq.2]; simp [Machines.Calls.pad, hlen_out]; omega,
+          ⟨q, hrun', hkept', inv⟩,
+          fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+          bare_onTime hrun' inv _ _⟩
+      · intro now f
+        let ev := _root_.Link.Calls.Ev.deviceRefusedSend (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val (_root_.Link.Calls.linkSendRefusalOf f)
+        have hst : _root_.Link.Calls.Step c q ev q := rfl
+        have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
+        have hkept' := bare_kept_extend hrun (LinkLayerProgress.runs_single_step hst) hkept
+          (xs := [.above (.request rq), .down (.request ()), .unsent f, .up (.never f)])
+          (by simp [Machines.Calls.tookBelow, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
+          (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
+          (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
+          (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
+        exact ⟨[ev], ⟨q, hrun', hkept', inv⟩,
+          fun e he => by simp at he; subst he; simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+          bare_onTime hrun' inv _ _⟩
 
 /-! ## Section 5: `call` on bare IP -/
 
@@ -758,7 +811,7 @@ theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rw [bare_owed_ref, Std.bind_ok]; dsimp only; rw [hlen8]
   rw [discovery.Link.drop_owed_na_loop, inv.owed_len_zero, ite_eq_right (show ¬ (0#usize < 0#usize) by decide), Std.bind_ok]
   have hs_mk : ({
-    medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
+    medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
     ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := 0#usize, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
     upward_notices := s.upward_notices,

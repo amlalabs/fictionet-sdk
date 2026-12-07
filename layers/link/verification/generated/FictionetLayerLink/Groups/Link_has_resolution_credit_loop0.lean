@@ -261,8 +261,9 @@ def discovery.Link.resolve6
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  let b ← nd.is_multicast address
-  if ((address = 0#u128) || (address = 1#u128)) || b
+  let b ← Link.ipv6_disabled memoryMemoryInst self
+  let b1 ← nd.is_multicast address
+  if ((b || (address = 0#u128)) || (address = 1#u128)) || b1
   then ok self
   else
     let self1 ←

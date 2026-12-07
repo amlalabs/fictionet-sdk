@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
-public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
-public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
@@ -263,10 +261,9 @@ def discovery.Link.router_advertised
         let i15 ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
         discovery.clamp_ms retrans_timer i15
       else ok i4
-    let i15 ←
-      if (read.mtu >= nd.MIN_LINK_MTU) && (read.mtu <= nd.MAX_ETHERNET_MTU)
-      then ok read.mtu
-      else ok i6
+    let i15 ← if read.mtu != 0#u32
+                then ok read.mtu
+                else ok i6
     let self2 ←
       if (i5 != self1.nd.cur_hop_limit) || (i15 != self1.nd.link_mtu)
       then

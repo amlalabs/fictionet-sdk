@@ -961,86 +961,11 @@ theorem has_link_owed_prepares_frame {c : _root_.Link.Calls.Config}
     obtain ⟨s2, _, _, hexp_post⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv1
     rw [hexp_post.run, Result.ok.injEq] at hpr
     have hs2_len : s2.owed_len.val = 0 := by rw [hpr, hzero]; rfl
-    have hnone_exp : ∀ out ∈ LinkLayerState.owedNds
-        (LinkLayerState.ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8),
-        ∀ t0 : U64, out.anycast_at = .At t0 → ¬ (t0.val + 1001 ≤ s1.now.val) := by
-      intro out hout t0 hat hle
+    have fresh : LinkLayerNdCore.AnycastOwedFresh s1 := by
+      intro out hout t0 hat
       have := hfresh out hout t0 hat
       omega
-    have hlt_exp : s2.owed_len.val = s1.owed_len.val := by
-      have hexp := hexp_post.run
-      unfold fictionet_layer_link.discovery.Link.expire_anycast_owed at hexp
-      have h8s : s1.owed.to_slice.len = 8#usize :=
-        UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s1.owed.property])
-      have hloop : ∀ (m : Nat) (k : Usize), k.val ≤ s1.owed_len.val → s1.owed_len.val - k.val = m →
-          fictionet_layer_link.discovery.Link.expire_anycast_owed_loop
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-            s1 s1.now 8#usize k = ok
-              (s1.medium, s1.receive_limit, s1.address, s1.addresses, s1.addresses_len, s1.ipv4_broadcasts,
-               s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours, s1.neighbours_used, s1.neighbour_hint,
-               s1.keep_ms, s1.unreachable_ms, s1.nd, s1.owed, s1.owed_start, s1.owed_len,
-               s1.owed_up, s1.owed_up_start, s1.owed_up_len, s1.upward_notices, s1.now, s1.due, s1.arp_due) := by
-        intro m; induction m with
-        | zero =>
-          intro k hle hm
-          rw [fictionet_layer_link.discovery.Link.expire_anycast_owed_loop.eq_1,
-            ite_eq_right (show ¬ (k < s1.owed_len) from fun h => by have : k.val < s1.owed_len.val := h; omega)]
-        | succ m ih =>
-          intro k hle hm
-          have hk_lt : k.val < s1.owed_len.val := by omega
-          rw [fictionet_layer_link.discovery.Link.expire_anycast_owed_loop.eq_1,
-            ite_eq_left (show k < s1.owed_len from hk_lt)]
-          have hk8 : k.val < 8 := by have := inv1.owed_len_le; omega
-          obtain ⟨idx, hidx, hidxv⟩ := LinkLayerArp.ring_at_spec s1.owed_start k 8#usize
-            inv1.owed_start_lt hk8 (by decide)
-          have hidx_lt : idx.val < 8 := by rw [hidxv]; exact Nat.mod_lt _ (by decide)
-          obtain ⟨item, hitem, hitemv⟩ := ok_of_spec
-            (Slice.index_usize_spec s1.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, s1.owed.property]; exact hidx_lt))
-          obtain ⟨k1, hk1, hk1v⟩ := ok_of_spec
-            (Usize.add_spec (x := k) (y := 1#usize) (LinkLayerNdCore.usize_add1_bound (by omega)))
-          have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
-          rw [hidx, Std.bind_ok, LinkLayerState.mem_owed_ref, Std.bind_ok, hitem, Std.bind_ok]
-          cases hitem_c : item with
-          | Arp _ =>
-            simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hk1]
-            exact ih k1 (by omega) (by omega)
-          | Nd out =>
-            cases hat : out.anycast_at with
-            | Never =>
-              simp only [hat, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hk1]
-              exact ih k1 (by omega) (by omega)
-            | At t0 =>
-              have hmem : fictionet_layer_link.Owed.Nd out ∈
-                  LinkLayerState.ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8 := by
-                have hget : (LinkLayerState.ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8)[k.val]? = some (.Nd out) := by
-                  unfold LinkLayerState.ringElems
-                  rw [List.getElem?_map, List.getElem?_range hk_lt, Option.map_some]
-                  have hidx_val : idx.val = (s1.owed_start.val + k.val) % 8 := by simpa using hidxv
-                  congr 1; rw [← hidx_val, LinkStationSend.getD_eq _ _ _ (by rw [s1.owed.property]; exact hidx_lt), ← hitem_c]
-                  simpa [Array.val_to_slice] using hitemv.symm
-                exact List.mem_of_getElem? hget
-              have hout_mem : out ∈ LinkLayerState.owedNds
-                  (LinkLayerState.ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) :=
-                List.mem_filterMap.mpr ⟨.Nd out, hmem, rfl⟩
-              have hnf := hnone_exp out hout_mem t0 hat
-              have h1001 : fictionet_layer_link.nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
-                obtain ⟨r, hr, hrv⟩ := ok_of_spec
-                  (U64.add_spec (x := fictionet_layer_link.nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-                    (by simp [fictionet_layer_link.nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := LinkLayerState.u64_max_nat; omega))
-                have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [fictionet_layer_link.nd.MAX_RTR_SOLICITATION_DELAY_MS])
-                rwa [this] at hr
-              simp only [hat]
-              rw [h1001, Std.bind_ok, LinkLayerState.elapsed_spec, Std.bind_ok]
-              have hfalse : decide (t0.val + (1001#u64).val ≤ s1.now.val) = false :=
-                decide_eq_false (by simpa using hnf)
-              rw [hfalse]
-              simp only [Bool.false_eq_true, ↓reduceIte, hk1, Std.bind_ok]
-              exact ih k1 (by omega) (by omega)
-      rw [LinkLayerState.mem_owed_ref, Std.bind_ok] at hexp
-      dsimp only at hexp
-      rw [h8s, hloop s1.owed_len.val 0#usize (Nat.zero_le _) (by simp), Std.bind_ok] at hexp
-      simp only [uncurry_apply_pair, Result.ok.injEq] at hexp
-      rw [← hexp]
+    rw [hexp_post.kept (Or.inl fresh)] at hs2_len
     have : 0 < s1.owed_len.val := hpos
     omega
   obtain ⟨item, hitem, -⟩ := ok_of_spec
@@ -2095,7 +2020,7 @@ theorem configure6_install_frame (s s' : Stack)
       rfl
   obtain ⟨⟨v4, v6⟩, haddresses, run⟩ := (do_eq_ok_iff _ _ _).mp run
   simp only [Std.uncurry_apply_pair] at run
-  iterate 19
+  iterate 20
     obtain ⟨value, hvalue, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain ⟨_, _, run⟩ := (do_eq_ok_iff _ _ _).mp run
   simp only [Std.lift, Std.bind_ok] at run

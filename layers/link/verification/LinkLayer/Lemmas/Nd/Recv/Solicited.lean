@@ -72,7 +72,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     (hip_dst : ip.dst = ip6Of env.destination)
     (hnlb : _root_.Link.Nd.isLoopback ip.src = false)
     (hnmc : _root_.Link.Nd.isMulticast ip.src = false)
-    (hrec : _root_.Link.Nd.Receives (q.nd.rx s.now.val) ip icmp (.accept (.ns (ip6Of target)) os))
+    (hrec : _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp (.accept (.ns (ip6Of target)) os))
     (hslla : slla.map macOf = _root_.Link.Calls.slla os) :
     ∃ s' es q', SolicitedSpecPost c s q b env target slla s' es q' := by
   obtain ⟨hns_typ, hns_cb, hns_tar, hns_nm⟩ := receives_accept_ns hrec
@@ -106,7 +106,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
           receives := ?_
           missed := hm0
           outcome := ⟨q.nd, ?_, ?_, ?_⟩ }⟩
-      · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
+      · simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
       · simp only [_root_.Link.Calls.Accepts, hnone_both.1, hnone_both.2, Bool.false_eq_true, ↓reduceIte]
       · simp
       · simp [q', hqat, _root_.Link.Calls.NdState.tentative, hnone_both.1, hm0_or]
@@ -216,7 +216,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
               receives := ?_
               missed := hm0
               outcome := ⟨n', ?_, ?_, ?_⟩ }⟩
-          · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
+          · simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
           · simp only [_root_.Link.Calls.Accepts, hta.1, hdad_spec]
             exact hends_after_setTest
           · simp [n', inv.ipv6_enabled]
@@ -331,7 +331,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
               receives := ?_
               missed := hm0
               outcome := ⟨q.nd, ?_, ?_, ?_⟩ }⟩
-          · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
+          · simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
           · simp [_root_.Link.Calls.Accepts, hta.1, hdad_spec, hsetTest_id]
           · simp
           · have htent_t : q.nd.tentative (ip6Of target) = true := by
@@ -392,7 +392,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
             receives := ?_
             missed := hm0
             outcome := ⟨q.nd, ?_, ?_, ?_⟩ }⟩
-        · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
+        · simp only [hcond_nd, inv.configured_mtu_bound, and_self, ↓reduceIte]; exact hrec
         · simp only [_root_.Link.Calls.Accepts, hta.1, hta.2, Bool.false_eq_true, ↓reduceIte]
         · simp
         · simp [q', hqat, _root_.Link.Calls.NdState.tentative, hta.1, hm0_or]
@@ -422,7 +422,7 @@ structure DiscoveryReadDispatchSpecPost (c : _root_.Link.Calls.Config) (s : Arra
         let s5 ← lift (Array.to_slice s.nd.dests)
         let s6 ← Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s.nd.cache
         let s7 ← Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref s.nd.routers
-        let o1 ← ndwire.read p env s4 s5 s6 s7
+        let o1 ← ndwire.read p env s4 s5 s6 s7 s.device_mtu
         match o1 with
         | none => ok (true, s)
         | some read => do
@@ -525,7 +525,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
       let q' : _root_.Link.Calls.State := { q with nd := { q.nd with missedDeadline := m0 } }
       have hstep_dis : _root_.Link.Calls.Step c q (.nd b f s.now.val ip icmp .discard false) q' := by
         refine LinkStep.nd_iff.mpr ⟨m0, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm0, outcome := ⟨rfl, by rw [hqat]⟩ }⟩
-        simp only [inv.ipv6_enabled, hident, hnlb, hnmc, and_self, ↓reduceIte]
+        simp only [inv.ipv6_enabled, inv.configured_mtu_bound, hident, hnlb, hnmc, and_self, ↓reduceIte]
         exact hread_spec
       refine ⟨s, [.nd b f s.now.val ip icmp .discard false], q',
         { run := ?_, runs := runs_single hstep_dis, below_eq := rfl, above_nil := rfl, up_nil := rfl,
@@ -548,8 +548,8 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             · exact hnod h2
         exact ⟨hmf, hnod⟩
     | some rd =>
-      obtain ⟨os, hrec, hslla, htlla, hmtu⟩ := hread_spec
-      change _root_.Link.Nd.Receives (q.nd.rx s.now.val) ip icmp
+      obtain ⟨os, hrec, hslla, htlla, hmtu_bound, hmtu⟩ := hread_spec
+      change _root_.Link.Nd.ReceivesConfigured (q.nd.rx c s.now.val) ip icmp
         (.accept (LinkNdValidate.bodyView rd.header) os) at hrec
       -- Expire any expired anycast NAs before acting on the accepted message!
       obtain ⟨s_e, es_e, q_e, hexp_ok, hs_e_eq, hs_e_len, hrun_e, hsil_e, hqe_own, hqe_cache,
@@ -582,7 +582,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
         unfold TimersQuiescent at hquiesc ⊢; rw [hs_e_eq]; exact hquiesc
       have hident_e : _root_.Link.Nd.Host.Identifies q_e.nd.own (fun _ => false) ip.dst := by
         rw [hqe_own]; exact hident
-      have hrx_e : q_e.nd.rx s_e.now.val = q.nd.rx s.now.val := by
+      have hrx_e : q_e.nd.rx c s_e.now.val = q.nd.rx c s.now.val := by
         rw [hs_e_now]
         unfold _root_.Link.Calls.NdState.rx
         have h1 : q_e.nd.firstHopRouter s.now.val = q.nd.firstHopRouter s.now.val := by
@@ -592,7 +592,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
         have h3 : q_e.nd.tentative = q.nd.tentative := by
           funext a; simp only [_root_.Link.Calls.NdState.tentative, _root_.Link.Calls.NdState.test, hqe_own]
         rw [h1, h2, h3]
-      have hrec_e : _root_.Link.Nd.Receives (q_e.nd.rx s_e.now.val) ip icmp
+      have hrec_e : _root_.Link.Nd.ReceivesConfigured (q_e.nd.rx c s_e.now.val) ip icmp
           (.accept (LinkNdValidate.bodyView rd.header) os) := by
         rw [hrx_e]; exact hrec
       -- Builds the result from a run of the whole tail and the dispatched step's facts.
@@ -658,7 +658,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
               receives := ?_
               missed := hme
               outcome := ⟨q_e.nd, rfl, by simp, ?_⟩ }⟩
-          · simp only [inv_e.ipv6_enabled, hident_e, hnlb, hnmc, and_self, ↓reduceIte]
+          · simp only [inv_e.ipv6_enabled, inv_e.configured_mtu_bound, hident_e, hnlb, hnmc, and_self, ↓reduceIte]
             simpa [hhdr, LinkNdValidate.bodyView] using hrec_e
           · simp [q', hqat_e, hme_or]
         exact ⟨s_e, es_e ++ [.nd b f s_e.now.val ip icmp (.accept .rs os) false], q',
@@ -679,7 +679,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
         obtain ⟨s', es_d, q', ra_post⟩ :=
           router_advertised_spec deps inv_e b f ip icmp env rd hop managed other lifetime
             reachable_time retrans_timer os hs_e_up hs_e_quiesc.2.2 hnoexp_e hcarries hrecog hident_e
-            hnlb hnmc rfl hhdr hrec_e hslla hmtu
+            hnlb hnmc rfl hhdr hrec_e hslla hmtu_bound hmtu
         have hra_ok := ra_post.run
         rw [hs_e_now] at hra_ok
         exact ⟨s', es_e ++ es_d, q', hfinish_e (by
@@ -695,7 +695,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             ) ra_post.runs ra_post.below_eq ra_post.above_nil ra_post.up_nil ra_post.down_nil
           ra_post.time_ok ra_post.clean ra_post.preserved ra_post.inv⟩
       | NeighborSolicitation target =>
-        have hrec_ns : _root_.Link.Nd.Receives (q_e.nd.rx s_e.now.val) ip icmp (.accept (.ns (ip6Of target)) os) := by
+        have hrec_ns : _root_.Link.Nd.ReceivesConfigured (q_e.nd.rx c s_e.now.val) ip icmp (.accept (.ns (ip6Of target)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', ns_post⟩ :=
           solicited_spec deps inv_e b f ip icmp env target rd.slla os
@@ -716,7 +716,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             ) ns_post.runs ns_post.below_eq ns_post.above_nil ns_post.up_nil ns_post.down_nil
           ns_post.time_ok ns_post.clean ns_post.preserved ns_post.inv⟩
       | NeighborAdvertisement router solicited overrides target =>
-        have hrec_na : _root_.Link.Nd.Receives (q_e.nd.rx s_e.now.val) ip icmp
+        have hrec_na : _root_.Link.Nd.ReceivesConfigured (q_e.nd.rx c s_e.now.val) ip icmp
             (.accept (.na router solicited overrides (ip6Of target)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', na_post⟩ :=
@@ -737,7 +737,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
             ) na_post.runs na_post.below_eq na_post.above_nil na_post.up_nil na_post.down_nil
           na_post.time_ok na_post.clean na_post.preserved na_post.inv⟩
       | Redirect target destination =>
-        have hrec_rd : _root_.Link.Nd.Receives (q_e.nd.rx s_e.now.val) ip icmp
+        have hrec_rd : _root_.Link.Nd.ReceivesConfigured (q_e.nd.rx c s_e.now.val) ip icmp
             (.accept (.redirect (ip6Of target) (ip6Of destination)) os) := by
           rw [hhdr] at hrec_e; simpa [LinkNdValidate.bodyView, ip6Of_eq_linkWire] using hrec_e
         obtain ⟨s', es_d, q', rd_post⟩ :=

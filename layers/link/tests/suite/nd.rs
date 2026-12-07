@@ -26,6 +26,7 @@ fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
         medium,
         address,
         super::nd_source(seed),
+        fictionet_layer_link::MTU,
     )
     .expect("the default layout")
 }
@@ -1621,6 +1622,252 @@ fn a_trailing_invalid_mtu_option_does_not_overwrite_a_valid_one() {
 }
 
 #[test]
+fn ipv6_advertised_mtu_is_bounded_by_the_device() {
+    let mut link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::nd_source(7),
+        9000,
+    )
+    .expect("the default layout");
+    assert_eq!(link.nd.link_mtu, 9000);
+
+    let mut message = ra(64, 1800, 0, 0, Some(PEER), Some(8000));
+    message.extend_from_slice(&[5, 1, 0, 0]);
+    message.extend_from_slice(&9001u32.to_be_bytes());
+    let frame = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &message);
+    link.arrive(0, Wire { bytes: &frame });
+    assert_eq!(link.nd.link_mtu, 8000);
+
+    let mut request = hop(ALL_NODES);
+    request.bytes = 8000;
+    assert!(matches!(link.header(&request), Sending::Now(_)));
+    request.bytes += 1;
+    assert!(matches!(
+        link.header(&request),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+}
+
+#[test]
+fn ra_mtu_above_smaller_device_is_ignored_without_clamping() {
+    let mut link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::nd_source(7),
+        1400,
+    )
+    .expect("1400-octet Ethernet link");
+    assert_eq!(link.nd.link_mtu, 1400);
+
+    let lower = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1300)),
+    );
+    link.arrive(100, Wire { bytes: &lower });
+    assert_eq!(link.nd.link_mtu, 1300);
+
+    // An RA advertising 1500 exceeds the 1400-octet device MTU and must be
+    // ignored, leaving the active LinkMTU at 1300 instead of clamping to 1400.
+    let over_device = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1500)),
+    );
+    link.arrive(
+        200,
+        Wire {
+            bytes: &over_device,
+        },
+    );
+    assert_eq!(link.nd.link_mtu, 1300);
+}
+
+#[test]
+fn device_mtu_below_1280_disables_ipv6_and_preserves_ipv4() {
+    // Witness 1279: IPv4 works up to 1279, while IPv6 is disabled across
+    // ingress, egress, address installation, and ND scheduling.
+    let mut link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::nd_source(7),
+        1279,
+    )
+    .expect("1279-octet IPv4 link succeeds");
+
+    // IPv4 still installs, resolves, and sends up to 1279 octets.
+    link.call(0, LinkCall::Address4(Address4Request::Install(0xc000_0201)));
+    let v4_bcast = Frame {
+        next_hop: Address::v4(0xffff_ffff),
+        bytes: 1279,
+        tos: 0,
+    };
+    assert!(matches!(link.header(&v4_bcast), Sending::Now(_)));
+    let v4_over = Frame {
+        bytes: 1280,
+        ..v4_bcast
+    };
+    assert!(matches!(
+        link.header(&v4_over),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+
+    // IPv6 address installation is a no-op and schedules no DAD or RS timers.
+    install(&mut link, ME);
+    assert_eq!(link.nd.own_len, 0);
+    assert_eq!(link.due, u64::MAX);
+    assert_eq!(link.wake(), u64::MAX);
+    assert!(link.prepare(0).is_none());
+    assert!(matches!(link.pull(0), Pulled::Nothing));
+
+    // IPv6 egress (both unicast and multicast) is refused as LocalNetwork.
+    let mut v6_mc = hop(ALL_NODES);
+    v6_mc.bytes = 64;
+    assert!(matches!(
+        link.header(&v6_mc),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
+    let mut v6_uc = hop(YOU);
+    v6_uc.bytes = 64;
+    assert!(matches!(
+        link.header(&v6_uc),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
+
+    // ND resolution does not populate the cache or schedule solicitations.
+    link.want(100, &v6_uc);
+    assert!(link.nd.entry(YOU).is_none());
+    assert_eq!(link.due, u64::MAX);
+    assert!(link.prepare(100).is_none());
+
+    // IPv6 ingress (both ND and ordinary IPv6 packets) is silently dropped.
+    let adv = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1280)),
+    );
+    assert!(matches!(
+        link.arrive(200, Wire { bytes: &adv }),
+        Arrival::Done
+    ));
+    assert!(link.nd.entry(ROUTER).is_none());
+    assert_eq!(link.nd.cur_hop_limit, 0);
+
+    let mut plain_v6 = vec![0u8; 60];
+    plain_v6[0..6].copy_from_slice(&OURS);
+    plain_v6[6..12].copy_from_slice(&PEER);
+    plain_v6[12..14].copy_from_slice(&0x86ddu16.to_be_bytes());
+    plain_v6[14] = 0x60;
+    assert!(matches!(
+        link.arrive(300, Wire { bytes: &plain_v6 }),
+        Arrival::Done
+    ));
+
+    // Bare IP medium at 1279 also drops IPv6 ingress and refuses IPv6 egress
+    // while preserving IPv4.
+    let mut bare = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ip,
+        [0; 6],
+        super::nd_source(7),
+        1279,
+    )
+    .expect("1279-octet bare IP link succeeds");
+    assert!(matches!(bare.header(&v4_bcast), Sending::Now(_)));
+    assert!(matches!(
+        bare.header(&v6_uc),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
+    let mut bare_v6 = vec![0u8; 40];
+    bare_v6[0] = 0x60;
+    assert!(matches!(
+        bare.arrive(0, Wire { bytes: &bare_v6 }),
+        Arrival::Done
+    ));
+    let mut bare_v4 = vec![0u8; 20];
+    bare_v4[0] = 0x45;
+    assert!(matches!(
+        bare.arrive(0, Wire { bytes: &bare_v4 }),
+        Arrival::Up(ToIp::Packet(IpInput::Ipv4 { .. }))
+    ));
+
+    // Witness 1280: IPv6 is enabled, address installs, DAD/RS schedule,
+    // egress fits 1280 and refuses 1281.
+    let mut min_v6 = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::nd_source(7),
+        1280,
+    )
+    .expect("1280-octet Ethernet link succeeds");
+    install(&mut min_v6, ME);
+    assert_eq!(min_v6.nd.own_len, 1);
+    assert!(min_v6.due < u64::MAX);
+    let mut req1280 = hop(ALL_NODES);
+    req1280.bytes = 1280;
+    assert!(matches!(min_v6.header(&req1280), Sending::Now(_)));
+    req1280.bytes = 1281;
+    assert!(matches!(
+        min_v6.header(&req1280),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+}
+
+#[test]
+fn device_mtu_ceiling_accepts_65535_and_rejects_65536() {
+    let max_link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::nd_source(7),
+        65_535,
+    )
+    .expect("65535-octet device MTU is accepted");
+    assert_eq!(max_link.nd.link_mtu, 65_535);
+    let mut req = hop(ALL_NODES);
+    req.bytes = 65_535;
+    assert!(matches!(max_link.header(&req), Sending::Now(_)));
+    req.bytes = 65_536;
+    assert!(matches!(
+        max_link.header(&req),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+
+    assert!(
+        Link::new(
+            &Config::DEFAULT,
+            Arenas::arrays(),
+            Medium::Ethernet,
+            OURS,
+            super::nd_source(7),
+            65_536,
+        )
+        .is_none(),
+        "65536-octet device MTU must be rejected"
+    );
+}
+
+#[test]
 fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
     let mut l = assigned();
     let adv = icmp6(
@@ -1928,6 +2175,7 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
         Medium::Ethernet,
         OURS,
         super::nd_source(7),
+        fictionet_layer_link::MTU,
     )
     .expect("the configured layout");
     install(&mut link, ME);
@@ -2064,6 +2312,7 @@ fn zero_upward_notices_suppresses_ordinary_reports_but_keeps_resolution_failures
         Medium::Ethernet,
         OURS,
         super::nd_source(7),
+        fictionet_layer_link::MTU,
     )
     .expect("zero upward_notices fits the default array layout");
 
@@ -2236,6 +2485,7 @@ fn assigned_with_destinations(capacity: usize) -> Link<super::link::Heap> {
         Medium::Ethernet,
         OURS,
         super::nd_source(7),
+        fictionet_layer_link::MTU,
     )
     .expect("configured arenas");
     install(&mut l, ME);

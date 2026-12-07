@@ -104,7 +104,7 @@ inductive ArriveRun
       (time : fictionet_core.layer.call_time now = ok now1)
       (med : self.medium = .Ip)
       (fits : ¬ Slice.len below.bytes > self.receive_limit)
-      (arriveIp : arrive_ip below.bytes = ok a) :
+      (arriveIp : arrive_ip below.bytes (decide (self.device_mtu < nd.MIN_LINK_MTU)) = ok a) :
       ArriveRun mem self now below (a, { self with medium := .Ip })
   | overLimitEth {now1 : U64} {s1 : Link M A N O N6 R6 D6 Ow OU}
       (time : fictionet_core.layer.call_time now = ok now1)
@@ -132,12 +132,15 @@ theorem arrive_ip_eq
     (hfits : ¬ Slice.len below.bytes > self.receive_limit) :
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       mem self now below =
-      (do let a ← arrive_ip below.bytes; ok (a, { self with medium := .Ip })) := by
+      (do let a ← arrive_ip below.bytes (decide (self.device_mtu < nd.MIN_LINK_MTU))
+          ok (a, { self with medium := .Ip })) := by
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
   rw [htime, Std.bind_ok, hmed]
   dsimp only
   simp only [Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
   rw [ite_eq_right hfits]
+  unfold Link.ipv6_disabled
+  simp only [Std.bind_ok]
 
 /-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
 fits within `receive_limit` and `advance` produces `s1`. -/
@@ -206,6 +209,8 @@ theorem arrive_to_run
       obtain rfl := Result.ok_injective h
       exact .overLimitIp htime hmed hover
     · rw [ite_eq_right hover] at h
+      unfold Link.ipv6_disabled at h
+      simp only [Std.bind_ok] at h
       obtain ⟨a, ha, h⟩ := Library.bind_ok_inv h
       obtain rfl := Result.ok_injective h
       exact .ip htime hmed hover ha

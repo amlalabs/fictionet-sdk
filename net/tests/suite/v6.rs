@@ -715,15 +715,18 @@ fn offer_router_mtu(w: &mut World, mtu: u32) {
 }
 
 #[test]
-fn router_advertisement_mtu_is_capped_by_the_interface() {
+fn router_advertisement_mtu_above_interface_is_ignored() {
     let mut w = World::with_mtu(Medium::Ethernet, 1414);
     w.run(2000, 100);
     let configured = w.a.udp_max_sizes(v6(A), v6(B), 0);
     assert_eq!(configured.1, 1360);
 
     offer_router_mtu(&mut w, 1280);
-    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0).1, 1240);
+    let reduced = w.a.udp_max_sizes(v6(A), v6(B), 0);
+    assert_eq!(reduced.1, 1240);
     offer_router_mtu(&mut w, 1500);
+    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0), reduced);
+    offer_router_mtu(&mut w, 1400);
     assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0), configured);
 }
 
@@ -773,6 +776,36 @@ fn a_router_advertisement_s_mtu_is_used() {
         }
     }
     assert_eq!(small, 1, "the small datagram went");
+}
+
+#[test]
+fn ethernet_refuses_queued_ipv6_datagrams_when_the_link_mtu_disables_ipv6() {
+    for bind_address in [None, Some(v6(A))] {
+        let mut w = World::with_mtu(Medium::Ethernet, 1279 + 14);
+        w.a.set_any_ip(bind_address.is_some());
+        let buffer = || udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 1], vec![0; 1024]);
+        let mut socket = udp::Socket::new(buffer(), buffer());
+        match bind_address {
+            Some(address) => socket.bind((address, 5000)).unwrap(),
+            None => socket.bind(5000).unwrap(),
+        }
+        let handle = w.sa.add(socket);
+        let socket = w.sa.get_mut::<udp::Socket<'_>>(handle);
+        socket.send_slice(b"small", (v6(B), 5001)).unwrap();
+        assert!(!socket.can_send());
+
+        w.settle();
+        assert!(w.sa.get::<udp::Socket<'_>>(handle).can_send());
+        assert!(w.log.borrow().is_empty());
+    }
+}
+
+#[test]
+fn device_mtu_above_the_stack_ceiling_still_constructs_an_interface() {
+    for (medium, mtu) in [(Medium::Ip, 65_536), (Medium::Ethernet, 65_550)] {
+        let mut w = World::with_mtu(medium, mtu);
+        w.settle();
+    }
 }
 
 #[test]

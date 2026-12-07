@@ -421,8 +421,9 @@ theorem link_meets_rfc
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array Std.U8 6#usize)
     (source : fictionet_core.entropy.NdSource)
+    (deviceMtu : Std.U32)
     (s₀ : arrayLink!)
-    (start : fictionet_layer_link.Link.new memInst! config arenas medium address source = ok (some s₀)) :
+    (start : fictionet_layer_link.Link.new memInst! config arenas medium address source deviceMtu = ok (some s₀)) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc linkTakes! linkApi!
@@ -435,11 +436,12 @@ theorem link_meets_rfc
             config.upward_notices
             fictionet_layer_link.nd.REACHABLE_TIME_MS
             (_root_.Link.Calls.linkRouterPlaces
-              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)))
+              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+            deviceMtu))
         _root_.Link.Calls.linkReading
-        _root_.Link.Calls.linkMaxFrame
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel
-        _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown :=
-  LinkLayerTop.link_meets_rfc_of_deps config arenas medium address source s₀ start (fun _ => topDeps _)
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
+  LinkLayerTop.link_meets_rfc_of_deps config arenas medium address source deviceMtu s₀ start (fun _ => topDeps _)
 
 end LinkLayerNdBridge

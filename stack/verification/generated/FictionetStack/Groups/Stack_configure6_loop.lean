@@ -169,9 +169,16 @@ def Stack.configure6 (self : Stack) : Result Stack := do
   let s4 ←
     lift (core.num.Usize.saturating_sub host1.config.mtu
       fictionet_layer_ip.v4.HEADER)
+  let b ←
+    fictionet_layer_link.Link.ipv6_disabled
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      link
   let s6 ←
-    lift (core.num.Usize.saturating_sub host1.config.mtu
-      fictionet_layer_ip.v6.HEADER)
+    if b
+    then ok 0#usize
+    else
+      ok (core.num.Usize.saturating_sub host1.config.mtu
+        fictionet_layer_ip.v6.HEADER)
   let (v4, v6) := p
   let base ← config_gen_hash v4 v6 s4 s6
   let gw4 ← lift (core.convert.num.FromU64U32.from host1.config.gateway4)

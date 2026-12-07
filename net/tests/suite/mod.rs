@@ -18,6 +18,7 @@ mod dns_server_transport;
 mod dns_tcp_link;
 #[cfg(feature = "socket-dhcpv4")]
 mod entropy;
+mod ethernet_jumbo;
 mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;

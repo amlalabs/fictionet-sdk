@@ -238,7 +238,7 @@ theorem ndwire_packet_len_spec (out : ndwire.NdOut) :
 structure OwedLenOfSpecPost (owed : Owed) (n : Aeneas.Std.Usize) : Prop where
   run : fictionet_layer_link.Link.owed_len_of Mem owed = ok n
   len_ge : 60 ≤ n.val
-  len_le : n.val ≤ 1514
+  len_le : n.val ≤ 102
   arp_len : (∀ a, owed = .Arp a → n = MIN_FRAME)
   nd_len : (∀ out, owed = .Nd out → ∃ pl, ndwire.packet_len out = ok pl ∧ n.val = 14 + pl.val)
 
@@ -474,10 +474,10 @@ theorem option_slice_spec (out : ndwire.NdOut) (link : Std.Array U8 6#usize) :
       fictionet_proto_link.ndp.option.TARGET_LINK_LAYER] at hslv
     simp [optBytes, ho, hb, hslv]
 
-/-- `q.nd.sender c` is well-formed under `StateInv c s q`. -/
+/-- `q.nd.sender c` is well-formed up to `c.station.deviceMtu` under `StateInv c s q`. -/
 theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
-    (q.nd.sender c).WellFormed := by
+    (q.nd.sender c).WellFormedUpTo c.deviceMtu := by
   have hown_len : s.nd.own_len.val ≤ 4 := inv.own_len_le
   have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hmem_own : ∀ o ∈ s.nd.own.val.take s.nd.own_len.val,
@@ -517,7 +517,7 @@ theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
   refine ⟨?_, ?_, c.station.recog.station_individual, ?_, ?_⟩
   · rw [show (q.nd.sender c).linkMtu = q.nd.vars.linkMtu from rfl, inv.vars_eq]
     exact inv.mtu_bounds.1
-  · rw [show (q.nd.sender c).linkMtu = q.nd.vars.linkMtu from rfl, inv.vars_eq]
+  · rw [show (q.nd.sender c).linkMtu = q.nd.vars.linkMtu from rfl, inv.vars_eq, inv.device_mtu_eq]
     exact inv.mtu_bounds.2
   · intro a ha
     have hex : ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, ip6Of o.address = a := by
@@ -815,10 +815,10 @@ theorem ndwire_put_message_ok
       hWlen, henc⟩
 
 /-- `ndwire.writable` accepts every valid NA, DAD NS, NUD NS, or RS message. -/
-theorem ndwire_writable_spec
+theorem ndwire_writable_spec {maxMtu : Nat}
     (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause)
-    (hwf : s.WellFormed)
+    (hwf : s.WellFormedUpTo maxMtu)
     (hmac : link.val.map _root_.Link.ofWire = s.mac.toList)
     (hk_opt : out.option = .Target → (LinkNdEmitRfc.kindOf out.header) = .neighborAdvertisement)
     (hspec_ok :
@@ -866,8 +866,19 @@ theorem ndwire_writable_spec
         | _ => False
       | _ => False) :
     ndwire.writable out link = ok true := by
+  let s' : _root_.Link.Nd.Sender :=
+    { s with linkMtu := max _root_.Link.Nd.minLinkMtu (min s.linkMtu _root_.Link.Nd.maxEthernetMtu) }
+  have hwf' : s'.WellFormed :=
+    ⟨le_max_left _ _, by dsimp only [s', _root_.Link.Nd.minLinkMtu, _root_.Link.Nd.maxEthernetMtu]; omega,
+      hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2⟩
+  have hlen88 : 40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ≤ 88 := by
+    cases out.header <;> cases ho : out.option <;>
+      simp [LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen, ho]
   obtain ⟨_, _, _, _, _, _, _, _, _, hwr, -⟩ :=
-    ndwire_put_message_ok out link s cause hwf hmac hk_opt hspec_ok
+    ndwire_put_message_ok out link s' cause hwf' hmac hk_opt
+      ⟨hspec_ok.1, hspec_ok.2.1, hspec_ok.2.2.1,
+        by have := hwf'.1; have : _root_.Link.Nd.minLinkMtu = 1280 := rfl; omega,
+        hspec_ok.2.2.2.2⟩
   exact hwr
 
 end LinkLayerNdWire

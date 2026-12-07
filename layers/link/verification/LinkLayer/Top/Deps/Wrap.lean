@@ -288,7 +288,7 @@ private structure Send6StepFacts (c : _root_.Link.Calls.Config) (q : _root_.Link
   hop_eq : hop.toList = f.nextHop
   src_eq : r.src = c.station.recog.station
   tag_none : r.tag = none
-  ipv6_encodes : _root_.Link.Nd.Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w
+  ipv6_encodes : _root_.Link.Nd.Ipv6EncodesUpTo c.deviceMtu q.nd.vars.linkMtu hop f.bytes r w
   unicast_cache : _root_.Link.Nd.isMulticast hop = false →
     ∃ en m', q.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧ r.dst = m'
 
@@ -331,7 +331,7 @@ private theorem wrap_v6_extract_eth {c : _root_.Link.Calls.Config}
       (ip6Of (core.num.U128.from_be_bytes a)).toList = a.val.map _root_.Link.ofWire ∧
       r.src = c.station.recog.station ∧
       r.tag = none ∧
-      _root_.Link.Nd.Ipv6Encodes q1.nd.vars.linkMtu (ip6Of (core.num.U128.from_be_bytes a))
+      _root_.Link.Nd.Ipv6EncodesUpTo c.deviceMtu q1.nd.vars.linkMtu (ip6Of (core.num.U128.from_be_bytes a))
         ((out.val.drop 14).map _root_.Link.ofWire) r
         ((out'.val.map _root_.Link.ofWire) ++ List.replicate (60 - out.length) 0) ∧
       (_root_.Link.Nd.isMulticast (ip6Of (core.num.U128.from_be_bytes a)) = false →
@@ -365,7 +365,7 @@ private theorem wrap_v6_step_join {c : _root_.Link.Calls.Config}
     (hhop_list : hop.toList = f.nextHop)
     (hr_src : r.src = c.station.recog.station)
     (hr_tag : r.tag = none)
-    (hipv6_enc : _root_.Link.Nd.Ipv6Encodes q1.nd.vars.linkMtu hop f.bytes r w)
+    (hipv6_enc : _root_.Link.Nd.Ipv6EncodesUpTo c.deviceMtu q1.nd.vars.linkMtu hop f.bytes r w)
     (hm_at : _root_.Link.Calls.missedAt c q1.nd t m)
     (hunic : _root_.Link.Nd.isMulticast hop = false →
       ∃ en m', q1.nd.cache hop = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m' ∧ r.dst = m')

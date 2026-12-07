@@ -133,10 +133,10 @@ theorem nd_exhaustion_starts_cooldown :
     change 3000 < 6000
     decide
 
-private theorem nd_refusal_requires_cooldown (q : State) (source : q.nd.assigned xLl = true)
+private theorem nd_refusal_requires_cooldown (c : Config) (q : State) (source : q.nd.assigned xLl = true)
     (enabled : q.nd.ipv6Disabled = false)
     (notCooling : ¬ q.nd.CoolingDown yLl q.arp.clock) :
-    ¬ SendRefusable q yLl.toList 64 .localNetwork := by
+    ¬ SendRefusable c q yLl.toList 64 .localNetwork := by
   rintro (⟨impossible, _⟩ | ⟨_, length, _⟩ | ⟨_, _, disabled⟩ | ⟨_, hop, eq, _, noSend⟩)
   · cases impossible
   · have size : yLl.toList.length = 16 := by simp
@@ -155,10 +155,10 @@ private theorem nd_refusal_requires_cooldown (q : State) (source : q.nd.assigned
 admitted while the deadline is live. -/
 theorem nd_cooldown_expires (missed : Bool) :
     (∀ q', ¬ Step Checks.x (ndAfterExhaustion missed) (.resolve 5999 yLl) q') ∧
-    ¬ SendRefusable ((ndAfterExhaustion missed).at 6000)
+    ¬ SendRefusable Checks.x ((ndAfterExhaustion missed).at 6000)
       yLl.toList 64 .localNetwork := by
   obtain ⟨-, deadline, -, assigned⟩ := nd_exhaustion_facts missed
-  refine ⟨?_, nd_refusal_requires_cooldown _ assigned rfl ?_⟩
+  refine ⟨?_, nd_refusal_requires_cooldown Checks.x _ assigned rfl ?_⟩
   · intro q' step
     exact step.2.2.2.2.1 ⟨6000, deadline, by decide⟩
   · rintro ⟨expiry, date, later⟩
@@ -180,7 +180,7 @@ neighbor and ends the refusal even before the deadline. -/
 theorem nd_confirmation_clears_cooldown (missed : Bool) :
     ∃ q', Step Checks.x (ndAfterExhaustion missed) (.confirm 3001 ⟨yLl.toList⟩) q' ∧
       q'.nd.failedUntil yLl = none ∧
-      ¬ SendRefusable q' yLl.toList 64 .localNetwork := by
+      ¬ SendRefusable Checks.x q' yLl.toList 64 .localNetwork := by
   let q := ndAfterExhaustion missed
   obtain ⟨cache, _, _, assigned⟩ := nd_exhaustion_facts missed
   obtain ⟨m, hm⟩ := exists_missedAt Checks.x q.nd 3001
@@ -190,7 +190,7 @@ theorem nd_confirmation_clears_cooldown (missed : Bool) :
     simp [q', NdState.setObservedEntry, NdState.act]
   refine ⟨q', ⟨by change 3000 ≤ 3001; decide, m, hm, Or.inl ⟨yLl, rfl, ?_⟩⟩, cleared, ?_⟩
   · simp [q', q, cache, Confirm.event, nudStep]
-  · apply nd_refusal_requires_cooldown q' assigned rfl
+  · apply nd_refusal_requires_cooldown Checks.x q' assigned rfl
     rintro ⟨expiry, date, -⟩
     rw [cleared] at date
     cases date
@@ -665,7 +665,7 @@ theorem arp_failure_before_retry_deadline (q' : State) :
 open Link.Examples in
 /-- The failure stops justifying send refusal when the cooldown ends. -/
 theorem arp_failure_refusal_expires :
-    ¬ SendRefusable (arpCooling.at 6000) xIp 64 .localNetwork := by
+    ¬ SendRefusable Checks.y (arpCooling.at 6000) xIp 64 .localNetwork := by
   have expired : ¬ (arpCooling.at 6000).ArpCoolingDown xIp := by
     rintro ⟨expiry, stored, active⟩
     change (xIp, expiry) ∈ [(xIp, 6000)] at stored
@@ -694,7 +694,7 @@ open Link.Examples in
 /-- A next hop whose pair the table holds is never refused, its resolution
 cooling down or not (call 6: the pair can be dropped first). -/
 theorem arp_present_pair_cannot_refuse :
-    ¬ SendRefusable (arpEntryDuringCooldown 3000 6000) xIp 64 .localNetwork := by
+    ¬ SendRefusable Checks.y (arpEntryDuringCooldown 3000 6000) xIp 64 .localNetwork := by
   have present : ∃ ea ∈ (arpEntryDuringCooldown 3000 6000).arp.table,
       ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = xIp := by
     exact ⟨_, List.mem_singleton_self _, rfl, rfl⟩
@@ -996,7 +996,8 @@ private def broadcastWire : Bytes :=
   header broadcastRequest ++ broadcastDatagram ++ List.replicate 26 0
 
 private theorem broadcast_encodes :
-    Ipv4Encodes broadcast yMac none broadcastDatagram broadcastWire := by
+    Ipv4EncodesUpTo maxClientData broadcast yMac none broadcastDatagram broadcastWire := by
+  rw [Link.Eth.ipv4EncodesUpTo_maxClientData_iff]
   refine ⟨by decide, ⟨by decide, by decide, ?_, ?_, ?_, ?_,
     List.replicate 26 0, Or.inr (Or.inl ⟨by decide, rfl⟩), rfl⟩, ?_⟩
   · intro _ impossible

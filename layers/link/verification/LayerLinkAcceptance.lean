@@ -39,6 +39,7 @@ empty, Neighbor Discovery at its defaults. -/
 def x : ArrayLink :=
   { medium := .Ethernet
     receive_limit := core.num.Usize.MAX
+    device_mtu := 1500#u32
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
     addresses := Std.Array.repeat 4#usize 0#u32
     addresses_len := 0#usize
@@ -111,7 +112,7 @@ def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.
 
 theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem x toAll =
     ok (.Now ⟨HEADER, (), MIN_FRAME⟩) :=
-  (LinkEffect.header_effect Mem x toAll _).mpr (.v4 (by simp [toAll, LinkEffect.sendMtu, MTU]) rfl rfl
+  (LinkEffect.header_effect Mem x toAll _).mpr (.v4 (by simp [toAll, LinkEffect.sendMtu, x]) rfl rfl
     (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl (Or.inl (by unfold x NeighbourHint.EMPTY; rfl)))
       (LinkEffect.stale_v4 Mem x allOnes)))
 
@@ -167,7 +168,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, MIN_FRAME, zero] at etherType)
-  (pin := 13330037549565637278)
+  (pin := 5320261107896699649)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8, 8`). -/
 def defaultArenas : LinkLayerState.ArrayArenas where
@@ -192,7 +193,7 @@ def defaultSource : fictionet_core.entropy.NdSource := ⟨Std.Array.repeat 32#us
 with default arenas and an individual MAC (closed configuration, proved on the
 foundations). -/
 theorem link_starts_net_default :
-    ∃ s₀, Link.new Mem memory.Config.DEFAULT defaultArenas .Ethernet defaultMac defaultSource =
+    ∃ s₀, Link.new Mem memory.Config.DEFAULT defaultArenas .Ethernet defaultMac defaultSource MTU =
       ok (some s₀) := by
   unfold Link.new
   have hplace16 : memory.owed_up_places OWED_UP 8#usize 8#usize = ok 32#usize := by
@@ -226,8 +227,10 @@ theorem link_starts_net_default :
     simp only [show ¬ (4#usize < 4#usize) by decide, show ¬ (8#usize < 8#usize) by decide,
       show ¬ (2#usize < 2#usize) by decide, show (32#usize ≥ 32#usize) by decide,
       ↓reduceIte, decide_false, Bool.or_self, Bool.false_eq_true, decide_true, Bool.and_self]
-  rw [hlay, Std.bind_ok, hfit, Std.bind_ok]
-  simp only [Std.bind_ok, lift]
+  rw [hlay, Std.bind_ok, hfit, Std.bind_ok, LinkEffect.max_device_mtu_eq, Std.bind_ok]
+  simp only [Std.bind_ok, lift, memory.Config.DEFAULT, UNREACHABLE_DEFAULT_MS, MTU,
+    show ¬ (3000#u64 = 0#u64) by decide, show ¬ (1500#u32 > 65535#u32) by decide,
+    not_true_eq_false, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
   have hidx : ∀ k (hk : k < 6),
       Array.index_usize defaultMac (UScalar.ofNatCore k (by scalar_tac)) =
         ok (defaultMac.val.getD k 0#u8) := by
@@ -294,22 +297,22 @@ theorem link_starts_net_default :
       ns_unheld := .Never
       dest_next := 0#usize }
   have hnd : nd.Nd.new Mem defaultSource defaultArenas.own defaultArenas.neighbours6
-      defaultArenas.routers6 defaultArenas.destinations6 = ok nd₀ := by
+      defaultArenas.routers6 defaultArenas.destinations6 1500#u32 = ok nd₀ := by
     unfold nd.Nd.new
-    simp [hinto, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, hds1, nd₀]
+    simp [hinto, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, hds1, nd₀, nd.MAX_ETHERNET_MTU]
   apply Exists.intro
-  simp [hnd, LinkLayerState.array_as_mut_eq, hnb1, hup1, memory.Config.DEFAULT, UNREACHABLE_DEFAULT_MS, OWED_UP]
+  simp [hnd, LinkLayerState.array_as_mut_eq, hnb1, hup1, OWED_UP]
   rfl
 
 #rfc_acceptance LinkLayerNdBridge.link_meets_rfc
-  (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, defaultSource,
+  (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, defaultSource, MTU,
     Classical.choose link_starts_net_default, Classical.choose_spec link_starts_net_default, trivial⟩)
   (mutant Link.call :=
     fun {M A N O N6 R6 D6 W OU} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
   (refutes := fun claim => by
     obtain ⟨s₀, hstart⟩ := link_starts_net_default
     obtain ⟨Rel, hRel0, hMeets⟩ :=
-      claim memory.Config.DEFAULT defaultArenas .Ethernet defaultMac defaultSource s₀ hstart
+      claim memory.Config.DEFAULT defaultArenas .Ethernet defaultMac defaultSource MTU s₀ hstart
     obtain ⟨ans, s1, es, hcall, hRel1, -, -⟩ :=
       hMeets.call 0#u64 fictionet_interface_packets.LinkCall.Parameters trivial hRel0
     change ok (fictionet_interface_packets.LinkAnswer.Done, s₀) = ok (ans, s1) at hcall
@@ -326,6 +329,7 @@ theorem link_starts_net_default :
       memory.Config.DEFAULT.upward_notices nd.REACHABLE_TIME_MS
       (_root_.Link.Calls.linkRouterPlaces
         Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst defaultArenas.routers6)
+      MTU
     have hmem_ab : _root_.Link.Calls.Above.queryParameters ∈
         es.flatMap (_root_.Link.Calls.rfc c).above := by
       rw [habove]; simp
@@ -348,14 +352,14 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 4929035680043648688)
+  (pin := 17856082380780589023)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc
 
 /--
 info: #stack_shape LinkLayerNdBridge.link_meets_rfc: accepted
-constructor: start, fictionet_layer_link.Link.new on [config, arenas, medium, address, source] builds s₀
+constructor: start, fictionet_layer_link.Link.new on [config, arenas, medium, address, source, deviceMtu] builds s₀
 form: Machines.Calls.MeetsRfc
 starts: LinkLayerAcceptance.link_starts_net_default
 -/
@@ -502,10 +506,13 @@ yet. `ProtectedRedirectMaximal` and `SameEnvelope` are about a Redirect under
 ESP, which the layer never sends. -/
 #rfc_coverage (spec := Link.Spec.Core)
   Link.Nd.EncodesInEthernet => not covered
+  Link.Nd.EncodesInEthernetUpTo => not covered
   Link.Nd.EthFrameOk => not covered
   Link.Nd.Ipv6PacketMatches => not covered
   Link.Nd.Ipv6Encodes => not covered
+  Link.Nd.Ipv6EncodesUpTo => not covered
   Link.Nd.ReceivesInEthernet => not covered
+  Link.Nd.ReceivesInEthernetConfigured => not covered
   Link.Nd.Recommended => not covered
   Link.Nd.ProtectedRedirectMaximal => not covered
   Link.Nd.SameEnvelope => not covered

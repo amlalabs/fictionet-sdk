@@ -388,10 +388,19 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               clean := hclean1
               below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
         · by_cases hk6 : kind = IPV6
-          · rw [ho6 hk6] at hE; simp only [hk6, ↓reduceIte] at hE
+          · rw [ho6 hk6] at hE
+            have hdis_f : Link.ipv6_disabled Mem s1 = ok false := by
+              unfold Link.ipv6_disabled
+              have h1280 : 1280 ≤ s1.device_mtu.val := Nat.le_trans inv1.mtu_bounds.1 inv1.mtu_bounds.2
+              have : ¬ (s1.device_mtu < nd.MIN_LINK_MTU) := by
+                intro hlt; have : s1.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+              simp [this]
+            simp only [hk6, ↓reduceIte, hdis_f, Std.bind_ok, Bool.false_eq_true] at hE
             have hf_v6 : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (sub.val.map _root_.Link.ofWire) := by rw [hf_typed, hk6, ipv6_val]
             obtain ⟨env_opt, henv_ok, henv_spec⟩ := LinkLayerReceive.envelope_spec sub
             unfold discovery.Link.discovery at hE
+            rw [hdis_f, Std.bind_ok] at hE
+            simp only [Bool.false_eq_true, ↓reduceIte] at hE
             rw [henv_ok, Std.bind_ok] at hE
             cases env_opt with
             | none =>

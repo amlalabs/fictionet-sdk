@@ -29,16 +29,66 @@ namespace LinkEffect
 
 variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
 
+/-- IPv6 is disabled when the device MTU is below the minimum link MTU. -/
+theorem ipv6_disabled_eq (s : Link M A N O N6 R6 D6 Ow OU) :
+    Link.ipv6_disabled mem s = ok (decide (s.device_mtu < nd.MIN_LINK_MTU)) := by
+  rfl
+
+theorem ipv6_disabled_false (s : Link M A N O N6 R6 D6 Ow OU)
+    (mtu : 1280 ≤ s.device_mtu.val) : Link.ipv6_disabled mem s = ok false := by
+  rw [ipv6_disabled_eq]
+  have enough : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+    intro small
+    change s.device_mtu.val < nd.MIN_LINK_MTU.val at small
+    simp [nd.MIN_LINK_MTU] at small
+    omega
+  rw [decide_eq_false enough]
+
 /-- What `header` answers. -/
 abbrev Sending := fictionet_core.layer.Sending fictionet_interface_frames.Device
   fictionet_interface_datagrams.SendRefusal
 
-/-- The largest datagram the link sends to `hop`: 1500 octets to an IPv4
+/-- The largest datagram the link sends to `hop`: `s.device_mtu` octets to an IPv4
 hop, the link MTU to an IPv6 one. -/
 def sendMtu (s : Link M A N O N6 R6 D6 Ow OU) (hop : fictionet_core.addresses.Address) : U32 :=
   match hop with
-  | .V4 _ => MTU
+  | .V4 _ => s.device_mtu
   | .V6 _ => s.nd.link_mtu
+
+/-- Whether `hop` is an IPv6 address while IPv6 is disabled on `s`
+(`s.device_mtu < nd.MIN_LINK_MTU`, RFC 8200 section 5). -/
+def v6DisabledHop (s : Link M A N O N6 R6 D6 Ow OU) (hop : fictionet_core.addresses.Address) : Prop :=
+  (∃ a, hop = .V6 a) ∧ s.device_mtu < nd.MIN_LINK_MTU
+
+theorem supports_family_eq (s : Link M A N O N6 R6 D6 Ow OU)
+    (hop : fictionet_core.addresses.Address) :
+    Link.supports_family mem s hop =
+      ok (match hop with
+      | .V4 _ => true
+      | .V6 _ => !(decide (s.device_mtu < nd.MIN_LINK_MTU))) := by
+  cases hop <;> simp [Link.supports_family, ipv6_disabled_eq]
+
+theorem unsupported_family (s : Link M A N O N6 R6 D6 Ow OU)
+    (hop : fictionet_core.addresses.Address) (dis : v6DisabledHop s hop) :
+    Link.supports_family mem s hop = ok false := by
+  obtain ⟨⟨addr, rfl⟩, small⟩ := dis
+  simp [supports_family_eq, small]
+
+theorem supported_family (s : Link M A N O N6 R6 D6 Ow OU)
+    (hop : fictionet_core.addresses.Address) (enabled : ¬ v6DisabledHop s hop) :
+    Link.supports_family mem s hop = ok true := by
+  cases hop with
+  | V4 _ => rw [supports_family_eq]
+  | V6 a =>
+    have large : ¬ s.device_mtu < nd.MIN_LINK_MTU :=
+      fun small => enabled ⟨⟨a, rfl⟩, small⟩
+    simp [supports_family_eq, large]
+
+theorem fits_mtu_eq (s : Link M A N O N6 R6 D6 Ow OU)
+    (rq : fictionet_interface_packets.Frame U32) :
+    Link.fits_mtu mem s rq = ok (decide (rq.bytes ≤ sendMtu s rq.next_hop)) := by
+  unfold Link.fits_mtu Link.mtu_for
+  cases rq.next_hop <;> simp [sendMtu]
 
 /-- The header of a frame to a resolved hop. -/
 def resolvedHeader : fictionet_core.layer.Header fictionet_interface_frames.Device :=
@@ -112,10 +162,14 @@ inductive HeaderV6 (s : Link M A N O N6 R6 D6 Ow OU) (a : Std.Array U8 16#usize)
 /-- The effect relation of `header`. -/
 inductive HeaderRun (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32) :
     Sending → Prop
+  /-- IPv6 disabled on the link (`device_mtu < 1280`): refused for good. -/
+  | disabledV6 (dis : v6DisabledHop s rq.next_hop) : HeaderRun s rq (.Never .LocalNetwork)
   /-- Over the MTU: refused for good. -/
-  | tooLarge (big : rq.bytes > sendMtu s rq.next_hop) : HeaderRun s rq (.Never .TooLarge)
+  | tooLarge (enabled : ¬ v6DisabledHop s rq.next_hop) (big : rq.bytes > sendMtu s rq.next_hop) :
+      HeaderRun s rq (.Never .TooLarge)
   /-- Bare IP packets: no header. -/
-  | bare (fits : ¬ rq.bytes > sendMtu s rq.next_hop) (ip : s.medium = .Ip) :
+  | bare (enabled : ¬ v6DisabledHop s rq.next_hop) (fits : ¬ rq.bytes > sendMtu s rq.next_hop)
+      (ip : s.medium = .Ip) :
       HeaderRun s rq (.Now { len := 0#usize, requested := (), least := 0#usize })
   /-- An IPv4 hop on Ethernet. -/
   | v4 {a : Std.Array U8 4#usize} {o : Sending}
@@ -123,43 +177,44 @@ inductive HeaderRun (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_
       (hop : rq.next_hop = .V4 a) (send : HeaderV4 mem s a o) : HeaderRun s rq o
   /-- An IPv6 hop on Ethernet. -/
   | v6 {a : Std.Array U8 16#usize} {o : Sending}
+      (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU)
       (fits : ¬ rq.bytes > sendMtu s rq.next_hop) (eth : s.medium = .Ethernet)
       (hop : rq.next_hop = .V6 a) (send : HeaderV6 mem s a o) : HeaderRun s rq o
 
 /-! ## Reading the body -/
 
-/-- The body over the MTU. -/
+/-- The body when IPv6 is disabled on the link. -/
+private theorem header_disabledV6 (s : Link M A N O N6 R6 D6 Ow OU)
+    (rq : fictionet_interface_packets.Frame U32) (dis : v6DisabledHop s rq.next_hop) :
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq =
+      ok (.Never .LocalNetwork) := by
+  unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+  rw [unsupported_family mem s rq.next_hop dis, Std.bind_ok]
+  rfl
+
+/-- The body over the MTU (with IPv6 enabled if the hop is IPv6). -/
 private theorem header_big (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
-    (big : rq.bytes > sendMtu s rq.next_hop) :
+    (enabled : ¬ v6DisabledHop s rq.next_hop) (big : rq.bytes > sendMtu s rq.next_hop) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq =
       ok (.Never .TooLarge) := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-  cases hop : rq.next_hop with
-  | V4 a =>
-    simp only [hop, sendMtu] at big
-    simp only [Std.bind_ok, uncurry_apply_pair, big, ↓reduceIte]
-  | V6 a =>
-    simp only [hop, sendMtu] at big
-    simp only [Std.bind_ok, uncurry_apply_pair, big, ↓reduceIte]
+  rw [supported_family mem s rq.next_hop enabled, Std.bind_ok]
+  simp [fits_mtu_eq, not_le_of_gt big]
 
 /-- The body within the MTU on a link of bare IP packets. -/
 private theorem header_bare (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
-    (fits : ¬ rq.bytes > sendMtu s rq.next_hop) (ip : s.medium = .Ip) :
+    (enabled : ¬ v6DisabledHop s rq.next_hop) (fits : ¬ rq.bytes > sendMtu s rq.next_hop)
+    (ip : s.medium = .Ip) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq =
       ok (.Now { len := 0#usize, requested := (), least := 0#usize }) := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-  cases hop : rq.next_hop with
-  | V4 a =>
-    simp only [hop, sendMtu] at fits
-    simp only [Std.bind_ok, uncurry_apply_pair, fits, ↓reduceIte, ip]
-  | V6 a =>
-    simp only [hop, sendMtu] at fits
-    simp only [Std.bind_ok, uncurry_apply_pair, fits, ↓reduceIte, ip]
+  rw [supported_family mem s rq.next_hop enabled, Std.bind_ok]
+  simp [fits_mtu_eq, le_of_not_gt fits, ip]
 
-/-- The body for an IPv4 hop on Ethernet within the MTU. -/
+/-- The body for an IPv4 hop on Ethernet within the device MTU. -/
 private theorem header_v4_read (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
-    (fits : ¬ rq.bytes > MTU) :
+    (fits : ¬ rq.bytes > s.device_mtu) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq =
       (do
         let o ← Link.destination mem s (.V4 a)
@@ -173,15 +228,15 @@ private theorem header_v4_read (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet
             ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
           else ok fictionet_core.layer.Sending.Later) := by
   cases s
-  simp only at eth
+  simp only at eth fits
   subst eth
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-  simp only [hop, fits, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-  rfl
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, le_of_not_gt fits]; rfl
 
-/-- The body for an IPv6 hop on Ethernet within the link MTU. -/
+/-- The body for an IPv6 hop on Ethernet within the link MTU (with IPv6 enabled). -/
 private theorem header_v6_read (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (a : Std.Array U8 16#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V6 a)
+    (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU)
     (fits : ¬ rq.bytes > s.nd.link_mtu) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq =
       (if (core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128) then
@@ -200,11 +255,10 @@ private theorem header_v6_read (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet
             if (i = 0#u128) && (¬ b2) then ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
             else ok fictionet_core.layer.Sending.Later) := by
   cases s
-  simp only at eth
+  simp only at eth enabled fits
   subst eth
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-  simp only [hop, fits, lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
-  rfl
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, enabled, le_of_not_gt fits, lift]; rfl
 
 private theorem v4_to_run {s : Link M A N O N6 R6 D6 Ow OU} {a : Std.Array U8 4#usize} {o : Sending}
     (h : (do
@@ -392,36 +446,42 @@ theorem header_effect (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interfac
       HeaderRun mem s rq o := by
   constructor
   · intro h
-    by_cases big : rq.bytes > sendMtu s rq.next_hop
-    · rw [header_big mem s rq big] at h
+    by_cases dis : v6DisabledHop s rq.next_hop
+    · rw [header_disabledV6 mem s rq dis] at h
       cases Result.ok_injective h
-      exact .tooLarge big
+      exact .disabledV6 dis
+    by_cases big : rq.bytes > sendMtu s rq.next_hop
+    · rw [header_big mem s rq dis big] at h
+      cases Result.ok_injective h
+      exact .tooLarge dis big
     cases med : s.medium with
     | Ip =>
-      rw [header_bare mem s rq big med] at h
+      rw [header_bare mem s rq dis big med] at h
       cases Result.ok_injective h
-      exact .bare big med
+      exact .bare dis big med
     | Ethernet =>
       cases hop : rq.next_hop with
       | V4 a =>
-        have fits : ¬ rq.bytes > MTU := by simpa [sendMtu, hop] using big
+        have fits : ¬ rq.bytes > s.device_mtu := by simpa [sendMtu, hop] using big
         rw [header_v4_read mem s rq a med hop fits] at h
         exact .v4 big med hop (v4_to_run mem h)
       | V6 a =>
+        have enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU := fun hlt => dis ⟨⟨a, hop⟩, hlt⟩
         have fits : ¬ rq.bytes > s.nd.link_mtu := by simpa [sendMtu, hop] using big
-        rw [header_v6_read mem s rq a med hop fits] at h
-        exact .v6 big med hop (v6_to_run mem h)
+        rw [header_v6_read mem s rq a med hop enabled fits] at h
+        exact .v6 enabled big med hop (v6_to_run mem h)
   · intro run
     cases run with
-    | tooLarge big => exact header_big mem s rq big
-    | bare fits ip => exact header_bare mem s rq fits ip
+    | disabledV6 dis => exact header_disabledV6 mem s rq dis
+    | tooLarge dis big => exact header_big mem s rq dis big
+    | bare dis fits ip => exact header_bare mem s rq dis fits ip
     | v4 fits eth hop send =>
-      have fits' : ¬ rq.bytes > MTU := by simpa [sendMtu, hop] using fits
+      have fits' : ¬ rq.bytes > s.device_mtu := by simpa [sendMtu, hop] using fits
       rw [header_v4_read mem s rq _ eth hop fits']
       exact v4_of_run mem send
-    | v6 fits eth hop send =>
+    | v6 enabled fits eth hop send =>
       have fits' : ¬ rq.bytes > s.nd.link_mtu := by simpa [sendMtu, hop] using fits
-      rw [header_v6_read mem s rq _ eth hop fits']
+      rw [header_v6_read mem s rq _ eth hop enabled fits']
       exact v6_of_run mem send
 
 end LinkEffect

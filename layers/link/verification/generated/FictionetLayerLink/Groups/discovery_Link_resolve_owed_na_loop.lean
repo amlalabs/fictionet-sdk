@@ -49,10 +49,10 @@ def discovery.Link.resolve_owed_na_loop
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64) (destination : Std.U128)
   (link : Array Std.U8 6#usize) (size : Std.Usize) (k : Std.Usize) :
-  Result (Medium × Std.Usize × (Array Std.U8 6#usize) × Clause0_Addresses ×
-    Std.Usize × Clause0_Addresses × Std.Usize × Std.Usize ×
-    Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 × Std.U64 ×
-    (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Result (Medium × Std.Usize × Std.U32 × (Array Std.U8 6#usize) ×
+    Clause0_Addresses × Std.Usize × Clause0_Addresses × Std.Usize ×
+    Std.Usize × Clause0_Neighbours × Std.Usize × NeighbourHint × Std.U64 ×
+    Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
     × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64)
@@ -100,13 +100,13 @@ def discovery.Link.resolve_owed_na_loop
         discovery.Link.resolve_owed_na_loop memoryMemoryInst self now
           destination link size k1
   else
-    ok (self.medium, self.receive_limit, self.address, self.addresses,
-      self.addresses_len, self.ipv4_broadcasts, self.broadcasts_capacity,
-      self.broadcasts_len, self.neighbours, self.neighbours_used,
-      self.neighbour_hint, self.keep_ms, self.unreachable_ms, self.nd,
-      self.owed, self.owed_start, self.owed_len, self.owed_up,
-      self.owed_up_start, self.owed_up_len, self.upward_notices, self.now,
-      self.due, self.arp_due)
+    ok (self.medium, self.receive_limit, self.device_mtu, self.address,
+      self.addresses, self.addresses_len, self.ipv4_broadcasts,
+      self.broadcasts_capacity, self.broadcasts_len, self.neighbours,
+      self.neighbours_used, self.neighbour_hint, self.keep_ms,
+      self.unreachable_ms, self.nd, self.owed, self.owed_start, self.owed_len,
+      self.owed_up, self.owed_up_start, self.owed_up_len, self.upward_notices,
+      self.now, self.due, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolve_owed_na]:
@@ -138,36 +138,37 @@ def discovery.Link.resolve_owed_na
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
     let size := Slice.len s
-    let (m, i, a, t, i1, t1, i2, i3, t2, i4, nh, i5, i6, n, t3, i7, i8, t4, i9,
-      i10, i11, i12, i13, i14) ←
+    let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, n, t3, i8, i9, t4,
+      i10, i11, i12, i13, i14, i15) ←
       discovery.Link.resolve_owed_na_loop memoryMemoryInst self now destination
         en.link size 0#usize
     ok
       {
         medium := m,
         receive_limit := i,
+        device_mtu := i1,
         address := a,
         addresses := t,
-        addresses_len := i1,
+        addresses_len := i2,
         ipv4_broadcasts := t1,
-        broadcasts_capacity := i2,
-        broadcasts_len := i3,
+        broadcasts_capacity := i3,
+        broadcasts_len := i4,
         neighbours := t2,
-        neighbours_used := i4,
+        neighbours_used := i5,
         neighbour_hint := nh,
-        keep_ms := i5,
-        unreachable_ms := i6,
+        keep_ms := i6,
+        unreachable_ms := i7,
         nd := n,
         owed := t3,
-        owed_start := i7,
-        owed_len := i8,
+        owed_start := i8,
+        owed_len := i9,
         owed_up := t4,
-        owed_up_start := i9,
-        owed_up_len := i10,
-        upward_notices := i11,
-        now := i12,
-        due := i13,
-        arp_due := i14
+        owed_up_start := i10,
+        owed_up_len := i11,
+        upward_notices := i12,
+        now := i13,
+        due := i14,
+        arp_due := i15
       }
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::finish_apply6]:

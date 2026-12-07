@@ -190,6 +190,18 @@ def Sender.WellFormed (s : Sender) : Prop :=
       isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false)
   ∧ (∀ a, s.dadInProgress a → ¬ s.assigned a)
 
+/-- Profile clause for `Sender.WellFormed` (`rfc/link/DEVIATIONS.md`, Departs
+from RFC 2464 section 2): allows the sender's `linkMtu` up to `maxMtu` octets
+instead of capping at `maxEthernetMtu` (1500), while keeping the IPv6 minimum
+link MTU (1280) and every address and MAC rule unchanged. At `maxMtu = 1500`
+this is equivalent to canonical `Sender.WellFormed`. -/
+def Sender.WellFormedUpTo (maxMtu : Nat) (s : Sender) : Prop :=
+  minLinkMtu ≤ s.linkMtu ∧ s.linkMtu ≤ maxMtu
+  ∧ Eth.isGroup s.mac = false
+  ∧ (∀ a, s.assigned a ∨ s.proxied a ∨ s.dadInProgress a →
+      isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false)
+  ∧ (∀ a, s.dadInProgress a → ¬ s.assigned a)
+
 end Nd
 
 end Link

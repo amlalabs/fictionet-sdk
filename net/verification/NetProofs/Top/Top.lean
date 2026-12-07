@@ -32,16 +32,16 @@ theorem net_meets_rfc {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fi
     ∃ Rel, Rel (netStackOf st tcp₀ udp₀) [] [] ∧ Machines.Calls.StackMeetsRfc netRouted netLinkTakes netIpTakes
         (netTcpTakes tmem) (netUdpTakes umem)
         netLinkApi netIpApi (Machines.Calls.Api.none _) (netUdpApi umem)
-        (netLinkRfc medium address source) _root_.Link.Calls.linkReading
+        (netLinkRfc medium address source mtu) _root_.Link.Calls.linkReading
         (netIpRfc mtu loopback) RfcFormIpReading.ipReading
         (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
         tcpReadingN
         (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
-        _root_.Link.Calls.linkMaxFrame RfcFormIpReading.ipMaxPacketLen
+        (_root_.Link.Calls.linkMaxFrameFor (UScalar.cast .U32 mtu)) RfcFormIpReading.ipMaxPacketLen
         TcpProtoSpec.maxIpPayload Udp.maxLength
         (fun _ _ => True) (fun _ _ => True) Udp.Host.udpBack
         (fun _ _ => False) (fun _ _ => True) Rel
-        _root_.Link.Calls.linkSizedDown _root_.Link.Calls.linkSized
+        (_root_.Link.Calls.linkSizedDownFor (UScalar.cast .U32 mtu)) _root_.Link.Calls.linkSized
         (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True) :=
   net_meets_rfc_of_link LinkLayerNdBridge.link_meets_rfc cfgOf secret tolPpm tcfg hinit
 
@@ -58,7 +58,7 @@ theorem net_on_time {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type} {medium : fict
     (hinit : NetStackInit medium address mtu loopback source st tmem tcp₀ tn umem ucfg uhost uarenas udp₀) {T : Nat} {s}
     (run : Machines.Calls.DrivenReach (Machines.Calls.stackT netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem)) (Machines.Calls.stackApi (Machines.Calls.Api.none _) (netUdpApi umem)) (Machines.Calls.pairBackUp (fun _ _ => False) (fun _ _ => True)) (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True)) (netStackOf st tcp₀ udp₀) T s) :
     StackOnTime netRouted
-      (netLinkRfc medium address source) _root_.Link.Calls.linkReading
+      (netLinkRfc medium address source mtu) _root_.Link.Calls.linkReading
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
       tcpReadingN
@@ -87,16 +87,16 @@ theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       Machines.Calls.StackMeetsRfc netRouted netLinkTakes netIpTakes
         (netTcpTakes tmem) (netUdpTakes umem)
         netLinkApi netIpApi (netTcpOpenApi tmem) (netUdpApi umem)
-        (netLinkRfc medium address source) _root_.Link.Calls.linkReading
+        (netLinkRfc medium address source mtu) _root_.Link.Calls.linkReading
         (netIpRfc mtu loopback) RfcFormIpReading.ipReading
         (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes key)
         TcpProtoSpec.HostCalls.tcpReading
         (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
-        _root_.Link.Calls.linkMaxFrame RfcFormIpReading.ipMaxPacketLen
+        (_root_.Link.Calls.linkMaxFrameFor (UScalar.cast .U32 mtu)) RfcFormIpReading.ipMaxPacketLen
         TcpProtoSpec.maxIpPayload Udp.maxLength
         (fun _ _ => True) (fun _ _ => True) Udp.Host.udpBack
         (fun _ _ => True) (fun _ _ => True) Rel
-        _root_.Link.Calls.linkSizedDown _root_.Link.Calls.linkSized
+        (_root_.Link.Calls.linkSizedDownFor (UScalar.cast .U32 mtu)) _root_.Link.Calls.linkSized
         (fun rq n => n = rq.payload.val) (fun _ _ => True) (fun _ _ => True) :=
   net_meets_rfc_open_of_link LinkLayerNdBridge.link_meets_rfc
     medium address mtu loopback source st key tmem tBuf tRuns tRows tOwed
@@ -126,7 +126,7 @@ theorem net_on_time_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True))
       (netStackOf st tcp₀ udp₀) T s) :
     StackOnTime netRouted
-      (netLinkRfc medium address source) _root_.Link.Calls.linkReading
+      (netLinkRfc medium address source mtu) _root_.Link.Calls.linkReading
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes key)
       TcpProtoSpec.HostCalls.tcpReading

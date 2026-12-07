@@ -4,13 +4,12 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
 public import FictionetLayerLink.Groups.Link_destination_slot
+public import FictionetLayerLink.Groups.Link_fits_mtu
 public import FictionetLayerLink.Groups.MIN_FRAME
-public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
@@ -22,6 +21,7 @@ public import FictionetStack.Groups.IpArena
 public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_TcpEthStep
+public import FictionetStack.Groups.tx_Stack_tx_ip_header
 public import FictionetStack.Groups.tx_Stack_tcp_unsent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -80,31 +80,26 @@ def tx.Stack.prepare_tcp_eth
   match o with
   | none => ok (tx.TcpEthStep.None, self, tcp1)
   | some unit =>
-    let s ←
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip unit.requested
+    let s ← tx.Stack.tx_ip_header self unit.requested
     match s with
     | fictionet_core.layer.Sending.Now hdr =>
-      if hdr.requested.bytes > fictionet_layer_link.MTU
+      let b ←
+        fictionet_layer_link.Link.fits_mtu
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          self.link hdr.requested
+      if b
       then
-        let tcp2 ←
-          fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-            fictionet_layer_tcpmemoryMemoryInst tcp1 self.last_now
-            fictionet_interface_datagrams.SendRefusal.TooLarge
-        ok (tx.TcpEthStep.Retry, self, tcp2)
-      else
         let (o1, l) ←
           fictionet_layer_link.Link.destination_for_send
             fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             self.link hdr.requested.next_hop
         match o1 with
         | none =>
-          let b ←
+          let b1 ←
             match hdr.requested.next_hop with
             | fictionet_core.addresses.Address.V4 _ => ok true
             | fictionet_core.addresses.Address.V6 _ => ok false
-          if b && (l.addresses_len = 0#usize)
+          if b1 && (l.addresses_len = 0#usize)
           then
             let tcp2 ←
               fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
@@ -116,10 +111,10 @@ def tx.Stack.prepare_tcp_eth
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
                 fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
                 l self.last_now hdr.requested
-            let (b1, self1, tcp2) ←
+            let (b2, self1, tcp2) ←
               tx.Stack.defer_tcp_eth fictionet_layer_tcpmemoryMemoryInst
                 { self with link := l1 } tcp1 self.last_now
-            if b1
+            if b2
             then ok (tx.TcpEthStep.DrainLink, self1, tcp2)
             else ok (tx.TcpEthStep.None, self1, tcp2)
         | some mac =>
@@ -146,6 +141,12 @@ def tx.Stack.prepare_tcp_eth
                 ip_request := unit.requested,
                 link_request := hdr.requested
               }, { self with link := l }, tcp1)
+      else
+        let tcp2 ←
+          fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+            fictionet_layer_tcpmemoryMemoryInst tcp1 self.last_now
+            fictionet_interface_datagrams.SendRefusal.TooLarge
+        ok (tx.TcpEthStep.Retry, self, tcp2)
     | fictionet_core.layer.Sending.Later =>
       let i ←
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want

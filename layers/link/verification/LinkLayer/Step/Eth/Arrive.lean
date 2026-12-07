@@ -350,7 +350,13 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · by_cases hk6 : kind = IPV6
           · -- Branch 5: IPv6 typed frame -> discovery callback
             rw [ho6 hk6]
-            simp only [hk6, ↓reduceIte]
+            have hdis_f : Link.ipv6_disabled Mem s1 = ok false := by
+              unfold Link.ipv6_disabled
+              have h1280 : 1280 ≤ s1.device_mtu.val := Nat.le_trans inv1.mtu_bounds.1 inv1.mtu_bounds.2
+              have : ¬ (s1.device_mtu < nd.MIN_LINK_MTU) := by
+                intro hlt; have : s1.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+              simp [this]
+            simp only [hk6, ↓reduceIte, hdis_f, Std.bind_ok, Bool.false_eq_true]
             have hf_v6 : f.payload = .typed _root_.Link.Eth.etherTypeIPv6 (sub.val.map _root_.Link.ofWire) := by
               rw [hf_typed, hk6, ipv6_val]
             obtain ⟨handled, s', hdisc_ok, htrue, hfalse⟩ :=
