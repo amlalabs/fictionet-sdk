@@ -34,7 +34,7 @@ limits, fixed-point scaling, and integer quantization error bounds belong in
 | §§4.2, 5.8 | Application-limited cwnd freeze and idle restart excluding inactive gaps from `t` | `AppLimitedCwndOk`, `AppLimitedOk`, `IdleRestartOk` |
 | §§4.6 Fig. 5, 4.7 | Fast convergence `W_max`, `ssthresh = max(flight * β_cubic, 2 * SMSS)`, loss & ECE decrease | `FastConvergenceOk`, `cubicSsthresh`, `cubicEceCwnd`, `LossDecreaseOk`, `EceDecreaseOk` |
 | §4.8 | Timeout: `cwnd = 1 SMSS`, `ssthresh` via `β_cubic`, `K = 0`, `W_max = 0`; post-timeout CA epoch | `TimeoutOk`, `EpochStartOk` |
-| §4.10 | Slow start when `cwnd ≤ ssthresh`; HyStart++ loss-free exit (`cwnd_prior = W_max = cwnd`, `K = 0`) | `SlowStartOk`, `HyStartExitOk` |
+| §4.10 | Slow start when `cwnd ≤ ssthresh`, with HyStart++'s Conservative Slow Start (RFC 9406 §4.2); after a loss-free HyStart++ exit the first avoidance epoch takes `K = 0`, `W_max = cwnd` (`EpochStartOk` with `W_max = 0`) | `SlowStartOk`, `EpochStartOk` |
 -/
 
 namespace TcpProtoSpec.Cubic
@@ -884,22 +884,27 @@ def EpochStartOk (s : State) (now : ℝ) (s' : State) : Prop :=
    congestion avoidance stage.
 -/
 
-/-- RFC 9438 §4.10 (with RFC 5681 §3.1): slow start when `cwnd ≤ ssthresh`
-increments `cwnd` by `min bytesAcked smss` per new ACK. -/
-def SlowStartOk (cwnd ssthresh smss bytesAcked cwnd' : ℝ) : Prop :=
-  cwnd ≤ ssthresh →
-  cwnd' = cwnd + min bytesAcked smss
+/- RFC 9406 §4.2, verbatim:
 
-/-- RFC 9438 §4.10: HyStart++ loss-free exit from first slow start. -/
-def HyStartExitOk (s : State) (now : ℝ) (s' : State) : Prop :=
-  s'.ssthresh = s.cwnd ∧
-  s'.cwndPrior = s.cwnd ∧
-  s'.wMax = s.cwnd ∧
-  s'.cwndEpoch = s.cwnd ∧
-  s'.wEst = s.cwnd ∧
-  s'.k = 0 ∧
-  s'.tEpoch = now ∧
-  s'.epochActive = true
+   For each arriving ACK in CSS, where N is the number of previously
+   unacknowledged bytes acknowledged in the arriving ACK:
+
+   Update the cwnd:
+
+   cwnd = cwnd + (min(N, L * SMSS) / CSS_GROWTH_DIVISOR)
+-/
+
+/-- RFC 9438 §4.10 (with RFC 5681 §3.1 and RFC 9406 §4.2, L = 1): slow
+start when `cwnd ≤ ssthresh` increments `cwnd` by `min bytesAcked smss`
+per new ACK, and in HyStart++'s Conservative Slow Start (`css`) by that over
+`CSS_GROWTH_DIVISOR` = 4. A loss-free exit from HyStart++ sets ssthresh to
+cwnd (RFC 9406 §4.2), after which the epoch that starts the avoidance stage
+has `W_max = 0 ≤ cwnd`, so `EpochStartOk` gives it (RFC 9438 §4.10) "_K_ is
+set to 0, and _W_max_ is set to the congestion window size at the beginning
+of the current congestion avoidance stage". -/
+def SlowStartOk (css : Bool) (cwnd ssthresh smss bytesAcked cwnd' : ℝ) : Prop :=
+  cwnd ≤ ssthresh →
+  cwnd' = cwnd + (if css then min bytesAcked smss / 4 else min bytesAcked smss)
 
 /-! ## Positive and Negative Witnesses -/
 
@@ -1280,37 +1285,49 @@ theorem witness_epoch_start_neg :
 /-! ### Slow start and HyStart++ witnesses (RFC 9438 §4.10) -/
 
 /-- Positive witness: `SlowStartOk` increments `cwnd` by `min bytesAcked smss`. -/
-theorem witness_slow_start_pos : SlowStartOk 14600 102200 1460 2920 16060 := by
+theorem witness_slow_start_pos : SlowStartOk false 14600 102200 1460 2920 16060 := by
   unfold SlowStartOk
   intro _
   norm_num
 
 /-- Negative witness: `SlowStartOk` rejects incrementing by more than `1 SMSS`. -/
-theorem witness_slow_start_neg : ¬ SlowStartOk 14600 102200 1460 2920 17520 := by
+theorem witness_slow_start_neg : ¬ SlowStartOk false 14600 102200 1460 2920 17520 := by
   unfold SlowStartOk
   intro h
   have := h (by norm_num)
   norm_num at this
 
-/-- Positive witness: `HyStartExitOk` sets `ssthresh = cwnd_prior = W_max = cwnd`
-and `K = 0` on loss-free slow-start exit. -/
-theorem witness_hystart_exit_pos :
-    HyStartExitOk exState 5
-      { exState with ssthresh := 146000, cwndPrior := 146000, wMax := 146000,
-                     cwndEpoch := 146000, wEst := 146000, k := 0,
-                     tEpoch := 5, epochActive := true } := by
-  unfold HyStartExitOk exState
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+/-- Positive witness: in Conservative Slow Start an ACK of two segments adds
+a quarter of one SMSS. -/
+theorem witness_css_pos : SlowStartOk true 14600 102200 1460 2920 14965 := by
+  unfold SlowStartOk
+  intro _
+  norm_num
 
-/-- Negative witness: `HyStartExitOk` rejects nonzero `K` on loss-free HyStart++ exit. -/
-theorem witness_hystart_exit_neg :
-    ¬ HyStartExitOk exState 5
-      { exState with ssthresh := 146000, cwndPrior := 146000, wMax := 146000,
-                     cwndEpoch := 146000, wEst := 146000, k := 1,
+/-- Negative witness: in Conservative Slow Start the full slow start step is too
+much. -/
+theorem witness_css_neg : ¬ SlowStartOk true 14600 102200 1460 2920 16060 := by
+  unfold SlowStartOk
+  intro h
+  have := h (by norm_num)
+  norm_num at this
+
+/-- Positive witness: the first avoidance epoch after a loss-free HyStart++
+exit (`W_max = 0`) takes `K = 0` and `W_max = cwnd` (RFC 9438 §4.10). -/
+theorem witness_hystart_epoch_pos :
+    EpochStartOk { exState with wMax := 0 } 5
+      { exState with wMax := 146000, k := 0, cwndEpoch := 146000, wEst := 146000,
                      tEpoch := 5, epochActive := true } := by
-  unfold HyStartExitOk
-  rintro ⟨_, _, _, _, _, hk, _⟩
-  norm_num at hk
+  unfold EpochStartOk exState
+  norm_num
+
+/-- Negative witness: that epoch rejects a nonzero `K`. -/
+theorem witness_hystart_epoch_neg :
+    ¬ EpochStartOk { exState with wMax := 0 } 5
+      { exState with wMax := 146000, k := 1, cwndEpoch := 146000, wEst := 146000,
+                     tEpoch := 5, epochActive := true } := by
+  unfold EpochStartOk exState
+  norm_num
 
 /-! ### Application-limited and idle-restart witnesses (RFC 9438 §§4.2, 5.8) -/
 

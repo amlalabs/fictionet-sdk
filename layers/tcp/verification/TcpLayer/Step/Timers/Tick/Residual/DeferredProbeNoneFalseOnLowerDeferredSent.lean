@@ -131,7 +131,8 @@ private def sampleCongestion : congestion.Congestion :=
     recovery := congestion.Recovery.None
     round_end := seq.CYCLE
     recover := seq.CYCLE
-    repair := congestion.Repair.Partial }
+    repair := congestion.Repair.Partial
+    hystart := congestion.HyStart.INITIAL }
 
 private def sampleRtt : fictionet_core.rtt.Tcp :=
   { estimate := none

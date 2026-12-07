@@ -1,20 +1,19 @@
 import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Congestion.SlowStartStep
+import TcpLayer.Effect.Seq.Min64
 
 /-! # `congestion::open_ack`, the one place proofs read it
 
-`open_ack` handles a new acknowledgment outside fast recovery (RFC 5681
-section 3.1). It clears `duplicate_acks` and sets `recovery` to `None`, then:
-- on zero acknowledged bytes, leaves `cwnd` and `round_end` unchanged;
-- in slow start (`cwnd < ssthresh`), grows `cwnd` by `min(bytes, mss)` capped
-  at `LARGEST_WINDOW`;
-- in congestion avoidance while `una < round_end`, waits without growing `cwnd`;
-- in congestion avoidance once `round_end ≤ una`, grows `cwnd` by
-  `min(bytes, mss)` capped at `LARGEST_WINDOW` and sets `round_end := next`.
-
-`open_ack_effect` states a run as `OpenAckRun`. It is the only proof that
-unfolds `congestion.open_ack`. -/
+An ACK of `bytes` new octets outside fast recovery, from SND.UNA `una` with
+SND.NXT at `next` (RFC 5681 section 3.1, `openAcked`): the duplicate count
+and the recovery mark clear; with octets acknowledged, slow start (`cwnd <
+ssthresh`) grows cwnd by `slowStartStep` (with HyStart++'s CSS, RFC 9406),
+and congestion avoidance by `min(bytes, SMSS)` once per round (`una` at
+`round_end`, which moves to `next`), both capped at `LARGEST_WINDOW`.
+`open_ack_eq` is the only proof that unfolds `congestion.open_ack`.
+-/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -23,94 +22,56 @@ set_option autoImplicit false
 
 namespace TcpEffect.Congestion
 
-/-- What a run of `congestion::open_ack` answered. -/
-inductive OpenAckRun (c : congestion.Congestion) (bytes una next : U64) :
-    congestion.Congestion → Prop
-  /-- Zero acknowledged bytes: clears duplicate ACKs and recovery only. -/
-  | zero (isZero : bytes = 0#u64) :
-      OpenAckRun c bytes una next
-        { c with duplicate_acks := 0#u64, recovery := .None }
-  /-- Slow start (`cwnd < ssthresh`): grows `cwnd` by `min(bytes, mss)` capped at `LARGEST_WINDOW`. -/
-  | slowStart {inc cwnd' : U64}
-      (nonZero : bytes ≠ 0#u64)
-      (slow : c.cwnd.val < c.ssthresh.val)
-      (step : seq.min64 bytes c.mss = ok inc)
-      (capped : seq.min64 (core.num.U64.saturating_add c.cwnd inc) 1073725440#u64 = ok cwnd') :
-      OpenAckRun c bytes una next
-        { c with cwnd := cwnd', duplicate_acks := 0#u64, recovery := .None }
-  /-- Congestion avoidance within the same round (`una < round_end`): waits without growing `cwnd`. -/
-  | avoidWait
-      (nonZero : bytes ≠ 0#u64)
-      (avoid : c.ssthresh.val ≤ c.cwnd.val)
-      (wait : una.val < c.round_end.val) :
-      OpenAckRun c bytes una next
-        { c with duplicate_acks := 0#u64, recovery := .None }
-  /-- Congestion avoidance at or past `round_end`: grows `cwnd` once and advances `round_end := next`. -/
-  | avoidGrow {inc cwnd' : U64}
-      (nonZero : bytes ≠ 0#u64)
-      (avoid : c.ssthresh.val ≤ c.cwnd.val)
-      (ready : c.round_end.val ≤ una.val)
-      (step : seq.min64 bytes c.mss = ok inc)
-      (capped : seq.min64 (core.num.U64.saturating_add c.cwnd inc) 1073725440#u64 = ok cwnd') :
-      OpenAckRun c bytes una next
-        { c with cwnd := cwnd', duplicate_acks := 0#u64, recovery := .None, round_end := next }
+/-- cwnd grown by `step`, capped at `LARGEST_WINDOW`. -/
+def grown (c : congestion.Congestion) (step : U64) : U64 :=
+  TcpEffect.lesser (core.num.U64.saturating_add c.cwnd step) 1073725440#u64
 
-/-- The effect lemma of `congestion::open_ack`, the only proof that unfolds it. -/
-theorem open_ack_effect (c : congestion.Congestion) (bytes una next : U64)
-    (out : congestion.Congestion) :
-    congestion.open_ack c bytes una next = ok out ↔ OpenAckRun c bytes una next out := by
-  unfold congestion.open_ack
-  constructor
-  · intro h
-    by_cases hz : bytes = 0#u64
-    · simp only [hz, ↓reduceIte] at h
-      cases Library.ok_inj h
-      exact .zero hz
-    · simp only [hz, ↓reduceIte] at h
-      by_cases hslow : c.cwnd.val < c.ssthresh.val
-      · have hslow' : c.cwnd < c.ssthresh := hslow
-        simp only [hslow', ↓reduceIte] at h
-        obtain ⟨inc, hstep, h1⟩ := Library.bind_ok_inv h
-        simp only [lift, bind_ok] at h1
-        rw [congestion.LARGEST_WINDOW_eq, bind_ok] at h1
-        obtain ⟨cwnd', hcap, hok⟩ := Library.bind_ok_inv h1
-        cases Library.ok_inj hok
-        exact .slowStart hz hslow hstep hcap
-      · have hslow' : ¬ (c.cwnd < c.ssthresh) := hslow
-        simp only [hslow', ↓reduceIte] at h
-        by_cases hwait : una.val < c.round_end.val
-        · have hwait' : una < c.round_end := hwait
-          simp only [hwait', ↓reduceIte] at h
-          cases Library.ok_inj h
-          exact .avoidWait hz (by omega) hwait
-        · have hwait' : ¬ (una < c.round_end) := hwait
-          simp only [hwait', ↓reduceIte] at h
-          obtain ⟨inc, hstep, h1⟩ := Library.bind_ok_inv h
-          simp only [lift, bind_ok] at h1
-          rw [congestion.LARGEST_WINDOW_eq, bind_ok] at h1
-          obtain ⟨cwnd', hcap, hok⟩ := Library.bind_ok_inv h1
-          cases Library.ok_inj hok
-          exact .avoidGrow hz (by omega) (by omega) hstep hcap
-  · intro run
-    cases run with
-    | zero isZero =>
-      simp only [isZero, ↓reduceIte]
-    | slowStart nonZero slow step capped =>
-      have hslow' : c.cwnd < c.ssthresh := slow
-      simp only [nonZero, hslow', ↓reduceIte]
-      rw [step, bind_ok]
-      simp only [lift, bind_ok]
-      rw [congestion.LARGEST_WINDOW_eq, bind_ok, capped, bind_ok]
-    | avoidWait nonZero avoid wait =>
-      have hslow' : ¬ (c.cwnd < c.ssthresh) := by show ¬ (c.cwnd.val < c.ssthresh.val); omega
-      have hwait' : una < c.round_end := wait
-      simp only [nonZero, hslow', hwait', ↓reduceIte]
-    | avoidGrow nonZero avoid ready step capped =>
-      have hslow' : ¬ (c.cwnd < c.ssthresh) := by show ¬ (c.cwnd.val < c.ssthresh.val); omega
-      have hwait' : ¬ (una < c.round_end) := by show ¬ (una.val < c.round_end.val); omega
-      simp only [nonZero, hslow', hwait', ↓reduceIte]
-      rw [step, bind_ok]
-      simp only [lift, bind_ok]
-      rw [congestion.LARGEST_WINDOW_eq, bind_ok, capped, bind_ok]
+/-- What `open_ack` answers. -/
+def openAcked (c : congestion.Congestion) (bytes una next : U64) : congestion.Congestion :=
+  if bytes = 0#u64 then { c with duplicate_acks := 0#u64, recovery := .None }
+  else if c.cwnd < c.ssthresh then
+    { c with cwnd := grown c (slowStartStep c bytes), duplicate_acks := 0#u64, recovery := .None }
+  else if una < c.round_end then { c with duplicate_acks := 0#u64, recovery := .None }
+  else
+    { c with
+      cwnd := grown c (TcpEffect.lesser bytes c.mss), duplicate_acks := 0#u64,
+      recovery := .None, round_end := next }
+
+/-- The effect lemma of `congestion::open_ack`. -/
+theorem open_ack_eq (c : congestion.Congestion) (bytes una next : U64) :
+    congestion.open_ack c bytes una next = ok (openAcked c bytes una next) := by
+  unfold congestion.open_ack openAcked grown
+  split
+  · rfl
+  · split
+    · rw [slow_start_step_eq, bind_ok, lift, bind_ok, congestion.LARGEST_WINDOW_eq, bind_ok,
+        TcpEffect.min64_eq, bind_ok]
+    · split
+      · rfl
+      · rw [TcpEffect.min64_eq, bind_ok, lift, bind_ok, congestion.LARGEST_WINDOW_eq, bind_ok,
+          TcpEffect.min64_eq, bind_ok]
+
+/-- `grown` as a number. -/
+theorem grown_val (c : congestion.Congestion) (step : U64) :
+    (grown c step).val = min (c.cwnd.val + step.val) 1073725440 := by
+  unfold grown
+  rw [TcpEffect.lesser_val, Library.u64_saturating_add_val]
+  have hmax : U64.max = 18446744073709551615 := by scalar_tac
+  have hlw : (1073725440#u64 : U64).val = 1073725440 := rfl
+  rw [hmax, hlw]
+  omega
+
+/-- Only cwnd, the duplicate count, the recovery mark and `round_end` change. -/
+theorem openAcked_frame (c : congestion.Congestion) (bytes una next : U64) :
+    openAcked c bytes una next =
+      { c with
+        cwnd := (openAcked c bytes una next).cwnd, duplicate_acks := 0#u64,
+        recovery := .None, round_end := (openAcked c bytes una next).round_end } := by
+  unfold openAcked
+  split
+  · rfl
+  · split
+    · rfl
+    · split <;> rfl
 
 end TcpEffect.Congestion

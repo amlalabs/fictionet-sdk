@@ -382,14 +382,14 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
       · cases h2 : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
         · exact Or.inr rfl
         · exact (hE ⟨h1, h2⟩).elim
-    obtain ⟨bytes0, cg, x, d, step, xcong, -, -, xuna, xmax, -, -, tail, branch, -, call, -, -,
+    obtain ⟨bytes0, r0, cg, x, d, step, xcong, -, -, xuna, xmax, -, -, tail, branch, -, call, -, -,
         xfin⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim hmss0
         hnsr hntw env.next_lim env.send_shift hgo hlift hadv hack_le hf hnoece env.cold
     have hcc : TcpLayerTopDataGeneralGoAdvCongCc.CcAck c.settings.algorithm c.congestion cg
-        c.send.una.val c.send.max.val := TcpLayerTopDataGeneralGoAdvCongCc.cc_ack_of step
+        c.send.una.val c.send.max.val := TcpLayerTopDataGeneralGoAdvCongCc.cc_ack_hyAcked_of step
     have hrec0 : cg.recovery = .None ∧ cg.duplicate_acks = 0#u64 := by
       rcases hcc with ⟨heq, -⟩ | ⟨-, hsh⟩
       · rw [heq]; exact ⟨rfl, rfl⟩
@@ -456,7 +456,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
         exact TcpLayerTopDataProcPos.ofNat32_sub_toNat (Nat.le_of_lt hadv)
           (by have := env.flight_le; omega)
       obtain ⟨hbytes, ack1, rtt1, now1, app1, hrun1⟩ := call halg
-      have hbound := TcpLayerTopCubicSync.cubic_hcw_bound (x := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) (m := m)
+      have hbound := TcpLayerTopDataArriveQuietResidual.cubic_hcw_bound_hyAcked (x := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) (m := m)
         (es := TcpLayerTopDataGeneralGoAdvCong.headEs (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)).t (rttOf c sg.stamps ack tv) optUrg)
         hmatch0.cubic_sync hft hntw hf hpc hpcw hpss hpsm hcub hnew hnorec hnoep hes hrun1
         (hbytes.trans_eq hAeq.symm)

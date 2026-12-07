@@ -24,7 +24,7 @@ public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Isn
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_ReopenState
 public import FictionetLayerTcp.Groups.conn_CloseReport

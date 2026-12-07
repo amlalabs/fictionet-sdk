@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Cubic.CubicNewAckNonfast
 import TcpLayer.Lemmas.Cubic.CubicTargetIncreaseLeLargestWindow
 import TcpLayer.Effect.Congestion.RecoveryAck
 import TcpLayer.Effect.Congestion.CubicNewAck
+import TcpProtoSpec.HyStart
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,7 +34,9 @@ local notation "cb⟦" c ", " cb "⟧" =>
 real-arithmetic RFC 9438 specification across all phases:
 - fast recovery exit (`cwnd := ssthresh`, `epoch_active := false`);
 - application-limited ACKs (`AppLimitedCwndOk` and `AppLimitedOk`, `epoch_active := false`);
-- slow start (`SlowStartOk` on the non-saturating range, `epoch_active := false`);
+- slow start (`SlowStartOk` on the non-saturating range, with HyStart++'s Conservative Slow
+  Start increase `TcpProtoSpec.HyStart.cssIncrease` within one octet of its real value,
+  `epoch_active := false`);
 - congestion avoidance: epoch initialization (exact `K = 0` when `W_max ≤ cwnd`,
   1 ms error bound against `cubicK` when `cwnd < W_max`), `W_est` update
   (zero-drift conservation & `< 1` byte bound against `wEstStep`), Reno-friendly
@@ -58,9 +61,20 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
       cb'.epoch_active = false) ∧
     (c.recovery ≠ congestion.Recovery.Fast → acked.val > 0 → app_limited = false →
       c.cwnd.val ≤ c.ssthresh.val →
-      c'.cwnd.val = min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) ∧
+      c'.cwnd.val = min (c.cwnd.val +
+        (if c.ssthresh.val = 1073725440 ∧
+            c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615
+          then TcpProtoSpec.HyStart.cssIncrease acked.val c.mss.val
+          else min acked.val c.mss.val)) (65535 * 2 ^ 14) ∧
       (c.cwnd.val + min acked.val c.mss.val ≤ 65535 * 2 ^ 14 →
-        TcpProtoSpec.Cubic.SlowStartOk c.cwnd.val c.ssthresh.val c.mss.val acked.val c'.cwnd.val) ∧
+        (¬ (c.ssthresh.val = 1073725440 ∧
+            c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615) →
+          TcpProtoSpec.Cubic.SlowStartOk false c.cwnd.val c.ssthresh.val c.mss.val acked.val
+            c'.cwnd.val) ∧
+        (c.ssthresh.val = 1073725440 ∧
+            c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615 →
+          (c'.cwnd.val : ℝ) ≤ c.cwnd.val + min (acked.val : ℝ) (c.mss.val : ℝ) / 4 ∧
+          (c.cwnd.val : ℝ) + min (acked.val : ℝ) (c.mss.val : ℝ) / 4 < c'.cwnd.val + 1)) ∧
       cb'.epoch_active = false) ∧
     (c.recovery ≠ congestion.Recovery.Fast → acked.val > 0 → app_limited = false →
       c.cwnd.val > c.ssthresh.val →
@@ -126,8 +140,9 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
             c.cwnd.val ≤ c'.cwnd.val ∧
             c'.cwnd.val ≤ min (c.cwnd.val + c.mss.val) (65535 * 2 ^ 14))) := by
   by_cases hfast : c.recovery = congestion.Recovery.Fast
-  · cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
-    | fastRecovery _ hc2 =>
+  · cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt_ms now app_limited
+        (c', cb')).mp h with
+    | fast _ hc2 =>
       cases (TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mp hc2 with
       | full _ =>
         exact ⟨fun _ => rfl, rfl, fun _ => ⟨fun _ => rfl, rfl⟩,
@@ -146,15 +161,14 @@ theorem cubic_new_ack_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
         rcases hor with hnf | hl
         · exact absurd hfast hnf
         · exact absurd hl hng'
-    | zeroAcked notFast => exact absurd hfast notFast
+    | nothing notFast => exact absurd hfast notFast
     | appLimited notFast => exact absurd hfast notFast
-    | slowStart notFast => exact absurd hfast notFast
-    | tcpFriendly notFast => exact absurd hfast notFast
-    | cubicGrow notFast => exact absurd hfast notFast
-    | cubicHold notFast => exact absurd hfast notFast
+    | slow notFast => exact absurd hfast notFast
+    | friendly notFast => exact absurd hfast notFast
+    | concave notFast => exact absurd hfast notFast
+    | flat notFast => exact absurd hfast notFast
   · obtain ⟨r1, r2, -, r4⟩ := cubic_new_ack_nonfast c c' cb cb' acked ack rtt_ms now app_limited
       h hfast hcwnd hmss hacked ht
     exact ⟨fun _ => r1, r2, fun hf => absurd hf hfast, r4⟩
 
-#print axioms cubic_new_ack_rfc
 end TcpLayerCubic

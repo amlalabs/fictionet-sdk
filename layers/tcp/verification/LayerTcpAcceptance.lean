@@ -93,7 +93,6 @@ import TcpLayer.Effect.Congestion.IdleRestart
 import TcpLayer.Effect.Congestion.NewAck
 import TcpLayer.Effect.Congestion.OpenAck
 import TcpLayer.Effect.Congestion.CubicNewAck
-import TcpLayer.Effect.Congestion.CubicHystartExit
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.Plan
@@ -163,6 +162,7 @@ import TcpLayer.Effect.Conn.WindowOfferedNearLimit
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Effect.Conn.TxTsval
 import TcpLayer.Effect.Conn.UpdateStep
+import TcpLayer.Effect.Arrive.SampleFromAck
 
 /-! # RFC acceptance: the TCP layer
 
@@ -204,7 +204,7 @@ deriving instance Inhabited for fictionet_core.rtt.Interval, fictionet_core.rtt.
   conn.State, conn.Opened, conn.Isn, conn.Ends, conn.Bound, conn.Reset, ring.Ring, conn.Fin,
   conn.Sending, assemble.Run, assemble.Runs, conn.Receiving, conn.Scaling, conn.Stamps, conn.Sack, conn.Ecn,
   conn.Agreed, conn.Timers, congestion.Recovery,
-  congestion.Repair, congestion.Congestion, conn.Nagle, conn.KeepAlive, conn.Answered, conn.Idle, conn.Resend,
+  congestion.Repair, congestion.HyStart, congestion.Congestion, conn.Nagle, conn.KeepAlive, conn.Answered, conn.Idle, conn.Resend,
   conn.FirstHandoff, conn.RetransLimits, conn.KarnRtt, conn.ReportSwitch, conn.CloseReport, conn.IcmpReport,
   conn.Reports, conn.ChallengeLimit, conn.EcnState, conn.PartialAck, conn.SynTimestampOffer, conn.Crossing,
   conn.FirstSynAck, conn.SendCold, conn.RecvCold, congestion.Algorithm, congestion.Cubic, conn.Cc,
@@ -338,7 +338,8 @@ def defSendCold : conn.SendCold :=
   { conn.SendCold.EMPTY with urgent := 0#u64, path_mss := 536#u64 }
 def defCong : congestion.Congestion :=
   { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
-    recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
+    recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial,
+    hystart := congestion.HyStart.INITIAL }
 def defRtt : fictionet_core.rtt.Tcp :=
   { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
 def defReopen : conn.ReopenState :=
@@ -411,7 +412,8 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
           urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }
       congestion :=
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
-          recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
+          recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial,
+          hystart := congestion.HyStart.INITIAL }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
       min_rtt_sample := none
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
@@ -662,7 +664,8 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
           urgent := 4294967297#u64, fin := false, unacknowledged := 0#u8 }
       congestion :=
         { cwnd := 0#u64, ssthresh := 0#u64, mss := 0#u64, duplicate_acks := 0#u64,
-          recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial }
+          recovery := .None, round_end := 0#u64, recover := 0#u64, repair := .Partial,
+          hystart := congestion.HyStart.INITIAL }
       rtt := { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
       min_rtt_sample := none
       rtt_config := { granularity := 0#u64, initial_rto := 0#u64, minimum := 0#u64, maximum := none }
@@ -1501,6 +1504,7 @@ def testCong : congestion.Congestion where
   round_end := 0#u64
   recover := 0#u64
   repair := .Partial
+  hystart := congestion.HyStart.INITIAL
 
 /-- `seq.min64` on numbers. -/
 theorem min64_lit {a b c : U64} (h : min a.val b.val = c.val) : seq.min64 a b = ok c := by
@@ -1658,6 +1662,7 @@ def testCubicCong : congestion.Congestion where
   round_end := 0#u64
   recover := 0#u64
   repair := .Partial
+  hystart := congestion.HyStart.INITIAL
 
 def testCubic : congestion.Cubic where
   w_max := 146000#u64
@@ -1722,12 +1727,6 @@ def cubicTimeoutAfter : congestion.Cubic :=
     w_max := 0#u64, k_ms := 0#u64, epoch_active := false,
     cwnd_cnt := 0#u64, est_rem := 0#u64 }
 
-def cubicHystartAfter : congestion.Cubic :=
-  { testCubic with
-    cwnd_prior := 146000#u64, w_max := 146000#u64, cwnd_epoch := 146000#u64,
-    w_est := 146000#u64, k_ms := 0#u64, t_epoch := 5000#u64,
-    epoch_active := true, cwnd_cnt := 0#u64, est_rem := 0#u64 }
-
 theorem cubic_on_loss_wit :
     congestion.cubic_on_loss testCubicCong testCubic 146000#u64 =
       ok ({ testCubicCong with cwnd := 102200#u64, ssthresh := 102200#u64 }, cubicLossAfter) :=
@@ -1760,7 +1759,8 @@ theorem cubic_update_est_wit :
 theorem cubic_new_ack_wit :
     congestion.cubic_new_ack testCubicCong testCubic 0#u64 0#u64 50#u64 2000#u64 false =
       ok ({ testCubicCong with duplicate_acks := 0#u64, recovery := .None }, testCubic) :=
-  (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr (.zeroAcked nofun rfl)
+  (TcpEffect.Congestion.cubic_new_ack_effect testCubicCong testCubic 0#u64 0#u64 50#u64 2000#u64 false
+    _).mpr (.nothing (by decide) rfl)
 
 theorem cubic_duplicate_ack_wit :
     congestion.cubic_duplicate_ack testCubicCong testCubic 146000#u64 0#u64 0#u64 =
@@ -1929,26 +1929,6 @@ theorem cubic_duplicate_ack_wit :
     norm_num at hk)
   (pin := 15677377886955039474)
 
-#rfc_acceptance TcpLayerCubic.cubic_hystart_exit_rfc
-  (witness := ⟨testCubicCong, { testCubicCong with ssthresh := 146000#u64 },
-    testCubic, cubicHystartAfter, 5000#u64, rfl, trivial⟩)
-  (mutant congestion.cubic_hystart_exit := fun c cb now =>
-    ok ({ c with ssthresh := c.cwnd },
-        { cb with
-          cwnd_prior := c.cwnd, w_max := c.cwnd, cwnd_epoch := c.cwnd,
-          w_est := c.cwnd, t_epoch := now, epoch_active := true,
-          cwnd_cnt := 0#u64, est_rem := 0#u64 }))
-  (refutes := fun claim => by
-    have h := claim testCubicCong { testCubicCong with ssthresh := 146000#u64 }
-      testCubic { cubicHystartAfter with k_ms := 4217#u64 }
-      5000#u64 rfl
-    have hk := h.2.2.2.2.2.1
-    dsimp only [cubicHystartAfter] at hk
-    have h1 : ((4217#u64 : U64).val : ℝ) = 4217 := by norm_num
-    rw [h1] at hk
-    norm_num at hk)
-  (pin := 627707370822240185)
-
 #rfc_acceptance TcpLayerCubic.cubic_idle_restart_rfc
   (witness := ⟨testCubicCong, testCubicCong, testCubic, testCubic,
     500#u64, 1000#u64, cubic_idle_restart_wit, trivial⟩)
@@ -2023,7 +2003,7 @@ theorem cubic_duplicate_ack_wit :
     have h2 : ((146000#u64 : U64).val : ℝ) = 146000 := by norm_num
     rw [h1, h2] at happ
     norm_num at happ)
-  (pin := 11706178896064886103)
+  (pin := 13909921354717114792)
 
 #rfc_acceptance TcpLayerCubic.cubic_duplicate_ack_rfc
   (witness := ⟨testCubicCong, { testCubicCong with duplicate_acks := 1#u64 },
@@ -2058,7 +2038,7 @@ theorem recovery_ack_full_wit :
 
 theorem new_ack_wit : congestion.new_ack testCong 0#u64 0#u64 0#u64 0#u64 = ok testCong :=
   (TcpEffect.Congestion.new_ack_effect _ _ _ _ _ _).mpr
-    (.openAck nofun ((TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mpr (.zero rfl)))
+    (.openAck nofun (by simp [testCong, TcpEffect.Congestion.open_ack_eq, TcpEffect.Congestion.openAcked]))
 
 def nrRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with incarnation := { row.incarnation with congestion := nrFast } }
@@ -2128,7 +2108,7 @@ theorem cubic_new_ack_full_wit :
       ok ({ nrCubicFast with cwnd := 102200#u64, duplicate_acks := 0#u64, recovery := .None },
           { testCubic with epoch_active := false }) :=
   (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr
-    (.fastRecovery rfl ((TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mpr (.full (by decide))))
+    (.fast rfl ((TcpEffect.Congestion.recovery_ack_effect _ _ _ _).mpr (.full (by decide))))
 
 #rfc_acceptance TcpLayerNewReno.opened_rfc
   (witness := by
@@ -2178,17 +2158,17 @@ theorem cubic_new_ack_full_wit :
   (pin := 12420100768389371027)
 
 #rfc_acceptance TcpLayerNewReno.new_ack_rfc
-  (witness := ⟨testCong, testCong, 0#u64, 0#u64, 0#u64, 0#u64, by simp [testCong]; scalar_tac, new_ack_wit, trivial⟩)
+  (witness := ⟨testCong, testCong, 0#u64, 0#u64, 0#u64, 0#u64, new_ack_wit, trivial⟩)
   (mutant congestion.new_ack := fun c _ _ _ _ =>
     ok { c with duplicate_acks := 0#u64, recovery := .None })
   (refutes := fun claim => by
-    have h := (claim testCong testCong 1460#u64 0#u64 0#u64 0#u64 (by simp [testCong]; scalar_tac) rfl).2
+    have h := (claim testCong testCong 1460#u64 0#u64 0#u64 0#u64 rfl).2
       (fun hc => by cases hc)
-    have hss := h.2.2.2.2.2.2.2.1 (by decide) (by decide)
+    have hss := (h.2.2.2.2.2.2.2.1 (by decide) (by decide)).2 (by decide)
     revert hss
     unfold TcpProtoSpec.NewReno.equation2
     decide)
-  (pin := 15169148438364594751)
+  (pin := 129866518438212094)
 
 #rfc_acceptance TcpLayerNewReno.new_ack_full_rfc
   (witness := ⟨nrFast, { nrFast with cwnd := 65535#u64, duplicate_acks := 0#u64, recovery := .None },
@@ -2228,7 +2208,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 7836348157026656170)
+  (pin := 9924033335956438757)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2657,7 +2637,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 14450686554056423792)
+  (pin := 10566785706837944847)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2831,14 +2811,22 @@ theorem sent_karn_wit :
   simp [karnRow]
 
 theorem sample_karn_wit :
-    arrive.Conn.sample_karn asRef asMut asRefRuns asMutRuns karnRow = ok karnRow := by
-  unfold arrive.Conn.sample_karn
-  simp [karnRow, show (50#u64 < 100#u64) from by decide]
+    arrive.Conn.sample_karn asRef asMut asRefRuns asMutRuns karnRow = ok karnRow :=
+  (TcpEffect.sample_karn_effect asRef asMut asRefRuns asMutRuns karnRow karnRow).mpr
+    (.early (show (50#u64 : U64) < 100#u64 from by decide))
+
+/-- The example rows do not run HyStart++ (ssthresh is not the largest window). -/
+theorem karnRow_rounded (ack : U64) : TcpEffect.rounded karnRow ack = karnRow := by
+  have off : TcpEffect.Congestion.hyStartOn karnRow.incarnation.congestion = false := by decide
+  unfold TcpEffect.rounded
+  rw [TcpEffect.Congestion.hyRound_of_off _ _ _ off]
 
 theorem sample_from_ack_wit :
     arrive.Conn.sample_from_ack asRef asMut asRefRuns asMutRuns karnRow none 5#u64 = ok karnRow := by
-  unfold arrive.Conn.sample_from_ack
-  simp [karnRow]
+  have run := TcpEffect.SampleFromAckRun.untimed (iR := asRef) (iM := asMut) (eR := asRefRuns) (eM := asMutRuns)
+    (x := karnRow) (stamps := none) (ack := 5#u64) rfl (Or.inl rfl)
+  rw [karnRow_rounded] at run
+  exact (TcpEffect.sample_from_ack_effect asRef asMut asRefRuns asMutRuns karnRow karnRow none 5#u64).mpr run
 
 #rfc_acceptance TcpLayerTier1.karn_rtt_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, Unit, asRef, asMut, asRefRuns, asMutRuns, karnRow, karnRow, karnRow, karnRow,
@@ -2849,15 +2837,24 @@ theorem sample_from_ack_wit :
     let actRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
       { karnRow with
         incarnation := { karnRow.incarnation with karn := { karnRow.incarnation.karn with active := true } } }
-    have hsk : arrive.Conn.sample_karn asRef asMut asRefRuns asMutRuns actRow = ok karnRow := by
-      unfold arrive.Conn.sample_karn; simp [actRow, karnRow, show (50#u64 < 100#u64) from by decide]
+    have hsk : arrive.Conn.sample_karn asRef asMut asRefRuns asMutRuns actRow = ok karnRow :=
+      (TcpEffect.sample_karn_effect asRef asMut asRefRuns asMutRuns actRow karnRow).mpr
+        (.early (show (50#u64 : U64) < 100#u64 from by decide))
     have hsa : arrive.Conn.sample_from_ack asRef asMut asRefRuns asMutRuns actRow none 5#u64 = ok actRow := by
-      unfold arrive.Conn.sample_from_ack
-      simp [actRow, karnRow, show ¬ (5#u64 ≥ 10#u64) from by decide]
+      have off : TcpEffect.Congestion.hyStartOn actRow.incarnation.congestion = false := by decide
+      have kept : TcpEffect.rounded actRow 5#u64 = actRow := by
+        unfold TcpEffect.rounded
+        rw [TcpEffect.Congestion.hyRound_of_off _ _ _ off]
+      have run := TcpEffect.SampleFromAckRun.untimed (iR := asRef) (iM := asMut) (eR := asRefRuns)
+        (eM := asMutRuns) (x := actRow) (stamps := none) (ack := 5#u64) rfl
+        (Or.inr (show (5#u64 : U64) < 10#u64 from by decide))
+      rw [kept] at run
+      exact (TcpEffect.sample_from_ack_effect asRef asMut asRefRuns asMutRuns actRow actRow none
+        5#u64).mpr run
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 12096038509619290559)
+  (pin := 18149543404874448396)
 
 theorem set_hop_limit_zero_wit :
     conn.Conn.set_hop_limit asRef asMut asRefRuns asMutRuns row (some 0#u8) = ok (false, row) := by

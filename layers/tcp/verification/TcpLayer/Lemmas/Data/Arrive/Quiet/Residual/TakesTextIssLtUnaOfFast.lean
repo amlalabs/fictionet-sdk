@@ -422,7 +422,7 @@ theorem adv_cubic_reaction_ok_core
       false := by
   obtain ⟨hms, hss, hre⟩ := ccAck_frame hcc
   exact adv_cubic_reaction_ok_frame hmatch0 env hft hiu hestL hcub_alg hnf hms
-    (Nat.le_of_eq (congrArg UScalar.val hss)) hre hnew hcap hrtt hcw_bound honce
+    hss hre hnew hcap hrtt hcw_bound honce
 
 #print axioms adv_cubic_reaction_ok_core
 

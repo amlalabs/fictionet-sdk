@@ -38,12 +38,12 @@ extern crate std;
 
 pub use arrive::{ACK, CWR, ECE, FIN, PSH, RST, Reply, SYN, Seg, URG, acceptable, has, seg_of};
 pub use assemble::{Run, Runs};
-pub use congestion::{Algorithm, Congestion, Recovery, Repair};
+pub use congestion::{Algorithm, Congestion, HyStart, Recovery, Repair};
 #[cfg(feature = "cubic")]
 pub use congestion::{
-    CUBIC_DELTA_MAX_MS, Cubic, cubic_duplicate_ack, cubic_hystart_exit, cubic_idle_restart,
-    cubic_k_ms, cubic_new_ack, cubic_on_ece, cubic_on_loss, cubic_ssthresh, cubic_target,
-    cubic_timeout, cubic_w, cubic_w_max_update, icbrt,
+    CUBIC_DELTA_MAX_MS, Cubic, cubic_duplicate_ack, cubic_idle_restart, cubic_k_ms, cubic_new_ack,
+    cubic_on_ece, cubic_on_loss, cubic_ssthresh, cubic_target, cubic_timeout, cubic_w,
+    cubic_w_max_update, icbrt,
 };
 pub use conn::{
     Agreed, Answered, Bound, COLD_DEFERRED, COLD_RX, COLD_TX, Cc, ChallengeLimit, CloseReport,

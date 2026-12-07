@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Recovery
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.seq_min64
+public import FictionetLayerTcp.Groups.congestion_NO_RTT
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,6 +23,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::congestion::CSS_GROWTH_DIVISOR]
+    Source: 'layers/tcp/src/congestion.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def congestion.CSS_GROWTH_DIVISOR : Std.U64 := 4#u64
+
+/-- [fictionet_layer_tcp::congestion::slow_start_step]:
+    Source: 'layers/tcp/src/congestion.rs'
+    Visibility: public -/
+def congestion.slow_start_step
+  (c : congestion.Congestion) (bytes : Std.U64) : Result Std.U64 := do
+  let step ← seq.min64 bytes c.mss
+  let i ← congestion.LARGEST_WINDOW
+  if (c.ssthresh = i) && (c.hystart.css_baseline_min_rtt != congestion.NO_RTT)
+  then step / congestion.CSS_GROWTH_DIVISOR
+  else ok step
+
 /-- [fictionet_layer_tcp::congestion::open_ack]:
     Source: 'layers/tcp/src/congestion.rs'
     Visibility: public -/
@@ -36,7 +54,7 @@ def congestion.open_ack
   else
     if c.cwnd < c.ssthresh
     then
-      let i ← seq.min64 bytes c.mss
+      let i ← congestion.slow_start_step c bytes
       let i1 ← lift (core.num.U64.saturating_add c.cwnd i)
       let i2 ← congestion.LARGEST_WINDOW
       let i3 ← seq.min64 i1 i2

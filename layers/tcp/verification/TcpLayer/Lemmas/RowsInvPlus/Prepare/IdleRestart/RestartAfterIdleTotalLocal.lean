@@ -120,9 +120,10 @@ theorem restart_after_idle_total_local
         rw [hcwnd]; split <;> [exact Nat.min_le_right _ _; exact Nat.le_refl _]
       have hcwndEq : c2.cwnd = row.incarnation.congestion.cwnd := UScalar.eq_of_val_eq (by omega)
       have hcEq : c2 = row.incarnation.congestion := by
+        have hhy := TcpLayerTopTimersEmitSent.idle_restart_hystart hc2
         cases c2; cases hc0 : row.incarnation.congestion
-        simp only [hc0] at hcwndEq hss hmss' hrec hrv hda hrp hre
-        subst hcwndEq hss hmss' hrec hrv hda hrp hre; rfl
+        simp only [hc0] at hcwndEq hss hmss' hrec hrv hda hrp hre hhy
+        subst hcwndEq hss hmss' hrec hrv hda hrp hre hhy; rfl
       exact ⟨row.incarnation.cc, by rw [hcEq], fun _ => rfl⟩
     · intro htrue
       have hlt : c2.cwnd.val < row.incarnation.congestion.cwnd.val := by
@@ -154,9 +155,10 @@ theorem restart_after_idle_total_local
         rw [hcwnd]; split <;> [exact Nat.min_le_right _ _; exact Nat.le_refl _]
       have hcwndEq : c2.cwnd = row.incarnation.congestion.cwnd := UScalar.eq_of_val_eq (by omega)
       have hcEq : c2 = row.incarnation.congestion := by
+        have hhy := TcpLayerTopTimersEmitSent.cubic_idle_restart_hystart hc2
         cases c2; cases hc0 : row.incarnation.congestion
-        simp only [hc0] at hcwndEq hss hmss' hrec hrv hda hrp hre
-        subst hcwndEq hss hmss' hrec hrv hda hrp hre; rfl
+        simp only [hc0] at hcwndEq hss hmss' hrec hrv hda hrp hre hhy
+        subst hcwndEq hss hmss' hrec hrv hda hrp hre hhy; rfl
       refine ⟨{ cubic := cb2 }, by rw [hcEq], ?_⟩
       intro active
       change cb2.epoch_active = true at active

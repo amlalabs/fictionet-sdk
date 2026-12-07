@@ -79,21 +79,64 @@ avoidance and repair budgets of `cong_sync` count no CUBIC growth
 `round_end`, `recover` and the repair mode kept; cwnd as `nw` has it, at most one SMSS above
 `od`'s in slow start (`cwnd ≤ ssthresh`, `TcpLayerCubic.cubic_new_ack_slow_start_le`). -/
 def CubicShape (od nw : congestion.Congestion) : Prop :=
-  nw = { od with cwnd := nw.cwnd, duplicate_acks := 0#u64, recovery := .None } ∧
+  nw = { od with
+    cwnd := nw.cwnd, ssthresh := nw.ssthresh,
+    duplicate_acks := 0#u64, recovery := .None, hystart := nw.hystart } ∧
+    nw.ssthresh.val ≤ od.ssthresh.val ∧
     (od.cwnd.val ≤ od.ssthresh.val → nw.cwnd.val ≤ od.cwnd.val + od.mss.val)
 
 theorem cubic_shape_of {c c' : congestion.Congestion} (hm : c'.mss = c.mss)
     (hr : c'.recover = c.recover) (hp : c'.repair = c.repair) (hs : c'.ssthresh = c.ssthresh)
     (hre : c'.round_end = c.round_end) (hd : c'.duplicate_acks = 0#u64)
-    (hv : c'.recovery = .None)
+    (hv : c'.recovery = .None) (hhy : c'.hystart = c.hystart)
     (hslow : c.cwnd.val ≤ c.ssthresh.val → c'.cwnd.val ≤ c.cwnd.val + c.mss.val) :
     CubicShape c c' := by
-  refine ⟨?_, hslow⟩
-  obtain ⟨cw, ss, ms, da, rc, re, rv, rp⟩ := c
-  obtain ⟨cw', ss', ms', da', rc', re', rv', rp'⟩ := c'
-  dsimp only at hm hr hp hs hre hd hv
-  subst hm hr hp hs hre hd hv
+  refine ⟨?_, by rw [hs], hslow⟩
+  obtain ⟨cw, ss, ms, da, rc, re, rv, rp, hy⟩ := c
+  obtain ⟨cw', ss', ms', da', rc', re', rv', rp', hy'⟩ := c'
+  dsimp only at hm hr hp hs hre hd hv hhy
+  subst hm hr hp hs hre hd hv hhy
   rfl
+
+theorem CubicShape.of_hyAcked {c nw : congestion.Congestion} {ack next : U64} {r : Option U64}
+    (h : CubicShape (TcpEffect.hyAcked c ack next r) nw) :
+    CubicShape c nw := by
+  obtain ⟨heq, hss, hslow⟩ := h
+  have hfr := (TcpEffect.hyAcked_frame c ack next r).1
+  have hss_cases := (TcpEffect.hyAcked_frame c ack next r).2
+  have hle := hyAcked_ssthresh_le c ack next r
+  have hcw := hyAcked_cwnd c ack next r
+  have hms := hyAcked_mss c ack next r
+  refine ⟨?_, hss.trans hle, fun hle_c => ?_⟩
+  · calc nw = { TcpEffect.hyAcked c ack next r with
+            cwnd := nw.cwnd, ssthresh := nw.ssthresh, duplicate_acks := 0#u64,
+            recovery := .None, hystart := nw.hystart } := heq
+      _ = { c with
+            cwnd := nw.cwnd, ssthresh := nw.ssthresh, duplicate_acks := 0#u64,
+            recovery := .None, hystart := nw.hystart } := by
+          conv_lhs => rw [hfr]
+  · have hle_hy : (TcpEffect.hyAcked c ack next r).cwnd.val ≤
+        (TcpEffect.hyAcked c ack next r).ssthresh.val := by
+      rw [hcw]
+      rcases hss_cases with same | ⟨lowered, _⟩
+      · rw [same]; exact hle_c
+      · rw [lowered]
+    have := hslow hle_hy
+    rwa [hcw, hms] at this
+
+theorem cubic_new_ack_hystart {c : congestion.Congestion} {cb : congestion.Cubic}
+    {acked ack rtt now : U64} {app : Bool} {c' : congestion.Congestion} {cb' : congestion.Cubic}
+    (hnf : c.recovery ≠ .Fast)
+    (h : congestion.cubic_new_ack c cb acked ack rtt now app = ok (c', cb')) :
+    c'.hystart = c.hystart := by
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt now app (c', cb')).mp h with
+  | fast hf => exact absurd hf hnf
+  | nothing => rfl
+  | appLimited => rfl
+  | slow => rfl
+  | friendly => rfl
+  | concave => rfl
+  | flat => rfl
 
 theorem CubicShape.mss {od nw : congestion.Congestion} (h : CubicShape od nw) :
     nw.mss = od.mss := by
@@ -113,14 +156,9 @@ theorem cubic_new_ack_recovery {c : congestion.Congestion} {cb : congestion.Cubi
     (hnf : c.recovery ≠ .Fast)
     (h : congestion.cubic_new_ack c cb acked ack rtt now app = ok (c', cb')) :
     c'.recovery = .None := by
-  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
-  | fastRecovery inRecovery _ => exact absurd inRecovery hnf
-  | zeroAcked => rfl
-  | appLimited => rfl
-  | slowStart => rfl
-  | tcpFriendly => rfl
-  | cubicGrow => rfl
-  | cubicHold => rfl
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt now app (c', cb')).mp h with
+  | fast inFast => exact absurd inFast hnf
+  | nothing | appLimited | slow | friendly | concave | flat => rfl
 
 #print axioms cubic_new_ack_recovery
 
@@ -128,11 +166,10 @@ theorem cubic_new_ack_recovery {c : congestion.Congestion} {cb : congestion.Cubi
 `congestion.open_ack` with `bytes = 0` keeps cwnd. -/
 theorem open_ack_zero_cwnd {c c' : congestion.Congestion} {una next : U64}
     (h : congestion.open_ack c 0#u64 una next = ok c') : c'.cwnd = c.cwnd := by
-  cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp h with
-  | zero => rfl
-  | slowStart nonZero => exact absurd rfl nonZero
-  | avoidWait nonZero => exact absurd rfl nonZero
-  | avoidGrow nonZero => exact absurd rfl nonZero
+  rw [TcpEffect.Congestion.open_ack_eq] at h
+  obtain rfl := ok_inj h
+  unfold TcpEffect.Congestion.openAcked
+  rfl
 
 /-- An ACK of no data outside fast recovery preserves the CUBIC epoch and cwnd. -/
 theorem cubic_new_ack_zero_state {c : congestion.Congestion} {cb : congestion.Cubic}
@@ -140,14 +177,14 @@ theorem cubic_new_ack_zero_state {c : congestion.Congestion} {cb : congestion.Cu
     (hnf : c.recovery ≠ .Fast)
     (h : congestion.cubic_new_ack c cb 0#u64 ack rtt now app = ok (c', cb')) :
     c'.cwnd = c.cwnd ∧ cb' = cb := by
-  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
-  | fastRecovery inRecovery _ => exact absurd inRecovery hnf
-  | zeroAcked => exact ⟨rfl, rfl⟩
-  | appLimited _ nonZero => exact absurd rfl nonZero
-  | slowStart _ nonZero => exact absurd rfl nonZero
-  | tcpFriendly _ nonZero => exact absurd rfl nonZero
-  | cubicGrow _ nonZero => exact absurd rfl nonZero
-  | cubicHold _ nonZero => exact absurd rfl nonZero
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb 0#u64 ack rtt now app (c', cb')).mp h with
+  | fast inFast => exact absurd inFast hnf
+  | nothing => exact ⟨rfl, rfl⟩
+  | appLimited _ nonzero => exact absurd rfl nonzero
+  | slow _ nonzero => exact absurd rfl nonzero
+  | friendly _ nonzero => exact absurd rfl nonzero
+  | concave _ nonzero => exact absurd rfl nonzero
+  | flat _ nonzero => exact absurd rfl nonzero
 
 theorem cubic_new_ack_zero_cwnd {c : congestion.Congestion} {cb : congestion.Cubic}
     {ack rtt now : U64} {app : Bool} {c' : congestion.Congestion} {cb' : congestion.Cubic}
@@ -363,6 +400,13 @@ theorem cc_ack_of {od nw : congestion.Congestion} {bytes una next : U64}
     (h : congestion.open_ack od bytes una next = ok nw ∨ (alg = .Cubic ∧ CubicShape od nw)) :
     CcAck alg od nw una.val next.val :=
   h.imp open_ack_step id
+
+theorem cc_ack_hyAcked_of {od nw : congestion.Congestion} {ack bytes una next : U64}
+    {r : Option U64} {alg : congestion.Algorithm}
+    (h : congestion.open_ack (TcpEffect.hyAcked od ack next r) bytes una next = ok nw ∨
+      (alg = .Cubic ∧ CubicShape (TcpEffect.hyAcked od ack next r) nw)) :
+    CcAck alg od nw una.val next.val :=
+  h.imp open_ack_hyAcked_step (fun ⟨ha, hs⟩ => ⟨ha, hs.of_hyAcked⟩)
 
 /-- The cubicOn reading of the log after a receive and its RTT sample and
 urgent report: no user call among them. -/

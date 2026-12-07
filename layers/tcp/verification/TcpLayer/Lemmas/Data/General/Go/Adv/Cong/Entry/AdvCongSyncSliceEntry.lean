@@ -241,20 +241,21 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         cases h2 : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
-    obtain ⟨_, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, xsk, tail, branch, -, -, -, -, xfin⟩ :=
+    obtain ⟨_, r, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, xsk, tail, branch, -, -, -, -, xfin⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have shape : cg.mss = c.congestion.mss ∧ cg.recover = c.congestion.recover ∧
         cg.recovery = .None ∧ cg.duplicate_acks = 0#u64 ∧
         (cg.round_end.val = c.congestion.round_end.val ∨ cg.round_end.val = c.send.max.val) := by
       rcases step with hopen | ⟨-, hshape⟩
-      · obtain ⟨heq, -, -, hround⟩ := open_ack_step hopen
+      · obtain ⟨heq, -, -, -, hround⟩ := open_ack_hyAcked_step hopen
         refine ⟨by rw [heq], by rw [heq], by rw [heq], by rw [heq], ?_⟩
         rcases hround with ⟨h, -⟩ | ⟨h, -⟩
         · exact Or.inl (congrArg UScalar.val h)
         · exact Or.inr h
-      · exact ⟨by rw [hshape.1], by rw [hshape.1], by rw [hshape.1], by rw [hshape.1],
-          Or.inl (by rw [hshape.1])⟩
+      · have hs := hshape.of_hyAcked
+        exact ⟨by rw [hs.1], by rw [hs.1], by rw [hs.1], by rw [hs.1],
+          Or.inl (by rw [hs.1])⟩
     obtain ⟨g1, g2, g3, g4, g5⟩ := shape
     obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13⟩ :=
       entry_core (by rw [xcong, g1]; exact hmss)
@@ -314,13 +315,13 @@ theorem adv_entry_epoch_off (lwE : PoolProofs.Lawful eR eM)
         cases h2 : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
-    obtain ⟨_, cg, x, d, step, xcong, -, -, -, -, -, -, tail, -, -, -, -, epoch, -⟩ :=
+    obtain ⟨_, _, cg, x, d, step, xcong, -, -, -, -, -, -, tail, -, -, -, -, epoch, -⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have hdx : d = x := epoch (fun e => (hepo e).1) hact
     have hcg : cg.recovery = .None := by
       rcases step with hopen | ⟨-, hshape⟩
-      · obtain ⟨heq, -, -, -⟩ := open_ack_step hopen
+      · obtain ⟨heq, -, -, -, -⟩ := open_ack_step hopen
         rw [heq]
       · rw [hshape.1]
     have h1 : c2.congestion.recovery = cg.recovery := by

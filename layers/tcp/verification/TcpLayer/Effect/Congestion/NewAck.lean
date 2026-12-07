@@ -37,7 +37,7 @@ theorem new_ack_fast_eq (c : congestion.Congestion) (bytes una ack next : U64)
     congestion.new_ack c bytes una ack next = congestion.recovery_ack c bytes ack := by
   unfold congestion.new_ack
   cases c with
-  | mk cwnd ssthresh mss duplicate_acks recovery round_end recover repair =>
+  | mk cwnd ssthresh mss duplicate_acks recovery round_end recover repair hystart =>
     dsimp only at h
     subst h
     simp only [Library.bind_ok_pair, ↓reduceIte]
@@ -48,7 +48,7 @@ theorem new_ack_open_eq (c : congestion.Congestion) (bytes una ack next : U64)
     congestion.new_ack c bytes una ack next = congestion.open_ack c bytes una next := by
   unfold congestion.new_ack
   cases c with
-  | mk cwnd ssthresh mss duplicate_acks recovery round_end recover repair =>
+  | mk cwnd ssthresh mss duplicate_acks recovery round_end recover repair hystart =>
     dsimp only at h
     cases recovery with
     | None => simp only [Library.bind_ok_pair, Bool.false_eq_true, ↓reduceIte]

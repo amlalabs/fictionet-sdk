@@ -14,6 +14,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.SampleFromAck
+import TcpLayer.Effect.Arrive.SampleKarn
 
 /-! # What `advance_una` keeps (`TcpLayerTopDataGeneralPredictedRxwKeeps`)
 
@@ -65,15 +67,8 @@ theorem set_retransmit_keeps (x d : conn.Conn B E) (t : U64)
 
 theorem sample_keeps (x d : conn.Conn B E) (echo : U32)
     (h : arrive.Conn.sample iR iM eR eM x echo = ok d) : Keeps d x := by
-  unfold arrive.Conn.sample at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ h
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem refresh_cold_mask_keeps (c d : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok d) : Keeps d c := by
@@ -82,34 +77,16 @@ theorem refresh_cold_mask_keeps (c d : conn.Conn B E)
 
 theorem sample_karn_keeps (x d : conn.Conn B E)
     (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) : Keeps d x := by
-  unfold arrive.Conn.sample_karn at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ h
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Keeps d x := by
-  unfold arrive.Conn.sample_from_ack at h
-  obtain ⟨⟨s, on⟩, hs, h⟩ := bind_ok_inv h
-  have hs_eq : s = x.agreed.stamps := by
-    cases hx : x.agreed.stamps <;> rw [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hs_eq
-  simp only [uncurry_apply_pair] at h
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · exact (sample_karn_keeps iR iM eR eM _ _ h :)
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · simp only [↓reduceIte] at h
-    cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | some p =>
-      obtain ⟨v, echo⟩ := p
-      rw [hs] at h; dsimp only at h
-      exact (sample_keeps iR iM eR eM _ _ _ h :)
+  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
+  | echoed _ _ sample => have kept := sample_keeps iR iM eR eM _ _ _ sample; exact kept
+  | unechoed => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | timed _ _ _ sample => have kept := sample_karn_keeps iR iM eR eM _ _ sample; exact kept
+  | untimed => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem advance_una_cubic_keeps (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) : Keeps d x := by

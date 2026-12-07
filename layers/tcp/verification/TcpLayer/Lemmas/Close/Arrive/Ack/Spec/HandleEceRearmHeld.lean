@@ -25,6 +25,8 @@ import TcpLayer.Effect.Congestion.CubicWMaxUpdate
 import TcpLayer.Effect.Congestion.CubicOnEce
 import TcpLayer.Effect.Congestion.CubicSsthresh
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.Sample
+import TcpLayer.Effect.Arrive.SampleKarn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -218,28 +220,27 @@ theorem ep_round_ack_total (c : conn.Conn B E) (ack : U64) :
 
 /-! ## 3. Total `sample`, `sample_karn`, and `sample_from_ack` -/
 
-/-- An RTT observation at or after its send moves the estimator and records the minimum sample. -/
+/-- An RTT observation at or after its send moves the estimator, records the
+minimum sample and counts the sample in HyStart++'s round (`hySampled`). -/
 theorem observe_rtt_ok (c : conn.Conn B E) (obs : fictionet_core.rtt.TcpSample)
     (t : fictionet_core.rtt.Tcp) (hle : obs.sent_at.val ≤ obs.acknowledged_at.val)
     (ht : fictionet_core.rtt.Tcp.observe c.incarnation.rtt_config c.incarnation.rtt obs = ok t) :
-    ∃ m : U64, arrive.Conn.observe_rtt iR iM eR eM c obs =
-      ok { c with incarnation.rtt := t, incarnation.min_rtt_sample := some m } := by
-  unfold arrive.Conn.observe_rtt
+    ∃ m e : U64, arrive.Conn.observe_rtt iR iM eR eM c obs =
+      ok { c with
+        incarnation.rtt := t, incarnation.min_rtt_sample := some m,
+        incarnation.congestion := TcpEffect.Congestion.hySampled c.incarnation.congestion e } := by
   obtain ⟨e, he, -⟩ := ok_of_spec (UScalar.sub_spec (x := obs.acknowledged_at) (y := obs.sent_at) hle)
-  rw [he, bind_ok]
-  cases hm : c.incarnation.min_rtt_sample with
-  | none => exact ⟨e, by simp only [hm, bind_ok, ht]⟩
-  | some p =>
-    simp only [TcpEffect.min64_eq, TcpEffect.lesser]
-    by_cases hlt : p < e
-    · exact ⟨p, by simp only [hm, hlt, ↓reduceIte, bind_ok, ht]⟩
-    · exact ⟨e, by simp only [hm, hlt, ↓reduceIte, bind_ok, ht]⟩
+  exact ⟨TcpEffect.leastSample c.incarnation.min_rtt_sample e, e,
+    (TcpEffect.observe_rtt_effect iR iM eR eM c _ obs).mpr (.run he ht)⟩
 
 theorem sample_total_spec (c : conn.Conn B E) (echo : U32)
     (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded) :
-    ∃ rtt' m, arrive.Conn.sample iR iM eR eM c echo =
-        ok { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m } ∧
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (r : Option U64), arrive.Conn.sample iR iM eR eM c echo =
+        ok { c with
+          incarnation.rtt := rtt', incarnation.min_rtt_sample := m,
+          incarnation.congestion :=
+            r.elim c.incarnation.congestion (TcpEffect.Congestion.hySampled c.incarnation.congestion) } ∧
       (RttProofs.tcp rtt').Bounded ∧
       (∀ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv →
         let r := core.num.U32.wrapping_sub tv echo
@@ -255,39 +256,41 @@ theorem sample_total_spec (c : conn.Conn B E) (echo : U32)
   by_cases hge : r >= 2147483648#u32
   · have hgev : (core.num.U32.wrapping_sub tv echo).val ≥ 2147483648 := hge
     dsimp only [r] at hge
-    refine ⟨c.incarnation.rtt, c.incarnation.min_rtt_sample, ?_, hbound, fun tv0 htv0 => by
-      rw [htv] at htv0; obtain rfl := Result.ok_injective htv0
-      exact ⟨fun _ => rfl, fun hlt => by omega⟩⟩
-    unfold arrive.Conn.sample
-    simp only [htv, bind_ok, lift, hge, ↓reduceIte]
+    exact ⟨c.incarnation.rtt, c.incarnation.min_rtt_sample, none,
+      (TcpEffect.sample_effect iR iM eR eM c c echo).mpr (.rejected htv hge), hbound,
+      fun tv0 htv0 => by
+        rw [htv] at htv0; obtain rfl := Result.ok_injective htv0
+        exact ⟨fun _ => rfl, fun hlt => by omega⟩⟩
   · have hltv : (core.num.U32.wrapping_sub tv echo).val < 2147483648 := by
       have : ¬ (r.val ≥ 2147483648) := hge; dsimp only [r] at this; omega
-    dsimp only [r] at hge
-    let obs : fictionet_core.rtt.TcpSample :=
-      { sent_at := 0#u64, acknowledged_at := core.convert.num.FromU64U32.from r,
-        retransmitted := false, timestamp_disambiguated := true }
+    let obs : fictionet_core.rtt.TcpSample := TcpEffect.echoSample tv echo
     obtain ⟨rtt', hrtt', hrtt'_eq⟩ := ok_of_spec
       (RttProofs.tcp_observe_spec c.incarnation.rtt_config c.incarnation.rtt obs hvalid hbound)
     have hrep : (RttProofs.sample obs).Representable := by
-      simp only [RttProofs.sample, RttSpec.Tcp.Sample.Representable, RttSpec.clockLimit]
+      simp only [obs, TcpEffect.echoSample, RttProofs.sample, RttSpec.Tcp.Sample.Representable,
+        RttSpec.clockLimit]
       constructor <;> scalar_tac
     have hbound' : (RttProofs.tcp rtt').Bounded := by
       rw [hrtt'_eq]
       exact RttSpec.FiniteTcp.observe_bounded ⟨RttProofs.config c.incarnation.rtt_config, hvalid⟩
         (RttProofs.tcp c.incarnation.rtt) (RttProofs.sample obs) hbound hrep
-    obtain ⟨m, hm⟩ := observe_rtt_ok iR iM eR eM c obs rtt' (by dsimp only [obs]; simp) hrtt'
-    refine ⟨rtt', some m, ?_, hbound', fun tv0 htv0 => by
-      rw [htv] at htv0; obtain rfl := Result.ok_injective htv0
-      exact ⟨fun h => by omega, fun _ => hrtt'_eq⟩⟩
-    unfold arrive.Conn.sample
-    dsimp only [obs, r] at hm
-    simp only [htv, bind_ok, lift, hge, ↓reduceIte, hm]
+    obtain ⟨m, e, hm⟩ := observe_rtt_ok iR iM eR eM c obs rtt'
+      (by simp [obs, TcpEffect.echoSample]) hrtt'
+    exact ⟨rtt', some m, some e,
+      (TcpEffect.sample_effect iR iM eR eM c _ echo).mpr (.observed htv hltv hm), hbound',
+      fun tv0 htv0 => by
+        rw [htv] at htv0; obtain rfl := Result.ok_injective htv0
+        exact ⟨fun h => by omega, fun _ => hrtt'_eq⟩⟩
 
 theorem sample_karn_total_spec (c : conn.Conn B E)
     (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded) :
-    ∃ rtt' m, arrive.Conn.sample_karn iR iM eR eM c =
-        ok { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m, incarnation.karn := { c.incarnation.karn with active := false } } ∧
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (r : Option U64), arrive.Conn.sample_karn iR iM eR eM c =
+        ok { c with
+          incarnation.rtt := rtt', incarnation.min_rtt_sample := m,
+          incarnation.karn := { c.incarnation.karn with active := false },
+          incarnation.congestion :=
+            r.elim c.incarnation.congestion (TcpEffect.Congestion.hySampled c.incarnation.congestion) } ∧
       (RttProofs.tcp rtt').Bounded ∧
       (c.now.val < c.incarnation.karn.sent_at.val → rtt' = c.incarnation.rtt) ∧
       (c.incarnation.karn.sent_at.val ≤ c.now.val →
@@ -296,29 +299,27 @@ theorem sample_karn_total_spec (c : conn.Conn B E)
           (RttProofs.sample
             { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
               retransmitted := false, timestamp_disambiguated := false })) := by
-  unfold arrive.Conn.sample_karn
   by_cases hlt : c.now < c.incarnation.karn.sent_at
   · have hltv : c.now.val < c.incarnation.karn.sent_at.val := hlt
-    exact ⟨c.incarnation.rtt, c.incarnation.min_rtt_sample, by simp [hlt], hbound, fun _ => rfl,
+    exact ⟨c.incarnation.rtt, c.incarnation.min_rtt_sample, none,
+      (TcpEffect.sample_karn_effect iR iM eR eM c _).mpr (.early hlt), hbound, fun _ => rfl,
       fun h => by omega⟩
   · have hgev : c.incarnation.karn.sent_at.val ≤ c.now.val := by
       have : ¬ (c.now.val < c.incarnation.karn.sent_at.val) := hlt; omega
-    let obs : fictionet_core.rtt.TcpSample :=
-      { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
-        retransmitted := false, timestamp_disambiguated := false }
+    let obs : fictionet_core.rtt.TcpSample := TcpEffect.karnSample c
     obtain ⟨rtt', hrtt', hrtt'_eq⟩ := ok_of_spec
       (RttProofs.tcp_observe_spec c.incarnation.rtt_config c.incarnation.rtt obs hvalid hbound)
     have hrep : (RttProofs.sample obs).Representable := by
-      simp only [RttProofs.sample, RttSpec.Tcp.Sample.Representable, RttSpec.clockLimit]
+      simp only [obs, TcpEffect.karnSample, RttProofs.sample, RttSpec.Tcp.Sample.Representable,
+        RttSpec.clockLimit]
       constructor <;> scalar_tac
     have hbound' : (RttProofs.tcp rtt').Bounded := by
       rw [hrtt'_eq]
       exact RttSpec.FiniteTcp.observe_bounded ⟨RttProofs.config c.incarnation.rtt_config, hvalid⟩
         (RttProofs.tcp c.incarnation.rtt) (RttProofs.sample obs) hbound hrep
-    obtain ⟨m, hm⟩ := observe_rtt_ok iR iM eR eM
-      { c with incarnation.karn := { c.incarnation.karn with active := false } } obs rtt' hgev hrtt'
-    dsimp only [obs] at hm
-    exact ⟨rtt', some m, by simp only [hlt, ↓reduceIte]; exact hm, hbound',
+    obtain ⟨m, e, hm⟩ := observe_rtt_ok iR iM eR eM (TcpEffect.unkarned c) obs rtt' hgev hrtt'
+    exact ⟨rtt', some m, some e,
+      (TcpEffect.sample_karn_effect iR iM eR eM c _).mpr (.observed hlt hm), hbound',
       fun h => by omega, fun _ => hrtt'_eq⟩
 
 /-- Subtracting a timestamp emitted with the same connection offset gives

@@ -11,8 +11,10 @@ public import FictionetLayerTcp.Groups.conn_FirstSynAck
 public import FictionetLayerTcp.Groups.conn_Crossing
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
+public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
@@ -33,11 +35,17 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
+public import FictionetLayerTcp.Groups.congestion_NO_RTT
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
+public import FictionetLayerTcp.Groups.congestion_hystart_on
+public import FictionetLayerTcp.Groups.congestion_CSS_ROUNDS
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
+public import FictionetLayerTcp.Groups.congestion_N_RTT_SAMPLE
+public import FictionetLayerTcp.Groups.congestion_MIN_RTT_DIVISOR
+public import FictionetLayerTcp.Groups.congestion_MAX_RTT_THRESH
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,6 +63,123 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
+/-- [fictionet_layer_tcp::congestion::MIN_RTT_THRESH]
+    Source: 'layers/tcp/src/congestion.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def congestion.MIN_RTT_THRESH : Std.U64 := 4#u64
+
+/-- [fictionet_layer_tcp::congestion::hystart_sample]:
+    Source: 'layers/tcp/src/congestion.rs'
+    Visibility: public -/
+def congestion.hystart_sample
+  (c : congestion.Congestion) (rtt : Std.U64) :
+  Result congestion.Congestion
+  := do
+  let b ← congestion.hystart_on c
+  if b
+  then
+    let current ← seq.min64 c.hystart.current_round_min_rtt rtt
+    let count ←
+      lift (core.num.U64.saturating_add c.hystart.rtt_sample_count 1#u64)
+    if count < congestion.N_RTT_SAMPLE
+    then
+      ok
+        {
+          c
+            with
+            hystart :=
+              {
+                c.hystart
+                  with
+                  current_round_min_rtt := current, rtt_sample_count := count
+              }
+        }
+    else
+      if c.hystart.css_baseline_min_rtt = congestion.NO_RTT
+      then
+        if (current = congestion.NO_RTT) || (c.hystart.last_round_min_rtt =
+          congestion.NO_RTT)
+        then
+          ok
+            {
+              c
+                with
+                hystart :=
+                  {
+                    c.hystart
+                      with
+                      current_round_min_rtt := current,
+                      rtt_sample_count := count
+                  }
+            }
+        else
+          let i ← c.hystart.last_round_min_rtt / congestion.MIN_RTT_DIVISOR
+          let i1 ← seq.min64 i congestion.MAX_RTT_THRESH
+          let thresh ← seq.max64 congestion.MIN_RTT_THRESH i1
+          let i2 ←
+            lift (core.num.U64.saturating_add c.hystart.last_round_min_rtt
+              thresh)
+          if current >= i2
+          then
+            ok
+              {
+                c
+                  with
+                  hystart :=
+                    {
+                      c.hystart
+                        with
+                        current_round_min_rtt := current,
+                        rtt_sample_count := count,
+                        css_baseline_min_rtt := current,
+                        css_rounds := 1#u64
+                    }
+              }
+          else
+            ok
+              {
+                c
+                  with
+                  hystart :=
+                    {
+                      c.hystart
+                        with
+                        current_round_min_rtt := current,
+                        rtt_sample_count := count
+                    }
+              }
+      else
+        if current < c.hystart.css_baseline_min_rtt
+        then
+          ok
+            {
+              c
+                with
+                hystart :=
+                  {
+                    c.hystart
+                      with
+                      current_round_min_rtt := current,
+                      rtt_sample_count := count,
+                      css_baseline_min_rtt := congestion.NO_RTT,
+                      css_rounds := 0#u64
+                  }
+            }
+        else
+          ok
+            {
+              c
+                with
+                hystart :=
+                  {
+                    c.hystart
+                      with
+                      current_round_min_rtt := current,
+                      rtt_sample_count := count
+                  }
+            }
+  else ok c
+
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::observe_rtt]:
     Source: 'layers/tcp/src/arrive.rs' -/
 def arrive.Conn.observe_rtt
@@ -71,6 +196,7 @@ def arrive.Conn.observe_rtt
     match self.incarnation.min_rtt_sample with
     | none => ok elapsed
     | some previous => seq.min64 previous elapsed
+  let c ← congestion.hystart_sample self.incarnation.congestion elapsed
   let t ←
     fictionet_core.rtt.Tcp.observe self.incarnation.rtt_config
       self.incarnation.rtt observation
@@ -79,7 +205,11 @@ def arrive.Conn.observe_rtt
       self
         with
         incarnation :=
-          { self.incarnation with rtt := t, min_rtt_sample := (some i) }
+          {
+            self.incarnation
+              with
+              congestion := c, rtt := t, min_rtt_sample := (some i)
+          }
     }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::sample]:
@@ -166,6 +296,9 @@ def arrive.Conn.sample_from_ack
   (ack : Std.U64) :
   Result (conn.Conn B E)
   := do
+  let c ←
+    congestion.hystart_round self.incarnation.congestion ack
+      self.incarnation.send.max
   let (s, on) ←
     match self.incarnation.agreed.stamps with
     | conn.Stamps.Off => ok (conn.Stamps.Off, false)
@@ -183,6 +316,7 @@ def arrive.Conn.sample_from_ack
                 self.incarnation
                   with
                   agreed := { self.incarnation.agreed with stamps := s },
+                  congestion := c,
                   karn := { self.incarnation.karn with active := false }
               }
         }
@@ -199,6 +333,7 @@ def arrive.Conn.sample_from_ack
                 self.incarnation
                   with
                   agreed := { self.incarnation.agreed with stamps := s },
+                  congestion := c,
                   karn := { self.incarnation.karn with active := false }
               }
         } echo
@@ -215,7 +350,8 @@ def arrive.Conn.sample_from_ack
               {
                 self.incarnation
                   with
-                  agreed := { self.incarnation.agreed with stamps := s }
+                  agreed := { self.incarnation.agreed with stamps := s },
+                  congestion := c
               }
         }
     else
@@ -227,7 +363,8 @@ def arrive.Conn.sample_from_ack
               {
                 self.incarnation
                   with
-                  agreed := { self.incarnation.agreed with stamps := s }
+                  agreed := { self.incarnation.agreed with stamps := s },
+                  congestion := c
               }
         }
 

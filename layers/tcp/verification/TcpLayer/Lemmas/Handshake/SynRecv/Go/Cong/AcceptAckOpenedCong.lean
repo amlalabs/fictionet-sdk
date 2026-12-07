@@ -282,7 +282,7 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
     cases hb : (b2 && b3)
     · rw [hb] at h3
       obtain ⟨cong2, -, rx2⟩ := s2Quiet hb
-      obtain ⟨bytes, cg, hcg, hc3, hk3, -, hacked, hzero, -, -, hfinB⟩ :=
+      obtain ⟨bytes, r, cg, hcg, hc3, hk3, -, hacked, hzero, -, -, hfinB⟩ :=
         advance_una_inner_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
           (by rw [cong2]; exact hmss) hnf2 rx2
       -- an ACK at most ISS + 1, or one past a FIN at most at ISS + 1, acknowledges no text
@@ -298,16 +298,16 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
         · have hb := hfinB at' (s2Fin.trans hs)
           omega
       have hdr : cg.duplicate_acks = 0#u64 ∧ cg.recovery = .None ∧
-          cg.recover = self2.congestion.recover ∧ cg.ssthresh = self2.congestion.ssthresh := by
+          cg.recover = self2.congestion.recover ∧ cg.ssthresh.val ≤ self2.congestion.ssthresh.val := by
         rcases hcg with h | ⟨-, h⟩
-        · have e := (open_ack_step h).1
+        · obtain ⟨e, hss, -⟩ := TcpLayerTopDataGeneralGoAdvCong.open_ack_hyAcked_step h
           exact ⟨congrArg congestion.Congestion.duplicate_acks e,
-            congrArg congestion.Congestion.recovery e, by rw [e], by rw [e]⟩
-        · unfold CubicShape at h
-          exact ⟨congrArg congestion.Congestion.duplicate_acks h.1,
-            congrArg congestion.Congestion.recovery h.1, by rw [h.1], by rw [h.1]⟩
+            congrArg congestion.Congestion.recovery e, by rw [e], hss⟩
+        · have hs := h.of_hyAcked
+          exact ⟨congrArg congestion.Congestion.duplicate_acks hs.1,
+            congrArg congestion.Congestion.recovery hs.1, by rw [hs.1], hs.2.1⟩
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [hc3, cc_step_mss hcg]; exact s2Mss
+      · rw [hc3, cc_step_mss hcg, TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss]; exact s2Mss
       · rw [hc3]; exact hdr.1
       · rw [hc3]; exact hdr.2.1
       · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
@@ -315,17 +315,19 @@ theorem accept_ack_opened_cong (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs
         obtain ⟨cwnd, epoch⟩ := hzero (hb0 hai)
         exact ⟨Nat.le_of_eq (by rw [hc3, cwnd, cong2]), fun active => eceEpoch (by rwa [← epoch])⟩
       · rw [hc3, hdr.2.2.1, s2Recover]
-      · rw [hc3, hdr.2.2.2]; exact s2Ss
+      · rw [hc3]; exact hdr.2.2.2.trans s2Ss
     · rw [hb] at h3
-      obtain ⟨hc3, hk3, epoch⟩ := TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece_with_epoch (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
+      obtain ⟨r, hc3, hk3, epoch⟩ := TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece_with_epoch (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
         hnf2
-      refine ⟨(congrArg congestion.Congestion.mss hc3).trans s2Mss,
+      have hhy := TcpLayerCongestionHyStartOnly.hyAcked self2.congestion ack self2.send.max r
+      refine ⟨(by rw [hc3, hhy] : self3.congestion.mss = self2.congestion.mss).trans s2Mss,
         congrArg congestion.Congestion.duplicate_acks hc3,
         congrArg congestion.Congestion.recovery hc3, ?_, ?_, ?_, ?_⟩
       · rw [hk3.2.2.2.2, s2Prev, hprev, prevAfter_zero]
-      · exact fun _ => ⟨by rw [hc3]; exact s2Cwnd, fun active => eceEpoch (by rwa [← epoch])⟩
-      · exact (congrArg congestion.Congestion.recover hc3).trans s2Recover
-      · rw [hc3]; exact s2Ss
+      · exact fun _ => ⟨by rw [hc3, hhy]; exact s2Cwnd, fun active => eceEpoch (by rwa [← epoch])⟩
+      · exact (by rw [hc3, hhy] : self3.congestion.recover = self2.congestion.recover).trans s2Recover
+      · rw [hc3]
+        exact (TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le _ _ _ _).trans s2Ss
   obtain ⟨s3Mss, s3Dup, s3Rec, s3Prev, s3Cwnd, s3Recover, s3Ss⟩ := hself3
   -- the scoreboard after the ACK lies within [SEG.ACK, SND.MAX]
   have hboard3 : TcpLayerSackInv.RunsInv lwE self3.sacked ack.val x.send.max.val := by

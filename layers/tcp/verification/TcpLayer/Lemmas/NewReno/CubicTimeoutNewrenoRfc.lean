@@ -25,6 +25,7 @@ import TcpLayer.Effect.Congestion.CubicTimeout
 import TcpLayer.Effect.Congestion.OpenAck
 import TcpLayer.Effect.Congestion.NewAck
 import TcpLayer.Effect.Congestion.CubicNewAck
+import TcpProtoSpec.HyStart
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -212,14 +213,16 @@ with SND.NXT at `next`.
   `new_ack_sack_rfc`.
 * Otherwise fast recovery is not running after it, ssthresh and `recover`
   stay, an ACK of no octets leaves cwnd, slow start (`cwnd < ssthresh`)
-  grows cwnd by equation (2) on every ACK, and congestion avoidance grows it
-  by equation (2) once per round: while `una` is below `round_end` (SND.NXT
-  at the last raise) cwnd stays, and a raise moves `round_end` to `next`.
+  grows cwnd by equation (2) on every ACK, and by HyStart++'s CSS increase
+  (`TcpProtoSpec.HyStart.cssIncrease`, RFC 9406 §4.2) while in Conservative
+  Slow Start (ssthresh at its initial value, the largest window, and a CSS
+  baseline set), and congestion avoidance grows it by equation (2) once per
+  round: while `una` is below `round_end` (SND.NXT at the last raise) cwnd
+  stays, and a raise moves `round_end` to `next`.
   Growth stops at the largest advertised window, 65535 * 2^14 octets (RFC
   5681 §3.1 bounds each increase from above; Linux caps with
   `snd_cwnd_clamp`). -/
 theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
-    (hno : c.cwnd.val + min bytes.val c.mss.val ≤ UScalar.max .U64)
     (h : congestion.new_ack c bytes una ack next = ok c') :
     (c.recovery = .Fast → c.repair = .Partial → ∀ flight : Nat,
       TcpProtoSpec.NewReno.RecoveryAckOk nr⟦c⟧ ack.val bytes.val flight
@@ -229,8 +232,13 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
       c'.recover = c.recover ∧ c'.mss = c.mss ∧ c'.repair = c.repair ∧
       (bytes.val = 0 → c'.cwnd = c.cwnd) ∧
       (0 < bytes.val → c.cwnd.val < c.ssthresh.val →
-        c'.cwnd.val =
-          min (TcpProtoSpec.NewReno.equation2 c.cwnd.val bytes.val c.mss.val) 1073725440) ∧
+        (c.ssthresh.val = 1073725440 ∧ c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615 →
+          c'.cwnd.val =
+            min (c.cwnd.val + TcpProtoSpec.HyStart.cssIncrease bytes.val c.mss.val) 1073725440) ∧
+        (¬ (c.ssthresh.val = 1073725440 ∧
+            c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615) →
+          c'.cwnd.val =
+            min (TcpProtoSpec.NewReno.equation2 c.cwnd.val bytes.val c.mss.val) 1073725440)) ∧
       (0 < bytes.val → c.ssthresh.val ≤ c.cwnd.val →
         (una.val < c.round_end.val → c'.cwnd = c.cwnd ∧ c'.round_end = c.round_end) ∧
         (c.round_end.val ≤ una.val →
@@ -243,34 +251,55 @@ theorem new_ack_rfc (c c' : congestion.Congestion) (bytes una ack next : U64)
       fun hnf => absurd hfast hnf⟩
   | openAck hnf hopen =>
     refine ⟨(fun hf => absurd hf hnf), fun _ => ?_⟩
-    unfold TcpProtoSpec.NewReno.equation2
-    have hlwv : (1073725440#u64 : U64).val = 1073725440 := rfl
-    cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp hopen with
-    | zero isZero =>
-      have h0' : bytes.val = 0 := by rw [isZero]; rfl
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun hp => by omega, fun hp => by omega⟩
-    | @slowStart i i3 nonZero hss' hi hi3 =>
-      have h0' : bytes.val ≠ 0 := fun hz => nonZero (UScalar.eq_of_val_eq (by rw [hz]; rfl))
-      have hmin := TcpEffect.min64_val hi
-      have hadd := core.num.U64.saturating_add_val_eq c.cwnd i
-      have hcap := TcpEffect.min64_val hi3
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ _ => ?_,
-        fun _ hle => absurd hss' (by omega)⟩
-      show i3.val = min (c.cwnd.val + min bytes.val c.mss.val) 1073725440
-      omega
-    | avoidWait nonZero hss' hlt' =>
-      have h0' : bytes.val ≠ 0 := fun hz => nonZero (UScalar.eq_of_val_eq (by rw [hz]; rfl))
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => by omega,
-        fun _ _ => ⟨fun _ => ⟨rfl, rfl⟩, fun hge => by omega⟩⟩
-    | @avoidGrow i i3 nonZero hss' hlt' hi hi3 =>
-      have h0' : bytes.val ≠ 0 := fun hz => nonZero (UScalar.eq_of_val_eq (by rw [hz]; rfl))
-      have hmin := TcpEffect.min64_val hi
-      have hadd := core.num.U64.saturating_add_val_eq c.cwnd i
-      have hcap := TcpEffect.min64_val hi3
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => by omega,
-        fun _ _ => ⟨fun hl => by omega, fun _ => ⟨?_, rfl⟩⟩⟩
-      show i3.val = min (c.cwnd.val + min bytes.val c.mss.val) 1073725440
-      omega
+    rw [TcpEffect.Congestion.open_ack_eq] at hopen
+    obtain rfl := ok_inj hopen
+    unfold TcpProtoSpec.NewReno.equation2 TcpProtoSpec.HyStart.cssIncrease
+    have grownVal := TcpEffect.Congestion.grown_val c
+    have stepVal := TcpEffect.Congestion.slowStartStep_val c bytes
+    have lesserVal := TcpEffect.lesser_val bytes c.mss
+    unfold TcpEffect.Congestion.openAcked
+    split
+    · rename_i h0
+      have h0' : bytes.val = 0 := by rw [h0]; rfl
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun hp => by omega, fun hp => by omega⟩
+    · rename_i h0
+      have h0' : bytes.val ≠ 0 := fun hz => h0 (UScalar.eq_of_val_eq (by rw [hz]; rfl))
+      split
+      · rename_i hss
+        have hss' : c.cwnd.val < c.ssthresh.val := hss
+        refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ _ => ⟨?_, ?_⟩,
+          fun _ hle => absurd hss' (by omega)⟩
+        · intro css
+          have inCss : TcpEffect.Congestion.inCss c = true :=
+            (TcpEffect.Congestion.inCss_true c).mpr
+              ⟨css.1, by rw [congestion.NO_RTT_val]; exact css.2⟩
+          show (TcpEffect.Congestion.grown c _).val = _
+          rw [grownVal, stepVal, inCss]
+          rfl
+        · intro notCss
+          have inCss : TcpEffect.Congestion.inCss c = false := by
+            cases e : TcpEffect.Congestion.inCss c
+            · rfl
+            · exact absurd (by
+                have := (TcpEffect.Congestion.inCss_true c).mp e
+                rw [congestion.NO_RTT_val] at this
+                exact this) notCss
+          show (TcpEffect.Congestion.grown c _).val = _
+          rw [grownVal, stepVal, inCss]
+          rfl
+      · rename_i hss
+        have hss' : ¬ c.cwnd.val < c.ssthresh.val := hss
+        split
+        · rename_i hlt
+          have hlt' : una.val < c.round_end.val := hlt
+          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => absurd hl hss',
+            fun _ _ => ⟨fun _ => ⟨rfl, rfl⟩, fun hge => absurd hlt' (by omega)⟩⟩
+        · rename_i hlt
+          have hlt' : ¬ una.val < c.round_end.val := hlt
+          refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun hz => absurd hz h0', fun _ hl => absurd hl hss',
+            fun _ _ => ⟨fun hl => absurd hl hlt', fun _ => ⟨?_, rfl⟩⟩⟩
+          show (TcpEffect.Congestion.grown c _).val = _
+          rw [grownVal, lesserVal]
 
 section Conn
 
@@ -455,14 +484,15 @@ theorem cubic_new_ack_fast (c c' : congestion.Congestion) (cb cb' : congestion.C
     (hfast : c.recovery = .Fast)
     (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb')) :
     congestion.recovery_ack c acked ack = ok c' ∧ cb' = { cb with epoch_active := false } := by
-  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
-  | fastRecovery _ call => exact ⟨call, rfl⟩
-  | zeroAcked notFast _ => exact absurd hfast notFast
-  | appLimited notFast _ _ => exact absurd hfast notFast
-  | slowStart notFast _ _ _ _ _ => exact absurd hfast notFast
-  | tcpFriendly notFast _ _ _ _ _ _ _ _ _ => exact absurd hfast notFast
-  | cubicGrow notFast _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hfast notFast
-  | cubicHold notFast _ _ _ _ _ _ _ _ _ _ _ => exact absurd hfast notFast
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt_ms now app_limited
+      (c', cb')).mp h with
+  | fast _ recovery => exact ⟨recovery, rfl⟩
+  | nothing notFast => exact absurd hfast notFast
+  | appLimited notFast => exact absurd hfast notFast
+  | slow notFast => exact absurd hfast notFast
+  | friendly notFast => exact absurd hfast notFast
+  | concave notFast => exact absurd hfast notFast
+  | flat notFast => exact absurd hfast notFast
 
 /-- RFC 6582 §3.2 step 3 for CUBIC without SACK (`Repair::Partial`):
 `cubic_new_ack` in fast recovery is `TcpProtoSpec.NewReno.RecoveryAckOk`

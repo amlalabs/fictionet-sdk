@@ -384,11 +384,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// The RTT sample of an advancing ACK: from the echoed timestamp when
-    /// Timestamps were agreed (RFC 7323 section 4.1), else from Karn's
-    /// non-timestamp measurement (RFC 6298 section 3, MUST-18).
+    /// The RTT sample of an advancing ACK up to `ack`: from the echoed
+    /// timestamp when Timestamps were agreed (RFC 7323 section 4.1), else
+    /// from Karn's non-timestamp measurement (RFC 6298 section 3, MUST-18).
+    /// The round of `HyStart++` ends first when the ACK passes it (RFC 9406
+    /// section 4.2), so the sample counts in the round the ACK starts.
     #[inline]
     fn sample_from_ack(&mut self, stamps: Option<(u32, u32)>, ack: u64) {
+        let next = self.incarnation.send.max;
+        congestion::hystart_round(&mut self.incarnation.congestion, ack, next);
         let on = matches!(self.incarnation.agreed.stamps, Stamps::On);
         if on {
             self.incarnation.karn.active = false;
@@ -445,6 +449,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             Some(previous) => min64(previous, elapsed),
             None => elapsed,
         });
+        congestion::hystart_sample(&mut self.incarnation.congestion, elapsed);
         Estimator::observe(
             &self.incarnation.rtt_config,
             &mut self.incarnation.rtt,

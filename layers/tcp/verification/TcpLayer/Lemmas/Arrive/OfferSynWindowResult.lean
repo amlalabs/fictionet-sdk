@@ -287,16 +287,6 @@ theorem set_retransmit_frame (x d : conn.Conn B E) (t : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
-/-- An RTT observation changes only the estimator and the minimum sample. -/
-theorem observe_rtt_result (x d : conn.Conn B E) (ob : fictionet_core.rtt.TcpSample)
-    (h : arrive.Conn.observe_rtt iR iM eR eM x ob = ok d) :
-    ∃ t m, d = { x with incarnation.rtt := t, incarnation.min_rtt_sample := m } := by
-  unfold arrive.Conn.observe_rtt at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨m, -, h⟩ := bind_ok_inv h
-  obtain ⟨t, -, h⟩ := bind_ok_inv h
-  exact ⟨t, some m, (ok_inj h).symm⟩
-
 theorem advance_una_cubic_frame (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by

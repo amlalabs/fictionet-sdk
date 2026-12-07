@@ -552,19 +552,32 @@ theorem est_adv_cubic_sync {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)
       exact establishedRx
   have retained : c'.congestion.recovery ≠ .Fast := by rwa [congestion]
   change rowCubicSync c' inc'
-  refine TcpLayerTopCubicSync.rowCubicSync_ack_record (inc' := inc') (t := x.t)
-    matched.cubic_sync four live fast retained
-    oldRecord oldWindow oldThreshold oldMss enable newAck noRecovery noEpisode
-    (fun e member => ⟨(quietHead e member).1, (quietHead e member).2.1, (quietHead e member).2.2.1⟩)
-    beforeRecord rfl log establishedNew algorithm iss (by rw [una]; exact advances.le)
-    (by rw [una]; omega) ?_
   rcases TcpLayerTopDataGeneralGoAdvCongCc.adv_open_epoch (runsLaw laws) env.sacked limit env.cong
       notSynReceived live env.next_lim env.send_shift go lifted advances within fast quiet env.cold
-      noCut with ⟨epoch, window⟩ | ⟨reno, epoch⟩ | ⟨bytes, cubic, bound, ack', rtt, now', app, call⟩
-  · exact Or.inl ⟨by rw [cc]; exact epoch, by rw [congestion]; exact window⟩
-  · exact Or.inr (Or.inl ⟨reno, by rw [cc]; exact epoch⟩)
-  · exact Or.inr (Or.inr ⟨bytes, ack', rtt, now', app, cubic,
-      by rw [congestion, cc]; exact call, by rwa [counted]⟩)
+      noCut with ⟨epoch, window⟩ | ⟨reno, epoch⟩ | ⟨hoff, -, -⟩ | ⟨bytes, cubic, bound, ack', rtt, now', app, call⟩
+  · exact TcpLayerTopCubicSync.rowCubicSync_ack_record (inc' := inc') (t := x.t)
+      matched.cubic_sync four live fast retained
+      oldRecord oldWindow oldThreshold oldMss enable newAck noRecovery noEpisode
+      (fun e member => ⟨(quietHead e member).1, (quietHead e member).2.1, (quietHead e member).2.2.1⟩)
+      beforeRecord rfl log establishedNew algorithm iss (by rw [una]; exact advances.le)
+      (by rw [una]; omega)
+      (Or.inl ⟨by rw [cc]; exact epoch, by rw [congestion]; exact window⟩)
+  · exact TcpLayerTopCubicSync.rowCubicSync_ack_record (inc' := inc') (t := x.t)
+      matched.cubic_sync four live fast retained
+      oldRecord oldWindow oldThreshold oldMss enable newAck noRecovery noEpisode
+      (fun e member => ⟨(quietHead e member).1, (quietHead e member).2.1, (quietHead e member).2.2.1⟩)
+      beforeRecord rfl log establishedNew algorithm iss (by rw [una]; exact advances.le)
+      (by rw [una]; omega)
+      (Or.inr (Or.inl ⟨reno, by rw [cc]; exact epoch⟩))
+  · exact TcpLayerTopCubicSync.rowCubicSync_of_epoch_false (by rw [cc]; exact hoff)
+  · exact TcpLayerTopCubicSync.rowCubicSync_ack_record (inc' := inc') (t := x.t)
+      matched.cubic_sync four live fast retained
+      oldRecord oldWindow oldThreshold oldMss enable newAck noRecovery noEpisode
+      (fun e member => ⟨(quietHead e member).1, (quietHead e member).2.1, (quietHead e member).2.2.1⟩)
+      beforeRecord rfl log establishedNew algorithm iss (by rw [una]; exact advances.le)
+      (by rw [una]; omega)
+      (Or.inr (Or.inr ⟨bytes, ack', rtt, now', app, cubic,
+        by rw [congestion, cc]; exact call, by rwa [counted]⟩))
 
 theorem adv_open_fields {P : Fld → Prop} (haor : P .ack_owed_read)
     (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync) (h4 : P .alive_sync)

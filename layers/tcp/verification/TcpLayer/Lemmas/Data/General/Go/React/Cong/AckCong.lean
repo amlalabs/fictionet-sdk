@@ -147,7 +147,7 @@ theorem handle_ece_epoch {c d : conn.Conn B E}
         rw [shape]
         change paced.congestion.cwnd = c.congestion.cwnd
         exact congrArg congestion.Congestion.cwnd kept.2
-    · obtain ⟨⟨_, _, _, _, _, _, _, _, cc⟩, selected, run⟩ := bind_ok_inv run
+    · obtain ⟨⟨_, _, _, _, _, _, _, _, _, cc⟩, selected, run⟩ := bind_ok_inv run
       dsimp only at run
       obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ run
       cases algorithm : c.settings.algorithm <;> rw [algorithm] at selected
@@ -157,7 +157,7 @@ theorem handle_ece_epoch {c d : conn.Conn B E}
         refine Or.inr ⟨?_, fun impossible => by cases impossible⟩
         rw [shape]
         show cc.cubic = c.cc.cubic
-        rw [← fields.2.2.2.2.2.2.2.2]
+        rw [← fields.2.2.2.2.2.2.2.2.2]
       · obtain ⟨⟨reduced, cb⟩, cut, selected⟩ := bind_ok_inv selected
         obtain ⟨_, _, selected⟩ := bind_ok_inv selected
         obtain ⟨_, _, selected⟩ := bind_ok_inv selected
@@ -168,7 +168,7 @@ theorem handle_ece_epoch {c d : conn.Conn B E}
         apply Or.inl
         rw [shape]
         show cc.cubic.epoch_active = false
-        rw [← fields.2.2.2.2.2.2.2.2]
+        rw [← fields.2.2.2.2.2.2.2.2.2]
         exact stopped
 
 /-- A duplicate ACK outside fast recovery either ends the epoch on loss or

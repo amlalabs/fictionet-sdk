@@ -74,6 +74,10 @@ theorem RK.lostP {x d : conn.Conn B E} (h : RK x d) (hx : LostP x) : LostP d := 
 theorem Keeps.rk {x d : conn.Conn B E} (h : Keeps x d) : RK x d :=
   { rxt_kept := by rw [h.cold], resend_kept := h.resend, recovery_kept := by rw [h.cong] }
 
+theorem SampleKeeps.rk {x d : conn.Conn B E} (h : SampleKeeps x d) : RK x d :=
+  { rxt_kept := by rw [h.cold], resend_kept := h.resend,
+    recovery_kept := by rw [h.cong] }
+
 section Steps
 variable (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -161,7 +165,7 @@ theorem advance_una_cold_retx (y d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨⟨o, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have k1 : RK y x1 := by
-    have kept := Keeps.rk (sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1)
+    have kept := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1)
     exact kc.trans {
       rxt_kept := kept.rxt_kept, resend_kept := kept.resend_kept
       recovery_kept := kept.recovery_kept }
@@ -267,7 +271,7 @@ theorem advance_una_inner_retx (x d : conn.Conn B E) (ack : U64) (stamps : Optio
     split at hx1
     · exact advance_una_cold_retx iR iM eR eM y x1 _ ack _ stamps ece hx1
     · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      have k2 := Keeps.rk (sample_from_ack_keeps iR iM eR eM y x2 stamps ack hx2)
+      have k2 := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM y x2 stamps ack hx2)
       obtain ⟨⟨r1, b⟩, hrb, hx1⟩ := bind_ok_inv hx1
       have hr : r1 = x2.incarnation.congestion.recovery ∧
           (b = true ↔ x2.incarnation.congestion.recovery = .Fast) := by

@@ -30,6 +30,7 @@ import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Congestion.Flight
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.TxTsval
+import TcpLayer.Lemmas.Congestion.HyStartOnly
 
 /-! # TcpLayerTopCloseArriveUnaSpec: advance_una_cubic, advance_una_cold and the Karn sample -/
 
@@ -220,15 +221,27 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     reopen := { c.reopen with saved := tws, from_tw := ftw },
     incarnation.send_cold := { cold with urgent_active := uact },
     sacked := sk }
-  obtain ⟨rtt', minRtt, ka1, hsamp, hbound', on, off, observed⟩ :=
+  obtain ⟨rtt', minRtt, ka1, r, hsamp, hbound', on, off, observed⟩ :=
     sample_from_ack_observation_spec iR iM eR eM c0 stamps ack hvalid hbound
+  obtain ⟨cgS, hcgS⟩ : ∃ cgS : congestion.Congestion,
+      TcpEffect.hyAcked c0.incarnation.congestion ack c0.incarnation.send.max r = cgS := ⟨_, rfl⟩
+  rw [hcgS] at hsamp
+  have hS : TcpLayerCongestionHyStartOnly.HyStartOnly c.incarnation.congestion cgS := by
+    rw [← hcgS]; exact TcpLayerCongestionHyStartOnly.hyAcked _ _ _ r
+  have hrecovS : cgS.recovery = c.incarnation.congestion.recovery := by rw [hS]
+  have hrepS : cgS.repair = c.congestion.repair := by rw [hS]
+  have hrecoverS : cgS.recover = c.congestion.recover := by rw [hS]
+  have hmssS : cgS.mss = c.congestion.mss := by rw [hS]
+  have hwfS : CongestionWf cgS c.incarnation.cc.cubic :=
+    ⟨by rw [hmssS]; exact hwf.1, by rw [hrecoverS]; exact hwf.2.1, by rw [hrecoverS]; exact hwf.2.2⟩
   have sampleKeeps : ka1 = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off :=
     active_karn_after_sample_iff (c := c0) (ack := ack) (fun h => (on h).1)
       (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
   let self1 : conn.Conn B E := { c0 with
     incarnation.rtt := rtt'
     incarnation.min_rtt_sample := minRtt
-    incarnation.karn := { c.incarnation.karn with active := ka1 } }
+    incarnation.karn := { c.incarnation.karn with active := ka1 }
+    incarnation.congestion := { cgS with recovery := c.incarnation.congestion.recovery } }
   have hs1_sk : TcpLayerSackInv.RunsInv lwE self1.sacked (self1.incarnation.send.una.val + 1) self1.incarnation.send.max.val := by
     simpa [self1, c0, cleared, huna_eq] using hsk_inv
   have hs1_um : self1.incarnation.send.una.val ≤ self1.incarnation.send.max.val := by simpa [self1, c0, cleared, huna_eq] using hack_le_max
@@ -302,7 +315,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       | false =>
         exact ⟨self1.incarnation.resend, { self1.incarnation.congestion with duplicate_acks := 0#u64, recovery := .None },
           ka1, { self1.incarnation.send_cold with ep_seg_sent := ep_s }, c.incarnation.cc.cubic,
-          by simp only [Bool.false_eq_true, ↓reduceIte]; rfl, hwf, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          by simp only [Bool.false_eq_true, ↓reduceIte]; rfl, hwfS, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrepS, hrecoverS, hmssS⟩
       | true =>
         simp only [↓reduceIte]
         by_cases hgt : ack > self1.incarnation.congestion.recover
@@ -312,7 +325,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
               cwnd := cap, ssthresh := cap, duplicate_acks := 0#u64,
               recovery := .None, round_end := self1.incarnation.send.max },
             ka1, { self1.incarnation.send_cold with ep_seg_sent := ep_s }, { c.incarnation.cc.cubic with epoch_active := false },
-            ?_, hwf, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            ?_, hwfS, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrepS, hrecoverS, hmssS⟩
           simp only [hgt, ↓reduceIte, hcap0, hcap, bind_ok]; rfl
         · obtain ⟨advanced, advancedRun, _, _, _⟩ :=
             TcpLayerTopCloseArriveCcSpec.recovery_ack_total_spec
@@ -323,9 +336,9 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
             incarnation.congestion := { self1.incarnation.congestion with cwnd := window, duplicate_acks := 0#u64 },
             incarnation.send_cold := { self1.incarnation.send_cold with ep_seg_sent := ep_s } }
           obtain ⟨rs2, cw2, ka2, sc2, hra, h1, h2, h3, h4, h5, h6, h7, hactive⟩ :=
-            recovery_acked_total_keep iR iM eR eM lwE c_in hs1_sk hs1_um hs1_ml hwf
+            recovery_acked_total_keep iR iM eR eM lwE c_in hs1_sk hs1_um hs1_ml hwfS
           refine ⟨rs2, { c_in.incarnation.congestion with cwnd := cw2 }, ka2, sc2, c.incarnation.cc.cubic, ?_,
-            hwf, h1, h2, h3, h4, h5, h6, h7, hactive, rfl, rfl, rfl⟩
+            hwfS, h1, h2, h3, h4, h5, h6, h7, hactive, hrepS, hrecoverS, hmssS⟩
           simp only [hgt, ↓reduceIte, advancedRun, bind_ok, windowRun]
           change arrive.Conn.recovery_acked iR iM eR eM c_in = _
           rw [hra]
@@ -354,14 +367,15 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
           obtain ⟨cg3, hcg3, hm3, hrec3, repair, _⟩ :=
             new_ack_total_spec { self1.incarnation.congestion with recovery := c.incarnation.congestion.recovery } acked una ack self1.incarnation.send.max
           refine ⟨cg3, c.incarnation.cc.cubic, ?_,
-            ⟨by rw [hm3]; exact hwf.1, by rw [hrec3]; exact hwf.2.1, by rw [hrec3]; exact hwf.2.2⟩, repair, hrec3, hm3⟩
+            ⟨by rw [hm3]; exact hwfS.1, by rw [hrec3]; exact hwfS.2.1, by rw [hrec3]; exact hwfS.2.2⟩,
+            repair.trans hrepS, hrec3.trans hrecoverS, hm3.trans hmssS⟩
           simp only [hcg3, bind_ok]; rfl
         | Cubic =>
           let c_in : conn.Conn B E := { self1 with
             incarnation.congestion := { self1.incarnation.congestion with recovery := c.incarnation.congestion.recovery },
             incarnation.send_cold := { self1.incarnation.send_cold with ep_seg_sent := ep_s } }
-          obtain ⟨cg3, cb3, hcub, hwf3, repair, recover, mss⟩ := advance_una_cubic_total_spec iR iM eR eM c_in ack acked self1.incarnation.send.max hwf
-          refine ⟨cg3, cb3, ?_, hwf3, repair, recover, mss⟩
+          obtain ⟨cg3, cb3, hcub, hwf3, repair, recover, mss⟩ := advance_una_cubic_total_spec iR iM eR eM c_in ack acked self1.incarnation.send.max hwfS
+          refine ⟨cg3, cb3, ?_, hwf3, repair.trans hrepS, recover.trans hrecoverS, mss.trans hmssS⟩
           change arrive.Conn.advance_una_cubic iR iM eR eM c_in ack acked self1.incarnation.send.max = _
           rw [hcub]
       obtain ⟨cg3, cb3, hs3_ok, hwf3, repair, recover, mss3⟩ := hself3
@@ -444,7 +458,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   change Std.bind (arrive.Conn.sample_from_ack iR iM eR eM c0 stamps ack) _ = _
   rw [hsamp, bind_ok]
   refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.congestion.recovery, was_fast))).trans ?_
-  · dsimp only [was_fast]; cases c.incarnation.congestion.recovery <;> rfl
+  · dsimp only [was_fast]; rw [hrecovS]; cases c.incarnation.congestion.recovery <;> rfl
   simp only [bind_ok, uncurry_apply_pair]
   rw [hep_m, bind_ok]
   refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok self2)).trans ?_

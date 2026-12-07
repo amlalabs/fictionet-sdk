@@ -8,7 +8,9 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Congestion.CubicKMs
 import TcpLayer.Effect.Congestion.CubicTarget
 import TcpLayer.Effect.Congestion.CubicW
+import TcpLayer.Effect.Congestion.SlowStartStep
 import TcpLayer.Effect.Congestion.CubicNewAck
+import TcpProtoSpec.HyStart
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -301,6 +303,49 @@ theorem cubic_target_rfc (cwnd w_max k_ms mss t_ms rtt_ms target : U64)
       (x := (w_next.val : ℝ)) (x' := max 0 (min W L))
       (by linarith [hupper_bounds.2]) hwnext_bounds.2
 
+/-- What the avoidance epoch an ACK above ssthresh runs in holds: it is active,
+`W_est`, the cwnd remainder and the estimate remainder carry over from a running
+epoch or start at cwnd and `0`, and a new epoch starts at `now` from cwnd, with
+`W_max` and `K` set by RFC 9438 section 4.2. -/
+theorem cubic_epoch_props (c : congestion.Congestion) (cb e : congestion.Cubic) (now : U64)
+    (epoch : TcpEffect.Congestion.CubicEpoch c cb now e) :
+    e.epoch_active = true ∧
+    e.w_est.val = (if cb.epoch_active then cb.w_est.val else c.cwnd.val) ∧
+    e.cwnd_cnt.val = (if cb.epoch_active then cb.cwnd_cnt.val else 0) ∧
+    e.est_rem.val = (if cb.epoch_active then cb.est_rem.val else 0) ∧
+    e.cwnd_prior = cb.cwnd_prior ∧
+    (cb.epoch_active = false →
+      e.t_epoch = now ∧ e.cwnd_epoch = c.cwnd ∧
+      (cb.w_max.val ≤ c.cwnd.val → e.w_max = c.cwnd ∧ e.k_ms.val = 0) ∧
+      (c.cwnd.val < cb.w_max.val →
+        e.w_max = cb.w_max ∧
+        (0 < c.mss.val →
+          (e.k_ms.val : ℝ) / 1000 ≤ TcpProtoSpec.Cubic.cubicK e.w_max.val e.cwnd_epoch.val c.mss.val ∧
+          ((2500000000 * (e.w_max.val - e.cwnd_epoch.val)) / c.mss.val ≤ 2 ^ 64 - 1 →
+            TcpProtoSpec.Cubic.cubicK e.w_max.val e.cwnd_epoch.val c.mss.val <
+              (e.k_ms.val : ℝ) / 1000 + 1 / 1000)))) := by
+  cases epoch with
+  | running active =>
+    refine ⟨active, ?_, ?_, ?_, rfl, fun hf => absurd (active.symm.trans hf) (by decide)⟩ <;>
+      rw [ite_eq_left active]
+  | fresh inactive below =>
+    have n : ¬ (cb.epoch_active = true) := by rw [inactive]; decide
+    refine ⟨rfl, ?_, ?_, ?_, rfl, fun _ => ⟨rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun hlt => ?_⟩⟩
+    · rw [ite_eq_right n]
+    · rw [ite_eq_right n]; rfl
+    · rw [ite_eq_right n]; rfl
+    · have : cb.w_max.val ≤ c.cwnd.val := below
+      omega
+  | freshK inactive above kOf =>
+    have n : ¬ (cb.epoch_active = true) := by rw [inactive]; decide
+    refine ⟨rfl, ?_, ?_, ?_, rfl, fun _ => ⟨rfl, rfl, fun hle => ?_, fun hlt => ⟨rfl, ?_⟩⟩⟩
+    · rw [ite_eq_right n]
+    · rw [ite_eq_right n]; rfl
+    · rw [ite_eq_right n]; rfl
+    · have : c.cwnd.val < cb.w_max.val := above
+      omega
+    · exact (cubic_k_ms_rfc cb.w_max c.cwnd c.mss _ kOf).2.2 hlt
+
 theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
     (acked ack rtt_ms now : U64) (app_limited : Bool)
     (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb'))
@@ -320,9 +365,20 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
       cb'.epoch_active = false) ∧
     (c.recovery ≠ congestion.Recovery.Fast → acked.val > 0 → app_limited = false →
       c.cwnd.val ≤ c.ssthresh.val →
-      c'.cwnd.val = min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) ∧
+      c'.cwnd.val = min (c.cwnd.val +
+        (if c.ssthresh.val = 1073725440 ∧
+            c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615
+          then TcpProtoSpec.HyStart.cssIncrease acked.val c.mss.val
+          else min acked.val c.mss.val)) (65535 * 2 ^ 14) ∧
       (c.cwnd.val + min acked.val c.mss.val ≤ 65535 * 2 ^ 14 →
-        TcpProtoSpec.Cubic.SlowStartOk c.cwnd.val c.ssthresh.val c.mss.val acked.val c'.cwnd.val) ∧
+        (¬ (c.ssthresh.val = 1073725440 ∧
+            c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615) →
+          TcpProtoSpec.Cubic.SlowStartOk false c.cwnd.val c.ssthresh.val c.mss.val acked.val
+            c'.cwnd.val) ∧
+        (c.ssthresh.val = 1073725440 ∧
+            c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615 →
+          (c'.cwnd.val : ℝ) ≤ c.cwnd.val + min (acked.val : ℝ) (c.mss.val : ℝ) / 4 ∧
+          (c.cwnd.val : ℝ) + min (acked.val : ℝ) (c.mss.val : ℝ) / 4 < c'.cwnd.val + 1)) ∧
       cb'.epoch_active = false) ∧
     (c.recovery ≠ congestion.Recovery.Fast → acked.val > 0 → app_limited = false →
       c.cwnd.val > c.ssthresh.val →
@@ -387,83 +443,109 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
               cb'.cwnd_cnt.val < c.cwnd.val) ∧
             c.cwnd.val ≤ c'.cwnd.val ∧
             c'.cwnd.val ≤ min (c.cwnd.val + c.mss.val) (65535 * 2 ^ 14))) := by
-  have epochProps {cb1} (hepoch : TcpEffect.Congestion.EpochPrepared c cb now cb1) :
-      cb1.epoch_active = true ∧
-      cb1.cwnd_prior = cb.cwnd_prior ∧
-      cb1.w_est.val = (if cb.epoch_active then cb.w_est.val else c.cwnd.val) ∧
-      cb1.cwnd_cnt.val = (if cb.epoch_active then cb.cwnd_cnt.val else 0) ∧
-      cb1.est_rem.val = (if cb.epoch_active then cb.est_rem.val else 0) ∧
-      (cb.epoch_active = false →
-        cb1.t_epoch = now ∧ cb1.cwnd_epoch = c.cwnd ∧
-        (cb.w_max.val ≤ c.cwnd.val → cb1.w_max = c.cwnd ∧ cb1.k_ms.val = 0) ∧
-        (c.cwnd.val < cb.w_max.val →
-          cb1.w_max = cb.w_max ∧
-          (0 < c.mss.val →
-            (cb1.k_ms.val : ℝ) / 1000 ≤ TcpProtoSpec.Cubic.cubicK cb1.w_max.val cb1.cwnd_epoch.val c.mss.val ∧
-            ((2500000000 * (cb1.w_max.val - cb1.cwnd_epoch.val)) / c.mss.val ≤ 2 ^ 64 - 1 →
-              TcpProtoSpec.Cubic.cubicK cb1.w_max.val cb1.cwnd_epoch.val c.mss.val <
-                (cb1.k_ms.val : ℝ) / 1000 + 1 / 1000)))) := by
-    cases hepoch with
-    | active isActive =>
-      rw [ite_eq_left isActive, ite_eq_left isActive, ite_eq_left isActive]
-      exact ⟨isActive, rfl, rfl, rfl, rfl, fun hf => by rw [isActive] at hf; cases hf⟩
-    | startAtCwnd inactive le =>
-      have hne : ¬ (cb.epoch_active = true) := by rw [inactive]; decide
-      rw [ite_eq_right hne, ite_eq_right hne, ite_eq_right hne]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun hlt => by omega⟩⟩
-    | @startBelowWMax k inactive lt kCall =>
-      have hne : ¬ (cb.epoch_active = true) := by rw [inactive]; decide
-      rw [ite_eq_right hne, ite_eq_right hne, ite_eq_right hne]
-      refine ⟨rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl, (fun hle => by omega), fun hlt => ⟨rfl, fun hmp => ?_⟩⟩⟩
-      exact (cubic_k_ms_rfc cb.w_max c.cwnd c.mss k kCall).2.2 hlt hmp
-  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
-  | fastRecovery inRecovery _ => exact absurd inRecovery hnf
-  | zeroAcked _ hack0 =>
-    have haz : acked.val = 0 := by rw [hack0]; rfl
-    refine ⟨rfl, rfl, fun hf => absurd hf hnf,
+  have nz : acked ≠ 0#u64 → acked.val ≠ 0 := fun nonzero h0 =>
+    nonzero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt_ms now app_limited
+      (c', cb')).mp h with
+  | fast inFast => exact absurd inFast hnf
+  | nothing _ zero =>
+    have haz : acked.val = 0 := by rw [zero]; rfl
+    exact ⟨rfl, rfl, fun hf => absurd hf hnf,
       fun _ hpos => by omega, fun _ hpos => by omega, fun _ hpos => by omega⟩
   | appLimited _ _ happ =>
-    refine ⟨rfl, rfl, fun hf => absurd hf hnf,
+    exact ⟨rfl, rfl, fun hf => absurd hf hnf,
       fun _ _ _ => ⟨rfl, ⟨rfl, fun _ => Or.inl rfl⟩, rfl⟩,
       fun _ _ hfa => by rw [happ] at hfa; exact absurd hfa (by decide),
       fun _ _ hfa => by rw [happ] at hfa; exact absurd hfa (by decide)⟩
-  | @slowStart i i3 _ _ happf hss hi hi3 =>
+  | slow _ _ happf hss =>
     have hmw_def : maxWindow = 65535 * 2 ^ 14 := rfl
-    have hlw : (1073725440#u64).val = 65535 * 2 ^ 14 := rfl
-    have hi3_val : i3.val =
-        min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) := by
-      rw [TcpEffect.min64_val hi3, sat_add_u64_val, TcpEffect.min64_val hi, hlw]
-      omega
+    have stepVal := TcpEffect.Congestion.slowStartStep_val c acked
+    have cssIff := TcpEffect.Congestion.inCss_true c
+    simp only [congestion.NO_RTT_val] at cssIff
+    have hi3_val : (TcpEffect.Congestion.grown c (TcpEffect.Congestion.slowStartStep c acked)).val =
+        min (c.cwnd.val +
+          (if c.ssthresh.val = 1073725440 ∧
+              c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615
+            then TcpProtoSpec.HyStart.cssIncrease acked.val c.mss.val
+            else min acked.val c.mss.val)) (65535 * 2 ^ 14) := by
+      rw [TcpEffect.Congestion.grown_val, stepVal]
+      unfold TcpProtoSpec.HyStart.cssIncrease TcpProtoSpec.HyStart.cssGrowthDivisor
+      by_cases css : c.ssthresh.val = 1073725440 ∧
+          c.hystart.css_baseline_min_rtt.val ≠ 18446744073709551615
+      · have e : TcpEffect.Congestion.inCss c = true := cssIff.mpr css
+        rw [ite_eq_left css, e]
+        simp only [↓reduceIte]
+        omega
+      · have e : TcpEffect.Congestion.inCss c = false := by
+          cases ec : TcpEffect.Congestion.inCss c
+          · rfl
+          · exact absurd (cssIff.mp ec) css
+        rw [ite_eq_right css, e]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        omega
+    have hle : c.cwnd.val ≤ c.ssthresh.val := hss
     refine ⟨rfl, rfl, fun hf => absurd hf hnf,
       fun _ _ ht' => by rw [happf] at ht'; exact absurd ht' (by decide),
-      fun _ _ _ _ => ⟨hi3_val, fun hnosat => ?_, rfl⟩,
+      fun _ _ _ _ => ⟨hi3_val, fun hnosat => ⟨fun notCss => ?_, fun css => ?_⟩, rfl⟩,
       fun _ _ _ hgt => by omega⟩
-    unfold TcpProtoSpec.Cubic.SlowStartOk
-    intro _
-    have heq : i3.val = c.cwnd.val + min acked.val c.mss.val := by rw [hi3_val]; omega
-    rw [heq, Nat.cast_add, Nat.cast_min]
-  | @tcpFriendly cb1 _ t_ms w_now i7 _ _ happf hgt_ss hepoch ht_ms hcb_out hw_now hreno hi7 =>
+    · unfold TcpProtoSpec.Cubic.SlowStartOk
+      intro _
+      rw [ite_eq_right notCss] at hi3_val
+      have heq : (TcpEffect.Congestion.grown c (TcpEffect.Congestion.slowStartStep c acked)).val =
+          c.cwnd.val + min acked.val c.mss.val := by rw [hi3_val]; omega
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      show (((TcpEffect.Congestion.grown c (TcpEffect.Congestion.slowStartStep c acked)).val : ℕ) : ℝ) = _
+      rw [heq, Nat.cast_add, Nat.cast_min]
+    · rw [ite_eq_left css] at hi3_val
+      unfold TcpProtoSpec.HyStart.cssIncrease TcpProtoSpec.HyStart.cssGrowthDivisor at hi3_val
+      have heq : (TcpEffect.Congestion.grown c (TcpEffect.Congestion.slowStartStep c acked)).val =
+          c.cwnd.val + min acked.val c.mss.val / 4 := by
+        rw [hi3_val]; omega
+      have hq := Nat.div_add_mod (min acked.val c.mss.val) 4
+      have hr := Nat.mod_lt (min acked.val c.mss.val) (by norm_num : 0 < 4)
+      have hm : ((min acked.val c.mss.val : ℕ) : ℝ) = min (acked.val : ℝ) (c.mss.val : ℝ) :=
+        Nat.cast_min _ _
+      show (((TcpEffect.Congestion.grown c (TcpEffect.Congestion.slowStartStep c acked)).val : ℕ) : ℝ) ≤ _ ∧
+        _ < (((TcpEffect.Congestion.grown c (TcpEffect.Congestion.slowStartStep c acked)).val : ℕ) : ℝ) + 1
+      rw [heq, ← hm]
+      constructor
+      · have : ((min acked.val c.mss.val / 4 : ℕ) : ℝ) ≤ ((min acked.val c.mss.val : ℕ) : ℝ) / 4 :=
+          Nat.cast_div_le
+        push_cast
+        linarith
+      · have h4 : ((min acked.val c.mss.val : ℕ) : ℝ) =
+            4 * ((min acked.val c.mss.val / 4 : ℕ) : ℝ) + ((min acked.val c.mss.val % 4 : ℕ) : ℝ) := by
+          exact_mod_cast hq.symm
+        have h3 : ((min acked.val c.mss.val % 4 : ℕ) : ℝ) < 4 := by exact_mod_cast hr
+        push_cast
+        linarith
+  | @friendly e _ t_ms w_now _ _ happf hss epoch ht_ms hcb' hw_now hreno =>
+    have hgt_ss : c.cwnd.val > c.ssthresh.val := hss
     have hcwnd_pos : 0 < c.cwnd.val := by omega
-    obtain ⟨hb1, hprior_eq, hi2_eq, hi5_eq, hi6_eq, hinit_false⟩ := epochProps hepoch
+    obtain ⟨hb1, hi2_eq, hi5_eq, hi6_eq, hprior, hinit_false⟩ := cubic_epoch_props c cb e now epoch
     obtain ⟨hcb_wm, hcb_ce, hcb_k, hcb_te, hcb_act, hcb_cnt⟩ :=
-      cubic_update_est_fields _ cb' c.cwnd c.mss acked hcb_out
-    have hwest := (cubic_update_est_rfc cb1 cb' c.cwnd c.mss acked hcb_out hcwnd hmss hacked).2 hcwnd_pos
-    rw [hi2_eq, hi6_eq, hprior_eq] at hwest
+      cubic_update_est_fields e cb' c.cwnd c.mss acked hcb'
+    have hwest := (cubic_update_est_rfc e cb' c.cwnd c.mss acked hcb' hcwnd hmss hacked).2
+      hcwnd_pos
+    dsimp only at hwest
+    rw [hi2_eq, hi6_eq, hprior] at hwest
     obtain ⟨hrem_lt, hwest_lo, hwest_hi, hwest_cons, -⟩ := hwest
     have ht_ms_eq : t_ms = core.num.U64.saturating_sub now cb'.t_epoch := by
       rw [hcb_te]; exact sub0_eq ht_ms
     have hw_now' : congestion.cubic_w cb'.w_max cb'.k_ms c.mss
         (core.num.U64.saturating_sub now cb'.t_epoch) = ok w_now := by
       rwa [← ht_ms_eq]
-    have hi7R : (i7.val : ℝ) = max (c.cwnd.val : ℝ) (cb'.w_est.val : ℝ) := by
-      rw [TcpEffect.max64_val hi7, Nat.cast_max]
+    have hreno' : w_now.val < cb'.w_est.val := hreno
+    have hi7R : ((TcpEffect.greater c.cwnd cb'.w_est).val : ℝ) =
+        max (c.cwnd.val : ℝ) (cb'.w_est.val : ℝ) := by
+      rw [TcpEffect.greater_val, Nat.cast_max]
     refine ⟨rfl, rfl, fun hf => absurd hf hnf,
       fun _ _ ht' => by rw [happf] at ht'; exact absurd ht' (by decide),
       fun _ _ _ hle => by omega,
       fun _ _ _ _ => ?_⟩
     dsimp only
     refine ⟨by rw [hcb_act, hb1], ?_, hrem_lt, hwest_lo, hwest_hi, hwest_cons,
-      w_now, hw_now', ?_, fun hnot => absurd hreno hnot⟩
+      w_now, hw_now', ?_, fun hnot => absurd hreno' hnot⟩
     · intro hactf
       obtain ⟨ht1, hce1, hle_case, hlt_case⟩ := hinit_false hactf
       rw [hcb_te, hcb_ce, hcb_wm, hcb_k]
@@ -471,63 +553,52 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
     · intro _
       refine ⟨hi7R, by rw [hcb_cnt, hi5_eq], fun hltR => ?_⟩
       exact ⟨Nat.cast_pos.mpr hcwnd_pos, hltR, hi7R⟩
-  | @cubicGrow cb1 cb2 t_ms w_now target delta inc i15 _ _ happf hgt_ss hepoch ht_ms hcb_out hw_now hnot_reno htarget hdelta hdpos hcwnd_pos' hfits hinc hi15 =>
+  | @concave e cb_out t_ms w_now target delta p num q r _ _ happf hss epoch ht_ms hcb_out hw_now
+      hreno htarget hdelta grows mul add div rem =>
+    have hgt_ss : c.cwnd.val > c.ssthresh.val := hss
     have hcwnd_pos : 0 < c.cwnd.val := by omega
-    obtain ⟨hb1, hprior_eq, hi2_eq, hi5_eq, hi6_eq, hinit_false⟩ := epochProps hepoch
+    obtain ⟨hb1, hi2_eq, hi5_eq, hi6_eq, hprior, hinit_false⟩ := cubic_epoch_props c cb e now epoch
     obtain ⟨hcb_wm, hcb_ce, hcb_k, hcb_te, hcb_act, hcb_cnt⟩ :=
-      cubic_update_est_fields _ cb2 c.cwnd c.mss acked hcb_out
-    have hwest := (cubic_update_est_rfc cb1 cb2 c.cwnd c.mss acked hcb_out hcwnd hmss hacked).2 hcwnd_pos
-    rw [hi2_eq, hi6_eq, hprior_eq] at hwest
+      cubic_update_est_fields e cb_out c.cwnd c.mss acked hcb_out
+    have hwest := (cubic_update_est_rfc e cb_out c.cwnd c.mss acked hcb_out hcwnd hmss hacked).2
+      hcwnd_pos
+    dsimp only at hwest
+    rw [hi2_eq, hi6_eq, hprior] at hwest
     obtain ⟨hrem_lt, hwest_lo, hwest_hi, hwest_cons, -⟩ := hwest
-    have ht_ms_eq : t_ms = core.num.U64.saturating_sub now cb2.t_epoch := by
+    have ht_ms_eq : t_ms = core.num.U64.saturating_sub now cb_out.t_epoch := by
       rw [hcb_te]; exact sub0_eq ht_ms
-    have ht_ms_val : t_ms.val = now.val - cb2.t_epoch.val := by
+    have ht_ms_val : t_ms.val = now.val - cb_out.t_epoch.val := by
       rw [hcb_te]; exact sub0_val ht_ms
-    have hw_now' : congestion.cubic_w cb2.w_max cb2.k_ms c.mss
-        (core.num.U64.saturating_sub now cb2.t_epoch) = ok w_now := by
+    have hw_now' : congestion.cubic_w cb_out.w_max cb_out.k_ms c.mss
+        (core.num.U64.saturating_sub now cb_out.t_epoch) = ok w_now := by
       rwa [← ht_ms_eq]
+    have hnot_reno : ¬ (w_now.val < cb_out.w_est.val) := hreno
     have ht_add : t_ms.val + rtt_ms.val ≤ 2 ^ 64 - 1 := by omega
     obtain ⟨ht_loR, ht_hi32, -, ht_err⟩ :=
-      cubic_target_rfc c.cwnd cb2.w_max cb2.k_ms c.mss t_ms rtt_ms target htarget hcwnd ht_add
-    have htarget' : congestion.cubic_target c.cwnd cb2.w_max cb2.k_ms c.mss
-        (core.num.U64.saturating_sub now cb2.t_epoch) rtt_ms = ok target := by
+      cubic_target_rfc c.cwnd cb_out.w_max cb_out.k_ms c.mss t_ms rtt_ms target htarget hcwnd ht_add
+    have htarget' : congestion.cubic_target c.cwnd cb_out.w_max cb_out.k_ms c.mss
+        (core.num.U64.saturating_sub now cb_out.t_epoch) rtt_ms = ok target := by
       rwa [← ht_ms_eq]
     have hdelta_val : delta.val = target.val - c.cwnd.val := sub0_val hdelta
     have hcwnd_le_target : c.cwnd.val ≤ target.val := Nat.cast_le.mp ht_loR
-    have hcaNum : cb2.cwnd_cnt.val + delta.val * c.mss.val ≤ UScalar.max .U128 := by
-      have : TcpEffect.Congestion.caNum cb2.cwnd_cnt delta c.mss = cb2.cwnd_cnt.val + delta.val * c.mss.val := rfl
-      have hm : UScalar.max .U128 = U128.max := by
-        rw [UScalar.max_def, U128.max_eq]; simp [UScalarTy.numBits]
-      omega
-    obtain ⟨i10, hi10, hi10v⟩ := Library.ok_of_spec (UScalar.mul_spec (x := UScalar.cast .U128 delta) (y := UScalar.cast .U128 c.mss) (by
-      rw [cast_u64_to_u128_val, cast_u64_to_u128_val]; omega))
-    obtain ⟨num, hnum, hnumv⟩ := Library.ok_of_spec (UScalar.add_spec (x := UScalar.cast .U128 cb2.cwnd_cnt) (y := i10) (by
-      rw [hi10v, cast_u64_to_u128_val, cast_u64_to_u128_val, cast_u64_to_u128_val]; omega))
-    have hnum_eq : num.val = TcpEffect.Congestion.caNum cb2.cwnd_cnt delta c.mss := by
-      rw [hnumv, hi10v, cast_u64_to_u128_val, cast_u64_to_u128_val, cast_u64_to_u128_val]; rfl
-    have hden_nz : (UScalar.cast .U128 c.cwnd).val ≠ 0 := by rw [cast_u64_to_u128_val]; omega
-    obtain ⟨i11, hi11, hi11v⟩ := UScalar.div_spec (x := num) (y := UScalar.cast .U128 c.cwnd) hden_nz
-    obtain ⟨i16, hi16, hi16v⟩ := Library.ok_of_spec (UScalar.rem_spec (x := num) (y := UScalar.cast .U128 c.cwnd) hden_nz)
-    have hi11_cast : UScalar.cast .U64 i11 = TcpEffect.Congestion.caQuot cb2.cwnd_cnt delta c.mss c.cwnd :=
-      UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hi11v, cast_u64_to_u128_val, hnum_eq]; rfl)
-    have hi16_cast : UScalar.cast .U64 i16 = TcpEffect.Congestion.caRem cb2.cwnd_cnt delta c.mss c.cwnd :=
-      UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq, hi16v, cast_u64_to_u128_val, hnum_eq]; rfl)
-    have hstep_do : (do
+    have hblock : (do
         let i10 ← UScalar.cast .U128 delta * UScalar.cast .U128 c.mss
-        let num ← UScalar.cast .U128 cb2.cwnd_cnt + i10
+        let num ← UScalar.cast .U128 cb_out.cwnd_cnt + i10
         let i11 ← num / UScalar.cast .U128 c.cwnd
         let inc ← seq.min64 (UScalar.cast .U64 i11) c.mss
         let i14 ← congestion.LARGEST_WINDOW
         let i15 ← seq.min64 (core.num.U64.saturating_add c.cwnd inc) i14
         let i16 ← num % UScalar.cast .U128 c.cwnd
         ok ({ c with cwnd := i15, duplicate_acks := 0#u64, recovery := congestion.Recovery.None },
-          { cb2 with cwnd_cnt := UScalar.cast .U64 i16 })) =
-        ok ({ c with cwnd := i15, duplicate_acks := 0#u64, recovery := .None },
-          { cb2 with cwnd_cnt := TcpEffect.Congestion.caRem cb2.cwnd_cnt delta c.mss c.cwnd }) := by
-      simp only [hi10, bind_ok, hnum, hi11, hi11_cast, hinc, congestion.LARGEST_WINDOW_eq, hi15, hi16, hi16_cast]
+          { cb_out with cwnd_cnt := UScalar.cast .U64 i16 })) =
+        ok (TcpEffect.Congestion.acked c
+            (TcpEffect.Congestion.grown c (TcpEffect.lesser (UScalar.cast .U64 q) c.mss)),
+          { cb_out with cwnd_cnt := UScalar.cast .U64 r }) := by
+      simp only [mul, add, div, rem, bind_ok, TcpEffect.min64_eq, congestion.LARGEST_WINDOW_eq]
+      rfl
     obtain ⟨hrec, hdup, hfwm, hfce, hfwe, hfk, hfte, hfact, hfrem, hcons, hge_c, hle_m⟩ :=
-      cubic_ca_delta_pos_step c _ cb2 _ target delta hstep_do
-        hcwnd hmss hcwnd_pos hcwnd_le_target ht_hi32 hdelta_val hdpos
+      cubic_ca_delta_pos_step c _ cb_out _ target delta hblock
+        hcwnd hmss hcwnd_pos hcwnd_le_target ht_hi32 hdelta_val grows.1
     refine ⟨hrec, hdup, fun hf => absurd hf hnf,
       fun _ _ ht' => by rw [happf] at ht'; exact absurd ht' (by decide),
       fun _ _ _ hle => by omega,
@@ -535,7 +606,7 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
     dsimp only
     rw [hfwm, hfce, hfwe, hfk, hfte, hfact, hfrem]
     refine ⟨by rw [hcb_act, hb1], ?_, hrem_lt, hwest_lo, hwest_hi, hwest_cons,
-      w_now, hw_now', fun hlt => absurd hlt (by omega), fun _ => ?_⟩
+      w_now, hw_now', fun hlt => absurd hlt hnot_reno, fun _ => ?_⟩
     · intro hactf
       obtain ⟨ht1, hce1, hle_case, hlt_case⟩ := hinit_false hactf
       rw [hcb_te, hcb_ce, hcb_wm, hcb_k]
@@ -546,18 +617,22 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
         dsimp only at hte
         rwa [ht_ms_val] at hte
       · intro hcnt_lt hnosat
-        have hcnt_eq : cb2.cwnd_cnt.val =
+        have hcnt_eq : cb_out.cwnd_cnt.val =
             if cb.epoch_active = true then cb.cwnd_cnt.val else 0 := by
           rw [hcb_cnt, hi5_eq]
         rw [← hcnt_eq] at hcnt_lt hnosat ⊢
         exact hcons hcnt_lt hnosat
-  | @cubicHold cb1 _ t_ms w_now target delta _ _ happf hgt_ss hepoch ht_ms hcb_out hw_now hnot_reno htarget hdelta hnoStep =>
+  | @flat e _ t_ms w_now target delta _ _ happf hss epoch ht_ms hcb' hw_now
+      hreno htarget hdelta stays =>
+    have hgt_ss : c.cwnd.val > c.ssthresh.val := hss
     have hcwnd_pos : 0 < c.cwnd.val := by omega
-    obtain ⟨hb1, hprior_eq, hi2_eq, hi5_eq, hi6_eq, hinit_false⟩ := epochProps hepoch
+    obtain ⟨hb1, hi2_eq, hi5_eq, hi6_eq, hprior, hinit_false⟩ := cubic_epoch_props c cb e now epoch
     obtain ⟨hcb_wm, hcb_ce, hcb_k, hcb_te, hcb_act, hcb_cnt⟩ :=
-      cubic_update_est_fields _ cb' c.cwnd c.mss acked hcb_out
-    have hwest := (cubic_update_est_rfc cb1 cb' c.cwnd c.mss acked hcb_out hcwnd hmss hacked).2 hcwnd_pos
-    rw [hi2_eq, hi6_eq, hprior_eq] at hwest
+      cubic_update_est_fields e cb' c.cwnd c.mss acked hcb'
+    have hwest := (cubic_update_est_rfc e cb' c.cwnd c.mss acked hcb' hcwnd hmss hacked).2
+      hcwnd_pos
+    dsimp only at hwest
+    rw [hi2_eq, hi6_eq, hprior] at hwest
     obtain ⟨hrem_lt, hwest_lo, hwest_hi, hwest_cons, -⟩ := hwest
     have ht_ms_eq : t_ms = core.num.U64.saturating_sub now cb'.t_epoch := by
       rw [hcb_te]; exact sub0_eq ht_ms
@@ -566,6 +641,7 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
     have hw_now' : congestion.cubic_w cb'.w_max cb'.k_ms c.mss
         (core.num.U64.saturating_sub now cb'.t_epoch) = ok w_now := by
       rwa [← ht_ms_eq]
+    have hnot_reno : ¬ (w_now.val < cb'.w_est.val) := hreno
     have ht_add : t_ms.val + rtt_ms.val ≤ 2 ^ 64 - 1 := by omega
     obtain ⟨ht_loR, ht_hi32, -, ht_err⟩ :=
       cubic_target_rfc c.cwnd cb'.w_max cb'.k_ms c.mss t_ms rtt_ms target htarget hcwnd ht_add
@@ -575,11 +651,9 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
     have hdelta_val : delta.val = target.val - c.cwnd.val := sub0_val hdelta
     have hcwnd_le_target : c.cwnd.val ≤ target.val := Nat.cast_le.mp ht_loR
     have hd0 : delta.val = 0 := by
-      rcases hnoStep with hdz | hcz
-      · rw [hdz]; rfl
-      · exfalso
-        have hczv : c.cwnd.val = 0 := by rw [hcz]; rfl
-        omega
+      have hc0 : (0#u64 : U64) < c.cwnd := hcwnd_pos
+      have : ¬ (0 < delta.val) := fun hp => stays ⟨hp, hc0⟩
+      omega
     have ht_eq_c : target.val = c.cwnd.val := by omega
     refine ⟨rfl, rfl, fun hf => absurd hf hnf,
       fun _ _ ht' => by rw [happf] at ht'; exact absurd ht' (by decide),
@@ -587,12 +661,14 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
       fun _ _ _ _ => ?_⟩
     dsimp only
     refine ⟨by rw [hcb_act, hb1], ?_, hrem_lt, hwest_lo, hwest_hi, hwest_cons,
-      w_now, hw_now', fun hlt => absurd hlt (by omega), fun _ => ?_⟩
+      w_now, hw_now', fun hlt => absurd hlt hnot_reno, fun _ => ?_⟩
     · intro hactf
       obtain ⟨ht1, hce1, hle_case, hlt_case⟩ := hinit_false hactf
       rw [hcb_te, hcb_ce, hcb_wm, hcb_k]
       exact ⟨ht1, hce1, hle_case, hlt_case⟩
-    · refine ⟨target, htarget', ht_loR, ht_hi32, ?_, ?_, le_refl _, by omega⟩
+    · refine ⟨target, htarget', ht_loR, ht_hi32, ?_, ?_, le_refl _, by
+        show c.cwnd.val ≤ min (c.cwnd.val + c.mss.val) (65535 * 2 ^ 14)
+        omega⟩
       · intro hwm hd1 hd2
         have hte := ht_err hwm (by omega) (by omega)
         dsimp only at hte
@@ -601,8 +677,7 @@ theorem cubic_new_ack_nonfast (c c' : congestion.Congestion) (cb cb' : congestio
         refine ⟨?_, by rw [hcb_cnt, hi5_eq]; exact hcnt_lt⟩
         unfold TcpProtoSpec.Cubic.caIncrement
         rw [ht_eq_c, hcb_cnt, hi5_eq]
+        dsimp only [TcpEffect.Congestion.acked]
         ring
 
-#print axioms cubic_k_ms_rfc
-#print axioms cubic_target_rfc
 end TcpLayerCubic

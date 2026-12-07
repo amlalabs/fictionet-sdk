@@ -388,8 +388,8 @@ theorem adv_cubic_cw_bound_any {nm : Nat} {x : Rx} {optRtt optUrg : Option Nat}
   · have hss : c'.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val := by
       rcases (adv_cc_ack_of_no_eceCut env hgo hnsr hntw htailCong
         hlift hadv hnf hno_ent hncut).1 with hopen | ⟨-, hshape⟩
-      · exact hopen.2.2.1
-      · exact hshape.2 hle
+      · exact hopen.2.2.2.1
+      · exact hshape.2.2 hle
     exact ⟨Or.inl hss, fun hgt => absurd hle (by omega)⟩
   · have hss0 := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
     have hestL : established inc.agreed inc.proto = true := by

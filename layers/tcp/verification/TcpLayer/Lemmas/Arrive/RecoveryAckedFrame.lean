@@ -19,6 +19,9 @@ import TcpLayer.Effect.Ring.Write
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Effect.Conn.SetAck
+import TcpLayer.Effect.Arrive.ObserveRtt
+import TcpLayer.Effect.Arrive.SampleFromAck
+import TcpLayer.Effect.Arrive.SampleKarn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,41 +87,23 @@ variable (full : Bool)
 theorem sample_frame (x d : conn.Conn B E) (echo : U32)
     (h : arrive.Conn.sample iR iM eR eM x echo = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  unfold arrive.Conn.sample at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨_, _, rfl⟩ := observe_rtt_result iR iM eR eM _ _ _ h
-    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ h
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem sample_karn_frame (x d : conn.Conn B E)
     (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  unfold arrive.Conn.sample_karn at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨_, _, rfl⟩ := observe_rtt_result iR iM eR eM _ _ _ h
-    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ h
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem sample_from_ack_frame (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  unfold arrive.Conn.sample_from_ack at h
-  obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · obtain ⟨r1, r2, r3⟩ := sample_karn_frame iR iM eR eM _ _ h; exact ⟨r1, r2, r3⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-  · simp only [↓reduceIte] at h
-    cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
-    | some p =>
-      obtain ⟨v, echo⟩ := p
-      rw [hs] at h; dsimp only at h
-      obtain ⟨r1, r2, r3⟩ := sample_frame iR iM eR eM _ _ _ h; exact ⟨r1, r2, r3⟩
+  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
+  | echoed _ _ sample => have kept := sample_frame iR iM eR eM _ _ _ sample; exact kept
+  | unechoed => exact ⟨rfl, rfl, rfl⟩
+  | timed _ _ _ sample => have kept := sample_karn_frame iR iM eR eM _ _ sample; exact kept
+  | untimed => exact ⟨rfl, rfl, rfl⟩
 
 /-- `Conn::sack_recovery` changes `resend`, cwnd (`congestion.sack_window`),
 `send_cold.room`, and clears `send_cold.sack_resent`. -/
@@ -298,41 +283,23 @@ theorem note_timestamp_full_frame (x d : conn.Conn B E) (sg : arrive.Seg)
 private theorem sample_ack_storage (x d : conn.Conn B E) (echo : U32)
     (h : arrive.Conn.sample iR iM eR eM x echo = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.sample at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  split at h
-  · rw [← ok_inj h]
-  · obtain ⟨_, _, rfl⟩ := observe_rtt_result iR iM eR eM _ _ _ h
-    rfl
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ h
+  rfl
 
 private theorem sample_karn_ack_storage (x d : conn.Conn B E)
     (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.sample_karn at h
-  split at h
-  · rw [← ok_inj h]
-  · obtain ⟨_, _, rfl⟩ := observe_rtt_result iR iM eR eM _ _ _ h
-    rfl
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ h
+  rfl
 
 theorem sample_from_ack_ack_storage (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.sample_from_ack at h
-  obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · exact (sample_karn_ack_storage iR iM eR eM full _ _ h :)
-    · rw [← ok_inj h]
-  · simp only [↓reduceIte] at h
-    cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]
-    | some p =>
-      obtain ⟨v, echo⟩ := p
-      rw [hs] at h; dsimp only at h
-      exact (sample_ack_storage iR iM eR eM full _ _ _ h :)
+  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
+  | echoed _ _ sample => have kept := sample_ack_storage iR iM eR eM full _ _ _ sample; exact kept
+  | unechoed => rfl
+  | timed _ _ _ sample => have kept := sample_karn_ack_storage iR iM eR eM full _ _ sample; exact kept
+  | untimed => rfl
 
 theorem recovery_acked_ack_storage (x d : conn.Conn B E)
     (h : arrive.Conn.recovery_acked iR iM eR eM x = ok d) :

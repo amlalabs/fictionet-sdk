@@ -65,14 +65,15 @@ theorem cubic_new_ack_fast_epoch (c c' : congestion.Congestion) (cb cb' : conges
     (acked ack rtt_ms now : U64) (app : Bool)
     (run : congestion.cubic_new_ack c cb acked ack rtt_ms now app = ok (c', cb'))
     (fast : c.recovery = .Fast) : cb'.epoch_active = false := by
-  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp run with
-  | fastRecovery => rfl
-  | zeroAcked notFast => exact absurd fast notFast
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt_ms now app (c', cb')).mp
+      run with
+  | fast => rfl
+  | nothing notFast => exact absurd fast notFast
   | appLimited notFast => exact absurd fast notFast
-  | slowStart notFast => exact absurd fast notFast
-  | tcpFriendly notFast => exact absurd fast notFast
-  | cubicGrow notFast => exact absurd fast notFast
-  | cubicHold notFast => exact absurd fast notFast
+  | slow notFast => exact absurd fast notFast
+  | friendly notFast => exact absurd fast notFast
+  | concave notFast => exact absurd fast notFast
+  | flat notFast => exact absurd fast notFast
 
 /-! ## The log -/
 

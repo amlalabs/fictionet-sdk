@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.congestion_Repair
-public import FictionetLayerTcp.Groups.congestion_Recovery_Insts_CoreCmpPartialEqRecovery_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,47 +27,5 @@ def congestion.Repair.Insts.CoreCmpPartialEqRepair.eq
   let self1 := read_discriminant self
   let other1 := read_discriminant other
   ok (self1 = other1)
-
-/-- [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Congestion> for fictionet_layer_tcp::congestion::Congestion}::eq]:
-    Source: 'layers/tcp/src/congestion.rs'
-    Visibility: public -/
-def congestion.Congestion.Insts.CoreCmpPartialEqCongestion.eq
-  (self : congestion.Congestion) (other : congestion.Congestion) :
-  Result Bool
-  := do
-  if self.cwnd = other.cwnd
-  then
-    if self.ssthresh = other.ssthresh
-    then
-      if self.mss = other.mss
-      then
-        if self.duplicate_acks = other.duplicate_acks
-        then
-          if self.round_end = other.round_end
-          then
-            if self.recover = other.recover
-            then
-              let b ←
-                congestion.Recovery.Insts.CoreCmpPartialEqRecovery.eq
-                  self.recovery other.recovery
-              if b
-              then
-                congestion.Repair.Insts.CoreCmpPartialEqRepair.eq self.repair
-                  other.repair
-              else ok false
-            else ok false
-          else ok false
-        else ok false
-      else ok false
-    else ok false
-  else ok false
-
-/-- Trait implementation: [fictionet_layer_tcp::congestion::{impl core::cmp::PartialEq<fictionet_layer_tcp::congestion::Congestion> for fictionet_layer_tcp::congestion::Congestion}]
-    Source: 'layers/tcp/src/congestion.rs' -/
-@[reducible]
-def congestion.Congestion.Insts.CoreCmpPartialEqCongestion : core.cmp.PartialEq
-  congestion.Congestion congestion.Congestion := {
-  eq := congestion.Congestion.Insts.CoreCmpPartialEqCongestion.eq
-}
 
 end fictionet_layer_tcp

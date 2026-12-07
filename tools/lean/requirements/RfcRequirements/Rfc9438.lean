@@ -2,6 +2,7 @@ import RfcRequirements.Command
 import TcpProtoSpec
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Cubic
+import TcpProtoSpec.HyStart
 
 /-! # RFC 9438
 
@@ -60,7 +61,7 @@ RECOMMENDED, in the sections listed. Rows as in `RfcRequirements/Command.lean`.
   "When _cwnd_ is no more than _ssthresh_, CUBIC MUST employ a slow start algorithm." => stated TcpProtoSpec.CongestionStepOk TcpProtoSpec.Cubic.SlowStartOk
 
 #rfc_requirement "RFC 9438" "§4.10 s2"
-  "In general, CUBIC SHOULD use the HyStart++ slow start algorithm [RFC9406] or MAY use the Reno TCP slow start algorithm [RFC5681] in the rare cases when HyStart++ is not suitable." => stated TcpProtoSpec.Cubic.HyStartExitOk
+  "In general, CUBIC SHOULD use the HyStart++ slow start algorithm [RFC9406] or MAY use the Reno TCP slow start algorithm [RFC5681] in the rare cases when HyStart++ is not suitable." => stated TcpProtoSpec.HyStart.Vars.exits TcpProtoSpec.Cubic.SlowStartOk
 
 #rfc_requirement "RFC 9438" "§5.1 s20"
   "However, it is NOT RECOMMENDED to set _C_ to a very low value like 0.04, since CUBIC with a low _C_ cannot efficiently use the bandwidth in fast and long- distance networks." => missing

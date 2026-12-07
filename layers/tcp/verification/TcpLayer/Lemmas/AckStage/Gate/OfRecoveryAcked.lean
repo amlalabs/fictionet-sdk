@@ -19,6 +19,9 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.ObserveRtt
+import TcpLayer.Effect.Arrive.SampleFromAck
+import TcpLayer.Lemmas.Congestion.HyStartOnly
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -247,45 +250,53 @@ theorem CB.limited {x d : conn.Conn B E} (h : CB x d) (hx : LimitedMask x) : Lim
   · exact hx.of_eq c b
   · exact LimitedMask.of_zero z
 
+/-- What an RTT sample keeps of the fields the gate reads: all of them but the congestion
+state, where HyStart++ (RFC 9406) may change ssthresh and its own state only. -/
+structure SampleKeeps (x d : conn.Conn B E) : Prop where
+  send : d.send = x.send
+  resend : d.incarnation.resend = x.incarnation.resend
+  cold : d.send_cold = x.send_cold
+  mask : d.cold_mask = x.cold_mask
+  cong : TcpLayerCongestionHyStartOnly.HyStartOnly x.congestion d.congestion
+  clock : d.now = x.now
+
+theorem SampleKeeps.cb {x d : conn.Conn B E} (h : SampleKeeps x d) : CB x d :=
+  Or.inl ⟨by rw [h.cold], by unfold limBit; rw [h.mask]⟩
+
+theorem observe_rtt_keeps (x d : conn.Conn B E) (ob : fictionet_core.rtt.TcpSample)
+    (h : arrive.Conn.observe_rtt iR iM eR eM x ob = ok d) : SampleKeeps x d := by
+  cases (TcpEffect.observe_rtt_effect iR iM eR eM x d ob).mp h with
+  | run =>
+    exact ⟨rfl, rfl, rfl, rfl, TcpLayerCongestionHyStartOnly.hySampled _ _, rfl⟩
+
 theorem sample_keeps (x d : conn.Conn B E) (echo : U32)
-    (h : arrive.Conn.sample iR iM eR eM x echo = ok d) : Keeps x d := by
-  unfold arrive.Conn.sample at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (h : arrive.Conn.sample iR iM eR eM x echo = ok d) : SampleKeeps x d := by
+  cases (TcpEffect.sample_effect iR iM eR eM x d echo).mp h with
+  | rejected => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | observed _ _ observe => exact observe_rtt_keeps iR iM eR eM _ _ _ observe
 
 theorem sample_karn_keeps (x d : conn.Conn B E)
-    (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) : Keeps x d := by
-  unfold arrive.Conn.sample_karn at h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) : SampleKeeps x d := by
+  cases (TcpEffect.sample_karn_effect iR iM eR eM x d).mp h with
+  | early => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | observed _ observe =>
+    have k := observe_rtt_keeps iR iM eR eM _ _ _ observe
+    exact ⟨k.send, k.resend, k.cold, k.mask, k.cong, k.clock⟩
 
 theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
-    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Keeps x d := by
-  unfold arrive.Conn.sample_from_ack at h
-  obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · have k := sample_karn_keeps iR iM eR eM _ _ h
-      refine Keeps.trans ?_ k
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · simp only [↓reduceIte] at h
-    cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | some p =>
-      obtain ⟨v, echo⟩ := p
-      rw [hs] at h; dsimp only at h
-      have k := sample_keeps iR iM eR eM _ _ _ h
-      refine Keeps.trans ?_ k
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : SampleKeeps x d := by
+  have round : TcpLayerCongestionHyStartOnly.HyStartOnly x.congestion
+      (TcpEffect.rounded x ack).congestion :=
+    TcpLayerCongestionHyStartOnly.hyRound _ _ _
+  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
+  | echoed _ _ sample =>
+    have k := sample_keeps iR iM eR eM _ _ _ sample
+    exact ⟨k.send, k.resend, k.cold, k.mask, round.trans k.cong, k.clock⟩
+  | unechoed => exact ⟨rfl, rfl, rfl, rfl, round, rfl⟩
+  | timed _ _ _ sample =>
+    have k := sample_karn_keeps iR iM eR eM _ _ sample
+    exact ⟨k.send, k.resend, k.cold, k.mask, round.trans k.cong, k.clock⟩
+  | untimed => exact ⟨rfl, rfl, rfl, rfl, round, rfl⟩
 
 theorem set_retransmit_keeps (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) : Keeps x d := by
@@ -315,6 +326,9 @@ theorem RoundTiming.trans {x y z : conn.Conn B E} (first : RoundTiming x y)
   ⟨second.last.trans first.last, second.until_.trans first.until_⟩
 
 theorem Keeps.roundTiming {x d : conn.Conn B E} (kept : Keeps x d) : RoundTiming x d :=
+  ⟨by rw [kept.cold], by rw [kept.cold]⟩
+
+theorem SampleKeeps.roundTiming {x d : conn.Conn B E} (kept : SampleKeeps x d) : RoundTiming x d :=
   ⟨by rw [kept.cold], by rw [kept.cold]⟩
 
 /-- A partial ACK keeps the round timing and resets the count only after coverage or expiry. -/

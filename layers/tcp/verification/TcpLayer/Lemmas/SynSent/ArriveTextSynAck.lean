@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Arrive.Text.SynTextAt
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.SetAck
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.SampleFromAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -146,46 +147,14 @@ theorem agree_preserves_send {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   have hp := refresh_cold_mask_preserves iR iM eR eM _ _ h
   exact ⟨hp.1, hp.2.2.2⟩
 
-private theorem sample_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (echo : U32)
-    (h : arrive.Conn.sample iR iM eR eM c echo = ok c') :
-    c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.state = c.incarnation.state ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ (c'.incarnation.recv, c'.early) = (c.incarnation.recv, c.early) := by
-  unfold arrive.Conn.sample at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
-
 private theorem sample_from_ack_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
     (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM c stamps ack = ok c') :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.state = c.incarnation.state ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ (c'.incarnation.recv, c'.early) = (c.incarnation.recv, c.early) := by
-  unfold arrive.Conn.sample_from_ack at h
-  obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · unfold arrive.Conn.sample_karn at h
-      split at h
-      · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
-  · simp only [↓reduceIte] at h
-    cases hsg : stamps with
-    | none => rw [hsg] at h; dsimp only at h; rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
-    | some p =>
-      rcases p with ⟨_, echo⟩
-      rw [hsg] at h; dsimp only at h
-      simpa using sample_preserves iR iM eR eM _ c' echo h
+  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM c c' stamps ack h
+  rw [e]
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem set_retransmit_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (t : U64)

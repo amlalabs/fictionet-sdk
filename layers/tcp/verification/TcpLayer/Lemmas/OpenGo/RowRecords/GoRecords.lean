@@ -261,26 +261,32 @@ theorem ack_cwndLe
           · cases ece : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
             · exact Or.inr rfl
             · exact (echo ⟨enabled, ece⟩).elim
-        obtain ⟨bytes, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -, cubic, -⟩ :=
+        obtain ⟨bytes, r, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -, cubic, -⟩ :=
           TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
             unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
             noEcho henv.cold
-        have cgLe : cg.cwnd.val ≤ 1073725440 ∧ cg.ssthresh = c.congestion.ssthresh ∧
+        have hcwHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max r
+        have hmsHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss c.congestion ack c.send.max r
+        have hrecHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery c.congestion ack c.send.max r
+        have hssHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le c.congestion ack c.send.max r
+        have cgLe : cg.cwnd.val ≤ 1073725440 ∧ cg.ssthresh.val ≤ c.congestion.ssthresh.val ∧
             cg.mss = c.congestion.mss := by
           rcases step with h | ⟨alg, sh⟩
           · obtain ⟨c1, h1, m1, -, -, s1, -, -⟩ :=
-              TcpLayerTopCloseArriveCcSpec.open_ack_total_spec c.congestion bytes c.send.una c.send.max
+              TcpLayerTopCloseArriveCcSpec.open_ack_total_spec
+                (TcpEffect.hyAcked c.congestion ack c.send.max r) bytes c.send.una c.send.max
             rw [h] at h1
             obtain rfl := TcpLayerArrive.ok_inj h1
-            exact ⟨open_ack_le_largest h old.1, s1, m1⟩
+            exact ⟨open_ack_le_largest h (by rw [hcwHy]; exact old.1), by rw [s1]; exact hssHy, m1.trans hmsHy⟩
           · obtain ⟨-, _, _, _, _, run⟩ := cubic alg
-            have e := congrArg congestion.Congestion.ssthresh sh.1
-            exact ⟨(cubic_new_ack_bounds run cf old.1).2, e, sh.mss⟩
+            have hs := sh.of_hyAcked
+            exact ⟨(cubic_new_ack_bounds run (by rw [hrecHy]; exact cf) (by rw [hcwHy]; exact old.1)).2,
+              hs.2.1, hs.mss⟩
         have bmss : before.congestion.mss = c.congestion.mss := by rw [bcong]; exact cgLe.2.2
         have ble : before.congestion.cwnd.val ≤ 1073725440 ∧
             before.congestion.ssthresh.val ≤ 1073725440 := by
-          rw [bcong, cgLe.2.1]
-          exact ⟨cgLe.1, old.2⟩
+          rw [bcong]
+          exact ⟨cgLe.1, cgLe.2.1.trans old.2⟩
         rw [tail.1]
         rcases branch with same | ⟨-, entered⟩
         · rw [same]; exact ble

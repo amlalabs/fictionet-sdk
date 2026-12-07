@@ -340,7 +340,7 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 
 #print axioms adv_honce_any
 
-open TcpLayerTopDataGeneralGoAdvCongCc (CcAck CubicShape adv_open_congestion_cc cc_ack_of) in
+open TcpLayerTopDataGeneralGoAdvCongCc (CcAck CubicShape adv_open_congestion_cc cc_ack_hyAcked_of) in
 /-- **Universal `CcAck` and Reno `OpenAck` on an advancing ACK outside fast recovery**, in every
 state but SYN-RECEIVED and TIME-WAIT, whether or not the SYN was acknowledged earlier, for ECN
 on or off and any `prev_loss_end`. The receive tail after the ACK check enters only as
@@ -372,27 +372,34 @@ theorem adv_cc_ack_of_no_eceCut
     not_fast2_of_not_fast_and_not_advEntered hnf hno_ent
   have hcc : CcAck c.settings.algorithm c.congestion c'.congestion c.send.una.val c.send.max.val := by
     by_cases hece_on : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
-    · have hc2 := adv_ece_no_eceCut_congestion
+    · obtain ⟨r, hc2, -⟩ := adv_ece_no_eceCut_congestion
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
         (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait env.next_lim
         env.send_shift hgo hlift hadv hack_le hnf hece_on.1 hece_on.2 hncut hquiet
       left
-      rw [hkeep, hc2.1]
-      exact ⟨rfl, Nat.min_le_left _ _, Nat.le_add_right _ _, Or.inl ⟨rfl, fun _ => rfl⟩⟩
+      have hfr := (TcpEffect.hyAcked_frame c.congestion ack c.send.max r).1
+      have hle := TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le c.congestion ack c.send.max r
+      have hcw := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max r
+      have hre := TcpLayerTopDataGeneralGoAdvCong.hyAcked_round_end c.congestion ack c.send.max r
+      rw [hkeep, hc2]
+      refine ⟨?_, hle, by rw [hcw]; exact Nat.min_le_left _ _,
+        by rw [hcw]; exact Nat.le_add_right _ _, Or.inl ⟨hre, fun _ => hcw⟩⟩
+      conv_lhs => rw [hfr]
+      simp only [hcw, hre]
     · have hnoece : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = false := by
         cases h1 : c.agreed.ecn
         · exact Or.inl rfl
         · cases h2 : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
           · exact Or.inr rfl
           · exact (hece_on ⟨h1, h2⟩).elim
-      obtain ⟨_, cg, hcg, hc2, -, -, _⟩ := adv_open_congestion_cc
+      obtain ⟨_, r, cg, hcg, hc2, -, -, _⟩ := adv_open_congestion_cc
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
         (runsLaw laws) env.sacked hlim env.cong.1 notSynReceived notTimeWait env.next_lim
         env.send_shift hgo hlift hadv hack_le hnf hnoece env.cold hquiet
       rw [hkeep, hc2]
-      exact cc_ack_of hcg
+      exact cc_ack_hyAcked_of hcg
   refine ⟨hcc, fun hreno => ?_⟩
   rcases hcc with hopen | ⟨halg, _⟩
   · exact hopen
@@ -400,7 +407,8 @@ theorem adv_cc_ack_of_no_eceCut
 
 open TcpLayerTopDataGeneralGoAdvCongCc (adv_open_epoch) in
 /-- **The CUBIC call of an advancing ACK outside fast recovery** (`arrive.rs`
-`advance_una_cubic`): the ACK check either keeps cwnd (an ECN-Echo it does not cut on)
+`advance_una_cubic`): the ACK check either keeps cwnd (an ECN-Echo it does not cut on),
+stays in slow start with at most one SMSS of growth,
 or leaves the congestion and CUBIC state `congestion::cubic_new_ack` gives of the row's,
 for a native ACKed count at most `ack - SND.UNA` (`ackedText_le`). -/
 theorem adv_open_cubic_call
@@ -417,6 +425,8 @@ theorem adv_open_cubic_call
     (hno_ent : ¬ advEntered c c2 ack)
     (hncut : ¬ eceCut c sg) :
     (c2.congestion.cwnd = c.congestion.cwnd ∧ c2.cc.cubic = c.cc.cubic) ∨
+    (c.congestion.cwnd.val ≤ c.congestion.ssthresh.val ∧
+      c2.congestion.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val) ∨
     ∃ (acked ack' rtt_ms now' : U64) (app : Bool),
       congestion.cubic_new_ack c.congestion c.cc.cubic acked ack' rtt_ms now' app =
         ok (c2.congestion, c2.cc.cubic) ∧ acked.val ≤ ack.val - c.send.una.val := by
@@ -428,11 +438,56 @@ theorem adv_open_cubic_call
     not_fast2_of_not_fast_and_not_advEntered hnf hno_ent
   rcases adv_open_epoch (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait
       env.next_lim env.send_shift hgo hlift hadv hack_le hnf hquiet env.cold hncut with
-    ⟨epoch, window⟩ | ⟨reno, _⟩ | ⟨acked, _, bytes, ack', rtt, now', app, run⟩
+    ⟨epoch, window⟩ | ⟨reno, _⟩ | ⟨-, hss, hle⟩ | ⟨acked, _, bytes, ack', rtt, now', app, run⟩
   · exact Or.inl ⟨window, epoch⟩
   · rw [hcub_alg] at reno
     cases reno
-  · exact Or.inr ⟨acked, ack', rtt, now', app, run, bytes⟩
+  · exact Or.inr (Or.inl ⟨hss, hle⟩)
+  · exact Or.inr (Or.inr ⟨acked, ack', rtt, now', app, run, bytes⟩)
+
+theorem cubic_hcw_bound_hyAcked {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {cg : congestion.Congestion}
+    {cb' : congestion.Cubic} {ackSample acked ack rtt_ms now : U64} {app : Bool}
+    {r : Option U64} {pc : CongestionVars}
+    (hcs : rowCubicSync c inc) (hft : HasFourTuple c.state) (hntw : c.state ≠ .TimeWait)
+    (hnf : c.congestion.recovery ≠ .Fast)
+    (hpc : congestionNow (entries inc.log) = some pc) (hpcw : pc.cwnd = c.congestion.cwnd.val)
+    (hpss : pc.ssthresh = c.congestion.ssthresh.val) (hpsm : pc.smss = c.congestion.mss.val)
+    (hcub : cubicOn (entries inc.log) = true)
+    (hnew : acksNew inc.agreed (proj (entries inc.log)) x = true)
+    (hnorec : inRecovery inc.agreed (entries inc.log) = false)
+    (hnoep : (lossEpisode inc.agreed (entries inc.log)).1 = none)
+    (hes : ∀ e ∈ es, (∀ x m, e ≠ .received x m) ∧ (∀ k c, e ≠ .congestion k c) ∧
+      (∀ t, e ≠ .timerExpired t))
+    (run : congestion.cubic_new_ack (TcpEffect.hyAcked c.congestion ackSample c.send.max r)
+      c.cc.cubic acked ack rtt_ms now app = ok (cg, cb'))
+    (hacked : acked.val ≤ ((sndState inc.agreed (proj (entries inc.log) ++ [.received x])).una -
+      (sndState inc.agreed (proj (entries inc.log))).una).toNat) :
+    c.congestion.cwnd.val < cg.cwnd.val →
+      (cg.cwnd.val ≤ c.congestion.cwnd.val + c.congestion.mss.val ∨
+        (c.congestion.ssthresh.val < c.congestion.cwnd.val ∧
+          cg.cwnd.val ≤ (cubicCaBounds inc.agreed (entries inc.log ++ Entry.received x m :: es)).2)) ∧
+      (c.congestion.ssthresh.val < c.congestion.cwnd.val →
+        cg.cwnd.val ≤ (cubicCaBounds inc.agreed (entries inc.log ++ Entry.received x m :: es)).1) := by
+  by_cases hss : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val
+  · intro _
+    have hssHy : (TcpEffect.hyAcked c.congestion ackSample c.send.max r).cwnd.val ≤
+        (TcpEffect.hyAcked c.congestion ackSample c.send.max r).ssthresh.val := by
+      rw [TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd]
+      rcases (TcpEffect.hyAcked_frame c.congestion ackSample c.send.max r).2 with same | ⟨lowered, _⟩
+      · rw [same]; exact hss
+      · rw [lowered]
+    have hnfHy : (TcpEffect.hyAcked c.congestion ackSample c.send.max r).recovery ≠ .Fast := by
+      rw [TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery]; exact hnf
+    have hle := TcpLayerCubic.cubic_new_ack_slow_start_le _ _ _ _ _ _ _ _ _ run hnfHy hssHy
+    rw [TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd,
+      TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss] at hle
+    exact ⟨Or.inl hle, fun hlt => absurd hss (by omega)⟩
+  · have hoff := TcpLayerTopDataGeneralGoAdvCong.hyAcked_of_le c.congestion ackSample c.send.max r
+      (by omega)
+    rw [hoff] at run
+    exact TcpLayerTopCubicSync.cubic_hcw_bound hcs hft hntw hnf hpc hpcw hpss hpsm hcub hnew
+      hnorec hnoep hes run hacked
 
 /-- **The cwnd bound of a CUBIC advancing ACK outside fast recovery** (`CongestionStepOk`'s
 CUBIC branch, RFC 9438 section 4): when the ACK grows cwnd, the new cwnd is at most one SMSS
@@ -497,10 +552,13 @@ theorem est_adv_cubic_cw_bound
       | none => simp [optEntry] at he
       | some n => simp only [optEntry, List.mem_singleton] at he; subst he; simp
   rcases adv_open_cubic_call env hgo notSynReceived notTimeWait hlift hadv hcub_alg hnf hno_ent hncut with
-    hkeepw | ⟨acked, ack', rtt', now', app, hrun', hacked⟩
+    hkeepw | ⟨hss, hle⟩ | ⟨acked, ack', rtt', now', app, hrun', hacked⟩
   · intro hlt
     rw [htailCong, hkeepw.1] at hlt
     exact absurd hlt (Nat.lt_irrefl _)
+  · intro _
+    rw [htailCong]
+    exact ⟨Or.inl hle, fun hlt => absurd hss (by omega)⟩
   · rw [htailCong]
     exact TcpLayerTopCubicSync.cubic_hcw_bound hsync hft notTimeWait hnf hpc
       hpcw hpss hpsm hcub hnew hnorec hnoep hes hrun' (hacked.trans_eq hAeq.symm)

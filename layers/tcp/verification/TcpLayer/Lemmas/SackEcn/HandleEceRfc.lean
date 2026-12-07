@@ -176,7 +176,7 @@ theorem handle_ece_rfc
     · rename_i hcwnd_gt
       have hcwnd_gtv : c.incarnation.congestion.mss.val < c.incarnation.congestion.cwnd.val := by
         have : ¬ (c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val) := hcwnd_gt; omega
-      obtain ⟨⟨ci, ci1, ci2, ci3, cr, ci4, ci5, cr1, cb_out⟩, halgo, h⟩ := bind_ok_inv h
+      obtain ⟨⟨ci, ci1, ci2, ci3, cr, ci4, ci5, cr1, ch, cb_out⟩, halgo, h⟩ := bind_ok_inv h
       obtain ⟨m, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
       rw [hm]
       refine ⟨rfl, rfl, fun hle => by omega, fun _ => ⟨?_, ?_, ?_, ?_⟩⟩
@@ -248,7 +248,7 @@ theorem handle_ece_rfc
         have hss : ci1 = i7 := (Prod.mk.inj (Prod.mk.inj heq).2).1.symm
         have hcb : cb_out.cubic = cb := by
           simp only [Prod.mk.injEq] at heq
-          exact congrArg conn.Cc.cubic heq.2.2.2.2.2.2.2.2.symm
+          exact congrArg conn.Cc.cubic heq.2.2.2.2.2.2.2.2.2.symm
         have hece := TcpLayerCubic.cubic_on_ece_rfc c.incarnation.congestion c1 c.incarnation.cc.cubic cb flight hc1
         rw [hfv] at hece
         obtain ⟨s_rfc, h1, h2, h3, h4, _, h6, _, h8, _, _, h11⟩ := hece

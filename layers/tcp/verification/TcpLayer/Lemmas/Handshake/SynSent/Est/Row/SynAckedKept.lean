@@ -17,6 +17,8 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Arrive.ObserveRtt
+import TcpLayer.Effect.Arrive.SampleFromAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -79,47 +81,14 @@ private theorem refresh_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c c' h
   kept_rfl
 
-private theorem sample_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (echo : U32)
-    (h : arrive.Conn.sample iR iM eR eM c echo = ok c') : Kept c c' := by
-  unfold arrive.Conn.sample at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · rw [← ok_inj h]; kept_rfl
-  · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
-    kept_rfl
-
 private theorem sample_from_ack_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
     (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM c stamps ack = ok c') : Kept c c' := by
-  unfold arrive.Conn.sample_from_ack at h
-  obtain ⟨⟨s, on⟩, hp, h⟩ := bind_ok_inv h
-  have hs : s = c.incarnation.agreed.stamps := by
-    cases hst : c.incarnation.agreed.stamps <;> rw [hst] at hp <;>
-      simp only [ok.injEq, Prod.mk.injEq] at hp <;> exact hp.1.symm
-  subst hs
-  simp only [uncurry_apply_pair] at h
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · unfold arrive.Conn.sample_karn at h
-      split at h
-      · rw [← ok_inj h]; kept_rfl
-      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
-        kept_rfl
-    · rw [← ok_inj h]; kept_rfl
-  · simp only [↓reduceIte] at h
-    cases hsg : stamps with
-    | none => rw [hsg] at h; dsimp only at h; rw [← ok_inj h]; kept_rfl
-    | some p =>
-      rcases p with ⟨_, echo⟩
-      rw [hsg] at h; simp only at h
-      refine Kept.trans ?_ (sample_kept iR iM eR eM _ c' echo h)
-      kept_rfl
+  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM c c' stamps ack h
+  rw [e]
+  kept_rfl
 
 private theorem set_retransmit_kept {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))

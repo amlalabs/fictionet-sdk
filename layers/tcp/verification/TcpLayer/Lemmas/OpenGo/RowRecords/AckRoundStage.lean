@@ -238,20 +238,16 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
         · cases ece : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
           · exact Or.inr rfl
           · exact (echo ⟨enabled, ece⟩).elim
-      obtain ⟨bytes, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -⟩ :=
+      obtain ⟨bytes, r, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
           unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
           noEcho henv.cold
       have cgNone : cg.recovery = .None ∧ cg.recover = c.congestion.recover := by
         rcases step with h | ⟨-, sh⟩
-        · obtain ⟨c', h', -, rc, -, -, -, rv⟩ :=
-            TcpLayerTopCloseArriveCcSpec.open_ack_total_spec c.congestion bytes c.send.una c.send.max
-          rw [h] at h'
-          obtain rfl := TcpLayerArrive.ok_inj h'
-          exact ⟨rv, rc⟩
-        · have hv := congrArg congestion.Congestion.recovery sh.1
-          have hr := congrArg congestion.Congestion.recover sh.1
-          exact ⟨hv, hr⟩
+        · obtain ⟨e, -⟩ := TcpLayerTopDataGeneralGoAdvCong.open_ack_hyAcked_step h
+          exact ⟨by rw [e], by rw [e]⟩
+        · have hs := sh.of_hyAcked
+          exact ⟨by rw [hs.1], by rw [hs.1]⟩
       exact quiet before after bu bm (by rw [bcong]; exact cgNone.1) (by rw [bcong]; exact cgNone.2)
         tail (branch.imp id fun e => e.2)
 

@@ -331,7 +331,7 @@ theorem synAck_sample_off
     rw [hbdv]
     exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.incarnation.rtt) bounded
   have preB : (RttProofs.tcp pre.incarnation.rtt).Bounded := by rw [preRtt']; exact dataB
-  obtain ⟨r2, _, k2, run2, -, -, -, obs⟩ :=
+  obtain ⟨r2, _, k2, _, run2, -, -, -, obs⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps ack
       validP preB
   rw [run2] at run
@@ -619,7 +619,7 @@ theorem synAck_sample_on
     rw [hbdv]
     exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.incarnation.rtt) bounded
   have preB : (RttProofs.tcp pre.incarnation.rtt).Bounded := by rw [preRtt']; exact dataB
-  obtain ⟨r2, _, k2, run2, -, -, -, obs⟩ :=
+  obtain ⟨r2, _, k2, _, run2, -, -, -, obs⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps ack
       validP preB
   rw [run2] at run

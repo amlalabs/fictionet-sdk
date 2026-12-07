@@ -177,7 +177,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
       simpa [s2, s1, c_ecn, cg1] using hcm
     · simp only [hle, ↓reduceIte]
       have halg_ex : ∃ (i i1 i2 i3 : U64) (r : congestion.Recovery) (i4 i5 : U64)
-          (r1 : congestion.Repair) (cb : congestion.Cubic),
+          (r1 : congestion.Repair) (hs : congestion.HyStart) (cb : congestion.Cubic),
           (match c.settings.algorithm with
            | congestion.Algorithm.Reno =>
                ∃ i6 th i7, c.incarnation.congestion.cwnd / 2#u64 = ok i6 ∧
@@ -187,13 +187,14 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
                  seq.min64 i7 i = ok i1 ∧
                  i2 = c.incarnation.congestion.mss ∧ i3 = c.incarnation.congestion.duplicate_acks ∧
                  r = c.incarnation.congestion.recovery ∧ i4 = c.incarnation.send.max ∧
-                 i5 = c.incarnation.congestion.recover ∧ r1 = c.incarnation.congestion.repair ∧ cb = c.incarnation.cc.cubic
+                 i5 = c.incarnation.congestion.recover ∧ r1 = c.incarnation.congestion.repair ∧
+                 hs = c.incarnation.congestion.hystart ∧ cb = c.incarnation.cc.cubic
            | congestion.Algorithm.Cubic =>
                ∃ c1, congestion.cubic_on_ece c.incarnation.congestion c.incarnation.cc.cubic flight = ok (c1, cb) ∧
                  seq.min64 c.incarnation.congestion.cwnd c1.cwnd = ok i ∧
                  seq.min64 c.incarnation.congestion.ssthresh c1.ssthresh = ok i1 ∧
                  i2 = c1.mss ∧ i3 = c1.duplicate_acks ∧ r = c1.recovery ∧
-                 i4 = c1.round_end ∧ i5 = c1.recover ∧ r1 = c1.repair) ∧
+                 i4 = c1.round_end ∧ i5 = c1.recover ∧ r1 = c1.repair ∧ hs = c1.hystart) ∧
           i2 = c.incarnation.congestion.mss ∧ i5 = c.incarnation.congestion.recover ∧
           r = c.incarnation.congestion.recovery ∧ i3 = c.incarnation.congestion.duplicate_acks ∧
           i.val ≤ c.incarnation.congestion.cwnd.val ∧ i1.val ≤ c.incarnation.congestion.ssthresh.val ∧
@@ -205,8 +206,9 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
           obtain ⟨i7, hi7, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh th
           obtain ⟨i8, hi8, _⟩ := TcpEffect.min64_exists i7 nc
           refine ⟨nc, i8, c.incarnation.congestion.mss, c.incarnation.congestion.duplicate_acks, c.incarnation.congestion.recovery,
-            c.incarnation.send.max, c.incarnation.congestion.recover, c.incarnation.congestion.repair, c.incarnation.cc.cubic,
-            ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            c.incarnation.send.max, c.incarnation.congestion.recover, c.incarnation.congestion.repair,
+            c.incarnation.congestion.hystart, c.incarnation.cc.cubic,
+            ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
             rfl, rfl, rfl, rfl, ?_, (TcpEffect.min64_le_left hi8).trans (TcpEffect.min64_le_left hi7), rfl⟩
           rw [hncv, hi6v]
           change ¬ c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val at hle
@@ -216,13 +218,13 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
           obtain ⟨i6, hi6, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.cwnd c1.cwnd
           obtain ⟨i7, hi7, _⟩ := TcpEffect.min64_exists c.incarnation.congestion.ssthresh c1.ssthresh
           exact ⟨i6, i7, c1.mss, c1.duplicate_acks, c1.recovery, c1.round_end,
-            c1.recover, c1.repair, cb1,
-            ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+            c1.recover, c1.repair, c1.hystart, cb1,
+            ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
             hm_eq, hr_eq, hrec, hdup, TcpEffect.min64_le_left hi6, TcpEffect.min64_le_left hi7, repair⟩
-      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, cb, halg_w, hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le, repair⟩ := halg_ex
+      obtain ⟨i, i1, i2, i3, r, i4, i5, r1, hs, cb, halg_w, hi2_eq, hi5_eq, hrec_eq, hdup_eq, hcw_le, hss_le, repair⟩ := halg_ex
       let cg1 : congestion.Congestion :=
         { cwnd := i, ssthresh := i1, mss := i2, duplicate_acks := i3,
-          recovery := r, round_end := i4, recover := i5, repair := r1 }
+          recovery := r, round_end := i4, recover := i5, repair := r1, hystart := hs }
       let ecn1 : conn.EcnState := { c.incarnation.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd c.incarnation.send }
       let s2 : conn.Conn B E := { c with incarnation.congestion := cg1, incarnation.ecn := ecn1, incarnation.cc := { c.incarnation.cc with cubic := cb } }
       obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM s2
@@ -235,13 +237,13 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
           mss_kept := hi2_eq, recover_kept := hi5_eq, recovery_kept := hrec_eq, duplicate_acks_kept := hdup_eq
           cwnd_le := hcw_le, ssthresh_le := hss_le, repair_kept := repair }⟩
       refine (congrArg (fun x => Std.bind x _)
-        (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, ({ cubic := cb } : conn.Cc)))).trans ?_
+        (?_ : _ = ok (i, i1, i2, i3, r, i4, i5, r1, hs, ({ cubic := cb } : conn.Cc)))).trans ?_
       · cases halg : c.settings.algorithm
         · rw [halg] at halg_w
-          obtain ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := halg_w
+          obtain ⟨i6, th, i7, hi6, hnc, hth, hi7, hi8, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := halg_w
           simp only [hi6, bind_ok, hnc, hth, hi7, hi8]
         · rw [halg] at halg_w
-          obtain ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl⟩ := halg_w
+          obtain ⟨c1, hce, hi6, hi7, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := halg_w
           simp only [hce, bind_ok, uncurry_apply_pair, hi6, hi7]
       simp only [bind_ok, uncurry_apply_pair]
       simpa [s2, cg1, ecn1] using hcm

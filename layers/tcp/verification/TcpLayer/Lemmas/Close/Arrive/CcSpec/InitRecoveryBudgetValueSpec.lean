@@ -50,22 +50,9 @@ theorem open_ack_total_spec (c : congestion.Congestion) (bytes una next : U64) :
       c'.mss = c.mss ∧ c'.recover = c.recover ∧ c'.repair = c.repair ∧
       c'.ssthresh = c.ssthresh ∧ c'.duplicate_acks = 0#u64 ∧
       c'.recovery = congestion.Recovery.None := by
-  by_cases hb0 : bytes = 0#u64
-  · exact ⟨_, (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mpr (.zero hb0),
-      rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · by_cases hlt : c.cwnd.val < c.ssthresh.val
-    · obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists bytes c.mss
-      obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) 1073725440#u64
-      exact ⟨_, (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mpr (.slowStart hb0 hlt hi hv),
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · by_cases hru : una.val < c.round_end.val
-      · exact ⟨_, (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mpr (.avoidWait hb0 (by omega) hru),
-          rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists bytes c.mss
-        obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) 1073725440#u64
-        exact ⟨_, (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mpr
-            (.avoidGrow hb0 (by omega) (by omega) hi hv),
-          rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨_, TcpEffect.Congestion.open_ack_eq c bytes una next, ?_⟩
+  rw [TcpEffect.Congestion.openAcked_frame]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem recovery_ack_total_spec (c : congestion.Congestion) (bytes ack : U64) :
     ∃ c', congestion.recovery_ack c bytes ack = ok c' ∧
@@ -154,66 +141,23 @@ theorem cubic_new_ack_total_spec (c : congestion.Congestion) (cb : congestion.Cu
       c'.mss = c.mss ∧ c'.recover = c.recover ∧ c'.repair = c.repair ∧
       c'.ssthresh = c.ssthresh ∧ c'.round_end = c.round_end ∧
       c'.duplicate_acks = 0#u64 := by
-  by_cases hrec : c.recovery = .Fast
-  · obtain ⟨c', hc', h1, h2, h3, h4, h5, h6, _, _⟩ := recovery_ack_total_spec c acked ack
-    exact ⟨c', { cb with epoch_active := false },
-      (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr (.fastRecovery hrec hc'),
-      h1, h2, h3, h4, h5, h6⟩
-  · by_cases ha0 : acked = 0#u64
-    · exact ⟨_, _, (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr (.zeroAcked hrec ha0),
-        rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · by_cases happ : app_limited = true
-      · exact ⟨_, _, (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr
-            (.appLimited hrec ha0 happ),
-          rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · have happf : app_limited = false := by cases app_limited <;> simp_all
-        by_cases hss : c.cwnd.val ≤ c.ssthresh.val
-        · obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists acked c.mss
-          obtain ⟨i3, hi3, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd i) 1073725440#u64
-          exact ⟨_, _, (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr
-              (.slowStart hrec ha0 happf hss hi hi3),
-            rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · have hepoch : ∃ cb1, TcpEffect.Congestion.EpochPrepared c cb now cb1 := by
-            cases hea : cb.epoch_active
-            · by_cases hwm : cb.w_max.val ≤ c.cwnd.val
-              · exact ⟨_, .startAtCwnd hea hwm⟩
-              · obtain ⟨k, hk⟩ := cubic_k_ms_total_spec cb.w_max c.cwnd c.mss
-                exact ⟨_, .startBelowWMax hea (by omega) hk⟩
-            · exact ⟨cb, .active hea⟩
-          obtain ⟨cb1, hepoch⟩ := hepoch
-          obtain ⟨tms, htms, _⟩ := seq_sub0_spec now cb1.t_epoch
-          obtain ⟨cb_out, hcb_out⟩ := cubic_update_est_total_spec cb1 c.cwnd c.mss acked hmss
-          obtain ⟨wn, hwn⟩ := cubic_w_total_spec cb_out.w_max cb_out.k_ms c.mss tms hmss
-          by_cases hlt_est : wn.val < cb_out.w_est.val
-          · obtain ⟨i7, hi7, _⟩ := TcpEffect.max64_exists c.cwnd cb_out.w_est
-            exact ⟨_, _, (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr
-                (.tcpFriendly hrec ha0 happf (by omega) hepoch htms hcb_out hwn hlt_est hi7),
-              rfl, rfl, rfl, rfl, rfl, rfl⟩
-          · obtain ⟨target, htarget⟩ := cubic_target_total_spec c.cwnd cb_out.w_max cb_out.k_ms c.mss tms rtt_ms hmss
-            obtain ⟨delta, hdelta, _⟩ := seq_sub0_spec target c.cwnd
-            by_cases hpos : 0 < delta.val ∧ 0 < c.cwnd.val
-            · have hd_lt := u64_lt_2p64 delta
-              have hc_lt := u64_lt_2p64 cb_out.cwnd_cnt
-              have hfits : TcpEffect.Congestion.caNum cb_out.cwnd_cnt delta c.mss ≤ U128.max := by
-                unfold TcpEffect.Congestion.caNum
-                rw [U128.max_eq]
-                have : delta.val * c.mss.val ≤ 2 ^ 64 * 65535 := Nat.mul_le_mul (by omega) hmss
-                omega
-              obtain ⟨inc, hinc, _⟩ := TcpEffect.min64_exists
-                (TcpEffect.Congestion.caQuot cb_out.cwnd_cnt delta c.mss c.cwnd) c.mss
-              obtain ⟨i15, hi15, _⟩ := TcpEffect.min64_exists (core.num.U64.saturating_add c.cwnd inc) 1073725440#u64
-              exact ⟨_, _, (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr
-                  (.cubicGrow hrec ha0 happf (by omega) hepoch htms hcb_out hwn (by omega)
-                    htarget hdelta hpos.1 hpos.2 hfits hinc hi15),
-                rfl, rfl, rfl, rfl, rfl, rfl⟩
-            · have hnoStep : delta = 0#u64 ∨ c.cwnd = 0#u64 := by
-                by_cases hd0 : delta.val = 0
-                · exact Or.inl (UScalar.eq_of_val_eq hd0)
-                · exact Or.inr (UScalar.eq_of_val_eq (by omega))
-              exact ⟨_, _, (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mpr
-                  (.cubicHold hrec ha0 happf (by omega) hepoch htms hcb_out hwn (by omega)
-                    htarget hdelta hnoStep),
-                rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨⟨c', cb'⟩, h⟩ := TcpEffect.Congestion.cubic_new_ack_ok c cb acked ack rtt_ms now
+    app_limited
+    (by obtain ⟨c1, h1, -⟩ := recovery_ack_total_spec c acked ack; exact ⟨c1, h1⟩)
+    (cubic_k_ms_total_spec _ _ _)
+    (fun e => cubic_update_est_total_spec e _ _ _ hmss)
+    (fun _ _ _ => cubic_w_total_spec _ _ _ _ hmss)
+    (fun _ _ _ => cubic_target_total_spec _ _ _ _ _ _ hmss)
+    (fun a b => by obtain ⟨r, hr, -⟩ := seq_sub0_spec a b; exact ⟨r, hr⟩)
+  refine ⟨c', cb', h, ?_⟩
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt_ms now app_limited
+      (c', cb')).mp h with
+  | fast _ recovery =>
+    obtain ⟨c2, hc2, h1, h2, h3, h4, h5, h6, -, -⟩ := recovery_ack_total_spec c acked ack
+    obtain rfl := Library.ok_inj (recovery.symm.trans hc2)
+    exact ⟨h1, h2, h3, h4, h5, h6⟩
+  | nothing | appLimited | slow | friendly | concave | flat =>
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sat_add_one_eq_three (x : U64) :
     core.num.U64.saturating_add x 1#u64 = 3#u64 ↔ x.val = 2 := by

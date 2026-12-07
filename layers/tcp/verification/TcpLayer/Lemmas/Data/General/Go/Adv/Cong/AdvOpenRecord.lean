@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.General.Go.SameAck.Cong.RefreshColdMaskCold
 import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Scoreboard
 
+import TcpLayer.Lemmas.Congestion.HyStartOnly
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -58,7 +59,8 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps false = ok d)
     (hreno : x.settings.algorithm = .Reno) (hnf : x.congestion.recovery ≠ .Fast)
     (hprev : x.send_cold.prev_loss_end = 0#u64) :
-    ∃ bytes cg, congestion.open_ack x.congestion bytes x.send.una x.send.max = ok cg ∧
+    ∃ bytes r cg, congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max r) bytes
+        x.send.una x.send.max = ok cg ∧
       d.congestion = cg ∧ ColdKeep x d ∧ d.ecn = x.ecn := by
   unfold arrive.Conn.advance_una_inner at h
   obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
@@ -80,18 +82,23 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
       rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
     · rw [← ok_inj hy]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have h1 : ∃ cg, congestion.open_ack x.congestion acked x.send.una x.send.max = ok cg ∧
+  have h1 : ∃ r cg, congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max r) acked
+        x.send.una x.send.max = ok cg ∧
       x1.congestion = cg ∧ ColdKeep x x1 ∧ x1.ecn = x.ecn := by
     split at hx1
-    · obtain ⟨cg, hcg, hc, hk, he⟩ := advance_una_cold_open hx1 (by rw [hy1.2.1]; exact hreno)
+    · obtain ⟨r, cg, hcg, hc, hk, he⟩ := advance_una_cold_open hx1 (by rw [hy1.2.1]; exact hreno)
         (by rw [hy1.1.1]; exact hnf) (by rw [hy1.1.2.1]; exact hprev)
       rw [hy1.1.1, hy1.2.2] at hcg
-      exact ⟨cg, hcg, hc, ColdKeep.trans (ColdKeep.of_eq hy1.1.2.1) hk, he.trans hy1.1.2.2.1⟩
+      exact ⟨r, cg, hcg, hc, ColdKeep.trans (ColdKeep.of_eq hy1.1.2.1) hk, he.trans hy1.1.2.2.1⟩
     · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      obtain ⟨hk2, hs2, -⟩ := sample_from_ack_cc hx2
+      obtain ⟨⟨sampled, sampledCong⟩, sampledCold, sampledEcn, -, -, sampledSend⟩ :=
+        sample_from_ack_cc hx2
+      have cong : x2.congestion = TcpEffect.hyAcked x.congestion ack x.send.max sampled := by
+        rw [sampledCong, hy1.1.1, hy1.2.2]
       obtain ⟨⟨r1, b⟩, hr, hx1⟩ := bind_ok_inv hx1
-      have hrec2 : x2.congestion.recovery = x.congestion.recovery := by
-        rw [hk2.1, hy1.1.1]
+      have hrec2 : x2.congestion.recovery = x.congestion.recovery :=
+        (congrArg congestion.Congestion.recovery cong).trans
+          (by rw [TcpLayerCongestionHyStartOnly.hyAcked x.congestion ack x.send.max sampled])
       have hb : b = false ∧ r1 = x2.congestion.recovery := by
         revert hr
         cases hk : x2.congestion.recovery <;> intro hr
@@ -102,14 +109,14 @@ theorem advance_una_inner_open {x d : conn.Conn B E} {ack : U64}
       simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hx1
       obtain ⟨cg, hcg, hx1⟩ := bind_ok_inv hx1
       rw [← ok_inj hx1]
-      refine ⟨cg, ?_, rfl, ColdKeep.of_eq ?_, hk2.2.2.1.trans hy1.1.2.2.1⟩
+      refine ⟨sampled, cg, ?_, rfl, ColdKeep.of_eq ?_, sampledEcn.trans hy1.1.2.2.1⟩
       · change congestion.open_ack x2.congestion acked x.send.una x2.send.max = ok cg at hcg
-        rw [hk2.1, hs2, hy1.1.1, hy1.2.2] at hcg
+        rw [cong, sampledSend, hy1.2.2] at hcg
         exact hcg
       · show x2.send_cold = x.send_cold
-        rw [hk2.2.1, hy1.1.2.1]
-  obtain ⟨cg, hcg, hc1, hk1, he1⟩ := h1
-  refine ⟨acked, cg, hcg, ?_⟩
+        rw [sampledCold, hy1.1.2.1]
+  obtain ⟨sampled, cg, hcg, hc1, hk1, he1⟩ := h1
+  refine ⟨acked, sampled, cg, hcg, ?_⟩
   let frame := fun row : conn.Conn B E =>
     row.congestion = x1.congestion ∧ ColdKeep x1 row ∧ row.ecn = x1.ecn
   have retime {before after : conn.Conn B E} {at_ : U64}
@@ -331,8 +338,7 @@ theorem adv_repair_open {Bf Rn : Type} (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
   have hagr : (procInc inc (Entry.received x m :: (hs ++ [Entry.congestion t cv]))).agreed =
       inc.agreed := rfl
   rw [hent, hagr]
-  obtain ⟨heq, hcwge, hgrow, hround⟩ := hopen
-  have hss' : c'.congestion.ssthresh = c.congestion.ssthresh := by rw [heq]
+  obtain ⟨heq, hss', hcwge, hgrow, hround⟩ := hopen
   have hms' : c'.congestion.mss = c.congestion.mss := by rw [heq]
   have hlen0 : (tr ++ Entry.received x m :: hs).length = tr.length + 1 + hs.length := by
     simp only [List.length_append, List.length_cons]; omega
@@ -392,7 +398,7 @@ theorem adv_repair_open {Bf Rn : Type} (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
     have hpc' := h hre pc (by rw [htk, hhs, congestionNow_head]; exact hpc)
     rw [hpcw] at hpc'
     exact hpc'
-  refine ⟨fun _ => by rw [hss']; omega, ?_⟩
+  refine ⟨fun _ => by omega, ?_⟩
   intro i' s n hii' hi' hget2 hstream y hy1 hy2 hocc hstay
   -- the send is one of the old log's
   have hi'L : i' < tr.length := by

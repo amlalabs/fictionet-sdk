@@ -69,6 +69,9 @@ theorem FK.trans {x y z : conn.Conn B E} (h1 : FK x y) (h2 : FK y z) : FK x z :=
 theorem Keeps.fk {x d : conn.Conn B E} (h : Keeps x d) : FK x d :=
   { recovery := Keeps.rk h, una_kept := congrArg (fun s : conn.Sending => s.una) h.send }
 
+theorem SampleKeeps.fk {x d : conn.Conn B E} (h : SampleKeeps x d) : FK x d :=
+  { recovery := SampleKeeps.rk h, una_kept := congrArg (fun s : conn.Sending => s.una) h.send }
+
 /-- A first resend owed after an ACK of new data: in fast recovery, and owed before or with
 `HighRxt` at or below SND.UNA; or owed before, outside fast recovery. -/
 def FirstA (x d : conn.Conn B E) : Prop :=
@@ -188,7 +191,7 @@ theorem advance_una_cold_first (y d : conn.Conn B E) (una ack acked : U64)
   obtain ⟨⟨o, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   have k1 : FK y x1 := by
-    have kept := Keeps.fk (sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1)
+    have kept := SampleKeeps.fk (sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1)
     exact kc.trans {
       recovery := {
         rxt_kept := kept.recovery.rxt_kept, resend_kept := kept.recovery.resend_kept
@@ -312,7 +315,7 @@ theorem advance_una_inner_first (x d : conn.Conn B E) (ack : U64) (stamps : Opti
     split at hx1
     · exact advance_una_cold_first iR iM eR eM y x1 _ ack _ stamps ece hx1
     · obtain ⟨x2, hx2, hx1⟩ := bind_ok_inv hx1
-      have k2 := Keeps.rk (sample_from_ack_keeps iR iM eR eM y x2 stamps ack hx2)
+      have k2 := SampleKeeps.rk (sample_from_ack_keeps iR iM eR eM y x2 stamps ack hx2)
       obtain ⟨⟨r1, b⟩, hrb, hx1⟩ := bind_ok_inv hx1
       have hr : r1 = x2.incarnation.congestion.recovery ∧
           (b = true ↔ x2.incarnation.congestion.recovery = .Fast) := by

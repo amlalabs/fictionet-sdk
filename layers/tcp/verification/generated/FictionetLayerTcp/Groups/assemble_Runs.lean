@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
 public import FictionetLayerTcp.Groups.conn_RecoveryExit
-public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_ReopenState
 public import FictionetLayerTcp.Groups.conn_CloseReport

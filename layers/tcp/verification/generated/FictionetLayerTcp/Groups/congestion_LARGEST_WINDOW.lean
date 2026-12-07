@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.congestion_Recovery
 public import FictionetLayerTcp.Groups.congestion_Repair
+public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
@@ -15,6 +16,7 @@ public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_initial_window
+public import FictionetLayerTcp.Groups.congestion_NO_RTT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,7 +56,8 @@ def congestion.Congestion.new
       recovery := congestion.Recovery.None,
       round_end := 0#u64,
       recover := 0#u64,
-      repair := congestion.Repair.Partial
+      repair := congestion.Repair.Partial,
+      hystart := congestion.HyStart.INITIAL
     }
 
 /-- [fictionet_layer_tcp::congestion::{fictionet_layer_tcp::congestion::Congestion}::opened]:

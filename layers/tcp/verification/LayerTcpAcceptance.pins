@@ -1023,23 +1023,6 @@ spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 170717544425060343
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.fastConvFactor._proof_1 10778109237306221630
 
-theorem TcpLayerCubic.cubic_hystart_exit_rfc
-statement 3106639089
-own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc._sparseCasesOn_1 2732194708150101058
-own TcpLayer.Lemmas.Cubic.CubicDuplicateAckRfc TcpLayerCubic.cubic_on_loss_rfc.match_1 4445501949440616492
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.HyStartExitOk 16806141030821293781
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State 7380760713486079832
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwnd 4199994694631521609
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwndEpoch 10150298301373538776
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.cwndPrior 4898344917834014579
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.epochActive 13120780041152504763
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.k 4803430249110257762
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.mk 1107911966113628190
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.ssthresh 3439817463469575413
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.tEpoch 6330127637077197901
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.wEst 8372134744671289437
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.State.wMax 12360039992747904142
-
 theorem TcpLayerCubic.cubic_idle_restart_rfc
 statement 1979646744
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.IdleRestartOk 17054006700809746203
@@ -1061,12 +1044,12 @@ spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 21767549353947380
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
 
 theorem TcpLayerCubic.cubic_new_ack_rfc
-statement 3541405838
+statement 2529790257
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.AppLimitedCwndOk 16540449030731267236
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.AppLimitedOk 6700472390747146144
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C 17680078885772907328
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.RenoFriendlyOk 17465888580751848324
-spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.SlowStartOk 70791448306044450
+spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.SlowStartOk 6050749559098546553
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic 17544233976354645252
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic 7652452386363202975
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.caIncrement 1761713648077724728
@@ -1075,6 +1058,8 @@ spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.effectiveAlpha 5124809565392931575
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.targetWindow 12169761488983407890
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.wCubic 16844860963172739579
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.wEstStep 985777574742372390
+spec TcpProtoSpec.HyStart TcpProtoSpec.HyStart.cssGrowthDivisor 7308589242456108156
+spec TcpProtoSpec.HyStart TcpProtoSpec.HyStart.cssIncrease 15128899778230219956
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.C._proof_1 17437556767072751333
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 2176754935394738099
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_1 17071754442506034374
@@ -1779,7 +1764,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.sourceQuench 27755649546288417
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.type 17978153029132776077
 
 theorem TcpLayerNewReno.conn_recovery_ack_full_rfc
-statement 4095821803
+statement 1812230869
 own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
 own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
 spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
@@ -1892,9 +1877,11 @@ spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.smss 14868833094614823931
 spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.State.ssthresh 12539757120644258698
 
 theorem TcpLayerNewReno.new_ack_rfc
-statement 3843280647
+statement 2317561715
 own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
 own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
+spec TcpProtoSpec.HyStart TcpProtoSpec.HyStart.cssGrowthDivisor 7308589242456108156
+spec TcpProtoSpec.HyStart TcpProtoSpec.HyStart.cssIncrease 15128899778230219956
 spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
 spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.PartialAckOk 7384130467667780601
 spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.RecoveryAckOk 17561602401412721894
@@ -2071,7 +2058,7 @@ statement 3188837530
 spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.RetransmittedOk 16426696829351543102
 
 theorem TcpLayerSackRecovery.sack_recovery_rfc
-statement 2217047383
+statement 2014377078
 framework Pool PoolProofs.Lawful 18166132196017193502
 framework Pool PoolProofs.Lawful.mk 8955492647949386564
 framework Pool PoolProofs.Lawful.view 4875430614158790042
@@ -3154,7 +3141,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.Settings.read.match_4 182997765989175866
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Settings.read.match_7 4909217708872526441
 
 theorem TcpLayerTier1.karn_rtt_rfc
-statement 394426443
+statement 121142863
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec StackBoundary StackBoundary.Control 9844535428959501123

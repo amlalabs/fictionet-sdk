@@ -1297,7 +1297,8 @@ input_file protoX509AcceptancePins where
 @[default_target] lean_lib rfcTcp where
   srcDir := "rfc/tcp"
   roots := #[`TcpWireSpec, `TcpProtoSpec, `TcpSerialEquivalence, `TcpProtoSpec.OptionWork,
-    `TcpProtoSpec.Endpoint, `TcpProtoSpec.Lookup, `TcpProtoSpec.NewReno, `TcpProtoSpec.SackRecovery,
+    `TcpProtoSpec.Endpoint, `TcpProtoSpec.Lookup, `TcpProtoSpec.NewReno, `TcpProtoSpec.HyStart,
+    `TcpProtoSpec.SackRecovery,
     `TcpProtoSpec.Cubic, `TcpProtoSpec.Mathlib, `TcpProtoSpec.Decide, `TcpProtoSpec.Wire,
     `TcpProtoSpec.Satisfiable, `TcpProtoSpec.ZeroWindow, `TcpProtoSpec.Progress,
     `TcpProtoSpec.EndpointSatisfiable, `TcpProtoSpec.WireRoundTrip, `TcpProtoSpec.ResetProgress,

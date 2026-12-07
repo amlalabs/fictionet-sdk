@@ -306,7 +306,7 @@ theorem est_adv_reno_reaction_ok {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
-  obtain ⟨_, cg, hcg, hc2cong, -, -⟩ := adv_open_congestion
+  obtain ⟨_, r, cg, hcg, hc2cong, -, -⟩ := adv_open_congestion
     (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
     (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (runsLaw laws) env.sacked hlim env.cong.1 hest hiu hgo hlift hadv hack_le hreno hnf hecn hprev
@@ -318,7 +318,7 @@ theorem est_adv_reno_reaction_ok {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   simp only [ackView, Prod.mk.injEq] at view
   have hc'cong : c'.congestion = c2.congestion := view.2.2.2.2.1
   have hopen : OpenAck c.congestion c'.congestion c.send.una.val c.send.max.val := by
-    rw [hc'cong, hc2cong]; exact open_ack_step hcg
+    rw [hc'cong, hc2cong]; exact TcpLayerTopDataGeneralGoAdvCong.open_ack_hyAcked_step hcg
   have hcub : cubicOn (entries inc.log) = false := by
     rw [hmatch0.settings_sync.2.1, hreno]
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState (Or.inl hest))

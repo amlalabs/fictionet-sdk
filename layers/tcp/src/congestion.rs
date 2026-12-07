@@ -1,5 +1,6 @@
 //! RFC 5681's congestion control: slow start, congestion avoidance, fast
-//! retransmit and fast recovery, and the restart after idle, in octets.
+//! retransmit and fast recovery, and the restart after idle, in octets. The
+//! initial slow start runs `HyStart++` (RFC 9406).
 
 pub use crate::conn::Resend;
 use crate::seq::{max64, min64, sub0};
@@ -31,6 +32,73 @@ pub struct Congestion {
     pub recover: u64,
     /// How fast recovery repairs loss.
     pub repair: Repair,
+    /// `HyStart++` in the initial slow start (RFC 9406).
+    pub hystart: HyStart,
+}
+
+/// RFC 9406 section 4.3: `MIN_RTT_THRESH`, in milliseconds.
+pub const MIN_RTT_THRESH: u64 = 4;
+/// RFC 9406 section 4.3: `MAX_RTT_THRESH`, in milliseconds.
+pub const MAX_RTT_THRESH: u64 = 16;
+/// RFC 9406 section 4.3: `MIN_RTT_DIVISOR`.
+pub const MIN_RTT_DIVISOR: u64 = 8;
+/// RFC 9406 section 4.3: `N_RTT_SAMPLE`.
+pub const N_RTT_SAMPLE: u64 = 8;
+/// RFC 9406 section 4.3: `CSS_GROWTH_DIVISOR`.
+pub const CSS_GROWTH_DIVISOR: u64 = 4;
+/// RFC 9406 section 4.3: `CSS_ROUNDS`.
+pub const CSS_ROUNDS: u64 = 5;
+/// An RTT of infinity (RFC 9406 section 4.2), in milliseconds.
+pub const NO_RTT: u64 = u64::MAX;
+
+/// The state of `HyStart++` (RFC 9406 section 4.2), RTTs in milliseconds.
+///
+/// It runs while ssthresh keeps its initial value, `LARGEST_WINDOW` ("An
+/// implementation SHOULD use `HyStart++` only for the initial slow start
+/// (when the ssthresh is at its initial value of arbitrarily high per
+/// \[RFC5681\])", section 4.3), and cwnd is below it. Its RTT samples are
+/// the ones RFC 6298 takes, so Karn's algorithm keeps out those of
+/// retransmitted segments.
+///
+/// L, the most of an ACK's octets that grow cwnd, is one SMSS: section 4.3
+/// lets an implementation tune it ("An implementation MAY tune them"), and
+/// one SMSS keeps RFC 5681 section 3.1's "During slow start, a TCP increments
+/// cwnd by at most SMSS bytes for each ACK received that cumulatively
+/// acknowledges new data".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HyStart {
+    /// `windowEnd`: "When `windowEnd` is `ACKed`, the current round ends and
+    /// `windowEnd` is set to SND.NXT": when an ACK passes it.
+    pub window_end: u64,
+    /// `lastRoundMinRTT`.
+    pub last_round_min_rtt: u64,
+    /// `currentRoundMinRTT`.
+    pub current_round_min_rtt: u64,
+    /// `rttSampleCount`.
+    pub rtt_sample_count: u64,
+    /// `cssBaselineMinRtt`: [`NO_RTT`] in standard slow start, and the
+    /// round's minimum RTT that started Conservative Slow Start (CSS) while
+    /// in it.
+    pub css_baseline_min_rtt: u64,
+    /// The CSS rounds begun, the partial round CSS started in counted ("If
+    /// the transition into CSS happens in the middle of a round, that
+    /// partial round counts towards the limit").
+    pub css_rounds: u64,
+}
+
+impl HyStart {
+    /// The state at the start of a connection: "`lastRoundMinRTT` and
+    /// `currentRoundMinRTT` are initialized to infinity at the
+    /// initialization time". `windowEnd` is 0, so the first ACK starts a
+    /// round.
+    pub const INITIAL: Self = Self {
+        window_end: 0,
+        last_round_min_rtt: NO_RTT,
+        current_round_min_rtt: NO_RTT,
+        rtt_sample_count: 0,
+        css_baseline_min_rtt: NO_RTT,
+        css_rounds: 0,
+    };
 }
 
 /// How fast recovery repairs the losses of one window.
@@ -95,6 +163,7 @@ impl Congestion {
             round_end: 0,
             recover: 0,
             repair: Repair::Partial,
+            hystart: HyStart::INITIAL,
         }
     }
 
@@ -169,8 +238,8 @@ pub const fn new_ack(c: Congestion, bytes: u64, una: u64, ack: u64, next: u64) -
 
 /// An ACK that moves SND.UNA from `una`, acknowledging `bytes` octets,
 /// with SND.NXT at `next`, outside fast recovery (RFC 5681 section 3.1).
-/// Slow start grows cwnd by equation (2), `min(N, SMSS)`, per ACK;
-/// congestion avoidance by equation (2) once per RTT.
+/// Slow start grows cwnd by [`slow_start_step`] per ACK; congestion
+/// avoidance by equation (2) once per RTT.
 #[must_use]
 #[allow(
     clippy::inline_always,
@@ -185,7 +254,10 @@ pub const fn open_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congest
         return out;
     }
     if c.cwnd < c.ssthresh {
-        out.cwnd = min64(c.cwnd.saturating_add(min64(bytes, c.mss)), LARGEST_WINDOW);
+        out.cwnd = min64(
+            c.cwnd.saturating_add(slow_start_step(c, bytes)),
+            LARGEST_WINDOW,
+        );
         return out;
     }
     if una < c.round_end {
@@ -194,6 +266,110 @@ pub const fn open_ack(c: Congestion, bytes: u64, una: u64, next: u64) -> Congest
     out.cwnd = min64(c.cwnd.saturating_add(min64(bytes, c.mss)), LARGEST_WINDOW);
     out.round_end = next;
     out
+}
+
+/// Whether `HyStart++` runs: outside loss recovery, in the initial slow start
+/// with ssthresh still at its initial value (RFC 9406 section 4.3), and cwnd
+/// below it.
+#[must_use]
+#[allow(
+    clippy::inline_always,
+    reason = "small HyStart++ arithmetic on every ACK of the initial slow start"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+pub const fn hystart_on(c: Congestion) -> bool {
+    matches!(c.recovery, Recovery::None) & (c.ssthresh == LARGEST_WINDOW) & (c.cwnd < c.ssthresh)
+}
+
+/// Slow start's increase of cwnd for an ACK of `bytes` new octets: RFC 5681
+/// equation (2), `min(N, SMSS)`; in the CSS of `HyStart++` a quarter of it,
+/// `min(N, L * SMSS) / CSS_GROWTH_DIVISOR` (RFC 9406 section 4.2).
+#[must_use]
+#[allow(
+    clippy::inline_always,
+    reason = "small HyStart++ arithmetic on every ACK of the initial slow start"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+pub const fn slow_start_step(c: Congestion, bytes: u64) -> u64 {
+    let step = min64(bytes, c.mss);
+    if (c.ssthresh == LARGEST_WINDOW) & (c.hystart.css_baseline_min_rtt != NO_RTT) {
+        step / CSS_GROWTH_DIVISOR
+    } else {
+        step
+    }
+}
+
+/// The rounds of `HyStart++` (RFC 9406 section 4.2) in `c` on an ACK up to
+/// `ack`, with SND.NXT at `next`, before the ACK's RTT sample. When the ACK
+/// passes `windowEnd` (it acknowledges the octet there) the round ends:
+/// after `CSS_ROUNDS` rounds of CSS, "enter congestion avoidance by setting
+/// the ssthresh to the current cwnd"; otherwise the next round starts,
+/// "`lastRoundMinRTT = currentRoundMinRTT`, `currentRoundMinRTT =
+/// infinity`, `rttSampleCount = 0`", with `windowEnd` at SND.NXT.
+#[allow(
+    clippy::inline_always,
+    reason = "small HyStart++ arithmetic on every ACK of the initial slow start"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+pub const fn hystart_round(c: &mut Congestion, ack: u64, next: u64) {
+    if !hystart_on(*c) | (ack <= c.hystart.window_end) {
+        return;
+    }
+    let css = c.hystart.css_baseline_min_rtt != NO_RTT;
+    if css & (c.hystart.css_rounds >= CSS_ROUNDS) {
+        c.ssthresh = c.cwnd;
+        return;
+    }
+    c.hystart.window_end = next;
+    c.hystart.last_round_min_rtt = c.hystart.current_round_min_rtt;
+    c.hystart.current_round_min_rtt = NO_RTT;
+    c.hystart.rtt_sample_count = 0;
+    if css {
+        c.hystart.css_rounds += 1;
+    }
+}
+/// `HyStart++` on an RTT sample of `rtt` ms from an ACK (RFC 9406 section
+/// 4.2): "`currentRoundMinRTT = min(currentRoundMinRTT, currRTT)`,
+/// `rttSampleCount += 1`". Once the round has `N_RTT_SAMPLE` samples,
+/// standard slow start enters CSS when "`currentRoundMinRTT >=
+/// (lastRoundMinRTT + RttThresh)`", with "`RttThresh =
+/// max(MIN_RTT_THRESH, min(lastRoundMinRTT / MIN_RTT_DIVISOR,
+/// MAX_RTT_THRESH))`"; CSS resumes slow start when "`currentRoundMinRTT <
+/// cssBaselineMinRtt`".
+#[allow(
+    clippy::inline_always,
+    reason = "small HyStart++ arithmetic on every ACK of the initial slow start"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+pub const fn hystart_sample(c: &mut Congestion, rtt: u64) {
+    if !hystart_on(*c) {
+        return;
+    }
+    let current = min64(c.hystart.current_round_min_rtt, rtt);
+    let count = c.hystart.rtt_sample_count.saturating_add(1);
+    c.hystart.current_round_min_rtt = current;
+    c.hystart.rtt_sample_count = count;
+    if count < N_RTT_SAMPLE {
+        return;
+    }
+    let baseline = c.hystart.css_baseline_min_rtt;
+    if baseline == NO_RTT {
+        let last = c.hystart.last_round_min_rtt;
+        if (current == NO_RTT) | (last == NO_RTT) {
+            return;
+        }
+        let thresh = max64(
+            MIN_RTT_THRESH,
+            min64(last / MIN_RTT_DIVISOR, MAX_RTT_THRESH),
+        );
+        if current >= last.saturating_add(thresh) {
+            c.hystart.css_baseline_min_rtt = current;
+            c.hystart.css_rounds = 1;
+        }
+    } else if current < baseline {
+        c.hystart.css_baseline_min_rtt = NO_RTT;
+        c.hystart.css_rounds = 0;
+    }
 }
 
 /// An ACK of new data in fast recovery, up to `ack`, acknowledging `bytes`
@@ -580,28 +756,6 @@ pub const fn cubic_timeout(
     (out, cb_out)
 }
 
-/// RFC 9438 section 4.10: exiting the first slow start without packet loss.
-///
-/// Used by `HyStart`++, setting `cwnd_prior = cwnd`, `W_max = cwnd`, `K = 0`,
-/// and starting congestion avoidance at `now`.
-#[cfg(feature = "cubic")]
-#[must_use]
-pub const fn cubic_hystart_exit(c: Congestion, cb: Cubic, now: u64) -> (Congestion, Cubic) {
-    let mut out = c;
-    let mut cb_out = cb;
-    out.ssthresh = c.cwnd;
-    cb_out.cwnd_prior = c.cwnd;
-    cb_out.w_max = c.cwnd;
-    cb_out.cwnd_epoch = c.cwnd;
-    cb_out.w_est = c.cwnd;
-    cb_out.k_ms = 0;
-    cb_out.t_epoch = now;
-    cb_out.epoch_active = true;
-    cb_out.cwnd_cnt = 0;
-    cb_out.est_rem = 0;
-    (out, cb_out)
-}
-
 /// RFC 9438 sections 4.2 and 5.8: idle restart clamps `cwnd` to
 /// `min(IW, cwnd)` and excludes the idle period from `t`.
 #[cfg(feature = "cubic")]
@@ -651,6 +805,12 @@ const fn cubic_update_est(mut cb: Cubic, cwnd: u64, mss: u64, acked: u64) -> Cub
 /// `rtt_ms`. In fast recovery the ACK is full or partial (`recovery_ack`,
 /// RFC 6582 section 3.2 step 3). When `app_limited` is true, `cwnd` is not increased and `epoch_active`
 /// resets so application-limited periods are excluded from `t` (section 4.2).
+/// Slow start, while "_cwnd_ is no more than _ssthresh_" (section 4.10), is
+/// [`slow_start_step`], with `HyStart++`. When `HyStart++` ends the first slow
+/// start without loss, `W_max` is still 0, so the epoch that starts on the
+/// first ACK in congestion avoidance takes "_K_ is set to 0, and `W_max` is
+/// set to the congestion window size at the beginning of the current
+/// congestion avoidance stage" (section 4.10).
 #[cfg(feature = "cubic")]
 #[must_use]
 #[allow(
@@ -682,7 +842,10 @@ pub const fn cubic_new_ack(
         return (out, cb_out);
     }
     if c.cwnd <= c.ssthresh {
-        out.cwnd = min64(c.cwnd.saturating_add(min64(acked, c.mss)), LARGEST_WINDOW);
+        out.cwnd = min64(
+            c.cwnd.saturating_add(slow_start_step(c, acked)),
+            LARGEST_WINDOW,
+        );
         cb_out.epoch_active = false;
         return (out, cb_out);
     }

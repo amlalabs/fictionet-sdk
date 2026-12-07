@@ -184,24 +184,30 @@ theorem congestion_step_rfc {Message : Type} (a : TcpProtoSpec.Agreed)
       obtain ⟨hnoep, hnr⟩ := hloss
       have hloss : (TcpProtoSpec.lossEpisode a pre).1 = none := by
         simpa using hnoep
+      rw [TcpEffect.Congestion.open_ack_eq] at hopen
+      obtain rfl := ok_inj hopen
+      have grownVal := TcpEffect.Congestion.grown_val c
+      have stepLe := TcpEffect.Congestion.slowStartStep_le c bytes
+      have lesserVal := TcpEffect.lesser_val bytes c.mss
       simp only [hloss, Option.isSome_none, hnr, Bool.false_eq_true, ↓reduceIte]
-      cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp hopen with
-      | zero => exact ⟨Or.inl (Nat.le_refl _), Nat.le_add_right _ _⟩
-      | @slowStart i i3 _ _ hi hi3 =>
-        have hmin := TcpEffect.min64_val hi
-        have hadd := sat_add_le (i := core.num.U64.saturating_add c.cwnd i) rfl
-        have hcap := TcpEffect.min64_val hi3
-        refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-        dsimp only
-        omega
-      | avoidWait => exact ⟨Or.inl (Nat.le_refl _), Nat.le_add_right _ _⟩
-      | @avoidGrow i i3 _ _ _ hi hi3 =>
-        have hmin := TcpEffect.min64_val hi
-        have hadd := sat_add_le (i := core.num.U64.saturating_add c.cwnd i) rfl
-        have hcap := TcpEffect.min64_val hi3
-        refine ⟨Or.inl (Nat.le_refl _), ?_⟩
-        dsimp only
-        omega
+      unfold TcpEffect.Congestion.openAcked
+      split
+      · refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+        exact Nat.le_add_right _ _
+      · split
+        · refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+          show (TcpEffect.Congestion.grown c _).val ≤ _
+          dsimp only
+          rw [grownVal]
+          omega
+        · split
+          · refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+            exact Nat.le_add_right _ _
+          · refine ⟨Or.inl (Nat.le_refl _), ?_⟩
+            show (TcpEffect.Congestion.grown c _).val ≤ _
+            dsimp only
+            rw [grownVal, lesserVal]
+            omega
   · -- duplicate_ack
     intro flight una next c' res tr x m hlast hacks hdup hloss hcnt hfl hcov h
     have run := (TcpEffect.Congestion.duplicate_ack_effect _ _ _ _ _).mp h

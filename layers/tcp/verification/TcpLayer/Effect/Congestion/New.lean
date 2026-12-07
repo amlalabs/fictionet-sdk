@@ -27,7 +27,8 @@ def newState (mss iw : U64) : congestion.Congestion :=
     recovery := .None,
     round_end := 0#u64,
     recover := 0#u64,
-    repair := .Partial }
+    repair := .Partial,
+    hystart := congestion.HyStart.INITIAL }
 
 /-- The effect lemma of `Congestion::new`, the only proof that unfolds it. -/
 theorem new_effect (mss : U64) (out : congestion.Congestion) :

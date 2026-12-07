@@ -301,13 +301,13 @@ theorem fast_controller_step {x d : conn.Conn B E} {ack acked una : U64}
     have stopped := TcpLayerTopCubicSync.cubic_new_ack_fast_epoch _ _ _ _ _ _ _ _ _ hcg hf
     refine ⟨?_, rfl, rfl, fun active => ?_⟩
     · cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp hcg with
-      | fastRecovery _ call => exact call
-      | zeroAcked notFast _ => exact absurd hf notFast
-      | appLimited notFast _ _ => exact absurd hf notFast
-      | slowStart notFast _ _ _ _ _ => exact absurd hf notFast
-      | tcpFriendly notFast _ _ _ _ _ _ _ _ _ => exact absurd hf notFast
-      | cubicGrow notFast _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf notFast
-      | cubicHold notFast _ _ _ _ _ _ _ _ _ _ _ => exact absurd hf notFast
+      | fast _ rec => exact rec
+      | nothing notFast => exact absurd hf notFast
+      | appLimited notFast => exact absurd hf notFast
+      | slow notFast => exact absurd hf notFast
+      | friendly notFast => exact absurd hf notFast
+      | concave notFast => exact absurd hf notFast
+      | flat notFast => exact absurd hf notFast
     · change cb.epoch_active = true at active
       rw [stopped] at active
       cases active
@@ -342,12 +342,14 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨tws, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  obtain ⟨hk1, hs1, -⟩ := sample_from_ack_cc hx1
-  have cong : x1.congestion = x.congestion := hk1.1.trans clearCong
+  obtain ⟨⟨r_hy, hr_hy⟩, hcold1, -, -, -, hs1⟩ := sample_from_ack_cc hx1
+  have cong : x1.congestion = x.congestion := by
+    rw [hr_hy, clearCong,
+      TcpEffect.hyAcked_of_off _ _ _ _ (TcpEffect.Congestion.hyStartOn_of_fast hf)]
   have send : x1.send = x.send := hs1.trans clearSend
   have cold : ColdKeep x x1 := by
     unfold ColdKeep
-    rw [hk1.2.1]
+    rw [hcold1]
     exact clearCold
   have hrec1 : x1.congestion.recovery = .Fast :=
     (congrArg congestion.Congestion.recovery cong).trans hf
@@ -364,7 +366,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
       congestion.Congestion) = x1.incarnation.congestion := by rw [← hrec1]
   obtain ⟨x3, hx3, h⟩ := bind_ok_inv h
   have r3 : RoundKeep x x3 :=
-    RoundKeep.trans (RoundKeep.of_eq ((congrArg (·.ep_seg_sent) hk1.2.1).trans clearSent))
+    RoundKeep.trans (RoundKeep.of_eq ((congrArg (·.ep_seg_sent) hcold1).trans clearSent))
       (ep_round_ack_round hx3)
   obtain ⟨cnt, hx3e⟩ := TcpLayerArrive.ep_round_ack_result iR iM eR eM _ x3 ack hx3
   have cc3 : x3.cc = x.cc := by
@@ -380,7 +382,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
   have pa3 : x3.send_cold.ep_partial = x.send_cold.ep_partial := by
     rw [hx3e]
     show x1.send_cold.ep_partial = _
-    rw [hk1.2.1]
+    rw [hcold1]
     exact clearPartial
   have hfast3 : x3.congestion.recovery = .Fast := by rw [c3]; exact hf
   have hrec2 : x1.incarnation.congestion.recover = x.congestion.recover := by

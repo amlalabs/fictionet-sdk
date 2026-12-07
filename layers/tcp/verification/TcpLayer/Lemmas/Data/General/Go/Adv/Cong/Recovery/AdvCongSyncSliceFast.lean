@@ -117,7 +117,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
       · cases ece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · exact Or.inr rfl
         · exact (echo ⟨enabled, ece⟩).elim
-    obtain ⟨bytes, cg, before, after, step, beforeCong, _, _, _, _, _, _, tail, _, tailCc,
+    obtain ⟨bytes, r, cg, before, after, step, beforeCong, _, _, _, _, _, _, tail, _, tailCc,
       call, reno, noEntry, -⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hwfc.1 notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast noEcho cold
@@ -133,7 +133,6 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
           exact recovery
       rw [finalCongestion, normal]
       exact nofun
-    refine ⟨quiet, Or.inr ?_⟩
     have algorithm : c.settings.algorithm = .Cubic := by
       cases alg : c.settings.algorithm
       · rw [tailCc, reno alg] at active
@@ -141,8 +140,32 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
         rw [alg] at cubic
         cases cubic
       · rfl
-    obtain ⟨count, run⟩ := call algorithm
-    exact ⟨bytes, algorithm, count, by rw [tailCc, finalCongestion]; exact run⟩
+    obtain ⟨count, ack', rtt', now', app', run⟩ := call algorithm
+    rw [← finalCongestion, ← tailCc] at run
+    by_cases hss : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val
+    · have hnfHy : (TcpEffect.hyAcked c.congestion ack c.send.max r).recovery ≠ .Fast := by
+        rw [hyAcked_recovery]; exact nonFast
+      have hssHy : (TcpEffect.hyAcked c.congestion ack c.send.max r).cwnd.val ≤
+          (TcpEffect.hyAcked c.congestion ack c.send.max r).ssthresh.val := by
+        rw [hyAcked_cwnd]
+        rcases (TcpEffect.hyAcked_frame c.congestion ack c.send.max r).2 with same | ⟨lowered, _⟩
+        · rw [same]; exact hss
+        · rw [lowered]
+      obtain ⟨h0, happ, hslow, -, -, -⟩ :=
+        TcpLayerCubic.cubic_new_ack_other_arms _ _ _ _ _ _ _ _ _ run hnfHy
+      by_cases hz : bytes.val = 0
+      · obtain ⟨hcw, hcb⟩ := h0 hz
+        rw [hyAcked_cwnd] at hcw
+        exact ⟨quiet, Or.inl ⟨hcb, hcw⟩⟩
+      · have hpos : 0 < bytes.val := Nat.pos_of_ne_zero hz
+        cases app' with
+        | true =>
+          rw [(happ hpos rfl).2] at active; cases active
+        | false =>
+          rw [(hslow hpos hssHy).2] at active; cases active
+    · have hoff := hyAcked_of_le c.congestion ack c.send.max r (by omega)
+      rw [hoff] at run
+      exact ⟨quiet, Or.inr ⟨bytes, algorithm, count, ack', rtt', now', app', run⟩⟩
 
 end FastInner
 

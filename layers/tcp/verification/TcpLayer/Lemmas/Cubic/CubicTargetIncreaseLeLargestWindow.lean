@@ -68,15 +68,14 @@ explicit, tight integer-truncation and millisecond-quantization error bounds:
 * `cubic_timeout_rfc`: RFC 9438 §4.8 timeout (`TimeoutOk`): refines an exact
   real RFC post-state with exact `cwnd = SMSS`, `K = 0`, `W_max = 0`, and
   `ssthresh` within `< 1` byte.
-* `cubic_hystart_exit_rfc`: RFC 9438 §4.10 HyStart++ exit (`HyStartExitOk`):
-  exact real refinement with zero truncation error.
 * `cubic_idle_restart_rfc`: RFC 9438 §§4.2, 5.8 idle restart
   (`IdleRestartOk`): unconditional exact real refinement.
 * `cubic_update_est_rfc`: RFC 9438 §4.3 Fig. 4 `W_est` step (`wEstStep` /
   `WEstStepOk`): zero-drift rational-accumulator conservation over
   `(w_est, est_rem)` and strict `< 1` byte bound on integer `w_est`.
 * `cubic_new_ack_rfc`: RFC 9438 §§4.2–4.5, 4.10, 5.8 new ACK update
-  (`AppLimitedCwndOk`, `AppLimitedOk`, `SlowStartOk`, `cubicK`, `wEstStep`,
+  (`AppLimitedCwndOk`, `AppLimitedOk`, `SlowStartOk` with HyStart++'s CSS
+  (RFC 9406), `cubicK`, `wEstStep`,
   `RenoFriendlyOk`, `targetWindow`, and zero-drift `caIncrement` accumulator).
 * `cubic_duplicate_ack_rfc`: RFC 9438 §§4.2, 4.6 duplicate ACK handling and
   3rd-dup-ACK fast retransmit / fast recovery refining `LossDecreaseOk`. -/

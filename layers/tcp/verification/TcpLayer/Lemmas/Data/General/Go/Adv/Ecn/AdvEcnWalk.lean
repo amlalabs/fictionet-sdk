@@ -531,10 +531,10 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       have hnf2 : self2.congestion.recovery ≠ .Fast := by rw [hrec2]; exact hf
       by_cases hb : (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) = true
       · rw [hb] at h3
-        have e := (TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece h3 hnf2).1
+        obtain ⟨_, e, -⟩ := TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece h3 hnf2
         rw [e] at h3f; cases h3f
       · rw [Bool.eq_false_iff.mpr hb] at h3
-        obtain ⟨bytes, cg, hcg, hd, -⟩ :=
+        obtain ⟨bytes, _, cg, hcg, hd, -⟩ :=
           TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_cc h3 f9.1 hnf2 f8.2
         rw [hd] at h3f
         rcases hcg with hopen | ⟨-, hshape⟩

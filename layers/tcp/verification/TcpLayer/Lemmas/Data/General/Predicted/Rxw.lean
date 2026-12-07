@@ -16,6 +16,7 @@ import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.RefreshColdMask
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Conn.TxTsval
+import TcpLayer.Effect.Arrive.SampleFromAck
 
 /-! # `advance_una` never reads the last ACK's window field (`TcpLayerTopDataGeneralPredictedRxw`)
 
@@ -98,88 +99,48 @@ theorem set_retransmit_rxw (x d : conn.Conn B E) (t : U64) (a : Bool) (b : U16)
   obtain rfl := ok_inj h
   rfl
 
+theorem observe_rtt_rxw (x d : conn.Conn B E) (ob : fictionet_core.rtt.TcpSample) (a : Bool) (b : U16)
+    (h : arrive.Conn.observe_rtt iR iM eR eM x ob = ok d) :
+    arrive.Conn.observe_rtt iR iM eR eM (rxw a b x) ob = ok (rxw a b d) := by
+  cases (TcpEffect.observe_rtt_effect iR iM eR eM x d ob).mp h with
+  | run elapsedOf observe =>
+    exact (TcpEffect.observe_rtt_effect iR iM eR eM _ _ ob).mpr (.run elapsedOf observe)
+
 theorem sample_rxw (x d : conn.Conn B E) (echo : U32) (a : Bool) (b : U16)
     (h : arrive.Conn.sample iR iM eR eM x echo = ok d) :
     arrive.Conn.sample iR iM eR eM (rxw a b x) echo = ok (rxw a b d) := by
-  unfold arrive.Conn.sample at h ⊢
-  dsimp only [rxw]
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  refine bind_ok_step hi ?_
-  obtain ⟨r, hr, h⟩ := bind_ok_inv h
-  refine bind_ok_step hr ?_
-  split at h
-  · rename_i hc
-    simp only [hc, ↓reduceIte]
-    obtain rfl := ok_inj h
-    rfl
-  · rename_i hc
-    simp only [hc, ↓reduceIte]
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    refine bind_ok_step hi1 ?_
-    try unfold arrive.Conn.observe_rtt at h
-    try unfold arrive.Conn.observe_rtt
-    obtain ⟨_, he, h⟩ := bind_ok_inv h
-    refine bind_ok_step he ?_
-    obtain ⟨_, hm, h⟩ := bind_ok_inv h
-    refine bind_ok_step hm ?_
-    obtain ⟨t, ht, h⟩ := bind_ok_inv h
-    refine bind_ok_step ht ?_
-    obtain rfl := ok_inj h
-    rfl
+  cases (TcpEffect.sample_effect iR iM eR eM x d echo).mp h with
+  | rejected clock old =>
+    exact (TcpEffect.sample_effect iR iM eR eM _ _ echo).mpr (.rejected clock old)
+  | observed clock fresh observe =>
+    exact (TcpEffect.sample_effect iR iM eR eM _ _ echo).mpr
+      (.observed clock fresh (observe_rtt_rxw iR iM eR eM _ _ _ a b observe))
 
 theorem sample_karn_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
     (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) :
     arrive.Conn.sample_karn iR iM eR eM (rxw a b x) = ok (rxw a b d) := by
-  unfold arrive.Conn.sample_karn at h ⊢
-  dsimp only [rxw]
-  split at h
-  · rename_i hc
-    simp only [hc, ↓reduceIte]
-    obtain rfl := ok_inj h
-    rfl
-  · rename_i hc
-    simp only [hc, ↓reduceIte]
-    try unfold arrive.Conn.observe_rtt at h
-    try unfold arrive.Conn.observe_rtt
-    obtain ⟨_, he, h⟩ := bind_ok_inv h
-    refine bind_ok_step he ?_
-    obtain ⟨_, hm, h⟩ := bind_ok_inv h
-    refine bind_ok_step hm ?_
-    obtain ⟨t, ht, h⟩ := bind_ok_inv h
-    refine bind_ok_step ht ?_
-    obtain rfl := ok_inj h
-    rfl
+  cases (TcpEffect.sample_karn_effect iR iM eR eM x d).mp h with
+  | early before =>
+    exact (TcpEffect.sample_karn_effect iR iM eR eM _ _).mpr (.early before)
+  | observed after observe =>
+    exact (TcpEffect.sample_karn_effect iR iM eR eM _ _).mpr
+      (.observed after (observe_rtt_rxw iR iM eR eM _ _ _ a b observe))
 
 theorem sample_from_ack_rxw (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (a : Bool) (b : U16)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     arrive.Conn.sample_from_ack iR iM eR eM (rxw a b x) stamps ack = ok (rxw a b d) := by
-  unfold arrive.Conn.sample_from_ack at h ⊢
-  dsimp only [rxw]
-  obtain ⟨⟨s, on⟩, hs, h⟩ := bind_ok_inv h
-  refine bind_ok_step hs ?_
-  try simp only [uncurry_apply_pair] at h ⊢
-  try dsimp only at h ⊢
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
-    split at h
-    · rename_i hc
-      simp only [hc, ↓reduceIte]
-      exact sample_karn_rxw iR iM eR eM _ _ a b h
-    · rename_i hc
-      simp only [hc, Bool.false_eq_true, ↓reduceIte]
-      obtain rfl := ok_inj h
-      rfl
-  · simp only [↓reduceIte] at h ⊢
-    cases hst : stamps with
-    | none =>
-      simp only [hst] at h ⊢
-      obtain rfl := ok_inj h
-      rfl
-    | some p =>
-      obtain ⟨v, e⟩ := p
-      simp only [hst] at h ⊢
-      exact sample_rxw iR iM eR eM _ _ _ a b h
+  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
+  | echoed on carried sample =>
+    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr
+      (.echoed on carried (sample_rxw iR iM eR eM _ _ _ a b sample))
+  | unechoed on none =>
+    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.unechoed on none)
+  | timed off active reached sample =>
+    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr
+      (.timed off active reached (sample_karn_rxw iR iM eR eM _ _ a b sample))
+  | untimed off skip =>
+    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.untimed off skip)
 
 theorem refresh_cold_mask_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :

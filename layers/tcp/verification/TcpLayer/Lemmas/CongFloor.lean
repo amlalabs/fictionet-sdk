@@ -50,19 +50,21 @@ theorem open_ack_floor {c c' : congestion.Congestion} {bytes una next : U64}
     (h : congestion.open_ack c bytes una next = ok c') (hle : c.cwnd.val ≤ 1073725440) :
     c.cwnd.val ≤ c'.cwnd.val ∧ c'.ssthresh = c.ssthresh ∧ c'.mss = c.mss ∧
       c'.recovery = congestion.Recovery.None := by
-  have hmax : UScalar.max UScalarTy.U64 = 2 ^ 64 - 1 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]
-  have hlw : (1073725440#u64).val = 1073725440 := rfl
-  cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp h with
-  | zero => exact ⟨Nat.le_refl _, rfl, rfl, rfl⟩
-  | avoidWait => exact ⟨Nat.le_refl _, rfl, rfl, rfl⟩
-  | @slowStart inc cwnd' _ _ _ capped =>
-    have e3 := TcpEffect.min64_val capped
-    rw [core.num.U64.saturating_add_val_eq, hmax, hlw] at e3
-    exact ⟨by show c.cwnd.val ≤ cwnd'.val; omega, rfl, rfl, rfl⟩
-  | @avoidGrow inc cwnd' _ _ _ _ capped =>
-    have e3 := TcpEffect.min64_val capped
-    rw [core.num.U64.saturating_add_val_eq, hmax, hlw] at e3
-    exact ⟨by show c.cwnd.val ≤ cwnd'.val; omega, rfl, rfl, rfl⟩
+  rw [TcpEffect.Congestion.open_ack_eq] at h
+  obtain rfl := TcpLayerArrive.ok_inj h
+  have grownVal := TcpEffect.Congestion.grown_val c
+  have frame := TcpEffect.Congestion.openAcked_frame c bytes una next
+  refine ⟨?_, by rw [frame], by rw [frame], by rw [frame]⟩
+  unfold TcpEffect.Congestion.openAcked
+  split
+  · exact Nat.le_refl _
+  · split
+    · show _ ≤ (TcpEffect.Congestion.grown c _).val
+      rw [grownVal]; omega
+    · split
+      · exact Nat.le_refl _
+      · show _ ≤ (TcpEffect.Congestion.grown c _).val
+        rw [grownVal]; omega
 
 /-- A timeout keeps ssthresh at least SMSS and leaves cwnd at least SMSS: one SMSS, or, for a
 zero-window probe timeout, the cwnd it had, which is at least SMSS outside fast recovery and,

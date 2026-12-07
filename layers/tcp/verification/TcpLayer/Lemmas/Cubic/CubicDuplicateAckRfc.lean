@@ -8,7 +8,6 @@ import TcpLayer.Effect.Congestion.CubicOnLoss
 import TcpLayer.Effect.Congestion.CubicOnEce
 import TcpLayer.Effect.Congestion.CubicTimeout
 import TcpLayer.Effect.Congestion.CubicDuplicateAck
-import TcpLayer.Effect.Congestion.CubicHystartExit
 import TcpLayer.Effect.Congestion.CubicNewAck
 
 open Aeneas Aeneas.Std Result
@@ -196,19 +195,6 @@ theorem cubic_timeout_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cu
     cases recovery : c.recovery <;>
       simp [TcpProtoSpec.Cubic.TimeoutOk, prior, TcpEffect.Congestion.timeoutPrior, threshold, recovery]
 
-/-! ## 10. `cubic_hystart_exit` (RFC 9438 §4.10) -/
-
-/-- RFC 9438 §4.10: `congestion.cubic_hystart_exit` satisfies exact real
-`TcpProtoSpec.Cubic.HyStartExitOk` with zero truncation error. -/
-theorem cubic_hystart_exit_rfc (c c' : congestion.Congestion) (cb cb' : congestion.Cubic)
-    (now : U64)
-    (h : congestion.cubic_hystart_exit c cb now = ok (c', cb')) :
-    TcpProtoSpec.Cubic.HyStartExitOk cb⟦c, cb⟧ ((now.val : ℝ) / 1000) cb⟦c', cb'⟧ := by
-  rw [TcpEffect.Congestion.cubic_hystart_exit_eq] at h
-  obtain ⟨hc', hcb'⟩ := Prod.mk.inj (ok_inj h)
-  subst hc'; subst hcb'
-  exact ⟨rfl, rfl, rfl, rfl, rfl, by norm_num, rfl, rfl⟩
-
 /-- A CUBIC congestion-avoidance ACK does not lower the congestion
 window, including when the incoming window exceeds the target cap. -/
 theorem cubic_new_ack_ca_window_mono
@@ -217,29 +203,29 @@ theorem cubic_new_ack_ca_window_mono
     (run : congestion.cubic_new_ack c cb acked ack rtt_ms now appLimited = ok (c', cb'))
     (nonFast : c.recovery ≠ .Fast) (avoidance : c.ssthresh < c.cwnd) :
     c.cwnd.val ≤ c'.cwnd.val := by
-  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp run with
-  | fastRecovery inRecovery _ => exact absurd inRecovery nonFast
-  | zeroAcked => exact le_refl _
-  | appLimited => exact le_refl _
-  | slowStart _ _ _ slow _ _ =>
-    exfalso
-    have hlt : c.ssthresh.val < c.cwnd.val := avoidance
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt_ms now appLimited
+      (c', cb')).mp run with
+  | fast inFast => exact absurd inFast nonFast
+  | nothing => exact Nat.le_refl _
+  | appLimited => exact Nat.le_refl _
+  | slow _ _ _ slowStart =>
+    have : c.ssthresh.val < c.cwnd.val := avoidance
+    have : c.cwnd.val ≤ c.ssthresh.val := slowStart
     omega
-  | @tcpFriendly _ _ _ _ _ _ _ _ _ _ _ _ _ _ raised =>
-    rw [TcpEffect.max64_val raised]
+  | friendly =>
+    show c.cwnd.val ≤ (TcpEffect.greater _ _).val
+    rw [TcpEffect.greater_val]
     exact Nat.le_max_left _ _
-  | @cubicGrow _ cb2 t_ms _ target delta inc window _ _ _ _ _ _ est _ _ targetRun deltaRun posDelta _ _ _ windowRun =>
+  | @concave _ _ _ _ target delta _ _ _ _ _ _ _ _ _ _ _ _ _ targetOf deltaOf grows =>
     have increases : c.cwnd.val < target.val := by
-      rw [sub0_val deltaRun] at posDelta
+      have h : 0 < delta.val := grows.1
+      rw [sub0_val deltaOf] at h
       omega
-    have bounded := cubic_target_increase_le_largest_window c.cwnd cb2.w_max
-      cb2.k_ms c.mss t_ms rtt_ms target targetRun increases
-    change c.cwnd.val ≤ window.val
-    rw [TcpEffect.min64_val windowRun, sat_add_u64_val]
-    have hlw : (1073725440#u64).val = 65535 * 2 ^ 14 := rfl
-    rw [hlw]
+    have bounded := cubic_target_increase_le_largest_window _ _ _ _ _ _ _ targetOf increases
+    show c.cwnd.val ≤ (TcpEffect.Congestion.grown c _).val
+    rw [TcpEffect.Congestion.grown_val]
     omega
-  | cubicHold => exact le_refl _
+  | flat => exact Nat.le_refl _
 
 /-- **The other arms of `congestion::cubic_new_ack` outside fast recovery**: no octets
 ACKed keeps cwnd and CUBIC's state; an application-limited ACK keeps cwnd and ends
@@ -254,35 +240,37 @@ theorem cubic_new_ack_other_arms (c c' : congestion.Congestion) (cb cb' : conges
     (0 < acked.val → c.cwnd.val ≤ c.ssthresh.val →
       c'.cwnd.val ≤ c.cwnd.val + c.mss.val ∧ cb'.epoch_active = false) ∧
     c'.mss = c.mss ∧ c'.ssthresh = c.ssthresh ∧ c'.recovery = .None := by
-  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp run with
-  | fastRecovery inRecovery _ => exact absurd inRecovery nonFast
-  | zeroAcked _ isZero =>
-    have h0 : acked.val = 0 := by rw [isZero]; rfl
-    exact ⟨fun _ => ⟨rfl, rfl⟩, fun hp => absurd h0 (by omega),
-      fun hp => absurd h0 (by omega), rfl, rfl, rfl⟩
-  | appLimited _ nonZero limited =>
-    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
-    exact ⟨fun h0 => absurd h0 hnz, fun _ _ => ⟨rfl, rfl⟩,
+  have grownVal := TcpEffect.Congestion.grown_val c (TcpEffect.Congestion.slowStartStep c acked)
+  have stepLe := TcpEffect.Congestion.slowStartStep_le c acked
+  have nz : acked ≠ 0#u64 → ¬ acked.val = 0 := fun nonzero h0 =>
+    nonzero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt_ms now app (c', cb')).mp run with
+  | fast inFast => exact absurd inFast nonFast
+  | nothing _ zero =>
+    have h0 : acked.val = 0 := by rw [zero]; rfl
+    exact ⟨fun _ => ⟨rfl, rfl⟩, fun hp => absurd h0 (by omega), fun hp => absurd h0 (by omega),
+      rfl, rfl, rfl⟩
+  | appLimited _ nonzero _ =>
+    exact ⟨fun h0 => absurd h0 (nz nonzero), fun _ _ => ⟨rfl, rfl⟩,
       fun _ _ => ⟨Nat.le_add_right _ _, rfl⟩, rfl, rfl, rfl⟩
-  | @slowStart inc i3 _ nonZero notLimited _ step capped =>
-    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
-    have hi3v : i3.val ≤ c.cwnd.val + c.mss.val := by
-      rw [TcpEffect.min64_val capped, sat_add_u64_val, TcpEffect.min64_val step]
-      omega
-    exact ⟨fun h0 => absurd h0 hnz, (fun _ hf => by rw [notLimited] at hf; cases hf),
-      fun _ _ => ⟨hi3v, rfl⟩, rfl, rfl, rfl⟩
-  | tcpFriendly _ nonZero notLimited avoid _ _ _ _ _ _ =>
-    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
-    exact ⟨fun h0 => absurd h0 hnz, (fun _ hf => by rw [notLimited] at hf; cases hf),
-      fun _ h => by omega, rfl, rfl, rfl⟩
-  | cubicGrow _ nonZero notLimited avoid _ _ _ _ _ _ _ _ _ _ _ _ =>
-    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
-    exact ⟨fun h0 => absurd h0 hnz, (fun _ hf => by rw [notLimited] at hf; cases hf),
-      fun _ h => by omega, rfl, rfl, rfl⟩
-  | cubicHold _ nonZero notLimited avoid _ _ _ _ _ _ _ _ =>
-    have hnz : ¬ acked.val = 0 := fun h0 => nonZero (UScalar.eq_of_val_eq (by rw [h0]; rfl))
-    exact ⟨fun h0 => absurd h0 hnz, (fun _ hf => by rw [notLimited] at hf; cases hf),
-      fun _ h => by omega, rfl, rfl, rfl⟩
+  | slow _ nonzero notApp _ =>
+    refine ⟨fun h0 => absurd h0 (nz nonzero), fun _ hf => absurd (hf.symm.trans notApp) (by decide),
+      fun _ _ => ⟨?_, rfl⟩, rfl, rfl, rfl⟩
+    show (TcpEffect.Congestion.grown c _).val ≤ _
+    rw [grownVal]
+    omega
+  | friendly _ nonzero notApp avoid =>
+    have : c.ssthresh.val < c.cwnd.val := avoid
+    exact ⟨fun h0 => absurd h0 (nz nonzero), fun _ hf => absurd (hf.symm.trans notApp) (by decide),
+      fun _ h => absurd h (by omega), rfl, rfl, rfl⟩
+  | concave _ nonzero notApp avoid =>
+    have : c.ssthresh.val < c.cwnd.val := avoid
+    exact ⟨fun h0 => absurd h0 (nz nonzero), fun _ hf => absurd (hf.symm.trans notApp) (by decide),
+      fun _ h => absurd h (by omega), rfl, rfl, rfl⟩
+  | flat _ nonzero notApp avoid =>
+    have : c.ssthresh.val < c.cwnd.val := avoid
+    exact ⟨fun h0 => absurd h0 (nz nonzero), fun _ hf => absurd (hf.symm.trans notApp) (by decide),
+      fun _ h => absurd h (by omega), rfl, rfl, rfl⟩
 
 /-- A new ACK that leaves an active CUBIC epoch does not lower the congestion window. -/
 theorem cubic_new_ack_active_window_mono
@@ -310,21 +298,25 @@ theorem cubic_new_ack_slow_start_le (c c' : congestion.Congestion) (cb cb' : con
     (h : congestion.cubic_new_ack c cb acked ack rtt_ms now app_limited = ok (c', cb'))
     (hnf : c.recovery ≠ congestion.Recovery.Fast) (hle : c.cwnd.val ≤ c.ssthresh.val) :
     c'.cwnd.val ≤ c.cwnd.val + c.mss.val := by
-  cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp h with
-  | fastRecovery inRecovery _ => exact absurd inRecovery hnf
-  | zeroAcked => exact Nat.le_add_right _ _
+  cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt_ms now app_limited
+      (c', cb')).mp h with
+  | fast inFast => exact absurd inFast hnf
+  | nothing => exact Nat.le_add_right _ _
   | appLimited => exact Nat.le_add_right _ _
-  | @slowStart i i3 _ _ _ _ hi hi3 =>
-    have hi3_val : i3.val = min (c.cwnd.val + min acked.val c.mss.val) (65535 * 2 ^ 14) := by
-      have hlw : (1073725440#u64).val = 65535 * 2 ^ 14 := rfl
-      rw [TcpEffect.min64_val hi3, sat_add_u64_val, TcpEffect.min64_val hi, hlw]
-      omega
-    show i3.val ≤ c.cwnd.val + c.mss.val
-    rw [hi3_val]
+  | slow =>
+    show (TcpEffect.Congestion.grown c _).val ≤ _
+    rw [TcpEffect.Congestion.grown_val]
+    have := TcpEffect.Congestion.slowStartStep_le c acked
     omega
-  | tcpFriendly _ _ _ avoid _ _ _ _ _ _ => omega
-  | cubicGrow _ _ _ avoid _ _ _ _ _ _ _ _ _ _ _ _ => omega
-  | cubicHold _ _ _ avoid _ _ _ _ _ _ _ _ => omega
+  | friendly _ _ _ avoid =>
+    have : c.ssthresh.val < c.cwnd.val := avoid
+    omega
+  | concave _ _ _ avoid =>
+    have : c.ssthresh.val < c.cwnd.val := avoid
+    omega
+  | flat _ _ _ avoid =>
+    have : c.ssthresh.val < c.cwnd.val := avoid
+    omega
 
 /-! ## 14. `cubic_duplicate_ack` (RFC 9438 §§4.2, 4.6) -/
 
@@ -416,7 +408,6 @@ theorem cubic_duplicate_ack_rfc (c c' : congestion.Congestion) (cb cb' : congest
 #print axioms cubic_on_loss_rfc
 #print axioms cubic_on_ece_rfc
 #print axioms cubic_timeout_rfc
-#print axioms cubic_hystart_exit_rfc
 #print axioms cubic_duplicate_ack_rfc
 
 end TcpLayerCubic

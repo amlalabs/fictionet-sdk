@@ -310,14 +310,14 @@ it to `next`. -/
 theorem ccAck_frame {alg : congestion.Algorithm} {od nw : congestion.Congestion}
     {una : Nat} {next : U64}
     (h : CcAck alg od nw una next.val) :
-    nw.mss = od.mss ∧ nw.ssthresh = od.ssthresh ∧
+    nw.mss = od.mss ∧ nw.ssthresh.val ≤ od.ssthresh.val ∧
       (nw.round_end = od.round_end ∨ nw.round_end = next) := by
-  rcases h with ⟨heq, -, -, hround⟩ | ⟨_, hshape⟩
-  · refine ⟨by rw [heq], by rw [heq], ?_⟩
+  rcases h with ⟨heq, hss, -, -, hround⟩ | ⟨_, hshape⟩
+  · refine ⟨by rw [heq], hss, ?_⟩
     rcases hround with ⟨hre, -⟩ | ⟨hre, -⟩
     · exact Or.inl hre
     · exact Or.inr (UScalar.eq_of_val_eq hre)
-  · exact ⟨by rw [hshape.1], by rw [hshape.1], Or.inl (by rw [hshape.1])⟩
+  · exact ⟨by rw [hshape.1], hshape.2.1, Or.inl (by rw [hshape.1])⟩
 
 open TcpLayerTopDataGeneralGoAdvCongCc (adv_avoid_quiet) in
 open TcpLayerTopDataGeneralGoAdvCong (RecordCaClause headEs_quiet3 reactionEnd_le_last

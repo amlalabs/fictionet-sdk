@@ -34,6 +34,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Congestion.HyStartOnly
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -288,14 +289,16 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       ((((c.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) != 0#u8) || ece_block) = true →
         arrive.Conn.advance_una_cold iR iM eR eM c1 c.incarnation.send.una ack acked stamps ece_block = ok self1) ∧
       ((((c.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) != 0#u8) || ece_block) = false →
-        ∃ (rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (ka : Bool) (cg : congestion.Congestion),
+        ∃ (rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (ka : Bool) (cgS cg : congestion.Congestion),
           arrive.Conn.sample_from_ack iR iM eR eM c1 stamps ack =
             ok { c1 with
               incarnation.rtt := rtt'
               incarnation.min_rtt_sample := minRtt
-              incarnation.karn := { c1.incarnation.karn with active := ka } } ∧
+              incarnation.karn := { c1.incarnation.karn with active := ka }
+              incarnation.congestion := cgS } ∧
+          cgS.recovery = c.incarnation.congestion.recovery ∧
           c.incarnation.congestion.recovery ≠ congestion.Recovery.Fast ∧
-          congestion.open_ack { c.incarnation.congestion with recovery := c.incarnation.congestion.recovery } acked c.incarnation.send.una c.incarnation.send.max = ok cg ∧
+          congestion.open_ack { cgS with recovery := c.incarnation.congestion.recovery } acked c.incarnation.send.una c.incarnation.send.max = ok cg ∧
           self1 = { c1 with
             incarnation.rtt := rtt'
             incarnation.min_rtt_sample := minRtt
@@ -390,22 +393,33 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         hcrx.1.1.1.1.1.1.1.2
       have hsk_inv : TcpLayerSackInv.RunsInv lwE c.sacked (ack.val + 1) c.incarnation.send.max.val :=
         ⟨hsacked.len_le, hsacked.apart, fun x hx => by simp [TcpLayerSackInv.boardOf, hsk0] at hx⟩
-      obtain ⟨rtt', minRtt, ka, hsamp, hbd', on, off, observed⟩ :=
+      obtain ⟨rtt', minRtt, ka, rs, hsamp, hbd', on, off, observed⟩ :=
         sample_from_ack_observation_spec iR iM eR eM c1 stamps ack hvalid hbound_t
+      obtain ⟨cgS, hcgS⟩ : ∃ cgS : congestion.Congestion,
+          TcpEffect.hyAcked c1.incarnation.congestion ack c1.incarnation.send.max rs = cgS := ⟨_, rfl⟩
+      rw [hcgS] at hsamp
+      have hS : TcpLayerCongestionHyStartOnly.HyStartOnly c.incarnation.congestion cgS := by
+        rw [← hcgS]; exact TcpLayerCongestionHyStartOnly.hyAcked _ _ _ rs
+      have hrecovS : cgS.recovery = c.incarnation.congestion.recovery := by rw [hS]
+      have hrepS : cgS.repair = c.congestion.repair := by rw [hS]
+      have hrecoverS : cgS.recover = c.congestion.recover := by rw [hS]
+      have hmssS : cgS.mss = c.congestion.mss := by rw [hS]
       have keepsActive : ka = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off :=
         active_karn_after_sample_iff (c := c1) (ack := ack) (fun h => (on h).1)
           (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
       let s2 : conn.Conn B E := { c1 with
         incarnation.rtt := rtt'
         incarnation.min_rtt_sample := minRtt
-        incarnation.karn := { c.incarnation.karn with active := ka } }
+        incarnation.karn := { c.incarnation.karn with active := ka }
+        incarnation.congestion := cgS }
       cases hrec : c.incarnation.congestion.recovery with
       | Fast => simp [hrec] at hnot_fast
       | None | Timeout =>
         obtain ⟨cg, hcg, hm_eq, hrec_eq, repair, _hssthresh, _hdups, hrec_none⟩ :=
-          open_ack_total_spec { c.incarnation.congestion with recovery := c.incarnation.congestion.recovery } acked c.incarnation.send.una c.incarnation.send.max
+          open_ack_total_spec { cgS with recovery := c.incarnation.congestion.recovery } acked c.incarnation.send.una c.incarnation.send.max
         have hwf' : CongestionWf cg c.incarnation.cc.cubic :=
-          ⟨by rw [hm_eq]; exact hwf.1, by rw [hrec_eq]; exact hwf.2.1, by rw [hrec_eq]; exact hwf.2.2⟩
+          ⟨by rw [hm_eq, hmssS]; exact hwf.1, by rw [hrec_eq, hrecoverS]; exact hwf.2.1,
+            by rw [hrec_eq, hrecoverS]; exact hwf.2.2⟩
         have hsound : ColdMaskSound { s2 with incarnation.congestion := cg } :=
           coldMaskSound_of_fields hcms1 rfl rfl rfl rfl rfl rfl
             (by
@@ -421,12 +435,12 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
             rfl rfl rfl rfl rfl rfl id rfl rfl
         refine ⟨{ s2 with incarnation.congestion := cg },
           (fun ht => absurd ht hcold),
-          (fun _ => ⟨rtt', minRtt, ka, cg, hsamp, (by intro h; cases h), (by rw [← hrec]; exact hcg), rfl⟩),
+          (fun _ => ⟨rtt', minRtt, ka, cgS, cg, hsamp, hrecovS.trans hrec, (by intro h; cases h), (by rw [← hrec]; exact hcg), rfl⟩),
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcm0_def, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, hwf', hbd', rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           hftw0, rfl, (by dsimp only [s2, c1]; simp [hftw0]), hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, keepsActive, observed,
-          rfl, rfl, rfl, (by dsimp only [s2, c1]; simp [hua0]), rfl, repair, hrec_eq, hm_eq,
+          rfl, rfl, rfl, (by dsimp only [s2, c1]; simp [hua0]), rfl, repair.trans hrepS, hrec_eq.trans hrecoverS, hm_eq.trans hmssS,
           Or.inr ⟨rfl, hsk0⟩⟩
   obtain ⟨self1, hs1_t, hs1_f,
     h_st, h_ow, h_ao, h_na, h_id, h_kao, h_tsr, h_def, h_cms1,
@@ -704,14 +718,16 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         exact hs1_t hcold
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte]
-        obtain ⟨rtt', minRtt, ka, cg, hsamp, hnf, hcg, hself1_eq⟩ := hs1_f hcold
+        obtain ⟨rtt', minRtt, ka, cgS, cg, hsamp, hrecovS, hnf, hcg, hself1_eq⟩ := hs1_f hcold
         rw [hsamp, bind_ok]
         refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.congestion.recovery, false))).trans ?_
-        · cases hrc : c.incarnation.congestion.recovery with
+        · dsimp only
+          rw [hrecovS]
+          cases hrc : c.incarnation.congestion.recovery with
           | Fast => exact absurd hrc hnf
           | None | Timeout => rfl
         simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        change Std.bind (congestion.open_ack { c.incarnation.congestion with recovery := c.incarnation.congestion.recovery } acked c.incarnation.send.una c.incarnation.send.max) _ = _
+        change Std.bind (congestion.open_ack { cgS with recovery := c.incarnation.congestion.recovery } acked c.incarnation.send.una c.incarnation.send.max) _ = _
         rw [hcg, bind_ok, hself1_eq]
     rw [bind_ok]
     simp only [lift, bind_ok] at htail_ok

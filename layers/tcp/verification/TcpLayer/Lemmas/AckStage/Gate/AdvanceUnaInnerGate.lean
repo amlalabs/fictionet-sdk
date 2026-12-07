@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.ZwpAcked
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Congestion.HyStartOnly
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,7 +121,8 @@ theorem advance_una_cold_gate (y d : conn.Conn B E) (una ack acked : U64)
   have k1 := sample_from_ack_keeps iR iM eR eM _ x1 stamps ack hx1
   have x1send : x1.send = y.send := k1.send.trans c1
   have x1resend : x1.incarnation.resend = y.incarnation.resend := k1.resend.trans c2
-  have x1cong : x1.congestion = y.congestion := k1.cong.trans c3
+  have x1cong : TcpLayerCongestionHyStartOnly.HyStartOnly y.congestion x1.congestion :=
+    c3 ▸ k1.cong
   have x1budget : x1.send_cold.ep_seg_budget = y.send_cold.ep_seg_budget := by
     rw [k1.cold]; exact c4
   have x1sent : x1.send_cold.ep_seg_sent = y.send_cold.ep_seg_sent := by rw [k1.cold]; exact c5

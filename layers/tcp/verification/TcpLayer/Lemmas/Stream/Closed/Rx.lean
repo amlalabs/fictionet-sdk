@@ -329,30 +329,23 @@ theorem sc_rx_lossSuffix (hm : RowMatchesInc lwB lwE l nm row inc)
 
 /-! ## Native: an ACK outside fast recovery does not lower cwnd below the cap -/
 
-private theorem lw_eq : congestion.LARGEST_WINDOW = ok 1073725440#u64 := by
-  exact congestion.LARGEST_WINDOW_eq
-
-private theorem sat_add_val' (a b : U64) :
-    (core.num.U64.saturating_add a b).val = min 18446744073709551615 (a.val + b.val) := by
-  rw [core.num.U64.saturating_add_val_eq, UScalar.max_def]
-  simp [UScalarTy.numBits]
-
 /-- `open_ack` (RFC 5681 section 3.1) never lowers a cwnd at most `LARGEST_WINDOW`. -/
 theorem open_ack_cwnd_ge {c c' : congestion.Congestion} {bytes una next : U64}
     (h : congestion.open_ack c bytes una next = ok c') (hlw : c.cwnd.val ≤ 1073725440) :
     c.cwnd.val ≤ c'.cwnd.val := by
-  have h2 : (1073725440#u64 : U64).val = 1073725440 := rfl
-  cases (TcpEffect.Congestion.open_ack_effect _ _ _ _ _).mp h with
-  | zero => exact le_rfl
-  | @slowStart _ i3 _ _ _ capped =>
-    show c.cwnd.val ≤ i3.val
-    rw [TcpEffect.min64_val capped, sat_add_val', h2]
-    omega
-  | avoidWait => exact le_rfl
-  | @avoidGrow _ i3 _ _ _ _ capped =>
-    show c.cwnd.val ≤ i3.val
-    rw [TcpEffect.min64_val capped, sat_add_val', h2]
-    omega
+  rw [TcpEffect.Congestion.open_ack_eq] at h
+  obtain rfl := TcpLayerArrive.ok_inj h
+  have grownVal := TcpEffect.Congestion.grown_val c
+  unfold TcpEffect.Congestion.openAcked
+  split
+  · exact Nat.le_refl _
+  · split
+    · show _ ≤ (TcpEffect.Congestion.grown c _).val
+      rw [grownVal]; omega
+    · split
+      · exact Nat.le_refl _
+      · show _ ≤ (TcpEffect.Congestion.grown c _).val
+        rw [grownVal]; omega
 
 /-- `cubic_new_ack` outside fast recovery (RFC 9438 sections 4.2-4.5) never lowers a cwnd at
 most `LARGEST_WINDOW`. -/
@@ -368,18 +361,24 @@ theorem cubic_new_ack_cwnd_ge {c c' : congestion.Congestion} {cb cb' : congestio
   by_cases happ : app = true
   · rw [(appl (Nat.pos_of_ne_zero zero) happ).1]
   by_cases slow : c.cwnd.val ≤ c.ssthresh.val
-  · cases (TcpEffect.Congestion.cubic_new_ack_effect _ _ _ _ _ _ _ _).mp run with
-    | fastRecovery inRecovery _ => exact absurd inRecovery nonFast
-    | zeroAcked => exact le_rfl
-    | appLimited => exact le_rfl
-    | @slowStart _ i3 _ _ _ _ _ capped =>
-      have h2 : (1073725440#u64 : U64).val = 1073725440 := rfl
-      show c.cwnd.val ≤ i3.val
-      rw [TcpEffect.min64_val capped, sat_add_val', h2]
+  · cases (TcpEffect.Congestion.cubic_new_ack_effect c cb acked ack rtt now app (c', cb')).mp
+        run with
+    | fast inFast => exact absurd inFast nonFast
+    | nothing => exact Nat.le_refl _
+    | appLimited => exact Nat.le_refl _
+    | slow =>
+      show c.cwnd.val ≤ (TcpEffect.Congestion.grown c _).val
+      rw [TcpEffect.Congestion.grown_val]
       omega
-    | tcpFriendly _ _ _ avoid _ _ _ _ _ _ => omega
-    | cubicGrow _ _ _ avoid _ _ _ _ _ _ _ _ _ _ _ _ => omega
-    | cubicHold _ _ _ avoid _ _ _ _ _ _ _ _ => omega
+    | friendly _ _ _ avoid =>
+      have : c.ssthresh.val < c.cwnd.val := avoid
+      omega
+    | concave _ _ _ avoid =>
+      have : c.ssthresh.val < c.cwnd.val := avoid
+      omega
+    | flat _ _ _ avoid =>
+      have : c.ssthresh.val < c.cwnd.val := avoid
+      omega
   · exact TcpLayerCubic.cubic_new_ack_ca_window_mono c c' cb cb' acked ack rtt now app run nonFast
       (Nat.lt_of_not_ge slow)
 
@@ -519,27 +518,32 @@ theorem adv_noCut_cwnd_ge (lwE : PoolProofs.Lawful eR' eM')
     (hlw : c.congestion.cwnd.val ≤ 1073725440) :
     c.congestion.cwnd.val ≤ c2.congestion.cwnd.val := by
   by_cases echo : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
-  · obtain ⟨kept, -⟩ := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_no_eceCut_congestion lwE hsacked
+  · obtain ⟨r, kept, -⟩ := TcpLayerTopDataGeneralGoAdvCongCc.adv_ece_no_eceCut_congestion lwE hsacked
       hlim hwfc notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast echo.1 echo.2
       noCut quiet
     rw [kept]
+    exact Nat.le_of_eq (congrArg UScalar.val
+      (TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max r)).symm
   · have noEcho : c.agreed.ecn = .Off ∨ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = false := by
       cases enabled : c.agreed.ecn
       · exact Or.inl rfl
       · cases ece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · exact Or.inr rfl
         · exact (echo ⟨enabled, ece⟩).elim
-    obtain ⟨bytes, cg, hcase, actual, -, -, cubic, -⟩ :=
+    obtain ⟨bytes, r, cg, hcase, actual, -, -, cubic, -⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.adv_open_congestion_cc lwE hsacked hlim hwfc.1
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle nonFast noEcho cold quiet
+    have hcwHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max r
+    have hrecHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery c.congestion ack c.send.max r
     rw [actual]
     rcases hcase with hopen | ⟨hcub, -⟩
-    · exact open_ack_cwnd_ge hopen hlw
+    · have h := open_ack_cwnd_ge hopen (by rw [hcwHy]; exact hlw)
+      rwa [hcwHy] at h
     · obtain ⟨-, ackv, rtt, now, app, run⟩ := cubic hcub
       rw [← actual] at run
-      have := cubic_new_ack_cwnd_ge run nonFast hlw
-      rw [actual] at this
-      exact this
+      have h := cubic_new_ack_cwnd_ge run (by rw [hrecHy]; exact nonFast) (by rw [hcwHy]; exact hlw)
+      rw [actual, hcwHy] at h
+      exact h
 
 end AdvWalk
 

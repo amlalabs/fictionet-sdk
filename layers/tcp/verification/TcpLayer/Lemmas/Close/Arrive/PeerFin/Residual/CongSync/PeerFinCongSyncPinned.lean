@@ -318,7 +318,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
             cases hf : x.seg.header.flags.ece with
             | false => exact Or.inr rfl
             | true => exact absurd ⟨he, hf⟩ hece_on
-        obtain ⟨bytes', cg, hcg, hc2, hk2, -, _⟩ := adv_open_congestion_cc
+        obtain ⟨bytes', r, cg, hcg, hc2, hk2, -, _⟩ := adv_open_congestion_cc
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong.1
           hnsr hntw env.next_lim
@@ -328,7 +328,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
           have k := LossKeep.cold_right hk2 (ColdKeep.of_eq htkCold)
           rwa [show ack = c'.send.una by rw [hua]] at k
         exact adv_cong_sync_open_cc hmatch0 hft hestL rfl hack hnew hF env.snd_nxt
-          (by rw [htkC, hc2]; exact cc_ack_of hcg) (by rw [htkC]; exact hquiet)
+          (by rw [htkC, hc2]; exact TcpLayerTopDataGeneralGoAdvCongCc.cc_ack_hyAcked_of hcg) (by rw [htkC]; exact hquiet)
           (by rw [hua]; exact hadv) (by rw [hua]; exact huna') (by rw [hua]; exact hrange.2)
           hmx (by rw [htkA, agr2]) (by rw [htkE, ends2]) hk' hwin hlastw hfl_lt
           hntw
@@ -546,7 +546,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
           cases hf : x.seg.header.flags.ece with
           | false => exact Or.inr rfl
           | true => exact absurd ⟨he, hf⟩ hece_on
-      obtain ⟨_, cg, bE, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch, -, -, -, -, xfin⟩ :=
+      obtain ⟨_, r, cg, bE, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch, -, -, -, -, xfin⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong.1
@@ -554,9 +554,10 @@ theorem peerFin_est_bare_adv_cong_sync_any
           (hnoece.imp id (fun h => by rw [← hseg.flags]; exact h)) env.cold
       have shape : cg.recovery = .None ∧ cg.duplicate_acks = 0#u64 ∧ cg.mss = c.congestion.mss := by
         rcases step with hopen | ⟨-, hshape⟩
-        · obtain ⟨heq, -, -, -⟩ := TcpLayerTopDataGeneralGoAdvCong.open_ack_step hopen
+        · obtain ⟨heq, -, -, -, -⟩ := TcpLayerTopDataGeneralGoAdvCong.open_ack_hyAcked_step hopen
           refine ⟨by rw [heq], by rw [heq], by rw [heq]⟩
-        · exact ⟨by rw [hshape.1], by rw [hshape.1], by rw [hshape.1]⟩
+        · have hs := hshape.of_hyAcked
+          exact ⟨by rw [hs.1], by rw [hs.1], by rw [hs.1]⟩
       obtain ⟨e1, -, e3, -, -, -, -, -, e9, e10, -, eX, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.entry_core (by rw [xcong, shape.2.2]; exact env.cong.1)
           (by rw [xcong]; exact shape.1) (by rw [xcong]; exact shape.2.1) xuna xmax hadv tail hent.1
@@ -570,7 +571,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
       have hpre := TcpLayerTopDataGeneralGoAdvCongCc.adv_cong_sync_open_cc (l' := l') (nm' := nm') (m := m)
         (t := t) (optRtt := optRtt) (optUrg := optUrg)
         hmatch0 hft hestL rfl hack hnew hF env.snd_nxt
-        (by rw [hxc, xcong]; exact TcpLayerTopDataGeneralGoAdvCongCc.cc_ack_of step)
+        (by rw [hxc, xcong]; exact TcpLayerTopDataGeneralGoAdvCongCc.cc_ack_hyAcked_of step)
         (by rw [hxc, xcong, shape.1]; intro h; cases h)
         (by rw [hxuna]; exact hadv) (by rw [hxuna]; exact huna') (by rw [hxuna]; exact hrange.2)
         (by rw [hxs, hmx]) (by rw [hxa, htkA, agr2]) (by rw [hxe, htkE, ends2]) hk'

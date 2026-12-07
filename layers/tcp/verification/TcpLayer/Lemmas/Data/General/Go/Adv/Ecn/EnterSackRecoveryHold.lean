@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Arrive.ObserveRtt
+import TcpLayer.Effect.Arrive.SampleFromAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -296,31 +298,8 @@ theorem enter_sack_recovery_hold {x d : conn.Conn B E} {ece : Bool}
 theorem sample_from_ack_timer {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     d.timers.retransmit = x.timers.retransmit := by
-  unfold arrive.Conn.sample_from_ack at h
-  obtain ⟨⟨s, on⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  cases on
-  · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    split at h
-    · unfold arrive.Conn.sample_karn at h
-      split at h
-      · rw [← ok_inj h]
-      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
-        rfl
-    · rw [← ok_inj h]
-  · simp only [↓reduceIte] at h
-    cases hs : stamps with
-    | none => rw [hs] at h; dsimp only at h; rw [← ok_inj h]
-    | some p =>
-      obtain ⟨v, echo⟩ := p
-      rw [hs] at h; dsimp only at h
-      unfold arrive.Conn.sample at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      split at h
-      · rw [← ok_inj h]
-      · obtain ⟨_, _, rfl⟩ := TcpLayerArrive.observe_rtt_result iR iM eR eM _ _ _ h
-        rfl
+  obtain ⟨_, _, _, hd⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
+  rw [hd]
 
 /-- `recovery_ack` (an ACK of new data in fast recovery, RFC 6582 section
 3.2 step 3) keeps the retransmission timer. -/

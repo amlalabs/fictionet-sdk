@@ -540,6 +540,28 @@ theorem cubic_idle_restart_spec (c : congestion.Congestion) (cb : congestion.Cub
       rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     simp only [hgt, ↓reduceIte]
 
+theorem idle_restart_hystart {c c' : congestion.Congestion} {idle_ms rto_ms : U64}
+    (h : congestion.idle_restart c idle_ms rto_ms = ok c') : c'.hystart = c.hystart := by
+  unfold congestion.idle_restart at h
+  split at h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    rw [← ok_inj h]
+  · rw [← ok_inj h]
+
+theorem cubic_idle_restart_hystart {c c' : congestion.Congestion} {cb cb' : congestion.Cubic}
+    {idle_ms rto_ms : U64}
+    (h : congestion.cubic_idle_restart c cb idle_ms rto_ms = ok (c', cb')) :
+    c'.hystart = c.hystart := by
+  unfold congestion.cubic_idle_restart at h
+  split at h
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨_, _, h⟩ := bind_ok_inv h
+    obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
+    rfl
+  · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h)
+    rfl
+
 /-! ## 5. `arrive.Conn.offered` -/
 
 theorem offered_spec {B E : Type}

@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Facts.ArmIdleResult
+import TcpLayer.Lemmas.Arrive.SampleFromAckRow
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.SynAckedKept
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.Handshake.SynSent.Specs
@@ -28,6 +29,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.IdleOn
+import TcpLayer.Effect.Congestion.Opened
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -259,7 +261,8 @@ def SynAckedShape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (seg : arrive.Seg) (r : conn.Conn B E) : Prop :=
-  ∃ (dataRtt rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (kact : Bool) (m : U8) (w : U64),
+  ∃ (dataRtt rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (kact : Bool) (rs : Option U64)
+    (m : U8) (w : U64),
     fictionet_core.rtt.Tcp.begin_data x.incarnation.rtt = ok dataRtt ∧
     (x.incarnation.agreed.stamps = .On → kact = false) ∧
     (kact = true →
@@ -270,12 +273,16 @@ def SynAckedShape {B E : Type}
       ok { x with incarnation := { x.incarnation with
         rtt := rtt',
         min_rtt_sample := minRtt,
-        karn := { x.incarnation.karn with active := kact } } } ∧
+        karn := { x.incarnation.karn with active := kact },
+        congestion := TcpEffect.hyAcked x.incarnation.congestion x.incarnation.send.una
+          x.incarnation.send.max rs } } ∧
     conn.Conn.refresh_cold_mask bR bM eR eM
         { x with incarnation := { x.incarnation with
           rtt := rtt',
           min_rtt_sample := minRtt,
           karn := { x.incarnation.karn with active := kact },
+          congestion := TcpEffect.hyAcked x.incarnation.congestion x.incarnation.send.una
+            x.incarnation.send.max rs,
           cold_mask := x.incarnation.cold_mask ||| conn.COLD_IW,
           retrans := { x.incarnation.retrans with
             probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false } } } =
@@ -283,6 +290,8 @@ def SynAckedShape {B E : Type}
           rtt := rtt',
           min_rtt_sample := minRtt,
           karn := { x.incarnation.karn with active := kact },
+          congestion := TcpEffect.hyAcked x.incarnation.congestion x.incarnation.send.una
+            x.incarnation.send.max rs,
           cold_mask := m,
           retrans := { x.incarnation.retrans with
             probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false } } } ∧
@@ -295,6 +304,8 @@ def SynAckedShape {B E : Type}
       rtt := rtt',
       min_rtt_sample := minRtt,
       karn := { x.incarnation.karn with active := kact },
+      congestion := TcpEffect.hyAcked x.incarnation.congestion x.incarnation.send.una
+        x.incarnation.send.max rs,
       cold_mask := m,
       retrans := { x.incarnation.retrans with
         probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false },
@@ -313,61 +324,16 @@ theorem syn_acked_shape {B E : Type}
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   have hs1' := hs1
-  obtain ⟨rtt', minRtt, kact, hs1run, hkon, hkk⟩ :
-      ∃ (rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (kact : Bool),
-      s1 = { x with incarnation := { x.incarnation with
-        rtt := rtt',
-        min_rtt_sample := minRtt,
-        karn := { x.incarnation.karn with active := kact } } } ∧
-      (x.incarnation.agreed.stamps = .On → kact = false) ∧
-      (kact = true →
-        x.incarnation.karn.active = true ∧ x.incarnation.send.una.val < x.incarnation.karn.seq.val) := by
-    unfold arrive.Conn.sample_from_ack at hs1
-    obtain ⟨⟨st, on⟩, hp, hs1⟩ := bind_ok_inv hs1
-    have hsv : st = x.incarnation.agreed.stamps := by
-      cases hst : x.incarnation.agreed.stamps <;> rw [hst] at hp <;>
-        simp only [ok.injEq, Prod.mk.injEq] at hp <;> exact hp.1.symm
-    subst hsv
-    simp only [uncurry_apply_pair] at hs1
-    have hon : x.incarnation.agreed.stamps = .On → on = true := by
-      intro hst
-      rw [hst] at hp
-      simp only [ok.injEq, Prod.mk.injEq] at hp
-      exact hp.2.symm
-    cases on
-    · have hoff : x.incarnation.agreed.stamps = .On → False := fun hst => by
-        have := hon hst; cases this
-      simp only [Bool.false_eq_true, ↓reduceIte] at hs1
-      split at hs1
-      · unfold arrive.Conn.sample_karn at hs1
-        split at hs1
-        · exact ⟨t, x.incarnation.min_rtt_sample, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
-        · obtain ⟨rt, minRtt, hrow⟩ := TcpLayerArrive.observe_rtt_result bR bM eR eM _ _ _ hs1
-          exact ⟨rt, minRtt, false, hrow, fun _ => rfl, fun h => by cases h⟩
-      · rename_i hc
-        refine ⟨t, x.incarnation.min_rtt_sample, x.incarnation.karn.active, (ok_inj hs1).symm, fun h => (hoff h).elim,
-          fun hk => ⟨hk, ?_⟩⟩
-        have hc' : ¬ (x.incarnation.karn.seq.val ≤ x.incarnation.send.una.val) := by
-          intro hle
-          apply hc
-          simp only [hk, Bool.true_and, decide_eq_true_eq]
-          exact hle
-        omega
-    · simp only [↓reduceIte] at hs1
-      cases hsg : seg.stamps with
-      | none =>
-        rw [hsg] at hs1; dsimp only at hs1
-        exact ⟨t, x.incarnation.min_rtt_sample, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
-      | some p =>
-        rcases p with ⟨_, echo⟩
-        rw [hsg] at hs1; simp only at hs1
-        unfold arrive.Conn.sample at hs1
-        simp only [lift, bind_ok] at hs1
-        obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1
-        split at hs1
-        · exact ⟨t, x.incarnation.min_rtt_sample, false, (ok_inj hs1).symm, fun _ => rfl, fun h => by cases h⟩
-        · obtain ⟨rt, minRtt, hrow⟩ := TcpLayerArrive.observe_rtt_result bR bM eR eM _ _ _ hs1
-          exact ⟨rt, minRtt, false, hrow, fun _ => rfl, fun h => by cases h⟩
+  obtain ⟨rtt', minRtt, kact, rs, hs1run, hkact⟩ :=
+    TcpLayerArriveSample.sample_from_ack_row bR bM eR eM _ s1 seg.stamps x.incarnation.send.una hs1
+  have hkon : x.incarnation.agreed.stamps = .On → kact = false := fun hst => by
+    cases hk : kact
+    · rfl
+    · have off : x.incarnation.agreed.stamps = .Off := (hkact.mp hk).2.2
+      rw [hst] at off; cases off
+  have hkk : kact = true →
+      x.incarnation.karn.active = true ∧ x.incarnation.send.una.val < x.incarnation.karn.seq.val :=
+    fun hk => ⟨(hkact.mp hk).1, (hkact.mp hk).2.1⟩
   subst hs1run
   simp only [lift, bind_ok] at h
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
@@ -380,7 +346,7 @@ theorem syn_acked_shape {B E : Type}
   obtain ⟨w, hw, hwv⟩ := TcpLayerTopHandshakeSynSentSpecs.set_retransmit_spec bR bM eR eM _ seq.FAR
   rw [hw] at hs3
   obtain rfl := ok_inj hs3
-  refine ⟨t, rtt', minRtt, kact, m, w, ht, hkon, hkk, hs1', hm, hmd.trans (or_iw_deferred _), hmiw.trans (or_iw_iw _),
+  refine ⟨t, rtt', minRtt, kact, rs, m, w, ht, hkon, hkk, hs1', hm, hmd.trans (or_iw_deferred _), hmiw.trans (or_iw_iw _),
     hwv, ?_⟩
   simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at h
   cases hi : x.incarnation.idle <;> rw [hi] at h <;>
@@ -435,10 +401,14 @@ structure SynAckRowFacts {B E : Type}
   recv_cold_rest : { row.incarnation.recv_cold with
       consumed := c.incarnation.recv_cold.consumed,
       ts_recent_at := c.incarnation.recv_cold.ts_recent_at } = c.incarnation.recv_cold
+  /-- The opened congestion state, with HyStart++'s state as the ACK's RTT
+  sample leaves it (`hyAcked`, RFC 9406 section 4.2); `ssthresh` stays at its
+  initial value because CSS has not begun. -/
   congestion : row.incarnation.congestion =
-    (match c.incarnation.congestion.recovery with
-     | .Timeout => { cg with cwnd := smss }
-     | _ => cg)
+    { (match c.incarnation.congestion.recovery with
+       | .Timeout => { cg with cwnd := smss }
+       | _ => cg) with
+      hystart := row.incarnation.congestion.hystart }
   karn : row.incarnation.karn = { c.incarnation.karn with active := kact }
   karn_stamps : stampedBy c seg = true → kact = false
   /-- Karn's marker stays on only when it was on and is past SEG.ACK
@@ -518,7 +488,8 @@ structure SynAckRowFacts {B E : Type}
     arrive.Conn.sample_from_ack bR bM eR eM pre seg.stamps ack =
       ok { pre with incarnation := { pre.incarnation with
         rtt := row.incarnation.rtt, min_rtt_sample := row.incarnation.min_rtt_sample,
-        karn := { pre.incarnation.karn with active := kact' } } } ∧
+        karn := { pre.incarnation.karn with active := kact' },
+        congestion := row.incarnation.congestion } } ∧
     (∀ dr, fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dr → pre.incarnation.rtt = dr) ∧
     pre.incarnation.rtt_config = c.incarnation.rtt_config ∧
     pre.now = c.now ∧
@@ -549,6 +520,32 @@ theorem SynAckRowFacts.repair_sack_sync {B E : Type}
     exact (apply_ite conn.Agreed.sack _ _ _).trans (ite_self _)
   rw [mode, agreed, (TcpLayerNewReno.opened_rfc _ _ _ _ h.opened).2]
   cases sack <;> simp [repairOf, sackOf]
+
+private theorem opened_hystart {mss iss : U64} {rep : congestion.Repair} {cg : congestion.Congestion}
+    (h : congestion.Congestion.opened mss iss rep = ok cg) :
+    cg.hystart = congestion.HyStart.INITIAL := by
+  obtain ⟨_, -, rfl⟩ := TcpEffect.Congestion.opened_state h
+  rfl
+
+private theorem hyAcked_of_initial_hystart {c : congestion.Congestion} (ack next : U64) (r : Option U64)
+    (hinit : c.hystart = congestion.HyStart.INITIAL) :
+    TcpEffect.hyAcked c ack next r = { c with hystart := (TcpEffect.hyAcked c ack next r).hystart } := by
+  have fr := (TcpEffect.hyAcked_frame c ack next r).1
+  have hr : (TcpEffect.Congestion.hyRound c ack next).ssthresh = c.ssthresh := by
+    unfold TcpEffect.Congestion.hyRound
+    split
+    · rfl
+    · have hno : (c.hystart.css_baseline_min_rtt != congestion.NO_RTT) = false := by
+        rw [hinit, congestion.HyStart.INITIAL_eq]; simp
+      simp only [hno, Bool.false_eq_true, ↓reduceIte]
+  have hs : (TcpEffect.hyAcked c ack next r).ssthresh = c.ssthresh := by
+    cases r with
+    | none => exact hr
+    | some e =>
+      show (TcpEffect.Congestion.hySampled (TcpEffect.Congestion.hyRound c ack next) e).ssthresh = c.ssthresh
+      rw [TcpEffect.Congestion.hySampled_frame]; exact hr
+  rw [hs] at fr
+  exact fr
 
 theorem agreeTs_stamps {B E : Type} (offer : Bool) (x : conn.Conn B E)
     (stamps : Option (U32 × U32)) :
@@ -689,7 +686,7 @@ theorem synAck_offered_rowFacts {B E : Type}
   subst hnext
   have hXmax : heardRow.incarnation.send.max.val ≤ ack1.val := by
     rw [k0.send]; exact hmaxack
-  obtain ⟨dataRtt, rtt', minRtt, kact, m, w, hbd, hkon, hkk, hsamp, hrefresh, hmd, hmiw, hw, hfinal⟩ :=
+  obtain ⟨dataRtt, rtt', minRtt, kact, rs, m, w, hbd, hkon, hkk, hsamp, hrefresh, hmd, hmiw, hw, hfinal⟩ :=
     syn_acked_shape bR bM eR eM _ seg _ hXmax hacked
   obtain ⟨edge, rfl⟩ := offer_window_shape bR bM eR eM _ _ hoffered
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hrefresh).2
@@ -740,7 +737,9 @@ theorem synAck_offered_rowFacts {B E : Type}
         recv_cold_rest := by
           dsimp only; rw [agreeTs_recent_at]
           cases (TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome) <;> rfl
-        congestion := rfl
+        congestion := hyAcked_of_initial_hystart _ _ rs (by
+          have hinit := opened_hystart hcg
+          cases c.incarnation.congestion.recovery <;> exact hinit)
         karn := by dsimp only; exact agreeTs_karn _ _ _ _
         karn_stamps := fun hb => hkon (by
           unfold stampedBy at hb
@@ -819,7 +818,9 @@ theorem synAck_offered_rowFacts {B E : Type}
         recv_cold_rest := by
           dsimp only; rw [agreeTs_recent_at]
           cases (TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome) <;> rfl
-        congestion := rfl
+        congestion := hyAcked_of_initial_hystart _ _ rs (by
+          have hinit := opened_hystart hcg
+          cases c.incarnation.congestion.recovery <;> exact hinit)
         karn := by dsimp only; exact agreeTs_karn _ _ _ _
         karn_stamps := fun hb => hkon (by
           unfold stampedBy at hb
