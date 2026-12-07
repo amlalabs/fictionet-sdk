@@ -231,7 +231,6 @@ theorem rsFieldsPreserved_trans {s₁ s₂ s₃ : ArrayLink}
 `¬ Overdue c t`, and non-expired anycast NAs at `t`. -/
 def IsRecvCleanEv (t : Nat) : _root_.Link.Calls.Ev → Prop
   | .nd _ _ t' _ _ _ _ _ => t' = t
-  | .collect t' _ => t' = t
   | .evict t' _ _ => t' = t
   | .retargetNa t' _ _ => t' = t
   | .nsUnsendable t' _ _ => t' = t

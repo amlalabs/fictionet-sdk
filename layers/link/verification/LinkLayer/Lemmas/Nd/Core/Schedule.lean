@@ -275,7 +275,7 @@ theorem ndNaRel_retargeted {q q' : _root_.Link.Calls.State}
   have hrep : ndNaReplyOf q'.nd.own mac { sol with replyMac := some (macOf link) } =
       ndNaReplyOf q.nd.own mac sol := by
     simp [ndNaReplyOf, ndNaAnycastOf, hown]
-  refine {
+  refine { hrel with
     received_le := by rw [hclk]; exact hrel.received_le
     header_source := by rw [hrep]; exact hrel.header_source
     destination_eq := by rw [hrep]; exact hrel.destination_eq
@@ -286,13 +286,6 @@ theorem ndNaRel_retargeted {q q' : _root_.Link.Calls.State}
     cache_agree := fun _ => resolved
     anycast_at_ok := by
       simpa [ndNaAnycastOf, hown, hw] using hrel.anycast_at_ok
-    target_assigned := by rw [hown]; exact hrel.target_assigned
-    target_nonmcast := hrel.target_nonmcast
-    target_nonzero := hrel.target_nonzero
-    src_nonloopback := hrel.src_nonloopback
-    src_nonmcast := hrel.src_nonmcast
-    icmp_type := hrel.icmp_type
-    icmp_valid := hrel.icmp_valid
-    icmp_target := hrel.icmp_target }
+    target_assigned := by rw [hown]; exact hrel.target_assigned }
 
 end LinkLayerNdCore

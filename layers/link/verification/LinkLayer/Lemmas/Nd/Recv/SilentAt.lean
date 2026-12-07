@@ -205,10 +205,6 @@ theorem state_at_eq {q : _root_.Link.Calls.State} {t : Nat} (h : q.arp.clock = t
   rcases q with ⟨⟨tbl, ask, ow, clk⟩, a4, dups, nd⟩
   simp only at h; subst h; rfl
 
-theorem nd_step_silent_of_collect {c : _root_.Link.Calls.Config} {t : Nat} {a : _root_.Link.Nd.Ip6} :
-    SilentAt c t (.collect t a) :=
-  ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
-
 theorem nd_step_silent_of_nsUnsendable {c : _root_.Link.Calls.Config} {t : Nat}
     {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action} :
     SilentAt c t (.nsUnsendable t a act) :=

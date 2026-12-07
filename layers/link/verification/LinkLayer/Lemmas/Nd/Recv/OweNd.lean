@@ -41,15 +41,6 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
       · rw [hnm] at h1; cases h1
       · exact hnod h2
   cases e with
-  | collect t' a =>
-    subst he
-    replace hstep := LinkStep.collect_iff.mp hstep
-    obtain ⟨_, m, hstep⟩ := hstep
-    have hm := hstep.missed
-    obtain rfl := hstep.next
-    have hmf := hm_false_of hm
-    refine ⟨hmf, fun hov => hnod (overdue_after_collect hov),
-      owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
   | evict t' cl a =>
     subst he
     replace hstep := LinkStep.evict_iff.mp hstep
