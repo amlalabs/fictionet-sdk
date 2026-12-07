@@ -597,9 +597,10 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
       (delete_ok := hdel) =>
     rw [htw, bind_ok, hwake, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [fin_wait_2_state_step_eq]
-    change Std.bind (ok _) _ = _
-    rw [bind_ok, uncurry_apply_pair, TcpLayerTier1.reached_eq_set_first, bind_ok]
+    apply Library.bind_eq_ok.mpr
+    refine ⟨(_, _), fin_wait_2_state_step_eq self.incarnation.state, ?_⟩
+    simp only [uncurry_apply_pair]
+    rw [TcpLayerTier1.reached_eq_set_first, bind_ok]
     change (if isFinWait2Due self now then _ else _) = ok out
     simp only [hfw, ↓reduceIte]
     exact hdel
@@ -607,9 +608,10 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
       (idle_due_ok := hidle) =>
     rw [htw, bind_ok, hwake, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [fin_wait_2_state_step_eq]
-    change Std.bind (ok _) _ = _
-    rw [bind_ok, uncurry_apply_pair, TcpLayerTier1.reached_eq_set_first, bind_ok]
+    apply Library.bind_eq_ok.mpr
+    refine ⟨(_, _), fin_wait_2_state_step_eq self.incarnation.state, ?_⟩
+    simp only [uncurry_apply_pair]
+    rw [TcpLayerTier1.reached_eq_set_first, bind_ok]
     change (if isFinWait2Due self now then _ else _) = ok out
     simp only [hfw, Bool.false_eq_true, ↓reduceIte, hidle, bind_ok]
     simp only [uncurry_apply_pair, ↓reduceIte]
@@ -617,9 +619,10 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
       (idle_due_ok := hidle) (retrans_run := hret_run) (tail_run := htail_run) =>
     rw [htw, bind_ok, hwake, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [fin_wait_2_state_step_eq]
-    change Std.bind (ok _) _ = _
-    rw [bind_ok, uncurry_apply_pair, TcpLayerTier1.reached_eq_set_first, bind_ok]
+    apply Library.bind_eq_ok.mpr
+    refine ⟨(_, _), fin_wait_2_state_step_eq self.incarnation.state, ?_⟩
+    simp only [uncurry_apply_pair]
+    rw [TcpLayerTier1.reached_eq_set_first, bind_ok]
     change (if isFinWait2Due self now then _ else _) = ok out
     simp only [hfw, Bool.false_eq_true, ↓reduceIte, hidle, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
