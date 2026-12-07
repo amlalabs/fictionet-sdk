@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Alive.FinWait2
 import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 import TcpLayer.Effect.Seq.Reached
 import Library
@@ -72,13 +73,9 @@ abbrev tickAcked (self2 : conn.Conn B E) (ackDue : Bool) : conn.Conn B E :=
       timers := { self2.incarnation.timers with ack := tickAckTimer self2 ackDue } } }
 
 /-- Whether a connection state is `FinWait2`. -/
-def tickFinWait2State : conn.State → Bool
-  | .FinWait2 => true
-  | _ => false
-
 /-- Whether a `FinWait2` row's deadline is due at `now`. -/
 def isFinWait2Due (self : conn.Conn B E) (now : U64) : Bool :=
-  tickFinWait2State self.incarnation.state &&
+  finWait2State self.incarnation.state &&
     decide (self.incarnation.timers.time_wait.val < seq.FAR.val ∧
       self.incarnation.timers.time_wait.val ≤ now.val)
 
@@ -296,22 +293,6 @@ private theorem ack_step_eq (self2 : conn.Conn B E) (ackDue : Bool) :
     ok (tickAckOwed self2 ackDue, tickAckTimer self2 ackDue) := by
   unfold tickAckOwed tickAckTimer
   cases ackDue <;> rfl
-
-private theorem fin_wait_2_state_step_eq (state : conn.State) :
-    (match state with
-      | .Closed => ok (conn.State.Closed, false)
-      | .Listen => ok (conn.State.Listen, false)
-      | .SynSent => ok (conn.State.SynSent, false)
-      | .SynReceived => ok (conn.State.SynReceived, false)
-      | .Established => ok (conn.State.Established, false)
-      | .FinWait1 => ok (conn.State.FinWait1, false)
-      | .FinWait2 => ok (conn.State.FinWait2, true)
-      | .CloseWait => ok (conn.State.CloseWait, false)
-      | .Closing => ok (conn.State.Closing, false)
-      | .LastAck => ok (conn.State.LastAck, false)
-      | .TimeWait => ok (conn.State.TimeWait, false)) =
-      ok (state, tickFinWait2State state) := by
-  cases state <;> rfl
 
 private theorem state_step_eq (self2 : conn.Conn B E) :
     (match self2.incarnation.state with
@@ -553,7 +534,7 @@ theorem tick_to_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨⟨state, due⟩, stateRun, h⟩ := Library.bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      have result : (state, due) = (self.incarnation.state, tickFinWait2State self.incarnation.state) := by
+      have result : (state, due) = (self.incarnation.state, finWait2State self.incarnation.state) := by
         exact Result.ok_injective (stateRun.symm.trans (fin_wait_2_state_step_eq self.incarnation.state))
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
       rw [TcpLayerTier1.reached_eq_set_first, bind_ok] at h

@@ -17,6 +17,26 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+def finWait2State : conn.State → Bool
+  | .FinWait2 => true
+  | _ => false
+
+theorem fin_wait_2_state_step_eq (state : conn.State) :
+    (match state with
+      | .Closed => ok (conn.State.Closed, false)
+      | .Listen => ok (conn.State.Listen, false)
+      | .SynSent => ok (conn.State.SynSent, false)
+      | .SynReceived => ok (conn.State.SynReceived, false)
+      | .Established => ok (conn.State.Established, false)
+      | .FinWait1 => ok (conn.State.FinWait1, false)
+      | .FinWait2 => ok (conn.State.FinWait2, true)
+      | .CloseWait => ok (conn.State.CloseWait, false)
+      | .Closing => ok (conn.State.Closing, false)
+      | .LastAck => ok (conn.State.LastAck, false)
+      | .TimeWait => ok (conn.State.TimeWait, false)) =
+      ok (state, finWait2State state) := by
+  cases state <;> rfl
+
 /-- The configured delay with a floor of three and a half retransmission intervals. -/
 def finWait2Delay (timeout rto : U64) : U64 :=
   greater timeout (UScalar.ofNatCore
