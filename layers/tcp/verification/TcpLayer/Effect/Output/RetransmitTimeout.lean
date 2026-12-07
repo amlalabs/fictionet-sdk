@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Alive.IdleDue
 import ReceiveBufferProofs
 import TcpLayer.Lemmas.Row.StateRead
 
@@ -134,13 +135,8 @@ def advised (c : conn.Conn B E) : conn.Conn B E :=
 
 /-- The row an R2 close hands to `close_row`: reported `Aborted`, its buffers
 the cleared ones. -/
-def aborted (x : conn.Conn B E) (sb rb : ring.Ring B) (ea sa : assemble.Runs E) : conn.Conn B E :=
-  { x with
-    reports := { x.reports with close := conn.CloseReport.Aborted, pending := true }
-    sacked := sa
-    send_buffer := sb
-    recv_buffer := rb
-    early := ea }
+abbrev aborted (x : conn.Conn B E) (sb rb : ring.Ring B) (ea sa : assemble.Runs E) : conn.Conn B E :=
+  TcpEffect.timedOutRow x .Aborted sb rb ea sa
 
 /-- Whether the row is in fast recovery. -/
 def inFast (c : conn.Conn B E) : Bool :=
@@ -645,10 +641,8 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
         simpa [hs] using restored
       · simp only [Bool.not_eq_true] at goes
         simp only [goes, Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨sb, sendClear, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-        obtain ⟨rb, recvClear, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-        obtain ⟨ea, earlyClear, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-        obtain ⟨sa, sackedClear, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+        obtain ⟨sb, rb, ea, sa, sendClear, recvClear, earlyClear, sackedClear, h⟩ :=
+          (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mp h
         exact .close clear elapsed hR2 hasSaved restored hback goes sendClear recvClear earlyClear
           sackedClear h
   · rename_i hR2
@@ -731,9 +725,9 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
       refine (congrArg (Aeneas.Std.bind · _) (flag_of c.incarnation.state)).trans ?_
       rw [bind_ok]
       refine (congrArg (Aeneas.Std.bind · _) stays).trans ?_
-      simp only [bind_ok, notBack, Bool.false_eq_true, ↓reduceIte, sendClear, recvClear, earlyClear,
-        sackedClear]
-      exact closeRow
+      simp only [bind_ok, notBack, Bool.false_eq_true, ↓reduceIte]
+      exact (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mpr
+        ⟨_, _, _, _, sendClear, recvClear, earlyClear, sackedClear, closeRow⟩
     · rename_i hn
       exact absurd r2 hn
   | @waitingFirst c _ el clear elapsed notR2 _ backoff =>

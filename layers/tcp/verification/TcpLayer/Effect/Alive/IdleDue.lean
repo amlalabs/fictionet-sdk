@@ -37,6 +37,33 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- The row passed to closing after a timeout has cleared its queues. -/
+def timedOutRow (row : conn.Conn B E) (report : conn.CloseReport)
+    (send recv : ring.Ring B) (early sacked : assemble.Runs E) : conn.Conn B E :=
+  { row with reports := { row.reports with close := report, pending := true },
+    send_buffer := send, recv_buffer := recv, early := early, sacked := sacked }
+
+theorem delete_timed_out_effect (row : conn.Conn B E) (report : conn.CloseReport)
+    (closed : conn.Conn B E) :
+    alive.Conn.delete_timed_out iR iM eR eM row report = ok closed ↔
+      ∃ send recv early sacked,
+        ring.Ring.clear iR iM row.send_buffer = ok send ∧
+        ring.Ring.clear iR iM row.recv_buffer = ok recv ∧
+        assemble.Runs.clear eR eM row.early = ok early ∧
+        assemble.Runs.clear eR eM row.sacked = ok sacked ∧
+        arrive.Conn.close_row iR iM eR eM (timedOutRow row report send recv early sacked) = ok closed := by
+  unfold alive.Conn.delete_timed_out
+  constructor
+  · intro run
+    obtain ⟨send, hs, run⟩ := bind_ok_inv run
+    obtain ⟨recv, hr, run⟩ := bind_ok_inv run
+    obtain ⟨early, he, run⟩ := bind_ok_inv run
+    obtain ⟨sacked, hk, run⟩ := bind_ok_inv run
+    exact ⟨send, recv, early, sacked, hs, hr, he, hk, run⟩
+  · rintro ⟨send, recv, early, sacked, hs, hr, he, hk, run⟩
+    rw [hs, bind_ok, hr, bind_ok, he, bind_ok, hk, bind_ok]
+    exact run
+
 /-- A zero-window probe was answered on a synchronized row: the peer is alive. -/
 def ProbeAnswered (row : conn.Conn B E) : Prop :=
   row.incarnation.send.window = 0#u64 ∧ row.incarnation.probe_answered = .Yes ∧
@@ -247,45 +274,16 @@ private theorem closeTail_to_run {row : conn.Conn B E} {r : Bool × conn.Conn B 
           send_buffer := sendCleared,
           recv_buffer := recvCleared,
           early := earlyCleared } = ok closed := by
-  unfold closeTail alive.Conn.delete_timed_out at h
-  simp only [Std.bind_assoc] at h
-  have tail : ∀ cr, cr = closeReport row →
-      (do
-        let r ← ring.Ring.clear iR iM row.send_buffer
-        let r1 ← ring.Ring.clear iR iM row.recv_buffer
-        let r2 ← assemble.Runs.clear eR eM row.early
-        let r3 ← assemble.Runs.clear eR eM row.sacked
-        let self1 ← arrive.Conn.close_row iR iM eR eM
-          { row with
-            reports := { row.reports with close := cr, pending := true },
-            sacked := r3,
-            send_buffer := r,
-            recv_buffer := r1,
-            early := r2 }
-        ok (true, self1)) = ok r →
-      ∃ sendCleared recvCleared earlyCleared sackedCleared closed,
-        r = (true, closed) ∧
-        ring.Ring.clear iR iM row.send_buffer = ok sendCleared ∧
-        ring.Ring.clear iR iM row.recv_buffer = ok recvCleared ∧
-        assemble.Runs.clear eR eM row.early = ok earlyCleared ∧
-        assemble.Runs.clear eR eM row.sacked = ok sackedCleared ∧
-        arrive.Conn.close_row iR iM eR eM
-          { row with
-            reports := { row.reports with close := closeReport row, pending := true },
-            sacked := sackedCleared,
-            send_buffer := sendCleared,
-            recv_buffer := recvCleared,
-            early := earlyCleared } = ok closed := by
-    intro cr report h
-    subst report
-    obtain ⟨r0, c0, h⟩ := bind_ok_inv h
-    obtain ⟨r1, c1, h⟩ := bind_ok_inv h
-    obtain ⟨r2, c2, h⟩ := bind_ok_inv h
-    obtain ⟨r3, c3, h⟩ := bind_ok_inv h
-    obtain ⟨closed, close, h⟩ := bind_ok_inv h
-    exact ⟨r0, r1, r2, r3, closed, (Result.ok_injective h).symm, c0, c1, c2, c3, close⟩
-  split at h <;> rename_i above <;> (try simp only [bind_ok] at h) <;>
-    exact tail _ (by simp [closeReport, above]) h
+  unfold closeTail at h
+  obtain ⟨report, hr, h⟩ := bind_ok_inv h
+  obtain ⟨closed, hd, out⟩ := bind_ok_inv h
+  obtain ⟨send, recv, early, sacked, hs, hc, he, hk, close⟩ :=
+    (delete_timed_out_effect iR iM eR eM row report closed).mp hd
+  have why : report = closeReport row := by
+    unfold closeReport
+    split at hr ⊢ <;> exact (Result.ok_injective hr).symm
+  subst why
+  exact ⟨send, recv, early, sacked, closed, (Result.ok_injective out).symm, hs, hc, he, hk, close⟩
 
 theorem idle_due_to_run {row : conn.Conn B E} {now : U64} {r : Bool × conn.Conn B E}
     (h : alive.Conn.idle_due iR iM eR eM row now = ok r) : IdleDueRun iR iM eR eM row now r := by
@@ -373,10 +371,12 @@ theorem idle_due_of_run {row : conn.Conn B E} {now : U64} {r : Bool × conn.Conn
       rw [Bool.or_eq_true, atFarFlag_iff]
       exact d
     have tail : closeTail iR iM eR eM row = ok (true, closed) := by
-      unfold closeTail alive.Conn.delete_timed_out
+      have deletion := (delete_timed_out_effect iR iM eR eM row (closeReport row) closed).mpr
+        ⟨_, _, _, _, clearSend, clearRecv, clearEarly, clearSacked, close⟩
+      unfold closeTail
       by_cases above : row.incarnation.send.max > row.incarnation.send.una <;>
-        simp only [closeReport, above, ↓reduceIte] at close <;>
-        simp [above, clearSend, clearRecv, clearEarly, clearSacked, close, bind_ok]
+        simp only [closeReport, above, ↓reduceIte] at deletion <;>
+        simp [above, deletion]
     simp only [gapCall, userTimeoutReached, idleReached, bind_ok, due _ timed_out, flag,
       Bool.false_eq_true, ↓reduceIte]
     split <;> exact tail
