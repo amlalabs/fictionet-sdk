@@ -1,3 +1,4 @@
+import Link.Facts.Wire
 import LinkNdAddressFacts
 import LinkNdHeaderFacts
 
@@ -400,10 +401,8 @@ theorem receive_without_nonce {rx : Receiver} {ip : IpFields} {b : Bytes} {out :
           cases m.body.kind <;>
             simp [Kind.usesWithNonce, Kind.uses, hne, nonce]
       · right
-        have same : usedOptionsWithNonce false m = usedOptions m := by
-          cases h : m.body.kind <;> simp [usedOptionsWithNonce, usedOptions, h, Kind.usesWithNonce, Kind.uses]
         rw [usedOptionsWithNonce_any_unusable m (valid_nonce_usable valid)] at bad
-        exact ⟨same.symm ▸ bad, rfl⟩
+        exact ⟨(usedOptionsWithNonce_false m).symm ▸ bad, rfl⟩
 
 /-- The used options of a decoded message, filtered as `ReceivesConfiguredFor true`
 filters them, are the ones `optModel` delivers, when every used option is

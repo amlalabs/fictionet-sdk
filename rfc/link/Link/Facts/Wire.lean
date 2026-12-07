@@ -168,6 +168,11 @@ theorem nd_receives_total {rx : Nd.Receiver} (hrx : rx.WellFormed) (ip : Nd.IpFi
       · exact absurd ‹_› hr
       · exact Or.inl ⟨hv, rfl⟩
 
+theorem Nd.usedOptionsWithNonce_false (m : Nd.Message) :
+    Nd.usedOptionsWithNonce false m = Nd.usedOptions m := by
+  unfold Nd.usedOptionsWithNonce Nd.usedOptions
+  cases m.body.kind <;> rfl
+
 /-- When no configured MTU is set, or the configured MTU is at most 1500,
 `Nd.mustIgnoreConfigured` agrees with RFC 2464's `Nd.mustIgnore`. -/
 theorem Nd.mustIgnoreConfigured_eq_mustIgnore (rx : Nd.Receiver)
@@ -195,11 +200,8 @@ theorem Nd.receivesConfigured_iff_receives (rx : Nd.Receiver)
     Nd.ReceivesConfigured rx ip icmp out ↔ Nd.Receives rx ip icmp out := by
   have hfun : Nd.mustIgnoreConfigured rx = Nd.mustIgnore rx :=
     funext (Nd.mustIgnoreConfigured_eq_mustIgnore rx hle)
-  have sameOptions (m : Nd.Message) : Nd.usedOptionsWithNonce false m = Nd.usedOptions m := by
-    unfold Nd.usedOptionsWithNonce Nd.usedOptions
-    cases m.body.kind <;> rfl
   unfold Nd.ReceivesConfigured Nd.ReceivesConfiguredFor Nd.Receives
-  simp only [hfun, sameOptions]
+  simp only [hfun, Nd.usedOptionsWithNonce_false]
 
 /-- Header length of an Ethernet request: 18 octets with an outer C-tag, 14
 octets without one (IEEE 802.3 clause 3.2; IEEE 802.1Q clause 9.3). -/
