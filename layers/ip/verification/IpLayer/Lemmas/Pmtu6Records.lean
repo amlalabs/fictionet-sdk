@@ -1,4 +1,5 @@
-import IpLayer.Effect.PathPayload6
+import IpLayer.Effect.PayloadMax6
+import IpLayer.Lemmas.Wire
 import RfcFormIpReading
 import IpLayer.Lemmas.SpecFields.HostPaths
 
