@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Seq.Sub0
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -117,7 +118,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
     have hlt : boundedMss < seq.FAR := by change boundedMss.val < seq.FAR.val; omega
     simp [hlt]
   let mssU64 := core.num.U64.saturating_sub boundedMss (stampBytes stamp)
-  have hmss_sub : seq.sub0 boundedMss (stampBytes stamp) = ok mssU64 := rfl
+  have hmss_sub : seq.sub0 boundedMss (stampBytes stamp) = ok mssU64 := TcpEffect.sub0_eq _ _
   have hmss_eq : mssU64.val = sendMss := by
     change (core.num.U64.saturating_sub boundedMss (stampBytes stamp)).val =
       min peer ours.val - (stampBytes stamp).val

@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Seq.Sub0
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -100,7 +101,7 @@ private theorem plan_first_buf_bound {B E : Type}
     have hb := c.send_buffer.len.hBounds
     simp only [UScalar.size, UScalarTy.numBits] at hb ⊢
     rcases System.Platform.numBits_eq with e | e <;> simp [e] at hb <;> omega
-  have hsub : ∀ a b : U64, seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := fun _ _ => rfl
+  have hsub : ∀ a b : U64, seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := TcpEffect.sub0_eq
   have hsab : c.incarnation.send.una.val ≤ start.val ∧
       (0 < avail.val → (start.val - c.incarnation.send.una.val) + avail.val ≤ c.send_buffer.len.val) := by
     split at hsa
@@ -159,7 +160,7 @@ private theorem plan_lost_buf_bound {B E : Type}
       have hb := c.send_buffer.len.hBounds
       simp only [UScalar.size, UScalarTy.numBits] at hb ⊢
       rcases System.Platform.numBits_eq with e | e <;> simp [e] at hb <;> omega
-    have hsub : ∀ a b : U64, seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := fun _ _ => rfl
+    have hsub : ∀ a b : U64, seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := TcpEffect.sub0_eq
     simp only [lift, bind_ok, hsub] at h
     obtain ⟨i3, -, h⟩ := bind_ok_inv h
     obtain ⟨i4, hi4, h⟩ := bind_ok_inv h

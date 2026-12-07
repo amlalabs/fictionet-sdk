@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -430,7 +431,7 @@ theorem agree_full_spec {B E : Type}
   obtain ⟨i3, hi3, hi3v⟩ := TcpEffect.min64_exists peer o
   obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i3 c.send_cold.path_mss
   let outgoingMss := core.num.U64.saturating_sub i4 options
-  have hsub : seq.sub0 i4 options = ok outgoingMss := rfl
+  have hsub : seq.sub0 i4 options = ok outgoingMss := TcpEffect.sub0_eq _ _
   have hsend : arrive.Conn.send_mss_for bR bM eR eM
       { c with
         incarnation.ts_recent := tsTuple.1,

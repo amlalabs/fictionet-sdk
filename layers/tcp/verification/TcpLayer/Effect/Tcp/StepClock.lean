@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Seq.Constants
 import RfcRefines
 import TcpLayer.Effect.Seq.ClockAt
 
@@ -143,7 +144,7 @@ theorem callTime_le (now : U64) : callTime now ≤ now.val := Nat.min_le_left _ 
 /-- A call runs below `FAR`. -/
 theorem callTime_lt_far (now : U64) : callTime now < seq.FAR.val := by
   have hmax : U64.max = 18446744073709551615 := U64.max_eq
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   unfold callTime; rw [hmax, hfar]; omega
 
 /-- A call at a clock already below `FAR` reads that clock. -/
@@ -171,7 +172,7 @@ theorem callTime_clockAt (now : U64) : callTime (clockAt now) = callTime now := 
 /-- A time below `FAR` is read as itself. -/
 theorem callTime_of_lt {t : U64} (h : t.val < seq.FAR.val) : callTime t = t.val := by
   have hmax : U64.max = 18446744073709551615 := U64.max_eq
-  have hfar : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   unfold callTime; rw [hmax]; rw [hfar] at h; omega
 
 /-- The clock a call answers stays below `FAR` when the host's clock does. -/

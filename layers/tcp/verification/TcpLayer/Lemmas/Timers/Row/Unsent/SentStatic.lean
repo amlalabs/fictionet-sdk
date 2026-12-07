@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Seq.Sub0
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -417,7 +418,7 @@ theorem sent_static_frame {B E : Type}
       split at hres_ok
       · obtain rfl := ok_inj hres_ok; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · obtain ⟨_, _, hres_ok⟩ := bind_ok_inv hres_ok
-        have hsub : ∀ a b : U64, seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := fun _ _ => rfl
+        have hsub : ∀ a b : U64, seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := TcpEffect.sub0_eq
         cases hrep : c_in.incarnation.congestion.repair <;> cases hres : c_in.incarnation.resend <;>
           simp only [hrep, hres, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, uncurry_apply_pair, hsub] at hres_ok
         all_goals

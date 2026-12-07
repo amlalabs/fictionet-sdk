@@ -1,4 +1,5 @@
 import RfcFormTcpReading
+import TcpLayer.Effect.Seq.Sub0
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
@@ -171,7 +172,7 @@ theorem sent_cold_eq {B E : Type}
       else sentColdTail bR bM eR eM { row with incarnation.send_cold := sc } plan prev_max endSeq now := by
   let sc := scLimited row plan prev_max
   let flight := core.num.U64.saturating_sub prev_max row.incarnation.send.una
-  have hflight : seq.sub0 prev_max row.incarnation.send.una = ok flight := rfl
+  have hflight : seq.sub0 prev_max row.incarnation.send.una = ok flight := TcpEffect.sub0_eq _ _
   have hlimit :
       (if (((row.incarnation.send_cold.limited_credit > 0#u8) && (plan.text > 0#u64)) &&
            (plan.seq = prev_max)) && (flight ≥ row.incarnation.congestion.cwnd)

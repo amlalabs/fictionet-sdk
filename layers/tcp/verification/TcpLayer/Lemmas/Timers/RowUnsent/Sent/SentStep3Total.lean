@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Seq.Sub0
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -121,7 +122,7 @@ theorem resent_total {B E : Type}
       have h1 : ¬ (prev_max.val ≤ start.val) := hskip.1
       omega
     obtain ⟨i, hi, _⟩ := u64_add_exists (hadd hlt)
-    have hsub : ∀ a b : U64, seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := fun _ _ => rfl
+    have hsub : ∀ a b : U64, seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := TcpEffect.sub0_eq
     simp only [hskip, Bool.false_eq_true, ↓reduceIte, hi, bind_ok]
     cases hrep : row.incarnation.congestion.repair <;>
       cases hres : row.incarnation.resend <;>

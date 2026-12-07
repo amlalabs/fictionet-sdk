@@ -1,6 +1,7 @@
 module
 
 public import FictionetLayerTcp
+import TcpLayer.Effect.Seq.Constants
 public import TcpProtoSpec.SackRecovery
 public import Pool
 public import TcpLayer.Lemmas.Scoreboard
@@ -1112,8 +1113,7 @@ theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.O
     intro p
     have hle : ¬ (p.text > seq.FAR) := by
       show ¬ (seq.FAR.val < p.text.val)
-      have hfar : seq.FAR.val = 18446744073709551615 := by
-        simp [seq.FAR, core.num.U64.MAX, U64.max_eq, U64.rMax]
+      have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
       have hb := p.text.hBounds
       simp only [UScalarTy.numBits, UScalar.cMax] at hb
       omega

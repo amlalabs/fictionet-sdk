@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Seq.Sub0
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -201,7 +202,7 @@ theorem write_total_of_built {mem : memory.Memory M Bf Rn Rw Ow}
       rcases hbuf_bound with h0 | ⟨huna_le, hspan_le⟩
       · omega
       have hsub_ok : seq.sub0 b.plan.seq row.incarnation.send.una =
-          ok (core.num.U64.saturating_sub b.plan.seq row.incarnation.send.una) := rfl
+          ok (core.num.U64.saturating_sub b.plan.seq row.incarnation.send.una) := TcpEffect.sub0_eq _ _
       let off64 := core.num.U64.saturating_sub b.plan.seq row.incarnation.send.una
       have hoff64 : off64.val = b.plan.seq.val - row.incarnation.send.una.val := by
         simp [off64, RttProofs.saturating_sub_u64_val]
