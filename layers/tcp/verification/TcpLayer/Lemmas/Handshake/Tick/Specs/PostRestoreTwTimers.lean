@@ -352,56 +352,6 @@ theorem idle_due_syn_spec {B E : Type}
               change c.incarnation.timers.idle.val ≤ now.val at h3
               omega⟩⟩
 
-set_option hygiene false in
-/-- The steps of `retransmit_timeout` before the R2 test, on a SYN row: the
-Limited Transmit clear, the start time, the R2 time, the count and the R1
-bookkeeping. Uses `hcl`, `hel`, `huna'`, `pab`, `cm1`, `b1`, `b2`, `rep1`. -/
-local macro "rto_prefix" : tactic => `(tactic| (
-  unfold output.Conn.retransmit_timeout
-  rw [hcl, bind_ok]
-  apply bind_ok_congr (a := c.incarnation.retrans.retry_since)
-  · simp [huna']
-  try simp only [uncurry_apply_pair]
-  rw [hel, bind_ok]
-  apply bind_ok_congr (a := (c.settings, c.incarnation.retrans.r2_syn_ms))
-  · simp [huna']
-  try simp only [uncurry_apply_pair]
-  apply bind_ok_congr (a := pab)
-  · simp only [pab]; cases c.incarnation.probe_answered <;> rfl
-  try simp only [uncurry_apply_pair]
-  apply bind_ok_congr (a := synCount c)
-  · by_cases hus : c.incarnation.retrans.retry_since < seq.FAR <;> simp [synCount, hus, huna']
-  try simp only [uncurry_apply_pair]
-  apply bind_ok_congr (a := (cm1, b1, b2, c.settings, rep1))
-  · split
-    · rename_i hcond
-      have hf : synR1Fire c = true := by
-        simp only [synR1Fire]; simp only [Bool.and_eq_true] at hcond ⊢; exact hcond.1
-      cases ha : c.incarnation.retrans.r1_advised
-      · have hn : synR1New c = true := by simp only [synR1New, hf, ha]; rfl
-        cases hrep : c.settings.reports
-        · have ho : synR1On c = false := by simp only [synR1On, hn, hrep, repOn]; rfl
-          simp only [ha, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, cm1, b1, b2, rep1, hf, hn,
-            synR1Reports, ho] <;> rfl
-        · have ho : synR1On c = true := by simp only [synR1On, hn, hrep, repOn]; rfl
-          simp only [ha, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, cm1, b1, b2, rep1, hf, hn,
-            synR1Reports, ho] <;> rfl
-      · have hn : synR1New c = false := by simp only [synR1New, hf, ha]; rfl
-        have ho : synR1On c = false := by simp only [synR1On, hn]; rfl
-        simp only [ha, ↓reduceIte, bind_ok, cm1, b1, b2, rep1, hf, hn, synR1Reports, ho] <;> rfl
-    · rename_i hcond
-      have hf : synR1Fire c = false := by
-        cases hf : synR1Fire c
-        · rfl
-        · exfalso; apply hcond
-          simp only [synR1Fire, Bool.and_eq_true] at hf
-          simp only [Bool.and_eq_true]
-          exact ⟨hf, by simp [huna']⟩
-      have hn : synR1New c = false := by simp only [synR1New, hf]; rfl
-      have ho : synR1On c = false := by simp only [synR1On, hn]; rfl
-      simp only [cm1, b1, b2, rep1, hf, hn, synR1Reports, ho, Bool.false_eq_true, ↓reduceIte] <;> rfl
-  try simp only [uncurry_apply_pair]))
-
 theorem synR2Due_congr {B E : Type} (c d : conn.Conn B E) (now : U64)
     (hrt : d.incarnation.retrans = c.incarnation.retrans) :
     SynR2Due d now ↔ SynR2Due c now := by

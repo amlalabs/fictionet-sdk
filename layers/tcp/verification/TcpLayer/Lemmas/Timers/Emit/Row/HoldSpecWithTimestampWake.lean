@@ -19,6 +19,9 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Output.Constants
+import TcpLayer.Effect.Output.PersistMs
+import TcpLayer.Effect.Output.ArmPersist
+import TcpLayer.Effect.Output.Hold
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Sub0
@@ -140,18 +143,18 @@ theorem persist_ms_spec {B E : Type}
     ∃ delay, output.Conn.persist_ms bR bM eR eM row = ok delay ∧ delay.val = persistDelay row := by
   obtain ⟨rto, read, value⟩ := TcpEffect.rto_ms_exists bR bM eR eM row
   have ceiling : output.SWS_OVERRIDE_MS.val ≤ seq.FAR.val := u64_val_le_far _
-  unfold output.Conn.persist_ms
-  rw [read, bind_ok]
+  refine ⟨TcpEffect.persistMsOf row rto,
+    (TcpEffect.persist_ms_effect bR bM eR eM row _).mpr (.mk read), ?_⟩
+  unfold TcpEffect.persistMsOf persistDelay
   by_cases zero : row.incarnation.send.window = 0#u64
-  · exact ⟨rto, by simp [zero], by simpa only [persistDelay, zero, ↓reduceIte] using value⟩
-  · by_cases override : rto > output.SWS_OVERRIDE_MS
+  · simp [zero, value]
+  · have hnz : (row.incarnation.send.window != 0#u64) = true := bne_iff_ne.mpr zero
+    by_cases override : rto > output.SWS_OVERRIDE_MS
     · have higher : output.SWS_OVERRIDE_MS.val < rto.val := override
-      refine ⟨output.SWS_OVERRIDE_MS, by simp [zero, override], ?_⟩
-      simp only [persistDelay, zero, ↓reduceIte]
+      simp [zero, hnz, override]
       omega
     · have lower : rto.val ≤ output.SWS_OVERRIDE_MS.val := Nat.le_of_not_gt override
-      refine ⟨rto, by simp [zero, override], ?_⟩
-      simp only [persistDelay, zero, ↓reduceIte]
+      simp [zero, hnz, override]
       omega
 
 #print axioms persist_ms_spec
@@ -180,45 +183,43 @@ theorem arm_persist_spec {B E : Type}
           row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val →
           p'.val = min (now.val + persistDelay row) seq.FAR.val) ∧
         (row.incarnation.timers.persist ≠ seq.FAR ∧ now.val < row.incarnation.timers.persist.val → p' = row.incarnation.timers.persist)) := by
-  unfold output.Conn.arm_persist
-  let blocks := (row.incarnation.send.max != row.incarnation.send.una) ||
-    (row.incarnation.ecn.timer_hold && (row.incarnation.send.window != 0#u64))
-  have hblocks : blocks = true ↔ row.send.max ≠ row.send.una ∨ EcnHoldBlocksPersist row := by
-    simp [blocks, EcnHoldBlocksPersist]
-  by_cases blocked : blocks = true
+  have hblocks : TcpEffect.armPersistClearGuard row = true ↔
+      row.send.max ≠ row.send.una ∨ EcnHoldBlocksPersist row := by
+    simp [TcpEffect.armPersistClearGuard, EcnHoldBlocksPersist]
+  by_cases blocked : TcpEffect.armPersistClearGuard row = true
   · have enabled := hblocks.mp blocked
-    dsimp only [blocks] at blocked
-    exact ⟨seq.FAR, by simp only [blocked, ↓reduceIte], fun _ => rfl, fun h =>
-      enabled.elim (fun ne => absurd h.1 ne) (fun held => absurd held h.2.2)⟩
+    exact ⟨seq.FAR, (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr (.cleared_guard blocked),
+      fun _ => rfl, fun h => enabled.elim (fun ne => absurd h.1 ne) (fun held => absurd held h.2.2)⟩
   · have inactive : ¬(row.send.max ≠ row.send.una ∨ EcnHoldBlocksPersist row) :=
       fun h => blocked (hblocks.mpr h)
     have heq : row.send.max = row.send.una := by
       by_contra ne
       exact inactive (Or.inl ne)
     have notHeld : ¬ EcnHoldBlocksPersist row := fun held => inactive (Or.inr held)
-    have hb : blocks = false := Bool.eq_false_iff.mpr blocked
-    dsimp only [blocks] at hb
-    simp only [hb, Bool.false_eq_true, ↓reduceIte]
+    have hb : TcpEffect.armPersistClearGuard row = false := Bool.eq_false_iff.mpr blocked
     obtain ⟨u, hu, huv⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
-    rw [hu, bind_ok]
     by_cases hu0 : row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0
     · have hu_eq : u = 0#u64 := UScalar.eq_of_val_eq (by simpa [huv] using hu0)
-      exact ⟨seq.FAR, by simp [hu_eq], fun _ => rfl, fun h => by have positive := h.2.1; omega⟩
+      rw [hu_eq] at hu
+      exact ⟨seq.FAR, (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr (.cleared_empty hb hu),
+        fun _ => rfl, fun h => by have positive := h.2.1; omega⟩
     · have hu_ne : u ≠ 0#u64 := fun h => hu0 (by rw [← huv, h]; rfl)
-      simp only [hu_ne, ↓reduceIte]
-      rw [TcpLayerTier1.seq_reached_eq, bind_ok]
+      set due : Bool := decide (row.incarnation.timers.persist.val ≤ now.val ∧
+        row.incarnation.timers.persist.val < seq.FAR.val)
+      have hdue_ok : seq.reached row.incarnation.timers.persist now = ok due :=
+        TcpLayerTier1.seq_reached_eq row.incarnation.timers.persist now
       by_cases hd : row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR ∧
           row.incarnation.timers.persist.val ≤ now.val
       · have hlt_f : row.incarnation.timers.persist.val < seq.FAR.val := by
-          have hb := u64_val_le_far row.incarnation.timers.persist
+          have hb_far := u64_val_le_far row.incarnation.timers.persist
           have hne_v : row.incarnation.timers.persist.val ≠ seq.FAR.val :=
             fun hv => hd.2.1 (UScalar.eq_of_val_eq hv)
           omega
-        have hdue : (row.incarnation.ecn.timer_hold && decide (row.incarnation.timers.persist.val ≤ now.val ∧
-            row.incarnation.timers.persist.val < seq.FAR.val)) = true := by
-          simp [hd.1, hd.2.2, hlt_f]
-        rw [ite_eq_left hdue]
-        exact ⟨row.incarnation.timers.retransmit, rfl,
+        have hdue_t : due = true := by simp [due, hd.2.2, hlt_f]
+        have hdue_ok' : seq.reached row.incarnation.timers.persist now = ok true := hdue_t ▸ hdue_ok
+        exact ⟨row.incarnation.timers.retransmit,
+          (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr
+            (.ecn_hold hb hu hu_ne hdue_ok' hd.1),
           fun h => by
             rcases h with h1 | h2 | h3
             · exact absurd heq h1
@@ -226,29 +227,27 @@ theorem arm_persist_spec {B E : Type}
             · exact absurd h3 notHeld,
           fun _ => ⟨fun _ => rfl, fun hn => absurd ⟨hd.1, hd.2.1⟩ hn,
             fun ⟨_, hlt⟩ => absurd hd.2.2 (by omega)⟩⟩
-      have hndue : ¬ (row.incarnation.ecn.timer_hold && decide (row.incarnation.timers.persist.val ≤ now.val ∧
-          row.incarnation.timers.persist.val < seq.FAR.val)) = true := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq]
-        rintro ⟨h1, h3, h2⟩
-        exact hd ⟨h1, fun hf => by rw [hf] at h2; exact Nat.lt_irrefl _ h2, h3⟩
-      rw [ite_eq_right hndue]
+      have hndue : (row.incarnation.ecn.timer_hold && due) = false := by
+        rw [Bool.eq_false_iff]
+        intro h
+        simp only [due, Bool.and_eq_true, decide_eq_true_eq] at h
+        exact hd ⟨h.1, fun hf => by rw [hf] at h; exact Nat.lt_irrefl _ h.2.2, h.2.1⟩
       by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
-      · have hcond_b : (decide (row.incarnation.timers.persist = seq.FAR) ||
-            decide (row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val)) = true := by
+      · have hcond_b : (decide (row.incarnation.timers.persist = seq.FAR) || due) = true := by
           rcases hpf with hfar | hle
-          · simp [hfar]
+          · simp [due, hfar]
           · by_cases hf : row.incarnation.timers.persist = seq.FAR
-            · simp [hf]
+            · simp [due, hf]
             · have hlt_f : row.incarnation.timers.persist.val < seq.FAR.val := by
-                have hb := u64_val_le_far row.incarnation.timers.persist
-                have hne_v : row.incarnation.timers.persist.val ≠ seq.FAR.val := fun hv => hf (UScalar.eq_of_val_eq hv)
+                have hb_far := u64_val_le_far row.incarnation.timers.persist
+                have hne_v : row.incarnation.timers.persist.val ≠ seq.FAR.val :=
+                  fun hv => hf (UScalar.eq_of_val_eq hv)
                 omega
-              simp [hle, hlt_f]
-        rw [ite_eq_left hcond_b]
+              simp [due, hle, hlt_f]
         obtain ⟨r, hr, hrv⟩ := persist_ms_spec bR bM eR eM row
-        rw [hr, bind_ok]
-        simp only [lift, bind_ok]
-        exact ⟨core.num.U64.saturating_add now r, rfl,
+        exact ⟨core.num.U64.saturating_add now r,
+          (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr
+            (.armed hb hu hu_ne hdue_ok hndue hcond_b hr),
           fun h => by
             rcases h with h1 | h2 | h3
             · exact absurd heq h1
@@ -259,14 +258,16 @@ theorem arm_persist_spec {B E : Type}
             · exact absurd hfar hnf
             · omega⟩⟩
       · push Not at hpf
-        have hcond_f : ¬ ((decide (row.incarnation.timers.persist = seq.FAR) ||
-            decide (row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val)) = true) := by
-          simp only [Bool.or_eq_true, decide_eq_true_eq]
-          rintro (h1 | ⟨h2, _⟩)
+        have hcond_f : (decide (row.incarnation.timers.persist = seq.FAR) || due) = false := by
+          rw [Bool.eq_false_iff]
+          intro h
+          simp only [due, Bool.or_eq_true, decide_eq_true_eq] at h
+          rcases h with h1 | ⟨h2, _⟩
           · exact hpf.1 h1
           · omega
-        rw [ite_eq_right hcond_f]
-        exact ⟨row.incarnation.timers.persist, rfl,
+        exact ⟨row.incarnation.timers.persist,
+          (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr
+            (.kept hb hu hu_ne hdue_ok hndue hcond_f),
           fun h => by
             rcases h with h1 | h2 | h3
             · exact absurd heq h1
@@ -300,22 +301,19 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
         row.incarnation.agreed.stamps = .On ∧ p' = core.num.U64.saturating_add now 1#u64 ∧
         ∃ room, output.Conn.ts_byte_room bR bM eR eM row = ok room ∧
           (room = 0#u64 ∨ room < row.incarnation.agreed.send_mss)) := by
-  unfold output.Conn.hold
   obtain ⟨p1, hp1, hp1_off, hp1_on⟩ := arm_persist_spec bR bM eR eM row now
-  rw [hp1, bind_ok]
   have delayPositive : 1 ≤ persistDelay row := by
     unfold persistDelay
     apply Nat.le_min.mpr
     refine ⟨hrto_lo, ?_⟩
     split
     · rw [seq.FAR_val]; decide
-    · rewrite [output.SWS_OVERRIDE_MS_eq]; decide
+    · have hsws := output.SWS_OVERRIDE_MS_val; omega
   have delayBound : persistDelay row ≤ max 1000 row.incarnation.rtt.rto.val := by
     unfold persistDelay
     exact (Nat.min_le_left _ _).trans (Nat.le_max_right _ _)
   set row1 : conn.Conn B E := { row with incarnation.timers := { row.incarnation.timers with persist := p1 } }
   set stOn : Bool := match row.incarnation.agreed.stamps with | .On => true | .Off => false
-  have hrow1_st : { row1 with incarnation.agreed := { row1.incarnation.agreed with stamps := row.incarnation.agreed.stamps } } = row1 := rfl
   obtain ⟨room, hroom⟩ := TcpLayerTopTimersPlan.ts_byte_room_total bR bM eR eM row1
   set next_ms : U64 := core.num.U64.saturating_add now 1#u64
   have hnm_v : next_ms.val = min (now.val + 1) seq.FAR.val := by
@@ -347,32 +345,25 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
   set p2 : U64 := if (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     then (if next_ms < p1 then next_ms else p1) else p1
   obtain ⟨w', hw', hw'v⟩ := TcpEffect.settle_exists { row.incarnation.timers with persist := p2 }
-  refine ⟨p2, w', ?_, hw'v, ?_, ?_, ?_⟩
-  · refine Eq.trans (by
-      have hm : ∀ {γ} (m : Result (conn.Stamps × Bool)) (f : conn.Stamps × Bool → Result γ),
-          m = ok (row.incarnation.agreed.stamps, stOn) → (do let x ← m; f x) = f (row.incarnation.agreed.stamps, stOn) :=
-        fun _ _ h => by rw [h, bind_ok]
-      exact hm _ _ (by dsimp only [stOn, row1]; cases row.incarnation.agreed.stamps <;> rfl)) ?_
-    simp only [uncurry_apply_pair, hrow1_st, hroom, bind_ok]
-    have ht_eq :
-        (if (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
-         then do
-           let nm ← lift (core.num.U64.saturating_add now 1#u64)
-           let i1 ← if nm < row1.incarnation.timers.persist then ok nm else ok row1.incarnation.timers.persist
-           ok { row1.incarnation.timers with persist := i1 }
-         else ok row1.incarnation.timers) = ok { row.incarnation.timers with persist := p2 } := by
-      by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
-      · rw [ite_eq_left hts]
-        simp only [lift, bind_ok]
-        by_cases hlt : next_ms < p1
-        · have hp2_v : p2 = next_ms := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_left hlt]
-          rw [hp2_v, ite_eq_left hlt, bind_ok]
-        · have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_left hts, ite_eq_right hlt]
-          rw [hp2_v, ite_eq_right hlt, bind_ok]
-      · rw [ite_eq_right hts]
-        have hp2_v : p2 = p1 := by dsimp only [p2]; rw [ite_eq_right hts]
-        rw [hp2_v]
-    rw [ht_eq, bind_ok, hw', bind_ok]
+  have htimers_eq : TcpEffect.holdTimers row1 room now = { row.incarnation.timers with persist := p2 } := by
+    unfold TcpEffect.holdTimers
+    dsimp only [p2, row1, stOn, next_ms]
+    have hst_cases : row.incarnation.agreed.stamps = .Off ∨ row.incarnation.agreed.stamps = .On := by
+      cases row.incarnation.agreed.stamps <;> simp
+    rcases hst_cases with hst | hst
+    · simp only [hst, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hst, Bool.true_and]
+      by_cases hc : (decide (room = 0#u64) || decide (room < row.incarnation.agreed.send_mss)) = true
+      · simp only [hc, ↓reduceIte]
+      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+  have hw'' : conn.Timers.settle (TcpEffect.holdTimers row1 room now) =
+      ok { row.incarnation.timers with persist := p2, wake := w' } := by
+    rw [htimers_eq]
+    exact hw'
+  have hrun_hold : TcpEffect.HoldRun bR bM eR eM row now
+      { row1 with incarnation := { row1.incarnation with timers := { row.incarnation.timers with persist := p2, wake := w' } } } :=
+    .mk hp1 hroom hw''
+  refine ⟨p2, w', (TcpEffect.hold_effect bR bM eR eM row now _).mpr hrun_hold, hw'v, ?_, ?_, ?_⟩
   · intro hne
     by_cases hts : (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true
     · by_cases hlt : next_ms < p1
@@ -445,25 +436,38 @@ theorem hold_keeps_selection {B E : Type}
       after.incarnation.state = row.incarnation.state ∧
       after.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at ∧
       after.reopen = row.reopen := by
-  unfold output.Conn.hold at run
-  obtain ⟨persist, armed, _, _⟩ := arm_persist_spec bR bM eR eM row now
-  rw [armed, bind_ok] at run
-  obtain ⟨⟨stamps, on⟩, _, run⟩ := bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨room, _, run⟩ := bind_ok_inv run
-  obtain ⟨timers, selected, run⟩ := bind_ok_inv run
-  have retained : timers.retransmit = row.incarnation.timers.retransmit := by
-    split at selected
-    · obtain ⟨_, _, selected⟩ := bind_ok_inv selected
-      obtain ⟨_, _, selected⟩ := bind_ok_inv selected
-      obtain rfl := ok_inj selected
-      rfl
-    · obtain rfl := ok_inj selected
-      rfl
-  obtain ⟨wake, settled, _⟩ := TcpEffect.settle_exists timers
-  rw [settled, bind_ok] at run
-  obtain rfl := ok_inj run
-  exact ⟨retained, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have go : ∀ out, TcpEffect.HoldRun bR bM eR eM row now out → out = after →
+      after.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+        after.incarnation.isn = row.incarnation.isn ∧
+        after.incarnation.ends = row.incarnation.ends ∧
+        after.incarnation.send = row.incarnation.send ∧
+        after.incarnation.state = row.incarnation.state ∧
+        after.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at ∧
+        after.reopen = row.reopen := by
+    intro out hrun heq
+    subst heq
+    match hrun with
+    | .mk (self1 := self1) (room := room) (settled := settled) harm _ hsettle =>
+      obtain ⟨persist, armed, _, _⟩ := arm_persist_spec bR bM eR eM row now
+      have hself1 : self1 =
+          { row with incarnation.timers := { row.incarnation.timers with persist := persist } } :=
+        ok_inj (harm.symm.trans armed)
+      subst hself1
+      obtain ⟨wake, hsettled, _⟩ := TcpEffect.settle_exists (TcpEffect.holdTimers
+        { row with incarnation.timers := { row.incarnation.timers with persist := persist } } room now)
+      have hsettle_eq : settled = { TcpEffect.holdTimers
+          { row with incarnation.timers := { row.incarnation.timers with persist := persist } } room now
+          with wake := wake } :=
+        ok_inj (hsettle.symm.trans hsettled)
+      subst hsettle_eq
+      have retained : (TcpEffect.holdTimers
+          { row with incarnation.timers := { row.incarnation.timers with persist := persist } } room now).retransmit =
+          row.incarnation.timers.retransmit := by
+        unfold TcpEffect.holdTimers
+        dsimp only
+        split <;> (try split) <;> rfl
+      exact ⟨retained, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact go after ((TcpEffect.hold_effect bR bM eR eM row now after).mp run) rfl
 
 variable {M Bf Rn Rw Ow : Type}
 

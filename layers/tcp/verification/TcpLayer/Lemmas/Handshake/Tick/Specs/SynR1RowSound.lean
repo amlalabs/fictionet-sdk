@@ -34,6 +34,8 @@ import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.Flight
 import TcpLayer.Effect.Conn.ReopenStateHasSaved
+import TcpLayer.Effect.Output.BackoffWaitingFirst
+import TcpLayer.Effect.Output.RetransmitTimeout
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -134,56 +136,6 @@ theorem synR1Row_sound {B E : Type} (c : conn.Conn B E)
       · exact Or.inl (Or.inl (Or.inr h))
       · exact Or.inl (Or.inr h)
       · exact Or.inr h
-
-set_option hygiene false in
-/-- The steps of `retransmit_timeout` before the R2 test, on a SYN row: the
-Limited Transmit clear, the start time, the R2 time, the count and the R1
-bookkeeping. Uses `hcl`, `hel`, `huna'`, `pab`, `cm1`, `b1`, `b2`, `rep1`. -/
-local macro "rto_prefix" : tactic => `(tactic| (
-  unfold output.Conn.retransmit_timeout
-  rw [hcl, bind_ok]
-  apply bind_ok_congr (a := c.incarnation.retrans.retry_since)
-  · simp [huna']
-  try simp only [uncurry_apply_pair]
-  rw [hel, bind_ok]
-  apply bind_ok_congr (a := (c.settings, c.incarnation.retrans.r2_syn_ms))
-  · simp [huna']
-  try simp only [uncurry_apply_pair]
-  apply bind_ok_congr (a := pab)
-  · simp only [pab]; cases c.incarnation.probe_answered <;> rfl
-  try simp only [uncurry_apply_pair]
-  apply bind_ok_congr (a := synCount c)
-  · by_cases hus : c.incarnation.retrans.retry_since < seq.FAR <;> simp [synCount, hus, huna']
-  try simp only [uncurry_apply_pair]
-  apply bind_ok_congr (a := (cm1, b1, b2, c.settings, rep1))
-  · split
-    · rename_i hcond
-      have hf : synR1Fire c = true := by
-        simp only [synR1Fire]; simp only [Bool.and_eq_true] at hcond ⊢; exact hcond.1
-      cases ha : c.incarnation.retrans.r1_advised
-      · have hn : synR1New c = true := by simp only [synR1New, hf, ha]; rfl
-        cases hrep : c.settings.reports
-        · have ho : synR1On c = false := by simp only [synR1On, hn, hrep, repOn]; rfl
-          simp only [ha, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, cm1, b1, b2, rep1, hf, hn,
-            synR1Reports, ho] <;> rfl
-        · have ho : synR1On c = true := by simp only [synR1On, hn, hrep, repOn]; rfl
-          simp only [ha, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, cm1, b1, b2, rep1, hf, hn,
-            synR1Reports, ho] <;> rfl
-      · have hn : synR1New c = false := by simp only [synR1New, hf, ha]; rfl
-        have ho : synR1On c = false := by simp only [synR1On, hn]; rfl
-        simp only [ha, ↓reduceIte, bind_ok, cm1, b1, b2, rep1, hf, hn, synR1Reports, ho] <;> rfl
-    · rename_i hcond
-      have hf : synR1Fire c = false := by
-        cases hf : synR1Fire c
-        · rfl
-        · exfalso; apply hcond
-          simp only [synR1Fire, Bool.and_eq_true] at hf
-          simp only [Bool.and_eq_true]
-          exact ⟨hf, by simp [huna']⟩
-      have hn : synR1New c = false := by simp only [synR1New, hf]; rfl
-      have ho : synR1On c = false := by simp only [synR1On, hn]; rfl
-      simp only [cm1, b1, b2, rep1, hf, hn, synR1Reports, ho, Bool.false_eq_true, ↓reduceIte] <;> rfl
-  try simp only [uncurry_apply_pair]))
 
 /-! ## `output.Conn.retransmit_timeout` on `SynSent` / `SynReceived` -/
 
@@ -308,13 +260,13 @@ theorem retransmit_timeout_syn_spec {B E : Type}
   have huna' : c.incarnation.send.una = c.incarnation.send.iss := huna_eq
   have hrst' : c.reset = conn.Reset.None := hrst
   obtain ⟨m0, ls0, lc0, hL, -, -, -⟩ := limitedCleared_facts c
-  have hcl : conn.Conn.clear_limited_transmit bR bM eR eM c =
-      ok { c with
-        incarnation.cold_mask := m0,
-        incarnation.send_cold := { c.incarnation.send_cold with limited_sent := ls0, limited_credit := lc0 } } := by
+  let self1 : conn.Conn B E :=
+    { c with
+      incarnation.cold_mask := m0,
+      incarnation.send_cold := { c.incarnation.send_cold with limited_sent := ls0, limited_credit := lc0 } }
+  have hcl : conn.Conn.clear_limited_transmit bR bM eR eM c = ok self1 := by
     rw [clear_limited_spec, hL]
   obtain ⟨el, hel, helv⟩ := sub0_spec now c.incarnation.retrans.retry_since
-  let pab : Bool := match c.incarnation.probe_answered with | .No => false | .Yes => true
   let cm1 : U8 := if synR1New c then m0 ||| conn.COLD_RX else m0
   let b1 : Bool := if synR1Fire c then true else c.incarnation.retrans.r1_advised
   let b2 : Bool := if synR1Fire c then true else c.incarnation.retrans.negative_advice_owed
@@ -326,6 +278,43 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       incarnation.retrans := { c.incarnation.retrans with
         retransmissions := synCount c, r1_advised := b1, negative_advice_owed := b2 },
       reports := rep1 }
+  have hzw : TcpEffect.retransZeroWindow self1 = false := by
+    unfold TcpEffect.retransZeroWindow
+    simp [self1, huna']
+  have hsince : TcpEffect.retransSince self1 = c.incarnation.retrans.retry_since := by
+    unfold TcpEffect.retransSince
+    simp [hzw, self1]
+  have hr2ms : TcpEffect.retransR2Ms self1 = c.incarnation.retrans.r2_syn_ms := by
+    unfold TcpEffect.retransR2Ms
+    simp [self1, huna']
+  have hcounts : TcpEffect.retransCounts self1 = decide (c.incarnation.retrans.retry_since < seq.FAR) := by
+    unfold TcpEffect.retransCounts
+    simp [hzw, hsince]
+  have hcnt : TcpEffect.retransCount self1 = synCount c := by
+    unfold TcpEffect.retransCount synCount
+    simp [hcounts, self1]
+  have hr1 : TcpEffect.retransR1Reached self1 = synR1Fire c := by
+    unfold TcpEffect.retransR1Reached synR1Fire
+    simp [hzw, hsince, hcnt, self1]
+  have hcm : TcpEffect.retransColdMask self1 = cm1 := by
+    unfold TcpEffect.retransColdMask
+    simp [hr1, synR1New, cm1, self1]
+  have hr1a : TcpEffect.retransR1Advised self1 = b1 := by
+    unfold TcpEffect.retransR1Advised
+    simp [hr1, b1, self1]
+  have hna : TcpEffect.retransNegativeAdvice self1 = b2 := by
+    unfold TcpEffect.retransNegativeAdvice
+    simp [hr1, b2, self1]
+  have hrep : TcpEffect.retransReports self1 = rep1 := by
+    dsimp only [rep1]
+    unfold TcpEffect.retransReports synR1Reports synR1On repOn
+    simp only [hr1, synR1New, self1]
+    cases c.settings.reports
+    · simp
+    · simp only [Bool.and_true]; split <;> rfl
+  have haged : TcpEffect.retransAged self1 = R1x := by
+    simp only [TcpEffect.retransAged, hcm, hcnt, hr1a, hna, hrep]
+    rfl
   have hrow1 : synR1Row c = R1x := by
     unfold synR1Row; rw [hL]
   have hcm1_def : (cm1 &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) := by
@@ -350,6 +339,12 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       · change c.incarnation.retrans.r2_syn_ms.val ≤ el.val
         rw [helv]; exact hR2.2.2.2
       · simp [huna']
+    have hr2exp : TcpEffect.retransR2Expired self1 el = true := by
+      unfold TcpEffect.retransR2Expired
+      rw [hzw, hsince, hcnt, hr2ms]
+      simp only [Bool.false_and, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true]
+      have h := hR2c false
+      simpa [huna'] using h
     have hclose : ∀ (hst : c.incarnation.state = .SynSent ∨
         (c.incarnation.state = .SynReceived ∧
           ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∧ c.incarnation.opened = .Active)),
@@ -372,47 +367,36 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } } := by
       intro hst
       refine ⟨_, ?_, rfl⟩
-      rto_prefix
-      split
-      · rename_i hc
-        apply bind_ok_congr (a := (c.incarnation.state,
-          match c.incarnation.state with | .SynReceived => true | _ => false))
-        · cases c.incarnation.state <;> rfl
-        try simp only [uncurry_apply_pair]
-        apply bind_ok_congr (a := c.reopen.saved.isSome)
-        · rewrite [conn.ReopenState.has_saved_eq]; cases c.reopen.saved <;> rfl
-        have hnot_tw : (((match c.incarnation.state with | .SynReceived => true | _ => false) &&
-            c.reopen.from_tw) && c.reopen.saved.isSome) = false := by
-          rcases hst with h | ⟨h, htw, -⟩
-          · rw [h]; rfl
-          · rw [h]; simp only [Bool.true_and, Bool.and_eq_false_iff]
-            by_cases h1 : c.reopen.from_tw = true
-            · right; cases h2 : c.reopen.saved.isSome
-              · rfl
-              · exact absurd ⟨h1, h2⟩ htw
-            · left; simpa using h1
-        rw [hnot_tw]
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        apply bind_ok_congr (a := match c.incarnation.state with | .SynReceived => true | _ => false)
-        · cases c.incarnation.state <;> rfl
-        apply bind_ok_congr (a := (c.incarnation.opened,
-          match c.incarnation.opened with | .Active => false | .Passive => true))
-        · cases c.incarnation.opened <;> rfl
-        try simp only [uncurry_apply_pair]
-        have hnot_lis : ((match c.incarnation.state with | .SynReceived => true | _ => false) &&
-            (match c.incarnation.opened with | .Active => false | .Passive => true)) = false := by
-          rcases hst with h | ⟨-, -, h⟩
-          · rw [h]; rfl
-          · rw [h]; simp
-        rw [hnot_lis]
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        unfold arrive.Conn.close_row
-        simp only [TcpEffect.ring_clear_eq]
-        simp only [TcpEffect.runs_clear_eq, lift, bind_ok]
-        rw [hrst']
-        simp only [bind_ok, uncurry_apply_pair, reopenState_NONE_lit]; rfl
-      · rename_i hc
-        exact absurd (hR2c _) hc
+      have hnot_tw : ((TcpEffect.retransIsSynReceived self1 && self1.reopen.from_tw) &&
+          c.reopen.saved.isSome) = false := by
+        unfold TcpEffect.retransIsSynReceived
+        rcases hst with h | ⟨h, htw, -⟩
+        · simp [self1, h]
+        · simp only [self1, h, Bool.true_and, Bool.and_eq_false_iff]
+          by_cases h1 : c.reopen.from_tw = true
+          · right; cases h2 : c.reopen.saved.isSome
+            · rfl
+            · exact absurd ⟨h1, h2⟩ htw
+          · left; simpa using h1
+      have hnot_lis : (TcpEffect.retransIsSynReceived self1 &&
+          (match self1.incarnation.opened with | .Active => false | .Passive => true)) = false := by
+        unfold TcpEffect.retransIsSynReceived
+        rcases hst with h | ⟨-, -, h⟩
+        · simp [self1, h]
+        · simp [self1, h]
+      refine (TcpEffect.retransmit_timeout_effect bR bM eR eM c now _).mpr
+        (.abort_close hcl (by rw [hsince]; exact hel) hr2exp
+          (by rewrite [conn.ReopenState.has_saved_eq]; cases c.reopen.saved <;> rfl)
+          hnot_tw hnot_lis
+          (by rewrite [TcpEffect.ring_clear_eq]; rfl)
+          (by rewrite [TcpEffect.ring_clear_eq]; rfl)
+          (TcpEffect.runs_clear_eq eR eM self1.early)
+          (TcpEffect.runs_clear_eq eR eM self1.sacked) ?_)
+      rw [haged, hrep]
+      dsimp only [R1x]
+      unfold arrive.Conn.close_row
+      simp only [lift, bind_ok, hrst', uncurry_apply_pair, reopenState_NONE_lit]
+      rfl
     rcases hsyn' with hss | hsr
     · obtain ⟨c', hrun, hc'⟩ := hclose (Or.inl hss)
       obtain ⟨hrs_ft, hrs_act⟩ := reopenState_none_full_spec
@@ -449,49 +433,29 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           (fun _ h _ => absurd htw h),
           fun h => h.elim (fun hc => by have h := hsr.symm.trans hc; cases h) (fun h1 => absurd htw h1.1)⟩,
           fun h => absurd hR2 h, fun h => absurd hR2 h⟩
-        rto_prefix
-        split
-        · apply bind_ok_congr (a := (c.incarnation.state, true))
-          · rw [hsr]
-          try simp only [uncurry_apply_pair]
-          apply bind_ok_congr (a := true)
-          · rewrite [conn.ReopenState.has_saved_eq]; rw [hsaved]
-          rw [htw.1]
-          simp only [Bool.and_self, ↓reduceIte, arrive.Conn.restore_time_wait_at]
-          exact bind_ok_congr hrtw hpost
-        · rename_i hc
-          exact absurd (hR2c _) hc
+        refine (TcpEffect.retransmit_timeout_effect bR bM eR eM c now c').mpr
+          (.restore_time_wait hcl (by rw [hsince]; exact hel) hr2exp hsr htw.1
+            (by rewrite [conn.ReopenState.has_saved_eq]; simp only [self1, hsaved]) ?_)
+        rw [haged]
+        unfold arrive.Conn.restore_time_wait_at
+        exact bind_ok_congr hrtw hpost
       · by_cases hop : c.incarnation.opened = .Passive
         · obtain ⟨_, row', -, hla, -⟩ := listen_again_spec bR bM eR eM R1x
           refine ⟨row', ?_, fun _ => ⟨(fun _ h1 h2 => absurd ⟨h1, h2⟩ htw), (fun _ _ _ => hla),
             fun h => h.elim (fun hc => by have h := hsr.symm.trans hc; cases h)
               (fun h1 => by have h2 : c.incarnation.opened = .Active := h1.2; rw [hop] at h2; cases h2)⟩,
             fun h => absurd hR2 h, fun h => absurd hR2 h⟩
-          rto_prefix
-          split
-          · apply bind_ok_congr (a := (c.incarnation.state, true))
-            · rw [hsr]
-            try simp only [uncurry_apply_pair]
-            apply bind_ok_congr (a := c.reopen.saved.isSome)
-            · rewrite [conn.ReopenState.has_saved_eq]; cases c.reopen.saved <;> rfl
-            have hnot_tw : ((true && c.reopen.from_tw) && c.reopen.saved.isSome) = false := by
-              simp only [Bool.true_and, Bool.and_eq_false_iff]
-              by_cases h1 : c.reopen.from_tw = true
-              · right; cases h2 : c.reopen.saved.isSome
-                · rfl
-                · exact absurd ⟨h1, h2⟩ htw
-              · left; simpa using h1
-            rw [hnot_tw]
-            simp only [Bool.false_eq_true, ↓reduceIte]
-            apply bind_ok_congr (a := true)
-            · rw [hsr]
-            apply bind_ok_congr (a := (c.incarnation.opened, true))
-            · rw [hop]
-            try simp only [uncurry_apply_pair]
-            simp only [Bool.and_self, ↓reduceIte]
-            exact hla
-          · rename_i hc
-            exact absurd (hR2c _) hc
+          have hnot_tw : (self1.reopen.from_tw && c.reopen.saved.isSome) = false := by
+            simp only [Bool.and_eq_false_iff, self1]
+            by_cases h1 : c.reopen.from_tw = true
+            · right; cases h2 : c.reopen.saved.isSome
+              · rfl
+              · exact absurd ⟨h1, h2⟩ htw
+            · left; simpa using h1
+          refine (TcpEffect.retransmit_timeout_effect bR bM eR eM c now row').mpr
+            (.listen_again hcl (by rw [hsince]; exact hel) hr2exp
+              (by rewrite [conn.ReopenState.has_saved_eq]; cases c.reopen.saved <;> rfl)
+              hnot_tw hsr hop (by rw [haged]; exact hla))
         · have hop_act : c.incarnation.opened = .Active := by
             cases h : c.incarnation.opened
             · rfl
@@ -518,6 +482,12 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       have h2 := h.1.2
       change c.incarnation.retrans.r2_syn_ms.val ≤ el.val at h2
       rw [helv] at h2; exact h2
+    have hr2exp : TcpEffect.retransR2Expired self1 el = false := by
+      unfold TcpEffect.retransR2Expired
+      rw [hzw, hsince, hcnt, hr2ms]
+      simp only [Bool.false_and, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true]
+      have h := hR2c false
+      simpa [huna'] using h
     obtain ⟨rtt1, hrtt1, hrtt1_eq⟩ :=
       ok_of_spec (RttProofs.tcp_expire_spec c.incarnation.rtt_config c.incarnation.rtt true hvalid hbnd)
     have hrtt1_bnd : (RttProofs.tcp rtt1).Bounded := by
@@ -546,34 +516,53 @@ theorem retransmit_timeout_syn_spec {B E : Type}
         else armed
       refine ⟨finish, ?_, fun h => absurd h hR2, fun _ _ => ?_,
         fun _ hne => absurd hfl hne⟩
-      · rto_prefix
-        split
-        · rename_i hc
-          exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
-        · unfold output.Conn.backoff_waiting_first
-          rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok]
-          simp only [huna', decide_true]
-          apply bind_ok_congr (a := rtt1)
-          · simpa [huna'] using hrtt1
-          apply bind_ok_congr (a := rto)
-          · exact hrto
-          simp only [lift, bind_ok]
-          change (do
-            let b ← alive.Conn.idle_on bR bM eR eM armed
-            if b then do
-              let s1 ← alive.Conn.arm_idle bR bM eR eM armed
-              let b1 ← seq.reached s1.incarnation.keep_alive_at now
-              if b1 then do
-                let s2 ← alive.Conn.keep_alive_due bR bM eR eM s1 now
-                alive.Conn.arm_idle bR bM eR eM s2
-              else ok s1
-            else ok armed) = ok finish
-          rw [TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ineligible bR bM eR eM armed now rfl
-            (by
-              change ¬ (c.incarnation.state = _ ∨ c.incarnation.state = _ ∨ c.incarnation.state = _)
-              rcases hsyn with h | h <;> (change c.incarnation.state = _ at h; rw [h]) <;> simp)]
-          rw [hIdleOn, bind_ok]
-          cases idleOn <;> simp [finish, hArm]
+      · have hred : TcpEffect.backoffReducedUntil R1x true =
+            TcpLayerTier1.waitingFirstReducedUntil c.send true := by
+          by_cases h : c.incarnation.send.max = c.incarnation.send.iss <;>
+            simp [TcpEffect.backoffReducedUntil, TcpLayerTier1.waitingFirstReducedUntil, R1x, h]
+        have hpre : TcpEffect.backoffPreRto R1x true rtt1 =
+            { R1x with
+              incarnation.rtt := rtt1,
+              incarnation.congestion.recover := c.incarnation.send.iss,
+              incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil c.send true } := by
+          simp only [TcpEffect.backoffPreRto, hred]
+          dsimp only [R1x]
+          rw [huna']
+        have harm_eq : TcpEffect.backoffArmed R1x now true rtt1 rto = armed := by
+          simp only [TcpEffect.backoffArmed, hred, armed]
+          dsimp only [R1x]
+          rw [huna']
+        have hbwf_run : TcpEffect.BackoffWaitingFirstRun bR bM eR eM R1x now true finish := by
+          cases hidle : idleOn
+          · have hfin : finish = armed := by simp [finish, hidle]
+            rw [hfin, ← harm_eq]
+            exact .idle_off (by simpa [R1x] using hrtt1)
+              (by rw [hpre]; exact hrto)
+              (by rw [harm_eq, ← hidle]; exact hIdleOn)
+          · have hfin : finish = { armed with
+                incarnation.timers := { armed.timers with idle := idleAt, wake := wakeAt },
+                incarnation.keep_alive_at := TcpLayerTopCloseArriveSpec.keepAliveVal armed,
+                incarnation.user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal armed } := by
+              simp [finish, hidle]
+            have hka_far : finish.incarnation.keep_alive_at = seq.FAR := by
+              rw [hfin]
+              unfold TcpLayerTopCloseArriveSpec.keepAliveVal
+              rcases hsyn with h | h <;> simp [armed, R1x, h]
+            have hka_not_due : seq.reached finish.incarnation.keep_alive_at now = ok false := by
+              rw [hka_far]
+              exact TcpLayerTier1.reached_far now
+            exact .idle_quiet (by simpa [R1x] using hrtt1)
+              (by rw [hpre]; exact hrto)
+              (by rw [harm_eq, ← hidle]; exact hIdleOn)
+              (by rw [harm_eq, hfin]; exact hArm)
+              hka_not_due
+        have hbwf := (TcpEffect.backoff_waiting_first_effect bR bM eR eM R1x now true finish).mpr hbwf_run
+        refine (TcpEffect.retransmit_timeout_effect bR bM eR eM c now finish).mpr
+          (.backoff_waiting_first hcl (by rw [hsince]; exact hel) hr2exp hfl ?_)
+        rw [haged]
+        dsimp only [self1]
+        rw [huna', decide_eq_true rfl]
+        exact hbwf
       · refine ⟨rtt1, rto, hrtt1_eq, hrtt1_bnd, hrto_v, ?_⟩
         cases idleOn
         · exact ⟨_, _, _, _, id, rfl⟩
@@ -581,49 +570,44 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     · -- The SYN is in flight: the full timeout.
       let cwr1 : Bool := if ecnOn c.incarnation.agreed.ecn then true else c.incarnation.ecn.cwr_owed
       let red1 : U64 := c.incarnation.send.max
-      have hsc_ex : ∃ (i1 i2 : U64),
-          (if isFast c.incarnation.congestion.recovery = true then do
-            let i6 ← lift (core.num.U64.saturating_add c.incarnation.congestion.recover 1#u64)
-            let span ← seq.max64 c.incarnation.send_cold.loss_flight 1#u64
-            let i7 ← lift (core.num.U64.saturating_add c.incarnation.send.max span)
-            ok (i6, i7)
-          else ok (c.incarnation.send_cold.prev_loss_start, c.incarnation.send_cold.prev_loss_end)) =
-            ok (i1, i2) := by
-        cases isFast c.incarnation.congestion.recovery with
-        | false => exact ⟨_, _, rfl⟩
-        | true =>
-          simp only [↓reduceIte, lift, bind_ok]
+      have hsc_ex : ∃ (i1 i2 : U64), TcpEffect.RetransLossSpan self1 (i1, i2) := by
+        cases hrec : c.incarnation.congestion.recovery with
+        | Fast =>
           obtain ⟨span, hspan, -⟩ := TcpEffect.max64_exists c.incarnation.send_cold.loss_flight 1#u64
-          rw [hspan, bind_ok]; exact ⟨_, _, rfl⟩
-      obtain ⟨sc1, sc2, hsc_eq⟩ := hsc_ex
+          exact ⟨_, _, .fast hrec hspan⟩
+        | None | Timeout =>
+          exact ⟨_, _, .other (by simp [self1, hrec])⟩
+      obtain ⟨sc1, sc2, hspan_run⟩ := hsc_ex
       obtain ⟨fl, hfl_eq, -⟩ := sub0_spec c.incarnation.send.max c.incarnation.send.una
-      have hflight : congestion.flight c.incarnation.send.iss c.incarnation.send.max = ok fl := by
-        rw [← huna']; rw [TcpEffect.Congestion.flight_eq]; exact hfl_eq
+      have hflight : congestion.flight self1.incarnation.send.una self1.incarnation.send.max = ok fl := by
+        rw [TcpEffect.Congestion.flight_eq]; exact hfl_eq
       have hcg_ex : ∃ (cg1 : congestion.Congestion) (cb1 : congestion.Cubic),
-          (match c.settings.algorithm with
-            | .Reno => do
-                let c4 ← congestion.timeout c.incarnation.congestion fl c.incarnation.send.max
-                  (c.incarnation.send.iss < c.incarnation.send_cold.timer_resent_end)
-                ok (c4, c.incarnation.cc)
-            | .Cubic => do
-                let (c4, cb) ← congestion.cubic_timeout c.incarnation.congestion c.incarnation.cc.cubic fl
-                  c.incarnation.send.max (c.incarnation.send.iss < c.incarnation.send_cold.timer_resent_end)
-                ok (c4, ({ cubic := cb } : conn.Cc))) = ok (cg1, { c.incarnation.cc with cubic := cb1 }) ∧
+          (∀ beyondProbe : Bool, TcpEffect.RetransTimeoutCongestion self1 beyondProbe
+            (cg1, cwr1, { c.incarnation.cc with cubic := cb1 })) ∧
           cg1.mss = c.congestion.mss ∧ cg1.cwnd = c.congestion.mss ∧
           cg1.recovery = congestion.Recovery.Timeout ∧ cg1.recover.val = c.incarnation.send.max.val - 1 := by
+        have hcwr_eq : TcpEffect.retransCwrOwed self1 = cwr1 := by
+          unfold TcpEffect.retransCwrOwed
+          cases h : c.incarnation.agreed.ecn <;> simp [cwr1, ecnOn, self1, h]
         cases halg : c.settings.algorithm with
         | Reno =>
           obtain ⟨cg1, hcg1, hcwnd1, hmss1, -, hrec1, hrcv1, -⟩ :=
             TcpLayerTopTimersTickRto.congestion_timeout_spec c.incarnation.congestion fl c.incarnation.send.max
               (c.incarnation.send.iss < c.incarnation.send_cold.timer_resent_end) hcg.1
-          rw [hcg1, bind_ok]; exact ⟨cg1, c.incarnation.cc.cubic, rfl, hmss1, hcwnd1, hrec1, hrcv1⟩
+          refine ⟨cg1, c.incarnation.cc.cubic, fun beyondProbe => ?_, hmss1, hcwnd1, hrec1, hrcv1⟩
+          have hrun := TcpEffect.RetransTimeoutCongestion.reno (self1 := self1) (beyondProbe := beyondProbe)
+            (by simp [hzw]) halg hflight (by simpa [self1, huna'] using hcg1)
+          simpa [hzw, hcwr_eq] using hrun
         | Cubic =>
           obtain ⟨cg1, cb1, hcg1, hcwnd1, hmss1, -, hrec1, hrcv1, -⟩ :=
             TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec c.incarnation.congestion
               c.incarnation.cc.cubic fl c.incarnation.send.max
               (c.incarnation.send.iss < c.incarnation.send_cold.timer_resent_end) hcg.1
-          rw [hcg1, bind_ok]; exact ⟨cg1, cb1, rfl, hmss1, hcwnd1, hrec1, hrcv1⟩
-      obtain ⟨cg1, cb1, hcg_eq, hmss1, hcwnd1, hrec1, hrcv1⟩ := hcg_ex
+          refine ⟨cg1, cb1, fun beyondProbe => ?_, hmss1, hcwnd1, hrec1, hrcv1⟩
+          have hrun := TcpEffect.RetransTimeoutCongestion.cubic (self1 := self1) (beyondProbe := beyondProbe)
+            (by simp [hzw]) halg hflight (by simpa [self1, huna'] using hcg1)
+          simpa [hzw, hcwr_eq] using hrun
+      obtain ⟨cg1, cb1, hcg_run, hmss1, hcwnd1, hrec1, hrcv1⟩ := hcg_ex
       have hwf1 : seq.CYCLE.val < c.send.max.val → c.send.max.val < seq.LIMIT.val →
           CongestionWf cg1 cb1 := by
         intro hlo hhi
@@ -660,47 +644,39 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           incarnation.timers := { c.incarnation.timers with
             retransmit := core.num.U64.saturating_add now rto1, persist := seq.FAR } }
       have hrun : output.Conn.retransmit_timeout bR bM eR eM c now = ok c_out := by
-        rto_prefix
-        split
-        · rename_i hc
-          exact (Bool.false_ne_true ((hR2c _).symm.trans hc)).elim
-        · rw [TcpEffect.runs_clear_eq]; simp only [bind_ok]
-          apply bind_ok_congr (a := (c.incarnation.congestion.recovery, isFast c.incarnation.congestion.recovery))
-          · cases c.incarnation.congestion.recovery <;> rfl
-          try simp only [uncurry_apply_pair]
-          apply bind_ok_congr (a := (sc1, sc2))
-          · exact hsc_eq
-          try simp only [uncurry_apply_pair]
-          apply bind_ok_congr (a := TcpLayerTier1.flightBeyondProbe _)
-          · exact TcpLayerTier1.flight_beyond_probe_ok _
-          apply bind_ok_congr (a := (c.incarnation.agreed, cg1, cwr1,
-            { c.incarnation.cc with cubic := cb1 }, c.settings))
-          · simp only [huna', not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
-              ↓reduceIte]
-            apply bind_ok_congr (a := (c.incarnation.agreed.ecn, ecnOn c.incarnation.agreed.ecn))
-            · cases c.incarnation.agreed.ecn <;> rfl
-            try simp only [uncurry_apply_pair]
-            apply bind_ok_congr (a := cwr1)
-            · cases h : c.incarnation.agreed.ecn <;> simp [cwr1, ecnOn, h]
-            rw [hflight, bind_ok]
-            apply bind_ok_congr (a := (cg1, { c.incarnation.cc with cubic := cb1 }))
-            · exact hcg_eq
-            try simp only [uncurry_apply_pair]
-            simp only [huna', not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true,
-              ↓reduceIte, bind_ok]
-          try simp only [uncurry_apply_pair]
-          apply bind_ok_congr (a := { pre1 with incarnation.cold_mask := m1 })
-          · exact hm1
-          try simp only [uncurry_apply_pair]
-          apply bind_ok_congr (a := rtt1)
-          · simpa [huna'] using hrtt1
-          apply bind_ok_congr (a := u)
-          · exact hu
-          apply bind_ok_congr (a := conn.Resend.No)
-          · simp [huna']
-          apply bind_ok_congr (a := rto1)
-          · exact hrto1
-          simp only [lift, bind_ok]; rfl
+        have hpre1 : TcpEffect.retransPreRefresh self1
+            { c.sacked with len := 0#usize, dropped := 0#u64 } sc1 sc2 cg1 cwr1
+            { c.incarnation.cc with cubic := cb1 } = pre1 := by
+          simp only [TcpEffect.retransPreRefresh, hcm, hcnt, hr1a, hna, hrep, self1, pre1, R1x, red1]
+        have hnext : TcpEffect.retransNextSeq self1 { pre1 with incarnation.cold_mask := m1 } =
+            c.incarnation.send.iss := by
+          unfold TcpEffect.retransNextSeq
+          simp [self1, pre1, R1x, huna']
+        have hres : TcpEffect.retransResend self1 u = conn.Resend.No := by
+          unfold TcpEffect.retransResend
+          simp [hzw]
+        have hpreU : TcpEffect.retransPreUnsent { pre1 with incarnation.cold_mask := m1 }
+            (TcpEffect.retransNextSeq self1 { pre1 with incarnation.cold_mask := m1 }) rtt1 = preU := by
+          simp only [TcpEffect.retransPreUnsent, hnext, preU, pre1, R1x]
+        have hpre2 : TcpEffect.retransPreRto { pre1 with incarnation.cold_mask := m1 }
+            (TcpEffect.retransResend self1 u)
+            (TcpEffect.retransNextSeq self1 { pre1 with incarnation.cold_mask := m1 }) rtt1 = pre2 := by
+          simp only [TcpEffect.retransPreRto, hres, hnext, pre2, preU, pre1, R1x]
+        have hout_eq : TcpEffect.retransArmed { pre1 with incarnation.cold_mask := m1 } now
+            (TcpEffect.retransResend self1 u)
+            (TcpEffect.retransNextSeq self1 { pre1 with incarnation.cold_mask := m1 }) rtt1 rto1 = c_out := by
+          simp only [TcpEffect.retransArmed, hres, hnext, c_out, pre2, preU, pre1, R1x]
+        rw [← hout_eq]
+        refine (TcpEffect.retransmit_timeout_effect bR bM eR eM c now _).mpr
+          (.retransmit hcl (by rw [hsince]; exact hel) hr2exp hfl
+            (TcpEffect.runs_clear_eq eR eM self1.sacked)
+            hspan_run
+            (TcpLayerTier1.flight_beyond_probe_ok _)
+            (hcg_run _)
+            (by rw [hpre1]; exact hm1)
+            (by dsimp only [self1, pre1, R1x]; rw [huna', decide_eq_true rfl]; exact hrtt1)
+            (by rw [hpreU]; exact hu)
+            (by rw [hpre2]; exact hrto1))
       refine ⟨c_out, hrun, fun h => absurd h hR2, fun _ h => absurd h hfl, fun _ _ => ?_⟩
       refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hm1_def.trans hcm1_def, hcms1,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

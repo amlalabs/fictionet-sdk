@@ -24,6 +24,7 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Tcp.OfferReset
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Effect.Output.RefusedAfterSent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -524,29 +525,75 @@ theorem refused_after_sent_eq {B E : Type}
     (sent : conn.Conn B E) (plan : output.Plan) :
     output.Conn.refused_after_sent iR iM eR eM sent plan =
       ok (unsentAfterSent (planOccupies plan) sent) := by
-  unfold output.Conn.refused_after_sent
-  simp only [lift, bind_ok]
   cases occ : planOccupies plan
-  · have hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false := occ
-    rw [unsentAfterSent_false]
-    cases phase : sent.incarnation.congestion.recovery <;>
-      simp only [hocc, uncurry_apply_pair, bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;>
-      rw [← phase]
-  have hocc : ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true := occ
-  rw [unsentAfterSent_true]
-  simp only [hocc, Bool.true_and]
-  unfold refusedRow refusalClearsPersist
-  cases phase : sent.incarnation.congestion.recovery <;>
-    simp only [phase, uncurry_apply_pair, bind_ok, Bool.false_eq_true, ↓reduceIte]
-  case None => rw [← phase]
-  case Fast => rw [← phase]
-  case Timeout =>
-    by_cases rewound : sent.send.next = sent.send.una <;>
-      by_cases moves : sent.send.next ≠ sent.send.max <;>
-      by_cases finite : sent.timers.persist ≠ seq.FAR <;>
-      simp only [rewound, moves, finite, ne_eq, bne_iff_ne, not_not] at *
-    all_goals
-      simp [rewound, moves, finite, refusalWake_settle, ← phase]
+  · rw [unsentAfterSent_false]
+    have hadv : TcpEffect.refusedAdvances sent plan = false := by
+      unfold TcpEffect.refusedAdvances planOccupies at *
+      simp only [occ, Bool.false_and]
+    exact (TcpEffect.refused_after_sent_effect iR iM eR eM sent plan sent).mpr (.unchanged hadv)
+  · rw [unsentAfterSent_true]
+    have hocc : (decide (plan.text > 0#u64) ||
+        ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true := occ
+    cases phase : sent.incarnation.congestion.recovery
+    · have hadv : TcpEffect.refusedAdvances sent plan = false := by
+        simp only [TcpEffect.refusedAdvances, phase, Bool.and_false]
+      have href : refusedRow sent = sent := by
+        unfold refusedRow refusalClearsPersist
+        simp only [phase, Bool.false_eq_true, ↓reduceIte]
+      rw [href]
+      exact (TcpEffect.refused_after_sent_effect iR iM eR eM sent plan sent).mpr (.unchanged hadv)
+    · have hadv : TcpEffect.refusedAdvances sent plan = false := by
+        simp only [TcpEffect.refusedAdvances, phase, Bool.and_false]
+      have href : refusedRow sent = sent := by
+        unfold refusedRow refusalClearsPersist
+        simp only [phase, Bool.false_eq_true, ↓reduceIte]
+      rw [href]
+      exact (TcpEffect.refused_after_sent_effect iR iM eR eM sent plan sent).mpr (.unchanged hadv)
+    · have hadv : TcpEffect.refusedAdvances sent plan = true := by
+        simp only [TcpEffect.refusedAdvances, hocc, phase, Bool.and_true]
+      by_cases rewound : sent.incarnation.send.next = sent.incarnation.send.una <;>
+        by_cases moves : sent.incarnation.send.next ≠ sent.incarnation.send.max <;>
+        by_cases finite : sent.incarnation.timers.persist ≠ seq.FAR
+      · have hclear : TcpEffect.refusedClearsPersist sent = true := by
+          simp only [TcpEffect.refusedClearsPersist, Bool.and_eq_true, decide_eq_true_eq,
+            bne_iff_ne, ne_eq]
+          exact ⟨⟨rewound, moves⟩, finite⟩
+        have hrcp : refusalClearsPersist sent = true := by
+          unfold refusalClearsPersist
+          rw [phase]
+          simp only [decide_eq_true_eq]
+          exact ⟨rewound, moves, finite⟩
+        have hsett := refusalWake_settle sent.incarnation.timers
+        have href : refusedRow sent = TcpEffect.refusedNextTimers sent
+            { sent.incarnation.timers with
+              persist := seq.FAR, wake := refusalWake sent.incarnation.timers } := by
+          unfold refusedRow
+          rw [phase, hrcp]
+          simp only [↓reduceIte]
+        rw [href]
+        exact (TcpEffect.refused_after_sent_effect iR iM eR eM sent plan _).mpr
+          (.advance_clear_persist hadv hclear hsett)
+      all_goals
+        have hclear : TcpEffect.refusedClearsPersist sent = false := by
+          refine Bool.eq_false_iff.mpr fun h => ?_
+          simp only [TcpEffect.refusedClearsPersist, Bool.and_eq_true, decide_eq_true_eq,
+            bne_iff_ne, ne_eq] at h
+          tauto
+        have hrcp : refusalClearsPersist sent = false := by
+          refine Bool.eq_false_iff.mpr fun h => ?_
+          unfold refusalClearsPersist at h
+          rw [phase] at h
+          simp only [decide_eq_true_eq] at h
+          exact absurd h (fun ⟨a, b, c⟩ => by
+            dsimp only [conn.Conn.send, conn.Conn.timers] at a b c
+            tauto)
+        have href : refusedRow sent = TcpEffect.refusedNextOnly sent := by
+          unfold refusedRow
+          rw [phase, hrcp]
+          simp only [Bool.false_eq_true, ↓reduceIte]
+        rw [href]
+        exact (TcpEffect.refused_after_sent_effect iR iM eR eM sent plan _).mpr
+          (.advance_only hadv hclear)
 
 /-- A refusal only clears persist when the send cursor moves above SND.UNA. -/
 theorem refusedRow_persist {B E : Type} {sent : conn.Conn B E}

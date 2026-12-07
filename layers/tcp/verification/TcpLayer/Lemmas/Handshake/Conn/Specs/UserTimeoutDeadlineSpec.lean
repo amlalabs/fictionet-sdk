@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Output.ShiftFor
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
@@ -114,75 +115,31 @@ structure PassiveOpenInitialized {B E : Type} (row row' : conn.Conn B E)
 
 /-! ## `output.shift_for` -/
 
-private theorem shift_for_loop_spec (capacity : Usize) :
-    ∀ (k : Nat) (shift : U8), shift.val ≤ 14 → 14 - shift.val ≤ k →
-      ∃ sh : U8, output.shift_for_loop capacity shift = ok sh ∧
-        sh.val ≤ 14 ∧ sh.val = tcpShiftFor.go capacity.val shift.val
-  | 0, shift, hle, hk => by
-    unfold output.shift_for_loop
-    have h14 : shift.val = 14 := by omega
-    have hlt_bits : shift.val < UScalarTy.Usize.numBits := by
-      rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h]; omega)
-    obtain ⟨i, hi, -⟩ := ok_of_spec
-      (UScalar.ShiftLeft_spec 65535#usize shift (UScalar.size .Usize) hlt_bits rfl)
-    rw [hi, bind_ok]
-    have hnot : ¬ (shift < 14#u8) := by intro h; have : shift.val < 14 := h; omega
-    simp only [hnot, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    refine ⟨shift, rfl, hle, ?_⟩
-    unfold tcpShiftFor.go
-    simp [h14]
-  | k + 1, shift, hle, hk => by
-    unfold output.shift_for_loop
-    have hlt_bits : shift.val < UScalarTy.Usize.numBits := by
-      rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h]; omega)
-    obtain ⟨i, hi, hiv, -⟩ := ok_of_spec
-      (UScalar.ShiftLeft_spec 65535#usize shift (UScalar.size .Usize) hlt_bits rfl)
-    rw [hi, bind_ok]
-    have hi_val : i.val = 65535 <<< shift.val := by
-      have hpow : 2 ^ shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hle
-      have hsh : 65535 <<< shift.val = 65535 * 2 ^ shift.val := Nat.shiftLeft_eq 65535 shift.val
-      have hsize : 65535 * 2 ^ 14 < UScalar.size .Usize := by
-        rw [UScalar.size]
-        rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, h]
-      have hlt_sz : 65535 <<< shift.val < UScalar.size .Usize := by
-        rw [hsh]; exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_left 65535 hpow) hsize
-      have h65535 : (65535#usize : Usize).val = 65535 := by decide
-      rw [hiv, h65535, Nat.mod_eq_of_lt hlt_sz]
-    by_cases hc : ((shift < 14#u8) && (i < capacity)) = true
-    · simp only [hc, ↓reduceIte]
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      have hs_lt : shift.val < 14 := hc.1
-      have hi_lt : 65535 <<< shift.val < capacity.val := by
-        have : i.val < capacity.val := hc.2; omega
-      have hmax8 : UScalar.max .U8 = 255 := by scalar_tac
-      obtain ⟨shift1, hs1, hs1v⟩ := ok_of_spec (UScalar.add_spec (x := shift) (y := 1#u8)
-        (by rw [hmax8]; simp; omega))
-      rw [hs1, bind_ok]
-      have hs1_eq : shift1.val = shift.val + 1 := by simpa using hs1v
-      obtain ⟨sh, hsh, hsh14, hshgo⟩ := shift_for_loop_spec capacity k shift1
-        (by omega) (by omega)
-      refine ⟨sh, hsh, hsh14, ?_⟩
-      rw [hshgo, hs1_eq]
-      conv_rhs => unfold tcpShiftFor.go
-      have hnge14 : ¬ shift.val ≥ 14 := by omega
-      have hnge_cap : ¬ (65535 <<< shift.val) ≥ capacity.val := by omega
-      simp [hnge14, hnge_cap]
-    · simp only [hc, ↓reduceIte]
-      refine ⟨shift, rfl, hle, ?_⟩
-      simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at hc
-      conv_rhs => unfold tcpShiftFor.go
-      by_cases h14 : shift.val ≥ 14
-      · simp [h14]; omega
-      · have hs_lt : shift < 14#u8 := by change shift.val < 14; omega
-        have hi_ge : (65535 <<< shift.val) ≥ capacity.val := by
-          have := hc hs_lt; change ¬ i.val < capacity.val at this; omega
-        simp [h14, hi_ge]
+private theorem shiftForGo_eq_tcpShiftFor_go (capacity : Nat) :
+    ∀ (k s : Nat), s + k = 14 → TcpEffect.shiftForGo capacity k s = tcpShiftFor.go capacity s
+  | 0, s, hk => by
+    have hs14 : s = 14 := by omega
+    unfold TcpEffect.shiftForGo tcpShiftFor.go
+    simp [hs14]
+  | k + 1, s, hk => by
+    unfold TcpEffect.shiftForGo
+    conv_rhs => unfold tcpShiftFor.go
+    have hlt14 : ¬ s ≥ 14 := by omega
+    have hsh : 65535 <<< s = 65535 * 2 ^ s := Nat.shiftLeft_eq 65535 s
+    by_cases hc : 65535 * 2 ^ s < capacity
+    · have hnge : ¬ (65535 <<< s) ≥ capacity := by rw [hsh]; omega
+      simp only [hc, ↓reduceIte, hlt14, hnge]
+      exact shiftForGo_eq_tcpShiftFor_go capacity k (s + 1) (by omega)
+    · have hge : (65535 <<< s) ≥ capacity := by rw [hsh]; omega
+      simp only [hc, ↓reduceIte, hlt14, hge]
 
 theorem shift_for_spec (capacity : Usize) :
     ∃ sh : U8, output.shift_for capacity = ok sh ∧
       sh.val ≤ 14 ∧ sh.val = tcpShiftFor capacity.val := by
-  unfold output.shift_for tcpShiftFor
-  exact shift_for_loop_spec capacity 14 0#u8 (by simp) (by simp)
+  refine ⟨TcpEffect.shiftForValue capacity, TcpEffect.shift_for_eq capacity, ?_, ?_⟩
+  · rw [TcpEffect.shiftForValue_val]; exact TcpEffect.shiftForGo_le capacity.val 14 0
+  · rw [TcpEffect.shiftForValue_val]; unfold TcpEffect.shiftForNat tcpShiftFor
+    exact shiftForGo_eq_tcpShiftFor_go capacity.val 14 0 rfl
 
 /-! ## `alive.Conn` helpers (`user_timeout_deadline`, `arm_idle`, `start_idle`, `heard`) -/
 

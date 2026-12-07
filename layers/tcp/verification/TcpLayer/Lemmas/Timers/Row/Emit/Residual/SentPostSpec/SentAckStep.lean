@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Output.WindowField
 import TcpLayer.Lemmas.Timers.Min5Perm
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Room
@@ -355,42 +356,28 @@ private theorem build_nonSyn_window_bounds {B E : Type}
     b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤
       65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
     c.incarnation.recv.next.val + b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val < seq.LIMIT.val - 1 := by
-  have hwf_eq : output.Conn.window_field bR bM eR eM c pl.flags = ok b.window := by
-    unfold output.Conn.build at hb
-    obtain ⟨w, hw, hb⟩ := bind_ok_inv hb
-    simp only [lift, bind_ok] at hb
-    obtain ⟨nf, _, hb⟩ := bind_ok_inv hb
-    cases nf with
-    | true =>
-      simp only [↓reduceIte] at hb
-      obtain ⟨o_hl, _, hb⟩ := bind_ok_inv hb
-      cases o_hl with
-      | none => cases ok_inj hb
-      | some _ => obtain rfl := Option.some.inj (ok_inj hb); exact hw
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at hb
-      obtain ⟨⟨_, _⟩, _, hb⟩ := bind_ok_inv hb; simp only [uncurry_apply_pair] at hb
-      obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-      obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-      split at hb
-      · obtain rfl := Option.some.inj (ok_inj hb); exact hw
-      · obtain ⟨o_hl, _, hb⟩ := bind_ok_inv hb
-        cases o_hl with
-        | none => cases ok_inj hb
-        | some _ => obtain rfl := Option.some.inj (ok_inj hb); exact hw
-  unfold output.Conn.window_field at hwf_eq
-  simp only [lift, bind_ok, hnosyn, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hwf_eq
+  have hwf_eq := TcpLayerTopTimersRowEmitInputs.build_window bR bM eR eM c pl b hb
+  obtain ⟨w_wf, wsh_wf, fld_wf, hbw_eq, hw_run, hwsh_run, hfld_run⟩ :
+      ∃ w_wf wsh_wf fld_wf,
+        b.window = UScalar.cast .U16 fld_wf ∧
+        conn.Conn.window_offered bR bM eR eM c = ok w_wf ∧
+        (w_wf >>> c.incarnation.agreed.receive_shift) = ok wsh_wf ∧
+        seq.min64 wsh_wf 65535#u64 = ok fld_wf := by
+    have hrun := (TcpEffect.window_field_effect bR bM eR eM c pl.flags b.window).mp hwf_eq
+    generalize hwin_eq : b.window = win at hrun
+    cases hrun with
+    | syn hsyn _ _ => exact absurd hnosyn hsyn
+    | scaled _ ho hs hc => exact ⟨_, _, _, rfl, ho, hs, hc⟩
   obtain ⟨w, hw, hw_room, hw_lim, -⟩ :=
     window_offered_bounds bR bM eR eM lwB c hwf_rb.2.1 hrx_sh hedge_1g hedge_room hnxt_le hedge_lt
-  rw [hw, bind_ok] at hwf_eq
+  obtain rfl := ok_inj (hw.symm.trans hw_run)
   have hsh_lt : c.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
     simp [UScalarTy.numBits]; omega
   obtain ⟨wsh, hwsh, hwshv, -⟩ := ok_of_spec
     (UScalar.ShiftRight_spec w c.incarnation.agreed.receive_shift hsh_lt)
-  rw [hwsh, bind_ok] at hwf_eq
+  obtain rfl := ok_inj (hwsh.symm.trans hwsh_run)
   obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists wsh 65535#u64
-  rw [hfld, bind_ok] at hwf_eq
-  have hbw_eq : b.window = UScalar.cast .U16 fld := (ok_inj hwf_eq).symm
+  obtain rfl := ok_inj (hfld.symm.trans hfld_run)
   rw [hbw_eq]
   have h65 : (65535#u64 : U64).val = 65535 := rfl
   have hf_eq : (UScalar.cast .U16 fld).val = min (w.val >>> c.incarnation.agreed.receive_shift.val) 65535 := by
@@ -441,15 +428,21 @@ private theorem build_syn_window_bounds {B E : Type}
     b.window.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
     c.incarnation.recv.next.val + b.window.val < seq.LIMIT.val - 1 := by
   have hwf_eq := TcpLayerTopTimersRowEmitInputs.build_window bR bM eR eM c pl b hb
-  unfold output.Conn.window_field at hwf_eq
-  have hsb : ((pl.flags &&& arrive.SYN) != 0#u8) = true := bne_iff_ne.mpr hsyn
-  simp only [lift, bind_ok, hsb, ↓reduceIte] at hwf_eq
+  obtain ⟨w_wf, fld_wf, hbw_eq, hw_run, hfld_run⟩ :
+      ∃ w_wf fld_wf,
+        b.window = UScalar.cast .U16 fld_wf ∧
+        conn.Conn.window_offered bR bM eR eM c = ok w_wf ∧
+        seq.min64 w_wf 65535#u64 = ok fld_wf := by
+    have hrun := (TcpEffect.window_field_effect bR bM eR eM c pl.flags b.window).mp hwf_eq
+    generalize hwin_eq : b.window = win at hrun
+    cases hrun with
+    | syn _ ho hc => exact ⟨_, _, rfl, ho, hc⟩
+    | scaled hnosyn _ _ _ => exact absurd hnosyn hsyn
   obtain ⟨w, hw, hw_room, -, hw_syn⟩ :=
     window_offered_bounds bR bM eR eM lwB c hwf_rb.2.1 hrx_sh hedge_1g hedge_room hnxt_le hedge_lt
-  rw [hw, bind_ok] at hwf_eq
+  obtain rfl := ok_inj (hw.symm.trans hw_run)
   obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists w 65535#u64
-  rw [hfld, bind_ok] at hwf_eq
-  have hbw_eq : b.window = UScalar.cast .U16 fld := (ok_inj hwf_eq).symm
+  obtain rfl := ok_inj (hfld.symm.trans hfld_run)
   rw [hbw_eq]
   have h65 : (65535#u64 : U64).val = 65535 := rfl
   have hf_eq : (UScalar.cast .U16 fld).val = min w.val 65535 := by

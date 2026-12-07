@@ -24,6 +24,8 @@ import TcpLayer.Lemmas.Sack.Recovery
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Plan
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.PlanAgain
+import TcpLayer.Effect.Output.PlanFirst
 
 /-! # TcpLayerTopTimersRowEmitResidualCongGateSpec: the budget gate (`hgate`) from the plan
 
@@ -80,31 +82,29 @@ private theorem plan_again_fin {B E : Type}
     (hfin : p.flags.val.testBit 0 = true) :
     ∃ at0 : U64, c.incarnation.send.fin = .Sent at0 ∧ p.seq = start ∧ p.text = text ∧
       start.val + text.val = at0.val := by
-  unfold output.Conn.plan_again at h
-  obtain ⟨fin, hfin_run, h⟩ := bind_ok_inv h
-  obtain ⟨flags, hflags, h⟩ := bind_ok_inv h
-  have hfl : flags = arrive.ACK ||| arrive.PSH ∨ flags = arrive.ACK := by
-    split at hflags <;> (obtain rfl := ok_inj hflags; first | exact Or.inl rfl | exact Or.inr rfl)
-  split at h
-  · rename_i hf
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain rfl := ok_inj h
-    cases hc : c.incarnation.send.fin with
-    | None => rw [hc] at hfin_run; obtain rfl := ok_inj hfin_run; cases hf
-    | Queued => rw [hc] at hfin_run; obtain rfl := ok_inj hfin_run; cases hf
-    | Sent at0 =>
-      rw [hc] at hfin_run
-      obtain ⟨i, hi, hfin_run⟩ := bind_ok_inv hfin_run
-      obtain rfl := ok_inj hfin_run
-      have hi' : i = at0 := by simpa using hf
-      subst hi'
-      have hv := TcpLayerScoreboard.add_ok _ _ _ hi
-      exact ⟨i, rfl, rfl, rfl, hv.symm⟩
-  · obtain rfl := ok_inj h
+  match (TcpEffect.plan_again_effect iR iM eR eM c start text p).mp h with
+  | .not_sent .. =>
     exfalso
-    rcases hfl with rfl | rfl
-    · revert hfin; dsimp only; rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
-    · revert hfin; dsimp only; rewrite [arrive.ACK_eq]; decide
+    revert hfin
+    unfold TcpEffect.planAgainBaseFlags
+    split <;> dsimp only
+    · rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
+    · rewrite [arrive.ACK_eq]; decide
+  | .sent (finAt := finAt) (endSeq := endSeq) (is_sent := hsent) (end_ok := hend) =>
+    by_cases heq : endSeq = finAt
+    · have hv := TcpLayerScoreboard.add_ok _ _ _ hend
+      exact ⟨finAt, hsent, rfl, rfl, hv.symm.trans (congrArg UScalar.val heq)⟩
+    · exfalso
+      have hfl : TcpEffect.planAgainFlags (decide (endSeq = finAt)) text =
+          TcpEffect.planAgainBaseFlags text := by
+        simp [TcpEffect.planAgainFlags, heq]
+      dsimp only at hfin
+      rw [hfl] at hfin
+      revert hfin
+      unfold TcpEffect.planAgainBaseFlags
+      split
+      · rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
+      · rewrite [arrive.ACK_eq]; decide
 
 /-- A segment `plan_first` gives with no text carries a sent FIN at its start. -/
 private theorem plan_first_fin_at {B E : Type}
@@ -113,46 +113,26 @@ private theorem plan_first_fin_at {B E : Type}
     (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) (ht : pl.text.val = 0) :
     ∃ at0 : U64, c.incarnation.send.fin = .Sent at0 ∧ pl.seq.val = at0.val := by
-  unfold output.Conn.plan_first at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain rfl := Option.some.inj (ok_inj h)
-    simp at ht
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨p, hp, h⟩ := bind_ok_inv h
-    obtain ⟨i7, hi7, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · cases (ok_inj h)
-    · rename_i hne
-      obtain rfl := Option.some.inj (ok_inj h)
-      have hfinb : p.flags.val.testBit 0 = true := by
-        have ht0 : p.text = 0#u64 := UScalar.eq_of_val_eq (by simpa using ht)
-        have hi7' : i7 = p.flags &&& arrive.FIN := by simpa [lift] using hi7.symm
-        have hne' : (p.flags &&& arrive.FIN).val ≠ 0 := by
-          intro h0
-          apply hne
-          have h0' : p.flags &&& arrive.FIN = 0#u8 := UScalar.eq_of_val_eq (by rw [h0]; rfl)
-          simp [ht0, hi7', h0']
-        rw [UScalar.val_and] at hne'
-        have hfn : arrive.FIN.val = 1 := arrive.FIN_val
-        rw [hfn, Nat.and_one_is_mod] at hne'
-        rw [Nat.testBit_zero]; simp only [decide_eq_true_eq]; omega
-      obtain ⟨at0, hat, hseq, htext, hsum⟩ := plan_again_fin iR iM eR eM _ _ _ p hp hfinb
-      refine ⟨at0, hat, ?_⟩
-      rw [hseq, ← hsum, ← htext, ht, Nat.add_zero]
+  match (TcpEffect.plan_first_effect iR iM eR eM c (some pl)).mp h with
+  | .probe .. => simp at ht
+  | .planned (start := start) (text := text) (again_ok := hp) (keep := hkeep) .. =>
+    have hfinb : pl.flags.val.testBit 0 = true := by
+      have ht0 : pl.text = 0#u64 := UScalar.eq_of_val_eq (by simpa using ht)
+      unfold TcpEffect.planFirstDropped at hkeep
+      simp only [Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hkeep
+      have hne0 : (pl.flags &&& arrive.FIN) ≠ 0#u8 := by
+        rcases hkeep.1 with hne | hne
+        · exact absurd ht0 hne
+        · exact hne
+      have hne : (pl.flags &&& arrive.FIN).val ≠ 0 := fun h0 =>
+        hne0 (UScalar.eq_of_val_eq (by rw [h0]; rfl))
+      rw [UScalar.val_and] at hne
+      have hfn : arrive.FIN.val = 1 := arrive.FIN_val
+      rw [hfn, Nat.and_one_is_mod] at hne
+      rw [Nat.testBit_zero]; simp only [decide_eq_true_eq]; omega
+    obtain ⟨at0, hat, hseq, htext, hsum⟩ := plan_again_fin iR iM eR eM c start text pl hp hfinb
+    refine ⟨at0, hat, ?_⟩
+    rw [hseq, ← hsum, ← htext, ht, Nat.add_zero]
 
 /-- A position in `[SND.UNA, SND.NXT)` of the log's send state is outstanding. -/
 private theorem outstanding_of_between (st : SndState) (U N Y : Nat)

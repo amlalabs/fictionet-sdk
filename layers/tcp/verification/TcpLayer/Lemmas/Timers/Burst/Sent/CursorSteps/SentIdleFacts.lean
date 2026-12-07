@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Output.ResendWaits
+import TcpLayer.Effect.Output.Resent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,18 +49,8 @@ theorem resent_cursor_fields {B E : Type}
     c'.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
     c'.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
     c'.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end := by
-  unfold output.Conn.resent at h
-  split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
+  cases (TcpEffect.resent_effect iR iM eR eM c start text prevMax c').mp h <;>
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `Conn::arm_idle` keeps the congestion state. -/
 theorem arm_idle_congestion {B E : Type}
@@ -384,9 +376,13 @@ theorem resend_waits_first_fast {B E : Type}
     (ack : plan.flags = arrive.ACK) (sequence : plan.seq = row.incarnation.send.max)
     (owed : row.incarnation.ack_owed = true) :
     output.Conn.resend_waits iR iM eR eM row plan = ok true := by
-  unfold output.Conn.resend_waits
-  rcases state with s | s | s | s | s | s <;>
-    simp [ack, sequence, owed, s, fast, first, bind_ok]
+  apply (TcpEffect.resend_waits_effect iR iM eR eM row plan true).mpr
+  apply TcpEffect.ResendWaitsRun.fast_first
+  · unfold TcpEffect.resendWaitsEligible TcpEffect.resendWaitsState
+    rcases state with s | s | s | s | s | s <;>
+      simp [ack, sequence, owed, s]
+  · unfold TcpEffect.resendWaitsFastFirst
+    simp [fast, first]
 
 theorem resend_waits_ack {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -394,12 +390,16 @@ theorem resend_waits_ack {B E : Type}
     (row : conn.Conn B E) (plan : output.Plan)
     (run : output.Conn.resend_waits iR iM eR eM row plan = ok true) :
     row.incarnation.ack_owed = true ∧ plan.flags = arrive.ACK := by
-  unfold output.Conn.resend_waits at run
-  by_cases flags : plan.flags = arrive.ACK
-  · cases owed : row.incarnation.ack_owed
-    · by_cases seq : plan.seq = row.incarnation.send.max <;> simp [flags, seq, owed] at run
-    · exact ⟨rfl, flags⟩
-  · simp [flags] at run
+  have eligible {answer : Bool}
+      (answerRun : TcpEffect.ResendWaitsRun iR iM eR eM row plan answer)
+      (hit : answer = true) : TcpEffect.resendWaitsEligible row plan = true := by
+    match answerRun with
+    | .ineligible .. | .stamps_off .. => cases hit
+    | .fast_first (elig := elig) .. | .stamps_on (elig := elig) .. => exact elig
+  have read := eligible ((TcpEffect.resend_waits_effect iR iM eR eM row plan true).mp run) rfl
+  simp only [TcpEffect.resendWaitsEligible, Bool.and_eq_true, decide_eq_true_eq] at read
+  obtain ⟨⟨⟨flags, _⟩, owed⟩, _⟩ := read
+  exact ⟨owed, flags⟩
 
 theorem resent_frame {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -409,10 +409,8 @@ theorem resent_frame {B E : Type}
     (run : output.Conn.resent iR iM eR eM row plan.seq plan.text row.incarnation.send.max = ok after) :
     after = { row with incarnation.resend := after.incarnation.resend, incarnation.congestion := after.incarnation.congestion, incarnation.send_cold := after.incarnation.send_cold } ∧
     SendResendFrame row after plan := by
-  unfold output.Conn.resent at run
-  split at run
-  · rename_i empty
-    obtain rfl := ok_inj run
+  match (TcpEffect.resent_effect iR iM eR eM row plan.seq plan.text row.incarnation.send.max after).mp run with
+  | .not_resend empty =>
     refine ⟨rfl, Or.inr ⟨fun _ => rfl, fun _ => rfl, fun _ => Or.inl rfl, Or.inl ⟨rfl, ?_⟩⟩⟩
     by_cases t0 : plan.text = 0#u64
     · exact Or.inl t0
@@ -420,69 +418,65 @@ theorem resent_frame {B E : Type}
       rcases empty with h | h
       · exact Or.inr (Or.inl h)
       · exact absurd (by simpa using h) t0
-  · rename_i notEmpty
-    have text : plan.text ≠ 0#u64 := fun zero => notEmpty (by simp [zero])
-    obtain ⟨endPos, advance, run⟩ := bind_ok_inv run
+  | .first (endSeq := endPos) notEmpty advance was_first =>
+    have text : plan.text ≠ 0#u64 := fun zero => by simp [zero] at notEmpty
     have endValue := add_ok_val64 plan.seq plan.text endPos advance
     have seqLt0 : plan.seq.val < row.incarnation.send.max.val := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv,
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, ge_iff_le, UScalar.le_equiv,
         not_le] at notEmpty
       exact notEmpty.1
-    obtain ⟨⟨_, _⟩, _, run⟩ := bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨_, _, run⟩ := bind_ok_inv run
-    cases resend : row.incarnation.resend with
-    | No => exact (pending resend).elim
-    | First =>
-      simp only [resend, bind_ok, ↓reduceIte] at run
-      obtain rfl := ok_inj run
-      refine ⟨rfl, Or.inr ⟨?_, fun _ => rfl, ?_, Or.inr ⟨endValue, seqLt0, text, ?_⟩⟩⟩
-      · intro impossible; simp [resend] at impossible
-      · intro impossible; simp [resend] at impossible
-      · rw [resend]; intro impossible; cases impossible
-    | Lost =>
-      simp only [resend, bind_ok, Bool.false_eq_true, ↓reduceIte] at run
-      obtain ⟨_, _, run⟩ := bind_ok_inv run
-      simp only [lift, bind_ok] at run
-      split at run
-      · obtain rfl := ok_inj run
-        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inl rfl, Or.inr ⟨endValue, seqLt0, text, ?_⟩⟩⟩
-        · intro impossible; simp [resend] at impossible
-        · intro impossible; simp [resend] at impossible
-        · rw [resend]; intro impossible; cases impossible
-      · rename_i keepCond
-        have seqLt : plan.seq.val < row.incarnation.send.max.val := by
-          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, ge_iff_le, UScalar.le_equiv,
-            not_le] at notEmpty
-          exact notEmpty.1
-        have budget : row.incarnation.send_cold.ep_seg_sent.val + 1 <
+    refine ⟨rfl, Or.inr ⟨?_, fun _ => rfl, ?_, Or.inr ⟨endValue, seqLt0, text, ?_⟩⟩⟩
+    · intro impossible; simp [was_first] at impossible
+    · intro impossible; simp [was_first] at impossible
+    · rw [was_first]; intro impossible; cases impossible
+  | .other (endSeq := endPos) (room' := room') notEmpty advance not_first _ =>
+    have was_lost : row.incarnation.resend = .Lost := by
+      cases resend : row.incarnation.resend with
+      | No => exact (pending resend).elim
+      | First => exact (not_first resend).elim
+      | Lost => rfl
+    have text : plan.text ≠ 0#u64 := fun zero => by simp [zero] at notEmpty
+    have endValue := add_ok_val64 plan.seq plan.text endPos advance
+    have seqLt : plan.seq.val < row.incarnation.send.max.val := by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, ge_iff_le, UScalar.le_equiv,
+        not_le] at notEmpty
+      exact notEmpty.1
+    by_cases keepCond :
+        (decide (room' < row.incarnation.congestion.mss) ||
+          decide (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64 ≥
+            row.incarnation.send_cold.ep_seg_budget)) = true
+    · have hres_no : (TcpEffect.resentLostRow row endPos plan.text room').incarnation.resend = .No := by
+        simp only [TcpEffect.resentLostRow, keepCond, ↓reduceIte]
+      refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inl hres_no, Or.inr ⟨endValue, seqLt, text, ?_⟩⟩⟩
+      · intro impossible; simp [was_lost] at impossible
+      · intro impossible; simp [was_lost] at impossible
+      · rw [was_lost]; intro impossible; cases impossible
+    · have hres_lost : (TcpEffect.resentLostRow row endPos plan.text room').incarnation.resend = .Lost := by
+        simp only [TcpEffect.resentLostRow, keepCond, Bool.false_eq_true, ↓reduceIte]
+        exact was_lost
+      have budget : row.incarnation.send_cold.ep_seg_sent.val + 1 <
+          row.incarnation.send_cold.ep_seg_budget.val := by
+        have hlt : (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64).val <
             row.incarnation.send_cold.ep_seg_budget.val := by
-          have hlt : (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64).val <
-              row.incarnation.send_cold.ep_seg_budget.val := by
-            simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at keepCond
-            have := keepCond.2
-            simp only [ge_iff_le, UScalar.le_equiv, not_le] at this
-            exact this
-          have hmax : UScalar.max .U64 = 18446744073709551615 := by
-            rw [UScalar.max_def]; simp [UScalarTy.numBits]
-          rw [core.num.U64.saturating_add_val_eq, hmax] at hlt
-          have hb : row.incarnation.send_cold.ep_seg_budget.val ≤ 18446744073709551615 := by
-            scalar_tac
-          change min 18446744073709551615 (row.incarnation.send_cold.ep_seg_sent.val + (1#u64).val) <
-            row.incarnation.send_cold.ep_seg_budget.val at hlt
-          have h1 : (1#u64).val = 1 := rfl
-          rw [h1] at hlt
-          omega
-        obtain rfl := ok_inj run
-        refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inr ⟨rfl, text, fun _ => endValue, budget, seqLt⟩,
-          Or.inr ⟨endValue, seqLt, text, ?_⟩⟩⟩
-        · intro impossible
-          rw [resend] at impossible
-          cases impossible
-        · intro impossible
-          rw [resend] at impossible
-          cases impossible
-        · rw [resend]; intro impossible; cases impossible
+          simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at keepCond
+          have := keepCond.2
+          simp only [ge_iff_le, UScalar.le_equiv, not_le] at this
+          exact this
+        have hmax : UScalar.max .U64 = 18446744073709551615 := by
+          rw [UScalar.max_def]; simp [UScalarTy.numBits]
+        rw [core.num.U64.saturating_add_val_eq, hmax] at hlt
+        have hb : row.incarnation.send_cold.ep_seg_budget.val ≤ 18446744073709551615 := by
+          scalar_tac
+        change min 18446744073709551615 (row.incarnation.send_cold.ep_seg_sent.val + (1#u64).val) <
+          row.incarnation.send_cold.ep_seg_budget.val at hlt
+        have h1 : (1#u64).val = 1 := rfl
+        rw [h1] at hlt
+        omega
+      refine ⟨rfl, Or.inr ⟨?_, ?_, fun _ => Or.inr ⟨hres_lost, text, fun _ => endValue, budget, seqLt⟩,
+        Or.inr ⟨endValue, seqLt, text, ?_⟩⟩⟩
+      · intro impossible; rw [was_lost] at impossible; cases impossible
+      · intro impossible; rw [was_lost] at impossible; cases impossible
+      · rw [was_lost]; intro impossible; cases impossible
 
 /-- `Conn::resent` keeps the largest flight segment and the Limited Transmit count and credit. -/
 private theorem resent_cold_counts {B E : Type}
@@ -494,18 +488,8 @@ private theorem resent_cold_counts {B E : Type}
     c'.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
     c'.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit ∧
     c'.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd := by
-  unfold output.Conn.resent at h
-  split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩)
+  cases (TcpEffect.resent_effect iR iM eR eM c start text prevMax c').mp h <;>
+    exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The first send step keeps the largest flight segment and the Limited Transmit count and
 credit. -/
@@ -570,21 +554,8 @@ private theorem resent_cong_keep {B E : Type}
     (c c' : conn.Conn B E) (start text prevMax : U64)
     (h : output.Conn.resent iR iM eR eM c start text prevMax = ok c') :
     ResentCongKeep c c' := by
-  unfold output.Conn.resent at h
-  split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨r, _⟩, hr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hrep : { c.incarnation.congestion with repair := r } = c.incarnation.congestion := by
-      cases hc : c.incarnation.congestion.repair <;> rw [hc] at hr <;>
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hr) <;> rw [← hc]
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    split at h
-    · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep, rfl⟩
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hrep, rfl⟩)
+  cases (TcpEffect.resent_effect iR iM eR eM c start text prevMax c').mp h <;>
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The first send step keeps the recovery bookkeeping (`ResentCongKeep`). -/
 theorem sent_resent_cong {B E : Type}

@@ -33,6 +33,9 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.Outgoing
+import TcpLayer.Effect.Output.Build
+import TcpLayer.Effect.Output.WindowField
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Capacity
@@ -85,56 +88,36 @@ theorem outgoing_ports_and_flags {B E : Type}
     rcases hbit with rfl | rfl <;> (rewrite [arrive.CWR_eq]; decide)
   have hurg (bit : Nat) (hbit : bit = 2 ∨ bit = 4) : arrive.URG.val.testBit bit = false := by
     rcases hbit with rfl | rfl <;> (rewrite [arrive.URG_eq]; decide)
-  unfold output.Conn.outgoing at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨c1, _⟩, hc1, h⟩ := bind_ok_inv h
-  have hc1_eq : c1 = c := by
-    split at hc1
-    · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1
-      exact (Prod.mk.inj (ok_inj hc1)).1.symm
-    · exact (Prod.mk.inj (ok_inj hc1)).1.symm
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, fl0⟩, hfl0, h⟩ := bind_ok_inv h
-  have hfl0_b (bit : Nat) (hbit : bit = 2 ∨ bit = 4) :
-      fl0.val.testBit bit = pl.flags.val.testBit bit := by
+  have base_b (bit : Nat) (hbit : bit = 2 ∨ bit = 4) :
+      (TcpEffect.outgoingBaseFlags c pl).val.testBit bit = pl.flags.val.testBit bit := by
     have hececwr : (arrive.ECE ||| arrive.CWR).val.testBit bit = false := by
       rw [UScalar.val_or, Nat.testBit_or, hece bit hbit, hcwr bit hbit]; rfl
-    split at hfl0
-    · obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
-      split at hi3
-      · rw [← ok_inj hi3]; exact TcpLayerSegmentOut.or_preserves_bit _ _ bit hececwr
-      · split at hi3
-        · rw [← ok_inj hi3]; exact TcpLayerSegmentOut.or_preserves_bit _ _ bit (hece bit hbit)
-        · rw [← ok_inj hi3]
-    · split at hfl0
-      · obtain ⟨fl_a, hfla, hfl0⟩ := bind_ok_inv hfl0
-        have hfla_b : fl_a.val.testBit bit = pl.flags.val.testBit bit := by
-          split at hfla
-          · rw [← ok_inj hfla]; exact TcpLayerSegmentOut.or_preserves_bit _ _ bit (hece bit hbit)
-          · rw [← ok_inj hfla]
-        obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
-        obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
-        split at hi3
-        · rw [← ok_inj hi3, TcpLayerSegmentOut.or_preserves_bit _ _ bit (hcwr bit hbit), hfla_b]
-        · rw [← ok_inj hi3, hfla_b]
-      · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0); rfl
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨fl1, _⟩, hfl1, h⟩ := bind_ok_inv h
-  have hfl1_b (bit : Nat) (hbit : bit = 2 ∨ bit = 4) :
-      fl1.val.testBit bit = pl.flags.val.testBit bit := by
-    split at hfl1
-    · obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
-      obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1)
-      rw [TcpLayerSegmentOut.or_preserves_bit _ _ bit (hurg bit hbit), hfl0_b bit hbit]
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1); exact hfl0_b bit hbit
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  rw [← ok_inj h, hc1_eq]
-  exact ⟨rfl, rfl, hfl1_b⟩
+    unfold TcpEffect.outgoingBaseFlags
+    split
+    · split
+      · exact TcpLayerSegmentOut.or_preserves_bit _ _ bit hececwr
+      · split
+        · exact TcpLayerSegmentOut.or_preserves_bit _ _ bit (hece bit hbit)
+        · rfl
+    · split
+      · dsimp only
+        have h1 : (if c.incarnation.ecn.ece_owed && ((pl.flags &&& arrive.ACK) != 0#u8)
+            then pl.flags ||| arrive.ECE else pl.flags).val.testBit bit =
+            pl.flags.val.testBit bit := by
+          split
+          · exact TcpLayerSegmentOut.or_preserves_bit _ _ bit (hece bit hbit)
+          · rfl
+        split
+        · rw [TcpLayerSegmentOut.or_preserves_bit _ _ bit (hcwr bit hbit), h1]
+        · exact h1
+      · rfl
+  cases (TcpEffect.outgoing_effect iR iM eR eM c pl win o).mp h with
+  | mk _ urgent_run _ _ =>
+    cases urgent_run with
+    | off _ => exact ⟨rfl, rfl, base_b⟩
+    | on _ _ _ =>
+      exact ⟨rfl, rfl, fun bit hbit => by
+        rw [TcpLayerSegmentOut.or_preserves_bit _ _ bit (hurg bit hbit), base_b bit hbit]⟩
 
 /-- `output.Conn.outgoing` writes the window it is given. -/
 theorem outgoing_window {B E : Type}
@@ -144,18 +127,8 @@ theorem outgoing_window {B E : Type}
     (o : fictionet_proto_tcp.segment.Outgoing)
     (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
     o.window = win := by
-  unfold output.Conn.outgoing at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
+  cases (TcpEffect.outgoing_effect iR iM eR eM c pl win o).mp h
+  rfl
 
 /-- A plan flag byte with bit 1 set has the SYN bit. -/
 theorem and_syn_ne_of_testBit (f : U8) (h : f.val.testBit 1 = true) :
@@ -175,31 +148,8 @@ theorem build_window {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan) (b : output.Built)
     (hb : output.Conn.build iR iM eR eM c pl = ok (some b)) :
-    output.Conn.window_field iR iM eR eM c pl.flags = ok b.window := by
-  unfold output.Conn.build at hb
-  obtain ⟨win, hwin, hb⟩ := bind_ok_inv hb
-  suffices same : b.window = win by rw [same]; exact hwin
-  simp only [lift, bind_ok] at hb
-  obtain ⟨nf, -, hb⟩ := bind_ok_inv hb
-  cases nf with
-  | true =>
-    simp only [↓reduceIte] at hb
-    obtain ⟨o_hl, -, hb⟩ := bind_ok_inv hb
-    cases o_hl with
-    | none => cases ok_inj hb
-    | some hl => obtain rfl := Option.some.inj (ok_inj hb); rfl
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hb
-    obtain ⟨⟨_, _⟩, -, hb⟩ := bind_ok_inv hb
-    simp only [uncurry_apply_pair] at hb
-    obtain ⟨_, -, hb⟩ := bind_ok_inv hb
-    obtain ⟨_, -, hb⟩ := bind_ok_inv hb
-    split at hb
-    · obtain rfl := Option.some.inj (ok_inj hb); rfl
-    · obtain ⟨o_hl, -, hb⟩ := bind_ok_inv hb
-      cases o_hl with
-      | none => cases ok_inj hb
-      | some hl => obtain rfl := Option.some.inj (ok_inj hb); rfl
+    output.Conn.window_field iR iM eR eM c pl.flags = ok b.window :=
+  TcpEffect.build_window iR iM eR eM hb
 
 /-- `window_offered` with the right edge at RCV.NXT, far below the lifted ceiling, and an
 empty receive buffer: the free room, the whole buffer (conn.rs `window_offered`: the room
@@ -292,21 +242,29 @@ theorem window_field_syn {B E : Type}
     (hedge : c.incarnation.recv.edge = c.incarnation.recv.next)
     (h : output.Conn.window_field iR iM eR eM c flags = ok w) :
     w.val = min (lw.view c.recv_buffer.storage).length 65535 := by
-  unfold output.Conn.window_field at h
-  simp only [lift, bind_ok, and_syn_ne_of_testBit flags hbit, ↓reduceIte] at h
-  obtain ⟨wo, hwo, hwov⟩ := window_offered_closed_edge iR iM eR eM lw c hring hempty hnext hedge
-  rw [hwo, bind_ok] at h
-  obtain ⟨m, hm, h⟩ := bind_ok_inv h
-  have hmv := TcpEffect.min64_val hm
-  obtain rfl := ok_inj h
-  have h65535 : (65535#u64 : U64).val = 65535 := rfl
-  rw [h65535, hwov] at hmv
-  have hle : m.val ≤ 65535 := by rw [hmv]; exact Nat.min_le_right _ _
-  rw [UScalar.cast_val_eq, hmv]
-  exact Nat.mod_eq_of_lt (by
-    show min (lw.view c.recv_buffer.storage).length 65535 < 2 ^ 16
-    have : (2 : Nat) ^ 16 = 65536 := by norm_num
-    omega)
+  have go : ∀ out, TcpEffect.WindowFieldRun iR iM eR eM c flags out → out = w →
+      w.val = min (lw.view c.recv_buffer.storage).length 65535 := by
+    intro out run heq
+    subst heq
+    match run with
+    | .syn _ offered_ok clamp_ok =>
+      obtain ⟨wo, hwo, hwov⟩ := window_offered_closed_edge iR iM eR eM lw c hring hempty hnext hedge
+      rw [hwo, Result.ok.injEq] at offered_ok
+      subst offered_ok
+      have hmv := TcpEffect.min64_val clamp_ok
+      have h65535 : (65535#u64 : U64).val = 65535 := rfl
+      rw [h65535, hwov] at hmv
+      rw [UScalar.cast_val_eq, hmv]
+      exact Nat.mod_eq_of_lt (by
+        show min (lw.view c.recv_buffer.storage).length 65535 < 2 ^ 16
+        have : (2 : Nat) ^ 16 = 65536 := by norm_num
+        omega)
+    | .scaled not_syn _ _ _ =>
+      exfalso
+      have hsyn := and_syn_ne_of_testBit flags hbit
+      rw [not_syn] at hsyn
+      cases hsyn
+  exact go w ((TcpEffect.window_field_effect iR iM eR eM c flags w).mp h) rfl
 
 end SendLocalAndWire
 

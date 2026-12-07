@@ -23,6 +23,15 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.FinGoes
+import TcpLayer.Effect.Output.PlanEcnHold
+import TcpLayer.Effect.Output.EpHoldsNew
+import TcpLayer.Effect.Output.PlanNewTx
+import TcpLayer.Effect.Output.PlanNewCold
+import TcpLayer.Effect.Output.PlanNewInitial
+import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanOwed
+import TcpLayer.Effect.Output.PlanResend
 
 /-! # TcpLayerTopTimersRowEmitResidualCongGatePlan: what `output.Conn.plan` sends in fast recovery
 
@@ -85,16 +94,6 @@ structure FastRow (c : conn.Conn B E) : Prop where
   cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0
   fin_lt : ∀ at0 : U64, c.incarnation.send.fin = .Sent at0 → at0.val < c.incarnation.send.max.val
 
-private theorem fin_goes_sent_le' (c : conn.Conn B E) (text unsent : U64) (at0 : U64)
-    (h : output.Conn.fin_goes iR iM eR eM c text unsent = ok true)
-    (hs : c.incarnation.send.fin = conn.Fin.Sent at0) :
-    c.incarnation.send.next.val ≤ at0.val := by
-  unfold output.Conn.fin_goes at h
-  rw [hs] at h
-  have h1 := ok_inj h
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
-  exact h1.1
-
 theorem planQuiet_of_ack (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : PlanQuiet pl :=
   TcpLayerTopTimersBurstSent.plan_ack_quiet iR iM eR eM c pl h
@@ -108,57 +107,42 @@ theorem ecn_hold_quiet (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (hnxt : c.incarnation.send.next = c.incarnation.send.max)
     (hfin : ∀ at0 : U64, c.incarnation.send.fin = .Sent at0 → at0.val < c.incarnation.send.max.val)
     (h : output.Conn.plan_ecn_hold iR iM eR eM c u = ok (.Segment pl)) : PlanQuiet pl := by
-  unfold output.Conn.plan_ecn_hold at h
-  obtain ⟨mss, -, h⟩ := bind_ok_inv h
-  obtain ⟨ts, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨f, fs⟩, hf, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hf_eq : f = c.incarnation.send.fin := by
-    cases hfc : c.incarnation.send.fin <;> rw [hfc] at hf <;> exact (Prod.mk.inj (ok_inj hf)).1.symm
-  have hfs : fs = true → ∃ at0, c.incarnation.send.fin = .Sent at0 := by
-    intro hs
-    cases hfc : c.incarnation.send.fin with
-    | None => rw [hfc] at hf; rw [(Prod.mk.inj (ok_inj hf)).2.symm] at hs; cases hs
-    | Queued => rw [hfc] at hf; rw [(Prod.mk.inj (ok_inj hf)).2.symm] at hs; cases hs
-    | Sent at0 => exact ⟨at0, rfl⟩
-  have hc_eq : ({ c with incarnation := { c.incarnation with
-      send := { c.incarnation.send with fin := f } } } : conn.Conn B E) = c := by rw [hf_eq]
-  rw [hc_eq] at h
-  obtain ⟨room, hroom, h⟩ := bind_ok_inv h
-  obtain ⟨r0, hr0, hv⟩ := TcpLayerScoreboard.ok_of_spec
-    (TcpLayerAcceptable.sub0_spec c.incarnation.send.max c.incarnation.send.next)
-  have hroom0 : room.val = 0 := by
-    rw [ok_inj (hroom.symm.trans hr0), hv, hnxt]; omega
-  split at h
-  · rename_i hc
+  have handle_tail : ∀ {out : output.Planned},
+      TcpEffect.PlanEcnHoldTail iR iM eR eM c u out → out = .Segment pl → PlanQuiet pl := by
+    intro out ht heq
+    match ht with
+    | .bare_fin (fin_ok := hb) (send_fin := hsf) =>
+      exfalso
+      simp only [Bool.and_eq_true] at hsf
+      cases hfc : c.incarnation.send.fin with
+      | None | Queued => simp [TcpEffect.finAlreadySent, hfc] at hsf
+      | Sent at0 =>
+        rw [hsf.2] at hb
+        have hle := TcpEffect.fin_goes_sent_le iR iM eR eM c 0#u64 u at0 hb hfc
+        have := hfin at0 hfc
+        rw [hnxt] at hle
+        omega
+    | .keep_alive (kaSeq := i2) .. =>
+      have e := output.Planned.Segment.inj heq; subst e
+      exact planQuiet_ka i2
+    | .ack (ack_ok := ho) .. =>
+      have e := output.Planned.Segment.inj heq; subst e
+      exact planQuiet_of_ack iR iM eR eM c _ ho
+    | .no_ack .. =>
+      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+  match (TcpEffect.plan_ecn_hold_effect iR iM eR eM c u (.Segment pl)).mp h with
+  | .data (retransmitRoom := room) (room_ok := hroom) (can_send := hc) ..
+  | .zero_text (retransmitRoom := room) (room_ok := hroom) (can_send := hc) .. =>
     exfalso
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    have := hc.1.1.1
-    simp only [gt_iff_lt, UScalar.lt_equiv] at this
+    obtain ⟨r0, hr0, hv⟩ := TcpLayerScoreboard.ok_of_spec
+      (TcpLayerAcceptable.sub0_spec c.incarnation.send.max c.incarnation.send.next)
+    have hroom0 : room.val = 0 := by rw [ok_inj (hroom.symm.trans hr0), hv, hnxt]; omega
+    simp only [TcpEffect.ecnHoldCanSend, Bool.and_eq_true, decide_eq_true_eq] at hc
+    have hgt := hc.1.1.1
+    simp only [gt_iff_lt, UScalar.lt_equiv] at hgt
     have z : (0#u64 : U64).val = 0 := rfl
     omega
-  · obtain ⟨b, hb, h⟩ := bind_ok_inv h
-    split at h
-    · rename_i hc
-      exfalso
-      simp only [Bool.and_eq_true] at hc
-      obtain ⟨at0, hat⟩ := hfs hc.1
-      rw [hc.2] at hb
-      have hle := fin_goes_sent_le' iR iM eR eM c 0#u64 u at0 hb hat
-      have := hfin at0 hat
-      rw [hnxt] at hle
-      omega
-    · obtain ⟨b1, -, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨i2, -, h⟩ := bind_ok_inv h
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact planQuiet_ka i2
-      · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-        cases o with
-        | none => by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at h <;> cases ok_inj h
-        | some p =>
-          obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          exact planQuiet_of_ack iR iM eR eM c p ho
+  | .no_room (tail_run := ht) .. => exact handle_tail ht rfl
 
 /-- The `COLD_TX` planner in fast recovery: what it sends with sequence space goes while the
 round's budget has room. -/
@@ -166,164 +150,124 @@ theorem new_tx_gate (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.
     (F : FastRow c)
     (h : output.Conn.plan_new_tx iR iM eR eM c u counted = ok (.Segment pl)) :
     FastPlanGate iR iM eR eM c pl := by
-  unfold output.Conn.plan_new_tx at h
-  split at h
-  · exact Or.inl (ecn_hold_quiet iR iM eR eM c u pl F.nxt F.fin_lt h)
-  · obtain ⟨mss, -, h⟩ := bind_ok_inv h
-    obtain ⟨ts_room, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨r, in_fast⟩, hr, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    rw [F.fast] at hr
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hr)
-    have hc_eq : ({ c with incarnation := { c.incarnation with
-        congestion := { c.incarnation.congestion with recovery := congestion.Recovery.Fast } } } :
-        conn.Conn B E) = c := by rw [← F.fast]
-    rw [hc_eq] at h
-    obtain ⟨hold, hhold, h⟩ := bind_ok_inv h
-    rw [TcpLayerSegmentOut.ep_holds_new_spec] at hhold
-    have hhold_eq := (ok_inj hhold).symm
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · rename_i hgo
-      right; left
-      simp only [Bool.true_and, Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_true,
-        decide_eq_true_eq] at hgo
-      rcases hgo with hno | ⟨-, hlt⟩
-      · have hn2 : ¬ (c.incarnation.send_cold.ep_seg_sent ≥ c.incarnation.send_cold.ep_seg_budget) := by
-          intro hge; rw [hhold_eq] at hno; simp [hge] at hno
-        exact Nat.lt_of_not_le (fun h => hn2 h)
-      · rw [UScalar.lt_equiv] at hlt
-        exact hlt
-    · rename_i hstop
-      left
-      have hhold_t : hold = true := by
-        simp only [Bool.true_and, Bool.or_eq_true, Bool.not_eq_true', Bool.and_eq_true,
-          decide_eq_true_eq, not_or] at hstop
-        exact Classical.not_not.mp hstop.1
-      obtain ⟨b1, -, h⟩ := bind_ok_inv h
-      split at h
-      · rename_i hp
-        exfalso
-        rw [hhold_t] at hp
-        simp at hp
-      · obtain ⟨b2, -, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨i, -, h⟩ := bind_ok_inv h
-          obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          exact planQuiet_ka i
-        · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-          cases o with
-          | none => by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at h <;> cases ok_inj h
-          | some p =>
-            obtain rfl := output.Planned.Segment.inj (ok_inj h)
-            exact planQuiet_of_ack iR iM eR eM c p ho
+  have budget_of_can : ∀ {epHolds epRepairing : Bool},
+      output.Conn.ep_holds_new iR iM eR eM c = ok epHolds →
+      TcpEffect.planNewTxCanSend c u epHolds epRepairing = true →
+      c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val := by
+    intro epHolds epRepairing heph hcan
+    have hfast : TcpEffect.planNewTxInFast c = true := by
+      simp [TcpEffect.planNewTxInFast, F.fast]
+    cases epHolds with
+    | false =>
+      rw [TcpEffect.ep_holds_new_spec, Result.ok.injEq] at heph
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at heph
+      exact Nat.lt_of_not_le (fun hle => heph.1 hle)
+    | true =>
+      simp [TcpEffect.planNewTxCanSend, hfast] at hcan
+      obtain ⟨_, _, budget⟩ := hcan
+      exact budget
+  have handle_tail : ∀ {mss tsRoom : U64} {epHolds : Bool} {out : output.Planned},
+      epHolds = true →
+      TcpEffect.PlanNewTxTail iR iM eR eM c u mss tsRoom epHolds out →
+      out = .Segment pl → FastPlanGate iR iM eR eM c pl := by
+    intro mss tsRoom epHolds out heph htail heq
+    match htail with
+    | .persist_probe (persist_guard := hp) .. =>
+      exfalso
+      have hfast : TcpEffect.planNewTxInFast c = true := by
+        simp [TcpEffect.planNewTxInFast, F.fast]
+      simp [TcpEffect.planNewTxPersistGuard, hfast, heph] at hp
+    | .keep_alive (kaSeq := i) .. =>
+      obtain rfl := output.Planned.Segment.inj heq
+      exact Or.inl (planQuiet_ka i)
+    | .ack (ack_ok := ho) .. =>
+      obtain rfl := output.Planned.Segment.inj heq
+      exact Or.inl (planQuiet_of_ack iR iM eR eM c _ ho)
+    | .no_ack .. =>
+      exfalso
+      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+  match (TcpEffect.plan_new_tx_effect iR iM eR eM c u counted (.Segment pl)).mp h with
+  | .ecn_hold (ecn_ok := hecn) .. =>
+    exact Or.inl (ecn_hold_quiet iR iM eR eM c u pl F.nxt F.fin_lt hecn)
+  | .send (ep_holds_ok := heph) (can_send := hcan) .. =>
+    exact Or.inr (Or.inl (budget_of_can heph hcan))
+  | .zero_text (ep_holds_ok := heph) (can_send := hcan) .. =>
+    exact Or.inr (Or.inl (budget_of_can heph hcan))
+  | .held_by_ep (epHolds := epHolds) (cannot_send := hcannot) (tail_run := htail) .. =>
+    have hfast : TcpEffect.planNewTxInFast c = true := by
+      simp [TcpEffect.planNewTxInFast, F.fast]
+    have hholds : epHolds = true := by
+      cases epHolds with
+      | true => rfl
+      | false => simp [TcpEffect.planNewTxCanSend, hfast] at hcannot
+    exact handle_tail hholds htail rfl
 
 /-- The cold planner of new text in fast recovery. -/
 theorem new_cold_gate (c : conn.Conn B E) (u : U64) (pl : output.Plan) (F : FastRow c)
     (h : output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl)) :
     FastPlanGate iR iM eR eM c pl := by
-  unfold output.Conn.plan_new_cold at h
-  obtain ⟨limited, limitedRun, h⟩ := bind_ok_inv h
-  cases limited with
-  | some selected =>
+  match (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp h with
+  | .limited_transmit (lt_ok := limitedRun) =>
     exfalso
     obtain ⟨⟨_, credit, _⟩, _, _⟩ :=
-      TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u selected limitedRun
+      TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u pl limitedRun
     exact credit F.limited
-  | none =>
-    simp only [lift, bind_ok] at h
-    split at h
-    · unfold output.Conn.plan_new_initial at h
-      simp only [lift, bind_ok] at h
-      split at h
-      · exact new_tx_gate iR iM eR eM c u true pl F h
-      · rename_i hiw htx
-        exfalso
-        have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask F.cold
-        exact tail.2 ⟨bne_iff_ne.mp hiw, by by_contra hne; exact htx (bne_iff_ne.mpr hne)⟩
-    · exact new_tx_gate iR iM eR eM c u false pl F h
+  | .initial (iw_set := hiw) (initial_ok := hinit) .. =>
+    match (TcpEffect.plan_new_initial_effect iR iM eR eM c u (.Segment pl)).mp hinit with
+    | .cold_tx (tx_ok := htx) .. =>
+      exact new_tx_gate iR iM eR eM c u true pl F htx
+    | .hot_pos (clear := hclear) ..
+    | .hot_zero (clear := hclear) .. =>
+      exfalso
+      have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask F.cold
+      exact tail.2 ⟨hiw, hclear⟩
+  | .tx (tx_ok := htx) .. =>
+    exact new_tx_gate iR iM eR eM c u false pl F htx
 
 /-- `plan_new` in fast recovery: `COLD_TX` is set, so the cold planner runs. -/
 theorem new_gate (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
     (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) :
     FastPlanGate iR iM eR eM c pl := by
-  unfold output.Conn.plan_new at h
-  obtain ⟨u, _, h⟩ := bind_ok_inv h
   have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask F.cold
-  have hbody : ∀ c' : conn.Conn B E, c' = c →
-      (do
-        let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
-        let i1 ← lift (i ||| conn.COLD_LIMITED)
-        let i2 ← lift (c'.incarnation.cold_mask &&& i1)
-        if i2 != 0#u8 then output.Conn.plan_new_cold iR iM eR eM c' u
-        else do
-          let (a, text) ← if u > 0#u64 then do
-              let text1 ← output.Conn.sendable_unsent iR iM eR eM c' u c'.incarnation.agreed.send_mss
-              ok (c'.incarnation.agreed, text1)
-            else ok (c'.incarnation.agreed, 0#u64)
-          output.Conn.plan_new_text iR iM eR eM { c' with incarnation.agreed := a } u text) =
-        ok (.Segment pl) →
-      FastPlanGate iR iM eR eM c pl := by
-    intro c' hc' hb; subst c'
-    simp only [lift, bind_ok] at hb
-    split at hb
-    · exact new_cold_gate iR iM eR eM c u pl F hb
-    · rename_i hcold
-      exact absurd tail.1 hcold
-  split at h
-  · obtain ⟨⟨f, b⟩, hfb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hf_eq : f = c.incarnation.send.fin := by
-      cases hf : c.incarnation.send.fin <;> rw [hf] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
-    obtain ⟨⟨owed, b1⟩, hob, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have ho_eq : owed = c.incarnation.keep_alive_owed := by
-      cases ho : c.incarnation.keep_alive_owed <;> rw [ho] at hob <;>
-        exact (Prod.mk.inj (ok_inj hob)).1.symm
-    split at h
-    · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      rw [ho_eq, hf_eq] at ho
-      rw [TcpEffect.segment_or_nothing_eq] at h
-      cases o with
-      | none => cases (ok_inj h)
-      | some p =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inl (planQuiet_of_ack iR iM eR eM c p ho)
-    · rw [ho_eq, hf_eq] at h
-      exact hbody c rfl h
-  · exact hbody c rfl h
+  have hisCold : (c.incarnation.cold_mask &&& TcpEffect.planNewColdMask) ≠ 0#u8 :=
+    bne_iff_ne.mp tail.1
+  match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp h with
+  | .ack_only (o := o) (ack_ok := ho) (seg_ok := hseg) .. =>
+    rw [TcpEffect.segment_or_nothing_eq] at hseg
+    cases o with
+    | none => cases (ok_inj hseg)
+    | some p =>
+      obtain rfl := output.Planned.Segment.inj (ok_inj hseg)
+      exact Or.inl (planQuiet_of_ack iR iM eR eM c p ho)
+  | .cold (unsent := u) (cold_ok := hcold) .. =>
+    exact new_cold_gate iR iM eR eM c u pl F hcold
+  | .warm_zero (not_cold := hnc) .. =>
+    exact absurd hnc hisCold
+  | .warm_pos (not_cold := hnc) .. =>
+    exact absurd hnc hisCold
 
 /-- `plan_owed` in fast recovery, a resend owed. -/
 theorem owed_gate (c : conn.Conn B E) (pl : output.Plan) (F : FastRow c)
     (hres : c.incarnation.resend ≠ .No)
     (h : output.Conn.plan_owed iR iM eR eM c = ok (.Segment pl)) :
     FastPlanGate iR iM eR eM c pl := by
-  unfold output.Conn.plan_owed at h
-  obtain ⟨o, ho, h⟩ := bind_ok_inv h
-  cases o with
-  | none => exact new_gate iR iM eR eM c pl F h
-  | some p =>
-    obtain ⟨held, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
-      cases o1 with
-      | none => cases (ok_inj h)
-      | some a =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inl (planQuiet_of_ack iR iM eR eM c a ho1)
-    · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      unfold output.Conn.plan_resend at ho
-      cases hr : c.incarnation.resend with
-      | No => exact absurd hr hres
-      | Lost => exact Or.inr (Or.inl (F.lost hr))
-      | First =>
-        rw [hr] at ho
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at ho
-        rcases F.first hr with hlt | ⟨hrep, hpa⟩
-        · exact Or.inr (Or.inl hlt)
-        · refine Or.inr (Or.inr ⟨hr, hrep, hpa, ?_⟩)
-          have hc_eq : ({ c with incarnation := { c.incarnation with resend := conn.Resend.First } } :
-              conn.Conn B E) = c := by rw [← hr]
-          rw [hc_eq] at ho
-          exact ho
+  match (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp h with
+  | .none (new_ok := hn) .. =>
+    exact new_gate iR iM eR eM c pl F hn
+  | .direct (resend_some := ho) .. =>
+    match (TcpEffect.plan_resend_effect iR iM eR eM c (some pl)).mp ho with
+    | .lost (is_lost := hl) .. => exact Or.inr (Or.inl (F.lost hl))
+    | .first (not_lost := hnl) (first_ok := hfirst) =>
+      have hfst : c.incarnation.resend = .First := by
+        cases hr : c.incarnation.resend with
+        | No => exact absurd hr hres
+        | First => rfl
+        | Lost => exact absurd hr hnl
+      rcases F.first hfst with hlt | ⟨hrep, hpa⟩
+      · exact Or.inr (Or.inl hlt)
+      · exact Or.inr (Or.inr ⟨hfst, hrep, hpa, hfirst⟩)
+  | .held_ack (ack_some := ho1) .. =>
+    exact Or.inl (planQuiet_of_ack iR iM eR eM c pl ho1)
 
 /-- **What `output.Conn.plan` sends in fast recovery.** On a row with `FastRow`, out of
 SYN-RECEIVED and with SND.NXT past ISS, a planned segment is quiet, goes while the round's

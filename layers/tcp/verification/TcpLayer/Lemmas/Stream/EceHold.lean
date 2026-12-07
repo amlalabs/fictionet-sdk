@@ -41,6 +41,12 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.PlanNewTx
+import TcpLayer.Effect.Output.PlanNewCold
+import TcpLayer.Effect.Output.PlanNewInitial
+import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanOwed
+import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
 
 /-! # TcpLayerTopStreamEceHold: no new data under the ECN timer hold, and `eceTim_new`
@@ -161,11 +167,13 @@ theorem new_tx_within (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : outpu
     (hold : c.incarnation.ecn.timer_hold = true)
     (h : output.Conn.plan_new_tx iR iM eR eM c u counted = ok (.Segment pl)) :
     WithinMax c pl := by
-  unfold output.Conn.plan_new_tx at h
-  split at h
-  · exact ecn_hold_within iR iM eR eM c u pl h
-  · rename_i hn
-    exact absurd hold hn
+  match (TcpEffect.plan_new_tx_effect iR iM eR eM c u counted (.Segment pl)).mp h with
+  | .ecn_hold (ecn_ok := hecn) .. =>
+    exact ecn_hold_within iR iM eR eM c u pl hecn
+  | .send (no_hold := hn) ..
+  | .zero_text (no_hold := hn) ..
+  | .held_by_ep (no_hold := hn) .. =>
+    exact absurd hold (by rw [hn]; decide)
 
 /-- The cold planner of new text under the hold: Limited Transmit refuses, the rest is
 `plan_new_tx`. -/
@@ -174,27 +182,25 @@ theorem new_cold_within (c : conn.Conn B E) (u : U64) (pl : output.Plan)
     (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
     (h : output.Conn.plan_new_cold iR iM eR eM c u = ok (.Segment pl)) :
     WithinMax c pl := by
-  unfold output.Conn.plan_new_cold at h
-  obtain ⟨limited, limitedRun, h⟩ := bind_ok_inv h
-  cases limited with
-  | some selected =>
+  match (TcpEffect.plan_new_cold_effect iR iM eR eM c u (.Segment pl)).mp h with
+  | .limited_transmit (lt_ok := limitedRun) =>
     exfalso
     obtain ⟨⟨_, _, unheld, _⟩, _, _⟩ :=
-      TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u selected limitedRun
+      TcpLayerSegmentOut.plan_limited_transmit_bounds iR iM eR eM c u pl limitedRun
     rw [hold] at unheld
     cases unheld
-  | none =>
-    simp only [lift, bind_ok] at h
-    split at h
-    · unfold output.Conn.plan_new_initial at h
-      simp only [lift, bind_ok] at h
-      split at h
-      · exact new_tx_within iR iM eR eM c u true pl hold h
-      · rename_i hiw htx
-        exfalso
-        have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
-        exact tail.2 ⟨bne_iff_ne.mp hiw, by by_contra hne; exact htx (bne_iff_ne.mpr hne)⟩
-    · exact new_tx_within iR iM eR eM c u false pl hold h
+  | .initial (initial_ok := hinit) .. =>
+    match (TcpEffect.plan_new_initial_effect iR iM eR eM c u (.Segment pl)).mp hinit with
+    | .cold_tx (tx_ok := htx) .. =>
+      exact new_tx_within iR iM eR eM c u true pl hold htx
+    | .hot_pos (clear := hclr) ..
+    | .hot_zero (clear := hclr) .. =>
+      exfalso
+      have htx : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
+        simpa [UScalar.val_and] using congrArg UScalar.val hclr
+      exact cold htx
+  | .tx (tx_ok := htx) .. =>
+    exact new_tx_within iR iM eR eM c u false pl hold htx
 
 /-- `plan_new` under the hold: `COLD_TX` is set, so the cold planner runs. -/
 theorem new_within (c : conn.Conn B E) (pl : output.Plan)
@@ -202,49 +208,16 @@ theorem new_within (c : conn.Conn B E) (pl : output.Plan)
     (cold : (c.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0)
     (h : output.Conn.plan_new iR iM eR eM c = ok (.Segment pl)) :
     WithinMax c pl := by
-  unfold output.Conn.plan_new at h
-  obtain ⟨u, _, h⟩ := bind_ok_inv h
-  have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
-  have hbody : ∀ c' : conn.Conn B E, c' = c →
-      (do
-        let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
-        let i1 ← lift (i ||| conn.COLD_LIMITED)
-        let i2 ← lift (c'.incarnation.cold_mask &&& i1)
-        if i2 != 0#u8 then output.Conn.plan_new_cold iR iM eR eM c' u
-        else do
-          let (a, text) ← if u > 0#u64 then do
-              let text1 ← output.Conn.sendable_unsent iR iM eR eM c' u c'.incarnation.agreed.send_mss
-              ok (c'.incarnation.agreed, text1)
-            else ok (c'.incarnation.agreed, 0#u64)
-          output.Conn.plan_new_text iR iM eR eM { c' with incarnation.agreed := a } u text) =
-        ok (.Segment pl) →
-      WithinMax c pl := by
-    intro c' hc' hb; subst c'
-    simp only [lift, bind_ok] at hb
-    split at hb
-    · exact new_cold_within iR iM eR eM c u pl hold cold hb
-    · rename_i hcold
-      exact absurd tail.1 hcold
-  split at h
-  · obtain ⟨⟨f, b⟩, hfb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hf_eq : f = c.incarnation.send.fin := by
-      cases hf : c.incarnation.send.fin <;> rw [hf] at hfb <;> exact (Prod.mk.inj (ok_inj hfb)).1.symm
-    obtain ⟨⟨owed, b1⟩, hob, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have ho_eq : owed = c.incarnation.keep_alive_owed := by
-      cases ho : c.incarnation.keep_alive_owed <;> rw [ho] at hob <;>
-        exact (Prod.mk.inj (ok_inj hob)).1.symm
-    split at h
-    · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-      rw [ho_eq, hf_eq] at ho
-      rw [TcpEffect.segment_or_nothing_eq] at h
-      cases o with
-      | none => cases (ok_inj h)
-      | some p =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact withinMax_of_quiet c p (planQuiet_of_ack iR iM eR eM c p ho)
-    · rw [ho_eq, hf_eq] at h
-      exact hbody c rfl h
-  · exact hbody c rfl h
+  match (TcpEffect.plan_new_effect iR iM eR eM c (.Segment pl)).mp h with
+  | .ack_only (ack_ok := ho) (seg_ok := hseg) .. =>
+    obtain rfl := TcpEffect.segment_or_nothing_segment.mp hseg
+    exact withinMax_of_quiet c pl (planQuiet_of_ack iR iM eR eM c pl ho)
+  | .cold (unsent := u) (cold_ok := hcold) .. =>
+    exact new_cold_within iR iM eR eM c u pl hold cold hcold
+  | .warm_zero (not_cold := hnc) ..
+  | .warm_pos (not_cold := hnc) .. =>
+    have tail := TcpLayerTopTimersBurstSent.textColdTail_of_tx c.incarnation.cold_mask cold
+    exact absurd tail.1 (by rw [TcpEffect.planNewColdMask] at hnc; simp [hnc])
 
 /-- `plan_owed` under the hold: a resend ends by SND.MAX, the rest is `plan_new` or an ACK. -/
 theorem owed_within (c : conn.Conn B E) (pl : output.Plan)
@@ -257,51 +230,22 @@ theorem owed_within (c : conn.Conn B E) (pl : output.Plan)
           r.2 ≤ c.incarnation.send.max.val)
     (h : output.Conn.plan_owed iR iM eR eM c = ok (.Segment pl)) :
     WithinMax c pl := by
-  unfold output.Conn.plan_owed at h
-  obtain ⟨o, ho, h⟩ := bind_ok_inv h
-  cases o with
-  | none => exact new_within iR iM eR eM c pl hold cold h
-  | some p =>
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
-      cases o1 with
-      | none => cases (ok_inj h)
-      | some a =>
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact withinMax_of_quiet c a (planQuiet_of_ack iR iM eR eM c a ho1)
-    · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-      unfold output.Conn.plan_resend at ho
-      have first : output.Conn.plan_first iR iM eR eM c = ok (some p) → WithinMax c p := by
-        intro hf
-        have bound := (TcpLayerSegmentOut.plan_first_ok iR iM eR eM c p hf).2.1
-        unfold WithinMax
-        rcases Nat.eq_zero_or_pos p.text.val with h0 | _
-        · exact Or.inl h0
-        · right; omega
-      cases hr : c.incarnation.resend with
-      | No =>
-        rw [hr] at ho
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at ho
-        have hc_eq : ({ c with incarnation := { c.incarnation with resend := conn.Resend.No } } :
-            conn.Conn B E) = c := by rw [← hr]
-        rw [hc_eq] at ho
-        exact first ho
-      | First =>
-        rw [hr] at ho
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at ho
-        have hc_eq : ({ c with incarnation := { c.incarnation with resend := conn.Resend.First } } :
-            conn.Conn B E) = c := by rw [← hr]
-        rw [hc_eq] at ho
-        exact first ho
-      | Lost =>
-        rw [hr] at ho
-        simp only [bind_ok, uncurry_apply_pair, ↓reduceIte] at ho
-        have hc_eq : ({ c with incarnation := { c.incarnation with resend := conn.Resend.Lost } } :
-            conn.Conn B E) = c := by rw [← hr]
-        rw [hc_eq] at ho
-        obtain ⟨lw, hap, hin⟩ := hlost hr
-        exact Or.inr (Nat.le_of_lt (TcpLayerSackRecovery.plan_lost_within iR iM eR eM lw c p ho hap hin).2.1)
+  match (TcpEffect.plan_owed_effect iR iM eR eM c (.Segment pl)).mp h with
+  | .none (new_ok := hnew) .. =>
+    exact new_within iR iM eR eM c pl hold cold hnew
+  | .held_ack (ack_some := ha) .. =>
+    exact withinMax_of_quiet c pl (planQuiet_of_ack iR iM eR eM c pl ha)
+  | .direct (resend_some := ho) .. =>
+    match (TcpEffect.plan_resend_effect iR iM eR eM c (some pl)).mp ho with
+    | .lost (is_lost := hr) (lost_ok := hl) =>
+      obtain ⟨lw, hap, hin⟩ := hlost hr
+      exact Or.inr (Nat.le_of_lt (TcpLayerSackRecovery.plan_lost_within iR iM eR eM lw c pl hl hap hin).2.1)
+    | .first (first_ok := hf) .. =>
+      have bound := (TcpLayerSegmentOut.plan_first_ok iR iM eR eM c pl hf).2.1
+      unfold WithinMax
+      rcases Nat.eq_zero_or_pos pl.text.val with h0 | _
+      · exact Or.inl h0
+      · right; omega
 
 /-- **What `output.Conn.plan` sends under the ECN timer hold**: with the hold and the `COLD_TX`
 bit, a planned segment has no text past SND.MAX. -/

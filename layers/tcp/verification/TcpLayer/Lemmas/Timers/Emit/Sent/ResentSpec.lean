@@ -21,6 +21,11 @@ import CoreProofs.Effect.Rtt.Rto
 import TcpLayer.Effect.Congestion.InitialWindow
 import TcpLayer.Effect.Congestion.IdleRestart
 import TcpLayer.Effect.Congestion.CubicIdleRestart
+import TcpLayer.Effect.Output.Resent
+import TcpLayer.Effect.Output.AfterFinSent
+import TcpLayer.Effect.Output.SentKarn
+import TcpLayer.Effect.Output.SentZwp
+import TcpLayer.Effect.Output.RoundSent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,11 +72,11 @@ theorem resent_spec {B E : Type}
                   row.incarnation.send_cold.ep_seg_budget.val ≤ min (row.incarnation.send_cold.ep_seg_sent.val + 1) seq.FAR.val
                 then conn.Resend.No else row.incarnation.resend,
               incarnation.send_cold := { row.incarnation.send_cold with rxt := rxt', room := room', sack_resent := sr' } })) := by
-  unfold output.Conn.resent
   by_cases hskip : prev_max.val ≤ start.val ∨ text = 0#u64
   · have hb : (decide (start >= prev_max) || decide (text = 0#u64)) = true := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, uscalar_ge_iff]; exact hskip
-    refine ⟨{ row with incarnation.resend := conn.Resend.No }, by rw [ite_eq_left hb], fun _ => rfl, fun h => ?_⟩
+    refine ⟨_, (TcpEffect.resent_effect bR bM eR eM row start text prev_max _).mpr (.not_resend hb),
+      fun _ => rfl, fun h => ?_⟩
     rcases hskip with h1 | h2
     · omega
     · exact absurd h2 h.2
@@ -82,59 +87,50 @@ theorem resent_spec {B E : Type}
       by_contra hc
       have : text.val = 0 := by omega
       exact hnz (UScalar.eq_of_val_eq this)
-    have hb : ¬ ((decide (start >= prev_max) || decide (text = 0#u64)) = true) := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq, uscalar_ge_iff]; exact hskip
-    rw [ite_eq_right hb]
+    have hb : (decide (start >= prev_max) || decide (text = 0#u64)) = false := by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, uscalar_ge_iff]
+      exact ⟨by omega, hnz⟩
     obtain ⟨rxt', hrxt', hrxtv⟩ := ok_of_spec
       (UScalar.add_spec (x := start) (y := text) (by simpa [U64.max] using hadd hlt htpos))
-    rw [hrxt', bind_ok]
-    set isSack : Bool := match row.incarnation.congestion.repair with | .Sack => true | .Partial => false
-    apply bind_exists_of_ok (row.incarnation.congestion.repair, isSack)
-      (by dsimp only [isSack]; cases row.incarnation.congestion.repair <;> rfl)
-    simp only [uncurry_apply_pair]
-    set sr' : U64 := match row.incarnation.congestion.repair with
-      | .Sack => core.num.U64.saturating_add row.incarnation.send_cold.sack_resent text
-      | .Partial => row.incarnation.send_cold.sack_resent
-    have hsr_eq : (if isSack = true
-        then ok (core.num.U64.saturating_add row.incarnation.send_cold.sack_resent text)
-        else ok row.incarnation.send_cold.sack_resent) = ok sr' := by
-      cases hrep : row.incarnation.congestion.repair <;> simp only [isSack, sr', hrep] <;> rfl
-    rw [hsr_eq, bind_ok]
-    set isFirst : Bool := match row.incarnation.resend with | .First => true | _ => false
-    apply bind_exists_of_ok (row.incarnation.resend, isFirst)
-      (by dsimp only [isFirst]; cases row.incarnation.resend <;> rfl)
-    simp only [uncurry_apply_pair]
-    have hcong_eq : { row.incarnation.congestion with repair := row.incarnation.congestion.repair } = row.incarnation.congestion := rfl
     obtain ⟨room', hroom', hroomv⟩ := seq_sub0_spec row.incarnation.send_cold.room text
-    cases hres : row.incarnation.resend with
-    | First =>
-      have hisF : isFirst = true := by dsimp only [isFirst]; rw [hres]
-      simp only [hisF, ↓reduceIte, hcong_eq]
-      exact ⟨_, rfl, fun h => absurd h hskip, fun _ =>
-        ⟨rxt', room', hrxtv, hroomv, fun _ => rfl, fun h => absurd rfl h⟩⟩
-    | No | Lost =>
-      have hne_f : isFirst = false := by dsimp only [isFirst]; rw [hres]
-      simp only [hne_f, Bool.false_eq_true, ↓reduceIte, hroom', bind_ok, lift, hcong_eq]
-      set ep1 := core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64
-      have hep1v : ep1.val = min (row.incarnation.send_cold.ep_seg_sent.val + 1) seq.FAR.val :=
+    by_cases hres : row.incarnation.resend = .First
+    · refine ⟨_, (TcpEffect.resent_effect bR bM eR eM row start text prev_max _).mpr
+        (.first hb hrxt' hres), fun h => absurd h hskip, fun _ =>
+        ⟨rxt', room', hrxtv, hroomv, fun _ => by
+          unfold TcpEffect.resentFirstRow TcpEffect.resentSackCount
+          cases row.incarnation.congestion.repair <;> rfl,
+          fun h => absurd hres h⟩⟩
+    · refine ⟨_, (TcpEffect.resent_effect bR bM eR eM row start text prev_max _).mpr
+        (.other hb hrxt' hres hroom'), fun h => absurd h hskip, fun _ =>
+        ⟨rxt', room', hrxtv, hroomv, fun h => absurd h hres, fun _ => ?_⟩⟩
+      have hep1v : (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64).val =
+          min (row.incarnation.send_cold.ep_seg_sent.val + 1) seq.FAR.val :=
         u64_sat_add_val row.incarnation.send_cold.ep_seg_sent 1#u64
-      have hcond_iff : (decide (room' < row.incarnation.congestion.mss) || decide (ep1 >= row.incarnation.send_cold.ep_seg_budget)) = true ↔
+      have hcond_iff : (decide (room' < row.incarnation.congestion.mss) ||
+          decide (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64 ≥
+            row.incarnation.send_cold.ep_seg_budget)) = true ↔
           (room'.val < row.incarnation.congestion.mss.val ∨
            row.incarnation.send_cold.ep_seg_budget.val ≤ min (row.incarnation.send_cold.ep_seg_sent.val + 1) seq.FAR.val) := by
         simp [UScalar.lt_equiv, uscalar_ge_iff, hep1v]
+      rw [show TcpEffect.resentLostRow row rxt' text room' =
+          { row with
+            incarnation.resend := if (decide (room' < row.incarnation.congestion.mss) ||
+                decide (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64 ≥
+                  row.incarnation.send_cold.ep_seg_budget)) = true
+              then conn.Resend.No else row.incarnation.resend,
+            incarnation.send_cold := { row.incarnation.send_cold with
+              rxt := rxt', room := room', sack_resent := TcpEffect.resentSackCount row text } } from rfl]
+      unfold TcpEffect.resentSackCount
       by_cases hc : room'.val < row.incarnation.congestion.mss.val ∨
           row.incarnation.send_cold.ep_seg_budget.val ≤ min (row.incarnation.send_cold.ep_seg_sent.val + 1) seq.FAR.val
-      · have hct := hcond_iff.mpr hc
-        simp only [hct, ↓reduceIte]
-        refine ⟨_, rfl, fun h => absurd h hskip, fun _ =>
-          ⟨rxt', room', hrxtv, hroomv, (fun h => by cases h), fun _ => ?_⟩⟩
-        rw [ite_eq_left hc]
-      · have hcf : ¬ ((decide (room' < row.incarnation.congestion.mss) || decide (ep1 >= row.incarnation.send_cold.ep_seg_budget)) = true) :=
-          fun ht => hc (hcond_iff.mp ht)
-        simp only [hcf, ↓reduceIte]
-        refine ⟨_, rfl, fun h => absurd h hskip, fun _ =>
-          ⟨rxt', room', hrxtv, hroomv, (fun h => by cases h), fun _ => ?_⟩⟩
-        rw [ite_eq_right hc]
+      · rw [ite_eq_left (hcond_iff.mpr hc), ite_eq_left hc]
+        cases row.incarnation.congestion.repair <;> rfl
+      · have hcf : (decide (room' < row.incarnation.congestion.mss) ||
+            decide (core.num.U64.saturating_add row.incarnation.send_cold.ep_seg_sent 1#u64 ≥
+              row.incarnation.send_cold.ep_seg_budget)) = false :=
+          Bool.eq_false_iff.mpr (fun ht => hc (hcond_iff.mp ht))
+        rw [ite_eq_right (fun ht => by rw [hcf] at ht; cases ht), ite_eq_right hc]
+        cases row.incarnation.congestion.repair <;> rfl
 
 /-! ## 2. `alive.Conn.idle_sent`, `after_fin_sent`, `sent_karn` -/
 
@@ -157,29 +153,7 @@ theorem idle_sent_spec {B E : Type}
           else row.incarnation.outstanding_since } :=
   TcpEffect.idle_sent_eq bR bM eR eM row plan now
 
-theorem after_fin_sent_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) :
-    output.Conn.after_fin_sent bR bM eR eM row =
-      ok { row with
-        incarnation.state := match row.incarnation.state with
-          | .SynReceived | .Established => conn.State.FinWait1
-          | .CloseWait => conn.State.LastAck
-          | s => s
-        reopen := match row.incarnation.state with
-          | .SynReceived => if row.reopen.from_tw then
-              { row.reopen with saved := none, from_tw := false }
-            else row.reopen
-          | _ => row.reopen } := by
-  unfold output.Conn.after_fin_sent
-  have unchanged (state : conn.State) (eq : row.incarnation.state = state) :
-      { row with incarnation.state := state } = row := by
-    rw [← eq]
-  cases value : row.incarnation.state <;> simp only [value]
-  all_goals first
-    | exact congrArg ok (unchanged _ value).symm
-    | cases reopened : row.reopen.from_tw <;> simp [reopened]
+export TcpEffect (after_fin_sent_spec)
 
 open Classical in
 theorem sent_karn_spec {B E : Type}
@@ -192,21 +166,15 @@ theorem sent_karn_spec {B E : Type}
           else if row.incarnation.karn.active = false ∧ row.incarnation.agreed.stamps = conn.Stamps.Off
           then { row with incarnation.karn := { seq := endSeq, sent_at := now, active := true } }
           else row) := by
-  unfold output.Conn.sent_karn
-  have hag_eq : ∀ s, row.incarnation.agreed.stamps = s → { row.incarnation.agreed with stamps := s } = row.incarnation.agreed := by
-    intro s hs; cases hag : row.incarnation.agreed; rw [hag] at hs; dsimp only at hs; rw [hs]
+  rw [TcpEffect.sent_karn_eq]
+  unfold TcpEffect.sentKarnValue
   by_cases hlt : seqNo.val < prev_max.val
   · have hb : seqNo < prev_max := by simpa [UScalar.lt_equiv] using hlt
     simp [hlt, hb]
   · have hb : ¬ (seqNo < prev_max) := by simpa [UScalar.lt_equiv] using hlt
     simp only [hlt, hb, ↓reduceIte]
-    cases hs : row.incarnation.agreed.stamps with
-    | On => simp [hs, hag_eq _ hs]
-    | Off =>
-      simp only [bind_ok, Bool.and_true]
-      cases ha : row.incarnation.karn.active with
-      | true => simp [ha, hs, hag_eq _ hs]
-      | false => simp [ha, hs, hag_eq _ hs]
+    cases hs : row.incarnation.agreed.stamps <;> cases ha : row.incarnation.karn.active <;>
+      simp [hs, ha]
 
 /-! ## 3. `output.Conn.sent_zwp` and `output.Conn.sent_cold` -/
 
@@ -237,58 +205,34 @@ theorem sent_zwp_spec {B E : Type}
             else
               { row with incarnation.retrans := { row.incarnation.retrans with
                   probe_since := ps', probe_at := pat' } }) := by
-  unfold output.Conn.sent_zwp
-  simp only [lift, bind_ok]
-  by_cases hsyn : (plan.flags &&& arrive.SYN) = 0#u8
-  · simp only [hsyn, ne_eq, not_true_eq_false, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    have hps_iff :
-        (((decide (endSeq > plan.seq) && decide (plan.seq <= row.incarnation.send.una)) &&
-          decide (endSeq > row.incarnation.send.una)) && decide (row.incarnation.retrans.probe_since = seq.FAR)) = true ↔
+  rw [TcpEffect.sent_zwp_eq]
+  unfold TcpEffect.sentZwpRow TcpEffect.sentZwpProbeSince TcpEffect.sentZwpProbeAnswered
+    TcpEffect.sentZwpProbeSeen TcpEffect.sentZwpProbeAt probeAtAfter
+  by_cases hsyn : (plan.flags &&& arrive.SYN) ≠ 0#u8
+  · rw [ite_eq_left hsyn, ite_eq_left hsyn]
+  · rw [ite_eq_right hsyn, ite_eq_right hsyn]
+    have hps_iff : (endSeq > plan.seq ∧ plan.seq ≤ row.incarnation.send.una ∧
+        endSeq > row.incarnation.send.una ∧ row.incarnation.retrans.probe_since = seq.FAR) ↔
         (plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
-         row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR) := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq, uscalar_gt_iff, UScalar.le_equiv]
-      tauto
-    set ps' : U64 :=
-      if plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
-         row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR
-      then now else row.incarnation.retrans.probe_since
+        row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR) := by
+      simp only [gt_iff_lt, UScalar.lt_equiv, UScalar.le_equiv]
     have hps_eq :
-        (if (((decide (endSeq > plan.seq) && decide (plan.seq <= row.incarnation.send.una)) &&
-            decide (endSeq > row.incarnation.send.una)) && decide (row.incarnation.retrans.probe_since = seq.FAR)) = true
-         then ok now else ok row.incarnation.retrans.probe_since) = ok ps' := by
+        (if endSeq > plan.seq ∧ plan.seq ≤ row.incarnation.send.una ∧
+            endSeq > row.incarnation.send.una ∧ row.incarnation.retrans.probe_since = seq.FAR
+          then now else row.incarnation.retrans.probe_since) =
+        (if plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
+            row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR
+          then now else row.incarnation.retrans.probe_since) := by
       by_cases h : plan.seq.val < endSeq.val ∧ plan.seq.val ≤ row.incarnation.send.una.val ∧
           row.incarnation.send.una.val < endSeq.val ∧ row.incarnation.retrans.probe_since = seq.FAR
-      · simp [ps', h, hps_iff.mpr h]
-      · have hf : ¬ ((((decide (endSeq > plan.seq) && decide (plan.seq <= row.incarnation.send.una)) &&
-            decide (endSeq > row.incarnation.send.una)) && decide (row.incarnation.retrans.probe_since = seq.FAR)) = true) :=
-          fun ht => h (hps_iff.mp ht)
-        simp [ps', h, hf]
-    rw [hps_eq, bind_ok]
-    have hc_iff : ((((decide (prevMax = row.incarnation.send.una) && decide (plan.seq = prevMax)) &&
-        decide (plan.text = 1#u64)) && decide ((plan.flags &&& arrive.FIN) = 0#u8)) = true) ↔
-        (prevMax = row.incarnation.send.una ∧ plan.seq = prevMax ∧ plan.text = 1#u64 ∧
-          (plan.flags &&& arrive.FIN) = 0#u8) := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]; tauto
-    by_cases hp : prevMax = row.incarnation.send.una ∧ plan.seq = prevMax ∧ plan.text = 1#u64 ∧
-        (plan.flags &&& arrive.FIN) = 0#u8
-    · have hpat : probeAtAfter row.incarnation plan prevMax = prevMax := by
-        unfold probeAtAfter; simp only [hp, and_self, ↓reduceIte]
-      have hc := hc_iff.mpr hp
-      have ht : 0 < plan.text.val := by rw [hp.2.2.1]; decide
-      have hgt : plan.text > 0#u64 := by simpa [uscalar_gt_iff] using ht
-      simp [hpat, hc, hgt, ht]
-    · have hpat : probeAtAfter row.incarnation plan prevMax = row.incarnation.retrans.probe_at := by
-        unfold probeAtAfter; simp only [hp, ↓reduceIte]
-      have hc : ((((decide (prevMax = row.incarnation.send.una) && decide (plan.seq = prevMax)) &&
-          decide (plan.text = 1#u64)) && decide ((plan.flags &&& arrive.FIN) = 0#u8)) = true) = False :=
-        eq_false (fun h => hp (hc_iff.mp h))
-      by_cases ht : 0 < plan.text.val
-      · have hgt : plan.text > 0#u64 := by simpa [uscalar_gt_iff] using ht
-        simp [hpat, hc, hgt, ht]
-      · have hngt : ¬ (plan.text > 0#u64) := by simpa [uscalar_gt_iff] using ht
-        simp [hpat, hc, hngt, ht]
-  · have hb : ((plan.flags &&& arrive.SYN) != 0#u8) = true := by simp [hsyn]
-    simp [hsyn, hb]
+      · rw [ite_eq_left (hps_iff.mpr h), ite_eq_left h]
+      · rw [ite_eq_right (fun ht => h (hps_iff.mp ht)), ite_eq_right h]
+    rw [hps_eq]
+    by_cases ht : 0 < plan.text.val
+    · have ht' : plan.text > 0#u64 := by simpa [uscalar_gt_iff] using ht
+      simp only [ht, ht', ↓reduceIte]
+    · have ht' : ¬ (plan.text > 0#u64) := by simpa [uscalar_gt_iff] using ht
+      simp only [ht, ht', ↓reduceIte]
 
 def timerResentEndAfter (cold : conn.SendCold)
     (una iss seqNo prevMax endSeq window : U64) (synFlags : U8) (inTimeout : Bool) : Nat :=
@@ -404,10 +348,6 @@ def roundSentCold (cold : conn.SendCold) (mrs : Option U64) (rr start now : U64)
     ep_round_until :=
       TcpEffect.greater cold.ep_round_until (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64)) }
 
-private theorem ite_ok_eq {α : Type} (c : Prop) [Decidable c] (a b : α) :
-    (if c then ok a else ok b : Result α) = ok (if c then a else b) := by
-  split <;> rfl
-
 /-- `round_sent` (output.rs) always returns `roundSentCold` for some round RTT. -/
 theorem round_sent_spec (cold : conn.SendCold) (rtt : fictionet_core.rtt.Tcp)
     (mrs : Option U64) (start now : U64) :
@@ -420,10 +360,26 @@ theorem round_sent_spec (cold : conn.SendCold) (rtt : fictionet_core.rtt.Tcp)
       have hnz : fictionet_core.rtt.SCALE.val ≠ 0 := by unfold fictionet_core.rtt.SCALE; decide
       obtain ⟨q, hq, _⟩ := ok_of_spec (UScalar.div_ceil.spec est.smoothed.upper fictionet_core.rtt.SCALE hnz)
       exact ⟨some (UScalar.cast .U64 q), by simp only [core.num.U128.div_ceil, hq, bind_ok, lift]⟩
-  unfold output.round_sent
-  cases mrs <;> cases sm <;>
-    simp only [hsm, bind_ok, lift, CoreEffect.Rtt.rto_eq, TcpEffect.max64_eq, ite_ok_eq, Option.getD_none, Option.getD_some] <;>
-    exact ⟨_, rfl⟩
+  cases sm with
+  | some srtt =>
+    refine ⟨srtt, (TcpEffect.round_sent_effect cold rtt mrs start now _).mpr ?_⟩
+    have hm_eq : TcpEffect.roundMinRtt mrs = mrs.getD 0#u64 := by cases mrs <;> rfl
+    simpa [TcpEffect.roundSentCold, roundSentCold, hm_eq] using
+      TcpEffect.RoundSentRun.smoothed (cold := cold) (rtt := rtt) (minRttSample := mrs)
+        (start := start) (now := now) hsm (TcpEffect.max64_eq _ _) (TcpEffect.max64_eq _ _)
+        (TcpEffect.max64_eq _ _)
+  | none =>
+    have hrto : fictionet_core.rtt.Tcp.impl.rto rtt = ok rtt.rto := CoreEffect.Rtt.rto_eq rtt
+    set rr := TcpEffect.greater (TcpEffect.clampRto64 rtt.rto) (TcpEffect.roundMinRtt mrs)
+    refine ⟨rr, (TcpEffect.round_sent_effect cold rtt mrs start now _).mpr ?_⟩
+    have hm_eq : TcpEffect.roundMinRtt mrs = mrs.getD 0#u64 := by cases mrs <;> rfl
+    have hmr := TcpEffect.max64_eq rr 1#u64
+    have hru := TcpEffect.max64_eq cold.ep_round_until
+      (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64))
+    simpa [TcpEffect.roundSentCold, roundSentCold, hm_eq] using
+      TcpEffect.RoundSentRun.fallback (cold := cold) (rtt := rtt) (minRttSample := mrs)
+        (start := start) (now := now) hsm hrto (TcpEffect.max64_eq _ _) (TcpEffect.max64_eq _ _)
+        hmr hru
 
 /-- What `round_sent` returned is `roundSentCold` for some round RTT. -/
 theorem round_sent_ok {cold sc : conn.SendCold} {rtt : fictionet_core.rtt.Tcp}

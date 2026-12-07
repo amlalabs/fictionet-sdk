@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
+import TcpLayer.Effect.Output.ArmDeferredFirst
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -99,34 +99,45 @@ theorem arm_deferred_first_spec
           else core.num.U64.saturating_add now rto
         conn.Conn.set_retransmit iR iM eR eM armed deadline
       else ok row := by
-  unfold output.Conn.arm_deferred_first canArmDeferredFirst
-  have keepHandoff (mark : conn.FirstHandoff) (eq : row.incarnation.retrans.first_handoff = mark) :
-      ({ row with incarnation.retrans.first_handoff := mark } : conn.Conn B E) = row := by
-    rw [← eq]
-  by_cases full : row.incarnation.send.max = row.incarnation.send.una
-  · by_cases timer : row.incarnation.timers.retransmit = seq.FAR
-    · cases mark : row.incarnation.retrans.first_handoff with
-      | Deferred => simp [full, timer, mark, bind_ok, keepHandoff _ mark]
-      | None =>
-        by_cases position : plan.seq = row.incarnation.send.una
-        · have idleState (st : conn.State) (eq : row.incarnation.state = st) :
-              ({ row with
-                incarnation.state := st,
-                incarnation.retrans.first_handoff := .None } : conn.Conn B E) = row := by
-            rw [← eq, ← mark]
-          have withClock (st : conn.State) (eq : row.incarnation.state = st) (tx : conn.RetransLimits) :
-              ({ row with incarnation.state := st, incarnation.retrans := tx } : conn.Conn B E) =
-                { row with incarnation.retrans := tx } := by rw [← eq]
-          cases state : row.incarnation.state <;>
-            simp [full, timer, mark, position, state, bind_ok, lift, idleState _ state,
-              withClock _ state] <;>
-            by_cases syn : row.incarnation.send.una.val = row.incarnation.send.iss.val <;>
-            by_cases window : row.incarnation.send.window = 0#u64 <;>
-            by_cases held : row.incarnation.ecn.timer_hold = true <;>
-            simp [syn, window, held, bind_ok]
-        · simp [full, timer, mark, position, bind_ok, keepHandoff _ mark]
-    · simp [full, timer]
-  · simp [full]
+  have helig : canArmDeferredFirst row plan = TcpEffect.armDeferredEligible row plan := by
+    unfold canArmDeferredFirst TcpEffect.armDeferredEligible TcpEffect.armDeferredActiveState
+    cases row.incarnation.state <;> rfl
+  have harm_eq : ({ row with
+      incarnation.retrans := { row.incarnation.retrans with
+        retry_since := now
+        r1_advised := false
+        retransmissions := 0#u8
+        first_handoff := .Deferred
+        probe_since := if row.incarnation.send.una != row.incarnation.send.iss then
+          if row.incarnation.send.window = 0#u64 then now else row.incarnation.retrans.probe_since
+          else row.incarnation.retrans.probe_since } } : conn.Conn B E) =
+      TcpEffect.armDeferredMarked row now := by
+    unfold TcpEffect.armDeferredMarked TcpEffect.armDeferredProbeSince
+    by_cases h1 : row.incarnation.send.una != row.incarnation.send.iss
+    · by_cases h2 : row.incarnation.send.window = 0#u64 <;> simp [h1, h2]
+    · simp [h1]
+  cases he : canArmDeferredFirst row plan with
+  | false =>
+    rw [ite_eq_right_of_eq_false (h := eq_false Bool.false_ne_true)]
+    exact TcpEffect.arm_deferred_first_of_run iR iM eR eM (.unchanged (helig.symm.trans he))
+  | true =>
+    rw [ite_eq_left_of_eq_true (h := eq_true rfl), harm_eq]
+    obtain ⟨rto, hrto, -⟩ := TcpEffect.rto_ms_exists iR iM eR eM (TcpEffect.armDeferredMarked row now)
+    let dl := if row.incarnation.ecn.timer_hold then row.incarnation.timers.retransmit
+      else core.num.U64.saturating_add now rto
+    obtain ⟨w, hsettle, -⟩ := TcpEffect.settle_exists { row.incarnation.timers with retransmit := dl }
+    have hset : conn.Conn.set_retransmit iR iM eR eM (TcpEffect.armDeferredMarked row now) dl =
+        ok { TcpEffect.armDeferredMarked row now with
+          incarnation.timers := { row.incarnation.timers with retransmit := dl, wake := w } } := by
+      rewrite [conn.Conn.set_retransmit_eq]
+      change (Aeneas.Std.bind (conn.Timers.settle { row.incarnation.timers with retransmit := dl }) _) = _
+      rw [hsettle, bind_ok]
+    have hrun := TcpEffect.arm_deferred_first_of_run iR iM eR eM
+      (.armed (helig.symm.trans he) hrto hset)
+    rw [hrun]
+    change _ = (Aeneas.Std.bind (conn.Conn.rto_ms iR iM eR eM (TcpEffect.armDeferredMarked row now)) _)
+    rw [hrto, bind_ok]
+    exact hset.symm
 
 /-- A repeated callback keeps the original handoff even if its deadline
 saturated at FAR. -/

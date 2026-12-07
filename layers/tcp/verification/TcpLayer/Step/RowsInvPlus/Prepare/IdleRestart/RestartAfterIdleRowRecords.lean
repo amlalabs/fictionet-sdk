@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Row.Recovery.FastGate
 import TcpLayer.Lemmas.Row.Recovery.Received
 import TcpLayer.Lemmas.Row.Recovery.RetransOriginSyncSame
 import TcpLayer.Lemmas.Row.Recovery.Round
+import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.Sack.First
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -99,20 +100,17 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       (c2.cwnd.val = row.incarnation.congestion.cwnd.val ∨
         c2.cwnd.val = initialWindow row.incarnation.congestion.mss.val) ∧
       c2.repair = row.incarnation.congestion.repair := by
-    unfold output.Conn.restart_after_idle at hRest
-    obtain ⟨idle, hidle, _⟩ := TcpLayerTopTimersPlan.sub0_exists now row.incarnation.last_send
-    obtain ⟨rto, hrto, _⟩ := TcpEffect.rto_ms_exists
+    generalize hres : (true, restarted) = res at hRest
+    match (TcpEffect.restart_after_idle_effect
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
-    rw [hidle, bind_ok, hrto, bind_ok] at hRest
-    cases halg : row.settings.algorithm with
-    | Reno =>
-      rw [halg] at hRest; dsimp only at hRest
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row now res).mp hRest with
+    | .reno (idle := idle) (rto := rto) (restart_ok := hrc) .. =>
+      obtain ⟨_, hre⟩ := Prod.mk.inj hres
       obtain ⟨c2, hc2, hcw, hss', hmss', hrec, hrv, _, hrep, _⟩ :=
         TcpLayerTopTimersEmitSent.idle_restart_spec row.incarnation.congestion idle rto hmss
-      simp only [hc2, bind_ok, uncurry_apply_pair] at hRest
-      obtain ⟨_, hre⟩ := Prod.mk.inj (ok_inj hRest)
-      refine ⟨c2, row.incarnation.cc, hre.symm, hmss', hrec, hrv, ?_, hss', ?_, hrep⟩
+      rw [hc2] at hrc; obtain rfl := ok_inj hrc
+      refine ⟨c2, row.incarnation.cc, hre, hmss', hrec, hrv, ?_, hss', ?_, hrep⟩
       · rw [hcw]
         split
         · exact Nat.min_le_right _ _
@@ -124,14 +122,13 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
           · exact Or.inr (Nat.min_eq_left hle)
           · exact Or.inl (Nat.min_eq_right hle)
         · exact Or.inl rfl
-    | Cubic =>
-      rw [halg] at hRest; dsimp only at hRest
+    | .cubic (idle := idle) (rto := rto) (restart_ok := hrc) .. =>
+      obtain ⟨_, hre⟩ := Prod.mk.inj hres
       obtain ⟨c2, cb2, hc2, hcw, hss', hmss', hrec, hrv, _, hrep, _⟩ :=
         TcpLayerTopTimersEmitSent.cubic_idle_restart_spec
           row.incarnation.congestion row.incarnation.cc.cubic idle rto hmss
-      simp only [hc2, bind_ok, uncurry_apply_pair] at hRest
-      obtain ⟨_, hre⟩ := Prod.mk.inj (ok_inj hRest)
-      refine ⟨c2, { cubic := cb2 }, hre.symm, hmss', hrec, hrv, ?_, hss', ?_, hrep⟩
+      rw [hc2] at hrc; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrc)
+      refine ⟨c2, { cubic := cb2 }, hre, hmss', hrec, hrv, ?_, hss', ?_, hrep⟩
       · rw [hcw]
         split
         · exact Nat.min_le_right _ _

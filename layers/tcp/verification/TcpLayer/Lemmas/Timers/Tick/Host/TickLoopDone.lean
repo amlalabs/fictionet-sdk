@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.TickLoop
+import TcpLayer.Effect.Output.Tick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,13 +61,8 @@ theorem output_tick_bumped {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now : U64) :
     output.Conn.tick bR bM eR eM { row with now := if now > row.now then now else row.now } now =
-      output.Conn.tick bR bM eR eM row now := by
-  unfold output.Conn.tick
-  by_cases h : now > row.now
-  · have hn : ¬ (now > now) := by
-      intro h0; have : now.val < now.val := h0; omega
-    simp only [h, hn, ↓reduceIte, bind_ok]
-  · simp only [h, ↓reduceIte, bind_ok]
+      output.Conn.tick bR bM eR eM row now :=
+  TcpEffect.tick_now_bumped bR bM eR eM row now
 
 section
 

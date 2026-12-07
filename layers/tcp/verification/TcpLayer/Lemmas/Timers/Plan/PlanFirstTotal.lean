@@ -27,6 +27,11 @@ import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.TakesPull
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
+import TcpLayer.Effect.Output.DataMssCold
+import TcpLayer.Effect.Output.DataMss
+import TcpLayer.Effect.Output.PlanLimitedTransmit
+import TcpLayer.Effect.Output.PlanFirst
+import TcpLayer.Effect.Output.PlanLost
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,70 +55,58 @@ variable {B E : Type}
 
 theorem data_mss_cold_total (row : conn.Conn B E) :
     ∃ m, output.Conn.data_mss_cold iR iM eR eM row = ok m ∧ m.val ≤ row.incarnation.agreed.send_mss.val := by
-  unfold output.Conn.data_mss_cold
-  obtain ⟨k, hk, hkle⟩ := sack_blocks_cap_total iR iM eR eM row true
-  rw [hk, bind_ok]; simp only [lift, bind_ok]
-  have hkv : (UScalar.cast .U64 k).val = k.val := cast_usize_u64_val k
-  have hm_u64 := uscalar_u64_max
-  by_cases hk0 : UScalar.cast .U64 k = 0#u64
-  · exact ⟨row.incarnation.agreed.send_mss, by simp [hk0], le_refl _⟩
-  · simp only [hk0, ↓reduceIte]
-    have hmul_b : (8#u64).val * (UScalar.cast .U64 k).val ≤ UScalar.max .U64 := by
-      rw [hkv, hm_u64]; change 8 * k.val ≤ 18446744073709551615; omega
-    obtain ⟨m8, hm8, hm8v⟩ := ok_of_spec (UScalar.mul_spec (x := 8#u64) (y := UScalar.cast .U64 k) hmul_b)
-    have hm8v' : m8.val = 8 * k.val := by rw [hm8v, hkv]; rfl
-    cases row.incarnation.agreed.stamps with
-    | On =>
-      simp only [bind_ok, ↓reduceIte, hm8]
-      obtain ⟨m, hm, hmv⟩ := sub0_exists row.incarnation.agreed.send_mss m8
-      exact ⟨m, hm, by omega⟩
-    | Off =>
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hm8]
-      have hadd_b : (4#u64).val + m8.val ≤ UScalar.max .U64 := by
-        rw [hm8v', hm_u64]; change 4 + 8 * k.val ≤ 18446744073709551615; omega
-      obtain ⟨ex, hex, _⟩ := ok_of_spec (UScalar.add_spec (x := 4#u64) (y := m8) hadd_b)
-      rw [hex, bind_ok]
-      obtain ⟨m, hm, hmv⟩ := sub0_exists row.incarnation.agreed.send_mss ex
-      exact ⟨m, hm, by omega⟩
+  by_cases hz : TcpEffect.sackBlocksCapNat row true = 0
+  · exact ⟨row.incarnation.agreed.send_mss,
+      TcpEffect.data_mss_cold_of_run iR iM eR eM (.no_blocks hz), le_refl _⟩
+  · have hk4 := TcpEffect.sackBlocksCapNat_le4 row true
+    let k := TcpEffect.sackBlocksCapNat row true
+    have hlt_u64 : (match row.incarnation.agreed.stamps with | .On => 8 * k | .Off => 4 + 8 * k) <
+        2 ^ UScalarTy.U64.numBits := by
+      cases row.incarnation.agreed.stamps <;> (simp only [UScalarTy.numBits]; omega)
+    let extra : U64 := UScalar.ofNatCore
+      (match row.incarnation.agreed.stamps with | .On => 8 * k | .Off => 4 + 8 * k) hlt_u64
+    have hex : extra.val = match row.incarnation.agreed.stamps with
+        | .On => 8 * k
+        | .Off => 4 + 8 * k := UScalar.ofNatCore_val_eq _
+    obtain ⟨m, hm, hmv⟩ := sub0_exists row.incarnation.agreed.send_mss extra
+    exact ⟨m, TcpEffect.data_mss_cold_of_run iR iM eR eM (.with_blocks hz hex hm), by omega⟩
 
 theorem data_mss_total (row : conn.Conn B E) :
     ∃ m, output.Conn.data_mss iR iM eR eM row = ok m ∧ m.val ≤ row.incarnation.agreed.send_mss.val := by
-  unfold output.Conn.data_mss
-  simp only [lift, bind_ok]
   by_cases hc : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
-  · exact ⟨row.incarnation.agreed.send_mss, by simp [hc], le_refl _⟩
-  · simp only [hc, ↓reduceIte]
+  · exact ⟨row.incarnation.agreed.send_mss, TcpEffect.data_mss_hot iR iM eR eM row hc, le_refl _⟩
+  · rw [TcpEffect.data_mss_cold_eq iR iM eR eM row hc]
     exact data_mss_cold_total iR iM eR eM row
 
 /-- Limited Transmit planning is total for a valid segment size. -/
 theorem plan_limited_transmit_total (row : conn.Conn B E) (unsent : U64)
     (hmss : row.incarnation.congestion.mss.val ≤ 65535) :
     ∃ p, output.Conn.plan_limited_transmit iR iM eR eM row unsent = ok p := by
-  unfold output.Conn.plan_limited_transmit
   obtain ⟨flight, hflight, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.una
-  rw [hflight, bind_ok]
-  split
-  · exact ⟨none, rfl⟩
-  · obtain ⟨mss, hm, _⟩ := data_mss_cold_total iR iM eR eM row
+  cases hskip : TcpEffect.planLimitedTransmitSkipped row flight with
+  | true =>
+    exact ⟨none, TcpEffect.plan_limited_transmit_of_run iR iM eR eM (.skipped hflight hskip)⟩
+  | false =>
+    obtain ⟨mss, hm, _⟩ := data_mss_cold_total iR iM eR eM row
     obtain ⟨available, ha, _⟩ := TcpEffect.min64_exists unsent mss
     obtain ⟨room, hr⟩ := ts_byte_room_total iR iM eR eM row
     obtain ⟨text, ht, _⟩ := TcpEffect.min64_exists available room
-    rw [hm, bind_ok, ha, bind_ok, hr, bind_ok, ht, bind_ok]
     have hmul : (2#u64).val * row.incarnation.congestion.mss.val ≤ UScalar.max .U64 := by
       rw [uscalar_u64_max]
       change 2 * row.incarnation.congestion.mss.val ≤ 18446744073709551615
       omega
     obtain ⟨bonus, hb, _⟩ := ok_of_spec
       (UScalar.mul_spec (x := 2#u64) (y := row.incarnation.congestion.mss) hmul)
-    rw [hb, bind_ok]
-    simp only [lift, bind_ok]
     obtain ⟨limit, hl, _⟩ := TcpEffect.min64_exists row.incarnation.send.window
       (core.num.U64.saturating_add row.incarnation.congestion.cwnd bonus)
     obtain ⟨left, hv, _⟩ := sub0_exists limit flight
-    rw [hl, bind_ok, hv, bind_ok]
-    split
-    · exact ⟨none, rfl⟩
-    · exact ⟨_, rfl⟩
+    cases hblk : TcpEffect.planLimitedTransmitBlocked text left with
+    | true =>
+      exact ⟨none, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
+        (.blocked hflight hskip hm ha hr ht hb hl hv hblk)⟩
+    | false =>
+      exact ⟨_, TcpEffect.plan_limited_transmit_of_run iR iM eR eM
+        (.planned hflight hskip hm ha hr ht hb hl hv hblk)⟩
 
 theorem lost_edge_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
@@ -137,54 +130,32 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
     (huna_le : row.incarnation.send.una.val ≤ row.incarnation.send.max.val) :
     ∃ p, output.Conn.plan_first iR iM eR eM row = ok p ∧
       (∀ plan, p = some plan → plan.text.val ≤ row.send_buffer.len.val) := by
-  unfold output.Conn.plan_first
-  have hU : ∀ r, conn.Conn.unsent iR iM eR eM
-      { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } =
-      conn.Conn.unsent iR iM eR eM row := fun _ => rfl
-  have hD : ∀ r, output.Conn.data_mss iR iM eR eM
-      { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } =
-      output.Conn.data_mss iR iM eR eM row := fun _ => rfl
-  have hP : ∀ r st t, output.Conn.plan_again iR iM eR eM
-      { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } st t =
-      output.Conn.plan_again iR iM eR eM row st t := fun _ _ _ => rfl
   obtain ⟨u0, hu0, hu0v⟩ := unsent_total iR iM eR eM row
   obtain ⟨d0, hd0, _⟩ := data_mss_total iR iM eR eM row
-  cases hrec : row.incarnation.congestion.recovery <;> simp only [bind_ok, uncurry_apply_pair]
-  all_goals
-    rw [hU, hu0, bind_ok, hD, hd0, bind_ok]
-    split
-    · rename_i hc
-      have hand := (Bool.and_eq_true _ _).mp hc
-      have hu_gt : u0 > 0#u64 := of_decide_eq_true ((Bool.and_eq_true _ _).mp hand.1).2
-      have hupos : 0 < u0.val := hu_gt
-      refine ⟨some { seq := row.incarnation.send.una, text := 1#u64, flags := arrive.ACK ||| arrive.PSH },
-        by simp only [lift, bind_ok], fun plan same => ?_⟩
-      obtain rfl := Option.some.inj same
-      have hlen : u0.val ≤ row.send_buffer.len.val := by omega
-      show (1#u64 : U64).val ≤ row.send_buffer.len.val
-      have h1 : (1#u64 : U64).val = 1 := rfl
-      omega
+  cases hprobe : TcpEffect.planFirstZeroWinProbe row u0 d0 with
+  | true =>
+    have hupos : 0 < u0.val := by
+      unfold TcpEffect.planFirstZeroWinProbe at hprobe
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hprobe
+      exact hprobe.1.2
+    refine ⟨some { seq := row.incarnation.send.una, text := 1#u64, flags := arrive.ACK ||| arrive.PSH },
+      TcpEffect.plan_first_of_run iR iM eR eM (.probe hu0 hd0 hprobe), fun plan same => ?_⟩
+    obtain rfl := Option.some.inj same
+    have hlen : u0.val ≤ row.send_buffer.len.val := by omega
+    show (1#u64 : U64).val ≤ row.send_buffer.len.val
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    omega
+  | false =>
     obtain ⟨m0, hm0, hm0v⟩ := TcpEffect.min64_exists row.incarnation.send_cold.rxt row.incarnation.send.max
     obtain ⟨frm, hfrm, hfrmv⟩ := TcpEffect.max64_exists row.incarnation.send.una m0
     obtain ⟨hs, he, hhole, hhb⟩ := first_hole_total eR eM lwE row.sacked frm row.incarnation.send.max hsack.len_le
-    rw [hm0, bind_ok, hfrm, bind_ok, hhole, bind_ok]; simp only [uncurry_apply_pair]
     have hsa : ∃ st av : U64,
-        (if (row.sacked.len > 0#usize) && (hs < he) then
-          do let i1 ← lift (UScalar.cast .U64 row.send_buffer.len)
-             let i2 ← seq.sub0 hs row.incarnation.send.una
-             let held ← seq.sub0 i1 i2
-             let i3 ← he - hs
-             let i4 ← seq.min64 i3 held
-             ok (hs, i4)
-         else
-          do let i1 ← seq.sub0 row.incarnation.send.max row.incarnation.send.una
-             let i2 ← lift (UScalar.cast .U64 row.send_buffer.len)
-             let i3 ← seq.min64 i1 i2
-             ok (row.incarnation.send.una, i3)) = ok (st, av) ∧
+        TcpEffect.PlanFirstSpan row hs he st av ∧
         st.val + av.val ≤ row.incarnation.send.max.val ∧ av.val ≤ row.send_buffer.len.val := by
-      cases hc : ((row.sacked.len > 0#usize) && (hs < he)) with
+      cases hc : TcpEffect.planFirstHasHole row hs he with
       | true =>
         have hlt : hs.val < he.val := by
+          unfold TcpEffect.planFirstHasHole at hc
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hc; exact hc.2
         have ⟨_, hhe_le⟩ := hhb hlt
         obtain ⟨i2, hi2, _⟩ := sub0_exists hs row.incarnation.send.una
@@ -193,29 +164,31 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
         have hi3v' : i3.val = he.val - hs.val := by simpa using hi3v.1
         obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i3 held
         have castVal := cast_usize_u64_val row.send_buffer.len
-        exact ⟨hs, i4, by simp [lift, hi2, hheld, hi3, hi4], by omega, by omega⟩
+        exact ⟨hs, i4, .hole hc hi2 hheld hi3 hi4, by omega, by omega⟩
       | false =>
         obtain ⟨i1, hi1, hi1v⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.una
         obtain ⟨i3, hi3, hi3v⟩ := TcpEffect.min64_exists i1 (UScalar.cast .U64 row.send_buffer.len)
         have castVal := cast_usize_u64_val row.send_buffer.len
-        exact ⟨row.incarnation.send.una, i3, by simp [lift, hi1, hi3], by omega, by omega⟩
-    obtain ⟨st, av, hsa, hsum, avBound⟩ := hsa
-    rw [hsa, bind_ok]; simp only [uncurry_apply_pair]
+        exact ⟨row.incarnation.send.una, i3, .no_hole hc hi1 hi3, by omega, by omega⟩
+    obtain ⟨st, av, hspan, hsum, avBound⟩ := hsa
     obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window) st
     obtain ⟨txt, htxt, htxtv⟩ := TcpEffect.min64_exists av d0
     obtain ⟨txt', htxt', htxtv'⟩ := TcpEffect.min64_exists txt room
-    simp only [lift, bind_ok]
-    rw [hroom, bind_ok, htxt, bind_ok, htxt', bind_ok]
     have hlim := seq.LIMIT_val
     have hu64 := u64_max_val
     obtain ⟨p, hp, textEq⟩ := plan_again_total_with_text iR iM eR eM row st txt' (by omega)
-    rw [hP, hp, bind_ok]
-    split
-    · exact ⟨none, rfl, fun plan impossible => by cases impossible⟩
-    · exact ⟨some p, rfl, fun plan same => by
-        obtain rfl := Option.some.inj same
-        rw [textEq]
-        omega⟩
+    cases hdrop : TcpEffect.planFirstDropped row st p with
+    | true =>
+      exact ⟨none, TcpEffect.plan_first_of_run iR iM eR eM
+        (.dropped hu0 hd0 hprobe hm0 hfrm hhole hspan hroom htxt htxt' hp hdrop),
+        fun _ impossible => by cases impossible⟩
+    | false =>
+      exact ⟨some p, TcpEffect.plan_first_of_run iR iM eR eM
+        (.planned hu0 hd0 hprobe hm0 hfrm hhole hspan hroom htxt htxt' hp hdrop),
+        fun plan same => by
+          obtain rfl := Option.some.inj same
+          rw [textEq]
+          omega⟩
 
 theorem plan_first_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)
@@ -232,20 +205,19 @@ theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row :
     (hspan : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826) :
     ∃ o, output.Conn.plan_lost iR iM eR eM row = ok o ∧
       (∀ plan, o = some plan → plan.text.val ≤ row.send_buffer.len.val) := by
-  unfold output.Conn.plan_lost
   obtain ⟨frm, hfrm, _⟩ := TcpEffect.max64_exists row.incarnation.send.una row.incarnation.send_cold.rxt
   obtain ⟨edge, hedge, hedgel⟩ := lost_edge_total eR eM lwE row hsack hmss hspan
   obtain ⟨hs, he, hhole, hhb⟩ := first_hole_total eR eM lwE row.sacked frm edge hsack.len_le
-  rw [hfrm, bind_ok, hedge, bind_ok, hhole, bind_ok]; simp only [uncurry_apply_pair]
-  by_cases hge : he.val ≤ hs.val
-  · have hge' : hs >= he := hge
-    exact ⟨none, by simp [hge'], fun plan impossible => by cases impossible⟩
-  · have hge' : ¬ (hs >= he) := hge
-    have hlt : hs.val < he.val := by omega
+  by_cases hge : hs ≥ he
+  · exact ⟨none, TcpEffect.plan_lost_of_run iR iM eR eM (.no_hole hfrm hedge hhole hge),
+      fun _ impossible => by cases impossible⟩
+  · have hlt : hs.val < he.val := by
+      change ¬ he.val ≤ hs.val at hge; omega
     have ⟨_, hhe_le⟩ := hhb hlt
     obtain ⟨i1, hi1, _⟩ := sub0_exists hs row.incarnation.send.una
     obtain ⟨held, hheld, heldVal⟩ := sub0_exists (UScalar.cast .U64 row.send_buffer.len) i1
-    obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window) hs
+    obtain ⟨room, hroom, _⟩ := sub0_exists
+      (core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window) hs
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (UScalar.sub_spec (x := he) (y := hs) (by omega))
     have hi2v' : i2.val = he.val - hs.val := by simpa using hi2v.1
     obtain ⟨i3, hi3, hi3v⟩ := TcpEffect.min64_exists i2 held
@@ -255,22 +227,20 @@ theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row :
     have hlim := seq.LIMIT_val
     have hm_u64 := uscalar_u64_max
     have hu64 := u64_max_val
-    simp only [hge', ↓reduceIte, lift, bind_ok, hi1, hheld, hroom, hi2, hi3, hdm, hi6, htxt]
-    by_cases hskip : ((txt = 0#u64) ||
-        (core.num.U64.saturating_add hs txt >
-          core.num.U64.saturating_add row.incarnation.send.una row.incarnation.congestion.cwnd)) = true
-    · exact ⟨none, by simp only [hskip, ↓reduceIte], fun plan impossible => by cases impossible⟩
-    · have hskip_f : ((txt = 0#u64) ||
-          (core.num.U64.saturating_add hs txt >
-            core.num.U64.saturating_add row.incarnation.send.una row.incarnation.congestion.cwnd)) = false :=
-        Bool.eq_false_iff.mpr hskip
+    cases hblk : TcpEffect.planLostBlocked row hs txt with
+    | true =>
+      exact ⟨none, TcpEffect.plan_lost_of_run iR iM eR eM
+        (.blocked hfrm hedge hhole hge hi1 hheld hroom hi2 hi3 hdm hi6 htxt hblk),
+        fun _ impossible => by cases impossible⟩
+    | false =>
       obtain ⟨p, hp, textEq⟩ := plan_again_total_with_text iR iM eR eM row hs txt (by omega)
-      refine ⟨some p, by simp only [hskip_f, Bool.false_eq_true, ↓reduceIte, hp, bind_ok], ?_⟩
-      intro plan same
-      obtain rfl := Option.some.inj same
-      have castVal := cast_usize_u64_val row.send_buffer.len
-      rw [textEq]
-      omega
+      exact ⟨some p, TcpEffect.plan_lost_of_run iR iM eR eM
+        (.planned hfrm hedge hhole hge hi1 hheld hroom hi2 hi3 hdm hi6 htxt hblk hp),
+        fun plan same => by
+          obtain rfl := Option.some.inj same
+          have castVal := cast_usize_u64_val row.send_buffer.len
+          rw [textEq]
+          omega⟩
 
 theorem plan_lost_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn B E)
     (hsack : TcpLayerSackInv.SackBoardInv lwE row)

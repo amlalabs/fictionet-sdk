@@ -30,6 +30,7 @@ import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Congestion.CubicIdleRestart
+import TcpLayer.Effect.Output.RestartAfterIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -353,19 +354,15 @@ theorem restart_after_idle_full_frame {B E : Type}
     (mssBound : row.incarnation.congestion.mss.val ≤ 65535)
     (run : output.Conn.restart_after_idle bR bM eR eM row now = ok (true, restarted)) :
     IdleRestartFullFrame row restarted := by
-  unfold output.Conn.restart_after_idle at run
-  obtain ⟨idle, _, run⟩ := bind_ok_inv run
-  obtain ⟨rto, _, run⟩ := bind_ok_inv run
-  obtain ⟨⟨c2, cc2⟩, update, run⟩ := bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨hred, hnxt⟩ := Prod.mk.inj (ok_inj run)
-  subst hnxt
-  cases halg : row.settings.algorithm with
-  | Reno =>
+  generalize hres : (true, restarted) = res at run
+  match (TcpEffect.restart_after_idle_effect bR bM eR eM row now res).mp run with
+  | .reno (idle := idle) (rto := rto) (alg := halg) (restart_ok := hrc) .. =>
+    obtain ⟨hred, hnxt⟩ := Prod.mk.inj hres
+    subst hnxt
     obtain ⟨c2', hc2', hcwnd, hss, hmss, hrec, hrv, hda, hrp, hre⟩ :=
       TcpLayerTopTimersEmitSent.idle_restart_spec row.incarnation.congestion idle rto mssBound
-    rw [halg, hc2', bind_ok] at update
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj update)
+    rw [hc2'] at hrc
+    obtain rfl := ok_inj hrc
     have hlt : c2'.cwnd.val < row.incarnation.congestion.cwnd.val := by
       simpa [decide_eq_true_eq] using hred.symm
     have hiw : c2'.cwnd.val = initialWindow row.incarnation.congestion.mss.val := by
@@ -376,12 +373,14 @@ theorem restart_after_idle_full_frame {B E : Type}
         omega
       · omega
     exact ⟨rfl, hlt, hiw, hss, hmss, hrec, hrv, hda, hrp, hre, fun active => ⟨active, halg⟩⟩
-  | Cubic =>
+  | .cubic (idle := idle) (rto := rto) (restart_ok := hrc) .. =>
+    obtain ⟨hred, hnxt⟩ := Prod.mk.inj hres
+    subst hnxt
     obtain ⟨c2', cb2', hc2', hcwnd, hss, hmss, hrec, hrv, hda, hrp, hre⟩ :=
       TcpLayerTopTimersEmitSent.cubic_idle_restart_spec row.incarnation.congestion row.incarnation.cc.cubic
         idle rto mssBound
-    rw [halg, hc2', bind_ok, uncurry_apply_pair] at update
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj update)
+    rw [hc2'] at hrc
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrc)
     have hlt : c2'.cwnd.val < row.incarnation.congestion.cwnd.val := by
       simpa [decide_eq_true_eq] using hred.symm
     have hiw : c2'.cwnd.val = initialWindow row.incarnation.congestion.mss.val := by
@@ -409,36 +408,31 @@ theorem restart_after_idle_gap {B E : Type}
     (mssBound : row.incarnation.congestion.mss.val ≤ 65535)
     (run : output.Conn.restart_after_idle bR bM eR eM row now = ok (true, restarted)) :
     row.incarnation.last_send.val + row.incarnation.rtt.rto.val < now.val := by
-  unfold output.Conn.restart_after_idle at run
-  obtain ⟨idle, hidle, run⟩ := bind_ok_inv run
-  obtain ⟨rto, hrto, run⟩ := bind_ok_inv run
-  obtain ⟨⟨c2, cc2⟩, update, run⟩ := bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨hred, _⟩ := Prod.mk.inj (ok_inj run)
   obtain ⟨idle', hidle', hidlev⟩ := TcpLayerTopTimersTickRow.seq_sub0_spec now row.incarnation.last_send
-  rw [hidle'] at hidle
-  obtain rfl := ok_inj hidle
   obtain ⟨rto', hrto', hrtov⟩ := TcpEffect.rto_ms_exists bR bM eR eM row
-  rw [hrto'] at hrto
-  obtain rfl := ok_inj hrto
   have hgap : rto'.val < idle'.val := by
-    cases halg : row.settings.algorithm with
-    | Reno =>
+    generalize hres : (true, restarted) = res at run
+    match (TcpEffect.restart_after_idle_effect bR bM eR eM row now res).mp run with
+    | .reno (idle_ok := hidle) (rto_ok := hrto) (alg := _) (restart_ok := hrc) =>
+      obtain ⟨hred, _⟩ := Prod.mk.inj hres
+      rw [hidle'] at hidle; obtain rfl := ok_inj hidle
+      rw [hrto'] at hrto; obtain rfl := ok_inj hrto
       obtain ⟨c2', hc2', hcwnd, -⟩ :=
         TcpLayerTopTimersEmitSent.idle_restart_spec row.incarnation.congestion idle' rto' mssBound
-      rw [halg, hc2', bind_ok] at update
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj update)
+      rw [hc2'] at hrc; obtain rfl := ok_inj hrc
       have hlt : c2'.cwnd.val < row.incarnation.congestion.cwnd.val := by
         simpa [decide_eq_true_eq] using hred.symm
       by_contra hng
       rw [hcwnd] at hlt
       simp [hng] at hlt
-    | Cubic =>
+    | .cubic (idle_ok := hidle) (rto_ok := hrto) (alg := _) (restart_ok := hrc) =>
+      obtain ⟨hred, _⟩ := Prod.mk.inj hres
+      rw [hidle'] at hidle; obtain rfl := ok_inj hidle
+      rw [hrto'] at hrto; obtain rfl := ok_inj hrto
       obtain ⟨c2', cb2', hc2', hcwnd, -⟩ :=
         TcpLayerTopTimersEmitSent.cubic_idle_restart_spec row.incarnation.congestion
           row.incarnation.cc.cubic idle' rto' mssBound
-      rw [halg, hc2', bind_ok, uncurry_apply_pair] at update
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj update)
+      rw [hc2'] at hrc; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrc)
       have hlt : c2'.cwnd.val < row.incarnation.congestion.cwnd.val := by
         simpa [decide_eq_true_eq] using hred.symm
       by_contra hng

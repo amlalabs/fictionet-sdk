@@ -28,6 +28,8 @@ import TcpLayer.Effect.Tcp.TickIfNotDeferred
 import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Lemmas.User.SeatIssShape
 import TcpLayer.Effect.Conn.TimeWaitDue
+import TcpLayer.Effect.Output.RestartAfterIdle
+import TcpLayer.Effect.Output.Tick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -142,12 +144,7 @@ theorem plan_row_burst_and_mss {B E : Type}
         obtain ⟨⟨again, planned⟩, restartRun, h⟩ := bind_ok_inv h
         simp only [uncurry_apply_pair] at h
         have restartFrame : rowBurstLe clk row1 planned ∧ rowMssBudget planned = rowMssBudget row1 := by
-          unfold output.Conn.restart_after_idle at restartRun
-          obtain ⟨_, -, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨_, -, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨⟨_, _⟩, -, restartRun⟩ := bind_ok_inv restartRun
-          simp only [uncurry_apply_pair] at restartRun
-          obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape iR iM eR eM restartRun
           exact ⟨rowBurstLe_refl clk row1, rfl⟩
         have h1_le := rowBurstLe_trans h1_le restartFrame.1
         have h1_mss := restartFrame.2.trans h1_mss
@@ -314,12 +311,11 @@ theorem tick_burst_le {B E : Type}
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
     (h : output.Conn.tick iR iM eR eM row now = ok row') :
     rowBurstLe now row row' := by
-  unfold output.Conn.tick at h
-  obtain ⟨i_now, _, h⟩ := bind_ok_inv h
-  obtain ⟨tw_due, htw, h⟩ := bind_ok_inv h
-  have htw_iff : tw_due = true ↔ row.incarnation.state = .TimeWait ∧
-      ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.incarnation.tw_at_far = true)) := by
+  have mk_tw_iff {tw_due : Bool}
+      (htw : conn.Conn.time_wait_due iR iM eR eM (TcpEffect.tickClocked row now) now = ok tw_due) :
+      tw_due = true ↔ row.incarnation.state = .TimeWait ∧
+        ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
+         (now = seq.FAR ∧ row.incarnation.tw_at_far = true)) := by
     rewrite [conn.Conn.time_wait_due_eq] at htw
     cases hst : row.incarnation.state <;> simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte] at htw
     all_goals try (obtain rfl := ok_inj htw; simp [hst])
@@ -334,21 +330,21 @@ theorem tick_burst_le {B E : Type}
       have hnb : ¬ (row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) :=
         fun h1 => by have := hb1_iff.2 h1; cases this
       simp [hnb]
-  obtain ⟨bw, _, h⟩ := bind_ok_inv h
-  cases bw with
-  | true =>
-    simp only [↓reduceIte] at h
-    exact tick_body_burst_le iR iM eR eM now i_now row row' tw_due hnodef hka_le hidle hcfg hbnd hmin hcap htw_iff h
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    cases tw_due with
-    | true =>
-      simp only [↓reduceIte] at h
-      exact tick_body_burst_le iR iM eR eM now i_now row row' true hnodef hka_le hidle hcfg hbnd hmin hcap htw_iff h
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain rfl := ok_inj h
-      exact rowBurstLe_refl now row
+  match (TcpEffect.tick_effect iR iM eR eM row now row').mp h with
+  | .quiet .. => exact rowBurstLe_refl now row
+  | .time_wait_close (tw_due_ok := htw) (close_ok := hclose) .. =>
+    exact tick_body_burst_le iR iM eR eM now (TcpEffect.tickClock row now) row row' true
+      hnodef hka_le hidle hcfg hbnd hmin hcap (mk_tw_iff htw) (by simp only [↓reduceIte]; exact hclose)
+  | .idle_closed (tw_due_ok := htw) (idle_due_ok := hidle_due) .. =>
+    exact tick_body_burst_le iR iM eR eM now (TcpEffect.tickClock row now) row row' false
+      hnodef hka_le hidle hcfg hbnd hmin hcap (mk_tw_iff htw)
+      (by simp only [Bool.false_eq_true, ↓reduceIte, hidle_due, bind_ok, uncurry_apply_pair])
+  | .timers (self1 := self1) (self2 := self2) (tw_due_ok := htw)
+      (idle_due_ok := hidle_due) (retrans_run := hret) (tail_run := htail) .. =>
+    refine tick_body_burst_le iR iM eR eM now (TcpEffect.tickClock row now) row row' false
+      hnodef hka_le hidle hcfg hbnd hmin hcap (mk_tw_iff htw) ?_
+    simp only [Bool.false_eq_true, ↓reduceIte, hidle_due, bind_ok, uncurry_apply_pair]
+    exact TcpEffect.tick_timers_of_run iR iM eR eM hret htail
 
 /-- `tick_if_not_deferred` on a deferred row leaves it and reports nothing. -/
 theorem tick_if_not_deferred_deferred {B E : Type}

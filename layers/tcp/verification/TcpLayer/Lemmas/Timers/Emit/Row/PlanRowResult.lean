@@ -28,6 +28,7 @@ import TcpLayer.Effect.Tcp.AddressesOf
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.Tcp.TsOffset
+import TcpLayer.Effect.Output.RestartAfterIdle
 
 open Aeneas Aeneas.Std Result ControlFlow
 open fictionet_layer_tcp
@@ -528,12 +529,7 @@ theorem plan_row_result_with_iss {B E : Type}
         have ⟨restartedTimer, restartedIss⟩ :
             restarted.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
             preserves restarted := by
-          unfold output.Conn.restart_after_idle at restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨⟨_, _⟩, _, restartRun⟩ := bind_ok_inv restartRun
-          simp only [uncurry_apply_pair] at restartRun
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape bR bM eR eM restartRun
           exact ⟨selectedTimer, selectedIss⟩
         by_cases retry : again = true
         case' neg =>

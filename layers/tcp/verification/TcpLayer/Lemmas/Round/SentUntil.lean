@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Output.RoundSent
 import CoreProofs.Effect.Rtt.Rto
 
 /-! # TcpLayerTopRoundSentUntil: what `Conn::sent` writes to `ep_round_until`
@@ -68,10 +69,6 @@ def RoundRr (rtt : fictionet_core.rtt.Tcp) (rr : U64) : Prop :=
     rr.val = (est.smoothed.upper.val + 65535) / 65536) ∧
   (rtt.estimate = none → min rtt.rto.val 18446744073709551615 ≤ rr.val)
 
-private theorem ite_ok_eq {α : Type} (c : Prop) [Decidable c] (a b : α) :
-    (if c then ok a else ok b : Result α) = ok (if c then a else b) := by
-  split <;> rfl
-
 private theorem capped_val (rto : U128) :
     min rto.val 18446744073709551615 ≤
       (if rto > UScalar.cast .U128 seq.FAR then seq.FAR else UScalar.cast .U64 rto).val := by
@@ -99,31 +96,63 @@ theorem round_sent_rr {cold sc : conn.SendCold} {rtt : fictionet_core.rtt.Tcp}
     ∃ rr, RoundRr rtt rr ∧
       sc.ep_round_until = TcpEffect.greater cold.ep_round_until
         (core.num.U64.saturating_add now (TcpEffect.greater rr 1#u64)) := by
-  unfold output.round_sent fictionet_core.rtt.Tcp.smoothed_rtt at h
-  cases hest : rtt.estimate with
-  | none =>
-    cases mrs <;>
-      simp only [hest, bind_ok, lift, CoreEffect.Rtt.rto_eq, TcpEffect.max64_eq, ite_ok_eq] at h <;>
-      obtain rfl := ok_inj h <;>
-      refine ⟨_, ⟨fun est he => (by rw [hest] at he; cases he), fun _ => ?_⟩, rfl⟩ <;>
-      rw [TcpEffect.greater_val] <;>
-      exact Nat.le_trans (capped_val rtt.rto) (Nat.le_max_left _ _)
-  | some est =>
+  match (TcpEffect.round_sent_effect cold rtt mrs start now sc).mp h with
+  | .smoothed (srtt := srtt) (rtt1 := rtt1) (roundUntil := roundUntil)
+      (srtt_ok := hsrtt) (rtt1_ok := hrtt1) (round_until_ok := hru) .. =>
+    have h1 : rtt1 = TcpEffect.greater srtt 1#u64 := by
+      rw [TcpEffect.max64_eq] at hrtt1; exact (ok_inj hrtt1).symm
+    have h2 : roundUntil = TcpEffect.greater cold.ep_round_until
+        (core.num.U64.saturating_add now rtt1) := by
+      rw [TcpEffect.max64_eq] at hru; exact (ok_inj hru).symm
+    subst h1 h2
+    refine ⟨srtt, ⟨?_, ?_⟩, rfl⟩
+    swap
+    · intro hn
+      unfold fictionet_core.rtt.Tcp.smoothed_rtt at hsrtt
+      rw [hn] at hsrtt
+      change ok (none : Option U64) = ok (some srtt) at hsrtt
+      cases ok_inj hsrtt
+    intro est he hfit
+    unfold fictionet_core.rtt.Tcp.smoothed_rtt at hsrtt
     have hnz : fictionet_core.rtt.SCALE.val ≠ 0 := by unfold fictionet_core.rtt.SCALE; decide
     have hsv : fictionet_core.rtt.SCALE.val = 65536 := by unfold fictionet_core.rtt.SCALE; rfl
     obtain ⟨q, hq, hqv⟩ := ok_of_spec
       (UScalar.div_ceil.spec est.smoothed.upper fictionet_core.rtt.SCALE hnz)
     rw [hsv, Nat.ceilDiv_eq_add_pred_div] at hqv
-    cases mrs <;>
-      simp only [hest, core.num.U128.div_ceil, hq, bind_ok, lift, TcpEffect.max64_eq, ite_ok_eq] at h <;>
-      obtain rfl := ok_inj h <;>
-      refine ⟨_, ⟨fun est' he hfit => ?_, fun hn => by rw [hest] at hn; cases hn⟩, rfl⟩ <;>
-      (rw [hest] at he
-       cases he
-       rw [UScalar.cast_val_eq, hqv]
-       apply Nat.mod_eq_of_lt
-       simp only [UScalarTy.numBits]
-       omega)
+    rw [he] at hsrtt
+    simp only [core.num.U128.div_ceil, hq, bind_ok, lift, Result.ok.injEq, Option.some.injEq] at hsrtt
+    subst hsrtt
+    rw [UScalar.cast_val_eq, hqv]
+    apply Nat.mod_eq_of_lt
+    simp only [UScalarTy.numBits]
+    omega
+  | .fallback (rto := rto) (roundRtt := roundRtt) (rtt1 := rtt1) (roundUntil := roundUntil)
+      (no_srtt := hno) (rto_ok := hrto) (round_rtt_ok := hrr) (rtt1_ok := hrtt1)
+      (round_until_ok := hru) .. =>
+    have hrto_eq : rto = rtt.rto := by
+      rw [CoreEffect.Rtt.rto_eq] at hrto; exact (ok_inj hrto).symm
+    subst hrto_eq
+    have hrr_eq : roundRtt = TcpEffect.greater (TcpEffect.clampRto64 rtt.rto)
+        (TcpEffect.roundMinRtt mrs) := by
+      rw [TcpEffect.max64_eq] at hrr; exact (ok_inj hrr).symm
+    have h1 : rtt1 = TcpEffect.greater roundRtt 1#u64 := by
+      rw [TcpEffect.max64_eq] at hrtt1; exact (ok_inj hrtt1).symm
+    have h2 : roundUntil = TcpEffect.greater cold.ep_round_until
+        (core.num.U64.saturating_add now rtt1) := by
+      rw [TcpEffect.max64_eq] at hru; exact (ok_inj hru).symm
+    subst h1 h2
+    refine ⟨roundRtt, ⟨?_, ?_⟩, rfl⟩
+    · intro est he _
+      unfold fictionet_core.rtt.Tcp.smoothed_rtt at hno
+      have hnz : fictionet_core.rtt.SCALE.val ≠ 0 := by unfold fictionet_core.rtt.SCALE; decide
+      obtain ⟨q, hq, _⟩ := ok_of_spec
+        (UScalar.div_ceil.spec est.smoothed.upper fictionet_core.rtt.SCALE hnz)
+      rw [he] at hno
+      simp only [core.num.U128.div_ceil, hq, bind_ok, lift] at hno
+      cases ok_inj hno
+    · intro _
+      rw [hrr_eq, TcpEffect.greater_val]
+      exact Nat.le_trans (capped_val rtt.rto) (Nat.le_max_left _ _)
 
 section Native
 

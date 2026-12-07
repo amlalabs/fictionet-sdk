@@ -33,6 +33,7 @@ import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
+import TcpLayer.Effect.Output.RestartAfterIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -204,20 +205,10 @@ private theorem plan_row_result_live {B E : Type}
         obtain ⟨⟨again, restarted⟩, restartRun, run⟩ := bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         have restartedLive : restarted.state ≠ .Closed := by
-          unfold output.Conn.restart_after_idle at restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨⟨_, _⟩, _, restartRun⟩ := bind_ok_inv restartRun
-          simp only [uncurry_apply_pair] at restartRun
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape bR bM eR eM restartRun
           exact selectedLive
         have restartedSeated : SynSeated restarted := by
-          unfold output.Conn.restart_after_idle at restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨⟨_, _⟩, _, restartRun⟩ := bind_ok_inv restartRun
-          simp only [uncurry_apply_pair] at restartRun
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape bR bM eR eM restartRun
           exact selectedSeated
         by_cases retry : again = true
         case' neg =>

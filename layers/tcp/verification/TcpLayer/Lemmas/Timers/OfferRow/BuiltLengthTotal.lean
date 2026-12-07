@@ -26,6 +26,11 @@ import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.Outgoing
+import TcpLayer.Effect.Output.FullHeaderLen
+import TcpLayer.Effect.Output.NeedsFullHeader
+import TcpLayer.Effect.Output.Build
+import TcpLayer.Effect.Output.BuiltLength
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
 
@@ -53,155 +58,38 @@ private theorem outgoing_total (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (plan : output.Plan) (win : U16)
     (hEarly : row.early.len.val ≤ (lwE.view row.early.rows).length) :
     ∃ outg, output.Conn.outgoing bR bM eR eM row plan win = ok outg := by
-  unfold output.Conn.outgoing
-  simp only [lift, bind_ok]
-  have hack : ∃ p, (if (plan.flags &&& arrive.ACK) != 0#u8 then do
-      let ack1 ← seq.wire row.incarnation.recv.next; ok (row, ack1)
-    else ok (row, 0#u32)) = ok p := by
-    split
+  have hack : ∃ ack, TcpEffect.OutgoingAck row plan ack := by
+    by_cases ha : (plan.flags &&& arrive.ACK != 0#u8) = true
     · obtain ⟨w, hw⟩ := wire_total row.incarnation.recv.next
-      rw [hw, bind_ok]; exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨⟨row1, ack⟩, hack⟩ := hack
-  have hrow1 : row1 = row := by
-    split at hack
-    · obtain ⟨w, hw⟩ := wire_total row.incarnation.recv.next
-      rw [hw, bind_ok] at hack; exact (Prod.mk.inj (ok_inj hack)).1.symm
-    · exact (Prod.mk.inj (ok_inj hack)).1.symm
-  subst row1
-  rw [hack, bind_ok]
-  simp only [uncurry_apply_pair, lift, bind_ok]
-  have hbody : ∀ (e e1 : conn.Ecn) (ecn_on ecn_enabled : Bool),
-      ∃ outg,
-        (do
-          let (s, flags) ←
-            if (plan.flags &&& arrive.SYN != 0#u8) = true then do
-              let i3 ←
-                if (decide (plan.flags &&& arrive.ACK = 0#u8) && ecn_enabled) = true then
-                  ok (plan.flags ||| (arrive.ECE ||| arrive.CWR))
-                else
-                  if (plan.flags &&& arrive.ACK != 0#u8 && ecn_on) = true then ok (plan.flags ||| arrive.ECE)
-                  else ok plan.flags
-              ok (row.incarnation.send, i3)
-            else
-              if ecn_on = true then do
-                let flags1 ←
-                  if (row.incarnation.ecn.ece_owed && plan.flags &&& arrive.ACK != 0#u8) = true then
-                    ok (plan.flags ||| arrive.ECE)
-                  else ok plan.flags
-                let i3 ←
-                  if
-                    (row.incarnation.ecn.cwr_owed && decide (plan.text > 0#u64) &&
-                      decide (core.num.U64.saturating_add plan.seq plan.text > row.incarnation.send.max) &&
-                      decide (row.incarnation.send.window > 0#u64)) = true
-                  then ok (flags1 ||| arrive.CWR)
-                  else ok flags1
-                ok (row.incarnation.send, i3)
-              else ok (row.incarnation.send, plan.flags)
-          let (flags1, urgent) ←
-            if
-              (row.incarnation.send_cold.urgent_active && decide ¬(plan.flags &&& arrive.SYN != 0#u8) = true &&
-                decide (plan.seq ≥ s.una) && decide (row.incarnation.send_cold.urgent > plan.seq)) = true
-            then do
-              let i2 ← row.incarnation.send_cold.urgent - plan.seq
-              let i3 ← seq.min64 i2 65535#u64
-              ok (flags ||| arrive.URG, UScalar.cast UScalarTy.U16 i3)
-            else ok (flags, 0#u16)
-          let i2 ← seq.wire plan.seq
-          let s1 ←
-            output.Conn.options bR bM eR eM
-              { row with incarnation := { row.incarnation with
-                  send := s,
-                  agreed := { row.incarnation.agreed with ecn := e },
-                  ecn := { row.incarnation.ecn with enabled := e1 } } }
-              plan.flags (decide (plan.text > 0#u64))
-          ok ({ source_port := row.incarnation.ends.local_port, destination_port := row.incarnation.ends.remote_port,
-                sequence := i2, acknowledgment := ack, flags := flags1, window := win,
-                urgent := urgent, options := s1 } : fictionet_proto_tcp.segment.Outgoing)) = ok outg := by
-    intro e e1 ecn_on ecn_enabled
-    have hflags : ∃ fl,
-        (if (plan.flags &&& arrive.SYN != 0#u8) = true then do
-          let i3 ←
-            if (decide (plan.flags &&& arrive.ACK = 0#u8) && ecn_enabled) = true then
-              ok (plan.flags ||| (arrive.ECE ||| arrive.CWR))
-            else
-              if (plan.flags &&& arrive.ACK != 0#u8 && ecn_on) = true then ok (plan.flags ||| arrive.ECE)
-              else ok plan.flags
-          ok (row.incarnation.send, i3)
-        else
-          if ecn_on = true then do
-            let flags1 ←
-              if (row.incarnation.ecn.ece_owed && plan.flags &&& arrive.ACK != 0#u8) = true then
-                ok (plan.flags ||| arrive.ECE)
-              else ok plan.flags
-            let i3 ←
-              if
-                (row.incarnation.ecn.cwr_owed && decide (plan.text > 0#u64) &&
-                  decide (core.num.U64.saturating_add plan.seq plan.text > row.incarnation.send.max) &&
-                  decide (row.incarnation.send.window > 0#u64)) = true
-              then ok (flags1 ||| arrive.CWR)
-              else ok flags1
-            ok (row.incarnation.send, i3)
-          else ok (row.incarnation.send, plan.flags)) = ok (row.incarnation.send, fl) := by
-      split
-      · split
-        · simp only [bind_ok]; exact ⟨_, rfl⟩
-        · split <;> simp only [bind_ok] <;> exact ⟨_, rfl⟩
-      · split
-        · have hf1 : ∃ f1, (if (row.incarnation.ecn.ece_owed && plan.flags &&& arrive.ACK != 0#u8) = true
-              then ok (plan.flags ||| arrive.ECE) else ok plan.flags) = ok f1 := by
-            split <;> exact ⟨_, rfl⟩
-          obtain ⟨f1, hf1⟩ := hf1
-          rw [hf1, bind_ok]
-          split <;> simp only [bind_ok] <;> exact ⟨_, rfl⟩
-        · exact ⟨_, rfl⟩
-    obtain ⟨fl, hflags⟩ := hflags
-    rw [hflags, bind_ok]; simp only [uncurry_apply_pair]
-    have hurg : ∃ fu,
-        (if
-          (row.incarnation.send_cold.urgent_active && decide ¬(plan.flags &&& arrive.SYN != 0#u8) = true &&
-            decide (plan.seq ≥ row.incarnation.send.una) && decide (row.incarnation.send_cold.urgent > plan.seq)) = true
-         then do
-           let i2 ← row.incarnation.send_cold.urgent - plan.seq
-           let i3 ← seq.min64 i2 65535#u64
-           ok (fl ||| arrive.URG, UScalar.cast UScalarTy.U16 i3)
-         else ok (fl, 0#u16)) = ok fu := by
-      by_cases hu : (row.incarnation.send_cold.urgent_active && decide ¬(plan.flags &&& arrive.SYN != 0#u8) = true &&
-          decide (plan.seq ≥ row.incarnation.send.una) && decide (row.incarnation.send_cold.urgent > plan.seq)) = true
-      · simp only [hu, ↓reduceIte]
-        have hgt : plan.seq.val < row.incarnation.send_cold.urgent.val := by
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at hu
-          exact hu.2
-        obtain ⟨diff, hdiff, _⟩ := ok_of_spec
-          (U64.sub_spec (x := row.incarnation.send_cold.urgent) (y := plan.seq) (Nat.le_of_lt hgt))
-        obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists diff 65535#u64
-        rw [hdiff, bind_ok, hmn, bind_ok]
-        exact ⟨_, rfl⟩
-      · simp only [hu, ↓reduceIte]; exact ⟨_, rfl⟩
-    obtain ⟨⟨flags1, urgent⟩, hurg⟩ := hurg
-    rw [hurg, bind_ok]; simp only [uncurry_apply_pair]
-    obtain ⟨wseq, hwseq⟩ := wire_total plan.seq
-    rw [hwseq, bind_ok]
-    obtain ⟨opts, hopts⟩ := options_total bR bM eR eM lwE
-      { row with incarnation := { row.incarnation with
-          agreed := { row.incarnation.agreed with ecn := e },
-          ecn := { row.incarnation.ecn with enabled := e1 } } }
-      plan.flags (decide (plan.text > 0#u64)) hEarly
-    rw [hopts, bind_ok]
-    exact ⟨_, rfl⟩
-  cases row.incarnation.agreed.ecn <;> cases row.incarnation.ecn.enabled <;>
-    simp only [bind_ok, uncurry_apply_pair, lift] <;> exact hbody _ _ _ _
+      exact ⟨w, .ack ha hw⟩
+    · exact ⟨0#u32, .no_ack (Bool.eq_false_iff.mpr ha)⟩
+  obtain ⟨ack, hack⟩ := hack
+  have hurg : ∃ flags urgent,
+      TcpEffect.OutgoingUrgent row plan (TcpEffect.outgoingBaseFlags row plan) flags urgent := by
+    by_cases hu : TcpEffect.outgoingUrgentCond row plan = true
+    · have hgt : plan.seq.val < row.incarnation.send_cold.urgent.val := by
+        simp only [TcpEffect.outgoingUrgentCond, Bool.and_eq_true, decide_eq_true_eq] at hu
+        exact hu.2
+      obtain ⟨diff, hdiff, _⟩ := ok_of_spec
+        (U64.sub_spec (x := row.incarnation.send_cold.urgent) (y := plan.seq) (Nat.le_of_lt hgt))
+      obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists diff 65535#u64
+      exact ⟨_, _, .on hu hdiff hmn⟩
+    · exact ⟨_, _, .off (Bool.eq_false_iff.mpr hu)⟩
+  obtain ⟨flags, urgent, hurg⟩ := hurg
+  obtain ⟨wseq, hwseq⟩ := wire_total plan.seq
+  obtain ⟨opts, hopts⟩ :=
+    options_total bR bM eR eM lwE row plan.flags (decide (plan.text > 0#u64)) hEarly
+  exact ⟨_, (TcpEffect.outgoing_effect bR bM eR eM row plan win _).mpr
+    (.mk hack hurg hwseq hopts)⟩
 
 private theorem full_header_len_total (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (plan : output.Plan) (win : U16) (text : Usize)
     (hEarly : row.early.len.val ≤ (lwE.view row.early.rows).length) :
     ∃ oh, output.Conn.full_header_len bR bM eR eM row plan win text = ok oh := by
-  unfold output.Conn.full_header_len
   obtain ⟨outg, houtg⟩ := outgoing_total bR bM eR eM lwE row plan win hEarly
-  rw [houtg, bind_ok]
   obtain ⟨oh, hoh, _⟩ := ok_of_spec
     (TcpSegmentRfc.header_len_spec row.incarnation.ends.network outg 0#usize text)
-  exact ⟨oh, hoh⟩
+  exact ⟨oh, (TcpEffect.full_header_len_effect bR bM eR eM row plan win text oh).mpr (.mk houtg hoh)⟩
 
 /-- `output.Conn.build` never errors on any well-formed live row and plan. -/
 theorem build_total (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -213,44 +101,33 @@ theorem build_total (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR 
     (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2)
     (hMss : (plan.flags &&& arrive.SYN) = 0#u8 → row.incarnation.agreed.send_mss.val ≤ 1460) :
     ∃ ob, output.Conn.build bR bM eR eM row plan = ok ob := by
-  unfold output.Conn.build
   obtain ⟨win, hwin⟩ := window_field_total bR bM eR eM lwB row plan.flags hRing hShift hWnd hNxt hMss
-  rw [hwin, bind_ok]
-  simp only [lift, bind_ok]
-  unfold output.Conn.needs_full_header
-  simp only [lift, bind_ok]
-  split
-  · obtain ⟨oh, hoh⟩ := full_header_len_total bR bM eR eM lwE row plan win
-      (UScalar.cast .Usize plan.text) hEarly
-    rw [hoh, bind_ok]
-    cases oh <;> exact ⟨_, rfl⟩
-  · have hbody : ∀ (st : conn.Stamps) (hdr : Usize), hdr.val ≤ 65515 →
-        ∃ ob,
-          (do
-            let cap ← 65515#usize - hdr
-            if UScalar.cast UScalarTy.Usize plan.text <= cap then
-              ok (some ({ plan := plan, header := hdr, window := win } : output.Built))
-            else do
-              let o ← output.Conn.full_header_len bR bM eR eM
-                { row with incarnation := { row.incarnation with agreed := { row.incarnation.agreed with stamps := st } } }
-                plan win (UScalar.cast UScalarTy.Usize plan.text)
-              match o with
-              | none => ok (none : Option output.Built)
-              | some h => ok (some ({ plan := plan, header := h, window := win } : output.Built))) = ok ob := by
-      intro st hdr hhdr_le
-      obtain ⟨cap, hcap, _⟩ := ok_of_spec (Usize.sub_spec (x := 65515#usize) (y := hdr) hhdr_le)
-      rw [hcap, bind_ok]
-      by_cases hfit : UScalar.cast .Usize plan.text <= cap
-      · simp only [hfit, ↓reduceIte]; exact ⟨_, rfl⟩
-      · simp only [hfit, ↓reduceIte]
-        obtain ⟨oh, hoh⟩ := full_header_len_total bR bM eR eM lwE
-          { row with incarnation := { row.incarnation with agreed := { row.incarnation.agreed with stamps := st } } }
-          plan win (UScalar.cast .Usize plan.text) hEarly
-        rw [hoh, bind_ok]
-        cases oh <;> exact ⟨_, rfl⟩
-    cases row.incarnation.agreed.stamps <;> simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    · exact hbody .Off 20#usize (by decide)
-    · exact hbody .On 32#usize (by decide)
+  have hnf := TcpEffect.needs_full_header_val bR bM eR eM row plan
+  by_cases hfull :
+      ((plan.flags &&& arrive.SYN != 0#u8) || (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = true
+  · rw [hfull] at hnf
+    obtain ⟨oh, hoh⟩ :=
+      full_header_len_total bR bM eR eM lwE row plan win (UScalar.cast .Usize plan.text) hEarly
+    cases oh with
+    | none =>
+      exact ⟨none, (TcpEffect.build_effect bR bM eR eM row plan none).mpr (.full_none hwin hnf hoh)⟩
+    | some _ =>
+      exact ⟨_, (TcpEffect.build_effect bR bM eR eM row plan _).mpr (.full_some hwin hnf hoh)⟩
+  · have hfalse :
+        ((plan.flags &&& arrive.SYN != 0#u8) || (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = false :=
+      Bool.eq_false_iff.mpr hfull
+    rw [hfalse] at hnf
+    by_cases hfit : UScalar.cast .Usize plan.text ≤ TcpEffect.buildFastCap row.incarnation.agreed.stamps
+    · exact ⟨_, (TcpEffect.build_effect bR bM eR eM row plan _).mpr (.fast hwin hnf hfit)⟩
+    · obtain ⟨oh, hoh⟩ :=
+        full_header_len_total bR bM eR eM lwE row plan win (UScalar.cast .Usize plan.text) hEarly
+      cases oh with
+      | none =>
+        exact ⟨none, (TcpEffect.build_effect bR bM eR eM row plan none).mpr
+          (.fallback_none hwin hnf hfit hoh)⟩
+      | some _ =>
+        exact ⟨_, (TcpEffect.build_effect bR bM eR eM row plan _).mpr
+          (.fallback_some hwin hnf hfit hoh)⟩
 
 /-- `output.Built.length` never overflows for any segment produced by `output.Conn.build`. -/
 theorem built_length_total
@@ -259,16 +136,14 @@ theorem built_length_total
     (htx : TxChecksumAndMtuOk row)
     (hbuild : output.Conn.build bR bM eR eM row plan = ok (some built)) :
     ∃ len, output.Built.length built = ok len := by
-  obtain ⟨_, hsum, hmax, _, _⟩ :=
+  obtain ⟨_, _, hmax, _, _⟩ :=
     TcpLayerTopTimersBurstHost.build_header_and_len bR bM eR eM row plan built hcm htx hbuild
-  unfold output.Built.length
-  simp only [lift, bind_ok]
   have hle : built.header.val + (UScalar.cast .Usize built.plan.text).val ≤ Usize.max := by
     have h65535 : 65535 ≤ Usize.max := by scalar_tac
     omega
   obtain ⟨len, hlen, _⟩ := ok_of_spec
     (Usize.add_spec (x := built.header) (y := UScalar.cast .Usize built.plan.text) hle)
-  exact ⟨len, hlen⟩
+  exact ⟨len, (TcpEffect.built_length_effect built len).mpr (.mk hlen)⟩
 
 /-- Every planned segment starts at or above `SND.UNA`, or uses no sequence space and starts at
 SND.MAX or is the keep-alive one below SND.NXT with SND.MAX = SND.UNA (`QuietAt`). -/

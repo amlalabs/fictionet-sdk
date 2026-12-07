@@ -9,6 +9,17 @@ public import TcpLayer.Lemmas.Scoreboard
 public import TcpLayer.Effect.Seq.Min64
 public import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.FirstHole
+import TcpLayer.Effect.Output.PlanAgain
+import TcpLayer.Effect.Output.DataMss
+import TcpLayer.Effect.Output.DataMssCold
+import TcpLayer.Effect.Output.SackBlocksCap
+import TcpLayer.Effect.Output.PlanLost
+import TcpLayer.Effect.Output.Resent
+import TcpLayer.Effect.Output.PlanFirst
+import TcpLayer.Effect.Output.TsByteRoom
+import TcpLayer.Effect.Output.StampHeld
+import TcpLayer.Effect.Output.PlanResend
+import TcpLayer.Effect.Output.PlanOwed
 public import TcpLayer.Effect.Congestion.Flight
 public import TcpLayer.Effect.Congestion.SackWindow
 import TcpLayer.Effect.Seq.Sub0
@@ -84,18 +95,8 @@ variable {B E : Type}
 
 private theorem plan_again_ok (c : conn.Conn B E) (start text : U64) (p : output.Plan)
     (h : output.Conn.plan_again rB mB rE mE c start text = ok p) :
-    p.seq = start ∧ p.text = text := by
-  unfold output.Conn.plan_again at h
-  obtain ⟨fin, _, h⟩ := bind_ok_inv h
-  obtain ⟨flags, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨f1, _, h⟩ := bind_ok_inv h
-    have hp := ok_inj h
-    subst hp
-    exact ⟨rfl, rfl⟩
-  · have hp := ok_inj h
-    subst hp
-    exact ⟨rfl, rfl⟩
+    p.seq = start ∧ p.text = text :=
+  TcpEffect.plan_again_fields rB mB rE mE h
 
 private theorem foldl_max_le (l : List Nat) (init m : Nat) (hi : init ≤ m)
     (h : ∀ x ∈ l, x ≤ m) : l.foldl max init ≤ m := by
@@ -169,121 +170,53 @@ private theorem data_mss_bounds {B E : Type}
     (c : conn.Conn B E) (dm : U64)
     (h : output.Conn.data_mss rB mB rE mE c = ok dm) :
     dm.val ≤ c.agreed.send_mss.val ∧ (0 < c.agreed.send_mss.val → 0 < dm.val) := by
-  unfold output.Conn.data_mss at h
-  simp only [lift, bind_ok] at h
-  split at h
-  · obtain rfl := ok_inj h; exact ⟨Nat.le_refl _, id⟩
-  · unfold output.Conn.data_mss_cold at h
-    obtain ⟨blk, hblk, h⟩ := bind_ok_inv h
-    simp only [lift, bind_ok] at h
-    split at h
-    · obtain rfl := ok_inj h; exact ⟨Nat.le_refl _, id⟩
-    · rename_i hne0
-      have hblkv : (UScalar.cast .U64 blk).val = blk.val := cast_usize_u64 blk
-      have hblk_pos : 0 < blk.val := by
-        by_contra h0
-        apply hne0
-        apply UScalar.eq_of_val_eq
-        rw [hblkv]; exact Nat.eq_zero_of_le_zero (Nat.le_of_not_lt h0)
-      have hcap_le :
-          blk.val ≤ 4 ∧
-          (c.agreed.stamps = conn.Stamps.On → 8 * blk.val < c.agreed.send_mss.val) ∧
-          (c.agreed.stamps = conn.Stamps.Off → 4 + 8 * blk.val < c.agreed.send_mss.val) := by
-        unfold output.Conn.sack_blocks_cap at hblk
-        obtain ⟨bs, hbs, hblk⟩ := bind_ok_inv hblk
-        split at hblk
-        · have h0 := ok_inj hblk; subst h0; simp at hblk_pos
-        · obtain ⟨st, hst, hblk⟩ := bind_ok_inv hblk
-          obtain ⟨mb, hmb, hblk⟩ := bind_ok_inv hblk
-          obtain ⟨raw, hraw, hblk⟩ := bind_ok_inv hblk
-          simp only [↓reduceIte] at hblk
-          split at hblk
-          · have h0 := ok_inj hblk; subst h0; simp at hblk_pos
-          · rename_i hmne
-            have hmpos : 0 < c.agreed.send_mss.val := by
-              by_contra hz
-              apply hmne
-              have h0 : c.agreed.send_mss = 0#u64 := UScalar.eq_of_val_eq (by scalar_tac)
-              simp [h0]
-            obtain ⟨avail, hav, hblk⟩ := bind_ok_inv hblk
-            have havv : avail.val = c.agreed.send_mss.val - 1 :=
-              (sub_ok c.agreed.send_mss 1#u64 avail hav).2
-            obtain ⟨fit, hfit, hblk⟩ := bind_ok_inv hblk
-            have hraw_le : raw.val ≤ 4 := by
-              have hmbv : mb.val ≤ 4 := by
-                cases st <;> simp only [↓reduceIte, Bool.false_eq_true] at hmb <;>
-                  (obtain rfl := ok_inj hmb; decide)
-              split at hraw
-              · rename_i hlt; obtain rfl := ok_inj hraw; have : c.early.len.val < mb.val := hlt; omega
-              · obtain rfl := ok_inj hraw; exact hmbv
-            have hblk_le_both : blk.val ≤ fit.val ∧ blk.val ≤ raw.val := by
-              simp only [lift, bind_ok] at hblk
-              split at hblk
-              · rename_i hlt
-                obtain rfl := ok_inj hblk
-                have hltv : (UScalar.cast .U64 raw).val < fit.val := hlt
-                rw [cast_usize_u64] at hltv; omega
-              · rename_i hge
-                have hfit_le : fit.val ≤ raw.val := by
-                  have : ¬ ((UScalar.cast .U64 raw).val < fit.val) := hge
-                  rw [cast_usize_u64] at this; omega
-                obtain rfl := ok_inj hblk
-                have hcast : (UScalar.cast .Usize fit).val = fit.val := by
-                  rw [UScalar.cast_val_eq]; apply Nat.mod_eq_of_lt
-                  have : 4 < 2 ^ UScalarTy.Usize.numBits := by
-                    simp only [UScalarTy.numBits]
-                    rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
-                  omega
+  cases (TcpEffect.data_mss_effect rB mB rE mE c dm).mp h with
+  | hot _ => exact ⟨Nat.le_refl _, id⟩
+  | cold _ hcold =>
+    cases (TcpEffect.data_mss_cold_effect rB mB rE mE c dm).mp hcold with
+    | no_blocks _ => exact ⟨Nat.le_refl _, id⟩
+    | @with_blocks extra _ hpos hextra hsub =>
+      have hdmv := sub0_val hsub
+      have hlt : extra.val < c.incarnation.agreed.send_mss.val := by
+        have hpos_cap : TcpEffect.sackBlocksCapNat c true ≠ 0 := hpos
+        unfold TcpEffect.sackBlocksCapNat at hpos
+        cases hsack : c.agreed.sack with
+        | Off => simp [conn.Conn.agreed, hsack] at hpos
+        | On =>
+          simp only [conn.Conn.agreed, hsack] at hpos
+          by_cases he0 : c.early.len = 0#usize
+          · simp [he0] at hpos
+          · simp only [he0, ↓reduceIte] at hpos
+            by_cases hm0 : c.agreed.send_mss = 0#u64
+            · simp [hm0] at hpos
+            · have hmpos : 0 < c.agreed.send_mss.val := by
+                by_contra hz
+                apply hm0
+                exact UScalar.eq_of_val_eq (by scalar_tac)
+              have hm0b : (true && decide (c.incarnation.agreed.send_mss = 0#u64)) = false := by
+                simp [conn.Conn.agreed] at hm0; simp [hm0]
+              simp only [hm0b, Bool.false_eq_true, ↓reduceIte] at hpos
+              cases hst : c.agreed.stamps with
+              | On =>
+                simp only [conn.Conn.agreed, hst] at hpos hextra hdmv
+                have hle : TcpEffect.sackBlocksCapNat c true ≤ (c.incarnation.agreed.send_mss.val - 1) / 8 := by
+                  unfold TcpEffect.sackBlocksCapNat
+                  simp only [hsack, he0, hm0b, hst, Bool.false_eq_true, ↓reduceIte]
+                  exact Nat.min_le_right _ _
                 omega
-            refine ⟨by omega, ?_, ?_⟩
-            · intro hon
-              rw [hon] at hst; obtain rfl := ok_inj hst
-              simp only [↓reduceIte] at hfit
-              obtain ⟨q, hq, hqv⟩ := UScalar.div_spec avail (y := 8#u64) (by decide)
-              rw [hq] at hfit; obtain rfl := ok_inj hfit
-              have hqeq : q.val = avail.val / 8 := hqv
-              omega
-            · intro hoff
-              rw [hoff] at hst; obtain rfl := ok_inj hst
-              simp only [Bool.false_eq_true, ↓reduceIte] at hfit
-              split at hfit
-              · rename_i hge12
-                have hge12v : 12 ≤ avail.val := hge12
-                obtain ⟨a4, ha4, hfit⟩ := bind_ok_inv hfit
-                have ha4v : a4.val = avail.val - 4 := (sub_ok avail 4#u64 a4 ha4).2
-                obtain ⟨q, hq, hqv⟩ := UScalar.div_spec a4 (y := 8#u64) (by decide)
-                rw [hq] at hfit; obtain rfl := ok_inj hfit
-                have hqeq : q.val = a4.val / 8 := hqv
-                omega
-              · obtain rfl := ok_inj hfit
-                have : (0#u64).val = 0 := rfl
-                omega
-      obtain ⟨b, hb, h⟩ := bind_ok_inv h
-      obtain ⟨extra, hextra, h⟩ := bind_ok_inv h
-      have hdmv := sub0_val h
-      cases hst : c.agreed.stamps with
-      | On =>
-        rw [hst] at hb; obtain rfl := ok_inj hb
-        simp only [↓reduceIte] at hextra
-        have hm := UScalar.mul_equiv 8#u64 (UScalar.cast .U64 blk)
-        have hmeq : 8#u64 * (UScalar.cast .U64 blk) = UScalar.mul 8#u64 (UScalar.cast .U64 blk) := rfl
-        rw [← hmeq, hextra] at hm; simp only [Result.match.ok] at hm
-        have hexv : extra.val = 8 * blk.val := by rw [hm.2.1, hblkv]; rfl
-        have hlt := hcap_le.2.1 hst
-        simp only [conn.Conn.agreed] at hdmv hlt ⊢
-        omega
-      | Off =>
-        rw [hst] at hb; obtain rfl := ok_inj hb
-        simp only [Bool.false_eq_true, ↓reduceIte] at hextra
-        obtain ⟨m1, hm1, hextra⟩ := bind_ok_inv hextra
-        have hm := UScalar.mul_equiv 8#u64 (UScalar.cast .U64 blk)
-        have hmeq : 8#u64 * (UScalar.cast .U64 blk) = UScalar.mul 8#u64 (UScalar.cast .U64 blk) := rfl
-        rw [← hmeq, hm1] at hm; simp only [Result.match.ok] at hm
-        have hm1v : m1.val = 8 * blk.val := by rw [hm.2.1, hblkv]; rfl
-        have hexv : extra.val = 4 + m1.val := add_ok 4#u64 m1 extra hextra
-        have hlt := hcap_le.2.2 hst
-        simp only [conn.Conn.agreed] at hdmv hlt ⊢
-        omega
+              | Off =>
+                simp only [conn.Conn.agreed, hst] at hpos hextra hdmv
+                have hle : TcpEffect.sackBlocksCapNat c true ≤
+                    if 12 ≤ c.incarnation.agreed.send_mss.val - 1 then (c.incarnation.agreed.send_mss.val - 1 - 4) / 8 else 0 := by
+                  unfold TcpEffect.sackBlocksCapNat
+                  simp only [hsack, he0, hm0b, hst, Bool.false_eq_true, ↓reduceIte]
+                  exact Nat.min_le_right _ _
+                by_cases h12 : 12 ≤ c.incarnation.agreed.send_mss.val - 1
+                · simp only [h12, ↓reduceIte] at hle; omega
+                · simp only [h12, ↓reduceIte] at hle
+                  exact absurd (Nat.eq_zero_of_le_zero hle) hpos_cap
+      simp only [conn.Conn.agreed] at hdmv hlt ⊢
+      omega
 
 theorem plan_lost_within (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_lost rB mB rE mE c = ok (some pl))
@@ -291,47 +224,32 @@ theorem plan_lost_within (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl 
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val) :
     c.send.una.val ≤ pl.seq.val ∧ pl.seq.val + pl.text.val < c.send.max.val ∧
     pl.text.val ≤ c.agreed.send_mss.val := by
-  unfold output.Conn.plan_lost at h
-  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
-  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap hin
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · cases ok_inj h
-  · rename_i hlt
+  have hrun := (TcpEffect.plan_lost_effect rB mB rE mE c (some pl)).mp h
+  generalize hout : (some pl : Option output.Plan) = out at hrun
+  match hrun with
+  | .no_hole .. | .blocked .. => cases hout
+  | .planned (frm := frm) (edge := edge) (hStart := hs) (hEnd := he)
+      (holeLen := i2) (minHeld := i3) (mss := dm) (minMss := text0) (text := text)
+      (from_ok := hfrm) (edge_ok := hedge) (hole_ok := hhole) (has_hole := hlt)
+      (hole_len_ok := hi2) (min_held_ok := hi3) (mss_ok := hdm)
+      (min_mss_ok := htext0) (text_ok := htext) (plan_ok := hp) .. =>
+    obtain rfl := Option.some.inj hout
+    have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap hin
     have hltv : hs.val < he.val := by
       have : ¬ (he.val ≤ hs.val) := hlt
       omega
     obtain ⟨hR, hmin, hun⟩ := hN.1 hltv
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-    obtain ⟨held, hheld, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨room, _, h⟩ := bind_ok_inv h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     have hi2v := sub_ok he hs i2 hi2
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     have hi3v := TcpEffect.min64_val hi3
-    obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
-    obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
     have htext0v := TcpEffect.min64_val htext0
-    obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := TcpEffect.min64_val htext
-    obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-    obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-    split at h
-    · cases ok_inj h
-    · obtain ⟨p, hp, h⟩ := bind_ok_inv h
-      have hpl : p = pl := Option.some.inj (ok_inj h)
-      subst hpl
-      obtain ⟨hseq, htxt⟩ := plan_again_ok rB mB rE mE c hs text p hp
-      rw [hseq, htxt]
-      obtain ⟨h1, _, _, _, _, h6⟩ := rule1Kept_iff.mp hR
-      obtain ⟨r, hr, hle, hne⟩ := lost_hole_end hap (isLostKept_sound h6) hun hltv
-      have hrm := hin r hr
-      exact ⟨h1, by omega, by omega⟩
+    obtain ⟨hseq, htxt⟩ := plan_again_ok rB mB rE mE c hs text pl hp
+    rw [hseq, htxt]
+    obtain ⟨h1, _, _, _, _, h6⟩ := rule1Kept_iff.mp hR
+    obtain ⟨r, hr, hle, hne⟩ := lost_hole_end hap (isLostKept_sound h6) hun hltv
+    have hrm := hin r hr
+    exact ⟨h1, by omega, by omega⟩
 
 /-- A successful plan starts at the first eligible octet under the
 filtered criterion, keeps its octets unsacked and fits the window. -/
@@ -347,64 +265,53 @@ theorem plan_lost_kept (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
     (∀ s, pl.seq.val ≤ s → s < pl.seq.val + pl.text.val →
       sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = false) ∧
     pl.seq.val + pl.text.val ≤ c.send.una.val + c.congestion.cwnd.val := by
-  unfold output.Conn.plan_lost at h
-  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
-  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
-    (fun r hr => (hin r hr).2)
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · cases ok_inj h
-  · rename_i hlt
+  have hrun := (TcpEffect.plan_lost_effect rB mB rE mE c (some pl)).mp h
+  generalize hout : (some pl : Option output.Plan) = out at hrun
+  match hrun with
+  | .no_hole .. | .blocked .. => cases hout
+  | .planned (frm := frm) (edge := edge) (hStart := hs) (hEnd := he)
+      (offset := i1) (held := held) (holeLen := i2) (minHeld := i3)
+      (mss := dm) (minMss := text0) (text := text)
+      (from_ok := hfrm) (edge_ok := hedge) (hole_ok := hhole) (has_hole := hlt)
+      (offset_ok := hi1) (held_ok := hheld) (hole_len_ok := hi2) (min_held_ok := hi3)
+      (mss_ok := hdm) (min_mss_ok := htext0) (text_ok := htext) (not_blocked := hcw)
+      (plan_ok := hp) .. =>
+    obtain rfl := Option.some.inj hout
+    have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
+      (fun r hr => (hin r hr).2)
     have hltv : hs.val < he.val := by
       have : ¬ (he.val ≤ hs.val) := hlt
       omega
     obtain ⟨hR, hmin, hun⟩ := hN.1 hltv
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hiv : i.val = c.send_buffer.len.val := by
-      rw [← ok_inj hi]; exact cast_usize_u64 _
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     have hi1v := sub0_val hi1
-    obtain ⟨held, hheld, h⟩ := bind_ok_inv h
     have hheldv := sub0_val hheld
-    obtain ⟨w_edge, hw_edge, h⟩ := bind_ok_inv h
-    obtain ⟨room, hroom, h⟩ := bind_ok_inv h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
+    have hcast : (UScalar.cast .U64 c.send_buffer.len).val = c.send_buffer.len.val := cast_usize_u64 _
     have hi2v := sub_ok he hs i2 hi2
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     have hi3v := TcpEffect.min64_val hi3
-    obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     obtain ⟨hdm_le, hdm_pos⟩ := data_mss_bounds rB mB rE mE c dm hdm
     have hdm0 := hdm_pos hmss0
-    obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
     have htext0v := TcpEffect.min64_val htext0
-    obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := TcpEffect.min64_val htext
-    obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-    have hi4v : i4.val = min (UScalar.max .U64) (hs.val + text.val) := by
-      rw [← ok_inj hi4, core.num.U64.saturating_add_val_eq]
-    obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-    have hi5v : i5.val = min (UScalar.max .U64) (c.send.una.val + c.congestion.cwnd.val) := by
-      rw [← ok_inj hi5, core.num.U64.saturating_add_val_eq]
-    split at h
-    · cases ok_inj h
-    · rename_i hcw
-      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hcw
-      have htxt_ne : text.val ≠ 0 := fun hz => hcw.1 (UScalar.eq_of_val_eq hz)
-      have hcwv : ¬ (i5.val < i4.val) := hcw.2
-      obtain ⟨p, hp, h⟩ := bind_ok_inv h
-      have hpl : p = pl := Option.some.inj (ok_inj h)
-      subst hpl
-      obtain ⟨hseq, htxt⟩ := plan_again_ok rB mB rE mE c hs text p hp
-      rw [hseq, htxt]
-      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := rule1Kept_iff.mp hR
-      have hhi := highest_le (fun r hr => (hin r hr).2)
-      have hheb : he.val ≤ UScalar.max .U64 := by scalar_tac
-      have hleb : hs.val + text.val ≤ UScalar.max .U64 := by omega
-      refine ⟨⟨hR, hmin, by omega, by omega⟩, ?_, by omega⟩
-      intro s hs1 hs2
-      exact hun s hs1 (by omega)
+    have hi4v : (core.num.U64.saturating_add hs text).val = min (UScalar.max .U64) (hs.val + text.val) :=
+      core.num.U64.saturating_add_val_eq hs text
+    have hi5v : (core.num.U64.saturating_add c.send.una c.congestion.cwnd).val =
+        min (UScalar.max .U64) (c.send.una.val + c.congestion.cwnd.val) :=
+      core.num.U64.saturating_add_val_eq c.send.una c.congestion.cwnd
+    have hcw' : ¬ (TcpEffect.planLostBlocked c hs text = true) := by rw [hcw]; decide
+    unfold TcpEffect.planLostBlocked at hcw'
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hcw'
+    have htxt_ne : text.val ≠ 0 := fun hz => hcw'.1 (UScalar.eq_of_val_eq hz)
+    have hcwv : ¬ ((core.num.U64.saturating_add c.send.una c.congestion.cwnd).val <
+        (core.num.U64.saturating_add hs text).val) := hcw'.2
+    obtain ⟨hseq, htxt⟩ := plan_again_ok rB mB rE mE c hs text pl hp
+    rw [hseq, htxt]
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := rule1Kept_iff.mp hR
+    have hhi := highest_le (fun r hr => (hin r hr).2)
+    have hheb : he.val ≤ UScalar.max .U64 := by scalar_tac
+    have hleb : hs.val + text.val ≤ UScalar.max .U64 := by omega
+    refine ⟨⟨hR, hmin, by omega, by omega⟩, ?_, by omega⟩
+    intro s hs1 hs2
+    exact hun s hs1 (by omega)
 
 /-- RFC 6675 section 4, `NextSeg` rule (1), and RFC 5681 section 2: a
 segment `plan_lost` answers, on a scoreboard that is `Apart` and within
@@ -442,15 +349,13 @@ theorem plan_lost_board_ne_nil (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E
     (hin : ∀ r ∈ board⟦lw.view c.sacked.rows, c.sacked.len⟧, r.2 ≤ c.send.max.val) :
     board⟦lw.view c.sacked.rows, c.sacked.len⟧ ≠ [] := by
   intro hnil
-  unfold output.Conn.plan_lost at h
-  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
-  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap hin
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · cases ok_inj h
-  · rename_i hlt
+  have hrun := (TcpEffect.plan_lost_effect rB mB rE mE c (some pl)).mp h
+  generalize hout : (some pl : Option output.Plan) = out at hrun
+  match hrun with
+  | .no_hole .. | .blocked .. => cases hout
+  | .planned (frm := frm) (edge := edge) (hStart := hs) (hEnd := he)
+      (from_ok := hfrm) (edge_ok := hedge) (hole_ok := hhole) (has_hole := hlt) .. =>
+    have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap hin
     have hltv : hs.val < he.val := by
       have : ¬ (he.val ≤ hs.val) := hlt
       omega
@@ -480,72 +385,67 @@ theorem plan_lost_none_kept (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E)
         sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = false) ∧
       (c.send.una.val + c.congestion.cwnd.val < start + text ∨
        c.send.una.val + c.send.window.val ≤ start)) := by
-  unfold output.Conn.plan_lost at h
-  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
-  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
-    (fun r hr => (hin r hr).2)
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · rename_i hge
+  have hrun := (TcpEffect.plan_lost_effect rB mB rE mE c none).mp h
+  generalize hout : (none : Option output.Plan) = out at hrun
+  match hrun with
+  | .planned .. => cases hout
+  | .no_hole (frm := frm) (edge := edge) (hStart := hs) (hEnd := he)
+      (from_ok := hfrm) (edge_ok := hedge) (hole_ok := hhole) (no_hole := hge) =>
+    have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
+      (fun r hr => (hin r hr).2)
     have hgev : ¬ (hs.val < he.val) := by
       have : he.val ≤ hs.val := hge
       omega
     exact Or.inl (hN.2 hgev)
-  · rename_i hlt
+  | .blocked (frm := frm) (edge := edge) (hStart := hs) (hEnd := he)
+      (offset := i1) (held := held) (room := room) (holeLen := i2)
+      (minHeld := i3) (mss := dm) (minMss := text0) (text := text)
+      (from_ok := hfrm) (edge_ok := hedge) (hole_ok := hhole) (has_hole := hlt)
+      (offset_ok := hi1) (held_ok := hheld) (room_ok := hroom) (hole_len_ok := hi2)
+      (min_held_ok := hi3) (mss_ok := hdm) (min_mss_ok := htext0) (text_ok := htext)
+      (blocked := hcw) =>
+    have hN := plan_lost_hole rE mE lw c frm edge hs he hfrm hedge hhole hap
+      (fun r hr => (hin r hr).2)
     have hltv : hs.val < he.val := by
       have : ¬ (he.val ≤ hs.val) := hlt
       omega
     obtain ⟨hR, hmin, hun⟩ := hN.1 hltv
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hiv : i.val = c.send_buffer.len.val := by
-      rw [← ok_inj hi]; exact cast_usize_u64 _
-    obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
     have hi1v := sub0_val hi1
-    obtain ⟨held, hheld, h⟩ := bind_ok_inv h
     have hheldv := sub0_val hheld
-    obtain ⟨w_edge, hw_edge, h⟩ := bind_ok_inv h
-    have hwev : w_edge.val = min (UScalar.max .U64) (c.send.una.val + c.send.window.val) := by
-      rw [← ok_inj hw_edge, core.num.U64.saturating_add_val_eq]
-    obtain ⟨room, hroom, h⟩ := bind_ok_inv h
+    have hcast : (UScalar.cast .U64 c.send_buffer.len).val = c.send_buffer.len.val := cast_usize_u64 _
+    have hwev : (core.num.U64.saturating_add c.send.una c.send.window).val =
+        min (UScalar.max .U64) (c.send.una.val + c.send.window.val) :=
+      core.num.U64.saturating_add_val_eq c.send.una c.send.window
     have hroomv := sub0_val hroom
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
     have hi2v := sub_ok he hs i2 hi2
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     have hi3v := TcpEffect.min64_val hi3
-    obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
     obtain ⟨hdm_le, hdm_pos⟩ := data_mss_bounds rB mB rE mE c dm hdm
     have hdm0 := hdm_pos hmss0
-    obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
     have htext0v := TcpEffect.min64_val htext0
-    obtain ⟨text, htext, h⟩ := bind_ok_inv h
     have htextv := TcpEffect.min64_val htext
-    obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-    have hi4v : i4.val = min (UScalar.max .U64) (hs.val + text.val) := by
-      rw [← ok_inj hi4, core.num.U64.saturating_add_val_eq]
-    obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-    have hi5v : i5.val = min (UScalar.max .U64) (c.send.una.val + c.congestion.cwnd.val) := by
-      rw [← ok_inj hi5, core.num.U64.saturating_add_val_eq]
-    split at h
-    · rename_i hcw
-      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := rule1Kept_iff.mp hR
-      have hhi := highest_le (fun r hr => (hin r hr).2)
-      have htxt0_pos : 0 < text0.val := by
-        simp only [conn.Conn.send] at *
-        omega
-      simp only [Bool.or_eq_true, decide_eq_true_eq] at hcw
-      rcases hcw with hz | hgt
-      · have htz : text.val = 0 := congrArg UScalar.val hz
-        have hrmz : room.val = 0 := by omega
-        have hheb : he.val ≤ UScalar.max .U64 := by scalar_tac
-        refine Or.inr ⟨hs.val, 0, hR, hmin, by omega, fun s hs1 hs2 => by omega, Or.inr (by omega)⟩
-      · have hcwv : i5.val < i4.val := hgt
-        refine Or.inr ⟨hs.val, text.val, hR, hmin, by omega, ?_, Or.inl (by omega)⟩
-        intro s hs1 hs2
-        exact hun s hs1 (by omega)
-    · obtain ⟨p, hp, h⟩ := bind_ok_inv h
-      cases ok_inj h
+    have hi4v : (core.num.U64.saturating_add hs text).val = min (UScalar.max .U64) (hs.val + text.val) :=
+      core.num.U64.saturating_add_val_eq hs text
+    have hi5v : (core.num.U64.saturating_add c.send.una c.congestion.cwnd).val =
+        min (UScalar.max .U64) (c.send.una.val + c.congestion.cwnd.val) :=
+      core.num.U64.saturating_add_val_eq c.send.una c.congestion.cwnd
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := rule1Kept_iff.mp hR
+    have hhi := highest_le (fun r hr => (hin r hr).2)
+    have htxt0_pos : 0 < text0.val := by
+      simp only [conn.Conn.send] at *
+      omega
+    simp only [conn.Conn.send, conn.Conn.congestion, conn.Conn.agreed] at *
+    unfold TcpEffect.planLostBlocked at hcw
+    simp only [Bool.or_eq_true, decide_eq_true_eq] at hcw
+    rcases hcw with hz | hgt
+    · have htz : text.val = 0 := congrArg UScalar.val hz
+      have hrmz : room.val = 0 := by omega
+      have hheb : he.val ≤ UScalar.max .U64 := by scalar_tac
+      refine Or.inr ⟨hs.val, 0, hR, hmin, by omega, fun s hs1 hs2 => by omega, Or.inr (by omega)⟩
+    · have hcwv : (core.num.U64.saturating_add c.incarnation.send.una c.incarnation.congestion.cwnd).val <
+          (core.num.U64.saturating_add hs text).val := hgt
+      refine Or.inr ⟨hs.val, text.val, hR, hmin, by omega, ?_, Or.inl (by omega)⟩
+      intro s hs1 hs2
+      exact hun s hs1 (by omega)
 
 /-- RFC 6675 section 4, `NextSeg` rule (1), and RFC 5681 section 2: when
 `plan_lost` answers none, either no octet meets rule (1), or the segment
@@ -760,78 +660,6 @@ theorem sack_recovery_rfc (lw : PoolProofs.Lawful rE mE) (c c' : conn.Conn B E)
 
 /-! ## `resent`: steps C.2, C.4 and C.5 -/
 
-/-- What `resent` leaves when no fast retransmit was owed. -/
-private theorem resent_else (c c' : conn.Conn B E) (i S text : U64) (R : conn.Resend)
-    (hR : R = c.resend) (hne : c.resend ≠ conn.Resend.First)
-    (h : (if (decide (core.num.U64.saturating_sub c.send_cold.room text < c.congestion.mss) ||
-        decide (core.num.U64.saturating_add c.send_cold.ep_seg_sent 1#u64 ≥
-          c.send_cold.ep_seg_budget)) = true then
-        ok
-          { c with incarnation := { c.incarnation with
-            resend := conn.Resend.No,
-            send_cold :=
-              { c.send_cold with
-                rxt := i, room := core.num.U64.saturating_sub c.send_cold.room text,
-                sack_resent := S } } }
-      else
-        ok
-          { c with incarnation := { c.incarnation with
-            resend := R,
-            send_cold :=
-              { c.send_cold with
-                rxt := i, room := core.num.U64.saturating_sub c.send_cold.room text,
-                sack_resent := S } } }) =
-      ok c') :
-    c' = { c with incarnation := { c.incarnation with
-        resend := c'.resend,
-        send_cold :=
-          { c.send_cold with
-            rxt := c'.send_cold.rxt, room := c'.send_cold.room,
-            sack_resent := c'.send_cold.sack_resent } } } ∧
-    c'.send_cold.sack_resent = S ∧ c'.send_cold.rxt = i ∧
-    c'.send_cold.room.val = c.send_cold.room.val - text.val ∧
-    (c'.resend = conn.Resend.Lost ↔
-      c.resend = conn.Resend.Lost ∧
-        c.congestion.mss.val ≤ c.send_cold.room.val - text.val ∧
-        min (UScalar.max .U64) (c.send_cold.ep_seg_sent.val + 1) <
-          c.send_cold.ep_seg_budget.val) ∧
-    (c'.resend ≠ conn.Resend.Lost → c'.resend = conn.Resend.No) := by
-  subst hR
-  have hsat := sat_val c.send_cold.room text
-  have hadd : (core.num.U64.saturating_add c.send_cold.ep_seg_sent 1#u64).val =
-      min (UScalar.max .U64) (c.send_cold.ep_seg_sent.val + 1) := by
-    rw [core.num.U64.saturating_add_val_eq]; rfl
-  split at h
-  · rename_i hstop
-    simp only [Bool.or_eq_true, decide_eq_true_eq] at hstop
-    have hc := ok_inj h
-    subst hc
-    refine ⟨rfl, rfl, rfl, hsat, ⟨fun hh => ?_, fun hh => ?_⟩, fun _ => rfl⟩
-    · cases hh
-    · exfalso
-      rcases hstop with hlt | hge
-      · have hltv : (core.num.U64.saturating_sub c.send_cold.room text).val <
-            c.congestion.mss.val := hlt
-        have := hh.2.1
-        omega
-      · have hgev : c.send_cold.ep_seg_budget.val ≤
-            (core.num.U64.saturating_add c.send_cold.ep_seg_sent 1#u64).val := hge
-        have := hh.2.2
-        omega
-  · rename_i hgo
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hgo
-    have hgev : ¬ ((core.num.U64.saturating_sub c.send_cold.room text).val <
-        c.congestion.mss.val) := hgo.1
-    have hltv : ¬ (c.send_cold.ep_seg_budget.val ≤
-        (core.num.U64.saturating_add c.send_cold.ep_seg_sent 1#u64).val) := hgo.2
-    have hc := ok_inj h
-    subst hc
-    refine ⟨rfl, rfl, rfl, hsat, ⟨fun hh => ⟨hh, by omega, by omega⟩, fun hh => hh.1⟩, fun hnl => ?_⟩
-    rcases resend_cases c.resend with h1 | h1 | h1
-    · exact h1
-    · exact absurd h1 hne
-    · exact absurd h1 hnl
-
 /-- RFC 6675 section 5, steps C.2, C.4 and C.5: after `resent` for a
 segment of `text` octets from `start`, with `prev_max` the highest
 position sent before it. A segment at or past `prev_max` is new text: no
@@ -871,71 +699,91 @@ theorem resent_rfc (c c' : conn.Conn B E) (start text prev_max : U64)
             min (UScalar.max .U64) (c.incarnation.send_cold.ep_seg_sent.val + 1) <
               c.incarnation.send_cold.ep_seg_budget.val) ∧
         (c'.incarnation.resend ≠ conn.Resend.Lost → c'.incarnation.resend = conn.Resend.No))) := by
-  unfold output.Conn.resent at h
-  split at h
-  · rename_i hge
+  have hrun := (TcpEffect.resent_effect rB mB rE mE c start text prev_max c').mp h
+  match hrun with
+  | .not_resend (guard := hge) =>
     simp only [Bool.or_eq_true, decide_eq_true_eq] at hge
-    have hc := ok_inj h
-    subst hc
     refine ⟨fun _ => rfl, fun hlt hpos => ?_⟩
     rcases hge with h1 | h2
     · have : prev_max.val ≤ start.val := h1; omega
     · have : text.val = 0 := congrArg UScalar.val h2; omega
-  · rename_i hlt
-    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hlt
+  | .first (endSeq := i) (is_resend := hlt) (end_ok := hi) (was_first := hres) =>
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hlt
     have hltv : ¬ (prev_max.val ≤ start.val) := hlt.1
     have hnz : text ≠ 0#u64 := hlt.2
+    have hiv : i.val = start.val + text.val := add_ok start text i hi
     refine ⟨fun hh => ?_, fun _ _ => ?_⟩
     · rcases hh with h1 | h2
       · exact absurd h1 hltv
       · exact absurd (UScalar.eq_of_val_eq h2) hnz
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    dsimp only [TcpEffect.resentFirstRow, TcpEffect.resentSackCount]
+    cases hrep : c.incarnation.congestion.repair
+    · dsimp only
+      refine ⟨hiv, rfl, ?_, ?_, ?_, ?_⟩
+      · intro hh; cases hh
+      · intro _; rfl
+      · intro _; exact ⟨rfl, rfl⟩
+      · intro hne; exact absurd hres hne
+    · dsimp only
+      refine ⟨hiv, rfl, ?_, ?_, ?_, ?_⟩
+      · intro _; exact core.num.U64.saturating_add_val_eq _ _
+      · intro hh; cases hh
+      · intro _; exact ⟨rfl, rfl⟩
+      · intro hne; exact absurd hres hne
+  | .other (endSeq := i) (room' := room') (is_resend := hlt) (end_ok := hi)
+      (not_first := hnf) (room_ok := hroom) =>
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hlt
+    have hltv : ¬ (prev_max.val ≤ start.val) := hlt.1
+    have hnz : text ≠ 0#u64 := hlt.2
     have hiv : i.val = start.val + text.val := add_ok start text i hi
-    simp only [conn.Conn.congestion, conn.Conn.resend, conn.Conn.send_cold] at *
-    rcases repair_cases c.incarnation.congestion.repair with hrep | hrep <;>
-      rcases resend_cases c.incarnation.resend with hres | hres | hres <;>
-      simp only [hrep, hres, TcpEffect.sub0_eq, lift, bind_ok, uncurry_apply_pair,
-        ↓reduceIte, Bool.false_eq_true] at h <;>
-      rw [← hrep] at h
-    · -- without SACK, nothing owed
-      obtain ⟨E1, E2, E3, E4, E5, E6⟩ :=
-        resent_else c c' i _ text _ hres.symm (by change c.incarnation.resend ≠ _; rw [hres]; simp) h
-      simp only [conn.Conn.congestion, conn.Conn.resend, conn.Conn.send_cold] at E1 E2 E3 E4 E5 E6
-      exact ⟨(by rw [E3]; exact hiv), E1, fun hh => (by rw [hrep] at hh; cases hh), fun _ => E2,
-        fun hh => (by rw [hres] at hh; cases hh), fun _ => ⟨E4, E5, E6⟩⟩
-    · -- without SACK, a fast retransmit owed
-      have hc := ok_inj h
-      subst hc
-      exact ⟨hiv, rfl, fun hh => (by rw [hrep] at hh; cases hh), fun _ => rfl,
-        fun _ => ⟨rfl, rfl⟩, fun hne => absurd hres hne⟩
-    · -- without SACK, lost segments owed
-      obtain ⟨E1, E2, E3, E4, E5, E6⟩ :=
-        resent_else c c' i _ text _ hres.symm (by change c.incarnation.resend ≠ _; rw [hres]; simp) h
-      simp only [conn.Conn.congestion, conn.Conn.resend, conn.Conn.send_cold] at E1 E2 E3 E4 E5 E6
-      exact ⟨(by rw [E3]; exact hiv), E1, fun hh => (by rw [hrep] at hh; cases hh), fun _ => E2,
-        fun hh => (by rw [hres] at hh; cases hh), fun _ => ⟨E4, E5, E6⟩⟩
-    · -- with SACK, nothing owed
-      obtain ⟨E1, E2, E3, E4, E5, E6⟩ :=
-        resent_else c c' i _ text _ hres.symm (by change c.incarnation.resend ≠ _; rw [hres]; simp) h
-      simp only [conn.Conn.congestion, conn.Conn.resend, conn.Conn.send_cold] at E1 E2 E3 E4 E5 E6
-      exact ⟨(by rw [E3]; exact hiv), E1,
-        fun _ => by rw [E2, core.num.U64.saturating_add_val_eq],
-        fun hh => (by rw [hrep] at hh; cases hh),
-        fun hh => (by rw [hres] at hh; cases hh), fun _ => ⟨E4, E5, E6⟩⟩
-    · -- with SACK, a fast retransmit owed
-      have hc := ok_inj h
-      subst hc
-      exact ⟨hiv, rfl, fun _ => core.num.U64.saturating_add_val_eq _ _,
-        fun hh => (by rw [hrep] at hh; cases hh),
-        fun _ => ⟨rfl, rfl⟩, fun hne => absurd hres hne⟩
-    · -- with SACK, lost segments owed
-      obtain ⟨E1, E2, E3, E4, E5, E6⟩ :=
-        resent_else c c' i _ text _ hres.symm (by change c.incarnation.resend ≠ _; rw [hres]; simp) h
-      simp only [conn.Conn.congestion, conn.Conn.resend, conn.Conn.send_cold] at E1 E2 E3 E4 E5 E6
-      exact ⟨(by rw [E3]; exact hiv), E1,
-        fun _ => by rw [E2, core.num.U64.saturating_add_val_eq],
-        fun hh => (by rw [hrep] at hh; cases hh),
-        fun hh => (by rw [hres] at hh; cases hh), fun _ => ⟨E4, E5, E6⟩⟩
+    have hroomv : room'.val = c.incarnation.send_cold.room.val - text.val := sub0_val hroom
+    have hadd : (core.num.U64.saturating_add c.incarnation.send_cold.ep_seg_sent 1#u64).val =
+        min (UScalar.max .U64) (c.incarnation.send_cold.ep_seg_sent.val + 1) := by
+      rw [core.num.U64.saturating_add_val_eq]; rfl
+    refine ⟨fun hh => ?_, fun _ _ => ?_⟩
+    · rcases hh with h1 | h2
+      · exact absurd h1 hltv
+      · exact absurd (UScalar.eq_of_val_eq h2) hnz
+    dsimp only [TcpEffect.resentLostRow, TcpEffect.resentSackCount]
+    cases hstop : (decide (room' < c.incarnation.congestion.mss) ||
+        decide (core.num.U64.saturating_add c.incarnation.send_cold.ep_seg_sent 1#u64 ≥
+          c.incarnation.send_cold.ep_seg_budget)) with
+    | true =>
+      rw [ite_eq_left rfl]
+      rw [Bool.or_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hstop
+      refine ⟨hiv, rfl,
+        fun hrep => by rw [hrep]; exact core.num.U64.saturating_add_val_eq _ _,
+        fun hrep => by rw [hrep],
+        fun hf => absurd hf hnf,
+        fun _ => ⟨hroomv, ⟨(by intro hh; cases hh), fun hh => ?_⟩, fun _ => rfl⟩⟩
+      exfalso
+      rcases hstop with hlt' | hge'
+      · have : room'.val < c.incarnation.congestion.mss.val := hlt'
+        have := hh.2.1
+        omega
+      · have : c.incarnation.send_cold.ep_seg_budget.val ≤
+            (core.num.U64.saturating_add c.incarnation.send_cold.ep_seg_sent 1#u64).val := hge'
+        have := hh.2.2
+        omega
+    | false =>
+      rw [ite_eq_right Bool.false_ne_true]
+      have hstop' : ¬ ((decide (room' < c.incarnation.congestion.mss) ||
+          decide (core.num.U64.saturating_add c.incarnation.send_cold.ep_seg_sent 1#u64 ≥
+            c.incarnation.send_cold.ep_seg_budget)) = true) := by
+        rw [hstop]; exact Bool.false_ne_true
+      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hstop'
+      have hgev : ¬ (room'.val < c.incarnation.congestion.mss.val) := hstop'.1
+      have hltv' : ¬ (c.incarnation.send_cold.ep_seg_budget.val ≤
+          (core.num.U64.saturating_add c.incarnation.send_cold.ep_seg_sent 1#u64).val) := hstop'.2
+      refine ⟨hiv, rfl,
+        fun hrep => by rw [hrep]; exact core.num.U64.saturating_add_val_eq _ _,
+        fun hrep => by rw [hrep],
+        fun hf => absurd hf hnf,
+        fun _ => ⟨hroomv, ⟨fun hh => ⟨hh, by omega, by omega⟩, fun hh => hh.1⟩, fun hnl => ?_⟩⟩
+      rcases resend_cases c.incarnation.resend with h1 | h1 | h1
+      · exact h1
+      · exact absurd h1 hnf
+      · exact absurd h1 hnl
 
 /-! ## `plan_first`: the fast retransmit -/
 
@@ -976,22 +824,19 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
           s < c.incarnation.send.max.val →
           sacked board⟦lw.view c.sacked.rows, c.sacked.len⟧ s = true) →
         pl.seq = c.incarnation.send.una))) := by
-  unfold output.Conn.plan_first at h
-  obtain ⟨⟨r0, b0⟩, hr0, h⟩ := bind_ok_inv h
-  obtain ⟨u0, -, h⟩ := bind_ok_inv h
-  obtain ⟨d0, hd0, h⟩ := bind_ok_inv h
-  split at h
-  · -- The zero-window probe (output.rs `plan_first`): one octet at SND.UNA.
-    rename_i hc
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain rfl := Option.some.inj (ok_inj h)
+  have hrun := (TcpEffect.plan_first_effect rB mB rE mE c (some pl)).mp h
+  generalize hout : (some pl : Option output.Plan) = out at hrun
+  match hrun with
+  | .probe (mss := d0) (mss_ok := hd0) (probe := hc) .. =>
+    obtain rfl := Option.some.inj hout
     obtain ⟨hd_le, _⟩ := data_mss_bounds rB mB rE mE _ d0 hd0
+    dsimp only [TcpEffect.planFirstZeroWinProbe] at hc
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    obtain ⟨⟨⟨⟨⟨hw, hn⟩, hum'⟩, hb0⟩, _⟩, hdpos⟩ := hc
+    obtain ⟨⟨⟨⟨⟨hw, hn⟩, hum'⟩, hrec_bool⟩, _⟩, hdpos⟩ := hc
     have hrec : c.incarnation.congestion.recovery = .None := by
       cases hrc : c.incarnation.congestion.recovery
       · rfl
-      all_goals (rw [hrc] at hr0; simp at hr0; obtain ⟨_, hb⟩ := hr0; subst hb; cases hb0)
+      all_goals (rw [hrc] at hrec_bool; simp [TcpEffect.planFirstNotRecovering] at hrec_bool)
     have hd1 : 0 < d0.val := hdpos
     have hum'' : c.incarnation.send.una.val < c.incarnation.send.max.val := hum'
     refine ⟨?_, ?_, fun _ => rfl, Or.inl ⟨hw, hn, hum'', hrec, rfl, rfl⟩⟩
@@ -1001,48 +846,31 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
       simp; omega
     · show c.incarnation.send.una.val + (1#u64).val ≤ _
       simp; omega
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv := TcpEffect.min64_val hi
-  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  have hfrmv := TcpEffect.max64_val hfrm
-  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  obtain ⟨⟨start, avail⟩, hsa, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨room, _, h⟩ := bind_ok_inv h
-  obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
-  obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
-  obtain ⟨i0, hi0, h⟩ := bind_ok_inv h
-  have hi0v := TcpEffect.min64_val hi0
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hi1v : i1.val ≤ min avail.val dm.val := by
-    have := TcpEffect.min64_val hi1; omega
-  obtain ⟨p, hp, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · cases ok_inj h
-  · have hpl_eq : p = pl := Option.some.inj (ok_inj h)
+  | .dropped .. => cases hout
+  | .planned (mss := dm) (rxtClamped := i) (fromSeq := frm) (hStart := hs) (hEnd := he)
+      (start := start) (avail := avail) (availMss := i0) (text := i1) (p := p)
+      (mss_ok := hdm) (rxt_ok := hi) (from_ok := hfrm) (hole_ok := hhole) (span := hspan)
+      (min1_ok := hi0) (min2_ok := hi1) (again_ok := hp) .. =>
+    have hpl_eq : p = pl := (Option.some.inj hout).symm
     subst hpl_eq
+    have hiv := TcpEffect.min64_val hi
+    have hfrmv := TcpEffect.max64_val hfrm
+    obtain ⟨hdm_le, _⟩ := data_mss_bounds rB mB rE mE c dm hdm
+    have hi0v := TcpEffect.min64_val hi0
+    have hi1v : i1.val ≤ min avail.val dm.val := by
+      have := TcpEffect.min64_val hi1; omega
     obtain ⟨hseq, htext⟩ := plan_again_ok rB mB rE mE c start i1 p hp
     rw [runs_first_hole_eq rE mE lw] at hhole
     have hF := first_hole_rfc _ _ frm c.send.max hs he hhole hap
-    rw [hseq, htext]
-    split at hsa
-    · -- The scoreboard has runs and a hole at or past `from`.
-      rename_i hc
+    match hspan with
+    | .hole (holeLen := j3) (has_hole := hc) (hole_len_ok := hj3) (avail_ok := hj4) .. =>
+      rw [hseq, htext]
+      dsimp only [TcpEffect.planFirstHasHole] at hc
       rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hc
-      obtain ⟨hc1, hc2⟩ := hc
-      have hlen : 0 < c.sacked.len.val := hc1
-      have hlt : hs.val < he.val := hc2
-      obtain ⟨j1, hj1, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨j2, hj2, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨held, hheld, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨j3, hj3, hsa⟩ := bind_ok_inv hsa
+      have hlen : 0 < c.sacked.len.val := hc.1
+      have hlt : hs.val < he.val := hc.2
       have hj3v := sub_ok he hs j3 hj3
-      obtain ⟨j4, hj4, hsa⟩ := bind_ok_inv hsa
       have hj4v := TcpEffect.min64_val hj4
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       simp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.agreed] at *
       rcases hF with ⟨_, e1, e2⟩ | ⟨f1, f2, f3, f4⟩
       · omega
@@ -1069,16 +897,18 @@ theorem plan_first_rfc (lw : PoolProofs.Lawful rE mE) (c : conn.Conn B E) (pl : 
         have hsk := hall hs.val (by omega) (by omega)
         rw [g3 hs.val (Nat.le_refl _) g1] at hsk
         cases hsk
-    · -- No runs, or no hole: from `SND.UNA`.
-      rename_i hc
-      rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq] at hc
-      have hc' : ¬ (0 < c.sacked.len.val ∧ hs.val < he.val) := hc
-      obtain ⟨k1, hk1, hsa⟩ := bind_ok_inv hsa
+    | .no_hole (sent := k1) (no_hole := hc) (sent_ok := hk1) (avail_ok := hk3) =>
+      rw [hseq, htext]
+      have hc' : ¬ (0 < c.sacked.len.val ∧ hs.val < he.val) := by
+        intro ⟨h1, h2⟩
+        have ht : TcpEffect.planFirstHasHole c hs he = true := by
+          dsimp only [TcpEffect.planFirstHasHole]
+          rw [Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq]
+          exact ⟨h1, h2⟩
+        rw [ht] at hc
+        cases hc
       have hk1v := sub0_val hk1
-      obtain ⟨k2, hk2, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨k3, hk3, hsa⟩ := bind_ok_inv hsa
       have hk3v := TcpEffect.min64_val hk3
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hsa)
       simp only [conn.Conn.send, conn.Conn.send_cold, conn.Conn.agreed] at *
       refine ⟨by omega, by omega, fun _ => trivial, Or.inr (fun hlen => ⟨?_, fun _ => trivial⟩)⟩
       intro s0 h1 h2 h3
@@ -1108,9 +938,8 @@ theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.O
     (c.resend ≠ conn.Resend.Lost →
       ∀ pl, output.Conn.plan_first rB mB rE mE c = ok (some pl) →
         output.Conn.plan_owed rB mB rE mE c = ok (output.Planned.Segment pl)) := by
-  have hroom : output.Conn.ts_byte_room rB mB rE mE c = ok seq.FAR := by
-    unfold output.Conn.ts_byte_room
-    simp [hts]
+  have hroom : output.Conn.ts_byte_room rB mB rE mE c = ok seq.FAR :=
+    (TcpEffect.ts_byte_room_effect rB mB rE mE c seq.FAR).mpr (.stamps_off hts)
   have hnot_gt : ∀ p : output.Plan, ((p.text > 0#u64) && (p.text > seq.FAR)) = false := by
     intro p
     have hle : ¬ (p.text > seq.FAR) := by
@@ -1120,21 +949,17 @@ theorem plan_owed_rfc (c : conn.Conn B E) (hts : c.agreed.stamps = conn.Stamps.O
       simp only [UScalarTy.numBits, UScalar.cMax] at hb
       omega
     simp [hle]
+  have hheld : ∀ p : output.Plan, output.Conn.stamp_held rB mB rE mE c p = ok false := fun p => by
+    have hr := (TcpEffect.stamp_held_effect rB mB rE mE c p _).mpr (.mk hroom)
+    rw [hnot_gt p] at hr
+    exact hr
   refine ⟨fun hr pl hl => ?_, fun hr hl => ?_, fun hr pl hf => ?_⟩
-  · have hc : ({ c with incarnation := { c.incarnation with resend := conn.Resend.Lost } } : conn.Conn B E) = c := by rw [← hr]
-    unfold output.Conn.plan_owed output.Conn.plan_resend
-    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl, output.Conn.stamp_held, hroom, hnot_gt, Bool.false_eq_true]
-  · have hc : ({ c with incarnation := { c.incarnation with resend := conn.Resend.Lost } } : conn.Conn B E) = c := by rw [← hr]
-    unfold output.Conn.plan_owed output.Conn.plan_resend
-    simp only [hr, bind_ok, uncurry_apply_pair, ↓reduceIte, hc, hl]
-  · rcases resend_cases c.resend with h1 | h1 | h1
-    · have hc : ({ c with incarnation := { c.incarnation with resend := conn.Resend.No } } : conn.Conn B E) = c := by rw [← h1]
-      unfold output.Conn.plan_owed output.Conn.plan_resend
-      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, output.Conn.stamp_held, hroom, hnot_gt]
-    · have hc : ({ c with incarnation := { c.incarnation with resend := conn.Resend.First } } : conn.Conn B E) = c := by rw [← h1]
-      unfold output.Conn.plan_owed output.Conn.plan_resend
-      simp only [h1, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, hc, hf, output.Conn.stamp_held, hroom, hnot_gt]
-    · exact absurd h1 hr
+  · have hres := (TcpEffect.plan_resend_effect rB mB rE mE c (some pl)).mpr (.lost hr hl)
+    exact (TcpEffect.plan_owed_effect rB mB rE mE c (.Segment pl)).mpr (.direct hres (hheld pl))
+  · have hres := (TcpEffect.plan_resend_effect rB mB rE mE c none).mpr (.lost hr hl)
+    exact TcpEffect.plan_owed_of_resend_none rB mB rE mE hres
+  · have hres := (TcpEffect.plan_resend_effect rB mB rE mE c (some pl)).mpr (.first hr hf)
+    exact (TcpEffect.plan_owed_effect rB mB rE mE c (.Segment pl)).mpr (.direct hres (hheld pl))
 
 /-! ## Witnesses
 
@@ -1233,18 +1058,49 @@ private theorem sat_add_lit {x y z : U64} (h : x.val + y.val = z.val) :
 theorem witness_plan_lost :
     ∃ pl, output.Conn.plan_lost bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 8#u64) = ok (some pl) := by
-  simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX_eq,
-    runs_lost_edge_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
-    runsLawful, exConn, witness_lost_edge, witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater,
-    TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
-    cast_lit (x := 14#usize) (z := 14#u64) (by simp),
-    sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
-    sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
-    sat_add_lit (x := 10#u64) (y := 20#u64) (z := 30#u64) (by simp),
-    sat_lit (x := 30#u64) (y := 10#u64) (z := 20#u64) (by simp),
-    sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp),
-    sat_add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
-    sat_add_lit (x := 10#u64) (y := 8#u64) (z := 18#u64) (by simp)]
+  let c := exConn c0 conn.Resend.Lost 8#u64
+  let pl : output.Plan :=
+    { seq := 10#u64, text := 2#u64, flags := TcpEffect.planAgainBaseFlags 2#u64 }
+  have hfrm : seq.max64 c.incarnation.send.una c.incarnation.send_cold.rxt = ok 10#u64 := by
+    simp [c, exConn, TcpEffect.max64_eq, TcpEffect.greater]
+  have hedge : assemble.Runs.lost_edge runsRef runsMut c.sacked c.incarnation.congestion.mss =
+      ok 12#u64 := by
+    simp [c, exConn, runs_lost_edge_eq runsRef runsMut runsLawful, runsLawful, witness_lost_edge]
+  have hhole : assemble.Runs.first_hole runsRef runsMut c.sacked 10#u64 12#u64 =
+      ok (10#u64, 12#u64) := by
+    simp [c, exConn, runs_first_hole_eq runsRef runsMut runsLawful, runsLawful, witness_first_hole]
+  have hhas : ¬ (10#u64 ≥ 12#u64) := by decide
+  have hoff : seq.sub0 10#u64 c.incarnation.send.una = ok 0#u64 := by
+    simp [c, exConn, TcpEffect.sub0_eq, sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp)]
+  have hheld : seq.sub0 (UScalar.cast .U64 c.send_buffer.len) 0#u64 = ok 14#u64 := by
+    simp [c, exConn, TcpEffect.sub0_eq, cast_lit (x := 14#usize) (z := 14#u64) (by simp),
+      sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp)]
+  have hroom : seq.sub0
+      (core.num.U64.saturating_add c.incarnation.send.una c.incarnation.send.window) 10#u64 =
+      ok 20#u64 := by
+    simp [c, exConn, TcpEffect.sub0_eq,
+      sat_add_lit (x := 10#u64) (y := 20#u64) (z := 30#u64) (by simp),
+      sat_lit (x := 30#u64) (y := 10#u64) (z := 20#u64) (by simp)]
+  have hlen : 12#u64 - 10#u64 = ok 2#u64 := by
+    simp [sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp)]
+  have hmin1 : seq.min64 2#u64 14#u64 = ok 2#u64 := by
+    simp [TcpEffect.min64_eq, TcpEffect.lesser]
+  have hmss : output.Conn.data_mss bufRef bufMut runsRef runsMut c = ok 2#u64 := by
+    simpa [c, exConn] using
+      TcpEffect.data_mss_hot bufRef bufMut runsRef runsMut c (by simp [c, exConn, conn.COLD_TX_eq])
+  have hmin2 : seq.min64 2#u64 2#u64 = ok 2#u64 := by
+    simp [TcpEffect.min64_eq, TcpEffect.lesser]
+  have htext : seq.min64 2#u64 20#u64 = ok 2#u64 := by
+    simp [TcpEffect.min64_eq, TcpEffect.lesser]
+  have hblk : TcpEffect.planLostBlocked c 10#u64 2#u64 = false := by
+    simp [TcpEffect.planLostBlocked, c, exConn,
+      sat_add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
+      sat_add_lit (x := 10#u64) (y := 8#u64) (z := 18#u64) (by simp)]
+  have hagain : output.Conn.plan_again bufRef bufMut runsRef runsMut c 10#u64 2#u64 = ok pl :=
+    (TcpEffect.plan_again_effect bufRef bufMut runsRef runsMut c 10#u64 2#u64 pl).mpr
+      (.not_sent (fun _ h => by simp [c, exConn] at h))
+  exact ⟨pl, (TcpEffect.plan_lost_effect bufRef bufMut runsRef runsMut c (some pl)).mpr
+    (.planned hfrm hedge hhole hhas hoff hheld hroom hlen hmin1 hmss hmin2 htext hblk hagain)⟩
 
 /-- `plan_lost_rfc` on the example: its hypotheses hold together. -/
 example (pl : output.Plan)
@@ -1258,18 +1114,44 @@ example (pl : output.Plan)
 theorem witness_plan_lost_none :
     output.Conn.plan_lost bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.Lost 0#u64) = ok none := by
-  simp [output.Conn.plan_lost, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX_eq,
-    runs_lost_edge_eq runsRef runsMut runsLawful, runs_first_hole_eq runsRef runsMut runsLawful,
-    runsLawful, exConn, witness_lost_edge, witness_first_hole, TcpEffect.max64_eq, TcpEffect.greater,
-    TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
-    cast_lit (x := 14#usize) (z := 14#u64) (by simp),
-    sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
-    sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
-    sat_add_lit (x := 10#u64) (y := 20#u64) (z := 30#u64) (by simp),
-    sat_lit (x := 30#u64) (y := 10#u64) (z := 20#u64) (by simp),
-    sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp),
-    sat_add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
-    sat_add_lit (x := 10#u64) (y := 0#u64) (z := 10#u64) (by simp)]
+  let c := exConn c0 conn.Resend.Lost 0#u64
+  have hfrm : seq.max64 c.incarnation.send.una c.incarnation.send_cold.rxt = ok 10#u64 := by
+    simp [c, exConn, TcpEffect.max64_eq, TcpEffect.greater]
+  have hedge : assemble.Runs.lost_edge runsRef runsMut c.sacked c.incarnation.congestion.mss =
+      ok 12#u64 := by
+    simp [c, exConn, runs_lost_edge_eq runsRef runsMut runsLawful, runsLawful, witness_lost_edge]
+  have hhole : assemble.Runs.first_hole runsRef runsMut c.sacked 10#u64 12#u64 =
+      ok (10#u64, 12#u64) := by
+    simp [c, exConn, runs_first_hole_eq runsRef runsMut runsLawful, runsLawful, witness_first_hole]
+  have hhas : ¬ (10#u64 ≥ 12#u64) := by decide
+  have hoff : seq.sub0 10#u64 c.incarnation.send.una = ok 0#u64 := by
+    simp [c, exConn, TcpEffect.sub0_eq, sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp)]
+  have hheld : seq.sub0 (UScalar.cast .U64 c.send_buffer.len) 0#u64 = ok 14#u64 := by
+    simp [c, exConn, TcpEffect.sub0_eq, cast_lit (x := 14#usize) (z := 14#u64) (by simp),
+      sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp)]
+  have hroom : seq.sub0
+      (core.num.U64.saturating_add c.incarnation.send.una c.incarnation.send.window) 10#u64 =
+      ok 20#u64 := by
+    simp [c, exConn, TcpEffect.sub0_eq,
+      sat_add_lit (x := 10#u64) (y := 20#u64) (z := 30#u64) (by simp),
+      sat_lit (x := 30#u64) (y := 10#u64) (z := 20#u64) (by simp)]
+  have hlen : 12#u64 - 10#u64 = ok 2#u64 := by
+    simp [sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp)]
+  have hmin1 : seq.min64 2#u64 14#u64 = ok 2#u64 := by
+    simp [TcpEffect.min64_eq, TcpEffect.lesser]
+  have hmss : output.Conn.data_mss bufRef bufMut runsRef runsMut c = ok 2#u64 := by
+    simpa [c, exConn] using
+      TcpEffect.data_mss_hot bufRef bufMut runsRef runsMut c (by simp [c, exConn, conn.COLD_TX_eq])
+  have hmin2 : seq.min64 2#u64 2#u64 = ok 2#u64 := by
+    simp [TcpEffect.min64_eq, TcpEffect.lesser]
+  have htext : seq.min64 2#u64 20#u64 = ok 2#u64 := by
+    simp [TcpEffect.min64_eq, TcpEffect.lesser]
+  have hblk : TcpEffect.planLostBlocked c 10#u64 2#u64 = true := by
+    simp [TcpEffect.planLostBlocked, c, exConn,
+      sat_add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
+      sat_add_lit (x := 10#u64) (y := 0#u64) (z := 10#u64) (by simp)]
+  exact (TcpEffect.plan_lost_effect bufRef bufMut runsRef runsMut c none).mpr
+    (.blocked hfrm hedge hhole hhas hoff hheld hroom hlen hmin1 hmss hmin2 htext hblk)
 
 /-- `plan_lost_none_rfc` on the example: its hypotheses hold together. -/
 example :=
@@ -1315,11 +1197,18 @@ theorem witness_resent :
     ∃ c', output.Conn.resent bufRef bufMut runsRef runsMut
         (exConn c0 conn.Resend.Lost 8#u64) 10#u64 2#u64 24#u64 = ok c' ∧
       c'.resend = conn.Resend.No := by
-  simp [output.Conn.resent, exConn, TcpEffect.sub0_eq, lift,
-    add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp),
-    sat_add_lit (x := 0#u64) (y := 2#u64) (z := 2#u64) (by simp),
-    sat_add_lit (x := 0#u64) (y := 1#u64) (z := 1#u64) (by simp),
-    sat_lit (x := 2#u64) (y := 2#u64) (z := 0#u64) (by simp)]
+  let c := exConn c0 conn.Resend.Lost 8#u64
+  let c' := TcpEffect.resentLostRow c 12#u64 2#u64 0#u64
+  have hlt : decide (0#u64 < 2#u64) = true := decide_eq_true (by simp)
+  have hres : c'.resend = conn.Resend.No := by
+    simp [c', TcpEffect.resentLostRow, c, exConn, hlt]
+  have hrun : TcpEffect.ResentRun c 10#u64 2#u64 24#u64 c' :=
+    .other (by decide)
+      (by simp [add_lit (x := 10#u64) (y := 2#u64) (z := 12#u64) (by simp)])
+      (by simp [c, exConn])
+      (by simp [c, exConn, TcpEffect.sub0_eq, sat_lit (x := 2#u64) (y := 2#u64) (z := 0#u64) (by simp)])
+  exact ⟨c', (TcpEffect.resent_effect bufRef bufMut runsRef runsMut c 10#u64 2#u64 24#u64 c').mpr
+    hrun, hres⟩
 
 /-- `assemble.first_hole` on the example table from 10 up to `max = 24`:
 the hole `[10, 12)`. -/
@@ -1337,16 +1226,56 @@ segment. -/
 theorem witness_plan_first :
     ∃ pl, output.Conn.plan_first bufRef bufMut runsRef runsMut
       (exConn c0 conn.Resend.First 8#u64) = ok (some pl) := by
-  cases hrc : c0.congestion.recovery <;>
-  simp [hrc, output.Conn.plan_first, output.Conn.plan_again, output.Conn.data_mss, conn.COLD_TX_eq, conn.Conn.unsent_eq,
-    runs_first_hole_eq runsRef runsMut runsLawful, runsLawful, exConn, witness_first_hole_max,
-    TcpEffect.max64_eq, TcpEffect.greater, TcpEffect.min64_eq, TcpEffect.lesser, TcpEffect.sub0_eq, lift,
-    cast_lit (x := 14#usize) (z := 14#u64) (by simp),
-    sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp),
-    sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp),
-    sat_add_lit (x := 10#u64) (y := 20#u64) (z := 30#u64) (by simp),
-    sat_lit (x := 30#u64) (y := 10#u64) (z := 20#u64) (by simp),
-    sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp)]
+  let c := exConn c0 conn.Resend.First 8#u64
+  let unsent : U64 := core.num.U64.saturating_sub 14#u64 (core.num.U64.saturating_sub c0.send.next 10#u64)
+  let pl : output.Plan :=
+    { seq := 10#u64, text := 2#u64, flags := TcpEffect.planAgainBaseFlags 2#u64 }
+  have hunsent : conn.Conn.unsent bufRef bufMut runsRef runsMut c = ok unsent := by
+    simp [conn.Conn.unsent_eq, c, exConn, TcpEffect.sub0_eq, lift,
+      cast_lit (x := 14#usize) (z := 14#u64) (by simp), unsent]
+  have hmss : output.Conn.data_mss bufRef bufMut runsRef runsMut c = ok 2#u64 := by
+    simpa [c, exConn] using
+      TcpEffect.data_mss_hot bufRef bufMut runsRef runsMut c (by simp [c, exConn, conn.COLD_TX_eq])
+  have hnw : decide (20#u64 = 0#u64) = false := decide_eq_false (by simp)
+  have hnot_probe : TcpEffect.planFirstZeroWinProbe c unsent 2#u64 = false := by
+    simp [TcpEffect.planFirstZeroWinProbe, c, exConn, hnw]
+  have hrxt : seq.min64 c.incarnation.send_cold.rxt c.incarnation.send.max = ok 10#u64 := by
+    simp [c, exConn, TcpEffect.min64_eq, TcpEffect.lesser]
+  have hfrom : seq.max64 c.incarnation.send.una 10#u64 = ok 10#u64 := by
+    simp [c, exConn, TcpEffect.max64_eq, TcpEffect.greater]
+  have hhole : assemble.Runs.first_hole runsRef runsMut c.sacked 10#u64 c.incarnation.send.max =
+      ok (10#u64, 12#u64) := by
+    simp [c, exConn, runs_first_hole_eq runsRef runsMut runsLawful, runsLawful,
+      witness_first_hole_max]
+  have hspan : TcpEffect.PlanFirstSpan c 10#u64 12#u64 10#u64 2#u64 :=
+    .hole (off := 0#u64) (held := 14#u64) (holeLen := 2#u64)
+      (has_hole := by simp [TcpEffect.planFirstHasHole, c, exConn])
+      (off_ok := by
+        simp [c, exConn, TcpEffect.sub0_eq, sat_lit (x := 10#u64) (y := 10#u64) (z := 0#u64) (by simp)])
+      (held_ok := by
+        simp [c, exConn, TcpEffect.sub0_eq, cast_lit (x := 14#usize) (z := 14#u64) (by simp),
+          sat_lit (x := 14#u64) (y := 0#u64) (z := 14#u64) (by simp)])
+      (hole_len_ok := by simp [sub_lit (x := 12#u64) (y := 10#u64) (z := 2#u64) (by simp)])
+      (avail_ok := by simp [TcpEffect.min64_eq, TcpEffect.lesser])
+  have hroom : seq.sub0
+      (core.num.U64.saturating_add c.incarnation.send.una c.incarnation.send.window) 10#u64 =
+      ok 20#u64 := by
+    simp [c, exConn, TcpEffect.sub0_eq,
+      sat_add_lit (x := 10#u64) (y := 20#u64) (z := 30#u64) (by simp),
+      sat_lit (x := 30#u64) (y := 10#u64) (z := 20#u64) (by simp)]
+  have hmin1 : seq.min64 2#u64 2#u64 = ok 2#u64 := by
+    simp [TcpEffect.min64_eq, TcpEffect.lesser]
+  have hmin2 : seq.min64 2#u64 20#u64 = ok 2#u64 := by
+    simp [TcpEffect.min64_eq, TcpEffect.lesser]
+  have hagain : output.Conn.plan_again bufRef bufMut runsRef runsMut c 10#u64 2#u64 = ok pl :=
+    (TcpEffect.plan_again_effect bufRef bufMut runsRef runsMut c 10#u64 2#u64 pl).mpr
+      (.not_sent (fun _ h => by simp [c, exConn] at h))
+  have hnz : decide (2#u64 = 0#u64) = false := decide_eq_false (by simp)
+  have hng : decide (10#u64 > 10#u64) = false := decide_eq_false (by simp)
+  have hkeep : TcpEffect.planFirstDropped c 10#u64 pl = false := by
+    simp [TcpEffect.planFirstDropped, pl, c, exConn, hnz, hng]
+  exact ⟨pl, (TcpEffect.plan_first_effect bufRef bufMut runsRef runsMut c (some pl)).mpr
+    (.planned hunsent hmss hnot_probe hrxt hfrom hhole hspan hroom hmin1 hmin2 hagain hkeep)⟩
 
 /-- `plan_first_rfc` on the example: its hypotheses hold together. -/
 example (pl : output.Plan)

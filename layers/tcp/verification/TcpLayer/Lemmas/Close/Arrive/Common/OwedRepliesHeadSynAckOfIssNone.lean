@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.OwedHeadUnsentSyn
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Alive.IdleDue
+import TcpLayer.Effect.Output.Tick
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Sub0
@@ -498,67 +499,69 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
       (c.incarnation.timers.retransmit = seq.FAR → c1.incarnation.timers.retransmit = seq.FAR) ∧
       (c1.incarnation.timers.retransmit.val < seq.FAR.val ∧
         c1.incarnation.timers.retransmit.val ≤ now1.val → c1.incarnation.ecn.timer_hold = true) := by
-  unfold output.Conn.tick
-  have hngt : ¬ (now1 > now1) := by intro h; have : now1.val < now1.val := h; omega
-  simp only [hngt, ↓reduceIte, bind_ok]
-  rw [time_wait_due_spec, bind_ok]
-  have htw_f : isTimeWaitDue { c with now := now1 } now1 = false := hnot_tw
-  simp only [htw_f, TcpLayerTier1.reached_eq_set_first, bind_ok]
+  have hclock : TcpEffect.tickClock { c with now := now1 } now1 = now1 := by
+    unfold TcpEffect.tickClock
+    have hngt : ¬ (now1 > now1) := by intro h; have : now1.val < now1.val := h; omega
+    simp [hngt]
+  have hclocked : TcpEffect.tickClocked { c with now := now1 } now1 = { c with now := now1 } := by
+    simp [TcpEffect.tickClocked, hclock]
+  have htw_due : conn.Conn.time_wait_due iR iM eR eM
+      (TcpEffect.tickClocked { c with now := now1 } now1) now1 = ok false := by
+    rw [hclocked, time_wait_due_spec]
+    exact congrArg ok hnot_tw
   by_cases hwake : c.incarnation.timers.wake.val < seq.FAR.val ∧ c.incarnation.timers.wake.val ≤ now1.val
-  · simp only [hwake, decide_true, ↓reduceIte, Bool.false_eq_true]
+  · have hwake_due : seq.reached ({ c with now := now1 } : conn.Conn B E).incarnation.timers.wake now1 = ok true := by
+      rw [TcpLayerTier1.reached_eq_set_first, decide_eq_true hwake]
+    set s2 : conn.Conn B E := { c with owes := true, now := now1 } with hs2def
+    have howed : TcpEffect.tickOwedRow { c with now := now1 } now1 = s2 := by
+      simp [TcpEffect.tickOwedRow, hclock, s2]
     have hnot_ut : ¬ (c.incarnation.user_timeout_at.val < seq.FAR.val ∧ c.incarnation.user_timeout_at.val ≤ now1.val) := by
       rwa [← hidle_ut]
-    have hidle_due : alive.Conn.idle_due iR iM eR eM { c with owes := true, now := now1 } now1 =
-        ok (false, { c with owes := true, now := now1 }) := by
+    have hidle_due : alive.Conn.idle_due iR iM eR eM (TcpEffect.tickOwedRow { c with now := now1 } now1) now1 =
+        ok (false, s2) := by
+      rw [howed]
       obtain ⟨gap, gapCall, -⟩ :=
         TcpLayerTopTimersTickRow.seq_sub0_spec now1 c.incarnation.outstanding_since
+      have htw2 : s2.incarnation.state = .TimeWait := htw
       exact TcpEffect.idle_due_quiet_eq iR iM eR eM _ now1 gap gapCall
         (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_ut])
         (by rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hnot_idle])
-        (fun far => by have active := far.active; simp [TcpEffect.inactive, htw] at active)
-    rw [hidle_due, bind_ok]
-    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, TcpLayerTier1.reached_eq_set_first, bind_ok,
-      and_self, decide_true]
+        (fun far => by have active := far.active; simp [TcpEffect.inactive, htw2] at active)
     have noRetry : ¬ (c.incarnation.timers.retransmit.val < seq.FAR.val ∧
         c.incarnation.timers.retransmit.val ≤ now1.val) := by
       rw [hUnarmed]
       exact fun due => Nat.lt_irrefl _ due.1
-    have noRetry' : ¬ (decide (c.incarnation.timers.retransmit.val < seq.FAR.val ∧
-        c.incarnation.timers.retransmit.val ≤ now1.val) = true) := by
-      simpa only [decide_eq_true_eq] using noRetry
-    rw [ite_eq_right noRetry', bind_ok]
-    set s2 : conn.Conn B E := { c with owes := true, now := now1 } with hs2def
+    have hNotRto : seq.reached s2.incarnation.timers.retransmit now1 = ok false := by
+      rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false noRetry]
     have htp2 : TwPreserved c s2 now1 :=
       ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl⟩
-    set b4 := if decide (s2.incarnation.timers.ack.val < seq.FAR.val ∧ s2.incarnation.timers.ack.val ≤ now1.val) = true then true else s2.incarnation.ack_owed
-    set i1 := if decide (s2.incarnation.timers.ack.val < seq.FAR.val ∧ s2.incarnation.timers.ack.val ≤ now1.val) = true then seq.FAR else s2.incarnation.timers.ack
-    have hb4i1 : (if decide (s2.incarnation.timers.ack.val < seq.FAR.val ∧ s2.incarnation.timers.ack.val ≤ now1.val) = true then ok (true, seq.FAR)
-        else ok (s2.incarnation.ack_owed, s2.incarnation.timers.ack)) = ok (b4, i1) := by
-      by_cases h : s2.incarnation.timers.ack.val < seq.FAR.val ∧ s2.incarnation.timers.ack.val ≤ now1.val <;> simp [b4, i1, h]
-    simp only [and_self, decide_true, ↓reduceIte, hb4i1, bind_ok, uncurry_apply_pair]
-    have hunsent : ∃ u : U64, conn.Conn.unsent iR iM eR eM
-        { s2 with incarnation.ack_owed := b4, incarnation.timers := { s2.incarnation.timers with ack := i1 } } = ok u := by
-      rewrite [conn.Conn.unsent_eq]; simp only [TcpEffect.sub0_eq]; simp [lift]
+    set ackDue := decide (s2.incarnation.timers.ack.val < seq.FAR.val ∧ s2.incarnation.timers.ack.val ≤ now1.val)
+    have hack_due : seq.reached s2.incarnation.timers.ack now1 = ok ackDue := by
+      rw [TcpLayerTier1.reached_eq_set_first]
+    set persistDue := decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val)
+    have hpersist_due : seq.reached s2.incarnation.timers.persist now1 = ok persistDue := by
+      rw [TcpLayerTier1.reached_eq_set_first]
+    have hunsent : ∃ u : U64, conn.Conn.unsent iR iM eR eM (TcpEffect.tickAcked s2 ackDue) = ok u := by
+      simp only [conn.Conn.unsent_eq, TcpEffect.sub0_eq, bind_ok, lift]
+      exact ⟨_, rfl⟩
     obtain ⟨u, hu⟩ := hunsent
-    rw [hu, bind_ok]
-    have hst2 : s2.incarnation.state = conn.State.TimeWait := htp2.state
-    rw [hst2]
-    simp only [bind_ok, uncurry_apply_pair]
-    set i3 := if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
-      (((u = 0#u64) || (s2.incarnation.send.max != s2.incarnation.send.una)) || false)) = true then seq.FAR else s2.incarnation.timers.persist
-    have hi3 : (if (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.incarnation.send.max != s2.incarnation.send.una)) || false)) = true then ok seq.FAR else ok s2.incarnation.timers.persist) = ok i3 := by
-      by_cases h : (decide (s2.incarnation.timers.persist.val < seq.FAR.val ∧ s2.incarnation.timers.persist.val ≤ now1.val) &&
-        (((u = 0#u64) || (s2.incarnation.send.max != s2.incarnation.send.una)) || false)) = true
-      · simp only [i3, h, ↓reduceIte]
-      · simp only [i3, h, Bool.false_eq_true, ↓reduceIte]
-    rw [hi3, bind_ok]
-    obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists { s2.incarnation.timers with persist := i3, ack := i1 }
-    rw [hw, bind_ok]
-    refine ⟨_, rfl,
-      ⟨rfl, htp2.now, htp2.reports, htp2.generation, htp2.bound, htp2.ends, htp2.send, htp2.recv,
+    obtain ⟨w, hw, _⟩ := TcpEffect.settle_exists
+      { s2.incarnation.timers with
+        persist := TcpEffect.tickPersistTimer s2 persistDue u,
+        ack := TcpEffect.tickAckTimer s2 ackDue }
+    have htick : output.Conn.tick iR iM eR eM { c with now := now1 } now1 =
+        ok (TcpEffect.tickTailRow s2 ackDue
+          { s2.incarnation.timers with
+            persist := TcpEffect.tickPersistTimer s2 persistDue u,
+            ack := TcpEffect.tickAckTimer s2 ackDue,
+            wake := w }) :=
+      (TcpEffect.tick_effect iR iM eR eM { c with now := now1 } now1 _).mpr
+        (.timers htw_due hwake_due hidle_due (.not_due hNotRto)
+          (.mk hack_due hpersist_due hu hw))
+    refine ⟨_, htick,
+      ⟨htw, htp2.now, htp2.reports, htp2.generation, htp2.bound, htp2.ends, htp2.send, htp2.recv,
        htp2.ts_recent, htp2.recv_cold, htp2.agreed, htp2.tos, htp2.hop_limit, htp2.nagle,
        htp2.retrans, htp2.user_timeout_ms, htp2.keep_alive_ms, htp2.cc, htp2.opened, htp2.reopen,
        htp2.time_wait, htp2.sacked, htp2.idle, htp2.ack_delay_ms, htp2.challenge, htp2.rtt,
@@ -569,19 +572,17 @@ theorem tick_timeWait_live_spec (c : conn.Conn B E) (now1 : U64)
        htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send, htp2.isn, htp2.resend, htp2.cold_limited⟩,
       hka_far, rfl, rfl, ?_, hnot_idle, id, fun due => (noRetry due).elim⟩
     · exact (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1).trans htp2.ack_inactive
-    · have original :
-          (decide (c.incarnation.timers.time_wait.val < seq.FAR.val) &&
-              decide (c.incarnation.timers.time_wait.val ≤ now1.val) ||
-            decide (now1 = seq.FAR) && c.incarnation.tw_at_far) = false := by
-        simpa only [isTimeWaitDue, show c.state = .TimeWait from htw, Bool.true_and] using hnot_tw
-      change (decide (s2.incarnation.timers.time_wait.val < seq.FAR.val) &&
-              decide (s2.incarnation.timers.time_wait.val ≤ now1.val) ||
-            decide (now1 = seq.FAR) && s2.incarnation.tw_at_far) = false
-      have far : s2.incarnation.tw_at_far = c.incarnation.tw_at_far := htp2.tw_at_far
-      have wait : s2.incarnation.timers.time_wait = c.incarnation.timers.time_wait := htp2.time_wait
-      rwa [far, wait]
-  · simp only [hwake, decide_false, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨{ c with now := now1 }, rfl, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    · unfold isTimeWaitDue TcpEffect.tickTailRow at *
+      dsimp only [s2, conn.Conn.state, conn.Conn.timers, conn.Conn.tw_at_far] at *
+      rw [htw] at hnot_tw ⊢
+      exact hnot_tw
+  · have hwake_not_due : seq.reached ({ c with now := now1 } : conn.Conn B E).incarnation.timers.wake now1 = ok false := by
+      rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hwake]
+    have htick : output.Conn.tick iR iM eR eM { c with now := now1 } now1 = ok { c with now := now1 } := by
+      simpa only [hclocked] using
+        (TcpEffect.tick_effect iR iM eR eM { c with now := now1 } now1 _).mpr
+          (.quiet htw_due hwake_not_due)
+    exact ⟨{ c with now := now1 }, htick, ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl⟩, hka_far, rfl, rfl, hnot_tw, hnot_idle, id,
       fun due => (Nat.lt_irrefl _ (hUnarmed ▸ due.1)).elim⟩

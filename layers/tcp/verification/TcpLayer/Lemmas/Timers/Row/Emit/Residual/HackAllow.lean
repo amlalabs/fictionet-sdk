@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Output.WindowField
 
 /-! # TcpLayerTopTimersRowEmitResidual: the bare ACK a row emits spends an ACK credit
 
@@ -100,25 +101,25 @@ theorem window_field_nonSyn_scaled {B E : Type}
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and, show arrive.SYN.val = 2 ^ 1 by rewrite [arrive.SYN_eq]; decide, Nat.and_two_pow, hbit]
     rfl
-  unfold output.Conn.window_field at h
-  simp only [lift, bind_ok, hz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨wo, hwo, hwov⟩ := TcpLayerTopDataUser.window_offered_val eR eM lw c hwf hkept hsh hnxt
-  rw [hwo, bind_ok] at h
-  have hsh64 : c.incarnation.agreed.receive_shift.val < 64 := by omega
-  obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
-    (U64.ShiftRight_spec wo c.incarnation.agreed.receive_shift hsh64)
-  obtain ⟨i2', hi2', h⟩ := bind_ok_inv h
-  rw [hi2] at hi2'
-  obtain rfl := ok_inj hi2'
-  obtain ⟨m, hm, h⟩ := bind_ok_inv h
-  have hmv := TcpEffect.min64_val hm
-  obtain rfl := ok_inj h
-  have h65535 : (65535#u64 : U64).val = 65535 := rfl
-  rw [h65535, hi2v] at hmv
-  have hle : m.val ≤ 65535 := by rw [hmv]; exact Nat.min_le_right _ _
-  rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by show m.val < 2 ^ 16; omega), hmv, ← hwov]
-  unfold wndScaled
-  rw [Nat.shiftLeft_eq]
+  match (TcpEffect.window_field_effect bR bM eR eM c flags w).mp h with
+  | .syn (is_syn := hne) .. => exact absurd hz hne
+  | .scaled (offered := wo') (shifted := i2') (clamped := m)
+      (offered_ok := hwo') (shift_ok := hi2') (clamp_ok := hm) .. =>
+    obtain ⟨wo, hwo, hwov⟩ := TcpLayerTopDataUser.window_offered_val eR eM lw c hwf hkept hsh hnxt
+    rw [hwo] at hwo'
+    obtain rfl := ok_inj hwo'
+    have hsh64 : c.incarnation.agreed.receive_shift.val < 64 := by omega
+    obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
+      (U64.ShiftRight_spec wo c.incarnation.agreed.receive_shift hsh64)
+    rw [hi2] at hi2'
+    obtain rfl := ok_inj hi2'
+    have hmv := TcpEffect.min64_val hm
+    have h65535 : (65535#u64 : U64).val = 65535 := rfl
+    rw [h65535, hi2v] at hmv
+    have hle : m.val ≤ 65535 := by rw [hmv]; exact Nat.min_le_right _ _
+    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by show m.val < 2 ^ 16; omega), hmv, ← hwov]
+    unfold wndScaled
+    rw [Nat.shiftLeft_eq]
 
 /-- Rcv.Wind.Shift in force is the row's receive shift once both SYNs are in the log
 (RFC 7323 section 2.2): the agreement fixes it (`AgreedOk`, `agreed_sync`), and where Window

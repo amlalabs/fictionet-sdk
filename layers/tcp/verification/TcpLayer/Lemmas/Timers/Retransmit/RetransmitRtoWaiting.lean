@@ -23,6 +23,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Output.BackoffWaitingFirst
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -298,28 +299,33 @@ theorem retransmit_rto_waiting {B E : Type}
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]
     rfl
-  have runTail : output.Conn.backoff_waiting_first bR bM eR eM marked now syn =
-      (do
-        let active ← alive.Conn.idle_on bR bM eR eM backed
-        if active then do
-          let s1 ← alive.Conn.arm_idle bR bM eR eM backed
-          let b1 ← seq.reached s1.incarnation.keep_alive_at now
-          if b1 then do
-            let s2 ← alive.Conn.keep_alive_due bR bM eR eM s1 now
-            alive.Conn.arm_idle bR bM eR eM s2
-          else ok s1
-        else ok backed) := by
-    unfold output.Conn.backoff_waiting_first
-    rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok, expiry, bind_ok, rtoRead, bind_ok]
-    simp only [lift, bind_ok]
-    rfl
+  have reducedEq : TcpEffect.backoffReducedUntil marked syn =
+      TcpLayerTier1.waitingFirstReducedUntil marked.send syn := by
+    cases syn <;> by_cases h : marked.send.max = marked.send.iss <;>
+      simp [TcpEffect.backoffReducedUntil, TcpLayerTier1.waitingFirstReducedUntil, h]
+  have preRtoEq : TcpEffect.backoffPreRto marked syn rtt =
+      { marked with
+        incarnation.rtt := rtt
+        incarnation.congestion.recover := marked.incarnation.send.una
+        incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) } := by
+    dsimp only [TcpEffect.backoffPreRto]
+    rw [reducedEq]
+  have armedEq : TcpEffect.backoffArmed marked now syn rtt rto = backed := by
+    dsimp only [TcpEffect.backoffArmed, backed]
+    rw [reducedEq]
+  have rtoRead' : conn.Conn.rto_ms bR bM eR eM (TcpEffect.backoffPreRto marked syn rtt) = ok rto := by
+    rw [preRtoEq]; exact rtoRead
   by_cases off : marked.incarnation.idle = .Off
   · have inactive : alive.Conn.idle_on bR bM eR eM backed = ok false := by
       exact TcpLayerIdleOn.idle_on_of_off _ _ _ _ off
-    refine ⟨backed, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
+    have inactive' : alive.Conn.idle_on bR bM eR eM (TcpEffect.backoffArmed marked now syn rtt rto) = ok false := by
+      rw [armedEq]; exact inactive
+    have hbwf : output.Conn.backoff_waiting_first bR bM eR eM marked now syn = ok backed := by
+      rw [← armedEq]
+      exact (TcpEffect.backoff_waiting_first_effect bR bM eR eM marked now syn _).mpr
+        (.idle_off expiry rtoRead' inactive')
+    refine ⟨backed, hbwf, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
       rttShort, deadlineValue, Or.inl ⟨off, rfl⟩⟩, sameEstimate⟩
-    rw [inactive, bind_ok]
-    rfl
   · have enabled : marked.incarnation.idle = .On := by
       cases read : marked.incarnation.idle
       · exact (off read).elim
@@ -338,11 +344,26 @@ theorem retransmit_rto_waiting {B E : Type}
       hda.trans_same (by rw [shape]) (by rw [shape])
     have active : alive.Conn.idle_on bR bM eR eM backed = ok true := by
       exact TcpLayerIdleOn.idle_on_of_on _ _ _ _ enabled
-    refine ⟨after, runTail.trans ?_, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
+    have active' : alive.Conn.idle_on bR bM eR eM (TcpEffect.backoffArmed marked now syn rtt rto) = ok true := by
+      rw [armedEq]; exact active
+    have hbwf : output.Conn.backoff_waiting_first bR bM eR eM marked now syn = ok after := by
+      obtain ⟨s1, hs1, hrest⟩ := bind_ok_inv tail
+      obtain ⟨b1, hb1, hrest⟩ := bind_ok_inv hrest
+      rw [← armedEq] at hs1
+      cases b1 with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at hrest
+        obtain rfl := ok_inj hrest
+        exact (TcpEffect.backoff_waiting_first_effect bR bM eR eM marked now syn _).mpr
+          (.idle_quiet expiry rtoRead' active' hs1 hb1)
+      | true =>
+        simp only [↓reduceIte] at hrest
+        obtain ⟨s2, hs2, harm2⟩ := bind_ok_inv hrest
+        exact (TcpEffect.backoff_waiting_first_effect bR bM eR eM marked now syn _).mpr
+          (.idle_keep_alive expiry rtoRead' active' hs1 hb1 hs2 harm2)
+    refine ⟨after, hbwf, ⟨rtt, deadline, rttBounded, rttValue, rttFloor, rttCap,
       rttShort, deadlineValue, Or.inr ⟨enabled, ko, ackOwed, ackAt, ka, ut, idle, wake,
         hko, hdaAfter, arm, shape⟩⟩,
       by rw [shape]; exact sameEstimate⟩
-    rw [active, bind_ok]
-    exact tail
 
 end TcpLayerTopTimersTickRto

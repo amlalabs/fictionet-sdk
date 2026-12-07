@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.NeedsFullHeader
 
 /-! # Row emit: the URG clauses of `SendRules`
 
@@ -122,8 +123,8 @@ theorem text_lt_of_ctx
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built.plan =
         ok ((s'.built.plan.flags &&& arrive.SYN != 0#u8) ||
-          (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) := by
-      unfold output.Conn.needs_full_header; simp [lift]
+          (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) :=
+      TcpEffect.needs_full_header_val _ _ _ _ row s'.built.plan
     cases hb : ((s'.built.plan.flags &&& arrive.SYN != 0#u8) ||
         (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) with
     | false =>

@@ -16,6 +16,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Output.FinGoes
 
 /-! # `RowEmitResidual` Discharges (`TcpLayerTopTimersRowEmitResidual`)
 
@@ -170,18 +171,7 @@ structure PlanFlagFacts {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
   sets `ACK | PSH`. -/
   psh_of_text : 0 < pl.text.val → pl.flags.val.testBit 3 = true
 
-theorem fin_goes_sent_le {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (text unsent : U64) (at0 : U64)
-    (h : output.Conn.fin_goes bR bM eR eM c text unsent = ok true)
-    (hs : c.incarnation.send.fin = conn.Fin.Sent at0) :
-    c.incarnation.send.next.val ≤ at0.val := by
-  unfold output.Conn.fin_goes at h
-  rw [hs] at h
-  have h1 := ok_inj h
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at h1
-  exact h1.1
+export TcpEffect (fin_goes_sent_le)
 
 theorem ack_bit1_false : arrive.ACK.val.testBit 1 = false := by
   rewrite [arrive.ACK_eq]; decide

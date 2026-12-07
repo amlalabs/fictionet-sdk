@@ -28,6 +28,13 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.PlanNewText
+import TcpLayer.Effect.Output.FinGoes
+import TcpLayer.Effect.Output.PlanNewTx
+import TcpLayer.Effect.Output.PlanNewCold
+import TcpLayer.Effect.Output.PlanNewInitial
+import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
@@ -418,10 +425,11 @@ private theorem plan_new_text_empty_fin_not_nothing (row : conn.Conn Bf Rn)
     (run : output.Conn.plan_new_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 0#u64 = ok .Nothing) : False := by
-  have zero : ¬ ((0#u64 : U64) > 0#u64) := by decide
-  simp only [output.Conn.plan_new_text, output.Conn.fin_goes, queued, le_refl, decide_true,
-    Bool.true_and, bind_ok, zero, decide_false, Bool.false_or, ↓reduceIte, lift] at run
-  cases ok_inj run
+  match (TcpEffect.plan_new_text_effect _ _ _ _ row 0#u64 0#u64 .Nothing).mp run with
+  | .no_ack (fin_ok := hfin) (no_seg := hno) .. =>
+    rw [TcpEffect.fin_goes_eq] at hfin
+    obtain rfl := ok_inj hfin
+    simp [TcpEffect.finGoesValue, queued] at hno
 
 /-- A transmit planner that suppresses a queued pure FIN has exhausted its
 fast recovery segment budget or has repairs still owed. -/
@@ -431,37 +439,19 @@ private theorem plan_new_tx_empty_fin_nothing_cap (row : conn.Conn Bf Rn) (count
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 counted = ok .Nothing) :
     row.ecn.timer_hold = true ∨ row.congestion.recovery = congestion.Recovery.Fast := by
-  unfold output.Conn.plan_new_tx at run
-  split at run
-  · exact Or.inl ‹_›
-  · obtain ⟨mss, _, run⟩ := bind_ok_inv run
-    obtain ⟨room, _, run⟩ := bind_ok_inv run
-    obtain ⟨⟨recovery, inFast⟩, state, run⟩ := bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    obtain ⟨hold, _, run⟩ := bind_ok_inv run
-    obtain ⟨rep, _, run⟩ := bind_ok_inv run
-    split at run
-    · have zero : ¬ ((0#u64 : U64) > 0#u64) := by decide
-      simp only [zero, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-        bind_ok, uncurry_apply_pair, output.Conn.fin_goes, queued, le_refl,
-        decide_true, Bool.true_and, Bool.false_or, lift] at run
-      cases ok_inj run
-    · rename_i denied
-      have fast : inFast = true := by
-        cases flag : inFast
-        · exact False.elim (denied (by simp [flag]))
-        · rfl
-      right
-      cases rec : row.congestion.recovery with
-      | None =>
-        rw [rec] at state
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj state)
-        cases fast
-      | Fast => rfl
-      | Timeout =>
-        rw [rec] at state
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj state)
-        cases fast
+  match (TcpEffect.plan_new_tx_effect _ _ _ _ row 0#u64 counted .Nothing).mp run with
+  | .ecn_hold (hold := hhold) .. => exact Or.inl hhold
+  | .zero_text (text := text) (fin_ok := hfin) (text_zero := htz) .. =>
+    exfalso
+    have hteq : text = 0#u64 := UScalar.eq_of_val_eq (Nat.eq_zero_of_not_pos (fun h => htz h))
+    rw [TcpEffect.fin_goes_eq] at hfin
+    have hfg := ok_inj hfin
+    simp [TcpEffect.finGoesValue, queued, hteq] at hfg
+  | .held_by_ep (cannot_send := hcan) .. =>
+    right
+    cases hr : row.congestion.recovery <;>
+      simp [TcpEffect.planNewTxCanSend, TcpEffect.planNewTxInFast, hr] at hcan
+    rfl
 
 private theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
     (queued : row.send.fin = .Queued)
@@ -469,31 +459,17 @@ private theorem plan_new_cold_zero_fin_nothing_cap (row : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row 0#u64 = ok .Nothing) :
     row.ecn.timer_hold = true ∨ row.congestion.recovery = congestion.Recovery.Fast := by
-  have noLimited {next : Result output.Planned}
-      (run : (do
-        let offered ← output.Conn.plan_limited_transmit
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row 0#u64
-        match offered with
-        | none => next
-        | some plan => ok (.Segment plan)) = ok .Nothing) :
-      next = ok .Nothing := by
-    obtain ⟨offer, _, result⟩ := bind_ok_inv run
-    cases offer with
-    | none => exact result
-    | some segment => cases ok_inj result
-  unfold output.Conn.plan_new_cold at run
-  simp only [lift, bind_ok] at run
-  split at run
-  · unfold output.Conn.plan_new_initial at run
-    simp only [lift, bind_ok] at run
-    split at run
-    · exact plan_new_tx_empty_fin_nothing_cap mem row true queued (noLimited run)
-    · have zero : ¬ ((0#u64 : U64) > 0#u64) := by decide
-      simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair] at run
-      exact (plan_new_text_empty_fin_not_nothing mem row queued (noLimited run)).elim
-  · exact plan_new_tx_empty_fin_nothing_cap mem row false queued (noLimited run)
+  match (TcpEffect.plan_new_cold_effect _ _ _ _ row 0#u64 .Nothing).mp run with
+  | .initial (initial_ok := hinit) .. =>
+    match (TcpEffect.plan_new_initial_effect _ _ _ _ row 0#u64 .Nothing).mp hinit with
+    | .cold_tx (tx_ok := htx) .. =>
+      exact plan_new_tx_empty_fin_nothing_cap mem row true queued htx
+    | .hot_pos (pos := hp) .. =>
+      exact absurd hp (by decide)
+    | .hot_zero (text_ok := ht) .. =>
+      exact (plan_new_text_empty_fin_not_nothing mem row queued ht).elim
+  | .tx (tx_ok := htx) .. =>
+    exact plan_new_tx_empty_fin_nothing_cap mem row false queued htx
 
 /-- A queued FIN with no buffered text can be suppressed by the new-output planner only at the Fast cap. -/
 private theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
@@ -509,20 +485,20 @@ private theorem plan_new_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
     apply UScalar.eq_of_val_eq
     rw [uv, empty]
     simp
-  unfold output.Conn.plan_new at run
-  simp only [hu, bind_ok, uz, ↓reduceIte, queued] at run
-  cases keep : row.keep_alive_owed
-  all_goals
-    simp only [keep, bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at run
-    have sameRow : ({ row with incarnation.send := { row.send with fin := conn.Fin.Queued }, incarnation.keep_alive_owed := row.keep_alive_owed } : conn.Conn Bf Rn) = row := by rw [← queued]
-    simp only [keep] at sameRow
-    rw [sameRow] at run
-    simp only [lift, bind_ok] at run
-    split at run
-    · exact plan_new_cold_zero_fin_nothing_cap mem row queued run
-    · have zero : ¬ ((0#u64 : U64) > 0#u64) := by decide
-      simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair] at run
-      exact (plan_new_text_empty_fin_not_nothing mem _ rfl run).elim
+  match (TcpEffect.plan_new_effect _ _ _ _ row .Nothing).mp run with
+  | .ack_only (no_fin := hnf) .. =>
+    rw [queued] at hnf; cases hnf
+  | .cold (unsent_ok := hu') (cold_ok := hcold) .. =>
+    rw [hu] at hu'
+    obtain rfl := ok_inj hu'
+    rw [uz] at hcold
+    exact plan_new_cold_zero_fin_nothing_cap mem row queued hcold
+  | .warm_zero (text_ok := ht) .. =>
+    exact (plan_new_text_empty_fin_not_nothing mem row queued ht).elim
+  | .warm_pos (unsent_ok := hu') (unsent_pos := hp) .. =>
+    rw [hu, uz] at hu'
+    obtain rfl := ok_inj hu'
+    cases hp
 
 /-- The resend planner cannot hide a queued pure FIN except through the new-output Fast cap. -/
 private theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
@@ -531,16 +507,8 @@ private theorem plan_owed_empty_fin_nothing_cap (row : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing) :
     row.ecn.timer_hold = true ∨ row.congestion.recovery = congestion.Recovery.Fast := by
-  unfold output.Conn.plan_owed at run
-  obtain ⟨planned, _, run⟩ := bind_ok_inv run
-  cases planned with
-  | none => exact plan_new_empty_fin_nothing_cap mem row queued empty run
-  | some plan =>
-    obtain ⟨room, _, run⟩ := bind_ok_inv run
-    split at run
-    · obtain ⟨ack, _, run⟩ := bind_ok_inv run
-      cases ack <;> cases ok_inj run
-    · cases ok_inj run
+  match (TcpEffect.plan_owed_effect _ _ _ _ row .Nothing).mp run with
+  | .none (new_ok := hnew) .. => exact plan_new_empty_fin_nothing_cap mem row queued empty hnew
 
 /-- An open planner's Nothing result with a queued pure FIN requires the Fast cap. -/
 theorem plan_open_empty_fin_nothing_cap (row : conn.Conn Bf Rn)

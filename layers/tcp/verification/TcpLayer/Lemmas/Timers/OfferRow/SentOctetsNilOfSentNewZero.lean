@@ -28,6 +28,11 @@ import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Conn.Room
+import TcpLayer.Effect.Output.UsedContains
+import TcpLayer.Effect.Output.FindRunCovering
+import TcpLayer.Effect.Output.FillSack
+import TcpLayer.Effect.Output.PlanNewText
+import TcpLayer.Effect.Output.PlanAgain
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -81,114 +86,90 @@ Proves the row-offer obligation for
 theorem wire_total (x : U64) : ∃ w, seq.wire x = ok w :=
   ⟨_, TcpEffect.wire_eq x⟩
 
-private theorem find_run_covering_loop_total (rows : Slice assemble.Run) (len : Usize) (pos : U64)
+private theorem find_run_covering_run_from (rows : Slice assemble.Run) (len : Usize) (pos : U64)
     (hlen : len.val ≤ rows.length) :
-    ∀ fuel j, len.val - j.val ≤ fuel →
-      ∃ idx, output.find_run_covering_loop rows len pos j = ok idx := by
+    ∀ fuel (j : Usize), len.val - j.val ≤ fuel →
+      (∀ k : Usize, k.val < j.val → TcpEffect.FindRunCoveringSkip rows pos k) →
+      ∃ idx, TcpEffect.FindRunCoveringRun rows len pos idx := by
   intro fuel
   induction fuel with
   | zero =>
-    intro j hfuel
-    have hge : ¬ (j < len) := by
-      intro hlt; change j.val < len.val at hlt; omega
-    rw [output.find_run_covering_loop]
-    simp only [hge, ↓reduceIte]
-    exact ⟨len, rfl⟩
+    intro j hfuel hbef
+    exact ⟨len, .none fun k hk => hbef k (by omega)⟩
   | succ fuel ih =>
-    intro j hfuel
-    rw [output.find_run_covering_loop]
-    by_cases hlt : j < len
-    · simp only [hlt, ↓reduceIte]
-      have hjv : j.val < rows.length := Nat.lt_of_lt_of_le hlt hlen
-      obtain ⟨run, hrun, _⟩ := ok_of_spec (Slice.index_usize_spec rows j hjv)
-      rw [hrun, bind_ok]
-      split
-      · exact ⟨j, rfl⟩
+    intro j hfuel hbef
+    by_cases hlt : j.val < len.val
+    · obtain ⟨run, hrun, _⟩ :=
+        ok_of_spec (Slice.index_usize_spec rows j (Nat.lt_of_lt_of_le hlt hlen))
+      by_cases hcov : run.start.val ≤ pos.val ∧ pos.val < run.end.val
+      · exact ⟨j, .found hlt hrun hcov hbef⟩
       · have hroom : j.val + (1#usize).val ≤ Usize.max := by scalar_tac
-        obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) hroom)
-        rw [hj1, bind_ok]
+        obtain ⟨j1, _, hj1v⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) hroom)
         have hj1v' : j1.val = j.val + 1 := hj1v
-        exact ih j1 (by change j.val < len.val at hlt; omega)
-    · simp only [hlt, ↓reduceIte]
-      exact ⟨len, rfl⟩
+        exact ih j1 (by omega) fun k hk => by
+          by_cases hkj : k.val < j.val
+          · exact hbef k hkj
+          · have hkeq : k = j := UScalar.eq_of_val_eq (by omega)
+            subst hkeq
+            exact .skip hrun hcov
+    · exact ⟨len, .none fun k hk => hbef k (by omega)⟩
 
 theorem find_run_covering_total (rows : Slice assemble.Run) (len : Usize) (pos : U64)
     (hlen : len.val ≤ rows.length) :
-    ∃ idx, output.find_run_covering rows len pos = ok idx :=
-  find_run_covering_loop_total rows len pos hlen len.val 0#usize (by omega)
+    ∃ idx, output.find_run_covering rows len pos = ok idx := by
+  obtain ⟨idx, hrun⟩ := find_run_covering_run_from rows len pos hlen len.val 0#usize (by omega)
+    (fun k hk => by cases hk)
+  exact ⟨idx, (TcpEffect.find_run_covering_effect rows len pos idx).mpr hrun⟩
 
 theorem used_contains_total (used : Array Usize 4#usize) (out idx : Usize) :
-    ∃ b, output.used_contains used out idx = ok b := by
-  unfold output.used_contains
-  obtain ⟨i0, hi0, _⟩ := ok_of_spec (Array.index_usize_spec used 0#usize (by simp))
-  obtain ⟨i1, hi1, _⟩ := ok_of_spec (Array.index_usize_spec used 1#usize (by simp))
-  obtain ⟨i2, hi2, _⟩ := ok_of_spec (Array.index_usize_spec used 2#usize (by simp))
-  obtain ⟨i3, hi3, _⟩ := ok_of_spec (Array.index_usize_spec used 3#usize (by simp))
-  rw [hi0, bind_ok, hi1, bind_ok, hi2, bind_ok, hi3, bind_ok]
-  exact ⟨_, rfl⟩
+    ∃ b, output.used_contains used out idx = ok b :=
+  ⟨TcpEffect.usedContainsValue used out idx, TcpEffect.used_contains_eq used out idx⟩
 
 theorem fill_sack_loop1_total (max_blocks : Usize)
     (rows : Slice assemble.Run) (len : Usize) (hlen : len.val ≤ rows.length) :
     ∀ fuel opts used out i, len.val - i.val ≤ fuel →
       ∃ res, output.Conn.fill_sack_loop1 opts max_blocks rows len used out i = ok res := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro opts used out i hfuel
-    have hge : ¬ (i < len) := by
-      intro hlt; change i.val < len.val at hlt; omega
-    rw [output.Conn.fill_sack_loop1]
-    simp only [hge, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨_, rfl⟩
-  | succ fuel ih =>
-    intro opts used out i hfuel
-    rw [output.Conn.fill_sack_loop1]
-    by_cases hcond : ((i < len) && (out < max_blocks)) = true
-    · simp only [hcond, ↓reduceIte]
-      have hilt : i.val < len.val := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-        exact hcond.1
-      obtain ⟨b, hb⟩ := used_contains_total used out i
-      rw [hb, bind_ok]
-      have hstep : ∃ triple,
-          (if (¬ b) && (out < 4#usize) then do
-            let r ← Slice.index_usize rows i
-            let i1 ← seq.wire r.start
-            let i2 ← seq.wire r.end
-            let a ← Array.update opts.sack out ({ left := i1, right := i2 } :
-              fictionet_proto_tcp.segment.SackBlock)
-            let a1 ← Array.update used out i
-            let out2 ← out + 1#usize
-            ok ({ opts with sack := a }, a1, out2)
-          else ok (opts, used, out)) = ok triple := by
-        by_cases htake : ((¬ b) && (out < 4#usize)) = true
-        · simp only [htake, ↓reduceIte]
-          simp only [Bool.and_eq_true, decide_eq_true_eq] at htake
-          have hiv : i.val < rows.length := Nat.lt_of_lt_of_le hilt hlen
-          have hout4 : out.val < 4 := htake.2
-          obtain ⟨r, hr, _⟩ := ok_of_spec (Slice.index_usize_spec rows i hiv)
-          obtain ⟨w1, hw1⟩ := wire_total r.start
-          obtain ⟨w2, hw2⟩ := wire_total r.end
-          obtain ⟨a, ha, _⟩ := ok_of_spec
-            (Array.update_spec opts.sack out ({ left := w1, right := w2 } :
-              fictionet_proto_tcp.segment.SackBlock) (by simpa using hout4))
-          obtain ⟨a1, ha1, _⟩ := ok_of_spec (Array.update_spec used out i (by simpa using hout4))
-          have hroom : out.val + (1#usize).val ≤ Usize.max := by scalar_tac
-          obtain ⟨out2, hout2, _⟩ := ok_of_spec (Usize.add_spec (x := out) (y := 1#usize) hroom)
-          rw [hr, bind_ok, hw1, bind_ok, hw2, bind_ok, ha, bind_ok, ha1, bind_ok, hout2, bind_ok]
-          exact ⟨_, rfl⟩
-        · simp only [htake, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨_, rfl⟩
-      obtain ⟨⟨opts1, used1, out1⟩, htr⟩ := hstep
-      rw [htr, bind_ok]
-      simp only [uncurry_apply_pair]
-      have hroom : i.val + (1#usize).val ≤ Usize.max := by scalar_tac
-      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) hroom)
-      rw [hi1, bind_ok]
-      have hi1v' : i1.val = i.val + 1 := hi1v
-      exact ih opts1 used1 out1 i1 (by omega)
-    · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨_, rfl⟩
+  have hfold : ∀ fuel opts used out i, len.val - i.val ≤ fuel →
+      ∃ opts' used' out', Loop.LoopFold len (TcpEffect.FillSackRestStep max_blocks rows)
+        i (opts, used, out) (opts', used', out') := by
+    intro fuel
+    induction fuel with
+    | zero =>
+      intro opts used out i hfuel
+      exact ⟨opts, used, out, .done (by omega)⟩
+    | succ fuel ih =>
+      intro opts used out i hfuel
+      by_cases hlt : i.val < len.val
+      · have hroom : i.val + (1#usize).val ≤ Usize.max := by scalar_tac
+        obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) hroom)
+        have hstep : ∃ optsN usedN outN,
+            TcpEffect.FillSackRestStep max_blocks rows i (opts, used, out) (optsN, usedN, outN) := by
+          by_cases hcap : max_blocks.val ≤ out.val
+          · exact ⟨opts, used, out, .full hcap⟩
+          · by_cases hcond : TcpEffect.usedContainsValue used out i = false ∧ out.val < 4
+            · have hiv : i.val < rows.length := Nat.lt_of_lt_of_le hlt hlen
+              obtain ⟨r, hr, _⟩ := ok_of_spec (Slice.index_usize_spec rows i hiv)
+              obtain ⟨w1, hw1⟩ := wire_total r.start
+              obtain ⟨w2, hw2⟩ := wire_total r.end
+              obtain ⟨a, ha, _⟩ := ok_of_spec
+                (Array.update_spec opts.sack out ({ left := w1, right := w2 } :
+                  fictionet_proto_tcp.segment.SackBlock) (by simpa using hcond.right))
+              obtain ⟨a1, ha1, _⟩ := ok_of_spec
+                (Array.update_spec used out i (by simpa using hcond.right))
+              have hroom_o : out.val + (1#usize).val ≤ Usize.max := by scalar_tac
+              obtain ⟨out2, hout2, _⟩ := ok_of_spec (Usize.add_spec (x := out) (y := 1#usize) hroom_o)
+              exact ⟨{ opts with sack := a }, a1, out2,
+                .add (by omega) hcond.left hcond.right (.mk hr hw1 hw2 ha ha1) hout2⟩
+            · exact ⟨opts, used, out, .skip (by omega) hcond⟩
+        obtain ⟨optsN, usedN, outN, hst⟩ := hstep
+        have hi1v1 : i1.val = i.val + 1 := by simp only [hi1v]; rfl
+        obtain ⟨opts', used', out', htail⟩ := ih optsN usedN outN i1 (by omega)
+        exact ⟨opts', used', out', .step hlt hst hi1 htail⟩
+      · exact ⟨opts, used, out, .done hlt⟩
+  intro fuel opts used out i hfuel
+  obtain ⟨opts', used', out', hloop⟩ := hfold fuel opts used out i hfuel
+  exact ⟨_, (TcpEffect.fill_sack_loop1_iff max_blocks rows len i (opts, used, out) _).mpr
+    ⟨(opts', used', out'), hloop, rfl⟩⟩
 
 theorem room_total (lwB : PoolProofs.Lawful bR bM)
     (row : conn.Conn B E) (hRing : RingWf lwB row.recv_buffer) :
@@ -366,48 +347,52 @@ theorem plan_new_text_una_le_or_quiet (r : conn.Conn B E) (u txt : U64) (plan : 
     (hle : r.incarnation.send.una.val ≤ r.incarnation.send.next.val)
     (h : output.Conn.plan_new_text bR bM eR eM r u txt = ok (.Segment plan)) :
     UnaLeHot r plan ∨ QuietAt r plan := by
-  unfold output.Conn.plan_new_text at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · simp only [lift, bind_ok] at h; obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), (Or.inr (occ_or_fin _))⟩
-    · obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), (Or.inl (txt_pos_of ‹_› ‹_›))⟩
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      split at h <;> (obtain rfl := output.Planned.Segment.inj (ok_inj h); exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), (by first | exact Or.inl ‹_› | exact Or.inl Nat.one_pos)⟩)
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · rename_i hka
-        obtain ⟨i, hi, h⟩ := bind_ok_inv h
-        obtain rfl := output.Planned.Segment.inj (ok_inj h)
-        exact Or.inr (ka_quietAt r i hi hka)
-      · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-        cases o with
-        | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
-        | some p =>
-          obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          exact Or.inr (plan_ack_quietAt bR bM eR eM r p ho)
+  obtain ⟨out, hout, hrun⟩ : ∃ out, out = output.Planned.Segment plan ∧
+      TcpEffect.PlanNewTextRun bR bM eR eM r u txt out :=
+    ⟨.Segment plan, rfl, (TcpEffect.plan_new_text_effect bR bM eR eM r u txt (.Segment plan)).mp h⟩
+  match hrun with
+  | .segment (fg := fg) (send_seg := hseg) .. =>
+    obtain rfl := output.Planned.Segment.inj hout
+    cases fg with
+    | true =>
+      unfold TcpEffect.planNewTextFlags
+      by_cases ht : txt > 0#u64 <;> simp only [ht, ↓reduceIte] <;>
+        exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inr (occ_or_fin _)⟩
+    | false =>
+      have htxt : 0 < txt.val := by
+        simp only [Bool.or_false, decide_eq_true_eq] at hseg
+        exact hseg
+      unfold TcpEffect.planNewTextFlags
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl htxt⟩
+  | .persist (fits := fits) .. =>
+    obtain rfl := output.Planned.Segment.inj hout
+    by_cases hf : fits > 0#u64
+    · simp only [hf, ↓reduceIte]
+      exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl hf⟩
+    · simp only [hf, Bool.false_eq_true, ↓reduceIte]
+      exact Or.inl ⟨hle, Or.inl (Nat.le_refl _), Or.inl Nat.one_pos⟩
+  | .keep_alive (ka_guard := hka) (ka_seq := hks) .. =>
+    obtain rfl := output.Planned.Segment.inj hout
+    have hka' : (((match r.incarnation.keep_alive_owed with | .No => false | .Owed => true) &&
+        decide (r.incarnation.send.max = r.incarnation.send.una)) &&
+        !r.incarnation.ack_owed) = true := by
+      unfold TcpEffect.planNewTextKeepAliveGuard at hka
+      exact hka
+    exact Or.inr (ka_quietAt r _ hks hka')
+  | .ack (p := plan') (ack_ok := ho) .. =>
+    obtain rfl := output.Planned.Segment.inj hout
+    exact Or.inr (plan_ack_quietAt bR bM eR eM r plan' ho)
+  | .no_ack .. =>
+    by_cases hu : u > 0#u64 <;> simp [hu] at hout
 
 theorem plan_again_seq (r : conn.Conn B E) (start text : U64) (p : output.Plan)
-    (h : output.Conn.plan_again bR bM eR eM r start text = ok p) : p.seq = start := by
-  unfold output.Conn.plan_again at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · simp only [lift, bind_ok] at h; obtain rfl := ok_inj h; rfl
-  · obtain rfl := ok_inj h; rfl
+    (h : output.Conn.plan_again bR bM eR eM r start text = ok p) : p.seq = start :=
+  (TcpEffect.plan_again_fields bR bM eR eM h).1
 
 theorem plan_again_text (r : conn.Conn B E) (start text : U64) (p : output.Plan)
-    (h : output.Conn.plan_again bR bM eR eM r start text = ok p) : p.text = text := by
-  unfold output.Conn.plan_again at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  split at h
-  · simp only [lift, bind_ok] at h; obtain rfl := ok_inj h; rfl
-  · obtain rfl := ok_inj h; rfl
+    (h : output.Conn.plan_again bR bM eR eM r start text = ok p) : p.text = text :=
+  (TcpEffect.plan_again_fields bR bM eR eM h).2
 
 theorem again_hot {p : output.Plan}
     (hg : ¬(decide (p.text = 0#u64) && decide (p.flags &&& arrive.FIN = 0#u8)) = true) :

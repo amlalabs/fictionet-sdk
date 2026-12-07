@@ -31,6 +31,10 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.BeginSyn
+import TcpLayer.Effect.Output.NeedsFullHeader
+import TcpLayer.Effect.Output.Outgoing
+import TcpLayer.Effect.Output.Write
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,47 +70,8 @@ theorem outgoing_options {B E : Type}
     (o : fictionet_proto_tcp.segment.Outgoing)
     (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
     output.Conn.options iR iM eR eM c pl.flags (pl.text > 0#u64) = ok o.options := by
-  unfold output.Conn.outgoing at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨⟨c1, ack⟩, hc1, h⟩ := bind_ok_inv h
-  have hc1_eq : c1 = c := by
-    split at hc1
-    · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1; exact (Prod.mk.inj (ok_inj hc1)).1.symm
-    · exact (Prod.mk.inj (ok_inj hc1)).1.symm
-  rw [hc1_eq] at h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨e0, ecn_on⟩, he0, h⟩ := bind_ok_inv h
-  have he0_eq : e0 = c.incarnation.agreed.ecn := by
-    cases he : c.incarnation.agreed.ecn <;> rw [he] at he0 <;>
-      exact (Prod.mk.inj (ok_inj he0)).1.symm
-  obtain ⟨⟨e1, ecn_en⟩, he1, h⟩ := bind_ok_inv h
-  have he1_eq : e1 = c.incarnation.ecn.enabled := by
-    cases he : c.incarnation.ecn.enabled <;> rw [he] at he1 <;>
-      exact (Prod.mk.inj (ok_inj he1)).1.symm
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨s0, fl0⟩, hfl0, h⟩ := bind_ok_inv h
-  have hs0 : s0 = c.incarnation.send := by
-    split at hfl0
-    · obtain ⟨_, _, hfl0⟩ := bind_ok_inv hfl0
-      exact (Prod.mk.inj (ok_inj hfl0)).1.symm
-    · split at hfl0
-      · obtain ⟨_, _, hfl0⟩ := bind_ok_inv hfl0
-        obtain ⟨_, _, hfl0⟩ := bind_ok_inv hfl0
-        exact (Prod.mk.inj (ok_inj hfl0)).1.symm
-      · exact (Prod.mk.inj (ok_inj hfl0)).1.symm
-  subst hs0
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨opts, hopts, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  have hc_rest : { c with incarnation := { c.incarnation with
-      agreed := { c.incarnation.agreed with ecn := e0 },
-      send := c.incarnation.send,
-      ecn := { c.incarnation.ecn with enabled := e1 } } } = c := by
-    rw [he0_eq, he1_eq]
-  rw [hc_rest] at hopts
-  exact hopts
+  match (TcpEffect.outgoing_effect iR iM eR eM c pl win o).mp h with
+  | .mk (options_ok := hopts) .. => exact hopts
 
 /-- Copy of the file-private lemma of `TcpLayerTopTimersRowEmitActive`. -/
 private theorem testBit_and_mask_ne_zero (f mask : U8) (k : Nat)
@@ -339,127 +304,110 @@ theorem write_opts {B E : Type}
     rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
   have hsz : b.plan.text.val % 2 ^ System.Platform.numBits + 8 ≤ Usize.max := by
     rw [Nat.mod_eq_of_lt (by omega)]; omega
-  have h := hwr
-  unfold output.Conn.write at h
-  simp only [lift, bind_ok] at h
-  have htv : (UScalar.cast UScalarTy.Usize b.plan.text).val =
-      b.plan.text.val % 2 ^ System.Platform.numBits := by rw [UScalar.cast_val_eq]; rfl
-  generalize UScalar.cast UScalarTy.Usize b.plan.text = text at h htv
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hi1v := add_ok _ _ _ hi1
-  split at h
-  · simp at h
-  rename_i hne
-  have hol : out.length = b.header.val + text.val := by
-    have : (↑out : List U8).length = i1.val := by simpa using hne
-    show out.val.length = _; rw [this, hi1v]
-  obtain ⟨nf, hnf, h⟩ := bind_ok_inv h
-  split at h
-  · -- Full-header path (`begin_syn` -> `outgoing` -> `segment.begin`).
-    obtain ⟨⟨s1, back⟩, hs1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨s1', back'⟩, hs1', _, hs1l, hback⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out
-        (by show b.header.val ≤ out.length; omega))
-    rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs1); subst e1 e2
-    obtain ⟨⟨osum, s2⟩, hbeg, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · simp at h
-    rename_i sum
-    unfold output.Conn.begin_syn at hbeg
-    obtain ⟨o, ho, hbeg⟩ := bind_ok_inv hbeg
-    simp only [lift, bind_ok] at hbeg
-    have hemp : ((Std.Array.empty U8).to_slice).val = [] := by simp [Std.Array.empty]
-    obtain ⟨r0, hr0, hp0⟩ := ok_of_spec (TcpSegmentRfc.begin_spec c.ends.network o
-      (Std.Array.empty U8).to_slice s1' text)
-    rw [hbeg] at hr0; obtain rfl := ok_inj hr0
-    simp only [hemp] at hp0; obtain ⟨hhl, hs2v, hhs⟩ := hp0
-    obtain ⟨pay, hencs_s⟩ := finish_write_segOf_eq iR iM eR eM c b o out out' s1' s2 back' text sum
-      hol htv hsz hs1l hback hhl hs2v hhs h
-    have hseg_eq : seg = WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf o [] pay) :=
-      Except.ok.inj (hencs.1.symm.trans hencs_s.1)
-    subst hseg_eq
-    have hopt_eq : (WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf o [] pay)).options =
-        TcpSegmentRfc.optsOf o.options := by
-      simp [WireRoundTrip.sent, TcpSegmentRfc.segOf]
-    exact ⟨o.options, hopt_eq, Or.inl (outgoing_options iR iM eR eM c b.plan b.window o ho)⟩
-  · -- Fast established path (`needs_full_header = false` → `SYN = 0` and `cold_mask &&& COLD_TX = 0`).
-    rename_i hfast
-    have hnf_f : nf = false := Bool.eq_false_iff.mpr hfast
-    unfold output.Conn.needs_full_header at hnf
-    simp only [lift, bind_ok] at hnf
-    have hor_f : ((b.plan.flags &&& arrive.SYN != 0#u8) || (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = false :=
-      (ok_inj hnf).trans hnf_f
-    have hsyn_f : b.plan.flags.val.testBit 1 = false := by
-      have h1 := (Bool.or_eq_false_iff.mp hor_f).1
-      rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
-    have hcm0 : (c.cold_mask.val &&& conn.COLD_TX.val) = 0 := by
-      have h2 := (Bool.or_eq_false_iff.mp hor_f).2
-      have heq := bne_eq_false_iff_eq.mp h2
-      have hv := congrArg UScalar.val heq
-      rwa [UScalar.val_and] at hv
-    have hcold_f : coldTx c = false := by
-      by_contra hne_c
-      exact ready.cold_tx_sound (Bool.eq_true_of_not_eq_false hne_c) hcm0
-    obtain ⟨⟨c1, ack⟩, hack, h⟩ := bind_ok_inv h
-    have hc1_eq : c1 = c := by
-      split at hack
-      · obtain ⟨_, _, hack⟩ := bind_ok_inv hack; exact (Prod.mk.inj (ok_inj hack)).1.symm
-      · exact (Prod.mk.inj (ok_inj hack)).1.symm
-    rw [hc1_eq] at h
-    obtain ⟨⟨st0, b_st⟩, hstb, h⟩ := bind_ok_inv h
-    have hst_eq : st0 = c.incarnation.agreed.stamps ∧ b_st = stampsIsOn c.incarnation.agreed.stamps := by
-      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hstb <;>
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hstb) <;> exact ⟨rfl, rfl⟩
-    obtain ⟨hst0_eq, hbst_eq⟩ := hst_eq
-    have hc_st : { c with incarnation := { c.incarnation with agreed := { c.incarnation.agreed with stamps := st0 } } } = c := by
-      rw [hst0_eq]
-    simp only [uncurry_apply_pair, hc_st] at h
-    obtain ⟨timestamps, hts_step, h⟩ := bind_ok_inv h
-    have hts_facts : timestamps.isSome = stampsIsOn c.incarnation.agreed.stamps ∧
-        ∀ p, timestamps = some p → conn.Conn.tx_tsval iR iM eR eM c = ok p.1 ∧ p.2 = c.incarnation.ts_recent := by
-      rw [hbst_eq] at hts_step
-      cases hs : c.incarnation.agreed.stamps with
-      | On =>
-        simp only [hs, stampsIsOn, ↓reduceIte] at hts_step
-        obtain ⟨tv, htv, hts_step⟩ := bind_ok_inv hts_step
-        obtain rfl := ok_inj hts_step
-        exact ⟨rfl, fun p hp => by obtain rfl := Option.some.inj hp; exact ⟨htv, rfl⟩⟩
-      | Off =>
-        simp only [hs, stampsIsOn, Bool.false_eq_true, ↓reduceIte] at hts_step
-        obtain rfl := ok_inj hts_step
-        exact ⟨rfl, fun _ hp => by cases hp⟩
-    obtain ⟨sq, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨s1, back⟩, hs1, h⟩ := bind_ok_inv h
-    obtain ⟨⟨s1', back'⟩, hs1', _, hs1l, hback⟩ := ok_of_spec
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out
-        (by show b.header.val ≤ out.length; omega))
-    rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs1); subst e1 e2
-    obtain ⟨⟨osum, s2⟩, hbeg, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · simp at h
-    rename_i sum
-    obtain ⟨pc, hpc, hbs⟩ := ready.tx_ok.1
-    obtain ⟨hhl, hs2v, hhs⟩ := TcpLayerSegmentOut.begin_established_spec
-      c.ends.network c.tx_base_sum pc c.tx_max_len
-      c.ends.local_port c.ends.remote_port sq ack b.plan.flags b.window timestamps s1' text sum s2
-      hpc hbs ready.tx_ok.2 hbeg
-    obtain ⟨pay, hencs_s⟩ := finish_write_segOf_eq iR iM eR eM c b _ out out' s1' s2 back' text sum
-      hol htv hsz hs1l hback hhl hs2v hhs h
-    have hseg_eq : seg = WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf _ [] pay) :=
-      Except.ok.inj (hencs.1.symm.trans hencs_s.1)
-    subst hseg_eq
-    have hopt_eq : (WireRoundTrip.sent (rowNet c.ends.network)
-        (TcpSegmentRfc.segOf
-          { source_port := c.ends.local_port, destination_port := c.ends.remote_port,
-            sequence := sq, acknowledgment := ack, flags := b.plan.flags,
-            window := b.window, urgent := 0#u16, options := TcpLayerSegmentOut.estSummary timestamps }
-          [] pay)).options = TcpSegmentRfc.optsOf (TcpLayerSegmentOut.estSummary timestamps) := by
-      simp [WireRoundTrip.sent, TcpSegmentRfc.segOf]
-    exact ⟨_, hopt_eq, Or.inr ⟨hsyn_f, timestamps, rfl, hts_facts⟩⟩
+  have htv : (TcpEffect.writeText b).val = b.plan.text.val % 2 ^ System.Platform.numBits := by
+    rw [UScalar.cast_val_eq]; rfl
+  have tail_eq : ∀ {outMid : Slice U8} {sum : fictionet_codec.checksum.Internet},
+      TcpEffect.OutputWriteTail iR iM eR eM c b outMid sum out' →
+      (do
+        let (out1, sum1) ←
+          if TcpEffect.writeText b > 0#usize then do
+            let i5 ← seq.sub0 b.plan.seq c.incarnation.send.una
+            let (s4, index_mut_back1) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeFromUsizeSlice U8) outMid
+                { start := b.header }
+            let (s5, s6) ← output.Conn.copy_text iR iM eR eM c sum (UScalar.cast .Usize i5) s4
+            ok (index_mut_back1 s6, s5)
+          else ok (outMid, sum)
+        let (s4, index_mut_back1) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeToUsizeSlice U8) out1
+            { «end» := b.header }
+        let s5 ← fictionet_proto_tcp.segment.seal s4 sum1
+        ok (true, index_mut_back1 s5)) = ok (true, out') := by
+    intro outMid sum ht
+    cases ht with
+    | with_text hpos hsub hslBody hcopy hslSeal hseal =>
+      simp only [hpos, ↓reduceIte, hsub, bind_ok, hslBody, uncurry_apply_pair, hcopy, hslSeal,
+        hseal]
+    | empty_text hz hslSeal hseal =>
+      have hno : ¬ (TcpEffect.writeText b > 0#usize) := by
+        rw [hz]
+        exact Nat.lt_irrefl _
+      simp only [hno, ↓reduceIte, bind_ok, uncurry_apply_pair, hslSeal, hseal]
+  match (TcpEffect.output_write_effect iR iM eR eM c b out (true, out')).mp hwr with
+  | .written (totalLen := i1) (sum0 := sum) (len_ok := hi1) (len_eq := hlen_eq)
+      (header_run := hh) (tail_run := ht) =>
+    have hi1v := add_ok _ _ _ hi1
+    have hol : out.length = b.header.val + (TcpEffect.writeText b).val := by
+      have hlenv : (Slice.len out).val = i1.val := congrArg UScalar.val hlen_eq
+      rw [Slice.len_val] at hlenv
+      exact hlenv.trans hi1v
+    match hh with
+    | .full (hdr := s1) (hdr1 := s2) (back := back) _ hs1 hbeg =>
+      obtain ⟨⟨s1', back'⟩, hs1', _, hs1l, hback⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out
+          (by show b.header.val ≤ out.length; omega))
+      rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
+      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs1); subst e1 e2
+      match (TcpEffect.begin_syn_effect iR iM eR eM c b s1' (TcpEffect.writeText b) (some sum, s2)).mp hbeg with
+      | .mk (outgoing := o) (outgoing_ok := ho) (begin_ok := hbeg) =>
+      have hemp : ((Std.Array.empty U8).to_slice).val = [] := by simp [Std.Array.empty]
+      obtain ⟨r0, hr0, hp0⟩ := ok_of_spec (TcpSegmentRfc.begin_spec c.ends.network o
+        (Std.Array.empty U8).to_slice s1' (TcpEffect.writeText b))
+      rw [hbeg] at hr0; obtain rfl := ok_inj hr0
+      simp only [hemp] at hp0; obtain ⟨hhl, hs2v, hhs⟩ := hp0
+      obtain ⟨pay, hencs_s⟩ := finish_write_segOf_eq iR iM eR eM c b o out out' s1' s2 back'
+        (TcpEffect.writeText b) sum hol htv hsz hs1l hback hhl hs2v hhs (tail_eq ht)
+      have hseg_eq : seg = WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf o [] pay) :=
+        Except.ok.inj (hencs.1.symm.trans hencs_s.1)
+      subst hseg_eq
+      have hopt_eq : (WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf o [] pay)).options =
+          TcpSegmentRfc.optsOf o.options := by
+        simp [WireRoundTrip.sent, TcpSegmentRfc.segOf]
+      exact ⟨o.options, hopt_eq, Or.inl (outgoing_options iR iM eR eM c b.plan b.window o ho)⟩
+    | .established (ack := ack) (seqWire := sq) (timestamps := timestamps)
+        (hdr := s1) (hdr1 := s2) (back := back) hnf _ hts_run _ hs1 hbeg =>
+      rw [TcpEffect.needs_full_header_val] at hnf
+      have hor_f : ((b.plan.flags &&& arrive.SYN != 0#u8) ||
+          (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) = false :=
+        ok_inj hnf
+      have hsyn_f : b.plan.flags.val.testBit 1 = false := by
+        have h1 := (Bool.or_eq_false_iff.mp hor_f).1
+        rwa [testBit_and_mask_ne_zero b.plan.flags arrive.SYN 1 (by simp [arrive.SYN_eq])] at h1
+      have hts_facts : timestamps.isSome = stampsIsOn c.incarnation.agreed.stamps ∧
+          ∀ p, timestamps = some p →
+            conn.Conn.tx_tsval iR iM eR eM c = ok p.1 ∧ p.2 = c.incarnation.ts_recent := by
+        cases hts_run with
+        | off stamps_off => simp [stamps_off, stampsIsOn]
+        | on stamps_on tsval_ok =>
+          refine ⟨by simp [stamps_on, stampsIsOn], fun p hp => ?_⟩
+          obtain rfl := Option.some.inj hp
+          exact ⟨tsval_ok, rfl⟩
+      obtain ⟨⟨s1', back'⟩, hs1', _, hs1l, hback⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out
+          (by show b.header.val ≤ out.length; omega))
+      rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
+      obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hs1); subst e1 e2
+      obtain ⟨pc, hpc, hbs⟩ := ready.tx_ok.1
+      obtain ⟨hhl, hs2v, hhs⟩ := TcpLayerSegmentOut.begin_established_spec
+        c.ends.network c.tx_base_sum pc c.tx_max_len
+        c.ends.local_port c.ends.remote_port sq ack b.plan.flags b.window timestamps s1'
+        (TcpEffect.writeText b) sum s2
+        hpc hbs ready.tx_ok.2 hbeg
+      obtain ⟨pay, hencs_s⟩ := finish_write_segOf_eq iR iM eR eM c b _ out out' s1' s2 back'
+        (TcpEffect.writeText b) sum hol htv hsz hs1l hback hhl hs2v hhs (tail_eq ht)
+      have hseg_eq : seg = WireRoundTrip.sent (rowNet c.ends.network) (TcpSegmentRfc.segOf _ [] pay) :=
+        Except.ok.inj (hencs.1.symm.trans hencs_s.1)
+      subst hseg_eq
+      have hopt_eq : (WireRoundTrip.sent (rowNet c.ends.network)
+          (TcpSegmentRfc.segOf
+            { source_port := c.ends.local_port, destination_port := c.ends.remote_port,
+              sequence := sq, acknowledgment := ack, flags := b.plan.flags,
+              window := b.window, urgent := 0#u16, options := TcpLayerSegmentOut.estSummary timestamps }
+            [] pay)).options = TcpSegmentRfc.optsOf (TcpLayerSegmentOut.estSummary timestamps) := by
+        simp [WireRoundTrip.sent, TcpSegmentRfc.segOf]
+      exact ⟨_, hopt_eq, Or.inr ⟨hsyn_f, timestamps, rfl, hts_facts⟩⟩
 
 /-- The Timestamps option `output.Conn.write` puts on the segment, for any plan: present exactly
 when Timestamps are agreed or the segment is an active `<SYN>` offering them, with TSval the row's

@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Output.Sendable
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,13 +71,12 @@ theorem sendable_counted_initial_cap (c : conn.Conn B E) (unsent mss v : U64)
 theorem sendable_val (c : conn.Conn B E) (v : U64) (h : output.Conn.sendable iR iM eR eM c = ok v) :
     v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
       v.val ≤ c.incarnation.agreed.send_mss.val) := by
-  unfold output.Conn.sendable at h
-  obtain ⟨u, -, h⟩ := bind_ok_inv h
-  obtain ⟨dm, hdm, h⟩ := bind_ok_inv h
-  have hdm_le := data_mss_le iR iM eR eM c dm hdm
-  rcases sendable_counted_val iR iM eR eM c u dm v h with h0 | ⟨h1, h2⟩
-  · exact Or.inl h0
-  · exact Or.inr ⟨h1, le_trans h2 hdm_le⟩
+  match (TcpEffect.sendable_effect iR iM eR eM c v).mp h with
+  | .mk (u := u) (dm := dm) (mss_ok := hdm) (counted_ok := hc) .. =>
+    have hdm_le := data_mss_le iR iM eR eM c dm hdm
+    rcases sendable_counted_val iR iM eR eM c u dm v hc with h0 | ⟨h1, h2⟩
+    · exact Or.inl h0
+    · exact Or.inr ⟨h1, le_trans h2 hdm_le⟩
 
 /-- A planned segment that consumes sequence space before SND.MAX has outstanding flight. -/
 theorem plan_earlier_occupied_outstanding (c : conn.Conn B E) (pl : output.Plan)

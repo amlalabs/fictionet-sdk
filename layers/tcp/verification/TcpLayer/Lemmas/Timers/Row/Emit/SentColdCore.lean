@@ -36,6 +36,10 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.RestartAfterIdle
+import TcpLayer.Effect.Output.Write
+import TcpLayer.Effect.Output.NeedsFullHeader
+import TcpLayer.Effect.Output.BeginSyn
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Output.PlanAck
@@ -220,12 +224,7 @@ theorem plan_row_fin_span {B E : Type}
         have hrest_eqs : restarted.incarnation.state = selected.incarnation.state ∧
             restarted.incarnation.send = selected.incarnation.send ∧
             restarted.send_buffer = selected.send_buffer := by
-          unfold output.Conn.restart_after_idle at restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨⟨_, _⟩, _, restartRun⟩ := bind_ok_inv restartRun
-          simp only [uncurry_apply_pair] at restartRun
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape bR bM eR eM restartRun
           exact ⟨rfl, rfl, rfl⟩
         obtain ⟨hrest_st, hrest_send, hrest_buf⟩ := hrest_eqs
         by_cases retry : again = true
@@ -311,39 +310,65 @@ theorem write_total_of_ready {B E : Type}
       omega
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.add_spec (x := b.header) (y := text) (by omega))
   have hol : out.length = b.header.val + text.val := hout.trans ready.len_eq
-  have hlen_eq : (Slice.len out != i1) = false := by
-    rw [bne_eq_false_iff_eq]
+  have hol_eq : Slice.len out = i1 := by
     apply UScalar.eq_of_val_eq
     simpa [Slice.len_val, hi1v] using hol
-  unfold output.Conn.write
-  simp only [lift, bind_ok]
-  change ∃ out', (do
-    let i1' ← b.header + text
-    if Slice.len out != i1' then ok (false, out)
-    else _) = ok (true, out') ∧ out'.length = len.val
-  rw [hi1, bind_ok]
-  simp only [hlen_eq, Bool.false_eq_true, ↓reduceIte]
-  have hnf_ex : ∃ nf, output.Conn.needs_full_header bR bM eR eM c b.plan = ok nf := by
-    unfold output.Conn.needs_full_header
-    simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+  have tail_of_finish : ∀ (s2 : Slice U8) (back : Slice U8 → Slice U8)
+      (sum : fictionet_codec.checksum.Internet) (out' : Slice U8),
+      (do
+        let (out1, sum1) ←
+          if text > 0#usize then do
+            let i5 ← seq.sub0 b.plan.seq c.incarnation.send.una
+            let (s4, index_mut_back1) ←
+              core.slice.index.Slice.index_mut
+                (core.slice.index.SliceIndexRangeFromUsizeSlice U8) (back s2)
+                { start := b.header }
+            let (s5, s6) ← output.Conn.copy_text bR bM eR eM c sum (UScalar.cast .Usize i5) s4
+            ok (index_mut_back1 s6, s5)
+          else ok (back s2, sum)
+        let (s4, index_mut_back1) ←
+          core.slice.index.Slice.index_mut
+            (core.slice.index.SliceIndexRangeToUsizeSlice U8) out1
+            { «end» := b.header }
+        let s5 ← fictionet_proto_tcp.segment.seal s4 sum1
+        ok (true, index_mut_back1 s5)) = ok (true, out') →
+      TcpEffect.OutputWriteTail bR bM eR eM c b (back s2) sum out' := by
+    intro s2 back sum out' hfin
+    obtain ⟨⟨out1, sum1⟩, hmid, htail_rest⟩ := bind_ok_inv hfin
+    obtain ⟨⟨hdrSeal, backSeal⟩, hsl, htail_rest⟩ := bind_ok_inv htail_rest
+    simp only [uncurry_apply_pair] at htail_rest
+    obtain ⟨hdrSealed, hseal, hok⟩ := bind_ok_inv htail_rest
+    obtain ⟨_, hout'_eq⟩ := Prod.mk.inj (ok_inj hok)
+    subst hout'_eq
+    by_cases hgt : text > 0#usize
+    · simp only [hgt, ↓reduceIte] at hmid
+      obtain ⟨seqOff, hsub, hmid⟩ := bind_ok_inv hmid
+      obtain ⟨⟨body, backBody⟩, hbd, hmid⟩ := bind_ok_inv hmid
+      simp only [uncurry_apply_pair] at hmid
+      obtain ⟨⟨sum1', body1⟩, hcopy, hmid⟩ := bind_ok_inv hmid
+      simp only [uncurry_apply_pair] at hmid
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmid)
+      exact .with_text hgt hsub hbd hcopy hsl hseal
+    · simp only [hgt, ↓reduceIte] at hmid
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmid)
+      have hzero : TcpEffect.writeText b = 0#usize := by
+        apply UScalar.eq_of_val_eq
+        change text.val = 0
+        have : ¬ 0 < text.val := hgt
+        omega
+      exact .empty_text hzero hsl hseal
+  have hnf_ex : ∃ nf, output.Conn.needs_full_header bR bM eR eM c b.plan = ok nf :=
+    ⟨_, TcpEffect.needs_full_header_val bR bM eR eM c b.plan⟩
   obtain ⟨nf, hnf⟩ := hnf_ex
-  rw [hnf, bind_ok]
   cases nf with
   | true =>
-    simp only [↓reduceIte]
     obtain ⟨outg, houtg, hhl⟩ := hhdr_full hnf
     obtain ⟨⟨s1, back⟩, hs1, _, hs1l, hback⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := b.header } out
         (by show b.header.val ≤ out.length; omega))
-    rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs1, bind_ok]
-    simp only [uncurry_apply_pair]
     obtain ⟨⟨osum, s2⟩, hbeg_raw, hsp⟩ := ok_of_spec
       (TcpSegmentRfc.begin_spec c.incarnation.ends.network outg
         (Array.to_slice (Std.Array.empty U8)) s1 text)
-    have hbeg : output.Conn.begin_syn bR bM eR eM c b s1 text = ok (osum, s2) := by
-      unfold output.Conn.begin_syn
-      rw [houtg, bind_ok]; simp only [lift, bind_ok]; exact hbeg_raw
-    rw [hbeg, bind_ok]; simp only [uncurry_apply_pair]
     have hsl_eq : Slice.len s1 = b.header := UScalar.eq_of_val_eq (by simpa [Slice.len_val] using hs1l)
     cases osum with
     | none =>
@@ -369,20 +394,23 @@ theorem write_total_of_ready {B E : Type}
       obtain ⟨out', hfin, hout'_len⟩ :=
         finish_write_total bR bM eR eM lwB c b out s2 back text sum hwf hspan hol htv htot65
           hs2l hhdr20 hback hhs
-      exact ⟨out', hfin, hout'_len.trans hout⟩
+      have hbeg : output.Conn.begin_syn bR bM eR eM c b s1 text = ok (some sum, s2) :=
+        (TcpEffect.begin_syn_effect bR bM eR eM c b s1 text (some sum, s2)).mpr (.mk houtg hbeg_raw)
+      have hhdr_run : TcpEffect.OutputWriteHeader bR bM eR eM c b out (some sum, back s2) :=
+        .full hnf (by simpa [Slice.index_mut_SliceIndexRangeToUsizeSliceInst] using hs1) hbeg
+      have hwrite := (TcpEffect.output_write_effect bR bM eR eM c b out (true, out')).mpr
+        (.written hi1 hol_eq hhdr_run (tail_of_finish s2 back sum out' hfin))
+      exact ⟨out', hwrite, hout'_len.trans hout⟩
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
     have hhdr_v := hhdr_fast hnf
-    have hack_ex : ∃ ack : U32,
-        (if (b.plan.flags &&& arrive.ACK) != 0#u8 then do
-          let ack1 ← seq.wire c.incarnation.recv.next
-          ok (c, ack1)
-        else ok (c, 0#u32)) = ok (c, ack) := by
-      split
-      · exact ⟨_, by rw [TcpEffect.wire_eq, bind_ok]⟩
-      · exact ⟨0#u32, rfl⟩
-    obtain ⟨ack, hack_eq⟩ := hack_ex
-    rw [hack_eq, bind_ok]; simp only [uncurry_apply_pair]
+    have hack_ex : ∃ ack : U32, TcpEffect.OutputWriteAck c b.plan ack := by
+      by_cases ha : (b.plan.flags &&& arrive.ACK != 0#u8) = true
+      · have hwire : ∃ ack : U32, seq.wire c.incarnation.recv.next = ok ack := by
+          exact ⟨_, TcpEffect.wire_eq _⟩
+        obtain ⟨ack, hwire⟩ := hwire
+        exact ⟨ack, .ack ha hwire⟩
+      · exact ⟨0#u32, .no_ack (Bool.eq_false_iff.mpr ha)⟩
+    obtain ⟨ack, hack_run⟩ := hack_ex
     have hwire_seq : ∃ sq : U32, seq.wire b.plan.seq = ok sq := by
       exact ⟨_, TcpEffect.wire_eq _⟩
     obtain ⟨sq, hsq⟩ := hwire_seq
@@ -399,7 +427,6 @@ theorem write_total_of_ready {B E : Type}
       have := c.incarnation.ends.remote_port.hBounds; simp [UScalarTy.numBits] at this; omega
     cases hs_ag : c.incarnation.agreed.stamps with
     | Off =>
-      simp only [hs_ag, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
       have hhdr_ts : s1.length = if (none : Option (U32 × U32)).isSome then 32 else 20 := by
         rw [hs1l, hhdr_v, hs_ag]; rfl
       obtain ⟨sum, s2, hbeg, hs2l⟩ := TcpLayerSegmentOut.begin_established_total
@@ -409,18 +436,17 @@ theorem write_total_of_ready {B E : Type}
       obtain ⟨_, _, hhs⟩ := TcpLayerSegmentOut.begin_established_spec
         c.ends.network c.tx_base_sum pc c.tx_max_len c.ends.local_port c.ends.remote_port
         sq ack b.plan.flags b.window none s1 text sum s2 hpc hbs ready.tx_ok.2 hbeg
-      rw [hsq, bind_ok, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs1, bind_ok]
-      simp only [uncurry_apply_pair]
-      rw [hbeg, bind_ok]; simp only [uncurry_apply_pair]
-      rw [conn_agreed_stamps_id c .Off hs_ag]
       rw [hs1l] at hhs
       obtain ⟨out', hfin, hout'_len⟩ :=
         finish_write_total bR bM eR eM lwB c b out s2 back text sum hwf hspan hol htv htot65
           (hs2l.trans hs1l) (by have := hhdr_v; rw [hs_ag] at this; dsimp only at this; omega) hback hhs
-      exact ⟨out', hfin, hout'_len.trans hout⟩
+      have hhdr_run : TcpEffect.OutputWriteHeader bR bM eR eM c b out (some sum, back s2) :=
+        .established hnf hack_run (.off hs_ag) hsq
+          (by simpa [Slice.index_mut_SliceIndexRangeToUsizeSliceInst] using hs1) hbeg
+      have hwrite := (TcpEffect.output_write_effect bR bM eR eM c b out (true, out')).mpr
+        (.written hi1 hol_eq hhdr_run (tail_of_finish s2 back sum out' hfin))
+      exact ⟨out', hwrite, hout'_len.trans hout⟩
     | On =>
-      simp only [hs_ag, bind_ok, uncurry_apply_pair, ↓reduceIte]
-      rw [conn_agreed_stamps_id c .On hs_ag]
       obtain ⟨tv, htv_ok⟩ := TcpLayerTopHandshakeSynSentSpecs.tx_tsval_spec bR bM eR eM c
       have hhdr_ts : s1.length = if (some (tv, c.incarnation.ts_recent)).isSome then 32 else 20 := by
         rw [hs1l, hhdr_v, hs_ag]; rfl
@@ -431,15 +457,16 @@ theorem write_total_of_ready {B E : Type}
       obtain ⟨_, _, hhs⟩ := TcpLayerSegmentOut.begin_established_spec
         c.ends.network c.tx_base_sum pc c.tx_max_len c.ends.local_port c.ends.remote_port
         sq ack b.plan.flags b.window (some (tv, c.incarnation.ts_recent)) s1 text sum s2 hpc hbs ready.tx_ok.2 hbeg
-      rw [htv_ok, bind_ok, bind_ok, hsq, bind_ok, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs1, bind_ok]
-      simp only [uncurry_apply_pair]
-      rw [hbeg, bind_ok]
-      simp only [uncurry_apply_pair]
       rw [hs1l] at hhs
       obtain ⟨out', hfin, hout'_len⟩ :=
         finish_write_total bR bM eR eM lwB c b out s2 back text sum hwf hspan hol htv htot65
           (hs2l.trans hs1l) (by have := hhdr_v; rw [hs_ag] at this; dsimp only at this; omega) hback hhs
-      exact ⟨out', hfin, hout'_len.trans hout⟩
+      have hhdr_run : TcpEffect.OutputWriteHeader bR bM eR eM c b out (some sum, back s2) :=
+        .established hnf hack_run (.on hs_ag htv_ok) hsq
+          (by simpa [Slice.index_mut_SliceIndexRangeToUsizeSliceInst] using hs1) hbeg
+      have hwrite := (TcpEffect.output_write_effect bR bM eR eM c b out (true, out')).mpr
+        (.written hi1 hol_eq hhdr_run (tail_of_finish s2 back sum out' hfin))
+      exact ⟨out', hwrite, hout'_len.trans hout⟩
 
 local macro "sent_core_rfl" : tactic =>
   `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

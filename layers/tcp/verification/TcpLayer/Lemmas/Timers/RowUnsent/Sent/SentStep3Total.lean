@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Seq.Sub0
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -25,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.Resent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -113,24 +115,33 @@ theorem resent_total {B E : Type}
       c1.reopen = row.reopen ∧
       c1.reports = row.reports ∧
       c1.now = row.now := by
-  unfold output.Conn.resent
-  by_cases hskip : ((start >= prev_max) || (text = 0#u64)) = true
-  · simp only [hskip, ↓reduceIte]
-    refine ⟨_, rfl, ?_⟩; repeat (first | exact rfl | constructor)
-  · have hlt : start.val < prev_max.val := by
+  by_cases hskip : (decide (start ≥ prev_max) || decide (text = 0#u64)) = true
+  · refine ⟨_, (TcpEffect.resent_effect bR bM eR eM row start text prev_max _).mpr
+      (.not_resend hskip), ?_⟩
+    repeat (first | exact rfl | constructor)
+  · have hnskip : (decide (start ≥ prev_max) || decide (text = 0#u64)) = false :=
+      Bool.eq_false_iff.mpr hskip
+    have hlt : start.val < prev_max.val := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hskip
       have h1 : ¬ (prev_max.val ≤ start.val) := hskip.1
       omega
     obtain ⟨i, hi, _⟩ := u64_add_exists (hadd hlt)
-    have hsub : ∀ a b : U64, seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := TcpEffect.sub0_eq
-    simp only [hskip, Bool.false_eq_true, ↓reduceIte, hi, bind_ok]
-    cases hrep : row.incarnation.congestion.repair <;>
-      cases hres : row.incarnation.resend <;>
-      simp only [hrep, hres, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, uncurry_apply_pair, hsub]
-    all_goals
-      first
-      | (refine ⟨_, rfl, ?_⟩; repeat (first | exact rfl | constructor))
-      | (split <;> (refine ⟨_, rfl, ?_⟩; repeat (first | exact rfl | constructor)))
+    cases hres : row.incarnation.resend
+    · have hnf : row.incarnation.resend ≠ .First := by rw [hres]; intro e; cases e
+      have hroom : seq.sub0 row.incarnation.send_cold.room text =
+          ok (core.num.U64.saturating_sub row.incarnation.send_cold.room text) := rfl
+      refine ⟨_, (TcpEffect.resent_effect bR bM eR eM row start text prev_max _).mpr
+        (.other hnskip hi hnf hroom), ?_⟩
+      repeat (first | exact rfl | constructor)
+    · refine ⟨_, (TcpEffect.resent_effect bR bM eR eM row start text prev_max _).mpr
+        (.first hnskip hi hres), ?_⟩
+      repeat (first | exact rfl | constructor)
+    · have hnf : row.incarnation.resend ≠ .First := by rw [hres]; intro e; cases e
+      have hroom : seq.sub0 row.incarnation.send_cold.room text =
+          ok (core.num.U64.saturating_sub row.incarnation.send_cold.room text) := rfl
+      refine ⟨_, (TcpEffect.resent_effect bR bM eR eM row start text prev_max _).mpr
+        (.other hnskip hi hnf hroom), ?_⟩
+      repeat (first | exact rfl | constructor)
 
 theorem coldMaskSound_of {Bf Rn : Type} {r r' : conn.Conn Bf Rn}
     (hcm : ColdMaskSound r)
@@ -145,6 +156,44 @@ theorem coldMaskSound_of {Bf Rn : Type} {r r' : conn.Conn Bf Rn}
   · intro h
     change (r'.incarnation.cold_mask.val &&& conn.COLD_RX.val) ≠ 0
     rw [hmask]; exact hcm.2 (hrx h)
+
+/-- Arming retransmission can clear receive cold reasons and keeps the mask sound. -/
+theorem sent_arm_preserves_cold_mask {B E : Type}
+    (c self5 selfMid : conn.Conn B E) (plan : output.Plan)
+    (endSeq now rto : U64) (timerMid : Bool)
+    (hcmsM : ColdMaskSound selfMid) :
+    ColdMaskSound (TcpEffect.sentArmRow c self5 selfMid plan endSeq now rto timerMid) := by
+  refine ⟨hcmsM.1, fun hcr => hcmsM.2 ?_⟩
+  have hr1_le : (TcpEffect.sentArmFields c self5 selfMid plan endSeq now rto timerMid).retrans.r1_advised = true →
+      selfMid.incarnation.retrans.r1_advised = true := by
+    unfold TcpEffect.sentArmFields
+    by_cases hc1 : ((endSeq != plan.seq) && (decide (self5.incarnation.timers.retransmit = seq.FAR) ||
+        decide (c.incarnation.send.max = self5.incarnation.send.una))) = true
+    · simp only [hc1, ↓reduceIte]
+      cases hfh : selfMid.incarnation.retrans.first_handoff with
+      | None =>
+        dsimp only
+        by_cases hc2 : ((decide (selfMid.incarnation.timers.retransmit = seq.FAR) ||
+            selfMid.incarnation.ecn.timer_hold) &&
+            decide (c.incarnation.send.max = selfMid.incarnation.send.una)) = true
+        · simp only [hc2, ↓reduceIte]; intro h; cases h
+        · simp only [hc2, Bool.false_eq_true, ↓reduceIte]; exact id
+      | Deferred => dsimp only; exact id
+    · simp only [hc1, Bool.false_eq_true, ↓reduceIte]
+      by_cases hc3 : (((endSeq != plan.seq) && decide (plan.seq = self5.incarnation.send.una)) &&
+          decide (plan.seq < c.incarnation.send.max)) = true
+      · simp only [hc3, ↓reduceIte]
+        by_cases hc4 : core.num.U64.saturating_add now rto > selfMid.incarnation.timers.retransmit <;>
+          simp [hc4]
+      · simp only [hc3, Bool.false_eq_true, ↓reduceIte]; exact id
+  unfold coldRx at hcr ⊢
+  dsimp only [TcpEffect.sentArmRow] at hcr
+  cases hr1 : (TcpEffect.sentArmFields c self5 selfMid plan endSeq now rto timerMid).retrans.r1_advised
+  · rw [hr1] at hcr
+    cases selfMid.incarnation.retrans.r1_advised
+    · exact hcr
+    · simp only [Bool.true_or, Bool.or_true]
+  · simp only [hr1_le hr1, Bool.true_or, Bool.or_true]
 
 private theorem syn_of_syn_fin_syn (flags : U8)
     (h : ((flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) ≠ 0#u8) :

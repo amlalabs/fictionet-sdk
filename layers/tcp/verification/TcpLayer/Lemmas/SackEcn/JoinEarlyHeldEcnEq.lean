@@ -25,6 +25,8 @@ import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetAck
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Effect.Output.UsedContains
+import TcpLayer.Effect.Output.PlanResend
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -260,55 +262,32 @@ theorem loss_threshold_val (flight mss th : U64)
 
 /-! ## 3. `fill_sack_rfc` (RFC 2018 §4) -/
 
-private theorem array_index_get {α : Type} {n : Usize}
-    (a : Array α n) (i : Usize) (v : α)
-    (h : Array.index_usize a i = ok v) :
-    i.val < n.val ∧ a.val[i.val]? = some v := by
-  unfold Array.index_usize at h
-  change (match a.val[i.val]? with | none => fail Error.arrayOutOfBounds | some x => ok x) = ok v at h
-  cases hg : a.val[i.val]? with
-  | none => rw [hg] at h; exact absurd h fail_not_ok
-  | some x =>
-    rw [hg] at h
-    have hxv := ok_inj h
-    subst hxv
-    have hlen : a.val.length = n.val := a.property
-    have hilt : i.val < a.val.length := (List.getElem?_eq_some_iff.mp hg).1
-    exact ⟨by omega, rfl⟩
-
 theorem used_contains_false_inv
     (used : Array Usize 4#usize) (out idx : Usize)
     (h : output.used_contains used out idx = ok false) :
     ∀ p < out.val, used.val[p]? ≠ some idx := by
-  unfold output.used_contains at h
-  obtain ⟨u0, hu0, h⟩ := bind_ok_inv h
-  obtain ⟨u1, hu1, h⟩ := bind_ok_inv h
-  obtain ⟨u2, hu2, h⟩ := bind_ok_inv h
-  obtain ⟨u3, hu3, h⟩ := bind_ok_inv h
+  rw [TcpEffect.used_contains_eq] at h
   have hf := ok_inj h
+  unfold TcpEffect.usedContainsValue at hf
   have hlen : used.val.length = 4 := used.property
-  have h0 : used.val[0]? = some u0 := (array_index_get used 0#usize u0 hu0).2
-  have h1 : used.val[1]? = some u1 := (array_index_get used 1#usize u1 hu1).2
-  have h2 : used.val[2]? = some u2 := (array_index_get used 2#usize u2 hu2).2
-  have h3 : used.val[3]? = some u3 := (array_index_get used 3#usize u3 hu3).2
   simp only [Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hf
   intro p hp
   have hp4 : p < 4 ∨ 4 ≤ p := Nat.lt_or_ge p 4
   rcases hp4 with hp4 | hp4
   · rcases (by omega : p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3) with rfl | rfl | rfl | rfl
-    · rw [h0]; intro heq; cases heq
+    · rw [List.getElem?_eq_getElem (by omega)]; intro heq; cases heq
       rcases hf.1.1.1 with hnot | hne
       · exact hnot hp
       · exact hne rfl
-    · rw [h1]; intro heq; cases heq
+    · rw [List.getElem?_eq_getElem (by omega)]; intro heq; cases heq
       rcases hf.1.1.2 with hnot | hne
       · exact hnot hp
       · exact hne rfl
-    · rw [h2]; intro heq; cases heq
+    · rw [List.getElem?_eq_getElem (by omega)]; intro heq; cases heq
       rcases hf.1.2 with hnot | hne
       · exact hnot hp
       · exact hne rfl
-    · rw [h3]; intro heq; cases heq
+    · rw [List.getElem?_eq_getElem (by omega)]; intro heq; cases heq
       rcases hf.2 with hnot | hne
       · exact hnot hp
       · exact hne rfl
@@ -386,12 +365,8 @@ theorem plan_resend_rfc
     output.Conn.plan_resend iR iM eR eM c =
       (match c.incarnation.resend with
         | conn.Resend.Lost => output.Conn.plan_lost iR iM eR eM c
-        | _ => output.Conn.plan_first iR iM eR eM c) := by
-  have eta : ∀ r, c.incarnation.resend = r →
-      ({ c with incarnation := { c.incarnation with resend := r } } : conn.Conn B E) = c := by
-    intro r hr; subst hr; rfl
-  unfold output.Conn.plan_resend
-  cases hr : c.incarnation.resend <;> simp [eta _ hr]
+        | _ => output.Conn.plan_first iR iM eR eM c) :=
+  TcpEffect.plan_resend_eq iR iM eR eM c
 
 /-! ## 6. `tx_tos_ecn_rfc` (RFC 3168 §6.1.4) -/
 

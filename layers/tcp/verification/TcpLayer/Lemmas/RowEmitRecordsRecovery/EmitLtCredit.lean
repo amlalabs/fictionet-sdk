@@ -55,6 +55,8 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Output.PlanLost
+import TcpLayer.Effect.Output.PlanAgain
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -101,38 +103,14 @@ theorem plan_lost_text_pos {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_lost iR iM eR eM c = ok (some pl)) : 0 < pl.text.val := by
-  unfold output.Conn.plan_lost at h
-  obtain ⟨frm, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-  obtain ⟨edge, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-  obtain ⟨⟨hs, he⟩, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · cases TcpLayerScoreboard.ok_inj h
-  · obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨text, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, -, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    split at h
-    · cases TcpLayerScoreboard.ok_inj h
-    · rename_i cond
-      obtain ⟨p, hp, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      obtain rfl : p = pl := Option.some.inj (TcpLayerScoreboard.ok_inj h)
-      obtain ⟨-, htxt⟩ := TcpLayerSegmentOut.plan_again_fields iR iM eR eM c hs text p hp
-      rw [htxt]
-      by_contra zero
-      apply cond
-      have t0 : text = 0#u64 := UScalar.eq_of_val_eq (by
-        have : (0#u64).val = 0 := rfl
-        omega)
-      simp [t0]
+  match (TcpEffect.plan_lost_effect iR iM eR eM c (some pl)).mp h with
+  | .planned (text := text) (not_blocked := hnb) (plan_ok := hp) .. =>
+    obtain ⟨-, htxt⟩ := TcpEffect.plan_again_fields iR iM eR eM hp
+    rw [htxt]
+    unfold TcpEffect.planLostBlocked at hnb
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hnb
+    have hne : text.val ≠ 0 := fun hz => hnb.1 (UScalar.eq_of_val_eq hz)
+    omega
 
 /-- `RowRecovery.lost_owed` across the emit. -/
 theorem emit_lost_owed (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)

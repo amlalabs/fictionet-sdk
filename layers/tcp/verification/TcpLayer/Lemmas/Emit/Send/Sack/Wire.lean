@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Effect.Output.SackBlocksCap
 
 /-! # Row emit: the SACK option `write` puts on the wire
 
@@ -38,7 +39,7 @@ open TcpProtoSpec
 open TcpProtoSpec.HostCalls (tcpOcts)
 open TcpLayerTopTimersRowEmit (rowNet)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
-open TcpLayerScoreboard (ok_inj bind_ok_inv)
+open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
@@ -61,17 +62,17 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 theorem sack_blocks_cap_on (c : conn.Conn B E) (ht : Bool) (k : Usize)
     (h : output.Conn.sack_blocks_cap iR iM eR eM c ht = ok k) (hk : 0 < k.val) :
     c.incarnation.agreed.sack = .On ∧ 0 < c.early.len.val := by
-  unfold output.Conn.sack_blocks_cap at h
-  obtain ⟨b0, hon, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := ok_inj h; simp at hk
-  · rename_i hcond
-    cases hs : c.incarnation.agreed.sack with
-    | Off => rw [hs] at hon; obtain rfl := ok_inj hon; simp at hcond
-    | On =>
-      rw [hs] at hon; obtain rfl := ok_inj hon
-      have hne : c.early.len ≠ 0#usize := fun h0 => by simp [h0] at hcond
-      exact ⟨rfl, by scalar_tac⟩
+  rw [TcpEffect.sack_blocks_cap_eq] at h
+  obtain rfl := ok_inj h
+  rw [TcpEffect.sackBlocksCapValue_val] at hk
+  unfold TcpEffect.sackBlocksCapNat at hk
+  cases hs : c.incarnation.agreed.sack with
+  | Off => rw [hs] at hk; simp at hk
+  | On =>
+    rw [hs] at hk; dsimp only at hk
+    by_cases he : c.early.len = 0#usize
+    · rw [he] at hk; simp at hk
+    · exact ⟨rfl, by scalar_tac⟩
 
 /-- **The SACK option of the segment `write` builds**: on an ACK without SYN, with SACK agreed
 and runs held, the first `sack_len` blocks `fill_sack` writes, each a held run on the wire, the

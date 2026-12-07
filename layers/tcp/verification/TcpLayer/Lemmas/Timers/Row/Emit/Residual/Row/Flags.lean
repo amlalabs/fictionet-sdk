@@ -39,6 +39,7 @@ import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
+import TcpLayer.Effect.Output.RestartAfterIdle
 
 /-! # TcpLayerTopTimersRowEmitResidual: the flag facts of the planned row, the offer, the choose loops and prepare_row -/
 
@@ -140,10 +141,8 @@ theorem plan_row_flag_facts {B E : Type}
         have hrest_eqs : restarted.incarnation.state = selected.incarnation.state ∧
             restarted.incarnation.send = selected.incarnation.send ∧ HeldBelow eR eM restarted pl ∧
             restarted.send_buffer = selected.send_buffer := by
-          unfold output.Conn.restart_after_idle at hrr
-          obtain ⟨_, _, hrr⟩ := bind_ok_inv hrr; obtain ⟨_, _, hrr⟩ := bind_ok_inv hrr
-          obtain ⟨⟨_, _⟩, _, hrr⟩ := bind_ok_inv hrr; simp only [uncurry_apply_pair] at hrr
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrr); exact ⟨rfl, rfl, hpl_h, rfl⟩
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape _ _ _ _ hrr
+          exact ⟨rfl, rfl, hpl_h, rfl⟩
         have hrest_h : HeldBelow eR eM restarted pl := hrest_eqs.2.2.1
         have hrest_f : PlanFlagFacts restarted pl :=
           ⟨hpl_f.no_rst, fun hb => by rw [hrest_eqs.2.1]; exact hpl_f.syn_at_iss hb,

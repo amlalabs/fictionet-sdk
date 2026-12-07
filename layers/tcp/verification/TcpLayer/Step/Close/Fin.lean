@@ -19,6 +19,18 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.SackBlocksCap
+import TcpLayer.Effect.Output.DataMssCold
+import TcpLayer.Effect.Output.TsByteRoom
+import TcpLayer.Effect.Output.PlanLimitedTransmit
+import TcpLayer.Effect.Output.FinGoes
+import TcpLayer.Effect.Output.PlanNewText
+import TcpLayer.Effect.Output.EpHoldsNew
+import TcpLayer.Effect.Output.EpRepairing
+import TcpLayer.Effect.Output.PlanNewTx
+import TcpLayer.Effect.Output.PlanNewInitial
+import TcpLayer.Effect.Output.PlanNewCold
+import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.User.CloseRefusal
@@ -222,117 +234,47 @@ theorem fin_queued_goes (c : conn.Conn B E)
   obtain ⟨h1, h2, h3, h4, h5⟩ := hst
   have hdm_cold : ∀ X : conn.Conn B E, ∃ dm, output.Conn.data_mss_cold iR iM eR eM X = ok dm := by
     intro X
-    have hcap : ∃ blk : Usize, output.Conn.sack_blocks_cap iR iM eR eM X true = ok blk ∧ blk.val ≤ 4 := by
-      unfold output.Conn.sack_blocks_cap
-      cases hsk : X.incarnation.agreed.sack
-      · simp only [bind_ok, not_false_eq_true, Bool.true_or, ↓reduceIte]; exact ⟨0#usize, rfl, by decide⟩
-      · simp only [bind_ok, not_true_eq_false, Bool.false_or]
-        by_cases he0 : X.early.len = 0#usize
-        · simp only [he0, decide_true, ↓reduceIte]; exact ⟨0#usize, rfl, by decide⟩
-        · simp only [he0, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-          cases hst_x : X.incarnation.agreed.stamps <;>
-            (simp only [bind_ok, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-             by_cases hm0 : X.incarnation.agreed.send_mss = 0#u64
-             · simp only [hm0, decide_true, Bool.true_and, ↓reduceIte]
-               split <;> (simp only [bind_ok]; exact ⟨0#usize, rfl, by decide⟩)
-             · simp only [hm0, decide_false, Bool.true_and, Bool.false_eq_true, ↓reduceIte]
-               have hmpos : 1 ≤ X.incarnation.agreed.send_mss.val := by
-                 by_contra hz; apply hm0; apply UScalar.eq_of_val_eq; show X.incarnation.agreed.send_mss.val = 0; omega
-               obtain ⟨avail, hav, havv⟩ := TcpLayerAcceptable.ok_of_spec
-                 (UScalar.sub_spec (x := X.incarnation.agreed.send_mss) (y := 1#u64) (by scalar_tac))
-               have hfit : ∃ fit : U64,
-                   (if (match X.incarnation.agreed.stamps with | .Off => false | .On => true) = true then avail / 8#u64
-                    else if avail >= 12#u64 then do let a4 ← avail - 4#u64; a4 / 8#u64 else ok 0#u64) = ok fit := by
-                 rw [hst_x]
-                 first
-                 | (simp only [↓reduceIte]; obtain ⟨q, hq, -⟩ := UScalar.div_spec avail (y := 8#u64) (by decide); exact ⟨q, hq⟩)
-                 | (simp only [Bool.false_eq_true, ↓reduceIte]
-                    by_cases h12 : avail >= 12#u64
-                    · simp only [h12, ↓reduceIte]
-                      obtain ⟨a4, ha4, -⟩ := TcpLayerAcceptable.ok_of_spec
-                        (UScalar.sub_spec (x := avail) (y := 4#u64) (by scalar_tac))
-                      rw [ha4, bind_ok]
-                      obtain ⟨q, hq, -⟩ := UScalar.div_spec a4 (y := 8#u64) (by decide); exact ⟨q, hq⟩
-                    · simp only [h12, ↓reduceIte]; exact ⟨0#u64, rfl⟩)
-               rw [hst_x] at hfit
-               obtain ⟨fit, hfit⟩ := hfit
-               simp only [↓reduceIte, Bool.false_eq_true] at hfit
-               split
-               · rename_i hlt
-                 rw [bind_ok, hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
-                 have hlen4 : X.early.len.val ≤ 4 := by
-                   first
-                   | (have h4 : X.early.len.val < 4 := hlt; omega)
-                   | (have h3 : X.early.len.val < 3 := hlt; omega)
-                 split
-                 · exact ⟨X.early.len, rfl, hlen4⟩
-                 · rename_i hge
-                   have hfl : fit.val ≤ 4 := by
-                     have : ¬ ((UScalar.cast .U64 X.early.len).val < fit.val) := hge
-                     rw [TcpLayerArrive.cast_usize_u64] at this
-                     omega
-                   refine ⟨UScalar.cast .Usize fit, rfl, ?_⟩
-                   rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hfl
-               · rw [bind_ok, hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
-                 split
-                 · exact ⟨_, rfl, by decide⟩
-                 · rename_i hge
-                   have hfl : fit.val ≤ 4 := by
-                     have : ¬ ((UScalar.cast .U64 _).val < fit.val) := hge
-                     rw [TcpLayerArrive.cast_usize_u64] at this
-                     have : (4#usize).val = 4 := rfl; have : (3#usize).val = 3 := rfl; omega
-                   refine ⟨UScalar.cast .Usize fit, rfl, ?_⟩
-                   rw [UScalar.cast_val_eq]; exact le_trans (Nat.mod_le _ _) hfl)
-    unfold output.Conn.data_mss_cold
-    obtain ⟨blk, hblk, hblkle⟩ := hcap
-    rw [hblk, bind_ok]; simp only [lift, bind_ok]
-    by_cases hb0 : UScalar.cast .U64 blk = 0#u64
-    · simp only [hb0, ↓reduceIte]; exact ⟨X.incarnation.agreed.send_mss, rfl⟩
-    · simp only [hb0, ↓reduceIte]
-      have hm_ok : (8#u64).val * (UScalar.cast .U64 blk).val ≤ UScalar.max .U64 := by
-        rw [TcpLayerArrive.cast_usize_u64]
-        have h32 : (32#u64).val ≤ UScalar.max .U64 := by scalar_tac
-        have h32v : (32#u64).val = 32 := rfl; have h8v : (8#u64).val = 8 := rfl
-        rw [h8v]; omega
-      obtain ⟨m, hm, hmv⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.mul_spec (x := 8#u64) (y := UScalar.cast .U64 blk) hm_ok)
-      have hm' : (8#u64 : U64) * UScalar.cast .U64 blk = ok m := hm
-      cases hst_x : X.incarnation.agreed.stamps
-      · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hm']
-        have ha_ok : (4#u64).val + m.val ≤ UScalar.max .U64 := by
-          rw [hmv, TcpLayerArrive.cast_usize_u64]
-          have h36 : (36#u64).val ≤ UScalar.max .U64 := by scalar_tac
-          have h36v : (36#u64).val = 36 := rfl; have h8v : (8#u64).val = 8 := rfl; have h4v : (4#u64).val = 4 := rfl
-          rw [h8v, h4v]; omega
-        obtain ⟨ex, hex, -⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := 4#u64) (y := m) ha_ok)
-        have hex' : (4#u64 : U64) + m = ok ex := hex
-        simp only [hex', bind_ok]
-        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.incarnation.agreed.send_mss ex)
-        exact ⟨z, hz⟩
-      · simp only [bind_ok, ↓reduceIte, hm']
-        obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec X.incarnation.agreed.send_mss m)
-        exact ⟨z, hz⟩
+    by_cases hzn : TcpEffect.sackBlocksCapNat X true = 0
+    · exact ⟨X.incarnation.agreed.send_mss,
+        (TcpEffect.data_mss_cold_effect iR iM eR eM X _).mpr (.no_blocks hzn)⟩
+    · have hn4 := TcpEffect.sackBlocksCapNat_le4 X true
+      have h36 : (match X.incarnation.agreed.stamps with
+          | .On => 8 * TcpEffect.sackBlocksCapNat X true
+          | .Off => 4 + 8 * TcpEffect.sackBlocksCapNat X true) < 2 ^ UScalarTy.U64.numBits := by
+        cases X.incarnation.agreed.stamps <;> (simp only [UScalarTy.numBits]; omega)
+      let extra : U64 := UScalar.ofNatCore _ h36
+      have hex : extra.val = match X.incarnation.agreed.stamps with
+          | .On => 8 * TcpEffect.sackBlocksCapNat X true
+          | .Off => 4 + 8 * TcpEffect.sackBlocksCapNat X true :=
+        UScalar.ofNatCore_val_eq _
+      obtain ⟨z, hz, -⟩ := TcpLayerAcceptable.ok_of_spec
+        (TcpLayerAcceptable.sub0_spec X.incarnation.agreed.send_mss extra)
+      exact ⟨z, (TcpEffect.data_mss_cold_effect iR iM eR eM X z).mpr (.with_blocks hzn hex hz)⟩
   have hts_room : ∀ X : conn.Conn B E, ∃ r, output.Conn.ts_byte_room iR iM eR eM X = ok r := by
     intro X
-    unfold output.Conn.ts_byte_room
-    cases X.incarnation.agreed.stamps
-    · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact ⟨seq.FAR, rfl⟩
-    · simp only [bind_ok, ↓reduceIte]
-      split <;> (simp only [bind_ok]; obtain ⟨r, hr, -⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec 2147483647#u64 _); exact ⟨r, hr⟩)
+    cases hst_x : X.incarnation.agreed.stamps with
+    | Off =>
+      exact ⟨seq.FAR, (TcpEffect.ts_byte_room_effect iR iM eR eM X seq.FAR).mpr (.stamps_off hst_x)⟩
+    | On =>
+      obtain ⟨r, hr, -⟩ := TcpLayerAcceptable.ok_of_spec
+        (TcpLayerAcceptable.sub0_spec 2147483647#u64 (TcpEffect.tsByteUsed X))
+      exact ⟨r, (TcpEffect.ts_byte_room_effect iR iM eR eM X r).mpr (.stamps_on hst_x hr)⟩
   have noLimited : ∀ X : conn.Conn B E, X.incarnation.congestion.mss = c.incarnation.congestion.mss →
       output.Conn.plan_limited_transmit iR iM eR eM X 0#u64 = ok none := by
     intro X hmssEq
-    unfold output.Conn.plan_limited_transmit
     obtain ⟨flight, flightRun, _⟩ := TcpLayerAcceptable.ok_of_spec
       (TcpLayerAcceptable.sub0_spec X.incarnation.send.max X.incarnation.send.una)
-    rw [flightRun, bind_ok]
-    split
-    · rfl
-    · have minZero (a : U64) : seq.min64 0#u64 a = ok 0#u64 := by
-        obtain ⟨zero, hzero, hval⟩ := TcpEffect.min64_exists 0#u64 a
-        have hz : zero = 0#u64 := UScalar.eq_of_val_eq (by simpa using hval)
-        rwa [hz] at hzero
+    by_cases hskip : TcpEffect.planLimitedTransmitSkipped X flight = true
+    · exact (TcpEffect.plan_limited_transmit_effect iR iM eR eM X 0#u64 none).mpr
+        (.skipped flightRun hskip)
+    · have hnskip : TcpEffect.planLimitedTransmitSkipped X flight = false :=
+        Bool.eq_false_iff.mpr hskip
       obtain ⟨mss, mssRun⟩ := hdm_cold X
+      obtain ⟨umin, uminRun, huminv⟩ := TcpEffect.min64_exists 0#u64 mss
+      have humin0 : umin = 0#u64 := UScalar.eq_of_val_eq (by simpa using huminv)
       obtain ⟨room, roomRun⟩ := hts_room X
+      obtain ⟨text, textRun, htextv⟩ := TcpEffect.min64_exists umin room
+      have htext0 : text = 0#u64 := UScalar.eq_of_val_eq (by rw [humin0] at htextv; simpa using htextv)
       have doubleFits : (2#u64).val * X.incarnation.congestion.mss.val ≤ UScalar.max .U64 := by
         rw [hmssEq]
         have width : UScalar.max .U64 = 2 ^ 64 - 1 := by
@@ -346,72 +288,74 @@ theorem fin_queued_goes (c : conn.Conn B E)
         (core.num.U64.saturating_add X.incarnation.congestion.cwnd bonus)
       obtain ⟨slack, slackRun, _⟩ := TcpLayerAcceptable.ok_of_spec
         (TcpLayerAcceptable.sub0_spec lim flight)
-      simp [mssRun, minZero, roomRun, bonusRun, lift, limRun, slackRun]
-  have repairsClear (fast : c.incarnation.congestion.recovery = .Fast)
-      (repair : (match c.incarnation.congestion.repair with | .Partial => true | .Sack => false) = true)
-      (seen : (match c.incarnation.send_cold.ep_partial with | .NotYet => false | .Seen => true) = true) :
-      False := by
-    rcases hbud with other | ⟨_, notPartial⟩
-    · exact other fast
-    · apply notPartial
-      exact ⟨by cases hr : c.incarnation.congestion.repair <;> simp_all,
-        by cases hp : c.incarnation.send_cold.ep_partial <;> simp_all⟩
+      have hblk : TcpEffect.planLimitedTransmitBlocked text slack = true := by
+        simp [TcpEffect.planLimitedTransmitBlocked, htext0]
+      exact (TcpEffect.plan_limited_transmit_effect iR iM eR eM X 0#u64 none).mpr
+        (.blocked flightRun hnskip mssRun uminRun roomRun textRun bonusRun limRun slackRun hblk)
+  have hfg0 : output.Conn.fin_goes iR iM eR eM c 0#u64 0#u64 = ok true := by
+    rw [TcpEffect.fin_goes_eq]; simp [TcpEffect.finGoesValue, hfin]
+  have hnot0 : ¬ ((0#u64 : U64) > 0#u64) := by
+    rw [gt_iff_lt, UScalar.lt_equiv]; exact Nat.lt_irrefl _
+  have htext_ok : output.Conn.plan_new_text iR iM eR eM c 0#u64 0#u64 =
+      ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
+    have hseg : (decide ((0#u64 : U64) > 0#u64) || true) = true := by simp
+    have hfl : TcpEffect.planNewTextFlags 0#u64 true = arrive.ACK ||| arrive.FIN := by
+      simp [TcpEffect.planNewTextFlags, hnot0]
+    rw [← hfl]
+    exact (TcpEffect.plan_new_text_effect iR iM eR eM c 0#u64 0#u64 _).mpr (.segment hfg0 hseg)
+  have htx_ok : ∀ counted : Bool, output.Conn.plan_new_tx iR iM eR eM c 0#u64 counted =
+      ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
+    intro counted
+    obtain ⟨mss, hmss_ok⟩ := hdm_cold c
+    obtain ⟨tsRoom, hts_ok⟩ := hts_room c
+    have hcan : TcpEffect.planNewTxCanSend c 0#u64
+        (decide (c.incarnation.send_cold.ep_seg_sent ≥ c.incarnation.send_cold.ep_seg_budget) ||
+          TcpEffect.episodeRepairing c)
+        (TcpEffect.episodeRepairing c) = true := by
+      rcases hbud with hne | ⟨hlt, hnp⟩
+      · have hnf : TcpEffect.planNewTxInFast c = false := by
+          unfold TcpEffect.planNewTxInFast
+          cases hr : c.incarnation.congestion.recovery with
+          | Fast => exact absurd hr hne
+          | None | Timeout => rfl
+        simp [TcpEffect.planNewTxCanSend, hnf]
+      · have hepr : TcpEffect.episodeRepairing c = false := by
+          rw [Bool.eq_false_iff, ne_eq, TcpEffect.episodeRepairing_eq_true]
+          rintro ⟨hr, hp | hfst⟩
+          · exact hnp ⟨hr, hp⟩
+          · rw [hres] at hfst; cases hfst
+        have hnge : ¬ (c.incarnation.send_cold.ep_seg_sent ≥ c.incarnation.send_cold.ep_seg_budget) := by
+          show ¬ (c.incarnation.send_cold.ep_seg_budget.val ≤ c.incarnation.send_cold.ep_seg_sent.val)
+          omega
+        simp [TcpEffect.planNewTxCanSend, hepr, hnge]
+    have hroom_no : TcpEffect.planNewTxHasRoom 0#u64 tsRoom = false := by
+      simp [TcpEffect.planNewTxHasRoom, hnot0]
+    have hfl : TcpEffect.planNewTxFlags 0#u64 true = arrive.ACK ||| arrive.FIN := by
+      simp [TcpEffect.planNewTxFlags, hnot0]
+    rw [← hfl]
+    exact (TcpEffect.plan_new_tx_effect iR iM eR eM c 0#u64 counted _).mpr
+      (.send he hmss_ok hts_ok (TcpEffect.ep_holds_new_spec iR iM eR eM c)
+        (TcpEffect.ep_repairing_spec iR iM eR eM c) hcan (.no_room hroom_no) hfg0 (Or.inr rfl))
+  have hinit_ok : output.Conn.plan_new_initial iR iM eR eM c 0#u64 =
+      ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
+    by_cases htx : (c.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
+    · exact (TcpEffect.plan_new_initial_effect iR iM eR eM c 0#u64 _).mpr (.hot_zero htx rfl htext_ok)
+    · exact (TcpEffect.plan_new_initial_effect iR iM eR eM c 0#u64 _).mpr (.cold_tx htx (htx_ok true))
+  have hcold_ok : output.Conn.plan_new_cold iR iM eR eM c 0#u64 =
+      ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
+    by_cases hiw : (c.incarnation.cold_mask &&& conn.COLD_IW) = 0#u8
+    · exact (TcpEffect.plan_new_cold_effect iR iM eR eM c 0#u64 _).mpr
+        (.tx (noLimited c rfl) hiw (htx_ok false))
+    · exact (TcpEffect.plan_new_cold_effect iR iM eR eM c 0#u64 _).mpr
+        (.initial (noLimited c rfl) hiw hinit_ok)
   have hopen : output.Conn.plan_open iR iM eR eM c =
       ok (.Segment { seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }) := by
     refine (TcpEffect.plan_open_effect iR iM eR eM c _).mpr (.fresh hiss hres ?_)
-    unfold output.Conn.plan_new
-    rw [hu_any c rfl rfl]
-    choose dmf hdmf using hdm_cold
-    choose tsf htsf using hts_room
-    cases hk : c.incarnation.keep_alive_owed
-    all_goals
-      simp only [hk, hfin, output.Conn.fin_goes, lift, bind_ok, Bool.false_eq_true, Bool.true_and,
-        Bool.not_false, Bool.not_true, Bool.and_false, Bool.or_true, ↓reduceIte, decide_false,
-        bne_iff_ne, ne_eq]
-      split
-      · rename_i hcold
-        unfold output.Conn.plan_new_cold
-        simp only [noLimited, bind_ok]
-        simp only [lift, bind_ok]
-        split
-        · rename_i hiw
-          unfold output.Conn.plan_new_initial
-          simp only [lift, bind_ok]
-          split
-          · rename_i htx
-            unfold output.Conn.plan_new_tx
-            cases hrec : c.incarnation.congestion.recovery
-            · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
-            · have hlt : ¬ (c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget) := by
-                rcases hbud with hne | ⟨hlt, -⟩
-                · exact absurd hrec hne
-                · show ¬ (c.incarnation.send_cold.ep_seg_budget.val ≤ c.incarnation.send_cold.ep_seg_sent.val); omega
-              have hcredit : c.incarnation.send_cold.ep_seg_sent < c.incarnation.send_cold.ep_seg_budget := by
-                show c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val
-                exact Nat.lt_of_not_ge hlt
-              simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, hres, output.Conn.fin_goes, lift]
-              intro repair seen
-              exact (repairsClear hrec repair seen).elim
-            · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
-          · unfold output.Conn.plan_new_text
-            simp [output.Conn.fin_goes, lift]
-        · rename_i hiw
-          unfold output.Conn.plan_new_tx
-          cases hrec : c.incarnation.congestion.recovery
-          · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
-          · have hlt : ¬ (c.incarnation.send_cold.ep_seg_sent >= c.incarnation.send_cold.ep_seg_budget) := by
-              rcases hbud with hne | ⟨hlt, -⟩
-              · exact absurd hrec hne
-              · show ¬ (c.incarnation.send_cold.ep_seg_budget.val ≤ c.incarnation.send_cold.ep_seg_sent.val); omega
-            have hcredit : c.incarnation.send_cold.ep_seg_sent < c.incarnation.send_cold.ep_seg_budget := by
-              show c.incarnation.send_cold.ep_seg_sent.val < c.incarnation.send_cold.ep_seg_budget.val
-              exact Nat.lt_of_not_ge hlt
-            simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, TcpLayerSegmentOut.episodeRepairing, hlt, hcredit, hres, output.Conn.fin_goes, lift]
-            intro repair seen
-            exact (repairsClear hrec repair seen).elim
-          · simp [he, hdmf, htsf, hrec, TcpLayerSegmentOut.ep_holds_new_spec, TcpLayerSegmentOut.ep_repairing_spec, output.Conn.fin_goes, lift]
-      · unfold output.Conn.plan_new_text
-        simp [output.Conn.fin_goes, lift]
+    by_cases hmask : (c.incarnation.cold_mask &&& TcpEffect.planNewColdMask) = 0#u8
+    · exact (TcpEffect.plan_new_effect iR iM eR eM c _).mpr
+        (.warm_zero (hu_any c rfl rfl) (fun ⟨hf, _⟩ => by rw [hfin] at hf; cases hf) hmask htext_ok)
+    · exact (TcpEffect.plan_new_effect iR iM eR eM c _).mpr
+        (.cold (hu_any c rfl rfl) (fun _ ⟨hf, _⟩ => by rw [hfin] at hf; cases hf) hmask hcold_ok)
   refine ⟨{ seq := c.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }, ?_, ?_, rfl, rfl⟩
   · refine (TcpEffect.plan_effect iR iM eR eM c _).mpr (.opened ?_ hopen)
     unfold TcpEffect.Opened

@@ -31,6 +31,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Plan
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.PlanAgain
+import TcpLayer.Effect.Output.PlanFirst
 
 /-! The recovery round bound at a send, before assembling the emitted row's records. -/
 
@@ -81,31 +83,36 @@ private theorem plan_again_fin {B E : Type}
     (hfin : p.flags.val.testBit 0 = true) :
     ∃ at0 : U64, c.incarnation.send.fin = .Sent at0 ∧ p.seq = start ∧ p.text = text ∧
       start.val + text.val = at0.val := by
-  unfold output.Conn.plan_again at h
-  obtain ⟨fin, hfin_run, h⟩ := bind_ok_inv h
-  obtain ⟨flags, hflags, h⟩ := bind_ok_inv h
-  have hfl : flags = arrive.ACK ||| arrive.PSH ∨ flags = arrive.ACK := by
-    split at hflags <;> (obtain rfl := ok_inj hflags; first | exact Or.inl rfl | exact Or.inr rfl)
-  split at h
-  · rename_i hf
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain rfl := ok_inj h
-    cases hc : c.incarnation.send.fin with
-    | None => rw [hc] at hfin_run; obtain rfl := ok_inj hfin_run; cases hf
-    | Queued => rw [hc] at hfin_run; obtain rfl := ok_inj hfin_run; cases hf
-    | Sent at0 =>
-      rw [hc] at hfin_run
-      obtain ⟨i, hi, hfin_run⟩ := bind_ok_inv hfin_run
-      obtain rfl := ok_inj hfin_run
-      have hi' : i = at0 := by simpa using hf
-      subst hi'
-      have hv := TcpLayerScoreboard.add_ok _ _ _ hi
-      exact ⟨i, rfl, rfl, rfl, hv.symm⟩
-  · obtain rfl := ok_inj h
-    exfalso
-    rcases hfl with rfl | rfl
-    · revert hfin; dsimp only; rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
-    · revert hfin; dsimp only; rewrite [arrive.ACK_eq]; decide
+  have hbase0 : (TcpEffect.planAgainBaseFlags text).val.testBit 0 = false := by
+    unfold TcpEffect.planAgainBaseFlags
+    split
+    · rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
+    · rewrite [arrive.ACK_eq]; decide
+  have go : ∀ p0, TcpEffect.PlanAgainRun c start text p0 → p0.flags.val.testBit 0 = true →
+      ∃ at0 : U64, c.incarnation.send.fin = .Sent at0 ∧ p0.seq = start ∧ p0.text = text ∧
+        start.val + text.val = at0.val := by
+    intro p0 run
+    match run with
+    | .not_sent _ =>
+      intro hfin0
+      dsimp only at hfin0
+      rw [hbase0] at hfin0
+      cases hfin0
+    | .sent (finAt := at0) (endSeq := endSeq) is_sent end_ok =>
+      intro hfin0
+      have hdec : decide (endSeq = at0) = true := by
+        by_contra hf
+        have hbf : decide (endSeq = at0) = false := Bool.eq_false_iff.mpr hf
+        dsimp only [TcpEffect.planAgainFlags] at hfin0
+        rw [hbf] at hfin0
+        dsimp only at hfin0
+        rw [hbase0] at hfin0
+        cases hfin0
+      have heq : endSeq = at0 := of_decide_eq_true hdec
+      subst heq
+      have hv := TcpLayerScoreboard.add_ok _ _ _ end_ok
+      exact ⟨endSeq, is_sent, rfl, rfl, hv.symm⟩
+  exact go _ ((TcpEffect.plan_again_effect iR iM eR eM c start text _).mp h) hfin
 
 /-- A segment `plan_first` gives with no text carries a sent FIN at its start. -/
 private theorem plan_first_fin_at {B E : Type}
@@ -114,46 +121,41 @@ private theorem plan_first_fin_at {B E : Type}
     (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_first iR iM eR eM c = ok (some pl)) (ht : pl.text.val = 0) :
     ∃ at0 : U64, c.incarnation.send.fin = .Sent at0 ∧ pl.seq.val = at0.val := by
-  unfold output.Conn.plan_first at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain rfl := Option.some.inj (ok_inj h)
-    simp at ht
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨p, hp, h⟩ := bind_ok_inv h
-    obtain ⟨i7, hi7, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · cases (ok_inj h)
-    · rename_i hne
-      obtain rfl := Option.some.inj (ok_inj h)
+  have go : ∀ o, TcpEffect.PlanFirstRun iR iM eR eM c o →
+      o = some pl → pl.text.val = 0 →
+      ∃ at0 : U64, c.incarnation.send.fin = .Sent at0 ∧ pl.seq.val = at0.val := by
+    intro o run
+    match run with
+    | .probe .. =>
+      intro heq ht0
+      have e := Option.some.inj heq; subst e
+      simp at ht0
+    | .dropped .. =>
+      intro heq _
+      cases heq
+    | .planned (start := start) (p := p) (again_ok := hp) (keep := hkeep) .. =>
+      intro heq ht0
+      have e : p = pl := Option.some.inj heq
+      rw [← e] at ht0 ⊢
       have hfinb : p.flags.val.testBit 0 = true := by
-        have ht0 : p.text = 0#u64 := UScalar.eq_of_val_eq (by simpa using ht)
-        have hi7' : i7 = p.flags &&& arrive.FIN := by simpa [lift] using hi7.symm
-        have hne' : (p.flags &&& arrive.FIN).val ≠ 0 := by
+        unfold TcpEffect.planFirstDropped at hkeep
+        have hdrop := Bool.or_eq_false_iff.mp hkeep
+        have hleft : ¬ (decide (p.text = 0#u64) && decide ((p.flags &&& arrive.FIN) = 0#u8)) = true := by
+          rw [hdrop.1]; decide
+        have hpt0 : p.text = 0#u64 := UScalar.eq_of_val_eq (by simpa using ht0)
+        have hne : (p.flags &&& arrive.FIN).val ≠ 0 := by
           intro h0
-          apply hne
+          apply hleft
           have h0' : p.flags &&& arrive.FIN = 0#u8 := UScalar.eq_of_val_eq (by rw [h0]; rfl)
-          simp [ht0, hi7', h0']
-        rw [UScalar.val_and] at hne'
+          simp [hpt0, h0']
+        rw [UScalar.val_and] at hne
         have hfn : arrive.FIN.val = 1 := arrive.FIN_val
-        rw [hfn, Nat.and_one_is_mod] at hne'
+        rw [hfn, Nat.and_one_is_mod] at hne
         rw [Nat.testBit_zero]; simp only [decide_eq_true_eq]; omega
-      obtain ⟨at0, hat, hseq, htext, hsum⟩ := plan_again_fin iR iM eR eM _ _ _ p hp hfinb
+      obtain ⟨at0, hat, hseq, htext, hsum⟩ := plan_again_fin iR iM eR eM c start _ p hp hfinb
       refine ⟨at0, hat, ?_⟩
-      rw [hseq, ← hsum, ← htext, ht, Nat.add_zero]
+      rw [hseq, ← hsum, ← htext, ht0, Nat.add_zero]
+  exact go _ ((TcpEffect.plan_first_effect iR iM eR eM c _).mp h) rfl ht
 
 section Emit
 

@@ -26,6 +26,7 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.UserTimeoutDeadline
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Output.ShiftFor
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
@@ -299,7 +300,10 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
       (y := core.convert.num.FromU64U32.from 0#u32) (by rw [hmax64, hcyc, h0v]; omega))
     have : z = seq.CYCLE := UScalar.eq_of_val_eq (by omega)
     rwa [this] at hz
-  obtain ⟨shU8, hsh_ok, hsh_le⟩ := shift_for_loop_ok (Slice.len sl) 0#u8 14 (by simp) (by simp)
+  let shU8 : U8 := TcpEffect.shiftForValue (Slice.len sl)
+  have hsh_ok : output.shift_for (Slice.len sl) = ok shU8 := TcpEffect.shift_for_eq (Slice.len sl)
+  have hsh_le : shU8.val ≤ 14 := by
+    rw [TcpEffect.shiftForValue_val]; exact TcpEffect.shiftForGo_le _ 14 0
   have hsh_eq : shU8.val = TcpProtoSpec.HostCalls.tcpShiftFor sl.length := by
     have h1 := TcpLayerTopStart.output_shift_for_spec (Slice.len sl) shU8 hsh_ok
     rw [Slice.len_val sl] at h1; exact h1
@@ -384,7 +388,6 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     have hsl : lwB.view c.recv_buffer.storage = sl := rfl
     change Std.bind (user.Conn.seat_iss iR iM eR eM c 0#u32) _ = _
     rw [hseat_run, bind_ok, bind_ok, bind_ok, bind_ok, bind_ok, TcpEffect.capacity_lawful lwB, hsl, bind_ok]
-    unfold output.shift_for
     rw [hsh_ok, bind_ok, hrtt_def, bind_ok, hrtt_new, bind_ok, hcg0, bind_ok, lift, bind_ok, lift, bind_ok]
     simp only [TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf]
     by_cases hidle : (c.settings.keep_alive_ms &&& c.settings.user_timeout_ms) = seq.FAR <;>

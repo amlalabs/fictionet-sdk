@@ -32,6 +32,7 @@ import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.Conn.CcDefault
 import TcpLayer.Effect.Conn.KarnRttOff
 import TcpLayer.Effect.Conn.SendColdEmpty
+import TcpLayer.Effect.Output.ShiftFor
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -445,13 +446,13 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
         ok (Slice.len (lwB.view c.recv_buffer.storage)) := by
       exact TcpEffect.capacity_lawful lwB _
     have hsf_ok : output.shift_for (Slice.len (lwB.view c.recv_buffer.storage)) = ok shU8 := by
-      unfold output.shift_for
-      obtain ⟨sh2, hsh2_ok, _⟩ :=
-        shift_for_loop_ok (Slice.len (lwB.view c.recv_buffer.storage)) 0#u8 14 (by simp) (by simp)
-      have hsh2_eq := TcpLayerTopStart.output_shift_for_spec (Slice.len (lwB.view c.recv_buffer.storage)) sh2 hsh2_ok
+      have hsh2_ok := TcpEffect.shift_for_eq (Slice.len (lwB.view c.recv_buffer.storage))
+      have hsh2_eq := TcpLayerTopStart.output_shift_for_spec
+        (Slice.len (lwB.view c.recv_buffer.storage)) _ hsh2_ok
       rw [Slice.len_val] at hsh2_eq
-      have hEq : sh2 = shU8 := UScalar.eq_of_val_eq (hsh2_eq.trans hsh_eq.symm)
-      rw [hsh2_ok, hEq]
+      have hEq : TcpEffect.shiftForValue (Slice.len (lwB.view c.recv_buffer.storage)) = shU8 :=
+        UScalar.eq_of_val_eq (hsh2_eq.trans hsh_eq.symm)
+      rwa [← hEq]
     rw [hss_ok, bind_ok, hcap_ok, bind_ok, hsf_ok, bind_ok, lift, bind_ok, hirs, bind_ok, hnxt, bind_ok]
     have hss_eq : ({ c1 with
       incarnation.ack_owed := false, incarnation.cold_mask := cm1, incarnation.keep_alive_owed := conn.KeepAlive.No,

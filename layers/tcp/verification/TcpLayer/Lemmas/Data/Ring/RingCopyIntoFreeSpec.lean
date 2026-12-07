@@ -19,6 +19,7 @@ import TcpLayer.Effect.Ring.RunAt
 import TcpLayer.Effect.Ring.Write
 import TcpLayer.Effect.Ring.WriteAt
 import TcpLayer.Effect.Ring.CopyIntoFree
+import TcpLayer.Effect.Output.CopyText
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -105,10 +106,6 @@ theorem copy_text_total {B E : Type}
     obtain ⟨first, second, run, spanLength⟩ :=
       ring_run_at_spec lw row.send_buffer offset (Slice.len out) wf (by rwa [Slice.len_val])
     rw [Slice.len_val] at spanLength
-    unfold output.Conn.copy_text
-    dsimp only
-    rw [run, bind_ok]
-    simp only [uncurry_apply_pair]
     obtain ⟨⟨lead, putPrefix⟩, prefixRead, _, prefixLength, putPrefixValue⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := Slice.len first } out
         (by rw [Slice.len_val]; omega))
@@ -119,14 +116,19 @@ theorem copy_text_total {B E : Type}
       ok_of_spec (CodecMeaning.copy_spec sum first lead prefixSize (by
         change first.length + 8 ≤ Usize.max
         omega))
-    simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, prefixRead, bind_ok, uncurry_apply_pair,
-      prefixCopy]
+    have slice1 : core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeToUsizeSlice U8) out { «end» := Slice.len first } =
+        ok (lead, putPrefix) := by
+      simpa only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst] using prefixRead
     have checkedEmpty : core.slice.Slice.is_empty second = ok (decide (second.length = 0)) := rfl
-    rw [checkedEmpty, bind_ok]
     by_cases noSecond : second.length = 0
-    · simp only [noSecond, decide_true, ↓reduceIte]
-      exact ⟨_, _, rfl⟩
-    · simp only [noSecond, decide_false, Bool.false_eq_true, ↓reduceIte]
+    · have hempty : core.slice.Slice.is_empty second = ok true := by
+        simp [noSecond]
+      exact ⟨sum1, putPrefix filledPrefix,
+        (TcpEffect.copy_text_effect bR bM eR eM row sum offset out _).mpr
+          (.single run slice1 prefixCopy hempty)⟩
+    · have hnonempty : core.slice.Slice.is_empty second = ok false := by
+        simp [noSecond]
       have sameLength : (putPrefix filledPrefix).length = out.length := by
         change (putPrefix filledPrefix).val.length = out.val.length
         rw [putPrefixValue, setSlice_length]
@@ -141,9 +143,13 @@ theorem copy_text_total {B E : Type}
         ok_of_spec (CodecMeaning.copy_spec sum1 second suffix suffixSize (by
           change second.length + 8 ≤ Usize.max
           omega))
-      simp only [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst, suffixRead, bind_ok,
-        uncurry_apply_pair, suffixCopy]
-      exact ⟨sum2, putSuffix filledSuffix, rfl⟩
+      have slice2 : core.slice.index.Slice.index_mut
+          (core.slice.index.SliceIndexRangeFromUsizeSlice U8) (putPrefix filledPrefix)
+          { start := Slice.len first } = ok (suffix, putSuffix) := by
+        simpa only [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst] using suffixRead
+      exact ⟨sum2, putSuffix filledSuffix,
+        (TcpEffect.copy_text_effect bR bM eR eM row sum offset out _).mpr
+          (.wrapped run slice1 prefixCopy hnonempty slice2 suffixCopy)⟩
   obtain ⟨sum', out', run⟩ := total
   obtain ⟨_, _, _, length, computed⟩ :=
     TcpLayerSegmentOut.copy_text_facts bR bM eR eM row sum offset out sum' out' bounded run

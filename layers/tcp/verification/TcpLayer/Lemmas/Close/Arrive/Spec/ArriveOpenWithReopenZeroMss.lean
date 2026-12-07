@@ -30,6 +30,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Output.ShiftFor
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Arrive.ArriveOpenWith
@@ -480,37 +481,12 @@ theorem pseudo_const_ok (net : fictionet_proto_tcp.segment.Network) :
     exact ⟨i4, by simp only [hqs, hqd, hi2, hi4, bind_ok, lift], by omega⟩
 
 theorem shift_for_loop_ok (capacity : Usize) (shift : U8)
-    (fuel : Nat) (hfuel : 14 - shift.val ≤ fuel) (hsh : shift.val ≤ 14) :
+    (_fuel : Nat) (_hfuel : 14 - shift.val ≤ _fuel) (hsh : shift.val ≤ 14) :
     ∃ s : U8, output.shift_for_loop capacity shift = ok s ∧ s.val ≤ 14 := by
-  induction fuel generalizing shift with
-  | zero =>
-    have h14 : shift.val = 14 := by omega
-    unfold output.shift_for_loop
-    have hnb : 32 ≤ System.Platform.numBits := by
-      rcases System.Platform.numBits_eq with e | e <;> [rw [e]; (rw [e]; decide)]
-    obtain ⟨i, hi, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec (x := 65535#usize) (y := shift)
-      (UScalar.size .Usize) (by simp [UScalarTy.numBits]; omega) rfl)
-    have hlt : ¬ (shift < 14#u8) := fun h => by have : shift.val < (14#u8).val := h; simp at this; omega
-    exact ⟨shift, by simp [hi, hlt], hsh⟩
-  | succ fuel ih =>
-    unfold output.shift_for_loop
-    have hnb : 32 ≤ System.Platform.numBits := by
-      rcases System.Platform.numBits_eq with e | e <;> [rw [e]; (rw [e]; decide)]
-    obtain ⟨i, hi, -⟩ := ok_of_spec (UScalar.ShiftLeft_spec (x := 65535#usize) (y := shift)
-      (UScalar.size .Usize) (by simp [UScalarTy.numBits]; omega) rfl)
-    rw [hi, bind_ok]
-    by_cases hcond : (shift < 14#u8) && (i < capacity)
-    · simp only [hcond, ↓reduceIte]
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      have hlt14 : shift.val < 14 := hcond.1
-      have hmax8 : UScalar.max UScalarTy.U8 = 255 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]
-      obtain ⟨shift1, hsh1, hsh1v⟩ := ok_of_spec
-        (UScalar.add_spec (x := shift) (y := 1#u8) (by rw [hmax8]; change shift.val + 1 ≤ 255; omega))
-      have h1v : (1#u8).val = 1 := rfl
-      rw [hsh1, bind_ok]
-      exact ih shift1 (by omega) (by omega)
-    · simp only [hcond, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨shift, rfl, hsh⟩
+  refine ⟨_, TcpEffect.shift_for_loop_eq capacity shift hsh, ?_⟩
+  rw [UScalar.ofNatCore_val_eq]
+  have := TcpEffect.shiftForGo_le capacity.val (14 - shift.val) shift.val
+  omega
 
 theorem congestion_opened_ok (mss iss : U64) (repair : congestion.Repair)
     (hmss : mss.val ≤ 65535) (hiss_lo : seq.CYCLE.val ≤ iss.val) (hiss_hi : iss.val < seq.LIMIT.val) :

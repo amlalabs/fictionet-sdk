@@ -36,6 +36,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
+import TcpLayer.Effect.Output.RestartAfterIdle
 
 /-! # TcpLayerTopTimersRowUnsent: the plan source through the offer and the choose loops, and prepare_row_buf_bound -/
 
@@ -208,11 +209,8 @@ private theorem plan_row_plan_source {B E : Type}
             row2.send_buffer = row1.send_buffer ∧ row2.sacked = row1.sacked ∧
             row2.incarnation.state = row1.incarnation.state ∧
             row2.incarnation.resend = row1.incarnation.resend := by
-          unfold output.Conn.restart_after_idle at hrst
-          obtain ⟨_, _, hrst⟩ := bind_ok_inv hrst
-          obtain ⟨_, _, hrst⟩ := bind_ok_inv hrst
-          obtain ⟨⟨_, _⟩, _, hrst⟩ := bind_ok_inv hrst; simp only [uncurry_apply_pair] at hrst
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hrst); exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape _ _ _ _ hrst
+          exact ⟨rfl, rfl, rfl, rfl, rfl⟩
         cases b1 with
         | true =>
           simp only [↓reduceIte] at hplan
@@ -672,12 +670,7 @@ theorem prepare_row_buf_bound {mem : memory.Memory M Bf Rn Rw Ow}
           have huna_next : source.incarnation.state ≠ .SynSent ∧ source.incarnation.state ≠ .SynReceived →
               source.incarnation.send.una.val ≤ source.incarnation.send.next.val := by
             rw [hs_st, hs_snd]; exact fun _ => hwf.una_le_next
-          have hnext_max : source.incarnation.send.next.val ≤ source.incarnation.send.max.val := by
-            rw [hs_snd]; exact hwf.next_le_max
-          have huna_max : source.incarnation.send.una.val ≤ source.incarnation.send.max.val := by
-            rw [hs_snd]; exact le_trans hwf.una_le_next hwf.next_le_max
-          have hres := plan_text_le_unsent _ _ _ _ source self1.built.plan hpos huna_next hnext_max huna_max
-            hplan
+          have hres := plan_text_le_unsent _ _ _ _ source self1.built.plan hpos huna_next hplan
           rw [hs_snd, hs_buf] at hres
           exact hres
   · left; omega

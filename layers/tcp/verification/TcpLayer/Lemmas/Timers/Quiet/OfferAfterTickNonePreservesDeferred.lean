@@ -13,6 +13,13 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Output.ArmPersist
+import TcpLayer.Effect.Output.Build
+import TcpLayer.Effect.Output.FullHeaderLen
+import TcpLayer.Effect.Output.Hold
+import TcpLayer.Effect.Output.Options
+import TcpLayer.Effect.Output.Outgoing
+import TcpLayer.Effect.Output.SackBlocksCap
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.RetransAllowed
@@ -101,45 +108,19 @@ private theorem sack_blocks_cap_bound {B E : Type}
     (c : conn.Conn B E) (has_text : Bool) (cap : Usize)
     (h : output.Conn.sack_blocks_cap iR iM eR eM c has_text = ok cap) :
     cap.val ≤ (match c.incarnation.agreed.stamps with | .On => 3 | .Off => 4) := by
-  unfold output.Conn.sack_blocks_cap at h
-  obtain ⟨b, _, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := ok_inj h; cases c.incarnation.agreed.stamps <;> simp
-  · obtain ⟨st, hst, h⟩ := bind_ok_inv h
-    have hst_e : st = (match c.incarnation.agreed.stamps with | .On => true | .Off => false) := by
-      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hst <;> exact (ok_inj hst).symm
-    obtain ⟨mb, hmb, h⟩ := bind_ok_inv h
-    have hmb_v : mb.val = (match c.incarnation.agreed.stamps with | .On => 3 | .Off => 4) := by
-      rw [hst_e] at hmb
-      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hmb <;> simp at hmb <;> subst hmb <;> rfl
-    obtain ⟨raw, hraw, h⟩ := bind_ok_inv h
-    have hraw_le : raw.val ≤ mb.val := by
-      split at hraw
-      · rename_i hlt; obtain rfl := ok_inj hraw; exact Nat.le_of_lt hlt
-      · obtain rfl := ok_inj hraw; exact le_refl _
-    split at h
-    · obtain rfl := ok_inj h; cases c.incarnation.agreed.stamps <;> simp
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨fit, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      split at h
-      · obtain rfl := ok_inj h; omega
-      · rename_i hge
-        obtain rfl := ok_inj h
-        have hraw64 : (UScalar.cast UScalarTy.U64 raw).val = raw.val := by
-          rw [UScalar.cast_val_eq]
-          have h64 : 2 ^ UScalarTy.U64.numBits = 18446744073709551616 := by decide
-          rw [h64]; exact Nat.mod_eq_of_lt (by cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hmb_v <;> dsimp only at hmb_v <;> omega)
-        have hfle : fit.val ≤ raw.val := by
-          have : ¬ (UScalar.cast UScalarTy.U64 raw).val < fit.val := hge
-          rw [hraw64] at this; omega
-        have hfv : (UScalar.cast UScalarTy.Usize fit).val = fit.val := by
-          rw [UScalar.cast_val_eq]
-          have hmin : 4 < 2 ^ UScalarTy.Usize.numBits := by
-            rcases System.Platform.numBits_eq with h | h <;>
-              (simp only [UScalarTy.numBits, h]; decide)
-          exact Nat.mod_eq_of_lt (by cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hmb_v <;> dsimp only at hmb_v <;> omega)
-        rw [hfv]; omega
+  rw [TcpEffect.sack_blocks_cap_eq] at h
+  obtain rfl := ok_inj h
+  rw [TcpEffect.sackBlocksCapValue_val]
+  unfold TcpEffect.sackBlocksCapNat
+  cases c.incarnation.agreed.sack with
+  | Off => cases c.incarnation.agreed.stamps <;> simp
+  | On =>
+    dsimp only
+    split
+    · cases c.incarnation.agreed.stamps <;> simp
+    · split
+      · cases c.incarnation.agreed.stamps <;> simp
+      · cases c.incarnation.agreed.stamps <;> dsimp only <;> omega
 
 private theorem options_bound {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -148,83 +129,65 @@ private theorem options_bound {B E : Type}
     (opts : fictionet_proto_tcp.segment.Summary)
     (h : output.Conn.options iR iM eR eM c flags has_text = ok opts) :
     opts.sack_len.val ≤ 4 ∧ (TcpSegmentRfc.optBytesR opts).length ≤ 40 := by
-  unfold output.Conn.options at h
-  obtain ⟨opts0, hopts0, h⟩ := bind_ok_inv h
-  have hopts0_p : opts0.mss = none ∧ opts0.window_scale = none ∧ opts0.timestamps = none ∧
-      opts0.sack_permitted = fictionet_proto_tcp.segment.Permitted.No ∧ opts0.sack_len = 0#u8 := by
-    unfold fictionet_proto_tcp.segment.Summary.absent at hopts0
-    obtain rfl := ok_inj hopts0; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  obtain ⟨⟨s, st_on⟩, hst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hs_eq : s = c.incarnation.agreed.stamps ∧
-      st_on = (match c.incarnation.agreed.stamps with | .On => true | .Off => false) := by
-    cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hst <;>
-      exact ⟨(Prod.mk.inj (ok_inj hst)).1.symm, (Prod.mk.inj (ok_inj hst)).2.symm⟩
-  obtain ⟨rfl, hst_on⟩ := hs_eq
-  simp only [lift, bind_ok] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨opts1, hopts1, h⟩ := bind_ok_inv h
-  have hopts1_p : opts1.mss = none ∧ opts1.window_scale = none ∧
-      opts1.sack_permitted = fictionet_proto_tcp.segment.Permitted.No ∧
-      opts1.sack_len = 0#u8 ∧
-      (flags &&& arrive.SYN = 0#u8 → opts1.timestamps.isSome = (match c.incarnation.agreed.stamps with | .On => true | .Off => false)) := by
-    split at hopts1
-    · rename_i hcond
-      obtain ⟨_, _, hopts1⟩ := bind_ok_inv hopts1
-      obtain ⟨_, _, hopts1⟩ := bind_ok_inv hopts1
-      obtain rfl := ok_inj hopts1
-      refine ⟨hopts0_p.1, hopts0_p.2.1, hopts0_p.2.2.2.1, hopts0_p.2.2.2.2, fun hns => ?_⟩
-      rw [hst_on] at hcond
-      simp only [hns, bne_self_eq_false, Bool.false_and, Bool.or_false] at hcond
-      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcond <;> simp at hcond ⊢
-    · rename_i hcond
-      obtain rfl := ok_inj hopts1
-      refine ⟨hopts0_p.1, hopts0_p.2.1, hopts0_p.2.2.2.1, hopts0_p.2.2.2.2, fun hns => ?_⟩
-      rw [hopts0_p.2.2.1]
-      rw [hst_on] at hcond
-      simp only [hns, bne_self_eq_false, Bool.false_and, Bool.or_false] at hcond
-      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcond <;> simp at hcond ⊢
-  split at h
-  · -- SYN branch: `sack_len = 0`, at most MSS(4) + WS(3) + TS(10) + SP(2) = 19 ≤ 40
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    have hbd : opts.sack_len = 0#u8 := by
-      split at h <;> (obtain rfl := ok_inj h; exact hopts1_p.2.2.2.1)
-    have hob := optBytesR_len_bound opts
-    have h0u8 : (0#u8).val = 0 := rfl
-    rw [hbd, h0u8] at hob
-    refine ⟨by rw [hbd]; decide, ?_⟩
-    cases h1 : opts.mss <;> cases h2 : opts.window_scale <;> cases h3 : opts.timestamps <;>
-      cases h4 : opts.sack_permitted <;> simp only [h1, h2, h3, h4, lt_irrefl, ↓reduceIte] at hob <;> omega
-  · -- Non-SYN branch
-    rename_i hns_b
-    have hns : flags &&& arrive.SYN = 0#u8 := by
-      by_contra hne; exact hns_b (bne_iff_ne.mpr hne)
-    have hts_e := hopts1_p.2.2.2.2 hns
-    split at h
-    · obtain ⟨cap, hcap, h⟩ := bind_ok_inv h
-      have hcap_b := sack_blocks_cap_bound iR iM eR eM _ has_text cap hcap
-      dsimp only at hcap_b
-      have hcap_4 : cap.val ≤ 4 := by cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcap_b <;> dsimp only at hcap_b <;> omega
-      split at h
-      · obtain ⟨a, b, d, e, hsl⟩ := fill_sack_bound iR iM eR eM _ opts1 opts cap hcap_4 hopts1_p.2.2.2.1 h
-        have hob := optBytesR_len_bound opts
-        rw [a, hopts1_p.1, b, hopts1_p.2.1, e, hopts1_p.2.2.1, d] at hob
-        refine ⟨le_trans hsl hcap_4, ?_⟩
-        cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcap_b hts_e <;> dsimp only at hcap_b hts_e <;>
-          cases ht : opts1.timestamps <;> rw [ht] at hts_e hob <;> simp at hts_e hob <;> split at hob <;> omega
-      · obtain rfl := ok_inj h
-        have hob := optBytesR_len_bound opts1
-        have h0u8 : (0#u8).val = 0 := rfl
-        rw [hopts1_p.1, hopts1_p.2.1, hopts1_p.2.2.1, hopts1_p.2.2.2.1, h0u8] at hob
-        refine ⟨by rw [hopts1_p.2.2.2.1]; decide, ?_⟩
-        cases ht : opts1.timestamps <;> simp only [ht, lt_irrefl, ↓reduceIte] at hob <;> omega
-    · obtain rfl := ok_inj h
-      have hob := optBytesR_len_bound opts1
-      have h0u8 : (0#u8).val = 0 := rfl
-      rw [hopts1_p.1, hopts1_p.2.1, hopts1_p.2.2.1, hopts1_p.2.2.2.1, h0u8] at hob
-      refine ⟨by rw [hopts1_p.2.2.2.1]; decide, ?_⟩
-      cases ht : opts1.timestamps <;> simp only [ht, lt_irrefl, ↓reduceIte] at hob <;> omega
+  have hbase_props : ∀ {base}, TcpEffect.OptionsBase iR iM eR eM c flags base →
+      base.mss = none ∧ base.window_scale = none ∧
+      base.sack_permitted = fictionet_proto_tcp.segment.Permitted.No ∧
+      base.sack_len = 0#u8 := by
+    intro base hb
+    cases hb <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  have hob := optBytesR_len_bound opts
+  have h0u8 : (0#u8).val = 0 := rfl
+  have base_bound {base} (run : TcpEffect.OptionsBase iR iM eR eM c flags base) :
+      base.sack_len.val ≤ 4 ∧ (TcpSegmentRfc.optBytesR base).length ≤ 40 := by
+    have bound := optBytesR_len_bound base
+    have ⟨hmss, hws, hsp, hsack0⟩ := hbase_props run
+    rw [hmss, hws, hsp, hsack0, h0u8] at bound
+    refine ⟨by rw [hsack0]; decide, ?_⟩
+    cases ht : base.timestamps <;> simp only [ht, lt_irrefl, ↓reduceIte] at bound <;> omega
+  cases (TcpEffect.options_effect iR iM eR eM c flags has_text opts).mp h with
+  | @syn base _ hbase =>
+    have ⟨_, _, _, hsack0⟩ := hbase_props hbase
+    dsimp only at hob
+    rw [hsack0, h0u8] at hob
+    refine ⟨by rw [hsack0]; decide, ?_⟩
+    let synOpts (blocks : U8) : fictionet_proto_tcp.segment.Summary :=
+      { base with
+        mss := some (UScalar.cast .U16 c.incarnation.agreed.receive_mss)
+        window_scale := TcpEffect.optionsSynWindowScale c flags
+        sack_permitted := TcpEffect.optionsSynSackPermitted c flags
+        sack_len := blocks }
+    change (TcpSegmentRfc.optBytesR (synOpts base.sack_len)).length ≤ 40
+    rw [hsack0]
+    dsimp only [synOpts]
+    cases hws : TcpEffect.optionsSynWindowScale c flags <;>
+      cases hts : base.timestamps <;>
+      cases hsp : TcpEffect.optionsSynSackPermitted c flags <;>
+      simp only [hws, hts, hsp, lt_irrefl, ↓reduceIte] at hob <;> omega
+  | no_sack _ hbase _ => exact base_bound hbase
+  | sack_zero_cap _ hbase _ _ _ => exact base_bound hbase
+  | @sack_filled base _ cap hnot_syn hbase _ hcap_ok _ hfill_ok =>
+    have ⟨hmss, hws, hsp, hsack0⟩ := hbase_props hbase
+    have hcap_b := sack_blocks_cap_bound iR iM eR eM c has_text cap hcap_ok
+    have hcap_4 : cap.val ≤ 4 := by
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcap_b <;> dsimp only at hcap_b <;> omega
+    obtain ⟨a, b, d, e, hsl⟩ := fill_sack_bound iR iM eR eM c base opts cap hcap_4 hsack0 hfill_ok
+    rw [a, hmss, b, hws, e, hsp, d] at hob
+    refine ⟨le_trans hsl hcap_4, ?_⟩
+    cases hs : c.incarnation.agreed.stamps with
+    | On =>
+      rw [hs] at hcap_b; dsimp only at hcap_b
+      cases ht : base.timestamps <;> simp only [ht] at hob <;> split at hob <;> omega
+    | Off =>
+      rw [hs] at hcap_b; dsimp only at hcap_b
+      have hts_none : base.timestamps = none := by
+        cases hbase with
+        | no_timestamps => rfl
+        | with_timestamps _ hhas _ =>
+          unfold TcpEffect.optionsStampsOn TcpEffect.optionsSynOnly at hhas
+          rw [hs, hnot_syn] at hhas
+          simp at hhas
+      simp only [hts_none] at hob
+      split at hob <;> omega
 
 private theorem outgoing_options_bound {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -232,17 +195,9 @@ private theorem outgoing_options_bound {B E : Type}
     (c : conn.Conn B E) (pl : output.Plan) (win : U16) (outg : fictionet_proto_tcp.segment.Outgoing)
     (h : output.Conn.outgoing iR iM eR eM c pl win = ok outg) :
     outg.options.sack_len.val ≤ 4 ∧ (TcpSegmentRfc.optBytesR outg.options).length ≤ 40 := by
-  unfold output.Conn.outgoing at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨opts, hopts, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  exact options_bound iR iM eR eM _ _ _ opts hopts
+  match (TcpEffect.outgoing_effect iR iM eR eM c pl win outg).mp h with
+  | .mk (options_ok := hopts) .. =>
+    exact options_bound iR iM eR eM c pl.flags (pl.text > 0#u64) _ hopts
 
 /-- `output.Conn.build` NEVER returns `ok none` for any plan with `pl.text.val ≤ 1460`. -/
 theorem build_some_of_text_le {B E : Type}
@@ -263,40 +218,22 @@ theorem build_some_of_text_le {B E : Type}
       output.Conn.full_header_len iR iM eR eM c1 pl win (UScalar.cast UScalarTy.Usize pl.text) = ok none →
       c1.incarnation.ends.network = c_now.incarnation.ends.network → False := by
     intro c1 win hf hnet
-    unfold output.Conn.full_header_len at hf
-    obtain ⟨outg, houtg, hf⟩ := bind_ok_inv hf
-    obtain ⟨hsl, hob⟩ := outgoing_options_bound iR iM eR eM c1 pl win outg houtg
-    obtain ⟨r_hl, hr_hl, hsp⟩ := ok_of_spec
-      (TcpSegmentRfc.header_len_spec c1.incarnation.ends.network outg 0#usize (UScalar.cast UScalarTy.Usize pl.text))
-    rw [hr_hl] at hf
-    obtain rfl := ok_inj hf
-    unfold TcpSegmentRfc.HlOut at hsp
-    have h0u : (0#usize).val = 0 := rfl
-    rw [hnet, htxt_u, h0u] at hsp
-    rcases hsp with h1 | h2 | h3 <;> omega
+    match (TcpEffect.full_header_len_effect iR iM eR eM c1 pl win
+        (UScalar.cast UScalarTy.Usize pl.text) none).mp hf with
+    | .mk (outgoing_ok := houtg) (header_ok := hf) =>
+      obtain ⟨hsl, hob⟩ := outgoing_options_bound iR iM eR eM c1 pl win _ houtg
+      obtain ⟨r_hl, hr_hl, hsp⟩ := ok_of_spec
+        (TcpSegmentRfc.header_len_spec c1.incarnation.ends.network _ 0#usize (UScalar.cast UScalarTy.Usize pl.text))
+      rw [hr_hl] at hf
+      obtain rfl := ok_inj hf
+      unfold TcpSegmentRfc.HlOut at hsp
+      have h0u : (0#usize).val = 0 := rfl
+      rw [hnet, htxt_u, h0u] at hsp
+      rcases hsp with h1 | h2 | h3 <;> omega
   intro hb
-  unfold output.Conn.build at hb
-  obtain ⟨win, _, hb⟩ := bind_ok_inv hb
-  simp only [lift, bind_ok] at hb
-  obtain ⟨nf, _, hb⟩ := bind_ok_inv hb
-  cases nf with
-  | true =>
-    simp only [↓reduceIte] at hb
-    obtain ⟨o, ho, hb⟩ := bind_ok_inv hb
-    cases o with
-    | none => exact hfull win ho rfl
-    | some _ => cases ok_inj hb
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hb
-    obtain ⟨⟨_, _⟩, _, hb⟩ := bind_ok_inv hb; simp only [uncurry_apply_pair] at hb
-    obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-    obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-    split at hb
-    · cases ok_inj hb
-    · obtain ⟨o, ho, hb⟩ := bind_ok_inv hb
-      cases o with
-      | none => exact hfull win ho rfl
-      | some _ => cases ok_inj hb
+  match (TcpEffect.build_effect iR iM eR eM c_now pl none).mp hb with
+  | .full_none (header_ok := ho) .. => exact hfull _ ho rfl
+  | .fallback_none (header_ok := ho) .. => exact hfull _ ho rfl
 
 section QuietHost
 
@@ -580,28 +517,11 @@ theorem plan_row_readback (row row3 : conn.Conn Bf Rn)
   | Held =>
     obtain ⟨row_h, hhold, hplan⟩ := bind_ok_inv hplan
     obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)
-    unfold output.Conn.hold at hhold
-    obtain ⟨s_ap, hap, hhold⟩ := bind_ok_inv hhold
-    obtain ⟨⟨_, _⟩, _, hhold⟩ := bind_ok_inv hhold; simp only [uncurry_apply_pair] at hhold
-    obtain ⟨_, _, hhold⟩ := bind_ok_inv hhold
-    obtain ⟨_, _, hhold⟩ := bind_ok_inv hhold
-    obtain ⟨_, _, hhold⟩ := bind_ok_inv hhold
-    obtain rfl := ok_inj hhold
-    have held : PlanRowRetains mem s_ap row res := by
-      unfold output.Conn.arm_persist at hap
-      split at hap
-      · obtain rfl := ok_inj hap; exact hcmp
-      · obtain ⟨_, _, hap⟩ := bind_ok_inv hap
-        split at hap
-        · obtain rfl := ok_inj hap; exact hcmp
-        · obtain ⟨_, _, hap⟩ := bind_ok_inv hap
-          split at hap
-          · obtain rfl := ok_inj hap; exact hcmp
-          · split at hap
-            · obtain ⟨_, _, hap⟩ := bind_ok_inv hap; simp only [lift, bind_ok] at hap
-              obtain rfl := ok_inj hap; exact hcmp
-            · obtain rfl := ok_inj hap; exact hcmp
-    exact held
+    match (TcpEffect.hold_effect _ _ _ _ { row_p with owes := false } now _).mp hhold with
+    | .mk (self1 := s_ap) (arm_ok := hap) .. =>
+      have held : PlanRowRetains mem s_ap row res := by
+        cases (TcpEffect.arm_persist_effect _ _ _ _ { row_p with owes := false } now s_ap).mp hap <;> exact hcmp
+      exact held
   | Nothing => obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan); exact hcmp
 
 private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)

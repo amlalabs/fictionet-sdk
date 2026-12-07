@@ -36,6 +36,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
+import TcpLayer.Effect.Output.RestartAfterIdle
 
 /-! # TcpLayerTopTimersRowUnsent: a planned SYN row carries no SYN,ACK -/
 
@@ -454,11 +455,8 @@ private theorem prepare_syn_no_syn_ack
                 split at hpr
                 · obtain ⟨⟨b1, row2⟩, hrst, hpr⟩ := bind_ok_inv hpr; simp only [uncurry_apply_pair] at hpr
                   have hr2_st : row2.incarnation.state = a.incarnation.state := by
-                    unfold output.Conn.restart_after_idle at hrst
-                    obtain ⟨_, _, hrst⟩ := bind_ok_inv hrst
-                    obtain ⟨_, _, hrst⟩ := bind_ok_inv hrst
-                    obtain ⟨⟨_, _⟩, _, hrst⟩ := bind_ok_inv hrst; simp only [uncurry_apply_pair] at hrst
-                    rw [← (Prod.mk.inj (ok_inj hrst)).2, hsel_st]
+                    obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape _ _ _ _ hrst
+                    exact hsel_st
                   cases b1 with
                   | true =>
                     simp only [↓reduceIte] at hpr

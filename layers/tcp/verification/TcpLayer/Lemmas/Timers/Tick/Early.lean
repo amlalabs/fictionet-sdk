@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Output.Tick
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEarly`): `Conn::tick` when nothing is due
 
@@ -45,21 +46,15 @@ theorem output_tick_early_spec {B E : Type}
     (row : conn.Conn B E) (now : U64) (hnd : ¬ TickDue row now) :
     output.Conn.tick bR bM eR eM row now =
       ok { row with now := if now > row.now then now else row.now } := by
-  unfold output.Conn.tick
-  have hi : (if now > row.now then (ok now : Result U64) else ok row.now) =
-      ok (if now > row.now then now else row.now) := by
-    split <;> rfl
-  rw [hi, bind_ok]
   obtain ⟨b, hb, hiff⟩ := time_wait_due_spec bR bM eR eM
-    { row with now := if now > row.now then now else row.now } now
-  rw [hb, bind_ok, TcpLayerTier1.seq_reached_eq, bind_ok]
+    (TcpEffect.tickClocked row now) now
   have hbf : b = false := by
     cases b with
     | false => rfl
     | true => exact absurd (Or.inr (hiff.1 rfl)) hnd
-  have hw : decide (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) = false :=
-    decide_eq_false (fun h => hnd (Or.inl h))
-  simp only [hbf, hw, Bool.false_eq_true, ↓reduceIte]
+  rw [hbf] at hb
+  exact TcpEffect.tick_of_run bR bM eR eM
+    (.quiet hb (TcpLayerTier1.reached_false fun h => hnd (Or.inl h)))
 
 #print axioms output_tick_early_spec
 

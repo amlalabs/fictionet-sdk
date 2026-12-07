@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Output.RestartAfterIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,26 +58,20 @@ theorem restart_after_idle_frame {B E : Type}
       reduced = decide (congestionState.cwnd < row.incarnation.congestion.cwnd) ∧
       congestionState.ssthresh = row.incarnation.congestion.ssthresh ∧
       congestionState.mss = row.incarnation.congestion.mss := by
-  unfold output.Conn.restart_after_idle at run
-  obtain ⟨idle, _, run⟩ := bind_ok_inv run
-  obtain ⟨rto, _, run⟩ := bind_ok_inv run
-  obtain ⟨⟨window, cc⟩, update, run⟩ := bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj run)
-  refine ⟨window, cc, rfl, rfl, ?_⟩
-  cases algorithm : row.settings.algorithm with
-  | Reno =>
+  generalize hres : (reduced, next) = res at run
+  match (TcpEffect.restart_after_idle_effect bR bM eR eM row now res).mp run with
+  | .reno (idle := idle) (rto := rto) (restart_ok := hrc) .. =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hres
     obtain ⟨_, read, _, threshold, mss, _⟩ :=
       idle_restart_spec row.incarnation.congestion idle rto mssBound
-    rw [algorithm, read, bind_ok] at update
-    rw [← (Prod.mk.inj (ok_inj update)).1]
-    exact ⟨threshold, mss⟩
-  | Cubic =>
+    rw [read] at hrc; obtain rfl := ok_inj hrc
+    exact ⟨_, _, rfl, rfl, threshold, mss⟩
+  | .cubic (idle := idle) (rto := rto) (restart_ok := hrc) .. =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hres
     obtain ⟨_, _, read, _, threshold, mss, _⟩ :=
       cubic_idle_restart_spec row.incarnation.congestion row.incarnation.cc.cubic idle rto mssBound
-    rw [algorithm, read, bind_ok, uncurry_apply_pair] at update
-    rw [← (Prod.mk.inj (ok_inj update)).1]
-    exact ⟨threshold, mss⟩
+    rw [read] at hrc; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hrc)
+    exact ⟨_, _, rfl, rfl, threshold, mss⟩
 
 /-- The initial-only cold callback counts exactly one newly extended text
 segment, with the separate Limited Transmit update. The counter saturates natively. -/

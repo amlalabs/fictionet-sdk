@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Tcp.Constants
@@ -471,13 +472,8 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
         case' neg =>
           rw [ite_eq_right retry] at hplan
           have plannedTimers : planned.incarnation.timers = row_p.incarnation.timers := by
-            unfold output.Conn.restart_after_idle at restart
-            obtain ⟨_, _, restart⟩ := bind_ok_inv restart
-            obtain ⟨_, _, restart⟩ := bind_ok_inv restart
-            obtain ⟨⟨_, _⟩, _, restart⟩ := bind_ok_inv restart
-            simp only [uncurry_apply_pair] at restart
-            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restart)
-            rfl
+            obtain ⟨_, _, _, hshape⟩ := TcpEffect.restart_after_idle_shape _ _ _ _ restart
+            rw [hshape]
     all_goals
       split at hplan
       · simp only [lift, bind_ok] at hplan

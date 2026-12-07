@@ -18,6 +18,18 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Output.Fits
+import TcpLayer.Effect.Output.SendableUnsent
+import TcpLayer.Effect.Output.SendableCounted
+import TcpLayer.Effect.Output.PlanAgain
+import TcpLayer.Effect.Output.PlanFirst
+import TcpLayer.Effect.Output.PlanLost
+import TcpLayer.Effect.Output.PlanResend
+import TcpLayer.Effect.Output.PlanLimitedTransmit
+import TcpLayer.Effect.Output.PlanNewText
+import TcpLayer.Effect.Output.PlanNewTx
+import TcpLayer.Effect.Output.PlanNewInitial
+import TcpLayer.Effect.Output.PlanNewCold
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 
@@ -96,65 +108,48 @@ theorem fits_zero {row : conn.Conn B E} {u mss v : U64}
     (h : output.Conn.fits iR iM eR eM row u mss = ok v)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : v.val = 0 := by
-  unfold output.Conn.fits at h
-  obtain ⟨w, hw1, h⟩ := bind_ok_inv h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨room, hroom, h⟩ := bind_ok_inv h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have e1 := TcpEffect.min64_val hw1
-  have e2 := add_ok _ _ _ hi
-  have e3 := sub0_val hroom
-  have e4 := TcpEffect.min64_val hi1
-  have e5 := TcpEffect.min64_val h
-  omega
+  cases (TcpEffect.fits_effect iR iM eR eM row u mss v).mp h with
+  | mk win_ok edge_ok room_ok unsent_ok mss_ok =>
+    have e1 := TcpEffect.min64_val win_ok
+    have e2 := add_ok _ _ _ edge_ok
+    have e3 := sub0_val room_ok
+    have e4 := TcpEffect.min64_val unsent_ok
+    have e5 := TcpEffect.min64_val mss_ok
+    omega
 
 theorem sendable_unsent_zero {row : conn.Conn B E} {u mss v : U64}
     (h : output.Conn.sendable_unsent iR iM eR eM row u mss = ok v)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : v.val = 0 := by
-  unfold output.Conn.sendable_unsent at h
-  split at h
-  · rename_i hc
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    have hu : u.val ≤ row.incarnation.send.window.val := hc.2
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have e1 := TcpEffect.min64_val hi
-    have e2 := TcpEffect.min64_val h
+  match (TcpEffect.sendable_unsent_effect iR iM eR eM row u mss v).mp h with
+  | .fast (fast_guard := hguard) (cwnd_ok := cwnd_ok) (mss_ok := mss_ok) .. =>
+    unfold TcpEffect.sendableFastGuard at hguard
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hguard
+    have hu : u.val ≤ row.incarnation.send.window.val := hguard.2
+    have e1 := TcpEffect.min64_val cwnd_ok
+    have e2 := TcpEffect.min64_val mss_ok
     omega
-  · obtain ⟨w, hw1, h⟩ := bind_ok_inv h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    obtain ⟨us, hus, h⟩ := bind_ok_inv h
-    obtain ⟨bt, hbt, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    have e1 := TcpEffect.min64_val hw1
-    have e2 := add_ok _ _ _ hi
-    have e3 := sub0_val hus
-    have e4 := TcpEffect.min64_val hbt
-    split at h
-    · have e5 := TcpEffect.min64_val h
-      omega
-    · rw [← ok_inj h]
-      decide
+  | .allowed (win_ok := win_ok) (edge_ok := edge_ok) (usable_ok := usable_ok)
+      (both_ok := both_ok) (mss_ok := mss_ok) .. =>
+    have e1 := TcpEffect.min64_val win_ok
+    have e2 := add_ok _ _ _ edge_ok
+    have e3 := sub0_val usable_ok
+    have e4 := TcpEffect.min64_val both_ok
+    have e5 := TcpEffect.min64_val mss_ok
+    omega
+  | .held .. => rfl
 
 theorem sendable_counted_zero {row : conn.Conn B E} {u mss v : U64}
     (h : output.Conn.sendable_counted iR iM eR eM row u mss = ok v)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : v.val = 0 := by
-  unfold output.Conn.sendable_counted at h
-  obtain ⟨t, ht, h⟩ := bind_ok_inv h
-  have t0 := sendable_unsent_zero ht hw hun
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    have e := TcpEffect.min64_val h
+  cases (TcpEffect.sendable_counted_effect iR iM eR eM row u mss v).mp h with
+  | capped text_ok _ _ _ _ min_ok =>
+    have t0 := sendable_unsent_zero text_ok hw hun
+    have e := TcpEffect.min64_val min_ok
     omega
-  · rw [← ok_inj h]
-    exact t0
+  | uncapped text_ok _ _ _ =>
+    exact sendable_unsent_zero text_ok hw hun
 
 theorem plan_ack_text {row : conn.Conn B E} {o : Option output.Plan}
     (h : output.Conn.plan_ack iR iM eR eM row = ok o) :
@@ -194,22 +189,8 @@ theorem seg_or_nothing_zero {row : conn.Conn B E} {o : Option output.Plan}
 theorem plan_again_text {row : conn.Conn B E} {start text : U64} {p : output.Plan}
     (h : output.Conn.plan_again iR iM eR eM row start text = ok p) :
     p.text = text ∧ p.seq = start := by
-  unfold output.Conn.plan_again at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]
-    exact ⟨rfl, rfl⟩
-  · rw [← ok_inj h]
-    exact ⟨rfl, rfl⟩
-
-private theorem sat_add_zero_le {a w i : U64} (hw : w.val = 0)
-    (h : lift (core.num.U64.saturating_add a w) = ok i) : i.val ≤ a.val := by
-  simp only [lift] at h
-  rw [← ok_inj h, core.num.U64.saturating_add_val_eq]
-  have := Nat.min_le_right (UScalar.max .U64) (a.val + w.val)
-  omega
+  have hf := TcpEffect.plan_again_fields iR iM eR eM h
+  exact ⟨hf.right, hf.left⟩
 
 /-! ## The retransmission planners -/
 
@@ -220,73 +201,51 @@ theorem plan_first_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     (hw : row.incarnation.send.window.val = 0) :
     ∀ q, o = some q → q.text.val = 0 ∨ (q.text.val = 1 ∧ q.seq = row.incarnation.send.next ∧
       row.incarnation.send.next = row.incarnation.send.una ∧ row.incarnation.send.una < row.incarnation.send.max) := by
-  unfold output.Conn.plan_first at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · rename_i hc
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    intro q hq
-    rw [← ok_inj h] at hq
-    cases hq
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-    obtain ⟨⟨⟨⟨⟨_, hnu⟩, hum⟩, _⟩, _⟩, _⟩ := hc
-    exact Or.inr ⟨rfl, hnu.symm, hnu, hum⟩
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨hs', he', hhole', hhb⟩ := first_hole_total eR eM lwE row.sacked frm row.incarnation.send.max hlen
-  rw [hhole'] at hhole
-  have e := Prod.mk.inj (ok_inj hhole)
-  have hhb2 : hs.val < he.val → frm.val ≤ hs.val := fun hl => by
-    have := hhb (by rw [e.1, e.2]; exact hl)
-    rw [← e.1]
-    exact this.1
-  have hfrmv := TcpEffect.max64_val hfrm
-  obtain ⟨⟨st, av⟩, hsa, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hst : row.incarnation.send.una.val ≤ st.val := by
-    split at hsa
-    · rename_i hc
+  have go : ∀ out, TcpEffect.PlanFirstRun iR iM eR eM row out → out = o →
+      ∀ q, o = some q → q.text.val = 0 ∨ (q.text.val = 1 ∧ q.seq = row.incarnation.send.next ∧
+        row.incarnation.send.next = row.incarnation.send.una ∧
+        row.incarnation.send.una < row.incarnation.send.max) := by
+    intro out run heq q hq
+    subst heq
+    match run with
+    | .probe (probe := hc) .. =>
+      cases hq
+      unfold TcpEffect.planFirstZeroWinProbe at hc
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-      have hlt : hs.val < he.val := hc.2
-      have hge := hhb2 hlt
-      obtain ⟨_, -, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨_, -, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨_, -, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨_, -, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨_, -, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hsa)
+      obtain ⟨⟨⟨⟨⟨_, hnu⟩, hum⟩, _⟩, _⟩, _⟩ := hc
+      exact Or.inr ⟨rfl, hnu.symm, hnu, hum⟩
+    | .dropped .. => cases hq
+    | .planned (hStart := hStart) (hEnd := hEnd) (start := start)
+        (rxt_ok := _) (from_ok := hfrm) (hole_ok := hhole) (span := hspan)
+        (room_ok := hroom) (min1_ok := _) (min2_ok := hmin2) (again_ok := hagain) .. =>
+      cases hq
+      have hst : row.incarnation.send.una.val ≤ start.val := by
+        cases hspan with
+        | hole has_hole _ _ _ _ =>
+          unfold TcpEffect.planFirstHasHole at has_hole
+          simp only [Bool.and_eq_true, decide_eq_true_eq] at has_hole
+          have hlt : hStart.val < hEnd.val := has_hole.right
+          obtain ⟨hs', he', hhole', hhb⟩ :=
+            first_hole_total eR eM lwE row.sacked _ row.incarnation.send.max hlen
+          rw [hhole'] at hhole
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole)
+          have hge := (hhb hlt).left
+          have hfrmv := TcpEffect.max64_val hfrm
+          omega
+        | no_hole _ _ _ => exact le_refl _
+      have e1 : (core.num.U64.saturating_add row.incarnation.send.una
+          row.incarnation.send.window).val ≤ row.incarnation.send.una.val := by
+        rw [core.num.U64.saturating_add_val_eq]
+        have := Nat.min_le_right (UScalar.max .U64)
+          (row.incarnation.send.una.val + row.incarnation.send.window.val)
+        omega
+      have e2 := sub0_val hroom
+      have e3 := TcpEffect.min64_val hmin2
+      obtain ⟨hpt, -⟩ := plan_again_text hagain
+      left
+      rw [hpt]
       omega
-    · obtain ⟨_, -, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨_, -, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨_, -, hsa⟩ := bind_ok_inv hsa
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hsa)
-      exact le_refl _
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have e1 := sat_add_zero_le hw hi1
-  obtain ⟨room, hroom, h⟩ := bind_ok_inv h
-  have e2 := sub0_val hroom
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨i4, hi4, h⟩ := bind_ok_inv h
-  have e3 := TcpEffect.min64_val hi4
-  obtain ⟨p, hp, h⟩ := bind_ok_inv h
-  obtain ⟨hpt, -⟩ := plan_again_text hp
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  intro q hq
-  split at h
-  · rw [← ok_inj h] at hq
-    cases hq
-  · rw [← ok_inj h] at hq
-    cases hq
-    left
-    rw [hpt]
-    omega
+  exact go o ((TcpEffect.plan_first_effect iR iM eR eM row o).mp h) rfl
 
 theorem plan_lost_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     {o : Option output.Plan}
@@ -294,52 +253,33 @@ theorem plan_lost_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     (hlen : row.sacked.len.val ≤ (lwE.view row.sacked.rows).length)
     (hw : row.incarnation.send.window.val = 0) :
     ∀ q, o = some q → q.text.val = 0 := by
-  unfold output.Conn.plan_lost at h
-  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  obtain ⟨edge, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨hs', he', hhole', hhb⟩ := first_hole_total eR eM lwE row.sacked frm edge hlen
-  rw [hhole'] at hhole
-  have e := Prod.mk.inj (ok_inj hhole)
-  have hhb2 : hs.val < he.val → frm.val ≤ hs.val := fun hl => by
-    have := hhb (by rw [e.1, e.2]; exact hl)
-    rw [← e.1]
-    exact this.1
-  have hfrmv := TcpEffect.max64_val hfrm
-  intro q hq
-  split at h
-  · rw [← ok_inj h] at hq
-    cases hq
-  · rename_i hc
-    have hlt : hs.val < he.val := by
-      have : ¬ (he.val ≤ hs.val) := hc
-      omega
-    have hge := hhb2 hlt
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-    have e1 := sat_add_zero_le hw hi2
-    obtain ⟨room, hroom, h⟩ := bind_ok_inv h
-    have e2 := sub0_val hroom
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨text, htext, h⟩ := bind_ok_inv h
-    have e3 := TcpEffect.min64_val htext
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · rw [← ok_inj h] at hq
+  have go : ∀ out, TcpEffect.PlanLostRun iR iM eR eM row out → out = o →
+      ∀ q, o = some q → q.text.val = 0 := by
+    intro out run heq q hq
+    subst heq
+    match run with
+    | .no_hole .. | .blocked .. => cases hq
+    | .planned (hStart := hStart) (hEnd := hEnd) (from_ok := hfrm) (edge_ok := _) (hole_ok := hhole)
+        (has_hole := hc) (room_ok := hroom) (text_ok := htext) (plan_ok := hp) .. =>
       cases hq
-    · obtain ⟨p, hp, h⟩ := bind_ok_inv h
+      have hlt : hStart.val < hEnd.val := Nat.lt_of_not_le hc
+      obtain ⟨hs', he', hhole', hhb⟩ := first_hole_total eR eM lwE row.sacked _ _ hlen
+      rw [hhole'] at hhole
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hhole)
+      have hge := (hhb hlt).left
+      have hfrmv := TcpEffect.max64_val hfrm
+      have e1 : (core.num.U64.saturating_add row.incarnation.send.una
+          row.incarnation.send.window).val ≤ row.incarnation.send.una.val := by
+        rw [core.num.U64.saturating_add_val_eq]
+        have := Nat.min_le_right (UScalar.max .U64)
+          (row.incarnation.send.una.val + row.incarnation.send.window.val)
+        omega
+      have e2 := sub0_val hroom
+      have e3 := TcpEffect.min64_val htext
       obtain ⟨hpt, -⟩ := plan_again_text hp
-      rw [← ok_inj h] at hq
-      cases hq
       rw [hpt]
       omega
+  exact go o ((TcpEffect.plan_lost_effect iR iM eR eM row o).mp h) rfl
 
 theorem plan_resend_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     {o : Option output.Plan}
@@ -348,38 +288,30 @@ theorem plan_resend_zero (lwE : PoolProofs.Lawful eR eM) {row : conn.Conn B E}
     (hw : row.incarnation.send.window.val = 0) :
     ∀ q, o = some q → q.text.val = 0 ∨ (q.text.val = 1 ∧ q.seq = row.incarnation.send.next ∧
       row.incarnation.send.next = row.incarnation.send.una ∧ row.incarnation.send.una < row.incarnation.send.max) := by
-  unfold output.Conn.plan_resend at h
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · exact fun q hq => Or.inl (plan_lost_zero lwE h hlen hw q hq)
-  · exact plan_first_zero (iR := iR) (iM := iM) lwE h hlen hw
+  cases (TcpEffect.plan_resend_effect iR iM eR eM row o).mp h with
+  | lost _ hl => exact fun q hq => Or.inl (plan_lost_zero lwE hl hlen hw q hq)
+  | first _ hf => exact plan_first_zero (iR := iR) (iM := iM) lwE hf hlen hw
 
 theorem plan_limited_transmit_none {row : conn.Conn B E} {u : U64} {o : Option output.Plan}
     (h : output.Conn.plan_limited_transmit iR iM eR eM row u = ok o)
     (hw : row.incarnation.send.window.val = 0) : o = none := by
-  unfold output.Conn.plan_limited_transmit at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · exact (ok_inj h).symm
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨text, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨limit, hlimit, h⟩ := bind_ok_inv h
-    have e1 := TcpEffect.min64_val hlimit
-    obtain ⟨i5, hi5, h⟩ := bind_ok_inv h
-    have e2 := sub0_val hi5
-    split at h
-    · exact (ok_inj h).symm
-    · rename_i hc
-      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc
+  have go : ∀ out, TcpEffect.PlanLimitedTransmitRun iR iM eR eM row u out → out = o →
+      o = none := by
+    intro out run heq
+    match run with
+    | .skipped .. | .blocked .. => exact heq.symm
+    | .planned (text := text) (room := room)
+        (limit_ok := hlimit) (room_ok := hroom) (not_blocked := hc) .. =>
+      exfalso
+      have e1 := TcpEffect.min64_val hlimit
+      have e2 := sub0_val hroom
+      unfold TcpEffect.planLimitedTransmitBlocked at hc
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hc
       obtain ⟨h1, h2⟩ := hc
-      have h2' : ¬ (i5.val < text.val) := h2
+      have h2' : ¬ (room.val < text.val) := h2
       have z : (0#u64).val = 0 := by decide
       exact absurd (UScalar.eq_of_val_eq (by omega) : text = 0#u64) h1
+  exact go o ((TcpEffect.plan_limited_transmit_effect iR iM eR eM row u o).mp h) rfl
 
 /-! ## The new-text planners -/
 
@@ -388,58 +320,35 @@ theorem plan_new_text_zero {r0 : conn.Conn B E} {u text : U64} {p : output.Plann
     (htext : text.val = 0)
     (hw : r0.incarnation.send.window.val = 0)
     (hun : r0.incarnation.send.una.val ≤ r0.incarnation.send.next.val) : ZeroWinOk r0 p := by
-  unfold output.Conn.plan_new_text at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  intro pl hpl hpos
-  split at h
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      rw [← ok_inj h] at hpl
+  have go : ∀ out, TcpEffect.PlanNewTextRun iR iM eR eM r0 u text out → out = p →
+      ZeroWinOk r0 p := by
+    intro out run heq pl hpl hpos
+    subst heq
+    match run with
+    | .segment .. =>
       cases hpl
       exact absurd hpos (by dsimp only; omega)
-    · rw [← ok_inj h] at hpl
-      cases hpl
-      exact absurd hpos (by dsimp only; omega)
-  · obtain ⟨b, hb, h⟩ := bind_ok_inv h
-    split at h
-    · rename_i hc
-      have hbt : b = true := by
-        simp only [Bool.and_eq_true] at hc
-        exact hc.1.1.1
-      obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
+    | .persist (fits := fits) (persist_ok := hb) (persist_guard := hc) (fits_ok := hfits) .. =>
       have hf0 := fits_zero hfits hw hun
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · rename_i hgt
-        exact (zero_val_absurd hf0 hgt).elim
-      · rw [← ok_inj h] at hpl
-        cases hpl
-        refine ⟨rfl, rfl, Or.inl ⟨by rw [hb, hbt], ?_⟩⟩
-        simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hc
-        exact hc.1.1.2
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        rw [← ok_inj h] at hpl
-        cases hpl
-        exact (zero_text_absurd rfl hpos).elim
-      · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-        have hack := plan_ack_text ho
-        cases o with
-        | none =>
-          have h' : (if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-              ok p := h
-          split at h'
-          · rw [← ok_inj h'] at hpl
-            cases hpl
-          · rw [← ok_inj h'] at hpl
-            cases hpl
-        | some q =>
-          have h' : ok (output.Planned.Segment q) = ok p := h
-          rw [← ok_inj h'] at hpl
-          cases hpl
-          exact (zero_text_absurd (hack _ rfl) hpos).elim
+      by_cases hgt : fits > 0#u64
+      · exact (zero_val_absurd hf0 hgt).elim
+      · cases hpl
+        rw [ite_eq_right (fun h => absurd h hgt)]
+        unfold TcpEffect.planNewTextPersistGuard at hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+        obtain ⟨⟨⟨hbt, hmu⟩, _⟩, _⟩ := hc
+        exact ⟨rfl, rfl, Or.inl ⟨by rw [hb, hbt], hmu⟩⟩
+    | .keep_alive .. =>
+      cases hpl
+      exact (zero_text_absurd rfl hpos).elim
+    | .ack (ack_ok := ho) .. =>
+      cases hpl
+      exact (zero_text_absurd (plan_ack_text ho _ rfl) hpos).elim
+    | .no_ack .. =>
+      by_cases hu : u > 0#u64
+      · simp only [hu, ↓reduceIte] at hpl; cases hpl
+      · simp only [hu, ↓reduceIte] at hpl; cases hpl
+  exact go p ((TcpEffect.plan_new_text_effect iR iM eR eM r0 u text p).mp h) rfl
 
 theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
     (h : output.Conn.plan_ecn_hold iR iM eR eM row u = ok p)
@@ -522,187 +431,88 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
     (h : output.Conn.plan_new_tx iR iM eR eM row u counted = ok p)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
-  unfold output.Conn.plan_new_tx at h
-  split at h
-  · exact plan_ecn_hold_zero h hw hun
-  · obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    intro pl hpl hpos
-    split at h
-    · obtain ⟨⟨s, _, text⟩, hst, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have hs_text : s = row.incarnation.send ∧ text.val = 0 := by
-        split at hst
-        · obtain ⟨sendable, hsd, hst⟩ := bind_ok_inv hst
-          have sd0 : sendable.val = 0 := by
-            split at hsd
-            · exact sendable_counted_zero hsd hw hun
-            · exact sendable_unsent_zero hsd hw hun
-          obtain ⟨raw, hraw, hst⟩ := bind_ok_inv hst
-          have e1 := TcpEffect.min64_val hraw
-          obtain ⟨⟨_, _⟩, -, hst⟩ := bind_ok_inv hst
-          simp only [uncurry_apply_pair] at hst
-          obtain ⟨⟨s1, i⟩, hs1, hst⟩ := bind_ok_inv hst
-          simp only [uncurry_apply_pair] at hst
-          have hsi : s1 = row.incarnation.send ∧ i.val = 0 := by
-            split at hs1
-            · obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-              obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-              obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-              obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-              obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-              obtain ⟨_, -, hs1⟩ := bind_ok_inv hs1
-              obtain ⟨i3, hi3, hs1⟩ := bind_ok_inv hs1
-              have i30 : i3.val = 0 := by
-                split at hi3
-                · rw [← ok_inj hi3]
-                  decide
-                · have e2 := TcpEffect.min64_val hi3
-                  omega
-              have e2 := Prod.mk.inj (ok_inj hs1)
-              exact ⟨e2.1.symm, by rw [← e2.2]; exact i30⟩
-            · have e2 := Prod.mk.inj (ok_inj hs1)
-              exact ⟨e2.1.symm, by rw [← e2.2]; omega⟩
-          have e3 := Prod.mk.inj (ok_inj hst)
-          have e4 := Prod.mk.inj e3.2
-          exact ⟨e3.1.symm.trans hsi.1, by rw [← e4.2]; exact hsi.2⟩
-        · have e3 := Prod.mk.inj (ok_inj hst)
-          have e4 := Prod.mk.inj e3.2
-          exact ⟨e3.1.symm, by rw [← e4.2]; decide⟩
-      obtain ⟨rfl, t0⟩ := hs_text
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, -, h⟩ := bind_ok_inv h
-          rw [← ok_inj h] at hpl
-          cases hpl
-          exact absurd hpos (by dsimp only; omega)
-        · rw [← ok_inj h] at hpl
-          cases hpl
-          exact absurd hpos (by dsimp only; omega)
-      · obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-        split at h
-        · rename_i hc
-          have hbt : b1 = true := by
-            simp only [Bool.and_eq_true] at hc
-            exact hc.1.1.1.1.2
-          obtain ⟨i, hi, h⟩ := bind_ok_inv h
-          have f0 := fits_zero hi hw hun
-          obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
-          have e5 := TcpEffect.min64_val hfits
-          have hf0 : fits.val = 0 := by omega
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          split at h
-          · rename_i hgt
-            exact (zero_val_absurd hf0 hgt).elim
-          · rw [← ok_inj h] at hpl
-            cases hpl
-            refine ⟨rfl, rfl, Or.inl ⟨by rw [hb1, hbt], ?_⟩⟩
-            simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hc
-            exact hc.1.1.1.2
-        · obtain ⟨_, -, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, -, h⟩ := bind_ok_inv h
-            rw [← ok_inj h] at hpl
-            cases hpl
-            exact (zero_text_absurd rfl hpos).elim
-          · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-            have hack := plan_ack_text ho
-            cases o with
-            | none =>
-              have h' : (if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-                  ok p := h
-              split at h'
-              · rw [← ok_inj h'] at hpl
-                cases hpl
-              · rw [← ok_inj h'] at hpl
-                cases hpl
-            | some q =>
-              have h' : ok (output.Planned.Segment q) = ok p := h
-              rw [← ok_inj h'] at hpl
-              cases hpl
-              exact (zero_text_absurd (hack _ rfl) hpos).elim
-    · obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      split at h
-      · rename_i hc
-        have hbt : b1 = true := by
-          simp only [Bool.and_eq_true] at hc
-          exact hc.1.1.1.1.2
-        obtain ⟨i, hi, h⟩ := bind_ok_inv h
-        have f0 := fits_zero hi hw hun
-        obtain ⟨fits, hfits, h⟩ := bind_ok_inv h
-        have e5 := TcpEffect.min64_val hfits
-        have hf0 : fits.val = 0 := by omega
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h
-        · rename_i hgt
-          exact (zero_val_absurd hf0 hgt).elim
-        · rw [← ok_inj h] at hpl
-          cases hpl
-          refine ⟨rfl, rfl, Or.inl ⟨by rw [hb1, hbt], ?_⟩⟩
-          simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at hc
-          exact hc.1.1.1.2
-      · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, -, h⟩ := bind_ok_inv h
-          rw [← ok_inj h] at hpl
-          cases hpl
-          exact (zero_text_absurd rfl hpos).elim
-        · obtain ⟨o, ho, h⟩ := bind_ok_inv h
-          have hack := plan_ack_text ho
-          cases o with
-          | none =>
-            have h' : (if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-                ok p := h
-            split at h'
-            · rw [← ok_inj h'] at hpl
-              cases hpl
-            · rw [← ok_inj h'] at hpl
-              cases hpl
-          | some q =>
-            have h' : ok (output.Planned.Segment q) = ok p := h
-            rw [← ok_inj h'] at hpl
-            cases hpl
-            exact (zero_text_absurd (hack _ rfl) hpos).elim
+  have text_zero_of : ∀ {mss tsRoom text : U64},
+      TcpEffect.PlanNewTxText iR iM eR eM row u counted mss tsRoom text → text.val = 0 := by
+    intro mss tsRoom text htr
+    match htr with
+    | .no_room .. => decide
+    | .direct (sendable := sendable) (sendable_ok := hsd) (raw_ok := hraw) .. =>
+      have sd0 : sendable.val = 0 := by
+        split at hsd
+        · exact sendable_counted_zero hsd hw hun
+        · exact sendable_unsent_zero hsd hw hun
+      have e1 := TcpEffect.min64_val hraw
+      omega
+    | .sack_cwnd_full .. => decide
+    | .sack_capped (sendable := sendable) (sendable_ok := hsd) (raw_ok := hraw) (capped_ok := hcap) .. =>
+      have sd0 : sendable.val = 0 := by
+        split at hsd
+        · exact sendable_counted_zero hsd hw hun
+        · exact sendable_unsent_zero hsd hw hun
+      have e1 := TcpEffect.min64_val hraw
+      have e2 := TcpEffect.min64_val hcap
+      omega
+  have tail_zero_of : ∀ {mss tsRoom : U64} {epHolds : Bool} {out : output.Planned},
+      TcpEffect.PlanNewTxTail iR iM eR eM row u mss tsRoom epHolds out → ZeroWinOk row out := by
+    intro mss tsRoom epHolds out htail pl hpl hpos
+    match htail with
+    | .persist_probe (fits := fits) (persist_ok := hb1) (persist_guard := hc) (fits_ok := hi)
+        (min_ok := hfits) .. =>
+      have f0 := fits_zero hi hw hun
+      have e5 := TcpEffect.min64_val hfits
+      have hf0 : fits.val = 0 := by omega
+      by_cases hgt : fits > 0#u64
+      · exact (zero_val_absurd hf0 hgt).elim
+      · cases hpl
+        rw [ite_eq_right (fun h => absurd h hgt)]
+        unfold TcpEffect.planNewTxPersistGuard at hc
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+        obtain ⟨⟨⟨⟨⟨_, hbt⟩, hmu⟩, _⟩, _⟩, _⟩ := hc
+        exact ⟨rfl, rfl, Or.inl ⟨by rw [hb1, hbt], hmu⟩⟩
+    | .keep_alive .. =>
+      cases hpl
+      exact (zero_text_absurd rfl hpos).elim
+    | .ack (ack_ok := ho) .. =>
+      cases hpl
+      exact (zero_text_absurd (plan_ack_text ho _ rfl) hpos).elim
+    | .no_ack .. =>
+      by_cases hu : u > 0#u64
+      · simp only [hu, ↓reduceIte] at hpl; cases hpl
+      · simp only [hu, ↓reduceIte] at hpl; cases hpl
+  have go : ∀ out, TcpEffect.PlanNewTxRun iR iM eR eM row u counted out → out = p →
+      ZeroWinOk row p := by
+    intro out run heq
+    subst heq
+    match run with
+    | .ecn_hold _ hecn => exact plan_ecn_hold_zero hecn hw hun
+    | .send (text_run := htr) .. =>
+      intro pl hpl hpos
+      cases hpl
+      have t0 := text_zero_of htr
+      exact absurd hpos (by dsimp only; omega)
+    | .zero_text (tail_run := htail) .. => exact tail_zero_of htail
+    | .held_by_ep (tail_run := htail) .. => exact tail_zero_of htail
+  exact go p ((TcpEffect.plan_new_tx_effect iR iM eR eM row u counted p).mp h) rfl
 
 theorem plan_new_initial_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
     (h : output.Conn.plan_new_initial iR iM eR eM row u = ok p)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
-  unfold output.Conn.plan_new_initial at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · exact plan_new_tx_zero h hw hun
-  · obtain ⟨⟨_, text⟩, ht, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    have t0 : text.val = 0 := by
-      split at ht
-      · obtain ⟨t1, ht1, ht⟩ := bind_ok_inv ht
-        have t10 := sendable_counted_zero ht1 hw hun
-        have e := Prod.mk.inj (ok_inj ht)
-        rw [← e.2]
-        exact t10
-      · have e := Prod.mk.inj (ok_inj ht)
-        rw [← e.2]
-        decide
-    exact (plan_new_text_zero h t0 hw hun).of_same rfl rfl rfl rfl rfl
+  match (TcpEffect.plan_new_initial_effect iR iM eR eM row u p).mp h with
+  | .cold_tx (tx_ok := htx) .. => exact plan_new_tx_zero htx hw hun
+  | .hot_pos (counted_ok := hc) (text_ok := ht) .. =>
+    exact plan_new_text_zero ht (sendable_counted_zero hc hw hun) hw hun
+  | .hot_zero (text_ok := ht) .. =>
+    exact plan_new_text_zero ht (by decide) hw hun
 
 theorem plan_new_cold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
     (h : output.Conn.plan_new_cold iR iM eR eM row u = ok p)
     (hw : row.incarnation.send.window.val = 0)
     (hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) : ZeroWinOk row p := by
-  unfold output.Conn.plan_new_cold at h
-  obtain ⟨o, ho, h⟩ := bind_ok_inv h
-  obtain rfl := plan_limited_transmit_none ho hw
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · exact plan_new_initial_zero h hw hun
-  · exact plan_new_tx_zero h hw hun
+  cases (TcpEffect.plan_new_cold_effect iR iM eR eM row u p).mp h with
+  | limited_transmit hlt => exact absurd (plan_limited_transmit_none hlt hw) (by intro e; cases e)
+  | initial _ _ hinit => exact plan_new_initial_zero hinit hw hun
+  | tx _ _ htx => exact plan_new_tx_zero htx hw hun
 
 theorem plan_syn_received_zero {row : conn.Conn B E} {p : output.Planned}
     (h : output.Conn.plan_syn_received iR iM eR eM row = ok p) : ZeroWinOk row p := by

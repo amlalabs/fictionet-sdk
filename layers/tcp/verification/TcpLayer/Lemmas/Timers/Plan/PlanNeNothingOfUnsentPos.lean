@@ -19,6 +19,13 @@ import TcpLayer.Effect.Output.SegmentOrNothing
 import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Effect.Output.PlanEcnHold
+import TcpLayer.Effect.Output.PlanNewTx
+import TcpLayer.Effect.Output.PlanNewText
+import TcpLayer.Effect.Output.PlanNewCold
+import TcpLayer.Effect.Output.PlanNewInitial
+import TcpLayer.Effect.Output.PlanNew
+import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Min64
 
@@ -51,6 +58,11 @@ def finSent (c : conn.Conn B E) : Bool :=
   match c.incarnation.send.fin with
   | conn.Fin.Sent _ => true
   | _ => false
+
+private theorem finSent_eq_finAlreadySent (c : conn.Conn B E) :
+    finSent c = TcpEffect.finAlreadySent c.incarnation.send.fin := by
+  unfold finSent TcpEffect.finAlreadySent
+  cases c.incarnation.send.fin <;> rfl
 
 /-- `plan_ecn_hold` with its `Fin` match folded into `finSent` (the
 translation rebuilds `self` with the same `fin`). -/
@@ -160,66 +172,47 @@ theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
             then ok output.Planned.Held
             else ok output.Planned.Nothing
           | some p => ok (output.Planned.Segment p)) := by
-  unfold output.Conn.plan_ecn_hold
-  have e : ∀ f, self.incarnation.send.fin = f →
-      ({ self with incarnation := { self.incarnation with
-          send := { self.incarnation.send with fin := f } } } : conn.Conn B E) = self := by
-    intro f h; subst h; rfl
-  cases hf : self.incarnation.send.fin <;> simp only [finSent, hf, bind_ok, bind_tc_ok, uncurry_apply_pair, e _ hf] <;> rfl
+  rw [TcpEffect.plan_ecn_hold_eq]
+  simp only [finSent_eq_finAlreadySent]
+  rfl
 
 theorem plan_ecn_hold_total (row : conn.Conn B E) (unsent : U64)
     (hnext : 1 ≤ row.incarnation.send.next.val)
     (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_ecn_hold iR iM eR eM row unsent = ok p := by
-  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq]
   obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
   obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
   obtain ⟨rr, hrr, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.next
-  rw [hmss, bind_ok, htsr, bind_ok, hrr, bind_ok]
-  have htail : ∃ p, (do
-      let b ← output.Conn.fin_goes iR iM eR eM row 0#u64 unsent
-      if finSent row && b then
-        let i ← lift (arrive.ACK ||| arrive.FIN)
-        ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
-      else
-        let b2 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-        if (b2 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
-          let i ← row.incarnation.send.next - 1#u64
-          ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-        else
-          let o ← output.Conn.plan_ack iR iM eR eM row
-          match o with
-          | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-          | some p => ok (output.Planned.Segment p)) = ok p := by
+  have htail : ∃ out, TcpEffect.PlanEcnHoldTail iR iM eR eM row unsent out := by
     obtain ⟨bf, hbf⟩ := fin_goes_total iR iM eR eM row 0#u64 unsent
-    rw [hbf, bind_ok]
-    split
-    · simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-    · cases row.incarnation.keep_alive_owed <;> (
-        simp only [bind_ok]
-        split
-        · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.incarnation.send.next) (y := 1#u64) (by scalar_tac))
-          exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
-        · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
-          rw [ho, bind_ok]
-          cases o with
-          | some p => exact ⟨output.Planned.Segment p, rfl⟩
-          | none =>
-            by_cases hu : unsent > 0#u64
-            · exact ⟨output.Planned.Held, by simp [hu]⟩
-            · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
-  split
+    by_cases hfin : (TcpEffect.finAlreadySent row.incarnation.send.fin && bf) = true
+    · exact ⟨_, .bare_fin hbf hfin⟩
+    · have hno_fin : (TcpEffect.finAlreadySent row.incarnation.send.fin && bf) = false :=
+        Bool.eq_false_iff.mpr hfin
+      by_cases hka : TcpEffect.ecnHoldKeepAliveGuard row = true
+      · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.incarnation.send.next) (y := 1#u64) (by scalar_tac))
+        exact ⟨_, .keep_alive hbf hno_fin hka hs1⟩
+      · have hno_ka : TcpEffect.ecnHoldKeepAliveGuard row = false := Bool.eq_false_iff.mpr hka
+        obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
+        cases o with
+        | some p => exact ⟨_, .ack hbf hno_fin hno_ka ho⟩
+        | none => exact ⟨_, .no_ack hbf hno_fin hno_ka ho⟩
+  by_cases hcan : TcpEffect.ecnHoldCanSend rr unsent mss tsr = true
   · obtain ⟨su, hsu⟩ := sendable_unsent_total iR iM eR eM row unsent mss hwin hu2
     obtain ⟨m1, hm1, _⟩ := TcpEffect.min64_exists su rr
     obtain ⟨txt, htxt, _⟩ := TcpEffect.min64_exists m1 tsr
-    rw [hsu, bind_ok, hm1, bind_ok, htxt, bind_ok]
-    split
+    by_cases hpos : txt > 0#u64
     · obtain ⟨bf, hbf⟩ := fin_goes_total iR iM eR eM row txt unsent
-      rw [hbf, bind_ok]; simp only [lift, bind_ok]
-      split <;> exact ⟨_, rfl⟩
-    · exact htail
-  · exact htail
+      exact ⟨_, (TcpEffect.plan_ecn_hold_effect iR iM eR eM row unsent _).mpr
+        (.data hmss htsr hrr hcan hsu hm1 htxt hpos hbf)⟩
+    · obtain ⟨out, ht⟩ := htail
+      exact ⟨out, (TcpEffect.plan_ecn_hold_effect iR iM eR eM row unsent out).mpr
+        (.zero_text hmss htsr hrr hcan hsu hm1 htxt hpos ht)⟩
+  · have hncan : TcpEffect.ecnHoldCanSend rr unsent mss tsr = false := Bool.eq_false_iff.mpr hcan
+    obtain ⟨out, ht⟩ := htail
+    exact ⟨out, (TcpEffect.plan_ecn_hold_effect iR iM eR eM row unsent out).mpr
+      (.no_room hmss htsr hrr hncan ht)⟩
 
 theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
     (hiss : row.incarnation.send.iss.val < U64.max)
@@ -227,212 +220,64 @@ theorem plan_new_tx_total (row : conn.Conn B E) (unsent : U64) (counted : Bool)
     (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * unsent.val ≤ U64.max) :
     ∃ p, output.Conn.plan_new_tx iR iM eR eM row unsent counted = ok p := by
-  unfold output.Conn.plan_new_tx
-  cases row.incarnation.ecn.timer_hold with
-  | true =>
-    simp only [↓reduceIte]
-    exact plan_ecn_hold_total iR iM eR eM row unsent hnext hwin hu2
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
+  by_cases hhold : row.incarnation.ecn.timer_hold = true
+  · obtain ⟨out, hout⟩ := plan_ecn_hold_total iR iM eR eM row unsent hnext hwin hu2
+    exact ⟨out, (TcpEffect.plan_new_tx_effect iR iM eR eM row unsent counted out).mpr (.ecn_hold hhold hout)⟩
+  · have hno_hold : row.incarnation.ecn.timer_hold = false := Bool.eq_false_iff.mpr hhold
     obtain ⟨mss, hmss, _⟩ := data_mss_cold_total iR iM eR eM row
     obtain ⟨tsr, htsr⟩ := ts_byte_room_total iR iM eR eM row
-    rw [hmss, bind_ok, htsr, bind_ok]
-    have htail : ∀ (r0 : conn.Conn B E) (in_fast hold : Bool),
-        r0.incarnation.send = row.incarnation.send → r0.incarnation.timers = row.incarnation.timers → r0.now = row.now →
-        r0.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed →
-        ∃ p, (do
-          let b ← seq.reached row.incarnation.timers.persist row.now
-          if (((((¬ (in_fast && hold)) && b) && (row.incarnation.send.max = row.incarnation.send.una)) && (unsent > 0#u64)) && (mss >
-            0#u64)) && (tsr > 0#u64) then
-            let i ← output.Conn.fits iR iM eR eM r0 unsent mss
-            let fits ← seq.min64 i tsr
-            let i1 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64 then
-              ok (output.Planned.Segment { seq := r0.incarnation.send.next, text := fits, flags := i1 })
-            else
-              ok (output.Planned.Segment { seq := r0.incarnation.send.next, text := 1#u64, flags := i1 })
-          else
-            let b1 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-            if (b1 && (r0.incarnation.send.max = r0.incarnation.send.una)) && (¬ r0.incarnation.ack_owed) then
-              let i ← r0.incarnation.send.next - 1#u64
-              ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-            else
-              let o ← output.Conn.plan_ack iR iM eR eM r0
-              match o with
-              | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)) = ok p := by
-      intro r0 in_fast hold hs ht hn hk
-      obtain ⟨b, hb⟩ := TcpLayerTier1.reached_ok row.incarnation.timers.persist row.now
-      rw [hb, bind_ok]
-      split
-      · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 unsent mss (by rw [hs]; exact hwin)
+    obtain ⟨epHolds, heph⟩ : ∃ h, output.Conn.ep_holds_new iR iM eR eM row = ok h :=
+      ⟨_, TcpLayerSegmentOut.ep_holds_new_spec iR iM eR eM row⟩
+    obtain ⟨epRep, hepr⟩ : ∃ h, output.Conn.ep_repairing iR iM eR eM row = ok h :=
+      ⟨_, TcpLayerSegmentOut.ep_repairing_spec iR iM eR eM row⟩
+    have htail : ∃ out, TcpEffect.PlanNewTxTail iR iM eR eM row unsent mss tsr epHolds out := by
+      obtain ⟨pr, hpr⟩ := TcpLayerTier1.reached_ok row.incarnation.timers.persist row.now
+      by_cases hp : TcpEffect.planNewTxPersistGuard row unsent mss tsr epHolds pr = true
+      · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM row unsent mss hwin
         obtain ⟨mft, hmft, _⟩ := TcpEffect.min64_exists ft tsr
-        rw [hft, bind_ok, hmft, bind_ok]; simp only [lift, bind_ok]
-        split <;> exact ⟨_, rfl⟩
-      · cases row.incarnation.keep_alive_owed <;> (
-          simp only [bind_ok]
-          split
-          · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := r0.incarnation.send.next) (y := 1#u64) (by rw [hs]; scalar_tac))
-            exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
-          · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM r0
-            rw [ho, bind_ok]
-            cases o with
-            | some p => exact ⟨output.Planned.Segment p, rfl⟩
-            | none =>
-              by_cases hu : unsent > 0#u64
-              · exact ⟨output.Planned.Held, by simp [hu]⟩
-              · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
-    have hrec : ∀ (r : congestion.Recovery) (in_fast : Bool),
-        ∃ p, (do
-          let hold ← output.Conn.ep_holds_new iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } }
-          let rep ← output.Conn.ep_repairing iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } }
-          (if (¬ (in_fast && hold)) || (((unsent = 0#u64) && (¬ rep)) &&
-              (row.incarnation.send_cold.ep_seg_sent < row.incarnation.send_cold.ep_seg_budget)) then
-          do
-            let (s, r1, text) ←
-              if (unsent > 0#u64) && (tsr > 0#u64) then
-                do
-                let i ← (if counted then output.Conn.sendable_counted iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss else output.Conn.sendable_unsent iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss)
-                let raw ← seq.min64 i tsr
-                let (r2, b) ← match row.incarnation.congestion.repair with | congestion.Repair.Partial => ok (congestion.Repair.Partial, false) | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
-                let (s1, i1) ←
-                  if in_fast && b then
-                    do
-                    let pipe_cwnd ← seq.sub0 row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
-                    let pipe_win ← seq.min64 row.incarnation.send.window pipe_cwnd
-                    let i2 ← lift (core.num.U64.saturating_add row.incarnation.send.una pipe_win)
-                    let pipe_room ← seq.sub0 i2 row.incarnation.send.next
-                    let cwnd_start ← lift (core.num.U64.saturating_add row.incarnation.send.una pipe_cwnd)
-                    let cwnd_room ← seq.sub0 cwnd_start row.incarnation.send.next
-                    let text1 ← if cwnd_room < row.incarnation.congestion.mss then ok 0#u64 else seq.min64 raw pipe_room
-                    ok (row.incarnation.send, text1)
-                  else ok (row.incarnation.send, raw)
-                ok (s1, r2, i1)
-              else ok (row.incarnation.send, row.incarnation.congestion.repair, 0#u64)
-            let fin ← output.Conn.fin_goes iR iM eR eM { row with incarnation.send := s, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } text unsent
-            if (text > 0#u64) || fin then
-              let flags ← if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK
-              if fin then
-                let flags1 ← lift (flags ||| arrive.FIN)
-                ok (output.Planned.Segment { seq := s.next, text, flags := flags1 })
-              else ok (output.Planned.Segment { seq := s.next, text, flags })
-            else
-              let b ← seq.reached row.incarnation.timers.persist row.now
-              if (((((¬ (in_fast && hold)) && b) && (s.max = s.una)) && (unsent > 0#u64)) && (mss >
-                0#u64)) && (tsr > 0#u64) then
-                let i ← output.Conn.fits iR iM eR eM { row with incarnation.send := s, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } unsent mss
-                let fits ← seq.min64 i tsr
-                let i1 ← lift (arrive.ACK ||| arrive.PSH)
-                if fits > 0#u64 then
-                  ok (output.Planned.Segment { seq := s.next, text := fits, flags := i1 })
-                else
-                  ok (output.Planned.Segment { seq := s.next, text := 1#u64, flags := i1 })
-              else
-                let b1 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-                if (b1 && (s.max = s.una)) && (¬ row.incarnation.ack_owed) then
-                  let i ← s.next - 1#u64
-                  ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-                else
-                  let o ← output.Conn.plan_ack iR iM eR eM { row with incarnation.send := s, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } }
-                  match o with
-                  | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-                  | some p => ok (output.Planned.Segment p)
-        else
-          do
-            let b ← seq.reached row.incarnation.timers.persist row.now
-            if (((((¬ (in_fast && hold)) && b) && (row.incarnation.send.max = row.incarnation.send.una)) && (unsent > 0#u64)) && (mss >
-              0#u64)) && (tsr > 0#u64) then
-              let i ← output.Conn.fits iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss
-              let fits ← seq.min64 i tsr
-              let i1 ← lift (arrive.ACK ||| arrive.PSH)
-              if fits > 0#u64 then
-                ok (output.Planned.Segment { seq := row.incarnation.send.next, text := fits, flags := i1 })
-              else
-                ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 1#u64, flags := i1 })
-            else
-              let b1 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-              if (b1 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
-                let i ← row.incarnation.send.next - 1#u64
-                ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-              else
-                let o ← output.Conn.plan_ack iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } }
-                match o with
-                | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-                | some p => ok (output.Planned.Segment p))) = ok p := by
-      intro r in_fast
-      obtain ⟨hold, hhold⟩ : ∃ h, output.Conn.ep_holds_new iR iM eR eM
-          { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } = ok h :=
-        ⟨_, TcpLayerSegmentOut.ep_holds_new_spec iR iM eR eM _⟩
-      obtain ⟨rep, hrep⟩ : ∃ h, output.Conn.ep_repairing iR iM eR eM
-          { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } = ok h :=
-        ⟨_, TcpLayerSegmentOut.ep_repairing_spec iR iM eR eM _⟩
-      rw [hhold, bind_ok, hrep, bind_ok]
-      split
-      · have htxt : ∃ (r1 : congestion.Repair) (text : U64),
-            (if (unsent > 0#u64) && (tsr > 0#u64) then
-              do
-              let i ← (if counted then output.Conn.sendable_counted iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss else output.Conn.sendable_unsent iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } unsent mss)
-              let raw ← seq.min64 i tsr
-              let (r2, b) ← match row.incarnation.congestion.repair with | congestion.Repair.Partial => ok (congestion.Repair.Partial, false) | congestion.Repair.Sack => ok (congestion.Repair.Sack, true)
-              let (s1, i1) ←
-                if in_fast && b then
-                  do
-                  let pipe_cwnd ← seq.sub0 row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
-                  let pipe_win ← seq.min64 row.incarnation.send.window pipe_cwnd
-                  let i2 ← lift (core.num.U64.saturating_add row.incarnation.send.una pipe_win)
-                  let pipe_room ← seq.sub0 i2 row.incarnation.send.next
-                  let cwnd_start ← lift (core.num.U64.saturating_add row.incarnation.send.una pipe_cwnd)
-                  let cwnd_room ← seq.sub0 cwnd_start row.incarnation.send.next
-                  let text1 ← if cwnd_room < row.incarnation.congestion.mss then ok 0#u64 else seq.min64 raw pipe_room
-                  ok (row.incarnation.send, text1)
-                else ok (row.incarnation.send, raw)
-              ok (s1, r2, i1)
-            else ok (row.incarnation.send, row.incarnation.congestion.repair, 0#u64)) = ok (row.incarnation.send, r1, text) := by
-          split
-          · obtain ⟨su, hsu⟩ := sendable_pick_total iR iM eR eM { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } counted unsent mss hiss hwin hu2
-            obtain ⟨raw, hraw, _⟩ := TcpEffect.min64_exists su tsr
-            rw [hsu, bind_ok, hraw, bind_ok]
-            cases hrep : row.incarnation.congestion.repair with
-            | Partial =>
-              rw [bind_ok]; simp only [uncurry_apply_pair]
-              split
-              · obtain ⟨pc, hpc, _⟩ := sub0_exists row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
-                obtain ⟨pw, hpw, _⟩ := TcpEffect.min64_exists row.incarnation.send.window pc
-                obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pw) row.incarnation.send.next
-                obtain ⟨cr, hcr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pc) row.incarnation.send.next
-                obtain ⟨t1, ht1, _⟩ := TcpEffect.min64_exists raw pr
-                refine ⟨congestion.Repair.Partial, if cr < row.incarnation.congestion.mss then 0#u64 else t1, ?_⟩
-                rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
-                rw [hpr, bind_ok, hcr, bind_ok]
-                by_cases hroom : cr < row.incarnation.congestion.mss <;> simp [hroom, ht1]
-              · exact ⟨congestion.Repair.Partial, raw, by rw [bind_ok]; rfl⟩
-            | Sack =>
-              rw [bind_ok]; simp only [uncurry_apply_pair]
-              split
-              · obtain ⟨pc, hpc, _⟩ := sub0_exists row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
-                obtain ⟨pw, hpw, _⟩ := TcpEffect.min64_exists row.incarnation.send.window pc
-                obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pw) row.incarnation.send.next
-                obtain ⟨cr, hcr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pc) row.incarnation.send.next
-                obtain ⟨t1, ht1, _⟩ := TcpEffect.min64_exists raw pr
-                refine ⟨congestion.Repair.Sack, if cr < row.incarnation.congestion.mss then 0#u64 else t1, ?_⟩
-                rw [hpc, bind_ok, hpw, bind_ok]; simp only [lift, bind_ok]
-                rw [hpr, bind_ok, hcr, bind_ok]
-                by_cases hroom : cr < row.incarnation.congestion.mss <;> simp [hroom, ht1]
-              · exact ⟨congestion.Repair.Sack, raw, by rw [bind_ok]; rfl⟩
-          · exact ⟨row.incarnation.congestion.repair, 0#u64, rfl⟩
-        obtain ⟨r1, text, htxt⟩ := htxt
-        rw [htxt, bind_ok]; simp only [uncurry_apply_pair]
-        obtain ⟨fin, hfin⟩ := fin_goes_total iR iM eR eM { row with incarnation.send := row.incarnation.send, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } text unsent
-        rw [hfin, bind_ok]
-        split
-        · have hfl : ∃ fl : U8, (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) = ok fl := by
-            split <;> exact ⟨_, rfl⟩
-          obtain ⟨fl, hfl⟩ := hfl
-          rw [hfl, bind_ok]
-          cases fin <;> simp [lift]
-        · exact htail { row with incarnation.send := row.incarnation.send, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } in_fast hold rfl rfl rfl rfl
-      · exact htail { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } in_fast hold rfl rfl rfl rfl
-    cases row.incarnation.congestion.recovery <;> (rw [bind_ok]; simp only [uncurry_apply_pair]; exact hrec _ _)
+        exact ⟨_, .persist_probe hpr hp hft hmft⟩
+      · have hnp : TcpEffect.planNewTxPersistGuard row unsent mss tsr epHolds pr = false :=
+          Bool.eq_false_iff.mpr hp
+        by_cases hka : TcpEffect.planNewTxKeepAliveGuard row = true
+        · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.incarnation.send.next) (y := 1#u64) (by scalar_tac))
+          exact ⟨_, .keep_alive hpr hnp hka hs1⟩
+        · have hnka : TcpEffect.planNewTxKeepAliveGuard row = false := Bool.eq_false_iff.mpr hka
+          obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
+          cases o with
+          | some p => exact ⟨_, .ack hpr hnp hnka ho⟩
+          | none => exact ⟨_, .no_ack hpr hnp hnka ho⟩
+    by_cases hcan : TcpEffect.planNewTxCanSend row unsent epHolds epRep = true
+    · have htext : ∃ text, TcpEffect.PlanNewTxText iR iM eR eM row unsent counted mss tsr text := by
+        by_cases hroom : TcpEffect.planNewTxHasRoom unsent tsr = true
+        · obtain ⟨su, hsu⟩ := sendable_pick_total iR iM eR eM row counted unsent mss hiss hwin hu2
+          obtain ⟨raw, hraw, _⟩ := TcpEffect.min64_exists su tsr
+          by_cases hfs : (TcpEffect.planNewTxInFast row && TcpEffect.planNewTxInSack row) = true
+          · obtain ⟨pc, hpc, _⟩ := sub0_exists row.incarnation.congestion.cwnd row.incarnation.send_cold.sack_resent
+            obtain ⟨pw, hpw, _⟩ := TcpEffect.min64_exists row.incarnation.send.window pc
+            obtain ⟨pr, hpr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pw) row.incarnation.send.next
+            obtain ⟨cr, hcr, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una pc) row.incarnation.send.next
+            by_cases hfull : cr < row.incarnation.congestion.mss
+            · exact ⟨0#u64, .sack_cwnd_full hroom hsu hraw hfs hpc hpw hpr hcr hfull⟩
+            · obtain ⟨cap, hcap, _⟩ := TcpEffect.min64_exists raw pr
+              exact ⟨cap, .sack_capped hroom hsu hraw hfs hpc hpw hpr hcr hfull hcap⟩
+          · exact ⟨raw, .direct hroom hsu hraw (Bool.eq_false_iff.mpr hfs)⟩
+        · exact ⟨0#u64, .no_room (Bool.eq_false_iff.mpr hroom)⟩
+      obtain ⟨text, htxt⟩ := htext
+      obtain ⟨fin, hfin⟩ := fin_goes_total iR iM eR eM row text unsent
+      by_cases hemit : text > 0#u64 ∨ fin = true
+      · exact ⟨_, (TcpEffect.plan_new_tx_effect iR iM eR eM row unsent counted _).mpr
+          (.send hno_hold hmss htsr heph hepr hcan htxt hfin hemit)⟩
+      · have htz : ¬ text > 0#u64 := fun h => hemit (Or.inl h)
+        have hff : fin = false := Bool.eq_false_iff.mpr (fun h => hemit (Or.inr h))
+        rw [hff] at hfin
+        obtain ⟨out, ht⟩ := htail
+        exact ⟨out, (TcpEffect.plan_new_tx_effect iR iM eR eM row unsent counted out).mpr
+          (.zero_text hno_hold hmss htsr heph hepr hcan htxt hfin htz ht)⟩
+    · have hncan : TcpEffect.planNewTxCanSend row unsent epHolds epRep = false :=
+        Bool.eq_false_iff.mpr hcan
+      obtain ⟨out, ht⟩ := htail
+      exact ⟨out, (TcpEffect.plan_new_tx_effect iR iM eR eM row unsent counted out).mpr
+        (.held_by_ep hno_hold hmss htsr heph hepr hncan ht)⟩
 
 theorem zero_output_tail_not_held (row : conn.Conn B E)
     (run : (do
@@ -456,18 +301,19 @@ theorem zero_output_tail_not_held (row : conn.Conn B E)
 
 theorem plan_ecn_hold_zero_not_held (row : conn.Conn B E)
     (run : output.Conn.plan_ecn_hold iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
-  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at run
-  obtain ⟨mss, _, run⟩ := bind_ok_inv run
-  obtain ⟨room, _, run⟩ := bind_ok_inv run
-  obtain ⟨retransmitRoom, _, run⟩ := bind_ok_inv run
-  have falseZero : ¬ ((0#u64 : U64) > 0#u64) := by decide
-  simp only [falseZero, decide_false, Bool.and_false, Bool.false_and, Bool.false_eq_true,
-    ↓reduceIte] at run
-  obtain ⟨fin, _, run⟩ := bind_ok_inv run
-  split at run
-  · simp only [lift, bind_ok] at run
-    cases ok_inj run
-  · exact zero_output_tail_not_held iR iM eR eM row run
+  have htail : ∀ {out}, TcpEffect.PlanEcnHoldTail iR iM eR eM row 0#u64 out →
+      out = output.Planned.Held → False := by
+    intro out ht heq
+    cases ht with
+    | bare_fin => cases heq
+    | keep_alive => cases heq
+    | ack => cases heq
+    | no_ack =>
+      simp only [show ¬ ((0#u64 : U64) > 0#u64) by decide, ↓reduceIte] at heq
+      cases heq
+  cases (TcpEffect.plan_ecn_hold_effect iR iM eR eM row 0#u64 output.Planned.Held).mp run with
+  | zero_text _ _ _ _ _ _ _ _ tail_run => exact htail tail_run rfl
+  | no_room _ _ _ _ tail_run => exact htail tail_run rfl
 
 end PlanTotal
 
@@ -484,52 +330,23 @@ private theorem plan_ecn_hold_ack_owed (row : conn.Conn B E) (u : U64) (p : outp
     (ha : row.incarnation.ack_owed = true)
     (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
-  rw [TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
-  obtain ⟨mss, _, h⟩ := bind_ok_inv h
-  obtain ⟨tsr, _, h⟩ := bind_ok_inv h
-  obtain ⟨rr, _, h⟩ := bind_ok_inv h
-  have htail : (do
-      let b ← output.Conn.fin_goes iR iM eR eM row 0#u64 u
-      if finSent row && b then
-        let i ← lift (arrive.ACK ||| arrive.FIN)
-        ok (output.Planned.Segment { seq := row.incarnation.send.next, text := 0#u64, flags := i })
-      else
-        let b2 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-        if (b2 && (row.incarnation.send.max = row.incarnation.send.una)) && (¬ row.incarnation.ack_owed) then
-          let i ← row.incarnation.send.next - 1#u64
-          ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-        else
-          let o ← output.Conn.plan_ack iR iM eR eM row
-          match o with
-          | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-          | some p => ok (output.Planned.Segment p)) = ok p →
-      ∃ pl, p = output.Planned.Segment pl := by
-    intro ht
-    obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-    split at ht
-    · simp only [lift, bind_ok] at ht; obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
-    · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-      split at ht
-      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
-      · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
-        obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
-        rw [ho] at ho'; obtain rfl := ok_inj ho'
-        obtain ⟨p', hp'⟩ := hsome ha h1 h2 h3
-        rw [hp'] at ht
-        obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
-  split at h
-  · obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      simp only [lift, bind_ok] at h
-      split at h
-      · obtain rfl := ok_inj h; exact ⟨_, rfl⟩
-      · obtain rfl := ok_inj h; exact ⟨_, rfl⟩
-    · exact htail h
-  · exact htail h
+  have htail : ∀ {out}, TcpEffect.PlanEcnHoldTail iR iM eR eM row u out →
+      ∃ pl, out = output.Planned.Segment pl := by
+    intro out ht
+    cases ht with
+    | bare_fin => exact ⟨_, rfl⟩
+    | keep_alive => exact ⟨_, rfl⟩
+    | ack => exact ⟨_, rfl⟩
+    | no_ack _ _ _ ack_none =>
+      obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
+      rw [ack_none] at ho'
+      obtain rfl := ok_inj ho'
+      obtain ⟨pl, hpl⟩ := hsome ha h1 h2 h3
+      cases hpl
+  cases (TcpEffect.plan_ecn_hold_effect iR iM eR eM row u p).mp h with
+  | data => exact ⟨_, rfl⟩
+  | zero_text _ _ _ _ _ _ _ _ tail_run => exact htail tail_run
+  | no_room _ _ _ _ tail_run => exact htail tail_run
 
 theorem plan_new_tx_ack_owed (row : conn.Conn B E) (u : U64) (counted : Bool)
     (p : output.Planned)
@@ -537,65 +354,25 @@ theorem plan_new_tx_ack_owed (row : conn.Conn B E) (u : U64) (counted : Bool)
     (ha : row.incarnation.ack_owed = true)
     (h1 : row.incarnation.state ≠ .Closed) (h2 : row.incarnation.state ≠ .Listen) (h3 : row.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
-  unfold output.Conn.plan_new_tx at h
-  split at h
-  · exact plan_ecn_hold_ack_owed iR iM eR eM row u p h ha h1 h2 h3
-  · obtain ⟨mss, _, h⟩ := bind_ok_inv h
-    obtain ⟨tsr, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨r, in_fast⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have htail : ∀ (hold : Bool) (r0 : conn.Conn B E),
-        r0.incarnation.ack_owed = true → r0.incarnation.state ≠ .Closed → r0.incarnation.state ≠ .Listen → r0.incarnation.state ≠ .SynSent →
-        (do
-          let b ← seq.reached row.incarnation.timers.persist row.now
-          if (((((¬ (in_fast && hold)) && b) && (r0.incarnation.send.max = r0.incarnation.send.una)) && (u > 0#u64)) && (mss >
-            0#u64)) && (tsr > 0#u64) then
-            let i ← output.Conn.fits iR iM eR eM r0 u mss
-            let fits ← seq.min64 i tsr
-            let i1 ← lift (arrive.ACK ||| arrive.PSH)
-            if fits > 0#u64 then
-              ok (output.Planned.Segment { seq := r0.incarnation.send.next, text := fits, flags := i1 })
-            else
-              ok (output.Planned.Segment { seq := r0.incarnation.send.next, text := 1#u64, flags := i1 })
-          else
-            let b1 ← match row.incarnation.keep_alive_owed with | conn.KeepAlive.No => ok false | conn.KeepAlive.Owed => ok true
-            if (b1 && (r0.incarnation.send.max = r0.incarnation.send.una)) && (¬ r0.incarnation.ack_owed) then
-              let i ← r0.incarnation.send.next - 1#u64
-              ok (output.Planned.Segment { seq := i, text := 0#u64, flags := arrive.ACK })
-            else
-              let o ← output.Conn.plan_ack iR iM eR eM r0
-              match o with
-              | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
-              | some p => ok (output.Planned.Segment p)) = ok p →
-        ∃ pl, p = output.Planned.Segment pl := by
-      intro hold r0 ha0 h10 h20 h30 ht
-      obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-      split at ht
-      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        simp only [lift, bind_ok] at ht
-        split at ht <;> (obtain rfl := ok_inj ht; exact ⟨_, rfl⟩)
-      · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-        split at ht
-        · obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-          obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
-        · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
-          obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM r0
-          rw [ho] at ho'; obtain rfl := ok_inj ho'
-          obtain ⟨p', hp'⟩ := hsome ha0 h10 h20 h30
-          rw [hp'] at ht
-          obtain rfl := ok_inj ht; exact ⟨_, rfl⟩
-    obtain ⟨hold, _, h⟩ := bind_ok_inv h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨⟨s, r1, text⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      obtain ⟨fin, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · simp only [lift, bind_ok] at h; obtain rfl := ok_inj h; exact ⟨_, rfl⟩
-        · obtain rfl := ok_inj h; exact ⟨_, rfl⟩
-      · exact htail hold { row with incarnation.send := s, incarnation.congestion := { row.incarnation.congestion with recovery := r, repair := r1 } } ha h1 h2 h3 h
-    · exact htail hold { row with incarnation.congestion := { row.incarnation.congestion with recovery := r } } ha h1 h2 h3 h
+  have htail : ∀ {mss tsRoom epHolds out},
+      TcpEffect.PlanNewTxTail iR iM eR eM row u mss tsRoom epHolds out →
+      ∃ pl, out = output.Planned.Segment pl := by
+    intro mss tsRoom epHolds out ht
+    cases ht with
+    | persist_probe => exact ⟨_, rfl⟩
+    | keep_alive => exact ⟨_, rfl⟩
+    | ack => exact ⟨_, rfl⟩
+    | no_ack _ _ _ ack_none =>
+      obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM row
+      rw [ack_none] at ho'
+      obtain rfl := ok_inj ho'
+      obtain ⟨pl, hpl⟩ := hsome ha h1 h2 h3
+      cases hpl
+  cases (TcpEffect.plan_new_tx_effect iR iM eR eM row u counted p).mp h with
+  | ecn_hold _ hecn => exact plan_ecn_hold_ack_owed iR iM eR eM row u p hecn ha h1 h2 h3
+  | send => exact ⟨_, rfl⟩
+  | zero_text _ _ _ _ _ _ _ _ _ tail_run => exact htail tail_run
+  | held_by_ep _ _ _ _ _ _ tail_run => exact htail tail_run
 
 end AckNotNothing
 
@@ -619,112 +396,69 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     have text_ne : ∀ (c2 : conn.Conn B E) (text : U64),
         output.Conn.plan_new_text iR iM eR eM c2 u text = ok output.Planned.Nothing → False := by
       intro c2 text h
-      unfold output.Conn.plan_new_text at h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          cases ok_inj h
-        · cases ok_inj h
-      · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h <;> simp only [lift, bind_ok] at h <;> cases ok_inj h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-          · obtain ⟨o, _, h⟩ := bind_ok_inv h
-            cases o with
-            | some _ => cases ok_inj h
-            | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
+      have hsub : ∀ {out}, TcpEffect.PlanNewTextRun iR iM eR eM c2 u text out →
+          out = output.Planned.Nothing → False := by
+        intro out ht heq
+        cases ht with
+        | segment => cases heq
+        | persist => cases heq
+        | keep_alive => cases heq
+        | ack => cases heq
+        | no_ack => simp only [hu_gt, ↓reduceIte] at heq; cases heq
+      exact hsub ((TcpEffect.plan_new_text_effect iR iM eR eM c2 u text output.Planned.Nothing).mp h) rfl
     have tx_ne : ∀ (c2 : conn.Conn B E) (counted : Bool),
         output.Conn.plan_new_tx iR iM eR eM c2 u counted = ok output.Planned.Nothing → False := by
       intro c2 counted h
-      unfold output.Conn.plan_new_tx at h
-      by_cases hth : c2.incarnation.ecn.timer_hold = true
-      · rw [ite_eq_left hth, TcpLayerTopTimersPlan.plan_ecn_hold_eq] at h
-        obtain ⟨m, _, h⟩ := bind_ok_inv h
-        obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h; simp only [lift, bind_ok] at h
-            split at h <;> cases ok_inj h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h
-            · simp only [lift, bind_ok] at h; cases ok_inj h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h
-              split at h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-              · obtain ⟨o, _, h⟩ := bind_ok_inv h
-                cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · simp only [lift, bind_ok] at h; cases ok_inj h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-            · obtain ⟨o, _, h⟩ := bind_ok_inv h
-              cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
-      · rw [ite_eq_right hth] at h
-        obtain ⟨m, _, h⟩ := bind_ok_inv h
-        obtain ⟨ts_room, _, h⟩ := bind_ok_inv h
-        obtain ⟨⟨r, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-        obtain ⟨hold, _, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨⟨s, r1, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h <;> (try simp only [lift, bind_ok] at h) <;> cases ok_inj h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain ⟨_, _, h⟩ := bind_ok_inv h
-              simp only [lift, bind_ok] at h; split at h <;> cases ok_inj h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h
-              split at h
-              · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-              · obtain ⟨o, _, h⟩ := bind_ok_inv h
-                cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
-        · obtain ⟨_, _, h⟩ := bind_ok_inv h
-          split at h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h; obtain ⟨_, _, h⟩ := bind_ok_inv h
-            simp only [lift, bind_ok] at h; split at h <;> cases ok_inj h
-          · obtain ⟨_, _, h⟩ := bind_ok_inv h
-            split at h
-            · obtain ⟨_, _, h⟩ := bind_ok_inv h; cases ok_inj h
-            · obtain ⟨o, _, h⟩ := bind_ok_inv h
-              cases o with | some _ => cases ok_inj h | none => simp only [hu_gt, ↓reduceIte] at h; cases ok_inj h
+      have htail : ∀ {mss tsRoom epHolds out},
+          TcpEffect.PlanNewTxTail iR iM eR eM c2 u mss tsRoom epHolds out →
+          out = output.Planned.Nothing → False := by
+        intro mss tsRoom epHolds out ht heq
+        cases ht with
+        | persist_probe => cases heq
+        | keep_alive => cases heq
+        | ack => cases heq
+        | no_ack => simp only [hu_gt, ↓reduceIte] at heq; cases heq
+      have hecn : output.Conn.plan_ecn_hold iR iM eR eM c2 u = ok output.Planned.Nothing → False := by
+        intro he
+        have hecn_tail : ∀ {out}, TcpEffect.PlanEcnHoldTail iR iM eR eM c2 u out →
+            out = output.Planned.Nothing → False := by
+          intro out ht heq
+          cases ht with
+          | bare_fin => cases heq
+          | keep_alive => cases heq
+          | ack => cases heq
+          | no_ack => simp only [hu_gt, ↓reduceIte] at heq; cases heq
+        cases (TcpEffect.plan_ecn_hold_effect iR iM eR eM c2 u output.Planned.Nothing).mp he with
+        | zero_text _ _ _ _ _ _ _ _ tail_run => exact hecn_tail tail_run rfl
+        | no_room _ _ _ _ tail_run => exact hecn_tail tail_run rfl
+      cases (TcpEffect.plan_new_tx_effect iR iM eR eM c2 u counted output.Planned.Nothing).mp h with
+      | ecn_hold _ he => exact hecn he
+      | zero_text _ _ _ _ _ _ _ _ _ tail_run => exact htail tail_run rfl
+      | held_by_ep _ _ _ _ _ _ tail_run => exact htail tail_run rfl
     have cold_ne : output.Conn.plan_new_cold iR iM eR eM c1 u = ok output.Planned.Nothing → False := by
       intro h
-      unfold output.Conn.plan_new_cold at h
-      obtain ⟨limited, -, h⟩ := bind_ok_inv h
-      cases limited with
-      | some _ => cases ok_inj h
-      | none =>
-        simp only [lift, bind_ok] at h
-        split at h
-        · unfold output.Conn.plan_new_initial at h
-          simp only [lift, bind_ok] at h
-          split at h
-          · exact tx_ne c1 true h
-          · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h
-            simp only [uncurry_apply_pair] at h
-            exact text_ne { c1 with incarnation.agreed := a } text h
-        · exact tx_ne c1 false h
-    unfold output.Conn.plan_new at h
-    rw [hu1, bind_ok] at h
-    simp only [hu_ne, ↓reduceIte, lift, bind_ok] at h
-    split at h
-    · exact cold_ne h
-    · obtain ⟨⟨a, text⟩, _, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      exact text_ne { c1 with incarnation.agreed := a } text h
+      match (TcpEffect.plan_new_cold_effect iR iM eR eM c1 u output.Planned.Nothing).mp h with
+      | .initial (initial_ok := hinit) .. =>
+        match (TcpEffect.plan_new_initial_effect iR iM eR eM c1 u output.Planned.Nothing).mp hinit with
+        | .cold_tx (tx_ok := htx) .. => exact tx_ne c1 true htx
+        | .hot_pos (text := text) (text_ok := htxt) .. => exact text_ne c1 text htxt
+        | .hot_zero (text_ok := htxt) .. => exact text_ne c1 0#u64 htxt
+      | .tx (tx_ok := htx) .. => exact tx_ne c1 false htx
+    match (TcpEffect.plan_new_effect iR iM eR eM c1 output.Planned.Nothing).mp h with
+    | .ack_only (unsent_zero := hz) .. =>
+      rw [hz] at hu1
+      exact hu_ne (ok_inj hu1).symm
+    | .cold (unsent := u1) (unsent_ok := hu') (cold_ok := hcold) .. =>
+      rw [hu'] at hu1
+      rw [show u1 = u from ok_inj hu1] at hcold
+      exact cold_ne hcold
+    | .warm_zero (unsent_zero := hz) .. =>
+      rw [hz] at hu1
+      exact hu_ne (ok_inj hu1).symm
+    | .warm_pos (unsent := u1) (text := text) (unsent_ok := hu') (text_ok := htxt) .. =>
+      rw [hu'] at hu1
+      rw [show u1 = u from ok_inj hu1] at htxt
+      exact text_ne c1 text htxt
   have opened : TcpEffect.Opened row.incarnation.state := by
     rcases hst with h | h | h | h | h | h <;> simp [TcpEffect.Opened, h]
   rw [TcpEffect.plan_of_opened _ _ _ _ opened] at hplan
@@ -735,16 +469,8 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     rw [TcpEffect.segment_or_nothing_eq] at hopen; cases ok_inj hopen
   | fresh _ _ hopen => exact hnew_ne row hu hopen
   | owed _ _ hopen =>
-    unfold output.Conn.plan_owed at hopen
-    obtain ⟨o, _, hopen⟩ := bind_ok_inv hopen
-    cases o with
-    | none => exact hnew_ne row hu hopen
-    | some _ =>
-      obtain ⟨_, _, hopen⟩ := bind_ok_inv hopen
-      split at hopen
-      · obtain ⟨ack, _, hopen⟩ := bind_ok_inv hopen
-        cases ack <;> cases ok_inj hopen
-      · cases ok_inj hopen
+    cases (TcpEffect.plan_owed_effect iR iM eR eM row output.Planned.Nothing).mp hopen with
+    | none _ hnew => exact hnew_ne row hu hnew
 
 #print axioms plan_ne_nothing_of_unsent_pos
 

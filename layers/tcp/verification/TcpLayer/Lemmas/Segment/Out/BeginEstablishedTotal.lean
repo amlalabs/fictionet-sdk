@@ -15,6 +15,9 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.RunAt
+import TcpLayer.Effect.Output.SendableCounted
+import TcpLayer.Effect.Output.CopyText
+import TcpLayer.Effect.Output.Outgoing
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,63 +58,47 @@ theorem sendable_counted_bounds (c : conn.Conn B E) (unsent mss v : U64)
           then 1 else TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val) ≤
             c.incarnation.send_cold.iw_sent.val →
         v.val ≤ c.incarnation.send.max.val - c.incarnation.send.next.val) := by
-  unfold output.Conn.sendable_counted at h
-  obtain ⟨t, ht, h⟩ := bind_ok_inv h
-  obtain ⟨⟨phase0, timeout⟩, hphase0, h⟩ := bind_ok_inv h
-  have samePhase : phase0 = c.incarnation.congestion.recovery := by
-    cases phase : c.incarnation.congestion.recovery <;> rw [phase] at hphase0 <;>
-      exact (Prod.mk.inj (ok_inj hphase0)).1.symm
-  obtain ⟨limit, hlimit, h⟩ := bind_ok_inv h
-  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
-  obtain ⟨fast, hfast, h⟩ := bind_ok_inv h
-  rw [samePhase] at hfast
-  have edgeVal := add_ok _ _ _ hedge
-  have notTimeout : timeout = false ↔ c.incarnation.congestion.recovery ≠ .Timeout := by
-    cases phase : c.incarnation.congestion.recovery <;> rw [phase] at hphase0 <;>
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hphase0) <;> simp
-  -- The counted planner uses one segment while the initial window fits in one SMSS.
-  have limitVal : limit.val =
-      if c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
-          c.incarnation.congestion.recovery ≠ .Timeout
-      then 1 else TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val := by
-    have guard : (((c.incarnation.congestion.cwnd ≤ c.incarnation.congestion.mss) &&
-        !timeout) = true) ↔ c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
-        c.incarnation.congestion.recovery ≠ .Timeout := by
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq]
-      exact and_congr Iff.rfl notTimeout
-    split at hlimit
-    · rename_i small
-      rw [ite_eq_left (guard.mp small)]
-      obtain rfl := ok_inj hlimit
-      rfl
-    · rename_i large
-      rw [ite_eq_right (fun small => large (guard.mpr small))]
-      exact initial_window_segments_val _ _ hlimit
-  have noFast (outside : c.incarnation.congestion.recovery ≠ .Fast) : fast = false := by
-    cases phase : c.incarnation.congestion.recovery with
-    | None => rw [phase] at hfast; exact (ok_inj hfast).symm
-    | Fast => exact (outside phase).elim
-    | Timeout => rw [phase] at hfast; exact (ok_inj hfast).symm
-  refine ⟨t, ht, ?_⟩
-  split at h
-  · obtain ⟨room, hroom, h⟩ := bind_ok_inv h
-    have hv := TcpEffect.min64_val h
+  match (TcpEffect.sendable_counted_effect iR iM eR eM c unsent mss v).mp h with
+  | .capped (text := t) (text_ok := ht) (rem_ok := hroom) (min_ok := hmin) .. =>
+    have hv := TcpEffect.min64_val hmin
     obtain ⟨actual, actualRun, roomVal⟩ := ok_of_spec (sub0_spec c.incarnation.send.max c.incarnation.send.next)
     rw [hroom] at actualRun
     obtain rfl := ok_inj actualRun
-    exact ⟨by omega, fun _ _ _ => by omega⟩
-  · rename_i uncapped
-    obtain rfl := ok_inj h
-    refine ⟨Nat.le_refl _, fun outside edgeEq exhausted => ?_⟩
+    exact ⟨t, ht, by omega, fun _ _ _ => by omega⟩
+  | .uncapped (text := t) (segments := limit) (iss1 := edge)
+      (text_ok := ht) (seg_ok := hlimit) (iss1_ok := hedge) (no_cap := uncapped) =>
+    have edgeVal := add_ok _ _ _ hedge
+    have singleIff : TcpEffect.sendableSingleIwSeg c = true ↔
+        c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+        c.incarnation.congestion.recovery ≠ .Timeout := by
+      unfold TcpEffect.sendableSingleIwSeg
+      cases c.incarnation.congestion.recovery <;> simp [UScalar.le_equiv]
+    have limitVal : limit.val =
+        if c.incarnation.congestion.cwnd.val ≤ c.incarnation.congestion.mss.val ∧
+            c.incarnation.congestion.recovery ≠ .Timeout
+        then 1 else TcpProtoSpec.initialWindowSegments c.incarnation.congestion.mss.val := by
+      by_cases hs : TcpEffect.sendableSingleIwSeg c = true
+      · simp only [hs, ↓reduceIte] at hlimit
+        obtain rfl := ok_inj hlimit
+        rw [ite_eq_left (singleIff.mp hs)]
+        rfl
+      · simp only [hs, ↓reduceIte] at hlimit
+        rw [ite_eq_right (fun hcond => hs (singleIff.mpr hcond))]
+        exact initial_window_segments_val _ _ hlimit
+    refine ⟨t, ht, Nat.le_refl _, fun outside edgeEq exhausted => ?_⟩
     have sameEdge : c.incarnation.send.una = edge := UScalar.eq_of_val_eq (by
-      rw [edgeVal]
-      exact edgeEq)
+      rw [edgeVal]; exact edgeEq)
     have nativeCount : c.incarnation.send_cold.iw_sent >= limit := by
       change limit.val ≤ c.incarnation.send_cold.iw_sent.val
-      rw [limitVal]
-      exact exhausted
-    have fastFalse := noFast outside
-    exact (uncapped (by simp [sameEdge, fastFalse, nativeCount])).elim
+      rw [limitVal]; exact exhausted
+    have hcapTrue : TcpEffect.sendableIwCapGuard c edge limit = true := by
+      unfold TcpEffect.sendableIwCapGuard
+      cases hrec : c.incarnation.congestion.recovery with
+      | Fast => exact (outside hrec).elim
+      | None => simp [sameEdge, nativeCount]
+      | Timeout => simp [sameEdge, nativeCount]
+    rw [hcapTrue] at uncapped
+    cases uncapped
 
 /-- The text `sendable_counted` allows is at most the ordinary byte planner's text. -/
 theorem sendable_counted_le (c : conn.Conn B E) (unsent mss v : U64)
@@ -246,76 +233,82 @@ theorem copy_text_facts (c : conn.Conn B E) (sum : fictionet_codec.checksum.Inte
           else c.send_buffer.start.val + offset.val - st.length)).take out.length ∧
       out'.val.length = out.length ∧
       sum' = out'.val.foldl CodecMeaning.ibyte sum := by
-  unfold output.Conn.copy_text at h
-  obtain ⟨⟨first, second⟩, hra, h⟩ := bind_ok_inv h
-  obtain ⟨st, hst, hlen, hval⟩ := run_at_facts iR iM _ _ _ _ _ hra
-  refine ⟨st, hst, ?_⟩
-  simp only [Slice.len_val] at hlen hval
-  have hol : out.length = out.val.length := rfl
-  have hfl : first.length = first.val.length := rfl
-  have hsl : second.length = second.val.length := rfl
-  obtain ⟨⟨sm, back⟩, hsm, h⟩ := bind_ok_inv h
-  obtain ⟨⟨sm', back'⟩, hsm', hsmv, hsml, hback⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := Slice.len first } out
-      (by simp only [Slice.len_val]; omega))
-  rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hsm'] at hsm
-  obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hsm)
-  subst e1 e2
-  simp only [Slice.len_val] at hsmv hsml hback
-  obtain ⟨⟨n1, sum1, s1⟩, hc1, h⟩ := bind_ok_inv h
-  obtain ⟨r1, hr1, hcopied1⟩ := ok_of_spec (CodecMeaning.copy_spec sum first sm' (by
-    rw [← hfl]; exact hsml.symm) (by simp only [Slice.length] at hsz; omega))
-  have hsum1 := hcopied1.sum
-  have hs1v := hcopied1.copied
-  rw [hc1] at hr1
-  have e3 := ok_inj hr1
-  subst e3
-  simp only at hsum1 hs1v
-  obtain ⟨b, hb, h⟩ := bind_ok_inv h
-  have hbv : b = decide (second.length = 0) := by
-    unfold core.slice.Slice.is_empty at hb; exact (ok_inj hb).symm
-  have hback' : ∀ s', (back' s').val = out.val.setSlice! 0 s'.val := hback
-  split at h
-  · rename_i hbt
-    rw [hbv] at hbt
-    have h0 : second.val.length = 0 := by simpa [hsl] using hbt
-    have e4 := ok_inj h
-    simp only [Prod.mk.injEq] at e4
-    obtain ⟨rfl, rfl⟩ := e4
+  generalize hres : (sum', out') = res at h
+  match (TcpEffect.copy_text_effect iR iM eR eM c sum offset out res).mp h with
+  | .single (first := first) (second := second) (s := sm) (s1 := s1) (sum1 := sum1) (back1 := back)
+      (run_at := hra) (slice1 := hsm) (copy1 := hc1) (empty := hb) .. =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hres
+    obtain ⟨st, hst, hlen, hval⟩ := run_at_facts iR iM _ _ _ _ _ hra
+    refine ⟨st, hst, ?_⟩
+    simp only [Slice.len_val] at hlen hval
+    have hol : out.length = out.val.length := rfl
+    have hfl : first.length = first.val.length := rfl
+    have hsl : second.length = second.val.length := rfl
+    obtain ⟨⟨sm', back'⟩, hsm', hsmv, hsml, hback⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := Slice.len first } out
+        (by simp only [Slice.len_val]; omega))
+    rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hsm'] at hsm
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hsm); subst e1 e2
+    simp only [Slice.len_val] at hsmv hsml hback
+    obtain ⟨r1, hr1, hcopied1⟩ := ok_of_spec (CodecMeaning.copy_spec sum first sm' (by
+      rw [← hfl]; exact hsml.symm) (by simp only [Slice.length] at hsz; omega))
+    have hsum1 := hcopied1.sum
+    have hs1v := hcopied1.copied
+    rw [hc1] at hr1; have e3 := ok_inj hr1; subst e3
+    simp only at hsum1 hs1v
+    have hbv : decide (second.length = 0) = true := by
+      unfold core.slice.Slice.is_empty at hb; exact ok_inj hb
+    have h0 : second.val.length = 0 := by simpa [hsl] using hbv
+    have hback' : ∀ s', (back' s').val = out.val.setSlice! 0 s'.val := hback
     have hfo : first.val.length = out.val.length := by omega
     have hsec : second.val = [] := List.eq_nil_of_length_eq_zero h0
     rw [hsec, List.append_nil] at hval
     have hv : (back' s1).val = first.val := by
       rw [hback', hs1v, setSlice_eq' _ _ (by omega)]
-    refine ⟨by rw [hv, ← hval], by rw [hv, hfo], by rw [hsum1, hv]⟩
-  · have hout1 : (back' s1).val = first.val ++ out.val.drop first.val.length := by
+    exact ⟨by rw [hv, ← hval], by rw [hv, hfo], by rw [hsum1, hv]⟩
+  | .wrapped (first := first) (second := second) (s := sm) (s1 := s1) (s2 := sm2) (s3 := s3)
+      (sum1 := sum1) (sum2 := sum2) (back1 := back) (back2 := back2)
+      (run_at := hra) (slice1 := hsm) (copy1 := hc1) (slice2 := hsm2) (copy2 := hc2) .. =>
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hres
+    obtain ⟨st, hst, hlen, hval⟩ := run_at_facts iR iM _ _ _ _ _ hra
+    refine ⟨st, hst, ?_⟩
+    simp only [Slice.len_val] at hlen hval
+    have hol : out.length = out.val.length := rfl
+    have hfl : first.length = first.val.length := rfl
+    have hsl : second.length = second.val.length := rfl
+    obtain ⟨⟨sm', back'⟩, hsm', hsmv, hsml, hback⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := Slice.len first } out
+        (by simp only [Slice.len_val]; omega))
+    rw [Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hsm'] at hsm
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hsm); subst e1 e2
+    simp only [Slice.len_val] at hsmv hsml hback
+    obtain ⟨r1, hr1, hcopied1⟩ := ok_of_spec (CodecMeaning.copy_spec sum first sm' (by
+      rw [← hfl]; exact hsml.symm) (by simp only [Slice.length] at hsz; omega))
+    have hsum1 := hcopied1.sum
+    have hs1v := hcopied1.copied
+    rw [hc1] at hr1; have e3 := ok_inj hr1; subst e3
+    simp only at hsum1 hs1v
+    have hback' : ∀ s', (back' s').val = out.val.setSlice! 0 s'.val := hback
+    have hout1 : (back' s1).val = first.val ++ out.val.drop first.val.length := by
       rw [hback', hs1v]
       unfold List.setSlice!
       simp only [List.take_zero, List.nil_append, Nat.zero_add]
       rw [List.take_of_length_le (by omega), show min first.val.length (out.val.length - 0) =
         first.val.length by omega]
-    obtain ⟨⟨sm2, back2⟩, hsm2, h⟩ := bind_ok_inv h
     obtain ⟨⟨sm2', back2'⟩, hsm2', hsm2v, hsm2l, hback2⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeFromUsizeSlice.index_mut.step_spec
         { start := Slice.len first } (back' s1) (by simp only [Slice.len_val, Slice.length]; rw [hout1]; simp))
     rw [Slice.index_mut_SliceIndexRangeFromUsizeSliceInst, hsm2'] at hsm2
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hsm2)
-    subst e1 e2
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj hsm2); subst e1 e2
     simp only [Slice.len_val] at hsm2v hsm2l hback2
-    obtain ⟨⟨n2, sum2, s3⟩, hc2, h⟩ := bind_ok_inv h
     obtain ⟨r2, hr2, hcopied2⟩ := ok_of_spec (CodecMeaning.copy_spec sum1 second sm2' (by
       have : sm2'.val.length = sm2'.length := rfl
       rw [← hsl, this, hsm2l]; simp only [Slice.length]; rw [hout1]; simp; omega)
       (by simp only [Slice.length] at hsz; omega))
     have hsum2 := hcopied2.sum
     have hs3v := hcopied2.copied
-    rw [hc2] at hr2
-    have e3 := ok_inj hr2
-    subst e3
+    rw [hc2] at hr2; have e3 := ok_inj hr2; subst e3
     simp only at hsum2 hs3v
-    have e4 := ok_inj h
-    simp only [Prod.mk.injEq] at e4
-    obtain ⟨rfl, rfl⟩ := e4
     have hback2' : ∀ s', (back2' s').val = (back' s1).val.setSlice! first.val.length s'.val := hback2
     have hv : (back2' s3).val = first.val ++ second.val := by
       rw [hback2', hs3v, hout1, CodecMeaning.setSlice_eq _ _ _ (by simp; omega),
@@ -330,33 +323,22 @@ theorem outgoing_facts (c : conn.Conn B E) (pl : output.Plan) (win : U16)
       (∀ k, k = 0 ∨ k = 1 ∨ k = 4 → o.flags.val.testBit k = pl.flags.val.testBit k) ∧
       (pl.flags.val.testBit 4 = true → o.acknowledgment.val = c.incarnation.recv.next.val % 4294967296) := by
   have hbits := fun k hk => outgoing_bit iR iM eR eM c pl win o k hk h
-  unfold output.Conn.outgoing at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨⟨c1, ack⟩, hack, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨⟨e, ecn_on⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨e1, ecn_en⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s0, fl0⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨fl1, urg⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨sq, hsq, h⟩ := bind_ok_inv h
-  obtain ⟨op, -, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  refine ⟨wire_val _ _ hsq, hbits, fun hb => ?_⟩
-  have hiv : i = pl.flags &&& arrive.ACK := (ok_inj hi).symm
-  have hne : i ≠ 0#u8 := by
-    intro e
-    have := congrArg UScalar.val e
-    rw [hiv, UScalar.val_and] at this
-    have h16 : (arrive.ACK : U8).val = 2 ^ 4 := arrive.ACK_val
-    rw [h16, Nat.and_two_pow, hb] at this
-    simp at this
-  have hc : (i != 0#u8) = true := by simpa using hne
-  rw [hc] at hack
-  simp only [↓reduceIte] at hack
-  obtain ⟨a1, ha1, hack⟩ := bind_ok_inv hack
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hack)
-  exact wire_val _ _ ha1
+  have hrun := (TcpEffect.outgoing_effect iR iM eR eM c pl win o).mp h
+  clear h
+  cases hrun with
+  | mk hack _ hsq _ =>
+    refine ⟨wire_val _ _ hsq, hbits, fun hb => ?_⟩
+    cases hack with
+    | ack _ ha1 => exact wire_val _ _ ha1
+    | no_ack hno =>
+      have h0 : (pl.flags &&& arrive.ACK) ≠ 0#u8 := by
+        intro e
+        have := congrArg UScalar.val e
+        rw [UScalar.val_and] at this
+        have h16 : (arrive.ACK : U8).val = 2 ^ 4 := arrive.ACK_val
+        rw [h16, Nat.and_two_pow, hb] at this
+        simp at this
+      exact absurd (bne_iff_ne.mpr h0) (by rw [hno]; decide)
 
 /-- Octets of the translation as the spec's octets. -/
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l

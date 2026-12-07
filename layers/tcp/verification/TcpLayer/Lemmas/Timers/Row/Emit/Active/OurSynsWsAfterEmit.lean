@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Effect.Output.FillSack
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -261,115 +262,6 @@ end CoreActiveFields
 
 section WireAndSynActiveFields
 
-private theorem fill_sack_loop0_preserves
-    (a : Array U64 4#usize) (max_blocks : Usize) (rows : Slice assemble.Run)
-    (len rlen : Usize) :
-    ∀ n (opts : fictionet_proto_tcp.segment.Summary) (used : Array Usize 4#usize)
-      (out r : Usize) (opts' : fictionet_proto_tcp.segment.Summary)
-      (used' : Array Usize 4#usize) (out' : Usize),
-      4 - r.val = n →
-      output.Conn.fill_sack_loop0 a opts max_blocks rows len used out r rlen =
-        ok (opts', used', out') →
-      opts'.mss = opts.mss ∧ opts'.window_scale = opts.window_scale ∧
-      opts'.timestamps = opts.timestamps ∧ opts'.sack_permitted = opts.sack_permitted := by
-  intro n
-  induction n with
-  | zero =>
-    intro opts used out r opts' used' out' hn h
-    rw [output.Conn.fill_sack_loop0] at h
-    have hge : ¬ (r < 4#usize) := by
-      intro hlt; have : r.val < 4 := hlt; omega
-    have hcond : ¬ (((r < rlen) && (r < 4#usize)) && (out < max_blocks)) = true := by
-      simp [hge]
-    rw [ite_eq_right hcond] at h
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  | succ n ih =>
-    intro opts used out r opts' used' out' hn h
-    rw [output.Conn.fill_sack_loop0] at h
-    split at h
-    · rename_i hcond
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨⟨opts1, used1, out1⟩, h1, h⟩ := bind_ok_inv h
-      have ho1 : opts1.mss = opts.mss ∧ opts1.window_scale = opts.window_scale ∧
-          opts1.timestamps = opts.timestamps ∧ opts1.sack_permitted = opts.sack_permitted := by
-        split at h1
-        · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h1)
-          exact ⟨rfl, rfl, rfl, rfl⟩
-        · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h1)
-          exact ⟨rfl, rfl, rfl, rfl⟩
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨r1, hr1, h⟩ := bind_ok_inv h
-      have hr1v : r1.val = r.val + 1 := add_ok _ _ _ hr1
-      have hr_lt : r.val < 4 := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-        exact hcond.1.2
-      have hres := ih opts1 used1 out1 r1 opts' used' out' (by omega) h
-      exact ⟨hres.1.trans ho1.1, hres.2.1.trans ho1.2.1,
-        hres.2.2.1.trans ho1.2.2.1, hres.2.2.2.trans ho1.2.2.2⟩
-    · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨rfl, rfl, rfl, rfl⟩
-
-private theorem fill_sack_loop1_preserves
-    (max_blocks : Usize) (rows : Slice assemble.Run) (len : Usize) :
-    ∀ n (opts : fictionet_proto_tcp.segment.Summary) (used : Array Usize 4#usize)
-      (out i : Usize) (opts' : fictionet_proto_tcp.segment.Summary) (out' : Usize),
-      len.val - i.val = n →
-      output.Conn.fill_sack_loop1 opts max_blocks rows len used out i = ok (opts', out') →
-      opts'.mss = opts.mss ∧ opts'.window_scale = opts.window_scale ∧
-      opts'.timestamps = opts.timestamps ∧ opts'.sack_permitted = opts.sack_permitted := by
-  intro n
-  induction n with
-  | zero =>
-    intro opts used out i opts' out' hn h
-    rw [output.Conn.fill_sack_loop1] at h
-    have hge : ¬ (i < len) := by
-      intro hlt; have : i.val < len.val := hlt; omega
-    have hcond : ¬ ((i < len) && (out < max_blocks)) = true := by
-      simp [hge]
-    rw [ite_eq_right hcond] at h
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  | succ n ih =>
-    intro opts used out i opts' out' hn h
-    rw [output.Conn.fill_sack_loop1] at h
-    split at h
-    · rename_i hcond
-      obtain ⟨_, _, h⟩ := bind_ok_inv h
-      obtain ⟨⟨opts1, used1, out1⟩, h1, h⟩ := bind_ok_inv h
-      have ho1 : opts1.mss = opts.mss ∧ opts1.window_scale = opts.window_scale ∧
-          opts1.timestamps = opts.timestamps ∧ opts1.sack_permitted = opts.sack_permitted := by
-        split at h1
-        · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-          obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h1)
-          exact ⟨rfl, rfl, rfl, rfl⟩
-        · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h1)
-          exact ⟨rfl, rfl, rfl, rfl⟩
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-      have hi1v : i1.val = i.val + 1 := add_ok _ _ _ hi1
-      have hi_lt : i.val < len.val := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-        exact hcond.1
-      have hres := ih opts1 used1 out1 i1 opts' out' (by omega) h
-      exact ⟨hres.1.trans ho1.1, hres.2.1.trans ho1.2.1,
-        hres.2.2.1.trans ho1.2.2.1, hres.2.2.2.trans ho1.2.2.2⟩
-    · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨rfl, rfl, rfl, rfl⟩
-
 /-- `output.Conn.fill_sack` modifies only SACK blocks and `sack_len`, preserving MSS,
 window scale, timestamps, and SACK-Permitted options. -/
 theorem fill_sack_preserves_header_opts {B E : Type}
@@ -379,34 +271,57 @@ theorem fill_sack_preserves_header_opts {B E : Type}
     (h : output.Conn.fill_sack iR iM eR eM c opts cap = ok opts') :
     opts'.mss = opts.mss ∧ opts'.window_scale = opts.window_scale ∧
     opts'.timestamps = opts.timestamps ∧ opts'.sack_permitted = opts.sack_permitted := by
-  unfold output.Conn.fill_sack at h
-  split at h
-  · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl⟩
-  · obtain ⟨rows, _, h⟩ := bind_ok_inv h
-    obtain ⟨first, _, h⟩ := bind_ok_inv h
-    obtain ⟨⟨opts1, used1, out1⟩, h1, h⟩ := bind_ok_inv h
-    have ho1 : opts1.mss = opts.mss ∧ opts1.window_scale = opts.window_scale ∧
-        opts1.timestamps = opts.timestamps ∧ opts1.sack_permitted = opts.sack_permitted := by
-      split at h1
-      · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-        obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-        obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-        obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-        obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h1)
-        exact ⟨rfl, rfl, rfl, rfl⟩
-      · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj h1)
-        exact ⟨rfl, rfl, rfl, rfl⟩
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨opts2, used2, out2⟩, h2, h⟩ := bind_ok_inv h
-    have ho2 := fill_sack_loop0_preserves _ _ _ _ _ _ _ _ _ _ _ _ _ rfl h2
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨opts3, out3⟩, h3, h⟩ := bind_ok_inv h
-    have ho3 := fill_sack_loop1_preserves _ _ _ _ _ _ _ _ _ _ rfl h3
-    simp only [uncurry_apply_pair, lift, bind_ok] at h
-    obtain rfl := ok_inj h
-    exact ⟨ho3.1.trans (ho2.1.trans ho1.1), ho3.2.1.trans (ho2.2.1.trans ho1.2.1),
-      ho3.2.2.1.trans (ho2.2.2.1.trans ho1.2.2.1), ho3.2.2.2.trans (ho2.2.2.2.trans ho1.2.2.2)⟩
+  let Keeps (a b : fictionet_proto_tcp.segment.Summary) : Prop :=
+    b.mss = a.mss ∧ b.window_scale = a.window_scale ∧
+    b.timestamps = a.timestamps ∧ b.sack_permitted = a.sack_permitted
+  have hpush : ∀ {rows idx o used out o1 used1},
+      TcpEffect.FillSackPush rows idx o used out (o1, used1) → Keeps o o1 := by
+    intro rows idx o used out o1 used1 hp
+    cases hp with
+    | mk => exact ⟨rfl, rfl, rfl, rfl⟩
+  have htrans : ∀ {a b d}, Keeps b d → Keeps a b → Keeps a d := by
+    intro a b d hbd hab
+    exact ⟨hbd.1.trans hab.1, hbd.2.1.trans hab.2.1, hbd.2.2.1.trans hab.2.2.1, hbd.2.2.2.trans hab.2.2.2⟩
+  match (TcpEffect.fill_sack_effect iR iM eR eM c opts cap opts').mp h with
+  | .zero .. => exact ⟨rfl, rfl, rfl, rfl⟩
+  | .fill (rows := rows) (options1 := options1) (options2 := options2) (options3 := options3)
+      (first_run := first_run) (recent_run := recent_run) (rest_run := rest_run) .. =>
+    have h1 : Keeps opts options1 := by
+      cases first_run with
+      | some _ hp => exact hpush hp
+      | none => exact ⟨rfl, rfl, rfl, rfl⟩
+    have hrecent : ∀ {start acc res},
+        Loop.LoopFold (TcpEffect.fillSackRecentLimit c.incarnation.recv_cold.sack_recent_len)
+          (TcpEffect.FillSackRecentStep c.incarnation.recv_cold.sack_recent cap rows c.early.len)
+          start acc res →
+        let (accO, _) := acc
+        let (resO, _) := res
+        Keeps opts accO → Keeps opts resO := by
+      intro start acc res hloop
+      induction hloop with
+      | done => exact fun hacc => hacc
+      | step _ st _ _ ih =>
+        intro hacc
+        apply ih
+        cases st with
+        | full | skip => exact hacc
+        | add _ _ _ _ _ _ hp _ => exact htrans (hpush hp) hacc
+    have h2 : Keeps opts options2 := hrecent recent_run h1
+    have hrest : ∀ {start acc res},
+        Loop.LoopFold c.early.len (TcpEffect.FillSackRestStep cap rows) start acc res →
+        let (accO, _) := acc
+        let (resO, _) := res
+        Keeps opts accO → Keeps opts resO := by
+      intro start acc res hloop
+      induction hloop with
+      | done => exact fun hacc => hacc
+      | step _ st _ _ ih =>
+        intro hacc
+        apply ih
+        cases st with
+        | full | skip => exact hacc
+        | add _ _ _ hp _ => exact htrans (hpush hp) hacc
+    exact hrest rest_run h2
 
 /-- **`RowMatchesInc.our_syns_ws` discharge** across non-crossing sends:
 - on any non-SYN send, `ourSyns` is unchanged;

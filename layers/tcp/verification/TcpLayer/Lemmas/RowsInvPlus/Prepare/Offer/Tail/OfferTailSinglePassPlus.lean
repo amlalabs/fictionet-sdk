@@ -476,8 +476,10 @@ theorem offer_tail_single_pass_plus
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
             ok (0#u8, nextRow, s.built) := by
         simp only [TcpEffect.plan_row_eq]
-        rw [hSynFalse, bind_ok, ite_eq_right (by decide), bind_ok,
-          show output.Conn.plan _ _ _ _ row = ok .Held from hp, bind_ok]
+        have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Held := hp
+        rw [hSynFalse, bind_ok, ite_eq_right (by decide), bind_ok, hPlanEq, bind_ok]
         rw [nextClock] at hHold
         exact hHold.symm ▸ by simp [nextRow, bind_ok]
       have hTail : TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, after) :=
@@ -581,7 +583,10 @@ theorem offer_tail_single_pass_plus
                     ok (PLAN_AGAIN, row2, s.built) := by
                 simp only [TcpEffect.plan_row_eq]
                 simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
-                rw [show output.Conn.plan _ _ _ _ row = ok (.Segment plan) from hp, bind_ok]
+                have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+                    mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan) := hp
+                rw [hPlanEq, bind_ok]
                 simp only [hPos, ↓reduceIte, hidle, hrto, hgt, hRest, bind_ok, uncurry_apply_pair]
               exact Or.inr ⟨row2, hPos, hRest, hPlanAgain, hcw, hme, by rwa [owes] at how, by rwa [noReset] at hrs⟩
           · exact Or.inl ⟨row.incarnation.cc, fun _ => rfl, Or.inr ⟨hPos, idle, rto, hidle, hrto, Or.inl ⟨hgt, rfl⟩⟩⟩
@@ -727,7 +732,10 @@ theorem offer_tail_single_pass_plus
               cases ob <;> (
                 simp only [TcpEffect.plan_row_eq]
                 simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
-                rw [show output.Conn.plan _ _ _ _ row = ok (.Segment plan) from hp, bind_ok]
+                have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+                    mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan) := hp
+                rw [hPlanEq, bind_ok]
                 rcases hCont with ⟨hnt, hreq⟩ | ⟨ht, idle, rto, hidle, hrto, hbr⟩
                 · have hrow2 : row2 = row := hreq.symm
                   rw [hrow2] at hEarlier hCheck hob ⊢
@@ -1046,7 +1054,10 @@ theorem offer_tail_single_pass_plus
             cases ob <;> (
               simp only [TcpEffect.plan_row_eq]
               simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
-              rw [show output.Conn.plan _ _ _ _ row = ok (.Segment plan) from hp, bind_ok]
+              have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                  mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+                  mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan) := hp
+              rw [hPlanEq, bind_ok]
               rcases hCont with ⟨hnt, hreq⟩ | ⟨ht, _, _, _, _, _⟩
               · have hrow2 : row2 = row := hreq.symm
                 rw [hrow2] at hEarlier hob ⊢
@@ -1058,7 +1069,10 @@ theorem offer_tail_single_pass_plus
           cases ob <;> (
             simp only [TcpEffect.plan_row_eq]
             simp only [hSynFalse, bind_ok, Bool.false_eq_true, ↓reduceIte]
-            rw [show output.Conn.plan _ _ _ _ row = ok (.Segment plan) from hp, bind_ok]
+            have hPlanEq : output.Conn.plan mem.coreconvertAsRefSelf_BufferSliceU8Inst
+                mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+                mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok (.Segment plan) := hp
+            rw [hPlanEq, bind_ok]
             rcases hCont with ⟨hnt, hreq⟩ | ⟨ht, idle, rto, hidle, hrto, hbr⟩
             · have hrow2 : row2 = row := hreq.symm
               rw [hrow2] at hEarlier hob ⊢

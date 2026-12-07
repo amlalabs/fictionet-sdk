@@ -27,6 +27,7 @@ import TcpLayer.Effect.Conn.ResetTsval
 import TcpLayer.Effect.Conn.TakeReport
 import TcpLayer.Effect.Conn.TimeWaitDue
 import TcpLayer.Effect.Conn.TxTsval
+import TcpLayer.Effect.Output.Tick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -404,18 +405,24 @@ theorem tick_time_wait_due_spec (c : conn.Conn B E) (now : U64)
       ok (closedRow { c with
         now := if c.now.val < now.val then now else c.now,
         reports := { c.reports with close := conn.CloseReport.Normal, pending := true } }) := by
-  unfold output.Conn.tick
-  have hnow : (if now > c.now then ok now else ok c.now) =
-      ok (if c.now.val < now.val then now else c.now) := by
+  have hnow : TcpEffect.tickClock c now = if c.now.val < now.val then now else c.now := by
+    unfold TcpEffect.tickClock
     by_cases h : c.now.val < now.val
     · have h' : now > c.now := h; simp [h, h']
     · have h' : ¬ (now > c.now) := h; simp [h, h']
-  rw [hnow]
-  simp only [bind_ok, hdue]
-  obtain ⟨b, hb⟩ : ∃ b, seq.reached c.timers.wake now = ok b := by
-    exact TcpLayerTier1.reached_ok _ _
-  rw [hb]
-  cases b <;> simp [close_row_spec]
+  have hdue' : conn.Conn.time_wait_due iR iM eR eM (TcpEffect.tickClocked c now) now = ok true := by
+    unfold TcpEffect.tickClocked
+    rw [hnow]
+    exact hdue
+  obtain ⟨b, hb⟩ : ∃ b, seq.reached c.timers.wake now = ok b :=
+    TcpLayerTier1.reached_ok _ _
+  have hclose : arrive.Conn.close_row iR iM eR eM (TcpEffect.tickTwCloseRow c now) =
+      ok (closedRow { c with
+        now := if c.now.val < now.val then now else c.now,
+        reports := { c.reports with close := conn.CloseReport.Normal, pending := true } }) := by
+    rw [close_row_spec]
+    simp [closedRow, TcpEffect.tickTwCloseRow, hnow]
+  exact (TcpEffect.tick_effect iR iM eR eM c now _).mpr (.time_wait_close hdue' hb hclose)
 
 /-- `Conn::take_report`: only the row's reports change. With no report
 pending nothing changes. With one pending, the first report (`firstReport`)

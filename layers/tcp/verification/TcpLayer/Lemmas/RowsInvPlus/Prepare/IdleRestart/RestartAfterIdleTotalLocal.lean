@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Plan.SendablePickTotal
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Output.RestartAfterIdle
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -98,21 +99,20 @@ theorem restart_after_idle_total_local
         row2.owes = row.owes ∧ row2.reset = row.reset) ∧
       (row.incarnation.congestion.cwnd.val ≤ initialWindow row.incarnation.congestion.mss.val →
         reduced = false) := by
-  unfold output.Conn.restart_after_idle
   obtain ⟨idle, hidle, _⟩ := TcpLayerTopTimersPlan.sub0_exists now row.incarnation.last_send
   obtain ⟨rto, hrto, _⟩ := TcpEffect.rto_ms_exists
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
-  rw [hidle, bind_ok, hrto, bind_ok]
   cases halg : row.settings.algorithm with
   | Reno =>
     obtain ⟨c2, hc2, hcwnd, hss, hmss', hrec, hrv, hda, hrp, hre⟩ :=
       TcpLayerTopTimersEmitSent.idle_restart_spec row.incarnation.congestion idle rto hmss
-    dsimp only
-    rw [hc2]
-    simp only [bind_ok, uncurry_apply_pair]
+    have hrun := (TcpEffect.restart_after_idle_effect
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row now _).mpr (.reno hidle hrto halg hc2)
     refine ⟨decide (c2.cwnd < row.incarnation.congestion.cwnd),
-      { row with incarnation.congestion := c2, incarnation.cc := row.incarnation.cc }, rfl, ?_, ?_, ?_⟩
+      { row with incarnation.congestion := c2, incarnation.cc := row.incarnation.cc }, hrun, ?_, ?_, ?_⟩
     · intro hfalse
       have hnotlt : ¬ c2.cwnd.val < row.incarnation.congestion.cwnd.val := by
         simpa [decide_eq_false_iff_not] using hfalse
@@ -141,11 +141,12 @@ theorem restart_after_idle_total_local
     obtain ⟨c2, cb2, hc2, hcwnd, hss, hmss', hrec, hrv, hda, hrp, hre⟩ :=
       TcpLayerTopTimersEmitSent.cubic_idle_restart_spec
         row.incarnation.congestion row.incarnation.cc.cubic idle rto hmss
-    dsimp only
-    rw [hc2]
-    simp only [bind_ok, uncurry_apply_pair]
+    have hrun := (TcpEffect.restart_after_idle_effect
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row now _).mpr (.cubic hidle hrto halg hc2)
     refine ⟨decide (c2.cwnd < row.incarnation.congestion.cwnd),
-      { row with incarnation.congestion := c2, incarnation.cc := { cubic := cb2 } }, rfl, ?_, ?_, ?_⟩
+      { row with incarnation.congestion := c2, incarnation.cc := { cubic := cb2 } }, hrun, ?_, ?_, ?_⟩
     · intro hfalse
       have hnotlt : ¬ c2.cwnd.val < row.incarnation.congestion.cwnd.val := by
         simpa [decide_eq_false_iff_not] using hfalse

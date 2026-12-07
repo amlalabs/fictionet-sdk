@@ -28,6 +28,12 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Output.NeedsFullHeader
+import TcpLayer.Effect.Output.SackBlocksCap
+import TcpLayer.Effect.Output.DataMssCold
+import TcpLayer.Effect.Output.Outgoing
+import TcpLayer.Effect.Output.Write
+import TcpLayer.Effect.Output.Options
 
 /-! # Row emit: the octets of a segment
 
@@ -112,47 +118,8 @@ private theorem outgoing_options {B E : Type}
     (o : fictionet_proto_tcp.segment.Outgoing)
     (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
     output.Conn.options iR iM eR eM c pl.flags (pl.text > 0#u64) = ok o.options := by
-  unfold output.Conn.outgoing at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨⟨c1, ack⟩, hc1, h⟩ := bind_ok_inv h
-  have hc1_eq : c1 = c := by
-    split at hc1
-    · obtain ⟨_, _, hc1⟩ := bind_ok_inv hc1; exact (Prod.mk.inj (ok_inj hc1)).1.symm
-    · exact (Prod.mk.inj (ok_inj hc1)).1.symm
-  rw [hc1_eq] at h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨e0, ecn_on⟩, he0, h⟩ := bind_ok_inv h
-  have he0_eq : e0 = c.incarnation.agreed.ecn := by
-    cases he : c.incarnation.agreed.ecn <;> rw [he] at he0 <;>
-      exact (Prod.mk.inj (ok_inj he0)).1.symm
-  obtain ⟨⟨e1, ecn_en⟩, he1, h⟩ := bind_ok_inv h
-  have he1_eq : e1 = c.incarnation.ecn.enabled := by
-    cases he : c.incarnation.ecn.enabled <;> rw [he] at he1 <;>
-      exact (Prod.mk.inj (ok_inj he1)).1.symm
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨s0, fl0⟩, hfl0, h⟩ := bind_ok_inv h
-  have hs0 : s0 = c.incarnation.send := by
-    split at hfl0
-    · obtain ⟨_, _, hfl0⟩ := bind_ok_inv hfl0
-      exact (Prod.mk.inj (ok_inj hfl0)).1.symm
-    · split at hfl0
-      · obtain ⟨_, _, hfl0⟩ := bind_ok_inv hfl0
-        obtain ⟨_, _, hfl0⟩ := bind_ok_inv hfl0
-        exact (Prod.mk.inj (ok_inj hfl0)).1.symm
-      · exact (Prod.mk.inj (ok_inj hfl0)).1.symm
-  subst hs0
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨opts, hopts, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  have hc_rest : { c with incarnation := { c.incarnation with
-      agreed := { c.incarnation.agreed with ecn := e0 },
-      send := c.incarnation.send,
-      ecn := { c.incarnation.ecn with enabled := e1 } } } = c := by
-    rw [he0_eq, he1_eq]
-  rw [hc_rest] at hopts
-  exact hopts
+  match (TcpEffect.outgoing_effect iR iM eR eM c pl win o).mp h with
+  | .mk (options_ok := hopts) .. => exact hopts
 
 section wire
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -162,60 +129,24 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 theorem write_out_len (c : conn.Conn B E) (b : output.Built) (out out' : Slice U8)
     (h : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
     out.length = b.header.val + (UScalar.cast UScalarTy.Usize b.plan.text).val := by
-  unfold output.Conn.write at h
-  simp only [lift, bind_ok] at h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hi1v := add_ok _ _ _ hi1
-  split at h
-  · simp at h
-  rename_i hne
-  have hlen : (↑out : List U8).length = i1.val := by simpa using hne
-  show out.val.length = _
-  rw [hlen, hi1v]
+  match (TcpEffect.output_write_effect iR iM eR eM c b out (true, out')).mp h with
+  | .written (totalLen := i1) (len_ok := hi1) (len_eq := hlen) .. =>
+    have hi1v := add_ok _ _ _ hi1
+    have hlen' : out.val.length = i1.val := by
+      have hv := congrArg UScalar.val hlen
+      rw [Slice.len_val] at hv
+      exact hv
+    show out.val.length = _
+    rw [hlen', hi1v]
 
-/-- `needs_full_header` is the SYN bit or the `COLD_TX` bit. -/
-theorem needs_full_header_val (c : conn.Conn B E) (pl : output.Plan) :
-    output.Conn.needs_full_header iR iM eR eM c pl =
-      ok ((pl.flags &&& arrive.SYN != 0#u8) || (c.incarnation.cold_mask &&& conn.COLD_TX != 0#u8)) := by
-  unfold output.Conn.needs_full_header
-  simp only [lift, bind_ok]
+export TcpEffect (needs_full_header_val)
 
 /-- `sack_blocks_cap` is at most four blocks. -/
 theorem sack_blocks_cap_le4 (c : conn.Conn B E) (ht : Bool) (k : Usize)
     (h : output.Conn.sack_blocks_cap iR iM eR eM c ht = ok k) : k.val ≤ 4 := by
-  unfold output.Conn.sack_blocks_cap at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := ok_inj h; simp
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨maxb, hmaxb, h⟩ := bind_ok_inv h
-  have hm4 : maxb.val ≤ 4 := by
-    split at hmaxb <;> (obtain rfl := ok_inj hmaxb; simp)
-  obtain ⟨raw, hraw, h⟩ := bind_ok_inv h
-  have hr4 : raw.val ≤ 4 := by
-    split at hraw
-    · rename_i hlt; obtain rfl := ok_inj hraw; scalar_tac
-    · obtain rfl := ok_inj hraw; exact hm4
-  split at h
-  · obtain rfl := ok_inj h; simp
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨fit, -, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  split at h
-  · obtain rfl := ok_inj h; exact hr4
-  · rename_i hge
-    obtain rfl := ok_inj h
-    have hcr : (UScalar.cast UScalarTy.U64 raw).val = raw.val := by
-      rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simp; omega)
-    have hfr : fit.val ≤ raw.val := by
-      have : ¬ (UScalar.cast UScalarTy.U64 raw).val < fit.val := hge
-      omega
-    rw [UScalar.cast_val_eq]
-    have h8 : 8 ≤ 2 ^ UScalarTy.Usize.numBits := by
-      rcases System.Platform.numBits_eq with e | e <;> simp [UScalarTy.numBits, e]
-    have : fit.val % 2 ^ UScalarTy.Usize.numBits = fit.val := Nat.mod_eq_of_lt (by omega)
-    show fit.val % 2 ^ UScalarTy.Usize.numBits ≤ 4
-    omega
+  rw [TcpEffect.sack_blocks_cap_eq] at h
+  obtain rfl := ok_inj h
+  exact TcpEffect.sackBlocksCapValue_le4 c ht
 
 
 /-- The SACK blocks `options` puts on a segment: none on a SYN, and otherwise none, or on an ACK
@@ -230,58 +161,29 @@ theorem options_sack (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (flags :
         ∃ s0, output.Conn.fill_sack iR iM eR eM c s0 k = ok s) := by
   have hsyn_ne : ((flags &&& arrive.SYN) != 0#u8) = flags.val.testBit 1 :=
     testBit_and_mask_ne_zero flags arrive.SYN 1 (by simp [arrive.SYN_eq])
-  unfold output.Conn.options at h
-  obtain ⟨opts0, hopts0, h⟩ := bind_ok_inv h
-  have h0 : opts0.sack_len.val = 0 := by
-    unfold fictionet_proto_tcp.segment.Summary.absent at hopts0
-    obtain rfl := ok_inj hopts0; rfl
-  obtain ⟨⟨st0, stamps_on⟩, hst0, h⟩ := bind_ok_inv h
-  have hst0_eq : st0 = c.incarnation.agreed.stamps := by
-    cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hst0 <;>
-      exact (Prod.mk.inj (ok_inj hst0)).1.symm
-  have hc_st : { c with incarnation := { c.incarnation with
-      agreed := { c.incarnation.agreed with stamps := st0 } } } = c := by
-    rw [hst0_eq]
-  simp only [uncurry_apply_pair, lift, bind_ok, hc_st] at h
-  obtain ⟨b_offer, -, h⟩ := bind_ok_inv h
-  obtain ⟨opts1, hopts1, h⟩ := bind_ok_inv h
-  have h1 : opts1.sack_len.val = 0 := by
-    split at hopts1
-    · obtain ⟨_, -, hopts1⟩ := bind_ok_inv hopts1
-      obtain ⟨_, -, hopts1⟩ := bind_ok_inv hopts1
-      obtain rfl := ok_inj hopts1; exact h0
-    · obtain rfl := ok_inj hopts1; exact h0
-  rw [hsyn_ne] at h
-  cases hsyn : flags.val.testBit 1 with
-  | true =>
-    simp only [hsyn, ↓reduceIte] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain rfl := ok_inj h; exact ⟨fun _ => h1, Or.inl h1⟩
-    · obtain rfl := ok_inj h; exact ⟨fun _ => h1, Or.inl h1⟩
-  | false =>
-    simp only [hsyn, Bool.false_eq_true, ↓reduceIte] at h
-    refine ⟨fun hs => absurd hs (by decide), ?_⟩
-    split at h
-    · rename_i hcond
-      have hack : flags.val.testBit 4 = true := by
-        cases hb : flags.val.testBit 4 with
-        | true => rfl
-        | false =>
-          have h0 := testBit_and_mask_ne_zero flags arrive.ACK 4 (by simp [arrive.ACK_eq])
-          rw [hb] at h0
-          simp [h0] at hcond
-      obtain ⟨cap, hcap, h⟩ := bind_ok_inv h
-      split at h
-      · rename_i hpos
-        have hpos' : 0 < cap.val := by scalar_tac
-        have hle4 : cap.val ≤ 4 := sack_blocks_cap_le4 iR iM eR eM c ht cap hcap
-        have hfs := (TcpLayerSackEcn.fill_sack_rfc iR iM eR eM lw c opts1 s cap hpos' hle4 h).1
-        exact Or.inr ⟨cap, hcap, hpos', hle4, hfs, hack, opts1, h⟩
-      · obtain rfl := ok_inj h; exact Or.inl h1
-    · obtain rfl := ok_inj h; exact Or.inl h1
+  match (TcpEffect.options_effect iR iM eR eM c flags ht s).mp h with
+  | .syn (base := base) (base_run := hbase) .. =>
+    have hs0 : base.sack_len.val = 0 := by cases hbase <;> rfl
+    exact ⟨fun _ => hs0, Or.inl hs0⟩
+  | .no_sack (not_syn := hnsyn) (base_run := hbase) ..
+  | .sack_zero_cap (not_syn := hnsyn) (base_run := hbase) .. =>
+    have hs0 : s.sack_len.val = 0 := by cases hbase <;> rfl
+    have hsyn_false : flags.val.testBit 1 = false := by rw [← hsyn_ne, hnsyn]
+    exact ⟨fun hs => absurd hs (by rw [hsyn_false]; decide), Or.inl hs0⟩
+  | .sack_filled (base := base) (cap := cap) (not_syn := hnsyn) (base_run := _)
+      (try_sack := htry) (cap_ok := hcap) (pos_cap := hpos) (fill_ok := hfill) =>
+    have hsyn_false : flags.val.testBit 1 = false := by rw [← hsyn_ne, hnsyn]
+    have hack_ne : ((flags &&& arrive.ACK) != 0#u8) = flags.val.testBit 4 :=
+      testBit_and_mask_ne_zero flags arrive.ACK 4 (by simp [arrive.ACK_eq])
+    have hack : flags.val.testBit 4 = true := by
+      unfold TcpEffect.optionsTrySack at htry
+      rw [← hack_ne]
+      exact Bool.and_elim_left htry
+    have hpos' : 0 < cap.val := by scalar_tac
+    have hle4 : cap.val ≤ 4 := sack_blocks_cap_le4 iR iM eR eM c ht cap hcap
+    have hfs := (TcpLayerSackEcn.fill_sack_rfc iR iM eR eM lw c base s cap hpos' hle4 hfill).1
+    exact ⟨fun hs => absurd hs (by rw [hsyn_false]; decide),
+      Or.inr ⟨cap, hcap, hpos', hle4, hfs, hack, base, hfill⟩⟩
 
 /-- With SACK blocks on a segment with text, `data_mss_cold` is SendMSS less their octets
 (8 per block with Timestamps, 4 more without), as long as it is positive. -/
@@ -291,41 +193,17 @@ theorem data_mss_cold_extra (c : conn.Conn B E) (m : U64) (k : Usize)
     (hk4 : k.val ≤ 4) (hpos : 0 < k.val) (hm0 : 0 < m.val) :
     m.val + (match c.incarnation.agreed.stamps with
       | .On => 8 * k.val | .Off => 4 + 8 * k.val) = c.incarnation.agreed.send_mss.val := by
-  unfold output.Conn.data_mss_cold at hm
-  obtain ⟨i, hi, hm⟩ := bind_ok_inv hm
-  rw [hk] at hi; obtain rfl := ok_inj hi
-  simp only [lift, bind_ok] at hm
-  have hcast : (UScalar.cast UScalarTy.U64 k).val = k.val := by
-    rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simp; omega)
-  split at hm
-  · rename_i h0
-    have := congrArg UScalar.val h0
-    rw [hcast] at this
-    simp at this; omega
-  obtain ⟨bst, hbst, hm⟩ := bind_ok_inv hm
-  obtain ⟨extra, hextra, hm⟩ := bind_ok_inv hm
-  obtain ⟨z, hz, hzv⟩ := ok_of_spec (sub0_spec c.incarnation.agreed.send_mss extra)
-  rw [hm] at hz; obtain rfl := ok_inj hz
-  cases hs : c.incarnation.agreed.stamps
-  · rw [hs] at hbst; obtain rfl := ok_inj hbst
-    simp only [Bool.false_eq_true, ↓reduceIte] at hextra
-    obtain ⟨i1, hi1, hextra⟩ := bind_ok_inv hextra
-    have hi1v := mul_ok _ _ _ hi1
-    have hev := add_ok _ _ _ hextra
-    rw [hcast] at hi1v
-    have h8 : (8#u64 : U64).val = 8 := rfl
-    have h4 : (4#u64 : U64).val = 4 := rfl
-    rw [h8] at hi1v; rw [h4] at hev
-    show _ + (4 + 8 * k.val) = _
-    omega
-  · rw [hs] at hbst; obtain rfl := ok_inj hbst
-    simp only [↓reduceIte] at hextra
-    have hev := mul_ok _ _ _ hextra
-    rw [hcast] at hev
-    have h8 : (8#u64 : U64).val = 8 := rfl
-    rw [h8] at hev
-    show _ + 8 * k.val = _
-    omega
+  rw [TcpEffect.sack_blocks_cap_eq] at hk
+  obtain rfl := ok_inj hk
+  have hkv : (TcpEffect.sackBlocksCapValue c true).val = TcpEffect.sackBlocksCapNat c true :=
+    TcpEffect.sackBlocksCapValue_val c true
+  match (TcpEffect.data_mss_cold_effect iR iM eR eM c m).mp hm with
+  | .no_blocks (zero := hz) => omega
+  | .with_blocks (extra := extra) (extra_eq := hex) (sub_ok := hsub) .. =>
+    obtain ⟨z, hz, hzv⟩ := ok_of_spec (sub0_spec c.incarnation.agreed.send_mss extra)
+    rw [hsub] at hz; obtain rfl := ok_inj hz
+    rw [hkv]
+    cases hs : c.incarnation.agreed.stamps <;> simp only [hs] at hex ⊢ <;> omega
 
 /-- The octets `write` puts out for a prepared row's segment: its header, then its text. -/
 theorem emit_len_eq (lwB : PoolProofs.Lawful iR iM)
@@ -423,8 +301,12 @@ theorem emit_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR e
 /-- With no out-of-order runs, `sack_blocks_cap` allows no SACK block. -/
 theorem sack_blocks_cap_no_runs (c : conn.Conn B E) (ht : Bool) (h0 : c.early.len = 0#usize) :
     output.Conn.sack_blocks_cap iR iM eR eM c ht = ok 0#usize := by
-  unfold output.Conn.sack_blocks_cap
-  cases hs : c.incarnation.agreed.sack <;> simp [h0]
+  rw [TcpEffect.sack_blocks_cap_eq]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  rw [TcpEffect.sackBlocksCapValue_val]
+  unfold TcpEffect.sackBlocksCapNat
+  cases c.incarnation.agreed.sack <;> simp [h0]
 
 /-- The SACK blocks `sack_blocks_cap` allows a segment without text fit SendMSS: 8 octets each,
 and 4 more without Timestamps. -/
@@ -432,67 +314,26 @@ theorem sack_blocks_cap_bare (c : conn.Conn B E) (k : Usize)
     (h : output.Conn.sack_blocks_cap iR iM eR eM c false = ok k) (hpos : 0 < k.val) :
     (match c.incarnation.agreed.stamps with | .On => 8 * k.val | .Off => 4 + 8 * k.val) ≤
       c.incarnation.agreed.send_mss.val := by
-  unfold output.Conn.sack_blocks_cap at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain rfl := ok_inj h; simp at hpos
-  obtain ⟨st, hst, h⟩ := bind_ok_inv h
-  have hst_eq : st = (match c.incarnation.agreed.stamps with | .On => true | .Off => false) := by
-    cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hst <;> exact (ok_inj hst).symm
-  obtain ⟨maxb, hmaxb, h⟩ := bind_ok_inv h
-  have hm4 : maxb.val ≤ 4 := by
-    split at hmaxb <;> (obtain rfl := ok_inj hmaxb; simp)
-  obtain ⟨raw, hraw, h⟩ := bind_ok_inv h
-  have hr4 : raw.val ≤ 4 := by
-    split at hraw
-    · obtain rfl := ok_inj hraw; scalar_tac
-    · obtain rfl := ok_inj hraw; exact hm4
-  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-  obtain ⟨fit, hfit, h⟩ := bind_ok_inv h
-  simp only [lift, bind_ok] at h
-  have hk : k.val ≤ fit.val := by
-    split at h
-    · rename_i hlt
-      obtain rfl := ok_inj h
-      have hcr : (UScalar.cast UScalarTy.U64 raw).val = raw.val := by
-        rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simp; omega)
-      have : (UScalar.cast UScalarTy.U64 raw).val < fit.val := hlt
+  rw [TcpEffect.sack_blocks_cap_eq] at h
+  obtain rfl := ok_inj h
+  rw [TcpEffect.sackBlocksCapValue_val] at hpos ⊢
+  unfold TcpEffect.sackBlocksCapNat at hpos ⊢
+  cases hsack : c.incarnation.agreed.sack with
+  | Off => simp [hsack] at hpos
+  | On =>
+    by_cases empty : c.early.len = 0#usize
+    · simp [hsack, empty] at hpos
+    cases hst : c.incarnation.agreed.stamps with
+    | On =>
+      simp [hsack, empty, hst] at hpos ⊢
+      have := Nat.div_mul_le_self c.incarnation.agreed.send_mss.val 8
       omega
-    · obtain rfl := ok_inj h
-      rw [UScalar.cast_val_eq]
-      exact Nat.mod_le _ _
-  cases hs : c.incarnation.agreed.stamps
-  · rw [hs] at hst_eq
-    subst hst_eq
-    simp only [Bool.false_eq_true, ↓reduceIte] at hfit
-    split at hfit
-    · rename_i hge
-      obtain ⟨i, hi, hfit⟩ := bind_ok_inv hfit
-      have hiv := sub_ok _ _ _ hi
-      obtain ⟨-, hfv⟩ := TcpLayerCongestion.div_ok_val hfit
-      have h4 : (4#u64 : U64).val = 4 := rfl
-      have h8 : (8#u64 : U64).val = 8 := rfl
-      have h12 : (12#u64 : U64).val = 12 := rfl
-      have hge' : 12 ≤ c.incarnation.agreed.send_mss.val := by
-        have : (12#u64 : U64) ≤ c.incarnation.agreed.send_mss := hge
-        exact this
-      rw [h4] at hiv
-      rw [h8] at hfv
-      show 4 + 8 * k.val ≤ _
-      have := Nat.div_mul_le_self i.val 8
-      omega
-    · obtain rfl := ok_inj hfit
-      have : (0#u64 : U64).val = 0 := rfl
-      omega
-  · rw [hs] at hst_eq
-    subst hst_eq
-    simp only [↓reduceIte] at hfit
-    obtain ⟨-, hfv⟩ := TcpLayerCongestion.div_ok_val hfit
-    have h8 : (8#u64 : U64).val = 8 := rfl
-    rw [h8] at hfv
-    show 8 * k.val ≤ _
-    have := Nat.div_mul_le_self c.incarnation.agreed.send_mss.val 8
-    omega
+    | Off =>
+      by_cases fits : 12 ≤ c.incarnation.agreed.send_mss.val
+      · simp [hsack, empty, hst, fits] at hpos ⊢
+        have := Nat.div_mul_le_self (c.incarnation.agreed.send_mss.val - 4) 8
+        omega
+      · simp [hsack, empty, hst, fits] at hpos
 
 /-- The option octets of a segment whose options carry no SACK blocks: at most MSS (4), Window
 Scale (3), Timestamps (10) and SACK-permitted (2). -/

@@ -21,6 +21,15 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Output.SackBlocksCap
+import TcpLayer.Effect.Output.Fits
+import TcpLayer.Effect.Output.SendableUnsent
+import TcpLayer.Effect.Output.FinGoes
+import TcpLayer.Effect.Output.TsByteRoom
+import TcpLayer.Effect.Output.StampHeld
+import TcpLayer.Effect.Output.SendableCounted
+import TcpLayer.Effect.Output.PlanNewText
+import TcpLayer.Effect.Output.PlanAgain
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Assemble.LostEdge
 import TcpLayer.Effect.Assemble.FirstHole
@@ -163,93 +172,14 @@ theorem unsent_total (row : conn.Conn B E) :
   rw [huv, cast_usize_u64_val, hsv]
 
 theorem sack_blocks_cap_total (row : conn.Conn B E) (has_text : Bool) :
-    ∃ k, output.Conn.sack_blocks_cap iR iM eR eM row has_text = ok k ∧ k.val ≤ 4 := by
-  unfold output.Conn.sack_blocks_cap
-  cases row.incarnation.agreed.sack with
-  | Off => exact ⟨0#usize, by simp, by decide⟩
-  | On =>
-    by_cases hl : row.early.len = 0#usize
-    · exact ⟨0#usize, by simp [hl], by decide⟩
-    · simp only [bind_ok, Bool.not_true, hl, decide_false, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-      have hbody : ∀ (st : Bool),
-          (match row.incarnation.agreed.stamps with | .Off => ok false | .On => ok true) = ok st →
-          ∃ k, (do
-            let max_blocks ← if st then ok 3#usize else ok 4#usize
-            let raw ← if row.early.len < max_blocks then ok row.early.len else ok max_blocks
-            if has_text && (row.incarnation.agreed.send_mss = 0#u64) then ok 0#usize
-            else
-              let avail ← if has_text then row.incarnation.agreed.send_mss - 1#u64 else ok row.incarnation.agreed.send_mss
-              let fit ←
-                if st then avail / 8#u64
-                else if avail >= 12#u64 then (do let i ← avail - 4#u64; i / 8#u64) else ok 0#u64
-              let i ← lift (UScalar.cast .U64 raw)
-              if i < fit then ok raw else ok (UScalar.cast .Usize fit)) = ok k ∧ k.val ≤ 4 := by
-        intro st _
-        let mb : Usize := if st then 3#usize else 4#usize
-        have hmb_le : mb.val ≤ 4 := by cases st <;> decide
-        let raw : Usize := if row.early.len < mb then row.early.len else mb
-        have hraw_le : raw.val ≤ 4 := by
-          dsimp [raw]
-          split
-          · rename_i hlt; have : row.early.len.val < mb.val := hlt; omega
-          · exact hmb_le
-        have hmb_eq : (if st then ok 3#usize else ok 4#usize) = ok mb := by cases st <;> rfl
-        have hraw_eq : (if row.early.len < mb then ok row.early.len else ok mb) = ok raw := by
-          dsimp [raw]; split <;> rfl
-        rw [hmb_eq, bind_ok, hraw_eq, bind_ok]
-        by_cases hzero : has_text = true ∧ row.incarnation.agreed.send_mss = 0#u64
-        · exact ⟨0#usize, by simp [hzero.1, hzero.2], by decide⟩
-        · have hzf : (has_text && decide (row.incarnation.agreed.send_mss = 0#u64)) = false := by
-            cases has_text <;> simp_all
-          simp only [hzf, Bool.false_eq_true, ↓reduceIte]
-          have hav : ∃ avail : U64,
-              (if has_text then row.incarnation.agreed.send_mss - 1#u64 else ok row.incarnation.agreed.send_mss) = ok avail := by
-            cases has_text with
-            | false => exact ⟨row.incarnation.agreed.send_mss, rfl⟩
-            | true =>
-              have hm0 : row.incarnation.agreed.send_mss ≠ 0#u64 := fun h => hzero ⟨rfl, h⟩
-              have hmpos : 1 ≤ row.incarnation.agreed.send_mss.val := by
-                by_contra h0
-                apply hm0; apply UScalar.eq_of_val_eq
-                show row.incarnation.agreed.send_mss.val = 0; omega
-              obtain ⟨avail, hav, _⟩ := ok_of_spec (UScalar.sub_spec (x := row.incarnation.agreed.send_mss) (y := 1#u64) (by scalar_tac))
-              exact ⟨avail, hav⟩
-          obtain ⟨avail, hav⟩ := hav
-          have hfit : ∃ fit : U64,
-              (if st then avail / 8#u64
-               else if avail >= 12#u64 then (do let i ← avail - 4#u64; i / 8#u64) else ok 0#u64) = ok fit := by
-            cases st with
-            | true =>
-              obtain ⟨q, hq, _⟩ := UScalar.div_spec avail (y := 8#u64) (by decide)
-              exact ⟨q, by simp [hq]⟩
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte]
-              by_cases h12 : avail.val ≥ 12
-              · have h12' : avail >= 12#u64 := h12
-                obtain ⟨a4, ha4, _⟩ := ok_of_spec (UScalar.sub_spec (x := avail) (y := 4#u64) (by scalar_tac))
-                obtain ⟨q, hq, _⟩ := UScalar.div_spec a4 (y := 8#u64) (by decide)
-                exact ⟨q, by simp [h12', ha4, hq]⟩
-              · have h12' : ¬ (avail >= 12#u64) := h12
-                exact ⟨0#u64, by simp [h12']⟩
-          obtain ⟨fit, hfit⟩ := hfit
-          rw [hav, bind_ok, hfit, bind_ok]; simp only [lift, bind_ok]
-          by_cases hlt : (UScalar.cast .U64 raw).val < fit.val
-          · have hlt' : UScalar.cast .U64 raw < fit := hlt
-            exact ⟨raw, by simp [hlt'], hraw_le⟩
-          · have hlt' : ¬ (UScalar.cast .U64 raw < fit) := hlt
-            have hfit_le : fit.val ≤ raw.val := by
-              rw [cast_usize_u64_val] at hlt; omega
-            refine ⟨UScalar.cast .Usize fit, by simp [hlt'], ?_⟩
-            rw [UScalar.cast_val_eq]
-            exact Nat.le_trans (Nat.mod_le _ _) (by omega)
-      cases hst : row.incarnation.agreed.stamps with
-      | Off => simp only [bind_ok]; exact hbody false (by simp [hst])
-      | On => simp only [bind_ok]; exact hbody true (by simp [hst])
+    ∃ k, output.Conn.sack_blocks_cap iR iM eR eM row has_text = ok k ∧ k.val ≤ 4 :=
+  ⟨TcpEffect.sackBlocksCapValue row has_text,
+    TcpEffect.sack_blocks_cap_eq iR iM eR eM row has_text,
+    TcpEffect.sackBlocksCapValue_le4 row has_text⟩
 
 theorem fits_total (row : conn.Conn B E) (u mss : U64)
     (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max) :
     ∃ v, output.Conn.fits iR iM eR eM row u mss = ok v := by
-  unfold output.Conn.fits
   obtain ⟨w, hw, hwv⟩ := TcpEffect.min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
   have hm_u64 := uscalar_u64_max
   have hu64 := u64_max_val
@@ -257,21 +187,17 @@ theorem fits_total (row : conn.Conn B E) (u mss : U64)
   obtain ⟨rm, hrm, _⟩ := sub0_exists i row.incarnation.send.next
   obtain ⟨i1, hi1, _⟩ := TcpEffect.min64_exists rm u
   obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists i1 mss
-  exact ⟨v, by simp [hw, hi, hrm, hi1, hv]⟩
+  exact ⟨v, (TcpEffect.fits_effect iR iM eR eM row u mss v).mpr (.mk hw hi hrm hi1 hv)⟩
 
 theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
     (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * u.val ≤ U64.max) :
     ∃ v, output.Conn.sendable_unsent iR iM eR eM row u mss = ok v := by
-  unfold output.Conn.sendable_unsent
-  cases hfast : ((row.incarnation.send.next = row.incarnation.send.una) && (u <= row.incarnation.send.window)) with
-  | true =>
-    simp only [↓reduceIte]
-    obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists row.incarnation.congestion.cwnd u
+  by_cases hfast : TcpEffect.sendableFastGuard row u = true
+  · obtain ⟨i, hi, _⟩ := TcpEffect.min64_exists row.incarnation.congestion.cwnd u
     obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists i mss
-    exact ⟨v, by simp [hi, hv]⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨v, (TcpEffect.sendable_unsent_effect iR iM eR eM row u mss v).mpr (.fast hfast hi hv)⟩
+  · have hnot_fast : TcpEffect.sendableFastGuard row u = false := Bool.eq_false_iff.mpr hfast
     have hm_u64 := uscalar_u64_max
     have hu64 := u64_max_val
     obtain ⟨w, hw, hwv⟩ := TcpEffect.min64_exists row.incarnation.send.window row.incarnation.congestion.cwnd
@@ -281,65 +207,55 @@ theorem sendable_unsent_total (row : conn.Conn B E) (u mss : U64)
     have hmul_b : (2#u64).val * bt.val ≤ UScalar.max .U64 := by
       change 2 * bt.val ≤ UScalar.max .U64; omega
     obtain ⟨i1, hi1, _⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := bt) hmul_b)
-    cases row.settings.nagle <;> (
-      simp only [hw, hi, hus, hbt, hi1, bind_ok]
-      split
-      · obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists bt mss
-        exact ⟨v, hv⟩
-      · exact ⟨0#u64, rfl⟩)
+    by_cases hallow : TcpEffect.sendableAllowGuard row u mss us bt i1 = true
+    · obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists bt mss
+      exact ⟨v, (TcpEffect.sendable_unsent_effect iR iM eR eM row u mss v).mpr
+        (.allowed hnot_fast hw hi hus hbt hi1 hallow hv)⟩
+    · exact ⟨0#u64, (TcpEffect.sendable_unsent_effect iR iM eR eM row u mss 0#u64).mpr
+        (.held hnot_fast hw hi hus hbt hi1 (Bool.eq_false_iff.mpr hallow))⟩
 
 theorem fin_goes_total (row : conn.Conn B E) (text unsent : U64) :
-    ∃ b, output.Conn.fin_goes iR iM eR eM row text unsent = ok b := by
-  unfold output.Conn.fin_goes
-  cases row.incarnation.send.fin <;> exact ⟨_, rfl⟩
+    ∃ b, output.Conn.fin_goes iR iM eR eM row text unsent = ok b :=
+  ⟨TcpEffect.finGoesValue row text unsent, TcpEffect.fin_goes_eq iR iM eR eM row text unsent⟩
 
 theorem ts_byte_room_total (row : conn.Conn B E) :
     ∃ r, output.Conn.ts_byte_room iR iM eR eM row = ok r := by
-  unfold output.Conn.ts_byte_room
   cases hst : row.incarnation.agreed.stamps with
-  | Off => exact ⟨seq.FAR, by simp [hst]⟩
+  | Off => exact ⟨seq.FAR, (TcpEffect.ts_byte_room_effect iR iM eR eM row seq.FAR).mpr (.stamps_off hst)⟩
   | On =>
-    simp only [hst, bind_ok, ↓reduceIte]
-    split
-    · obtain ⟨v, hv, _⟩ := sub0_exists 2147483647#u64 0#u64
-      exact ⟨v, by simp [hv]⟩
-    · obtain ⟨v, hv, _⟩ := sub0_exists 2147483647#u64 (UScalar.cast .U64 row.incarnation.send_cold.ts_bytes)
-      exact ⟨v, by simp [hv]⟩
+    obtain ⟨v, hv, _⟩ := sub0_exists 2147483647#u64 (TcpEffect.tsByteUsed row)
+    exact ⟨v, (TcpEffect.ts_byte_room_effect iR iM eR eM row v).mpr (.stamps_on hst hv)⟩
 
 theorem stamp_held_total (row : conn.Conn B E) (p : output.Plan) :
     ∃ b, output.Conn.stamp_held iR iM eR eM row p = ok b := by
-  unfold output.Conn.stamp_held
   obtain ⟨r, hr⟩ := ts_byte_room_total iR iM eR eM row
-  rw [hr, bind_ok]
-  exact ⟨_, rfl⟩
+  exact ⟨_, (TcpEffect.stamp_held_effect iR iM eR eM row p _).mpr (.mk hr)⟩
 
 theorem sendable_counted_total (row : conn.Conn B E) (u mss : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
     (hwin : row.incarnation.send.una.val + row.incarnation.send.window.val ≤ U64.max)
     (hu2 : 2 * u.val ≤ U64.max) :
     ∃ v, output.Conn.sendable_counted iR iM eR eM row u mss = ok v := by
-  unfold output.Conn.sendable_counted
   obtain ⟨t, ht⟩ := sendable_unsent_total iR iM eR eM row u mss hwin hu2
-  rw [ht, bind_ok]
   have hm_u64 := uscalar_u64_max
   have hu64 := u64_max_val
-  obtain ⟨i, hi, _⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.send.iss) (y := 1#u64) (by
+  obtain ⟨iss1, hiss1, _⟩ := ok_of_spec (UScalar.add_spec (x := row.incarnation.send.iss) (y := 1#u64) (by
     change row.incarnation.send.iss.val + 1 ≤ UScalar.max .U64; omega))
-  rw [hi]
-  have hseg : ∃ n, congestion.initial_window_segments row.incarnation.congestion.mss = ok n :=
-    ⟨_, TcpEffect.Congestion.initial_window_segments_eq _⟩
-  obtain ⟨n, hn⟩ := hseg
-  cases phase : row.incarnation.congestion.recovery <;>
-    by_cases small : row.incarnation.congestion.cwnd ≤ row.incarnation.congestion.mss <;>
-    simp only [phase, small, decide_true, decide_false, Bool.false_eq_true,
-      Bool.true_and, Bool.false_and, not_false_eq_true, not_true_eq_false, ↓reduceIte,
-      bind_ok, uncurry_apply_pair, hn]
-  all_goals
-    split
-    · obtain ⟨d, hd, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.next
-      obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists t d
-      exact ⟨v, by rw [hd, bind_ok, hv]⟩
-    · exact ⟨t, rfl⟩
+  have hseg : ∃ segments, (if TcpEffect.sendableSingleIwSeg row then ok 1#u64
+      else congestion.initial_window_segments row.incarnation.congestion.mss) = ok segments := by
+    by_cases hs : TcpEffect.sendableSingleIwSeg row = true
+    · exact ⟨1#u64, by simp [hs]⟩
+    · have hsf : TcpEffect.sendableSingleIwSeg row = false := Bool.eq_false_iff.mpr hs
+      refine ⟨TcpEffect.Congestion.initialWindowSegments row.incarnation.congestion.mss, ?_⟩
+      simp only [hsf, Bool.false_eq_true, ↓reduceIte, TcpEffect.Congestion.initial_window_segments_eq]
+  obtain ⟨segments, hsegments⟩ := hseg
+  by_cases hcap : TcpEffect.sendableIwCapGuard row iss1 segments = true
+  · obtain ⟨rem, hrem, _⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.next
+    obtain ⟨v, hv, _⟩ := TcpEffect.min64_exists t rem
+    exact ⟨v, (TcpEffect.sendable_counted_effect iR iM eR eM row u mss v).mpr
+      (.capped ht hsegments hiss1 hcap hrem hv)⟩
+  · exact ⟨t, (TcpEffect.sendable_counted_effect iR iM eR eM row u mss t).mpr
+      (.uncapped ht hsegments hiss1 (Bool.eq_false_iff.mpr hcap))⟩
 
 theorem sendable_pick_total (row : conn.Conn B E) (counted : Bool) (u mss : U64)
     (hiss : row.incarnation.send.iss.val < U64.max)
@@ -355,35 +271,29 @@ theorem plan_new_text_total (r0 : conn.Conn B E) (u text : U64)
     (hwin : r0.incarnation.send.una.val + r0.incarnation.send.window.val ≤ U64.max)
     (hnext : 1 ≤ r0.incarnation.send.next.val) :
     ∃ p, output.Conn.plan_new_text iR iM eR eM r0 u text = ok p := by
-  unfold output.Conn.plan_new_text
   obtain ⟨fin, hfin⟩ := fin_goes_total iR iM eR eM r0 text u
-  rw [hfin, bind_ok]
-  split
-  · have hfl : ∃ fl : U8, (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) = ok fl := by
-      split <;> exact ⟨_, rfl⟩
-    obtain ⟨fl, hfl⟩ := hfl
-    rw [hfl, bind_ok]
-    cases fin <;> simp [lift]
-  · obtain ⟨b, hb⟩ := TcpLayerTier1.reached_ok r0.incarnation.timers.persist r0.now
-    rw [hb, bind_ok]
-    split
+  by_cases hseg : (decide (text > 0#u64) || fin) = true
+  · exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr (.segment hfin hseg)⟩
+  · have hno_seg : (decide (text > 0#u64) || fin) = false := Bool.eq_false_iff.mpr hseg
+    obtain ⟨b, hb⟩ := TcpLayerTier1.reached_ok r0.incarnation.timers.persist r0.now
+    by_cases hper : TcpEffect.planNewTextPersistGuard r0 u b = true
     · obtain ⟨ft, hft⟩ := fits_total iR iM eR eM r0 u r0.incarnation.agreed.send_mss hwin
-      rw [hft, bind_ok]
-      simp only [lift, bind_ok]
-      split <;> exact ⟨_, rfl⟩
-    · cases r0.incarnation.keep_alive_owed <;> (
-        rw [bind_ok]
-        split
-        · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := r0.incarnation.send.next) (y := 1#u64) (by scalar_tac))
-          exact ⟨output.Planned.Segment { seq := s1, text := 0#u64, flags := arrive.ACK }, by simp [hs1]⟩
-        · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM r0
-          rw [ho, bind_ok]
-          cases o with
-          | some p => exact ⟨output.Planned.Segment p, rfl⟩
-          | none =>
-            by_cases hu : u > 0#u64
-            · exact ⟨output.Planned.Held, by simp [hu]⟩
-            · exact ⟨output.Planned.Nothing, by simp [hu]⟩)
+      exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr
+        (.persist hfin hno_seg hb hper hft)⟩
+    · have hno_per : TcpEffect.planNewTextPersistGuard r0 u b = false := Bool.eq_false_iff.mpr hper
+      by_cases hka : TcpEffect.planNewTextKeepAliveGuard r0 = true
+      · obtain ⟨s1, hs1, _⟩ := ok_of_spec (UScalar.sub_spec (x := r0.incarnation.send.next) (y := 1#u64) (by scalar_tac))
+        exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr
+          (.keep_alive hfin hno_seg hb hno_per hka hs1)⟩
+      · have hno_ka : TcpEffect.planNewTextKeepAliveGuard r0 = false := Bool.eq_false_iff.mpr hka
+        obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM r0
+        cases o with
+        | some p =>
+          exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr
+            (.ack hfin hno_seg hb hno_per hno_ka ho)⟩
+        | none =>
+          exact ⟨_, (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text _).mpr
+            (.no_ack hfin hno_seg hb hno_per hno_ka ho)⟩
 
 def planNewBody (r0 : conn.Conn B E) (u : U64) : Result output.Planned := do
   let i ← lift (conn.COLD_TX ||| conn.COLD_IW)
@@ -536,27 +446,19 @@ theorem first_hole_total (lwE : PoolProofs.Lawful eR eM) (r : assemble.Runs E) (
 theorem plan_again_total_with_text (row : conn.Conn B E) (start text : U64)
     (hsum : start.val + text.val ≤ U64.max) :
     ∃ p, output.Conn.plan_again iR iM eR eM row start text = ok p ∧ p.text = text := by
-  unfold output.Conn.plan_again
-  have hm_u64 := uscalar_u64_max
-  have hu64 := u64_max_val
-  have hfin_body : ∀ fn : Bool,
-      ∃ p : output.Plan, (do
-        let flags ← if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK
-        if fn then do let flags1 ← lift (flags ||| arrive.FIN); ok ({ seq := start, text, flags := flags1 } : output.Plan)
-        else ok ({ seq := start, text, flags } : output.Plan)) = ok p ∧ p.text = text := by
-    intro fn
-    have hfl : ∃ fl : U8, (if text > 0#u64 then ok (arrive.ACK ||| arrive.PSH) else ok arrive.ACK) = ok fl := by
-      split <;> exact ⟨_, rfl⟩
-    obtain ⟨fl, hfl⟩ := hfl
-    rw [hfl, bind_ok]
-    cases fn <;> simp [lift]
-  cases row.incarnation.send.fin with
-  | None => simp only [bind_ok]; exact hfin_body false
-  | Queued => simp only [bind_ok]; exact hfin_body false
-  | Sent at' =>
+  cases hsf : row.incarnation.send.fin with
+  | None =>
+    exact ⟨_, (TcpEffect.plan_again_effect iR iM eR eM row start text _).mpr
+      (.not_sent (fun _ hf => by rw [hsf] at hf; cases hf)), rfl⟩
+  | Queued =>
+    exact ⟨_, (TcpEffect.plan_again_effect iR iM eR eM row start text _).mpr
+      (.not_sent (fun _ hf => by rw [hsf] at hf; cases hf)), rfl⟩
+  | Sent finAt =>
+    have hm_u64 := uscalar_u64_max
+    have hu64 := u64_max_val
     obtain ⟨s, hs, _⟩ := ok_of_spec (UScalar.add_spec (x := start) (y := text) (by omega))
-    simp only [hs, bind_ok]
-    exact hfin_body (decide (s = at'))
+    exact ⟨_, (TcpEffect.plan_again_effect iR iM eR eM row start text _).mpr
+      (.sent hsf hs), rfl⟩
 
 end PlanTotal
 
@@ -571,29 +473,18 @@ theorem plan_new_text_ack_owed (r0 : conn.Conn B E) (u text : U64) (p : output.P
     (ha0 : r0.incarnation.ack_owed = true)
     (h10 : r0.incarnation.state ≠ .Closed) (h20 : r0.incarnation.state ≠ .Listen) (h30 : r0.incarnation.state ≠ .SynSent) :
     ∃ pl, p = output.Planned.Segment pl := by
-  unfold output.Conn.plan_new_text at hb
-  obtain ⟨fin, _, hb⟩ := bind_ok_inv hb
-  split at hb
-  · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-    split at hb
-    · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-      obtain rfl := ok_inj hb; exact ⟨_, rfl⟩
-    · obtain rfl := ok_inj hb; exact ⟨_, rfl⟩
-  · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-    split at hb
-    · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-      obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-      split at hb <;> (obtain rfl := ok_inj hb; exact ⟨_, rfl⟩)
-    · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-      split at hb
-      · obtain ⟨_, _, hb⟩ := bind_ok_inv hb
-        obtain rfl := ok_inj hb; exact ⟨_, rfl⟩
-      · obtain ⟨o, ho, hb⟩ := bind_ok_inv hb
-        obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM r0
-        rw [ho] at ho'; obtain rfl := ok_inj ho'
-        obtain ⟨p', hp'⟩ := hsome ha0 h10 h20 h30
-        rw [hp'] at hb
-        obtain rfl := ok_inj hb; exact ⟨_, rfl⟩
+  obtain ⟨o', ho', hsome⟩ := plan_ack_total iR iM eR eM r0
+  obtain ⟨p', hp'⟩ := hsome ha0 h10 h20 h30
+  match (TcpEffect.plan_new_text_effect iR iM eR eM r0 u text p).mp hb with
+  | .segment .. => exact ⟨_, rfl⟩
+  | .persist .. => exact ⟨_, rfl⟩
+  | .keep_alive .. => exact ⟨_, rfl⟩
+  | .ack .. => exact ⟨_, rfl⟩
+  | .no_ack (ack_none := ha) .. =>
+    rw [ha] at ho'
+    have hnone := ok_inj ho'
+    rw [hp'] at hnone
+    cases hnone
 
 end AckNotNothing
 

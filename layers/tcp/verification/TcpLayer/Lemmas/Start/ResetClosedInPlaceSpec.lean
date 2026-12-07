@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Output.ShiftFor
 import TcpLayer.Effect.Assemble.RunsCapacity
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.New
@@ -103,79 +104,33 @@ private theorem runs_capacity_spec {E : Type}
   obtain rfl := ok_inj h
   exact Slice.len_val _
 
-private theorem shift_for_loop_spec (capacity : Usize) (shift : U8)
-    (fuel : Nat) (hfuel : 14 - shift.val ≤ fuel) (hsh : shift.val ≤ 14)
-    (s : U8) (h : output.shift_for_loop capacity shift = ok s) :
-    s.val = tcpShiftFor.go capacity.val shift.val := by
-  induction fuel generalizing shift with
-  | zero =>
-    have h14 : shift.val = 14 := by omega
-    unfold output.shift_for_loop at h
-    obtain ⟨i, -, h⟩ := bind_ok_inv h
-    have hlt : ¬ (shift < 14#u8) := by
-      intro hlt; have : shift.val < (14#u8).val := hlt; simp at this; omega
-    simp only [hlt, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h
-    obtain rfl := ok_inj h
-    unfold tcpShiftFor.go
-    simp [h14]
-  | succ fuel ih =>
-    unfold output.shift_for_loop at h
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
-    have hnb : 32 ≤ System.Platform.numBits := by
-      rcases System.Platform.numBits_eq with e | e
-      · rw [e]
-      · rw [e]; decide
-    have hi_val : i.val = 65535 <<< shift.val := by
-      obtain ⟨z, hz, hzv, _⟩ := TcpLayerScoreboard.ok_of_spec
-        (UScalar.ShiftLeft_spec (x := 65535#usize) (y := shift) (UScalar.size UScalarTy.Usize)
-          (by simp [UScalarTy.numBits]; omega) rfl)
-      rw [hi] at hz
-      rw [ok_inj hz, hzv]
-      have h65535 : (65535#usize).val = 65535 := by decide
-      rw [h65535, Nat.shiftLeft_eq]
-      have hsz : UScalar.size UScalarTy.Usize = 2 ^ System.Platform.numBits := by
-        rw [UScalar.size_def]; rfl
-      rw [hsz]
-      have h1 : 2 ^ shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
-      have h2 : 2 ^ 32 ≤ 2 ^ System.Platform.numBits := Nat.pow_le_pow_right (by omega) hnb
-      exact Nat.mod_eq_of_lt (by omega)
-    split at h
-    · rename_i hcond
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      have h14 : shift.val < 14 := hcond.1
-      have hlt : i.val < capacity.val := hcond.2
-      obtain ⟨shift1, hsh1, h⟩ := bind_ok_inv h
-      have hsh1v : shift1.val = shift.val + 1 := by
-        have := UScalar.add_spec (x := shift) (y := 1#u8) (by scalar_tac)
-        obtain ⟨r, hr, hrv⟩ := TcpLayerScoreboard.ok_of_spec this
-        rw [hsh1] at hr; rw [ok_inj hr, hrv]; simp
-      have hrec := ih shift1 (by omega) (by omega) h
-      rw [hrec, hsh1v]
-      conv_rhs => unfold tcpShiftFor.go
-      have hge1 : ¬ (shift.val ≥ 14) := by omega
-      have hge2 : ¬ ((65535 <<< shift.val) ≥ capacity.val) := by omega
-      simp [hge1, hge2]
-    · rename_i hcond
-      obtain rfl := ok_inj h
-      simp only [Bool.and_eq_true, decide_eq_true_eq, not_and_or] at hcond
-      conv_rhs => unfold tcpShiftFor.go
-      rcases hcond with h14 | hlt
-      · have hge1 : shift.val ≥ 14 := by
-          have : ¬ (shift.val < (14#u8).val) := h14
-          simp at this; omega
-        simp [hge1]; omega
-      · by_cases h14 : shift.val ≥ 14
-        · simp [h14]; omega
-        · have hge2 : (65535 <<< shift.val) ≥ capacity.val := by
-            have : ¬ (i.val < capacity.val) := hlt
-            omega
-          simp [h14, hge2]
+private theorem shiftForGo_eq_tcpShiftFor_go (capacity : Nat) :
+    ∀ (k s : Nat), s + k = 14 → TcpEffect.shiftForGo capacity k s = tcpShiftFor.go capacity s
+  | 0, s, hk => by
+    have hs14 : s = 14 := by omega
+    unfold TcpEffect.shiftForGo tcpShiftFor.go
+    simp [hs14]
+  | k + 1, s, hk => by
+    unfold TcpEffect.shiftForGo
+    conv_rhs => unfold tcpShiftFor.go
+    have hlt14 : ¬ s ≥ 14 := by omega
+    have hsh : 65535 <<< s = 65535 * 2 ^ s := Nat.shiftLeft_eq 65535 s
+    by_cases hc : 65535 * 2 ^ s < capacity
+    · have hnge : ¬ (65535 <<< s) ≥ capacity := by rw [hsh]; omega
+      simp only [hc, ↓reduceIte, hlt14, hnge]
+      exact shiftForGo_eq_tcpShiftFor_go capacity k (s + 1) (by omega)
+    · have hge : (65535 <<< s) ≥ capacity := by rw [hsh]; omega
+      simp only [hc, ↓reduceIte, hlt14, hge]
 
 /-- Thin spec for `output.shift_for` against `RfcFormTcpReading.tcpShiftFor`. -/
 theorem output_shift_for_spec (capacity : Usize) (s : U8)
     (h : output.shift_for capacity = ok s) :
-    s.val = tcpShiftFor capacity.val :=
-  shift_for_loop_spec capacity 0#u8 14 (by simp) (by simp) s h
+    s.val = tcpShiftFor capacity.val := by
+  rw [TcpEffect.shift_for_eq] at h
+  obtain rfl := ok_inj h
+  rw [TcpEffect.shiftForValue_val]
+  unfold TcpEffect.shiftForNat tcpShiftFor
+  exact shiftForGo_eq_tcpShiftFor_go capacity.val 14 0 rfl
 
 /-- What `memory.row_fits` checks of one row: buffers at least as large as
 `lay` and at most `MAX_HALF`, a receive buffer of `lay`'s window scale, and

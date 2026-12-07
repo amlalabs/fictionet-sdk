@@ -26,6 +26,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Output.PlanOwed
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,21 +96,10 @@ theorem plan_held_below {B E : Type}
       exact (notIss this).elim
     | fresh _ _ h => exact held_new bR bM eR eM c pl hold cold finLt occ h
     | owed _ _ h =>
-      unfold output.Conn.plan_owed at h
-      obtain ⟨op, hop, h⟩ := bind_ok_inv h
-      cases op with
-      | none => exact held_new bR bM eR eM c pl hold cold finLt occ h
-      | some p =>
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        split at h
-        · obtain ⟨o1, ho1, h⟩ := bind_ok_inv h
-          cases o1 with
-          | none => cases ok_inj h
-          | some a =>
-            obtain rfl := output.Planned.Segment.inj (ok_inj h)
-            exact (plan_ack_not_occ bR bM eR eM c _ ho1 occ).elim
-        · obtain rfl := output.Planned.Segment.inj (ok_inj h)
-          exact held_resend bR bM eR eM c _ finLt hlost occ hop
+      cases (TcpEffect.plan_owed_effect bR bM eR eM c _).mp h with
+      | none _ h => exact held_new bR bM eR eM c pl hold cold finLt occ h
+      | direct hop _ => exact held_resend bR bM eR eM c _ finLt hlost occ hop
+      | held_ack _ _ ho1 => exact (plan_ack_not_occ bR bM eR eM c _ ho1 occ).elim
 
 /-- A plan carrying text already has a send cursor beyond the SYN. -/
 theorem plan_text_after_syn_cursor {B E : Type}

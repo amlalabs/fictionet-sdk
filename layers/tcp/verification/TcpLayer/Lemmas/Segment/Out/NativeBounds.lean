@@ -14,6 +14,15 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Effect.Output.EpRepairing
+import TcpLayer.Effect.Output.EpHoldsNew
+import TcpLayer.Effect.Output.Fits
+import TcpLayer.Effect.Output.SendableUnsent
+import TcpLayer.Effect.Output.DataMssCold
+import TcpLayer.Effect.Output.DataMss
+import TcpLayer.Effect.Output.PlanAgain
+import TcpLayer.Effect.Output.Outgoing
+import TcpLayer.Effect.Output.Build
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.Congestion.InitialWindowSegments
@@ -73,33 +82,21 @@ def LimitedTransmitPlan {B E : Type} (c : conn.Conn B E) (pl : output.Plan) : Pr
 section plan
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The conditions that reserve the recovery round for owed repairs. -/
-def episodeRepairing (c : conn.Conn B E) : Bool :=
-  (match c.incarnation.congestion.repair with | .Partial => true | .Sack => false) &&
-    ((match c.incarnation.send_cold.ep_partial with | .NotYet => false | .Seen => true) ||
-     (match c.incarnation.resend with | .First => true | .No | .Lost => false))
+export TcpEffect (episodeRepairing ep_repairing_spec ep_holds_new_spec episodeRepairing_eq_true)
 
-theorem ep_repairing_spec (c : conn.Conn B E) :
-    output.Conn.ep_repairing iR iM eR eM c = ok (episodeRepairing c) := by
-  cases hr : c.incarnation.congestion.repair <;>
-    cases hp : c.incarnation.send_cold.ep_partial <;>
-    cases hs : c.incarnation.resend <;>
-    simp [output.Conn.ep_repairing, episodeRepairing, hr, hp, hs, bind_ok]
+theorem data_mss_cold_le (c : conn.Conn B E) (dm : U64)
+    (h : output.Conn.data_mss_cold iR iM eR eM c = ok dm) : dm.val ≤ c.incarnation.agreed.send_mss.val := by
+  match (TcpEffect.data_mss_cold_effect iR iM eR eM c dm).mp h with
+  | .no_blocks .. => exact Nat.le_refl _
+  | .with_blocks (extra := extra) (sub_ok := hsub) .. =>
+    obtain ⟨z, hz, hzv⟩ := ok_of_spec (sub0_spec c.incarnation.agreed.send_mss extra)
+    rw [hsub] at hz; obtain rfl := ok_inj hz; omega
 
-theorem ep_holds_new_spec (c : conn.Conn B E) :
-    output.Conn.ep_holds_new iR iM eR eM c =
-      ok (decide (c.incarnation.send_cold.ep_seg_sent ≥ c.incarnation.send_cold.ep_seg_budget) ||
-        episodeRepairing c) := by
-  unfold output.Conn.ep_holds_new
-  rw [ep_repairing_spec, bind_ok]
-
-theorem episodeRepairing_eq_true (c : conn.Conn B E) :
-    episodeRepairing c = true ↔ c.incarnation.congestion.repair = .Partial ∧
-      (c.incarnation.send_cold.ep_partial = .Seen ∨ c.incarnation.resend = .First) := by
-  cases hr : c.incarnation.congestion.repair <;>
-    cases hp : c.incarnation.send_cold.ep_partial <;>
-    cases hs : c.incarnation.resend <;>
-    simp [episodeRepairing, hr, hp, hs]
+theorem data_mss_le (c : conn.Conn B E) (dm : U64)
+    (h : output.Conn.data_mss iR iM eR eM c = ok dm) : dm.val ≤ c.incarnation.agreed.send_mss.val := by
+  match (TcpEffect.data_mss_effect iR iM eR eM c dm).mp h with
+  | .hot .. => exact Nat.le_refl _
+  | .cold (cold_ok := hcold) .. => exact data_mss_cold_le iR iM eR eM c dm hcold
 
 /-- RFC 9293 section 3.8.6.2.1, RFC 5681 section 3.1: what `fits` allows
 lies in the send window and cwnd from SND.UNA and within one segment. -/
@@ -107,23 +104,20 @@ theorem fits_bounds (c : conn.Conn B E) (u mss v : U64)
     (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
     (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∨
       v.val = 0) ∧ v.val ≤ mss.val ∧ v.val ≤ u.val := by
-  unfold output.Conn.fits at h
-  obtain ⟨w, hw, h⟩ := bind_ok_inv h
-  have hwv := TcpEffect.min64_val hw
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  have hiv := add_ok _ _ _ hi
-  obtain ⟨room, hroom, h⟩ := bind_ok_inv h
-  obtain ⟨room', hroom', hroomv⟩ := ok_of_spec (sub0_spec i c.incarnation.send.next)
-  rw [hroom] at hroom'
-  have e := ok_inj hroom'
-  subst e
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  have hi1v := TcpEffect.min64_val hi1
-  have hv := TcpEffect.min64_val h
-  refine ⟨?_, by omega, by omega⟩
-  by_cases h0 : v.val = 0
-  · exact Or.inr h0
-  · left; omega
+  match (TcpEffect.fits_effect iR iM eR eM c u mss v).mp h with
+  | .mk (win_ok := hw) (edge_ok := hi) (room_ok := hroom) (unsent_ok := hi1) (mss_ok := hm) =>
+    have hwv := TcpEffect.min64_val hw
+    have hiv := add_ok _ _ _ hi
+    obtain ⟨room', hroom', hroomv⟩ := ok_of_spec (sub0_spec _ c.incarnation.send.next)
+    rw [hroom] at hroom'
+    have e := ok_inj hroom'
+    subst e
+    have hi1v := TcpEffect.min64_val hi1
+    have hv := TcpEffect.min64_val hm
+    refine ⟨?_, by omega, by omega⟩
+    by_cases h0 : v.val = 0
+    · exact Or.inr h0
+    · left; omega
 
 theorem fits_val (c : conn.Conn B E) (u mss v : U64)
     (h : output.Conn.fits iR iM eR eM c u mss = ok v) :
@@ -144,45 +138,35 @@ theorem sendable_unsent_bounds (c : conn.Conn B E) (unsent mss v : U64)
     (h : output.Conn.sendable_unsent iR iM eR eM c unsent mss = ok v) :
     (v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
       v.val ≤ mss.val)) ∧ v.val ≤ unsent.val := by
-  unfold output.Conn.sendable_unsent at h
-  split at h
-  · rename_i hfast
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hfast
+  match (TcpEffect.sendable_unsent_effect iR iM eR eM c unsent mss v).mp h with
+  | .fast (fast_guard := hfast) (cwnd_ok := hi) (mss_ok := hm) =>
+    simp only [TcpEffect.sendableFastGuard, Bool.and_eq_true, decide_eq_true_eq] at hfast
     have hne : c.incarnation.send.next.val = c.incarnation.send.una.val := congrArg UScalar.val hfast.1
     have hle : unsent.val ≤ c.incarnation.send.window.val := hfast.2
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv := TcpEffect.min64_val hi
-    have hv := TcpEffect.min64_val h
+    have hv := TcpEffect.min64_val hm
     exact ⟨Or.inr ⟨by omega, by omega⟩, by omega⟩
-  · obtain ⟨window, hwin, h⟩ := bind_ok_inv h
+  | .allowed (win_ok := hwin) (edge_ok := hi) (usable_ok := husable) (both_ok := hboth)
+      (mss_ok := hm) .. =>
     have hwv := TcpEffect.min64_val hwin
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
     have hiv := add_ok _ _ _ hi
-    obtain ⟨usable, husable, h⟩ := bind_ok_inv h
-    obtain ⟨usable', husable', huv⟩ := ok_of_spec (sub0_spec i c.incarnation.send.next)
+    obtain ⟨usable', husable', huv⟩ := ok_of_spec (sub0_spec _ c.incarnation.send.next)
     rw [husable] at husable'
     have e := ok_inj husable'
     subst e
-    obtain ⟨both, hboth, h⟩ := bind_ok_inv h
     have hbv := TcpEffect.min64_val hboth
-    obtain ⟨b, -, h⟩ := bind_ok_inv h
-    obtain ⟨i1, -, h⟩ := bind_ok_inv h
-    split at h
-    · have hv := TcpEffect.min64_val h
-      by_cases h0 : v.val = 0
-      · exact ⟨Or.inl h0, by omega⟩
-      · exact ⟨Or.inr ⟨by omega, by omega⟩, by omega⟩
-    · obtain rfl := ok_inj h
-      exact ⟨Or.inl rfl, Nat.zero_le _⟩
+    have hv := TcpEffect.min64_val hm
+    by_cases h0 : v.val = 0
+    · exact ⟨Or.inl h0, by omega⟩
+    · exact ⟨Or.inr ⟨by omega, by omega⟩, by omega⟩
+  | .held .. =>
+    exact ⟨Or.inl rfl, Nat.zero_le _⟩
 
 theorem sendable_unsent_val (c : conn.Conn B E) (unsent mss v : U64)
     (h : output.Conn.sendable_unsent iR iM eR eM c unsent mss = ok v) :
     v.val = 0 ∨ (c.incarnation.send.next.val + v.val ≤ c.incarnation.send.una.val + min c.incarnation.send.window.val c.incarnation.congestion.cwnd.val ∧
       v.val ≤ mss.val) :=
   (sendable_unsent_bounds iR iM eR eM c unsent mss v h).1
-
-#print axioms fits_bounds
-#print axioms sendable_unsent_bounds
 
 theorem initial_window_segments_val (mss limit : U64)
     (run : congestion.initial_window_segments mss = ok limit) :
@@ -273,14 +257,8 @@ theorem first_hole_bounds (rows : Slice assemble.Run) (len : Usize) (fr max hs h
 /-- `plan_again` plans the segment it is given. -/
 theorem plan_again_fields (c : conn.Conn B E) (start text : U64) (pl : output.Plan)
     (h : output.Conn.plan_again iR iM eR eM c start text = ok pl) :
-    pl.seq = start ∧ pl.text = text := by
-  unfold output.Conn.plan_again at h
-  obtain ⟨fin, -, h⟩ := bind_ok_inv h
-  obtain ⟨fl, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨fl1, -, h⟩ := bind_ok_inv h
-    rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
+    pl.seq = start ∧ pl.text = text :=
+  TcpEffect.plan_again_fields iR iM eR eM h
 
 /-- The octets `count` long from `at` in the ring storage `st`, wrapping. -/
 theorem ringRead_split (st : List U8) (a count : Nat) (ha : a ≤ st.length)
@@ -316,49 +294,32 @@ theorem outgoing_bit_of (c : conn.Conn B E) (pl : output.Plan) (win : U16)
     (hurg : arrive.URG.val.testBit k = false)
     (h : output.Conn.outgoing iR iM eR eM c pl win = ok o) :
     o.flags.val.testBit k = pl.flags.val.testBit k := by
-  unfold output.Conn.outgoing at h
-  obtain ⟨i, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨c1, ack⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨⟨e, ecn_on⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨e1, ecn_en⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s0, fl0⟩, hfl0, h⟩ := bind_ok_inv h
-  have hfl0_b : fl0.val.testBit k = pl.flags.val.testBit k := by
-    have hececwr : (arrive.ECE ||| arrive.CWR).val.testBit k = false := by
-      rw [UScalar.val_or, Nat.testBit_or, hece, hcwr]; rfl
-    split at hfl0
-    · obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
-      split at hi3
-      · rw [← ok_inj hi3]; exact or_preserves_bit _ _ k hececwr
-      · split at hi3
-        · rw [← ok_inj hi3]; exact or_preserves_bit _ _ k hece
-        · rw [← ok_inj hi3]
-    · split at hfl0
-      · obtain ⟨fl1, hfl1, hfl0⟩ := bind_ok_inv hfl0
-        have hfl1_b : fl1.val.testBit k = pl.flags.val.testBit k := by
-          split at hfl1
-          · rw [← ok_inj hfl1]; exact or_preserves_bit _ _ k hece
-          · rw [← ok_inj hfl1]
-        obtain ⟨i3, hi3, hfl0⟩ := bind_ok_inv hfl0
-        obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0)
-        split at hi3
-        · rw [← ok_inj hi3, or_preserves_bit _ _ k hcwr, hfl1_b]
-        · rw [← ok_inj hi3, hfl1_b]
-      · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hfl0); rfl
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨⟨fl1, urg⟩, hfl1, h⟩ := bind_ok_inv h
-  have hfl1_b : fl1.val.testBit k = pl.flags.val.testBit k := by
-    split at hfl1
-    · obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
-      obtain ⟨_, _, hfl1⟩ := bind_ok_inv hfl1
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1)
-      rw [or_preserves_bit _ _ k hurg, hfl0_b]
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hfl1); exact hfl0_b
-  obtain ⟨sq, -, h⟩ := bind_ok_inv h
-  obtain ⟨op, -, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
-  exact hfl1_b
+  have hececwr : (arrive.ECE ||| arrive.CWR).val.testBit k = false := by
+    rw [UScalar.val_or, Nat.testBit_or, hece, hcwr]; rfl
+  have hbase : (TcpEffect.outgoingBaseFlags c pl).val.testBit k = pl.flags.val.testBit k := by
+    unfold TcpEffect.outgoingBaseFlags
+    split
+    · split
+      · exact or_preserves_bit _ _ k hececwr
+      · split
+        · exact or_preserves_bit _ _ k hece
+        · rfl
+    · split
+      · dsimp only
+        have hfl1 : (if c.incarnation.ecn.ece_owed && ((pl.flags &&& arrive.ACK) != 0#u8) then
+            pl.flags ||| arrive.ECE else pl.flags).val.testBit k = pl.flags.val.testBit k := by
+          split
+          · exact or_preserves_bit _ _ k hece
+          · rfl
+        split
+        · rw [or_preserves_bit _ _ k hcwr, hfl1]
+        · exact hfl1
+      · rfl
+  match (TcpEffect.outgoing_effect iR iM eR eM c pl win o).mp h with
+  | .mk (urgent_run := hurg_run) .. =>
+    match hurg_run with
+    | .off .. => exact hbase
+    | .on .. => rw [or_preserves_bit _ _ k hurg, hbase]
 
 /-- The FIN, SYN and ACK bits of the header `outgoing` fills are the plan's:
 the ECN bits (ECE, CWR) and URG it may add are other bits. -/
@@ -382,25 +343,8 @@ theorem outgoing_psh (c : conn.Conn B E) (pl : output.Plan) (win : U16)
 
 theorem build_facts (c : conn.Conn B E) (pl : output.Plan) (b : output.Built)
     (h : output.Conn.build iR iM eR eM c pl = ok (some b)) :
-    b.plan = pl := by
-  unfold output.Conn.build at h
-  obtain ⟨win, -, h⟩ := bind_ok_inv h
-  obtain ⟨t, -, h⟩ := bind_ok_inv h
-  obtain ⟨nf, -, h⟩ := bind_ok_inv h
-  split at h
-  · obtain ⟨o, -, h⟩ := bind_ok_inv h
-    cases o with
-    | none => simp at h
-    | some _ => obtain rfl := Option.some.inj (ok_inj h); rfl
-  · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-    obtain ⟨hl, -, h⟩ := bind_ok_inv h
-    obtain ⟨i1, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain rfl := Option.some.inj (ok_inj h); rfl
-    · obtain ⟨o, -, h⟩ := bind_ok_inv h
-      cases o with
-      | none => simp at h
-      | some _ => obtain rfl := Option.some.inj (ok_inj h); rfl
+    b.plan = pl :=
+  TcpEffect.build_plan iR iM eR eM h
 
 /-- Octets of the translation as the spec's octets. -/
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l
@@ -671,7 +615,5 @@ theorem PlanOk.native_bounds {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
     · omega
     · omega
   exact ⟨hsq, htlt, endpoint⟩
-
-#print axioms PlanOk.native_bounds
 
 end TcpLayerSegmentOut

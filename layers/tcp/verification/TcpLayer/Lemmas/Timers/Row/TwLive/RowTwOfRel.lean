@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Tick.TwLive
+import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Conn.TimersSettle
@@ -150,12 +151,7 @@ theorem plan_row_keep {B E : Type}
         obtain ⟨⟨again, restarted⟩, restartRun, run⟩ := bind_ok_inv run
         simp only [uncurry_apply_pair] at run
         have restartedKeep : TwKeep restarted row := by
-          unfold output.Conn.restart_after_idle at restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨_, _, restartRun⟩ := bind_ok_inv restartRun
-          obtain ⟨⟨_, _⟩, _, restartRun⟩ := bind_ok_inv restartRun
-          simp only [uncurry_apply_pair] at restartRun
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj restartRun)
+          obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape _ _ _ _ restartRun
           exact selectedKeep
         by_cases retry : again = true
         case' neg =>

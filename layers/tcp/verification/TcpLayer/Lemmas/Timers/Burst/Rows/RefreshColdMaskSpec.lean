@@ -21,6 +21,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Output.Hold
+import TcpLayer.Effect.Output.ArmPersist
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -113,49 +115,36 @@ theorem hold_burst_eq {B E : Type}
     tickingCount clk row' = tickingCount clk row ∧
     resetBit row' = resetBit row ∧
     rowSendProgress row' = rowSendProgress row ∧ rowMssBudget row' = rowMssBudget row := by
-  unfold output.Conn.hold output.Conn.arm_persist at h
-  obtain ⟨row1, h1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s, b⟩, hsb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  obtain ⟨i, _, h⟩ := bind_ok_inv h
-  obtain ⟨t, ht, h⟩ := bind_ok_inv h
-  obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
-  obtain rfl := ok_inj h
-  have ht_fields : t.time_wait = row1.incarnation.timers.time_wait ∧ t.idle = row1.incarnation.timers.idle ∧
-      t.retransmit = row1.incarnation.timers.retransmit ∧ t.ack = row1.incarnation.timers.ack := by
-    split at ht
-    · simp only [lift, bind_ok] at ht
-      obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-      obtain rfl := ok_inj ht; exact ⟨rfl, rfl, rfl, rfl⟩
-    · obtain rfl := ok_inj ht; exact ⟨rfl, rfl, rfl, rfl⟩
-  have ht1_fields : t1.time_wait = row1.incarnation.timers.time_wait ∧ t1.idle = row1.incarnation.timers.idle ∧
-      t1.retransmit = row1.incarnation.timers.retransmit ∧ t1.ack = row1.incarnation.timers.ack := by
-    rw [TcpEffect.settle_eq] at ht1
-    obtain rfl := ok_inj ht1
-    exact ht_fields
-  have hr1_eq : probeAnsBit row1 = probeAnsBit row ∧
-      row1.incarnation.cold_mask = row.incarnation.cold_mask ∧ row1.incarnation.state = row.incarnation.state ∧
-      row1.incarnation.tw_at_far = row.incarnation.tw_at_far ∧
-      row1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧ row1.incarnation.timers.idle = row.incarnation.timers.idle ∧
-      row1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧ row1.incarnation.timers.ack = row.incarnation.timers.ack ∧
-      resetBit row1 = resetBit row ∧ rowSendProgress row1 = rowSendProgress row ∧ rowMssBudget row1 = rowMssBudget row := by
-    split at h1
-    · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨u, _, h1⟩ := bind_ok_inv h1
-      split at h1
-      · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-        split at h1
-        · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · split at h1
-          · obtain ⟨_, _, h1⟩ := bind_ok_inv h1
-            simp only [lift, bind_ok] at h1
-            obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          · obtain rfl := ok_inj h1; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  refine ⟨hr1_eq.1, ?_, hr1_eq.2.2.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.2.2⟩
-  unfold tickingCount
-  simp only [hr1_eq.2.1, hr1_eq.2.2.1, hr1_eq.2.2.2.1, ht1_fields.1, ht1_fields.2.1,
-    ht1_fields.2.2.1, ht1_fields.2.2.2, hr1_eq.2.2.2.2.1, hr1_eq.2.2.2.2.2.1,
-    hr1_eq.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.1]
+  match (TcpEffect.hold_effect iR iM eR eM row now row').mp h with
+  | .mk (self1 := self1) (room := room) (settled := settled)
+      (arm_ok := harm) (settle_ok := hset) .. =>
+    have ht_fields : (TcpEffect.holdTimers self1 room now).time_wait = self1.incarnation.timers.time_wait ∧
+        (TcpEffect.holdTimers self1 room now).idle = self1.incarnation.timers.idle ∧
+        (TcpEffect.holdTimers self1 room now).retransmit = self1.incarnation.timers.retransmit ∧
+        (TcpEffect.holdTimers self1 room now).ack = self1.incarnation.timers.ack := by
+      cases stamps : self1.incarnation.agreed.stamps with
+      | Off => simp [TcpEffect.holdTimers, stamps]
+      | On =>
+        by_cases short : room = 0#u64 ∨ room.val < self1.incarnation.agreed.send_mss.val <;>
+          simp [TcpEffect.holdTimers, stamps, short]
+    rw [TcpEffect.settle_eq] at hset
+    obtain rfl := ok_inj hset
+    have hr1_eq : probeAnsBit self1 = probeAnsBit row ∧
+        self1.incarnation.cold_mask = row.incarnation.cold_mask ∧ self1.incarnation.state = row.incarnation.state ∧
+        self1.incarnation.tw_at_far = row.incarnation.tw_at_far ∧
+        self1.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
+        self1.incarnation.timers.idle = row.incarnation.timers.idle ∧
+        self1.incarnation.timers.retransmit = row.incarnation.timers.retransmit ∧
+        self1.incarnation.timers.ack = row.incarnation.timers.ack ∧
+        resetBit self1 = resetBit row ∧ rowSendProgress self1 = rowSendProgress row ∧
+        rowMssBudget self1 = rowMssBudget row := by
+      cases (TcpEffect.arm_persist_effect iR iM eR eM row now self1).mp harm <;>
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    refine ⟨hr1_eq.1, ?_, hr1_eq.2.2.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.2.2⟩
+    unfold tickingCount
+    simp only [hr1_eq.2.1, hr1_eq.2.2.1, hr1_eq.2.2.2.1, ht_fields.1, ht_fields.2.1,
+      ht_fields.2.2.1, ht_fields.2.2.2, hr1_eq.2.2.2.2.1, hr1_eq.2.2.2.2.2.1,
+      hr1_eq.2.2.2.2.2.2.1, hr1_eq.2.2.2.2.2.2.2.1]
 
 /-- Denial cleanup can clear persist and settle wake. The other timers are kept. -/
 theorem denied_persist_timers (before after : conn.Timers) (reached : Bool)

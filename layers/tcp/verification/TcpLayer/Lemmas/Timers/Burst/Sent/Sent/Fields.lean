@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Output.SentKarn
 
 /-! # TcpLayerTopTimersBurstSent: the fields after a FIN, Karn's state and the cold tail sent keeps -/
 
@@ -60,13 +61,14 @@ theorem sent_karn_fields {B E : Type}
     (c c' : conn.Conn B E) (sq en pm now : U64)
     (h : output.Conn.sent_karn iR iM eR eM c sq en pm now = ok c') :
     c' = { c with incarnation.karn := c'.incarnation.karn } := by
-  unfold output.Conn.sent_karn at h
-  split at h
-  · obtain rfl := ok_inj h; rfl
-  · obtain ⟨⟨s, b⟩, hsb, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-    have hs_eq : s = c.incarnation.agreed.stamps := by
-      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hsb <;> exact (Prod.mk.inj (ok_inj hsb)).1.symm
-    split at h <;> (obtain rfl := ok_inj h; rw [hs_eq])
+  rw [TcpEffect.sent_karn_eq] at h
+  obtain rfl := ok_inj h
+  unfold TcpEffect.sentKarnValue
+  split
+  · rfl
+  · cases c.incarnation.agreed.stamps with
+    | Off => cases active : c.incarnation.karn.active <;> simp [active]
+    | On => rfl
 
 private theorem sent_cold_tail_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

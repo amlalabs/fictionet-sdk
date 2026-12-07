@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Output.PlanLost
+import TcpLayer.Effect.Output.PlanAgain
 
 /-! # TcpLayerTopStreamRetxLost: every position of a lost segment is lost on the SACK history
 
@@ -308,84 +310,62 @@ theorem plan_lost_below_edge {B E : Type}
       pl.seq.val + pl.text.val ≤ edge.val ∧
       (pl.flags.val.testBit 0 = true →
         ∃ at0, c.incarnation.send.fin = .Sent at0 ∧ pl.seq.val + pl.text.val = at0.val) := by
-  unfold output.Conn.plan_lost at h
-  obtain ⟨frm, hfrm, h⟩ := bind_ok_inv h
-  obtain ⟨edge, hedge, h⟩ := bind_ok_inv h
-  obtain ⟨⟨hs, he⟩, hhole, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  rw [TcpLayerScoreboard.runs_lost_edge_eq _ _ lw] at hedge
-  rw [TcpLayerScoreboard.runs_first_hole_eq _ _ lw] at hhole
-  have hfrmv := TcpEffect.max64_val hfrm
-  split at h
-  · cases ok_inj h
-  rename_i hge
-  have hltv : hs.val < he.val := by
-    have : ¬ (he.val ≤ hs.val) := hge
-    omega
-  obtain ⟨i, _, h⟩ := bind_ok_inv h
-  obtain ⟨i1, _, h⟩ := bind_ok_inv h
-  obtain ⟨held, _, h⟩ := bind_ok_inv h
-  obtain ⟨w_edge, _, h⟩ := bind_ok_inv h
-  obtain ⟨room, _, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  have hi2v := TcpLayerArrive.sub_ok he hs i2 hi2
-  obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-  have hi3v := TcpEffect.min64_val hi3
-  obtain ⟨dm, _, h⟩ := bind_ok_inv h
-  obtain ⟨text0, htext0, h⟩ := bind_ok_inv h
-  have htext0v := TcpEffect.min64_val htext0
-  obtain ⟨text, htext, h⟩ := bind_ok_inv h
-  have htextv := TcpEffect.min64_val htext
-  obtain ⟨i4, _, h⟩ := bind_ok_inv h
-  obtain ⟨i5, _, h⟩ := bind_ok_inv h
-  split at h
-  · cases ok_inj h
-  rename_i hcw
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hcw
-  have htxt_ne : text.val ≠ 0 := fun hz => hcw.1 (UScalar.eq_of_val_eq hz)
-  obtain ⟨p, hp, h⟩ := bind_ok_inv h
-  have hpl : p = pl := Option.some.inj (ok_inj h)
-  subst hpl
-  -- the hole lies below the loss edge, from `max (SND.UNA, HighRxt)`
-  have hole : frm.val ≤ hs.val ∧ he.val ≤ edge.val := by
-    rcases TcpLayerScoreboard.first_hole_rfc _ _ frm edge hs he hhole hap with
-      ⟨_, e1, e2⟩ | ⟨_, f2, _, ⟨_, g2, _⟩ | ⟨g1, g2⟩⟩
-    · omega
-    · exact ⟨f2, g2⟩
-    · omega
-  -- the planned segment
-  have planned : p.seq = hs ∧ p.text = text ∧
-      (p.flags.val.testBit 0 = true →
-        ∃ at0, c.incarnation.send.fin = .Sent at0 ∧ hs.val + text.val = at0.val) := by
-    unfold output.Conn.plan_again at hp
-    obtain ⟨fin, hfin, hp⟩ := bind_ok_inv hp
-    obtain ⟨flags, hflags, hp⟩ := bind_ok_inv hp
-    have noFin : flags.val.testBit 0 = false := by
-      split at hflags
-      · rw [← ok_inj hflags]; rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
-      · rw [← ok_inj hflags]; rewrite [arrive.ACK_eq]; decide
-    split at hp
-    · rename_i isFin
-      obtain ⟨f1, _, hp⟩ := bind_ok_inv hp
-      have e := ok_inj hp
-      subst e
-      refine ⟨rfl, rfl, fun _ => ?_⟩
-      cases hf : c.incarnation.send.fin with
-      | None => rw [hf] at hfin; rw [← ok_inj hfin] at isFin; cases isFin
-      | Queued => rw [hf] at hfin; rw [← ok_inj hfin] at isFin; cases isFin
-      | Sent at0 =>
-        rw [hf] at hfin
-        obtain ⟨j, hj, hfin⟩ := bind_ok_inv hfin
-        have hjv : j.val = hs.val + text.val := TcpLayerArrive.add_ok hs text j hj
-        rw [← ok_inj hfin] at isFin
-        have e : j = at0 := of_decide_eq_true isFin
-        exact ⟨at0, rfl, by rw [← e, hjv]⟩
-    · have e := ok_inj hp
-      subst e
-      exact ⟨rfl, rfl, fun h => by rw [noFin] at h; cases h⟩
-  obtain ⟨pseq, ptext, pfin⟩ := planned
-  rw [pseq, ptext]
-  exact ⟨edge, hedge, by omega, by omega, by omega, by omega, pfin⟩
+  have hrun := (TcpEffect.plan_lost_effect rB mB rE mE c (some pl)).mp h
+  generalize ho_eq : (some pl : Option output.Plan) = out at hrun
+  match hrun with
+  | .no_hole .. | .blocked .. => cases ho_eq
+  | .planned (frm := frm) (edge := edge) (hStart := hs) (hEnd := he)
+      (holeLen := i2) (minHeld := i3) (minMss := text0) (text := text)
+      (from_ok := hfrm) (edge_ok := hedge) (hole_ok := hhole) (has_hole := hge)
+      (hole_len_ok := hi2) (min_held_ok := hi3) (min_mss_ok := htext0)
+      (text_ok := htext) (not_blocked := hcw) (plan_ok := hp) .. =>
+    obtain rfl := Option.some.inj ho_eq
+    rw [TcpLayerScoreboard.runs_lost_edge_eq _ _ lw] at hedge
+    rw [TcpLayerScoreboard.runs_first_hole_eq _ _ lw] at hhole
+    have hfrmv := TcpEffect.max64_val hfrm
+    have hltv : hs.val < he.val := by
+      have : ¬ (he.val ≤ hs.val) := hge
+      omega
+    have hi2v := TcpLayerArrive.sub_ok he hs i2 hi2
+    have hi3v := TcpEffect.min64_val hi3
+    have htext0v := TcpEffect.min64_val htext0
+    have htextv := TcpEffect.min64_val htext
+    have htxt_ne : text.val ≠ 0 := by
+      intro hz
+      have h0 : text = 0#u64 := UScalar.eq_of_val_eq hz
+      simp [TcpEffect.planLostBlocked, h0] at hcw
+    -- the hole lies below the loss edge, from `max (SND.UNA, HighRxt)`
+    have hole : frm.val ≤ hs.val ∧ he.val ≤ edge.val := by
+      rcases TcpLayerScoreboard.first_hole_rfc _ _ frm edge hs he hhole hap with
+        ⟨_, e1, e2⟩ | ⟨_, f2, _, ⟨_, g2, _⟩ | ⟨g1, g2⟩⟩
+      · omega
+      · exact ⟨f2, g2⟩
+      · omega
+    -- the planned segment
+    have planned : pl.seq = hs ∧ pl.text = text ∧
+        (pl.flags.val.testBit 0 = true →
+          ∃ at0, c.incarnation.send.fin = .Sent at0 ∧ hs.val + text.val = at0.val) := by
+      have hbase : (TcpEffect.planAgainBaseFlags text).val.testBit 0 = false := by
+        unfold TcpEffect.planAgainBaseFlags
+        split
+        · rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
+        · rewrite [arrive.ACK_eq]; decide
+      match (TcpEffect.plan_again_effect rB mB rE mE c hs text pl).mp hp with
+      | .not_sent .. =>
+        refine ⟨rfl, rfl, fun hf => absurd hf (by dsimp only; rw [hbase]; decide)⟩
+      | .sent (finAt := at0) (endSeq := j) (is_sent := hf) (end_ok := hj) =>
+        refine ⟨rfl, rfl, fun hbit => ?_⟩
+        by_cases heq : j = at0
+        · exact ⟨at0, hf, by rw [← heq, TcpLayerArrive.add_ok hs text j hj]⟩
+        · exfalso
+          have hfalse : decide (j = at0) = false := decide_eq_false heq
+          dsimp only at hbit
+          unfold TcpEffect.planAgainFlags at hbit
+          rw [hfalse, hbase] at hbit
+          cases hbit
+    obtain ⟨pseq, ptext, pfin⟩ := planned
+    rw [pseq, ptext]
+    exact ⟨edge, hedge, by omega, by omega, by omega, by omega, pfin⟩
 
 /-- A run at the position of our FIN, the last below SND.MAX, has no loss evidence from it
 up: it is one octet and no run lies above it. -/
