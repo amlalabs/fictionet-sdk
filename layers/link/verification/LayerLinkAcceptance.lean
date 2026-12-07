@@ -309,7 +309,7 @@ theorem link_starts_net_default :
   rfl
 
 #rfc_acceptance LinkLayerNdBridge.link_meets_rfc
-  (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, defaultSource, MTU,
+  (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, defaultSources, MTU,
     Classical.choose link_starts_net_default, Classical.choose_spec link_starts_net_default, trivial⟩)
   (mutant Link.call :=
     fun {M A N O N6 R6 D6 W OU} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
