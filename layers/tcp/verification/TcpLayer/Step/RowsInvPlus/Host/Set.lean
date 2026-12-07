@@ -131,15 +131,10 @@ theorem call_set_plus
       .ConnectionDoesNotExist .connectionDoesNotExist H heff hcall
       (TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s1) trivial
   | some row =>
-    by_cases hbad : row.generation ≠ nm.generation ∨ row.state = .Closed
+    by_cases hbad : ¬ TcpEffect.ownsName row nm.generation ∨ row.state = .Closed
     · have hset : Tcp.host_set mem s1 eff nm setting =
-          ok (.Refused .ConnectionDoesNotExist, { s1 with rows := back (some row) }) := by
-        unfold Tcp.host_set; rw [hmut, bind_ok]; simp only [uncurry_apply_pair]
-        cases hst : row.incarnation.state with
-        | Closed => simp only [bind_ok, Bool.true_or, ↓reduceIte]
-        | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-          have hg : row.generation ≠ nm.generation := hbad.resolve_right (by change row.incarnation.state ≠ .Closed; rw [hst]; simp)
-          simp only [bind_ok, Bool.false_or, bne_iff_ne, hg, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
+          ok (.Refused .ConnectionDoesNotExist, { s1 with rows := back (some row) }) :=
+        TcpLayerHostSet.host_set_refused mem s1 eff nm setting hmut hbad
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Refused .ConnectionDoesNotExist, []), { s1 with rows := back (some row) }) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
@@ -154,7 +149,7 @@ theorem call_set_plus
       exact callOblPlus_of_refused_rowsEquiv now eff (.Set nm setting) data
         .ConnectionDoesNotExist .connectionDoesNotExist H heff hcall heq trivial
     · push Not at hbad
-      obtain ⟨hgen, hne_cl⟩ := hbad
+      obtain ⟨⟨hgen, owned⟩, hne_cl⟩ := hbad
       obtain ⟨cs, _, hRows, hNB, _⟩ := H.witness
       obtain ⟨n, hn, _⟩ := hRows.1.count_ok
       have hlt : nm.row.val < n.val := by
@@ -180,7 +175,7 @@ theorem call_set_plus
       obtain ⟨row1, happly, hwf1, hreads1⟩ := TcpLayerTopHandshakeStatusSet.apply_setting_wf
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row_now setting
+        row_now setting owned
         (hRows.1.cold_mask_sound nm.row row hslot)
         hwf_i.ack_delay_le hwf_i.challenge_le hwf_i.keep_alive_ms_ok
         hwf_i.user_timeout_ms_ok hwf_i.idle_off_iff
@@ -205,11 +200,11 @@ theorem call_set_plus
         obtain ⟨retrySince, f1, f2, f3, f4, f5, f6, f7, f8⟩ := apply_setting_records_fields
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row_now row1 setting hiss_row happly
+          row_now row1 setting owned hiss_row happly
         exact ⟨retrySince, f1, f2, f3, f4, f5, f6, f7, f8⟩
       obtain ⟨row2, hstamp, stamped⟩ := TcpLayerTopHandshakeStatusSet.setStamp_stamped key row1 setting
       have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row2) }) :=
-        TcpLayerHostSet.host_set_taken mem s1 eff nm setting hmut hne_cl hgen happly
+        TcpLayerHostSet.host_set_taken mem s1 eff nm setting hmut hne_cl hgen owned happly
           (by rw [show s1.key = key from H.clock_inv.key_eq]; exact hstamp)
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Taken, []), { s1 with rows := back (some row2) }) :=

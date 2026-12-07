@@ -82,8 +82,9 @@ theorem call_abort_records
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data) := by
   by_cases hlive : ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) ∧
-      r.generation = nm.generation ∧ r.state ≠ conn.State.Closed
-  · obtain ⟨r, hrow, hgen, hne_cl⟩ := hlive
+      TcpEffect.namesLiveRow nm r
+  · obtain ⟨r, hrow, hne_cl, howner⟩ := hlive
+    have hgen := howner.1
     -- Unpack `TcpTopRel`
     have hc := hrel.clock_inv
     have hq := hrel.host_queue
@@ -115,7 +116,7 @@ theorem call_abort_records
     have hcall := api_abort s now nm data hsc hab_host
     rw [hrow] at hrow'
     obtain rfl : o = some r := Result.ok_injective hrow'.symm
-    obtain ⟨htw_true, htw_false⟩ := hmat r rfl hgen
+    obtain ⟨htw_true, htw_false⟩ := hmat r rfl howner
     -- Split on whether `time_wait_due` fires on an expired `TIME-WAIT` row!
     by_cases htw_due : TcpLayerTopCloseSpec.isTimeWaitDue r now1 = true
     · obtain ⟨hans_ref, hset_tw, hb_tw⟩ := htw_true htw_due
@@ -1172,9 +1173,9 @@ theorem call_abort_records
         ⟨by rw [hr1_eq], by rw [hr1_eq]⟩ (by rw [hr1_eq]) (by rw [hr1_eq])
         (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) hcm_r1 hwf_r1 habS
   · -- Stale name or `Closed` row
-    exact call_abort_stale_records now nm data hrel hreads hrows hnb hdue (fun r hrow hgen => by
+    exact call_abort_stale_records now nm data hrel hreads hrows hnb hdue (fun r hrow howner => by
       by_contra hne
-      exact hlive ⟨r, hrow, hgen, hne⟩)
+      exact hlive ⟨r, hrow, hne, howner⟩)
 
 end main
 

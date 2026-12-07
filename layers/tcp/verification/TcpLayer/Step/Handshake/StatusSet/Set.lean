@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Alive.FinWait2
 import RfcFormTcpUniq
 import TcpLayer.Lemmas.Handshake.StatusSet.SetStamp
 import FictionetLayerTcp
@@ -68,10 +69,10 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
   | none =>
     exact call_set_refused now nm setting data hRel (Or.inl ho)
   | some row =>
-    by_cases hbad : row.generation ≠ nm.generation ∨ row.state = .Closed
+    by_cases hbad : ¬ TcpEffect.ownsName row nm.generation ∨ row.state = .Closed
     · exact call_set_refused now nm setting data hRel (Or.inr ⟨row, ho, hbad⟩)
     · push Not at hbad
-      obtain ⟨hgen, hne_cl⟩ := hbad
+      obtain ⟨⟨hgen, owned⟩, hne_cl⟩ := hbad
       obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
       let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
       obtain ⟨cs, _, hrows, hnb, _⟩ := hRel.witness
@@ -99,7 +100,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨row1, happly, hwf1, hreads1⟩ := apply_setting_wf
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row_now setting
+        row_now setting owned
         (hrows.cold_mask_sound nm.row row hslot)
         hwf_i.ack_delay_le
         hwf_i.challenge_le
@@ -132,7 +133,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
           ⟨he, ta, Nat.le_trans hta hnow_ge, hlt'⟩)
       obtain ⟨row2, hstamp, stamped⟩ := setStamp_stamped key row1 setting
       have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row2) }) :=
-        TcpLayerHostSet.host_set_taken mem s1 eff nm setting hmut hne_cl hgen happly
+        TcpLayerHostSet.host_set_taken mem s1 eff nm setting hmut hne_cl hgen owned happly
           (by rw [show s1.key = key from hRel.clock_inv.key_eq]; exact hstamp)
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Taken, []), { s1 with rows := back (some row2) }) :=
@@ -395,10 +396,16 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
                 · simp only [reportsOn, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl, hwf1.reports_en_eq]; exact h7
                 · simp only [diffservNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl, hwf1.tos_eq]; exact h8
                 · simp only [ttlNow, settingsNow, Settings.read]; rw [lastCall_snoc_some _ _ _ _ v.val rfl, hwf1.hop_limit_eq]; simp [hv])
-      | R1Ms _ =>
-        have hrow1_eq : row1 = row_now := by
-          unfold conn.Conn.apply_setting at happly; exact (ok_inj happly).symm
-        exact hdispatch_local rfl (by rw [hrow1_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+      | R1Ms _ | FinTimeoutMs _ =>
+        rw [conn.Conn.apply_setting_eq] at happly
+        dsimp only at happly
+        try rw [TcpEffect.set_fin_timeout_owned_eq
+          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+          row_now _ (show row_now.orphaned = false from owned)] at happly
+        obtain rfl := ok_inj happly
+        exact hdispatch_local rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | Timestamps on =>
         exact hdispatch_typed (.setTimestampOffer on) trivial rfl
           ⟨hwf1.nagle_eq, hwf1.cubic_eq, hwf1.r2_eq,

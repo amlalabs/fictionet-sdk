@@ -241,7 +241,7 @@ theorem now_bump (r : conn.Conn Bf Rn) (now1 : U64) :
   · simp only [h, ↓reduceIte]; omega
 
 /-- **Phase 3, `call_close`, for a name that holds no connection**: no row
-in its slot, a row of another generation, or a row in CLOSED. -/
+in its slot, ownership has ended, or the row is in CLOSED. -/
 theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
@@ -249,7 +249,7 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
-      r.generation = nm.generation → r.state = conn.State.Closed) :
+      TcpEffect.ownsName r nm.generation → r.state = conn.State.Closed) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data) := by
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
@@ -264,7 +264,7 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     exact callObl_refused_records hrel hreads hrows hnb hdue hcall (step_same hrel hle) hnow1 (tcpNameId nm) .close
       .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
   | some r =>
-    by_cases hg : r.generation = nm.generation
+    by_cases hg : TcpEffect.ownsName r nm.generation
     · obtain ⟨res, r1, hc, hset, hb, -, herr⟩ := hmat r rfl hg
       have hsta : r.state = conn.State.Closed := hst r hrow hg
       obtain ⟨X, hXdef⟩ : ∃ X : U64, X = if r.now.val < now1.val then now1 else r.now := ⟨_, rfl⟩
@@ -308,7 +308,7 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
         .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
 
 /-- **Phase 3, `call_abort`, for a name that holds no connection**: no row
-in its slot, a row of another generation, or a row in CLOSED. -/
+in its slot, ownership has ended, or the row is in CLOSED. -/
 theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
@@ -316,7 +316,7 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
-      r.generation = nm.generation → r.state = conn.State.Closed) :
+      TcpEffect.ownsName r nm.generation → r.state = conn.State.Closed) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Abort nm, data) := by
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
@@ -331,7 +331,7 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     exact callObl_refused_records hrel hreads hrows hnb hdue hcall (step_same hrel hle) hnow1 (tcpNameId nm) .abort
       .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
   | some r =>
-    by_cases hg : r.generation = nm.generation
+    by_cases hg : TcpEffect.ownsName r nm.generation
     · have hsta : r.state = conn.State.Closed := hst r hrow hg
       obtain ⟨-, htw_false⟩ := hmat r rfl hg
       obtain ⟨res, r1, hc, hset, hb, -, herr⟩ := htw_false (by simp [TcpLayerTopCloseSpec.isTimeWaitDue, hsta])

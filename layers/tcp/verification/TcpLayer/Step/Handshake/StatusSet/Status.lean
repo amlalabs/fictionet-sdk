@@ -72,7 +72,7 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
       rw [ho] at hnone; cases ok_inj hnone
     exact (hrows0.slot_wf nm.row row ⟨n, hn, hlt, ho⟩).send_ring
   obtain ⟨ans, hans, hcases⟩ := host_status_spec laws s1 nm hwf_s1
-  rcases hcases with ⟨row, ho, hgen, hne_cl, st, _, status, _, rfl⟩ | ⟨href, _⟩
+  rcases hcases with ⟨row, ho, owned, hne_cl, st, _, status, _, rfl⟩ | ⟨href, _⟩
   · obtain ⟨cs, _, hrows, hnb, _⟩ := hRel.witness
     obtain ⟨n, hn, _⟩ := hrows.count_ok
     have hlt : nm.row.val < n.val := by
@@ -82,7 +82,7 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
     have hslot : SlotSome mem s nm.row row := ⟨n, hn, hlt, ho⟩
     have hwf_i := hrows.slot_wf nm.row row hslot
     have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by
-      unfold slotRecordId; rw [hgen]
+      unfold slotRecordId; rw [owned.1]
     have hcall : (tcpHostApi mem).call s now (.Status nm, data) =
         ok ((.Status status, []), s1) :=
       tcpHostApi_call_eq (by

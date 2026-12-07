@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Alive.FinWait2
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -264,7 +265,7 @@ theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key s l h)
     (href : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none ∨
       ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
-        (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
+        (¬ TcpEffect.ownsName row nm.generation ∨ row.incarnation.state = .Closed)) :
     CallObl mem laws config key s l h now (.Status nm, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
@@ -280,13 +281,13 @@ theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
     exact (hrows0.slot_wf nm.row row ⟨n, hn, hlt, ho⟩).send_ring
   obtain ⟨ans, hans, hcases⟩ := host_status_spec laws s1 nm hwf_s1
   have hans_eq : ans = .Refused .ConnectionDoesNotExist := by
-    rcases hcases with ⟨row, ho, hgen, hne, -⟩ | ⟨-, heq⟩
+    rcases hcases with ⟨row, ho, owned, hne, -⟩ | ⟨-, heq⟩
     · exfalso
       rcases href with hn | ⟨r', hr', hbad⟩
       · rw [ho] at hn; cases ok_inj hn
       · rw [ho] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
         rcases hbad with hg | hst
-        · exact hg hgen
+        · exact hg owned
         · exact hne hst
     · exact heq
   subst hans_eq
@@ -309,7 +310,7 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key s l h)
     (href : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none ∨
       ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
-        (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) :
+        (¬ TcpEffect.ownsName row nm.generation ∨ row.incarnation.state = .Closed)) :
     CallObl mem laws config key s l h now (.Set nm setting, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
@@ -327,24 +328,13 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
     exact call_refused_of_rowsEquiv now eff (.Set nm setting) data .ConnectionDoesNotExist
       .connectionDoesNotExist hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
   | some row =>
-    have hbad : row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed := by
+    have hbad : ¬ TcpEffect.ownsName row nm.generation ∨ row.incarnation.state = .Closed := by
       rcases href with hn | ⟨r', hr', hb⟩
       · rw [ho] at hn; cases ok_inj hn
       · rw [ho] at hr'; obtain rfl := Option.some.inj (ok_inj hr'); exact hb
     have hset : Tcp.host_set mem s1 eff nm setting =
         ok (.Refused .ConnectionDoesNotExist, { s1 with rows := back (some row) }) := by
-      simp only [TcpEffect.Tcp.host_set_eq]
-      rw [hmut, bind_ok]
-      simp only [uncurry_apply_pair]
-      cases hst : row.incarnation.state with
-      | Closed =>
-        simp only [bind_ok, Bool.true_or, ↓reduceIte]
-      | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-        have hg : row.generation ≠ nm.generation := by
-          rcases hbad with h | h
-          · exact h
-          · rw [hst] at h; cases h
-        simp only [bind_ok, Bool.false_or, bne_iff_ne, hg, ne_eq, not_false_eq_true, decide_true, ↓reduceIte]
+      exact TcpLayerHostSet.host_set_refused mem s1 eff nm setting hmut hbad
     have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
         ok ((.Refused .ConnectionDoesNotExist, []), { s1 with rows := back (some row) }) :=
       tcpHostApi_call_eq (by
@@ -407,6 +397,7 @@ theorem apply_setting_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (setting : fictionet_interface_streams.tcp.TcpSetting)
+    (owned : c.orphaned = false)
     (hiss : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val) :
     ∃ c', conn.Conn.apply_setting bR bM eR eM c setting = ok c' ∧ SettingPreserves c c' ∧
       c'.settings.offer_timestamps = (match setting with
@@ -461,6 +452,11 @@ theorem apply_setting_spec {B E : Type}
     refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
     constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
   | R1Ms ms => exact ⟨c, rfl, settingPreserves_refl c, rfl, rfl, rfl⟩
+  | FinTimeoutMs ms =>
+    rw [conn.Conn.apply_setting_eq]
+    simp only [TcpEffect.set_fin_timeout_owned_eq bR bM eR eM c ms owned, bind_ok, uncurry_apply_pair]
+    refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
+    constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
   | UserTimeoutMs ms =>
     rewrite [conn.Conn.apply_setting_eq]
     dsimp only
@@ -577,12 +573,13 @@ theorem apply_setting_timestamp_trace {B E M : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row row' : conn.Conn B E) (setting : fictionet_interface_streams.tcp.TcpSetting)
     (a : Agreed) (tr : List (Entry M)) (reopened : Bool) (t : Nat) (call : UserCall)
+    (owned : row.orphaned = false)
     (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
     (run : conn.Conn.apply_setting bR bM eR eM row setting = ok row')
     (ask : call.toAsk = tcpSettingAsk setting)
     (before : row.settings.offer_timestamps = tsOfferSetting a tr reopened) :
     row'.settings.offer_timestamps = tsOfferSetting a (tr ++ [.user t call]) reopened := by
-  obtain ⟨actual, operation, _, offer, -⟩ := apply_setting_spec bR bM eR eM row setting hiss
+  obtain ⟨actual, operation, _, offer, -⟩ := apply_setting_spec bR bM eR eM row setting owned hiss
   rw [operation] at run
   obtain rfl := ok_inj run
   let pick : UserAsk → Option Bool

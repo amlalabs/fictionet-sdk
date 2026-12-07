@@ -8,6 +8,21 @@ set_option autoImplicit false
 
 @[expose] public section
 
+namespace TcpEffect
+
+/-- A live application name has the row's generation and retains ownership. -/
+abbrev ownsName {B E : Type} (row : fictionet_layer_tcp.conn.Conn B E)
+    (generation : U64) : Prop :=
+  row.generation = generation ∧ row.orphaned = false
+
+/-- The translated guard agrees with the ownership predicate. -/
+theorem matchesName_iff {B E : Type} (row : fictionet_layer_tcp.conn.Conn B E)
+    (generation : U64) :
+    (!row.orphaned && decide (row.generation = generation)) = true ↔ ownsName row generation := by
+  cases owner : row.orphaned <;> simp [ownsName, owner]
+
+end TcpEffect
+
 namespace fictionet_layer_tcp
 
 /-- Reads whether an application name still belongs to this row. -/

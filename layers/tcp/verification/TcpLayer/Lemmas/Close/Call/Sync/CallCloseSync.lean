@@ -91,11 +91,12 @@ theorem call_close_sync
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (r : conn.Conn Bf Rn)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r))
-    (hgen : r.generation = nm.generation)
+    (howner : TcpEffect.ownsName r nm.generation)
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data) := by
+  have hgen := howner.1
   have hne_cl : r.state ≠ conn.State.Closed := by
     rcases hsync_st with hst | hst | hst <;> simp [hst]
   have hc := hrel.clock_inv
@@ -122,7 +123,7 @@ theorem call_close_sync
   have hcall := api_close s now nm data hsc hcl_host
   rw [hrow] at hrow'
   obtain rfl : o = some r := Result.ok_injective hrow'.symm
-  obtain ⟨res, r1, hc_cl, hset, hb, hok_ans, -⟩ := hmat r rfl hgen
+  obtain ⟨res, r1, hc_cl, hset, hb, hok_ans, -⟩ := hmat r rfl howner
   obtain ⟨X, hXdef⟩ : ∃ X : U64, X = if r.now.val < now1.val then now1 else r.now := ⟨_, rfl⟩
   rw [← hXdef] at hc_cl
   obtain ⟨res', r1', hc_cl', -, -, -, -, -, hsr_cw_sp, hest_sp⟩ :=

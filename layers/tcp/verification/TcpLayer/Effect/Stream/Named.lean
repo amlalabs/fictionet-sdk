@@ -15,7 +15,7 @@ namespace TcpEffect
 variable {M Bf Rn Rw Ow : Type}
 
 abbrev namesLiveRow (slot : fictionet_interface_streams.tcp.TcpName) (row : conn.Conn Bf Rn) : Prop :=
-  row.incarnation.state ≠ .Closed ∧ row.generation = slot.generation ∧ row.orphaned = false
+  row.incarnation.state ≠ .Closed ∧ ownsName row slot.generation
 
 inductive NamedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (slot : fictionet_interface_streams.tcp.TcpName) : Option (conn.Conn Bf Rn) → Prop
@@ -43,7 +43,7 @@ theorem named_effect (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
       rw [conn.Conn.matches_name_eq]
       cases state : row.incarnation.state <;> cases owner : row.orphaned <;>
         by_cases generation : row.generation = slot.generation <;>
-        simp [Option.filter, state, owner, generation, namesLiveRow]
+        simp [Option.filter, state, owner, generation, namesLiveRow, ownsName]
   rw [effect]
   constructor
   · intro run

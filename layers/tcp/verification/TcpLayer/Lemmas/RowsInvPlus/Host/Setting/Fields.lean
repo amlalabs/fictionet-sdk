@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Alive.FinWait2
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -77,6 +78,7 @@ theorem apply_setting_records_fields {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (setting : fictionet_interface_streams.tcp.TcpSetting)
+    (owned : c.orphaned = false)
     (hiss : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val)
     (hset : conn.Conn.apply_setting bR bM eR eM c setting = ok c') :
     SettingRecordsKept c c' := by
@@ -90,12 +92,12 @@ theorem apply_setting_records_fields {B E : Type}
       all_goals obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
     · simp only [conn.Conn.apply_setting_eq, TcpEffect.set_nagle_eq, ↓reduceIte, bind_ok] at hset
       obtain rfl := ok_inj hset; exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
-  | R2Ms ms =>
-    rewrite [conn.Conn.apply_setting_eq] at hset; obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
-  | R1Ms ms =>
-    rewrite [conn.Conn.apply_setting_eq] at hset; obtain rfl := ok_inj hset
-    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, fun h0 => Or.inl h0, id, rfl, id⟩
+  | R2Ms _ | R1Ms _ | FinTimeoutMs _ =>
+    rw [conn.Conn.apply_setting_eq] at hset
+    dsimp only at hset
+    try rw [TcpEffect.set_fin_timeout_owned_eq bR bM eR eM c _ owned] at hset
+    obtain rfl := ok_inj hset
+    exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, Or.inl, id, rfl, id⟩
   | UserTimeoutMs ms =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset

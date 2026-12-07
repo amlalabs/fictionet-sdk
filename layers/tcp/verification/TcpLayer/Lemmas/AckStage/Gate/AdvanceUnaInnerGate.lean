@@ -609,14 +609,14 @@ theorem after_ack_go_gate (r c2 : conn.Conn B E)
   · obtain ⟨w1, cl, la, other⟩ := finished fin
     by_cases s1 : r.incarnation.state = .FinWait1
     · obtain ⟨-, off, on⟩ := w1 s1
-      cases hi : r.incarnation.idle
-      · rw [off hi]
-        exact {
-          send := rfl, resend := rfl, send_cold := rfl, mask := rfl,
-          congestion := rfl, agreed := rfl, state := Or.inr (Or.inl rfl) }
-      · obtain ⟨idl, w, e, -⟩ := on hi
-        rw [e]
-        exact {
+      cases hi : r.incarnation.idle <;>
+        first
+        | rw [off hi]
+        | obtain ⟨_, _, result, -⟩ := on hi
+          rw [result]
+      all_goals
+        unfold TcpEffect.armedFinWait2
+        split <;> exact {
           send := rfl, resend := rfl, send_cold := rfl, mask := rfl,
           congestion := rfl, agreed := rfl, state := Or.inr (Or.inl rfl) }
     by_cases s2 : r.incarnation.state = .Closing

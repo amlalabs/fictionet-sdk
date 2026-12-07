@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Conn.MatchesName
 import TcpLayer.Effect.Tcp.AddressesOf
 import TcpLayer.Effect.Tcp.After
 import TcpLayer.Effect.Tcp.BoundTo
@@ -425,12 +426,12 @@ theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
       RingWf (bufLaw laws) row.send_buffer) :
     ∃ ans, Tcp.host_status mem s nm = ok ans ∧
       ((∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
-          row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed ∧
+          TcpEffect.ownsName row nm.generation ∧ row.incarnation.state ≠ .Closed ∧
           ∃ st, tcp_state_of row.incarnation.state = ok (some st) ∧
             ∃ status, status.state = st ∧ ans = .Status status) ∨
        ((mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none ∨
           ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
-            (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed)) ∧
+            (¬ TcpEffect.ownsName row nm.generation ∨ row.incarnation.state = .Closed)) ∧
         ans = .Refused .ConnectionDoesNotExist)) := by
   simp only [TcpEffect.Tcp.host_status_eq]
   obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows nm.row
@@ -438,21 +439,22 @@ theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
   | none =>
     exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok], Or.inr ⟨Or.inl ho, rfl⟩⟩
   | some row =>
-    by_cases hne : (row.generation != nm.generation) = true
-    · have hne' : row.generation ≠ nm.generation := by simpa [bne_iff_ne] using hne
-      exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok]; simp [hne],
-        Or.inr ⟨Or.inr ⟨row, ho, Or.inl hne'⟩, rfl⟩⟩
-    · have heq : row.generation = nm.generation :=
-        UScalar.eq_of_val_eq (by simpa [bne_iff_ne] using hne)
-      have hne_f : (row.generation != nm.generation) = false := by simp [heq]
+    have guard := TcpEffect.matchesName_iff row nm.generation
+    by_cases owned : TcpEffect.ownsName row nm.generation
+    swap
+    · have stale := Bool.eq_false_of_not_eq_true (fun h => owned (guard.mp h))
+      exact ⟨.Refused .ConnectionDoesNotExist,
+        by rw [ho, bind_ok]; simp [conn.Conn.matches_name_eq, stale],
+        Or.inr ⟨Or.inr ⟨row, ho, Or.inl owned⟩, rfl⟩⟩
+    · have current := guard.mpr owned
       obtain ⟨os, hos, hcl, hlive⟩ := tcp_status_of_spec laws row (hwf row ho)
       by_cases hst : row.incarnation.state = .Closed
       · rw [hcl hst] at hos
-        exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok]; simp [hne_f, hos],
+        exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok]; simp [conn.Conn.matches_name_eq, current, hos],
           Or.inr ⟨Or.inr ⟨row, ho, Or.inr hst⟩, rfl⟩⟩
       · obtain ⟨st, hst_eq, status, rfl, hstate⟩ := hlive hst
-        exact ⟨.Status status, by rw [ho, bind_ok]; simp [hne_f, hos],
-          Or.inl ⟨row, ho, heq, hst, st, hst_eq, status, hstate, rfl⟩⟩
+        exact ⟨.Status status, by rw [ho, bind_ok]; simp [conn.Conn.matches_name_eq, current, hos],
+          Or.inl ⟨row, ho, owned, hst, st, hst_eq, status, hstate, rfl⟩⟩
 
 /-! ## Reusable no-op `CallsEv` steppers (`unmatchedPath`, `unmatchedIcmp`, `hostRefused`, `localSetting`) -/
 

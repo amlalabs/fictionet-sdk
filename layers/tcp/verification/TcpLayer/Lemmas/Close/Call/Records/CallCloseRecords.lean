@@ -82,8 +82,9 @@ theorem call_close_records
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data) := by
   by_cases hlive : ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) ∧
-      r.generation = nm.generation ∧ r.state ≠ conn.State.Closed
-  · obtain ⟨r, hrow, hgen, hne_cl⟩ := hlive
+      TcpEffect.namesLiveRow nm r
+  · obtain ⟨r, hrow, hne_cl, howner⟩ := hlive
+    have hgen := howner.1
     -- Unpack `TcpTopRel`
     have hc := hrel.clock_inv
     have hq := hrel.host_queue
@@ -114,7 +115,7 @@ theorem call_close_records
     have hcall := api_close s now nm data hsc hcl_host
     rw [hrow] at hrow'
     obtain rfl : o = some r := Result.ok_injective hrow'.symm
-    obtain ⟨res, r1, hc_cl, hset, hb, hok_ans, herr_ans⟩ := hmat r rfl hgen
+    obtain ⟨res, r1, hc_cl, hset, hb, hok_ans, herr_ans⟩ := hmat r rfl howner
     obtain ⟨X, hXdef⟩ : ∃ X : U64, X = if r.now.val < now1.val then now1 else r.now := ⟨_, rfl⟩
     rw [← hXdef] at hc_cl
     obtain ⟨res', r1', hc_cl', hfin_ne, -, hcl_st, hlisten_sp, hsynsent_sp, hsr_cw_sp, hest_sp⟩ :=
@@ -1615,10 +1616,10 @@ theorem call_close_records
           | CloseWait => exact Or.inr (Or.inr rfl)
           | FinWait1 | FinWait2 | Closing | LastAck | TimeWait =>
             exact absurd (by simp [TcpLayerTopCloseSpec.ClosingState, hst]) hnot_cl
-        exact call_close_sync now nm data hrel hreads hrows hnb hdue r hrow hgen hfin_none hsync_st
+        exact call_close_sync now nm data hrel hreads hrows hnb hdue r hrow howner hfin_none hsync_st
   · -- Stale name or `Closed` row
-    exact call_close_stale_records now nm data hrel hreads hrows hnb hdue (fun r hrow hgen => by
-      by_contra hne; exact hlive ⟨r, hrow, hgen, hne⟩)
+    exact call_close_stale_records now nm data hrel hreads hrows hnb hdue (fun r hrow howner => by
+      by_contra hne; exact hlive ⟨r, hrow, hne, howner⟩)
 
 end main
 

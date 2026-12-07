@@ -67,7 +67,7 @@ theorem call_status_plus
       rw [ho] at hnone; cases ok_inj hnone
     exact (hrows0.1.slot_wf nm.row row ⟨n, hn, hlt, ho⟩).send_ring
   obtain ⟨ans, hans, hcases⟩ := TcpLayerTopHandshakeSpecs.host_status_spec laws s1 nm hwf_s1
-  rcases hcases with ⟨row, ho, hgen, hne_cl, st, _, status, _, rfl⟩ | ⟨href, rfl⟩
+  rcases hcases with ⟨row, ho, owned, hne_cl, st, _, status, _, rfl⟩ | ⟨href, rfl⟩
   · obtain ⟨cs, _, hRows, hNB, _⟩ := H.witness
     obtain ⟨n, hn, _⟩ := hRows.1.count_ok
     have hlt : nm.row.val < n.val := by
@@ -76,7 +76,7 @@ theorem call_status_plus
       rw [ho] at hnone; cases ok_inj hnone
     have hslot : SlotSome mem s nm.row row := ⟨n, hn, hlt, ho⟩
     have hwf_i := hRows.1.slot_wf nm.row row hslot
-    have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [hgen]
+    have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [owned.1]
     have hcall : (tcpHostApi mem).call s now (.Status nm, data) = ok ((.Status status, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
         simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]

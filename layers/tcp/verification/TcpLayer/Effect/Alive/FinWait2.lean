@@ -1,4 +1,5 @@
-import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
+import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MAX_MS
+import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Seq.Max64
@@ -97,5 +98,19 @@ theorem arm_fin_wait_2_eq (row : conn.Conn B E) :
         timers := _, tw_at_far := decide (delay = remaining) } } = _
     rw [exactAnchor]
     rfl
+
+/-- Setting the orphan wait on an owned row updates only its configured delay. -/
+theorem set_fin_timeout_owned_eq (row : conn.Conn B E) (ms : U64) (owned : row.orphaned = false) :
+    alive.Conn.set_fin_timeout iR iM eR eM row ms =
+      ok { row with settings.fin_timeout_ms := lesser ms conn.TCP_FIN_TIMEOUT_MAX_MS } := by
+  unfold alive.Conn.set_fin_timeout
+  rw [min64_eq, bind_ok]
+  apply Library.bind_eq_ok.mpr
+  refine ⟨(_, _), fin_wait_2_state_step_eq row.incarnation.state, ?_⟩
+  simp only [uncurry_apply_pair]
+  cases wait : finWait2State row.incarnation.state with
+  | false => rfl
+  | true => rw [arm_fin_wait_2_eq]; simp [armedFinWait2, owned]
+
 
 end TcpEffect

@@ -133,6 +133,27 @@ end conn
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
+/-- A SET for a closed row or an expired name leaves the row unchanged. -/
+theorem host_set_refused (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (nm : fictionet_interface_streams.tcp.TcpName)
+    (setting : fictionet_interface_streams.tcp.TcpSetting)
+    {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows nm.row =
+      ok (some row, back))
+    (stale : ¬ TcpEffect.ownsName row nm.generation ∨ row.incarnation.state = .Closed) :
+    Tcp.host_set mem s now nm setting =
+      ok (.Refused .ConnectionDoesNotExist, { s with rows := back (some row) }) := by
+  rw [TcpEffect.Tcp.host_set_eq, slot, bind_ok]
+  simp only [uncurry_apply_pair]
+  cases state : row.incarnation.state with
+  | Closed => simp [conn.Conn.matches_name_eq]
+  | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing
+  | LastAck | TimeWait =>
+    have badName := stale.resolve_right (by simp [state])
+    have guard := TcpEffect.matchesName_iff row nm.generation
+    have notCurrent := Bool.eq_false_of_not_eq_true (fun okName => badName (guard.mp okName))
+    simp [conn.Conn.matches_name_eq, notCurrent]
+
 /-- A SET the row takes: the live row of the caller's generation, the setting
 applied at the row's stepped clock, the offset seated by `setStamp`. -/
 theorem host_set_taken (s : Tcp M Bf Rn Rw Ow) (now : U64)

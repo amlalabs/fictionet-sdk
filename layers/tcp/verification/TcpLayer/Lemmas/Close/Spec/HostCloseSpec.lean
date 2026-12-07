@@ -234,7 +234,7 @@ section host
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- `Tcp::host_close` (RFC 9293 section 3.10.4 at the host): a name whose
-slot holds no row, or a row of another generation, is refused with
+slot holds no row or no longer belongs to the application is refused with
 "connection does not exist" and the rows read as before; otherwise the row's
 clock moves to `now` if later, `Conn::close` runs on it (`close_spec`), the
 row is written back, `reports_owed` is set when the row then holds a report,
@@ -245,9 +245,9 @@ theorem host_close_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
     ∃ ans t b, Tcp.host_close mem s now nm = ok (ans, { s with rows := t, reports_owed := b }) ∧
       ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok o ∧
       (o = none → ans = .Refused .ConnectionDoesNotExist ∧ t = s.rows ∧ b = s.reports_owed) ∧
-      (∀ r, o = some r → r.generation ≠ nm.generation →
+      (∀ r, o = some r → ¬ TcpEffect.ownsName r nm.generation →
         ans = .Refused .ConnectionDoesNotExist ∧ b = s.reports_owed ∧ RowSet mem s.rows t nm.row r) ∧
-      (∀ r, o = some r → r.generation = nm.generation →
+      (∀ r, o = some r → TcpEffect.ownsName r nm.generation →
         ∃ res r1, user.Conn.close mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -268,19 +268,21 @@ theorem host_close_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
     · intro r h; cases h
     · intro r h; cases h
   | some r =>
-    by_cases hg : r.generation = nm.generation
+    simp only [bind_ok, uncurry_apply_pair, conn.Conn.matches_name_eq]
+    have hguard := TcpEffect.matchesName_iff r nm.generation
+    by_cases hg : TcpEffect.ownsName r nm.generation
     · obtain ⟨res, r1, hc, -⟩ := close_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
         { r with now := if r.now.val < now.val then now else r.now }
       have hset := hR.2.1 s.rows nm.row r back hmut r1
-      have hgv : r.generation.val = nm.generation.val := by rw [hg]
+      have current := hguard.mpr hg
       cases res with
       | Ok u =>
         refine ⟨.Taken, back (some r1), r1.reports.pending || s.reports_owed, ?_, some r, hrow,
           ?_, ?_, ?_⟩
         · by_cases hn : r.now.val < now.val <;> simp only [hn, ↓reduceIte] at hc <;>
-            simp [hgv, hn, hc] <;> cases r1.reports.pending <;> simp
+            simp [current, hn, hc] <;> cases r1.reports.pending <;> simp
         · intro h; cases h
         · intro r' h hne
           cases h
@@ -293,7 +295,7 @@ theorem host_close_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
         refine ⟨.Refused te, back (some r1), r1.reports.pending || s.reports_owed, ?_, some r, hrow,
           ?_, ?_, ?_⟩
         · by_cases hn : r.now.val < now.val <;> simp only [hn, ↓reduceIte] at hc <;>
-            simp [hgv, hn, hc, hte] <;> cases r1.reports.pending <;> simp
+            simp [current, hn, hc, hte] <;> cases r1.reports.pending <;> simp
         · intro h; cases h
         · intro r' h hne
           cases h
@@ -307,10 +309,10 @@ theorem host_close_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
           cases h
           exact ⟨te, hte, rfl⟩
     · have hset := hR.2.1 s.rows nm.row r back hmut r
-      have hgv : r.generation.val ≠ nm.generation.val := fun h => hg (UScalar.eq_of_val_eq h)
+      have stale := Bool.eq_false_of_not_eq_true (fun h => hg (hguard.mp h))
       refine ⟨.Refused .ConnectionDoesNotExist, back (some r), s.reports_owed, ?_, some r, hrow,
         ?_, ?_, ?_⟩
-      · simp [hgv]
+      · simp [stale]
       · intro h; cases h
       · intro r' h _
         cases h

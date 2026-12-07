@@ -139,7 +139,7 @@ theorem open_passive_spec {B E : Type}
   cases hst : row.state with
   | Closed =>
     simp only [lift, bind_ok]
-    obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
+    obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM { row with orphaned := false }
     rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
     constructor <;> simp only [conn.Settings.DEFAULT_eq, conn.ChallengeLimit.DEFAULT_eq,

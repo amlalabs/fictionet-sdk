@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.CloseRow
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.MatchesName
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Min64
@@ -459,7 +460,7 @@ def RowSet (t t' : Rw) (i : Usize) (c' : conn.Conn Bf Rn) : Prop :=
     if j = i then ok (some c') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j
 
 /-- `Tcp::host_abort` (RFC 9293 section 3.10.5 at the host): a name whose
-slot holds no row, or a row of another generation, is refused with
+slot holds no row or no longer belongs to the application is refused with
 "connection does not exist" and the rows read as before; otherwise the row's
 clock moves to `now` if later; if `time_wait_due` holds at `now`, `tick` first
 closes the expired `TIME-WAIT` row with `CloseReport.Normal` so `abort` refuses
@@ -471,9 +472,9 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
     ∃ ans t b, Tcp.host_abort mem s now nm = ok (ans, { s with rows := t, reports_owed := b }) ∧
       ∃ o, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok o ∧
       (o = none → ans = .Refused .ConnectionDoesNotExist ∧ t = s.rows ∧ b = s.reports_owed) ∧
-      (∀ r, o = some r → r.generation ≠ nm.generation →
+      (∀ r, o = some r → ¬ TcpEffect.ownsName r nm.generation →
         ans = .Refused .ConnectionDoesNotExist ∧ b = s.reports_owed ∧ RowSet mem s.rows t nm.row r) ∧
-      (∀ r, o = some r → r.generation = nm.generation →
+      (∀ r, o = some r → TcpEffect.ownsName r nm.generation →
         let r0 := { r with now := if r.now.val < now.val then now else r.now }
         (isTimeWaitDue r now = true →
           let r1 := closedRow { r0 with
@@ -501,9 +502,11 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
     · intro r h; cases h
     · intro r h; cases h
   | some r =>
-    by_cases hg : r.generation = nm.generation
+    simp only [bind_ok, uncurry_apply_pair, conn.Conn.matches_name_eq]
+    have hguard := TcpEffect.matchesName_iff r nm.generation
+    by_cases hg : TcpEffect.ownsName r nm.generation
     · let r0 := { r with now := if r.now.val < now.val then now else r.now }
-      have hgv : r.generation.val = nm.generation.val := by rw [hg]
+      have current := hguard.mpr hg
       have htw := time_wait_due_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst r0 now
@@ -525,11 +528,11 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
           · by_cases hn : r.now.val < now.val
             · have hr0_eq : { r with now := now } = r0 := by simp [r0, hn]
               rw [← hr0_eq] at htw' hc
-              simp [hgv, hn, htw', hc]
+              simp [current, hn, htw', hc]
               cases r1.reports.pending <;> simp
             · have hr0_eq : r = r0 := by simp [r0, hn]
               rw [← hr0_eq] at htw' hc
-              simp [hgv, hn, htw', hc]
+              simp [current, hn, htw', hc]
               cases r1.reports.pending <;> simp
           · intro h; cases h
           · intro r' h hne; cases h; exact absurd hg hne
@@ -544,11 +547,11 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
           · by_cases hn : r.now.val < now.val
             · have hr0_eq : { r with now := now } = r0 := by simp [r0, hn]
               rw [← hr0_eq] at htw' hc
-              simp [hgv, hn, htw', hc, hte]
+              simp [current, hn, htw', hc, hte]
               cases r1.reports.pending <;> simp
             · have hr0_eq : r = r0 := by simp [r0, hn]
               rw [← hr0_eq] at htw' hc
-              simp [hgv, hn, htw', hc, hte]
+              simp [current, hn, htw', hc, hte]
               cases r1.reports.pending <;> simp
           · intro h; cases h
           · intro r' h hne; cases h; exact absurd hg hne
@@ -595,20 +598,20 @@ theorem host_abort_spec (hR : Machines.Storage.RowsLawful mem.fictionet_corelaye
           by_cases hn : r.now.val < now.val
           · have hr0_eq : { r with now := now } = r0 := by simp [r0, hn]
             rw [← hr0_eq] at htw' htick_eq
-            simp [hgv, hn, htw', htick_eq, hab1, r1, TcpEffect.tcp_error_of_eq]
+            simp [current, hn, htw', htick_eq, hab1, r1, TcpEffect.tcp_error_of_eq]
           · have hr0_eq : r = r0 := by simp [r0, hn]
             rw [← hr0_eq] at htw' htick_eq
-            simp [hgv, hn, htw', htick_eq, hab1, r1, TcpEffect.tcp_error_of_eq]
+            simp [current, hn, htw', htick_eq, hab1, r1, TcpEffect.tcp_error_of_eq]
         · intro h; cases h
         · intro r' h hne; cases h; exact absurd hg hne
         · intro r' h _
           cases h
           refine ⟨fun _ => ⟨rfl, hset, rfl⟩, (fun h => by rw [hdue] at h; cases h)⟩
     · have hset := hR.2.1 s.rows nm.row r back hmut r
-      have hgv : r.generation.val ≠ nm.generation.val := fun h => hg (UScalar.eq_of_val_eq h)
+      have stale := Bool.eq_false_of_not_eq_true (fun h => hg (hguard.mp h))
       refine ⟨.Refused .ConnectionDoesNotExist, back (some r), s.reports_owed, ?_, some r, hrow,
         ?_, ?_, ?_⟩
-      · simp [hgv]
+      · simp [stale]
       · intro h; cases h
       · intro r' h _
         cases h
