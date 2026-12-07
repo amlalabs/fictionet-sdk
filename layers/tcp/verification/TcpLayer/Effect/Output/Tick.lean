@@ -554,8 +554,7 @@ theorem tick_to_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
       obtain ⟨⟨state, due⟩, stateRun, h⟩ := Library.bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have result : (state, due) = (self.incarnation.state, tickFinWait2State self.incarnation.state) := by
-        rw [fin_wait_2_state_step_eq self.incarnation.state] at stateRun
-        exact (Result.ok_injective stateRun).symm
+        exact Result.ok_injective (stateRun.symm.trans (fin_wait_2_state_step_eq self.incarnation.state))
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
       rw [TcpLayerTier1.reached_eq_set_first, bind_ok] at h
       change (if isFinWait2Due self now then alive.Conn.delete_timed_out iR iM eR eM (tickOwedRow self now) .Aborted
@@ -599,8 +598,7 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
     rw [htw, bind_ok, hwake, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine Eq.trans (congrArg (· >>= _) (fin_wait_2_state_step_eq self.incarnation.state)) ?_
-    rw [bind_ok]
-    simp only [uncurry_apply_pair]
+    simp only [bind_ok, uncurry_apply_pair]
     rw [TcpLayerTier1.reached_eq_set_first, bind_ok]
     change (if isFinWait2Due self now then _ else _) = ok out
     simp only [hfw, ↓reduceIte]
@@ -610,8 +608,7 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
     rw [htw, bind_ok, hwake, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine Eq.trans (congrArg (· >>= _) (fin_wait_2_state_step_eq self.incarnation.state)) ?_
-    rw [bind_ok]
-    simp only [uncurry_apply_pair]
+    simp only [bind_ok, uncurry_apply_pair]
     rw [TcpLayerTier1.reached_eq_set_first, bind_ok]
     change (if isFinWait2Due self now then _ else _) = ok out
     simp only [hfw, Bool.false_eq_true, ↓reduceIte, hidle, bind_ok]
@@ -621,8 +618,7 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
     rw [htw, bind_ok, hwake, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine Eq.trans (congrArg (· >>= _) (fin_wait_2_state_step_eq self.incarnation.state)) ?_
-    rw [bind_ok]
-    simp only [uncurry_apply_pair]
+    simp only [bind_ok, uncurry_apply_pair]
     rw [TcpLayerTier1.reached_eq_set_first, bind_ok]
     change (if isFinWait2Due self now then _ else _) = ok out
     simp only [hfw, Bool.false_eq_true, ↓reduceIte, hidle, bind_ok]

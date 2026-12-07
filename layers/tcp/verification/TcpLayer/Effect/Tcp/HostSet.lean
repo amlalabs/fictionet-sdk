@@ -161,8 +161,7 @@ theorem host_set_taken (s : Tcp M Bf Rn Rw Ow) (now : U64)
   | Closed => exact absurd state live
   | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing
   | LastAck | TimeWait =>
-    simp only [bind_ok, current, Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte, clock, apply,
-      takes_ts_offset_eq]
+    simp [current, clock, apply, takes_ts_offset_eq]
     unfold setStamp at stamp
     cases takes : takesOffset row1 setting
     · simp only [takes, Bool.false_eq_true, ↓reduceIte] at stamp ⊢
