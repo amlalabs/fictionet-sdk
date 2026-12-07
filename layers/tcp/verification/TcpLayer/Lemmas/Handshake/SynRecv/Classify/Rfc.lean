@@ -304,21 +304,16 @@ theorem synInWindow_eq (a : Agreed) (p : List Event) (x : Rx)
 /-- An acceptable segment of positive length (a SYN) starts at or past RCV.NXT
 exactly when its first position is in the window. -/
 theorem syn_at_or_past_iff (Bn W s L : Nat) (hB : 4294967296 ≤ Bn) (hs : s < 4294967296)
-    (hW : W ≤ 1073741824) (hL1 : 1 ≤ L) (hacc : TcpLayerAcceptable.layerOk Bn W s L = true) :
+    (hW : W ≤ 1073741824) (hL1 : 1 ≤ L) (hacc : TcpLayerAcceptable.nativeOk Bn W s L = true) :
     Bn ≤ TcpLayerAcceptable.lifted Bn s ↔ TcpLayerAcceptable.dist Bn s < W := by
   have h1 := TcpLayerAcceptable.in_win Bn W s hB hs hW
-  unfold TcpLayerAcceptable.layerOk at hacc
+  unfold TcpLayerAcceptable.nativeOk at hacc
   have hL0 : L ≠ 0 := by omega
-  simp only [hL0, ↓reduceIte] at hacc
-  by_cases hW0 : W = 0
-  · simp [hW0] at hacc
-  · simp only [hW0, ↓reduceIte, Bool.or_eq_true, decide_eq_true_eq] at hacc
-    constructor
-    · intro hle
-      rcases hacc with ⟨_, h⟩ | ⟨_, h⟩
-      · exact h1.mp ⟨hle, h⟩
-      · exact h1.mp ⟨hle, by omega⟩
-    · intro hd; exact (h1.mpr hd).1
+  simp only [hL0, ↓reduceIte, decide_eq_true_eq] at hacc
+  constructor
+  · intro hle
+    exact h1.mp ⟨hle, by omega⟩
+  · intro hd; exact (h1.mpr hd).1
 
 /-! ## `RecvOk` in a synced phase -/
 
@@ -339,7 +334,7 @@ theorem recvOk_sr (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hlr_le : ∀ tc, tsState a p = some tc → tc.lastRecordMs ≤ tc.lastSegmentMs)
     (ht : t = c.now.val)
     (hrs : receiveState a p = some rs) (hnext : rs.next = rxRcvNxt c)
-    (hinw : InWindowOk { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
+    (hinw : InWindowOkFlags true true { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
       arv.segment (rxInWin c arv.segment))
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
     (hhs : isHandshakeSyn p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = false)

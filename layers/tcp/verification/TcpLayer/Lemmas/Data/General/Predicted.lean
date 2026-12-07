@@ -167,10 +167,8 @@ theorem arrive_open_predicted_data_eq_general {B E : Type}
   have hb : b = true := by
     rw [hbv]
     have hL0 : ¬ L.val = 0 := by omega
-    have hW0 : ¬ w.val = 0 := by omega
-    simp only [layerOk, hL0, hW0, ↓reduceIte, lifted_self _ _ hnext_lo hseq, Bool.or_eq_true,
-      decide_eq_true_eq]
-    exact Or.inl ⟨Nat.le_refl _, by omega⟩
+    simp only [TcpLayerAcceptable.nativeOk, hL0, ↓reduceIte, lifted_self _ _ hnext_lo hseq, decide_eq_true_eq]
+    exact ⟨by omega, by omega⟩
   subst hb
   -- the ACK check of the general path
   have hack2 : arrive.Conn.arrive_ack_with iR iM eR eM c seg
@@ -380,11 +378,8 @@ theorem arrive_open_predicted_ack_eq_general {B E : Type}
   have hb : b = true := by
     rw [hbv]
     have hL0 : L.val = 0 := by omega
-    by_cases hW0 : w.val = 0
-    · simp only [layerOk, hL0, hW0, ↓reduceIte, lifted_self _ _ hnext_lo hseq, decide_true,
-        eq_self_iff_true]
-    · simp only [layerOk, hL0, hW0, ↓reduceIte, lifted_self _ _ hnext_lo hseq, decide_eq_true_eq]
-      exact ⟨Nat.le_refl _, by omega⟩
+    simp only [TcpLayerAcceptable.nativeOk, hL0, ↓reduceIte, lifted_self _ _ hnext_lo hseq, decide_eq_true_eq]
+    exact ⟨Nat.le_refl _, by omega⟩
   subst hb
   -- the text step on the row after TS.Recent
   have hx4 := tsAfter_frame y seg.stamps

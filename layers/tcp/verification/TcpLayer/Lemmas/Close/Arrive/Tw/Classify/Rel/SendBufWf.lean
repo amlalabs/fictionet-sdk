@@ -611,7 +611,7 @@ def twRcvWnd {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   row.recv.edge.val - row.recv.next.val
 
 def twInWin {Bf Rn : Type} (row : conn.Conn Bf Rn) (segSpec : TcpProtoSpec.Segment) : Bool :=
-  acceptable (twRcvNxt row) (twRcvWnd row) segSpec
+  acceptableWith true true (twRcvNxt row) (twRcvWnd row) segSpec
 
 def twTsVal (inc : Inc Msg) (segSpec : TcpProtoSpec.Segment) : Option UInt32 :=
   if tsOkNow inc.agreed inc.proto then (segSpec.tsValues.map (·.1)).head? else none

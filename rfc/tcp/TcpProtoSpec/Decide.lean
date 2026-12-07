@@ -75,9 +75,17 @@ instance (a : Agreed) (tr : List Event) (n : UInt32) : Decidable (RcvNxtOk a tr 
   unfold RcvNxtOk
   split <;> infer_instance
 
-instance (rw : RcvWindow) (s : Segment) (b : Bool) : Decidable (InWindowOk rw s b) := by
-  unfold InWindowOk
+instance (overlap rightEdge : Bool) (rw : RcvWindow) (s : Segment) (b : Bool) :
+    Decidable (InWindowOkFlags overlap rightEdge rw s b) := by
+  unfold InWindowOkFlags
   infer_instance
+
+instance (rw : RcvWindow) (s : Segment) (b : Bool) : Decidable (InWindowOk rw s b) :=
+  inferInstanceAs (Decidable (InWindowOkFlags false false rw s b))
+
+instance (cfg : LocalConfig) (rw : RcvWindow) (s : Segment) (b : Bool) :
+    Decidable (InWindowOkWith cfg rw s b) :=
+  inferInstanceAs (Decidable (InWindowOkFlags cfg.acceptWindowOverlap cfg.acceptRightEdgeEmpty rw s b))
 
 instance (v : IpVersion) (r : Nat) (tr : List Event) (a : Agreed) : Decidable (AgreedOk v r tr a) := by
   unfold AgreedOk

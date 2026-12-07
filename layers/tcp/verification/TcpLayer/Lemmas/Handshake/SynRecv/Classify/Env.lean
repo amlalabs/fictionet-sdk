@@ -118,7 +118,7 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   /-- `RowMatchesInc.rcv_sync`. -/
   rcv_next : rs.next = rxRcvNxt c
   /-- The announced windows (`RowMatchesInc.rcv_sync` and the endpoint trace). -/
-  in_window : ∀ s, InWindowOk { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
+  in_window : ∀ s, InWindowOkFlags true true { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
     s (rxInWin c s)
   /-- Every announced window, from RCV.NXT on, is inside the current one
   (`RowMatchesInc.rcv_sync`). -/
@@ -314,9 +314,9 @@ theorem syn_pos_iff (c : conn.Conn B E) {sg : arrive.Seg} {s : Segment} (h : Seg
   have hLlt : s.segLen < 1073741824 := by
     have h1 := h.text; have h2 := h.text_le
     unfold Segment.segLen; split <;> split <;> omega
-  have hlay := TcpLayerAcceptable.layerOk_eq c.recv.next.val (rxRcvWnd c) sg.seq.val s.segLen hB hsq
+  have hlay := TcpLayerAcceptable.nativeOk_eq c.recv.next.val (rxRcvWnd c) sg.seq.val s.segLen hB hsq
     hW hLlt s h.seq_toNat rfl
-  have hacc' : TcpLayerAcceptable.layerOk c.recv.next.val (rxRcvWnd c) sg.seq.val s.segLen = true := by
+  have hacc' : TcpLayerAcceptable.nativeOk c.recv.next.val (rxRcvWnd c) sg.seq.val s.segLen = true := by
     rw [hlay]; exact hacc
   rw [hposv, syn_at_or_past_iff _ _ _ _ hB hsq hW hL1 hacc', TcpLayerAcceptable.inRange32_eq]
   simp only [rxRcvNxt, rxRcvWnd, h.seq_toNat, TcpLayerArrive.ofNat32, decide_eq_true_eq,

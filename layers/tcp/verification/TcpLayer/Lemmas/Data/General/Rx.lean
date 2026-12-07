@@ -61,9 +61,10 @@ def rxRcvNxt (c : conn.Conn B E) : UInt32 := UInt32.ofNat c.recv.next.val
 /-- RCV.WND in octets. -/
 def rxRcvWnd (c : conn.Conn B E) : Nat := c.recv.edge.val - c.recv.next.val
 
-/-- The acceptability test of RFC 9293 Table 6 against RCV.NXT and RCV.WND. -/
+/-- The acceptability test against RCV.NXT and RCV.WND with window-overlap
+and right-edge empty-segment handling enabled. -/
 def rxInWin (c : conn.Conn B E) (s : Segment) : Bool :=
-  acceptable (rxRcvNxt c) (rxRcvWnd c) s
+  acceptableWith true true (rxRcvNxt c) (rxRcvWnd c) s
 
 /-- Timestamps are on for the row. -/
 def rxTsOn (c : conn.Conn B E) : Bool :=

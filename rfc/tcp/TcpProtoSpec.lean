@@ -313,16 +313,30 @@ namespace TcpProtoSpec
   (MUST-66).
 -/
 
-/-- The four cases of Table 6, for a receiver with RCV.NXT = `rcvNxt` and
-RCV.WND = `rcvWnd` octets. -/
-def acceptable (rcvNxt : UInt32) (rcvWnd : Nat) (s : Segment) : Bool :=
+/-- Segment acceptability with the optional window-overlap and right-edge
+empty-segment switches (`LocalConfig.acceptWindowOverlap`,
+`LocalConfig.acceptRightEdgeEmpty`): when both are false, this is Table 6
+(`acceptable`). Zero-window rules and non-overlapping out-of-window segments are
+unchanged. -/
+def acceptableWith (overlap rightEdge : Bool) (rcvNxt : UInt32) (rcvWnd : Nat)
+    (s : Segment) : Bool :=
   let len := s.segLen
   if len = 0 then
-    if rcvWnd = 0 then s.header.seq == rcvNxt else inRange32 rcvNxt rcvWnd s.header.seq
+    if rcvWnd = 0 then s.header.seq == rcvNxt
+    else
+      inRange32 rcvNxt rcvWnd s.header.seq ||
+        (rightEdge && decide (rcvWnd < 4294967296) &&
+          (s.header.seq == rcvNxt + UInt32.ofNat rcvWnd))
   else if rcvWnd = 0 then false
   else
     inRange32 rcvNxt rcvWnd s.header.seq ||
-    inRange32 rcvNxt rcvWnd (s.header.seq + UInt32.ofNat len - 1)
+    inRange32 rcvNxt rcvWnd (s.header.seq + UInt32.ofNat len - 1) ||
+    (overlap && inRange32 s.header.seq len rcvNxt)
+
+/-- The four cases of Table 6, for a receiver with RCV.NXT = `rcvNxt` and
+RCV.WND = `rcvWnd` octets. -/
+def acceptable (rcvNxt : UInt32) (rcvWnd : Nat) (s : Segment) : Bool :=
+  acceptableWith false false rcvNxt rcvWnd s
 
 /-- The receive window a receiver tests against, and every window it has
 announced on this connection. -/
@@ -382,6 +396,15 @@ def remainingWindow (n : UInt32) (w : UInt32 × Nat) : Option (UInt32 × Nat) :=
   (MUST-66).
 -/
 
+/-- The "in window" verdict parameterized by explicit overlap and right-edge
+acceptability switches. -/
+def InWindowOkFlags (overlap rightEdge : Bool) (rw : RcvWindow) (s : Segment)
+    (inWindow : Bool) : Prop :=
+  inWindow = true ↔
+    (acceptableWith overlap rightEdge rw.rcvNxt rw.rcvWnd s = true ∨
+      ∃ p ∈ rw.sentAcks, ∃ w, remainingWindow rw.rcvNxt p = some w ∧
+        acceptableWith overlap rightEdge w.1 w.2 s = true)
+
 /-- The "in window" verdict a receiver may give a segment.
 
 * RFC 7323 §2.4 rule 1: "The receiver MUST honor, as in window, any segment
@@ -394,10 +417,7 @@ def remainingWindow (n : UInt32) (w : UInt32 × Nat) : Option (UInt32 × Nat) :=
   fields of the segment, not its data or its TSval, so it does not make the
   segment in window. It is part of `ActionOk`. -/
 def InWindowOk (rw : RcvWindow) (s : Segment) (inWindow : Bool) : Prop :=
-  inWindow = true ↔
-    (acceptable rw.rcvNxt rw.rcvWnd s = true ∨
-      ∃ p ∈ rw.sentAcks, ∃ w, remainingWindow rw.rcvNxt p = some w ∧
-        acceptable w.1 w.2 s = true)
+  InWindowOkFlags false false rw s inWindow
 
 /- RFC 5961 §3.2, verbatim:
 
@@ -2736,6 +2756,14 @@ structure LocalConfig where
   reaches the SYN check (after RST and ACK), excluding it from opening and
   from the zero-effective-MSS reset path. -/
   dropListenSynFin : Bool := false
+  /-- A nonempty segment overlapping the receive window is acceptable even
+  when it begins before RCV.NXT and ends at or past RCV.NXT + RCV.WND, so its
+  in-window text can be trimmed and taken (Linux `tcp_sequence`). -/
+  acceptWindowOverlap : Bool := false
+  /-- A zero-length segment at the right edge RCV.NXT + RCV.WND is acceptable
+  even when RCV.WND > 0, so pure ACKs from a peer that filled the window are
+  processed (Linux `tcp_sequence`). -/
+  acceptRightEdgeEmpty : Bool := false
 /-- A fresh connection starts with the default offered Timestamp setting. -/
 def LocalConfig.timestampsForNew (_ : LocalConfig) : Bool := false
 
@@ -6378,6 +6406,13 @@ def pendingAbort (a : Agreed) (p : List Event) : Bool :=
       segments destined to this connection will be processed as normal.
 -/
 
+/-- The "in window" verdict under `cfg`'s acceptability switches
+(`acceptWindowOverlap`, `acceptRightEdgeEmpty`). When both switches are off,
+this is `InWindowOk`. -/
+abbrev InWindowOkWith (cfg : LocalConfig) (rw : RcvWindow) (s : Segment)
+    (inWindow : Bool) : Prop :=
+  InWindowOkFlags cfg.acceptWindowOverlap cfg.acceptRightEdgeEmpty rw s inWindow
+
 /-- The decision on an arriving segment `x` after the log `p` is allowed.
 
 * The octets decode as the segment (`Received`).
@@ -6422,7 +6457,7 @@ def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
   (x.d.ceHonored = true → x.ce = true ∧ sy = true ∧ x.seg.header.flags.rst = false) ∧
   (sy = false → x.d.inWindow = x.seg.isSyn) ∧
   (sy = true →
-    InWindowOk { rcvNxt := x.d.rcvNxt, rcvWnd := x.d.rcvWnd, sentAcks := sentAcks a p }
+    InWindowOkWith cfg { rcvNxt := x.d.rcvNxt, rcvWnd := x.d.rcvWnd, sentAcks := sentAcks a p }
       x.seg x.d.inWindow ∧
     RcvNxtOk a p x.d.rcvNxt ∧
     x.d.rcvWnd < 65536 * 2 ^ rcvShiftNow a p ∧
@@ -8228,7 +8263,7 @@ example :
       InWindowOk rw (exSegment 115 0 4) true ∧
       acceptable rw.rcvNxt rw.rcvWnd (exSegment 115 1001 2 [7]) = false ∧
       acceptable rw.rcvNxt rw.rcvWnd (exSegment 115 0 4) = false := by
-  simp only [InWindowOk, List.mem_cons, List.not_mem_nil, or_false, exists_eq_left,
+  simp only [InWindowOk, InWindowOkFlags, List.mem_cons, List.not_mem_nil, or_false, exists_eq_left,
     true_iff, remainingWindow]
   decide +kernel
 

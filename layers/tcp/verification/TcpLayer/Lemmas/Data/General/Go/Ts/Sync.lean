@@ -81,7 +81,7 @@ theorem lift_le_lastAckSent_iff_le32 {seg : Segment} {next las pos : U64} {sg_se
     (hB : 4294967296 ≤ next.val) (hB2 : next.val < seq.LIMIT.val)
     (hW : w ≤ 1073741824) (hL : seg.segLen ≤ 65537)
     (hLas1 : las.val ≤ next.val) (hLas2 : next.val + w - las.val ≤ 1073741824)
-    (hAcc : acceptable (UInt32.ofNat next.val) w seg = true)
+    (hAcc : acceptableWith true true (UInt32.ofNat next.val) w seg = true)
     (hseq : seg.header.seq.toNat = sg_seq.val)
     (hlift : seq.lift_seq next sg_seq = ok pos) :
     decide (pos.val ≤ las.val) = le32 seg.header.seq (UInt32.ofNat las.val) := by
@@ -90,22 +90,15 @@ theorem lift_le_lastAckSent_iff_le32 {seg : Segment} {next las pos : U64} {sg_se
     (TcpLayerAcceptable.lift_seq_spec next sg_seq (by omega))
   rw [hlift] at hl'; obtain rfl := Result.ok_injective hl'
   have hsg_lt : sg_seq.val < 4294967296 := by scalar_tac
-  have hlayer := TcpLayerAcceptable.layerOk_eq next.val w sg_seq.val seg.segLen
+  have hlayer := TcpLayerAcceptable.nativeOk_eq next.val w sg_seq.val seg.segLen
     hB hsg_lt hW (by omega) seg hseq rfl
   rw [hAcc] at hlayer
   have hpos_bounds : next.val - 65537 ≤ pos.val ∧ pos.val ≤ next.val + w := by
     rw [hlv]
-    unfold TcpLayerAcceptable.layerOk at hlayer
+    unfold TcpLayerAcceptable.nativeOk at hlayer
     by_cases hL0 : seg.segLen = 0
-    · simp only [hL0, ↓reduceIte] at hlayer
-      by_cases hW0 : w = 0
-      · simp only [hW0, ↓reduceIte, decide_eq_true_eq] at hlayer; omega
-      · simp only [hW0, ↓reduceIte, decide_eq_true_eq] at hlayer; omega
-    · simp only [hL0, ↓reduceIte] at hlayer
-      by_cases hW0 : w = 0
-      · simp [hW0] at hlayer
-      · simp only [hW0, ↓reduceIte, Bool.or_eq_true, decide_eq_true_eq] at hlayer
-        rcases hlayer with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
+    · simp only [hL0, ↓reduceIte, decide_eq_true_eq] at hlayer; omega
+    · simp only [hL0, ↓reduceIte, decide_eq_true_eq] at hlayer; omega
   have hpos_mod : pos.val % 4294967296 = sg_seq.val := by
     rw [hlv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
     split <;> omega

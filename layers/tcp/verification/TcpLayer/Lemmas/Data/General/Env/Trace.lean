@@ -140,7 +140,7 @@ theorem in_window_of_slot
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) :
-    ∀ s, InWindowOk
+    ∀ s, InWindowOkFlags true true
       { rcvNxt := rxRcvNxt row, rcvWnd := rxRcvWnd row, sentAcks := sentAcks inc.agreed inc.proto }
       s (rxInWin row s) := fun s =>
   TcpLayerTopDataProcRecvOk.inWindowOk_of_remainingWindow_le _ s (remaining_le hst hm)

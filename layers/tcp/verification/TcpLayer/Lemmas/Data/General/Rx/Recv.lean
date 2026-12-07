@@ -134,7 +134,7 @@ theorem recvOk_open_with_throttle (net : Network) (rb : Usize) (key : Std.Array 
     (hlr_le : ∀ tc, tsState a p = some tc → tc.lastRecordMs ≤ tc.lastSegmentMs)
     (ht : t = c.now.val)
     (hrs : receiveState a p = some rs) (hnext : rs.next = rxRcvNxt c)
-    (hinw : InWindowOk { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
+    (hinw : InWindowOkFlags true true { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
       arv.segment (rxInWin c arv.segment))
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
     (hhs : isHandshakeSyn p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = false)
@@ -182,7 +182,7 @@ theorem recvOk_open (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hlr_le : ∀ tc, tsState a p = some tc → tc.lastRecordMs ≤ tc.lastSegmentMs)
     (ht : t = c.now.val)
     (hrs : receiveState a p = some rs) (hnext : rs.next = rxRcvNxt c)
-    (hinw : InWindowOk { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
+    (hinw : InWindowOkFlags true true { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, sentAcks := sentAcks a p }
       arv.segment (rxInWin c arv.segment))
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
     (hhs : isHandshakeSyn p (openRx c t bts arv act ceHon q samp) = false)

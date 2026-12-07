@@ -192,7 +192,7 @@ def emptyAck : TcpProtoSpec.Segment :=
     rw [Result.ok.injEq] at h
     revert h
     decide +kernel)
-  (pin := 3051695881117752617)
+  (pin := 1298701296620954343)
 
 
 /-! ## The user calls (`TcpLayerUser`)
@@ -582,7 +582,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
       (by decide) (by rw [hW0]; decide) (by rw [hL0]; decide) (by rw [hseq0]; rfl)
       (by rw [hL0]; decide)
     rw [hW0] at hacc
-    have hf : TcpProtoSpec.acceptable (UInt32.ofNat row.incarnation.recv.next.val) 0 ackSeg = false := by
+    have hf : TcpProtoSpec.acceptableWith true true (UInt32.ofNat row.incarnation.recv.next.val) 0 ackSeg = false := by
       decide +kernel
     rw [hf] at hacc
     have hseq_ne : ∀ w, seq.wire row.incarnation.recv.next = ok w → sg.seq ≠ w := by
@@ -633,7 +633,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 7541661642321331866)
+  (pin := 1769988420178017186)
 
 /-! ## The segment out -/
 
@@ -1496,7 +1496,7 @@ private theorem syn_sent_no_timestamp_offer :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 2803800606897874945)
+  (pin := 3824251367391985081)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -2403,7 +2403,7 @@ theorem witness_arrive_open_with :
   have hacc : arrive.acceptable ecnAgreedRow.incarnation.recv.next 100#u64 noAckSegR.seq 0#u64 = ok true := by
     have h1 := TcpLayerAcceptable.acceptable_rfc ecnAgreedRow.incarnation.recv.next 100#u64 noAckSegR.seq 0#u64 ackSeg
       (by decide) (by decide) (by decide) (by decide) (by rfl) (by decide)
-    have ht : TcpProtoSpec.acceptable (UInt32.ofNat ecnAgreedRow.incarnation.recv.next.val) 100 ackSeg = true := by
+    have ht : TcpProtoSpec.acceptableWith true true (UInt32.ofNat ecnAgreedRow.incarnation.recv.next.val) 100 ackSeg = true := by
       decide +kernel
     simpa [ht] using h1
   have hrst : (TcpProtoSpec.Flags.ofNat noAckSegR.flags.val).rst = false := by decide
@@ -3268,7 +3268,7 @@ theorem owe_challenge_throttled_wit :
     have h := (claim asRef asMut asRefRuns asMutRuns chalThrottledRow cBad rfl).2.2.1 (by simp [chalThrottledRow])
     have ha := h.1
     simp [cBad, chalThrottledRow] at ha)
-  (pin := 7135779025301444260)
+  (pin := 9558829108661028498)
 
 #rfc_acceptance TcpLayerTier1.can_reopen_time_wait_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, trivial⟩)
@@ -5077,7 +5077,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 5986407965832736614)
+  (pin := 8560518133053152354)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

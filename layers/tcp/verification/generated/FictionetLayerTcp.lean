@@ -72,7 +72,6 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_seg_of
-public import FictionetLayerTcp.Groups.seq_in_window
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.conn_MSS_V6
@@ -171,6 +170,7 @@ public import FictionetLayerTcp.Groups.arrive_Step
 public import FictionetLayerTcp.Groups.arrive_Conn_enter_sack_recovery
 public import FictionetLayerTcp.Groups.assemble_Runs_add
 public import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp
+public import FictionetLayerTcp.Groups.seq_in_window
 public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_time_wait_again
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_before_syn_ack

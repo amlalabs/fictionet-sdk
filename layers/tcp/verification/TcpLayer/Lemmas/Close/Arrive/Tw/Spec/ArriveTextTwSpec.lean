@@ -56,7 +56,7 @@ theorem acceptable_false_of_finSeq_eq_prev {seg : Segment} {rcvNxt : UInt32} {w 
     (hf : seg.header.flags.fin = true) (hsyn : seg.header.flags.syn = false)
     (hdata : seg.data.length ≤ 65535) (hw : w ≤ 1073741824)
     (heq : finSeqOf seg = rcvNxt - 1) :
-    acceptable rcvNxt w seg = false := by
+    acceptableWith true true rcvNxt w seg = false := by
   have hlen : seg.segLen = seg.data.length + 1 := by
     unfold Segment.segLen; simp [hsyn, hf]
   have hlen_ne : seg.segLen ≠ 0 := by omega
@@ -72,12 +72,12 @@ theorem acceptable_false_of_finSeq_eq_prev {seg : Segment} {rcvNxt : UInt32} {w 
     rw [UInt32.toNat_sub, UInt32.toNat_add, UInt32.toNat_add,
       UInt32.toNat_ofNat_of_lt' (by omega), UInt32.toNat_ofNat_of_lt' (by omega), h1]
     omega
-  unfold acceptable
+  unfold acceptableWith
   simp only [hlen_ne, ↓reduceIte]
   by_cases hw0 : w = 0
   · simp [hw0]
   · simp only [hw0, ↓reduceIte, TcpLayerAcceptable.inRange32_eq, hend_eq, Bool.or_eq_false_iff,
-      decide_eq_false_iff_not, Nat.not_lt]
+      Bool.true_and, decide_eq_false_iff_not, Nat.not_lt]
     have hprev_tn : (rcvNxt - 1).toNat = (rcvNxt.toNat + 4294967295) % 4294967296 := by
       rw [UInt32.toNat_sub, h1]; omega
     have hfin_tn : (seg.header.seq + UInt32.ofNat seg.data.length).toNat =
@@ -86,9 +86,10 @@ theorem acceptable_false_of_finSeq_eq_prev {seg : Segment} {rcvNxt : UInt32} {w 
     have heq_tn : (seg.header.seq.toNat + seg.data.length) % 4294967296 =
         (rcvNxt.toNat + 4294967295) % 4294967296 := by
       rw [← hfin_tn, ← hprev_tn, ← hfin_seq, heq]
-    constructor
+    refine ⟨⟨?_, ?_⟩, ?_⟩
     · omega
     · rw [hprev_tn]; omega
+    · omega
 
 /-- Equivalence between `time_wait_again`'s lifted FIN check (`lifted + text + 1 = next`)
 and `restartsTimeWait`'s wire FIN check (`finSeqOf seg = UInt32.ofNat next.val - 1`). -/
@@ -130,7 +131,7 @@ theorem lift_seq_le_lastAckSent_iff_le32 {seg : Segment} {next las pos : U64} {s
     (hB : 4294967296 ≤ next.val) (hB2 : next.val < seq.LIMIT.val)
     (hW : w ≤ 1073741824) (hL : seg.segLen ≤ 65537)
     (hLas1 : las.val ≤ next.val) (hLas2 : next.val + w - las.val ≤ 1073741824)
-    (hAcc : acceptable (UInt32.ofNat next.val) w seg = true)
+    (hAcc : acceptableWith true true (UInt32.ofNat next.val) w seg = true)
     (hseq : seg.header.seq.toNat = sg_seq.val)
     (hlift : seq.lift_seq next sg_seq = ok pos) :
     decide (pos.val ≤ las.val) = le32 seg.header.seq (UInt32.ofNat las.val) := by
@@ -138,22 +139,17 @@ theorem lift_seq_le_lastAckSent_iff_le32 {seg : Segment} {next las pos : U64} {s
   obtain ⟨l', hl', hlv⟩ := ok_of_spec (lift_seq_spec next sg_seq (by omega))
   rw [hlift] at hl'; obtain rfl := Result.ok_injective hl'
   have hsg_lt : sg_seq.val < 4294967296 := by scalar_tac
-  have hlayer := TcpLayerAcceptable.layerOk_eq next.val w sg_seq.val seg.segLen
+  have hlayer := TcpLayerAcceptable.nativeOk_eq next.val w sg_seq.val seg.segLen
     hB hsg_lt hW (by omega) seg hseq rfl
   rw [hAcc] at hlayer
   have hpos_bounds : next.val - 65537 ≤ pos.val ∧ pos.val ≤ next.val + w := by
     rw [hlv]
-    unfold TcpLayerAcceptable.layerOk at hlayer
+    unfold TcpLayerAcceptable.nativeOk at hlayer
     by_cases hL0 : seg.segLen = 0
-    · simp only [hL0, ↓reduceIte] at hlayer
-      by_cases hW0 : w = 0
-      · simp only [hW0, ↓reduceIte, decide_eq_true_eq] at hlayer; omega
-      · simp only [hW0, ↓reduceIte, decide_eq_true_eq] at hlayer; omega
-    · simp only [hL0, ↓reduceIte] at hlayer
-      by_cases hW0 : w = 0
-      · simp [hW0] at hlayer
-      · simp only [hW0, ↓reduceIte, Bool.or_eq_true, decide_eq_true_eq] at hlayer
-        rcases hlayer with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> omega
+    · simp only [hL0, ↓reduceIte, decide_eq_true_eq] at hlayer
+      omega
+    · simp only [hL0, ↓reduceIte, decide_eq_true_eq] at hlayer
+      omega
   have hpos_mod : pos.val % 4294967296 = sg_seq.val := by
     rw [hlv]; unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
     split <;> omega

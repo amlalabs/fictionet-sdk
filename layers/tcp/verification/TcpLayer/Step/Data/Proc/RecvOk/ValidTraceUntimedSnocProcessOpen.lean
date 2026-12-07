@@ -230,7 +230,7 @@ theorem recvOk_process_open_nofin (net : Network) (cfg : LocalConfig) (a : Agree
       ecnRequired p = true → x.d.ceHonored = true)
     (hrs : receiveState a p = some rs)
     (hrn : x.d.rcvNxt = rs.next)
-    (hin_ok : InWindowOk { rcvNxt := x.d.rcvNxt, rcvWnd := x.d.rcvWnd, sentAcks := sentAcks a p }
+    (hin_ok : InWindowOkWith cfg { rcvNxt := x.d.rcvNxt, rcvWnd := x.d.rcvWnd, sentAcks := sentAcks a p }
       x.seg x.d.inWindow)
     (hwnd_lt : x.d.rcvWnd < 65536 * 2 ^ rcvShiftNow a p) :
     RecvOk net cfg a p x := by

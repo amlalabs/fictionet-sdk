@@ -284,7 +284,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
           decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
         | _, _ => false
-    let acc : Bool := TcpLayerAcceptable.layerOk c.incarnation.recv.next.val (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
+    let acc : Bool := TcpLayerAcceptable.nativeOk c.incarnation.recv.next.val (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
       seg.seq.val lenNat
     ∃ lifted_seq : U64, seq.lift_seq c.incarnation.recv.next seg.seq = ok lifted_seq ∧
       let zwAllow : Bool :=
@@ -382,7 +382,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           TcpProtoSpec.lt32 (UInt32.ofNat v.val) (UInt32.ofNat c.incarnation.ts_recent.val) &&
           decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs)
         | _, _ => false
-    set acc : Bool := TcpLayerAcceptable.layerOk c.incarnation.recv.next.val (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
+    set acc : Bool := TcpLayerAcceptable.nativeOk c.incarnation.recv.next.val (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
       seg.seq.val lenNat
     have hpaws_eq : arrive.Conn.paws_rejects iR iM eR eM c seg = ok paws :=
       paws_rejects_spec iR iM eR eM c seg

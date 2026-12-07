@@ -47,7 +47,7 @@ structure EnvTrace {B E : Type} {iR : core.convert.AsRef B (Slice U8)} {iM : cor
     (lwB : PoolProofs.Lawful iR iM) (row : conn.Conn B E) (a : Agreed) (p : List Event) : Prop where
   ts_now : tsOkNow a p = rxTsOn row
   lr_le : ∀ tc, tsState a p = some tc → tc.lastRecordMs ≤ tc.lastSegmentMs
-  in_window : ∀ s, InWindowOk { rcvNxt := rxRcvNxt row, rcvWnd := rxRcvWnd row, sentAcks := sentAcks a p }
+  in_window : ∀ s, InWindowOkFlags true true { rcvNxt := rxRcvNxt row, rcvWnd := rxRcvWnd row, sentAcks := sentAcks a p }
     s (rxInWin row s)
   eff_wnd : ∀ x : Rx, x.d.rcvNxt = rxRcvNxt row → x.d.rcvWnd = rxRcvWnd row →
     effectiveRcvWnd a p x = rxRcvWnd row

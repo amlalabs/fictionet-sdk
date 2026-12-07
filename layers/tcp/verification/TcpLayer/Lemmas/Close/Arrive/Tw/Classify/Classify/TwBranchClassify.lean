@@ -1216,7 +1216,7 @@ theorem tw_branch_classify
         (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0) := by
     unfold Segment.segLen; rw [htxt_s, hfl_syn, hfl_fin]
   have hacc_eq :
-      TcpLayerAcceptable.layerOk row2.recv.next.val (row2.recv.edge.val - row2.recv.next.val)
+      TcpLayerAcceptable.nativeOk row2.recv.next.val (row2.recv.edge.val - row2.recv.next.val)
         seg.seq.val (seg.text.val +
           (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
           (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0)) =
@@ -1230,7 +1230,7 @@ theorem tw_branch_classify
       have h1 : (if ((seg.flags &&& arrive.SYN) != 0#u8) = true then 1 else 0) ≤ 1 := by split <;> omega
       have h2 : (if ((seg.flags &&& arrive.FIN) != 0#u8) = true then 1 else 0) ≤ 1 := by split <;> omega
       omega
-    exact TcpLayerAcceptable.layerOk_eq row.recv.next.val (row.recv.edge.val - row.recv.next.val)
+    exact TcpLayerAcceptable.nativeOk_eq row.recv.next.val (row.recv.edge.val - row.recv.next.val)
       seg.seq.val _ hB hs_lt hW_le hL_lt segSpec hseq_tn hsegLen_eq
   have hlift_row : seq.lift_seq row.recv.next seg.seq = ok lifted := by
     rw [← hc1_pres.recv] at *; exact hlifted

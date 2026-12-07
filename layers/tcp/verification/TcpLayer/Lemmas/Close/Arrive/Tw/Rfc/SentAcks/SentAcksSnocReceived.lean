@@ -103,8 +103,9 @@ private theorem inRange32_mono_wnd {n : UInt32} {w1 w2 : Nat} {x : UInt32}
     omega
 
 theorem acceptable_mono_wnd {n : UInt32} {w1 w2 : Nat} {s : Segment}
-    (hle : w1 ≤ w2) (hacc : acceptable n w1 s = true) : acceptable n w2 s = true := by
-  unfold acceptable at hacc ⊢
+    (hle : w1 ≤ w2) (hacc : acceptableWith true true n w1 s = true) :
+    acceptableWith true true n w2 s = true := by
+  unfold acceptableWith at hacc ⊢
   by_cases hl : s.segLen = 0
   · simp only [hl, ↓reduceIte] at hacc ⊢
     by_cases hw1 : w1 = 0
@@ -112,7 +113,8 @@ theorem acceptable_mono_wnd {n : UInt32} {w1 w2 : Nat} {s : Segment}
       have hseq : s.header.seq = n := beq_iff_eq.mp hacc
       by_cases hw2 : w2 = 0
       · simp only [hw2, ↓reduceIte, hseq, beq_self_eq_true]
-      · simp only [hw2, ↓reduceIte, hseq]
+      · simp only [hw2, ↓reduceIte, hseq, Bool.or_eq_true]
+        left
         unfold inRange32
         have hlt : n.toNat < 4294967296 := n.toBitVec.isLt
         have h0 : SerialArithmetic.distance SerialArithmetic.tcpBits n.toNat n.toNat = some 0 := by
@@ -120,22 +122,41 @@ theorem acceptable_mono_wnd {n : UInt32} {w1 w2 : Nat} {s : Segment}
           simp [SerialArithmetic.tcpBits, hlt]
         rw [h0]; simp only [Option.any_some, decide_eq_true_eq]; omega
     · have hw2 : w2 ≠ 0 := by omega
-      simp only [hw1, hw2, ↓reduceIte] at hacc ⊢
-      exact inRange32_mono_wnd hle hacc
+      simp only [hw1, hw2, ↓reduceIte, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+        beq_iff_eq] at hacc ⊢
+      rcases hacc with h | ⟨⟨hre, hw1lt⟩, hseq⟩
+      · exact Or.inl (inRange32_mono_wnd hle h)
+      · by_cases heq : w1 = w2
+        · subst heq
+          exact Or.inr ⟨⟨hre, hw1lt⟩, hseq⟩
+        · left
+          rw [← TcpProtoSpec.SerialEquivalence.inRange32_eq]
+          unfold Before.inRange32
+          rw [hseq]
+          have hsub : (n + UInt32.ofNat w1 - n).toNat = w1 := by
+            have hn : n.toNat < 4294967296 := n.toNat_lt
+            have hw : (UInt32.ofNat w1).toNat = w1 :=
+              UInt32.toNat_ofNat_of_lt' (by change w1 < 4294967296; omega)
+            rw [UInt32.toNat_sub, UInt32.toNat_add, hw, show (2 ^ 32 : Nat) = 4294967296 by decide]
+            omega
+          rw [hsub]
+          exact decide_eq_true (Nat.lt_of_le_of_ne hle heq)
   · simp only [hl, ↓reduceIte] at hacc ⊢
     by_cases hw1 : w1 = 0
     · simp [hw1] at hacc
     · have hw2 : w2 ≠ 0 := by omega
-      simp only [hw1, hw2, ↓reduceIte] at hacc ⊢
-      simp only [Bool.or_eq_true] at hacc ⊢
-      exact hacc.imp (inRange32_mono_wnd hle) (inRange32_mono_wnd hle)
+      simp only [hw1, hw2, ↓reduceIte, Bool.or_eq_true] at hacc ⊢
+      rcases hacc with (h1 | h2) | h3
+      · exact Or.inl (Or.inl (inRange32_mono_wnd hle h1))
+      · exact Or.inl (Or.inr (inRange32_mono_wnd hle h2))
+      · exact Or.inr h3
 
 theorem inWindowOk_of_sentAcksBounded {a : Agreed} {p : List Event}
     {rcvNxt : UInt32} {rcvWnd : Nat} {s : Segment}
     (hb : SentAcksBounded a p rcvNxt rcvWnd) :
-    InWindowOk { rcvNxt := rcvNxt, rcvWnd := rcvWnd, sentAcks := sentAcks a p }
-      s (acceptable rcvNxt rcvWnd s) := by
-  unfold InWindowOk
+    InWindowOkFlags true true { rcvNxt := rcvNxt, rcvWnd := rcvWnd, sentAcks := sentAcks a p }
+      s (acceptableWith true true rcvNxt rcvWnd s) := by
+  unfold InWindowOkFlags
   constructor
   · intro h; exact Or.inl h
   · rintro (h | ⟨sa, hsa, w, hrem, hacc⟩)

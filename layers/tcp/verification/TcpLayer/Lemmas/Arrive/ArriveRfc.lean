@@ -477,7 +477,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       { tsRecent := UInt32.ofNat c.incarnation.ts_recent.val,
         tsRecentValid := decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs),
         lastAckSent := UInt32.ofNat c.incarnation.last_ack_sent.val }
-    let verdict := (TcpProtoSpec.paws ts s tsVal (TcpProtoSpec.acceptable rcvNxt rcvWnd s)).1
+    let verdict := (TcpProtoSpec.paws ts s tsVal (TcpProtoSpec.acceptableWith true true rcvNxt rcvWnd s)).1
     let f := s.header.flags
     let una := UInt32.ofNat c.incarnation.send.una.val
     let nxt := UInt32.ofNat c.incarnation.send.max.val
@@ -646,7 +646,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       · simp
     rw [hP_split, Bool.and_eq_true, hpv0]
     exact ⟨fun ⟨⟨h1, h3⟩, h2⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h3⟩, h2⟩⟩
-  set inW := TcpProtoSpec.acceptable rcvNxt rcvWnd s with hinW
+  set inW := TcpProtoSpec.acceptableWith true true rcvNxt rcvWnd s with hinW
   have hacc_iff : verdict = .accept ↔ (P || !inW) = false := by
     have e := paws_accept_gen ts s tsVal inW
     simp only [Bool.or_eq_false_iff, Bool.not_eq_false']
@@ -1059,8 +1059,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       have hwz : rcvWnd = 0 := by dsimp [rcvWnd]; omega
       have hsegl_ne : s.segLen ≠ 0 := by
         unfold TcpProtoSpec.Segment.segLen; omega
-      have hacc_f : TcpProtoSpec.acceptable rcvNxt rcvWnd s = false := by
-        unfold TcpProtoSpec.acceptable
+      have hacc_f : TcpProtoSpec.acceptableWith true true rcvNxt rcvWnd s = false := by
+        unfold TcpProtoSpec.acceptableWith
         simp [hsegl_ne, hwz]
       rw [hinW] at hinT
       rw [hacc_f] at hinT
@@ -1244,7 +1244,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       { tsRecent := UInt32.ofNat c.incarnation.ts_recent.val,
         tsRecentValid := decide (c.now.val - c.incarnation.recv_cold.ts_recent_at.val ≤ TcpProtoSpec.tsIdleLimitMs),
         lastAckSent := UInt32.ofNat c.incarnation.last_ack_sent.val }
-    let verdict := (TcpProtoSpec.paws ts s tsVal (TcpProtoSpec.acceptable rcvNxt rcvWnd s)).1
+    let verdict := (TcpProtoSpec.paws ts s tsVal (TcpProtoSpec.acceptableWith true true rcvNxt rcvWnd s)).1
     let f := s.header.flags
     let una := UInt32.ofNat c.incarnation.send.una.val
     let nxt := UInt32.ofNat c.incarnation.send.max.val
@@ -1442,17 +1442,17 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         have htxt_room : sg.text.val ≤ st.length - c.recv_buffer.len.val := by
           have := (uscalar_le_iff _ _).mp hle_room
           omega
-        have hinW : TcpProtoSpec.acceptable rcvNxt rcvWnd s = true := by
+        have hinW : TcpProtoSpec.acceptableWith true true rcvNxt rcvWnd s = true := by
           have hseglen : s.segLen = sg.text.val := by
             have hs0 : s.header.flags.syn = false := hf_syn
             have hf0 : s.header.flags.fin = false := hf_fin
             simp [TcpProtoSpec.Segment.segLen, hdl', hs0, hf0]
-          unfold TcpProtoSpec.acceptable
+          unfold TcpProtoSpec.acceptableWith
           rw [hseglen]
           have hne0 : ¬ sg.text.val = 0 := by omega
           have hwne0 : ¬ rcvWnd = 0 := by omega
           simp only [hne0, hwne0, ↓reduceIte, Bool.or_eq_true]
-          left
+          left; left
           rw [TcpLayerAcceptable.inRange32_eq, hseq_eq]
           simp only [decide_eq_true_eq]
           omega
@@ -1545,17 +1545,19 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           rw [← hack_val]; exact (uscalar_lt_iff _ _).mp hack_ok.1
         have hack_le : lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val := by
           rw [← hack_val]; exact (uscalar_le_iff _ _).mp hack_ok.2
-        have hinW : TcpProtoSpec.acceptable rcvNxt rcvWnd s = true := by
+        have hinW : TcpProtoSpec.acceptableWith true true rcvNxt rcvWnd s = true := by
           have hseglen : s.segLen = 0 := by
             have hs0 : s.header.flags.syn = false := hf_syn
             have hf0 : s.header.flags.fin = false := hf_fin
             simp [TcpProtoSpec.Segment.segLen, hdl', htxt0, hs0, hf0]
-          unfold TcpProtoSpec.acceptable
+          unfold TcpProtoSpec.acceptableWith
           rw [hseglen]
           simp only [↓reduceIte]
           by_cases hw0 : rcvWnd = 0
           · simp [hw0, hseq_eq]
-          · simp only [hw0, ↓reduceIte, TcpLayerAcceptable.inRange32_eq, hseq_eq, decide_eq_true_eq]
+          · simp only [hw0, ↓reduceIte, Bool.or_eq_true, TcpLayerAcceptable.inRange32_eq, hseq_eq,
+              decide_eq_true_eq]
+            left
             omega
         have hverdict : verdict = .accept := (paws_accept_gen ts s tsVal _).mpr ⟨hinW, hno_paws⟩
         have hsr_f : synReceived = false := by simp [synReceived, hst_est]

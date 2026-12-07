@@ -205,9 +205,9 @@ private theorem reopen_recvOk_old
       exact reply
   let rcvNxt : UInt32 := UInt32.ofNat row.recv.next.val
   classical
-  let inWin : Bool := decide (acceptable rcvNxt 0 segSpec = true ∨
+  let inWin : Bool := decide (acceptableWith true true rcvNxt 0 segSpec = true ∨
     ∃ p ∈ sentAcks inc.agreed inc.proto, ∃ w, remainingWindow rcvNxt p = some w ∧
-      acceptable w.1 w.2 segSpec = true)
+      acceptableWith true true w.1 w.2 segSpec = true)
   let tsVal : Option UInt32 :=
     if tsOkNow inc.agreed inc.proto then (segSpec.tsValues.map (·.1)).head? else none
   let invalidate : Bool :=
@@ -284,7 +284,7 @@ private theorem reopen_recvOk_old
   · intro h; rw [hsy_t] at h; cases h
   · intro _
     refine ⟨?_, ?_, ?_, ?_⟩
-    · unfold InWindowOk
+    · unfold InWindowOkWith InWindowOkFlags
       change inWin = true ↔ _
       exact decide_eq_true_iff
     · unfold RcvNxtOk; rw [hrs]; exact hrs_nxt.symm

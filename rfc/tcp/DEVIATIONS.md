@@ -265,3 +265,35 @@ Kinds:
   Linux `tcp_ack_update_rtt` prefers its own clock over TSecr for data sent
   once so one stale echo cannot inflate the RTO to its 60 s ceiling.
 - **Goes away:** no.
+
+## A segment that overlaps the receive window is acceptable
+
+- **Does:** a nonempty segment is acceptable when any octet of it falls in the
+  receive window, including one that starts before RCV.NXT and ends at or past
+  RCV.NXT + RCV.WND; the octets outside the window are trimmed and the new text
+  kept (`LocalConfig.acceptWindowOverlap`).
+- **RFC 9293 3.10.7.4, Table 6:** a nonempty segment is acceptable if
+  "RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND or RCV.NXT =< SEG.SEQ+SEG.LEN-1 <
+  RCV.NXT+RCV.WND". A segment spanning the whole receive window has neither end
+  in it. The same section processes "the idealized segment that begins at
+  RCV.NXT and does not exceed the window".
+- **Kind:** Departs.
+- **Why:** Linux `tcp_sequence` drops only a segment that ends before RCV.WUP
+  or starts past the window limit. Fictionet requires nonempty text to reach
+  RCV.NXT and start before the right edge. A sender that repacketizes a retransmission
+  across the window otherwise stalls until its next retransmission timeout.
+- **Goes away:** no.
+
+## An empty segment at the right window edge is acceptable
+
+- **Does:** a zero-length segment with RCV.NXT =< SEG.SEQ =< RCV.NXT + RCV.WND
+  is acceptable even when RCV.WND > 0, the right edge included
+  (`LocalConfig.acceptRightEdgeEmpty`). At RCV.WND = 0 only SEG.SEQ = RCV.NXT
+  is acceptable.
+- **RFC 9293 3.10.7.4, Table 6:** for SEG.LEN = 0 and RCV.WND > 0,
+  "RCV.NXT =< SEG.SEQ < RCV.NXT+RCV.WND".
+- **Kind:** Departs.
+- **Why:** Linux `tcp_sequence` drops only a segment whose start is after
+  RCV.NXT plus the window, so a bare ACK from a peer that has filled our
+  receive window is processed rather than dropped.
+- **Goes away:** no.

@@ -54,10 +54,11 @@ private theorem inRange32_mono {lo : UInt32} {w1 w2 : Nat} {x : UInt32}
   simp only [decide_eq_true_eq] at h ⊢
   omega
 
-private theorem acceptable_mono {n : UInt32} {w1 w2 : Nat} {s : Segment}
-    (hle : w1 ≤ w2) (h : acceptable n w1 s = true) :
-    acceptable n w2 s = true := by
-  unfold acceptable at h ⊢
+private theorem acceptableWith_mono {overlap rightEdge : Bool} {n : UInt32}
+    {w1 w2 : Nat} {s : Segment}
+    (hle : w1 ≤ w2) (h : acceptableWith overlap rightEdge n w1 s = true) :
+    acceptableWith overlap rightEdge n w2 s = true := by
+  unfold acceptableWith at h ⊢
   by_cases hlen : s.segLen = 0
   · simp only [hlen, ↓reduceIte] at h ⊢
     by_cases hw1 : w1 = 0
@@ -65,35 +66,51 @@ private theorem acceptable_mono {n : UInt32} {w1 w2 : Nat} {s : Segment}
       by_cases hw2 : w2 = 0
       · simp [hw2, h]
       · simp only [hw2, ↓reduceIte]
+        rw [Bool.or_eq_true]
+        left
         rw [inRange32_eq, h]
         have hn : n.toNat < 4294967296 := n.toBitVec.isLt
         rw [show n.toNat + 4294967296 - n.toNat = 4294967296 by omega]
         simp only [Nat.mod_self, decide_eq_true_eq]
         omega
     · have hw2 : w2 ≠ 0 := by omega
-      simp only [hw1, hw2, ↓reduceIte] at h ⊢
-      exact inRange32_mono hle h
+      simp only [hw1, hw2, ↓reduceIte, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+        beq_iff_eq] at h ⊢
+      rcases h with h | ⟨⟨hre, hw1lt⟩, hseq⟩
+      · exact Or.inl (inRange32_mono hle h)
+      · by_cases heq : w1 = w2
+        · subst heq
+          exact Or.inr ⟨⟨hre, hw1lt⟩, hseq⟩
+        · left
+          rw [inRange32_eq, decide_eq_true_eq, hseq, UInt32.toNat_add,
+            UInt32.toNat_ofNat_of_lt' (by change w1 < 4294967296; omega)]
+          have hn : n.toNat < 4294967296 := n.toBitVec.isLt
+          have hmod : ((n.toNat + w1) % 4294967296 + 4294967296 - n.toNat) % 4294967296 = w1 := by
+            omega
+          rw [hmod]
+          omega
   · simp only [hlen, ↓reduceIte] at h ⊢
     by_cases hw1 : w1 = 0
     · simp [hw1] at h
     · have hw2 : w2 ≠ 0 := by omega
-      simp only [hw1, hw2, ↓reduceIte] at h ⊢
-      rcases Bool.or_eq_true_iff.mp h with h1 | h2
-      · exact Bool.or_eq_true_iff.mpr (Or.inl (inRange32_mono hle h1))
-      · exact Bool.or_eq_true_iff.mpr (Or.inr (inRange32_mono hle h2))
+      simp only [hw1, hw2, ↓reduceIte, Bool.or_eq_true] at h ⊢
+      rcases h with (h1 | h2) | h3
+      · exact Or.inl (Or.inl (inRange32_mono hle h1))
+      · exact Or.inl (Or.inr (inRange32_mono hle h2))
+      · exact Or.inr h3
 
 theorem inWindowOk_of_remainingWindow_le (rw : RcvWindow) (s : Segment)
     (hrem : ∀ p ∈ rw.sentAcks, ∀ w, remainingWindow rw.rcvNxt p = some w →
       w.1 = rw.rcvNxt ∧ w.2 ≤ rw.rcvWnd) :
-    InWindowOk rw s (acceptable rw.rcvNxt rw.rcvWnd s) := by
-  unfold InWindowOk
+    InWindowOkFlags true true rw s (acceptableWith true true rw.rcvNxt rw.rcvWnd s) := by
+  unfold InWindowOkFlags
   constructor
   · intro h; exact Or.inl h
   · rintro (h | ⟨p, hp, w, hrw, hacc⟩)
     · exact h
     · obtain ⟨hw1, hw2⟩ := hrem p hp w hrw
       rw [hw1] at hacc
-      exact acceptable_mono hw2 hacc
+      exact acceptableWith_mono hw2 hacc
 
 theorem effectiveRcvWnd_eq_of_remainingWindow_le (a : Agreed) (p : List Event) (x : Rx)
     (hrem : ∀ sa ∈ sentAcks a p, ∀ r, remainingWindow x.d.rcvNxt sa = some r →

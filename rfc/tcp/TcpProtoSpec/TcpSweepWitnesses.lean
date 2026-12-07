@@ -253,4 +253,37 @@ theorem rfc9293_3_9_1_8_r1_report_while_off_rejected :
   revert this
   decide
 
+/-! ## RFC 9293 §3.10.7.4 Table 6: window-overlap and right-edge empty switches -/
+
+private def winSpanSeg : Segment := seg 95 1001 fAck [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+private def winEdgeAck : Segment := seg 110 1001 fAck
+private def winZeroNext : Segment := seg 100 1001 fAck
+private def winZeroNext1 : Segment := seg 101 1001 fAck
+
+theorem rfc9293_table6_canonical_defaults_reject_departures :
+    let cfg : LocalConfig := exWireConfig
+    let rw : RcvWindow := { rcvNxt := 100, rcvWnd := 10, sentAcks := [] }
+    InWindowOkWith cfg rw winSpanSeg false ∧
+    InWindowOkWith cfg rw winEdgeAck false ∧
+    InWindowOk rw winSpanSeg false ∧
+    InWindowOk rw winEdgeAck false := by
+  unfold InWindowOkWith InWindowOkFlags InWindowOk
+  decide +kernel
+
+theorem rfc9293_table6_switches_accept_and_stay_independent :
+    let cfgOverlap : LocalConfig := { exWireConfig with acceptWindowOverlap := true }
+    let cfgEdge : LocalConfig := { exWireConfig with acceptRightEdgeEmpty := true }
+    let cfgBoth : LocalConfig := { exWireConfig with acceptWindowOverlap := true, acceptRightEdgeEmpty := true }
+    let rwOpen : RcvWindow := { rcvNxt := 100, rcvWnd := 10, sentAcks := [] }
+    let rwZero : RcvWindow := { rcvNxt := 100, rcvWnd := 0, sentAcks := [] }
+    InWindowOkWith cfgOverlap rwOpen winSpanSeg true ∧
+    InWindowOkWith cfgOverlap rwOpen winEdgeAck false ∧
+    InWindowOkWith cfgEdge rwOpen winEdgeAck true ∧
+    InWindowOkWith cfgEdge rwOpen winSpanSeg false ∧
+    InWindowOkWith cfgBoth rwZero winZeroNext true ∧
+    InWindowOkWith cfgBoth rwZero winZeroNext1 false ∧
+    InWindowOkWith cfgBoth rwZero winSpanSeg false := by
+  unfold InWindowOkWith InWindowOkFlags
+  decide +kernel
+
 end TcpProtoSpec.TcpSweepWitnesses
