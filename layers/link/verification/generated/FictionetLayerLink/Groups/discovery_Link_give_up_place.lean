@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium

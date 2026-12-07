@@ -10,7 +10,7 @@ public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_Link_prune_owed
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_advance
-public import FictionetLayerLink.Groups.ndwire_fixed_len
+public import FictionetLayerLink.Groups.Link_owed_len_of
 public import FictionetLayerLink.Groups.Link_request_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

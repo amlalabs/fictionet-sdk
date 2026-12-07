@@ -10,12 +10,13 @@ public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.ndwire_write
 public import FictionetLayerLink.Groups.write_header
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.ndwire_nonce_octets
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_wanted_loop
-public import FictionetLayerLink.Groups.ndwire_fixed_len
+public import FictionetLayerLink.Groups.Link_owed_len_of
 public import FictionetLayerLink.Groups.Link_write_arp
 public import FictionetLayerLink.Groups.Link_request_header
 @[expose] public section

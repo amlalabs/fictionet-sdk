@@ -5,7 +5,6 @@ public import FictionetLayerLink.Groups.discovery_Confirmed
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_IsRouter
 public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_is_multicast
 public import FictionetLayerLink.Groups.Medium

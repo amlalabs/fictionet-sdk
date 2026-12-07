@@ -132,8 +132,14 @@ impl Interface {
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
         let mtu = mtu.min(fictionet_layer_link::MAX_DEVICE_MTU as usize);
-        let mut stack = Stack::new(medium, address, mtu, config.nd, instant_to_ms(now))
-            .expect("default stack arenas fit");
+        let mut stack = Stack::new(
+            medium,
+            address,
+            mtu,
+            config.link_sources,
+            instant_to_ms(now),
+        )
+        .expect("default stack arenas fit");
         stack.set_loopback(caps.loopback);
         stack.set_receive_limit(config.receive_limit);
         Self {

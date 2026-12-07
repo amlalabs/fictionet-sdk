@@ -178,3 +178,32 @@ is, why, and whether it is meant to go away. Kinds are as in
   32-bit `usize` overflow, and prevents IPv6 Neighbor Discovery from running on
   links unable to carry the minimum IPv6 packet size.
 - **Goes away:** no.
+
+## Enhanced duplicate address detection nonce reuse
+
+- **Does.** The link draws one nonzero six-octet nonce when it installs a
+  tentative IPv6 address and includes it in each Neighbor Solicitation for
+  that test. An unspecified-source solicitation for the tentative address
+  counts as loopback only after a probe was sent and its first Nonce option
+  carries the matching value. Loopback does not schedule additional probes.
+  If the dedicated entropy stream is exhausted, the link omits the option
+  and applies the ordinary duplicate detection rules without loopback
+  suppression.
+- **RFC 7527 section 4.1.** Calls for a distinct random nonce per probe
+  and additional probes with new nonces after loopback.
+- **Kind.** Departs.
+- **Why.** Matches Linux enhanced duplicate address detection. A bounded
+  draw avoids an unbounded retry and the exhaustion fallback avoids
+  publishing a constant that another exhausted node could match.
+- **Goes away.** No.
+
+## Duplicate address detection nonce length
+
+- **Does.** The parser accepts valid option framing at any Nonce length.
+  Loopback suppression recognizes only a nonzero six-octet body in the
+  first Nonce option.
+- **RFC 3971 section 5.3.2.** Allows a Nonce body of 6 + 8k octets.
+- **Kind.** Adds a limit.
+- **Why.** Matches the six-octet check in Linux while preserving recognition
+  of valid option framing.
+- **Goes away.** No.

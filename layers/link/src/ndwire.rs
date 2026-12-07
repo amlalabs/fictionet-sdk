@@ -360,12 +360,16 @@ const fn nonce_at(message: &[u8], start: usize, end: usize) -> u64 {
     if end - start != 6 {
         return 0;
     }
-    ((message[start] as u64) << 40)
-        | ((message[start + 1] as u64) << 32)
-        | ((message[start + 2] as u64) << 24)
-        | ((message[start + 3] as u64) << 16)
-        | ((message[start + 4] as u64) << 8)
-        | (message[start + 5] as u64)
+    u64::from_be_bytes([
+        0,
+        0,
+        message[start],
+        message[start + 1],
+        message[start + 2],
+        message[start + 3],
+        message[start + 4],
+        message[start + 5],
+    ])
 }
 
 /// Which option a message this host sends carries.
@@ -377,9 +381,9 @@ pub enum LinkOption {
     Source,
     /// The Target Link-Layer Address (type 2).
     Target,
-    /// A Nonce (type 14) of these six octets, the low 48 bits (RFC 7527
+    /// A six-octet Nonce (type 14, RFC 7527
     /// section 4.1).
-    Nonce(u64),
+    Nonce,
 }
 
 /// A message this host owes: its fixed fields, its IPv6 addresses, the
@@ -421,13 +425,13 @@ pub const fn packet_len(out: &NdOut) -> usize {
     IPV6_HEADER + fixed_len(&out.header) + option
 }
 
-/// The option of `out` for the link address `link`, and its length.
-const fn option_octets(out: &NdOut, link: [u8; 6]) -> ([u8; 8], usize) {
+/// The option of `out` with its six data octets, and its length.
+const fn option_octets(out: &NdOut, data: [u8; 6]) -> ([u8; 8], usize) {
     match out.option {
         LinkOption::Nothing => ([0; 8], 0),
-        LinkOption::Source => (six_octet_option(ndp::option::SOURCE_LINK_LAYER, link), 8),
-        LinkOption::Target => (six_octet_option(ndp::option::TARGET_LINK_LAYER, link), 8),
-        LinkOption::Nonce(nonce) => (six_octet_option(ndp::option::NONCE, nonce_octets(nonce)), 8),
+        LinkOption::Source => (six_octet_option(ndp::option::SOURCE_LINK_LAYER, data), 8),
+        LinkOption::Target => (six_octet_option(ndp::option::TARGET_LINK_LAYER, data), 8),
+        LinkOption::Nonce => (six_octet_option(ndp::option::NONCE, data), 8),
     }
 }
 
@@ -439,15 +443,9 @@ const fn six_octet_option(kind: u8, data: [u8; 6]) -> [u8; 8] {
 }
 
 /// The low 48 bits of `nonce`, most significant first.
-const fn nonce_octets(nonce: u64) -> [u8; 6] {
-    [
-        (nonce >> 40) as u8,
-        (nonce >> 32) as u8,
-        (nonce >> 24) as u8,
-        (nonce >> 16) as u8,
-        (nonce >> 8) as u8,
-        nonce as u8,
-    ]
+pub(crate) const fn nonce_octets(nonce: u64) -> [u8; 6] {
+    let bytes = nonce.to_be_bytes();
+    [bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]
 }
 
 /// The codec's envelope of a message this host sends.
@@ -462,22 +460,22 @@ const fn sent_envelope(out: &NdOut) -> ndp::Envelope {
     }
 }
 
-/// Whether the codec writes `out` from the link address `link`: every
+/// Whether the codec writes `out` from the option data: every
 /// sender rule of RFC 4861 section 4 it checks holds.
 #[must_use]
-pub fn writable(out: &NdOut, link: [u8; 6]) -> bool {
-    let (option, len) = option_octets(out, link);
+pub fn writable(out: &NdOut, data: [u8; 6]) -> bool {
+    let (option, len) = option_octets(out, data);
     ndp::PutMessage::new(sent_envelope(out), out.header, &option[..len]).is_ok()
 }
 
-/// Writes the IPv6 packet holding `out` from the link address `link` into
+/// Writes the IPv6 packet holding `out` with the option data into
 /// `p`, exactly `packet_len(out)` octets.
 ///
 /// It is the fixed header with Hop Limit
 /// 255 (RFC 4861 section 4), then the message through the codec, which
 /// sets its checksum (RFC 4443 section 2.3).
-pub fn write(out: &NdOut, link: [u8; 6], p: &mut [u8]) {
-    let (option, len) = option_octets(out, link);
+pub fn write(out: &NdOut, data: [u8; 6], p: &mut [u8]) {
+    let (option, len) = option_octets(out, data);
     let Ok(mut message) = ndp::PutMessage::new(sent_envelope(out), out.header, &option[..len])
     else {
         p.fill(0);

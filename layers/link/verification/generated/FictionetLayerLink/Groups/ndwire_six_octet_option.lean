@@ -2,9 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_PutMessage
+public import FictionetProtoLink.Groups.ndp_option_NONCE
 public import FictionetProtoLink.Groups.ndp_option_SOURCE_LINK_LAYER
 public import FictionetProtoLink.Groups.ndp_option_TARGET_LINK_LAYER
 public import FictionetLayerLink.Groups.ndwire_LinkOption
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,10 +25,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
+/-- [fictionet_layer_link::ndwire::six_octet_option]:
+    Source: 'layers/link/src/ndwire.rs' -/
+def ndwire.six_octet_option
+  (kind : Std.U8) (data : Array Std.U8 6#usize) :
+  Result (Array Std.U8 8#usize)
+  := do
+  let i ← Array.index_usize data 0#usize
+  let i1 ← Array.index_usize data 1#usize
+  let i2 ← Array.index_usize data 2#usize
+  let i3 ← Array.index_usize data 3#usize
+  let i4 ← Array.index_usize data 4#usize
+  let i5 ← Array.index_usize data 5#usize
+  ok (Array.make 8#usize [ kind, 1#u8, i, i1, i2, i3, i4, i5 ])
+
 /-- [fictionet_layer_link::ndwire::option_octets]:
     Source: 'layers/link/src/ndwire.rs' -/
 def ndwire.option_octets
-  (out : ndwire.NdOut) (link : Array Std.U8 6#usize) :
+  (out : ndwire.NdOut) (data : Array Std.U8 6#usize) :
   Result ((Array Std.U8 8#usize) × Std.Usize)
   := do
   match out.option with
@@ -34,36 +50,26 @@ def ndwire.option_octets
     let a := Array.repeat 8#usize 0#u8
     ok (a, 0#usize)
   | ndwire.LinkOption.Source =>
-    let i ← Array.index_usize link 0#usize
-    let i1 ← Array.index_usize link 1#usize
-    let i2 ← Array.index_usize link 2#usize
-    let i3 ← Array.index_usize link 3#usize
-    let i4 ← Array.index_usize link 4#usize
-    let i5 ← Array.index_usize link 5#usize
-    ok
-      (Array.make 8#usize [
-         fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER, 1#u8, i, i1, i2,
-         i3, i4, i5
-         ], 8#usize)
+    let a ←
+      ndwire.six_octet_option fictionet_proto_link.ndp.option.SOURCE_LINK_LAYER
+        data
+    ok (a, 8#usize)
   | ndwire.LinkOption.Target =>
-    let i ← Array.index_usize link 0#usize
-    let i1 ← Array.index_usize link 1#usize
-    let i2 ← Array.index_usize link 2#usize
-    let i3 ← Array.index_usize link 3#usize
-    let i4 ← Array.index_usize link 4#usize
-    let i5 ← Array.index_usize link 5#usize
-    ok
-      (Array.make 8#usize [
-         fictionet_proto_link.ndp.option.TARGET_LINK_LAYER, 1#u8, i, i1, i2,
-         i3, i4, i5
-         ], 8#usize)
+    let a ←
+      ndwire.six_octet_option fictionet_proto_link.ndp.option.TARGET_LINK_LAYER
+        data
+    ok (a, 8#usize)
+  | ndwire.LinkOption.Nonce =>
+    let a ←
+      ndwire.six_octet_option fictionet_proto_link.ndp.option.NONCE data
+    ok (a, 8#usize)
 
 /-- [fictionet_layer_link::ndwire::writable]:
     Source: 'layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.writable
-  (out : ndwire.NdOut) (link : Array Std.U8 6#usize) : Result Bool := do
-  let (option, len) ← ndwire.option_octets out link
+  (out : ndwire.NdOut) (data : Array Std.U8 6#usize) : Result Bool := do
+  let (option, len) ← ndwire.option_octets out data
   let e ← ndwire.sent_envelope out
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice

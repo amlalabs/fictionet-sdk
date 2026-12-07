@@ -25,6 +25,23 @@ pub enum Confirmed {
     Yes,
 }
 
+fn dad_probe(own: &Own) -> NdOut {
+    let target = own.address;
+    let destination = nd::solicited_node(target);
+    NdOut {
+        header: ndp::Header::NeighborSolicitation { target },
+        source: 0,
+        destination,
+        to: nd::group_link(destination),
+        option: if own.nonce == 0 {
+            LinkOption::Nothing
+        } else {
+            LinkOption::Nonce
+        },
+        anycast_at: When::Never,
+    }
+}
+
 impl<M: Memory> Link<M> {
     /// An IPv6 packet `p` from the link: true when it holds a Neighbor
     /// Discovery message, which is taken here (acted on when valid and for
@@ -1096,12 +1113,7 @@ impl<M: Memory> Link<M> {
     pub fn nd_ready_len(&self, now: u64) -> usize {
         let dad = self.ready_dad(now);
         if dad < self.nd.own_len {
-            let opt = if self.nd.own.as_ref()[dad].nonce != 0 {
-                8
-            } else {
-                0
-            };
-            return crate::HEADER + ndwire::IPV6_HEADER + 24 + opt;
+            return crate::HEADER + ndwire::packet_len(&dad_probe(&self.nd.own.as_ref()[dad]));
         }
         if self.ready_ns(now) < self.nd.cache_len() {
             return crate::HEADER + ndwire::IPV6_HEADER + 24 + 8;
@@ -1137,23 +1149,13 @@ impl<M: Memory> Link<M> {
     /// nonce when present (RFC 7527 section 4.1).
     fn emit_dad(&mut self, now: u64, at: usize, out: &mut [u8]) {
         let own = self.nd.own.as_ref()[at];
-        let target = own.address;
-        let group = nd::solicited_node(target);
-        let option = if own.nonce != 0 {
-            LinkOption::Nonce(own.nonce)
-        } else {
-            LinkOption::Nothing
-        };
-        let msg = NdOut {
-            header: ndp::Header::NeighborSolicitation { target },
-            source: 0,
-            destination: group,
-            to: nd::group_link(group),
-            option,
-            anycast_at: When::Never,
-        };
+        let msg = dad_probe(&own);
         crate::write_header(out, msg.to, self.address, crate::IPV6);
-        ndwire::write(&msg, self.address, &mut out[crate::HEADER..]);
+        ndwire::write(
+            &msg,
+            ndwire::nonce_octets(own.nonce),
+            &mut out[crate::HEADER..],
+        );
         let deadline = active_at(now.saturating_add(self.nd.retrans_ms));
         let tested = &mut self.nd.own.as_mut()[at];
         tested.dad.sent += 1;

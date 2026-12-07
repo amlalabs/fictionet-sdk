@@ -1894,9 +1894,8 @@ mod tests {
                         _ => false,
                     };
                     let used = match header {
-                        Header::RouterSolicitation | Header::NeighborSolicitation { .. } => {
-                            kind == 1
-                        }
+                        Header::RouterSolicitation => kind == 1,
+                        Header::NeighborSolicitation { .. } => matches!(kind, 1 | 14),
                         Header::RouterAdvertisement { .. } => matches!(kind, 1 | 3 | 5),
                         Header::NeighborAdvertisement { .. } => kind == 2,
                         Header::Redirect { .. } => matches!(kind, 2 | 4),

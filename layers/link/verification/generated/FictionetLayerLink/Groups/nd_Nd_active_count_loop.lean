@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 @[expose] public section

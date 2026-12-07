@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
-public import FictionetCore.Groups.entropy_NdSource
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetInterfacePackets.Groups.Address4Request
 public import FictionetInterfacePackets.Groups.AddressRequest
@@ -29,12 +28,13 @@ public import FictionetLayerLink.Groups.MAX_DEVICE_MTU
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.OwedUp
+public import FictionetLayerLink.Groups.Sources
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.nd_Loopback
+public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_needs_dad
 public import FictionetLayerUdp.Groups.memory_Addresses
@@ -247,15 +247,15 @@ def Stack.configure_loop3
     (Array fictionet_layer_link.nd.Own 4#usize) × Std.Usize × (Array
     fictionet_layer_link.nd.Neighbour6 8#usize) × (Array
     fictionet_layer_link.nd.Router6 2#usize) × Std.U64 × Std.U64 × Std.U64
-    × Std.U8 × Std.U32 × Std.U8 × fictionet_layer_link.nd.Loopback ×
-    Std.U8 × Std.U64 × (fictionet_core.entropy.Stream
-    fictionet_core.entropy.ChaCha20) × Std.U64 × (Array
-    fictionet_layer_link.nd.Dest6 8#usize) × fictionet_layer_link.nd.Enabled
-    × Std.U64 × Std.U64 × fictionet_layer_link.When ×
-    fictionet_layer_link.When × Std.Usize × (Array fictionet_layer_link.Owed
-    8#usize) × Std.Usize × Std.Usize × (Array fictionet_layer_link.OwedUp
-    32#usize) × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
-    Std.U64)
+    × Std.U8 × Std.U32 × Std.U8 × Std.U8 × Std.U64 ×
+    (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) ×
+    (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
+    × (Array fictionet_layer_link.nd.Dest6 8#usize) ×
+    fictionet_layer_link.nd.Enabled × Std.U64 × Std.U64 ×
+    fictionet_layer_link.When × fictionet_layer_link.When × Std.Usize ×
+    (Array fictionet_layer_link.Owed 8#usize) × Std.Usize × Std.Usize ×
+    (Array fictionet_layer_link.OwedUp 32#usize) × Std.Usize × Std.Usize ×
+    Std.Usize × Std.U64 × Std.U64 × Std.U64)
   := do
   if «at» < link.nd.own_len
   then
@@ -280,8 +280,8 @@ def Stack.configure_loop3
       link.unreachable_ms, link.nd.own, link.nd.own_len, link.nd.cache,
       link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
       link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu,
-      link.nd.dad_transmits, link.nd.loopback, link.nd.solicitations,
-      link.nd.solicit_at, link.nd.random, link.nd.generation, link.nd.dests,
+      link.nd.dad_transmits, link.nd.solicitations, link.nd.solicit_at,
+      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.dests,
       link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
       link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start,
       link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
@@ -347,7 +347,7 @@ def Stack.configure
       link s
   let link2 ← Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
   let (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24, a10,
-    i25, a11, a12, i26, i27, i28, i29, i30, i31, l, i32, i33, s1, i34, a13, e,
+    i25, a11, a12, i26, i27, i28, i29, i30, i31, i32, i33, s1, s2, i34, a13, e,
     i35, i36, w, w1, i37, a14, i38, i39, a15, i40, i41, i42, i43, i44, i45) ←
     Stack.configure_loop3 addrs6 self.last_now len6 link2 0#usize
   let host1 ←
@@ -394,10 +394,10 @@ def Stack.configure
                   cur_hop_limit := i29,
                   link_mtu := i30,
                   dad_transmits := i31,
-                  loopback := l,
                   solicitations := i32,
                   solicit_at := i33,
                   random := s1,
+                  nonces := s2,
                   generation := i34,
                   dests := a13,
                   enabled := e,
@@ -431,7 +431,7 @@ def Stack.configure
     Visibility: public -/
 def Stack.new
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (mtu : Std.Usize) (nd : fictionet_core.entropy.NdSource)
+  (mtu : Std.Usize) (sources : fictionet_layer_link.Sources)
   (initial_now_ms : Std.U64) :
   Result (Option Stack)
   := do
@@ -441,7 +441,7 @@ def Stack.new
   then ok none
   else
     let i2 ← lift (UScalar.cast .U32 mtu)
-    let o ← link_layer medium address i2 nd
+    let o ← link_layer medium address i2 sources
     match o with
     | none => ok none
     | some link =>

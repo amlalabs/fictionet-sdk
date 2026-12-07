@@ -2,21 +2,18 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
+public import FictionetLayerLink.Groups.ndwire_LinkOption
+public import FictionetLayerLink.Groups.When
+public import FictionetLayerLink.Groups.nd_group_link
+public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.nd_Reach
-public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
-public import FictionetLayerLink.Groups.nd_Nd_cache_len
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.discovery_Link_next_due_loop0
 public import FictionetLayerLink.Groups.nd_DELAY_FIRST_PROBE_TIME_MS
-public import FictionetLayerLink.Groups.nd_group_link
-public import FictionetLayerLink.Groups.discovery_Link_ready_dad_loop
-public import FictionetLayerLink.Groups.discovery_Link_ready_ns_loop
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATIONS
 public import FictionetLayerLink.Groups.nd_RTR_SOLICITATION_INTERVAL_MS
 public import FictionetLayerLink.Groups.HEADER
@@ -215,105 +212,5 @@ def discovery.Link.emit_ns
     discovery.Link.next_due memoryMemoryInst
       { self with nd := { self.nd with cache := t } }
   ok ({ self with nd := { self.nd with cache := t }, due := i1 }, out2)
-
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::emit_dad]:
-    Source: 'layers/link/src/discovery.rs' -/
-def discovery.Link.emit_dad
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (now : Std.U64) («at» : Std.Usize) (out : Slice Std.U8) :
-  Result ((Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp) × (Slice Std.U8))
-  := do
-  let s ←
-    memoryMemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref self.nd.own
-  let o ← Slice.index_usize s «at»
-  let group ← nd.solicited_node o.address
-  let a ← nd.group_link group
-  let out1 ← write_header out a self.address IPV6
-  let (s1, index_mut_back) ←
-    core.slice.index.Slice.index_mut
-      (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
-      { start := HEADER }
-  let s2 ←
-    ndwire.write
-      {
-        header :=
-          (fictionet_proto_link.ndp.Header.NeighborSolicitation o.address),
-        source := 0#u128,
-        destination := group,
-        «to» := a,
-        option := ndwire.LinkOption.Nothing,
-        anycast_at := When.Never
-      } self.address s1
-  let i ← lift (core.num.U64.saturating_add now self.nd.retrans_ms)
-  let deadline ← discovery.active_at i
-  let (s3, as_mut_back) ←
-    memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut self.nd.own
-  let (tested, index_mut_back1) ← Slice.index_mut_usize s3 «at»
-  let i1 ← tested.dad.sent + 1#u32
-  let s4 :=
-    index_mut_back1
-      {
-        tested
-          with
-          dad := { tested.dad with sent := i1 },
-          deadline,
-          last := now,
-          refused := When.Never
-      }
-  let t := as_mut_back s4
-  let i2 ←
-    discovery.Link.next_due memoryMemoryInst
-      { self with nd := { self.nd with own := t } }
-  let out2 := index_mut_back s2
-  ok ({ self with nd := { self.nd with own := t }, due := i2 }, out2)
-
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::write_nd_ready]:
-    Source: 'layers/link/src/discovery.rs'
-    Visibility: public -/
-def discovery.Link.write_nd_ready
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (now : Std.U64) (out : Slice Std.U8) :
-  Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp) × (Slice Std.U8))
-  := do
-  let dad ← discovery.Link.ready_dad memoryMemoryInst self now
-  if dad < self.nd.own_len
-  then
-    let (self1, out1) ←
-      discovery.Link.emit_dad memoryMemoryInst self now dad out
-    ok (true, self1, out1)
-  else
-    let ns ← discovery.Link.ready_ns memoryMemoryInst self now
-    let i ← nd.Nd.cache_len memoryMemoryInst self.nd
-    if ns < i
-    then
-      let (self1, out1) ←
-        discovery.Link.emit_ns memoryMemoryInst self now ns out
-      ok (true, self1, out1)
-    else
-      let b ← discovery.Link.ready_rs memoryMemoryInst self now
-      if b
-      then
-        let (self1, out1) ←
-          discovery.Link.emit_rs memoryMemoryInst self now out
-        ok (true, self1, out1)
-      else ok (false, self, out)
 
 end fictionet_layer_link

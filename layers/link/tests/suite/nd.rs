@@ -392,6 +392,7 @@ fn probe(target: u128, nonce: [u8; 6]) -> Vec<u8> {
 fn a_probe_with_our_nonce_is_our_own_and_another_is_a_duplicate() {
     let g = solicited_node(ME);
     let mut l = made(Medium::Ethernet, OURS, 7);
+    l.nd.dad_transmits = 2;
     install(&mut l, ME);
     let sent = drain(&mut l, 0);
     let ours = sent
@@ -409,7 +410,11 @@ fn a_probe_with_our_nonce_is_our_own_and_another_is_a_duplicate() {
         l.nd.own_in(ME, OwnState::Tentative),
         "our own probe looped back"
     );
-    drain(&mut l, 1000);
+    let sent = not_rs(drain(&mut l, 1000));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].option, Some((kind, nonce)));
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    assert!(not_rs(drain(&mut l, 2000)).is_empty());
     assert!(l.nd.own_in(ME, OwnState::Assigned));
 
     // Another node's nonce makes the address duplicate.
