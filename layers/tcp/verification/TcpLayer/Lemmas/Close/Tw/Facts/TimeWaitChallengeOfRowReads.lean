@@ -45,6 +45,11 @@ import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Tcp.New
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.Conn.ApplySetting
+import TcpLayer.Effect.Conn.EcnStateOff
+import TcpLayer.Effect.Conn.IncarnationEmpty
+import TcpLayer.Effect.Conn.ReopenNone
+import TcpLayer.Effect.Conn.ResetClosedInPlace
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -160,14 +165,14 @@ theorem reset_closed_in_place_twFacts {B E : Type}
     (row row' : conn.Conn B E)
     (h : conn.Conn.reset_closed_in_place bR bM eR eM row = ok row') :
     RowTwFacts row' := by
-  unfold conn.Conn.reset_closed_in_place at h
+  rewrite [conn.Conn.reset_closed_in_place_eq] at h
   obtain ⟨incarnation, incarnationRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sendRun, h⟩ := bind_ok_inv h
   obtain ⟨_, receiveRun, h⟩ := bind_ok_inv h
   obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
-  unfold conn.Incarnation.EMPTY at incarnationRun
+  rewrite [conn.Incarnation.EMPTY_eq] at incarnationRun
   obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
   obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
   obtain rfl := ok_inj incarnationRun
@@ -181,8 +186,8 @@ theorem reset_closed_in_place_twFacts {B E : Type}
     { keep_alive_off_probes := fun hft => False.elim hft
       tw_probes := fun htw => by cases htw
       ecn_off_quiet := fun hft => False.elim hft
-      reopen_from_tw_state := fun hftw => by simp [conn.ReopenState.NONE] at hftw
-      saved_tw := fun hftw => by simp [conn.ReopenState.NONE] at hftw }
+      reopen_from_tw_state := fun hftw => by simp [conn.ReopenState.NONE_eq] at hftw
+      saved_tw := fun hftw => by simp [conn.ReopenState.NONE_eq] at hftw }
 
 /-- Exact two-field run-clear readback (`len := 0#usize, dropped := 0#u64`) for
 `conn.Conn.reset_closed_in_place`. -/
@@ -194,7 +199,7 @@ theorem reset_closed_in_place_runs_cleared {B E : Type}
     (h : conn.Conn.reset_closed_in_place bR bM eR eM row = ok row') :
     row'.early = { row.early with len := 0#usize, dropped := 0#u64 } ∧
     row'.sacked = { row.sacked with len := 0#usize, dropped := 0#u64 } := by
-  unfold conn.Conn.reset_closed_in_place at h
+  rewrite [conn.Conn.reset_closed_in_place_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -285,7 +290,7 @@ theorem apply_setting_keepAlive_far_probes {B E : Type}
     {c c' : conn.Conn B E}
     (h : conn.Conn.apply_setting bR bM eR eM c (.KeepAliveMs seq.FAR) = ok c') :
     c'.probes_unanswered = 0#u8 := by
-  unfold conn.Conn.apply_setting at h
+  rewrite [conn.Conn.apply_setting_eq] at h
   dsimp only at h
   match (TcpEffect.set_keep_alive_effect bR bM eR eM c seq.FAR c').mp h with
   | .done (settle := hsettle) (arm := harm) .. =>
@@ -508,7 +513,7 @@ theorem start_sending_tw_challenge_facts {B E : Type}
   obtain ⟨_, hm, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
   rw [hm] at h
   obtain rfl := ok_inj h
-  exact ⟨rfl, by simp [conn.EcnState.OFF], rfl, rfl, rfl⟩
+  exact ⟨rfl, by simp [conn.EcnState.OFF_eq], rfl, rfl, rfl⟩
 
 /-- Helper: `arrive.Conn.agree` preserves `probes_unanswered`, `ecn`, `reopen`,
 and `challenge`. -/

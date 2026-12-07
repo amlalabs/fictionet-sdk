@@ -36,6 +36,11 @@ import TcpLayer.Effect.User.SendRefusal
 import TcpLayer.Effect.User.SendPastLimit
 import TcpLayer.Effect.User.ConsumeCold
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.Room
+import TcpLayer.Effect.Conn.SetAck
+import TcpLayer.Effect.Conn.UpdateStep
+import TcpLayer.Effect.Conn.WindowOffered
+import TcpLayer.Effect.Conn.WindowOfferedNearLimit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -79,7 +84,7 @@ theorem set_ack_spec {B E : Type}
       c'.incarnation.timers.wake.val =
         min c.incarnation.timers.retransmit.val
           (min at_.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val))) := by
-  unfold conn.Conn.set_ack
+  rewrite [conn.Conn.set_ack_eq]
   obtain ⟨t', ht'⟩ : ∃ t', conn.Timers.settle { c.incarnation.timers with ack := at_ } = ok t' :=
     ⟨_, TcpEffect.settle_eq _⟩
   obtain ⟨ht'eq, ht'w⟩ := TcpEffect.settle_wake _ _ ht'
@@ -139,7 +144,7 @@ theorem conn_room_spec {B E : Type}
     (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (hwf : RingWf lw c.recv_buffer) :
     ∃ rm : U64, conn.Conn.room bR bM eR eM c = ok rm ∧
       rm.val = (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-  unfold conn.Conn.room
+  rewrite [conn.Conn.room_eq]
   obtain ⟨r, hr, hrv⟩ := ring_room_spec lw c.recv_buffer hwf
   rw [hr, bind_ok]
   exact ⟨UScalar.cast .U64 r, rfl, by rw [cast_usize_u64, hrv]⟩
@@ -150,7 +155,7 @@ theorem update_step_spec {B E : Type}
     (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) :
     ∃ step : U64, conn.Conn.update_step bR bM eR eM c = ok step ∧
       step.val = min ((lw.view c.recv_buffer.storage).length ⌈/⌉ 2) c.incarnation.agreed.send_mss.val := by
-  unfold conn.Conn.update_step
+  rewrite [conn.Conn.update_step_eq]
   obtain ⟨half, hhalf, hhalfv⟩ := ok_of_spec
     (core.num.Usize.div_ceil.spec (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
   obtain ⟨st, hst, hstv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
@@ -176,7 +181,7 @@ theorem window_offered_val {B E : Type}
   obtain ⟨kept, hk, hkv⟩ := receive_window_spec bR bM eR eM c
   obtain ⟨room, hr, hrv⟩ := conn_room_spec eR eM lw c hwf
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  unfold conn.Conn.window_offered
+  rewrite [conn.Conn.window_offered_eq]
   unfold wndOf
   rw [hk, bind_ok, hr, bind_ok]
   by_cases heq : room = kept
@@ -232,7 +237,7 @@ theorem window_offered_val {B E : Type}
           have h := (TcpLayerTopTimersTickRow.uscalar_ge_iff c.incarnation.recv.next near).mp hnl
           omega
         rw [ite_eq_left hnl']
-        unfold conn.Conn.window_offered_near_limit
+        rewrite [conn.Conn.window_offered_near_limit_eq]
         have hsh64 : c.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
           simp only [UScalarTy.numBits]; omega
         obtain ⟨ceiling, hceiling, hceilv, -⟩ := ok_of_spec

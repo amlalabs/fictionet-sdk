@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the step's facts
 
@@ -249,7 +250,7 @@ theorem restoredRow_timers (sv : conn.Incarnation) (mask : U8)
   have hP : d.proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
   have hNONE : conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
       conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.idle = seq.FAR := by
-    unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl⟩
+    rewrite [conn.Timers.NONE_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
   have hrt : R.timers.retransmit = seq.FAR := hNONE.1
   have hpe : R.timers.persist = seq.FAR := hNONE.2.1
   have hak : R.timers.ack = seq.FAR := hNONE.2.2.1

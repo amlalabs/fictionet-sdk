@@ -37,6 +37,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Conn.TxTos
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: stepping Tcp.arrive for LISTEN + SYN to SYN-RECEIVED -/
 
@@ -348,7 +349,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       conn.Conn.tx_tos mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row_ts 0#u64 0#u64 arrive.RST = ok tos_r := by
-    unfold conn.Conn.tx_tos
+    rewrite [conn.Conn.tx_tos_eq]
     cases row_ts.agreed.ecn <;> simp [TcpLayerHas.has_eq, arrive.RST_eq, arrive.SYN_eq, arrive.ACK_eq, lift]
   let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row_ts), reports_owed := s0.reports_owed }
   have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now

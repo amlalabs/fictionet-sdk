@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Sack.Inv.RunsAddAtInv
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Assemble.RunsAdd
+import TcpLayer.Effect.Conn.RefreshColdMask
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -130,7 +131,7 @@ private theorem refresh_cold_mask_preserves {B E : Type}
     (c c' : conn.Conn B E)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM c = ok c') :
     c'.sacked = c.sacked ∧ c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.recv = c.incarnation.recv ∧ c'.incarnation.state = c.incarnation.state := by
-  unfold conn.Conn.refresh_cold_mask at h
+  simp only [conn.Conn.refresh_cold_mask_eq] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨_, -, h⟩ := bind_ok_inv h

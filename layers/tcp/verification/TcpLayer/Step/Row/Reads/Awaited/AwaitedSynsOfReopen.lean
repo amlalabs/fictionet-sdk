@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Row.Reads.Awaited.AwaitedOpenOfCrossing
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -122,7 +123,7 @@ theorem reopen_not_awaited (lwB : PoolProofs.Lawful iR iM) (c c' : conn.Conn B E
   have hsc := facts.send_cold
   change c'.send_cold.crossing ≠ .Awaited
   rw [hsc]
-  simp [conn.SendCold.EMPTY]
+  simp [conn.SendCold.EMPTY_eq]
 
 /-- **`reopened_settled` at the TIME-WAIT reopen step.** -/
 theorem reopenedSettled_of_reopen (lwB : PoolProofs.Lawful iR iM) (c c' : conn.Conn B E)

@@ -24,6 +24,7 @@ import TcpLayer.Effect.Congestion.LossThreshold
 import TcpLayer.Effect.Congestion.CubicWMaxUpdate
 import TcpLayer.Effect.Congestion.CubicOnEce
 import TcpLayer.Effect.Congestion.CubicSsthresh
+import TcpLayer.Effect.Conn.SetRetransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -465,7 +466,7 @@ theorem handle_ece_rearm_held {iR : core.convert.AsRef B (Slice U8)}
         ({ x.ecn with cwr_owed := true, reduced_until := TcpLayerTier1.eceDataEnd x.send, timer_hold := true } :
           conn.EcnState) := by
       split at hself1
-      · unfold conn.Conn.set_retransmit at hself1
+      · rewrite [conn.Conn.set_retransmit_eq] at hself1
         obtain ⟨t, -, hself1⟩ := TcpLayerArrive.bind_ok_inv hself1
         rw [← TcpLayerArrive.ok_inj hself1]
       · rw [← TcpLayerArrive.ok_inj hself1]

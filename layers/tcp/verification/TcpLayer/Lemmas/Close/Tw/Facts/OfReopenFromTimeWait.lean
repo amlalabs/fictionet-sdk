@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Close.Tw.Facts.TimeWaitChallengeOfRowReads
 import TcpLayer.Lemmas.Close.Tw.Stay
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.EcnStateOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -90,7 +91,7 @@ theorem RowTwFacts.of_reopen_from_time_wait {B E : Type}
   refine
     { keep_alive_off_probes := fun _ _ => frame.probes_unanswered
       tw_probes := fun hst => by rw [frame.state] at hst; cases hst
-      ecn_off_quiet := fun _ _ => by rw [frame.ecn]; simp [conn.EcnState.OFF]
+      ecn_off_quiet := fun _ _ => by rw [frame.ecn]; simp [conn.EcnState.OFF_eq]
       reopen_from_tw_state := fun _ => frame.state
       saved_tw := fun _ sv hsv => by
         rw [frame.reopen] at hsv

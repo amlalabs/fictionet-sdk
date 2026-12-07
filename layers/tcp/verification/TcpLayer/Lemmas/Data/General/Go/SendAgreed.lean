@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Conn.EnterTimeWait
+import TcpLayer.Effect.Conn.SetAck
 
 /-! # TcpLayerTopDataGeneralGoSendAgreed: `arrive_text` keeps the send state and the agreement
 
@@ -181,7 +183,7 @@ private theorem text_taken_sa {c c' : conn.Conn B E}
     · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
     · split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        unfold conn.Conn.set_ack at h
+        rewrite [conn.Conn.set_ack_eq] at h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, rfl⟩
       · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
@@ -209,7 +211,7 @@ private theorem arrive_fin_sa {c c' : conn.Conn B E}
       (y.incarnation.send, y.incarnation.agreed) = (x.incarnation.send, x.incarnation.agreed) ∧
         y.incarnation.state = .TimeWait := by
     intro x y t hx
-    unfold conn.Conn.enter_time_wait at hx
+    rewrite [conn.Conn.enter_time_wait_eq] at hx
     obtain ⟨_, -, hx⟩ := bind_ok_inv hx
     simp only [lift, bind_ok] at hx
     obtain ⟨_, -, hx⟩ := bind_ok_inv hx

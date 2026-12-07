@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.SetRetransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -313,7 +315,7 @@ theorem handle_ece_rk {B E : Type}
       obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
       have h1 : RetKeep x x1 := by
         split at hx1
-        · unfold conn.Conn.set_retransmit at hx1
+        · rewrite [conn.Conn.set_retransmit_eq] at hx1
           obtain ⟨_, _, hx1⟩ := bind_ok_inv hx1
           rw [← ok_inj hx1]; exact RetKeep.refl _
         · rw [← ok_inj hx1]; exact RetKeep.refl _
@@ -330,7 +332,7 @@ theorem clear_limited_transmit_rk {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {x d : conn.Conn B E}
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) : RetKeep x d := by
-  unfold conn.Conn.clear_limited_transmit at h
+  rewrite [conn.Conn.clear_limited_transmit_eq] at h
   simp only [lift, bind_ok] at h
   split at h <;> (rw [← ok_inj h]; exact RetKeep.refl _)
 

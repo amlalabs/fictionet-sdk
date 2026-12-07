@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SendRulesWireOptionsAndEcn
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Effect.Conn.TxTos
 
 /-! # Row emit: the option and ECN clauses of `SendRules`
 
@@ -64,7 +65,7 @@ theorem tx_tos_mod4 {B E : Type}
     have hb : b.val < 256 := by have := b.hBounds; simpa [UScalarTy.numBits] using this
     rw [UScalar.val_or, UScalar.val_and]
     exact m2 _ hb
-  unfold conn.Conn.tx_tos at h
+  rewrite [conn.Conn.tx_tos_eq] at h
   cases hm : row.incarnation.agreed.ecn with
   | Off =>
     simp only [hm, bind_ok, Bool.false_eq_true, ↓reduceIte] at h

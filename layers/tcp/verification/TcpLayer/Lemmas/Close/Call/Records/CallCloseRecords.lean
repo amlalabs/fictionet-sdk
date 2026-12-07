@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Tcp.TcpErrorOf
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -630,7 +631,7 @@ theorem call_close_records
             · rw [hr1_eq']; exact hwfI.keep_alive_ms_ok
             · rw [hr1_eq']; exact hwfI.user_timeout_ms_ok
             · rw [hr1_eq']; exact hwfI.idle_off_iff
-            · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE],
+            · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE_eq],
                 by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
             · intro hlis; rw [hst1] at hlis; cases hlis
             · intro hft; rw [hst1] at hft; exact False.elim hft
@@ -902,7 +903,7 @@ theorem call_close_records
                 time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
                 time_wait_only := fun j r' hsl hntw => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-                  · exact ⟨by rw [htim1]; simp [conn.Timers.NONE], by rw [hr1_eq']⟩
+                  · exact ⟨by rw [htim1]; simp [conn.Timers.NONE_eq], by rw [hr1_eq']⟩
                   · exact hnb.time_wait_only j r' hsl0 hntw
                 user_timeout_valid := fun j r' hsl hut_ne => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -910,7 +911,7 @@ theorem call_close_records
                   · exact hnb.user_timeout_valid j r' hsl0 hut_ne
                 idle_positive_and_eligible := fun j r' hsl hne0 => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-                  · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
+                  · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE_eq]) hne0
                   · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
                 idle_deadlines_exact := fun j r' hsl => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -1196,7 +1197,7 @@ theorem call_close_records
             · rw [hr1_eq']; exact hwfI.keep_alive_ms_ok
             · rw [hr1_eq']; exact hwfI.user_timeout_ms_ok
             · rw [hr1_eq']; exact hwfI.idle_off_iff
-            · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE],
+            · intro _; refine ⟨by rw [hr1_eq']; simp [hlive_nr], by rw [htim1]; simp [conn.Timers.NONE_eq],
                 by rw [hcm1]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩
             · intro hlis; rw [hst1] at hlis; cases hlis
             · intro hft; rw [hst1] at hft; exact False.elim hft
@@ -1465,7 +1466,7 @@ theorem call_close_records
                 time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
                 time_wait_only := fun j r' hsl hntw => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-                  · exact ⟨by rw [htim1]; simp [conn.Timers.NONE], by rw [hr1_eq']⟩
+                  · exact ⟨by rw [htim1]; simp [conn.Timers.NONE_eq], by rw [hr1_eq']⟩
                   · exact hnb.time_wait_only j r' hsl0 hntw
                 user_timeout_valid := fun j r' hsl hut_ne => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -1473,7 +1474,7 @@ theorem call_close_records
                   · exact hnb.user_timeout_valid j r' hsl0 hut_ne
                 idle_positive_and_eligible := fun j r' hsl hne0 => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-                  · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
+                  · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE_eq]) hne0
                   · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
                 idle_deadlines_exact := fun j r' hsl => by
                   rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

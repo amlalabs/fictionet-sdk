@@ -55,6 +55,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -228,7 +229,7 @@ theorem restoreRow_of {B E : Type}
   obtain ⟨owed0, ack0, recv0, send0, -, -⟩ := canReopen_facts can
   have hNONE : conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
       conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.idle = seq.FAR := by
-    unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl⟩
+    rewrite [conn.Timers.NONE_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
   have settings : tentative.settings = row.settings := facts.settings.trans pres.settings
   refine
     { state := rfl

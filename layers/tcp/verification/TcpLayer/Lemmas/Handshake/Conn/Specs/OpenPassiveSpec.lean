@@ -37,6 +37,9 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.User.ResetSettings
 import TcpLayer.Effect.User.OpenPassive
 import TcpLayer.Effect.User.OpenPassiveRefusal
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
+import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.SettingsDefault
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -141,8 +144,8 @@ theorem open_passive_spec {B E : Type}
     simp only [TcpEffect.ring_clear_eq]
     simp only [TcpEffect.runs_clear_eq, lift, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
-    constructor <;> simp only [conn.Settings.DEFAULT, conn.ChallengeLimit.DEFAULT,
-      conn.RetransLimits.DEFAULT, hreop_none]
+    constructor <;> simp only [conn.Settings.DEFAULT_eq, conn.ChallengeLimit.DEFAULT_eq,
+      conn.RetransLimits.DEFAULT_eq, hreop_none]
     have h1 : (m &&& ~~~conn.COLD_DEFERRED).val = (m.bv &&& ~~~conn.COLD_DEFERRED.bv).toNat := rfl
     have h2 : conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.bv.toNat := rfl
     rw [h1, h2, ← BitVec.toNat_and, BitVec.and_assoc]

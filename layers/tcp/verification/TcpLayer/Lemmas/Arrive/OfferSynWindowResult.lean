@@ -15,6 +15,9 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.EnterTimeWait
+import TcpLayer.Effect.Conn.SetRetransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -280,7 +283,7 @@ variable (full : Bool)
 theorem set_retransmit_frame (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  unfold conn.Conn.set_retransmit at h
+  rewrite [conn.Conn.set_retransmit_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
 
@@ -327,7 +330,7 @@ theorem clear_limited_receive_frame (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send ∧
       ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold conn.Conn.clear_limited_transmit at h
+  rewrite [conn.Conn.clear_limited_transmit_eq] at h
   simp only [lift, bind_ok] at h
   split at h <;> rw [← ok_inj h] <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
@@ -362,7 +365,7 @@ theorem update_window_scaled_frame (x d : conn.Conn B E) (p a w : U64)
 theorem set_retransmit_ack_storage (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold conn.Conn.set_retransmit at h
+  rewrite [conn.Conn.set_retransmit_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
 
@@ -402,7 +405,7 @@ variable (full : Bool)
 theorem enter_time_wait_ack_storage (x d : conn.Conn B E) (now : U64)
     (h : conn.Conn.enter_time_wait iR iM eR eM x now = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold conn.Conn.enter_time_wait at h
+  rewrite [conn.Conn.enter_time_wait_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -453,7 +456,7 @@ theorem bind_ok_inv_pair {α β γ : Type} {m : Result (α × β)} {f : α → �
 
 theorem enter_time_wait_recv (y d : conn.Conn B E) (now : U64)
     (h : conn.Conn.enter_time_wait iR iM eR eM y now = ok d) : d.incarnation.recv = y.incarnation.recv ∧ d.incarnation.state = .TimeWait := by
-  unfold conn.Conn.enter_time_wait at h
+  rewrite [conn.Conn.enter_time_wait_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -462,7 +465,7 @@ theorem enter_time_wait_recv (y d : conn.Conn B E) (now : U64)
 
 theorem enter_time_wait_ack_owed (y d : conn.Conn B E) (now : U64)
     (h : conn.Conn.enter_time_wait iR iM eR eM y now = ok d) : d.incarnation.ack_owed = y.incarnation.ack_owed := by
-  unfold conn.Conn.enter_time_wait at h
+  rewrite [conn.Conn.enter_time_wait_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

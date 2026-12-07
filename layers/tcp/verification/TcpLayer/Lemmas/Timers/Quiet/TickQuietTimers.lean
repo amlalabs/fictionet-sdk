@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Effect.Conn.TimeWaitDue
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -106,7 +108,7 @@ theorem tick_quiet_timers {B E : Type}
     obtain ⟨i_now, _, htick⟩ := bind_ok_inv htick
     obtain ⟨tw_due, htw_due, htick⟩ := bind_ok_inv htick
     have htw_f : tw_due = false := by
-      unfold conn.Conn.time_wait_due at htw_due
+      rewrite [conn.Conn.time_wait_due_eq] at htw_due
       rcases hcl_or_li with h1 | h1 <;> simp [h1] at htw_due <;> exact htw_due
     obtain ⟨bw, hbw, htick⟩ := bind_ok_inv htick
     have hbw_f : bw = false := by
@@ -214,14 +216,14 @@ theorem tick_quiet_timers {B E : Type}
       rw [run] at hb
       obtain rfl := ok_inj hb
       subst after
-      exact ⟨fun hne => absurd (by unfold conn.Timers.NONE; rfl) hne,
-        fun hlt => ⟨by unfold conn.Timers.NONE; exact hlt, by unfold conn.Timers.NONE; exact hlt,
-          by unfold conn.Timers.NONE; exact hlt, by unfold conn.Timers.NONE; exact hlt,
-          Or.inl (by unfold conn.Timers.NONE; exact hlt)⟩,
+      exact ⟨fun hne => absurd (by rewrite [conn.Timers.NONE_eq]; rfl) hne,
+        fun hlt => ⟨by rewrite [conn.Timers.NONE_eq]; exact hlt, by rewrite [conn.Timers.NONE_eq]; exact hlt,
+          by rewrite [conn.Timers.NONE_eq]; exact hlt, by rewrite [conn.Timers.NONE_eq]; exact hlt,
+          Or.inl (by rewrite [conn.Timers.NONE_eq]; exact hlt)⟩,
         fun hft' => by simp [HasFourTuple] at hft',
         fun hft' _ _ => by simp [HasFourTuple] at hft',
         fun hne => absurd rfl hne,
-        by unfold conn.Timers.NONE; simp⟩
+        by rewrite [conn.Timers.NONE_eq]; simp⟩
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hb
       obtain ⟨⟨b1, self1⟩, hidle, hb⟩ := bind_ok_inv hb; simp only [uncurry_apply_pair] at hb
@@ -234,14 +236,14 @@ theorem tick_quiet_timers {B E : Type}
         simp only [↓reduceIte] at hb; obtain rfl := ok_inj hb
         obtain ⟨_, _, _, hr'_eq⟩ := hcl_t rfl
         subst hr'_eq
-        exact ⟨fun hne => absurd (by unfold conn.Timers.NONE; rfl) hne,
-          fun hlt => ⟨by unfold conn.Timers.NONE; exact hlt, by unfold conn.Timers.NONE; exact hlt,
-            by unfold conn.Timers.NONE; exact hlt, by unfold conn.Timers.NONE; exact hlt,
-            Or.inl (by unfold conn.Timers.NONE; exact hlt)⟩,
+        exact ⟨fun hne => absurd (by rewrite [conn.Timers.NONE_eq]; rfl) hne,
+          fun hlt => ⟨by rewrite [conn.Timers.NONE_eq]; exact hlt, by rewrite [conn.Timers.NONE_eq]; exact hlt,
+            by rewrite [conn.Timers.NONE_eq]; exact hlt, by rewrite [conn.Timers.NONE_eq]; exact hlt,
+            Or.inl (by rewrite [conn.Timers.NONE_eq]; exact hlt)⟩,
           fun hft' => by simp [HasFourTuple] at hft',
           fun hft' _ _ => by simp [HasFourTuple] at hft',
           fun hne => absurd rfl hne,
-          by unfold conn.Timers.NONE; simp⟩
+          by rewrite [conn.Timers.NONE_eq]; simp⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at hb
         obtain ⟨b2, hb2, hb⟩ := bind_ok_inv hb
@@ -456,10 +458,10 @@ theorem tick_quiet_timers {B E : Type}
                       subst after
                       right; left
                       refine ⟨rfl, markedReset.trans hidle_basic.2.2.2.1, savedWf.rto_floor,
-                        rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
-                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
-                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
-                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
+                        rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
+                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
+                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
+                        by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
                         fun finite => ?_⟩
                       obtain ⟨value, tested, dueCond⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec
                         iR iM eR eM _ now
@@ -643,10 +645,10 @@ theorem tick_quiet_timers {B E : Type}
                     subst after
                     right; left
                     refine ⟨rfl, markedReset.trans hidle_basic.2.2.2.1, savedWf.rto_floor,
-                      rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
-                      by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
-                      by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
-                      by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
+                      rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
+                      by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
+                      by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
+                      by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
                       fun finite => ?_⟩
                     obtain ⟨value, tested, dueCond⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec
                       iR iM eR eM _ now
@@ -744,12 +746,12 @@ theorem tick_quiet_timers {B E : Type}
           · have hi1_far : i1 = seq.FAR := by
               split at hi1
               · exact (Prod.mk.inj (ok_inj hi1)).2.symm
-              · rw [(Prod.mk.inj (ok_inj hi1)).2.symm, hnone2]; unfold conn.Timers.NONE; rfl
+              · rw [(Prod.mk.inj (ok_inj hi1)).2.symm, hnone2]; rewrite [conn.Timers.NONE_eq]; rfl
             have hi3_far : i3 = seq.FAR := by
               split at hi3
               · exact (ok_inj hi3).symm
-              · rw [(ok_inj hi3).symm, hnone2]; unfold conn.Timers.NONE; rfl
-            rw [ht_eq, hi1_far, hi3_far, hnone2]; unfold conn.Timers.NONE
+              · rw [(ok_inj hi3).symm, hnone2]; rewrite [conn.Timers.NONE_eq]; rfl
+            rw [ht_eq, hi1_far, hi3_far, hnone2]; rewrite [conn.Timers.NONE_eq]
             exact ⟨hnow_lt, hnow_lt, hnow_lt, hnow_lt, Or.inl hnow_lt⟩
           · have hi1_far : i1 = seq.FAR := by
               split at hi1
@@ -766,7 +768,7 @@ theorem tick_quiet_timers {B E : Type}
               (fun _ => hiss) hwf_now.idle_exact (by rw [hid_sp])
             have htw_gt : now.val < row.incarnation.timers.time_wait.val := by
               by_cases htw_st : row.incarnation.state = .TimeWait
-              · unfold conn.Conn.time_wait_due at htw_due
+              · rewrite [conn.Conn.time_wait_due_eq] at htw_due
                 rw [htw_st] at htw_due; simp only [bind_ok, ↓reduceIte] at htw_due
                 obtain ⟨b1_tw, hb1_tw, htw_due⟩ := bind_ok_inv htw_due
                 cases b1_tw with

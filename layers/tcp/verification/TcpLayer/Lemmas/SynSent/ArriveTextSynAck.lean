@@ -23,6 +23,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Arrive.Text.SynTextAt
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.SetAck
+import TcpLayer.Effect.Conn.SetRetransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -189,7 +191,7 @@ private theorem set_retransmit_preserves {B E : Type} (iR : core.convert.AsRef B
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM c t = ok c') :
     c'.incarnation.send = c.incarnation.send ∧ c'.incarnation.state = c.incarnation.state ∧ c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ (c'.incarnation.recv, c'.early) = (c.incarnation.recv, c.early) := by
-  unfold conn.Conn.set_retransmit at h
+  rewrite [conn.Conn.set_retransmit_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
   exact ⟨rfl, rfl, rfl, rfl⟩
@@ -291,7 +293,7 @@ private theorem text_taken_preserves {B E : Type} (iR : core.convert.AsRef B (Sl
     · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · split at h
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        unfold conn.Conn.set_ack at h
+        rewrite [conn.Conn.set_ack_eq] at h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, rfl, hack, rfl, rfl⟩
       · rw [← ok_inj h]; exact ⟨rfl, rfl, hack, rfl, rfl⟩

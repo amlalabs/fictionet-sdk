@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.EndsOf
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Conn.TxTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -170,7 +171,7 @@ theorem conn_tx_tos_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seqNo text : U64) (flags : U8) :
     ∃ tos : U8, conn.Conn.tx_tos bR bM eR eM c seqNo text flags = ok tos := by
-  unfold conn.Conn.tx_tos
+  rewrite [conn.Conn.tx_tos_eq]
   cases c.incarnation.agreed.ecn with
   | Off => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]; exact ⟨c.settings.tos &&& 252#u8, rfl⟩
   | On =>

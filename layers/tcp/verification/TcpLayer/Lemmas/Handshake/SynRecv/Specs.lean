@@ -25,6 +25,7 @@ import Library
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Seq.Arm
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Conn.SetAck
 
 /-! # Native timestamp checks and ACK scheduling on receive -/
 
@@ -141,7 +142,7 @@ theorem set_ack_spec {B E : Type}
         ok { c with incarnation.timers := { c.incarnation.timers with ack := at_, wake := w } } ∧
       w.val = min c.incarnation.timers.retransmit.val (min c.incarnation.timers.persist.val
         (min c.incarnation.timers.time_wait.val (min at_.val c.incarnation.timers.idle.val))) := by
-  unfold conn.Conn.set_ack
+  rewrite [conn.Conn.set_ack_eq]
   obtain ⟨w, hw, hw_v⟩ := TcpEffect.settle_exists { c.incarnation.timers with ack := at_ }
   rw [hw, bind_ok]
   exact ⟨w, rfl, by have h := hw_v; dsimp only at h; omega⟩

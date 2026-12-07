@@ -22,6 +22,8 @@ import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 import TcpLayer.Effect.Conn.IncarnationFlightBeyondProbe
 import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.SendingDataEnd
+import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.TimeWaitDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -337,7 +339,7 @@ theorem retrans_limits_default_rfc :
     TcpProtoSpec.Threshold.lt
       (TcpProtoSpec.Threshold.timeouts conn.R1_RETRANSMISSIONS.val)
       (TcpProtoSpec.Threshold.elapsed conn.RetransLimits.DEFAULT.r2_syn_ms.val) := by
-  simp only [conn.RetransLimits.DEFAULT, conn.R1_RETRANSMISSIONS_eq,
+  simp only [conn.RetransLimits.DEFAULT_eq, conn.R1_RETRANSMISSIONS_eq,
     conn.MIN_R2_SYN_MS_eq, TcpProtoSpec.Threshold.lt]
   decide
 
@@ -372,7 +374,7 @@ theorem time_wait_due_spec {B E : Type}
       (b = true ↔ row.incarnation.state = conn.State.TimeWait ∧
         ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
          (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) := by
-  unfold conn.Conn.time_wait_due
+  rewrite [conn.Conn.time_wait_due_eq]
   cases hs : row.incarnation.state with
   | TimeWait =>
     simp only [bind_ok, ↓reduceIte, TcpLayerTier1.seq_reached_eq]

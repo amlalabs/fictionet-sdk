@@ -44,6 +44,9 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
+import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -296,7 +299,7 @@ theorem step_fresh_open_passive_plus
         lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT, conn.DEFAULT_CHALLENGE_LIMIT_eq,
         conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq]
     case probe_at_sync =>
-      exact TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by unfold conn.RetransLimits.DEFAULT; rfl))
+      exact TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
@@ -380,7 +383,7 @@ theorem step_fresh_open_passive_plus
               rx_shift_eq := by
                   rw [hr'_rbs]; exact hrows.rx_shift_eq at_ row hslot
               retrans_limits_wf := by
-                  rw [hr'_ret]; (unfold conn.RetransLimits.DEFAULT; rewrite [conn.MIN_R2_SYN_MS_eq]); rfl
+                  rw [hr'_ret]; (rewrite [conn.RetransLimits.DEFAULT_eq]; rewrite [conn.MIN_R2_SYN_MS_eq]); rfl
               syn_una_iss_sync := fun hft => by
                   rw [hr'_st] at hft; exact False.elim hft
               ts_offset_sync := fun hft => by
@@ -420,10 +423,10 @@ theorem step_fresh_open_passive_plus
         · have hwf := hrows.slot_wf at_ row hslot
           refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
             (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sck]; exact hwf.sacked_rows),
-            ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT]),
+            ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
             Or.inl hr'_ka, Or.inl hr'_ut, (by simp [hr'_idl, hr'_ka, hr'_ut]),
             (fun h0 => by rw [hr'_st] at h0; cases h0),
-            (fun _ => ⟨by simp [hr'_tm, conn.Timers.NONE], inc,
+            (fun _ => ⟨by simp [hr'_tm, conn.Timers.NONE_eq], inc,
               by simp [cs', show slotRecordId at_ row' = nm from rfl], hrm_new, by omega⟩),
             (fun hft => by rw [hr'_st] at hft; exact False.elim hft)⟩
           · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
@@ -478,15 +481,15 @@ theorem step_fresh_open_passive_plus
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · intro hc; simp [hr'_tm, conn.Timers.NONE] at hc
+        · intro hc; simp [hr'_tm, conn.Timers.NONE_eq] at hc
         · exact hnb.rto_floor j rj c0 ha0
       persist_floor := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · intro hc; simp [hr'_tm, conn.Timers.NONE] at hc
+        · intro hc; simp [hr'_tm, conn.Timers.NONE_eq] at hc
         · exact hnb.persist_floor j rj c0 ha0
       persist_at_una := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · intro hc; simp [hr'_tm, conn.Timers.NONE] at hc
+        · intro hc; simp [hr'_tm, conn.Timers.NONE_eq] at hc
         · dsimp only [s']; rw [hi_clk]; exact (hnb.persist_at_una j rj c0 ha0).clock_mono hclk_le
       time_wait_exact := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
@@ -494,7 +497,7 @@ theorem step_fresh_open_passive_plus
         · exact hnb.time_wait_exact j rj c0 ha0
       time_wait_only := fun j rj hsj hne => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact ⟨by simp [hr'_tm, conn.Timers.NONE], hr'_twf⟩
+        · exact ⟨by simp [hr'_tm, conn.Timers.NONE_eq], hr'_twf⟩
         · exact hnb.time_wait_only j rj hsj hne
       user_timeout_valid := fun j rj hsj hne => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -502,11 +505,11 @@ theorem step_fresh_open_passive_plus
         · exact hnb.user_timeout_valid j rj hsj hne
       idle_positive_and_eligible := fun j rj hsj hid => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · simp [hr'_tm, conn.Timers.NONE] at hid
+        · simp [hr'_tm, conn.Timers.NONE_eq] at hid
         · exact hnb.idle_positive_and_eligible j rj hsj hid
       idle_deadlines_exact := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · refine ⟨by simp [hr'_tm, conn.Timers.NONE, hr'_kaa, hr'_uta],
+        · refine ⟨by simp [hr'_tm, conn.Timers.NONE_eq, hr'_kaa, hr'_uta],
             fun _ => hr'_kow, fun _ => ⟨hr'_kaa, hr'_uta, hr'_kow⟩, (fun h0 => by rw [hr'_idl] at h0; cases h0),
             KaOwedDue.of_no hr'_kow⟩
         · exact hnb.idle_deadlines_exact j rj hsj
@@ -516,7 +519,7 @@ theorem step_fresh_open_passive_plus
         · exact hnb.rtt_min_floor j rj hsj
       timers_wake_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · simp [hr'_tm, conn.Timers.NONE]
+        · simp [hr'_tm, conn.Timers.NONE_eq]
         · exact hnb.timers_wake_eq j rj hsj }
   have hdue' : DueInv mem laws s' cs' (l ++ [ev]) :=
     { owed_conn_replies := fun j rj c0 ha => by
@@ -682,7 +685,7 @@ theorem step_fresh_open_passive_plus
           advice_owed_sound := fun hf j rj hsj => by
             dsimp only [s'] at hf
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hr'_ret]; unfold conn.RetransLimits.DEFAULT; rfl
+            · rw [hr'_ret]; rewrite [conn.RetransLimits.DEFAULT_eq]; rfl
             · exact H.host_queue.advice_owed_sound (by rwa [← hi_adv]) j rj hsj
           pending_reports_match := by
             obtain ⟨prs, h1, hnd_p, h2, h3⟩ := H.host_queue.pending_reports_match

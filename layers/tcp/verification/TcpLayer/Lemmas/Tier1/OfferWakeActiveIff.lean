@@ -35,6 +35,16 @@ import TcpLayer.Lemmas.User.SeatIssShape
 import TcpLayer.Effect.User.Close
 import TcpLayer.Effect.Conn.Derive.StateEq
 import TcpLayer.Effect.Tcp.ConnectConflictsLoop
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.OweChallengeAck
+import TcpLayer.Effect.Conn.RefreshColdMask
+import TcpLayer.Effect.Conn.RefreshHasReport
+import TcpLayer.Effect.Conn.SetHopLimit
+import TcpLayer.Effect.Conn.SetTos
+import TcpLayer.Effect.Conn.TakeReport
+import TcpLayer.Effect.Conn.TxTsval
+import TcpLayer.Effect.Conn.UrgentRemaining
+import TcpLayer.Effect.Conn.SynTimestampOffer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -69,7 +79,7 @@ theorem refresh_cold_mask_eq {B E : Type}
     (c : conn.Conn B E) :
     ∃ mask : U8, conn.Conn.refresh_cold_mask iR iM eR eM c = ok { c with incarnation.cold_mask := mask } := by
   have hex : ∃ d, conn.Conn.refresh_cold_mask iR iM eR eM c = ok d := by
-    unfold conn.Conn.refresh_cold_mask
+    simp only [conn.Conn.refresh_cold_mask_eq]
     have mkMatch : ∀ {α β : Type} (r : Result α) (f : α → Result β),
         (∃ a, r = ok a ∧ ∃ d, f a = ok d) → ∃ d, (r >>= f) = ok d := by
       rintro α β r f ⟨a, ha, d, hd⟩
@@ -117,7 +127,7 @@ theorem refresh_cold_mask_eq {B E : Type}
                         exact ⟨_, rfl⟩
   obtain ⟨d, hd⟩ := hex
   have hmask : ∃ mask : U8, d = { c with incarnation.cold_mask := mask } := by
-    unfold conn.Conn.refresh_cold_mask at hd
+    simp only [conn.Conn.refresh_cold_mask_eq] at hd
     obtain ⟨⟨r, _⟩, hr, hd⟩ := bind_ok_inv hd
     have hr_eq : r = c.incarnation.congestion.recovery := by
       cases hx : c.incarnation.congestion.recovery <;> rw [hx] at hr <;> exact (Prod.mk.inj (ok_inj hr)).1.symm
@@ -444,7 +454,7 @@ private theorem refresh_has_report_eq {B E : Type}
             ((((!(match c.reports.close with | .None => true | _ => false) ||
               c.reports.urgent) || c.reports.icmp.active) || c.reports.r1) ||
               decide (c.reports.abandoned > 0#u64)) } } := by
-  unfold conn.Conn.refresh_has_report
+  simp only [conn.Conn.refresh_has_report_eq]
   cases c.reports.close <;> simp
 
 theorem restore_time_wait_fields {B E : Type}
@@ -588,7 +598,7 @@ theorem r1_r2_thresholds_rfc {B E : Type}
       cleared.incarnation.probe_answered = c.incarnation.probe_answered ∧ cleared.incarnation.state = c.incarnation.state ∧
       cleared.reopen = c.reopen ∧ cleared.incarnation.opened = c.incarnation.opened ∧ cleared.reports = c.reports ∧
       cleared.settings = c.settings := by
-    unfold conn.Conn.clear_limited_transmit at clearRun
+    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -1006,12 +1016,12 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro h0
     subst h0
-    unfold conn.Conn.set_hop_limit at h_hl
+    rewrite [conn.Conn.set_hop_limit_eq] at h_hl
     simp only [↓reduceIte] at h_hl
     have hp := Prod.mk.inj (ok_inj h_hl)
     exact ⟨hp.1.symm, hp.2.symm⟩
   · intro hok
-    unfold conn.Conn.set_hop_limit at h_hl
+    rewrite [conn.Conn.set_hop_limit_eq] at h_hl
     rcases hok with rfl | ⟨v, rfl, hne⟩
     · dsimp only at h_hl
       obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with settings.hop_limit := none }
@@ -1024,7 +1034,7 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
       rw [hmask, bind_ok] at h_hl
       have hp := Prod.mk.inj (ok_inj h_hl)
       exact ⟨hp.1.symm, by rw [← hp.2]⟩
-  · unfold conn.Conn.set_tos at h_tos
+  · rewrite [conn.Conn.set_tos_eq] at h_tos
     simp only [lift, bind_ok] at h_tos
     obtain ⟨mask, hmask⟩ := refresh_cold_mask_eq iR iM eR eM { c with settings.tos := tos &&& 252#u8 }
     rw [hmask] at h_tos
@@ -1064,7 +1074,7 @@ theorem take_report_rfc {B E : Type}
     (c.reports.pending = true → c.reports.close = .None → c.reports.urgent = false →
       c.reports.icmp.active = false → c.reports.r1 = true →
       rep = some .ExcessiveRetransmission ∧ c'.reports.r1 = false) := by
-  unfold conn.Conn.take_report at h
+  rewrite [conn.Conn.take_report_eq] at h
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hp
     rw [hp] at h
@@ -1200,7 +1210,7 @@ theorem note_urgent_rfc {B E : Type}
       have : ¬ (c.incarnation.recv.urgent.val < up.val) := hgt
       omega
   have hrem_val : rem.val = c'.incarnation.recv.urgent.val - c'.incarnation.recv_cold.consumed.val := by
-    unfold conn.Conn.urgent_remaining at h_rem
+    rewrite [conn.Conn.urgent_remaining_eq] at h_rem
     obtain ⟨r, hr, hrv⟩ := sub0_eq c'.incarnation.recv.urgent c'.incarnation.recv_cold.consumed
     rw [hr] at h_rem
     rw [← ok_inj h_rem, hrv]
@@ -1617,7 +1627,7 @@ theorem owe_challenge_ack_rfc {B E : Type}
       TcpProtoSpec.ChallengeOk cfg (decide (c.settings.challenge_limit.val ≤ effCount))
         (if effCount < c.settings.challenge_limit.val then .replyAck else .dropSilent)) := by
   dsimp only
-  unfold conn.Conn.owe_challenge_ack at h
+  rewrite [conn.Conn.owe_challenge_ack_eq] at h
   obtain ⟨el, hel_eq, hel_val⟩ := sub0_eq c.now c.incarnation.challenge.window_ms
   rw [hel_eq, bind_ok] at h
   have hroll_eq :
@@ -2575,8 +2585,8 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     cases hsnap : c.incarnation.send_cold.active_ts_offer <;> cases offer : c.settings.offer_timestamps <;>
       cases hsc : c.incarnation.agreed.scaling <;> cases hsk : c.incarnation.agreed.sack
     all_goals
-      unfold output.Conn.options fictionet_proto_tcp.segment.Summary.absent conn.Conn.tx_tsval
-        conn.Conn.syn_timestamp_offer connSynTimestampOffer
+      unfold output.Conn.options fictionet_proto_tcp.segment.Summary.absent connSynTimestampOffer
+      simp only [conn.Conn.tx_tsval_eq, conn.Conn.syn_timestamp_offer_eq]
       simp only [hoff, hsnap, offer, hsc, hsk, arrive.SYN_eq, arrive.ACK_eq, TcpEffect.wire_eq, lift, bind_ok,
         uncurry_apply_pair,
         show (2#u8 &&& 2#u8 != 0#u8) = true from by decide,

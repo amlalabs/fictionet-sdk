@@ -37,6 +37,12 @@ import TcpLayer.Effect.Tcp.HostSet
 import TcpLayer.Effect.User.ReleaseNagle
 import TcpLayer.Effect.User.SetNagle
 import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Conn.ApplySetting
+import TcpLayer.Effect.Conn.SetCongestionControl
+import TcpLayer.Effect.Conn.SetEcn
+import TcpLayer.Effect.Conn.SetHopLimit
+import TcpLayer.Effect.Conn.SetReports
+import TcpLayer.Effect.Conn.SetTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -379,7 +385,7 @@ theorem apply_setting_ecn_readback {B E : Type}
     cases incarnation with
     | mk state =>
       cases state <;> cases on <;>
-        simp [conn.Conn.apply_setting, conn.Conn.set_ecn, bind_ok, uncurry_apply_pair]
+        simp [conn.Conn.apply_setting_eq, conn.Conn.set_ecn_eq, bind_ok, uncurry_apply_pair]
 
 /-- Selecting a different congestion algorithm clears its CUBIC history. -/
 theorem apply_setting_cubic_readback {B E : Type}
@@ -395,7 +401,7 @@ theorem apply_setting_cubic_readback {B E : Type}
       conn.Conn.refresh_cold_mask bR bM eR eM
         { row with settings.algorithm := algorithm, incarnation.cc := cc } := by
   cases on <;> cases old : row.settings.algorithm <;>
-    simp [conn.Conn.apply_setting, conn.Conn.set_congestion_control, old, bind_ok]
+    simp [conn.Conn.apply_setting_eq, conn.Conn.set_congestion_control_eq, old, bind_ok]
 
 theorem apply_setting_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -441,14 +447,14 @@ theorem apply_setting_spec {B E : Type}
   cases setting with
   | Nagle on =>
     cases on
-    · unfold conn.Conn.apply_setting; simp only [TcpEffect.set_nagle_eq, TcpEffect.release_nagle_eq, TcpEffect.nagleReleased, TcpEffect.nagleCanSend]
+    · simp only [conn.Conn.apply_setting_eq, TcpEffect.set_nagle_eq, TcpEffect.release_nagle_eq, TcpEffect.nagleReleased, TcpEffect.nagleCanSend]
       cases hst : c.incarnation.state <;> simp only [hst, Bool.false_eq_true, Bool.false_and,
         Bool.true_and, ↓reduceIte, bind_ok, uncurry_apply_pair]
       all_goals try split
       all_goals
         refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
         constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
-    · simp only [conn.Conn.apply_setting, TcpEffect.set_nagle_eq, ↓reduceIte, bind_ok]
+    · simp only [conn.Conn.apply_setting_eq, TcpEffect.set_nagle_eq, ↓reduceIte, bind_ok]
       refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
       constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
   | R2Ms ms =>
@@ -456,7 +462,7 @@ theorem apply_setting_spec {B E : Type}
     constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
   | R1Ms ms => exact ⟨c, rfl, settingPreserves_refl c, rfl, rfl, rfl⟩
   | UserTimeoutMs ms =>
-    unfold conn.Conn.apply_setting
+    rewrite [conn.Conn.apply_setting_eq]
     dsimp only
     obtain ⟨c1, started, hf, cfg⟩ := setting_preserves_start_keeping bR bM eR eM c
     have offerCfg := And.intro (congrArg conn.Settings.offer_timestamps cfg)
@@ -476,7 +482,7 @@ theorem apply_setting_spec {B E : Type}
     exact ⟨c', (TcpEffect.set_user_timeout_effect bR bM eR eM c ms c').mpr
       (.done started (TcpEffect.clamp_idle_ms_eq ms) hsettle harm), hpres, h1, h2, h3⟩
   | KeepAliveMs ms =>
-    unfold conn.Conn.apply_setting
+    rewrite [conn.Conn.apply_setting_eq]
     dsimp only
     obtain ⟨c1, started, hf, cfg⟩ := setting_preserves_start_keeping bR bM eR eM c
     have offerCfg := And.intro (congrArg conn.Settings.offer_timestamps cfg)
@@ -496,19 +502,19 @@ theorem apply_setting_spec {B E : Type}
     exact ⟨c', (TcpEffect.set_keep_alive_effect bR bM eR eM c ms c').mpr
       (.done started (TcpEffect.clamp_idle_ms_eq ms) hsettle harm), hpres, h1, h2, h3⟩
   | Reports on =>
-    unfold conn.Conn.apply_setting conn.Conn.set_reports
+    simp only [conn.Conn.apply_setting_eq, conn.Conn.set_reports_eq]
     cases h : c.settings.reports <;> cases on <;>
       simp only [h, bind_ok, Bool.false_and, Bool.true_and, Bool.and_false,
         Bool.and_true, Bool.false_eq_true, ↓reduceIte] <;>
       refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩ <;> constructor <;>
       first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩) | intro h; cases h
   | Tos v =>
-    unfold conn.Conn.apply_setting conn.Conn.set_tos
+    simp only [conn.Conn.apply_setting_eq, conn.Conn.set_tos_eq]
     simp only [lift, bind_ok]
     refine refreshed ?_ ⟨rfl, rfl, rfl⟩
     constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)
   | HopLimit limit =>
-    unfold conn.Conn.apply_setting conn.Conn.set_hop_limit
+    simp only [conn.Conn.apply_setting_eq, conn.Conn.set_hop_limit_eq]
     cases limit with
     | Default =>
       dsimp only
@@ -524,7 +530,7 @@ theorem apply_setting_spec {B E : Type}
           (by constructor <;> first | rfl | exact id | (intros; rfl) | (intros; exact ⟨rfl, rfl⟩)) ⟨rfl, rfl, rfl⟩
         exact ⟨c', by simp [zero, run], frame⟩
   | Timestamps on =>
-    unfold conn.Conn.apply_setting
+    rewrite [conn.Conn.apply_setting_eq]
     refine ⟨_, TcpLayerUser.set_timestamps_readback bR bM eR eM c on, ?_, rfl, rfl, rfl⟩
     constructor <;> try first | rfl | exact id | (intro _; exact ⟨rfl, rfl⟩)
     intro hst heq

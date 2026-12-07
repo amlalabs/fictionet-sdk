@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Conn.SynTimestampOffer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -702,7 +703,7 @@ theorem send_mss_for_le_path_sub {c : conn.Conn Bf Rn} {mss : Option U16} {stamp
   obtain ⟨i1, _, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨i2, hi2, h⟩ := TcpLayerArrive.bind_ok_inv h
   have hoff_eq : offered = TcpLayerUser.connSynTimestampOffer c := by
-    unfold conn.Conn.syn_timestamp_offer at hoff
+    rewrite [conn.Conn.syn_timestamp_offer_eq] at hoff
     dsimp only at hoff
     unfold TcpLayerUser.connSynTimestampOffer
     cases hco : c.incarnation.send_cold.active_ts_offer <;> rw [hco] at hoff <;> exact (ok_inj hoff).symm

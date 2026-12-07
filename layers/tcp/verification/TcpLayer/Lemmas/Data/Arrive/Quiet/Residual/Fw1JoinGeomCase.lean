@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Timers.IdleRestart.PlanOpenZeroOfEmpty
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -544,7 +545,7 @@ theorem duplicate_rk {B E : Type}
     obtain ⟨credited, creditRun, h⟩ := bind_ok_inv h
     have creditFrame : RetKeep x credited := by
       split at creditRun
-      · unfold conn.Conn.end_limited_credit at creditRun
+      · rewrite [conn.Conn.end_limited_credit_eq] at creditRun
         rw [← ok_inj creditRun]; exact firstFrame
       · obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun
         obtain ⟨_, _, creditRun⟩ := bind_ok_inv creditRun

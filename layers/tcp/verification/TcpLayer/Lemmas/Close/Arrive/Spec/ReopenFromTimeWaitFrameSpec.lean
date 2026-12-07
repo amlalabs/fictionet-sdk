@@ -29,6 +29,9 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Effect.Conn.CcDefault
+import TcpLayer.Effect.Conn.KarnRttOff
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -407,8 +410,8 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, hcg_repair,
     hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
     agree_reopen_spec iR iM eR eM c2 (by simp [c2, hcg0_ry])
-      (by simp [c2, conn.SendCold.EMPTY])
-      (by simp [TcpLayerUser.connSynTimestampOffer, c2, hclosed, conn.SendCold.EMPTY]) (Nat.le_refl _)
+      (by simp [c2, conn.SendCold.EMPTY_eq])
+      (by simp [TcpLayerUser.connSynTimestampOffer, c2, hclosed, conn.SendCold.EMPTY_eq]) (Nat.le_refl _)
       (by change seq.CYCLE.val < seq.LIMIT.val; omega)
       mss window_scale seg.stamps sack_permitted shU8
   let c3 : conn.Conn B E := { c2 with
@@ -726,7 +729,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     reports := rfl
     challenge := rfl
     ecn := rfl
-    cc := by unfold conn.Cc.DEFAULT; rfl
+    cc := by rewrite [conn.Cc.DEFAULT_eq]; rfl
     send_iss := rfl
     send_una := rfl
     send_next := rfl
@@ -771,7 +774,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     repair_sack_sync := hRepair.1
     sack_repair := hRepair.2
     agreed_ecn := rfl
-    karn := by simp [d, resumed, accepted, acceptedReopenRow, base, hKarn, conn.KarnRtt.OFF]
+    karn := by simp [d, resumed, accepted, acceptedReopenRow, base, hKarn, conn.KarnRtt.OFF_eq]
     keep_alive_from := rfl
     outstanding_since := rfl
     last_heard := rfl

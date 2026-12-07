@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -186,7 +187,7 @@ theorem duplicate_gate (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
         (self2.send_cold.limited_credit ≠ 0#u8 →
           self2.congestion.duplicate_acks.val < 3 ∧ (s1.agreed.sack = .Off ∨ newSack = true)) := by
       split at hself2
-      · unfold conn.Conn.end_limited_credit at hself2
+      · rewrite [conn.Conn.end_limited_credit_eq] at hself2
         rw [← ok_inj hself2]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => LimitedMask.of_zero rfl, fun _ => rfl,
           fun _ => Or.inr rfl, ⟨rfl, rfl⟩, rfl, rfl, fun nonzero => (nonzero rfl).elim⟩

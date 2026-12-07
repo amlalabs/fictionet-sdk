@@ -25,6 +25,11 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.SynTimestampOffer
+import TcpLayer.Effect.Conn.TxTsval
+import TcpLayer.Effect.Conn.UpdateStep
+import TcpLayer.Effect.Conn.WindowOffered
+import TcpLayer.Effect.Conn.WindowOfferedNearLimit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -216,7 +221,7 @@ theorem options_total (lwE : PoolProofs.Lawful eR eM)
             else ok opts1) = ok opts := by
     intro st has_ts r1
     have htsOff : ∃ b, conn.Conn.syn_timestamp_offer bR bM eR eM r1 = ok b := by
-      unfold conn.Conn.syn_timestamp_offer
+      rewrite [conn.Conn.syn_timestamp_offer_eq]
       cases r1.incarnation.send_cold.active_ts_offer <;> exact ⟨_, rfl⟩
     obtain ⟨b, hb⟩ := htsOff
     rw [hb, bind_ok]
@@ -229,7 +234,7 @@ theorem options_total (lwE : PoolProofs.Lawful eR eM)
            ok { opts0 with timestamps := some { value := i2, echo := i3 } }
          else ok opts0) = ok o1 := by
       split
-      · unfold conn.Conn.tx_tsval
+      · rewrite [conn.Conn.tx_tsval_eq]
         obtain ⟨w, hw⟩ := wire_total r1.now
         rw [hw, bind_ok]
         split <;> simp only [bind_ok] <;> exact ⟨_, rfl⟩
@@ -263,7 +268,7 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
     (hWnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824)
     (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ w, conn.Conn.window_offered bR bM eR eM row = ok w := by
-      unfold conn.Conn.window_offered; rewrite [conn.Conn.receive_window_eq]
+      rewrite [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq]
       obtain ⟨kept, hkept, hkeptv⟩ := TcpLayerTopTimersPlan.sub0_exists
         row.incarnation.recv.edge row.incarnation.recv.next
       obtain ⟨rm, hrm⟩ := room_total bR bM eR eM lwB row hRing
@@ -273,7 +278,7 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
       · simp only [heq, ↓reduceIte]
         have hstep : ∃ step, conn.Conn.update_step bR bM eR eM row = ok step ∧
             step.val ≤ 9223372036854775808 := by
-          unfold conn.Conn.update_step
+          rewrite [conn.Conn.update_step_eq]
           rw [TcpEffect.capacity_lawful lwB, bind_ok]
           obtain ⟨q, hq, _, hq_hi⟩ := ok_of_spec
             (core.num.Usize.div_ceil.spec_bounds (Slice.len (lwB.view row.recv_buffer.storage)) 2#usize (by decide))
@@ -319,7 +324,7 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
           rw [hlim, bind_ok]
           by_cases hnear : row.incarnation.recv.next >= lim
           · simp only [hnear, ↓reduceIte]
-            unfold conn.Conn.window_offered_near_limit
+            rewrite [conn.Conn.window_offered_near_limit_eq]
             have hs64 : row.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
               simp only [UScalarTy.numBits]; omega
             obtain ⟨mw, hmw, _, _⟩ := ok_of_spec

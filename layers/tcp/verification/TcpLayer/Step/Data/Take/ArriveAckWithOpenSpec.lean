@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Conn.TimeWaitDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -79,7 +80,7 @@ theorem output_tick_open_spec {B E : Type}
     · have : c.now.val < now.val := h; simp only [h, ↓reduceIte]; omega
     · have : ¬ c.now.val < now.val := h; simp only [h, ↓reduceIte]; omega
   have htw_due : conn.Conn.time_wait_due bR bM eR eM { c with now := now' } now = ok false := by
-    unfold conn.Conn.time_wait_due
+    rewrite [conn.Conn.time_wait_due_eq]
     have hos := hwf.open_state
     cases hst : c.incarnation.state <;> simp [IsOpenDataState, hst] at hos ⊢
   rw [hnow', bind_ok, htw_due, bind_ok, TcpLayerTier1.reached_eq_le_lt, bind_ok]

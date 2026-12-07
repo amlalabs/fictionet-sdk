@@ -144,6 +144,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -933,7 +934,7 @@ theorem synRecv_arrival_due_tick_cs
               rw [hrow1Eq]; change rowR1.now = s0.clock
               rw [r1Marked_now hmark, idleKept_now hk]
             have hrtoFar : row1.incarnation.timers.retransmit = seq.FAR := by
-              rw [hrow1Eq]; simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE]
+              rw [hrow1Eq]; simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq]
             have hutFar : row1.user_timeout_at = seq.FAR := by
               rw [hrow1Eq]; simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow]
             have hnotTwRow1 : ¬ TcpLayerTopTimersTickReturnRun.TwDue row1 s0.clock := by

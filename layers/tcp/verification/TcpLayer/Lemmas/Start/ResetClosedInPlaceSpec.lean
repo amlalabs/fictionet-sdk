@@ -27,6 +27,14 @@ import TcpLayer.Effect.Memory.Layout
 import TcpLayer.Effect.Memory.MaxHalf
 import TcpLayer.Effect.Memory.ResetRows
 import TcpLayer.Effect.Memory.RowFits
+import TcpLayer.Effect.Conn.IncarnationEmpty
+import TcpLayer.Effect.Conn.ReceivingEmpty
+import TcpLayer.Effect.Conn.RecvColdEmpty
+import TcpLayer.Effect.Conn.ResetClosedInPlace
+import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.SendColdEmpty
+import TcpLayer.Effect.Conn.SendingEmpty
+import TcpLayer.Effect.Conn.SettingsDefault
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -284,14 +292,14 @@ theorem reset_closed_in_place_spec {B E : Type}
         minimum := 1000#u64, maximum := some 60000#u64 } ∧
     row'.retrans = conn.RetransLimits.DEFAULT ∧
     ColdMaskSound row' := by
-  unfold conn.Conn.reset_closed_in_place at h
+  rewrite [conn.Conn.reset_closed_in_place_eq] at h
   obtain ⟨incarnation, incarnationRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sendRun, h⟩ := bind_ok_inv h
   obtain ⟨_, receiveRun, h⟩ := bind_ok_inv h
   obtain ⟨_, earlyRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sackRun, h⟩ := bind_ok_inv h
   obtain rfl := ok_inj h
-  unfold conn.Incarnation.EMPTY at incarnationRun
+  rewrite [conn.Incarnation.EMPTY_eq] at incarnationRun
   obtain ⟨cg, hcg, incarnationRun⟩ := bind_ok_inv incarnationRun
   obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
   obtain rfl := ok_inj incarnationRun
@@ -310,13 +318,13 @@ theorem reset_closed_in_place_spec {B E : Type}
   all_goals try solve
     | simp only [conn.Conn.ack_delay_ms, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
         conn.Conn.send, conn.Conn.recv, conn.Conn.rtt_config, conn.Conn.state, conn.Conn.cold_mask,
-        conn.Settings.DEFAULT, conn.Sending.EMPTY, conn.Receiving.EMPTY,
+        conn.Settings.DEFAULT_eq, conn.Sending.EMPTY_eq, conn.Receiving.EMPTY_eq,
         fictionet_core.rtt.TcpConfig.DEFAULT]
 
   constructor <;> intro hcm <;>
     simp [coldTx, coldRx, conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.congestion,
       hcg_rec, conn.Settings.DEFAULT, conn.ReopenState.NONE, conn.EcnState.OFF,
-      conn.SendCold.EMPTY, conn.RetransLimits.DEFAULT, conn.RecvCold.EMPTY] at hcm
+      conn.SendCold.EMPTY_eq, conn.RetransLimits.DEFAULT_eq, conn.RecvCold.EMPTY_eq] at hcm
 
 private theorem reset_rows_loop_spec {B E R : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -495,7 +503,7 @@ theorem InitialRowFacts.rowClauses
   rx_shift_eq := f.receive_shift
   retrans_limits_wf := by
     rw [f.retrans]
-    (unfold conn.RetransLimits.DEFAULT; rewrite [conn.MIN_R2_SYN_MS_eq])
+    (rewrite [conn.RetransLimits.DEFAULT_eq]; rewrite [conn.MIN_R2_SYN_MS_eq])
     rfl
   syn_una_iss_sync := fun hft => by rw [f.state] at hft; exact False.elim hft
   ts_offset_sync := fun hft => by rw [f.state] at hft; exact False.elim hft

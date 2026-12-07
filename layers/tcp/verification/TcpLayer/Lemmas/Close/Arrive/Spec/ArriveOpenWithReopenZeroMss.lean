@@ -42,6 +42,12 @@ import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Lemmas.User.SeatIssShape
 import TcpLayer.Effect.User.StartSending
 import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Effect.Conn.EnterTimeWait
+import TcpLayer.Effect.Conn.IncarnationEmpty
+import TcpLayer.Effect.Conn.RecvColdEmpty
+import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.Room
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -106,7 +112,7 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
       tm.retransmit = seq.FAR ∧ tm.ack = seq.FAR ∧ tm.persist = seq.FAR ∧ tm.idle = seq.FAR ∧
       tm.time_wait.val = min (now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
       tm.wake = tm.time_wait := by
-  unfold conn.Conn.enter_time_wait
+  rewrite [conn.Conn.enter_time_wait_eq]
   have h2msl : (2#u64 * conn.MSL_MS) = ok 240000#u64 := by rewrite [conn.MSL_MS_eq]; rfl
   have hfar : seq.FAR.val = 18446744073709551615 := by
     simp [seq.FAR_eq, core.num.U64.MAX, U64.rMax]
@@ -126,7 +132,7 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
     apply UScalar.eq_of_val_eq
     have hi1_le : i1.val ≤ seq.FAR.val := by
       have hb := i1.hBounds; change i1.val < 2 ^ 64 at hb; omega
-    simp only [conn.Timers.NONE] at hwv
+    simp only [conn.Timers.NONE_eq] at hwv
     omega
   subst hw_eq
   have htw_far : decide (now = 18446744073709311615#u64) =
@@ -137,8 +143,8 @@ theorem enter_time_wait_spec (c : conn.Conn B E) (now : U64) :
     · intro h; subst h; rw [hmsl, hfar]; rfl
     · intro h; apply UScalar.eq_of_val_eq; rw [hmsl, hfar] at h; change now.val = 18446744073709311615; omega
   refine ⟨{ conn.Timers.NONE with time_wait := i1, wake := i1 }, ?_,
-    by simp [conn.Timers.NONE], by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
-    by simp [conn.Timers.NONE], hi1v, rfl⟩
+    by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq],
+    by simp [conn.Timers.NONE_eq], hi1v, rfl⟩
   simp only [h2msl, bind_ok, lift, hsub, hw, htw_far, i1]
 
 /-! ## `can_reopen_time_wait_spec` -/
@@ -315,7 +321,7 @@ private theorem reopen_start_sending_settings (c d : conn.Conn B E)
     change settled.incarnation.recv_cold.early_fin = conn.RecvCold.EMPTY.early_fin at hsettleFin
     refine ⟨hstartSettings.trans (hsettleSettings.trans
       (reopen_seat_iss_settings iR iM eR eM c seat _ hseat)), hstartFin.trans ?_⟩
-    simpa only [conn.RecvCold.EMPTY] using hsettleFin
+    simpa only [conn.RecvCold.EMPTY_eq] using hsettleFin
 
 theorem reopen_agree_settings (c d : conn.Conn B E) (mss : Option U16)
     (scale : Option U8) (stamps : Option (U32 × U32))
@@ -534,7 +540,7 @@ theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  unfold arrive.Conn.offer_syn_window conn.Conn.room
+  unfold arrive.Conn.offer_syn_window; rewrite [conn.Conn.room_eq]
   rw [TcpEffect.room_lawful lwB, hlen0]
   set sl := lwB.view c.recv_buffer.storage
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len sl) (y := 0#usize) (Nat.zero_le _))
@@ -569,7 +575,7 @@ theorem empty_reopen_incarnation :
       fresh.ts_recent = 0#u32 ∧ fresh.karn = conn.KarnRtt.OFF ∧
       fresh.challenge = conn.ChallengeLimit.DEFAULT ∧ fresh.retrans.r2_syn_ms = 180000#u64 ∧
       fresh.tw_at_far = false ∧ fresh.retrans.probe_at = seq.FAR := by
-  unfold conn.Incarnation.EMPTY
+  rewrite [conn.Incarnation.EMPTY_eq]
   have hIw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
     rw [conn.DEFAULT_MSS_V4_eq]
     exact (TcpEffect.Congestion.initial_window_effect _ _).mpr (.small (by decide) (by decide))
@@ -581,7 +587,7 @@ theorem empty_reopen_incarnation :
   obtain ⟨rtt, hRtt⟩ := hRtt
   rw [hRtt, bind_ok]
   exact ⟨_, rfl, rfl, rfl, rfl, rfl,
-    by simp [conn.RetransLimits.DEFAULT, conn.MIN_R2_SYN_MS_eq], rfl, (by unfold conn.RetransLimits.DEFAULT; rfl)⟩
+    by simp [conn.RetransLimits.DEFAULT_eq, conn.MIN_R2_SYN_MS_eq], rfl, (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl)⟩
 
 /-- The accepted SYN publishes the tentative row only if its effective MSS is positive. -/
 theorem arrive_open_with_reopen_accepts (c d : conn.Conn B E)

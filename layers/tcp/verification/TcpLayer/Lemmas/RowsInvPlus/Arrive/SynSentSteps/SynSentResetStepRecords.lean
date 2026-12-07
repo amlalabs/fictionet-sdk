@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -740,7 +741,7 @@ theorem synSent_reset_step_records
         sack_board := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _
         early_runs := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _
         closed := (fun _ => ⟨by change TcpLayerTopCloseSpec.resetOwes row.reset = _; rw [hnr]; rfl,
-            by simp only [rowReset, resetRow, conn.Timers.NONE], hdef0⟩)
+            by simp only [rowReset, resetRow, conn.Timers.NONE_eq], hdef0⟩)
         listener := (fun hl => by cases hl)
         connected := (fun hf => hf.elim) }
     · refine ⟨hend2, ⟨net, hnet, by rw [show entries inc2.toConn.log = _ from hent2]; exact htr2,
@@ -758,18 +759,18 @@ theorem synSent_reset_step_records
     hchangedRows hchangedPairs
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after Hstep hRows hNB
     { rtt_min_floor := hNB.rtt_min_floor at_ row hslot
-      timers_wake_eq := by simp only [rowReset, resetRow, conn.Timers.NONE, Nat.min_self]
+      timers_wake_eq := by simp only [rowReset, resetRow, conn.Timers.NONE_eq, Nat.min_self]
       user_timeout_valid := fun h0 => False.elim (h0 rfl)
       idle_positive_and_eligible := fun h0 =>
-        False.elim (h0 (by simp only [rowReset, resetRow, conn.Timers.NONE]))
-      idle_deadlines_exact := ⟨by simp only [rowReset, resetRow, conn.Timers.NONE, Nat.min_self],
+        False.elim (h0 (by simp only [rowReset, resetRow, conn.Timers.NONE_eq]))
+      idle_deadlines_exact := ⟨by simp only [rowReset, resetRow, conn.Timers.NONE_eq, Nat.min_self],
         fun _ => rfl, fun _ => ⟨rfl, rfl, rfl⟩,
         fun _ => by
           refine ⟨?_, ?_⟩
           · unfold keepAliveDeadline; simp [rowReset, resetRow]
           · unfold userTimeoutDeadline; simp [rowReset, resetRow],
         KaOwedDue.of_no rfl⟩
-      time_wait_only := fun _ => ⟨by simp only [rowReset, resetRow, conn.Timers.NONE], rfl⟩
+      time_wait_only := fun _ => ⟨by simp only [rowReset, resetRow, conn.Timers.NONE_eq], rfl⟩
       rto_floor := fun ha => (ha.2.1 rfl).elim
       persist_floor := fun ha => (ha.2.1 rfl).elim
       persist_at_una := fun ha => (ha.2.1 rfl).elim

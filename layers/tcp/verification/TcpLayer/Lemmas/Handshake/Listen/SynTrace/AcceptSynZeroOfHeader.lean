@@ -32,6 +32,9 @@ import TcpLayer.Effect.Congestion.Constants
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.Conn.EcnStateOff
+import TcpLayer.Effect.Conn.RecvColdEmpty
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -142,11 +145,11 @@ theorem start_sending_listen_readback {B E : Type}
   obtain rfl := ok_inj hs1
   refine ⟨⟨htc_val, hrbnd, hge1000, hle60000, htc_min, hstart_eq, rfl, rfl, hsh_le, rfl, rfl,
     rfl, rfl, rfl, rfl, hidle, hka, hut, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]),
-    (by simp [conn.EcnState.OFF]), (by simp [conn.EcnState.OFF]), rfl,
-    (by simp [conn.RecvCold.EMPTY]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
-    (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), (by simp [conn.SendCold.EMPTY]), rfl, rfl, rfl⟩, rfl, rfl, by simp [conn.SendCold.EMPTY],
-    by simp [conn.RecvCold.EMPTY], rfl, rfl, by
+    rfl, rfl, (by simp [conn.EcnState.OFF_eq]), (by simp [conn.EcnState.OFF_eq]),
+    (by simp [conn.EcnState.OFF_eq]), (by simp [conn.EcnState.OFF_eq]), rfl,
+    (by simp [conn.RecvCold.EMPTY_eq]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
+    (by simp [conn.SendCold.EMPTY_eq]), (by simp [conn.SendCold.EMPTY_eq]), (by simp [conn.SendCold.EMPTY_eq]), rfl, rfl, rfl⟩, rfl, rfl, by simp [conn.SendCold.EMPTY_eq],
+    by simp [conn.RecvCold.EMPTY_eq], rfl, rfl, by
       change congestion.Cubic.INITIAL.epoch_active = false
       rw [congestion.Cubic.INITIAL_eq], rfl⟩
 

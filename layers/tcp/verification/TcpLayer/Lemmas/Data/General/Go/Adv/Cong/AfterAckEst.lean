@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.OpenAck
 import TcpLayer.Effect.Congestion.NewAck
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -198,7 +199,7 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
   have clearFrame : cleared.congestion = x.congestion ∧ cleared.send = x.send ∧
       cleared.settings = x.settings ∧ ColdKeep x cleared ∧ cleared.ecn = x.ecn := by
-    unfold conn.Conn.clear_limited_transmit at clearRun
+    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun] <;>
       exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩

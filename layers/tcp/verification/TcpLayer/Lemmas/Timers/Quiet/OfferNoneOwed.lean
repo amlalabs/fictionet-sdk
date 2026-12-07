@@ -36,6 +36,7 @@ import TcpLayer.Effect.Congestion.CubicIdleRestart
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.OfferReset
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -513,9 +514,9 @@ theorem closed_tickedQuiet (eff : U64) (r r' : conn.Conn Bf Rn)
   unfold TickedQuiet
   rw [ht, hs]
   refine ⟨fun hne => ?_, fun hlt => ?_, fun hft => by simp [HasFourTuple] at hft,
-    fun hft => by simp [HasFourTuple] at hft, fun hne => (hne rfl).elim, by simp [conn.Timers.NONE]⟩
-  · exact (hne (by simp [conn.Timers.NONE])).elim
-  · simp only [conn.Timers.NONE]
+    fun hft => by simp [HasFourTuple] at hft, fun hne => (hne rfl).elim, by simp [conn.Timers.NONE_eq]⟩
+  · exact (hne (by simp [conn.Timers.NONE_eq])).elim
+  · simp only [conn.Timers.NONE_eq]
     exact ⟨hlt, hlt, hlt, hlt, Or.inl hlt⟩
 
 theorem idle_plan_frame

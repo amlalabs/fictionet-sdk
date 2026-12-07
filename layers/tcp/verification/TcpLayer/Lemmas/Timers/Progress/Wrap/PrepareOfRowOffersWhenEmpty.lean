@@ -38,6 +38,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
+import TcpLayer.Effect.Conn.TxTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -518,7 +519,7 @@ theorem prepare_selected_row
   obtain ⟨tos, ipFields⟩ : ∃ tos, tx_ip_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row chosen.built.plan = ok (tos, row.hop_limit) := by
-    simp only [TcpEffect.tx_ip_fields_eq, conn.Conn.tx_tos]
+    simp only [TcpEffect.tx_ip_fields_eq, conn.Conn.tx_tos_eq]
     cases mode : row.incarnation.agreed.ecn with
     | Off => simp only [bind_ok, mode, Bool.false_eq_true, ↓reduceIte]; exact ⟨_, rfl⟩
     | On =>

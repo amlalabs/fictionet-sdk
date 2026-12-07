@@ -27,6 +27,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -183,7 +185,7 @@ theorem clear_limited_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     conn.Conn.clear_limited_transmit bR bM eR eM c = ok (limitedCleared c) := by
-  unfold conn.Conn.clear_limited_transmit limitedCleared
+  rewrite [conn.Conn.clear_limited_transmit_eq]; unfold limitedCleared
   simp only [lift, bind_ok]
   split <;> rename_i h <;> simp only [h, ↓reduceIte, Bool.false_eq_true]
 
@@ -459,7 +461,7 @@ theorem post_restore_tw_timers {B E : Type}
   have htimers_none : conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
       conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.time_wait = seq.FAR ∧
       conn.Timers.NONE.idle = seq.FAR ∧ conn.Timers.NONE.wake = seq.FAR := by
-    simp [conn.Timers.NONE]
+    simp [conn.Timers.NONE_eq]
   obtain ⟨mask, hrtw_spec, -⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec bR bM eR eM s1_r1 saved hsaved
   have hctw_eq := ok_inj (hrtw.symm.trans hrtw_spec)
   obtain ⟨b4, hb4, -⟩ := time_wait_due_spec bR bM eR eM c_tw now

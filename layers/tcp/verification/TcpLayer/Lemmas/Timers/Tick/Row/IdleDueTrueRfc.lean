@@ -26,6 +26,7 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -96,7 +97,7 @@ theorem close_row_spec {B E : Type}
         incarnation.keep_alive_at := seq.FAR,
         incarnation.user_timeout_at := seq.FAR,
         incarnation.tw_at_far := false,
-        reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, htw, hftw, by simp [conn.Timers.NONE]⟩
+        reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, htw, hftw, by simp [conn.Timers.NONE_eq]⟩
   unfold arrive.Conn.close_row
   rw [reopenState_NONE_lit, hrs_eq]
   simp only [lift, bind_ok]

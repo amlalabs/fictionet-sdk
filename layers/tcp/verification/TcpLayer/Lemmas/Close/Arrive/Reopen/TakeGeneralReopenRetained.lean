@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -607,7 +608,7 @@ theorem slotWf_reopen_new
   · change c'.settings.ack_delay_ms.val ≤ 200
     rwa [settings]
   · rw [hrf.challenge]
-    simp [conn.ChallengeLimit.DEFAULT]
+    simp [conn.ChallengeLimit.DEFAULT_eq]
   · have same : c'.keep_alive_ms = row.keep_alive_ms := congrArg conn.Settings.keep_alive_ms settings
     rw [same]
     exact keepAlive

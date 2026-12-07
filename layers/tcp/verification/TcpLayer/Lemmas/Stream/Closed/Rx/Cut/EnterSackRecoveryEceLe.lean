@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -217,7 +218,7 @@ theorem enter_sack_recovery_ece_le {row next : conn.Conn B E} {ended : Bool}
   have cwle : cw.val ≤ row.congestion.cwnd.val := by
     rw [TcpEffect.min64_val cwRun]; exact Nat.min_le_right _ _
   have clearCong : self3.congestion = { self1.congestion with cwnd := cw } := by
-    unfold conn.Conn.clear_limited_transmit at clearRun
+    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun]
   obtain ⟨budget, budgetShape⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_total_spec

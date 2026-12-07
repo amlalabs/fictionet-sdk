@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Conn.SetAck
 
 /-! # The host fields through `arrive_text` (`TcpLayerTopCloseArrivePeerFinGoRowWalk`)
 
@@ -250,7 +251,7 @@ theorem text_taken_host {c c' : conn.Conn B E}
     · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
     · split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        unfold conn.Conn.set_ack at h
+        rewrite [conn.Conn.set_ack_eq] at h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
       · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩

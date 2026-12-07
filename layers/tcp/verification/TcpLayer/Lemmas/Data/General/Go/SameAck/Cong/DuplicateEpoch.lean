@@ -40,6 +40,8 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -531,7 +533,7 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
       self2.send_cold.prev_loss_start = c.send_cold.prev_loss_start ∧
       self2.send_cold.prev_loss_end = c.send_cold.prev_loss_end ∧ self2.cc = ccA := by
     split at grantRun
-    · unfold conn.Conn.end_limited_credit at grantRun
+    · rewrite [conn.Conn.end_limited_credit_eq] at grantRun
       rw [← ok_inj grantRun]
       exact ⟨rfl, rfl, rfl, rfl⟩
     · obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
@@ -543,7 +545,7 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
   have h2k : self2.incarnation.send = c.incarnation.send ∧
       self2.send_cold.largest_flight_segment = c.send_cold.largest_flight_segment := by
     split at grantRun
-    · unfold conn.Conn.end_limited_credit at grantRun
+    · rewrite [conn.Conn.end_limited_credit_eq] at grantRun
       rw [← ok_inj grantRun]
       exact ⟨rfl, rfl⟩
     · obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun
@@ -575,12 +577,12 @@ theorem duplicate_first_cold {c d : conn.Conn B E} {window : U16} {ece newSack :
     have e0 : s0.congestion = self2.congestion ∧
         s0.send_cold.prev_loss_start = self2.send_cold.prev_loss_start ∧
         s0.send_cold.prev_loss_end = self2.send_cold.prev_loss_end ∧ s0.cc = self2.cc := by
-      unfold conn.Conn.clear_limited_transmit at hs0
+      rewrite [conn.Conn.clear_limited_transmit_eq] at hs0
       simp only [lift, bind_ok] at hs0
       split at hs0 <;> rw [← ok_inj hs0] <;> exact ⟨rfl, rfl, rfl, rfl⟩
     have e0k : s0.incarnation.send = self2.incarnation.send ∧
         s0.send_cold.largest_flight_segment = self2.send_cold.largest_flight_segment := by
-      unfold conn.Conn.clear_limited_transmit at hs0
+      rewrite [conn.Conn.clear_limited_transmit_eq] at hs0
       simp only [lift, bind_ok] at hs0
       split at hs0 <;> rw [← ok_inj hs0] <;> exact ⟨rfl, rfl⟩
     obtain ⟨s4, hs4, hs3⟩ := bind_ok_inv hs3

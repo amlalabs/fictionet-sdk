@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
 import TcpLayer.Lemmas.Timers.Burst.Rows.ArmIdleWithFar
 import TcpLayer.Lemmas.Timers.Burst.Rows.CloseRowTicking
 import TcpLayer.Effect.Conn.ReopenStateHasSaved
+import TcpLayer.Effect.Conn.ReopenNone
 
 /-! # `retransmit_timeout` does not raise a row's burst measure
 
@@ -200,7 +201,7 @@ theorem retransmit_timeout_burst {B E : Type}
           incarnation.cold_mask := mask, changed := true }
       have hpa_lt : probeAnsBit restored < probeAnsBit row := by
         unfold restored probeAnsBit TcpLayerTopTimersTickRto.timeWaitRestoreRow
-        simp only [conn.ReopenState.NONE, hftw, Bool.false_eq_true, ↓reduceIte]
+        simp only [conn.ReopenState.NONE_eq, hftw, Bool.false_eq_true, ↓reduceIte]
         cases saved.probe_answered <;> cases row.incarnation.probe_answered <;> decide
       split at h
       · obtain ⟨c1, _, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' h

@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
 
 /-! # The carried relation after a passive-SYN accept
 
@@ -59,10 +60,10 @@ theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
     decoded.options.sack_permitted sg ends eff listens run
   have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
     rw [challenge]
-    simp [conn.ChallengeLimit.DEFAULT]
+    simp [conn.ChallengeLimit.DEFAULT_eq]
   have challengeZero : accepted.challenge.count = 0#u32 := by
     rw [challenge]
-    unfold conn.ChallengeLimit.DEFAULT; rfl
+    rewrite [conn.ChallengeLimit.DEFAULT_eq]; rfl
   exact recordsInv_accept_syn records rows count other selected listens installed newCS
     otherCS run nzMss marker probe probeAt clean protoOld logNew protoNew (fun _ => ece) window
     challengeZero

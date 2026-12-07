@@ -81,6 +81,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -278,7 +279,7 @@ theorem synRecv_due_tick_plus_branch
             have hnowEq : row1.now = s0.clock := by
               rw [hrow1Eq]; exact hnowR1
             have hrtoFar : row1.incarnation.timers.retransmit = seq.FAR := by
-              rw [hrow1Eq]; simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE]
+              rw [hrow1Eq]; simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq]
             have hutFar : row1.user_timeout_at = seq.FAR := by
               rw [hrow1Eq]; simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow]
             have hnotTwRow1 : ¬ TcpLayerTopTimersTickReturnRun.TwDue row1 s0.clock := by

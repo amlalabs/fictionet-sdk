@@ -31,6 +31,7 @@ import TcpLayer.Effect.Congestion.CubicSsthresh
 import TcpLayer.Effect.Congestion.Timeout
 import TcpLayer.Effect.Congestion.CubicTimeout
 import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # Phase 4 RTO building-block specifications (`TcpLayerTopTimersRtoSpecs`)
 
@@ -132,7 +133,7 @@ theorem listen_again_spec {B E : Type}
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
         recovery_exit := none,
-        reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE], hftw, htw⟩
+        reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE_eq], hftw, htw⟩
   unfold arrive.Conn.listen_again
   rw [reopenState_NONE_lit, hrs_eq]
   simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, bind_ok]

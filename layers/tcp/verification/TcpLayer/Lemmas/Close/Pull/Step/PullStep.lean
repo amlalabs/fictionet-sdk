@@ -30,6 +30,8 @@ import TcpLayer.Lemmas.Close.Stale
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Conn.RefreshHasReport
+import TcpLayer.Effect.Conn.TakeReport
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -272,7 +274,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
               { (hrows.rows i r hslI) with
                 live_no_close_report := fun hst => by
                     have hcl0 := hrows.live_no_close_report i r hslI hst
-                    unfold conn.Conn.take_report conn.Conn.refresh_has_report at htake
+                    rewrite [conn.Conn.take_report_eq] at htake; simp only [conn.Conn.refresh_has_report_eq] at htake
                     cases hu : r.reports.urgent <;> cases hi : r.reports.icmp.active <;>
                       cases hr : r.reports.r1 <;> by_cases ha : 0 < r.reports.abandoned.val <;>
                       simp [hpend, hcl0, hu, hi, hr, ha] at htake

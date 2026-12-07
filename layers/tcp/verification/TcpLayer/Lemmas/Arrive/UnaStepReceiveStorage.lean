@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -218,7 +219,7 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
     obtain ⟨credited, creditRun, h⟩ := bind_ok_inv h
     have creditFrame : frame credited := by
       split at creditRun
-      · unfold conn.Conn.end_limited_credit at creditRun
+      · rewrite [conn.Conn.end_limited_credit_eq] at creditRun
         rw [← ok_inj creditRun]
         exact firstFrame
       · obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun

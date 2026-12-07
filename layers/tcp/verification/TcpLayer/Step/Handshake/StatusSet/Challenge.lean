@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.SettingsDefault
 
 /-! # TcpLayerTopHandshakeStatusSet: the challenge-ACK policy settings -/
 
@@ -37,7 +38,7 @@ theorem challenge_policy_default :
         challengeLimitNow tcpEndpointConfig ([] : List (Entry Msg)) ∧
       conn.Settings.DEFAULT.challenge_interval_ms.val =
         challengeIntervalNow tcpEndpointConfig ([] : List (Entry Msg)) := by
-  unfold conn.Settings.DEFAULT challengeLimitNow challengeIntervalNow
+  rewrite [conn.Settings.DEFAULT_eq]; unfold challengeLimitNow challengeIntervalNow
     conn.DEFAULT_CHALLENGE_LIMIT conn.DEFAULT_CHALLENGE_INTERVAL_MS
   exact ⟨rfl, rfl⟩
 

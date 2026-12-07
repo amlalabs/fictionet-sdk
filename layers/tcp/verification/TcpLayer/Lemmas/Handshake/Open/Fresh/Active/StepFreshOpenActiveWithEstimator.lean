@@ -49,6 +49,10 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Congestion.Constants
+import TcpLayer.Effect.Conn.CcDefault
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
+import TcpLayer.Effect.Conn.EcnStateOff
+import TcpLayer.Effect.Conn.RetransLimitsDefault
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -441,26 +445,26 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           rw [hinc_proto] at hest; simp [established, sndState, withPrefix, withPrefixAux, SndState.init] at hest
     case cubic_sync =>
       exact fun _ _ active => by
-          simp [hr'_cc, conn.Cc.DEFAULT, congestion.Cubic.INITIAL_eq] at active
+          simp [hr'_cc, conn.Cc.DEFAULT_eq, congestion.Cubic.INITIAL_eq] at active
     case ecn_sync =>
       exact fun _ =>
           ⟨(fun h => by rw [hinc_proto] at h; simp [ectEver, txs] at h),
            (fun h => by rw [hinc_proto] at h; simp [ecnMayMark, ourSyns, txs] at h),
            (fun h => by rw [hinc_proto] at h; simp [ecnRequired, txs] at h),
-           (by rw [hinc_proto, hr'_ecn]; simp [eceOn, rxs, conn.EcnState.OFF]),
+           (by rw [hinc_proto, hr'_ecn]; simp [eceOn, rxs, conn.EcnState.OFF_eq]),
            (fun h => by rw [hinc_proto] at h; simp [cwrPending, withPrefix, withPrefixAux] at h),
-           (fun h _ => by rw [hr'_ecn] at h; simp [conn.EcnState.OFF] at h),
+           (fun h _ => by rw [hr'_ecn] at h; simp [conn.EcnState.OFF_eq] at h),
            (fun h => by
              rw [hr'_una, TcpLayerTier1.eceDataEnd_of_fin_none hr'_sfin, hr'_max, hr'_ecn] at h
-             simp [seq.CYCLE_eq, conn.EcnState.OFF] at h),
+             simp [seq.CYCLE_eq, conn.EcnState.OFF_eq] at h),
            (fun _ _ _ _ hi => by
              have received := List.mem_of_getElem? hi
              rw [hinc_log, List.mem_singleton] at received
              cases received),
            (fun h => by
              rw [hr'_una, TcpLayerTier1.eceDataEnd_of_fin_none hr'_sfin, hr'_max, hr'_ecn] at h
-             simp [seq.CYCLE_eq, conn.EcnState.OFF] at h),
-           (by rw [hr'_ecn]; simp [conn.EcnState.OFF]),
+             simp [seq.CYCLE_eq, conn.EcnState.OFF_eq] at h),
+           (by rw [hr'_ecn]; simp [conn.EcnState.OFF_eq]),
            -- the fresh log (the open call alone) records no reduction
            (fun _ off hoff => by
              rw [hinc_log, ← List.nil_append [Entry.user t uc], TcpLayerTopInv.lro_snoc_user] at hoff
@@ -642,7 +646,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                       rw [hr'_rbs]; exact hrows0.rx_shift_eq at_ row hslot
                   retrans_limits_wf := by
                       rw [hr'_r2s]
-                      (unfold conn.RetransLimits.DEFAULT; rewrite [conn.MIN_R2_SYN_MS_eq])
+                      (rewrite [conn.RetransLimits.DEFAULT_eq]; rewrite [conn.MIN_R2_SYN_MS_eq])
                       rfl
                   syn_una_iss_sync := fun hft => by
                       exact ⟨fun _ => by change row'.send.una = row'.send.iss; rw [hr'_una, hr'_iss],
@@ -696,7 +700,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               have hwf := hrows0.slot_wf at_ row hslot
               refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
                 (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sr]; exact hwf.sacked_rows),
-                ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT]),
+                ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
                 Or.inl hr'_ka, Or.inl hr'_ut, (by
                   change row'.idle = .Off ↔
                     row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR
@@ -950,7 +954,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
               · exact fun _ _ hold _ => by
                   dsimp only [row_ts] at hold
                   rw [hr'_ecn] at hold
-                  simp [conn.EcnState.OFF] at hold
+                  simp [conn.EcnState.OFF_eq] at hold
               · exact (hRel.clock_inv.row_ecn_hold_clock j rj hsj).clock_mono hclk_le
             case row_fresh_isn =>
               intro j rj hsj

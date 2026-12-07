@@ -31,6 +31,10 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Seq.InWindow
+import TcpLayer.Effect.Conn.EnterTimeWait
+import TcpLayer.Effect.Conn.OweChallengeAck
+import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,7 +81,7 @@ theorem conn_set_retransmit_spec {B E : Type}
       t.idle = c.incarnation.timers.idle ∧
       t.wake.val =
         min at_.val (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val))) := by
-  unfold conn.Conn.set_retransmit
+  rewrite [conn.Conn.set_retransmit_eq]
   obtain ⟨t, ht⟩ : ∃ t', conn.Timers.settle { c.incarnation.timers with retransmit := at_ } = ok t' :=
     ⟨_, TcpEffect.settle_eq _⟩
   obtain ⟨hteq, hwake⟩ := TcpEffect.settle_wake _ _ ht
@@ -91,7 +95,7 @@ theorem conn_owe_challenge_ack_spec {B E : Type}
     ∃ c', conn.Conn.owe_challenge_ack bR bM eR eM c = ok c' ∧
       c' = { c with incarnation.ack_owed := c'.incarnation.ack_owed, incarnation.challenge := c'.incarnation.challenge } ∧
       (c.incarnation.ack_owed = true → c'.incarnation.ack_owed = true) := by
-  unfold conn.Conn.owe_challenge_ack
+  rewrite [conn.Conn.owe_challenge_ack_eq]
   obtain ⟨diff, hdiff, -⟩ := ok_of_spec (sub0_spec c.now c.incarnation.challenge.window_ms)
   rw [hdiff, bind_ok]
   have hpair : ∃ p : U64 × U32,
@@ -130,7 +134,7 @@ theorem conn_enter_time_wait_spec {B E : Type}
       t.idle = seq.FAR ∧
       t.time_wait.val = min (now.val + 240000) U64.max ∧
       t.wake = t.time_wait := by
-  unfold conn.Conn.enter_time_wait
+  rewrite [conn.Conn.enter_time_wait_eq]
   have hmsl : conn.MSL_MS.val = 120000 := conn.MSL_MS_val
   have h2 : (2#u64).val = 2 := rfl
   have hmax64 : U64.max = 2 ^ 64 - 1 := by simp only [U64.max_def, U64.numBits, UScalarTy.numBits]
@@ -149,10 +153,10 @@ theorem conn_enter_time_wait_spec {B E : Type}
   obtain ⟨hteq, hwake⟩ := TcpEffect.settle_wake _ _ ht
   dsimp only at hwake
   rw [ht, bind_ok]
-  have hnone_ret : conn.Timers.NONE.retransmit = seq.FAR := by unfold conn.Timers.NONE; rfl
-  have hnone_ack : conn.Timers.NONE.ack = seq.FAR := by unfold conn.Timers.NONE; rfl
-  have hnone_pers : conn.Timers.NONE.persist = seq.FAR := by unfold conn.Timers.NONE; rfl
-  have hnone_idle : conn.Timers.NONE.idle = seq.FAR := by unfold conn.Timers.NONE; rfl
+  have hnone_ret : conn.Timers.NONE.retransmit = seq.FAR := by rewrite [conn.Timers.NONE_eq]; rfl
+  have hnone_ack : conn.Timers.NONE.ack = seq.FAR := by rewrite [conn.Timers.NONE_eq]; rfl
+  have hnone_pers : conn.Timers.NONE.persist = seq.FAR := by rewrite [conn.Timers.NONE_eq]; rfl
+  have hnone_idle : conn.Timers.NONE.idle = seq.FAR := by rewrite [conn.Timers.NONE_eq]; rfl
   have htw_le : tw.val ≤ U64.max := by
     have hlt : tw.val < 2 ^ 64 := tw.bv.isLt
     rw [hmax64]; omega

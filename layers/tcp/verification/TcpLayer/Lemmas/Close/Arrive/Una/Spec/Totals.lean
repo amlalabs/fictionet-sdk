@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Assemble.Remove
+import TcpLayer.Effect.Conn.SetRetransmit
 
 /-! # Phase 3 (close): total Aeneas `*_spec` lemmas for `advance_una_inner`, `duplicate`, and `arrive_ack_with`
 
@@ -100,7 +101,7 @@ theorem set_retransmit_total {B E : Type}
       tm.persist = c.incarnation.timers.persist ∧ tm.idle = c.incarnation.timers.idle ∧
       tm.wake.val = min at_.val
         (min c.incarnation.timers.ack.val (min c.incarnation.timers.time_wait.val (min c.incarnation.timers.persist.val c.incarnation.timers.idle.val))) := by
-  unfold conn.Conn.set_retransmit
+  rewrite [conn.Conn.set_retransmit_eq]
   obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.incarnation.timers with retransmit := at_ }
   refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w }, by simp only [hw, bind_ok],
     rfl, rfl, rfl, rfl, rfl, hwv⟩

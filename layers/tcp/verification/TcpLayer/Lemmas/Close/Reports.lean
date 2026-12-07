@@ -17,6 +17,9 @@ import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Effect.Tcp.TcpReportOf
+import TcpLayer.Effect.Conn.IcmpReportNone
+import TcpLayer.Effect.Conn.RefreshHasReport
+import TcpLayer.Effect.Conn.TakeReport
 
 /-! # Phase 3 (close): row reports as `take_report`, `rowPendingReports`, and `pendingReports`
 
@@ -67,12 +70,12 @@ private theorem take_report_pending_aux
         rowPendingReports c = tcpReportOf tr'' :: rowPendingReports { c with reports := rs' } ∧
         tcpReportOf tr'' ∉ rowPendingReports { c with reports := rs' } ∧
         (rs'.pending = true ↔ rowPendingReports { c with reports := rs' } ≠ []) := by
-  unfold conn.Conn.take_report conn.Conn.refresh_has_report
+  rewrite [conn.Conn.take_report_eq]; simp only [conn.Conn.refresh_has_report_eq]
   cases hc : c.reports.close <;>
     cases hu : c.reports.urgent <;>
     cases hi : c.reports.icmp.active <;>
     cases hr : c.reports.r1 <;>
-    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, TcpEffect.tcp_report_of_eq,
+    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE_eq, TcpEffect.tcp_report_of_eq,
       rowPendingReports, tcpReportOf] <;>
     (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf, ha])
 
@@ -87,12 +90,12 @@ private theorem take_report_pending_aux_zero
         rowPendingReports c = tcpReportOf tr'' :: rowPendingReports { c with reports := rs' } ∧
         tcpReportOf tr'' ∉ rowPendingReports { c with reports := rs' } ∧
         (rs'.pending = true ↔ rowPendingReports { c with reports := rs' } ≠ []) := by
-  unfold conn.Conn.take_report conn.Conn.refresh_has_report
+  rewrite [conn.Conn.take_report_eq]; simp only [conn.Conn.refresh_has_report_eq]
   cases hc : c.reports.close <;>
     cases hu : c.reports.urgent <;>
     cases hi : c.reports.icmp.active <;>
     cases hr : c.reports.r1 <;>
-    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, TcpEffect.tcp_report_of_eq,
+    simp [hpend, hc, hu, hi, hr, ha, conn.IcmpReport.NONE_eq, TcpEffect.tcp_report_of_eq,
       rowPendingReports, tcpReportOf] <;>
     (rintro _ _ rfl htr''; obtain rfl := Result.ok_injective htr''; simp [tcpReportOf])
 

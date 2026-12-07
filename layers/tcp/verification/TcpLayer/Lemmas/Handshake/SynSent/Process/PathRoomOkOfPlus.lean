@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.SynTimestampOffer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -95,7 +96,7 @@ theorem send_mss_for_total {B E : Type}
   try dsimp only
   refine step (by split <;> (try split) <;> exact ⟨_, rfl⟩) ?_
   intro peer
-  refine step (by unfold conn.Conn.syn_timestamp_offer; split <;> exact ⟨_, rfl⟩) ?_
+  refine step (by rewrite [conn.Conn.syn_timestamp_offer_eq]; split <;> exact ⟨_, rfl⟩) ?_
   intro offered
   refine step (by split <;> exact ⟨_, rfl⟩) ?_
   intro options

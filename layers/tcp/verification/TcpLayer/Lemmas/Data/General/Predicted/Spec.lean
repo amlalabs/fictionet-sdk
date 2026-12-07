@@ -28,6 +28,7 @@ import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Seq.Le32
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.Room
 
 /-! # Steps shared by `arrive_open`'s header-predicted branches and the general path
 
@@ -184,7 +185,7 @@ theorem room_congr {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x y : conn.Conn B E) (h : x.recv_buffer = y.recv_buffer) :
     conn.Conn.room iR iM eR eM x = conn.Conn.room iR iM eR eM y := by
-  unfold conn.Conn.room
+  simp only [conn.Conn.room_eq]
   rw [h]
 
 /-- What `update_window` answered: the input with only SND.WND, SND.WL1 and

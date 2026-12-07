@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -724,7 +725,7 @@ theorem rowPathCong_tw_reopen
     (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
     RowPathCong c' cNew := by
   have hfar : c'.send_cold.path_mss = seq.FAR := by
-    rw [facts.send_cold]; simp [conn.SendCold.EMPTY]
+    rw [facts.send_cold]; simp [conn.SendCold.EMPTY_eq]
   have hproto := (reopen_cNew_proto old y_syn m cNew hc hown).2
   exact RowPathCong.fresh hfar (fun cfg => by
     rw [hproto]

@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -312,7 +313,7 @@ theorem enter_sack_recovery_total (lwE : PoolProofs.Lawful eR eM) (row : conn.Co
     else old.send_cold
   let cleared := { adjusted with incarnation.cold_mask := clearedMask, incarnation.send_cold := clearedCold }
   have clearRun : conn.Conn.clear_limited_transmit iR iM eR eM adjusted = ok cleared := by
-    unfold conn.Conn.clear_limited_transmit
+    rewrite [conn.Conn.clear_limited_transmit_eq]
     simp only [lift, bind_ok]
     change (if limited then _ else _) = _
     split <;> rename_i branch <;>
@@ -511,7 +512,7 @@ theorem clear_limited_transmit_total (x : conn.Conn B E) :
         (x.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       cold = { x.incarnation.send_cold with
         limited_sent := cold.limited_sent, limited_credit := cold.limited_credit } := by
-  unfold conn.Conn.clear_limited_transmit
+  rewrite [conn.Conn.clear_limited_transmit_eq]
   simp only [lift, bind_ok]
   split
   · let mask := x.incarnation.cold_mask &&& ~~~conn.COLD_LIMITED

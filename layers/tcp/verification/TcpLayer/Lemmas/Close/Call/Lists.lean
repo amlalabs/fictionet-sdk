@@ -14,6 +14,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # Phase 3 (close): full `call_close` (`HostQ.Close` in all states)
 
@@ -147,6 +148,6 @@ theorem timers_none_wake_eq :
         (min conn.Timers.NONE.ack.val
           (min conn.Timers.NONE.time_wait.val
             (min conn.Timers.NONE.persist.val conn.Timers.NONE.idle.val))) := by
-  simp [conn.Timers.NONE]
+  simp [conn.Timers.NONE_eq]
 
 end TcpLayerTopCloseCall

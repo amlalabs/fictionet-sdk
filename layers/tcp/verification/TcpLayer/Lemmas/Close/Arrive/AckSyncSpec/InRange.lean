@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # In-range TCP acknowledgment facts and their producer -/
 
@@ -327,7 +328,7 @@ theorem accept_ack_sync_detail_spec
             exact Or.inr (by rw [same]; exact cleared)
           · by_cases isLast : r.state = .LastAck
             · obtain ⟨_, same⟩ := last isLast
-              exact Or.inr (by rw [same]; simp [conn.Timers.NONE])
+              exact Or.inr (by rw [same]; simp [conn.Timers.NONE_eq])
             · obtain ⟨_, same⟩ := other isWait isClosing isLast
               exact Or.inl (by rw [same]; exact basePersist)
       · obtain ⟨_, same⟩ := hna fin

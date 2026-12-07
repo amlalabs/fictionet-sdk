@@ -22,6 +22,7 @@ import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,7 +50,7 @@ theorem clearLimitedTransmit_run {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
     conn.Conn.clear_limited_transmit bR bM eR eM row = ok (clearLimitedTransmit row) := by
-  unfold conn.Conn.clear_limited_transmit clearLimitedTransmit
+  rewrite [conn.Conn.clear_limited_transmit_eq]; unfold clearLimitedTransmit
   simp only [lift, bind_ok]
   split <;> rename_i h <;> simp [h]
 

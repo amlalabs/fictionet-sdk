@@ -28,6 +28,9 @@ import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Effect.Tcp.EndsOf
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Conn.ApplySetting
+import TcpLayer.Effect.Conn.SetChallengeAckInterval
+import TcpLayer.Effect.Conn.SetChallengeAckLimit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -301,7 +304,7 @@ theorem apply_setting_ackDelay_readback {B E : Type}
       ok { row with settings := { row.settings with ack_delay_ms := delay } } ∧
     delay.val = min ms.val 200 := by
   constructor
-  · unfold conn.Conn.apply_setting
+  · rewrite [conn.Conn.apply_setting_eq]
     by_cases h : 200#u64 < ms <;> simp [h]
   · split <;> scalar_tac
 
@@ -315,7 +318,7 @@ theorem apply_setting_challengeLimit_readback {B E : Type}
         row.incarnation with challenge := { row.incarnation.challenge with count := count } } } ∧
     count.val = min row.incarnation.challenge.count.val limit.val := by
   constructor
-  · unfold conn.Conn.apply_setting conn.Conn.set_challenge_ack_limit
+  · simp only [conn.Conn.apply_setting_eq, conn.Conn.set_challenge_ack_limit_eq]
     by_cases lower : limit < row.incarnation.challenge.count <;> simp [lower]
   · split <;> scalar_tac
 
@@ -328,7 +331,7 @@ theorem apply_setting_challengeInterval_readback {B E : Type}
       ok { row with settings := { row.settings with challenge_interval_ms := interval } } ∧
     interval.val = max 1 ms.val := by
   constructor
-  · unfold conn.Conn.apply_setting conn.Conn.set_challenge_ack_interval
+  · simp only [conn.Conn.apply_setting_eq, conn.Conn.set_challenge_ack_interval_eq]
     by_cases zero : ms = 0#u64 <;> simp [zero]
   · split <;> scalar_tac
 

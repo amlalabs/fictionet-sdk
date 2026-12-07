@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -441,7 +442,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (by change row'.timers.retransmit = seq.FAR; exact hret))
     (TcpLayerTopRowRecovery.ResentSync.of_fresh
       (by change row'.send.max.val ≤ row'.send.una.val; rw [hmax, huna])
-      (by change row'.send_cold.timer_resent_end.val = 0; rw [hsc0]; simp [conn.SendCold.EMPTY])
+      (by change row'.send_cold.timer_resent_end.val = 0; rw [hsc0]; simp [conn.SendCold.EMPTY_eq])
       (by rw [hlog']; exact TcpLayerTopRowRecovery.timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by change row'.congestion.recovery ≠ .Timeout; rw [hrecov0]; exact fun h0 => nomatch h0))
     (TcpLayerTopRowRecovery.dupIdle_of_zero (by
@@ -460,7 +461,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       (fun _ hne => absurd (by change row'.send.next = row'.send.max; rw [hnxt, hmax]) hne)
       (fun _ _ ho => hsackIff.mpr ho)
       (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by
-        change row'.send_cold.limited_credit = 0#u8; rw [hsc0]; simp [conn.SendCold.EMPTY]))
+        change row'.send_cold.limited_credit = 0#u8; rw [hsc0]; simp [conn.SendCold.EMPTY_eq]))
       (by change row'.congestion.recovery ≠ .Fast; rw [hrecov0]; exact fun h0 => nomatch h0))
     (by
       intro _ _ _ fast
@@ -518,7 +519,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     rw [hproto']; simp [ourSyns, txs, Event.tx?]
   have notAwaited : finalRow.incarnation.send_cold.crossing ≠ .Awaited := by
     change row'.send_cold.crossing ≠ .Awaited
-    rw [hcold]; simp [conn.SendCold.EMPTY]
+    rw [hcold]; simp [conn.SendCold.EMPTY_eq]
   obtain ⟨wnd, marker⟩ := TcpLayerTopRowsInvPlusAccept.unsent_of_tsOffset ts_off
     (TcpLayerTopRowsInvPlusAccept.accept_syn_unsent
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -607,7 +608,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact synAckAck_of_max (by change row'.send.max = row'.send.iss; rw [hmax, hiss])
   case first_syn_ack =>
     exact firstSynAck_of_gone_unsent
-      (by change row'.send_cold.first_syn_ack = .Gone; rw [hcold]; simp [conn.SendCold.EMPTY])
+      (by change row'.send_cold.first_syn_ack = .Gone; rw [hcold]; simp [conn.SendCold.EMPTY_eq])
       (Or.inr (by change row'.send.max = row'.send.iss; rw [hmax, hiss]))
   case seat_reads =>
     exact seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
@@ -632,7 +633,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact synRecvFresh_of_cong
       { mss_eq := congMss
         not_fast := by rw [congRecovery]; intro h; cases h
-        prev_loss_zero := by change row'.send_cold.prev_loss_end = 0#u64; rw [hcold]; simp [conn.SendCold.EMPTY]
+        prev_loss_zero := by change row'.send_cold.prev_loss_end = 0#u64; rw [hcold]; simp [conn.SendCold.EMPTY_eq]
         iw_cap := Nat.le_of_eq congWindow
         early_far := earlyFar
         recover_unsent := fun _ due => absurd hisnDue due }

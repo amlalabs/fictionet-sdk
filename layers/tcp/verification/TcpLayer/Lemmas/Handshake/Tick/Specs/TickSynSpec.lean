@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Timers.Min5Perm
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Conn.TimeWaitDue
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -344,7 +346,7 @@ theorem tick_syn_spec {B E : Type}
       simp [hgt, heq]
   rw [hnow_step, bind_ok]
   have htw : conn.Conn.time_wait_due bR bM eR eM { c with now := now } now = ok false := by
-    unfold conn.Conn.time_wait_due
+    rewrite [conn.Conn.time_wait_due_eq]
     rcases hsyn' with h | h <;> simp [h, bind_ok]
   rw [htw, bind_ok, TcpLayerTier1.reached_eq_ne_far, bind_ok]
   by_cases hw : ((c.incarnation.timers.wake != seq.FAR) && (c.incarnation.timers.wake <= now)) = true
@@ -462,7 +464,7 @@ theorem tick_syn_spec {B E : Type}
         have htimers_none : conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
             conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.time_wait = seq.FAR ∧
             conn.Timers.NONE.idle = seq.FAR ∧ conn.Timers.NONE.wake = seq.FAR := by
-          simp [conn.Timers.NONE]
+          simp [conn.Timers.NONE_eq]
         have htail_noop : ∀ (x : conn.Conn B E),
             x.incarnation.timers.ack = seq.FAR → x.incarnation.timers.persist = seq.FAR →
             x.incarnation.timers.wake.val = min x.incarnation.timers.retransmit.val

@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -257,14 +258,14 @@ theorem tick_preserves_ft_wf {B E : Type}
           have hi1_far : i1 = seq.FAR := by
             split at hi1_eq
             · exact (Prod.mk.inj (ok_inj hi1_eq)).2.symm
-            · rw [(Prod.mk.inj (ok_inj hi1_eq)).2.symm, hnone]; unfold conn.Timers.NONE; rfl
+            · rw [(Prod.mk.inj (ok_inj hi1_eq)).2.symm, hnone]; rewrite [conn.Timers.NONE_eq]; rfl
           have hi3_far : i3 = seq.FAR := by
             split at hi3_eq
             · exact (ok_inj hi3_eq).symm
-            · rw [(ok_inj hi3_eq).symm, hnone]; unfold conn.Timers.NONE; rfl
+            · rw [(ok_inj hi3_eq).symm, hnone]; rewrite [conn.Timers.NONE_eq]; rfl
           rw [hnone, hi1_far, hi3_far] at ht
           obtain ⟨-, wake⟩ := TcpEffect.settle_wake _ _ ht
-          apply UScalar.eq_of_val_eq; simp [conn.Timers.NONE] at wake ⊢; omega
+          apply UScalar.eq_of_val_eq; simp [conn.Timers.NONE_eq] at wake ⊢; omega
         refine ⟨⟨fun hft2 hnt => hwf2.ka_ms_ok (hs2_eq ▸ hft2) (hs2_eq ▸ hnt),
           fun hft2 hnt => hwf2.ut_ms_ok (hs2_eq ▸ hft2) (hs2_eq ▸ hnt),
           hwf2.idle_off_iff, hwf2.idle_off_ka,

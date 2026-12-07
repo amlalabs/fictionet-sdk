@@ -24,6 +24,12 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.New
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
+import TcpLayer.Effect.Conn.IcmpReportNone
+import TcpLayer.Effect.Conn.ReportsEmpty
+import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.SettingsDefault
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -156,17 +162,17 @@ theorem tcp_new_inv
                   deferred_at_far := fun _ => rfl
                   reports_owed_sound := fun _ i row hslot => by
                     rw [(hrow_facts i row _ hslot rfl).reports]
-                    simp [conn.Reports.EMPTY]
+                    simp [conn.Reports.EMPTY_eq]
                   advice_owed_sound := fun _ i row hslot => by
                     rw [(hrow_facts i row _ hslot rfl).retrans]
-                    simp [conn.RetransLimits.DEFAULT]
+                    simp [conn.RetransLimits.DEFAULT_eq]
                   pending_reports_match := ⟨[], rfl, List.nodup_nil,
                     fun i row hslot => by
                       have hrep := (hrow_facts i row _ hslot rfl).reports
-                      simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE],
+                      simp [rowPendingReports, hrep, conn.Reports.EMPTY_eq, conn.IcmpReport.NONE_eq],
                     fun _ _ => ⟨fun hm => by simp at hm, fun ⟨i, row, hslot, _, hr⟩ => by
                       have hrep := (hrow_facts i row _ hslot rfl).reports
-                      simp [rowPendingReports, hrep, conn.Reports.EMPTY, conn.IcmpReport.NONE] at hr⟩⟩ }
+                      simp [rowPendingReports, hrep, conn.Reports.EMPTY_eq, conn.IcmpReport.NONE_eq] at hr⟩⟩ }
               witness := ⟨fun _ => [], ?_, ?_, ?_, ?_⟩
               no_wire_close := NoWireClose.nil
               no_rtt_cleared := NoRttClearLog.nil
@@ -196,11 +202,11 @@ theorem tcp_new_inv
                     by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_⟩
                   · rw [facts.ack_delay]; decide
                   · rw [facts.default_settings.1, facts.default_settings.2]
-                    (unfold conn.ChallengeLimit.DEFAULT conn.Settings.DEFAULT; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
+                    (rewrite [conn.ChallengeLimit.DEFAULT_eq]; rewrite [conn.Settings.DEFAULT_eq]; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
                     decide
                   · intro _
                     refine ⟨by rw [facts.owes, facts.reset],
-                      by rw [facts.timers]; simp [conn.Timers.NONE],
+                      by rw [facts.timers]; simp [conn.Timers.NONE_eq],
                       by rw [facts.cold_mask]; simp [conn.COLD_DEFERRED_eq]⟩
                   · intro hlis; rw [facts.state] at hlis; cases hlis
                   · intro hft; rw [facts.state] at hft; exact False.elim hft
@@ -223,20 +229,20 @@ theorem tcp_new_inv
                 time_wait_only := fun i row hslot _ => by
                   have htim := (hrow_facts i row _ hslot rfl).timers
                   have htwf := (hrow_facts i row _ hslot rfl).tw_at_far
-                  exact ⟨by rw [htim]; simp [conn.Timers.NONE], htwf⟩
+                  exact ⟨by rw [htim]; simp [conn.Timers.NONE_eq], htwf⟩
                 user_timeout_valid := fun i row hslot hne => by
                   have huta := (hrow_facts i row _ hslot rfl).user_timeout_at
                   exact absurd huta hne
                 idle_positive_and_eligible := fun i row hslot hne => by
                   have htim := (hrow_facts i row _ hslot rfl).timers
-                  rw [htim] at hne; simp [conn.Timers.NONE] at hne
+                  rw [htim] at hne; simp [conn.Timers.NONE_eq] at hne
                 idle_deadlines_exact := fun i row hslot => by
                   have htim := (hrow_facts i row _ hslot rfl).timers
                   have hidle := (hrow_facts i row _ hslot rfl).idle
                   have hkaa := (hrow_facts i row _ hslot rfl).keep_alive_at
                   have huta := (hrow_facts i row _ hslot rfl).user_timeout_at
                   have hkao := (hrow_facts i row _ hslot rfl).keep_alive_owed
-                  refine ⟨by rw [htim, hkaa, huta]; simp [conn.Timers.NONE],
+                  refine ⟨by rw [htim, hkaa, huta]; simp [conn.Timers.NONE_eq],
                     fun _ => hkao, fun _ => ⟨hkaa, huta, hkao⟩, (fun hon => by rw [hidle] at hon; cases hon),
                     KaOwedDue.of_no hkao⟩
                 rtt_min_floor := fun i row hslot => by
@@ -244,7 +250,7 @@ theorem tcp_new_inv
                   exact ⟨by rw [hrc]; decide, hrc⟩
                 timers_wake_eq := fun i row hslot => by
                   have htim := (hrow_facts i row _ hslot rfl).timers
-                  rw [htim]; simp [conn.Timers.NONE] }
+                  rw [htim]; simp [conn.Timers.NONE_eq] }
           · -- DueInv
             refine
               { owed_conn_replies := fun i row _ hact =>

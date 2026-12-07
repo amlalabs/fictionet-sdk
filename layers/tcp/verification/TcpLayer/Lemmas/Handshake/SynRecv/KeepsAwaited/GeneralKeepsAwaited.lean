@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 import TcpLayer.Effect.Arrive.ArriveAckWith
 open Aeneas Aeneas.Std Result
@@ -139,7 +140,7 @@ theorem duplicate_kc (x d : conn.Conn B E) (window : U16) (ece_block new_sack : 
     obtain ⟨credited, creditRun, h⟩ := bind_ok_inv h
     have creditFrame : Kc credited = Kc x := by
       split at creditRun
-      · unfold conn.Conn.end_limited_credit at creditRun
+      · rewrite [conn.Conn.end_limited_credit_eq] at creditRun
         rw [← ok_inj creditRun]
         exact firstFrame
       · obtain ⟨⟨_, _⟩, _, creditRun⟩ := bind_ok_inv creditRun

@@ -30,6 +30,10 @@ import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.Room
+import TcpLayer.Effect.Conn.WindowOffered
+import TcpLayer.Effect.Conn.WindowOfferedNearLimit
+import TcpLayer.Effect.Conn.UpdateStep
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -201,8 +205,7 @@ theorem window_offered_spec {B E : Type}
     (hkept_add : (c.recv.edge.val - c.recv.next.val) + c.agreed.send_mss.val ≤ U64.max)
     (hnxt_lim : c.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w := by
-  unfold conn.Conn.window_offered; rewrite [conn.Conn.receive_window_eq]; unfold conn.Conn.room
-    conn.Conn.update_step
+  simp only [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq, conn.Conn.update_step_eq]
   simp only [TcpEffect.sub0_eq, bind_ok, lw.as_ref, TcpEffect.room_lawful lw, TcpEffect.capacity_lawful lw]
   obtain ⟨rm, hrm, -⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
@@ -245,7 +248,7 @@ theorem window_offered_spec {B E : Type}
       rw [hi2, bind_ok, hi3, bind_ok]
       by_cases hnl : c.recv.next >= i3
       · simp only [hnl, ↓reduceIte]
-        unfold conn.Conn.window_offered_near_limit
+        rewrite [conn.Conn.window_offered_near_limit_eq]
         have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
           simp [UScalarTy.numBits]; omega
         obtain ⟨j0, hj0, -⟩ := ok_of_spec
@@ -281,7 +284,7 @@ theorem offer_syn_window_bounds {B E : Type}
       c.recv.next.val ≤ edge'.val ∧
       edge'.val ≤ c.recv.next.val + 65535 ∧
       edge'.val - c.recv.next.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-  unfold arrive.Conn.offer_syn_window conn.Conn.room
+  unfold arrive.Conn.offer_syn_window; rewrite [conn.Conn.room_eq]
   simp only [bind_ok, lw.as_ref, TcpEffect.room_lawful lw]
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)

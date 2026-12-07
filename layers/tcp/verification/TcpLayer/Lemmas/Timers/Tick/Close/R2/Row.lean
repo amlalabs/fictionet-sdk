@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Tick.Close.Slot
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseR2Row`): row facts for the R2 abort of a row tick
 
@@ -193,7 +194,7 @@ theorem tick_tail_closed {Bf Rn : Type} {row2 : conn.Conn Bf Rn} {now : U64}
     apply UScalar.eq_of_val_eq; rw [hwake]; simp
   have ht' : ({ row2.timers with ack := seq.FAR, persist := seq.FAR, wake := seq.FAR } :
       conn.Timers) = row2.timers := by
-    rw [htim]; unfold conn.Timers.NONE; rfl
+    rw [htim]; rewrite [conn.Timers.NONE_eq]; rfl
   rw [hao, hat, hpers, hw, ht']
 
 end TcpLayerTopTimersTickCloseR2Row

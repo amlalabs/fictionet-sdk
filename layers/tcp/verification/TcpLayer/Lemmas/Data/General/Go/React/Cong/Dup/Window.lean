@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Data.General.Go.React.Cong.Frames
 import TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the duplicate ACK's frame with the window changed or the same, and the fast round -/
 
@@ -319,7 +320,7 @@ theorem duplicate_quiet_same_window {c d : conn.Conn B E} {window : U16}
   have creditFrame : self2.congestion = cE ∧ self2.cc = c.cc ∧ RowFrame c self2 ∧
       self2.send_cold.ep_seg_sent = count := by
     split at grantRun
-    · unfold conn.Conn.end_limited_credit at grantRun
+    · rewrite [conn.Conn.end_limited_credit_eq] at grantRun
       rw [← ok_inj grantRun]
       exact ⟨rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     · obtain ⟨⟨_, _⟩, _, grantRun⟩ := bind_ok_inv grantRun

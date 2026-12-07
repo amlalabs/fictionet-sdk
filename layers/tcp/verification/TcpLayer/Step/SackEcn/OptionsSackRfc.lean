@@ -23,6 +23,7 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Conn.ReopenStateHasSaved
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -253,7 +254,7 @@ theorem retransmit_timeout_clears_sack_rfc
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
   have fields : cleared = { c with incarnation := { c.incarnation with
       cold_mask := cleared.cold_mask, send_cold := cleared.send_cold } } := by
-    unfold conn.Conn.clear_limited_transmit at clearRun
+    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun]
   rw [fields] at h

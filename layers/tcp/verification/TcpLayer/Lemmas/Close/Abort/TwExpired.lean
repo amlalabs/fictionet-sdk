@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # TcpLayerTopCloseAbort: call_abort on a TIME-WAIT row whose timer expired -/
 
@@ -422,7 +423,7 @@ theorem call_abort_tw_expired
       by rw [hr1_eq]; exact hwfI.ack_delay_le, by rw [hr1_eq]; exact hwfI.challenge_le,
       by rw [hr1_eq]; exact hwfI.keep_alive_ms_ok, by rw [hr1_eq]; exact hwfI.user_timeout_ms_ok,
       by rw [hr1_eq]; exact hwfI.idle_off_iff,
-      (fun _ => ⟨by rw [hr1_eq, hlive_nr]; rfl, by rw [htim1]; simp [conn.Timers.NONE],
+      (fun _ => ⟨by rw [hr1_eq, hlive_nr]; rfl, by rw [htim1]; simp [conn.Timers.NONE_eq],
         by rw [hr1_eq]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩),
       (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0)⟩
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
@@ -688,7 +689,7 @@ theorem call_abort_tw_expired
         time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
         time_wait_only := fun j r' hsl hntw => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-          · exact ⟨by rw [htim1]; simp [conn.Timers.NONE], by rw [hr1_eq]⟩
+          · exact ⟨by rw [htim1]; simp [conn.Timers.NONE_eq], by rw [hr1_eq]⟩
           · exact hnb.time_wait_only j r' hsl0 hntw
         user_timeout_valid := fun j r' hsl hut_ne => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -696,7 +697,7 @@ theorem call_abort_tw_expired
           · exact hnb.user_timeout_valid j r' hsl0 hut_ne
         idle_positive_and_eligible := fun j r' hsl hne0 => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-          · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
+          · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE_eq]) hne0
           · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
         idle_deadlines_exact := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

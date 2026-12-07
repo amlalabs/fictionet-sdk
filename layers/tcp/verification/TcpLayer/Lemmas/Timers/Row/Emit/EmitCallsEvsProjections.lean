@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Effect.Conn.TxTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -150,7 +151,7 @@ theorem tx_tos_div4 {B E : Type}
     (row : conn.Conn B E) (sq text : U64) (flags tos : U8)
     (h : conn.Conn.tx_tos bR bM eR eM row sq text flags = ok tos) :
     tos.val / 4 = row.settings.tos.val / 4 := by
-  unfold conn.Conn.tx_tos at h
+  rewrite [conn.Conn.tx_tos_eq] at h
   cases hm : row.incarnation.agreed.ecn with
   | Off =>
     simp only [hm, bind_ok, Bool.false_eq_true, ↓reduceIte] at h

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Effect.Tcp.TxIpFields
 import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Conn.TxTos
 
 /-! # TcpLayerTopTimersRowUnsent: the cold IP fields and the origin of prepare_row -/
 
@@ -69,7 +70,7 @@ theorem cold_tx_zero_ip_fields {B E : Type}
   have hecn : row.incarnation.agreed.ecn = .Off := by
     have h3 := hct_false.1.1.1.1.1.1.1.1.1.1.2
     cases he : row.incarnation.agreed.ecn <;> simp_all
-  simp only [TcpEffect.tx_ip_fields_eq, conn.Conn.tx_tos]
+  simp only [TcpEffect.tx_ip_fields_eq, conn.Conn.tx_tos_eq]
   simp only [hecn, htos0, hhop, bind_ok, Bool.false_eq_true, ↓reduceIte]
   congr 2
 

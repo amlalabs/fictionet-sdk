@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
+import TcpLayer.Effect.Conn.SetRetransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -124,7 +125,7 @@ private theorem set_retransmit_kept {B E : Type} (iR : core.convert.AsRef B (Sli
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM c t = ok c') : Kept c c' := by
-  unfold conn.Conn.set_retransmit at h
+  rewrite [conn.Conn.set_retransmit_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
   kept_rfl

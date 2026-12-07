@@ -26,6 +26,7 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Conn.SetRetransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -112,7 +113,7 @@ theorem handle_ece_total_frame_spec (c : conn.Conn B E) (hwf : CongestionWf c.in
           refine ⟨{ c.incarnation.timers with retransmit := at_, wake := w }, ?_, rfl, rfl, rfl, rfl,
             Or.inr rfl, Or.inl hwv, ?_⟩
           · simp only [hrt, ↓reduceIte]
-            unfold conn.Conn.set_retransmit
+            rewrite [conn.Conn.set_retransmit_eq]
             dsimp only [c_ecn]
             simp only [hw, bind_ok]
           · intro running

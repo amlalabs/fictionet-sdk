@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: the new row's well-formedness and NotBeforeInv -/
 
@@ -246,7 +247,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     runsInv_zero (runsLaw laws) row'.sacked _ _ h1_sl,
     runsInv_zero (runsLaw laws) row'.early _ _ h1_el,
     by rw [had_eq]; exact hwf.ack_delay_le,
-    by rw [hch_eq]; simp [conn.ChallengeLimit.DEFAULT],
+    by rw [hch_eq]; simp [conn.ChallengeLimit.DEFAULT_eq],
     by rw [hka_eq]; exact hwf.keep_alive_ms_ok,
     by rw [hut_eq]; exact hwf.user_timeout_ms_ok,
     idlePolicy,

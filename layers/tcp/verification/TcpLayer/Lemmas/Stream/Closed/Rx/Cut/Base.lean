@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.SackEcn.HandleEceRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.SetRetransmit
 
 /-! # The ECN-Echo cut's congestion values (`TcpLayerTopStreamClosedRxCutBase`)
 
@@ -152,7 +153,7 @@ theorem handle_ece_cut_cong {c c' : conn.Conn B E}
       have hcg := TcpLayerTopDataGeneralGoSameAckFields.refresh_cold_mask_congestion h
       have e1 : self1.incarnation.congestion = c.incarnation.congestion := by
         split at hself1
-        · unfold conn.Conn.set_retransmit at hself1
+        · rewrite [conn.Conn.set_retransmit_eq] at hself1
           obtain ⟨_, _, hself1⟩ := bind_ok_inv hself1
           rw [← ok_inj hself1]
         · rw [← ok_inj hself1]

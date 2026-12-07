@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.WindowOffered
+import TcpLayer.Effect.Conn.WindowOfferedNearLimit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,7 +45,7 @@ theorem window_offered_near_limit_ok {B E : Type}
     ∃ offered : U64, conn.Conn.window_offered_near_limit bR bM eR eM c room = ok offered ∧
       (offered = room ∨
         (offered.val = seq.LIMIT.val - 2 - c.recv.next.val ∧ offered.val ≤ room.val)) := by
-  unfold conn.Conn.window_offered_near_limit
+  rewrite [conn.Conn.window_offered_near_limit_eq]
   obtain ⟨ceiling, ceilingRun, _, _⟩ := ok_of_spec
     (UScalar.ShiftLeft_spec 65535#u64 c.agreed.receive_shift
       (UScalar.size .U64) (by simpa only [UScalarTy.numBits] using shift) rfl)
@@ -90,7 +92,7 @@ private theorem window_offered_choice {B E : Type}
           w.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) := by
   obtain ⟨kept, hk, hkv⟩ := receive_window_spec bR bM eR eM c
   obtain ⟨room, hr, hrv⟩ := conn_room_spec eR eM lw c hwf
-  unfold conn.Conn.window_offered
+  rewrite [conn.Conn.window_offered_eq]
   rw [hk, bind_ok, hr, bind_ok]
   by_cases heq : room = kept
   · simp only [heq, ↓reduceIte]

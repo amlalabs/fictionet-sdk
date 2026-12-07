@@ -39,6 +39,7 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Congestion.RecoveryAck
 import TcpLayer.Effect.Congestion.NewAck
 import TcpLayer.Effect.Congestion.CubicNewAck
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -332,7 +333,7 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
   have clearFrame : cleared.congestion = x.congestion ∧ cleared.send = x.send ∧
       ColdKeep x cleared ∧ cleared.send_cold.ep_partial = x.send_cold.ep_partial ∧
       cleared.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∧ cleared.cc = x.cc := by
-    unfold conn.Conn.clear_limited_transmit at clearRun
+    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun] <;>
       exact ⟨rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩

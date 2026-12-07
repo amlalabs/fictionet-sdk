@@ -25,6 +25,7 @@ import TcpLayer.Effect.Assemble.Reached
 import TcpLayer.Effect.Assemble.Remove
 import TcpLayer.Effect.Assemble.RunsReached
 import TcpLayer.Effect.Seq.Arm
+import TcpLayer.Effect.Conn.SetAck
 
 /-! # TcpLayerTopCloseArriveTextSpec: note_urgent, record_sack_recent, text_taken and runs_reached total specs -/
 
@@ -199,7 +200,7 @@ theorem text_taken_total_spec (c : conn.Conn B E) :
         obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.timers with ack := at_ }
         refine ⟨c.ack_owed, { c.timers with ack := at_, wake := w },
           ?_, rfl, rfl, rfl, rfl, Or.inl hwv, id⟩
-        simp only [hge, ↓reduceIte, hfar, harm, bind_ok, conn.Conn.set_ack, hw]
+        simp only [hge, ↓reduceIte, hfar, harm, bind_ok, conn.Conn.set_ack_eq, hw]
       · exact ⟨c.ack_owed, c.timers, by simp only [hge, hfar, ↓reduceIte], rfl, rfl, rfl, rfl, Or.inr rfl, id⟩
 
 private theorem reached_loop_total (rows : Slice assemble.Run) (len : Usize) (lo hi : Nat)

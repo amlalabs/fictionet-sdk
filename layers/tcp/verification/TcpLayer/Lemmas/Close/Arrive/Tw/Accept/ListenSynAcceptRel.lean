@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -696,10 +697,10 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     decoded.options.sack_permitted sg ends eff hlis hacc
   have window : row'.challenge.window_ms.val ≤ row'.now.val := by
     rw [challenge]
-    simp [conn.ChallengeLimit.DEFAULT]
+    simp [conn.ChallengeLimit.DEFAULT_eq]
   have challengeZero : row'.challenge.count = 0#u32 := by
     rw [challenge]
-    unfold conn.ChallengeLimit.DEFAULT
+    rewrite [conn.ChallengeLimit.DEFAULT_eq]
     rfl
   refine ⟨[.host he], hRel2, hAt, hOnTime_of_rows hrows',
     cs', hreads', hrows', hnb', hdue', fun old => ?_⟩

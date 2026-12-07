@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Tcp.TxIpFields
 import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Conn.TxTos
 
 /-! # TcpLayerTopTimersRowEmitResidual: the TOS and ECT bits prepare_row writes -/
 
@@ -154,7 +155,7 @@ theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
                   simp [he]
                 rw [hnct] at this; cases this
             refine ⟨0#u8, rfl, ?_⟩
-            unfold conn.Conn.tx_tos
+            rewrite [conn.Conn.tx_tos_eq]
             simp only [hecn0, bind_ok, Bool.false_eq_true, ↓reduceIte, htos0]
             rfl
         obtain ⟨tos, hrt, htx⟩ := htos_hop

@@ -36,6 +36,7 @@ import TcpLayer.Effect.Seq.Le32
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Effect.Conn.OweChallengeAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -211,7 +212,7 @@ theorem owe_challenge_ack_window_spec (c : conn.Conn B E) :
         sent = challengeAckAvailable c ∧
         ch.window_ms = challengeWindowStart c ∧
         ch.count.val = challengeWindowUsed c + (if sent then 1 else 0) := by
-  unfold conn.Conn.owe_challenge_ack
+  rewrite [conn.Conn.owe_challenge_ack_eq]
   obtain ⟨diff, hdiff, diffVal⟩ := seq_sub0_spec c.now c.incarnation.challenge.window_ms
   simp only [hdiff, bind_ok]
   set i1 := if (c.incarnation.challenge.count = 0#u32) || (diff >= c.settings.challenge_interval_ms)

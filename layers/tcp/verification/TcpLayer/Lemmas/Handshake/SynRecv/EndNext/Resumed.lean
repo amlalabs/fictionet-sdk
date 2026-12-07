@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # A SYN-RECEIVED reopened from TIME-WAIT back to TIME-WAIT: the TIME-WAIT row
 
@@ -504,7 +505,7 @@ theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
   case ack_timer_unacked =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     exact fun _ _ h => by
-      exfalso; apply h; show conn.Timers.NONE.ack = seq.FAR; unfold conn.Timers.NONE; rfl
+      exfalso; apply h; show conn.Timers.NONE.ack = seq.FAR; rewrite [conn.Timers.NONE_eq]; rfl
   case syn_probe_unanswered =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     exact fun _ h => absurd (congrArg UScalar.val h) (Nat.ne_of_gt sendAdvanced)
@@ -514,7 +515,7 @@ theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
   case tw_retransmit_clear =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     exact fun _ => by
-      show conn.Timers.NONE.retransmit = seq.FAR; unfold conn.Timers.NONE; rfl
+      show conn.Timers.NONE.retransmit = seq.FAR; rewrite [conn.Timers.NONE_eq]; rfl
   case settings_reads =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     obtain ⟨offer, limit, interval⟩ := hm.settings_reads
@@ -530,7 +531,7 @@ theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
   case retrans_timer_ge_lastSend =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     exact fun _ h => by
-      exfalso; apply h; show conn.Timers.NONE.retransmit = seq.FAR; unfold conn.Timers.NONE; rfl
+      exfalso; apply h; show conn.Timers.NONE.retransmit = seq.FAR; rewrite [conn.Timers.NONE_eq]; rfl
   case last_send_rto =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     exact fun _ _ y _ _ hout _ => by

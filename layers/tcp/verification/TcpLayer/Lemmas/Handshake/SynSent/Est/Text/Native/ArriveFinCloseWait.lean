@@ -30,6 +30,7 @@ import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Arrive.Text.SynTextAt
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.WindowOffered
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -325,7 +326,7 @@ theorem window_offered_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w ∧
       w.val = (lwB.view c.recv_buffer.storage).length := by
   have hlen0v : c.recv_buffer.len.val = 0 := by rw [hlen0]; rfl
-  unfold conn.Conn.window_offered
+  rewrite [conn.Conn.window_offered_eq]
   obtain ⟨kept, hkept, hkeptv⟩ := receive_window_spec bR bM eR eM c
   change kept.val = c.recv.edge.val - c.recv.next.val at hkeptv
   obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB c hwf

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: the SACK hold through the ACK stage -/
 
@@ -80,7 +81,7 @@ private theorem after_ack_hold_sack {r c' : conn.Conn B E} {step : arrive.Step}
       · by_cases isLast : r.state = .LastAck
         · obtain ⟨_, same⟩ := last isLast
           rw [same]
-          exact ⟨rfl, rfl, Or.inr (by unfold conn.Timers.NONE; rfl), rfl, rfl, rfl, Or.inr sent⟩
+          exact ⟨rfl, rfl, Or.inr (by rewrite [conn.Timers.NONE_eq]; rfl), rfl, rfl, rfl, Or.inr sent⟩
         · rw [(other isWait isClosing isLast).2]
           exact ⟨rfl, rfl, Or.inl rfl, rfl, rfl, rfl, Or.inl rfl⟩
   · rw [(normal fin).2]

@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Effect.Conn.RefreshColdMask
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,7 +46,7 @@ theorem refresh_cold_mask_eval {B E : Type}
         (c.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))) &&&
         ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED)) =
         c.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED) := by
-  unfold conn.Conn.refresh_cold_mask
+  simp only [conn.Conn.refresh_cold_mask_eq]
   have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
       Std.bind m f = f a := by rw [hm, bind_ok]
   rw [hstep (a := (c.incarnation.congestion.recovery, match c.incarnation.congestion.recovery with | .Fast => true | _ => false))

@@ -38,6 +38,8 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.UpdateStep
+import TcpLayer.Effect.Conn.WindowOffered
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -218,7 +220,7 @@ theorem window_offered_closed_edge {B E : Type}
     rw [TcpLayerScoreboard.sat_val, hedge]; simp
   obtain ⟨rm, hrm, hrmv⟩ := TcpLayerTopDataUser.conn_room_spec eR eM lw c hring
   rw [hempty, Nat.sub_zero] at hrmv
-  unfold conn.Conn.window_offered; rewrite [conn.Conn.receive_window_eq]; simp only [TcpEffect.sub0_eq]
+  rewrite [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq]; simp only [TcpEffect.sub0_eq]
   simp only [lift, bind_ok]
   rw [hrm, bind_ok]
   by_cases heq : rm = core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next
@@ -228,7 +230,7 @@ theorem window_offered_closed_edge {B E : Type}
     rw [hkept0] at h1 ⊢
     omega
   · simp only [heq, ↓reduceIte]
-    unfold conn.Conn.update_step
+    rewrite [conn.Conn.update_step_eq]
     simp only [lw.as_ref, TcpEffect.capacity_lawful lw, bind_ok]
     obtain ⟨half, hhalf, _, hhalf_hi⟩ := ok_of_spec
       (core.num.Usize.div_ceil.spec_bounds (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))

@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.SetRetransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -108,7 +109,7 @@ private theorem set_retransmit_quiet {B E : Type} (iR : core.convert.AsRef B (Sl
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM c t = ok c') : Quiet c c' := by
-  unfold conn.Conn.set_retransmit at h
+  rewrite [conn.Conn.set_retransmit_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]
   exact ⟨rfl, fun s => s⟩

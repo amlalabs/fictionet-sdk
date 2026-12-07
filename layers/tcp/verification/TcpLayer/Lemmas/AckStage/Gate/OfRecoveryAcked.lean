@@ -17,6 +17,8 @@ import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.SetRetransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -287,7 +289,7 @@ theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32
 
 theorem set_retransmit_keeps (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) : Keeps x d := by
-  unfold conn.Conn.set_retransmit at h
+  rewrite [conn.Conn.set_retransmit_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
@@ -352,7 +354,7 @@ theorem clear_limited_gate (x d : conn.Conn B E)
       d.send_cold.ep_seg_budget = x.send_cold.ep_seg_budget ∧
       d.send_cold.ep_seg_sent = x.send_cold.ep_seg_sent ∧
       d.send_cold.ep_partial = x.send_cold.ep_partial ∧ CB x d ∧ RoundTiming x d ∧ d.now = x.now := by
-  unfold conn.Conn.clear_limited_transmit at h
+  rewrite [conn.Conn.clear_limited_transmit_eq] at h
   simp only [lift, bind_ok] at h
   split at h
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, Or.inr rfl, ⟨rfl, rfl⟩, rfl⟩
@@ -361,7 +363,7 @@ theorem clear_limited_gate (x d : conn.Conn B E)
 theorem clear_limited_iw (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
     iwBit d = iwBit x := by
-  unfold conn.Conn.clear_limited_transmit at h
+  rewrite [conn.Conn.clear_limited_transmit_eq] at h
   simp only [lift, bind_ok] at h
   split at h
   · rw [← ok_inj h]
@@ -480,7 +482,7 @@ theorem FastAcked.of_recovery_acked {x y d : conn.Conn B E}
 theorem clear_limited_zero (x d : conn.Conn B E) (hl : LimitedMask x)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
     d.send_cold.limited_credit = 0#u8 := by
-  unfold conn.Conn.clear_limited_transmit at h
+  rewrite [conn.Conn.clear_limited_transmit_eq] at h
   simp only [lift, bind_ok] at h
   split at h
   · rw [← ok_inj h]

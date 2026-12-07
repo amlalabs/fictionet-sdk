@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,7 +60,7 @@ theorem restore_time_wait_timers_of_ok (c next : conn.Conn B E) (saved : conn.In
     TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM c saved present
   rw [run] at result
   obtain rfl := Result.ok_injective result
-  exact ⟨rfl, rfl, rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE],
+  exact ⟨rfl, rfl, rfl, by simp [TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Timers.NONE_eq],
     deferred⟩
 
 theorem can_reopen_time_wait_spec (c : conn.Conn B E) (seg : arrive.Seg) :

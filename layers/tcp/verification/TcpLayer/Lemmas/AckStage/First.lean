@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 /-! # The first resend across the ACK stage (`TcpLayerTopAckStageFirst`)
 
@@ -105,7 +107,7 @@ theorem ep_round_ack_fk (x d : conn.Conn B E) (ack : U64)
 
 theorem clear_limited_fk (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) : FK x d := by
-  unfold conn.Conn.clear_limited_transmit at h
+  rewrite [conn.Conn.clear_limited_transmit_eq] at h
   simp only [lift, bind_ok] at h
   split at h <;> (rw [← ok_inj h]; exact { recovery := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, una_kept := rfl })
 
@@ -489,7 +491,7 @@ theorem duplicate_kept (x d : conn.Conn B E) (window : U16) (ece newSack : Bool)
     have h2 : self2.send_cold.rxt = s1.send_cold.rxt ∧
         self2.incarnation.resend = s1.incarnation.resend ∧ self2.congestion = c2 := by
       split at hself2
-      · unfold conn.Conn.end_limited_credit at hself2
+      · rewrite [conn.Conn.end_limited_credit_eq] at hself2
         rw [← ok_inj hself2]
         exact ⟨rfl, rfl, rfl⟩
       · obtain ⟨⟨sk, sb⟩, _, hself2⟩ := bind_ok_inv hself2

@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # TcpLayerTopCloseArriveAckSyncSpec: the retransmit deadline at FAR -/
 
@@ -117,7 +118,7 @@ private theorem ack_timers_of_stage {c r c' : conn.Conn B E} {step : arrive.Step
         rw [same]; exact ⟨since, fun _ => Or.inl retransmit⟩
       · by_cases isLast : r.state = .LastAck
         · obtain ⟨_, same⟩ := last isLast
-          rw [same]; exact ⟨since, fun _ => Or.inl (by unfold conn.Timers.NONE; rfl)⟩
+          rw [same]; exact ⟨since, fun _ => Or.inl (by rewrite [conn.Timers.NONE_eq]; rfl)⟩
         · rw [(other isWait isClosing isLast).2]
           exact ⟨since, stage⟩
   · rw [(normal fin).2]

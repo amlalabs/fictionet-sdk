@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -644,7 +645,7 @@ theorem closed_idle_deadlines_exact {Bf Rn : Type} {row : conn.Conn Bf Rn}
       row.keep_alive_at.val = keepAliveDeadline row ∧
       row.user_timeout_at.val = userTimeoutDeadline row) ∧
     KaOwedDue row := by
-  refine ⟨by rw [htim, hka, hut]; simp [conn.Timers.NONE],
+  refine ⟨by rw [htim, hka, hut]; simp [conn.Timers.NONE_eq],
     fun _ => how,
     fun _ => ⟨hka, hut, how⟩,
     fun _ => ⟨by unfold keepAliveDeadline; simp [hst, hka],

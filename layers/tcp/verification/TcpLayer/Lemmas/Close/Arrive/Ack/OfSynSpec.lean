@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+import TcpLayer.Effect.Conn.RefreshColdMask
 
 /-! # `*_spec` lemmas for `arrive.Conn.ack_of_syn` and the head of `arrive_ack_with`
 
@@ -97,7 +98,7 @@ theorem refresh_cold_mask_deferred_spec (x : conn.Conn B E) (m : U8)
       (x.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))) :
     conn.Conn.refresh_cold_mask iR iM eR eM { x with incarnation.cold_mask := m } =
       conn.Conn.refresh_cold_mask iR iM eR eM x := by
-  unfold conn.Conn.refresh_cold_mask
+  simp only [conn.Conn.refresh_cold_mask_eq]
   simp only [lift, bind_ok, hu]
 
 /-- Refreshing the cold mask of a row whose mask was just refreshed returns

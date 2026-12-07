@@ -33,6 +33,9 @@ import TcpLayer.Effect.Tcp.TakesPull
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
 import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Effect.Conn.IcmpReportNone
+import TcpLayer.Effect.Conn.RefreshHasReport
+import TcpLayer.Effect.Conn.TakeReport
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -688,11 +691,11 @@ theorem take_report_some_of_pending {B E : Type}
     (hp : row.reports.pending = true)
     (hne : rowPendingReports row ≠ [])
     (ht : conn.Conn.take_report iR iM eR eM row = ok (none, c)) : False := by
-  unfold conn.Conn.take_report conn.Conn.refresh_has_report at ht
+  rewrite [conn.Conn.take_report_eq] at ht; simp only [conn.Conn.refresh_has_report_eq] at ht
   cases hc : row.reports.close <;> cases hu : row.reports.urgent <;>
     cases hi : row.reports.icmp.active <;> cases hr : row.reports.r1 <;>
     by_cases ha : 0 < row.reports.abandoned.val <;>
-    simp [hp, hc, hu, hi, hr, ha, conn.IcmpReport.NONE, rowPendingReports] at hne ht
+    simp [hp, hc, hu, hi, hr, ha, conn.IcmpReport.NONE_eq, rowPendingReports] at hne ht
 
 end PullFacts
 end TcpLayerTopTimersPlan

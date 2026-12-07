@@ -37,6 +37,9 @@ import TcpLayer.Effect.User.OpenActiveRefusal
 import TcpLayer.Effect.User.OpenPassive
 import TcpLayer.Effect.User.OpenPassiveRefusal
 import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.Conn.IcmpReportNone
+import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 /-! # Phase 1 (`Handshake`): `CallObl` for `TcpHostCall.OpenPassive` and `TcpHostCall.OpenActive`
 
@@ -374,7 +377,7 @@ theorem open_active_extra_spec {B E : Type}
         rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config tc, htc_val⟩ htc_repr
       obtain rfl := ok_inj hs1
       exact ⟨rfl, htc_val, htc_eq, hrbnd, hrto_val, hrt_sst, rfl, rfl, rfl, hidle_far, hstart_eq,
-        rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY], rfl, rfl, rfl, rfl, rfl, (by unfold conn.RetransLimits.DEFAULT; rfl)⟩
+        rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY_eq], rfl, rfl, rfl, rfl, rfl, (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl)⟩
     have hmss : ∃ r_mss s_mss : U64,
         user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
         s_mss.val ≤ 65535 ∧ r_mss.val + 20 ≤ 1480 := by
@@ -394,7 +397,7 @@ theorem open_active_extra_spec {B E : Type}
     obtain rfl := ok_inj refreshColdMask
     dsimp only [TcpEffect.synSentRow]
     obtain ⟨_, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23⟩ := hs1_facts
-    refine ⟨hcms, by simp [rowPendingReports, conn.IcmpReport.NONE], rfl, f2, f3, f4, f5, f6,
+    refine ⟨hcms, by simp [rowPendingReports, conn.IcmpReport.NONE_eq], rfl, f2, f3, f4, f5, f6,
       f7, f8, f9, f10, ?_, f12, f13, f14, rfl, rfl, f15, f16, f17, f18, f19, f20, hrm_le, f21, f22, f23⟩
     refine ⟨by rw [hcg_mss]; exact hsm_le, ?_, ?_⟩
     · rw [hcg_rec, f11]

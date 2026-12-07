@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.QuotedEnds
 import TcpLayer.Effect.User.SeatIss
 import TcpLayer.Effect.Tcp.FlushRowReset
+import TcpLayer.Effect.Conn.ReopenNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,7 +60,7 @@ Reusable thin per-function `*_spec` lemmas (named projections only) for:
 
 theorem reopenState_none_full_spec :
     conn.ReopenState.NONE.from_tw = false ∧ conn.ReopenState.NONE.saved = none := by
-  simp [conn.ReopenState.NONE]
+  simp [conn.ReopenState.NONE_eq]
 
 theorem reopenState_none_spec :
     conn.ReopenState.NONE.from_tw = false :=

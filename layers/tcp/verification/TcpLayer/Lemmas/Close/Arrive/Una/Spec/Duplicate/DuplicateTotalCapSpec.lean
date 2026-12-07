@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -410,7 +411,7 @@ theorem duplicate_total_cap_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn 
         cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end := by
       by_cases clear : cg2.duplicate_acks >= 3#u64
       · simp only [clear, ↓reduceIte]
-        unfold conn.Conn.end_limited_credit
+        rewrite [conn.Conn.end_limited_credit_eq]
         exact ⟨c.incarnation.cold_mask, { counted.incarnation.send_cold with limited_credit := 0#u8 }, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · let sackOff := match counted.incarnation.agreed.sack with | .Off => true | .On => false

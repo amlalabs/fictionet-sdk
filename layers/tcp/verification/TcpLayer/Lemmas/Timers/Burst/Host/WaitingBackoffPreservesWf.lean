@@ -33,6 +33,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.TooLargeChosen
+import TcpLayer.Effect.Conn.ReopenNone
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -221,14 +223,14 @@ theorem idle_due_preserves_wf {B E : Type}
     obtain ⟨_, rs, rsNone, hr'_eq⟩ := hcl_t rfl
     subst hr'_eq
     refine ⟨⟨fun hc => by simp [HasFourTuple] at hc, fun hc => by simp [HasFourTuple] at hc, hwf.idle_off_iff,
-      fun _ => rfl, fun _ => by unfold conn.Timers.NONE; rfl,
+      fun _ => rfl, fun _ => by rewrite [conn.Timers.NONE_eq]; rfl,
       (fun hc => by cases hc),
       (fun hsr _ _ => by cases hsr),
-      ⟨by unfold conn.Timers.NONE; simp, fun _ => ⟨rfl, rfl⟩,
+      ⟨by rewrite [conn.Timers.NONE_eq]; simp, fun _ => ⟨rfl, rfl⟩,
        fun _ => ⟨by unfold keepAliveDeadline; simp, by unfold userTimeoutDeadline; simp⟩⟩,
       (fun hc => by simp [HasFourTuple] at hc), hwf.now_le, (fun hc => by simp [HasFourTuple] at hc)⟩,
       (fun hc => by cases hc), ?_⟩
-    have absent : rs.saved = none := by rw [← rsNone]; unfold conn.ReopenState.NONE; rfl
+    have absent : rs.saved = none := by rw [← rsNone]; rewrite [conn.ReopenState.NONE_eq]; rfl
     simp [rowMssBudget, absent]
   | false =>
     obtain ⟨_, hbranch⟩ := hcl_f rfl
@@ -389,11 +391,11 @@ theorem stopped_burst_wf {B E : Type}
     rcases state with st | st <;> simp [HasFourTuple, st]
   refine ⟨fun h _ => (noTuple h).elim, fun h _ => (noTuple h).elim, idle,
     fun _ => ka, fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => (noTuple h).elim, clock, fun h => (noTuple h).elim⟩
-  · simp [timers, conn.Timers.NONE]
-  · simp [timers, conn.Timers.NONE]
+  · simp [timers, conn.Timers.NONE_eq]
+  · simp [timers, conn.Timers.NONE_eq]
   · intro _ syn _ _
     exact (noTuple (by simp [syn, HasFourTuple])).elim
-  · refine ⟨by simp [timers, ka, ut, conn.Timers.NONE], fun _ => ⟨ka, ut⟩, fun _ => ?_⟩
+  · refine ⟨by simp [timers, ka, ut, conn.Timers.NONE_eq], fun _ => ⟨ka, ut⟩, fun _ => ?_⟩
     rcases state with st | st <;> simp [keepAliveDeadline, userTimeoutDeadline, st, ka, ut]
 
 /-- The deferred first retry keeps the sender and reinstalls exact idle deadlines. -/

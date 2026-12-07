@@ -54,6 +54,11 @@ import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.User.MssFor
 import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
+import TcpLayer.Effect.Conn.EcnStateOff
+import TcpLayer.Effect.Conn.RecvColdEmpty
+import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 /-! # TcpLayerTopRowsInvPlusHost: the records fields and RowRecords of an active open -/
 
@@ -137,13 +142,13 @@ theorem open_active_records_fields {B E : Type}
       obtain ⟨m1, hm1, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
       rw [hm1] at hs1
       obtain rfl := ok_inj hs1
-      exact ⟨by simp [conn.RetransLimits.DEFAULT], rfl, rfl,
-        by simp [conn.SendCold.EMPTY], by simp [conn.SendCold.EMPTY],
-        by simp [conn.SendCold.EMPTY], by simp [conn.SendCold.EMPTY],
-        rfl, by simp [conn.RecvCold.EMPTY], by simp [conn.RecvCold.EMPTY], by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
-        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
-        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY],
-        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY]⟩
+      exact ⟨by simp [conn.RetransLimits.DEFAULT_eq], rfl, rfl,
+        by simp [conn.SendCold.EMPTY_eq], by simp [conn.SendCold.EMPTY_eq],
+        by simp [conn.SendCold.EMPTY_eq], by simp [conn.SendCold.EMPTY_eq],
+        rfl, by simp [conn.RecvCold.EMPTY_eq], by simp [conn.RecvCold.EMPTY_eq], by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq],
+        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq],
+        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq],
+        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq]⟩
     have hrec1 : cg1.recover = s1.incarnation.send.iss := by
       obtain ⟨iw, -, rfl⟩ := TcpEffect.Congestion.opened_state hcg1
       rfl
@@ -327,17 +332,17 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         change row'.congestion.recovery ≠ .Timeout; rw [hr'_recovery]; exact fun e => nomatch e)
     case iss_guard =>
       exact TcpLayerTopRowReads.issGuard_of_wide
-        (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF]) hr'_wide
+        (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF_eq]) hr'_wide
     case ka_off_probes =>
       exact TcpLayerTopRowReads.kaOffProbes_of_zero hr'_prb
     case syn_timers_quiet =>
       exact TcpLayerTopRowReads.synTimersQuiet_of_vals hr'_ta hper' hr'_prb
     case ecn_off_quiet =>
-      exact TcpLayerTopRowReads.ecnOffQuiet_of_clear (by change row'.ecn.ece_owed = false; rw [hr'_ecn]; simp [conn.EcnState.OFF])
+      exact TcpLayerTopRowReads.ecnOffQuiet_of_clear (by change row'.ecn.ece_owed = false; rw [hr'_ecn]; simp [conn.EcnState.OFF_eq])
     case challenge_sync =>
       exact TcpLayerTopRowReads.challengeSync_of_zero
-        (by change row'.challenge.window_ms.val ≤ row'.now.val; rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT])
-        (by change row'.challenge.count = 0#u32; rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT])
+        (by change row'.challenge.window_ms.val ≤ row'.now.val; rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq])
+        (by change row'.challenge.count = 0#u32; rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq])
     case syn_sent =>
       exact fun _ =>
         { ack_far := hr'_ta
@@ -348,8 +353,8 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
           ts_bytes_small := by change row'.send_cold.ts_bytes.val < 2 ^ 31; rw [hr'_tsb]; decide
           ts_bytes_at_le := by change row'.send_cold.ts_bytes_at.val ≤ row'.now.val; rw [hr'_tsba]; exact Nat.zero_le _
           prev_loss_zero := hr'_ple
-          ece_clear := by change row'.ecn.ece_owed = false; rw [hr'_ecn]; simp [conn.EcnState.OFF]
-          hold_clear := by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF]
+          ece_clear := by change row'.ecn.ece_owed = false; rw [hr'_ecn]; simp [conn.EcnState.OFF_eq]
+          hold_clear := by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF_eq]
           early_far := hr'_efin
           bytes_zero := fun _ => by rw [hproto]; rfl
           stamps_off := hr'_stamps_off
@@ -386,9 +391,9 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         exact TcpLayerTopRowSynUnacked.head_nil _)
     case seat_reads =>
       exact TcpLayerTopRowReads.seatReads_of_zero (by
-        change row'.ecn.reduced_until = 0#u64; rw [hr'_ecn]; simp [conn.EcnState.OFF])
+        change row'.ecn.reduced_until = 0#u64; rw [hr'_ecn]; simp [conn.EcnState.OFF_eq])
         (by change row'.retrans.first_handoff = .None; exact hr'_fh)
-        (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF])
+        (by change row'.ecn.timer_hold = false; rw [hr'_ecn]; simp [conn.EcnState.OFF_eq])
         (by rw [hent]; rfl) hr'_wide
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max

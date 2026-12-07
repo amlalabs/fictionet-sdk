@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the SACK entry into fast recovery (RFC 6675 section 5) -/
 
@@ -387,7 +388,7 @@ private theorem enter_sack_recovery_cong_and_floor {row next : conn.Conn B E} {e
   have clearFacts : self3.sacked = self2.sacked ∧ self3.send = self2.send ∧
       self3.settings = self2.settings ∧ self3.state = self2.state ∧
       self3.congestion = self2.congestion ∧ self3.cc = cc := by
-    unfold conn.Conn.clear_limited_transmit at clearRun
+    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, c2cc⟩
   obtain ⟨budget, budgetShape⟩ := TcpLayerTopCloseArriveCcSpec.init_recovery_budget_total_spec

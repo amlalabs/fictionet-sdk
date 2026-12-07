@@ -24,6 +24,9 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.Room
+import TcpLayer.Effect.Conn.WindowOffered
+import TcpLayer.Effect.Conn.WindowOfferedNearLimit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -193,7 +196,7 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
     (h : conn.Conn.window_offered bR bM eR eM c = ok w) :
     w.val ≤ max (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
       ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val) := by
-  unfold conn.Conn.window_offered at h
+  rewrite [conn.Conn.window_offered_eq] at h
   obtain ⟨kept, hk, h⟩ := bind_ok_inv h
   obtain ⟨room, hr, h⟩ := bind_ok_inv h
   have hkv : kept.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
@@ -201,7 +204,7 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
     rw [← ok_inj hk]
     exact TcpLayerScoreboard.sat_val _ _
   have hrv : room.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-    unfold conn.Conn.room at hr
+    rewrite [conn.Conn.room_eq] at hr
     simp only [bind_ok, lw.as_ref, TcpEffect.room_lawful lw] at hr
     obtain ⟨rm, hrm, hrmv⟩ := TcpLayerAcceptable.ok_of_spec
       (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
@@ -219,7 +222,7 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         split at h
-        · unfold conn.Conn.window_offered_near_limit at h
+        · rewrite [conn.Conn.window_offered_near_limit_eq] at h
           obtain ⟨_, -, h⟩ := bind_ok_inv h
           obtain ⟨b, hb, h⟩ := bind_ok_inv h
           obtain ⟨sm, hsm, h⟩ := bind_ok_inv h

@@ -38,6 +38,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.TxTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -155,7 +156,7 @@ theorem tx_tos_rst_spec {B E : Type}
     (c : conn.Conn B E) :
     conn.Conn.tx_tos iR iM eR eM c 0#u64 0#u64 arrive.RST =
       ok (c.settings.tos &&& 252#u8) := by
-  unfold conn.Conn.tx_tos
+  rewrite [conn.Conn.tx_tos_eq]
   cases c.incarnation.agreed.ecn with
   | Off => simp [bind_ok]
   | On =>

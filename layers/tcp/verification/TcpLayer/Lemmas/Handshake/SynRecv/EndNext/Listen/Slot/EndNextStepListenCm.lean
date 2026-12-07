@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -247,7 +248,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       (listenRow { row with now := n' } rs).timers.time_wait = seq.FAR ∧
       (listenRow { row with now := n' } rs).timers.ack = seq.FAR ∧
       (listenRow { row with now := n' } rs).timers.idle = seq.FAR := by
-    simp only [listenRow]; unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    simp only [listenRow]; rewrite [conn.Timers.NONE_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have hwf := hRows.slot_wf at_ row hslot
   have hwfF := hwf.connected hft
   refine
@@ -301,10 +302,10 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
         exact (List.append_eq_nil_iff.mp hlc).1,
       time_wait_exact := (fun h => by cases h), time_wait_only := fun _ => ⟨htn.2.2.1, rfl⟩,
       user_timeout_valid := fun h => absurd rfl h, idle_positive := fun h => absurd htn.2.2.2.2 h,
-      idle_exact := ⟨by simp [listenRow, conn.Timers.NONE], fun _ => rfl, fun _ => ⟨rfl, rfl, rfl⟩,
+      idle_exact := ⟨by simp [listenRow, conn.Timers.NONE_eq], fun _ => rfl, fun _ => ⟨rfl, rfl, rfl⟩,
         fun _ => ⟨by simp [keepAliveDeadline, listenRow], by simp [userTimeoutDeadline, listenRow]⟩,
         KaOwedDue.of_no rfl⟩,
-      wake_eq := by simp [listenRow, conn.Timers.NONE],
+      wake_eq := by simp [listenRow, conn.Timers.NONE_eq],
       owed_ready := fun h => absurd (by rw [hproto]; rfl : owedReplies (listenNext inc x m).agreed
         (listenNext inc x m).proto = []) h,
       ack_armed := fun idx rx hidx => by rw [hproto] at hidx; simp at hidx,

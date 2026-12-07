@@ -30,6 +30,8 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Go.RtoArmed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -273,7 +275,7 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
   obtain ⟨self2, grantRun, h⟩ := bind_ok_inv h
   have h2 : EcnKeep x self2 ∧ self2.send.max = x.send.max := by
     split at grantRun
-    · unfold conn.Conn.end_limited_credit at grantRun
+    · rewrite [conn.Conn.end_limited_credit_eq] at grantRun
       rw [← ok_inj grantRun]
       exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     · obtain ⟨⟨sk, bk⟩, hsk, grantRun⟩ := bind_ok_inv grantRun
@@ -319,7 +321,7 @@ theorem duplicate_ecn {x d : conn.Conn B E} {window : U16} {ece newSack : Bool}
         | Lost => have := ok_inj hb; subst this; cases hbt
       obtain ⟨cleared, clearRun, hs1⟩ := bind_ok_inv hs1
       have clearKeep : EcnKeep self2 cleared ∧ cleared.send.max = self2.send.max := by
-        unfold conn.Conn.clear_limited_transmit at clearRun
+        rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
         simp only [lift, bind_ok] at clearRun
         split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
       obtain ⟨s4, hs4, hs1⟩ := bind_ok_inv hs1
@@ -496,7 +498,7 @@ theorem enter_sack_recovery_ecn {x d : conn.Conn B E} {ece : Bool}
       · rw [← ok_inj hs2]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
     have k3 : EcnKeep s2 s3 ∧ s3.state = s2.state := by
-      unfold conn.Conn.clear_limited_transmit at hs3
+      rewrite [conn.Conn.clear_limited_transmit_eq] at hs3
       simp only [lift, bind_ok] at hs3
       split at hs3 <;> rw [← ok_inj hs3] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨_, _, h⟩ := bind_ok_inv h

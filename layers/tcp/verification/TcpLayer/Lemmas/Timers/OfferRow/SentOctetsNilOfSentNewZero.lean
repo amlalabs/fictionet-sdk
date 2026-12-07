@@ -27,6 +27,7 @@ import TcpLayer.Effect.Assemble.RunsFirstHole
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Conn.Room
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -192,7 +193,7 @@ theorem fill_sack_loop1_total (max_blocks : Usize)
 theorem room_total (lwB : PoolProofs.Lawful bR bM)
     (row : conn.Conn B E) (hRing : RingWf lwB row.recv_buffer) :
     ∃ r, conn.Conn.room bR bM eR eM row = ok r := by
-  unfold conn.Conn.room
+  rewrite [conn.Conn.room_eq]
   rw [TcpEffect.room_lawful lwB]
   have hle : row.recv_buffer.len.val ≤ (Slice.len (lwB.view row.recv_buffer.storage)).val := by
     rw [Slice.len_val]; exact hRing.2.1

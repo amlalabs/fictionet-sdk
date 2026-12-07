@@ -34,6 +34,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostSet
+import TcpLayer.Effect.Conn.ApplySetting
+import TcpLayer.Effect.Conn.SetHopLimit
 
 /-! # TcpLayerTopRowsInvPlusHost: call_set over TcpTopInvPlus -/
 
@@ -434,8 +436,8 @@ theorem call_set_plus
         | Set v =>
           by_cases hv : v = 0#u8
           · have hrow1_eq : row1 = row_now := by
-              unfold conn.Conn.apply_setting conn.Conn.set_hop_limit at happly
-              simp only [hv, ↓reduceIte, bind_ok] at happly; exact (ok_inj happly).symm
+              simp only [conn.Conn.apply_setting_eq, conn.Conn.set_hop_limit_eq] at happly
+              simp only [hv, ↓reduceIte, bind_ok, uncurry_apply_pair] at happly; exact (ok_inj happly).symm
             exact hdispatch_local_bump (by simp [tcpSettingAsk, hv]) hrow1_eq
           · have hv0 : v.val ≠ 0 := fun h0 => hv (UScalar.eq_of_val_eq h0)
             exact hdispatch_rfc (.setTtl v.val) trivial (by simp) (by simp [tcpSettingAsk, hv0, UserCall.toAsk])
@@ -452,7 +454,7 @@ theorem call_set_plus
                 · simp only [diffservNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_none _ _ _ _ rfl, hwf1.tos_eq]; exact h8
                 · simp only [ttlNow, settingsNow, Settings.read]; rw [TcpLayerTopHandshakeStatusSet.lastCall_snoc_some _ _ _ _ v.val rfl, hwf1.hop_limit_eq]; simp [hv])
       | R1Ms _ =>
-        have hrow1_eq : row1 = row_now := by unfold conn.Conn.apply_setting at happly; exact (ok_inj happly).symm
+        have hrow1_eq : row1 = row_now := by rewrite [conn.Conn.apply_setting_eq] at happly; exact (ok_inj happly).symm
         exact hdispatch_local_bump rfl hrow1_eq
       | Timestamps on =>
         exact hdispatch_typed (.setTimestampOffer on) trivial rfl

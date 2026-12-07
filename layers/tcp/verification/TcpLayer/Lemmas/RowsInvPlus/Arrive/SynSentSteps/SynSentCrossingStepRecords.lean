@@ -65,6 +65,7 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Congestion.Opened
+import TcpLayer.Effect.Conn.SynTimestampOffer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -391,8 +392,8 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
             { row with now := nativeClock, owes := true }
             decoded.options.mss (core.option.Option.is_some sg.stamps) := by
         intro c0 hsc hnet0 hset0
-        unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss conn.Conn.syn_timestamp_offer
-        dsimp only
+        unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss
+        simp only [conn.Conn.syn_timestamp_offer_eq]
         rw [hsc, hnet0, hset0]
         cases sg.stamps <;> rfl
       exact ok_inj (((hcongr _ heardParts.1 heardParts.2.2.2.2.1 heardParts.2.2.2.2.2).symm.trans

@@ -28,6 +28,10 @@ import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.Room
+import TcpLayer.Effect.Conn.UpdateStep
+import TcpLayer.Effect.Conn.WindowOffered
+import TcpLayer.Effect.Conn.WindowOfferedNearLimit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -200,7 +204,7 @@ theorem window_offered_bounds {B E : Type}
     have h1 := hsh_le_self (core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next).val
     rw [hkept_val] at h1 ⊢
     omega
-  unfold conn.Conn.window_offered; rewrite [conn.Conn.receive_window_eq]; unfold conn.Conn.room
+  rewrite [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq]
   simp only [TcpEffect.sub0_eq, lift, bind_ok, lw.as_ref, TcpEffect.room_lawful lw]
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
@@ -215,7 +219,7 @@ theorem window_offered_bounds {B E : Type}
   · simp only [heq, ↓reduceIte]
     exact ⟨_, rfl, by rw [hkept_val]; exact hedge_room, hkept_ok, by rw [hkept_val]; omega⟩
   · simp only [heq, ↓reduceIte]
-    unfold conn.Conn.update_step
+    rewrite [conn.Conn.update_step_eq]
     simp only [lw.as_ref, TcpEffect.capacity_lawful lw, bind_ok]
     obtain ⟨half, hhalf, _, hhalf_hi⟩ := ok_of_spec
       (core.num.Usize.div_ceil.spec_bounds (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
@@ -264,7 +268,7 @@ theorem window_offered_bounds {B E : Type}
       rw [hi2, bind_ok, hi3, bind_ok]
       by_cases hnl : c.incarnation.recv.next >= i3
       · simp only [hnl, ↓reduceIte]
-        unfold conn.Conn.window_offered_near_limit
+        rewrite [conn.Conn.window_offered_near_limit_eq]
         obtain ⟨j0, hj0, hj0v, -⟩ := ok_of_spec
           (UScalar.ShiftLeft_spec 65535#u64 c.incarnation.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
         obtain ⟨j1, hj1, hj1v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 rm) j0

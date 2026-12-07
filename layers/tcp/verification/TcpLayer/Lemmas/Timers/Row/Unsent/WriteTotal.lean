@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Conn.TxTsval
 
 /-! # TcpLayerTopTimersRowUnsent: write total from a built segment -/
 
@@ -57,7 +58,7 @@ private theorem tx_tsval_total {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
     ∃ ts : U32, conn.Conn.tx_tsval bR bM eR eM row = ok ts := by
-  unfold conn.Conn.tx_tsval
+  rewrite [conn.Conn.tx_tsval_eq]
   obtain ⟨w, hw, _⟩ := wire_total row.now
   rw [hw, bind_ok]
   exact ⟨_, rfl⟩

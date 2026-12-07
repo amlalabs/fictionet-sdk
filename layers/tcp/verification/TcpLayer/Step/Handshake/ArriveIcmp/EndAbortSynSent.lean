@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: case 5: a hard ICMP error in SYN-SENT in flight (user.Conn.abort) -/
 
@@ -637,7 +638,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
               by simp [TcpLayerSackInv.boardOf, row2, synSentAbortedRow]⟩
           · -- row2.state = .Closed
             intro _
-            refine ⟨by simp [row2, synSentAbortedRow, hrst_none], by simp [row2, synSentAbortedRow, conn.Timers.NONE], hcm_bits.1⟩
+            refine ⟨by simp [row2, synSentAbortedRow, hrst_none], by simp [row2, synSentAbortedRow, conn.Timers.NONE_eq], hcm_bits.1⟩
         · have hwf := hrows.slot_wf j rj hsj
           have hne_id := hslot_ne_nm j rj hja hsj
           refine { hwf with
@@ -748,7 +749,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
       time_wait_exact := fun j rj c0 ha htw => hnb.time_wait_exact j rj c0 (hact_other j rj c0 ha).2 htw
       time_wait_only := fun j rj hsj hntw => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact ⟨by simp [row2, synSentAbortedRow, conn.Timers.NONE], rfl⟩
+        · exact ⟨by simp [row2, synSentAbortedRow, conn.Timers.NONE_eq], rfl⟩
         · exact hnb.time_wait_only j rj hsj hntw
       user_timeout_valid := fun j rj hsj hne => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
@@ -756,11 +757,11 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
         · exact hnb.user_timeout_valid j rj hsj hne
       idle_positive_and_eligible := fun j rj hsj hne => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · exact absurd (by simp [row2, synSentAbortedRow, conn.Timers.NONE]) hne
+        · exact absurd (by simp [row2, synSentAbortedRow, conn.Timers.NONE_eq]) hne
         · exact hnb.idle_positive_and_eligible j rj hsj hne
       idle_deadlines_exact := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · refine ⟨by simp [row2, synSentAbortedRow, conn.Timers.NONE], fun _ => rfl,
+        · refine ⟨by simp [row2, synSentAbortedRow, conn.Timers.NONE_eq], fun _ => rfl,
             fun _ => ⟨rfl, rfl, rfl⟩,
             fun _ => ⟨by simp [row2, synSentAbortedRow, keepAliveDeadline],
               by simp [row2, synSentAbortedRow, userTimeoutDeadline]⟩,
@@ -772,7 +773,7 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
         · exact hnb.rtt_min_floor j rj hsj
       timers_wake_eq := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-        · simp [row2, synSentAbortedRow, conn.Timers.NONE]
+        · simp [row2, synSentAbortedRow, conn.Timers.NONE_eq]
         · exact hnb.timers_wake_eq j rj hsj }
   have hDue' : DueInv mem laws s' cs' (l ++ es) :=
     { owed_conn_replies := fun j rj c0 ha hne => hdue.owed_conn_replies j rj c0 (hact_other j rj c0 ha).2 hne

@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -540,7 +541,7 @@ theorem listenRow_slotWf {mem : memory.Memory M Bf Rn Rw Ow}
       early_runs := TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl
       challenge_le := Nat.zero_le _
       closed := (fun h => by cases h)
-      listener := fun _ => ⟨by simp only [listenRow]; unfold conn.Timers.NONE; rfl, d, rfl, hm', hgen⟩
+      listener := fun _ => ⟨by simp only [listenRow]; rewrite [conn.Timers.NONE_eq]; rfl, d, rfl, hm', hgen⟩
       connected := fun h => h.elim }
 
 /-- `RowMatchesInc` reads neither `cold_mask` nor `changed`. -/

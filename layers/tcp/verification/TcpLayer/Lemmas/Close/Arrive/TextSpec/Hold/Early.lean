@@ -30,6 +30,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.Room
 
 /-! # TcpLayerTopCloseArriveTextSpec: the receive window, the connection's room and hold_early -/
 
@@ -58,7 +59,7 @@ theorem conn_room_total (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
     (hwfB : RingWf lwB c.recv_buffer) :
     ∃ rm : U64, conn.Conn.room iR iM eR eM c = ok rm ∧
       rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-  unfold conn.Conn.room
+  rewrite [conn.Conn.room_eq]
   obtain ⟨rm, hrm, hrmv⟩ := sub_ok (lwB.view c.recv_buffer.storage).len c.recv_buffer.len
     (by simpa [Slice.len_val] using hwfB.2.1)
   simp only [Slice.len_val] at hrmv

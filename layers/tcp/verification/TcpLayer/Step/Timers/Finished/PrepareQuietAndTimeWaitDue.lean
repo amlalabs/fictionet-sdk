@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -268,7 +269,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   rw [cap] at atTick onTick
   refine ⟨_, clockEvents ++ tickEvents, offer, ?_, ?_, ?_, ?_, ?_,
-    closed, finalSlot, rfl, rfl, rfl, quiet, by unfold closed TcpLayerTopCloseSpec.closedRow conn.Timers.NONE; rfl⟩
+    closed, finalSlot, rfl, rfl, rfl, quiet, by unfold closed TcpLayerTopCloseSpec.closedRow; rewrite [conn.Timers.NONE_eq]; rfl⟩
   · simpa only [List.append_assoc] using finalRel
   · intro ev member
     exact (List.mem_append.1 member).elim (atClock ev) (atTick ev)

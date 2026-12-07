@@ -24,6 +24,7 @@ import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.Earliest
+import TcpLayer.Effect.Conn.SetRetransmit
 
 /-! # Phase 4: what `deferred` does to the chosen segment, and the wake
 
@@ -149,7 +150,7 @@ theorem arm_deferred_first_send_frame
   rw [arm_deferred_first_spec] at run
   split at run
   · obtain ⟨_, _, arm⟩ := bind_ok_inv run
-    unfold conn.Conn.set_retransmit at arm
+    rewrite [conn.Conn.set_retransmit_eq] at arm
     obtain ⟨_, _, done⟩ := bind_ok_inv arm
     cases ok_inj done
     exact ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -175,7 +176,7 @@ theorem arm_deferred_first_count_readback
   have position : plan.seq = row.incarnation.send.una := by tauto
   rw [arm_deferred_first_spec, ite_eq_left ready] at run
   obtain ⟨_, _, setTimer⟩ := bind_ok_inv run
-  unfold conn.Conn.set_retransmit at setTimer
+  rewrite [conn.Conn.set_retransmit_eq] at setTimer
   obtain ⟨_, _, finish⟩ := bind_ok_inv setTimer
   cases ok_inj finish
   exact ⟨position, same, rfl, rfl, rfl, rfl⟩
@@ -247,7 +248,7 @@ theorem arm_deferred_first_fields {B E : Type}
       · simp only [held, ↓reduceIte]
     have done : conn.Conn.set_retransmit bR bM eR eM arming deadline =
         ok { arming with incarnation.timers := { row.incarnation.timers with retransmit := deadline, wake := wake } } := by
-      unfold conn.Conn.set_retransmit
+      rewrite [conn.Conn.set_retransmit_eq]
       change (Aeneas.Std.bind (conn.Timers.settle { row.incarnation.timers with retransmit := deadline }) _) = _
       rw [settle, bind_ok]
     refine ⟨_, ?_, Or.inr ⟨noFlight, noTimer, deadline, wake, rfl, deadlineEq, wakeEq⟩⟩

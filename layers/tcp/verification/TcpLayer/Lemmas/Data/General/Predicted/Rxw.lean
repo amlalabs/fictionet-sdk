@@ -12,6 +12,10 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.RefreshColdMask
+import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Conn.TxTsval
 
 /-! # `advance_una` never reads the last ACK's window field (`TcpLayerTopDataGeneralPredictedRxw`)
 
@@ -68,7 +72,7 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 
 theorem tx_tsval_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
     conn.Conn.tx_tsval iR iM eR eM (rxw a b x) = conn.Conn.tx_tsval iR iM eR eM x := by
-  unfold conn.Conn.tx_tsval; rfl
+  rewrite [conn.Conn.tx_tsval_eq]; rfl
 
 theorem rto_ms_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
     conn.Conn.rto_ms iR iM eR eM (rxw a b x) = conn.Conn.rto_ms iR iM eR eM x := by
@@ -87,7 +91,7 @@ theorem idle_on_rxw (x : conn.Conn B E) (a : Bool) (b : U16) :
 theorem set_retransmit_rxw (x d : conn.Conn B E) (t : U64) (a : Bool) (b : U16)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
     conn.Conn.set_retransmit iR iM eR eM (rxw a b x) t = ok (rxw a b d) := by
-  unfold conn.Conn.set_retransmit at h ⊢
+  rewrite [conn.Conn.set_retransmit_eq] at h ⊢
   dsimp only [rxw]
   obtain ⟨t1, ht1, h⟩ := bind_ok_inv h
   refine bind_ok_step ht1 ?_
@@ -180,7 +184,7 @@ theorem sample_from_ack_rxw (x d : conn.Conn B E) (stamps : Option (U32 × U32))
 theorem refresh_cold_mask_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :
     conn.Conn.refresh_cold_mask iR iM eR eM (rxw a b x) = ok (rxw a b d) := by
-  unfold conn.Conn.refresh_cold_mask at h ⊢
+  simp only [conn.Conn.refresh_cold_mask_eq] at h ⊢
   dsimp only [rxw]
   obtain ⟨⟨r0, f0⟩, h0, h⟩ := bind_ok_inv h
   refine bind_ok_step h0 ?_
@@ -330,7 +334,7 @@ theorem recovery_acked_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
 private theorem clear_limited_transmit_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
     conn.Conn.clear_limited_transmit iR iM eR eM (rxw a b x) = ok (rxw a b d) := by
-  unfold conn.Conn.clear_limited_transmit at h ⊢
+  rewrite [conn.Conn.clear_limited_transmit_eq] at h ⊢
   simp only [rxw, lift, bind_ok]
   simp only [lift, bind_ok] at h
   split at h <;> rename_i hbit <;> simp only [hbit, ↓reduceIte] <;>

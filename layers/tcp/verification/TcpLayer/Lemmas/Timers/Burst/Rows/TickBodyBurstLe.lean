@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Burst.Rows.IdleDueBurst
 import TcpLayer.Lemmas.Timers.Burst.Rows.RetransmitTimeoutBurst
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # `output.Conn.tick` does not raise a row's burst measure
 
@@ -352,7 +353,7 @@ theorem tick_body_burst_le {B E : Type}
           simp only [hcm2, ne_eq, not_true_eq_false, ↓reduceIte, hs2_eq, hst2_cl,
             ht_f.1, ht_f.2.1, ht_f.2.2.1, ht_f.2.2.2, htim2, conn.Timers.NONE, timerReached_far]
           have : timerReached i1 now = 0 := by
-            have := hi1_le.1; rw [htim2, conn.Timers.NONE, timerReached_far] at this; omega
+            have := hi1_le.1; rw [htim2, conn.Timers.NONE_eq, timerReached_far] at this; omega
           simp [this]
         have hpos : 0 < tickingCount now row := by
           unfold tickingCount; simp only [hnodef, ne_eq, not_true_eq_false, ↓reduceIte]; omega
@@ -368,7 +369,7 @@ theorem tick_body_burst_le {B E : Type}
           simp only [hcm2, ne_eq, not_true_eq_false, ↓reduceIte, hs2_eq, hlsn,
             ht_f.1, ht_f.2.1, ht_f.2.2.1, ht_f.2.2.2, htim2, conn.Timers.NONE, timerReached_far]
           have : timerReached i1 now = 0 := by
-            have := hi1_le.1; rw [htim2, conn.Timers.NONE, timerReached_far] at this; omega
+            have := hi1_le.1; rw [htim2, conn.Timers.NONE_eq, timerReached_far] at this; omega
           simp [this]
         have hge2 : 2 ≤ tickingCount now row := by
           unfold tickingCount; simp only [hnodef, ne_eq, not_true_eq_false, hsr, ↓reduceIte]; omega

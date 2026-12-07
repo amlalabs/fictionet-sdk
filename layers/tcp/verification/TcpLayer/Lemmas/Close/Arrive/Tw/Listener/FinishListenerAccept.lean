@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Conn.TxTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -844,7 +845,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (fun _ => quietReset) (fun _ => quietOpening)
   obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
       conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
-    unfold conn.Conn.tx_tos
+    rewrite [conn.Conn.tx_tos_eq]
     cases stamped.agreed.ecn <;> simp [TcpLayerHas.has_eq, arrive.RST_eq, arrive.SYN_eq, arrive.ACK_eq, lift]
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM stamped tos stamped.hop_limit := by
     have state : stamped.incarnation.state = .SynReceived := acceptedState

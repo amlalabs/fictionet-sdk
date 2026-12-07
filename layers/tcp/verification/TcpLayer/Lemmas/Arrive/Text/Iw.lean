@@ -23,6 +23,8 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Arrive.NoteTimestamp
+import TcpLayer.Effect.Conn.EnterTimeWait
+import TcpLayer.Effect.Conn.SetAck
 
 /-! # The `COLD_IW` bit across the receive side of an arrival (`TcpLayerTopArriveTextIw`)
 
@@ -194,7 +196,7 @@ theorem hold_early_iw (c c' : conn.Conn B E) (at_ text : Usize) (bytes : Slice U
 
 theorem enter_time_wait_iw (x y : conn.Conn B E) (t : U64)
     (h : conn.Conn.enter_time_wait iR iM eR eM x t = ok y) : IwKeep x y := by
-  unfold conn.Conn.enter_time_wait at h
+  rewrite [conn.Conn.enter_time_wait_eq] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
@@ -273,7 +275,7 @@ theorem text_taken_iw (c c' : conn.Conn B E)
     · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
     · split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        unfold conn.Conn.set_ack at h
+        rewrite [conn.Conn.set_ack_eq] at h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩
       · rw [← ok_inj h]; exact ⟨rfl, id, rfl⟩

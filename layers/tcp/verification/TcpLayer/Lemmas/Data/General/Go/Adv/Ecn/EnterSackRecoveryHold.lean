@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
 import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -221,7 +222,7 @@ theorem enter_sack_recovery_timer_rtt {x d : conn.Conn B E} {ece : Bool}
       · rw [← ok_inj hs2]; exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
     have k3 : TailKeep s2 s3 ∧ s3.state = s2.state := by
-      unfold conn.Conn.clear_limited_transmit at hs3
+      rewrite [conn.Conn.clear_limited_transmit_eq] at hs3
       simp only [lift, bind_ok] at hs3
       split at hs3 <;> rw [← ok_inj hs3] <;> exact ⟨⟨rfl, rfl, rfl⟩, rfl⟩
     obtain ⟨_, _, h⟩ := bind_ok_inv h

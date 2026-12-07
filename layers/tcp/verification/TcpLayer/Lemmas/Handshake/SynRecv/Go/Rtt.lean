@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.TxTsval
 
 /-! # The RTO state of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoRtt`)
 
@@ -105,7 +106,7 @@ theorem tx_tsval_congr (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert
     {c d : conn.Conn B E} (hnow : d.now = c.now)
     (hoff : d.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset) :
     conn.Conn.tx_tsval iR iM eR eM d = conn.Conn.tx_tsval iR iM eR eM c := by
-  unfold conn.Conn.tx_tsval
+  simp only [conn.Conn.tx_tsval_eq]
   rw [hnow, hoff]
 
 #print axioms ackRttSample_congr

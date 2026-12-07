@@ -26,6 +26,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Conn.TxTos
 
 /-! # Phase 1 (`Handshake`) host-arrival `*_spec` lemmas for a row taking a segment
 
@@ -59,7 +60,7 @@ theorem tx_tos_rst_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     conn.Conn.tx_tos iR iM eR eM c 0#u64 0#u64 arrive.RST = ok (c.tos &&& 252#u8) := by
-  unfold conn.Conn.tx_tos
+  rewrite [conn.Conn.tx_tos_eq]
   cases c.agreed.ecn with
   | Off => simp [bind_ok]
   | On =>

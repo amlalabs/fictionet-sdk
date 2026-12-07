@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Conn.SetRetransmit
 
 /-! # TcpLayerTopDataGeneralGoReactCong: the congestion state through the steps of the ACK check -/
 
@@ -123,7 +124,7 @@ theorem handle_ece_epoch {c d : conn.Conn B E}
       obtain ⟨paced, pacedRun, run⟩ := bind_ok_inv run
       have kept : paced.cc = c.cc ∧ paced.congestion = c.congestion := by
         split at pacedRun
-        · unfold conn.Conn.set_retransmit at pacedRun
+        · rewrite [conn.Conn.set_retransmit_eq] at pacedRun
           obtain ⟨_, _, pacedRun⟩ := bind_ok_inv pacedRun
           rw [← ok_inj pacedRun]
           exact ⟨rfl, rfl⟩

@@ -40,6 +40,7 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Effect.Conn.TxTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -302,7 +303,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
                   simp [he]
                 rw [hnct] at this; cases this
             refine ⟨0#u8, rfl, hhop0.symm, ?_⟩
-            unfold conn.Conn.tx_tos
+            rewrite [conn.Conn.tx_tos_eq]
             simp only [hecn0, bind_ok, Bool.false_eq_true, ↓reduceIte, htos0]
             rfl
         obtain ⟨tos, hrt, hrh, htx_tos⟩ := htos_hop

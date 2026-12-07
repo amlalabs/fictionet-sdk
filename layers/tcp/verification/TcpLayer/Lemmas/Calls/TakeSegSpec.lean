@@ -45,6 +45,7 @@ import TcpLayer.Effect.Tcp.Find
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.FindForLoop
 import TcpLayer.Effect.Tcp.FindLoop
+import TcpLayer.Effect.Conn.Room
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1198,7 +1199,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨st_buf, hst_buf, hst_cap⟩ : ∃ st_buf,
               mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.recv_buffer.storage = ok st_buf ∧
               0 < st_buf.length := by
-            unfold conn.Conn.room at hi31
+            rewrite [conn.Conn.room_eq] at hi31
             obtain ⟨r_room, hrr, hi31⟩ := bind_ok_inv hi31
             rw [TcpEffect.room_query_eq] at hrr
             obtain ⟨st_buf, hst_buf, hrr⟩ := Library.bind_ok_inv hrr

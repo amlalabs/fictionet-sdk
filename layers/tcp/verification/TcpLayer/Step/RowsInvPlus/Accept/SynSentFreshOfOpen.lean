@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.RowsInvPlus.Accept.CrossingSynSentExtraOfFresh
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.EcnStateOff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -118,8 +119,8 @@ theorem synSentFresh_of_open {row : conn.Conn Bf Rn} {inc : Inc Msg}
   ts_bytes_small := by rw [tsBytes]; decide
   ts_bytes_at_le := Nat.le_of_eq (congrArg (fun x : U64 => x.val) tsAt)
   prev_loss_zero := prevLoss
-  ece_clear := by rw [ecnState]; simp [conn.EcnState.OFF]
-  hold_clear := by rw [ecnState]; simp [conn.EcnState.OFF]
+  ece_clear := by rw [ecnState]; simp [conn.EcnState.OFF_eq]
+  hold_clear := by rw [ecnState]; simp [conn.EcnState.OFF_eq]
   early_far := earlyFin
   bytes_zero := fun _ => by rw [proto]; rfl
   stamps_off := stamps

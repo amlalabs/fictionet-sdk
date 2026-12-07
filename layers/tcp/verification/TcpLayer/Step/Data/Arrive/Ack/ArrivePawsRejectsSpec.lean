@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
 import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Conn.TxTsval
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,7 +93,7 @@ theorem conn_tx_tsval_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ ts : U32, conn.Conn.tx_tsval bR bM eR eM c = ok ts := by
-  simp only [conn.Conn.tx_tsval, TcpEffect.wire_eq, bind_ok]
+  simp only [conn.Conn.tx_tsval_eq, TcpEffect.wire_eq, bind_ok]
   exact ⟨_, rfl⟩
 
 theorem arrive_observe_rtt_ok {B E : Type}

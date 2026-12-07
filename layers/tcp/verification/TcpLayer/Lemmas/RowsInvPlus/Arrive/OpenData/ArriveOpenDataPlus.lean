@@ -129,6 +129,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Conn.TxTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1433,7 +1434,7 @@ theorem finish_open_due_listener_accept_plus
     present echo advance decode segment admitted stampMarks find tick next mutate readEnds
     false false (fun _ => quietReset) (fun _ => quietOpening)
   obtain ⟨tos, tosRun⟩ : ∃ tos : U8, conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
-    unfold conn.Conn.tx_tos
+    rewrite [conn.Conn.tx_tos_eq]
     cases stamped.agreed.ecn <;> simp [arrive.RST_eq, arrive.SYN_eq, lift]
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM stamped tos stamped.hop_limit := by
     have state : stamped.incarnation.state = .SynReceived := acceptedState

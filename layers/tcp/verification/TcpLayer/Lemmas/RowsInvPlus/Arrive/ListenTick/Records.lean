@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.TxTos
 
 /-! # A listener left by the arrival's tick takes the segment, at a named witness
 
@@ -447,7 +448,7 @@ theorem listen_tick_records
             (fun _ => quietOpening)
           obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
               conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
-            unfold conn.Conn.tx_tos
+            rewrite [conn.Conn.tx_tos_eq]
             cases stamped.agreed.ecn <;> simp [arrive.RST_eq, arrive.SYN_eq, lift]
           have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM stamped tos
               stamped.hop_limit := by

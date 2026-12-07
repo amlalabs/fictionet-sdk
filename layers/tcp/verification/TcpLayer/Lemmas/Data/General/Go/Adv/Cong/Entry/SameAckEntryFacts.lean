@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -233,7 +234,7 @@ theorem enter_sack_recovery_entered {row next : conn.Conn B E} {ece : Bool}
       self3.send = self2.send ∧
       self3.send_cold.largest_flight_segment = self2.send_cold.largest_flight_segment ∧
       self3.recovery_exit = self2.recovery_exit := by
-    unfold conn.Conn.clear_limited_transmit at clearRun
+    rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
     simp only [lift, bind_ok] at clearRun
     split at clearRun <;> rw [← ok_inj clearRun] <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   have send3 : self3.incarnation.send = row.incarnation.send :=

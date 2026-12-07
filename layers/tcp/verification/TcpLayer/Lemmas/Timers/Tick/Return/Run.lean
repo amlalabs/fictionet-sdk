@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnRun`): the R2 returns of `Conn::tick`, run
 
@@ -352,7 +353,7 @@ theorem tick_return_listen_run
   have hNONE : conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
       conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.time_wait = seq.FAR ∧
       conn.Timers.NONE.idle = seq.FAR := by
-    simp [conn.Timers.NONE]
+    simp [conn.Timers.NONE_eq]
   have hta : row2.timers.ack = seq.FAR := by rw [hrow']; exact hNONE.1
   have htp : row2.timers.persist = seq.FAR := by rw [hrow']; exact hNONE.2.1
   have hwv : row2.timers.wake.val = min row2.timers.retransmit.val
@@ -403,7 +404,7 @@ theorem tick_return_tw_run
   have hNONE : conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
       conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.time_wait = seq.FAR ∧
       conn.Timers.NONE.idle = seq.FAR := by
-    simp [conn.Timers.NONE]
+    simp [conn.Timers.NONE_eq]
   refine ⟨rowI, rowR1, self1, hk, hmark, hres, fun hd => ?_, fun hd => ?_⟩
   · have hb4 : b4 = true := hbiff.2 hd
     have hc := hcl hb4

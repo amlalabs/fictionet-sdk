@@ -19,6 +19,12 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
+import TcpLayer.Effect.Conn.IcmpReportNone
+import TcpLayer.Effect.Conn.ReportsEmpty
+import TcpLayer.Effect.Conn.RetransLimitsDefault
+import TcpLayer.Effect.Conn.SettingsDefault
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # A place's row changes for a fresh one, or a clean CLOSED one goes
 
@@ -59,7 +65,7 @@ structure ClosedClean {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop where
 /-- A fresh row has no report to give. -/
 theorem _root_.TcpLayerTopStart.InitialRowFacts.no_reports {row : conn.Conn Bf Rn}
     (f : InitialRowFacts laws config row) : rowPendingReports row = [] := by
-  simp [rowPendingReports, f.reports, conn.Reports.EMPTY, conn.IcmpReport.NONE]
+  simp [rowPendingReports, f.reports, conn.Reports.EMPTY_eq, conn.IcmpReport.NONE_eq]
 
 theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (t : Rw) (p : Prepared)
@@ -150,16 +156,16 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         reports_owed_sound := fun h0 i r hs => by
           rcases back i r hs with hs0 | hf
           · exact hq.reports_owed_sound h0 i r hs0
-          · rw [hf.reports]; simp [conn.Reports.EMPTY]
+          · rw [hf.reports]; simp [conn.Reports.EMPTY_eq]
         advice_owed_sound := fun h0 i r hs => by
           rcases back i r hs with hs0 | hf
           · exact hq.advice_owed_sound h0 i r hs0
-          · rw [hf.retrans]; simp [conn.RetransLimits.DEFAULT]
+          · rw [hf.retrans]; simp [conn.RetransLimits.DEFAULT_eq]
         pending_reports_match := ⟨prs, hprs, hprs_nd,
           fun i r hs => by
             rcases back i r hs with hs0 | hf
             · exact hprs_iff i r hs0
-            · rw [hf.no_reports, hf.reports]; simp [conn.Reports.EMPTY],
+            · rw [hf.no_reports, hf.reports]; simp [conn.Reports.EMPTY_eq],
           fun nm rp => by
             rw [hprs_mem nm rp]
             constructor
@@ -195,11 +201,11 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
               by simp [facts.idle, facts.keep_alive_ms, facts.user_timeout_ms], ?_, ?_, ?_⟩
             · rw [facts.ack_delay]; decide
             · rw [facts.default_settings.1, facts.default_settings.2]
-              (unfold conn.ChallengeLimit.DEFAULT conn.Settings.DEFAULT; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
+              (rewrite [conn.ChallengeLimit.DEFAULT_eq]; rewrite [conn.Settings.DEFAULT_eq]; rewrite [conn.DEFAULT_CHALLENGE_LIMIT_eq])
               decide
             · intro _
               exact ⟨by rw [facts.owes, facts.reset],
-                by rw [facts.timers]; simp [conn.Timers.NONE],
+                by rw [facts.timers]; simp [conn.Timers.NONE_eq],
                 by rw [facts.cold_mask]; simp [conn.COLD_DEFERRED_eq]⟩
             · intro hlis; rw [facts.state] at hlis; cases hlis
             · intro hft; rw [facts.state] at hft; exact False.elim hft
@@ -227,7 +233,7 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         time_wait_only := fun i r hs hne => by
           rcases back i r hs with hs0 | hf
           · exact hNB.time_wait_only i r hs0 hne
-          · exact ⟨by rw [hf.timers]; simp [conn.Timers.NONE], hf.tw_at_far⟩
+          · exact ⟨by rw [hf.timers]; simp [conn.Timers.NONE_eq], hf.tw_at_far⟩
         user_timeout_valid := fun i r hs hne => by
           rcases back i r hs with hs0 | hf
           · exact hNB.user_timeout_valid i r hs0 hne
@@ -235,11 +241,11 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         idle_positive_and_eligible := fun i r hs hne => by
           rcases back i r hs with hs0 | hf
           · exact hNB.idle_positive_and_eligible i r hs0 hne
-          · rw [hf.timers] at hne; simp [conn.Timers.NONE] at hne
+          · rw [hf.timers] at hne; simp [conn.Timers.NONE_eq] at hne
         idle_deadlines_exact := fun i r hs => by
           rcases back i r hs with hs0 | hf
           · exact hNB.idle_deadlines_exact i r hs0
-          · exact ⟨by rw [hf.timers, hf.keep_alive_at, hf.user_timeout_at]; simp [conn.Timers.NONE],
+          · exact ⟨by rw [hf.timers, hf.keep_alive_at, hf.user_timeout_at]; simp [conn.Timers.NONE_eq],
               fun _ => hf.keep_alive_owed, fun _ => ⟨hf.keep_alive_at, hf.user_timeout_at, hf.keep_alive_owed⟩,
               fun hon => (by rw [hf.idle] at hon; cases hon), KaOwedDue.of_no hf.keep_alive_owed⟩
         rtt_min_floor := fun i r hs => by
@@ -249,7 +255,7 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         timers_wake_eq := fun i r hs => by
           rcases back i r hs with hs0 | hf
           · exact hNB.timers_wake_eq i r hs0
-          · rw [hf.timers]; simp [conn.Timers.NONE] }
+          · rw [hf.timers]; simp [conn.Timers.NONE_eq] }
   · -- DueInv
     exact
       { owed_conn_replies := fun i r c ha => hDue.owed_conn_replies i r c (active_back cs i r c ha)

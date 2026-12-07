@@ -52,6 +52,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -434,10 +435,10 @@ theorem restore_same {B E : Type}
   case repair => exact congrArg congestion.Congestion.repair pres.congestion
   case timersAck =>
     show conn.Timers.NONE.ack = row.timers.ack
-    rw [ack0]; unfold conn.Timers.NONE; rfl
+    rw [ack0]; rewrite [conn.Timers.NONE_eq]; rfl
   case timersRetransmit =>
     show conn.Timers.NONE.retransmit = row.timers.retransmit
-    rw [rto]; unfold conn.Timers.NONE; rfl
+    rw [rto]; rewrite [conn.Timers.NONE_eq]; rfl
   case idle =>
     show (if (tentative.settings.keep_alive_ms &&& tentative.settings.user_timeout_ms) = seq.FAR
       then conn.Idle.Off else conn.Idle.On) = row.idle

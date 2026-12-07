@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -628,12 +629,12 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       persist_floor := ?_
       persist_at_una := ?_
       time_wait_exact := fun _ _ h => by rw [state] at h; cases h
-      time_wait_only := fun _ => by rw [shape, layout]; simp [conn.Timers.NONE]
+      time_wait_only := fun _ => by rw [shape, layout]; simp [conn.Timers.NONE_eq]
       user_timeout_valid := ?_
       idle_positive_and_eligible := ?_
       idle_deadlines_exact := ?_
       rtt_min_floor := by rw [shape, layout]; exact ⟨rtConfig, rtFloor⟩
-      timers_wake_eq := by rw [shape, layout]; simp [conn.Timers.NONE]
+      timers_wake_eq := by rw [shape, layout]; simp [conn.Timers.NONE_eq]
       owed_conn_replies := fun inc h owed => by rw [noProto inc h] at owed; exact (owed rfl).elim
       active_open_syn_due := fun _ _ h => by rw [state] at h; cases h
       ack_deadline_armed := fun inc _ _ h found => by rw [noProto inc h] at found; simp at found
@@ -660,22 +661,22 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       cases h
   · intro _ _ h
     rw [shape, layout] at h
-    simp [conn.Timers.NONE] at h
+    simp [conn.Timers.NONE_eq] at h
   · intro _ _ h
     rw [shape, layout] at h
-    simp [conn.Timers.NONE] at h
+    simp [conn.Timers.NONE_eq] at h
   · intro _ _ h
     rw [shape, layout] at h
-    simp [conn.Timers.NONE] at h
+    simp [conn.Timers.NONE_eq] at h
   · intro h
     rw [shape, layout] at h
-    simp [conn.Timers.NONE] at h
+    simp [conn.Timers.NONE_eq] at h
   · intro h
     rw [shape, layout] at h
-    simp [conn.Timers.NONE] at h
+    simp [conn.Timers.NONE_eq] at h
   · have ka : listener.keep_alive_at = seq.FAR := by rw [shape, layout]
     have ut : listener.user_timeout_at = seq.FAR := by rw [shape, layout]
-    have idle : listener.timers.idle = seq.FAR := by rw [shape, layout]; simp [conn.Timers.NONE]
+    have idle : listener.timers.idle = seq.FAR := by rw [shape, layout]; simp [conn.Timers.NONE_eq]
     have owe : listener.keep_alive_owed = conn.KeepAlive.No := by rw [shape, layout]
     refine ⟨by rw [idle, ka, ut]; simp, fun _ => owe, fun _ => ⟨ka, ut, owe⟩, fun _ => ?_,
       KaOwedDue.of_no owe⟩

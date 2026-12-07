@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -712,7 +713,7 @@ theorem arrive_reset_step_with
           by rw [hka_ms]; exact hwf0.keep_alive_ms_ok,
           by rw [hut_ms]; exact hwf0.user_timeout_ms_ok,
           by rw [hidle, hka_ms, hut_ms]; exact hwf0.idle_off_iff,
-          (fun _ => ⟨by rw [howes, hreset, hlive_rst], by rw [htimers]; unfold conn.Timers.NONE; rfl, hdef0⟩),
+          (fun _ => ⟨by rw [howes, hreset, hlive_rst], by rw [htimers]; rewrite [conn.Timers.NONE_eq]; rfl, hdef0⟩),
           (fun hlis => by rw [hstate] at hlis; cases hlis),
           (fun hft' => by rw [hstate] at hft'; exact False.elim hft')⟩
       · have hwf := hRows.slot_wf i r0 hs
@@ -838,7 +839,7 @@ theorem arrive_reset_step_with
       exact hNB.time_wait_exact i r0 inc0 (hact_to_old i r0 inc0 hact_i).2 htw
     · intro i r0 hs' hne_tw
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; exact ⟨by rw [htimers]; unfold conn.Timers.NONE; rfl, hreopen_tw⟩
+      · subst i; subst r0; exact ⟨by rw [htimers]; rewrite [conn.Timers.NONE_eq]; rfl, hreopen_tw⟩
       · exact hNB.time_wait_only i r0 hs hne_tw
     · intro i r0 hs' hut_ne
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
@@ -846,12 +847,12 @@ theorem arrive_reset_step_with
       · exact hNB.user_timeout_valid i r0 hs hut_ne
     · intro i r0 hs' hid_ne
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [htimers] at hid_ne; unfold conn.Timers.NONE at hid_ne; exact absurd rfl hid_ne
+      · subst i; subst r0; rw [htimers] at hid_ne; rewrite [conn.Timers.NONE_eq] at hid_ne; exact absurd rfl hid_ne
       · exact hNB.idle_positive_and_eligible i r0 hs hid_ne
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
-        refine ⟨by rw [htimers, hka_at, hut_at]; unfold conn.Timers.NONE; simp,
+        refine ⟨by rw [htimers, hka_at, hut_at]; rewrite [conn.Timers.NONE_eq]; simp,
           fun _ => hka_owed,
           fun _ => ⟨hka_at, hut_at, hka_owed⟩,
           fun _ => ⟨by unfold keepAliveDeadline; rw [hka_at, hstate]; simp,
@@ -864,7 +865,7 @@ theorem arrive_reset_step_with
       · exact hNB.rtt_min_floor i r0 hs
     · intro i r0 hs'
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [htimers]; unfold conn.Timers.NONE; simp
+      · subst i; subst r0; rw [htimers]; rewrite [conn.Timers.NONE_eq]; simp
       · exact hNB.timers_wake_eq i r0 hs
   -- 8. `DueInv`:
   have hDue' : DueInv mem laws s' cs2 (l ++ [ev1, ev2]) := by

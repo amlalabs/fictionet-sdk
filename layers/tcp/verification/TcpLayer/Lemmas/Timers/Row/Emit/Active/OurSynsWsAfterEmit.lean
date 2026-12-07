@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Conn.TxTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -598,7 +599,7 @@ theorem tx_tos_ect_iff {B E : Type}
     have h1 : ((x.val &&& 252) ||| 2).testBit 1 = true := by
       rw [Nat.testBit_or]; have : (2 : Nat).testBit 1 = true := rfl; rw [this, Bool.or_true]
     exact (hmod_from_bits ((x.val &&& 252) ||| 2) h0).2 h1
-  unfold conn.Conn.tx_tos at h
+  rewrite [conn.Conn.tx_tos_eq] at h
   obtain ⟨b, hb, h⟩ := bind_ok_inv h
   cases hecn : row.incarnation.agreed.ecn with
   | Off =>

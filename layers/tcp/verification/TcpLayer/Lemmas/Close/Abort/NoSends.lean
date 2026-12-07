@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # TcpLayerTopCloseAbort: call_abort when the abort sends nothing -/
 
@@ -648,7 +649,7 @@ theorem call_abort_no_sends
         time_wait_exact := fun j r' c hact htw => hnb.time_wait_exact j r' c (hactBack j r' c hact).2 htw
         time_wait_only := fun j r' hsl hntw => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-          · exact ⟨by rw [htim1]; simp [conn.Timers.NONE], hr1_reopen_tw⟩
+          · exact ⟨by rw [htim1]; simp [conn.Timers.NONE_eq], hr1_reopen_tw⟩
           · exact hnb.time_wait_only j r' hsl0 hntw
         user_timeout_valid := fun j r' hsl hut_ne => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -656,7 +657,7 @@ theorem call_abort_no_sends
           · exact hnb.user_timeout_valid j r' hsl0 hut_ne
         idle_positive_and_eligible := fun j r' hsl hne0 => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-          · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE]) hne0
+          · rw [htim1] at hne0; exact absurd (by simp [conn.Timers.NONE_eq]) hne0
           · exact hnb.idle_positive_and_eligible j r' hsl0 hne0
         idle_deadlines_exact := fun j r' hsl => by
           rcases hslotBack j r' hsl with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩

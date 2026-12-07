@@ -28,6 +28,8 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Congestion.Flight
 import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.TimeWaitDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -337,7 +339,7 @@ theorem clear_limited_transmit_spec {B E : Type}
     ∃ m sc, conn.Conn.clear_limited_transmit bR bM eR eM c =
         ok { c with incarnation.cold_mask := m, incarnation.send_cold := sc } ∧
       (m.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
-  unfold conn.Conn.clear_limited_transmit
+  rewrite [conn.Conn.clear_limited_transmit_eq]
   simp only [lift, bind_ok]
   split
   · refine ⟨_, _, rfl, ?_⟩
@@ -352,7 +354,7 @@ theorem conn_time_wait_due_ok {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (now : U64) :
     ∃ tw_due, conn.Conn.time_wait_due bR bM eR eM c now = ok tw_due := by
-  unfold conn.Conn.time_wait_due
+  rewrite [conn.Conn.time_wait_due_eq]
   cases c.incarnation.state <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   all_goals try exact ⟨false, rfl⟩
   rw [TcpLayerTier1.seq_reached_eq, bind_ok]

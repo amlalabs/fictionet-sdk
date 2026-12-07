@@ -11,6 +11,9 @@ import TcpLayer.Effect.User.CloseRefusal
 import TcpLayer.Effect.User.InvalidRemote
 import TcpLayer.Effect.User.SendRefusal
 import TcpLayer.Effect.User.UnspecifiedRemote
+import TcpLayer.Effect.Conn.SetTimestamps
+import TcpLayer.Effect.Conn.SynOfferUnsettled
+import TcpLayer.Effect.Conn.SynTimestampOffer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -318,7 +321,7 @@ theorem syn_timestamp_offer_readback {B E : Type}
     (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) :
     conn.Conn.syn_timestamp_offer br bm er em row = ok (connSynTimestampOffer row) := by
-  unfold conn.Conn.syn_timestamp_offer connSynTimestampOffer
+  rewrite [conn.Conn.syn_timestamp_offer_eq]; unfold connSynTimestampOffer
   cases row.send_cold.active_ts_offer <;> rfl
 
 def connSynOfferUnsettled {B E : Type} (row : conn.Conn B E) : Bool :=
@@ -343,7 +346,7 @@ theorem syn_offer_unsettled_readback {B E : Type}
     (row : conn.Conn B E) :
     conn.Conn.syn_offer_unsettled br bm er em row =
       ok (connSynOfferUnsettled row) := by
-  unfold conn.Conn.syn_offer_unsettled connSynOfferUnsettled
+  rewrite [conn.Conn.syn_offer_unsettled_eq]; unfold connSynOfferUnsettled
   simp only [conn.Conn.state, conn.Conn.send, conn.Conn.send_cold]
   cases row.incarnation.state <;> first | rfl | (cases row.incarnation.send_cold.crossing <;> simp [bind_ok])
 
@@ -365,7 +368,7 @@ theorem set_timestamps_readback {B E : Type}
                 | .Off => .Off
                 | .On => .On
               if connSynOfferUnsettled row then pinned else row.send_cold.active_ts_offer } } } := by
-  unfold conn.Conn.set_timestamps
+  rewrite [conn.Conn.set_timestamps_eq]
   rw [syn_offer_unsettled_readback]
   by_cases h : connSynOfferUnsettled row = true
   · simp only [bind_ok, ite_eq_left h, conn.Conn.send_cold, conn.Conn.offer_timestamps]
@@ -383,7 +386,7 @@ theorem set_timestamps_preserves_unsettled_syn_offer {B E : Type}
       conn.Conn.syn_timestamp_offer br bm er em row := by
   simp only [set_timestamps_readback, ite_eq_left hOpen, ok.injEq] at hSet
   subst row'
-  simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, conn.Conn.syn_timestamp_offer]
+  simp only [conn.Conn.send_cold, conn.Conn.offer_timestamps, conn.Conn.syn_timestamp_offer_eq]
   cases row.incarnation.send_cold.active_ts_offer
   · by_cases h : row.settings.offer_timestamps = true <;> simp [h]
   · rfl

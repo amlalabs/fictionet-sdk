@@ -27,6 +27,7 @@ import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.Tcp.TickIfNotDeferred
 import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Lemmas.User.SeatIssShape
+import TcpLayer.Effect.Conn.TimeWaitDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -319,7 +320,7 @@ theorem tick_burst_le {B E : Type}
   have htw_iff : tw_due = true ↔ row.incarnation.state = .TimeWait ∧
       ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
        (now = seq.FAR ∧ row.incarnation.tw_at_far = true)) := by
-    unfold conn.Conn.time_wait_due at htw
+    rewrite [conn.Conn.time_wait_due_eq] at htw
     cases hst : row.incarnation.state <;> simp only [hst, bind_ok, Bool.false_eq_true, ↓reduceIte] at htw
     all_goals try (obtain rfl := ok_inj htw; simp [hst])
     obtain ⟨b1, hb1, htw⟩ := bind_ok_inv htw

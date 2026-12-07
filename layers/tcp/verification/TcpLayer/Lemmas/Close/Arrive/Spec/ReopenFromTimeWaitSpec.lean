@@ -13,6 +13,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.ReopenFromTimeWaitFrameSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,9 +71,9 @@ theorem ReopenNativeFacts.timestamp_observation
     · rw [opened.recv_cold]
       simp [offer, readStamps]
     · rw [opened.send_cold]
-      simp [conn.SendCold.EMPTY]
+      simp [conn.SendCold.EMPTY_eq]
     · rw [opened.send_cold]
-      simp [conn.SendCold.EMPTY]
+      simp [conn.SendCold.EMPTY_eq]
     · rw [opened.last_ack_sent]
       exact Nat.le_trans opened.edge_diff (by decide)
 

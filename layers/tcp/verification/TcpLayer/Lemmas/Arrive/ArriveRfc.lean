@@ -23,6 +23,7 @@ import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Seq.InWindow
 import TcpLayer.Effect.User.SynAckUnsent
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -245,7 +246,7 @@ theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece ended : Bool)
             · rw [← ok_inj limitRun]; exact capStorage
           obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
           have clearStorage : ackReceiveStorage full cleared = ackReceiveStorage full x := by
-            unfold conn.Conn.clear_limited_transmit at clearRun
+            rewrite [conn.Conn.clear_limited_transmit_eq] at clearRun
             simp only [lift, bind_ok] at clearRun
             split at clearRun <;> rw [← ok_inj clearRun] <;> exact limitStorage
           obtain ⟨_, _, h⟩ := bind_ok_inv h

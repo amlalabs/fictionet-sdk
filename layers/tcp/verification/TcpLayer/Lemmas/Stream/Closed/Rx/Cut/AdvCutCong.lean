@@ -49,6 +49,8 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -153,7 +155,7 @@ theorem duplicate_ece_le {c d : conn.Conn B E} {window : U16} {newSack : Bool}
         rw [TcpEffect.min64_val i1Run, ← s1]; exact Nat.min_le_right _ _
     have s2c : self2.congestion = c2 := by
       split at h2
-      · unfold conn.Conn.end_limited_credit at h2
+      · rewrite [conn.Conn.end_limited_credit_eq] at h2
         rw [← ok_inj h2]
       · obtain ⟨_, _, h2⟩ := bind_ok_inv h2
         obtain ⟨_, _, h2⟩ := bind_ok_inv h2
@@ -165,7 +167,7 @@ theorem duplicate_ece_le {c d : conn.Conn B E} {window : U16} {newSack : Bool}
       split at h3
       · obtain ⟨self4, h4, h3⟩ := bind_ok_inv h3
         have c4 : self4.congestion = self2.congestion := by
-          unfold conn.Conn.clear_limited_transmit at h4
+          rewrite [conn.Conn.clear_limited_transmit_eq] at h4
           simp only [lift, bind_ok] at h4
           split at h4 <;> rw [← ok_inj h4]
         obtain ⟨self5, h5, h3⟩ := bind_ok_inv h3

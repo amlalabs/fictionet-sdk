@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseSlot`): the slot facts of a closed row
 
@@ -64,7 +65,7 @@ theorem timers_none :
     conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
     conn.Timers.NONE.time_wait = seq.FAR ∧ conn.Timers.NONE.ack = seq.FAR ∧
     conn.Timers.NONE.idle = seq.FAR ∧ conn.Timers.NONE.wake = seq.FAR := by
-  unfold conn.Timers.NONE
+  rewrite [conn.Timers.NONE_eq]
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The cold-mask summary after `close_row` clears the deferred and initial-window bits: each cold

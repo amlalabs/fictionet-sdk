@@ -21,6 +21,10 @@ import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.User.SynAckUnsent
+import TcpLayer.Effect.Conn.EnterTimeWait
+import TcpLayer.Effect.Conn.SetAck
+import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Conn.TxTos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -233,7 +237,7 @@ theorem set_retransmit_spec
     (h : conn.Conn.set_retransmit iR iM eR eM c at_ = ok c') :
     ∃ t, c' = { c with incarnation := { c.incarnation with timers := t } } ∧
       t.retransmit = at_ ∧ t.wake.val ≤ at_.val := by
-  unfold conn.Conn.set_retransmit at h
+  rewrite [conn.Conn.set_retransmit_eq] at h
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   have hc' := ok_inj h
   obtain ⟨frame, wake⟩ := TcpEffect.settle_wake _ t ht
@@ -447,7 +451,7 @@ theorem tx_tos_ecn_rfc
           c.incarnation.send.max.val ≤ seq.val ∧
           0 < c.incarnation.send.window.val) →
         (tos &&& 3#u8) = 0#u8)) := by
-  unfold conn.Conn.tx_tos at h
+  rewrite [conn.Conn.tx_tos_eq] at h
   obtain ⟨b, hb, h⟩ := bind_ok_inv h
   cases hecn : c.incarnation.agreed.ecn
   · rw [hecn] at hb
@@ -566,7 +570,7 @@ theorem arrive_fin_ecn_eq
   have hetw : ∀ (x y : conn.Conn B E) (t : U64), conn.Conn.enter_time_wait iR iM eR eM x t = ok y →
       y.ecn = x.ecn ∧ y.reopen.from_tw = x.reopen.from_tw := by
     intro x y t hx
-    unfold conn.Conn.enter_time_wait at hx
+    rewrite [conn.Conn.enter_time_wait_eq] at hx
     obtain ⟨_, -, hx⟩ := bind_ok_inv hx
     simp only [lift, bind_ok] at hx
     obtain ⟨_, -, hx⟩ := bind_ok_inv hx
@@ -641,7 +645,7 @@ theorem text_taken_ecn_eq
     · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
     · split at h
       · obtain ⟨_, -, h⟩ := bind_ok_inv h
-        unfold conn.Conn.set_ack at h
+        rewrite [conn.Conn.set_ack_eq] at h
         obtain ⟨_, -, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, rfl⟩
       · rw [← ok_inj h]; exact ⟨rfl, rfl⟩

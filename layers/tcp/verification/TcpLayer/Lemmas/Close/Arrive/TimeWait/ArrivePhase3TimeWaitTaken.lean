@@ -78,6 +78,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1309,7 +1310,7 @@ private theorem finish_tw_reset
       by rw [hrst.ack_delay_ms]; exact h9, by rw [hrst.challenge, hrst.settings]; exact h10,
       by rw [hrst.keep_alive_ms]; exact h11, by rw [hrst.user_timeout_ms]; exact h12,
       by rw [hrst.idle, hrst.keep_alive_ms, hrst.user_timeout_ms]; exact h13,
-      fun _ => ⟨by rw [hrst.owes, hrst.reset], by rw [hrst.timers]; unfold conn.Timers.NONE; rfl, hrst.cold_def0⟩,
+      fun _ => ⟨by rw [hrst.owes, hrst.reset], by rw [hrst.timers]; rewrite [conn.Timers.NONE_eq]; rfl, hrst.cold_def0⟩,
       (fun h0 => by rw [hrst.state] at h0; cases h0),
       (fun h0 => by rw [hrst.state] at h0; cases h0)⟩
   -- `RowsInv`
@@ -1454,7 +1455,7 @@ private theorem finish_tw_reset
       time_wait_exact := fun j r' c0 hact' htw' => hNb.time_wait_exact j r' c0 (hact_back j r' c0 hact').2.2 htw'
       time_wait_only := fun j r' hsl' hne_tw => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-        · exact ⟨by rw [hrst.timers]; unfold conn.Timers.NONE; rfl, hrst.reopen_tw_far⟩
+        · exact ⟨by rw [hrst.timers]; rewrite [conn.Timers.NONE_eq]; rfl, hrst.reopen_tw_far⟩
         · exact hNb.time_wait_only j r' hsl0 hne_tw
       user_timeout_valid := fun j r' hsl' hne_ut => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -1462,7 +1463,7 @@ private theorem finish_tw_reset
         · exact hNb.user_timeout_valid j r' hsl0 hne_ut
       idle_positive_and_eligible := fun j r' hsl' hne_id => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-        · rw [hrst.timers] at hne_id; simp [conn.Timers.NONE] at hne_id
+        · rw [hrst.timers] at hne_id; simp [conn.Timers.NONE_eq] at hne_id
         · exact hNb.idle_positive_and_eligible j r' hsl0 hne_id
       idle_deadlines_exact := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -1475,7 +1476,7 @@ private theorem finish_tw_reset
         · exact hNb.rtt_min_floor j r' hsl0
       timers_wake_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-        · rw [hrst.timers]; simp [conn.Timers.NONE]
+        · rw [hrst.timers]; simp [conn.Timers.NONE_eq]
         · exact hNb.timers_wake_eq j r' hsl0 }
   -- `DueInv`
   have hDue' : DueInv mem laws s' cs' l' :=

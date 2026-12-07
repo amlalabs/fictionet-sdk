@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveRes
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnListenSlot`): the slot facts of the row back in LISTEN
 
@@ -57,7 +58,7 @@ theorem listenRow_timers (X : conn.Conn Bf Rn) (rs : conn.ReopenState) :
     (listenRow X rs).timers.retransmit = seq.FAR ∧ (listenRow X rs).timers.persist = seq.FAR ∧
     (listenRow X rs).timers.time_wait = seq.FAR ∧ (listenRow X rs).timers.ack = seq.FAR ∧
     (listenRow X rs).timers.idle = seq.FAR ∧ (listenRow X rs).timers.wake = seq.FAR := by
-  simp only [listenRow]; unfold conn.Timers.NONE; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  simp only [listenRow]; rewrite [conn.Timers.NONE_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **The slot facts of the row back in LISTEN.** -/
 theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
@@ -144,14 +145,14 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       time_wait_only := fun _ => ⟨httw, rfl⟩
       user_timeout_valid := fun h => absurd rfl h
       idle_positive_and_eligible := fun h => absurd hti h
-      idle_deadlines_exact := ⟨by simp [listener, listenRow, conn.Timers.NONE], fun _ => rfl,
+      idle_deadlines_exact := ⟨by simp [listener, listenRow, conn.Timers.NONE_eq], fun _ => rfl,
         fun _ => ⟨rfl, rfl, rfl⟩,
         fun _ => ⟨by simp [keepAliveDeadline, listener, listenRow], by simp [userTimeoutDeadline, listener, listenRow]⟩,
         KaOwedDue.of_no rfl⟩
       rtt_min_floor := by
         show 1000 ≤ X.rtt_config.minimum.val ∧ X.rtt_config = _
         rw [hrtt]; exact h0.rtt_min_floor
-      timers_wake_eq := by simp [listener, listenRow, conn.Timers.NONE]
+      timers_wake_eq := by simp [listener, listenRow, conn.Timers.NONE_eq]
       owed_conn_replies := fun inc ha h => by
         obtain rfl := hact inc ha
         rw [hproto] at h

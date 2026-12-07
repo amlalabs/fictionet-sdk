@@ -27,6 +27,7 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Seq.Sub0
+import TcpLayer.Effect.Conn.ReopenNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -153,7 +154,7 @@ theorem runs_clear_spec {E : Type}
 
 theorem reopenState_none_total :
     ∃ rs, conn.ReopenState.NONE = rs ∧ rs.saved = none ∧ rs.from_tw = false := by
-  unfold conn.ReopenState.NONE
+  rewrite [conn.ReopenState.NONE_eq]
   exact ⟨_, rfl, rfl, rfl⟩
 
 /-! ## 4. `conn.Conn.time_wait_due` -/

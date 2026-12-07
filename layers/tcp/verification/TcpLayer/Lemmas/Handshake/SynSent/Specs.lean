@@ -30,6 +30,8 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Conn.SetRetransmit
+import TcpLayer.Effect.Conn.TxTsval
 
 /-! # Phase 1 per-function `*_spec` lemmas for `SYN-SENT` arrival and `reset`
 
@@ -82,7 +84,7 @@ theorem tx_tsval_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ tv : U32, conn.Conn.tx_tsval bR bM eR eM c = ok tv := by
-  simp only [conn.Conn.tx_tsval, TcpEffect.wire_eq, bind_ok]
+  simp only [conn.Conn.tx_tsval_eq, TcpEffect.wire_eq, bind_ok]
   exact ⟨_, rfl⟩
 
 theorem sample_spec {B E : Type}
@@ -139,7 +141,7 @@ theorem set_retransmit_spec {B E : Type}
       w.val =
         min at'.val (min c.timers.persist.val
           (min c.timers.time_wait.val (min c.timers.ack.val c.timers.idle.val))) := by
-  unfold conn.Conn.set_retransmit
+  rewrite [conn.Conn.set_retransmit_eq]
   obtain ⟨w, hw, hwv⟩ := TcpEffect.settle_exists { c.timers with retransmit := at' }
   rw [hw, bind_ok]
   exact ⟨w, rfl, by have h := hwv; dsimp only at h; omega⟩

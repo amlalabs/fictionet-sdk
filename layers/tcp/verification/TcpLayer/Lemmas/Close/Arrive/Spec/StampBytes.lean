@@ -35,6 +35,7 @@ import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.User.SeatIss
 import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -359,10 +360,10 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
   have hut0 : userTimeoutVal c_pre_idle = seq.FAR := by unfold userTimeoutVal; simp [c_pre_idle, hclosed]
   rw [hka0, hut0] at harm0 hidl0v
   have hidl0_eq : idl0 = seq.FAR := UScalar.eq_of_val_eq (by simpa using hidl0v)
-  have hw0_eq : w0 = seq.FAR := UScalar.eq_of_val_eq (by rw [hw0v, hidl0_eq]; simp [c_pre_idle, conn.Timers.NONE])
+  have hw0_eq : w0 = seq.FAR := UScalar.eq_of_val_eq (by rw [hw0v, hidl0_eq]; simp [c_pre_idle, conn.Timers.NONE_eq])
   rw [hidl0_eq, hw0_eq] at harm0
   have htim_none : ({ conn.Timers.NONE with idle := seq.FAR, wake := seq.FAR } : conn.Timers) = conn.Timers.NONE := by
-    simp [conn.Timers.NONE]
+    simp [conn.Timers.NONE_eq]
   let c_idle := { c_pre_idle with incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR }
   have harm0' : alive.Conn.arm_idle iR iM eR eM c_pre_idle = ok c_idle := by
     rw [harm0]; congr 1; simp only [c_pre_idle, c_idle, htim_none]

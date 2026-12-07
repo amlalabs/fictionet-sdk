@@ -21,6 +21,12 @@ import TcpLayer.Effect.Tcp.HostAbort
 import TcpLayer.Effect.User.AbortRefusal
 import TcpLayer.Effect.User.Abort
 import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Effect.Conn.IcmpReportNone
+import TcpLayer.Effect.Conn.RefreshHasReport
+import TcpLayer.Effect.Conn.ResetTsval
+import TcpLayer.Effect.Conn.TakeReport
+import TcpLayer.Effect.Conn.TimeWaitDue
+import TcpLayer.Effect.Conn.TxTsval
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -208,7 +214,7 @@ theorem tx_tsval_spec (c : conn.Conn B E) :
     ∃ tv : U32, conn.Conn.tx_tsval iR iM eR eM c = ok tv ∧
       UInt32.ofNat tv.val = UInt32.ofNat c.now.val + UInt32.ofNat c.send_cold.ts_offset.val := by
   obtain ⟨w, hw, hwv⟩ := TcpLayerArrive.wire_val c.now
-  unfold conn.Conn.tx_tsval
+  rewrite [conn.Conn.tx_tsval_eq]
   rw [hw]; simp only [bind_ok]
   refine ⟨core.num.U32.wrapping_add w c.send_cold.ts_offset, rfl, ?_⟩
   have hwa : (core.num.U32.wrapping_add w c.send_cold.ts_offset).val =
@@ -250,7 +256,7 @@ theorem reset_tsval_spec (c : conn.Conn B E) :
     conn.Conn.reset_tsval iR iM eR eM c = ok (negotiatedResetTimestampValue c) := by
   have same (s : conn.Stamps) (h : c.incarnation.agreed.stamps = s) :
       { c with incarnation.agreed.stamps := s } = c := by rw [← h]
-  unfold conn.Conn.reset_tsval negotiatedResetTimestampValue
+  rewrite [conn.Conn.reset_tsval_eq]; unfold negotiatedResetTimestampValue
   cases h : c.incarnation.agreed.stamps
   · simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
   · simp only [h, bind_ok, uncurry_apply_pair, ↓reduceIte, same _ h, tx_tsval_value]
@@ -289,7 +295,7 @@ theorem abort_spec (c : conn.Conn B E) :
   obtain ⟨tv, htv, htvv⟩ := tx_tsval_spec iR iM eR eM c
   have htv_eq : ∀ d : conn.Conn B E, d.now = c.now → d.send_cold.ts_offset = c.send_cold.ts_offset →
       conn.Conn.tx_tsval iR iM eR eM d = ok tv := fun d h1 h2 => by
-    unfold conn.Conn.tx_tsval at htv ⊢; rw [h1, h2]; exact htv
+    rewrite [conn.Conn.tx_tsval_eq] at htv ⊢; rw [h1, h2]; exact htv
   have hag_eta : ∀ st : conn.Stamps, c.agreed.stamps = st →
       { c.agreed with stamps := st } = c.agreed := fun st h => by cases h; rfl
   cases hs : c.state with
@@ -375,7 +381,7 @@ theorem isTimeWaitDue_eq_true_iff {B E : Type} (c : conn.Conn B E) (now : U64) :
 /-- `Conn::time_wait_due` equals `ok (isTimeWaitDue c now)`. -/
 theorem time_wait_due_spec (c : conn.Conn B E) (now : U64) :
     conn.Conn.time_wait_due iR iM eR eM c now = ok (isTimeWaitDue c now) := by
-  unfold conn.Conn.time_wait_due isTimeWaitDue; simp only [TcpLayerTier1.reached_eq_le_lt]
+  rewrite [conn.Conn.time_wait_due_eq]; unfold isTimeWaitDue; simp only [TcpLayerTier1.reached_eq_le_lt]
   cases hst : c.state <;> simp [hst]
   by_cases hlt : c.timers.time_wait < seq.FAR
   · by_cases hle : now ≥ c.timers.time_wait
@@ -423,13 +429,13 @@ theorem take_report_spec (c : conn.Conn B E) :
         (o = none → reportCount c.reports = 0 ∧ rs = { c.reports with pending := false }) ∧
         (o ≠ none → reportCount rs + 1 = reportCount c.reports ∧
           rs.pending = decide (reportCount rs ≠ 0))) := by
-  unfold conn.Conn.take_report conn.Conn.refresh_has_report
+  rewrite [conn.Conn.take_report_eq]; simp only [conn.Conn.refresh_has_report_eq]
   cases hp : c.reports.pending
   · exact ⟨none, c.reports, by simp [hp], fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
   · cases hc : c.reports.close <;> cases hu : c.reports.urgent <;>
       cases hi : c.reports.icmp.active <;> cases hr : c.reports.r1 <;>
       by_cases ha : 0 < c.reports.abandoned.val <;>
-      simp [hp, hc, hu, hi, hr, ha, firstReport, reportCount, conn.IcmpReport.NONE] <;> omega
+      simp [hp, hc, hu, hi, hr, ha, firstReport, reportCount, conn.IcmpReport.NONE_eq] <;> omega
 
 end conn
 

@@ -17,6 +17,8 @@ import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Congestion.SackWindow
 import TcpLayer.Effect.Ring.Write
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Conn.Room
+import TcpLayer.Effect.Conn.SetAck
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -589,7 +591,7 @@ theorem ring_write_count (r r' : ring.Ring B) (data : Slice U8) (taken : Usize)
 theorem room_val (x : conn.Conn B E) (v : U64) (h : conn.Conn.room iR iM eR eM x = ok v) :
     ∃ st, iR.as_ref x.recv_buffer.storage = ok st ∧
       v.val = st.length - x.recv_buffer.len.val ∧ x.recv_buffer.len.val ≤ st.length := by
-  unfold conn.Conn.room at h
+  rewrite [conn.Conn.room_eq] at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
   rw [TcpEffect.room_query_eq] at hi
   obtain ⟨st, hst, hi⟩ := Library.bind_ok_inv hi
@@ -614,7 +616,7 @@ theorem text_taken_frame (y d : conn.Conn B E) (h : arrive.Conn.text_taken iR iM
     · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
     · split at h
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
-        unfold conn.Conn.set_ack at h
+        rewrite [conn.Conn.set_ack_eq] at h
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩
       · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩

@@ -28,6 +28,8 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Congestion.Flight
+import TcpLayer.Effect.Conn.ClearLimitedTransmit
+import TcpLayer.Effect.Conn.TxTsval
 
 /-! # TcpLayerTopCloseArriveUnaSpec: advance_una_cubic, advance_una_cold and the Karn sample -/
 
@@ -174,7 +176,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     else c.incarnation.send_cold
   let cleared := { c with incarnation.cold_mask := mask, incarnation.send_cold := cold }
   have clearedRun : conn.Conn.clear_limited_transmit iR iM eR eM c = ok cleared := by
-    unfold conn.Conn.clear_limited_transmit
+    rewrite [conn.Conn.clear_limited_transmit_eq]
     simp only [lift, bind_ok]
     split <;> rename_i h <;>
       simp only [cleared, mask, cold, limited, h, Bool.false_eq_true, ↓reduceIte]
@@ -422,7 +424,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   have observation : AckRttObservation iR iM eR eM c stamps ack rtt' hvalid := by
     intro tv run
     have replay : conn.Conn.tx_tsval iR iM eR eM c0 = ok tv := by
-      unfold conn.Conn.tx_tsval at run ⊢
+      rewrite [conn.Conn.tx_tsval_eq] at run ⊢
       dsimp only [c0, cleared]
       rw [coldFrame.2.2.2.2.2.2.1]
       exact run

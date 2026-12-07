@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # Phase 3 (close): the LAST-ACK row the ACK of our FIN closes (`lastAck_close_row`)
 
@@ -191,7 +192,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
         · intro _
           refine ⟨?_, ?_, ?_⟩
           · rw [hackow, howes, h31, hreset]; try rfl
-          · rw [htimers]; simp [conn.Timers.NONE]
+          · rw [htimers]; simp [conn.Timers.NONE_eq]
           · rw [h2, hcl]
         · intro hl; rw [hcl] at hl; cases hl
         · intro hf; rw [hcl] at hf; exact hf.elim }

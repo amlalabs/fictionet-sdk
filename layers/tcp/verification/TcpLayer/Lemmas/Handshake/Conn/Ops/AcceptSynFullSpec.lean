@@ -33,6 +33,12 @@ import TcpLayer.Effect.User.MssFor
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.User.OpenActiveRefusal
 import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.Conn.CcDefault
+import TcpLayer.Effect.Conn.EcnStateOff
+import TcpLayer.Effect.Conn.SendColdEmpty
+import TcpLayer.Effect.Conn.SettingsDefault
+import TcpLayer.Effect.Conn.SynTimestampOffer
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -164,9 +170,9 @@ theorem start_sending_with_initial_count_spec {B E : Type}
     hstart_eq, hstart_eq, hstart_eq, hstart_eq, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, rfl, rfl, rfl, hsh_le, by rw [hsh_eq, Slice.len_val],
     rfl, rfl, rfl, rfl, rfl,
-    by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
-    by simp [conn.Timers.NONE], by simp [conn.Timers.NONE],
-    by simpa [conn.Timers.NONE] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, empty, by simp only [conn.SendCold.EMPTY],
+    by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq],
+    by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq],
+    by simpa [conn.Timers.NONE_eq] using hw, (cold_mask_val_and_eq hcd).trans hcd0⟩, empty, by simp only [conn.SendCold.EMPTY_eq],
     rfl, hstart_eq⟩
 
 theorem start_sending_full_spec {B E : Type}
@@ -403,7 +409,7 @@ theorem agree_full_spec {B E : Type}
     | .Current => c.settings.offer_timestamps
     | .Off => false
     | .On => true
-  simp only [conn.Conn.syn_timestamp_offer]
+  simp only [conn.Conn.syn_timestamp_offer_eq]
   rw [bind_eq_ok (v := tsOffer) (by unfold tsOffer; cases c.incarnation.send_cold.active_ts_offer <;> rfl)]
   let tsTuple : U32 × conn.Stamps × conn.KarnRtt × conn.RecvCold :=
     if tsOffer then
@@ -447,7 +453,7 @@ theorem agree_full_spec {B E : Type}
       simp only [peer, d, o, v6, hn, hm, Bool.false_eq_true, ↓reduceIte] at hi3 <;>
       simp only [hn, hm, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hi3, hi4]
     all_goals
-      simp only [conn.Conn.syn_timestamp_offer]
+      simp only [conn.Conn.syn_timestamp_offer_eq]
       rw [bind_eq_ok (v := tsOffer) (by unfold tsOffer; cases c.incarnation.send_cold.active_ts_offer <;> rfl)]
       rw [show core.option.Option.is_some stamps = stamps.isSome from rfl]
       rw [bind_eq_ok (v := options) (by unfold options; split <;> rfl)]
@@ -671,27 +677,27 @@ theorem open_active_ecn_spec {B E : Type}
     refine ⟨?_, ?_, ?_, ?_, ?_, hka, hut, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_, rfl,
       ?_, ?_, ?_, ?_⟩
     · change conn.Settings.DEFAULT.nagle = .On
-      simp [conn.Settings.DEFAULT]
+      simp [conn.Settings.DEFAULT_eq]
     · have farAnd : (seq.FAR &&& seq.FAR) = seq.FAR := by
         apply UScalar.eq_of_val_eq
         simp only [UScalar.val_and, Nat.and_self]
-      simp [c0, conn.Settings.DEFAULT, farAnd]
+      simp [c0, conn.Settings.DEFAULT_eq, farAnd]
     · change conn.Settings.DEFAULT.ack_delay_ms = 0#u64
-      simp [conn.Settings.DEFAULT]
+      simp [conn.Settings.DEFAULT_eq]
     · change conn.Settings.DEFAULT.keep_alive_ms = seq.FAR
-      simp [conn.Settings.DEFAULT]
+      simp [conn.Settings.DEFAULT_eq]
     · change conn.Settings.DEFAULT.user_timeout_ms = seq.FAR
-      simp [conn.Settings.DEFAULT]
+      simp [conn.Settings.DEFAULT_eq]
     · change conn.Settings.DEFAULT.tos = 0#u8
-      simp [conn.Settings.DEFAULT]
+      simp [conn.Settings.DEFAULT_eq]
     · change conn.Settings.DEFAULT.hop_limit = none
-      simp [conn.Settings.DEFAULT]
-    · simp [c0, conn.Settings.DEFAULT, conn.EcnState.OFF]
-    · simp [c0, conn.Cc.DEFAULT]
+      simp [conn.Settings.DEFAULT_eq]
+    · simp [c0, conn.Settings.DEFAULT_eq, conn.EcnState.OFF_eq]
+    · simp [c0, conn.Cc.DEFAULT_eq]
     · change conn.Settings.DEFAULT.offer_timestamps = false
-      simp [conn.Settings.DEFAULT]
+      simp [conn.Settings.DEFAULT_eq]
     · change conn.Settings.DEFAULT.reports = .On
-      simp [conn.Settings.DEFAULT]
+      simp [conn.Settings.DEFAULT_eq]
   obtain ⟨nagle, idle, ackDelay, keepAlive, userTimeout, keepAliveAt, userTimeoutAt,
     retries, r2, r2Syn, unaSince, r1, negativeAdvice, tos, hop, challenge, ecn, cc,
     timestamps, reports⟩ := h1_set

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,7 +58,7 @@ theorem unsent_of_empty {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (edge : row.recv.edge.val ≤ row.recv.next.val + 65535)
     (marker : row.incarnation.send_cold.crossing = conn.SendCold.EMPTY.crossing) :
     UnsentWnd row ∧ UnsentCrossing row :=
-  unsent_of_fields (by omega) (by rw [marker]; simp [conn.SendCold.EMPTY])
+  unsent_of_fields (by omega) (by rw [marker]; simp [conn.SendCold.EMPTY_eq])
 
 /-- **The LISTEN accept.** The row `accept_syn` makes has the two unsent reads. -/
 theorem accept_syn_unsent {B E : Type}

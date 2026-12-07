@@ -25,6 +25,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Arrive.Text.NoText
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # TcpLayerTopCloseArriveTextSpec: arrive_text on a non-receiving row -/
 
@@ -130,11 +131,11 @@ theorem arrive_text_nonreceiving_timer_spec (c : conn.Conn B E)
       ⟨_, run, rfl, rfl, rfl, rfl⟩
     obtain ⟨final, resetRun, resetClock, resetRtt, resetState, resetTimers⟩ := completed
     refine ⟨final, execute final (.reset reset resetRun),
-      Or.inr (by simp [resetTimers, conn.Timers.NONE]), ?_,
+      Or.inr (by simp [resetTimers, conn.Timers.NONE_eq]), ?_,
       resetClock.trans clock, resetRtt.trans rtt,
-      Or.inr (Or.inr ⟨resetState, by simp [resetTimers, conn.Timers.NONE]⟩)⟩
+      Or.inr (Or.inr ⟨resetState, by simp [resetTimers, conn.Timers.NONE_eq]⟩)⟩
     intro finite
-    exact False.elim (finite (by simp [resetTimers, conn.Timers.NONE]))
+    exact False.elim (finite (by simp [resetTimers, conn.Timers.NONE_eq]))
   · exact ⟨next, execute next (.below (Nat.lt_of_not_le reset)),
       timer, (fun _ => by rw [sender]; exact ⟨rfl, rfl⟩), clock, rtt, retransmit.imp_right Or.inl⟩
 

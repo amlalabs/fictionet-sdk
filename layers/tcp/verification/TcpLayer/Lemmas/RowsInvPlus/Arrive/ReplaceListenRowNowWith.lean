@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -601,7 +602,7 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
   have hfar : ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } } :
       conn.Conn Bf Rn).send_cold.path_mss = seq.FAR := by
     change row'.send_cold.path_mss = seq.FAR
-    rw [hcold]; simp [conn.SendCold.EMPTY]
+    rw [hcold]; simp [conn.SendCold.EMPTY_eq]
   exact TcpLayerTopRowPath.RowPathCong.fresh hfar (fun cfg => by
     rw [hproto']
     simpa using TcpLayerTopRowPath.pathLimit_append_quiet cfg [] [.received rx]

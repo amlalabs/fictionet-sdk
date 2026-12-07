@@ -55,6 +55,11 @@ import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Conn.ChallengeLimitDefault
+import TcpLayer.Effect.Conn.EcnStateOff
+import TcpLayer.Effect.Conn.RecvColdEmpty
+import TcpLayer.Effect.Conn.SendColdEmpty
+import TcpLayer.Effect.Conn.TimersNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -472,7 +477,7 @@ theorem rowRecovery_tw_reopen
     hrtoEst
     hlastSend
     (DeferredOriginRowInv.of_clear hhandoff
-      (Or.inl (by simp [facts.timers, conn.Timers.NONE]))
+      (Or.inl (by simp [facts.timers, conn.Timers.NONE_eq]))
       (by
         intro pre hpre
         rw [hent] at hpre
@@ -489,9 +494,9 @@ theorem rowRecovery_tw_reopen
           simp [deferredRtoOrigin, prefixes, prefixesAux]
         · rw [← hent]; exact hdef)
       (IdleProbeFar.of_far facts.probe_since))
-    (UnaSinceFar.of_disarmed (by simp [facts.timers, conn.Timers.NONE]))
+    (UnaSinceFar.of_disarmed (by simp [facts.timers, conn.Timers.NONE_eq]))
     (ResentSync.of_fresh (by rw [facts.send_max, facts.send_una])
-      (by simp [facts.send_cold, conn.SendCold.EMPTY])
+      (by simp [facts.send_cold, conn.SendCold.EMPTY_eq])
       (by rw [hent]; exact timerResentPosition_bit_quiet_received _ _ _ _ hquiet0 _)
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
     (TcpLayerTopRowRecovery.dupIdle_of_zero (by
@@ -508,7 +513,7 @@ theorem rowRecovery_tw_reopen
     (TcpLayerTopRowRecovery.FastGate.of_not_fast
       (fun _ hne => (hne (by rw [facts.send_next, facts.send_max])).elim)
       (fun _ _ ho => facts.sack_repair ho)
-      (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by simp [facts.send_cold, conn.SendCold.EMPTY]))
+      (fun _ => TcpLayerTopRowRecovery.LimitedOk.of_zero (by simp [facts.send_cold, conn.SendCold.EMPTY_eq]))
       (by rw [facts.cong_recovery]; exact fun h0 => nomatch h0))
     (by
       intro _ _ _ fast
@@ -540,13 +545,13 @@ theorem rowReads_tw_reopen
   have notAwaited : c'.incarnation.send_cold.crossing ≠ .Awaited := by
     change c'.send_cold.crossing ≠ .Awaited
     rw [facts.send_cold]
-    simp [conn.SendCold.EMPTY]
+    simp [conn.SendCold.EMPTY_eq]
   obtain ⟨wnd, marker⟩ := unsent_of_fields window notAwaited
   -- The reopened row is in SYN-RECEIVED.
   refine RowReads.of_states [.SynReceived] (state_mem_single facts.state) ?_
   states_rest
   case first_syn_ack =>
-    exact firstSynAck_of_gone_unsent (by rw [facts.send_cold]; simp [conn.SendCold.EMPTY])
+    exact firstSynAck_of_gone_unsent (by rw [facts.send_cold]; simp [conn.SendCold.EMPTY_eq])
       (Or.inr (facts.send_max.trans facts.send_iss.symm))
   case fin_past_iss =>
     exact finPastIss_of_not_sent (fun at' h => by rw [facts.send_fin] at h; cases h)
@@ -558,7 +563,7 @@ theorem rowReads_tw_reopen
     exact fastUnaLe_of_not_fast (by rw [facts.cong_recovery]; intro h; cases h)
   case iss_guard =>
     -- the reopened row holds no hold and opens with the initial window of its send MSS
-    refine issGuard_of_iw (by rw [facts.ecn]; simp [conn.EcnState.OFF]) ?_ ?_
+    refine issGuard_of_iw (by rw [facts.ecn]; simp [conn.EcnState.OFF_eq]) ?_ ?_
     · rw [facts.cong_mss]
       exact Nat.pos_of_ne_zero (fun z => usable (UScalar.eq_of_val_eq z))
     · rw [facts.cong_cwnd, facts.cong_mss]
@@ -588,14 +593,14 @@ theorem rowReads_tw_reopen
   case ka_off_probes =>
     exact kaOffProbes_of_zero facts.probes_unanswered
   case ecn_off_quiet =>
-    exact ecnOffQuiet_of_clear (by rw [facts.ecn]; simp [conn.EcnState.OFF])
+    exact ecnOffQuiet_of_clear (by rw [facts.ecn]; simp [conn.EcnState.OFF_eq])
   case ecn_may_mark =>
     exact fun _ _ ready _ => absurd (ready facts.state)
       (by rw [facts.send_iss, facts.send_max]; exact Nat.lt_irrefl _)
   case challenge_sync =>
     exact challengeSync_of_zero
-      (by rw [facts.challenge]; simp [conn.ChallengeLimit.DEFAULT])
-      (by rw [facts.challenge]; simp [conn.ChallengeLimit.DEFAULT])
+      (by rw [facts.challenge]; simp [conn.ChallengeLimit.DEFAULT_eq])
+      (by rw [facts.challenge]; simp [conn.ChallengeLimit.DEFAULT_eq])
   case probe_sync =>
     exact fun _ => by
       rw [facts.probe_seen, facts.probe_answered, hproto]
@@ -613,7 +618,7 @@ theorem rowReads_tw_reopen
   case reopened_settled =>
     exact reopenedSettled_of_not_awaited notAwaited
   case fin_ack_owed =>
-    exact finAckOwed_of_far (by rw [facts.timers]; simp [conn.Timers.NONE])
+    exact finAckOwed_of_far (by rw [facts.timers]; simp [conn.Timers.NONE_eq])
   case awaited_fresh =>
     exact awaitedFresh_of_not_awaited notAwaited
   case synrecv_max =>
@@ -638,14 +643,14 @@ theorem rowReads_tw_reopen
   case isn_due_passive =>
     exact isnDuePassive_of_reopened (by rw [facts.reopen])
   case syn_recv_unheld =>
-    exact synRecvUnheld_of_clear (by rw [facts.ecn]; simp [conn.EcnState.OFF])
+    exact synRecvUnheld_of_clear (by rw [facts.ecn]; simp [conn.EcnState.OFF_eq])
   case syn_timers_quiet =>
-    exact synTimersQuiet_of_vals (by rw [facts.timers]; simp [conn.Timers.NONE])
-      (by rw [facts.timers]; simp [conn.Timers.NONE])
+    exact synTimersQuiet_of_vals (by rw [facts.timers]; simp [conn.Timers.NONE_eq])
+      (by rw [facts.timers]; simp [conn.Timers.NONE_eq])
       facts.probes_unanswered
   case seat_reads =>
-    exact seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF]) hhandoff
-      (by rw [facts.ecn]; simp [conn.EcnState.OFF]) (by
+    exact seatReads_of_zero (by rw [facts.ecn]; simp [conn.EcnState.OFF_eq]) hhandoff
+      (by rw [facts.ecn]; simp [conn.EcnState.OFF_eq]) (by
         -- the reopen carries setting calls and the SYN: no reduction (`reopenCarried`)
         have hent : entries cNew.log = entries (settingsCarried old) ++ [.received y_syn m] := by
           show entries (cNew.carried ++ cNew.own) = _
@@ -665,12 +670,12 @@ theorem rowReads_tw_reopen
     exact synRecvFresh_of_cong
       { mss_eq := facts.cong_mss
         not_fast := by rw [facts.cong_recovery]; intro h; cases h
-        prev_loss_zero := by rw [facts.send_cold]; simp [conn.SendCold.EMPTY]
+        prev_loss_zero := by rw [facts.send_cold]; simp [conn.SendCold.EMPTY_eq]
         iw_cap := by
           rw [facts.cong_cwnd, facts.cong_mss]
           unfold initialWindow initialWindowSegments
           split_ifs <;> omega
-        early_far := by rw [facts.recv_cold]; simp [conn.RecvCold.EMPTY]
+        early_far := by rw [facts.recv_cold]; simp [conn.RecvCold.EMPTY_eq]
         recover_unsent := fun _ _ => facts.cong_recover }
   case rto_armed =>
     exact rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max])

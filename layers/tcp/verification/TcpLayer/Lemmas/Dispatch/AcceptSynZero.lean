@@ -28,6 +28,7 @@ import TcpLayer.Effect.User.SeatIss
 import TcpLayer.Effect.User.StartSending
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.Tcp.TakeOwed
+import TcpLayer.Effect.Conn.SendColdEmpty
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -269,7 +270,7 @@ private theorem start_sending_path_and_offer (x d : conn.Conn B E)
     rw [arm_idle_cold iR iM eR eM _ _ startRun]
     rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
     rw [← ok_inj settleRun]
-    simp [conn.Conn.send_cold, conn.SendCold.EMPTY, TcpEffect.initializedSendRow]
+    simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq, TcpEffect.initializedSendRow]
 
 /-- `seat_iss` leaves the Timestamps setting. -/
 private theorem seat_iss_offer (x d : conn.Conn B E) (iss : U32)
