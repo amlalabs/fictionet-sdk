@@ -22,7 +22,7 @@
 //!   32-octet source in [`Config`]. The sources cover TCP initial sequence numbers
 //!   ([`Config::isn_key`], RFC 6528), TCP ephemeral ports ([`Config::ports`],
 //!   RFC 6056), Neighbor Discovery timers and DAD nonces
-//!   ([`Config::link_sources`], RFC 4861 and RFC 7527), DHCPv4
+//!   ([`Config::link_sources`], RFC 4861 and RFC 7527), the `DHCPv4` client
 //!   ([`Config::dhcp`]), and DNS ([`Config::dns`]). The stack reads nothing
 //!   from the machine, its randomness included. [`Config::new`] takes every
 //!   source from the caller, who draws each independently from the platform's
