@@ -207,7 +207,9 @@ theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     LinkLayerNdWire.emit_dad_own_update hemit
   obtain ⟨⟨entry, back⟩, indexRun, value, writeback⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.nd.own.to_slice idx (by simp [Slice.length, Array.val_to_slice, hown4]; exact hidx4))
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective (indexRun.symm.trans selected))
+  obtain ⟨sameEntry, sameBack⟩ := Prod.mk.inj (Result.ok_injective (indexRun.symm.trans selected))
+  rw [sameEntry] at value
+  rw [sameBack] at writeback
   have hteq : tested = o := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
     rw [ho] at h1; simp only [Array.val_to_slice] at value; rw [value]; exact (Option.some.inj h1).symm
