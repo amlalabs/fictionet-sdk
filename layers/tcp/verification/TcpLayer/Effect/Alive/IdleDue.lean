@@ -279,9 +279,11 @@ private theorem closeTail_to_run {row : conn.Conn B E} {r : Bool × conn.Conn B 
   obtain ⟨closed, hd, out⟩ := bind_ok_inv h
   obtain ⟨send, recv, early, sacked, hs, hc, he, hk, close⟩ :=
     (delete_timed_out_effect iR iM eR eM row report closed).mp hd
-  have why : report = closeReport row := by
+  have result : (if row.incarnation.send.max > row.incarnation.send.una then ok conn.CloseReport.UserTimeout
+      else ok conn.CloseReport.Aborted) = ok (closeReport row) := by
     unfold closeReport
-    split at hr ⊢ <;> exact (Result.ok_injective hr).symm
+    split <;> rfl
+  have why := Result.ok_injective (hr.symm.trans result)
   subst why
   exact ⟨send, recv, early, sacked, closed, (Result.ok_injective out).symm, hs, hc, he, hk, close⟩
 
