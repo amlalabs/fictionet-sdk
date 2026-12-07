@@ -73,11 +73,12 @@ def arrive.Conn.hold_fin_loop
   (es : conn.EcnState) (sc : conn.SendCold) (i20 : Std.U64) (b4 : Bool)
   (i21 : Std.Usize) (i22 : Std.U64) (a2 : Array Std.U64 4#usize)
   (i23 : Std.Usize) (kept : Std.U64) (c1 : conn.Cc) (i24 : Std.U64)
-  (o3 : Option conn.RecoveryExit) (s2 : conn.Settings) (b5 : Bool) (b6 : Bool)
-  (i25 : Std.U64) (b7 : conn.Bound) (r1 : conn.Reset) (i26 : Std.U64)
-  (r2 : conn.Reports) (rs : conn.ReopenState) (r3 : assemble.Runs E)
-  (r4 : ring.Ring B) (r5 : ring.Ring B) (r6 : assemble.Runs E)
-  («at» : Std.U64) (i27 : Std.Usize) :
+  (o3 : Option conn.RecoveryExit) (s2 : conn.Settings)
+  (tc1 : fictionet_core.rtt.TcpConfig) (b5 : Bool) (b6 : Bool) (i25 : Std.U64)
+  (b7 : conn.Bound) (r1 : conn.Reset) (i26 : Std.U64) (r2 : conn.Reports)
+  (rs : conn.ReopenState) (r3 : assemble.Runs E) (r4 : ring.Ring B)
+  (r5 : ring.Ring B) (r6 : assemble.Runs E) («at» : Std.U64)
+  (i27 : Std.Usize) :
   Result (conn.Conn B E)
   := do
   if i27 < r6.len
@@ -159,6 +160,7 @@ def arrive.Conn.hold_fin_loop
               },
             recovery_exit := o3,
             settings := s2,
+            next_rtt_config := tc1,
             owes := b5,
             changed := b6,
             now := i25,
@@ -241,6 +243,7 @@ def arrive.Conn.hold_fin_loop
               },
             recovery_exit := o3,
             settings := s2,
+            next_rtt_config := tc1,
             owes := b5,
             changed := b6,
             now := i25,
@@ -260,8 +263,8 @@ def arrive.Conn.hold_fin_loop
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t
         s1 next i8 i9 i10 i11 b2 c t1 o tc o1 i12 i13 a1 b3 i14 i15 i16 i17 i18
-        i19 o2 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept c1 i24 o3 s2 b5 b6 i25
-        b7 r1 i26 r2 rs r3 r4 r5 r6 «at» i28
+        i19 o2 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept c1 i24 o3 s2 tc1 b5 b6
+        i25 b7 r1 i26 r2 rs r3 r4 r5 r6 «at» i28
   else
     ok
       {
@@ -329,6 +332,7 @@ def arrive.Conn.hold_fin_loop
           },
         recovery_exit := o3,
         settings := s2,
+        next_rtt_config := tc1,
         owes := b5,
         changed := b6,
         now := i25,
@@ -390,9 +394,9 @@ def arrive.Conn.hold_fin
       self.incarnation.recv_cold.sack_recent
       self.incarnation.recv_cold.sack_recent_len
       self.incarnation.recv_cold.early_fin self.incarnation.cc
-      self.incarnation.isn_chosen_at self.recovery_exit self.settings 
-      self.owes self.changed self.now self.bound self.reset self.generation
-      self.reports self.reopen self.sacked self.send_buffer self.recv_buffer
-      self.early «at» 0#usize
+      self.incarnation.isn_chosen_at self.recovery_exit self.settings
+      self.next_rtt_config self.owes self.changed self.now self.bound
+      self.reset self.generation self.reports self.reopen self.sacked
+      self.send_buffer self.recv_buffer self.early «at» 0#usize
 
 end fictionet_layer_tcp

@@ -464,7 +464,7 @@ theorem changedRows_after_emit
         .reset, .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin,
         .recvNext, .recvEdge, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
         .offerTimestamps, .activeTsOffer, .stamps]
-        (by row_same <;> first | (rw [hcore.recv_buffer_eq]) | (exact hpost.r2_syn_ms_eq))
+        (by row_same <;> first | (rw [hcore.recv_buffer_eq]) | (exact hpost.r2_syn_ms_eq) | (exact hpost.next_rtt_config_eq))
         (by
           row_rest
           case coldMaskSound =>

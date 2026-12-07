@@ -567,7 +567,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
         .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling,
         .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
-        (by row_same)
+        (by row_same; rw [htk.next_rtt_config, inRangeFacts.next_rtt_config_kept])
         (by
           row_rest
           case coldMaskSound =>

@@ -204,7 +204,7 @@ theorem tick_row_idle_rel_with_timing
         (by rw [hrow]; exact runsInv_cleared _ _ _ _)
         (by rw [hrow]; exact runsInv_cleared _ _ _ _)
         (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
-        (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
+        (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
         (by rw [hrow]; rfl)
         (by rw [hrow])
         (by rw [hrow]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)

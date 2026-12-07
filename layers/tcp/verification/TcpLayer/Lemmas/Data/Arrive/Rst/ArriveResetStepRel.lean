@@ -121,7 +121,8 @@ theorem arrive_reset_step_rel
     (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold' : ColdMaskSound row')
     (hnow' : row'.now.val ≤ s'.clock.val)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -135,7 +136,7 @@ theorem arrive_reset_step_rel
     hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen howes
     hreset hadv_row hretrans_lim htimers hut_at hka_at hka_owed hrtt_cfg hut_ms hka_ms hidle
     hack_delay hchal hreopen_tw hcrep hrep_ph hreports hrx_edge hrx_next hrx_wf htx_wf hrx_st
-    htx_st hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow').1
+    htx_st hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow' hs'_gen hnext_rtt).1
 
 #print axioms arrive_reset_step_rel
 

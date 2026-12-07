@@ -135,19 +135,9 @@ theorem start_sending_with_initial_count_spec {B E : Type}
   simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw]
   obtain ⟨sh, hsh, hsh_le, hsh_eq⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok]
-  obtain ⟨tc, htc, config⟩ := ok_of_spec RttProofs.config_default_spec
-  have valid : (RttProofs.config tc).Valid := by
-    rw [config]
-    simp [RttSpec.Tcp.Config.Valid]
-  rw [htc, bind_ok]
-  obtain ⟨t, ht, initial⟩ := ok_of_spec (RttProofs.tcp_new_spec tc valid)
-  have empty : t.estimate = none := by
-    have mapped : (RttProofs.tcp t).estimate = none := by rw [initial]; rfl
-    cases h : t.estimate with
-    | none => rfl
-    | some value =>
-      simp only [RttProofs.tcp, h, Option.map_some] at mapped
-      cases mapped
+  have hrtt : ∃ t, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok t ∧ t.estimate = none := by
+    unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; exact ⟨_, rfl, rfl⟩
+  obtain ⟨t, ht, empty⟩ := hrtt
   rw [ht, bind_ok]
   obtain ⟨cg, hcg, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
     (by simp [conn.DEFAULT_MSS_V4_eq])
@@ -653,10 +643,7 @@ theorem open_active_ecn_spec {B E : Type}
     simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at hs1
     obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c0.recv_buffer.storage))
     rw [hsh, bind_ok] at hs1
-    have hdef : ∃ tc, fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default = ok tc := ⟨_, rfl⟩
-    obtain ⟨tc, htc⟩ := hdef
-    rw [htc, bind_ok] at hs1
-    have hrtt : ∃ t, fictionet_core.rtt.Tcp.new tc = ok t := by
+    have hrtt : ∃ t, fictionet_core.rtt.Tcp.new c0.next_rtt_config = ok t := by
       unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
     obtain ⟨t, ht⟩ := hrtt
     rw [ht, bind_ok] at hs1

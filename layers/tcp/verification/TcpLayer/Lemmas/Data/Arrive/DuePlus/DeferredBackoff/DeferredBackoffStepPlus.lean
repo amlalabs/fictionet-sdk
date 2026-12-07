@@ -431,6 +431,10 @@ theorem deferred_backoff_step_plus
       have hrc := TcpLayerTopTimersTickDeferredReceipt.ready_isn_chosen_at hready
       by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
         simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;> exact hrc
+    have mNextRtt : marked.next_rtt_config = row.next_rtt_config := by
+      by_cases h1 : TcpLayerTopTimersTickReturnRun.R1Hit ready clk <;>
+        simp only [marked, h1, ↓reduceIte, TcpLayerTopTimersTickRto.clearLimitedTransmit] <;>
+        exact (TcpLayerTopTimersTickDeferredReceipt.readyRowFields_of hready).next_rtt_config
     have hpersRowRto : rowRto.timers.persist = row.timers.persist := by
       rcases hidleCases with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, rfl⟩ <;> exact m45
     have hack_cases : (ackAt = seq.FAR ∨ ackAt = row.timers.ack) ∧
@@ -504,7 +508,8 @@ theorem deferred_backoff_step_plus
         last_keep_alive := hlkaM, keep_alive_owed := by first | exact Or.inl rfl | (cases ko <;> first | exact Or.inl rfl | exact Or.inr ⟨rfl, hon, hko.mp rfl⟩), timers_ack_cases := hack_cases.1, ack_owed_imp := hack_cases.2.1,
         ack_owed_mono := hack_cases.2.2,
         timers_persist_cases := hpers.imp id (fun h0 => h0.trans hpersRowRto),
-        timers_wake_eq := hwake, isn := mIsn, isn_chosen_at := mChosen }
+        timers_wake_eq := hwake, isn := mIsn, isn_chosen_at := mChosen,
+        next_rtt_config := mNextRtt }
   have hcold1 : ColdMaskSound row1 := by
     refine ⟨fun ht => ?_, fun hr => ?_⟩
     · rw [hwf.cold_mask]
@@ -924,7 +929,8 @@ theorem deferred_backoff_step_plus
             | rw [hwf.agreed]
             | rw [hwf.settings]
             | rw [hwf.early]
-            | rw [hwf.send_buffer])
+            | rw [hwf.send_buffer]
+            | rw [hwf.next_rtt_config])
         (by
           row_rest
           case coldMaskSound =>

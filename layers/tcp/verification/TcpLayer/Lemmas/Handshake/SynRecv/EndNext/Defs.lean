@@ -177,6 +177,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   ends_eq : HasFourTuple row'.state → row'.ends = row.ends
   -- `RowsInv` at the slot.
   retrans_wf : row'.retrans.r2_syn_ms = 180000#u64
+  next_rtt_default : row'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   syn_una_iss : HasFourTuple row'.state →
     ((row'.state = .SynSent ∨ row'.state = .SynReceived) → row'.send.una = row'.send.iss) ∧
     (row'.send.una = row'.send.iss →

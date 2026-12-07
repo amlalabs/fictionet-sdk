@@ -100,7 +100,7 @@ private theorem time_wait_closed_slot {cs cs' : Nat → List (Inc Msg)}
   have early := slot.slot_wf.early_runs
   exact slotInv_closed (row0 := row) (row1 := closed) slot four rfl clockBound
     (fun flag => (Bool.or_eq_false_iff.mp flag).1) (fun flag => (Bool.or_eq_false_iff.mp flag).1)
-    cold rfl rfl rfl rfl recv send sack early rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    cold rfl rfl rfl rfl recv send sack early rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw row.cold_mask).1
     rfl rfl rfl rfl
 

@@ -35,6 +35,7 @@ abbrev SentTup (B E : Type) : Type :=
     U64 × U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
     conn.SendCold × conn.RecvCold × conn.Cc × U64 × Option conn.RecoveryExit × conn.Settings ×
+    fictionet_core.rtt.TcpConfig ×
     Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
     assemble.Runs E × ring.Ring B × ring.Ring B × assemble.Runs E × Bool
 
@@ -45,7 +46,7 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
     recv, congestion, rtt, minRtt, rttConfig, opened, isn, probesUnanswered, probeAnswered, twAtFar,
     lastHeard, keepAliveFrom, lastKeepAlive, outstandingSince, keepAliveAt, userTimeoutAt, softError,
     retrans, karn, challenge, ecn, sendCold, recvCold, cc, isnChosenAt, recoveryExit, settings,
-    owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
+    nextRttConfig, owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
     recvBuffer, early, _) =>
     { incarnation := {
         state, ack_owed := ackOwed, idle, resend, keep_alive_owed := keepAliveOwed,
@@ -60,7 +61,7 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
         keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
         retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar,
         isn_chosen_at := isnChosenAt },
-      recovery_exit := recoveryExit, settings, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
+      recovery_exit := recoveryExit, settings, next_rtt_config := nextRttConfig, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
       send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
 
 /-- The retry-timer block of `output.Conn.sent` returns the send state it was given (both

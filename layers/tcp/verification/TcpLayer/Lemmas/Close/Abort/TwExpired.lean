@@ -608,6 +608,8 @@ theorem call_abort_tw_expired
                 rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
             retrans_limits_wf := by
                 rw [hr1_eq]; exact hrows.retrans_limits_wf nm.row r hslI
+            next_rtt_default := by
+                rw [hr1_eq]; exact hrows.next_rtt_default nm.row r hslI
             syn_una_iss_sync := fun hft' => by
                 rw [hst1] at hft'; exact False.elim hft'
             ts_offset_sync := fun hft' => by

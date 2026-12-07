@@ -209,6 +209,7 @@ structure ReadyRowFields (ready row : conn.Conn Bf Rn) (now : U64) : Prop where
   retrans : ready.retrans = row.retrans
   rtt : ready.rtt = row.rtt
   rtt_config : ready.rtt_config = row.rtt_config
+  next_rtt_config : ready.next_rtt_config = row.next_rtt_config
   settings : ready.settings = row.settings
   reports : ready.reports = row.reports
   reopen : ready.reopen = row.reopen
@@ -262,7 +263,7 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
   rcases h.fields_eq with rfl | ⟨_, _, rfl, _⟩
   · exact {
       state := by rw [hrI], send := by rw [hrI], retrans := by rw [hrI], rtt := by rw [hrI],
-      rtt_config := by rw [hrI], settings := by rw [hrI], reports := by rw [hrI],
+      rtt_config := by rw [hrI], next_rtt_config := by rw [hrI], settings := by rw [hrI], reports := by rw [hrI],
       reopen := by rw [hrI], opened := by rw [hrI], probe_answered := by rw [hrI],
       idle := by rw [hrI], keep_alive_ms := by rw [hrI], user_timeout_ms := by rw [hrI],
       now := by rw [hrI], generation := by rw [hrI], ends := by rw [hrI], bound := by rw [hrI],
@@ -285,7 +286,7 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
       owes := by rw [hrI] }
   · exact {
       state := by rw [hrI], send := by rw [hrI], retrans := by rw [hrI], rtt := by rw [hrI],
-      rtt_config := by rw [hrI], settings := by rw [hrI], reports := by rw [hrI],
+      rtt_config := by rw [hrI], next_rtt_config := by rw [hrI], settings := by rw [hrI], reports := by rw [hrI],
       reopen := by rw [hrI], opened := by rw [hrI], probe_answered := by rw [hrI],
       idle := by rw [hrI], keep_alive_ms := by rw [hrI], user_timeout_ms := by rw [hrI],
       now := by rw [hrI], generation := by rw [hrI], ends := by rw [hrI], bound := by rw [hrI],

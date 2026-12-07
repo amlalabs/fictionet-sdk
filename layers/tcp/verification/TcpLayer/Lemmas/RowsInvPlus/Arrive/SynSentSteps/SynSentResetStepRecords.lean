@@ -721,6 +721,7 @@ theorem synSent_reset_step_records
         est_recv_fin := fun he => by cases he
         rx_shift_eq := hRows.rx_shift_eq at_ row hslot
         retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
+        next_rtt_default := hRows.next_rtt_default at_ row hslot
         syn_una_iss_sync := fun hf => hf.elim
         ts_offset_sync := fun hf => hf.elim
         receive_shift_sync := fun hf => hf.elim

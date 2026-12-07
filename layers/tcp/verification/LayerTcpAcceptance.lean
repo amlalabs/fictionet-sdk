@@ -437,6 +437,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       tw_at_far := false, isn_chosen_at := 0#u64 }
   recovery_exit := none
   settings := defSettings
+  next_rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
   owes := false
   changed := false
   now := 0#u64
@@ -630,7 +631,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     simp only [hcr, ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 13563933174366173924)
+  (pin := 11974527077877287953)
 
 /-! ## The segment out -/
 
@@ -689,6 +690,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       tw_at_far := false, isn_chosen_at := 0#u64 }
   recovery_exit := none
   settings := defSettings
+  next_rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
   owes := true
   changed := false
   now := 0#u64
@@ -1492,7 +1494,7 @@ private theorem syn_sent_no_timestamp_offer :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 4115753808829991335)
+  (pin := 6825104949447617116)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -1601,7 +1603,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 10315385019974066982)
+  (pin := 15050979543387622855)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -2209,7 +2211,7 @@ theorem cubic_new_ack_full_wit :
   (refutes := fun claim => by
     have h := (claim asRef asMut asRefRuns asMutRuns nrRow nrRow 0#u64 200#u64 0 (by decide) rfl).2.1
     simp [nrRow, nrFast] at h)
-  (pin := 9924033335956438757)
+  (pin := 10484179127888256640)
 
 #rfc_acceptance TcpLayerNewReno.duplicate_ack_newreno_rfc
   (witness := ⟨nrDup, { nrDup with duplicate_acks := 3#u64 }, .No,
@@ -2638,7 +2640,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
     have h1 := (h.1 ⟨by simp [exConn], hroom, 10, ex_rule1_10⟩).1
     have h2 := congrArg conn.Conn.resend h1
     simp [exConn] at h2)
-  (pin := 10566785706837944847)
+  (pin := 10058970444070652112)
 
 #rfc_acceptance TcpLayerSackRecovery.resent_rfc
   (witness := by
@@ -2651,7 +2653,7 @@ local notation "exLost" => exConn rowA conn.Resend.Lost 8#u64
       (by simp) (by simp)
     have h1 : (10 : Nat) = 10 + 2 := h.1
     omega)
-  (pin := 14653382237732366747)
+  (pin := 14568568637680257368)
 
 #rfc_acceptance TcpLayerSackRecovery.plan_first_rfc
   (witness := by
@@ -2855,7 +2857,7 @@ theorem sample_from_ack_wit :
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 18149543404874448396)
+  (pin := 9215980914034889150)
 
 theorem set_hop_limit_zero_wit :
     conn.Conn.set_hop_limit asRef asMut asRefRuns asMutRuns row (some 0#u8) = ok (false, row) := by

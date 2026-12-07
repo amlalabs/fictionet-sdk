@@ -60,6 +60,7 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   congestion_wf : CongestionWf c'.congestion c'.cc.cubic
   rtt_bounded : (RttProofs.tcp c'.rtt).Bounded
   rtt_config_kept : c'.rtt_config = c.rtt_config
+  next_rtt_config_kept : c'.next_rtt_config = c.next_rtt_config
   send_ring : RingWf lwB c'.send_buffer
   send_storage_length : (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length
   sacked_runs : TcpLayerSackInv.RunsInv lwE c'.sacked (c'.send.una.val + 1) c'.send.max.val
@@ -285,7 +286,7 @@ theorem accept_ack_sync_detail_spec
     obtain ⟨step, c', r, ⟨hrun_all, h3_st, -, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
         basePersist, ⟨baseTw, h3_twf, baseWake⟩, stageSame, stageDuplicate, stageObservation,
         stageHeld, stageTimers, -⟩,
-      haa, -, -, h6_cms, h5_def, h3_wf, h3_bd, h3_rcfg,
+      haa, -, -, h6_cms, h5_def, h3_wf, h3_bd, ⟨h3_rcfg, h3_nrtt⟩,
       h3_bwf, h3_bcap, h3_sk, h3_skcap, h3_iss, h3_una, h3_max, h3_nxt, h_mw,
       h3_rcv, h3_now, h3_en, h3_ag, h3_tbs, h3_tml, h3_na, h3_id, h3_tsr,
       h3_las, h3_ls, h3_ad, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst, h3_kam, h3_utm,
@@ -521,7 +522,7 @@ theorem accept_ack_sync_detail_spec
       exact {
         cold_mask_sound := h6_cms
         deferred_mask := (by rw [h6_st]; rcases hstate with h | h | h | h | h | h <;> (rw [h]; exact h5_def))
-        congestion_wf := h3_wf, rtt_bounded := h3_bd, rtt_config_kept := h3_rcfg, send_ring := h3_bwf
+        congestion_wf := h3_wf, rtt_bounded := h3_bd, rtt_config_kept := h3_rcfg, next_rtt_config_kept := h3_nrtt, send_ring := h3_bwf
         send_storage_length := h3_bcap, sacked_runs := h3_sk, sack_storage_length := h3_skcap
         iss_kept := h3_iss, una_after := h3_una, max_kept := h3_max, next_after := h3_nxt
         max_window_after := h_mw, recv_kept := h3_rcv, clock_kept := h3_now, ends_kept := h3_en
@@ -560,7 +561,7 @@ theorem accept_ack_sync_detail_spec
           cold_mask_sound := h6_cms, deferred_mask := (by
             rw [h6_st]
             cases state : c.state <;> first | exact h5_def | exact (notClosed state).elim)
-          congestion_wf := h3_wf, rtt_bounded := h3_bd, rtt_config_kept := h3_rcfg, send_ring := h3_bwf
+          congestion_wf := h3_wf, rtt_bounded := h3_bd, rtt_config_kept := h3_rcfg, next_rtt_config_kept := h3_nrtt, send_ring := h3_bwf
           send_storage_length := h3_bcap, sacked_runs := h3_sk, sack_storage_length := h3_skcap
           iss_kept := h3_iss, una_after := h3_una, max_kept := h3_max, next_after := h3_nxt
           max_window_after := h_mw, recv_kept := h3_rcv, clock_kept := h3_now, ends_kept := h3_en
@@ -607,7 +608,7 @@ theorem accept_ack_sync_detail_spec
         exact {
           cold_mask_sound := hcms', deferred_mask := (by rw [hc'_eq]; exact h5_def)
           congestion_wf := (by rw [hc'_eq]; exact h3_wf), rtt_bounded := (by rw [hc'_eq]; exact h3_bd)
-          rtt_config_kept := (by rw [hc'_eq]; exact h3_rcfg), send_ring := (by rw [hc'_eq]; exact h3_bwf)
+          rtt_config_kept := (by rw [hc'_eq]; exact h3_rcfg), next_rtt_config_kept := (by rw [hc'_eq]; exact h3_nrtt), send_ring := (by rw [hc'_eq]; exact h3_bwf)
           send_storage_length := (by rw [hc'_eq]; exact h3_bcap)
           sacked_runs := (by rw [hc'_eq]; exact h3_sk)
           sack_storage_length := (by rw [hc'_eq]; exact h3_skcap)
@@ -666,7 +667,7 @@ theorem accept_ack_sync_detail_spec
         exact {
           cold_mask_sound := hcms', deferred_mask := (by rw [hc'_eq]; exact h5_def)
           congestion_wf := (by rw [hc'_eq]; exact h3_wf), rtt_bounded := (by rw [hc'_eq]; exact h3_bd)
-          rtt_config_kept := (by rw [hc'_eq]; exact h3_rcfg), send_ring := (by rw [hc'_eq]; exact h3_bwf)
+          rtt_config_kept := (by rw [hc'_eq]; exact h3_rcfg), next_rtt_config_kept := (by rw [hc'_eq]; exact h3_nrtt), send_ring := (by rw [hc'_eq]; exact h3_bwf)
           send_storage_length := (by rw [hc'_eq]; exact h3_bcap)
           sacked_runs := (by rw [hc'_eq]; exact h3_sk)
           sack_storage_length := (by rw [hc'_eq]; exact h3_skcap)
@@ -749,7 +750,7 @@ theorem accept_ack_sync_detail_spec
         exact {
           cold_mask_sound := hcms', deferred_mask := (by rw [hdef0, hc'_eq])
           congestion_wf := (by rw [hc'_eq]; exact h3_wf), rtt_bounded := (by rw [hc'_eq]; exact h3_bd)
-          rtt_config_kept := (by rw [hc'_eq]; exact h3_rcfg), send_ring := (by rw [hc'_eq]; exact h3_bwf)
+          rtt_config_kept := (by rw [hc'_eq]; exact h3_rcfg), next_rtt_config_kept := (by rw [hc'_eq]; exact h3_nrtt), send_ring := (by rw [hc'_eq]; exact h3_bwf)
           send_storage_length := (by rw [hc'_eq]; exact h3_bcap)
           sacked_runs := (by rw [hc'_eq]; exact h3_sk)
           sack_storage_length := (by rw [hc'_eq]; exact h3_skcap)

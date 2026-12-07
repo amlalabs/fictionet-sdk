@@ -160,6 +160,7 @@ theorem slotInv_ecn_release
       est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
+      next_rtt_default := h.next_rtt_default
       syn_una_iss_sync := h.syn_una_iss_sync
       ts_offset_sync := h.ts_offset_sync
       receive_shift_sync := h.receive_shift_sync

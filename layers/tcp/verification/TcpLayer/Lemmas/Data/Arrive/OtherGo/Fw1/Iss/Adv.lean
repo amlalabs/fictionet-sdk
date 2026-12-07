@@ -333,7 +333,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       left
       simp only [hf] at hmb
       omega
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ends2, agr2,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ends2, agr2,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := hi0 ackInside
   have n_rec : c2.congestion.recover = c.congestion.recover :=

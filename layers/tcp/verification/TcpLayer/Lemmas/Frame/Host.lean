@@ -527,6 +527,7 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
       est_recv_fin := hRows.est_recv_fin at_ row H.slot
       rx_shift_eq := hRows.rx_shift_eq at_ row H.slot
       retrans_limits_wf := hRows.retrans_limits_wf at_ row H.slot
+      next_rtt_default := hRows.next_rtt_default at_ row H.slot
       syn_una_iss_sync := hRows.syn_una_iss_sync at_ row H.slot
       ts_offset_sync := hRows.ts_offset_sync at_ row H.slot
       receive_shift_sync := hRows.receive_shift_sync at_ row H.slot

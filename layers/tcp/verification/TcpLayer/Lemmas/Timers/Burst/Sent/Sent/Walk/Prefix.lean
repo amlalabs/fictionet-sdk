@@ -54,7 +54,7 @@ private def sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) : SentTup
    c.incarnation.user_timeout_at, c.incarnation.soft_error, c.incarnation.retrans,
    c.incarnation.karn, c.incarnation.challenge, c.incarnation.ecn, c.incarnation.send_cold,
    c.incarnation.recv_cold, c.incarnation.cc, c.incarnation.isn_chosen_at, c.recovery_exit,
-   c.settings, c.owes, c.changed, c.now, c.bound, c.reset, c.generation, c.reports, c.reopen,
+   c.settings, c.next_rtt_config, c.owes, c.changed, c.now, c.bound, c.reset, c.generation, c.reports, c.reopen,
    c.sacked, c.send_buffer, c.recv_buffer, c.early, tc)
 
 private theorem tupToConn_sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) :
@@ -202,7 +202,7 @@ private theorem sentTupStep_of_arm {B E : Type}
         selfMid.incarnation.user_timeout_at, selfMid.incarnation.soft_error, rl2,
         selfMid.incarnation.karn, selfMid.incarnation.challenge, es2, selfMid.incarnation.send_cold,
         selfMid.incarnation.recv_cold, selfMid.incarnation.cc, selfMid.incarnation.isn_chosen_at,
-        selfMid.recovery_exit, selfMid.settings, selfMid.owes, selfMid.changed, selfMid.now,
+        selfMid.recovery_exit, selfMid.settings, selfMid.next_rtt_config, selfMid.owes, selfMid.changed, selfMid.now,
         selfMid.bound, selfMid.reset, selfMid.generation, selfMid.reports, selfMid.reopen,
         selfMid.sacked, selfMid.send_buffer, selfMid.recv_buffer, selfMid.early, b15)) =
       ok (sentTupOfConn (TcpEffect.sentArmRow self self5 selfMid plan endSeq now rto timerMid)

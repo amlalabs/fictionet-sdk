@@ -228,6 +228,7 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   est_recv_fin := hRows.est_recv_fin i row hs
   rx_shift_eq := hRows.rx_shift_eq i row hs
   retrans_limits_wf := hRows.retrans_limits_wf i row hs
+  next_rtt_default := hRows.next_rtt_default i row hs
   syn_una_iss_sync := hRows.syn_una_iss_sync i row hs
   ts_offset_sync := hRows.ts_offset_sync i row hs
   receive_shift_sync := hRows.receive_shift_sync i row hs

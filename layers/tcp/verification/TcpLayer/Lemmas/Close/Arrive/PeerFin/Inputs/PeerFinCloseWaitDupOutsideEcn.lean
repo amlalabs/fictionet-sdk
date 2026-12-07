@@ -373,6 +373,7 @@ structure FinTailKeep (c2 c' : conn.Conn B E) : Prop where
   last_rx_ack_window : c'.last_rx_ack_window = c2.last_rx_ack_window
   rtt : c'.rtt = c2.rtt
   rtt_config : c'.rtt_config = c2.rtt_config
+  next_rtt_config : c'.next_rtt_config = c2.next_rtt_config
   cc : c'.cc = c2.cc
   retrans : c'.retrans = c2.retrans
   karn : c'.karn = c2.karn
@@ -391,7 +392,7 @@ theorem FinTailKeep.trans {c1 c2 c3 : conn.Conn B E} (h12 : FinTailKeep c1 c2)
     h23.send_cold.trans h12.send_cold, h23.agreed.trans h12.agreed, h23.ends.trans h12.ends,
     h23.has_rx_ack_window.trans h12.has_rx_ack_window,
     h23.last_rx_ack_window.trans h12.last_rx_ack_window, h23.rtt.trans h12.rtt,
-    h23.rtt_config.trans h12.rtt_config, h23.cc.trans h12.cc, h23.retrans.trans h12.retrans,
+    h23.rtt_config.trans h12.rtt_config, h23.next_rtt_config.trans h12.next_rtt_config, h23.cc.trans h12.cc, h23.retrans.trans h12.retrans,
     h23.karn.trans h12.karn, h23.reset.trans h12.reset, h23.settings.trans h12.settings,
     h23.sacked.trans h12.sacked, h23.send_buffer.trans h12.send_buffer,
     h23.reopen.trans h12.reopen, h23.isn.trans h12.isn, h23.resend.trans h12.resend⟩

@@ -410,6 +410,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   active_cubic : c'.cc.cubic.epoch_active = true →
     c'.cc.cubic = c.cc.cubic ∧ c'.settings.algorithm = c.settings.algorithm
   last_keep_alive : c'.last_keep_alive = c.last_keep_alive
+  next_rtt_config : c'.next_rtt_config = c.next_rtt_config
 
 theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserves c c where
   state := rfl; generation := rfl; ends := rfl; bound := rfl; opened := rfl; reopen := rfl
@@ -425,6 +426,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   unsent_ts_offer := fun _ _ => rfl
   active_cubic := fun _ => ⟨rfl, rfl⟩
   last_keep_alive := rfl
+  next_rtt_config := rfl
 
 theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
     (h12 : SettingPreserves c1 c2) (h23 : SettingPreserves c2 c3) :
@@ -486,6 +488,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
     obtain ⟨earlier, prior⟩ := h12.active_cubic (by rwa [epoch] at active)
     exact ⟨epoch.trans earlier, algo.trans prior⟩
   last_keep_alive := h23.last_keep_alive.trans h12.last_keep_alive
+  next_rtt_config := h23.next_rtt_config.trans h12.next_rtt_config
 
 theorem setting_preserves_start_keeping {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

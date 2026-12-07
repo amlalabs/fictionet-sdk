@@ -259,6 +259,8 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
               rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot
           retrans_limits_wf := by
               exact H.retrans_wf
+          next_rtt_default := by
+              exact H.next_rtt_default
           syn_una_iss_sync := fun hft0 => by
               exact H.syn_una_iss hft0
           ts_offset_sync := fun hft0 => by

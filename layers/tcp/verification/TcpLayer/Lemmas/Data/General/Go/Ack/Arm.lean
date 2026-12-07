@@ -160,7 +160,7 @@ theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice 
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨incarnation, recoveryExit, settings, owes, changed, now, bound, reset, generation, reports,
+      obtain ⟨⟨incarnation, recoveryExit, settings, nextRttConfig, owes, changed, now, bound, reset, generation, reports,
           reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ := bind_ok_inv h
       simp only [uncurry_apply_pair] at h
       have fields : incarnation.timers = c1.timers ∧

@@ -125,9 +125,7 @@ theorem open_active_records_fields {B E : Type}
       simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at hs1
       obtain ⟨sh, hsh, -, -⟩ := TcpLayerTopHandshakeConnSpecs.shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
       rw [hsh, bind_ok] at hs1
-      obtain ⟨tc, htc, -⟩ := ok_of_spec RttProofs.config_default_spec
-      rw [htc, bind_ok] at hs1
-      have hrt_ex : ∃ rt, fictionet_core.rtt.Tcp.new tc = ok rt := by
+      have hrt_ex : ∃ rt, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok rt := by
         unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
       obtain ⟨rt, hrt⟩ := hrt_ex
       rw [hrt, bind_ok] at hs1
@@ -200,6 +198,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     {inc : Inc Msg} {t : Nat} {la : Option AddressesRoutes.Address} {b : Bool}
     {rem : Option (List Nat)}
     (hcl : c.state = .Closed)
+    (hnext : c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
     (href : user.Conn.open_active_refusal c ends = ok none)
     (hoa : user.Conn.open_active bR bM eR eM c ends eff generation = ok (.Ok (), row'))
     (hcar : inc.carried = [])
@@ -215,7 +214,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
   obtain rfl := (Prod.mk.inj (ok_inj heq0)).2
   obtain ⟨_, _, _, _, _, _, hr'_rto_eq, _, _, _, _, _, _, _, hr'_stamps_off, _, _, _, hr'_ps, _, _,
     hr'_prb, hr'_pa, hr'_karn, _, hr'_ecn_off, _⟩ :=
-    TcpLayerTopHandshakeOpen.open_active_extra_spec bR bM eR eM lwB c row' ends eff hcl href hoa
+    TcpLayerTopHandshakeOpen.open_active_extra_spec bR bM eR eM lwB c row' ends eff hcl hnext href hoa
   obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pat, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin, hr'_recovery, hr'_offer, hr'_tre, hr'_cwL, hr'_ssL, hr'_wide, hr'_mpos, hr'_lc, hr'_mss_ss,
     hr'_fsa⟩ :=
     open_active_records_fields bR bM eR eM lwB c row' ends eff hcl href hoa

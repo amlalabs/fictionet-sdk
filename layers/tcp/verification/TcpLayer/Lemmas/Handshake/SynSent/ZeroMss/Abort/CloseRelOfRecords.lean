@@ -305,7 +305,7 @@ theorem reset_slot_inv {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (TcpLayerTopTimersTickCloseRow.ringWf_cleared send)
     (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
     (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (by change TcpLayerTopCloseSpec.resetOwes row.reset = (match row.reset with
       | .None => false | .Owed .. => true); rw [reset]; rfl)
     rfl deferred rfl rfl rfl rfl

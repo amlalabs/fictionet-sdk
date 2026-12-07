@@ -151,13 +151,14 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       hr'_uta, _, hr'_r2m, hr'_r2s, hr'_unas, hr'_r1a, hr'_nega, hr'_tos, hr'_hl, hr'_repen,
       hr'_ch, hr'_ecn, hr'_cc, hr'_ts, hr'_rsh_le, hr'_rsh_eq, _, _, hr'_tr, hr'_tp, hr'_ttw, hr'_ta,
       hr'_tw, hr'_cd⟩ := rowFacts
+  obtain ⟨cs0, hreads0, hrows0, hnb0, hdue0⟩ := hRel.witness
   obtain ⟨hcms', hr'_rep, hr'_rep_cl, hr'_rc_val, hr'_rcfg_eq, hr'_rt_bnd, hr'_rto_eq, hr'_sst,
       hr'_kaf, hr'_os, hr'_lh, hr'_ti, hr'_cgwf, hr'_ss0, hr'_stamps_off, hr'_kow, hr'_ftw, hr'_twf,
       hr'_ps, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set, hr'_pfar⟩ :=
     open_active_extra_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row row' ends eff hcl href hoa
+      (bufLaw laws) row row' ends eff hcl (hrows0.next_rtt_default at_ row hslot) href hoa
   have hr'_noOffer : ¬ TsMay row' := by
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, active, -⟩ :=
       TcpLayerTopRowsInvPlusHost.open_active_records_fields
@@ -180,7 +181,6 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       if j = at_ then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
     intro j; rw [hrow1 j]; by_cases hja : j = at_ <;> simp [hja, hi_row j]
   -- Clean witness `cs` outside `names (toHostLog l)` so `recordAt cs` is empty for non-names
-  obtain ⟨cs0, hreads0, hrows0, hnb0, hdue0⟩ := hRel.witness
   let cs : Nat → List (Inc Msg) := fun n => if n ∈ names (toHostLog l) then cs0 n else []
   have hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs :=
     hostReads_clean hreads0
@@ -644,7 +644,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                   .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvLen, .r2Syn, .ends,
                   .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer,
                   .stamps] ?_ ?_
-              · row_same
+              · row_same; exact open_active_next_rtt_config _ _ _ _ hoa
               · row_rest
                 case coldMaskSound => exact hcms'
                 case liveNoReset => exact fun _ => hr'_rst.trans hrst

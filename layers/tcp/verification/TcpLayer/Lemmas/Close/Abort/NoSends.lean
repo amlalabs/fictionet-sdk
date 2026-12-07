@@ -90,6 +90,7 @@ theorem call_abort_no_sends
     (hr1_rst : r1.reset = conn.Reset.None)
     (hr1_now : r1.now.val ≤ now1.val)
     (hr1_retrans : r1.retrans = { r.retrans with first_handoff := .None })
+    (hr1_next_rtt : r1.next_rtt_config = r.next_rtt_config)
     (hr1_rx_shift : r1.recv_buffer.storage = r.recv_buffer.storage)
     (hr1_recv_edge : r1.recv.edge = r.recv.edge ∧ r1.recv.next = r.recv.next)
     (hr1_reopen_tw : r1.tw_at_far = false)
@@ -563,6 +564,8 @@ theorem call_abort_no_sends
                 rw [hr1_rx_shift]; exact hrows.rx_shift_eq nm.row r hslI
             retrans_limits_wf := by
                 rw [hr1_retrans]; exact hrows.retrans_limits_wf nm.row r hslI
+            next_rtt_default := by
+                rw [hr1_next_rtt]; exact hrows.next_rtt_default nm.row r hslI
             syn_una_iss_sync := fun hft' => by
                 rw [hst1] at hft'; exact False.elim hft'
             ts_offset_sync := fun hft' => by

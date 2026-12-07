@@ -385,7 +385,7 @@ theorem tick_row_r2_rel_with_timing_cs
         (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
-        (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF]; rfl) (by rw [hrowF])
+        (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF]; rfl) (by rw [hrowF])
         (by rw [hrowF]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
         (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]))
     (fun inc net hold hlast hrmi hnet htr0 htimes => by

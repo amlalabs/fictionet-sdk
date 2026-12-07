@@ -1024,6 +1024,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       est_recv_fin := fun h => by rcases k.state with h0 | h0 | h0 | h0 <;> rw [h0] at h <;> cases h
       rx_shift_eq := rc.rx_shift_eq
       retrans_limits_wf := rc.retrans_limits_wf
+      next_rtt_default := rc.next_rtt_default
       syn_una_iss_sync := fun four => ?_
       ts_offset_sync := rc.ts_offset_sync
       receive_shift_sync := rc.receive_shift_sync

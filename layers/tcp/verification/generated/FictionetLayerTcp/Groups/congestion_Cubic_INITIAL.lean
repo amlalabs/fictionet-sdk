@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
-public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.conn_Ecn
@@ -91,8 +90,7 @@ def user.Conn.start_sending
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst r2
   let i1 ← output.shift_for i
-  let tc ← fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default
-  let t ← fictionet_core.rtt.Tcp.new tc
+  let t ← fictionet_core.rtt.Tcp.new self1.next_rtt_config
   let c ←
     congestion.Congestion.opened conn.DEFAULT_MSS_V4 self1.incarnation.send.iss
       congestion.Repair.Partial
@@ -142,7 +140,7 @@ def user.Conn.start_sending
                 congestion := c,
                 rtt := t,
                 min_rtt_sample := none,
-                rtt_config := tc,
+                rtt_config := self1.next_rtt_config,
                 isn := conn.Isn.Due,
                 soft_error := none,
                 retrans :=

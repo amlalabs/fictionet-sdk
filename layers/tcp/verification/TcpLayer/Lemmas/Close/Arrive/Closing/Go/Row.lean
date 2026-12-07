@@ -87,6 +87,7 @@ structure CloseGoRowClauses {mem : memory.Memory M Bf Rn Rw Ow}
   rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
     tcpShiftFor config.receive_bytes.val
   retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64
+  next_rtt_default : c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   syn_una_iss_sync : c'.state ≠ .TimeWait → HasFourTuple c'.state →
     ((c'.state = .SynSent ∨ c'.state = .SynReceived) → c'.send.una = c'.send.iss) ∧
     (c'.send.una = c'.send.iss →
@@ -250,7 +251,7 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   have hreset' : c'.reset = conn.Reset.None := by
     rw [k.2.1, hreset2]; exact hRows.live_no_reset at_ c hslot hncl
   refine ⟨hst', howes, hsound', fun _ => hreset', fun _ => ?_, fun h => ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, fun hne _ => hready hne, fun h => ?_,
+    ?_, ?_, fun hne _ => hready hne, fun h => ?_,
     fun hne _ _ _ => ⟨fun _ => Or.inl (hready hne), fun _ => Or.inl (hready hne)⟩,
     fun hq => Or.inl (Or.inl (hfinq hq)), fun hq _ _ => Or.inl (hfinq hq),
     fun hne _ _ _ _ => Or.inl (hready hne), fun h => absurd hreset' h⟩
@@ -263,6 +264,9 @@ theorem close_go_row_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     rw [k.2.2.2.2.1, storage.1]; exact hRows.rx_shift_eq at_ c hslot
   · -- retrans_limits_wf
     rw [k.2.2.2.2.2.1, hr2s2]; exact hRows.retrans_limits_wf at_ c hslot
+  · -- next_rtt_default
+    have hnr : c'.next_rtt_config = c2.next_rtt_config := by rw [hshape]
+    rw [hnr, inRangeFacts.next_rtt_config_kept]; exact hRows.next_rtt_default at_ c hslot
   · -- syn_una_iss_sync, the row still in CLOSING or LAST-ACK
     intro hntw _
     have hkept : c2.state = c.state := by

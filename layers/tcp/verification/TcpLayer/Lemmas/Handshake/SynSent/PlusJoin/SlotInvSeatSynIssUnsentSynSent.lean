@@ -417,6 +417,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
+      next_rtt_default := h.next_rtt_default
       syn_una_iss_sync := fun _ => ⟨fun _ => rfl, fun _ => Or.inl hState⟩
       ts_offset_sync := fun hft => by
         dsimp only [conn.Conn.send_cold]

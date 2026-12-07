@@ -113,6 +113,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
     (hidle : row1.idle = row0.idle)
     (hr2s : row1.retrans.r2_syn_ms = row0.retrans.r2_syn_ms)
     (hrtt_cfg : row1.rtt_config = row0.rtt_config)
+    (hnext_rtt : row1.next_rtt_config = row0.next_rtt_config)
     (howes : row1.owes =
       match row1.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)
     (htimers : row1.timers = conn.Timers.NONE)
@@ -149,6 +150,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
       est_recv_fin := fun established => by rw [hst] at established; cases established
       rx_shift_eq := by rw [hrecv_st]; exact h0.rx_shift_eq
       retrans_limits_wf := by rw [hr2s]; exact h0.retrans_limits_wf
+      next_rtt_default := by rw [hnext_rtt]; exact h0.next_rtt_default
       syn_una_iss_sync := fun h => absurd h hnot4
       ts_offset_sync := fun h => absurd h hnot4
       receive_shift_sync := fun h => absurd h hnot4
@@ -222,6 +224,7 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hidle : row1.idle = row0.idle)
     (hr2s : row1.retrans.r2_syn_ms = row0.retrans.r2_syn_ms)
     (hrtt_cfg : row1.rtt_config = row0.rtt_config)
+    (hnext_rtt : row1.next_rtt_config = row0.next_rtt_config)
     (howes : row1.owes =
       match row1.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true)
     (htimers : row1.timers = conn.Timers.NONE)
@@ -233,7 +236,7 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     SlotInv laws config key cs' l' clk ro' ao' i row1 := by
   apply slotInv_closed_of_challenge_count h0 hft hst hnow hro hao hcold hrecv_st hsend_st
     hearly_rows hsacked_rows hrecv_wf hsend_wf hsack hruns hedge hnext hack_delay ?_
-    hka_ms hut_ms hidle hr2s hrtt_cfg howes htimers hdef htwf hka_at hut_at hkao
+    hka_ms hut_ms hidle hr2s hrtt_cfg hnext_rtt howes htimers hdef htwf hka_at hut_at hkao
   rw [hchal, hchal_limit]
   exact h0.slot_wf.challenge_le
 

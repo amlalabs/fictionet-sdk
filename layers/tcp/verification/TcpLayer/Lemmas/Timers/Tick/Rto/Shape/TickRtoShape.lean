@@ -685,6 +685,7 @@ theorem tick_rto_shape_with_estimate
             rtt_config_eq := keptIdleFields.rtt_config
             close_report_eq := closeKept
             syn_limit_eq := congrArg (·.r2_syn_ms) keptIdleFields.retrans
+            next_rtt_eq := keptIdleFields.next_rtt_config
             ack_delay_eq := idleDelay
             challenge_eq := idleChallenge
             tx_base_sum_eq := idleTxBase
@@ -772,6 +773,7 @@ theorem tick_rto_shape_with_estimate
             rtt_config_eq := keptIdleFields.rtt_config
             close_report_eq := congrArg (·.close) idleReports
             syn_limit_eq := congrArg (·.r2_syn_ms) keptIdleFields.retrans
+            next_rtt_eq := keptIdleFields.next_rtt_config
             ack_delay_eq := idleDelay
             challenge_eq := idleChallenge
             tx_base_sum_eq := idleTxBase

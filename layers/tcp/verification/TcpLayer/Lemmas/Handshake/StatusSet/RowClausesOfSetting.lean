@@ -36,7 +36,8 @@ theorem _root_.TcpLayerTopInv.RowClauses.of_setting {mem : memory.Memory M Bf Rn
         | exact congrArg (·.edge) pres.recv
         | exact congrArg (·.storage) pres.recv_buffer | exact congrArg (·.len) pres.recv_buffer
         | exact congrArg (·.receive_shift) pres.agreed | exact congrArg (·.scaling) pres.agreed
-        | exact congrArg (·.stamps) pres.agreed | exact congrArg (·.len) pres.early)
+        | exact congrArg (·.stamps) pres.agreed | exact congrArg (·.len) pres.early
+        | exact pres.next_rtt_config)
     (by
       row_rest
       case coldMaskSound => exact cold

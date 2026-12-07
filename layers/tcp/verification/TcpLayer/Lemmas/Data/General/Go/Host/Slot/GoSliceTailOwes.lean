@@ -97,7 +97,7 @@ theorem go_slice_tail_owes {mem : memory.Memory M Bf Rn Rw Ow}
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
     c'.state = c.state ∧ c'.agreed = c.agreed ∧
     c'.reset = c.reset ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
-    c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
+    (c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.next_rtt_config = c.next_rtt_config) ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
     c'.ends = c.ends ∧
     (c'.reports.close = c.reports.close ∧
       (arv.segment.header.flags.urg = false → c'.reports = c.reports)) ∧

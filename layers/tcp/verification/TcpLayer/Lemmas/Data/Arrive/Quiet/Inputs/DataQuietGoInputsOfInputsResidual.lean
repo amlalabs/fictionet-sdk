@@ -534,8 +534,10 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     fun _ => t_reset.trans hreset0
   have h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true :=
     fun hne => absurd (t_reset.trans hreset0) hne
-  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 := by
-    rw [t_r2s]; exact hRows.retrans_limits_wf at_ c hslot
+  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 ∧
+      c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT :=
+    ⟨by rw [t_r2s.1]; exact hRows.retrans_limits_wf at_ c hslot,
+     by rw [t_r2s.2]; exact hRows.next_rtt_default at_ c hslot⟩
   have h_ts_offset_sync : TsOffsetSync key c' :=
     (hRows.ts_offset_sync at_ c hslot).of_stamps (fun _ => hft)
       (by rw [t_st]; intro hss; rcases hest with e | e | e <;> rw [e] at hss <;> cases hss) t_ends t_tso (by rw [t_agr])

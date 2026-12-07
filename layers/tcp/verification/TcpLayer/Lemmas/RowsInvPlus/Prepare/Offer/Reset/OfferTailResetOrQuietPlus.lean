@@ -459,6 +459,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
               est_recv_fin := fun established => by cases established
               rx_shift_eq := hRows.rx_shift_eq _ row hslot'
               retrans_limits_wf := hRows.retrans_limits_wf _ row hslot'
+              next_rtt_default := hRows.next_rtt_default _ row hslot'
               syn_una_iss_sync := fun hft => False.elim hft
               ts_offset_sync := fun hft => False.elim hft
               receive_shift_sync := fun hft => False.elim hft

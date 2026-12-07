@@ -195,6 +195,7 @@ theorem changedRows_unsent_of_emit {occ : Bool}
       est_recv_fin := hCR.est_recv_fin
       rx_shift_eq := hCR.rx_shift_eq
       retrans_limits_wf := hCR.retrans_limits_wf
+      next_rtt_default := hCR.next_rtt_default
       syn_una_iss_sync := hCR.syn_una_iss_sync
       ts_offset_sync := hCR.ts_offset_sync
       receive_shift_sync := hCR.receive_shift_sync

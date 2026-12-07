@@ -152,7 +152,8 @@ theorem slotInv_after_idleRestart
             | rw [hframe.early]
             | rw [hframe.send_buffer]
             | rw [hframe.settings]
-            | rw [hframe.cold_mask])
+            | rw [hframe.cold_mask]
+            | rw [hframe.eq])
         (by
           row_rest
           case coldMaskSound =>

@@ -293,7 +293,7 @@ theorem crossing_native {B E : Type}
     ColdMaskSound after ∧
     after.sacked = row.sacked ∧ after.send_buffer = row.send_buffer ∧
     after.settings = row.settings ∧ after.challenge = row.challenge ∧
-    after.rtt = row.rtt ∧ after.rtt_config = row.rtt_config ∧
+    after.rtt = row.rtt ∧ (after.rtt_config = row.rtt_config ∧ after.next_rtt_config = row.next_rtt_config) ∧
     after.retrans = row.retrans ∧ after.outstanding_since = row.outstanding_since ∧
     after.send_cold.ts_offset = row.send_cold.ts_offset ∧
     after.tx_base_sum = row.tx_base_sum ∧ after.tx_max_len = row.tx_max_len ∧
@@ -367,7 +367,7 @@ theorem crossing_native {B E : Type}
     have e := hoffH hid
     subst e
     refine ⟨n_sound, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
-      by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
+      by subst hafter; rfl, by subst hafter; rfl, ⟨by subst hafter; rfl, by subst hafter; rfl⟩, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
       fun _ => ⟨by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
@@ -414,7 +414,7 @@ theorem crossing_native {B E : Type}
       rw [htr, hta, httw, htp]
       exact hwv
     refine ⟨n_sound, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
-      by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
+      by subst hafter; rfl, by subst hafter; rfl, ⟨by subst hafter; rfl, by subst hafter; rfl⟩, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl,
       by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, by subst hafter; rfl, n_rsh, n_scal, n_mss, n_rec,
       fun h => ?_, fun _ => ⟨by subst hafter; exact hka, hutD, hidle, hwake,

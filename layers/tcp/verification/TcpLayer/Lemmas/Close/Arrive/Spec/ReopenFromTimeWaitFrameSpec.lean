@@ -276,8 +276,8 @@ private def acceptedReopenRow (c : conn.Conn B E) (windowScale : Option U8)
     send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
     incarnation.congestion := congestionState,
-    incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
-    incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    incarnation.rtt := { estimate := none, rto := core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto, backoffs := 0#u8, short_syn_timeout := false },
+    incarnation.rtt_config := c.next_rtt_config,
     incarnation.min_rtt_sample := none,
     incarnation.isn := conn.Isn.Due, incarnation.soft_error := none, incarnation.idle := TcpLayerSettleIdle.idleOf c.settings,
     incarnation.probes_unanswered := 0#u8,
@@ -389,8 +389,8 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
     incarnation.congestion := cg0,
-    incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
-    incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    incarnation.rtt := { estimate := none, rto := core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto, backoffs := 0#u8, short_syn_timeout := false },
+    incarnation.rtt_config := c.next_rtt_config,
     incarnation.min_rtt_sample := none,
     incarnation.isn := conn.Isn.Due, incarnation.soft_error := none, incarnation.idle := TcpLayerSettleIdle.idleOf c.settings, incarnation.probes_unanswered := 0#u8, incarnation.probe_answered := conn.Answered.No,
     incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.outstanding_since := now,
@@ -598,14 +598,17 @@ structure ReopenNativeFacts
   cong_cwnd : c'.congestion.cwnd.val =
     (if c'.agreed.send_mss.val > 2190 then 2 * c'.agreed.send_mss.val
      else if c'.agreed.send_mss.val > 1095 then 3 * c'.agreed.send_mss.val else 4 * c'.agreed.send_mss.val)
-  rtt_cfg_valid : (RttProofs.config c'.rtt_config).Valid
-  rtt_min : 1000 ≤ c'.rtt_config.minimum.val
-  rtt_config : c'.rtt_config =
-    { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 }
-  rtt_bounded : (RttProofs.tcp c'.rtt).Bounded
-  rtt : c'.rtt = { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false }
-  rto_ge : 1000 ≤ c'.rtt.rto.val
-  rto_le : c'.rtt.rto.val ≤ 60000
+  next_rtt_config : c'.next_rtt_config = c.next_rtt_config
+  rtt_cfg_valid : c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → (RttProofs.config c'.rtt_config).Valid
+  rtt_min : c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt_config.minimum.val
+  rtt_config : c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
+    c'.rtt_config =
+      { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 }
+  rtt_bounded : c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → (RttProofs.tcp c'.rtt).Bounded
+  rtt : c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
+    c'.rtt = { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false }
+  rto_ge : c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt.rto.val
+  rto_le : c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → c'.rtt.rto.val ≤ 60000
   cold_def0 : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
   cold_sound : ColdMaskSound c'
   reopen : c'.reopen = { saved := some c.incarnation, from_tw := true, prev_max := c.send.max }
@@ -788,13 +791,29 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
       have ready : d.agreed.send_mss.val = mss.val := rfl
       rw [ready, hMss]
       exact hWindow
-    rtt_cfg_valid := hConfig
-    rtt_min := by change 1000 ≤ (1000#u64).val; decide
-    rtt_config := rfl
-    rtt_bounded := RttSpec.FiniteTcp.initial_bounded ⟨_, hConfig⟩ hRepresentable
-    rtt := rfl
-    rto_ge := by change 1000 ≤ (1000#u128).val; decide
-    rto_le := by change (1000#u128).val ≤ 60000; decide
+    next_rtt_config := rfl
+    rtt_cfg_valid := fun hnext => by
+      change (RttProofs.config c.next_rtt_config).Valid
+      rw [hnext]; unfold fictionet_core.rtt.TcpConfig.DEFAULT; exact hConfig
+    rtt_min := fun hnext => by
+      change 1000 ≤ c.next_rtt_config.minimum.val
+      rw [hnext]; unfold fictionet_core.rtt.TcpConfig.DEFAULT; decide
+    rtt_config := fun hnext => by
+      change c.next_rtt_config = _
+      rw [hnext]; unfold fictionet_core.rtt.TcpConfig.DEFAULT; rfl
+    rtt_bounded := fun hnext => by
+      change (RttProofs.tcp { estimate := none, rto := core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto, backoffs := 0#u8, short_syn_timeout := false }).Bounded
+      rw [hnext]; unfold fictionet_core.rtt.TcpConfig.DEFAULT
+      exact RttSpec.FiniteTcp.initial_bounded ⟨_, hConfig⟩ hRepresentable
+    rtt := fun hnext => by
+      change ({ estimate := none, rto := core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto, backoffs := 0#u8, short_syn_timeout := false } : fictionet_core.rtt.Tcp) = _
+      rw [hnext]; unfold fictionet_core.rtt.TcpConfig.DEFAULT; rfl
+    rto_ge := fun hnext => by
+      change 1000 ≤ (core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto).val
+      rw [hnext]; unfold fictionet_core.rtt.TcpConfig.DEFAULT; decide
+    rto_le := fun hnext => by
+      change (core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto).val ≤ 60000
+      rw [hnext]; unfold fictionet_core.rtt.TcpConfig.DEFAULT; decide
     cold_def0 := hDefCold.trans hDef
     cold_sound := hSound
     reopen := rfl

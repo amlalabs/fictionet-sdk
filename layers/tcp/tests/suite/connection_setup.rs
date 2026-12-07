@@ -2129,3 +2129,34 @@ fn a_syn_with_fin_and_mss_zero_to_a_listener_is_dropped_even_when_reset_queue_is
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert_eq!(b.owed_len, RESETS);
 }
+
+#[test]
+fn active_and_passive_open_use_the_configured_initial_retransmission_timeout() {
+    let config = fictionet_core::rtt::TcpConfig::new(1, 2500, 1500, Some(90_000)).unwrap();
+    let mut a = made(1, 65536, 7);
+    let mut b = passive_b();
+    a.rows[0].set_rtt_config(config);
+    b.rows[0].set_rtt_config(config);
+    a.connect(
+        0,
+        Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        },
+        100,
+    )
+    .unwrap();
+
+    let mut syn = [0; 60];
+    let (len, network) = crate::common::pull(&mut a, &mut syn, 100).unwrap();
+    assert_eq!(a.rows[0].incarnation.timers.retransmit, 2600);
+    let _ = b.take(&network, &syn[..len], Syns::Taken, 100);
+    assert_eq!(drain(&mut b, 100).len(), 1);
+    assert_eq!(b.rows[0].incarnation.timers.retransmit, 2600);
+
+    assert!(drain(&mut a, 2599).is_empty());
+    assert!(drain(&mut b, 2599).is_empty());
+    assert_eq!(drain(&mut a, 2600).len(), 1);
+    assert_eq!(drain(&mut b, 2600).len(), 1);
+}

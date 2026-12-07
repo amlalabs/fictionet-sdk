@@ -454,6 +454,8 @@ pub(crate) enum Const {
     KeepAlive(u64),
     /// `set_user_timeout`.
     UserTimeout(u64),
+    /// `set_rtt_config`.
+    RttConfig(fictionet_core::rtt::TcpConfig),
     /// `set_timestamps`.
     Timestamps(bool),
     /// `set_r2`.
@@ -491,6 +493,13 @@ impl Const {
             Self::Nagle(on) => format!("set nagle {}", u8::from(*on)),
             Self::KeepAlive(ms) => format!("set keepalive {ms}"),
             Self::UserTimeout(ms) => format!("set usertimeout {ms}"),
+            Self::RttConfig(c) => {
+                let (clock, initial, floor, ceiling) = c.parameters();
+                match ceiling {
+                    Some(cap) => format!("set rtt {clock} {initial} {floor} {cap}"),
+                    None => format!("set rtt {clock} {initial} {floor} -"),
+                }
+            }
             Self::Timestamps(on) => format!("set ts {}", u8::from(*on)),
             Self::R2(ms) => format!("set r2 {ms}"),
             Self::Tos(t) => format!("set tos {t}"),
@@ -647,6 +656,13 @@ pub(crate) mod conn {
     one!(user_timeout_before, user_timeout_after, u64, (), |v, _r| {
         Const::UserTimeout(v)
     });
+    one!(
+        rtt_config_before,
+        rtt_config_after,
+        fictionet_core::rtt::TcpConfig,
+        (),
+        |v, _r| Const::RttConfig(v)
+    );
     one!(timestamps_before, timestamps_after, bool, (), |v, _r| {
         Const::Timestamps(v)
     });

@@ -186,7 +186,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     c'.reports.close = conn.CloseReport.None)
     (h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val)
-    (h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64)
+    (h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 ∧ c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
     (h_ts_offset_sync : TsOffsetSync key c')
     (h_receive_shift_sync : HasFourTuple c'.state →
     c'.agreed.receive_shift.val =
@@ -565,7 +565,8 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     est_fin_none := fun h' => by rw [k_fin]; exact hRows.est_fin_none at_ c hslot (h'st.symm.trans h')
     est_recv_fin := fun _ => h_est_recv_fin
     rx_shift_eq := h_rx_shift_eq
-    retrans_limits_wf := h_retrans_limits_wf
+    retrans_limits_wf := h_retrans_limits_wf.1
+    next_rtt_default := h_retrans_limits_wf.2
     syn_una_iss_sync := fun _ => by
       refine ⟨(fun h => by
         rw [h'st] at h
@@ -1006,8 +1007,10 @@ theorem take_general_go_slice_react
     fun _ => t_reset.trans hreset0
   have h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true :=
     fun hne => absurd (t_reset.trans hreset0) hne
-  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 := by
-    rw [t_r2s]; exact hRows.retrans_limits_wf at_ c hslot
+  have h_retrans_limits_wf : c'.retrans.r2_syn_ms = 180000#u64 ∧
+      c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT :=
+    ⟨by rw [t_r2s.1]; exact hRows.retrans_limits_wf at_ c hslot,
+     by rw [t_r2s.2]; exact hRows.next_rtt_default at_ c hslot⟩
   have h_ts_offset_sync : TsOffsetSync key c' :=
     (hRows.ts_offset_sync at_ c hslot).of_stamps (fun _ => hft)
       (by rw [t_st]; intro hss; rw [hest] at hss; cases hss) t_ends t_tso (by rw [t_agr])

@@ -77,6 +77,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     (hackd : X.ack_delay_ms = row.ack_delay_ms)
     (hka : X.keep_alive_ms = row.keep_alive_ms) (hut : X.user_timeout_ms = row.user_timeout_ms)
     (hidle : X.idle = row.idle) (hrtt : X.rtt_config = row.rtt_config)
+    (hnext_rtt : X.next_rtt_config = row.next_rtt_config)
     (hnow : X.now.val ≤ clk'.val)
     (hro : ro' = false → X.reports.pending = false)
     (hao : ao' = false → X.retrans.negative_advice_owed = false)
@@ -128,6 +129,9 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       retrans_limits_wf := by
         show X.retrans.r2_syn_ms = _
         rw [hretrans]; exact h0.retrans_limits_wf
+      next_rtt_default := by
+        show X.next_rtt_config = _
+        rw [hnext_rtt]; exact h0.next_rtt_default
       syn_una_iss_sync := fun h => absurd h hnft
       ts_offset_sync := fun h => absurd h hnft
       receive_shift_sync := fun h => absurd h hnft
@@ -229,6 +233,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     (hackd : X.ack_delay_ms = row.ack_delay_ms)
     (hka : X.keep_alive_ms = row.keep_alive_ms) (hut : X.user_timeout_ms = row.user_timeout_ms)
     (hidle : X.idle = row.idle) (hrtt : X.rtt_config = row.rtt_config)
+    (hnext_rtt : X.next_rtt_config = row.next_rtt_config)
     (hnow : X.now.val ≤ clk'.val)
     (hro : ro' = false → X.reports.pending = false)
     (hao : ao' = false → X.retrans.negative_advice_owed = false)
@@ -242,7 +247,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     cases row'
     rfl
   have updated := slotInv_listenRow_with_mask (listenRow X rs).cold_mask h0 hst hrs hgen hreset hclose
-    hrecv hsend hrecvBuf hsendBuf hearly hsacked hretrans hackd hka hut hidle hrtt hnow hro hao
+    hrecv hsend hrecvBuf hsendBuf hearly hsacked hretrans hackd hka hut hidle hrtt hnext_rtt hnow hro hao
     (same.symm ▸ hcold) hlast (same.symm ▸ hm)
   rwa [same] at updated
 

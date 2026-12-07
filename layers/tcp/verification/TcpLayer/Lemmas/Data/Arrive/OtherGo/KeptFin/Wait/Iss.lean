@@ -521,7 +521,7 @@ theorem fw1_iss_kept_quiet_procRowOk
         obtain rfl := TcpLayerArrive.ok_inj hliftD
         have hrangeInside : TcpEffect.AckInside c ack :=
           TcpEffect.AckInside.of_out hout (by intro h; cases h)
-        obtain ⟨-, -, -, -, -, -, -, -, -, d_iss, -, -, d_next, -⟩ := hinD hrangeInside
+        obtain ⟨-, -, -, -, -, -, -, -, -, -, d_iss, -, -, d_next, -⟩ := hinD hrangeInside
         rw [htk.send, d_next, d_iss]
         simp only [hnadv, ↓reduceIte]
         exact hn)

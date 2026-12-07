@@ -237,9 +237,10 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     (hlis : c.state = .Listen)
     (h : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
     (ColdMaskSound c' ∧
-    (RttProofs.config c'.rtt_config).Valid ∧
-    (RttProofs.tcp c'.rtt).Bounded ∧
-    1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → (RttProofs.config c'.rtt_config).Valid) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → (RttProofs.tcp c'.rtt).Bounded) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt.rto.val) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → c'.rtt.rto.val ≤ 60000) ∧
     CongestionWf c'.congestion c'.cc.cubic ∧
     c'.send.max_window.val ≤ 1073725440 ∧
     c'.send.window.val ≤ 1073741824 ∧
@@ -279,7 +280,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
         (match c'.agreed.stamps with | .On => 12 | .Off => 0) ∧
     (c'.agreed.stamps = .On →
       ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
-    1000 ≤ c'.rtt_config.minimum.val ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt_config.minimum.val) ∧
     c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
     c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
     c'.retrans.probe_since = seq.FAR ∧
@@ -287,8 +288,9 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     c'.probe_answered = conn.Answered.No ∧
     c'.has_rx_ack_window = false ∧
     c'.recv.unacknowledged = 0#u8 ∧
-    c'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
-    c'.rtt.rto.val = 1000 ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
+      c'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 }) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → c'.rtt.rto.val = 1000) ∧
     c'.rtt.short_syn_timeout = false ∧
     c'.send_cold.ts_bytes = 0#u32 ∧
     c'.send_cold.ts_bytes_at = 0#u64 ∧
@@ -592,9 +594,10 @@ theorem accept_syn_full_spec {B E : Type}
     (hlis : c.state = .Listen)
     (h : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
     ColdMaskSound c' ∧
-    (RttProofs.config c'.rtt_config).Valid ∧
-    (RttProofs.tcp c'.rtt).Bounded ∧
-    1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → (RttProofs.config c'.rtt_config).Valid) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → (RttProofs.tcp c'.rtt).Bounded) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt.rto.val) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → c'.rtt.rto.val ≤ 60000) ∧
     CongestionWf c'.congestion c'.cc.cubic ∧
     c'.send.max_window.val ≤ 1073725440 ∧
     c'.send.window.val ≤ 1073741824 ∧
@@ -634,7 +637,7 @@ theorem accept_syn_full_spec {B E : Type}
         (match c'.agreed.stamps with | .On => 12 | .Off => 0) ∧
     (c'.agreed.stamps = .On →
       ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
-    1000 ≤ c'.rtt_config.minimum.val ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt_config.minimum.val) ∧
     c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
     c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
     c'.retrans.probe_since = seq.FAR ∧
@@ -642,8 +645,9 @@ theorem accept_syn_full_spec {B E : Type}
     c'.probe_answered = conn.Answered.No ∧
     c'.has_rx_ack_window = false ∧
     c'.recv.unacknowledged = 0#u8 ∧
-    c'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
-    c'.rtt.rto.val = 1000 ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
+      c'.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 }) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → c'.rtt.rto.val = 1000) ∧
     c'.rtt.short_syn_timeout = false ∧
     c'.send_cold.ts_bytes = 0#u32 ∧
     c'.send_cold.ts_bytes_at = 0#u64 ∧

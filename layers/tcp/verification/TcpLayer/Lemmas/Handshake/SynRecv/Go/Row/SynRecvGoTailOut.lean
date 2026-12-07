@@ -104,7 +104,7 @@ theorem synRecv_go_ack_row {M B E Rw Ow : Type}
     (c2.state = .Established → c2.send.fin = .None) ∧
     (c2.state = .FinWait2 → c.send.fin ≠ .None ∧ c.send.fin ≠ .Queued) ∧
     c2.send.fin = c.send.fin ∧ c2.reports = c.reports ∧ c2.reset = c.reset ∧
-    c2.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+    (c2.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c2.next_rtt_config = c.next_rtt_config) ∧
     c2.send_cold.ts_offset = c.send_cold.ts_offset ∧ c2.ends = c.ends ∧ c2.agreed = c.agreed ∧
     c2.rtt_config = c.rtt_config ∧ c2.send.iss = c.send.iss ∧
     c.send.una.val < c2.send.una.val ∧ c2.recv = c.recv ∧ ColdMaskSound c2 := by
@@ -210,7 +210,7 @@ theorem synRecv_go_ack_row {M B E Rw Ow : Type}
     exact TcpLayerTopHandshakeSynRecvClassifyAck.synAckedRow_established_fin_none c w mw wl1 ack cm
       (h2.2.1 hE)
   · rw [sameNext]
-    refine ⟨hreset2, hr2s2, htso2, hends2, hagr2, hcfg2, hiss2, ?_, hrecv2, hcms2⟩
+    refine ⟨hreset2, ⟨hr2s2, inRangeFacts.next_rtt_config_kept⟩, htso2, hends2, hagr2, hcfg2, hiss2, ?_, hrecv2, hcms2⟩
     rw [huna2]
     simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
     exact advancing

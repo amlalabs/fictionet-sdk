@@ -285,7 +285,8 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
           | rw [recvBuf]
           | rw [sendBuf]
           | rw [recvEarly]
-          | rw [agreed])
+          | rw [agreed]
+          | exact fields.next_rtt_eq)
       (by
         row_rest
         case coldMaskSound =>

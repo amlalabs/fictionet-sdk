@@ -158,9 +158,10 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
   have frame6 := keep.frame
   unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame6
   have k' : c'.reset = c2.reset ∧ c'.send = c2.send ∧ c'.retrans = c2.retrans ∧
+      c'.next_rtt_config = c2.next_rtt_config ∧
       c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧ c'.agreed = c2.agreed ∧
       c'.rtt_config = c2.rtt_config := by
-    rw [hc', frame6, hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rw [hc', frame6, hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hs' : c'.state = c6.state := by rw [hc']
   have hrf' : c'.recv.fin = c6.recv.fin := by rw [hc']
   have h5fin : c5.recv.fin = false := by rw [h5recv]; exact hrfin
@@ -197,7 +198,8 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
         .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps,
         .activeTsOffer, .stamps] ?_ ?_
     · row_same
-      case r2Syn => rw [k'.2.2.1, h2r2]
+      case r2Syn => rw [k'.2.2.1, h2r2.1]
+      case nextRttConfig => rw [k'.2.2.2.1, h2r2.2]
     · row_rest
       case coldMaskSound => exact cold
       case liveNoReset => intro _; rw [k'.1, h2reset]; exact old_reset
@@ -218,15 +220,15 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
           omega
       case tsOffsetSync =>
         have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
-          rw [k'.2.2.2.1]; exact h2ts
-        have eends : c'.ends = c.ends := k'.2.2.2.2.1.trans h2ends
-        have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.1.trans h2agr
+          rw [k'.2.2.2.2.1]; exact h2ts
+        have eends : c'.ends = c.ends := k'.2.2.2.2.2.1.trans h2ends
+        have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans h2agr
         exact old.ts_offset_sync.of_stamps (fun _ => connected)
           (by rcases hstE.1 with h | h | h | h <;> rw [h] <;> nofun) eends ets (by rw [eagr])
       case receiveShiftSync =>
         intro _
         have old_rs := old.receive_shift_sync connected
-        have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.1.trans h2agr
+        have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans h2agr
         rw [eagr]
         revert old_rs
         rw [hst]
@@ -235,7 +237,7 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
         refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exfalso <;>
           rcases hstE.1 with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
       case sendMaxLeBuf => exact sendMax
-  · rw [k'.2.2.2.2.2.2, h2cfg]; exact old_cfg
+  · rw [k'.2.2.2.2.2.2.2, h2cfg]; exact old_cfg
   · exfalso
     rcases hstE.1 with h' | h' | h' | h' <;> rw [h'] at h <;> cases h
   · exfalso
@@ -370,6 +372,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     have hreset2 := inRangeFacts.reset_kept
     have hr2s2 := inRangeFacts.r2_syn_ms_kept
     have htso2 := inRangeFacts.ts_bytes_offset_kept
+    have hnrc2 := inRangeFacts.next_rtt_config_kept
     have afterAck := inRangeFacts.fin_transition
     dsimp only at afterAck
     -- `c2` is `next'`: its state, FIN and reports.
@@ -397,11 +400,12 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
           refine ⟨by rw [hs]; exact Or.inr (Or.inr rfl), fun hE => ?_, hfin2, hrep⟩
           rw [hs] at hE; cases hE
     have k2 : c2.reset = c.reset ∧ c2.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+        c2.next_rtt_config = c.next_rtt_config ∧
         c2.send_cold.ts_offset = c.send_cold.ts_offset ∧ c2.ends = c.ends ∧ c2.agreed = c.agreed ∧
         c2.rtt_config = c.rtt_config ∧ c2.send.iss = c.send.iss ∧ c2.send.una = ack ∧
         c2.recv = c.recv := by
       rw [sameNext]
-      refine ⟨hreset2, hr2s2, htso2, hends2, hagr2, hcfg2, hiss2, ?_, hrecv2⟩
+      refine ⟨hreset2, hr2s2, hnrc2, htso2, hends2, hagr2, hcfg2, hiss2, ?_, hrecv2⟩
       rw [huna2]
       simp only [show opened.send.una.val < ack.val from advancing, ↓reduceIte]
     -- The receive tail.
@@ -410,14 +414,14 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
       TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge
         edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes
-        (by rw [hacc]; exact hgo) hrun h2.1 k2.2.2.2.2.2.2.2.2
+        (by rw [hacc]; exact hgo) hrun h2.1 k2.2.2.2.2.2.2.2.2.2
     have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
       rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
       · rw [received]
       · rw [outside]
     obtain ⟨hc5s, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
-        (by rw [k2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
+        (by rw [k2.2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
     have post' := post
     dsimp only [ArriveTextOpenPost] at post'
     obtain ⟨shape6, -, -, -, -, hnT, hnF, take⟩ := post'
@@ -425,9 +429,10 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     dsimp only at hlen6
     -- What the processed row keeps.
     have k' : c'.state = c2.state ∧ c'.reset = c2.reset ∧ c'.send = c2.send ∧
-        c'.retrans = c2.retrans ∧ c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧
+        c'.retrans = c2.retrans ∧ c'.next_rtt_config = c2.next_rtt_config ∧
+        c'.send_cold = c2.send_cold ∧ c'.ends = c2.ends ∧
         c'.agreed = c2.agreed ∧ c'.rtt_config = c2.rtt_config := by
-      rw [hc', shape6, hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rw [hc', shape6, hc5s]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have hclose' : c'.reports.close = c2.reports.close := by
       have e5 : c5.reports = c2.reports := by rw [hc5s]
       have e6 : c6.reports.close = c5.reports.close :=
@@ -440,8 +445,8 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
       rw [e, hlen6, h5buf]
     have hst' : c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2 := by
       rw [k'.1]; exact h2.1
-    have hiss' : c'.send.iss = c.send.iss := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.1
-    have huna' : c'.send.una = ack := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.2.1
+    have hiss' : c'.send.iss = c.send.iss := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.2.1
+    have huna' : c'.send.una = ack := by rw [k'.2.2.1]; exact k2.2.2.2.2.2.2.2.2.1
     have hlt : c.send.una.val < c'.send.una.val := by rw [huna']; exact advancing
     -- No FIN in the segment: RCV.FIN is the old row's through the ACK check, the pre-text
     -- stages and the text stage.
@@ -449,7 +454,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
       have e : c'.recv = c6.recv := by rw [hc']
       have e6 : c6.recv.fin = c5.recv.fin := by rw [shape6]
       have e5 : c5.recv = c2.recv := by rw [hc5s]
-      rw [e, e6, e5, k2.2.2.2.2.2.2.2.2]; exact hrfin
+      rw [e, e6, e5, k2.2.2.2.2.2.2.2.2.2]; exact hrfin
     have old_reset : c.reset = conn.Reset.None :=
       old.live_no_reset (fun h => nomatch state.symm.trans h)
     refine ⟨hreply, (hst'.elim Or.inl
@@ -461,6 +466,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
           .activeTsOffer, .stamps] ?_ ?_
       · row_same
         case r2Syn => rw [k'.2.2.2.1, k2.2.1]
+        case nextRttConfig => rw [k'.2.2.2.2.1, k2.2.2.1]
       · row_rest
         case coldMaskSound => exact cold
         case liveNoReset => intro _; rw [k'.2.1, k2.1]; exact old_reset
@@ -487,15 +493,15 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
             omega
         case tsOffsetSync =>
           have ets : c'.send_cold.ts_offset = c.send_cold.ts_offset := by
-            rw [k'.2.2.2.2.1]; exact k2.2.2.1
-          have eends : c'.ends = c.ends := k'.2.2.2.2.2.1.trans k2.2.2.2.1
-          have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans k2.2.2.2.2.1
+            rw [k'.2.2.2.2.2.1]; exact k2.2.2.2.1
+          have eends : c'.ends = c.ends := k'.2.2.2.2.2.2.1.trans k2.2.2.2.2.1
+          have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.2.1.trans k2.2.2.2.2.2.1
           exact old.ts_offset_sync.of_stamps (fun _ => connected)
             (by rcases hst' with h | h | h <;> rw [h] <;> nofun) eends ets (by rw [eagr])
         case receiveShiftSync =>
           intro _
           have old_rs := old.receive_shift_sync connected
-          have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.1.trans k2.2.2.2.2.1
+          have eagr : c'.agreed = c.agreed := k'.2.2.2.2.2.2.2.1.trans k2.2.2.2.2.2.1
           rw [eagr]
           revert old_rs
           rw [hst]
@@ -504,7 +510,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
           refine ⟨fun h => ?_, fun h => ?_, fun h => ?_⟩ <;> exfalso <;>
             rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
         case sendMaxLeBuf => exact sendMax
-    · rw [k'.2.2.2.2.2.2.2, k2.2.2.2.2.2.1]; exact old_cfg
+    · rw [k'.2.2.2.2.2.2.2.2, k2.2.2.2.2.2.2.1]; exact old_cfg
     · exfalso
       rcases hst' with h' | h' | h' <;> rw [h'] at h <;> cases h
     · exfalso

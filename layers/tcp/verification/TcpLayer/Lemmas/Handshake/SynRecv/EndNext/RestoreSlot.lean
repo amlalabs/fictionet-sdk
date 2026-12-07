@@ -631,6 +631,7 @@ theorem endNextStep_restore {mem : memory.Memory M Bf Rn Rw Ow}
       rtt_config := hSavedWf.rtt_config.trans (hNb.rtt_min_floor at_ row hslot).2.symm,
       from_tw := rfl, ends_eq := fun _ => hsavedEnds,
       retrans_wf := hSavedWf.r2_syn_ms,
+      next_rtt_default := hRows.next_rtt_default at_ row hslot,
       syn_una_iss := fun _ => rSyn,
       ts_offset := fun _ hmay => by
         change sv.send_cold.ts_offset.val = _

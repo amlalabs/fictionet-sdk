@@ -124,7 +124,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (hrst : seg.header.flags.rst = false)
     (hack : seg.header.flags.ack = false)
     (hsyn : seg.header.flags.syn = true)
-    (ht_eff : t = eff.val) :
+    (ht_eff : t = eff.val)
+    (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT) :
     let rx : Rx :=
       { t := t
         arrival := arr.arrival
@@ -871,7 +872,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   case rto_sync =>
     exact fun _ => by
         dsimp only [inc']
-        rw [hlog', rtoAfter_listen_syn tcpEndpointConfig.rto agreed' hent_ok rx more, h2_rto, h2_sst]
+        rw [hlog', rtoAfter_listen_syn tcpEndpointConfig.rto agreed' hent_ok rx more, h2_rto hnext_rtt, h2_sst]
         exact ⟨by simp [tcpEndpointConfig], rfl⟩
   case retrans_timer_ge_lastSend =>
     exact fun _ hne => False.elim (hne h1_tr)

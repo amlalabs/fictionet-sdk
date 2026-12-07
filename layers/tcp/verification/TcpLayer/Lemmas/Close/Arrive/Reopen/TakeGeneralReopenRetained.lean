@@ -676,6 +676,8 @@ theorem slotWf_reopen_new
       | some w => exact Nat.min_le_right _ _
     have hedge_diff' : c'.recv.edge.val - c'.recv.next.val ≤ 1073741824 := by
       have := hrf.edge_diff; omega
+    have hnext2 : row2.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT :=
+      htp02.next_rtt_config.trans (hRows.next_rtt_default i row hslot)
     refine ⟨by rw [hrf.send_iss], by rw [hrf.send_iss, hrf.send_una], by rw [hrf.send_una, hrf.send_next],
       by rw [hrf.send_next, hrf.send_max], by rw [hrf.send_max, hcyc, hlim]; omega,
       ⟨by rw [hrf.send_max, hrf.send_una, hrf.send_fin]; simp only [finRoom]; omega,
@@ -684,7 +686,8 @@ theorem slotWf_reopen_new
       by rw [hrf.send_max_window]; omega,
       hsndsh_le, hrf.agreed_recv_shift_le,
       by rw [hrf.recv_irs]; omega, by rw [hrf.recv_irs, hrf.recv_next]; omega, hrf.edge_ge,
-      hedge_diff', hrf.edge_scaled, hrf.edge_lim, hrf.rtt_cfg_valid, hrf.rtt_bounded, hrf.rto_ge, hrf.rto_le,
+      hedge_diff', hrf.edge_scaled, hrf.edge_lim, hrf.rtt_cfg_valid hnext2, hrf.rtt_bounded hnext2,
+      hrf.rto_ge hnext2, hrf.rto_le hnext2,
       by rw [hrf.keep_alive_from, hrf.now_eq], by rw [hrf.una_since, hrf.now_eq],
       by rw [hrf.outstanding_since, hrf.now_eq], by rw [hrf.last_heard, hrf.now_eq],
       hrf.tx_ok, hrf.cg_wf,

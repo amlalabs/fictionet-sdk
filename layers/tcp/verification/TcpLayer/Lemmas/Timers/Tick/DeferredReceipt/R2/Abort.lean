@@ -372,6 +372,7 @@ theorem deferred_r2_abort_branch
       (by rw [hrowF]; exact rr.idle)
       (by rw [hrowF]; exact congrArg (·.r2_syn_ms) rr.retrans)
       (by rw [hrowF]; exact rr.rtt_config)
+      (by rw [hrowF]; exact rr.next_rtt_config)
       (by rw [hrowF]; rfl) (by rw [hrowF])
       (by rw [hrowF]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
       (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])

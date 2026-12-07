@@ -160,6 +160,7 @@ theorem slotInv_seat_syn_iss {mem : memory.Memory M Bf Rn Rw Ow}
       est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
+      next_rtt_default := h.next_rtt_default
       syn_una_iss_sync := fun _ => ⟨fun _ => rfl, fun _ => hState.imp id Or.inl⟩
       ts_offset_sync := fun hft => by
         dsimp only [conn.Conn.send_cold]
@@ -368,6 +369,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
+      next_rtt_default := h.next_rtt_default
       syn_una_iss_sync := h.syn_una_iss_sync
       ts_offset_sync := h.ts_offset_sync
       receive_shift_sync := h.receive_shift_sync

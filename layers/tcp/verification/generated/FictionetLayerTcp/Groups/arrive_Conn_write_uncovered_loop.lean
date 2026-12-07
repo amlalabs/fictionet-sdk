@@ -224,8 +224,8 @@ def arrive.Conn.hold_early
       let (o, r) ←
         assemble.Runs.add_at coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self1.early position i5
-      let (i6, o1, s1, b, b1, i7, b2, r1, i8, r2, rs, r3, r4, r5, r6, added)
-        ←
+      let (i6, o1, s1, tc, b, b1, i7, b2, r1, i8, r2, rs, r3, r4, r5, r6,
+        added) ←
         match o with
         | none =>
           do
@@ -237,14 +237,16 @@ def arrive.Conn.hold_early
             assemble.Runs.add_at coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self2.early position i5
           ok (self2.incarnation, self2.recovery_exit, self2.settings,
-            self2.owes, self2.changed, self2.now, self2.bound, self2.reset,
-            self2.generation, self2.reports, self2.reopen, self2.sacked,
-            self2.send_buffer, self2.recv_buffer, r7, added1)
+            self2.next_rtt_config, self2.owes, self2.changed, self2.now,
+            self2.bound, self2.reset, self2.generation, self2.reports,
+            self2.reopen, self2.sacked, self2.send_buffer, self2.recv_buffer,
+            r7, added1)
         | some _ =>
           ok (self1.incarnation, self1.recovery_exit, self1.settings,
-            self1.owes, self1.changed, self1.now, self1.bound, self1.reset,
-            self1.generation, self1.reports, self1.reopen, self1.sacked,
-            self1.send_buffer, self1.recv_buffer, r, o)
+            self1.next_rtt_config, self1.owes, self1.changed, self1.now,
+            self1.bound, self1.reset, self1.generation, self1.reports,
+            self1.reopen, self1.sacked, self1.send_buffer, self1.recv_buffer,
+            r, o)
       match added with
       | none =>
         ok
@@ -252,6 +254,7 @@ def arrive.Conn.hold_early
             incarnation := i6,
             recovery_exit := o1,
             settings := s1,
+            next_rtt_config := tc,
             owes := b,
             changed := b1,
             now := i7,
@@ -278,6 +281,7 @@ def arrive.Conn.hold_early
                 },
               recovery_exit := o1,
               settings := s1,
+              next_rtt_config := tc,
               owes := b,
               changed := b1,
               now := i7,

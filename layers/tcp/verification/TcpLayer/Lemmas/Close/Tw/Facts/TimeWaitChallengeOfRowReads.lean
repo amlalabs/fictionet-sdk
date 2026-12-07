@@ -501,10 +501,9 @@ theorem start_sending_tw_challenge_facts {B E : Type}
   simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at h
   obtain ⟨_, hsh, _⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok] at h
-  obtain ⟨tc, htc, config⟩ := ok_of_spec RttProofs.config_default_spec
-  rw [htc, bind_ok] at h
-  obtain ⟨t, ht, _⟩ := ok_of_spec
-    (RttProofs.tcp_new_spec tc (by rw [config]; simp [RttSpec.Tcp.Config.Valid]))
+  have hrtt : ∃ t, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok t := by
+    unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
+  obtain ⟨t, ht⟩ := hrtt
   rw [ht, bind_ok] at h
   obtain ⟨cg, hcg, _⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
     (by simp [conn.DEFAULT_MSS_V4_eq])

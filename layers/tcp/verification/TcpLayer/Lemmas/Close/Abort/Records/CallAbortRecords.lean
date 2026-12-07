@@ -935,6 +935,8 @@ theorem call_abort_records
                     rw [hr1_eq]; exact hrows.rx_shift_eq nm.row r hslI
                 retrans_limits_wf := by
                     rw [hr1_eq]; exact hrows.retrans_limits_wf nm.row r hslI
+                next_rtt_default := by
+                    rw [hr1_eq]; exact hrows.next_rtt_default nm.row r hslI
                 syn_una_iss_sync := fun hft' => by
                     rw [hst1] at hft'; exact False.elim hft'
                 ts_offset_sync := fun hft' => by
@@ -1166,7 +1168,7 @@ theorem call_abort_records
     · -- **Case A: `¬ AbortSends r.state`** (`Listen`, `SynSent`, `Closing`, `LastAck`, `TimeWait`)
       exact call_abort_no_sends now nm data hrel hreads hrows hnb hdue r r1 now1 t_rows b hrow hgen hne_cl hnow1
         htw_due hset hb hcall hgen1 hst1 htim1 hrep_eq (by rw [hab_nosends habS, hlive_nr])
-        (by rw [hr1_eq]; exact hXle) (by rw [hr1_eq]) (by rw [hr1_eq])
+        (by rw [hr1_eq]; exact hXle) (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
         ⟨by rw [hr1_eq], by rw [hr1_eq]⟩ (by rw [hr1_eq]) (by rw [hr1_eq])
         (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) hcm_r1 hwf_r1 habS
   · -- Stale name or `Closed` row

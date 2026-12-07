@@ -502,7 +502,7 @@ theorem adv_tail_iss (H : CTX) (hui : c.send.una = c.send.iss)
         decide (c.send.iss.val < ack.val) := h1
     rw [h2]
     exact decide_eq_true (by have := congrArg UScalar.val hui; omega)
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ends2, agr2,
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ends2, agr2,
     -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
     -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := hi0 hrngInside
   exact ⟨hkeep, hunaq, hrng.2, by rw [hshape], by rw [hshape], by rw [hshape], hsend', hagr',

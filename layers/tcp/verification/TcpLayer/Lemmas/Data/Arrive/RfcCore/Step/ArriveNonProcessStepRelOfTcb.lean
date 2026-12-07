@@ -191,7 +191,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hchosen : row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
       first | rfl | assumption)
     (hresend : row'.incarnation.resend = row.incarnation.resend := by first | rfl | assumption)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -618,8 +619,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · subst i; subst r0
         refine (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx] ?_ ?_
-        · row_same <;> simp only [hstate, hreset, hreports, hsend, hrecv_f, hrecvBuf, hretrans, hends,
-            hsettings, hscold, hagreed, hearly, hsendBuf]
+        · row_same <;> simp only [hstate, hreset, hreports, hsend, hrecv_f, hrecvBuf, hretrans, hnext_rtt,
+            hends, hsettings, hscold, hagreed, hearly, hsendBuf]
         · row_rest
           case coldMaskSound => exact hcold'
       · exact hRows.rows i r0 hs

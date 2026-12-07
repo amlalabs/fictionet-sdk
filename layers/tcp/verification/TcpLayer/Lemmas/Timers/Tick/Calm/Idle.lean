@@ -135,6 +135,7 @@ structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
   congestion : row'.congestion = row.congestion
   rtt : row'.rtt = row.rtt
   rtt_config : row'.rtt_config = row.rtt_config
+  next_rtt_config : row'.next_rtt_config = row.next_rtt_config
   probe_answered : row'.probe_answered = row.probe_answered
   agreed : row'.agreed = row.agreed
   cc : row'.cc = row.cc
@@ -184,6 +185,7 @@ theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
         congestion := rfl
         rtt := rfl
         rtt_config := rfl
+        next_rtt_config := rfl
         probe_answered := rfl
         agreed := rfl
         cc := rfl
@@ -256,6 +258,7 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       est_recv_fin := h.est_recv_fin
       rx_shift_eq := h.rx_shift_eq
       retrans_limits_wf := h.retrans_limits_wf
+      next_rtt_default := h.next_rtt_default
       syn_una_iss_sync := h.syn_una_iss_sync
       ts_offset_sync := h.ts_offset_sync
       receive_shift_sync := h.receive_shift_sync
@@ -445,6 +448,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         est_recv_fin := h.est_recv_fin
         rx_shift_eq := h.rx_shift_eq
         retrans_limits_wf := h.retrans_limits_wf
+        next_rtt_default := h.next_rtt_default
         syn_una_iss_sync := h.syn_una_iss_sync
         ts_offset_sync := h.ts_offset_sync
         receive_shift_sync := h.receive_shift_sync

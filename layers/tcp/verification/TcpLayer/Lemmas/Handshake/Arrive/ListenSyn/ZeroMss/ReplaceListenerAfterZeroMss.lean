@@ -612,6 +612,10 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       inc.proto = [] := (this.2.2.listen_sync state).2.2.1
   have rtConfig := timers.2.2.2.2.2.2.2.2.2.2.2.2.1
   have rtFloor := timers.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have sameNextRtt : listener.next_rtt_config = row.next_rtt_config := by
+    rw [shape, layout]
+    change accepted.next_rtt_config = ({ row with now := eff }).next_rtt_config
+    exact TcpLayerTopHandshakeListenSynTrace.accept_syn_next_rtt_config bR bM eR eM accepts
   refine
     { row_now_le := by rw [shape, layout]; rw [clock]; exact (congrArg UScalar.val now).le
       row_ecn_hold_clock := fun h => (noTuple h).elim

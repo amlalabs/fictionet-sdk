@@ -300,7 +300,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
         .recvEdge, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
         .offerTimestamps, .activeTsOffer, .stamps]
-      (by row_same <;> first | (rw [hA_rbuf]) | (rw [n_retrans]))
+      (by row_same <;> first | (rw [hA_rbuf]) | (rw [n_retrans]) | (exact n_cfg.2))
       (by
         row_rest
         case coldMaskSound =>
@@ -362,7 +362,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨by omega, by omega, by omega, by omega, by omega, ⟨by have := o_fl6.1; omega, hceil⟩,
         by omega, by omega, hA_ss, hA_rs, by omega, by omega, by omega, by omega,
         by rw [hv_edge, Nat.sub_self]; exact Nat.zero_le _,
-        by omega, by rw [n_cfg]; exact o_valid, by rw [n_rtt]; exact o_bnd,
+        by omega, by rw [n_cfg.1]; exact o_valid, by rw [n_rtt]; exact o_bnd,
         by rw [n_rtt]; exact o_rlo, by rw [n_rtt]; exact o_rhi, hidle.1.1,
         by omega, by omega, hidle.1.2, htx, hcwf, hfinA,
         by rw [hv_edge, Nat.sub_self]; exact Nat.zero_le _,
@@ -383,7 +383,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     user_timeout_valid := hidle.2.1
     idle_positive_and_eligible := hidle.2.2.1
     idle_deadlines_exact := hidle.2.2.2.1
-    rtt_min_floor := by rw [n_cfg]; exact hNB.rtt_min_floor at_ row hslot
+    rtt_min_floor := by rw [n_cfg.1]; exact hNB.rtt_min_floor at_ row hslot
     timers_wake_eq := hidle.2.2.2.2
     owed_conn_replies := fun _ => Or.inl hA_owes
     active_open_syn_due := fun hh => by rw [hA_st] at hh; cases hh

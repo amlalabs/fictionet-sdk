@@ -173,7 +173,7 @@ theorem go_tail_keep {B E : Type}
   obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3
     hc4a hc4b hc5a hc5b
   obtain ⟨h5recv, -, -, h5st, agreement, generation, ends, -, -, -, -, _, reset, settings, _,
-    synRetry, timestampOffset, stageRing, stageRuns, stageFin, repairMode⟩ := hkeep
+    ⟨synRetry, -⟩, timestampOffset, stageRing, stageRuns, stageFin, repairMode⟩ := hkeep
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le

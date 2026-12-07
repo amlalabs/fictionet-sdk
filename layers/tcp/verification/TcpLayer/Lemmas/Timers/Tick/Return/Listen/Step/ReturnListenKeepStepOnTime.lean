@@ -393,7 +393,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
             retransmissions := rtoExpiryCount rI, r1_advised := true, negative_advice_owed := true },
           reports := r1Reports rI, incarnation.cold_mask := cm }) hold hst hrs rfl rfl
         (TcpLayerTopTimersTickReturnRows.r1Reports_close _) rfl rfl rfl rfl rfl rfl
-        rfl rfl rfl rfl rfl rfl (by show now.val ≤ s.clock.val; rw [hnow])
+        rfl rfl rfl rfl rfl rfl rfl (by show now.val ≤ s.clock.val; rw [hnow])
         (fun h0 => by simp only [raiseFlags, Bool.or_eq_false_iff] at h0; exact h0.1)
         (fun h0 => by simp [raiseFlags, listenOf, listenRow] at h0) hcold
         hlastN hmR

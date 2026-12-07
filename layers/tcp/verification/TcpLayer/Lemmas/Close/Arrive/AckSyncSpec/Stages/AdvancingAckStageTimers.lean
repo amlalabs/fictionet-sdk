@@ -94,7 +94,7 @@ theorem ack_stage_spec
     ColdMaskSound self3 ∧
     (self3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     CongestionWf self3.congestion self3.cc.cubic ∧
-    (RttProofs.tcp self3.rtt).Bounded ∧ self3.rtt_config = c.rtt_config ∧
+    (RttProofs.tcp self3.rtt).Bounded ∧ (self3.rtt_config = c.rtt_config ∧ self3.next_rtt_config = c.next_rtt_config) ∧
     RingWf lwB self3.send_buffer ∧
     (lwB.view self3.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
     TcpLayerSackInv.RunsInv lwE self3.sacked (self3.send.una.val + 1) self3.send.max.val ∧
@@ -200,8 +200,13 @@ theorem ack_stage_spec
         hwf2 hvalid hbound hacked_u
     have hseen : seen = s3 := TcpLayerArrive.ok_inj (seenRun.symm.trans hs3_run)
     rw [hseen] at mssAdv stopped pruned
+    obtain ⟨nrRow, nrRun, h_nrtt⟩ :=
+      advance_una_inner_next_rtt_config iR iM eR eM lwB lwE self2 ack seg.stamps ece_on
+        hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hadv hack_le hmax_lim
+        hwf2 hvalid hbound hacked_u
+    rw [TcpLayerArrive.ok_inj (nrRun.symm.trans hs3_run)] at h_nrtt
     refine ⟨s3, by simp only [hcond, ↓reduceIte, hs3_run], h_cms3, h_def3.trans hdef2,
-      h_wf3, h_bd3, h_rcfg, h_bwf, h_bcap,
+      h_wf3, h_bd3, ⟨h_rcfg, h_nrtt⟩, h_bwf, h_bcap,
       by rw [h_una, h_max]; exact h_sk3, h_skcap3.trans hsk1_cap,
       h_st, h_ow, h_ao, h_na, h_id, h_kao, h_tsr, h_now, h_las, h_ls, h_ad, h_en,
       h_tbs, h_tml, h_ag, h_iss, by rw [h_una]; simp only [hadv, ↓reduceIte],
@@ -251,7 +256,7 @@ theorem ack_stage_spec
           incarnation.ecn := ecn3, incarnation.send_cold := sc3,
           incarnation.cc := { self2.cc with cubic := cb3 } },
         by simp only [hdup, ↓reduceIte, hdup_run], hcms3, hdef3.trans hdef2,
-        hwf3, hbound, rfl, hsend_buf, rfl, hsk1_inv, hsk1_cap,
+        hwf3, hbound, ⟨rfl, rfl⟩, hsend_buf, rfl, hsk1_inv, hsk1_cap,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, by simp only [hadv, ↓reduceIte]; rfl, by simp only [hadv, ↓reduceIte]; rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
@@ -268,7 +273,7 @@ theorem ack_stage_spec
         · exact (impossible source).elim
         · exact notFresh notGuard
       · exact fun noEntry => recovery (fun guard => noEntry ⟨source, guard⟩)
-    · refine ⟨self2, by simp only [hdup, Bool.false_eq_true, ↓reduceIte], hcms2, hdef2, hwf2, hbound, rfl, hsend_buf, rfl,
+    · refine ⟨self2, by simp only [hdup, Bool.false_eq_true, ↓reduceIte], hcms2, hdef2, hwf2, hbound, ⟨rfl, rfl⟩, hsend_buf, rfl,
         hsk1_inv, hsk1_cap,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, by simp only [hadv, ↓reduceIte]; rfl, by simp only [hadv, ↓reduceIte]; rfl, rfl, rfl, rfl,

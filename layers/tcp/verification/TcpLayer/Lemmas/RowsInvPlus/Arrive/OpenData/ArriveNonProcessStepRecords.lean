@@ -495,6 +495,7 @@ theorem arrive_nonProcess_step_records
       est_recv_fin := hRows.est_recv_fin at_ row hslot
       rx_shift_eq := hRows.rx_shift_eq at_ row hslot
       retrans_limits_wf := hRows.retrans_limits_wf at_ row hslot
+      next_rtt_default := hRows.next_rtt_default at_ row hslot
       syn_una_iss_sync := hRows.syn_una_iss_sync at_ row hslot
       ts_offset_sync := hRows.ts_offset_sync at_ row hslot
       receive_shift_sync := hRows.receive_shift_sync at_ row hslot
@@ -697,7 +698,8 @@ theorem arrive_reset_step_records
     (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold' : ColdMaskSound row')
     (hnow' : row'.now.val ≤ s'.clock.val)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row

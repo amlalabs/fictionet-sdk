@@ -257,13 +257,20 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
         by apply sendCeil_of_cycle; unfold sendEnd textStart; rw [h1_iss, h1_una, h1_sbl, h1_fin]; simp [seq.CYCLE_eq, seq.LIMIT_eq]⟩, hwnd, hmw, h1_ss, h1_rs,
       by rw [h1_irs]; exact Nat.le_add_right _ _,
       by rw [h1_irs, h1_rnxt]; exact Nat.le_succ _,
-      h1_red, hed_diff, hed_sh, hed_lim, hrtt_v, hrtt_b, hrto_lo, hrto_hi,
+      h1_red, hed_diff, hed_sh, hed_lim,
+      hrtt_v (hrows.next_rtt_default at_ row hslot),
+      hrtt_b (hrows.next_rtt_default at_ row hslot),
+      hrto_lo (hrows.next_rtt_default at_ row hslot),
+      hrto_hi (hrows.next_rtt_default at_ row hslot),
       by rw [hka_fr, h1_now], by rw [huna_s, h1_now], by rw [hout_s, h1_now], by rw [hlh, h1_now],
       h1_tx, hcg_wf, (fun at' hf => by rw [h1_fin] at hf; cases hf), hed_room, Or.inl hps_far⟩,
     ⟨h1_tr, h1_tp, h1_ttw, h1_ta, hidle_f, hka_at, hut_at, hka_ow,
       keepFar.trans htw_at_f,
       by rw [hro_eq]; exact hftw_f,
-      hkad, hutd, hrtt_min, hrcfg_eq, by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩, ?_, ?_⟩
+      hkad, hutd,
+      hrtt_min (hrows.next_rtt_default at_ row hslot),
+      hrcfg_eq (hrows.next_rtt_default at_ row hslot),
+      by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩, ?_, ?_⟩
   · rw [synR2Eq]
     exact hrows.retrans_limits_wf at_ row hslot
   · rw [receivedShift, h1_rbs]

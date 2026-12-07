@@ -186,6 +186,7 @@ structure RestoreRow {Bf Rn : Type} (row c : conn.Conn Bf Rn) : Prop where
   isn : c.incarnation.isn = row.incarnation.isn
   tx_max_len : c.tx_max_len = row.tx_max_len
   rtt_config : c.rtt_config = row.rtt_config
+  next_rtt_config : c.next_rtt_config = row.next_rtt_config
   now_le : row.now.val ≤ c.now.val
   heard : c.last_heard = c.now
   keep_alive_from : c.keep_alive_from = c.now
@@ -265,6 +266,7 @@ theorem restoreRow_of {B E : Type}
       isn := pres.isn
       tx_max_len := pres.tx_max_len
       rtt_config := pres.rtt_config
+      next_rtt_config := facts.next_rtt_config.trans pres.next_rtt_config
       now_le := by show row.now.val ≤ tentative.now.val; rw [facts.now_eq]; exact now
       heard := rfl
       keep_alive_from := rfl

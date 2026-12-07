@@ -1279,7 +1279,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
         .recvEdge, .recvStorage, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
         .offerTimestamps, .activeTsOffer, .stamps]
-      (by row_same)
+      (by row_same <;> first | exact t_r2s.1 | exact t_r2s.2)
       (by
         row_rest
         case coldMaskSound =>

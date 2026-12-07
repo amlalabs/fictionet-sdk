@@ -211,6 +211,7 @@ private def sampleConn
         tw_at_far := false }
     recovery_exit := none
     settings := { conn.Settings.DEFAULT with r2_ms := r2Ms }
+    next_rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
     owes := false
     changed := false
     now := 0#u64

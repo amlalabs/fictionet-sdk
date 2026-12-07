@@ -333,7 +333,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         hhel (hhel.trans hml.1.2.1.symm) hher hhen hsg_seq hsg_flags hsg_stamps hsg_window hacc
         hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
         pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc
-        hdisc_false hloc_grp_false hrst hack hsyn ht_eff
+        hdisc_false hloc_grp_false hrst hack hsyn ht_eff (hrows.next_rtt_default at_ row hslot)
     dsimp only at matched
     rw [pairEq] at matched
     exact matched
@@ -510,7 +510,10 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
       rows := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · exact
+        · have sameNextRtt : finalRow.next_rtt_config = row.next_rtt_config := by
+            change row'.next_rtt_config = ({ row with now := eff }).next_rtt_config
+            exact TcpLayerTopHandshakeListenSynTrace.accept_syn_next_rtt_config _ _ _ _ hacc
+          exact
             (hrows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
                 .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin,
                 .recvNext, .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset,

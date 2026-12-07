@@ -900,7 +900,7 @@ private theorem rmi_reopen_new
     exact fun _ less => by rw [hrf.send_una, hrf.send_max] at less; omega
   case rto_sync =>
     exact fun _ => by
-        rw [hent_eq, htransport.2.2.1, hrf.rtt]
+        rw [hent_eq, htransport.2.2.1, hrf.rtt (htp02.next_rtt_config.trans (hRows.next_rtt_default i row hslot))]
         simp [tcpEndpointConfig]
   case last_send_rto =>
     exact fun _ establishedNow => by
@@ -1623,6 +1623,7 @@ theorem arrive_phase3_reopen_taken
               case closeReport => rw [hrf.reports, htp02.reports]
               case recvStorage => rw [hrf.recv_buffer, htp02.recv_buffer]
               case r2Syn => exact hrf.r2_syn_ms.trans (hRows.retrans_limits_wf j row hslot).symm
+              case nextRttConfig => exact hrf.next_rtt_config.trans htp02.next_rtt_config
               case ends => exact hrf.ends_eq
               case offerTimestamps => rw [hrf.settings, htp02.settings]
             · row_rest
@@ -2042,7 +2043,8 @@ theorem arrive_phase3_reopen_taken
         · exact hNb.idle_deadlines_exact j r' hsl0
       rtt_min_floor := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-        · exact ⟨hrf.rtt_min, hrf.rtt_config⟩
+        · have hnext2 := htp02.next_rtt_config.trans (hRows.next_rtt_default j row hslot)
+          exact ⟨hrf.rtt_min hnext2, hrf.rtt_config hnext2⟩
         · exact hNb.rtt_min_floor j r' hsl0
       timers_wake_eq := fun j r' hsl' => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
@@ -2278,7 +2280,7 @@ theorem arrive_phase3_reopen_taken
         rw [hrf.agreed_send_mss, htp02.settings] at zv
         have room' := room
         unfold reopenSendRoom at room'
-        omega)⟩, ?_, honTime⟩
+        omega) (htp02.next_rtt_config.trans (hRows.next_rtt_default i row hslot))⟩, ?_, honTime⟩
   intro x hx t' ht'
   rw [List.mem_singleton] at hx; subst hx
   simp only [tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time, xTag,

@@ -105,7 +105,7 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
     (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
-    (by rw [shape]; rfl) (by rw [shape]; rfl)
+    (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
     (by rw [shape]; change false = (match row.reset with
       | .None => false | .Owed .. => true); rw [reset])
     (by rw [shape]; rfl) (by rw [shape]; exact deferred) (by rw [shape]; rfl)

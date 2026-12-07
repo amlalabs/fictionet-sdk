@@ -624,6 +624,8 @@ theorem lastAck_close_step
                   rw [hclose.recv_storage]; exact hRows.rx_shift_eq j row hslot
               retrans_limits_wf := by
                   rw [hclose.r2_syn_ms]; exact hRows.retrans_limits_wf j row hslot
+              next_rtt_default := by
+                  rw [hclose.next_rtt_config]; exact hRows.next_rtt_default j row hslot
               syn_una_iss_sync := fun hft => by
                   rw [hclose.state] at hft; cases hft
               ts_offset_sync := fun hft => by

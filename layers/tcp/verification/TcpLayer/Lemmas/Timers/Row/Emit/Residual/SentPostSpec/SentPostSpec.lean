@@ -41,7 +41,11 @@ import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Output.Resent
 import TcpLayer.Effect.Output.Sent
+import TcpLayer.Effect.Output.SentCold
+import TcpLayer.Effect.Output.SentZwp
+import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Fields
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -126,6 +130,7 @@ structure SentPost {B E : Type}
       conn.FirstSynAck.Gone
     else c.incarnation.send_cold.first_syn_ack
   r2_syn_ms_eq : c1.incarnation.retrans.r2_syn_ms = c.incarnation.retrans.r2_syn_ms
+  next_rtt_config_eq : c1.next_rtt_config = c.next_rtt_config
   probe_at_sent : ProbeAtSent b.plan c.incarnation.send.max c c1
   ecn_cwr_eq : c1.incarnation.ecn.cwr_owed = sentCwrAfter c b.plan c.incarnation.send.max
   ecn_ece_eq : c1.incarnation.ecn.ece_owed = c.incarnation.ecn.ece_owed
@@ -1114,6 +1119,123 @@ private theorem sentTailExec_of_run {B E : Type}
     simp only [TcpEffect.sentFinalRow, TcpEffect.sentClearsOwes, decide_not, Bool.decide_eq_true]
     exact (apply_ite ok _ _ _).symm
 
+private theorem sent_cold_next_rtt_config {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (x y : conn.Conn B E) (pl : output.Plan) (m0 e0 t0 : U64)
+    (hsc : output.Conn.sent_cold bR bM eR eM x pl m0 e0 t0 = ok y) :
+    y.next_rtt_config = x.next_rtt_config := by
+  have htx : ∀ {x0 y0 : conn.Conn B E},
+      TcpEffect.SentColdTxRun bR bM eR eM x0 pl m0 e0 t0 y0 →
+      y0.next_rtt_config = x0.next_rtt_config := by
+    intro x0 y0 hrun
+    cases hrun with
+    | @mk self1 self2 _ _ hzwp hecn _ _ =>
+      have h1 : self1.next_rtt_config = x0.next_rtt_config := by
+        cases hzwp with
+        | open_win _ => rfl
+        | probe _ hz =>
+          rw [TcpEffect.sent_zwp_eq] at hz
+          obtain rfl := ok_inj hz
+          unfold TcpEffect.sentZwpRow
+          split <;> rfl
+      have h2 : self2.next_rtt_config = x0.next_rtt_config := by
+        cases hecn with
+        | keep _ => exact h1
+        | clear_cwr _ hrcm =>
+          obtain ⟨_, hr, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+          rw [hr] at hrcm
+          obtain rfl := ok_inj hrcm
+          exact h1
+      exact h2
+  cases (TcpEffect.sent_cold_effect bR bM eR eM x pl m0 e0 t0 y).mp hsc with
+  | iw_only _ _ _ => rfl
+  | iw_and_tx _ _ _ hrun => exact (htx hrun).trans rfl
+  | no_iw _ _ hrun => exact (htx hrun).trans rfl
+
+private theorem sent_next_rtt_config {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c1 : conn.Conn B E) (b : output.Built) (now : U64)
+    (hrun : output.Conn.sent bR bM eR eM c b now = ok c1) :
+    c1.next_rtt_config = c.next_rtt_config := by
+  have hres : ∀ {x y : conn.Conn B E} {a d e : U64},
+      output.Conn.resent bR bM eR eM x a d e = ok y →
+      y.next_rtt_config = x.next_rtt_config := by
+    intro x y a d e hr
+    cases (TcpEffect.resent_effect bR bM eR eM x a d e y).mp hr <;> rfl
+  match (TcpEffect.sent_effect bR bM eR eM c b now c1).mp hrun with
+  | .mk (self1 := self1) (self2 := self2) (self3 := self3) (self4 := self4) (self5 := self5)
+      (self6 := self6) (self7 := self7) resend_run idle_run end_run karn_run ack_run retrans_run
+      syn_fin_cold_run tail_run =>
+    have h1 : self1.next_rtt_config = c.next_rtt_config := by
+      cases resend_run with
+      | no_resend _ => rfl
+      | waits _ _ _ => rfl
+      | resent_text _ _ hr => exact hres hr
+      | resent_empty _ _ _ hr => exact hres hr
+    have h2 : self2.next_rtt_config = c.next_rtt_config := by
+      cases idle_run with
+      | on _ hi =>
+        rw [TcpEffect.idle_sent_eq] at hi
+        obtain rfl := ok_inj hi
+        exact h1
+      | off _ => exact h1
+    have h3 : self3.next_rtt_config = c.next_rtt_config := by
+      cases end_run with
+      | plain _ _ => exact h2
+      | syn_only _ _ _ _ _ => exact h2
+      | with_fin _ _ _ hf _ _ =>
+        rw [TcpLayerTopTimersEmitSent.after_fin_sent_spec] at hf
+        obtain rfl := ok_inj hf
+        exact h2
+    have h4 : self4.next_rtt_config = c.next_rtt_config := by
+      cases karn_run with
+      | karn _ hk =>
+        rw [TcpLayerTopTimersEmitSent.sent_karn_spec] at hk
+        obtain rfl := ok_inj hk
+        split
+        · exact h3
+        · split <;> exact h3
+      | skip _ => exact h3
+    have h5 : self5.next_rtt_config = c.next_rtt_config := by
+      cases ack_run with
+      | no_ack _ => exact h4
+      | ack_syn _ _ ho =>
+        rw [TcpLayerTopTimersBurstSent.offered_syn_fields bR bM eR eM _ _ _ ho]
+        exact h4
+      | ack _ _ ho =>
+        rw [TcpLayerTopTimersBurstSent.offered_fields bR bM eR eM _ _ _ ho]
+        exact h4
+    have h6 : self6.next_rtt_config = c.next_rtt_config := by
+      cases retrans_run with
+      | skip _ => exact h5
+      | empty _ _ _ => exact h5
+      | text_hot _ _ _ _ => exact h5
+      | text_cold _ _ _ _ hc =>
+        exact (sent_cold_next_rtt_config bR bM eR eM _ _ _ _ _ _ hc).trans h5
+    have h7 : self7.next_rtt_config = c.next_rtt_config := by
+      cases syn_fin_cold_run with
+      | skip _ => exact h6
+      | cold _ _ _ hc =>
+        exact (sent_cold_next_rtt_config bR bM eR eM _ _ _ _ _ _ hc).trans h6
+    match tail_run with
+    | .mk (self8 := self8) (self9 := self9) _ _ harm hsettle _ =>
+      have h8 : self8.next_rtt_config = c.next_rtt_config := by
+        cases harm with
+        | off _ => exact h7
+        | on _ ha =>
+          obtain ⟨_, _, _, _, ha', -⟩ := TcpLayerTopHandshakeConnSpecs.arm_idle_spec bR bM eR eM _
+          rw [ha'] at ha
+          obtain rfl := ok_inj ha
+          exact h7
+      have h9 : self9.next_rtt_config = c.next_rtt_config := by
+        cases hsettle with
+        | unchanged _ => exact h8
+        | settle _ _ => exact h8
+      unfold TcpEffect.sentFinalRow
+      split <;> exact h9
+
 /-- **Complete post-state readback of `output.Conn.sent`** on a prepared row. -/
 theorem sent_post_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -1697,6 +1819,7 @@ theorem sent_post_spec {B E : Type}
           (congrArg conn.RetransLimits.probe_at (hs5_ret.trans (hs4_ret.trans hs3_ret))).symm)
         (congrArg conn.RetransLimits.probe_at hc1_ret)
       r2_syn_ms_eq := (congrArg conn.RetransLimits.r2_syn_ms hc1_ret).trans (hs6_r2s.trans (congrArg conn.RetransLimits.r2_syn_ms (hs5_ret.trans (hs4_ret.trans hs3_ret))))
+      next_rtt_config_eq := sent_next_rtt_config bR bM eR eM c c1 b now hrun
       ecn_cwr_eq := by
         rw [hc1_ecn, hs6_cwr]
         unfold sentCwrAfter

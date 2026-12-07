@@ -58,11 +58,13 @@ theorem start_sending_listen_readback {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (c s1 : conn.Conn B E)
-    (hlis : c.state = .Listen) (hs1 : user.Conn.start_sending bR bM eR eM c = ok s1) :
-    ((RttProofs.config s1.rtt_config).Valid ∧
-    (RttProofs.tcp s1.rtt).Bounded ∧
-    1000 ≤ s1.rtt.rto.val ∧ s1.rtt.rto.val ≤ 60000 ∧
-    1000 ≤ s1.rtt_config.minimum.val ∧
+    (hlis : c.state = .Listen)
+    (hs1 : user.Conn.start_sending bR bM eR eM c = ok s1) :
+    ((c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → (RttProofs.config s1.rtt_config).Valid) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → (RttProofs.tcp s1.rtt).Bounded) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ s1.rtt.rto.val) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → s1.rtt.rto.val ≤ 60000) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ s1.rtt_config.minimum.val) ∧
     s1.send.iss = seq.CYCLE ∧ s1.ends = c.ends ∧ s1.now = c.now ∧
     s1.agreed.receive_shift.val ≤ 14 ∧
     s1.recv_buffer.storage = c.recv_buffer.storage ∧ s1.recv_buffer.len = 0#usize ∧
@@ -83,8 +85,9 @@ theorem start_sending_listen_readback {B E : Type}
     s1.probe_answered = conn.Answered.No ∧
     s1.has_rx_ack_window = false ∧
     s1.recv.unacknowledged = 0#u8 ∧
-    s1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
-    s1.rtt.rto.val = 1000 ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
+      s1.rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 }) ∧
+    (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → s1.rtt.rto.val = 1000) ∧
     s1.rtt.short_syn_timeout = false ∧
     s1.send_cold.ts_bytes = 0#u32 ∧
     s1.send_cold.ts_bytes_at = 0#u64 ∧
@@ -103,19 +106,11 @@ theorem start_sending_listen_readback {B E : Type}
   simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at hs1
   obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok] at hs1
-  obtain ⟨tc, htc, htc_cfg⟩ := ok_of_spec RttProofs.config_default_spec
-  have htc_val : (RttProofs.config tc).Valid := by rw [htc_cfg]; simp [RttSpec.Tcp.Config.Valid]
-  have htc_eq : tc = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := by
-    unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at htc
-    exact (ok_inj htc).symm
-  have htc_min : 1000 ≤ tc.minimum.val := by
-    have : (RttProofs.config tc).minimum = 1000 := by rw [htc_cfg]
-    simpa [RttProofs.config] using this.ge
-  obtain ⟨rt, hrt, hrt_eq⟩ := ok_of_spec (RttProofs.tcp_new_spec tc htc_val)
-  have hrt_sst : rt.short_syn_timeout = false := by
-    unfold fictionet_core.rtt.Tcp.new at hrt; simp only [lift, bind_ok] at hrt
-    exact (congrArg fictionet_core.rtt.Tcp.short_syn_timeout (ok_inj hrt)).symm
-  rw [htc, bind_ok, hrt, bind_ok] at hs1
+  have hrtt_ex : ∃ rt, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok rt ∧
+      rt.short_syn_timeout = false := by
+    unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; exact ⟨_, rfl, rfl⟩
+  obtain ⟨rt, hrt, hrt_sst⟩ := hrtt_ex
+  rw [hrt, bind_ok] at hs1
   obtain ⟨cg0, hcg0, -, -, -, -, -, -, -⟩ := congestion_opened_spec conn.DEFAULT_MSS_V4 start .Partial
     (by simp [conn.DEFAULT_MSS_V4_eq])
   rw [hcg0, bind_ok] at hs1
@@ -132,26 +127,111 @@ theorem start_sending_listen_readback {B E : Type}
   obtain ⟨hka, hut, hidle⟩ := hcl_far (Or.inr hlis)
   obtain ⟨m1, hm1, -⟩ := refresh_cold_mask_spec bR bM eR eM _
   rw [hm1] at hs1
-  have hrto_val : rt.rto.val = 1000 := by
-    have hr : (RttProofs.tcp rt).rto = (RttProofs.config tc).initialRto := by rw [hrt_eq]; rfl
-    have hinit : (RttProofs.config tc).initialRto = 1000 := by rw [htc_cfg]
-    exact hr.trans hinit
-  have htc_repr : (RttProofs.config tc).Representable := by
-    rw [htc_cfg]; simp [RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
-  have hrbnd : (RttProofs.tcp rt).Bounded := by
-    rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config tc, htc_val⟩ htc_repr
-  have hge1000 : 1000 ≤ rt.rto.val := by omega
-  have hle60000 : rt.rto.val ≤ 60000 := by omega
+  have hdef_facts : c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
+      (RttProofs.config c.next_rtt_config).Valid ∧
+      (RttProofs.tcp rt).Bounded ∧
+      1000 ≤ rt.rto.val ∧ rt.rto.val ≤ 60000 ∧
+      1000 ≤ c.next_rtt_config.minimum.val ∧
+      c.next_rtt_config = { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } ∧
+      rt.rto.val = 1000 := by
+    intro hnext
+    have htc_eq : c.next_rtt_config =
+        { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := by
+      rw [hnext]; unfold fictionet_core.rtt.TcpConfig.DEFAULT; rfl
+    have htc_cfg : RttProofs.config c.next_rtt_config = RttSpec.Tcp.Config.defaults.val := by
+      rw [htc_eq]; rfl
+    have htc_val : (RttProofs.config c.next_rtt_config).Valid := by
+      rw [htc_cfg]; exact RttSpec.Tcp.Config.defaults.property
+    have htc_min : 1000 ≤ c.next_rtt_config.minimum.val := by
+      have : (RttProofs.config c.next_rtt_config).minimum = 1000 := by rw [htc_cfg]; rfl
+      simpa [RttProofs.config] using this.ge
+    obtain ⟨rt', hrt', hrt_eq⟩ := ok_of_spec (RttProofs.tcp_new_spec c.next_rtt_config htc_val)
+    have hrt_same : rt' = rt := ok_inj (hrt'.symm.trans hrt)
+    subst hrt_same
+    have hrto_val : rt'.rto.val = 1000 := by
+      have hr : (RttProofs.tcp rt').rto = (RttProofs.config c.next_rtt_config).initialRto := by rw [hrt_eq]; rfl
+      have hinit : (RttProofs.config c.next_rtt_config).initialRto = 1000 := by rw [htc_cfg]; rfl
+      exact hr.trans hinit
+    have htc_repr : (RttProofs.config c.next_rtt_config).Representable := by
+      rw [htc_cfg]; refine ⟨by decide, by decide, by decide, fun mx hmx => ?_⟩
+      simp [RttSpec.Tcp.Config.defaults] at hmx; subst mx; decide
+    have hrbnd : (RttProofs.tcp rt').Bounded := by
+      rw [hrt_eq]; exact RttSpec.FiniteTcp.initial_bounded ⟨RttProofs.config c.next_rtt_config, htc_val⟩ htc_repr
+    exact ⟨htc_val, hrbnd, by omega, by omega, htc_min, htc_eq, hrto_val⟩
   obtain rfl := ok_inj hs1
-  refine ⟨⟨htc_val, hrbnd, hge1000, hle60000, htc_min, hstart_eq, rfl, rfl, hsh_le, rfl, rfl,
+  refine ⟨⟨fun hnext => (hdef_facts hnext).1,
+    fun hnext => (hdef_facts hnext).2.1,
+    fun hnext => (hdef_facts hnext).2.2.1,
+    fun hnext => (hdef_facts hnext).2.2.2.1,
+    fun hnext => (hdef_facts hnext).2.2.2.2.1,
+    hstart_eq, rfl, rfl, hsh_le, rfl, rfl,
     rfl, rfl, rfl, rfl, hidle, hka, hut, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     rfl, rfl, (by simp [conn.EcnState.OFF_eq]), (by simp [conn.EcnState.OFF_eq]),
     (by simp [conn.EcnState.OFF_eq]), (by simp [conn.EcnState.OFF_eq]), rfl,
-    (by simp [conn.RecvCold.EMPTY_eq]), rfl, rfl, rfl, rfl, rfl, htc_eq, hrto_val, hrt_sst,
+    (by simp [conn.RecvCold.EMPTY_eq]), rfl, rfl, rfl, rfl, rfl,
+    fun hnext => (hdef_facts hnext).2.2.2.2.2.1,
+    fun hnext => (hdef_facts hnext).2.2.2.2.2.2,
+    hrt_sst,
     (by simp [conn.SendCold.EMPTY_eq]), (by simp [conn.SendCold.EMPTY_eq]), (by simp [conn.SendCold.EMPTY_eq]), rfl, rfl, rfl⟩, rfl, rfl, by simp [conn.SendCold.EMPTY_eq],
     by simp [conn.RecvCold.EMPTY_eq], rfl, rfl, by
       change congestion.Cubic.INITIAL.epoch_active = false
       rw [congestion.Cubic.INITIAL_eq], rfl⟩
+
+/-- `accept_syn` does not modify `next_rtt_config`. -/
+theorem accept_syn_next_rtt_config {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c c' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends}
+    {now : U64}
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    c'.next_rtt_config = c.next_rtt_config := by
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
+  iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
+  have hinit : initial.next_rtt_config = c.next_rtt_config := by
+    cases (TcpEffect.start_sending_effect bR bM eR eM _ initial).mp initialRun with
+    | @started seated _ _ _ _ _ _ _ _ settled idled _ hseat _ _ _ _ _ _ _ _ hsettle hidle hrcm =>
+      obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ hrcm
+      rw [TcpEffect.start_idle_arm] at hidle
+      obtain ⟨_, _, _, _, harm, -⟩ := arm_idle_spec bR bM eR eM (TcpEffect.startedRow settled)
+      rw [harm] at hidle
+      obtain rfl := ok_inj hidle
+      rw [TcpLayerSettleIdle.settle_idle_eq] at hsettle
+      obtain rfl := ok_inj hsettle
+      obtain ⟨_, _, hseat', -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
+      rw [hseat'] at hseat
+      obtain rfl := ok_inj hseat
+      rfl
+  iterate 5 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨agreed, agreeRun, run⟩ := bind_ok_inv run
+  have hagree : agreed.next_rtt_config = initial.next_rtt_config := by
+    unfold arrive.Conn.agree at agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨⟨_, _, _⟩, -, agreeRun⟩ := bind_ok_inv agreeRun
+    simp only [uncurry_apply_pair] at agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨⟨_, _, _, _⟩, -, agreeRun⟩ := bind_ok_inv agreeRun
+    simp only [uncurry_apply_pair] at agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨⟨_, _⟩, -, agreeRun⟩ := bind_ok_inv agreeRun
+    simp only [uncurry_apply_pair] at agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨_, -, agreeRun⟩ := bind_ok_inv agreeRun
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ agreeRun
+    rfl
+  iterate 5 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
+  obtain ⟨armed, armRun, run⟩ := bind_ok_inv run
+  obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
+  obtain rfl := ok_inj run
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ armed armRun
+  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerRun
+  exact hagree.trans hinit
 
 /-- The native accepted row has zero send MSS when its incoming MSS cannot
 cover the header and the listener's negotiated Timestamp options. -/

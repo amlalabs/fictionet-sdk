@@ -503,7 +503,8 @@ theorem changedRows_restore {config : memory.Config} {key : Std.Array U8 32#usiz
       (∀ s1 ∈ TcpProtoSpec.ourSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc2.proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
       (∀ s1 ∈ TcpProtoSpec.peerSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc2.proto,
-        s1.wsValues.isEmpty = s2.wsValues.isEmpty)) :
+        s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+    (eNextRtt : c.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
     ChangedRows mem laws config key s' cs' (l ++ evs) at_ c inc2 := by
   have hlive : row.state ≠ .Closed := by rw [hst]; intro h; cases h
   have hft : HasFourTuple row.state := by rw [hst]; trivial

@@ -588,6 +588,7 @@ theorem path_reduction_row_checks
       est_recv_fin := ?_
       rx_shift_eq := ?_
       retrans_limits_wf := ?_
+      next_rtt_default := ?_
       syn_una_iss_sync := ?_
       ts_offset_sync := ?_
       receive_shift_sync := ?_
@@ -607,6 +608,7 @@ theorem path_reduction_row_checks
   · rw [rowShape]; exact pathRows.est_recv_fin at_ row selectedPath
   · rw [rowShape]; exact pathRows.rx_shift_eq at_ row selectedPath
   · rw [rowShape]; exact pathRows.retrans_limits_wf at_ row selectedPath
+  · rw [rowShape]; exact pathRows.next_rtt_default at_ row selectedPath
   · rw [rowShape]; exact pathRows.syn_una_iss_sync at_ row selectedPath
   · rw [rowShape]; exact pathRows.ts_offset_sync at_ row selectedPath
   · rw [rowShape]; exact pathRows.receive_shift_sync at_ row selectedPath

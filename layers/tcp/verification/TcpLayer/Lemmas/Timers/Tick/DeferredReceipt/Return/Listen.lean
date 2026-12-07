@@ -457,7 +457,7 @@ theorem deferred_return_listen_branch
             (congrArg (·.close) rr.reports))
           rr.recv rr.send rr.recv_buffer rr.send_buffer rr.early rr.sacked
           (congrArg (·.r2_syn_ms) rr.retrans)
-          rr.ack_delay_ms rr.keep_alive_ms rr.user_timeout_ms rr.idle rr.rtt_config
+          rr.ack_delay_ms rr.keep_alive_ms rr.user_timeout_ms rr.idle rr.rtt_config rr.next_rtt_config
           (by change ready.now.val ≤ s.clock.val; rw [rr.now, hnow])
           (fun h0 => by simp only [raiseFlags, Bool.or_eq_false_iff] at h0; exact h0.1)
           (fun h0 => by simp [raiseFlags, R, listenOf, listenRow] at h0)

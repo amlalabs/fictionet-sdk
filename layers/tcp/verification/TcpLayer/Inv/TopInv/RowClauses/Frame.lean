@@ -28,14 +28,14 @@ inductive RowPart where
   | coldMask | coldTx | coldRx | state | reset | closeReport
   | sendFin | sendUna | sendIss | sendMax | sendLen
   | recvFin | recvNext | recvEdge | recvStorage | recvLen
-  | r2Syn | ends | tsOffset | receiveShift | scaling | earlyLen
+  | r2Syn | nextRttConfig | ends | tsOffset | receiveShift | scaling | earlyLen
   | offerTimestamps | activeTsOffer | stamps
   deriving DecidableEq
 
 /-- The clauses of `RowClauses`, named as its fields. -/
 inductive RowFld where
   | coldMaskSound | liveNoReset | liveNoCloseReport | estFinNone | estRecvFin
-  | rxShiftEq | retransLimitsWf | synUnaIssSync | tsOffsetSync | receiveShiftSync
+  | rxShiftEq | retransLimitsWf | nextRttDefault | synUnaIssSync | tsOffsetSync | receiveShiftSync
   | preSyncClean | sendMaxLeBuf
   deriving DecidableEq
 
@@ -61,6 +61,7 @@ def RowPart.Same (row row' : conn.Conn Bf Rn) : RowPart → Prop
   | .recvStorage => row'.recv_buffer.storage = row.recv_buffer.storage
   | .recvLen => row'.recv_buffer.len = row.recv_buffer.len
   | .r2Syn => row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms
+  | .nextRttConfig => row'.next_rtt_config = row.next_rtt_config
   | .ends => row'.ends = row.ends
   | .tsOffset => row'.send_cold.ts_offset = row.send_cold.ts_offset
   | .receiveShift => row'.agreed.receive_shift = row.agreed.receive_shift
@@ -79,6 +80,7 @@ def RowFld.reads : RowFld → List RowPart
   | .estRecvFin => [.state, .recvFin]
   | .rxShiftEq => [.recvStorage]
   | .retransLimitsWf => [.r2Syn]
+  | .nextRttDefault => [.nextRttConfig]
   | .synUnaIssSync => [.state, .sendUna, .sendIss]
   | .tsOffsetSync => [.state, .ends, .tsOffset, .stamps, .offerTimestamps, .activeTsOffer]
   | .receiveShiftSync => [.state, .receiveShift, .scaling]
@@ -101,6 +103,7 @@ def RowFld.holds (row : conn.Conn Bf Rn) : RowFld → Prop
     tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
       tcpShiftFor config.receive_bytes.val
   | .retransLimitsWf => row.retrans.r2_syn_ms = 180000#u64
+  | .nextRttDefault => row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   | .synUnaIssSync => HasFourTuple row.state →
     ((row.state = .SynSent ∨ row.state = .SynReceived) → row.send.una = row.send.iss) ∧
     (row.send.una = row.send.iss →
@@ -151,6 +154,7 @@ theorem RowClauses.field (h : RowClauses laws config key row) :
   | .estRecvFin => h.est_recv_fin
   | .rxShiftEq => h.rx_shift_eq
   | .retransLimitsWf => h.retrans_limits_wf
+  | .nextRttDefault => h.next_rtt_default
   | .synUnaIssSync => h.syn_una_iss_sync
   | .tsOffsetSync => h.ts_offset_sync
   | .receiveShiftSync => h.receive_shift_sync
@@ -166,6 +170,7 @@ theorem RowClauses.ofFields (h : ∀ f : RowFld, f.holds laws config key row) :
   est_recv_fin := h .estRecvFin
   rx_shift_eq := h .rxShiftEq
   retrans_limits_wf := h .retransLimitsWf
+  next_rtt_default := h .nextRttDefault
   syn_una_iss_sync := h .synUnaIssSync
   ts_offset_sync := h .tsOffsetSync
   receive_shift_sync := h .receiveShiftSync
@@ -191,6 +196,7 @@ theorem RowFld.frame (f : RowFld) (hs : ∀ p ∈ f.reads, p.Same row row')
   case estRecvFin => rw [hs.1, hs.2]; exact h
   case rxShiftEq => rw [hs]; exact h
   case retransLimitsWf => rw [hs]; exact h
+  case nextRttDefault => rw [hs]; exact h
   case synUnaIssSync => obtain ⟨st, una, iss⟩ := hs; rw [st, una, iss]; exact h
   case tsOffsetSync =>
     obtain ⟨st, ends, off, stamps, offer, active⟩ := hs

@@ -768,7 +768,7 @@ theorem noRoom_step_rel
       R.agreed R.ends R.send_cold R.congestion R.rtt R.idle R.isn R.send_buffer R.recv_buffer R.send_len
       R.recv_len R.early R.sacked R.r2 R.una_since R.probe_since R.outstanding_since R.challenge
       R.cc R.tx_base_sum R.tx_max_len R.rtt_config R.now_le R.heard R.keep_alive_from R.from_tw
-      hmatch' hsyns)
+      hmatch' hsyns (eNextRtt := R.next_rtt_config))
     (changedPairs_of_same H hRows R.ends (R.state.trans hst.symm))
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
     (changedNotBefore_restore H hNB hst R.state R.retransmit R.persist R.ack R.idle_timer

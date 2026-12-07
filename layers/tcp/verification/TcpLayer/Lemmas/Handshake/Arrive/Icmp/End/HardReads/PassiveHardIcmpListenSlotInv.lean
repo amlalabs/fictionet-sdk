@@ -206,7 +206,7 @@ theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
     change (TcpEffect.icmpDisposition row msg v6 .Hard).2.reports.close = _
     cases setting : row.settings.reports <;> simp [TcpEffect.icmpDisposition, setting]
   exact TcpLayerTopTimersTickReturnListenSlot.slotInv_listenRow_with_mask
-    mask old state clean rfl rfl closeReport rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    mask old state clean rfl rfl closeReport rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     old.row_now_le noReport noAdvice sound last matched
 
 #print axioms passive_hard_icmp_listen_slot_inv
@@ -255,7 +255,7 @@ theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
     (TcpLayerTopTimersTickCloseRow.ringWf_cleared recvWf)
     (TcpLayerTopTimersTickCloseRow.ringWf_cleared sendWf) sack
     (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) rfl rfl rfl (Nat.zero_le _)
-    rfl rfl rfl rfl rfl rfl rfl deferred rfl rfl rfl rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl deferred rfl rfl rfl rfl
 
 end PassiveHardError
 end TcpLayerTopHandshakeArriveIcmpEnd

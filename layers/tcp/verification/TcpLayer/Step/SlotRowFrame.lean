@@ -57,7 +57,7 @@ namespace TcpLayerTopSlotRowFrame
 /-- A row field read by a clause: a `Part` of `RowMatchesInc`, a `TPart` of the
 timer clauses, or one neither lists. -/
 inductive SPart where
-  | p (q : Part) | t (q : TPart) | closeReport | r2Syn
+  | p (q : Part) | t (q : TPart) | closeReport | r2Syn | nextRttConfig
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `q` of `row`. -/
@@ -66,10 +66,11 @@ def SPart.Same {Bf Rn : Type} : SPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
   | .t q, r, r' => q.Same r r'
   | .closeReport, r, r' => r'.reports.close = r.reports.close
   | .r2Syn, r, r' => r'.retrans.r2_syn_ms = r.retrans.r2_syn_ms
+  | .nextRttConfig, r, r' => r'.next_rtt_config = r.next_rtt_config
 
 /-- The per-row clauses of `SlotInv` that read only the row. -/
 inductive SClause where
-  | liveNoReset | liveNoCloseReport | estFinNone | estRecvFin | retransLimits | synUnaIss
+  | liveNoReset | liveNoCloseReport | estFinNone | estRecvFin | retransLimits | nextRttDefault | synUnaIss
   | preSyncClean | sendMaxLeBuf | timeWaitOnly | userTimeoutValid | rttMinFloor | timersWake
   deriving DecidableEq, Repr
 
@@ -81,6 +82,7 @@ def SClause.holds {Bf Rn : Type} (config : memory.Config) (row : conn.Conn Bf Rn
   | .estFinNone => row.state = .Established → row.send.fin = .None
   | .estRecvFin => row.state = .Established → row.recv.fin = false
   | .retransLimits => row.retrans.r2_syn_ms = 180000#u64
+  | .nextRttDefault => row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   | .synUnaIss => HasFourTuple row.state →
     ((row.state = .SynSent ∨ row.state = .SynReceived) → row.send.una = row.send.iss) ∧
     (row.send.una = row.send.iss →
@@ -127,6 +129,7 @@ def SClause.reads : SClause → List SPart
   | .estFinNone => [.p .state, .p .sendFin]
   | .estRecvFin => [.p .state, .p .recvFin]
   | .retransLimits => [.r2Syn]
+  | .nextRttDefault => [.nextRttConfig]
   | .synUnaIss => [.p .state, .p .sendUna, .p .sendIss]
   | .preSyncClean =>
     [.p .state, .p .recvEdge, .p .recvNext, .p .sendFin, .p .recvFin, .p .recvBuffer,
@@ -174,6 +177,10 @@ theorem SClause.frame {Bf Rn : Type} {config : memory.Config} {row row' : conn.C
   case retransLimits =>
     have e1 : row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms := hs .r2Syn (by decide)
     show row'.retrans.r2_syn_ms = 180000#u64
+    rw [e1]; exact h
+  case nextRttDefault =>
+    have e1 : row'.next_rtt_config = row.next_rtt_config := hs .nextRttConfig (by decide)
+    show row'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
     rw [e1]; exact h
   case synUnaIss =>
     have e1 : row'.state = row.state := hs (.p .state) (by decide)
@@ -296,6 +303,7 @@ theorem SClause.ofSlotInv {mem : memory.Memory M Bf Rn Rw Ow}
   case estFinNone => exact h.est_fin_none
   case estRecvFin => exact h.est_recv_fin
   case retransLimits => exact h.retrans_limits_wf
+  case nextRttDefault => exact h.next_rtt_default
   case synUnaIss => exact h.syn_una_iss_sync
   case preSyncClean => exact h.pre_sync_clean
   case sendMaxLeBuf => exact h.send_max_le_buf
@@ -317,6 +325,7 @@ theorem SClause.ofRowsInv {mem : memory.Memory M Bf Rn Rw Ow}
   case estFinNone => exact h.est_fin_none i row slot
   case estRecvFin => exact h.est_recv_fin i row slot
   case retransLimits => exact h.retrans_limits_wf i row slot
+  case nextRttDefault => exact h.next_rtt_default i row slot
   case synUnaIss => exact h.syn_una_iss_sync i row slot
   case preSyncClean => exact h.pre_sync_clean i row slot
   case sendMaxLeBuf => exact h.send_max_le_buf i row slot

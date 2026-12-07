@@ -65,6 +65,7 @@ structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
   keep_alive_owed : c'.keep_alive_owed = conn.KeepAlive.No
   reopen_tw_far : c'.tw_at_far = false
   rtt_config : c'.rtt_config = row.rtt_config
+  next_rtt_config : c'.next_rtt_config = row.next_rtt_config
   r2_syn_ms : c'.retrans.r2_syn_ms = row.retrans.r2_syn_ms
   reports : c'.reports = { row.reports with close := conn.CloseReport.Normal, pending := true }
   advice : row.retrans.negative_advice_owed = false → c'.retrans.negative_advice_owed = false

@@ -442,7 +442,7 @@ theorem arrive_process_step_rel_with
       rcases hslot_rel i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · refine
           { cold_mask_sound := ?_, live_no_reset := ?_, live_no_close_report := ?_, est_fin_none := ?_
-            est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_, syn_una_iss_sync := ?_
+            est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_, next_rtt_default := ?_, syn_una_iss_sync := ?_
             ts_offset_sync := ?_, receive_shift_sync := ?_, pre_sync_clean := ?_, send_max_le_buf := ?_ }
         · subst i; subst r0; exact hok.cold_mask_sound
         · intro hne0; subst i; subst r0; exact hok.live_no_reset hne0
@@ -451,6 +451,7 @@ theorem arrive_process_step_rel_with
         · intro established; subst i; subst r0; exact hok.est_recv_fin established
         · subst i; subst r0; exact hok.rx_shift_eq
         · subst i; subst r0; exact hok.retrans_limits_wf
+        · subst i; subst r0; exact hok.next_rtt_default
         · intro hft0; subst i; subst r0; exact hok.syn_una_iss_sync hft0
         · intro hft0; subst i; subst r0; exact hok.ts_offset_sync hft0
         · intro hft0; subst i; subst r0; exact hok.receive_shift_sync hft0

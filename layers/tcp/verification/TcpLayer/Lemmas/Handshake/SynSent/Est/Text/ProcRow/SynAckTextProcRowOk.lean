@@ -519,6 +519,8 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hA_utm : after.user_timeout_ms = row.user_timeout_ms := by
     show after.settings.user_timeout_ms = _; rw [hA_settings]
   have hA_cfg : after.rtt_config = row.rtt_config := e_cfg.trans hf.rtt_config
+  have hA_next_rtt : after.next_rtt_config = row.next_rtt_config :=
+    (by subst hsh; rfl : after.next_rtt_config = offered.next_rtt_config).trans hf.next_rtt_config
   have hA_owes : after.owes = true := e_owes.trans hO_owes
   have hA_sbuf : after.send_buffer = row.send_buffer := e_sbuf.trans hO_sbuf
   have hA_sacked : after.sacked = row.sacked := e_sacked.trans hO_sacked

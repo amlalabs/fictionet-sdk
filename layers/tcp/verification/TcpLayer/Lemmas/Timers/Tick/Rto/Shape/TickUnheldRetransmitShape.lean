@@ -132,6 +132,7 @@ structure BackoffHostFields {B E : Type} (row after : conn.Conn B E) (now : U64)
   rtt_config_eq : after.rtt_config = row.rtt_config
   close_report_eq : after.reports.close = row.reports.close
   syn_limit_eq : after.retrans.r2_syn_ms = row.retrans.r2_syn_ms
+  next_rtt_eq : after.next_rtt_config = row.next_rtt_config
   ack_delay_eq : after.ack_delay_ms = row.ack_delay_ms
   challenge_eq : after.challenge = row.challenge
   tx_base_sum_eq : after.tx_base_sum = row.tx_base_sum

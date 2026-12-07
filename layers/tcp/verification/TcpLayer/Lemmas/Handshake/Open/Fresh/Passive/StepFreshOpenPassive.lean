@@ -382,6 +382,9 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
                       rw [hr'_ret]
                       (rewrite [conn.RetransLimits.DEFAULT_eq]; rewrite [conn.MIN_R2_SYN_MS_eq])
                       rfl
+                  next_rtt_default := by
+                      rw [open_passive_next_rtt_config _ _ _ _ hcl hop]
+                      exact hrows.next_rtt_default at_ row hslot
                   syn_una_iss_sync := fun hft => by
                       rw [hr'_st] at hft; exact False.elim hft
                   ts_offset_sync := fun hft => by

@@ -224,6 +224,7 @@ private theorem arrive_ack_with_sync_take_spec
       congestion_wf := hin'.congestion_wf
       rtt_bounded := hin'.rtt_bounded
       rtt_config_kept := hin'.rtt_config_kept
+      next_rtt_config_kept := hin'.next_rtt_config_kept
       send_ring := hin'.send_ring
       send_storage_length := hin'.send_storage_length
       sacked_runs := hin'.sacked_runs

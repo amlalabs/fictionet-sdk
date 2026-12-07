@@ -171,6 +171,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
       keep_alive_owed := hkaow
       reopen_tw_far := htwFar
       rtt_config := h5
+      next_rtt_config := inRangeFacts.next_rtt_config_kept
       r2_syn_ms := h46
       reports := hrep
       advice := fun hn => by show c2.retrans.negative_advice_owed = false; rw [h48]; exact hn

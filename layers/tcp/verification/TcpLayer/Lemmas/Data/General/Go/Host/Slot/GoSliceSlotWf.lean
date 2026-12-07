@@ -442,7 +442,7 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
     TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state ∧ c'.agreed = c.agreed ∧
     c'.reset = c.reset ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
-    c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
+    (c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.next_rtt_config = c.next_rtt_config) ∧ c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
     c'.ends = c.ends ∧
     (c'.reports.close = c.reports.close ∧
       (arv.segment.header.flags.urg = false → c'.reports = c.reports)) ∧
@@ -518,7 +518,8 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨fun hr => ?_, h6st.trans_eq (by rw [hc']), by rw [hc']; exact h6agr.trans h5agr,
     by rw [hc']; exact h6reset.trans h5reset,
     by rw [hc']; show c6.settings.r2_ms = _; rw [h6settings]; exact h5r2,
-    by rw [hc']; show c6.retrans.r2_syn_ms = _; rw [h6retrans]; exact h5r2s,
+    ⟨by rw [hc']; show c6.retrans.r2_syn_ms = _; rw [h6retrans]; exact h5r2s.1,
+      by rw [hc']; show c6.next_rtt_config = _; rw [htext]; exact h5r2s.2⟩,
     by rw [hc']; show c6.send_cold.ts_offset = _; rw [h6tso]; exact h5tso,
     by rw [hc']; exact h6ends.trans h5ends,
     ⟨by rw [hc']; exact h6close.trans (congrArg conn.Reports.close h5rep),

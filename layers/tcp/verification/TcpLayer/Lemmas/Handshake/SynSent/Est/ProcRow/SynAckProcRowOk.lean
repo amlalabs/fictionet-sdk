@@ -470,7 +470,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
         .recvEdge, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
         .offerTimestamps, .activeTsOffer, .stamps]
-      (by row_same <;> first | (rw [hA_rbuf]) | (exact hA_retrans.2.2))
+      (by row_same <;> first | (rw [hA_rbuf]) | (exact hA_retrans.2.2) | (exact hf.next_rtt_config))
       (by
         row_rest
         case coldMaskSound =>

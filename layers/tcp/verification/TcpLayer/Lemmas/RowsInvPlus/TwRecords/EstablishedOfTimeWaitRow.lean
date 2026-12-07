@@ -393,7 +393,8 @@ theorem rowRecovery_tw_reopen
     {old : List (Ev Msg)} {y_syn : Rx} {m : RecvMore} {cNew : Inc Msg}
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
-    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) :
+    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = [])
+    (hnext_rtt : live.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT) :
     RowRecovery c' cNew := by
   obtain ⟨hent, hproto⟩ := reopen_cNew_proto old y_syn m cNew hc hown
   let tr0 := (entries old).filter Entry.setting
@@ -438,7 +439,7 @@ theorem rowRecovery_tw_reopen
   have hrtoEst : RtoEst c' cNew := by
     intro _
     have hc_none : (RttProofs.tcp c'.rtt).estimate = none := by
-      rw [facts.rtt]; rfl
+      rw [facts.rtt hnext_rtt]; rfl
     have hl_none : (rtoAfter tcpEndpointConfig.rto cNew.agreed (entries cNew.log)).estimate = none := by
       have happ := rtoAfter_estimate_append tcpEndpointConfig.rto cNew.agreed [] (entries cNew.log)
         (fun e he => by
@@ -694,9 +695,10 @@ theorem rowRecords_tw_reopen
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
     (window : c'.recv.edge.val - c'.recv.next.val ≤ 65535)
-    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64) :
+    (hc : cNew.carried = reopenCarried old y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64)
+    (hnext_rtt : live.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT) :
     RowRecords lwE c' cNew :=
-  ⟨rowRecovery_tw_reopen facts hhandoff hc hown,
+  ⟨rowRecovery_tw_reopen facts hhandoff hc hown hnext_rtt,
    rowReads_tw_reopen facts hhandoff window hc hown usable,
    rowPathCong_tw_reopen facts hc hown,
    rowSackCong_tw_reopen facts hc hown⟩
@@ -721,7 +723,8 @@ theorem lastRecords_tw_reopen
     (facts : ReopenNativeFacts lwB live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
     (window : c'.recv.edge.val - c'.recv.next.val ≤ 65535)
-    (hc : cNew.carried = reopenCarried inc.log y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64) :
+    (hc : cNew.carried = reopenCarried inc.log y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64)
+    (hnext_rtt : live.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT) :
     LastRecords lwE c'
       (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x_reop m)), cNew]) where
   last := fun inc' hlast => by
@@ -729,7 +732,7 @@ theorem lastRecords_tw_reopen
         cNew]).getLast? = some cNew := by simp
     rw [hlast_eq] at hlast
     obtain rfl := Option.some.inj hlast.symm
-    exact rowRecords_tw_reopen facts hhandoff window hc hown usable
+    exact rowRecords_tw_reopen facts hhandoff window hc hown usable hnext_rtt
   saved := savedEst_tw_reopen (old.last inc (by simp)) htw hunaMax hnow hls pres facts
 
 /-- `RecordsInv` preserved across `TIME-WAIT` reopen -> `SYN-RECEIVED` (`csReopen`). -/
@@ -757,14 +760,15 @@ theorem recordsInv_tw_reopen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (
     (facts : ReopenNativeFacts (bufLaw laws) live c' decoded seg ends now1)
     (hhandoff : c'.retrans.first_handoff = conn.FirstHandoff.None)
     (window : c'.recv.edge.val - c'.recv.next.val ≤ 65535)
-    (hc : cNew.carried = reopenCarried inc.log y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64) :
+    (hc : cNew.carried = reopenCarried inc.log y_syn m) (hown : cNew.own = []) (usable : c'.agreed.send_mss ≠ 0#u64)
+    (hnext_rtt : live.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT) :
     RecordsInv laws s' cs' := by
   have hid : slotRecordId at_ c' = slotRecordId at_ row :=
     recordId_of_generation (facts.generation.trans pres.generation)
   refine recordsInv_step hold count other hcs'_other hslot at_row (fun last => ?_)
   rw [hid, hcs'_nm]
   rw [hcs_nm] at last
-  exact lastRecords_tw_reopen last htw hunaMax hnow hls pres facts hhandoff window hc hown usable
+  exact lastRecords_tw_reopen last htw hunaMax hnow hls pres facts hhandoff window hc hown usable hnext_rtt
 
 end TwReopen
 end TcpLayerTopRowsInvPlusClose

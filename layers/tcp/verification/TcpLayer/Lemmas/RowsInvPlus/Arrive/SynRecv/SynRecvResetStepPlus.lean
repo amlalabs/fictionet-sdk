@@ -355,7 +355,8 @@ theorem synRecv_reset_step_plus
     (hearly_len : row'.early.len = 0#usize) (hsacked_len : row'.sacked.len = 0#usize)
     (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold' : ColdMaskSound row') (hnow' : row'.now.val ≤ s'.clock.val)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row

@@ -647,6 +647,7 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   resend : r1.incarnation.resend = r0.incarnation.resend
   /-- The `COLD_LIMITED` bit: no TIME-WAIT step writes it. -/
   cold_limited : (r1.cold_mask.val &&& conn.COLD_LIMITED.val) = (r0.cold_mask.val &&& conn.COLD_LIMITED.val)
+  next_rtt_config : r1.next_rtt_config = r0.next_rtt_config
 
 theorem reopen_ack_inactive {B E : Type} {row : conn.Conn B E}
     (seg : arrive.Seg) (can : canReopenTw row seg = true) :

@@ -174,6 +174,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
       (min row1.timers.persist.val row1.timers.idle.val)))
   isn : row1.isn = row.isn
   isn_chosen_at : row1.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at
+  next_rtt_config : row1.next_rtt_config = row.next_rtt_config
 
 theorem waiting_idle_bounds
     {row after : conn.Conn Bf Rn} {now : U64}

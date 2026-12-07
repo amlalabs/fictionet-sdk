@@ -113,7 +113,8 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
     probe_answered := hp.probe_answered, rx_ack := hp.rx_ack, alive := hp.alive,
     ack_owed_reply := hp.ack_owed_reply, ack_owed_outside := hp.ack_owed_outside, ecn_ece := hp.ecn_ece, ce_on := hon,
     last_send := hp.last_send, isn := hp.isn, resend := hp.resend,
-    challenge_write := hp.challenge_write }
+    challenge_write := hp.challenge_write,
+    next_rtt_config := hp.next_rtt_config }
 
 def TwBranchResult {Bf Rn : Type} (config : memory.Config) (key : Std.Array U8 32#usize)
     (row c1 c' : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg)

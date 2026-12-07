@@ -334,7 +334,7 @@ theorem passive_reset_listen_slot {M B E W O : Type} {mem : memory.Memory M B E 
   intro altered listener cold last matched
   exact TcpLayerTopTimersTickReturnListenSlot.slotInv_listenRow_with_mask
     (l' := l') (X := altered) (ro' := true) mask old state clean rfl rfl closeReport rfl rfl rfl rfl rfl rfl rfl
-    rfl rfl rfl rfl rfl (Nat.le_refl _) (fun impossible => by cases impossible) advice cold last matched
+    rfl rfl rfl rfl rfl rfl (Nat.le_refl _) (fun impossible => by cases impossible) advice cold last matched
 
 open TcpLayerTopTimersTickReads (extendMany_log) in
 open TcpLayerTopTimersTickReturnReads (endIncWith) in

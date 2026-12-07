@@ -268,8 +268,8 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
           send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
           recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
           incarnation.congestion := cg0,
-          incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
-          incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+          incarnation.rtt := { estimate := none, rto := core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto, backoffs := 0#u8, short_syn_timeout := false },
+          incarnation.rtt_config := c.next_rtt_config,
           incarnation.min_rtt_sample := none,
           incarnation.isn := conn.Isn.Due,
           incarnation.soft_error := none,
@@ -307,11 +307,8 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
   have hsh_eq : shU8.val = TcpProtoSpec.HostCalls.tcpShiftFor sl.length := by
     have h1 := TcpLayerTopStart.output_shift_for_spec (Slice.len sl) shU8 hsh_ok
     rw [Slice.len_val sl] at h1; exact h1
-  have hrtt_def : fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default =
-      ok { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } := rfl
-  have hrtt_new : fictionet_core.rtt.Tcp.new
-      { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 } =
-      ok { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false } := by
+  have hrtt_new : fictionet_core.rtt.Tcp.new c.next_rtt_config =
+      ok { estimate := none, rto := core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto, backoffs := 0#u8, short_syn_timeout := false } := by
     unfold fictionet_core.rtt.Tcp.new; simp only [lift, bind_ok]; rfl
   obtain ⟨cg0, hcg0, -, -, -, -, hcg0_ry, -⟩ := congestion_opened_ok conn.DEFAULT_MSS_V4 seq.CYCLE congestion.Repair.Partial
     (by rewrite [conn.DEFAULT_MSS_V4_eq]; decide) (Nat.le_refl _) (by omega)
@@ -342,8 +339,8 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
     recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
     incarnation.congestion := cg0,
-    incarnation.rtt := { estimate := none, rto := 1000#u128, backoffs := 0#u8, short_syn_timeout := false },
-    incarnation.rtt_config := { granularity := 1#u64, initial_rto := 1000#u64, minimum := 1000#u64, maximum := some 60000#u64 },
+    incarnation.rtt := { estimate := none, rto := core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto, backoffs := 0#u8, short_syn_timeout := false },
+    incarnation.rtt_config := c.next_rtt_config,
     incarnation.min_rtt_sample := none,
     incarnation.isn := conn.Isn.Due,
     incarnation.soft_error := none,
@@ -388,7 +385,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     have hsl : lwB.view c.recv_buffer.storage = sl := rfl
     change Std.bind (user.Conn.seat_iss iR iM eR eM c 0#u32) _ = _
     rw [hseat_run, bind_ok, bind_ok, bind_ok, bind_ok, bind_ok, TcpEffect.capacity_lawful lwB, hsl, bind_ok]
-    rw [hsh_ok, bind_ok, hrtt_def, bind_ok, hrtt_new, bind_ok, hcg0, bind_ok, lift, bind_ok, lift, bind_ok]
+    rw [hsh_ok, bind_ok, hrtt_new, bind_ok, hcg0, bind_ok, lift, bind_ok, lift, bind_ok]
     simp only [TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf]
     by_cases hidle : (c.settings.keep_alive_ms &&& c.settings.user_timeout_ms) = seq.FAR <;>
       simp only [hidle, ↓reduceIte, bind_ok, TcpEffect.start_idle_arm] <;>

@@ -1039,6 +1039,8 @@ pub struct Conn<B, E> {
     pub(crate) recovery_exit: Option<RecoveryExit>,
     /// Settings for this application connection.
     pub(crate) settings: Settings,
+    /// Retransmission timer configuration for the next connection.
+    pub(crate) next_rtt_config: TcpConfig,
     /// The row may owe a segment: set by every call that can make one owed
     /// (an arrival, a timer, a user call), cleared when a pull finds none
     /// owed. A row with it clear is passed over without planning.
@@ -1255,6 +1257,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             incarnation: Incarnation::EMPTY,
             recovery_exit: None,
             settings: Settings::DEFAULT,
+            next_rtt_config: TcpConfig::DEFAULT,
             owes: false,
             changed: false,
             now: 0,
@@ -1279,6 +1282,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation = Incarnation::EMPTY;
         self.recovery_exit = None;
         self.settings = Settings::DEFAULT;
+        self.next_rtt_config = TcpConfig::DEFAULT;
         self.owes = false;
         self.changed = false;
         self.now = 0;
@@ -1702,6 +1706,13 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub(crate) const fn unsent(&self) -> u64 {
         let sent = sub0(self.incarnation.send.next, self.incarnation.send.una);
         sub0(self.send_buffer.len as u64, sent)
+    }
+
+    /// Sets the retransmission timer configuration for the next connection.
+    #[cfg(any(test, feature = "trace"))]
+    #[cfg_attr(feature = "trace", traced(conn::rtt_config))]
+    pub(crate) const fn set_rtt_config(&mut self, config: TcpConfig) {
+        self.next_rtt_config = config;
     }
 
     /// The retransmission timeout in milliseconds.

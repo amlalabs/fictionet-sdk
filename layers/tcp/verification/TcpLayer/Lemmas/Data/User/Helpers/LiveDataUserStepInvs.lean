@@ -167,7 +167,8 @@ theorem live_dataUser_step_invs
         { last with own := last.own ++ [.entry e] })
     (hr_slot_wf' :
       RowSlotWfWith laws config (row'.generation.val > 0) row')
-    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hr_next_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
@@ -454,8 +455,8 @@ theorem live_dataUser_step_invs
       · refine (hrows.rows nm.row row hslot).frame
           [.coldMask, .coldTx, .coldRx, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge,
             .recvStorage, .recvLen, .earlyLen] ?_ ?_
-        · row_same <;> simp only [hr_state, hr_reset, hr_reports, hr_fin, hr_retrans, hr_una, hr_iss,
-            hr_agreed, hr_ends, hr_ts_offset, hr_active, hr_settings]
+        · row_same <;> simp only [hr_state, hr_reset, hr_reports, hr_fin, hr_retrans, hr_next_rtt,
+            hr_una, hr_iss, hr_agreed, hr_ends, hr_ts_offset, hr_active, hr_settings]
         · row_rest
           case coldMaskSound => exact hr_cold
           case estRecvFin => exact hr_estfin

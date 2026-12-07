@@ -142,7 +142,8 @@ theorem arrive_reset_step_with
     (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold' : ColdMaskSound row')
     (hnow' : row'.now.val ≤ s'.clock.val)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -654,7 +655,7 @@ theorem arrive_reset_step_with
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
       · refine
           { cold_mask_sound := ?_, live_no_reset := ?_, live_no_close_report := ?_, est_fin_none := ?_
-            est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_, syn_una_iss_sync := ?_
+            est_recv_fin := ?_, rx_shift_eq := ?_, retrans_limits_wf := ?_, next_rtt_default := ?_, syn_una_iss_sync := ?_
             ts_offset_sync := ?_, receive_shift_sync := ?_, pre_sync_clean := ?_, send_max_le_buf := ?_ }
         · subst i; subst r0; exact hcold'
         · intro hne0; subst i; subst r0; exact absurd hstate hne0
@@ -665,6 +666,9 @@ theorem arrive_reset_step_with
         · subst i; subst r0
           rw [hretrans_lim]
           exact hRows.retrans_limits_wf at_ row hslot
+        · subst i; subst r0
+          rw [hnext_rtt]
+          exact hRows.next_rtt_default at_ row hslot
         · intro hft0; subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
         · intro hft0; subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0
         · intro hft0; subst i; subst r0; rw [hstate] at hft0; exact False.elim hft0

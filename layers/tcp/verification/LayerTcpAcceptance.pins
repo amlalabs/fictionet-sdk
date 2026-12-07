@@ -33,7 +33,7 @@ spec TcpWireSpec TcpProtoSpec.TcpOption.unknown 3393029884017589129
 spec TcpWireSpec TcpProtoSpec.TcpOption.windowScale 80931561279594232
 
 theorem TcpLayerArrive.arrive_rfc
-statement 2531042291
+statement 2174330072
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -294,7 +294,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerCalls.take_dispatch_rfc
-statement 706802434
+statement 1876450660
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.thisNetwork4 269072063244187191
 framework Pool PoolProofs.Lawful 18166132196017193502
@@ -1764,7 +1764,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.sourceQuench 27755649546288417
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.type 17978153029132776077
 
 theorem TcpLayerNewReno.conn_recovery_ack_full_rfc
-statement 1812230869
+statement 1329789198
 own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
 own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
 spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
@@ -2054,11 +2054,11 @@ spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238
 spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
 
 theorem TcpLayerSackRecovery.resent_rfc
-statement 3188837530
+statement 3631606714
 spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.RetransmittedOk 16426696829351543102
 
 theorem TcpLayerSackRecovery.sack_recovery_rfc
-statement 2014377078
+statement 179777874
 framework Pool PoolProofs.Lawful 18166132196017193502
 framework Pool PoolProofs.Lawful.mk 8955492647949386564
 framework Pool PoolProofs.Lawful.view 4875430614158790042
@@ -2311,7 +2311,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerSynSent.arrive_syn_sent_rfc
-statement 164308433
+statement 1048384069
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -3141,7 +3141,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.Settings.read.match_4 182997765989175866
 spec TcpProtoSpec.Endpoint TcpProtoSpec.Settings.read.match_7 4909217708872526441
 
 theorem TcpLayerTier1.karn_rtt_rfc
-statement 121142863
+statement 2635887862
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec StackBoundary StackBoundary.Control 9844535428959501123

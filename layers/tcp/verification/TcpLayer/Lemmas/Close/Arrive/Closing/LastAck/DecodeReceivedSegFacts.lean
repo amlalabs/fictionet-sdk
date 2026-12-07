@@ -114,7 +114,7 @@ theorem lastAckCloseRel_untick {mem : memory.Memory M Bf Rn Rw Ow}
     (h : LastAckCloseRel laws config i { row with now := n } c' now1) :
     LastAckCloseRel laws config i row c' now1 :=
   ⟨h.state, h.now_le, h.generation, h.reset, h.timers, h.cold_sound, h.keep_alive_at,
-    h.user_timeout_at, h.keep_alive_owed, h.reopen_tw_far, h.rtt_config, h.r2_syn_ms,
+    h.user_timeout_at, h.keep_alive_owed, h.reopen_tw_far, h.rtt_config, h.next_rtt_config, h.r2_syn_ms,
     h.reports, h.advice, h.recv_storage, h.recv_window, h.slot_wf⟩
 
 /-- The selected LAST-ACK row, its clock stepped to the arrival's clock by

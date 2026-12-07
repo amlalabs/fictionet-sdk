@@ -178,7 +178,8 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
     last_send := hcore.last_send.trans hc1_pres.last_send,
     isn := hcore.isn.trans hc1_pres.isn,
     resend := hcore.resend.trans hc1_pres.resend,
-    challenge_write := hchw }
+    challenge_write := hchw,
+    next_rtt_config := hcore.next_rtt_config.trans hc1_pres.next_rtt_config }
 
 theorem tw_mk_stay {Bf Rn : Type}
     {row c1 c2 : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg}

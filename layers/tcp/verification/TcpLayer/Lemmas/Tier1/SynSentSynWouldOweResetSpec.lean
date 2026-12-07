@@ -283,7 +283,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.recv_cold.sack_recent
       c.incarnation.recv_cold.sack_recent_len
       c.incarnation.recv_cold.early_fin c.incarnation.cc
-      c.incarnation.isn_chosen_at c.recovery_exit c.settings c.owes c.changed
+      c.incarnation.isn_chosen_at c.recovery_exit c.settings c.next_rtt_config c.owes c.changed
       c.now c.bound c.reset c.generation c.reports c.reopen
       c.sacked c.send_buffer c.recv_buffer c.early at_ i
 

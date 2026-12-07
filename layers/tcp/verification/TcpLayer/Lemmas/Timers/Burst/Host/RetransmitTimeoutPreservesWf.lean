@@ -71,7 +71,7 @@ private theorem restored_burst_wf {B E : Type}
     change (RttProofs.config saved.rtt_config).Valid
     obtain ⟨tc, run, readback⟩ := ok_of_spec RttProofs.config_default_spec
     have same : tc = saved.rtt_config := by
-      unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default at run
+      unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default fictionet_core.rtt.TcpConfig.DEFAULT at run
       exact (ok_inj run).symm.trans native.rtt_config.symm
     rw [← same, readback]
     simp [RttSpec.Tcp.Config.Valid]

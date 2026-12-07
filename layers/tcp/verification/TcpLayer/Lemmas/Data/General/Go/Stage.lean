@@ -97,7 +97,7 @@ def StageKeep (c c' : conn.Conn B E) : Prop :=
   c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧
   c'.owes = c.owes ∧ c'.reset = c.reset ∧
   c'.settings = c.settings ∧ c'.settings.r2_ms = c.settings.r2_ms ∧
-  c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+  (c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c'.next_rtt_config = c.next_rtt_config) ∧
   c'.send_cold.ts_offset = c.send_cold.ts_offset ∧
   c'.recv_buffer = c.recv_buffer ∧ c'.early = c.early ∧
   c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
@@ -199,11 +199,11 @@ theorem go_stage_rx_with_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       c3.retrans.negative_advice_owed = c.retrans.negative_advice_owed ∧ c3.owes = c.owes ∧
       c3.reset = c.reset ∧ c3.settings = c.settings ∧ c3.settings.r2_ms = c.settings.r2_ms ∧
-      c3.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
+      (c3.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧ c3.next_rtt_config = c.next_rtt_config) ∧
       c3.send_cold.ts_offset = c.send_cold.ts_offset := by
     rw [hc3eq]
     exact ⟨hrecv2, hrc2, hst2, hagr2, hgen2, hends2, hnow2, hfa'.2.1, hdef2',
-      hadv2, hfa'.2.2, hreset2, hsettings2, hr2_2, hr2s_2, htso2⟩
+      hadv2, hfa'.2.2, hreset2, hsettings2, hr2_2, ⟨hr2s_2, inRangeFacts.next_rtt_config_kept⟩, htso2⟩
   have hk3 : StageKeep c c3 ∧ c3.has_rx_ack_window = true ∧ c3.last_rx_ack_window = sg.window ∧
       receiveSettings c3 = receiveSettings c ∧ c3.karn = c2.karn ∧ c3.state = c2.state := by
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16⟩ := h3

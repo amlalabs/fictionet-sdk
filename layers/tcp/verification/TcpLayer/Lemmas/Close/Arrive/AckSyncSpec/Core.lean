@@ -181,7 +181,7 @@ theorem accept_ack_stage_core
       ColdMaskSound r ∧
       (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       CongestionWf r.congestion r.cc.cubic ∧
-      (RttProofs.tcp r.rtt).Bounded ∧ r.rtt_config = c.rtt_config ∧
+      (RttProofs.tcp r.rtt).Bounded ∧ (r.rtt_config = c.rtt_config ∧ r.next_rtt_config = c.next_rtt_config) ∧
       RingWf lwB r.send_buffer ∧
       (lwB.view r.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
       TcpLayerSackInv.RunsInv lwE r.sacked (r.send.una.val + 1) r.send.max.val ∧
