@@ -64,7 +64,7 @@ theorem opening_syn_would_owe_reset_spec
         mss.any (fun m => decide (m.val + 20 ≤
           TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) &&
         (match row.incarnation.state with
-          | .Listen => true
+          | .Listen => !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
           | .TimeWait => timeWaitSynScope row seg && timeWaitSynFresh row seg
           | _ => false)) := by
   simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
@@ -131,12 +131,14 @@ theorem opening_syn_would_owe_reset_spec
             all_goals omega
           simp only [lift, bind_ok, small, Option.any, allowance]
           by_cases zero : m = 0#u16
-          · simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair, true_or, decide_true, Bool.true_and]
+          · simp only [zero, ↓reduceIte, bind_ok, uncurry_apply_pair, true_or, decide_true,
+              Bool.true_and, has_fin]
+            all_goals cases (TcpProtoSpec.Flags.ofNat ↑seg.flags).fin <;> rfl
           · simp only [zero, ↓reduceIte, false_or]
             by_cases fits : m.val ≤ 12
             · simp only [fits, ↓reduceIte, true_and]
               cases row.settings.offer_timestamps <;> cases seg.stamps <;>
-                simp [bind_ok, uncurry_apply_pair]
+                simp [bind_ok, uncurry_apply_pair, has_fin]
             · simp [fits, bind_ok, uncurry_apply_pair]
 
 /-- The listener's full-ring guard reads the explicit MSS and the
@@ -150,8 +152,9 @@ theorem listen_syn_would_owe_reset_spec
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
         mss.any (fun m => decide (m.val + 20 ≤
-          TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome)))) := by
-  simpa only [listening, Bool.and_true] using
+          TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) &&
+        !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) := by
+  simpa only [listening] using
     opening_syn_would_owe_reset_spec mem tcp at_ row seg mss selected (by rw [listening]; intro h; cases h)
 
 /-- Compare the exact first MSS and timestamp options from the decoded SYN
@@ -169,7 +172,8 @@ theorem listen_syn_would_owe_reset_decoded
     Tcp.listen_syn_would_owe_reset mem tcp at_ sg d.options.mss =
       ok (wire.header.flags.syn && !wire.header.flags.rst &&
         wire.mssValues.head?.any (fun m => decide
-          (m + 20 ≤ TcpProtoSpec.synHdrSize (TcpProtoSpec.tsUsedWith offer wire)))) := by
+          (m + 20 ≤ TcpProtoSpec.synHdrSize (TcpProtoSpec.tsUsedWith offer wire))) &&
+        !wire.header.flags.fin) := by
   have stampPresent := congrArg Option.isSome hrep.ts
   simp only [Option.isSome_map] at stampPresent
   have carries : sg.stamps.isSome = !wire.tsValues.isEmpty := by

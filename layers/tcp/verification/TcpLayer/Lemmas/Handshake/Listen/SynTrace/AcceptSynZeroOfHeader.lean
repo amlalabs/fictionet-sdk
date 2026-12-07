@@ -211,6 +211,7 @@ theorem listen_zero_mss_readback {B E : Type}
     (rst : (seg.flags &&& arrive.RST) = 0#u8)
     (ack : (seg.flags &&& arrive.ACK) = 0#u8)
     (syn : (seg.flags &&& arrive.SYN) != 0#u8)
+    (fin : (seg.flags &&& arrive.FIN) = 0#u8)
     (timestampOffset : ts_offset key ends = ok offset)
     (acceptedRun : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok accepted)
     (state : accepted.incarnation.state = .SynReceived)
@@ -259,7 +260,7 @@ theorem listen_zero_mss_readback {B E : Type}
     simp only [lift, bind_ok, noQueue, ↓reduceIte]
     rw [refreshed, bind_ok]
   have native : listen bR bM eR eM row key mss ws sack seg ends now = ok (reply, final) := by
-    rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 rst ack syn,
+    rw [(listen_spec bR bM eR eM row key mss ws sack seg ends now).2.2.1 rst ack syn fin,
       timestampOffset, bind_ok, acceptedRun, bind_ok]
     simp only [zero, ↓reduceIte]
     change (do let updated ← arrive.Conn.reset bR bM eR eM stamped

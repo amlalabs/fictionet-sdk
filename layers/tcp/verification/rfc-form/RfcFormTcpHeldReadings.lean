@@ -2034,7 +2034,7 @@ theorem subLog_index {Message : Type} {nm : Nat} :
 /-- MUST-41 as `IncHostOpenOk` reads it: a passive OPEN is its record's first
 event. -/
 theorem passiveFirst_of_hostRules {Message : Type} {L : List (HostEv Message)}
-    {cs : Nat → List (Inc Message)} (rules : HostRules L cs) (nm : Nat) :
+    {cs : Nat → List (Inc Message)} {dropSynFin : Bool} (rules : HostRules L cs dropSynFin) (nm : Nat) :
     PassiveFirst (subLog nm L) := by
   intro k x t la atK call
   obtain ⟨i, atI, len⟩ := subLog_index atK

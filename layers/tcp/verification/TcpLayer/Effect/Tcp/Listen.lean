@@ -30,7 +30,8 @@ theorem listen_eq
         then ok (arrive.Reply.Reset seg.ack, row)
         else
           let b2 ← arrive.has seg.flags arrive.SYN
-          if b2
+          let b3 ← arrive.has seg.flags arrive.FIN
+          if b2 && (¬ b3)
           then
             let ts_off ← ts_offset key ends
             let row1 ←

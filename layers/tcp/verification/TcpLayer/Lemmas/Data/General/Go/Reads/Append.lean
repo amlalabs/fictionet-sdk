@@ -160,8 +160,8 @@ theorem hostReads_append_live {Secret : Type}
     (htag : ∀ x ∈ xs, TagOk c.pair x)
     (hnopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hcall : ∀ x ∈ xs, x.ev.openCall = none)
-    (hev0 : ∀ y, xs.head? = some y → EvOk cs L (.conn nm y))
-    (hevs : ∀ x ∈ xs.tail, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (.conn nm x))
+    (hev0 : ∀ y, xs.head? = some y → EvOk cs L (.conn nm y) (cfgOf secret).dropListenSynFin)
+    (hevs : ∀ x ∈ xs.tail, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (.conn nm x) (cfgOf secret).dropListenSynFin)
     (hlive : ∀ j ≤ xs.length,
       ended (proj (entries (c.log ++ (xs.map Tagged.ev).take j))) = false ∧
       phase c.agreed (proj (entries (c.log ++ (xs.map Tagged.ev).take j))) ≠ .start)

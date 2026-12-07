@@ -85,7 +85,9 @@ theorem Tcp.listen_syn_would_owe_reset_eq
                 then
                   match s with
                   | conn.State.Closed => ok false
-                  | conn.State.Listen => ok true
+                  | conn.State.Listen =>
+                    let b3 ← arrive.has seg.flags arrive.FIN
+                    ok (¬ b3)
                   | conn.State.SynSent => ok false
                   | conn.State.SynReceived => ok false
                   | conn.State.Established => ok false

@@ -99,6 +99,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (inputLocal : input.ip.localAddress = tcpToAddr dst)
     (pairNet : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ = some (netSwap (netOf net)))
@@ -199,6 +200,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   have noRst : seg.header.flags.rst = false := by rw [header]; exact rst
   have noAck : seg.header.flags.ack = false := by rw [header]; exact ack
   have hasSyn : seg.header.flags.syn = true := by rw [header]; exact syn
+  have noFin : seg.header.flags.fin = false := by rw [header]; exact fin
   obtain ⟨next, listener, answerAck, item, taken, nextRows, _, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
     accepted, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
@@ -207,7 +209,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [owed]; exact rel.clock_inv.owed_cap_ok)
       (by rw [owed, head]; exact rel.clock_inv.owed_start_lt)
       (Nat.le_refl _) wake listen rowOpen ordinary rejected stamps flagsWire sequenceWire textWire textBound
-      noRst noAck hasSyn
+      noRst noAck hasSyn noFin
   let writes : Tcp M Bf Rn Rw Ow :=
     { clocked with rows := back (some listener), reports_owed := listener.reports.pending || clocked.reports_owed }
   obtain ⟨queued, enqueueRun, _, nextKey, nextTurn, _, _, nextReports, nextAdvice, nextMask,
@@ -276,7 +278,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨listener, routes, holds⟩ := dispatch cs incoming reads rows incomingPair admitted notGroup
       refine ⟨inputLocal, acceptedWire, encoded, listener, routes, holds, ?_⟩
       exact listen_zero_mss_reply_ok row decoded incoming.arrival reply _
-        rejected options (offer cs reads rows) admitted notGroup hasSyn noRst exactReset)
+        rejected options (offer cs reads rows) admitted notGroup hasSyn noRst noFin exactReset)
     (fun _ _ _ h => by simp [he] at h)
     (by simp [ev, incoming, CallsEv.below, tookBelow, below])
     (by simp [ev, CallsEv.above, tookAbove])

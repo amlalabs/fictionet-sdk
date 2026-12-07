@@ -1314,7 +1314,8 @@ theorem arrive_phase3_reopen_taken
         (awaitsAt nmId (toHostLog l)) = recordAt cs (toHostLog l) nmId := by
       unfold recordAt; rw [hcs_eq, hlen_sub]
     rw [h1, hrecAt_nm]; simp
-  have hevok : EvOk cs (toHostLog l) (HostEv.conn nmId xTag) := by
+  have hevok : EvOk cs (toHostLog l) (HostEv.conn nmId xTag)
+      (tcpLocalConfigOf config.receive_bytes key).dropListenSynFin := by
     unfold EvOk
     dsimp only [xTag]
     refine ⟨.tcb inc.pair, ?_, ?_, fun _ h => by cases h⟩

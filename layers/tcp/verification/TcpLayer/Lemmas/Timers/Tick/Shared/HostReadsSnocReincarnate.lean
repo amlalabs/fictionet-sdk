@@ -175,7 +175,8 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
       c_new.start = .listen)
     (hcloseEvent : EvOk
       (csReincarnate cs nm pre c (.entry (.wire (.closed t cause))) c_new) L
-      (.conn nm ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩))
+      (.conn nm ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩)
+      (cfgOf secret).dropListenSynFin)
     (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])
         (total pre + c.own.length + 1) (awaitsAt nm L)).tcbs →
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)

@@ -387,7 +387,8 @@ theorem finish_time_wait_due_listener_ignored_records {mem : memory.Memory M Bf 
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8))
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8)))
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)
@@ -531,21 +532,21 @@ theorem arrive_time_wait_due_records
           addresses network data syns decode segment keepSegment broadcastFree step findBefore
           tick foundNext listenerSlot listening noRst ackSet room afterClock kept publicTransport
           reads rows nb due)
-    · intro noRst noAck synSet usable
+    · intro noRst noAck synSet noFin usable
       obtain ⟨middle, reads, rows, nb, due, recs⟩ := recStep
       exact finish_time_wait_due_listener_records clockBefore recs atTime onTime
         (TcpLayerTopCloseArriveTwListener.listener_accept_after_timeout now clock proto dg
           addresses network data syns decode segment keepSegment broadcastFree step findBefore
-          tick foundNext listenerSlot listening noRst noAck synSet usable afterClock kept
+          tick foundNext listenerSlot listening noRst noAck synSet noFin usable afterClock kept
           publicTransport reads rows nb due)
-    · intro noRst noAck synSet rejected room
+    · intro noRst noAck synSet noFin rejected room
       obtain ⟨middle, reads, rows, nb, due, recs⟩ := recStep
       have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
         fun _ _ _ _ matched => matched.settings_reads.1
       exact finish_time_wait_due_listener_records clockBefore recs atTime onTime
         (TcpLayerTopCloseArriveTwListener.listener_zero_mss_after_timeout offerRead now clock
           proto dg addresses network data syns decode segment keepSegment broadcastFree step
-          findBefore tick foundNext listenerSlot listening noRst noAck synSet rejected room
+          findBefore tick foundNext listenerSlot listening noRst noAck synSet noFin rejected room
           afterClock kept publicTransport reads rows nb due)
   · obtain ⟨src', dst', net', bytes', sy', _, segIn, addresses', network', data', syns', _,
       inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=

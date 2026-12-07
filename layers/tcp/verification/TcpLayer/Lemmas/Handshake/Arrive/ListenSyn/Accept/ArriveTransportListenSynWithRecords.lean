@@ -86,6 +86,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hrst : seg.header.flags.rst = false)
     (hack : seg.header.flags.ack = false)
     (hsyn : seg.header.flags.syn = true)
+    (hfin : seg.header.flags.fin = false)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
@@ -369,7 +370,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hkept', hclk_inv', hqueue', hreads', hAt, hOnTime_of_rows⟩ :=
     arrive_listen_syn_host_and_ontime (s2 := s2) (row' := finalRow) now eff proto dg srcA dstA net bytes segIn decoded seg rx more agreed'
       hRel hreads hrows hslot hlis hcs_nm hclean htakes hnet_of heff hhost_le rfl rfl hsegIn_bytes.symm rfl rfl
-      rfl rfl hsegIn_loc hsegIn_opts hsourceMatch hseg_hdr hdisc_false hnotGroup hrst hack hsyn hbelow_eq hinc'_ok
+      rfl rfl hsegIn_loc hsegIn_opts hsourceMatch hseg_hdr hdisc_false hnotGroup hrst hack hsyn hfin hbelow_eq hinc'_ok
       finalOwed finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalSelected finalOther
       hr'_st hr'_gen hr'_now hr'_rst hr'_rep hr'_cm_def hr'_nega
       (by
@@ -704,6 +705,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     (hrst : seg.header.flags.rst = false)
     (hack : seg.header.flags.ack = false)
     (hsyn : seg.header.flags.syn = true)
+    (hfin : seg.header.flags.fin = false)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
@@ -749,11 +751,11 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,
       finalOther, finalGeneration⟩ :=
     arrive_listen_syn_step now proto dg net bytes syns ce decoded seg at_ row hRel hdec hign hfind hslot hlis
-      hrst hack hsyn hrec_raw hseg_hdr usableMss htake_arr
+      hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
   obtain ⟨es, cs', rest⟩ := listen_syn_records_of_step now proto dg srcA dstA net bytes syns segIn decoded
     seg at_ row hRel hnet_of hdec hign
     (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows hslot hlis hfind) hslot hlis
-    hrst hack hsyn hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts
+    hrst hack hsyn hfin hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts
     hsourceMatch hsegIn_ret hdisc_false hnotGroup hloc_grp_false hbelow_eq usableMss eff ts_off s2
     row' sg ends heff hsg_seq hsg_flags hsg_window hsg_stamps hhel hher hhen htsOffset hacc finalOwed
     finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt

@@ -148,14 +148,14 @@ theorem time_wait_due_full
       exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
         slot listening noRst ackSet room clockAfter clockBefore kept atTime onTime publicRun
-    · intro noRst noAck synSet usable
+    · intro noRst noAck synSet noFin usable
       exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
-        slot listening noRst noAck synSet usable clockAfter clockBefore kept atTime onTime publicRun
-    · intro noRst noAck synSet rejected room
+        slot listening noRst noAck synSet noFin usable clockAfter clockBefore kept atTime onTime publicRun
+    · intro noRst noAck synSet noFin rejected room
       exact TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss offerRead now (effNow start now)
         proto dg addresses network data syns decode segment keepSeg broadcastFree step findStepped tick
-        found slot listening noRst noAck synSet rejected room clockAfter clockBefore kept atTime onTime publicRun
+        found slot listening noRst noAck synSet noFin rejected room clockAfter clockBefore kept atTime onTime publicRun
   · -- No row matches after the timeout.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
     · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)

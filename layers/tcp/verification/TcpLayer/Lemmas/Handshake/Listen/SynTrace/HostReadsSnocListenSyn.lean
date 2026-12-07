@@ -102,7 +102,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     (htag : TagOk pair' (⟨some pair', none, .entry (.received rx more)⟩ : Tagged Msg))
     (hok : ({ inc with
       pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] } : Inc Msg).Ok cfgOf secret tolPpm cfg)
-    (hev : EvOk cs log (.conn nm ⟨some pair', none, .entry (.received rx more)⟩))
+    (hev : EvOk cs log (.conn nm ⟨some pair', none, .entry (.received rx more)⟩) (cfgOf secret).dropListenSynFin)
     (htime : ∀ a ∈ log, ∀ ta, a.time = some ta → ta ≤ rx.t)
     (huniq_tcb : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs log nm').tcbs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
@@ -170,8 +170,8 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
         rw [listen_proto_take_nil inc hproto] at inflight
         simp [IcmpError.seqInFlight, sndState, withPrefix, withPrefixAux, SndState.init] at inflight
     · simpa [cs', hn] using readCurrent
-  have hEv_pre (k : Nat) {e : HostEv Msg} :
-      EvOk cs (log.take k) e → EvOk cs' (log.take k) e :=
+  have hEv_pre (k : Nat) {e : HostEv Msg} {d : Bool} :
+      EvOk cs (log.take k) e d → EvOk cs' (log.take k) e d :=
     evOk_congr_listen (fun n => (hrec_pre k n).symm) (hts_pre k) (hhard_pre k)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 1. RecReads
@@ -327,7 +327,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hi
       subst hi
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-      have old : EvOk cs (log.take log.length) (.conn nm x) := by
+      have old : EvOk cs (log.take log.length) (.conn nm x) (cfgOf secret).dropListenSynFin := by
         simpa only [List.take_length, x] using hev
       simpa only [List.take_length, x] using hEv_pre log.length old
   -- 3. IncHostOpenOk

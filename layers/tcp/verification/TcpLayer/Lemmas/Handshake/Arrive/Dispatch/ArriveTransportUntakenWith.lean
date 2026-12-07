@@ -462,7 +462,8 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
     (hlis : row.state = .Listen)
-    (hnon_syn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨ seg.header.flags.syn = false)
+    (hnon_syn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
+      seg.header.flags.syn = false ∨ seg.header.flags.fin = true)
     (hnot_full : (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
       s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
@@ -735,9 +736,11 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
     rw [flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK_eq]) (by omega), hseg_hdr, gfl]; rfl
   have hsyn_iff : ((sg.flags &&& arrive.SYN) != 0#u8) = true ↔ seg.header.flags.syn = true := by
     rw [flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq]) (by omega), hseg_hdr, gfl]; rfl
+  have hfin_iff : ((sg.flags &&& arrive.FIN) != 0#u8) = true ↔ seg.header.flags.fin = true := by
+    rw [flag_test_iff sg.flags arrive.FIN 0 (by simp [arrive.FIN_eq]) (by omega), hseg_hdr, gfl]; rfl
   let t := (tcpHostForm config.receive_bytes key).clock l now
-  -- Helper when `listen` returns `(.None, row1)` (RST = true, or RST = false ∧ ACK = false ∧ SYN = false)
-  have hfinish_none : (seg.header.flags.rst = true ∨ (seg.header.flags.rst = false ∧ seg.header.flags.ack = false ∧ seg.header.flags.syn = false)) →
+  -- Helper when `listen` returns `(.None, row1)` (RST = true, or RST = false ∧ ACK = false ∧ (SYN = false ∨ FIN = true))
+  have hfinish_none : (seg.header.flags.rst = true ∨ (seg.header.flags.rst = false ∧ seg.header.flags.ack = false ∧ (seg.header.flags.syn = false ∨ seg.header.flags.fin = true))) →
       ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
     intro hcase
     have hl_ok : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -747,12 +750,13 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
       have hspec := listen_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
-      rcases hcase with hr | ⟨hr, ha, hs⟩
+      rcases hcase with hr | ⟨hr, ha, hdrop⟩
       · exact hspec.1 (hrst_iff.mpr hr)
       · exact hspec.2.2.2
           (by by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hr] at this; cases this)
           (by by_contra hne; have := hack_iff.mp (by simp [hne]); rw [ha] at this; cases this)
-          (by by_contra hne; have := hsyn_iff.mp (by simp [hne]); rw [hs] at this; cases this)
+          (hdrop.imp (fun hs => by by_contra hne; have := hsyn_iff.mp (by simp [hne]); rw [hs] at this; cases this)
+            (fun hf => hfin_iff.mpr hf))
     have hrwor_false : Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok false := by
       have hrow_t : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ = ok (some row1) := by
         dsimp only [s0_ticked]; rw [hrow_b1 at_]; simp
@@ -775,9 +779,11 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
       have flags : TcpProtoSpec.Flags.ofNat sg.flags.val = seg.header.flags := by
         rw [hseg_hdr, gfl]
       rw [flags]
-      rcases hcase with rst | ⟨_, _, syn⟩
+      rcases hcase with rst | ⟨_, _, hdrop⟩
       · simp [rst]
-      · simp [syn]
+      · rcases hdrop with syn | fin
+        · simp [syn]
+        · simp [fin]
     let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row1), reports_owed := s0.reports_owed }
     have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
         else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
@@ -790,10 +796,10 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hgo.1 rfl, hrep_row1]
     have harr := htake_arr (.Row at_) s2 htake_ok
     let he : HostEv Msg := .listen t nm arr none
-    have hlis_ok (offer : Bool) : TcpProtoSpec.ListenOk offer arr.arrival .ignore := by
-      rcases hcase with hr | ⟨hr, ha, hs⟩
+    have hlis_ok (offer : Bool) : TcpProtoSpec.ListenOk offer arr.arrival .ignore true := by
+      rcases hcase with hr | ⟨hr, ha, hdrop⟩
       · exact Or.inr (Or.inr (Or.inl hr))
-      · exact Or.inr (Or.inr (Or.inr ⟨hr, ha, hs⟩))
+      · exact Or.inr (Or.inr (Or.inr ⟨hr, ha, hdrop.imp id (fun hf => ⟨rfl, hf⟩)⟩))
     obtain ⟨hRel1, hAt, hOT⟩ := step_host_non_conn_with_rec
       (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
       now eff he hRel heff
@@ -817,12 +823,13 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
   | false =>
     cases hack : seg.header.flags.ack with
     | false =>
-      have hsyn : seg.header.flags.syn = false := by
-        rcases hnon_syn with h1 | h1 | h1
+      have hdrop : seg.header.flags.syn = false ∨ seg.header.flags.fin = true := by
+        rcases hnon_syn with h1 | h1 | h1 | h1
         · rw [hrst] at h1; cases h1
         · rw [hack] at h1; cases h1
-        · exact h1
-      exact hfinish_none (Or.inr ⟨hrst, hack, hsyn⟩)
+        · exact Or.inl h1
+        · exact Or.inr h1
+      exact hfinish_none (Or.inr ⟨hrst, hack, hdrop⟩)
     | true =>
       have hlt_cap : s.owed_len.val < ((owedLaw laws).view s.owed).length := hnot_full ⟨hrst, hack⟩
       have hl_ok : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

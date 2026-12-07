@@ -402,6 +402,7 @@ theorem listen_spec {B E : Type}
     ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) != 0#u8 →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.Reset seg.ack, row)) ∧
     ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 → (seg.flags &&& arrive.SYN) != 0#u8 →
+      (seg.flags &&& arrive.FIN) = 0#u8 →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now =
         (do let ts_off ← ts_offset key ends
             let accepted ← user.Conn.accept_syn bR bM eR eM row mss window_scale sack_permitted seg ends now
@@ -411,15 +412,21 @@ theorem listen_spec {B E : Type}
               let reply ← arrive.reset_for seg
               ok (reply, closed)
             else ok (.None, stamped))) ∧
-    ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 → (seg.flags &&& arrive.SYN) = 0#u8 →
+    ((seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) != 0#u8) →
       listen bR bM eR eM row key mss window_scale sack_permitted seg ends now = ok (.None, row)) := by
   have hhas : ∀ f : U8, arrive.has seg.flags f = ok ((seg.flags &&& f) != 0#u8) := fun f =>
     TcpLayerHas.has_eq _ _
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro hrst; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst]
   · intro hrst hack; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack]
-  · intro hrst hack hsyn; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn]
-  · intro hrst hack hsyn; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn]
+  · intro hrst hack hsyn hfin; simp only [TcpEffect.listen_eq]; rw [hhas, bind_ok]; simp [hrst, hhas, hack, hsyn, hfin]
+  · intro hrst hack hdrop
+    simp only [TcpEffect.listen_eq]
+    rw [hhas, bind_ok]
+    rcases hdrop with hsyn | hfin
+    · simp [hrst, hhas, hack, hsyn]
+    · simp [hrst, hhas, hack, hfin]
 
 variable {M Bf Rn Rw Ow : Type}
 

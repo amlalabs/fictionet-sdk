@@ -771,6 +771,7 @@ theorem arrive_transport_listener_zero_mss_records
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (inputLocal : input.ip.localAddress = tcpToAddr dst)
     (pairNet : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ = some (netSwap (netOf net)))
@@ -873,6 +874,7 @@ theorem arrive_transport_listener_zero_mss_records
   have noRst : seg.header.flags.rst = false := by rw [header]; exact rst
   have noAck : seg.header.flags.ack = false := by rw [header]; exact ack
   have hasSyn : seg.header.flags.syn = true := by rw [header]; exact syn
+  have noFin : seg.header.flags.fin = false := by rw [header]; exact fin
   obtain ⟨next, listener, answerAck, item, taken, nextRows, hlis_next, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
     accepted, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
@@ -881,7 +883,7 @@ theorem arrive_transport_listener_zero_mss_records
       (by rw [owed]; exact rel.clock_inv.owed_cap_ok)
       (by rw [owed, head]; exact rel.clock_inv.owed_start_lt)
       (Nat.le_refl _) wake listen rowOpen ordinary rejected stamps flagsWire sequenceWire textWire textBound
-      noRst noAck hasSyn
+      noRst noAck hasSyn noFin
   let writes : Tcp M Bf Rn Rw Ow :=
     { clocked with rows := back (some listener), reports_owed := listener.reports.pending || clocked.reports_owed }
   obtain ⟨queued, enqueueRun, _, nextKey, nextTurn, _, _, nextReports, nextAdvice, nextMask,
@@ -947,7 +949,7 @@ theorem arrive_transport_listener_zero_mss_records
       obtain ⟨listener0, routes, holds⟩ := dispatch cs0 incoming reads0 rows0 incomingPair admitted notGroup
       refine ⟨inputLocal, acceptedWire, encoded, listener0, routes, holds, ?_⟩
       exact listen_zero_mss_reply_ok row decoded incoming.arrival reply _
-        rejected options (offer cs0 reads0 rows0) admitted notGroup hasSyn noRst exactReset)
+        rejected options (offer cs0 reads0 rows0) admitted notGroup hasSyn noRst noFin exactReset)
     (fun _ _ _ h => by simp [he] at h)
     (by simp [ev, incoming, CallsEv.below, tookBelow, below])
     (by simp [ev, CallsEv.above, tookAbove])
@@ -1021,6 +1023,7 @@ theorem arrive_transport_listener_zero_mss_plus
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (inputLocal : input.ip.localAddress = tcpToAddr dst)
     (pairNet : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ = some (netSwap (netOf net)))
@@ -1034,7 +1037,7 @@ theorem arrive_transport_listener_zero_mss_plus
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     (arrive_transport_listener_zero_mss_records now proto dg src dst net bytes sy ce input decoded
       slot row H.toRel network decode admit find selected listen localPort room rejected synsRead
-      inputBytes unicast broadcast sourceValid dispatch offer rst ack syn inputLocal pairNet below
+      inputBytes unicast broadcast sourceValid dispatch offer rst ack syn fin inputLocal pairNet below
       finish reads rows notBefore due).over
 
 /-- `arrive_transport_listen_non_syn` at a named witness `cs`: bumps only the listener row's
@@ -1055,7 +1058,8 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
     (hlis : row.state = .Listen)
-    (hnon_syn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨ seg.header.flags.syn = false)
+    (hnon_syn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
+      seg.header.flags.syn = false ∨ seg.header.flags.fin = true)
     (hnot_full : (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
       s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
@@ -1283,9 +1287,12 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     rw [flag_test_iff_bit sg.flags arrive.ACK 4 (by simp [arrive.ACK_eq]) (by omega), hseg_hdr, gfl]; rfl
   have hsyn_iff : ((sg.flags &&& arrive.SYN) != 0#u8) = true ↔ seg.header.flags.syn = true := by
     rw [flag_test_iff_bit sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq]) (by omega), hseg_hdr, gfl]; rfl
+  have hfin_iff : ((sg.flags &&& arrive.FIN) != 0#u8) = true ↔ seg.header.flags.fin = true := by
+    rw [flag_test_iff_bit sg.flags arrive.FIN 0 (by simp [arrive.FIN_eq]) (by omega), hseg_hdr, gfl]; rfl
   let t := (tcpHostForm config.receive_bytes key).clock l now
   have hfinish_none : (seg.header.flags.rst = true ∨
-      (seg.header.flags.rst = false ∧ seg.header.flags.ack = false ∧ seg.header.flags.syn = false)) →
+      (seg.header.flags.rst = false ∧ seg.header.flags.ack = false ∧
+        (seg.header.flags.syn = false ∨ seg.header.flags.fin = true))) →
       TakenOver mem config key (RowBumpAt mem laws config key s cs) s l h now
         (.Upward (.Transport proto dg)) := by
     intro hcase
@@ -1296,12 +1303,13 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       have hspec := listen_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row1 s0.key decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
-      rcases hcase with hr | ⟨hr, ha, hs⟩
+      rcases hcase with hr | ⟨hr, ha, hdrop⟩
       · exact hspec.1 (hrst_iff.mpr hr)
       · exact hspec.2.2.2
           (by by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hr] at this; cases this)
           (by by_contra hne; have := hack_iff.mp (by simp [hne]); rw [ha] at this; cases this)
-          (by by_contra hne; have := hsyn_iff.mp (by simp [hne]); rw [hs] at this; cases this)
+          (hdrop.imp (fun hs => by by_contra hne; have := hsyn_iff.mp (by simp [hne]); rw [hs] at this; cases this)
+            (fun hf => hfin_iff.mpr hf))
     have hrwor_false : Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok false := by
       have hrow_t : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ = ok (some row1) := by
         dsimp only [s0_ticked]; rw [hrow_b1 at_]; simp
@@ -1319,9 +1327,11 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         decoded.options.mss selected hlis]
       have flags : TcpProtoSpec.Flags.ofNat sg.flags.val = seg.header.flags := by rw [hseg_hdr, gfl]
       rw [flags]
-      rcases hcase with rst | ⟨_, _, syn⟩
+      rcases hcase with rst | ⟨_, _, hdrop⟩
       · simp [rst]
-      · simp [syn]
+      · rcases hdrop with syn | fin
+        · simp [syn]
+        · simp [fin]
     let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row1), reports_owed := s0.reports_owed }
     have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
         else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
@@ -1334,10 +1344,10 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       rw [hgo.1 rfl, hrep_row1]
     have harr := htake_arr (.Row at_) s2 htake_ok
     let he : HostEv Msg := .listen t nm arr none
-    have hlis_ok (offer : Bool) : TcpProtoSpec.ListenOk offer arr.arrival .ignore := by
-      rcases hcase with hr | ⟨hr, ha, hs⟩
+    have hlis_ok (offer : Bool) : TcpProtoSpec.ListenOk offer arr.arrival .ignore true := by
+      rcases hcase with hr | ⟨hr, ha, hdrop⟩
       · exact Or.inr (Or.inr (Or.inl hr))
-      · exact Or.inr (Or.inr (Or.inr ⟨hr, ha, hs⟩))
+      · exact Or.inr (Or.inr (Or.inr ⟨hr, ha, hdrop.imp id (fun hf => ⟨rfl, hf⟩)⟩))
     obtain ⟨hRel1, hAt, hOT, hreads1, hrows1, hnb1, hdue1⟩ := step_host_non_conn_with_rec_with
       (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
       now eff he hRel heff
@@ -1369,12 +1379,13 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   | false =>
     cases hack : seg.header.flags.ack with
     | false =>
-      have hsyn : seg.header.flags.syn = false := by
-        rcases hnon_syn with h1 | h1 | h1
+      have hdrop : seg.header.flags.syn = false ∨ seg.header.flags.fin = true := by
+        rcases hnon_syn with h1 | h1 | h1 | h1
         · rw [hrst] at h1; cases h1
         · rw [hack] at h1; cases h1
-        · exact h1
-      exact hfinish_none (Or.inr ⟨hrst, hack, hsyn⟩)
+        · exact Or.inl h1
+        · exact Or.inr h1
+      exact hfinish_none (Or.inr ⟨hrst, hack, hdrop⟩)
     | true =>
       have hlt_cap : s.owed_len.val < ((owedLaw laws).view s.owed).length := hnot_full ⟨hrst, hack⟩
       have hl_ok : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1497,7 +1508,8 @@ theorem arrive_transport_listen_non_syn_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
     (hlis : row.state = .Listen)
-    (hnon_syn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨ seg.header.flags.syn = false)
+    (hnon_syn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
+      seg.header.flags.syn = false ∨ seg.header.flags.fin = true)
     (hnot_full : (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
       s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
@@ -1559,7 +1571,8 @@ theorem arrive_transport_listen_non_syn_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hslot : SlotSome mem s at_ row)
     (hlis : row.state = .Listen)
-    (hnon_syn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨ seg.header.flags.syn = false)
+    (hnon_syn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
+      seg.header.flags.syn = false ∨ seg.header.flags.fin = true)
     (hnot_full : (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
       s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
@@ -1621,6 +1634,7 @@ theorem arrive_listener_zero_mss_full_records
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (timestampOffer : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
       RowsInv mem laws config key host cs log →
@@ -1690,9 +1704,9 @@ theorem arrive_listener_zero_mss_full_records
   have decodedFlags : segment.header.flags = Flags.ofNat sg.flags.val := by rw [sgFlags]; exact flags
   have guard : Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem host slot row sg _ rowRead state,
-      sgFlags, syn, rst, sgStamps, Option.isSome_map]
+      sgFlags, syn, rst, fin, sgStamps, Option.isSome_map]
     unfold ListenSynMssUsable at rejected
-    simp only [Bool.true_and, Bool.not_false]
+    simp only [Bool.true_and, Bool.not_false, Bool.and_true]
     cases evaluation : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
         synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)))
     · exact (rejected evaluation).elim
@@ -1721,6 +1735,7 @@ theorem arrive_listener_zero_mss_full_plus
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (timestampOffer : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
       RowsInv mem laws config key host cs log →
@@ -1743,7 +1758,7 @@ theorem arrive_listener_zero_mss_full_plus
     ArriveOblPlus mem laws config key host log events now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_listener_zero_mss_full_records now proto dg src dst net bytes decoded sy ce input slot row
-      H.toRel prepare network decode synsRead admission find selected state full rejected rst ack syn
+      H.toRel prepare network decode synsRead admission find selected state full rejected rst ack syn fin
       timestampOffer inputBytes inputLocal unicast broadcast sourceValid pairNet below finish
       reads rows notBefore due
 
@@ -1772,6 +1787,7 @@ def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     (Flags.ofNat decoded.fields.flags.val).rst = false →
     (Flags.ofNat decoded.fields.flags.val).ack = false →
     (Flags.ofNat decoded.fields.flags.val).syn = true →
+    (Flags.ofNat decoded.fields.flags.val).fin = false →
     ListenSynMssUsable row decoded →
     ∃ s' es,
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
@@ -1787,11 +1803,11 @@ def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
 theorem listenSynAcceptPlus :
     ListenSynAcceptPlus mem laws config key := by
   intro s l h now proto dg src dst net bytes decoded sy slot row H addresses network datagram
-    decode unicast syns admission find selected listens rst ack syn usable
+    decode unicast syns admission find selected listens rst ack syn fin usable
   obtain ⟨cs, reads, rows, nb, due⟩ := H.witness
   obtain ⟨after, events, cs', arrived, rel, atTime, onTime, ⟨reads', rows', nb', due'⟩, facts⟩ :=
     arrive_transport_listen_syn_decoded_with_records now proto dg H.toRel addresses network datagram
-      syns decode admission find selected listens unicast rst ack syn usable
+      syns decode admission find selected listens unicast rst ack syn fin usable
       (cs := cs) ⟨reads, rows.1, nb, due⟩
   exact ⟨after, events, arrived,
     tcpTopInvPlus_of_listenSynAccept rows selected listens rel ⟨reads', rows', nb', due'⟩ facts,
@@ -1821,11 +1837,12 @@ theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (usable : ListenSynMssUsable row decoded) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨after, events, arrived, plus, atTime, onTime⟩ :=
     listenSynAcceptPlus now proto dg src dst net bytes decoded sy slot row H addresses network
-      datagram decode unicast syns admission find selected listens rst ack syn usable
+      datagram decode unicast syns admission find selected listens rst ack syn fin usable
   exact ⟨.Done, after, arrived, trivial, Or.inl ⟨events, plus, atTime, onTime,
     (fun held => by cases held), (fun _ up => by cases up)⟩⟩
 
@@ -1860,6 +1877,7 @@ theorem arrive_transport_decoded_plus
       (Flags.ofNat decoded.fields.flags.val).rst = false →
       (Flags.ofNat decoded.fields.flags.val).ack = false →
       (Flags.ofNat decoded.fields.flags.val).syn = true →
+      (Flags.ofNat decoded.fields.flags.val).fin = false →
       ListenSynMssUsable row decoded →
       ArriveOblPlus mem laws config key host log events now (.Upward (.Transport proto dg)))
     (synSent : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
@@ -1929,9 +1947,9 @@ theorem arrive_transport_decoded_plus
           network decode ignored full find receivedWire header inputBytes below finishUnicast
     | listen slot row find selected state =>
       let f := Flags.ofNat decoded.fields.flags.val
-      by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true
+      by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true ∧ f.fin = false
       · by_cases usable : ListenSynMssUsable row decoded
-        · exact listenSynUsable sy slot row synsRead ignored find selected state pure.1 pure.2.1 pure.2.2 usable
+        · exact listenSynUsable sy slot row synsRead ignored find selected state pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 usable
         · by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
           · have port := (selected_listener_dispatch_arrive src dst net _ _ slot row network find selected state reads rows).1
             exact arrive_transport_listener_zero_mss_plus
@@ -1940,23 +1958,25 @@ theorem arrive_transport_decoded_plus
               (broadcast.trans unicast) broadcast sourceValid
               (fun _ incoming reads0 rows0 => (selected_listener_dispatch_arrive src dst net _ _ slot row
                 network find selected state reads0 rows0).2 incoming)
-              (listenerTimestamp slot row selected state) pure.1 pure.2.1 pure.2.2
+              (listenerTimestamp slot row selected state) pure.1 pure.2.1 pure.2.2.1 pure.2.2.2
               inputLocal pairNet below finishUnicast
           · have full := Nat.le_antisymm cap (Nat.le_of_not_gt room)
             exact arrive_listener_zero_mss_full_plus now proto dg src dst net bytes decoded sy ce
               input slot row H prepare network decode synsRead ignored find selected state full usable
-              pure.1 pure.2.1 pure.2.2 (listenerTimestamp slot row selected state)
+              pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 (listenerTimestamp slot row selected state)
               inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
       · have nonSyn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
-            seg.header.flags.syn = false := by
+            seg.header.flags.syn = false ∨ seg.header.flags.fin = true := by
           rw [flags]
-          change f.rst = true ∨ f.ack = true ∨ f.syn = false
+          change f.rst = true ∨ f.ack = true ∨ f.syn = false ∨ f.fin = true
           by_cases rst : f.rst = true
           · exact Or.inl rst
           · by_cases ack : f.ack = true
             · exact Or.inr (Or.inl ack)
-            · exact Or.inr (Or.inr (Bool.eq_false_iff.mpr fun syn =>
-                pure ⟨Bool.eq_false_iff.mpr rst, Bool.eq_false_iff.mpr ack, syn⟩))
+            · by_cases syn : f.syn = true
+              · exact Or.inr (Or.inr (Or.inr (Bool.eq_true_of_not_eq_false fun fin =>
+                  pure ⟨Bool.eq_false_iff.mpr rst, Bool.eq_false_iff.mpr ack, syn, fin⟩)))
+              · exact Or.inr (Or.inr (Or.inl (Bool.eq_false_iff.mpr syn)))
         by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
         · exact arrive_transport_listen_non_syn_plus now proto dg src dst net bytes sy ce input decoded seg
             slot row H network decode synsRead ignored find selected state nonSyn
@@ -2120,6 +2140,7 @@ theorem recordsPreserved_arrive_of_leaves
       (Flags.ofNat decoded.fields.flags.val).rst = false →
       (Flags.ofNat decoded.fields.flags.val).ack = false →
       (Flags.ofNat decoded.fields.flags.val).syn = true →
+      (Flags.ofNat decoded.fields.flags.val).fin = false →
       ListenSynMssUsable row decoded →
       ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)))
     (synSent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

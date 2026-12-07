@@ -432,6 +432,7 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   boundAckByAcknowledged := true
   ackThrottle := true
   rfc6191 := true
+  dropListenSynFin := true
 
 theorem tcpLocalConfigOf_path_limits (receiveBytes : Usize) (key : Std.Array U8 32#usize) :
     pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion .v4) [] = 1480 ∧

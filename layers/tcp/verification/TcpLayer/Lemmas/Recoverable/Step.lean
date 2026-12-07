@@ -63,7 +63,7 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hxt : x.ev.time = some t)
     (hpair : TagOk c.pair x) (hnopen : x.ev.isOpen = false) (hcall : x.ev.openCall = none)
-    (hevok : ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (HostEv.conn nm x))
+    (hevok : ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
     (hnext : ended (extendLast c x.ev).toConn.proto = true →
       nextStart (extendLast c x.ev).toConn = .fresh)
     (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c x.ev]) (total pre + c.own.length + 1)

@@ -48,7 +48,7 @@ theorem step_host_non_conn_event {mem : memory.Memory M Bf Rn Rw Ow}
     (htime : he.time = some ((tcpHostForm config.receive_bytes key).clock l now))
     (hevok : ∀ post cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l ++ post) cs →
-      EvOk cs (toHostLog l) he)
+      EvOk cs (toHostLog l) he true)
     (hport_in_use : ∀ t aw la, he = .refused t aw la .portInUse →
       ∀ post cs,
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l ++ post) cs →

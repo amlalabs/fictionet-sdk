@@ -315,8 +315,9 @@ theorem evOk_congr_listen {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : Lis
     {e : HostEv M}
     (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
     (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
-    (hard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive → HardIcmpCloseOk cs2 pre n t passive) :
-    EvOk cs1 pre e → EvOk cs2 pre e := by
+    (hard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive → HardIcmpCloseOk cs2 pre n t passive)
+    {dropSynFin : Bool} :
+    EvOk cs1 pre e dropSynFin → EvOk cs2 pre e dropSynFin := by
   have hf : recordAt cs1 pre = recordAt cs2 pre := funext hrec
   have hheld : held cs1 pre = held cs2 pre := by unfold held; rw [hf]
   have hholds : Holds cs1 pre = Holds cs2 pre := by

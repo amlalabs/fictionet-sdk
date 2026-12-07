@@ -229,7 +229,8 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8))
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8)))
     (clockAfter : after.clock = clock)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
@@ -241,7 +242,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
       arriving.s.ip.localAddress = arriving.destination →
       arriving.Accepted →
       (discardsBroadcast arriving.arrival || discardsSyn arriving.arrival) = false →
-      (∀ offer, TcpProtoSpec.ListenOk offer arriving.arrival .ignore) →
+      (∀ offer, TcpProtoSpec.ListenOk offer arriving.arrival .ignore true) →
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment arriving.source arriving.destination arriving.s) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
@@ -301,17 +302,23 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
     have test := TcpLayerArrive.has_syn seg.flags
     rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
-  have ignores (offer : Bool) : TcpProtoSpec.ListenOk offer arriving.arrival .ignore := by
-    rcases ignore with reset | ⟨notReset, notAck, notSyn⟩
+  have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+    have test := TcpLayerArrive.has_fin seg.flags
+    rw [TcpLayerHas.has_eq] at test
+    exact (Result.ok_injective test).symm
+  have ignores (offer : Bool) : TcpProtoSpec.ListenOk offer arriving.arrival .ignore true := by
+    rcases ignore with reset | ⟨notReset, notAck, hdrop⟩
     · refine .inr (.inr (.inl ?_))
       change wireSegment.header.flags.rst = true
       rw [wireFlags, resetBit]
       exact bne_iff_ne.mpr reset
     · refine .inr (.inr (.inr ?_))
-      change wireSegment.header.flags.rst = false ∧ wireSegment.header.flags.ack = false ∧
-        wireSegment.header.flags.syn = false
-      rw [wireFlags, resetBit, ackBit, synBit, notReset, notAck, notSyn]
-      exact ⟨rfl, rfl, rfl⟩
+      refine ⟨by change wireSegment.header.flags.rst = false; rw [wireFlags, resetBit, notReset]; rfl,
+        by change wireSegment.header.flags.ack = false; rw [wireFlags, ackBit, notAck]; rfl, ?_⟩
+      rcases hdrop with notSyn | hasFin
+      · left; change wireSegment.header.flags.syn = false; rw [wireFlags, synBit, notSyn]; rfl
+      · right; refine ⟨rfl, ?_⟩
+        change wireSegment.header.flags.fin = true; rw [wireFlags, finBit]; exact bne_iff_ne.mpr hasFin
   have localTime : row.now.val ≤ clock.val := by
     rw [← clockAfter]
     exact prior.clock_inv.row_now_le index row slot
@@ -352,7 +359,8 @@ theorem finish_time_wait_due_listener_ignored {mem : memory.Memory M Bf Rn Rw Ow
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8))
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8)))
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)

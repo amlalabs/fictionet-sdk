@@ -328,7 +328,8 @@ theorem timer_row_emit
       · obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hm
         rcases haux_kinds k hk with ⟨c, rfl⟩ | rfl <;> rfl
     have htags_evok : ∀ x ∈ emitTags inc.pair t tx more aux,
-        ∀ (cs₀ : Nat → List (Inc Msg)) P, EvOk cs₀ P (HostEv.conn nm x) := by
+        ∀ (cs₀ : Nat → List (Inc Msg)) P,
+          EvOk cs₀ P (HostEv.conn nm x) (tcpLocalConfigOf config.receive_bytes key).dropListenSynFin := by
       intro x hx _ _
       rcases List.mem_cons.mp hx with rfl | hm
       · simp [EvOk, emitSentTag]

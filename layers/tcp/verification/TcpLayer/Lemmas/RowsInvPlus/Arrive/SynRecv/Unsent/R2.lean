@@ -231,11 +231,12 @@ theorem listen_room_or_rst_taken_plus
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   by_cases pure : (Flags.ofNat decoded.fields.flags.val).rst = false ∧
       (Flags.ofNat decoded.fields.flags.val).ack = false ∧
-      (Flags.ofNat decoded.fields.flags.val).syn = true
+      (Flags.ofNat decoded.fields.flags.val).syn = true ∧
+      (Flags.ofNat decoded.fields.flags.val).fin = false
   · by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded
     · obtain ⟨after, evs, arrived, plus, atTime, onTime⟩ :=
         listenSynAcceptPlus now proto dg src dst net bytes decoded sy slot row H addresses network
-          datagram decode unicast syns ignored find selected state pure.1 pure.2.1 pure.2.2 usable
+          datagram decode unicast syns ignored find selected state pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 usable
       exact ⟨after, evs, arrived, plus, atTime, onTime⟩
     · have room : host.owed_len.val < ((owedLaw laws).view host.owed).length :=
         roomOrRst.resolve_right (fun reset => by rw [pure.1] at reset; cases reset)
@@ -249,16 +250,18 @@ theorem listen_room_or_rst_taken_plus
             network find selected state r0 w0).2 incoming)
           (fun _ r0 w0 => TcpLayerTopHandshakeArriveListenSyn.listener_timestamp_of_row_readback slot
             row selected state r0 w0 (fun _ hm => hm.settings_reads.1))
-          pure.1 pure.2.1 pure.2.2 inputLocal pairNet below finishUnicast reads0 rows0 nb0 due0
+          pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 inputLocal pairNet below finishUnicast reads0 rows0 nb0 due0
   · have nonSyn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
-        seg.header.flags.syn = false := by
+        seg.header.flags.syn = false ∨ seg.header.flags.fin = true := by
       rw [flags]
       by_cases rst : (Flags.ofNat decoded.fields.flags.val).rst = true
       · exact Or.inl rst
       · by_cases ack : (Flags.ofNat decoded.fields.flags.val).ack = true
         · exact Or.inr (Or.inl ack)
-        · exact Or.inr (Or.inr (Bool.eq_false_iff.mpr fun syn =>
-            pure ⟨Bool.eq_false_iff.mpr rst, Bool.eq_false_iff.mpr ack, syn⟩))
+        · by_cases syn : (Flags.ofNat decoded.fields.flags.val).syn = true
+          · exact Or.inr (Or.inr (Or.inr (Bool.eq_true_of_not_eq_false fun fin =>
+              pure ⟨Bool.eq_false_iff.mpr rst, Bool.eq_false_iff.mpr ack, syn, fin⟩)))
+          · exact Or.inr (Or.inr (Or.inl (Bool.eq_false_iff.mpr syn)))
     have notFull : (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
         host.owed_len.val < ((owedLaw laws).view host.owed).length := fun ⟨noRst, _⟩ =>
       roomOrRst.resolve_right (fun reset => by rw [flags] at noRst; rw [noRst] at reset; cases reset)

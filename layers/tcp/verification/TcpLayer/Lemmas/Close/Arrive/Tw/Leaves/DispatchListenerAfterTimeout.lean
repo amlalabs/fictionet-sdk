@@ -152,29 +152,34 @@ theorem dispatch_listener_after_timeout
     (slot : SlotSome mem after index listener) (listening : listener.state = .Listen)
     (owedLe : after.owed_len.val ≤ ((owedLaw laws).view after.owed).length)
     (onIgnored : ((seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)) → P)
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))) → P)
     (onOffered : (seg.flags &&& arrive.RST) = 0#u8 →
       after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
       Tcp.take_general mem start net bytes sy ce now = ok (.Untaken, after) → P)
     (onAck : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) ≠ 0#u8 →
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
     (onAccept : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
-      (seg.flags &&& arrive.SYN) ≠ 0#u8 →
+      (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
       TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded → P)
     (onReject : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
-      (seg.flags &&& arrive.SYN) ≠ 0#u8 →
+      (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
       ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded →
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P) : P := by
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
   · exact onIgnored ignore
   · have noRst : (seg.flags &&& arrive.RST) = 0#u8 := by
       by_contra set
       exact ignore (.inl set)
-    have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨ (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+    have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨
+        ((seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8) := by
       by_contra none
-      simp only [not_or, not_not] at none
-      exact ignore (.inr ⟨noRst, none.1, none.2⟩)
+      simp only [not_or, not_and, not_not] at none
+      by_cases synSet : (seg.flags &&& arrive.SYN) = 0#u8
+      · exact ignore (.inr ⟨noRst, none.1, .inl synSet⟩)
+      · exact ignore (.inr ⟨noRst, none.1, .inr (none.2 synSet)⟩)
     have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
         ok (some listener) := by
       obtain ⟨_, _, _, read⟩ := slot
@@ -187,7 +192,8 @@ theorem dispatch_listener_after_timeout
     let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
       !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
       decoded.options.mss.any (fun m => decide (m.val + 20 ≤
-        TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome)))
+        TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
+      !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
     by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
         (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
     · obtain ⟨ends, readEnds, _, _, _⟩ :=
@@ -216,7 +222,7 @@ theorem dispatch_listener_after_timeout
       by_cases ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8
       · exact onAck noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
       · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
-        have synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+        have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
           rcases flagged with ack | syn
           · exact absurd ack ackSet
           · exact syn
@@ -225,13 +231,17 @@ theorem dispatch_listener_after_timeout
         have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by
           rw [stamps, Option.isSome_map]
         by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded
-        · exact onAccept noRst noAck synSet usable
+        · exact onAccept noRst noAck synSet noFin usable
         · have resetBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
             have test := TcpLayerArrive.has_rst seg.flags
             rw [TcpLayerHas.has_eq] at test
             exact (Result.ok_injective test).symm
           have synBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
             have test := TcpLayerArrive.has_syn seg.flags
+            rw [TcpLayerHas.has_eq] at test
+            exact (Result.ok_injective test).symm
+          have finBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+            have test := TcpLayerArrive.has_fin seg.flags
             rw [TcpLayerHas.has_eq] at test
             exact (Result.ok_injective test).symm
           have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
@@ -241,8 +251,8 @@ theorem dispatch_listener_after_timeout
             by_contra no
             exact usable (Bool.eq_false_iff.mpr no)
           have opens : open_ = true := by
-            simp only [open_, resetBit, synBit, noRst, small, bne_iff_ne.mpr synSet]
+            simp only [open_, resetBit, synBit, finBit, noRst, noFin, small, bne_iff_ne.mpr synSet]
             rfl
-          exact onReject noRst noAck synSet usable (roomOf (by rw [opens, Bool.or_true]))
+          exact onReject noRst noAck synSet noFin usable (roomOf (by rw [opens, Bool.or_true]))
 
 end TcpLayerTopCloseArriveTwLeaves

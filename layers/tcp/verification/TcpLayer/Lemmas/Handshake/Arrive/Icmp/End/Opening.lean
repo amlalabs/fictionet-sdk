@@ -138,7 +138,7 @@ def openingHardIcmpEntries (t : Nat) (ie : IcmpError Msg) (passive reported : Bo
 
 /-- Every event of the hard ICMP response has its actual host readback in the
 batch, including the quoted tuple and the close's adjacent ICMP. -/
-theorem opening_hard_icmp_batch_entry_ok
+theorem opening_hard_icmp_batch_entry_ok {dropSynFin : Bool}
     (cs : Nat → List (Inc Msg)) (log : List (HostEv Msg)) (nm t : Nat)
     (init next : List (Inc Msg)) (inc : Inc Msg) (ie : IcmpError Msg) (passive reported : Bool)
     (count : (subLog nm log).length = totalOwn (init ++ [inc]))
@@ -153,7 +153,7 @@ theorem opening_hard_icmp_batch_entry_ok
     let tags := (openingHardIcmpEntries t ie passive reported).map
       (TcpLayerTopTimersTickReads.tickTag inc.pair)
     ∀ j x, tags[j]? = some x →
-      EvOk cs (log ++ (tags.take j).map (HostEv.conn nm)) (.conn nm x) := by
+      EvOk cs (log ++ (tags.take j).map (HostEv.conn nm)) (.conn nm x) dropSynFin := by
   intro tags j x atTag
   let errorTag : Tagged Msg := ⟨some inc.pair, none, .entry (.icmp t ie)⟩
   let closeTag : Tagged Msg := ⟨some inc.pair, none, .entry (.wire (.closed t (.hardIcmp passive)))⟩

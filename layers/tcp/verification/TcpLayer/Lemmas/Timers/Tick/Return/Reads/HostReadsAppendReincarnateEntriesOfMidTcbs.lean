@@ -182,7 +182,7 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {L : List (HostEv Msg)}
     (entryOk : ∀ j x, ((E ++ [last]).map (tickTag p))[j]? = some x →
       EvOk (csEnd cs nm pre (endIncWith c E last) [c_new])
         (L ++ (((E ++ [last]).map (tickTag p)).take j).map (HostEv.conn nm))
-        (.conn nm x))
+        (.conn nm x) (cfgOf secret).dropListenSynFin)
     (htcb : ∀ q, q ∈ (stateOf (pre ++ [endIncWith c E last, c_new])
         (total pre + c.own.length + E.length + 1) (awaitsAt nm L)).tcbs →
       q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)

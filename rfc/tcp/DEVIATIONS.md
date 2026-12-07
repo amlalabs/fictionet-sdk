@@ -161,6 +161,20 @@ Kinds:
   window cannot admit an ACK of octets this end never sent.
 - **Goes away:** no.
 
+## A listener discards a SYN that also carries FIN
+
+- **Does:** when `LocalConfig.dropListenSynFin` is enabled, a segment in
+  LISTEN carrying both SYN and FIN that reaches the SYN check (no RST and no
+  ACK) is silently discarded without opening a connection or sending a reset,
+  including when its MSS leaves no send room. Earlier RST and ACK checks
+  still run first.
+- **RFC 9293 3.10.7.2:** describes processing of a SYN in LISTEN without
+  excluding segments that also carry FIN.
+- **Kind:** Adds a limit.
+- **Why:** matches the Linux LISTEN input check (`tcp_rcv_state_process`,
+  `TCP_LISTEN`).
+- **Goes away:** no.
+
 ## A SYN or SYN,ACK with no room to send data is reset
 
 - **Does:** if the peer's MSS leaves no room for any data, the connection is

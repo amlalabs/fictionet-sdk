@@ -347,8 +347,8 @@ theorem holds_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Ho
   cases w <;> simp only [HostForm.Holds, recordAt_insert_non_conn cs pre post he hnc nm]
 
 theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
-    (he e : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) :
-    HostForm.EvOk cs (pre ++ [he] ++ post) e ↔ HostForm.EvOk cs (pre ++ post) e := by
+    (he e : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) {dropSynFin : Bool} :
+    HostForm.EvOk cs (pre ++ [he] ++ post) e dropSynFin ↔ HostForm.EvOk cs (pre ++ post) e dropSynFin := by
   have htimestamp (nm : Nat) :
       tsForNewAt cs (pre ++ [he] ++ post) nm = tsForNewAt cs (pre ++ post) nm := by
     unfold tsForNewAt

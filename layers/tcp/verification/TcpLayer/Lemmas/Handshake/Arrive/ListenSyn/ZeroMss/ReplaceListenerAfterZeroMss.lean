@@ -88,9 +88,10 @@ theorem listen_zero_mss_reply_ok {B E : Type}
     (unicast : discardsBroadcast incoming = false)
     (syn : incoming.segment.header.flags.syn = true)
     (rst : incoming.segment.header.flags.rst = false)
+    (noFin : incoming.segment.header.flags.fin = false)
     (reset : RstFormOk incoming.segment reply) :
-    ListenOk offer incoming (.reply reply) := by
-  refine ⟨admitted, unicast, rst, Or.inr ⟨syn, ?_⟩, reset⟩
+    ListenOk offer incoming (.reply reply) true := by
+  refine ⟨admitted, unicast, rst, Or.inr ⟨syn, Or.inr noFin, ?_⟩, reset⟩
   have timestamps : decoded.options.timestamps.isSome = !incoming.segment.tsValues.isEmpty := by
     have present := congrArg Option.isSome options.ts
     simp only [Option.isSome_map] at present
@@ -143,7 +144,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     (sequence : wire.header.seq = UInt32.ofNat sg.seq.val)
     (text : sg.text.val = wire.data.length) (textBound : sg.text.val < 4294967296)
     (noRst : wire.header.flags.rst = false) (noAck : wire.header.flags.ack = false)
-    (syn : wire.header.flags.syn = true) :
+    (syn : wire.header.flags.syn = true) (noFin : wire.header.flags.fin = false) :
     ∃ (next : Tcp M Bf Rn Rw Ow) (listener : conn.Conn Bf Rn) (ack : U32) (item : Owed),
       Tcp.take_general mem host net bytes sy ce now = ok (.Row slot, next) ∧
       next.rows = back (some listener) ∧
@@ -222,6 +223,13 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     apply (flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq]) (by decide)).mpr
     change (Flags.ofNat sg.flags.val).syn = true
     rwa [← flags]
+  have finBit : (sg.flags &&& arrive.FIN) = 0#u8 := by
+    by_contra nonzero
+    have flag := (flag_test_iff sg.flags arrive.FIN 0 (by simp [arrive.FIN_eq]) (by decide)).mp
+      (by simp [nonzero])
+    change (Flags.ofNat sg.flags.val).fin = true at flag
+    rw [← flags, noFin] at flag
+    cases flag
   obtain ⟨reply, resetRun, _, _, answer⟩ :=
     TcpLayerDispatch.reset_for_spec sg wire sequence flags text textBound
   obtain ⟨ack, rfl, ackValue⟩ := answer noRst noAck
@@ -237,7 +245,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
       keepEnds, _, listenerWake, cold, _, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=
     listen_zero_mss_readback bR bM eR eM atClock accepted clocked.key decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg ends eff offset (.ResetAck ack)
-      rstBit ackBit synBit offsetRun acceptedRun acceptedState (opened.trans passive)
+      rstBit ackBit synBit finBit offsetRun acceptedRun acceptedState (opened.trans passive)
       (by rw [reopen]; exact ordinary) zero acceptedEmpty resetRun
   have step :
       arrive_row_with bR bM eR eM row clocked.key decoded sg bytes net

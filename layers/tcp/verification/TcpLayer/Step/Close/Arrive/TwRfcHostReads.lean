@@ -40,7 +40,7 @@ theorem hostReads_snoc_conn_received {Secret Message : Type}
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hxt : x.ev.time = some t)
     (hpair : TagOk c.pair x) (hnopen : x.ev.isOpen = false) (hcall : x.ev.openCall = none)
-    (hevok : EvOk cs L (HostEv.conn nm x))
+    (hevok : EvOk cs L (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
     (hnext : ended (TcpLayerTopRecoverable.extendLast c x.ev).toConn.proto = true →
       nextStart (TcpLayerTopRecoverable.extendLast c x.ev).toConn = .fresh)
     (htcb : ∀ p, p ∈ (stateOf (pre ++ [TcpLayerTopRecoverable.extendLast c x.ev])

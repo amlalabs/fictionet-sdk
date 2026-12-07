@@ -509,8 +509,8 @@ ignores or answers with a reset is no connection's (RFC 9293 §3.4.1: "A
 connection is defined by a pair of sockets"; the pair is filled in by the
 SYN it takes, §3.10.7.2) and is the host's `listen` event, and a SYN the
 address rules silence is the host's `ignored` event (MUST-57, MUST-63). -/
-def ListenLogged (tsForNew : Bool) (x : Rx) : Prop :=
-  x.d.action = .process ∧ ListenOk tsForNew x.arrival .opens
+def ListenLogged (tsForNew : Bool) (x : Rx) (dropSynFin : Bool := false) : Prop :=
+  x.d.action = .process ∧ ListenOk tsForNew x.arrival .opens dropSynFin
 
 /-- The listener setting of the record `nm` after the events `pre`: whether
 the <SYN,ACK> its connection log would send to a new <SYN> carrying the
@@ -586,12 +586,14 @@ ignored or answered went there by `Dispatch`, with an outcome `ListenOk`
 allows; a segment discarded at ingress is one `Dispatch` lets the host
 discard; octets dropped before any record have the error (`Received`); a
 refused passive OPEN gives the local address it awaits. -/
-def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostEv Message → Prop
+def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message))
+    (ev : HostEv Message) (dropSynFin : Bool := false) : Prop :=
+  match ev with
   | .conn nm x =>
     match x.ev, x.pair with
     | .entry (.received r _), some p =>
       ∃ w, Dispatch (held cs pre) (pairOf p r) r.arrival w ∧ Holds cs pre nm w ∧
-        ∀ l, w = .listen l → ListenLogged (tsForNewAt cs pre nm) r
+        ∀ l, w = .listen l → ListenLogged (tsForNewAt cs pre nm) r dropSynFin
     | .entry (.icmp _ e), _ =>
       ∃ p, e.protocol = 6 ∧ icmpQuotedPair e = some p ∧ Holds cs pre nm (.tcb p) ∧
         (∀ q, x.pair = some q → q = p)
@@ -605,7 +607,7 @@ def EvOk (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : HostE
   | .listen _ nm a reply =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ ReplyOk a reply ∧
       ∃ l, Dispatch (held cs pre) a.pair a.arrival (.listen l) ∧ Holds cs pre nm (.listen l) ∧
-        ListenOk (tsForNewAt cs pre nm) a.arrival (outcome reply)
+        ListenOk (tsForNewAt cs pre nm) a.arrival (outcome reply) dropSynFin
   | .ignored _ a =>
     a.s.ip.localAddress = a.destination ∧ a.Accepted ∧ Dispatch (held cs pre) a.pair a.arrival .ignored
   | .discarded _ src dst s e =>
@@ -699,8 +701,9 @@ or the record's incarnation pair so `x.pair = none` cannot skip the check,
 the return to LISTEN of a passive incarnation that ends toward it
 (`ToListenOk`), and host-wide non-decreasing timestamps. Several records may
 listen on one port and address. -/
-def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
-  (∀ i e, log[i]? = some e → EvOk cs (log.take i) e) ∧
+def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
+    (dropSynFin : Bool := false) : Prop :=
+  (∀ i e, log[i]? = some e → EvOk cs (log.take i) e dropSynFin) ∧
   IncHostOpenOk log cs ∧
   (∀ i nm₁ nm₂ p, nm₁ ≠ nm₂ →
     p ∈ (recordAt cs (log.take i) nm₁).tcbs →
@@ -717,7 +720,8 @@ def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : 
 connection logs `cs nm`. -/
 def HostReads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (tolPpm : Nat)
     (cfg : EndpointConfig) (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) : Prop :=
-  (∀ nm ∈ names log, RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)) ∧ HostRules log cs
+  (∀ nm ∈ names log, RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)) ∧
+    HostRules log cs (cfgOf secret).dropListenSynFin
 
 /-- `rfc/tcp` as core reads an RFC spec, for a whole TCP host: the endpoint
 rules of every record's connection logs, and the host rules between them. -/
@@ -1156,7 +1160,7 @@ theorem allowed_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pair
     (form Message cfgOf secret tolPpm cfg).Allowed (tl.map (HostEv.conn nm)) ↔
       ∃ cs : Nat → List (Inc Message), (∀ c ∈ cs nm, c.pair = p) ∧
         Reads cfgOf secret net tolPpm cfg (tl.map Tagged.ev) ((cs nm).map Inc.toConn) ∧
-        (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs := by
+        (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs (cfgOf secret).dropListenSynFin := by
   constructor
   · rintro ⟨cs, recs, rules⟩
     have h := recs nm ((mem_names_conn hne).mpr rfl)
@@ -1179,7 +1183,7 @@ theorem finished_one_record_iff {nm : Nat} {tl : List (Tagged Message)} {p : Pai
         AllLive (fun c => EndpointFinished cfgOf secret net tolPpm cfg c.agreed (entries c.log)
           c.start.isReopened)
           ((cs nm).map Inc.toConn) ∧
-        (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs := by
+        (∀ x ∈ tl, Fits p x) ∧ HostRules (tl.map (HostEv.conn nm)) cs (cfgOf secret).dropListenSynFin := by
   constructor
   · rintro ⟨cs, ⟨recs, rules⟩, hack, live⟩
     have h := recs nm ((mem_names_conn hne).mpr rfl)

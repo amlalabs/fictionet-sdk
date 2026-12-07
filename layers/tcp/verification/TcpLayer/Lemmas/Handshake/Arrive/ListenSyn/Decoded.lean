@@ -75,6 +75,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (usableMss : ListenSynMssUsable row decoded)
     {cs : Nat → List (Inc Msg)}
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
@@ -152,7 +153,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     (Bool.or_eq_false_iff.mp unicast).2
   exact arrive_transport_listen_syn_with_records now proto dg src dst net bytes syns ce input decoded seg at_ row
     rel network decode admitSyn find selected listen
-    (by rw [flags]; exact rst) (by rw [flags]; exact ack) synFlag receivedWire header
+    (by rw [flags]; exact rst) (by rw [flags]; exact ack) synFlag (by rw [flags]; exact fin) receivedWire header
     mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal ipOptions sourceMatch
     returnRoute
     inputAdmitted (broadcast.trans unicast) localUnicast read usableMss

@@ -306,7 +306,7 @@ theorem hostReads_snoc_reopen {Secret : Type}
     (hxEv : xTag.ev = .entry (.received x m))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ x.t)
     (hpair : TagOk c.pair xTag)
-    (hevok : EvOk cs L (HostEv.conn nm xTag))
+    (hevok : EvOk cs L (HostEv.conn nm xTag) (cfgOf secret).dropListenSynFin)
     (hx_reop : x.d.action = .reopen)
     (hy_proc : y.d.action = .process)
     (hyt : y.t = x.t) (hyb : y.bytes = x.bytes) (hyarr : y.arrival = x.arrival)

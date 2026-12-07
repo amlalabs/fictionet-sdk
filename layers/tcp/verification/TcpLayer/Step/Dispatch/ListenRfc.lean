@@ -139,20 +139,20 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (h : fictionet_layer_tcp.listen iR iM eR eM row key d.options.mss d.options.window_scale
       d.options.sack_permitted sg ends now = ok (rep, row')) :
     (arr.segment.header.flags.rst = true →
-      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .ignore) ∧
+      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .ignore true) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = true →
       rep = .Reset sg.ack ∧ row' = row ∧
         ∀ r, TcpProtoSpec.RstFormOk arr.segment r →
-          TcpProtoSpec.ListenOk row.settings.offer_timestamps arr (.reply r)) ∧
+          TcpProtoSpec.ListenOk row.settings.offer_timestamps arr (.reply r) true) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
-      arr.segment.header.flags.syn = true →
-      (rep = .None ∧ row'.incarnation.state = .SynReceived ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .opens) ∨
+      arr.segment.header.flags.syn = true → arr.segment.header.flags.fin = false →
+      (rep = .None ∧ row'.incarnation.state = .SynReceived ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .opens true) ∨
       (arrive.reset_for sg = ok rep ∧
         ∀ r, TcpProtoSpec.RstFormOk arr.segment r →
-          TcpProtoSpec.ListenOk row.settings.offer_timestamps arr (.reply r))) ∧
+          TcpProtoSpec.ListenOk row.settings.offer_timestamps arr (.reply r) true)) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
-      arr.segment.header.flags.syn = false →
-      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .ignore) := by
+      (arr.segment.header.flags.syn = false ∨ arr.segment.header.flags.fin = true) →
+      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .ignore true) := by
   obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
   have hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
     rw [← hhdr, (TcpLayerArrive.seg_of_facts d len sg hsg).2.2.1]
@@ -174,13 +174,13 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     simp only [↓reduceIte] at h
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
     exact ⟨e1.symm, e2.symm, fun r hok => ⟨hdisc, group, hr, Or.inl ha, hok⟩⟩
-  · intro hr ha hs
+  · intro hr ha hs hfin
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     rw [has_ack, bind_ok, ← hf, ha] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [has_syn, bind_ok, ← hf, hs] at h
-    simp only [↓reduceIte] at h
+    rw [has_syn, bind_ok, has_fin, bind_ok, ← hf, hs, hfin] at h
+    simp only [Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_self, ↓reduceIte] at h
     obtain ⟨_, -, h⟩ := bind_ok_inv h
     obtain ⟨row1, hacc, h⟩ := bind_ok_inv h
     split at h
@@ -190,7 +190,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       obtain ⟨_, -, h⟩ := bind_ok_inv h
       obtain ⟨r0, hr0, h⟩ := bind_ok_inv h
       obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
-      refine ⟨by rw [hr0, e1], fun r hok => ⟨hdisc, group, hr, Or.inr ⟨hs, ?_⟩, hok⟩⟩
+      refine ⟨by rw [hr0, e1], fun r hok => ⟨hdisc, group, hr, Or.inr ⟨hs, Or.inr hfin, ?_⟩, hok⟩⟩
       obtain ⟨m, hm, hmv⟩ := accept_syn_zero iR iM eR eM _ _ _ _ _ _ _ _ hacc hzero
       unfold TcpProtoSpec.noSendRoom
       refine List.any_eq_true.mpr ⟨m.val, hmss m hm, decide_eq_true ?_⟩
@@ -217,16 +217,21 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           rfl
         obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result _ _ _ _ _ _ hr4
         exact hr3_st
-      exact ⟨e1.symm, by rw [← e2]; exact hst, ⟨hdisc, group, hr, ha, hs⟩⟩
-  · intro hr ha hs
+      exact ⟨e1.symm, by rw [← e2]; exact hst, ⟨hdisc, group, hr, ha, hs, Or.inr hfin⟩⟩
+  · intro hr ha hdrop
     rw [hr] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     rw [has_ack, bind_ok, ← hf, ha] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
-    rw [has_syn, bind_ok, ← hf, hs] at h
+    rw [has_syn, bind_ok, has_fin, bind_ok, ← hf] at h
+    have hcond : (arr.segment.header.flags.syn && decide (¬ arr.segment.header.flags.fin = true)) = false := by
+      rcases hdrop with hs | hfin
+      · simp [hs]
+      · simp [hfin]
+    rw [hcond] at h
     simp only [Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨e1.symm, e2.symm, Or.inr (Or.inr (Or.inr ⟨hr, ha, hs⟩))⟩
+    exact ⟨e1.symm, e2.symm, Or.inr (Or.inr (Or.inr ⟨hr, ha, hdrop.imp id (fun hfin => ⟨rfl, hfin⟩)⟩))⟩
 
 #print axioms listen_rfc
 end TcpLayerDispatch

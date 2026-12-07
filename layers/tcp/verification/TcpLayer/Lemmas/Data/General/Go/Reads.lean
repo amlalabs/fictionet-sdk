@@ -70,11 +70,11 @@ def reactTag (e : Entry Msg) : Tagged Msg := ⟨none, none, .entry e⟩
 host's arrival rules anywhere. -/
 theorem reactTag_ok {p : Pair Address} {e : Entry Msg} (he : ReactEntry e) :
     TagOk p (reactTag e) ∧ (reactTag e).ev.isOpen = false ∧ (reactTag e).ev.openCall = none ∧
-      ∀ (cs₀ : Nat → List (Inc Msg)) P nm, EvOk cs₀ P (.conn nm (reactTag e)) := by
+      ∀ (cs₀ : Nat → List (Inc Msg)) P nm d, EvOk cs₀ P (.conn nm (reactTag e)) d := by
   rcases he with ⟨t, r, rfl⟩ | ⟨t, r, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, y, rfl⟩ <;>
     exact ⟨⟨fun q h => by simp [reactTag] at h, fun h => by simp [reactTag, Ev.addressed] at h,
       fun lp rp la h => by simp [reactTag, Ev.ends] at h, trivial⟩, rfl, rfl,
-      fun _ _ _ => by simp [EvOk, reactTag]⟩
+      fun _ _ _ _ => by simp [EvOk, reactTag]⟩
 
 /-- The protocol events of the `.received x m` entry and the reactions: the
 `.received x` and `cwndReduced`s, all at `x.t`. -/
@@ -244,7 +244,7 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
   · -- the reactions meet the arrival rules anywhere
     intro y hy cs₀ P
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hy
-    exact (reactTag_ok (p := inc.pair) (hes e he).1).2.2.2 cs₀ P nm
+    exact (reactTag_ok (p := inc.pair) (hes e he).1).2.2.2 cs₀ P nm _
   · -- the log stays live
     intro j _
     have htk : ((Entry.received x m :: es).map Ev.entry).take j =

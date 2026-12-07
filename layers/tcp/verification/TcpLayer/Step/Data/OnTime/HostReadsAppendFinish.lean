@@ -193,7 +193,8 @@ theorem hostReads_append_finish {Secret : Type}
     intro x hx
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
     exact finishEntryToTag_tagOk (hvf e he)
-  have hxs_evOk : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (.conn nm x) := by
+  have hxs_evOk : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P,
+      EvOk cs₀ P (.conn nm x) (cfgOf secret).dropListenSynFin := by
     intro x hx cs₀ P
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx
     rcases (hvf e he).2.2.2.2.2 with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨t0, cause, rfl⟩ | ⟨_, _, rfl⟩

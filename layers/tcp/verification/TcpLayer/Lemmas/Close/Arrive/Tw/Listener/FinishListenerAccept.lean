@@ -369,7 +369,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
-    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (rejected : ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
@@ -453,6 +453,10 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     have test := TcpLayerArrive.has_syn seg.flags
     rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
+  have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+    have test := TcpLayerArrive.has_fin seg.flags
+    rw [TcpLayerHas.has_eq] at test
+    exact (Result.ok_injective test).symm
   have wireRst : wireSegment.header.flags.rst = false := by
     rw [wireFlags, resetBit, noRst]
     rfl
@@ -462,6 +466,9 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have wireSyn : wireSegment.header.flags.syn = true := by
     rw [wireFlags, synBit]
     exact bne_iff_ne.mpr synSet
+  have wireNoFin : wireSegment.header.flags.fin = false := by
+    rw [wireFlags, finBit, noFin]
+    rfl
   -- The actual native run.
   have localTime : row.now.val ≤ clock.val := by
     rw [← clockAfter]
@@ -512,7 +519,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeArriveListenSyn.take_listener_zero_mss_with_room laws starting after net bytes
       sy ce now clock decoded seg wireSegment index row back ends false present echo take readEnds room
       prior.clock_inv.owed_cap_ok prior.clock_inv.owed_start_lt localTime wakeFar listens rowOpen
-      ordinary rejected stamps wireFlags sequenceWire textWire textBound wireRst wireNoAck wireSyn
+      ordinary rejected stamps wireFlags sequenceWire textWire textBound wireRst wireNoAck wireSyn wireNoFin
   have arrived := publicRun _ _ taken
   let writes : Tcp M Bf Rn Rw Ow :=
     { after with rows := back (some listener), reports_owed := listener.reports.pending || after.reports_owed }
@@ -574,7 +581,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
           reads rows (fun inc matched => offerRead _ _ _ inc matched)
       exact ⟨inputLocal, accepted, replyOk, awaits, routes, holds,
         TcpLayerTopHandshakeArriveListenSyn.listen_zero_mss_reply_ok row decoded arriving.arrival reply _
-          rejected options offer noSynDiscard notGroup wireSyn wireRst exactReset⟩)
+          rejected options offer noSynDiscard notGroup wireSyn wireRst wireNoFin exactReset⟩)
     (fun _ _ _ impossible => by simp [he] at impossible)
     (by simp [ev, arriving, CallsEv.below, tookBelow, answer, below])
     (by simp [ev, CallsEv.above, tookAbove, answer])
@@ -634,7 +641,7 @@ theorem finish_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
-    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (rejected : ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
@@ -648,7 +655,7 @@ theorem finish_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
     listener_zero_mss_after_timeout offerRead now clock proto dg addresses network data syns decode
-      segment admitted unicast advance find tick next slot listens noRst noAck synSet rejected room
+      segment admitted unicast advance find tick next slot listens noRst noAck synSet noFin rejected room
       clockAfter prior publicRun reads rows notBefore due
   exact finish_after_listener now clock _ clockBefore priorAt priorOnTime arrived related atTime onTime
 
@@ -680,7 +687,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
-    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (clockAfter : after.clock = clock)
     (prior : TcpTopRel mem laws config key after (l ++ events) h)
@@ -730,6 +737,10 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     have test := TcpLayerArrive.has_syn seg.flags
     rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
+  have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+    have test := TcpLayerArrive.has_fin seg.flags
+    rw [TcpLayerHas.has_eq] at test
+    exact (Result.ok_injective test).symm
   have wireRst : wireSegment.header.flags.rst = false := by
     rw [decodedFlags, ← flags, resetBit, noRst]
     rfl
@@ -739,6 +750,9 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have wireSyn : wireSegment.header.flags.syn = true := by
     rw [decodedFlags, ← flags, synBit]
     exact bne_iff_ne.mpr synSet
+  have wireNoFin : wireSegment.header.flags.fin = false := by
+    rw [decodedFlags, ← flags, finBit, noFin]
+    rfl
   have choice {α : Type} (values : List α) : OptionChoice values values.head? := by
     cases values <;> simp [OptionChoice]
   have mssChoice : OptionChoice wireSegment.mssValues (decoded.options.mss.map (·.val)) := by
@@ -824,7 +838,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have listened : listen bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock = ok (.None, stamped) := by
     rw [(listen_spec bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends clock).2.2.1 noRst noAck (bne_iff_ne.mpr synSet),
+      decoded.options.sack_permitted seg ends clock).2.2.1 noRst noAck (bne_iff_ne.mpr synSet) noFin,
       offsetRun, bind_ok, acceptRun, bind_ok]
     simp only [nonzeroMss, ↓reduceIte]
     rfl
@@ -837,7 +851,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   have quietOpening : Tcp.listen_syn_would_owe_reset mem after index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index row seg decoded.options.mss
       readRow listens]
-    rw [usableStampMss, Bool.and_false]
+    rw [usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
@@ -871,7 +885,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨suffix, related, atTime, onTime, records⟩ :=
     TcpLayerTopCloseArriveTwAccept.listen_syn_accept_rel clock proto dg src dst net bytes sy input
       decoded wireSegment index row prior network decode admitSyn (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) slot listens wireRst wireNoAck
-      wireSyn receivedWire header mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal
+      wireSyn wireNoFin receivedWire header mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal
       ipOptions
       sourceMatch returnRoute inputAdmitted (broadcast.trans unicast) localUnicast read
       clock offset final accepted seg ends effective sequence flags stamps window endsLocal endsRemote
@@ -913,7 +927,7 @@ theorem finish_listener_accept {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
-    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
@@ -926,7 +940,7 @@ theorem finish_listener_accept {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
     listener_accept_after_timeout now clock proto dg addresses network data syns decode
-      segment admitted unicast advance find tick next slot listens noRst noAck synSet usable
+      segment admitted unicast advance find tick next slot listens noRst noAck synSet noFin usable
       clockAfter prior publicRun reads rows notBefore due
   exact finish_after_listener now clock _ clockBefore priorAt priorOnTime arrived related atTime onTime
 

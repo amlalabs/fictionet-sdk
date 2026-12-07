@@ -412,8 +412,8 @@ private theorem hostThrottle_of_noConn {Secret : Type}
 private theorem evOk_of_names_nil {pre : List (TcpProtoSpec.HostForm.HostEv Msg)}
     (hn : TcpProtoSpec.HostForm.names pre = []) {e : TcpProtoSpec.HostForm.HostEv Msg}
     (hne : match e with | .conn .. | .listen .. | .refused .. => False | _ => True)
-    (hok : TcpProtoSpec.HostForm.EvOk (fun _ => []) [] e) :
-    TcpProtoSpec.HostForm.EvOk (fun _ => []) pre e := by
+    (hok : TcpProtoSpec.HostForm.EvOk (fun _ => []) [] e) {dropSynFin : Bool} :
+    TcpProtoSpec.HostForm.EvOk (fun _ => []) pre e dropSynFin := by
   have hheld : TcpProtoSpec.HostForm.held (fun _ => []) pre = ⟨[], []⟩ := by
     simp [TcpProtoSpec.HostForm.held, hn]
   cases e with

@@ -324,7 +324,8 @@ theorem take_general_after_tick_listen_ignore
     (slot : SlotSome mem ticked index row) (listens : row.state = .Listen)
     (wakeFar : row.incarnation.timers.wake = seq.FAR) (rowClock : row.now.val ≤ clock.val)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)) :
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))) :
     ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows index =
         ok (some row, back) ∧
       Tcp.take_general mem s net bytes sy ce now = ok (.Row index,
@@ -359,9 +360,9 @@ theorem take_general_after_tick_listen_ignore
       decoded.options.sack_permitted seg ends clock = ok (.None, ready) := by
     have spec := TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready ticked.key
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends clock
-    rcases ignore with reset | ⟨notReset, notAck, notSyn⟩
+    rcases ignore with reset | ⟨notReset, notAck, hdrop⟩
     · exact spec.1 (bne_iff_ne.mpr reset)
-    · exact spec.2.2.2 notReset notAck notSyn
+    · exact spec.2.2.2 notReset notAck (hdrop.imp id (fun hfin => bne_iff_ne.mpr hfin))
   have first : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
     rcases ignore with reset | ⟨notReset, notAck, _⟩
     · exact TcpLayerRowWouldOweReset.reset_eq mem readRow reset
@@ -369,14 +370,18 @@ theorem take_general_after_tick_listen_ignore
   have second : Tcp.listen_syn_would_owe_reset mem ticked index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem ticked index row seg decoded.options.mss
       readRow listens]
-    rcases ignore with reset | ⟨_, _, notSyn⟩
+    rcases ignore with reset | ⟨_, _, hdrop⟩
     · have bit := TcpLayerArrive.has_rst seg.flags
       rw [TcpLayerHas.has_eq seg.flags, bne_iff_ne.mpr reset] at bit
       simp only [← Result.ok_injective bit, Bool.not_true, Bool.and_false, Bool.false_and]
-    · have bit := TcpLayerArrive.has_syn seg.flags
-      rw [TcpLayerHas.has_eq seg.flags, notSyn] at bit
-      simp only [bne_self_eq_false] at bit
-      simp only [← Result.ok_injective bit, Bool.false_and]
+    · rcases hdrop with notSyn | hasFin
+      · have bit := TcpLayerArrive.has_syn seg.flags
+        rw [TcpLayerHas.has_eq seg.flags, notSyn] at bit
+        simp only [bne_self_eq_false] at bit
+        simp only [← Result.ok_injective bit, Bool.false_and]
+      · have bit := TcpLayerArrive.has_fin seg.flags
+        rw [TcpLayerHas.has_eq seg.flags, bne_iff_ne.mpr hasFin] at bit
+        simp only [← Result.ok_injective bit, Bool.not_true, Bool.and_false]
   obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   obtain ⟨_, handle⟩ := take_general_after_tick_listen_spec mem laws s net bytes sy ce now clock
     decoded seg initial index clocked ticked row back ends present echo advance decode segment keep

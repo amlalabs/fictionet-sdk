@@ -180,17 +180,21 @@ theorem finish_open_after_closing_tick
       ⟨unmatched, restart, receiveReset, untaken⟩
   · -- Second lookup found a matching listener at another slot.
     by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-        (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)
+        (seg.flags &&& arrive.ACK) = 0#u8 ∧
+        ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
     · exact TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored now (effNow start now)
         proto dg addresses network data syns decode segment keepSeg broadcastFree step findStepped
         tick found slot listening ignore clockAfter clockBefore kept atTime onTime publicRun
     · have noRst : (seg.flags &&& arrive.RST) = 0#u8 := by
         by_contra set
         exact ignore (.inl set)
-      have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨ (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+      have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨
+          ((seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8) := by
         by_contra none
-        simp only [not_or, not_not] at none
-        exact ignore (.inr ⟨noRst, none.1, none.2⟩)
+        simp only [not_or, not_and, not_not] at none
+        by_cases synSet : (seg.flags &&& arrive.SYN) = 0#u8
+        · exact ignore (.inr ⟨noRst, none.1, .inl synSet⟩)
+        · exact ignore (.inr ⟨noRst, none.1, .inr (none.2 synSet)⟩)
       have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
           ok (some listener) := by
         obtain ⟨_, _, _, read⟩ := slot
@@ -203,7 +207,8 @@ theorem finish_open_after_closing_tick
       let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
         decoded.options.mss.any (fun m => decide (m.val + 20 ≤
-          TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome)))
+          TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
+        !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
       by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
           (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
       · obtain ⟨ends, readEnds, _, _, _⟩ :=
@@ -238,7 +243,7 @@ theorem finish_open_after_closing_tick
             slot listening noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
             clockAfter clockBefore kept atTime onTime publicRun
         · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
-          have synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+          have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
             rcases flagged with ack | syn
             · exact absurd ack ackSet
             · exact syn
@@ -249,13 +254,17 @@ theorem finish_open_after_closing_tick
           by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded
           · exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now (effNow start now) proto dg
               addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
-              slot listening noRst noAck synSet usable clockAfter clockBefore kept atTime onTime publicRun
+              slot listening noRst noAck synSet noFin usable clockAfter clockBefore kept atTime onTime publicRun
           · have resetBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
               have test := TcpLayerArrive.has_rst seg.flags
               rw [TcpLayerHas.has_eq] at test
               exact (Result.ok_injective test).symm
             have synBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
               have test := TcpLayerArrive.has_syn seg.flags
+              rw [TcpLayerHas.has_eq] at test
+              exact (Result.ok_injective test).symm
+            have finBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+              have test := TcpLayerArrive.has_fin seg.flags
               rw [TcpLayerHas.has_eq] at test
               exact (Result.ok_injective test).symm
             have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
@@ -265,11 +274,11 @@ theorem finish_open_after_closing_tick
               by_contra no
               exact usable (Bool.eq_false_iff.mpr no)
             have opens : open_ = true := by
-              simp only [open_, resetBit, synBit, noRst, small, bne_iff_ne.mpr synSet]
+              simp only [open_, resetBit, synBit, finBit, noRst, noFin, small, bne_iff_ne.mpr synSet]
               rfl
             exact TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss offerRead now (effNow start now)
               proto dg addresses network data syns decode segment keepSeg broadcastFree step findStepped tick
-              found slot listening noRst noAck synSet usable (roomOf (by rw [opens, Bool.or_true]))
+              found slot listening noRst noAck synSet noFin usable (roomOf (by rw [opens, Bool.or_true]))
               clockAfter clockBefore kept atTime onTime publicRun
   · -- Second lookup found no matching row after the closing tick.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)

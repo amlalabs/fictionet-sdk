@@ -81,6 +81,7 @@ theorem arrive_transport_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (hrst : seg.header.flags.rst = false)
     (hack : seg.header.flags.ack = false)
     (hsyn : seg.header.flags.syn = true)
+    (hfin : seg.header.flags.fin = false)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
@@ -120,7 +121,7 @@ theorem arrive_transport_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (arrive_transport_listen_syn_with_records now proto dg srcA dstA net bytes syns ce
-    segIn decoded seg at_ row hRel hnet_of hdec hign hfind hslot hlis hrst hack hsyn hrec_raw
+    segIn decoded seg at_ row hRel hnet_of hdec hign hfind hslot hlis hrst hack hsyn hfin hrec_raw
     hseg_hdr hmss_oc hws_oc hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch
     hsegIn_ret hdisc_false hnotGroup hloc_grp_false hbelow_eq usableMss htake_arr
     (cs := cs) ⟨reads, rows, notBefore, due⟩).arriveObl

@@ -1310,6 +1310,7 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.R1R2TimeWaitWitnesses, `TcpProtoSpec.RetransmitEntryWitnesses,
     `TcpProtoSpec.RetransmitPartialWitnesses, `TcpProtoSpec.R1SameSegmentWitnesses,
     `TcpProtoSpec.TcpSweepWitnesses, `TcpProtoSpec.SynProbeWitnesses,
+    `TcpProtoSpec.ListenSynFinWitnesses,
     `TcpProtoSpec.TcpSweepCcWitnesses, `TcpProtoSpec.TcpSpecFinalWitnesses]
   plugins := #[`@fictionet/FragileLint:shared]
 

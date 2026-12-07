@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.arrive_SYN
+public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
@@ -54,7 +55,8 @@ def listen
     then ok (arrive.Reply.Reset seg.ack, row)
     else
       let b2 ← arrive.has seg.flags arrive.SYN
-      if b2
+      let b3 ← arrive.has seg.flags arrive.FIN
+      if b2 && (¬ b3)
       then
         let ts_off ← ts_offset key ends
         let row1 ←

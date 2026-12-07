@@ -220,9 +220,14 @@ theorem listen_tick_records
     have test := TcpLayerArrive.has_syn seg.flags
     rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
+  have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+    have test := TcpLayerArrive.has_fin seg.flags
+    rw [TcpLayerHas.has_eq] at test
+    exact (Result.ok_injective test).symm
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)
-  · -- Ignored segment (RST, or neither ACK nor SYN).
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
+  · -- Ignored segment (RST, or neither ACK nor SYN, or SYN+FIN).
     have hwrF : Tcp.row_would_owe_reset mem after slot seg = ok false := by
       rcases ignore with hr | ⟨hnr, hna, _⟩
       · exact TcpLayerRowWouldOweReset.reset_eq mem readRow hr
@@ -230,9 +235,11 @@ theorem listen_tick_records
     have howF : Tcp.listen_syn_would_owe_reset mem after slot seg decoded.options.mss = ok false := by
       rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after slot current seg decoded.options.mss
         readRow hlistens]
-      rcases ignore with hr | ⟨_, _, hns⟩
+      rcases ignore with hr | ⟨_, _, hdrop⟩
       · rw [resetBit, bne_iff_ne.mpr hr]; simp
-      · rw [synBit, hns]; simp
+      · rcases hdrop with hns | hfin
+        · rw [synBit, hns]; simp
+        · rw [finBit, bne_iff_ne.mpr hfin]; simp
     have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
       eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
       hign_seg stampMarks hfind_s0' htick' mutate readEnds (fun _ => hwrF) (fun _ => howF)
@@ -243,29 +250,35 @@ theorem listen_tick_records
         decoded seg bytes net ce eff ends readEnds hlistens wakeFar localTime]
       have ls := TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready after.key
         decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends eff
-      rcases ignore with hr | ⟨hnr, hna, hns⟩
+      rcases ignore with hr | ⟨hnr, hna, hdrop⟩
       · exact ls.1 (bne_iff_ne.mpr hr)
-      · exact ls.2.2.2 hnr hna hns
+      · exact ls.2.2.2 hnr hna (hdrop.imp id (fun hf => bne_iff_ne.mpr hf))
     have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM ready 0#u8 none :=
       ⟨fun _ => ⟨rfl, rfl⟩, fun st => absurd hlistens st.2⟩
     have run := (take.2 (fun h0 => by cases h0.2) .None ready 0#u8 none answered marks).1 rfl
-    have ignores (offer : Bool) : TcpProtoSpec.ListenOk offer arriving.arrival .ignore := by
-      rcases ignore with hr | ⟨hnr, hna, hns⟩
+    have ignores (offer : Bool) : TcpProtoSpec.ListenOk offer arriving.arrival .ignore true := by
+      rcases ignore with hr | ⟨hnr, hna, hdrop⟩
       · refine .inr (.inr (.inl ?_))
         change wireSegment.header.flags.rst = true; rw [wireFlags, resetBit]; exact bne_iff_ne.mpr hr
       · refine .inr (.inr (.inr ?_))
-        change wireSegment.header.flags.rst = false ∧ wireSegment.header.flags.ack = false ∧
-          wireSegment.header.flags.syn = false
-        rw [wireFlags, resetBit, ackBit, synBit, hnr, hna, hns]; exact ⟨rfl, rfl, rfl⟩
+        refine ⟨by change wireSegment.header.flags.rst = false; rw [wireFlags, resetBit, hnr]; rfl,
+          by change wireSegment.header.flags.ack = false; rw [wireFlags, ackBit, hna]; rfl, ?_⟩
+        rcases hdrop with hns | hfin
+        · left; change wireSegment.header.flags.syn = false; rw [wireFlags, synBit, hns]; rfl
+        · right; refine ⟨rfl, ?_⟩
+          change wireSegment.header.flags.fin = true; rw [wireFlags, finBit]; exact bne_iff_ne.mpr hfin
     obtain ⟨suffix, related, atSuf, onSuf, step⟩ :=
       TcpLayerTopRowsInvPlusArrive.observe_listener_ignored_segment_with eff proto dg hRel_after
         hafter_clk hslot_after hlistens mutate hnet htakes_after pair inputLocal accepted
         (Bool.or_eq_false_iff.mpr ⟨notGroup, noSynDiscard⟩) ignores below reads0 rows0 nb0 due0
     exact finish _ _ suffix run related step atSuf onSuf
   · have noRst : (seg.flags &&& arrive.RST) = 0#u8 := not_not.mp (fun h0 => ignore (.inl h0))
-    have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨ (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
-      by_contra hnone; simp only [not_or, not_not] at hnone
-      exact ignore (.inr ⟨noRst, hnone.1, hnone.2⟩)
+    have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨
+        ((seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8) := by
+      by_contra hnone; simp only [not_or, not_and, not_not] at hnone
+      by_cases hsyn : (seg.flags &&& arrive.SYN) = 0#u8
+      · exact ignore (.inr ⟨noRst, hnone.1, .inl hsyn⟩)
+      · exact ignore (.inr ⟨noRst, hnone.1, .inr (hnone.2 hsyn)⟩)
     have wireRst : wireSegment.header.flags.rst = false := by
       rw [wireFlags, resetBit, noRst]; rfl
     have wouldReset : Tcp.row_would_owe_reset mem after slot seg =
@@ -276,7 +289,8 @@ theorem listen_tick_records
     let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
       !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
       decoded.options.mss.any (fun m => decide (m.val + 20 ≤
-        TcpProtoSpec.synHdrSize (current.settings.offer_timestamps && seg.stamps.isSome)))
+        TcpProtoSpec.synHdrSize (current.settings.offer_timestamps && seg.stamps.isSome))) &&
+      !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
     by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
         (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
     · -- A full reset ring and a reset owed: untaken, offered.
@@ -399,7 +413,7 @@ theorem listen_tick_records
             (by change ¬ HasFourTuple current.state; rw [hlistens]; exact id) (fun _ _ => rfl)⟩
           atSuf onSuf
       · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
-        have synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+        have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
           rcases flagged with h1 | h2
           · exact absurd h1 ackSet
           · exact h2
@@ -407,6 +421,8 @@ theorem listen_tick_records
           rw [wireFlags, ackBit, noAck]; rfl
         have wireSyn : wireSegment.header.flags.syn = true := by
           rw [wireFlags, synBit]; exact bne_iff_ne.mpr synSet
+        have wireNoFin : wireSegment.header.flags.fin = false := by
+          rw [wireFlags, finBit, noFin]; rfl
         have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by
           rw [stampsField]; cases decoded.options.timestamps <;> rfl
         have stampsMap : seg.stamps =
@@ -431,7 +447,7 @@ theorem listen_tick_records
               decoded.options.window_scale decoded.options.sack_permitted seg ends eff = ok (.None, stamped) := by
             rw [(TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM row1 after.key decoded.options.mss
               decoded.options.window_scale decoded.options.sack_permitted seg ends eff).2.2.1
-              noRst noAck (bne_iff_ne.mpr synSet), offsetRun, bind_ok, acceptRun, bind_ok]
+              noRst noAck (bne_iff_ne.mpr synSet) noFin, offsetRun, bind_ok, acceptRun, bind_ok]
             simp only [nonzeroMss, ↓reduceIte]; rfl
           have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
               decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.None, stamped) :=
@@ -441,7 +457,7 @@ theorem listen_tick_records
             rw [wouldReset]; simp [noAck]
           have quietOpening : Tcp.listen_syn_would_owe_reset mem after slot seg decoded.options.mss =
               ok false := by
-            rw [opening, usableStampMss, Bool.and_false]
+            rw [opening, usableStampMss, Bool.and_false, Bool.false_and]
           have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
             eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
             hign_seg stampMarks hfind_s0' htick' mutate readEnds (fun _ => quietReset)
@@ -498,7 +514,7 @@ theorem listen_tick_records
           obtain ⟨suffix, cs', related, atSuf, onSuf, witness, facts⟩ :=
             TcpLayerTopHandshakeArriveListenSyn.listen_syn_records_of_step eff proto dg src dst net bytes
               sy input decoded wireSegment slot current hRel_after hnet hdec hign htakes_after
-              hslot_after hlistens wireRst wireNoAck wireSyn wire header mssChoice scaleChoice
+              hslot_after hlistens wireRst wireNoAck wireSyn wireNoFin wire header mssChoice scaleChoice
               timestampChoice options.sp inputBytes inputLocal noOptions unspecified noRoute
               inputAdmitted notGroup localUnicast below usable eff offsetTs final acceptedRow seg ends
               effective seqField flagsField windowField stampsMap endsLocal endsRemote
@@ -516,7 +532,7 @@ theorem listen_tick_records
             unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at usable
             by_contra no; exact usable (Bool.eq_false_iff.mpr no)
           have opens : open_ = true := by
-            simp only [open_, resetBit, synBit, noRst, small, bne_iff_ne.mpr synSet]; rfl
+            simp only [open_, resetBit, synBit, finBit, noRst, noFin, small, bne_iff_ne.mpr synSet]; rfl
           have room := roomOf (by rw [opens, Bool.or_true])
           have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := fun full =>
             (Nat.ne_of_lt room) (by rw [← Slice.len_val]; exact congrArg UScalar.val full)
@@ -555,7 +571,7 @@ theorem listen_tick_records
               sy ce eff eff decoded seg wireSegment slot current back ends false present echo take
               readEnds room hRel_after.clock_inv.owed_cap_ok hRel_after.clock_inv.owed_start_lt
               localTime wakeFar hlistens rowOpen ordinary usable stampsMap wireFlags
-              (by rw [header, seqField]) textWire textBound wireRst wireNoAck wireSyn
+              (by rw [header, seqField]) textWire textBound wireRst wireNoAck wireSyn wireNoFin
           let writes : Tcp M Bf Rn Rw Ow :=
             { after with rows := back (some listener'),
                          reports_owed := listener'.reports.pending || after.reports_owed }
@@ -609,7 +625,7 @@ theorem listen_tick_records
               exact ⟨inputLocal, accepted, replyOk, awaits, routes, holds,
                 TcpLayerTopHandshakeArriveListenSyn.listen_zero_mss_reply_ok current decoded
                   arriving.arrival reply _ usable options offer noSynDiscard notGroup wireSyn
-                  wireRst exactReset⟩)
+                  wireRst wireNoFin exactReset⟩)
             (fun _ _ _ h0 => by simp [he] at h0)
             (by simp [ev, arriving, CallsEv.below, tookBelow, below])
             (by simp [ev, CallsEv.above, tookAbove])

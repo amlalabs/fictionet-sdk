@@ -114,6 +114,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hrst : seg.header.flags.rst = false)
     (hack : seg.header.flags.ack = false)
     (hsyn : seg.header.flags.syn = true)
+    (hfin : seg.header.flags.fin = false)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
@@ -226,6 +227,8 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     rw [flag_test_iff sg.flags arrive.ACK 4 (by simp [arrive.ACK_eq]) (by omega), hseg_hdr, gfl]; rfl
   have hsyn_iff : ((sg.flags &&& arrive.SYN) != 0#u8) = true ↔ seg.header.flags.syn = true := by
     rw [flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq]) (by omega), hseg_hdr, gfl]; rfl
+  have hfin_iff : ((sg.flags &&& arrive.FIN) != 0#u8) = true ↔ seg.header.flags.fin = true := by
+    rw [flag_test_iff sg.flags arrive.FIN 0 (by simp [arrive.FIN_eq]) (by omega), hseg_hdr, gfl]; rfl
   have stampsPresent : sg.stamps.isSome = decoded.options.timestamps.isSome := by
     rw [gstamps, Option.isSome_map]
   have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
@@ -246,6 +249,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       (by by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hrst] at this; cases this)
       (by by_contra hne; have := hack_iff.mp (by simp [hne]); rw [hack] at this; cases this)
       (hsyn_iff.mpr hsyn)
+      (by by_contra hne; have := hfin_iff.mp (by simp [hne]); rw [hfin] at this; cases this)
     rw [hsp, hts_off, bind_ok, hacc_syn, bind_ok]
     simp only [nonzeroMss, ↓reduceIte]
     rfl
@@ -271,7 +275,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     have guard := usableStampMss
     change decoded.options.mss.any (fun m => decide (m.val + 20 ≤
       synHdrSize (row1.settings.offer_timestamps && sg.stamps.isSome))) = false at guard
-    rw [guard, Bool.and_false]
+    rw [guard, Bool.and_false, Bool.false_and]
   have hrwor_false : Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok false := by
     have noRst : (sg.flags &&& arrive.RST) = 0#u8 := by
       by_contra hne; have := hrst_iff.mp (by simp [hne]); rw [hrst] at this; cases this

@@ -192,7 +192,7 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (hevok : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l →
-      EvOk cs (toHostLog l) he)
+      EvOk cs (toHostLog l) he true)
     (hnot_ref : ∀ t0 aw la, he ≠ .refused t0 aw la .portInUse)
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
@@ -247,7 +247,7 @@ theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     (hevok : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
       RowsInv mem laws config key s cs l →
-      EvOk cs (toHostLog l) he)
+      EvOk cs (toHostLog l) he true)
     (hnot_ref : ∀ t0 aw la, he ≠ .refused t0 aw la .portInUse)
     (hbelow : (CallsEv.host he).below = tookBelow tcpReading h xs)
     (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
@@ -343,7 +343,7 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
     (localAddress : arr.s.ip.localAddress = arr.destination)
     (accepted : arr.Accepted)
     (eligible : (discardsBroadcast arr.arrival || discardsSyn arr.arrival) = false)
-    (ignored : ∀ offer, TcpProtoSpec.ListenOk offer arr.arrival .ignore)
+    (ignored : ∀ offer, TcpProtoSpec.ListenOk offer arr.arrival .ignore true)
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment arr.source arr.destination arr.s))
     {cs : Nat → List (Inc Msg)}

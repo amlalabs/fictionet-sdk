@@ -2062,3 +2062,70 @@ fn crossed_syn_ack_window_scale_is_not_taken() {
     assert_eq!(row.state, State::Established);
     assert_eq!(row.send.window, 1000, "the window is read unscaled");
 }
+
+/// A SYN that also carries FIN to a listener is dropped without a reply,
+/// leaving the row in LISTEN.
+#[test]
+fn a_syn_with_fin_to_a_listener_is_dropped() {
+    const F_FIN: u8 = 0x01;
+    let mut b = passive_b();
+    let probe = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: 5_000,
+        acknowledgment: 0,
+        flags: F_SYN | F_FIN,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &probe, &[]), Syns::Taken, 100);
+    let sent = drain(&mut b, 100);
+    let state = b.rows[0].incarnation.state;
+    assert!(
+        state == State::Listen && sent.is_empty(),
+        "SYN,FIN to a listener: state {state:?}, {} segment(s) sent",
+        sent.len(),
+    );
+}
+
+/// A SYN with FIN and MSS 0 to a listener is dropped rather than answered
+/// with a reset, so it is taken even when the reset queue is full.
+#[test]
+fn a_syn_with_fin_and_mss_zero_to_a_listener_is_dropped_even_when_reset_queue_is_full() {
+    const F_FIN: u8 = 0x01;
+    let mut b = passive_b();
+    let to_closed = Outgoing {
+        source_port: 10000,
+        destination_port: 81,
+        sequence: 7_000,
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let closed_bytes = bytes_of(&A_TO_B, &to_closed, &[]);
+    for _ in 0..RESETS {
+        assert_eq!(
+            b.take(&A_TO_B, &closed_bytes, Syns::Taken, 0),
+            Arrived::Closed
+        );
+    }
+    assert_eq!(b.owed_len, RESETS);
+    let probe = Outgoing {
+        destination_port: 80,
+        flags: F_SYN | F_FIN,
+        options: Summary {
+            mss: Some(0),
+            ..Summary::absent()
+        },
+        ..to_closed
+    };
+    assert_eq!(
+        b.take(&A_TO_B, &bytes_of(&A_TO_B, &probe, &[]), Syns::Taken, 0),
+        Arrived::Row(0)
+    );
+    assert_eq!(b.rows[0].incarnation.state, State::Listen);
+    assert_eq!(b.owed_len, RESETS);
+}

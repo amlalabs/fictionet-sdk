@@ -237,6 +237,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
         subst tag
         simp only [List.take_zero, List.map_nil, List.append_nil]
         change EvOk final (toHostLog l) (.conn nm (tickTag inc.pair (.received x m)))
+          (tcpLocalConfigOf config.receive_bytes key).dropListenSynFin
         simp only [EvOk, tickTag]
         rw [heldBefore, pair]
         refine ⟨.tcb inc.pair, dispatch, ?_, fun _ impossible => by cases impossible⟩

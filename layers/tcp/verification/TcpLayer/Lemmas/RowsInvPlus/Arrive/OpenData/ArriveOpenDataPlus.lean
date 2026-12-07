@@ -799,7 +799,8 @@ theorem finish_open_due_listener_ignored_plus
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8))
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8)))
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
     (prior : TcpTopInvPlus mem laws config key after (l ++ events) h)
@@ -845,16 +846,21 @@ theorem finish_open_due_listener_ignored_plus
   have synBit : (Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
     have test := TcpLayerArrive.has_syn seg.flags
     rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
-  have ignores (offer : Bool) : ListenOk offer arriving.arrival .ignore := by
-    rcases ignore with reset | ⟨notReset, notAck, notSyn⟩
+  have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+    have test := TcpLayerArrive.has_fin seg.flags
+    rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
+  have ignores (offer : Bool) : ListenOk offer arriving.arrival .ignore true := by
+    rcases ignore with reset | ⟨notReset, notAck, hdrop⟩
     · refine .inr (.inr (.inl ?_))
       change wireSegment.header.flags.rst = true
       rw [wireFlags, resetBit]; exact bne_iff_ne.mpr reset
     · refine .inr (.inr (.inr ?_))
-      change wireSegment.header.flags.rst = false ∧ wireSegment.header.flags.ack = false ∧
-        wireSegment.header.flags.syn = false
-      rw [wireFlags, resetBit, ackBit, synBit, notReset, notAck, notSyn]
-      exact ⟨rfl, rfl, rfl⟩
+      refine ⟨by change wireSegment.header.flags.rst = false; rw [wireFlags, resetBit, notReset]; rfl,
+        by change wireSegment.header.flags.ack = false; rw [wireFlags, ackBit, notAck]; rfl, ?_⟩
+      rcases hdrop with notSyn | hasFin
+      · left; change wireSegment.header.flags.syn = false; rw [wireFlags, synBit, notSyn]; rfl
+      · right; refine ⟨rfl, ?_⟩
+        change wireSegment.header.flags.fin = true; rw [wireFlags, finBit]; exact bne_iff_ne.mpr hasFin
   have localTime : row.now.val ≤ clock.val := by
     rw [← clockAfter]; exact prior.clock_inv.row_now_le index row slot
   obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
@@ -1123,7 +1129,7 @@ theorem finish_open_due_listener_zero_mss_plus
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
-    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (rejected : ¬ ListenSynMssUsable row decoded)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
@@ -1186,9 +1192,13 @@ theorem finish_open_due_listener_zero_mss_plus
   have synBit : (Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
     have test := TcpLayerArrive.has_syn seg.flags
     rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
+  have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+    have test := TcpLayerArrive.has_fin seg.flags
+    rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
   have wireRst : wireSegment.header.flags.rst = false := by rw [wireFlags, resetBit, noRst]; rfl
   have wireNoAck : wireSegment.header.flags.ack = false := by rw [wireFlags, ackBit, noAck]; rfl
   have wireSyn : wireSegment.header.flags.syn = true := by rw [wireFlags, synBit]; exact bne_iff_ne.mpr synSet
+  have wireNoFin : wireSegment.header.flags.fin = false := by rw [wireFlags, finBit, noFin]; rfl
   have localTime : row.now.val ≤ clock.val := by
     rw [← clockAfter]; exact prior.clock_inv.row_now_le index row slot
   obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
@@ -1228,7 +1238,7 @@ theorem finish_open_due_listener_zero_mss_plus
     take_listener_zero_mss_with_room laws starting after net bytes
       sy ce startNow clock decoded seg wireSegment index row back ends false present echo take readEnds room
       prior.clock_inv.owed_cap_ok prior.clock_inv.owed_start_lt localTime wakeFar listens rowOpen
-      ordinary rejected stamps wireFlags sequenceWire textWire textBound wireRst wireNoAck wireSyn
+      ordinary rejected stamps wireFlags sequenceWire textWire textBound wireRst wireNoAck wireSyn wireNoFin
   obtain ⟨sf, arrived, obs⟩ := publicRun _ _ taken
   let writes : Tcp M Bf Rn Rw Ow :=
     { after with rows := back (some listener), reports_owed := listener.reports.pending || after.reports_owed }
@@ -1280,7 +1290,7 @@ theorem finish_open_due_listener_zero_mss_plus
         listener_timestamp_of_row_readback index row slot listens reads1 rows1 (fun inc m => offerRead _ _ _ inc m)
       exact ⟨inputLocal, accepted, replyOk, awaits, routes, holds,
         listen_zero_mss_reply_ok row decoded arriving.arrival reply _ rejected options offer
-          noSynDiscard notGroup wireSyn wireRst exactReset⟩)
+          noSynDiscard notGroup wireSyn wireRst wireNoFin exactReset⟩)
     (fun _ _ _ impossible => by simp [he] at impossible)
     (by simp [ev, arriving, CallsEv.below, tookBelow, answer, below])
     (by simp [ev, CallsEv.above, tookAbove, answer])
@@ -1351,7 +1361,7 @@ theorem finish_open_due_listener_accept_plus
       ok (some index))
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
-    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8)
+    (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (usable : ListenSynMssUsable row decoded)
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
@@ -1377,9 +1387,13 @@ theorem finish_open_due_listener_accept_plus
   have synBit : (Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
     have test := TcpLayerArrive.has_syn seg.flags
     rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
+  have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+    have test := TcpLayerArrive.has_fin seg.flags
+    rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
   have flRst : (Flags.ofNat decoded.fields.flags.val).rst = false := by rw [← flags, resetBit, noRst]; rfl
   have flAck : (Flags.ofNat decoded.fields.flags.val).ack = false := by rw [← flags, ackBit, noAck]; rfl
   have flSyn : (Flags.ofNat decoded.fields.flags.val).syn = true := by rw [← flags, synBit]; exact bne_iff_ne.mpr synSet
+  have flFin : (Flags.ofNat decoded.fields.flags.val).fin = false := by rw [← flags, finBit, noFin]; rfl
   have admitSyn : syn_ignored decoded.fields.flags sy net = ok false := by rw [← flags]; exact admitted
   have localTime : row.now.val ≤ clock.val := by rw [← clockAfter]; exact prior.clock_inv.row_now_le index row slot
   obtain ⟨cs0, _, rows0, nb0, _⟩ := prior.toRel.witness
@@ -1416,7 +1430,7 @@ theorem finish_open_due_listener_accept_plus
   have listened : listen bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock = ok (.None, stamped) := by
     rw [(listen_spec bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends clock).2.2.1 noRst noAck (bne_iff_ne.mpr synSet),
+      decoded.options.sack_permitted seg ends clock).2.2.1 noRst noAck (bne_iff_ne.mpr synSet) noFin,
       offsetRun, bind_ok, acceptRun, bind_ok]
     simp only [nonzeroMss, ↓reduceIte]; rfl
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
@@ -1427,7 +1441,7 @@ theorem finish_open_due_listener_accept_plus
     rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens noRst, noAck]; simp
   have quietOpening : Tcp.listen_syn_would_owe_reset mem after index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index row seg decoded.options.mss
-      readRow listens, usableStampMss, Bool.and_false]
+      readRow listens, usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
@@ -1542,7 +1556,7 @@ theorem finish_open_due_listener_accept_plus
     rw [TcpLayerRowWouldOweReset.listen_eq mem hrowT listens noRst, noAck]; simp
   have hquietO2 : Tcp.listen_syn_would_owe_reset mem base2_ticked index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem base2_ticked index row1 seg decoded.options.mss
-      hrowT listens, usableStampMss, Bool.and_false]
+      hrowT listens, usableStampMss, Bool.and_false, Bool.false_and]
   have hkeyB : base2_ticked.key = after.key := congrArg (·.key) obsBase2.1
   have hans2 : arrive_row_with bR bM eR eM row1 base2_ticked.key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce clock = ok (.None, stamped) := by
@@ -1586,7 +1600,7 @@ theorem finish_open_due_listener_accept_plus
   obtain ⟨sf2, harr2, obsSf2⟩ := fold2 (.Row index) sg2 hrun2
   obtain ⟨sf2', suffix, harr2', related, atTime, onTime⟩ :=
     listenSynAcceptPlus clock proto dg src dst net bytes decoded sy index row prior addresses network data
-      decode unicast syns admitSyn next slot listens flRst flAck flSyn usable
+      decode unicast syns admitSyn next slot listens flRst flAck flSyn flFin usable
   rw [harr2] at harr2'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr2')
   have obsTotal : TcpObsEq mem sf sf2 :=
@@ -1653,13 +1667,18 @@ theorem finish_after_closing_tick_listener_plus
       ((tcpHostForm config.receive_bytes key).clock l now) := by
     rw [← clockBefore]; exact priorOnTime
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-      (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)
+      (seg.flags &&& arrive.ACK) = 0#u8 ∧
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
   · exact finish_open_due_listener_ignored_plus now clock startNow proto dg
       addresses network data syns decode segment admitted unicast advance find tick
       next slot listens ignore clockAfter clockBefore prior priorAt priorOnTime publicRun
   · have noRst : (seg.flags &&& arrive.RST) = 0#u8 := by by_contra set; exact ignore (.inl set)
-    have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨ (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
-      by_contra none; simp only [not_or, not_not] at none; exact ignore (.inr ⟨noRst, none.1, none.2⟩)
+    have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨
+        ((seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8) := by
+      by_contra none; simp only [not_or, not_and, not_not] at none
+      by_cases synSet : (seg.flags &&& arrive.SYN) = 0#u8
+      · exact ignore (.inr ⟨noRst, none.1, .inl synSet⟩)
+      · exact ignore (.inr ⟨noRst, none.1, .inr (none.2 synSet)⟩)
     have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index = ok (some listener) := by
       obtain ⟨_, _, _, read⟩ := slot; exact read
     have wouldReset : Tcp.row_would_owe_reset mem after index seg = ok ((seg.flags &&& arrive.ACK) != 0#u8) :=
@@ -1668,7 +1687,8 @@ theorem finish_after_closing_tick_listener_plus
       decoded.options.mss readRow listens
     let open_ := (Flags.ofNat seg.flags.val).syn && !(Flags.ofNat seg.flags.val).rst &&
       decoded.options.mss.any (fun m => decide (m.val + 20 ≤
-        synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome)))
+        synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
+      !(Flags.ofNat seg.flags.val).fin
     by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
         (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
     · obtain ⟨ends, readEnds, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
@@ -1696,7 +1716,7 @@ theorem finish_after_closing_tick_listener_plus
           next slot listens noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
           clockAfter clockBefore prior priorAt priorOnTime publicRun
       · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
-        have synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+        have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
           rcases flagged with ack | syn
           · exact absurd ack ackSet
           · exact syn
@@ -1706,22 +1726,25 @@ theorem finish_after_closing_tick_listener_plus
         by_cases usable : ListenSynMssUsable listener decoded
         · exact finish_open_due_listener_accept_plus now clock startNow proto dg
             addresses network data syns hce decode segment admitted unicast advance find tick
-            next slot listens noRst noAck synSet usable clockAfter clockBefore prior priorAt priorOnTime publicRun
+            next slot listens noRst noAck synSet noFin usable clockAfter clockBefore prior priorAt priorOnTime publicRun
         · have resetBit : (Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
             have test := TcpLayerArrive.has_rst seg.flags
             rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
           have synBit : (Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
             have test := TcpLayerArrive.has_syn seg.flags
             rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
+          have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+            have test := TcpLayerArrive.has_fin seg.flags
+            rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
           have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
               synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) = true := by
             rw [stampsPresent]; unfold ListenSynMssUsable at usable
             by_contra no; exact usable (Bool.eq_false_iff.mpr no)
           have opens : open_ = true := by
-            simp only [open_, resetBit, synBit, noRst, small, bne_iff_ne.mpr synSet]; rfl
+            simp only [open_, resetBit, synBit, finBit, noRst, noFin, small, bne_iff_ne.mpr synSet]; rfl
           exact finish_open_due_listener_zero_mss_plus offerRead now clock startNow
             proto dg addresses network data syns decode segment admitted unicast advance find tick
-            next slot listens noRst noAck synSet usable (roomOf (by rw [opens, Bool.or_true]))
+            next slot listens noRst noAck synSet noFin usable (roomOf (by rw [opens, Bool.or_true]))
             clockAfter clockBefore prior priorAt priorOnTime publicRun
 
 /-- Complete post-closing-tick `ArriveOblPlus` dispatcher covering all 8 second-lookup arms

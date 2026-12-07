@@ -160,7 +160,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     (localAddress : arr.s.ip.localAddress = arr.destination)
     (accepted : arr.Accepted)
     (eligible : (discardsBroadcast arr.arrival || discardsSyn arr.arrival) = false)
-    (ignored : ∀ offer, TcpProtoSpec.ListenOk offer arr.arrival .ignore)
+    (ignored : ∀ offer, TcpProtoSpec.ListenOk offer arr.arrival .ignore true)
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment arr.source arr.destination arr.s)) :
     let form := tcpHostForm config.receive_bytes key
@@ -173,7 +173,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
         TcpTopRel mem laws config key s (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
         ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
           RowsInv mem laws config key s cs l →
-          EvOk cs (toHostLog l) (.listen (form.clock l clock) (slotRecordId index row) arr none)) := by
+          EvOk cs (toHostLog l) (.listen (form.clock l clock) (slotRecordId index row) arr none) true) := by
   let form := tcpHostForm config.receive_bytes key
   let recordName := slotRecordId index row
   let awaits : Lookup.Awaits AddressesRoutes.Address :=
@@ -189,7 +189,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     exact read
   have evOk : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → EvOk cs (toHostLog l) he :=
+      RowsInv mem laws config key s cs l → EvOk cs (toHostLog l) he true :=
     fun cs reads rows => by
       have taken : awaits.takes arr.pair := by
         rw [pair]

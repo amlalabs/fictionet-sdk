@@ -81,14 +81,15 @@ theorem listener_syn_reset_controlOnly {Message Secret : Type}
   have outcome := congrArg Result.match evaluation
   simp only [Result.match.ok] at outcome
   have enabled := Bool.and_eq_true_iff.mp (MatchResult.ok.inj outcome).symm
+  have enabledMss := Bool.and_eq_true_iff.mp enabled.1
   have noRst : incoming.seg.header.flags.rst = false := by
-    simpa using (Bool.and_eq_true_iff.mp enabled.1).2
+    simpa using (Bool.and_eq_true_iff.mp enabledMss.1).2
   apply controlOnly_of_listenSynNeedsReset reads
   refine ⟨incoming.seg, nm, listener, localAddress, accepted, initial, noRst, dispatch, hold, ?_⟩
   cases mss : incoming.seg.mssValues.head? with
-  | none => simp [mss, Option.any] at enabled
+  | none => simp [mss, Option.any] at enabledMss
   | some m =>
-    exact ⟨m, rfl, by simpa [mss, Option.any] using enabled.2⟩
+    exact ⟨m, rfl, by simpa [mss, Option.any] using enabledMss.2⟩
 
 private theorem listener_would_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)

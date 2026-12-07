@@ -45,8 +45,9 @@ theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (Host
     (hts_conn : ∀ n x, e = .conn n x → tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
     (hcurrent : ∀ n x, e = .conn n x →
       (current (cs1 n) (subLog n pre).length).map hardIcmpKey =
-        (current (cs2 n) (subLog n pre).length).map hardIcmpKey) :
-    EvOk cs1 pre e → EvOk cs2 pre e := by
+        (current (cs2 n) (subLog n pre).length).map hardIcmpKey)
+    {dropSynFin : Bool} :
+    EvOk cs1 pre e dropSynFin → EvOk cs2 pre e dropSynFin := by
   intro hev
   cases e with
   | conn n x =>
@@ -129,7 +130,7 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
     (hend_ns : ended inc.proto = true → nextStart inc.toConn = .fresh)
     (htag : TagOk inc.pair x)
     (hok : inc.Ok cfgOf secret tolPpm cfg)
-    (hev : EvOk (fun n => if n = nm then [inc] else cs n) log (.conn nm x))
+    (hev : EvOk (fun n => if n = nm then [inc] else cs n) log (.conn nm x) (cfgOf secret).dropListenSynFin)
     (htime : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x.ev.time = some tb → ta ≤ tb)
     (huniq_tcb : ∀ nm' p, nm' ≠ nm →
       p ∈ (stateOf [inc] 1 (awaitsAt nm (log ++ [.conn nm x]))).tcbs →

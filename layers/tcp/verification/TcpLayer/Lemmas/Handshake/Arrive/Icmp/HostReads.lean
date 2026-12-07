@@ -43,7 +43,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
     (hreop : IncReopens cfgOf secret tolPpm (init ++ [{ inc with own := inc.own ++ [x1.ev] }]))
     (htag1 : TagOk inc.pair x1)
     (hok : ({ inc with own := inc.own ++ [x1.ev] } : Inc M).Ok cfgOf secret tolPpm cfg)
-    (hev1 : EvOk cs log (.conn nm x1))
+    (hev1 : EvOk cs log (.conn nm x1) (cfgOf secret).dropListenSynFin)
     (hno1 : x1.ev.isOpen = false)
     (htime1 : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x1.ev.time = some tb → ta ≤ tb)
     (huniq_tcb1 : ∀ nm' p, nm' ≠ nm →

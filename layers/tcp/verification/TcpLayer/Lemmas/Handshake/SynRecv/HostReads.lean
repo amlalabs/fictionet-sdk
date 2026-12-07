@@ -137,7 +137,7 @@ theorem hostReads_snoc_end_next {Secret M : Type}
     (htag : TagOk inc.pair x)
     (hok : ({ inc with own := inc.own ++ [x.ev] } : Inc M).Ok cfgOf secret tolPpm cfg)
     (hok_d : d.Ok cfgOf secret tolPpm cfg)
-    (hev : EvOk cs log (.conn nm x))
+    (hev : EvOk cs log (.conn nm x) (cfgOf secret).dropListenSynFin)
     (hnot_pass : ∀ t la, x.ev ≠ .entry (.user t (.openPassive la)))
     (htime : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x.ev.time = some tb → ta ≤ tb)
     (huniq_tcb : ∀ nm' p, nm' ≠ nm →

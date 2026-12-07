@@ -92,9 +92,10 @@ theorem openCall_tickTag {p : Pair Address} {e : Entry Message} (he : QuietEntry
     (tickTag p e).ev.openCall = none := by
   cases e <;> simp_all [QuietEntry, tickTag, Ev.openCall]
 
-theorem evOk_tickTag {p : Pair Address} {e : Entry Message} (he : QuietEntry e) (nm : Nat)
+theorem evOk_tickTag {p : Pair Address} {e : Entry Message} {dropSynFin : Bool}
+    (he : QuietEntry e) (nm : Nat)
     (cs₀ : Nat → List (Inc Message)) (P : List (HostEv Message)) :
-    EvOk cs₀ P (HostEv.conn nm (tickTag p e)) := by
+    EvOk cs₀ P (HostEv.conn nm (tickTag p e)) dropSynFin := by
   cases e <;> try simp_all [QuietEntry, EvOk, tickTag]
   case wire ev =>
     cases ev <;> try trivial

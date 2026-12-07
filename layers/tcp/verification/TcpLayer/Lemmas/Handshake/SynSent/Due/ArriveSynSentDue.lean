@@ -1099,15 +1099,19 @@ theorem finish_synSent_due_closed_case
     obtain ⟨_, listening⟩ := synSent_next_listener hs0_rows hframe hslot_s0 hfour hslot_after
       hclosed listenerSlot hfind_s0 found
     by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-        (seg.flags &&& arrive.ACK) = 0#u8 ∧ (seg.flags &&& arrive.SYN) = 0#u8)
+        (seg.flags &&& arrive.ACK) = 0#u8 ∧
+        ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
     · exact TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored now eff proto dg
         haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
         listenerSlot listening ignore hafter_clk heff_clk hRel_after hAt hOT hpublic_now
     · have noRst : (seg.flags &&& arrive.RST) = 0#u8 := not_not.mp (fun h0 => ignore (.inl h0))
-      have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨ (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+      have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨
+          ((seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8) := by
         by_contra hnone
-        simp only [not_or, not_not] at hnone
-        exact ignore (.inr ⟨noRst, hnone.1, hnone.2⟩)
+        simp only [not_or, not_and, not_not] at hnone
+        by_cases hsyn : (seg.flags &&& arrive.SYN) = 0#u8
+        · exact ignore (.inr ⟨noRst, hnone.1, .inl hsyn⟩)
+        · exact ignore (.inr ⟨noRst, hnone.1, .inr (hnone.2 hsyn)⟩)
       have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
           ok (some listener) := by obtain ⟨_, _, _, r⟩ := listenerSlot; exact r
       have wouldReset : Tcp.row_would_owe_reset mem after index seg =
@@ -1118,7 +1122,8 @@ theorem finish_synSent_due_closed_case
       let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
         decoded.options.mss.any (fun m => decide (m.val + 20 ≤
-          TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome)))
+          TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
+        !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
       by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
           (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
       · obtain ⟨ends, readEnds, _, _, _⟩ :=
@@ -1152,7 +1157,7 @@ theorem finish_synSent_due_closed_case
             listenerSlot listening noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
             hafter_clk heff_clk hRel_after hAt hOT hpublic_now
         · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
-          have synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8 := by
+          have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
             rcases flagged with h1 | h2
             · exact absurd h1 ackSet
             · exact h2
@@ -1163,7 +1168,7 @@ theorem finish_synSent_due_closed_case
           by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded
           · exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now eff proto dg
               haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
-              listenerSlot listening noRst noAck synSet usable hafter_clk heff_clk hRel_after
+              listenerSlot listening noRst noAck synSet noFin usable hafter_clk heff_clk hRel_after
               hAt hOT hpublic_now
           · have resetBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
               have test := TcpLayerArrive.has_rst seg.flags
@@ -1173,16 +1178,20 @@ theorem finish_synSent_due_closed_case
               have test := TcpLayerArrive.has_syn seg.flags
               rw [TcpLayerHas.has_eq] at test
               exact (Result.ok_injective test).symm
+            have finBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
+              have test := TcpLayerArrive.has_fin seg.flags
+              rw [TcpLayerHas.has_eq] at test
+              exact (Result.ok_injective test).symm
             have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
                 TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) = true := by
               rw [stampsPresent]
               unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at usable
               by_contra no; exact usable (Bool.eq_false_iff.mpr no)
             have opens : open_ = true := by
-              simp only [open_, resetBit, synBit, noRst, small, bne_iff_ne.mpr synSet]; rfl
+              simp only [open_, resetBit, synBit, finBit, noRst, noFin, small, bne_iff_ne.mpr synSet]; rfl
             exact TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss offerRead now eff proto dg
               haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
-              listenerSlot listening noRst noAck synSet usable (roomOf (by rw [opens, Bool.or_true]))
+              listenerSlot listening noRst noAck synSet noFin usable (roomOf (by rw [opens, Bool.or_true]))
               hafter_clk heff_clk hRel_after hAt hOT hpublic_now
   · -- No match after tick: CLOSED port path (RST, full-ring offered, or room).
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)

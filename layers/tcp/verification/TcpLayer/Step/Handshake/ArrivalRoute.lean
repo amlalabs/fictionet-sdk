@@ -198,6 +198,7 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
+    (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (timestampOffer : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs →
       RowsInv mem laws config key host cs log →
@@ -265,9 +266,9 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
   have decodedFlags : segment.header.flags = Flags.ofNat sg.flags.val := by rw [sgFlags]; exact flags
   have guard : Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem host slot row sg _ rowRead state,
-      sgFlags, syn, rst, sgStamps, Option.isSome_map]
+      sgFlags, syn, rst, fin, sgStamps, Option.isSome_map]
     unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at rejected
-    simp only [Bool.true_and, Bool.not_false]
+    simp only [Bool.true_and, Bool.not_false, Bool.and_true]
     cases evaluation : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
         synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)))
     · exact (rejected evaluation).elim
@@ -360,11 +361,11 @@ theorem arrive_phase_one_transport_decoded
           network decode ignored full find receivedWire header inputBytes below finishUnicast
     | listen slot row find selected state =>
       let f := Flags.ofNat decoded.fields.flags.val
-      by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true
+      by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true ∧ f.fin = false
       · by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded
         · exact (TcpLayerTopRowsInvPlusArrive.arrive_listen_syn_usable_plus now proto dg src dst net
             bytes decoded sy slot row carried addresses network datagram decode unicast synsRead
-            ignored find selected state pure.1 pure.2.1 pure.2.2 usable).toArriveObl
+            ignored find selected state pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 usable).toArriveObl
         · by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
           · obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
             have port := (selected_listener_dispatch src dst net _ _ slot row network find selected state reads rows).1
@@ -374,23 +375,25 @@ theorem arrive_phase_one_transport_decoded
               (broadcast.trans unicast) broadcast sourceValid
               (fun _ incoming reads rows => (selected_listener_dispatch src dst net _ _ slot row
                 network find selected state reads rows).2 incoming)
-              (listenerTimestamp slot row selected state) pure.1 pure.2.1 pure.2.2
+              (listenerTimestamp slot row selected state) pure.1 pure.2.1 pure.2.2.1 pure.2.2.2
               inputLocal pairNet below finishUnicast
           · have full := Nat.le_antisymm cap (Nat.le_of_not_gt room)
             exact arrive_phase_one_listener_zero_mss_full now proto dg src dst net bytes decoded sy ce
               input slot row rel prepare network decode synsRead ignored find selected state full usable
-              pure.1 pure.2.1 pure.2.2 (listenerTimestamp slot row selected state)
+              pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 (listenerTimestamp slot row selected state)
               inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
       · have nonSyn : seg.header.flags.rst = true ∨ seg.header.flags.ack = true ∨
-            seg.header.flags.syn = false := by
+            seg.header.flags.syn = false ∨ seg.header.flags.fin = true := by
           rw [flags]
-          change f.rst = true ∨ f.ack = true ∨ f.syn = false
+          change f.rst = true ∨ f.ack = true ∨ f.syn = false ∨ f.fin = true
           by_cases rst : f.rst = true
           · exact Or.inl rst
           · by_cases ack : f.ack = true
             · exact Or.inr (Or.inl ack)
-            · exact Or.inr (Or.inr (Bool.eq_false_iff.mpr fun syn =>
-                pure ⟨Bool.eq_false_iff.mpr rst, Bool.eq_false_iff.mpr ack, syn⟩))
+            · by_cases syn : f.syn = true
+              · exact Or.inr (Or.inr (Or.inr (Bool.eq_true_of_not_eq_false fun fin =>
+                  pure ⟨Bool.eq_false_iff.mpr rst, Bool.eq_false_iff.mpr ack, syn, fin⟩)))
+              · exact Or.inr (Or.inr (Or.inl (Bool.eq_false_iff.mpr syn)))
         by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
         · exact arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
             slot row rel network decode synsRead ignored find selected state nonSyn

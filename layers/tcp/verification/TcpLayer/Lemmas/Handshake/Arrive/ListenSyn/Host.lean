@@ -134,7 +134,8 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         urgent := UInt16.ofNat decoded.fields.urgent.val })
     (hdisc_false : TcpProtoSpec.discardsSyn rx.arrival = false)
     (hnotGroup : segIn.facts.broadcastDestination = false)
-    (hrst : seg.header.flags.rst = false) (hack : seg.header.flags.ack = false) (hsyn : seg.header.flags.syn = true)
+    (hrst : seg.header.flags.rst = false) (hack : seg.header.flags.ack = false)
+    (hsyn : seg.header.flags.syn = true) (hfin : seg.header.flags.fin = false)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hinc'_ok : ({ inc with
@@ -244,7 +245,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     exact congrArg Lookup.Records.listening (recordAt_listen hreads hrows hslot hlis)
   have hpairOf_eq : pairOf pair' rx = pair' := by
     simp [pairOf, pair', Rx.seg, hrx_arr, hseg_hdr]
-  have hevok0 : EvOk cs0 (toHostLog l) he := by
+  have hevok0 : EvOk cs0 (toHostLog l) he true := by
     simp only [EvOk, he]
     refine ⟨.listen w, ?_, hholds0, fun l0 _ => ?_⟩
     · rw [hpairOf_eq, hheld0]
@@ -254,7 +255,8 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       exact Bool.or_eq_false_iff.mpr ⟨hnotGroup, rfl⟩
     · exact ⟨hrx_act, hdisc_false, by simp only [discardsBroadcast, hrx_arr]; exact hnotGroup,
         by rw [hrx_arr]; exact hrst,
-        by rw [hrx_arr]; exact hack, by rw [hrx_arr]; exact hsyn⟩
+        by rw [hrx_arr]; exact hack, by rw [hrx_arr]; exact hsyn,
+        Or.inr (by rw [hrx_arr]; exact hfin)⟩
   have htag : TagOk pair' (⟨some pair', none, .entry (.received rx more)⟩ : Tagged Msg) := by
     unfold TagOk Fits
     refine ⟨fun q hq => (Option.some.inj hq).symm, fun _ => rfl, ?_, trivial⟩

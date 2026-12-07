@@ -1924,23 +1924,31 @@ no reset. One named exception
 connection that could never send. The Timestamps option counts in
 TCPhdrsize only when Timestamps would be used: the listener's SYN,ACK would
 carry the option (`tsForNew`, a setting of the listener) and the SYN
-carries it. -/
-def ListenOk (tsForNew : Bool) (e : Arrival) : ListenOutcome → Prop
+carries it. When `dropSynFin` is enabled (the Linux listener profile, default
+`false`), a segment carrying both SYN and FIN that reaches the SYN check
+(after the earlier RST and ACK checks) is silently ignored and excluded from
+both opening and the zero-effective-MSS reset path. -/
+def ListenOk (tsForNew : Bool) (e : Arrival) (out : ListenOutcome)
+    (dropSynFin : Bool := false) : Prop :=
+  match out with
   | .ignore =>
       discardsSyn e = true ∨ discardsBroadcast e = true ∨ e.segment.header.flags.rst = true ∨
       (e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
-        e.segment.header.flags.syn = false)
+        (e.segment.header.flags.syn = false ∨
+          (dropSynFin = true ∧ e.segment.header.flags.fin = true)))
   | .reply r =>
       discardsSyn e = false ∧ discardsBroadcast e = false ∧
       e.segment.header.flags.rst = false ∧
       (e.segment.header.flags.ack = true ∨
         (e.segment.header.flags.syn = true ∧
+          (dropSynFin = false ∨ e.segment.header.flags.fin = false) ∧
           noSendRoom (tsUsedWith tsForNew e.segment) e.segment = true)) ∧
       RstFormOk e.segment r
   | .opens =>
       discardsSyn e = false ∧ discardsBroadcast e = false ∧
       e.segment.header.flags.rst = false ∧ e.segment.header.flags.ack = false ∧
-        e.segment.header.flags.syn = true
+        e.segment.header.flags.syn = true ∧
+        (dropSynFin = false ∨ e.segment.header.flags.fin = false)
 
 /-- A reply a received segment owes, sent as the next segment. -/
 inductive Reply where
@@ -2708,6 +2716,10 @@ structure LocalConfig where
   /-- It implements RFC 6191 TIME-WAIT state reduction with timestamps
   (RFC 9293 §3.6.1 SHLD-4, §3.10.7.4 First Check). -/
   rfc6191 : Bool := false
+  /-- A listener silently discards a segment carrying both SYN and FIN that
+  reaches the SYN check (after RST and ACK), excluding it from opening and
+  from the zero-effective-MSS reset path. -/
+  dropListenSynFin : Bool := false
 /-- A fresh connection starts with the default offered Timestamp setting. -/
 def LocalConfig.timestampsForNew (_ : LocalConfig) : Bool := false
 

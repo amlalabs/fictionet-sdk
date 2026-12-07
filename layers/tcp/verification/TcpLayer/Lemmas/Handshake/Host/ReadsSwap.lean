@@ -194,8 +194,8 @@ theorem evOk_of_readings {cs1 cs2 : Nat → List (Inc Message)} {pre : List (Hos
     (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
     (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
     (hhard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive →
-      HardIcmpCloseOk cs2 pre n t passive) :
-    EvOk cs1 pre e → EvOk cs2 pre e := by
+      HardIcmpCloseOk cs2 pre n t passive) {dropSynFin : Bool} :
+    EvOk cs1 pre e dropSynFin → EvOk cs2 pre e dropSynFin := by
   intro hev
   cases e with
   | conn n x =>
