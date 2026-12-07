@@ -51,7 +51,7 @@ theorem arm_fin_wait_2_eq (row : conn.Conn B E) :
       simp only [Library.u64_saturating_add_val, UScalar.ofNatCore_val_eq, tail_val, half_value]
       omega
     rw [half_run, bind_ok, tail_run, bind_ok]
-    rw [floor, max64_eq, arm_eq, bind_ok, settle_eq, bind_ok]
+    rw [floor, max64_eq, bind_ok, arm_eq, bind_ok, settle_eq, bind_ok]
     rfl
 
 end TcpEffect
