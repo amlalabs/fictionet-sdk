@@ -52,7 +52,7 @@ impl<M: Memory> Link<M> {
             p,
             &envelope,
             self.nd.owned(),
-            &self.nd.dests,
+            self.nd.dests.as_ref(),
             self.nd.cache.as_ref(),
             self.nd.routers.as_ref(),
         ) else {

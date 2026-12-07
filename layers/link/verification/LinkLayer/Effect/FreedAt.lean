@@ -29,7 +29,7 @@ namespace LinkEffect
 
 open LinkLayerState
 
-variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
+variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
 
 /-- The earlier of `free` and `earliest`, `earliest` on a tie. -/
 def lower (free earliest : U64) : U64 := if free < earliest then free else earliest
@@ -47,7 +47,7 @@ def attemptsLeft (n : Neighbour) : U64 :=
 `attemptsLeft n` seconds and the configured hold (`unreachable_ms`) after
 it may next be asked for, a
 failed resolution's at `heldUntil n`, a held one once spaced. -/
-inductive FreedAtStep (s : Link M A N O N6 R6 Ow OU) (rows : Slice Neighbour) :
+inductive FreedAtStep (s : Link M A N O N6 R6 D6 Ow OU) (rows : Slice Neighbour) :
     Usize → U64 → U64 → Prop
   | unresolved {at_ : Usize} {earliest ready retries : U64} {n : Neighbour}
       (read : Slice.index_usize rows at_ = ok n) (kept : n.kept = .Unresolved)
@@ -64,13 +64,13 @@ inductive FreedAtStep (s : Link M A N O N6 R6 Ow OU) (rows : Slice Neighbour) :
 
 /-- The effect relation of `Link::freed_at`: the places read, and the fold
 of `FreedAtStep` over them from `u64::MAX`. -/
-inductive FreedAtRun (s : Link M A N O N6 R6 Ow OU) : U64 → Prop
+inductive FreedAtRun (s : Link M A N O N6 R6 D6 Ow OU) : U64 → Prop
   | scan {rows : Slice Neighbour} {r : U64}
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
       (fold : Loop.LoopFold (Slice.len rows) (FreedAtStep mem s rows) 0#usize core.num.U64.MAX r) :
       FreedAtRun s r
 
-private abbrev freedLoop (s : Link M A N O N6 R6 Ow OU) (rows : Slice Neighbour) (earliest : U64)
+private abbrev freedLoop (s : Link M A N O N6 R6 D6 Ow OU) (rows : Slice Neighbour) (earliest : U64)
     (at_ : Usize) : Result U64 :=
   Link.freed_at_loop mem s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts
     s.neighbours s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
@@ -96,7 +96,7 @@ private theorem spaced_ite (n : Neighbour) :
 
 /-- One iteration of the loop: below the bound, one `FreedAtStep` and on
 from the next place. -/
-private theorem freed_loop_step (s : Link M A N O N6 R6 Ow OU) (rows : Slice Neighbour)
+private theorem freed_loop_step (s : Link M A N O N6 R6 D6 Ow OU) (rows : Slice Neighbour)
     (earliest : U64) (at_ at1 : Usize) (r : U64)
     (below : at_.val < (Slice.len rows).val) (inc : at_ + 1#usize = ok at1) :
     freedLoop mem s rows earliest at_ = ok r ↔
@@ -149,7 +149,7 @@ private theorem freed_loop_step (s : Link M A N O N6 R6 Ow OU) (rows : Slice Nei
       rw [spaced_ite, Std.bind_ok, lower_eq, Std.bind_ok, inc, Std.bind_ok]
       exact rest
 
-private theorem freed_loop_done (s : Link M A N O N6 R6 Ow OU) (rows : Slice Neighbour)
+private theorem freed_loop_done (s : Link M A N O N6 R6 D6 Ow OU) (rows : Slice Neighbour)
     (earliest : U64) (at_ : Usize) (r : U64) (past : ¬ at_.val < (Slice.len rows).val) :
     freedLoop mem s rows earliest at_ = ok r ↔ r = earliest := by
   have ge : ¬ at_ < Slice.len rows := past
@@ -157,7 +157,7 @@ private theorem freed_loop_done (s : Link M A N O N6 R6 Ow OU) (rows : Slice Nei
   rw [Link.freed_at_loop.eq_1, ite_eq_right ge]
   exact ⟨fun h => (Result.ok_injective h).symm, fun h => by rw [h]⟩
 
-theorem freed_at_effect (s : Link M A N O N6 R6 Ow OU) (r : U64) :
+theorem freed_at_effect (s : Link M A N O N6 R6 D6 Ow OU) (r : U64) :
     Link.freed_at mem s = ok r ↔ FreedAtRun mem s r := by
   have loop := fun rows => Loop.loopFold_iff (fun earliest at_ => freedLoop mem s rows earliest at_)
     (Slice.len rows) (FreedAtStep mem s rows)

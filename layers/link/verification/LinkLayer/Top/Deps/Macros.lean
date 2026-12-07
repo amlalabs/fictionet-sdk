@@ -30,7 +30,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32)
+  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32)
 
 local macro "arrayLink!" : term =>
   `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -38,6 +38,7 @@ local macro "arrayLink!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
       (Std.Array fictionet_layer_link.Owed 8#usize)
       (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
@@ -47,6 +48,7 @@ local macro "arrayArenas!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
       (Std.Array fictionet_layer_link.Owed 8#usize)
       (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
@@ -184,7 +186,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max u
 
 local macro "validCfg!" config:term:max : term =>
   `(($config).addresses.val ≤ 4 ∧ ($config).neighbours.val ≤ 8 ∧ ($config).addresses6.val ≤ 4 ∧
-    ($config).neighbours6.val ≤ 8 ∧ ($config).routers6.val ≤ 2 ∧ ($config).owed.val ≤ 8)
+    ($config).neighbours6.val ≤ 8 ∧ ($config).routers6.val ≤ 2 ∧ ($config).destinations6.val ≤ 8 ∧ ($config).owed.val ≤ 8)
 
 /-! ## Section 1: `#rfc_acceptance`-clean `local macro`s and bridge lemmas -/
 
@@ -244,7 +246,8 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
   have hupPlaces : memory.owed_up_places config.upward_notices n1 n2 = ok upPlaces := by
     unfold memory.owed_up_places; simp [lift, Std.bind_ok]; rfl
   have hlay : memory.layout config =
-      ok ⟨config.addresses, n1, config.addresses6, n2, n3, n4, config.upward_notices, upPlaces⟩ := by
+      ok ⟨config.addresses, n1, config.addresses6, n2, n3, config.destinations6, n4,
+        config.upward_notices, upPlaces⟩ := by
     unfold memory.layout
     simp only [hn1, hn2, hn3, hn4, hupPlaces, Std.bind_ok]
   have hge : ∀ (x y : Usize) (b : Nat), (x.val = 0 → y.val = 1) → (x.val ≠ 0 → y = x) →
@@ -254,15 +257,17 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
     · rw [h0 hx, hx]; omega
     · rw [hne hx]
   have hbad_l : ¬ (config.addresses.val ≤ 4 ∧ n1.val ≤ 8 ∧ config.addresses6.val ≤ 4 ∧
-      n2.val ≤ 8 ∧ n3.val ≤ 2 ∧ n4.val ≤ 8) := by
+      n2.val ≤ 8 ∧ n3.val ≤ 2 ∧ config.destinations6.val ≤ 8 ∧ n4.val ≤ 8) := by
     intro h
     apply hbad
     exact ⟨h.1, (hge _ _ 8 hn1_0 hn1_ne (by omega)).mp h.2.1, h.2.2.1,
       (hge _ _ 8 hn2_0 hn2_ne (by omega)).mp h.2.2.2.1,
       (hge _ _ 2 hn3_0 hn3_ne (by omega)).mp h.2.2.2.2.1,
-      (hge _ _ 8 hn4_0 hn4_ne (by omega)).mp h.2.2.2.2.2⟩
+      h.2.2.2.2.2.1,
+      (hge _ _ 8 hn4_0 hn4_ne (by omega)).mp h.2.2.2.2.2.2⟩
   have hfit_false : memory.Arenas.fit Mem arenas
-      ⟨config.addresses, n1, config.addresses6, n2, n3, n4, config.upward_notices, upPlaces⟩ = ok false := by
+      ⟨config.addresses, n1, config.addresses6, n2, n3, config.destinations6, n4,
+        config.upward_notices, upPlaces⟩ = ok false := by
     unfold memory.Arenas.fit
     simp only [
       array_as_ref_eq, Std.bind_ok]
@@ -276,9 +281,11 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
           · simp [h1, h2, h3, h4]
           · by_cases h5 : 2 < n3.val
             · simp [h1, h2, h3, h4, h5]
-            · have h6 : ¬ n4.val ≤ 8 := fun hle =>
-                hbad_l ⟨by omega, by omega, by omega, by omega, by omega, hle⟩
-              simp [h1, h2, h3, h4, h5, h6]
+            · by_cases h5' : 8 < config.destinations6.val
+              · simp [h1, h2, h3, h4, h5, h5']
+              · have h6 : ¬ n4.val ≤ 8 := fun hle =>
+                  hbad_l ⟨by omega, by omega, by omega, by omega, by omega, by omega, hle⟩
+                simp [h1, h2, h3, h4, h5, h5', h6]
   exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address source none).mpr
     (.unfit hlay hfit_false)
 

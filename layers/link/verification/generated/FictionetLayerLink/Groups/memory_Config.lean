@@ -40,6 +40,7 @@ structure memory.Config where
   addresses6 : Std.Usize
   neighbours6 : Std.Usize
   routers6 : Std.Usize
+  destinations6 : Std.Usize
   owed : Std.Usize
   unreachable_ms : Std.U64
   upward_notices : Std.Usize
@@ -60,27 +61,30 @@ def memory.layout (config : memory.Config) : Result memory.Layout := do
       addresses6 := config.addresses6,
       neighbours6 := i1,
       routers6 := i2,
+      destinations6 := config.destinations6,
       owed := i3,
       upward_notices := config.upward_notices,
       owed_up := i4
     }
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::new]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::new]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.new
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (config : memory.Config)
   (arenas : memory.Arenas M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
-  (medium : Medium) (address : Array Std.U8 6#usize)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (medium : Medium) (address : Array Std.U8 6#usize)
   (source : fictionet_core.entropy.NdSource) :
   Result (Option (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp))
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp))
   := do
   let l ← memory.layout config
   let b ← memory.Arenas.fit memoryMemoryInst arenas l
@@ -109,7 +113,7 @@ def Link.new
       let a := Array.repeat 5#usize 0#u32
       let n ←
         nd.Nd.new memoryMemoryInst source arenas.own arenas.neighbours6
-          arenas.routers6
+          arenas.routers6 arenas.destinations6
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
           arenas.neighbours

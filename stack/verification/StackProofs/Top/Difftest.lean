@@ -737,11 +737,12 @@ private theorem ready_owed_offset_zero
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
       (Std.Array fictionet_layer_link.Owed 8#usize)
       (Std.Array fictionet_layer_link.OwedUp 32#usize))
     (hzero : l.owed_len = 0#usize) :
     fictionet_layer_link.discovery.Link.ready_owed_offset
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       l = ok 0#usize := by
   unfold fictionet_layer_link.discovery.Link.ready_owed_offset
   change (do
@@ -805,7 +806,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     simp only [Std.bind_ok]
     exact hsync
   have hlw : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       s'.link = ok (if s'.link.arp_due < s'.link.due then s'.link.arp_due else s'.link.due) := by
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
     have hlo0 : s'.link.owed_len = 0#usize := by dsimp [s']; rw [holen]; exact howed
@@ -877,7 +878,7 @@ theorem needs_link_drain_complete_rfc (s : Stack)
     (hup : s.link.owed_up_len = 0#usize) :
     (∀ w,
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         s.link = ok w →
       w.val ≤ s.last_now.val →
       tx.Stack.needs_link_drain s = ok true) ∧
@@ -931,13 +932,13 @@ theorem has_link_owed_iff_ready_rfc (s : Stack)
     (tx.Stack.has_link_owed s = ok true ↔
       ∃ off,
         fictionet_layer_link.discovery.Link.ready_owed_offset
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           s.link = ok off ∧
         off.val < s.link.owed_len.val ∧
         Link.Nd.Host.QueueCapacity s.link.owed_len.val) ∧
     (tx.Stack.has_link_owed s = ok true ↔
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         s.link = ok 0#u64) := by
   constructor
   · unfold tx.Stack.has_link_owed
@@ -1800,6 +1801,7 @@ private theorem configure6_loop_queue_clock
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
       (Std.Array fictionet_layer_link.Owed 8#usize)
       (Std.Array fictionet_layer_link.OwedUp 32#usize))
     (host host' : fictionet_layer_ip.Host IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
@@ -1941,7 +1943,7 @@ abbrev Configure6QueueFrame (s s' : Stack) : Prop :=
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)) (gateway : U128),
       Stack.configure6_loop s.addrs6 s.addrs6_len s.link { s.ip.host with v6_len := 0#usize } 0#usize = ok host ∧
       (if s.gateway6 != 0#u128 then ok s.gateway6 else
-        fictionet_layer_link.nd.Nd.default_router fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32 s.link.nd) = ok gateway ∧
+        fictionet_layer_link.nd.Nd.default_router fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 s.link.nd) = ok gateway ∧
       s'.ip.host.v6 = host.v6 ∧ s'.ip.host.v6_len = host.v6_len ∧
       s'.ip.host.config = { s.ip.host.config with gateway6 := gateway } ∧
       s'.ip.host.last4 = s.ip.host.last4 ∧ s'.ip.host.last6 = (0#u128, 0#u128, none) ∧
@@ -1987,7 +1989,7 @@ theorem configure6_install_frame (s s' : Stack)
   simp only [Std.uncurry_apply_pair] at run
   have hgw : link = s.link ∧
       (if s.gateway6 != 0#u128 then ok s.gateway6 else
-        fictionet_layer_link.nd.Nd.default_router fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32 s.link.nd) = ok gateway := by
+        fictionet_layer_link.nd.Nd.default_router fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 s.link.nd) = ok gateway := by
     by_cases hg : (s.gateway6 != 0#u128) = true
     · simp only [hg, ↓reduceIte] at hgateway ⊢
       obtain ⟨hl, he⟩ := Prod.mk.inj (Result.ok_injective hgateway)

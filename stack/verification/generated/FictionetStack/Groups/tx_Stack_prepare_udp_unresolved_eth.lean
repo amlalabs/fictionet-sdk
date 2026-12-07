@@ -58,7 +58,7 @@ def tx.Stack.prepare_udp_unresolved_eth
   := do
   let b ←
     fictionet_layer_link.Link.resolution_failed
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link request.next_hop
   if b
   then
@@ -88,7 +88,7 @@ def tx.Stack.prepare_udp_unresolved_eth
       else
         let l ←
           fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             self.link now request
         let self1 ← Stack.sync_link_due { self with link := l }
         let udp1 ←
@@ -101,7 +101,7 @@ def tx.Stack.prepare_udp_unresolved_eth
     else
       let l ←
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           self.link now request
       let self1 ← Stack.sync_link_due { self with link := l }
       let udp1 ←
@@ -143,7 +143,7 @@ def tx.Stack.prepare_udp_eth_unit
     else
       let o ←
         fictionet_layer_link.Link.destination
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           self.link hdr.requested.next_hop
       match o with
       | none =>

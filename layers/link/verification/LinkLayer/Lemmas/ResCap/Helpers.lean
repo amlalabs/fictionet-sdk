@@ -318,52 +318,26 @@ theorem ask_at_fields {s s' : ArrayLink} {t : U64}
 
 theorem drop_router_cache {n n' : ArrayNd} {addr : U128}
     (h : nd.Nd.drop_router Mem n addr = ok n') : n'.cache = n.cache := by
-  have hdests : nd.DESTS6 = 8#usize := by simp [nd.DESTS6]
-  have hloop : ∀ (m : Nat) (x y : ArrayNd) (k : Usize),
-      k.val ≤ 8 → 8 - k.val = m → nd.Nd.drop_router_loop x addr k = ok y → y.cache = x.cache := by
-    intro m; induction m with
-    | zero =>
-      intro x y k hk hm hl
-      rw [nd.Nd.drop_router_loop.eq_1, hdests, ite_eq_right (show ¬ (k < 8#usize) by scalar_tac), ok.injEq] at hl
-      rw [← hl]
-    | succ m ih =>
-      intro x y k hk hm hl
-      have hlt : k < 8#usize := by scalar_tac
-      rw [nd.Nd.drop_router_loop.eq_1, hdests, ite_eq_left hlt] at hl
-      obtain ⟨_, -, hl⟩ := result_bind_eq_ok hl
-      split_ifs at hl
-      · obtain ⟨a, -, hl⟩ := result_bind_eq_ok hl
-        obtain ⟨k1, hk1, hl⟩ := result_bind_eq_ok hl
-        obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-        rw [hr, ok.injEq] at hk1; subst hk1
-        have h1v : (1#usize).val = 1 := rfl
-        exact ih { x with dests := a } y r (by omega) (by omega) hl
-      · obtain ⟨k1, hk1, hl⟩ := result_bind_eq_ok hl
-        obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-        rw [hr, ok.injEq] at hk1; subst hk1
-        have h1v : (1#usize).val = 1 := rfl
-        exact ih x y r (by omega) (by omega) hl
   unfold nd.Nd.drop_router at h
-  split_ifs at h
-  · rw [ok.injEq] at h; rw [← h]
-  · exact hloop 8 n n' 0#usize (by decide) rfl h
-
-theorem set_dest_cache {n n' : ArrayNd} {dst hop : U128}
-    (h : nd.Nd.set_dest Mem n dst hop = ok n') : n'.cache = n.cache := by
-  unfold nd.Nd.set_dest at h
   split_ifs at h
   · rw [ok.injEq] at h; rw [← h]
   · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨n1, _⟩, hn1, h⟩ := result_bind_eq_ok h
-    have h1 : n1.cache = n.cache := by
-      split_ifs at hn1
-      · obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-        obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-        rw [ok.injEq, Prod.mk.injEq] at hn1; rw [← hn1.1]
-      · rw [ok.injEq, Prod.mk.injEq] at hn1; rw [← hn1.1]
+    rw [ok.injEq] at h; rw [← h]
+
+theorem set_dest_cache {n n' : ArrayNd} {dst hop : U128}
+    (h : nd.Nd.set_dest Mem n dst hop = ok n') : n'.cache = n.cache := by
+  unfold nd.Nd.set_dest at h
+  simp only [array_as_ref_eq, Std.bind_ok] at h
+  split_ifs at h
+  · rw [ok.injEq] at h; rw [← h]
+  · rw [ok.injEq] at h; rw [← h]
+  · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    rw [ok.injEq] at h; rw [← h]; exact h1
+    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+    rw [ok.injEq] at h; rw [← h]
 
 theorem remove_router_fields {s s' : ArrayLink} {addr : U128}
     (h : discovery.Link.remove_router Mem s addr = ok s') :

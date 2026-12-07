@@ -18,7 +18,7 @@ open Aeneas Aeneas.Std Result fictionet_stack
 namespace StackDifftestAcceptance
 
 abbrev LinkMem :=
-  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
 abbrev ArrayLink :=
   fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -26,6 +26,7 @@ abbrev ArrayLink :=
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
     (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+    (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
     (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
 abbrev ArrayIp :=
@@ -286,7 +287,7 @@ private theorem unresolved_ready_offset :
     simp only [Result.ok.injEq] at hok
     subst hok
     simp [stackWithOwedUp] at hup0)
-  (pin := 6025276153406526494)
+  (pin := 1430417866665511242)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -300,7 +301,7 @@ private theorem unresolved_ready_offset :
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 3449523419894446577)
+  (pin := 7718986128747009867)
 
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
@@ -315,7 +316,7 @@ private theorem unresolved_ready_offset :
     rw [unresolved_ready_offset, Result.ok.injEq] at hoff
     subst hoff
     simp [stackWithUnresolvedNd] at hlt)
-  (pin := 7240526395379662829)
+  (pin := 4008829449854067293)
 
 /-! ### 4A. `short_eth_accepts_complete_arp_rfc` — Mutant A (pre-fix drop of 42B ARP) -/
 

@@ -18,12 +18,12 @@ open Link.Examples
 namespace LinkLayerAcceptance
 
 /-- The link's memory of arrays (`memory::Arrays`): the default layout. -/
-abbrev Mem := memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+abbrev Mem := memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
 /-- The link over that memory. -/
 abbrev ArrayLink := Link memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
   (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
-  (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
+  (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
 /-- A ChaCha20 stream state for station X's Neighbor Discovery draws, which
 the examples below never read. -/
@@ -114,11 +114,11 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
   simp [NO_NEIGHBOUR] at h0
 
 #rfc_acceptance LinkStationSend.wrap_sends
-  (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, Mem, x, xCache, x_cache_view, 0#u64, toAll, allOnes,
+  (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, x, xCache, x_cache_view, 0#u64, toAll, allOnes,
     buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
     by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap :=
-    fun {M A N O N6 R6 W OU} _ s _ _ out => ok (s, out))
+    fun {M A N O N6 R6 D6 W OU} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨out', written, -, -, -, -, frame⟩ :=
       claim Mem x xCache x_cache_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
@@ -147,15 +147,16 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, MIN_FRAME, zero] at etherType)
-  (pin := 12643904881470345465)
+  (pin := 1567164619346128873)
 
-/-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8`). -/
+/-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8, 8`). -/
 def defaultArenas : LinkLayerState.ArrayArenas where
   addresses := Std.Array.repeat 4#usize 0#u32
   neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
   own := Std.Array.repeat 4#usize nd.NO_OWN
   neighbours6 := Std.Array.repeat 8#usize nd.NO_NEIGHBOUR6
   routers6 := Std.Array.repeat 2#usize nd.NO_ROUTER6
+  destinations6 := Std.Array.repeat 8#usize nd.NO_DEST6
   owed := Std.Array.repeat 8#usize NOTHING_OWED
   owed_up := Std.Array.repeat 32#usize NOTHING_UP
 
@@ -183,21 +184,21 @@ theorem link_starts_net_default :
     change min Usize.max (min Usize.max (16 + 8) + 8) = 32
     omega
   have hlay : memory.layout memory.Config.DEFAULT =
-      ok ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize, 16#usize, 32#usize⟩ := by
+      ok ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize, 8#usize, 16#usize, 32#usize⟩ := by
     unfold memory.layout memory.at_least_one memory.Config.DEFAULT
-    simp only [ADDRESSES, NEIGHBOURS, nd.ADDRESSES6, nd.NEIGHBOURS6, nd.ROUTERS6, OWED,
+    simp only [ADDRESSES, NEIGHBOURS, nd.ADDRESSES6, nd.NEIGHBOURS6, nd.ROUTERS6, nd.DESTS6, OWED,
       show ¬ (8#usize = 0#usize) by decide, show ¬ (2#usize = 0#usize) by decide,
       ↓reduceIte, Std.bind_ok, hplace16]
     simp [OWED_UP]
   have hfit : memory.Arenas.fit Mem defaultArenas
-      ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize, 16#usize, 32#usize⟩ = ok true := by
+      ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize, 8#usize, 16#usize, 32#usize⟩ = ok true := by
     unfold memory.Arenas.fit defaultArenas
     simp only [LinkLayerState.array_as_ref_eq, Std.bind_ok]
     have hl : ∀ {α : Type} (n : Usize) (v : α), Slice.len (Std.Array.repeat n v).to_slice = n := by
       intro α n v
       apply UScalar.eq_of_val_eq
       simp [Slice.len, Std.Array.to_slice, Std.Array.repeat]
-    rw [hl, hl, hl, hl, hl, hl, hl]
+    rw [hl, hl, hl, hl, hl, hl, hl, hl]
     have hplace_fit : memory.owed_up_places 16#usize 8#usize 8#usize = ok 32#usize := by
       simpa [OWED_UP] using hplace16
     rw [hplace_fit, Std.bind_ok]
@@ -239,6 +240,9 @@ theorem link_starts_net_default :
   obtain ⟨r1, hr1, -⟩ := LinkStationSend.ok_of_spec
     (core.slice.Slice.fill.spec nd.Router6.Insts.CoreCloneClone defaultArenas.routers6.to_slice
       nd.NO_ROUTER6 (LinkLayerState.router6_clone_eq _))
+  obtain ⟨ds1, hds1, -⟩ := LinkStationSend.ok_of_spec
+    (core.slice.Slice.fill.spec nd.Dest6.Insts.CoreCloneClone defaultArenas.destinations6.to_slice
+      nd.NO_DEST6 (LinkLayerState.dest6_clone_eq _))
   obtain ⟨nb1, hnb1, -⟩ := LinkStationSend.ok_of_spec
     (core.slice.Slice.fill.spec Neighbour.Insts.CoreCloneClone defaultArenas.neighbours.to_slice
       NO_NEIGHBOUR (LinkLayerState.nb_clone_eq _))
@@ -261,17 +265,17 @@ theorem link_starts_net_default :
       solicit_at := core.num.U64.MAX
       random := st'
       generation := 0#u64
-      dests := Array.repeat 8#usize nd.NO_DEST6
+      dests := LinkLayerState.arrayMutBack defaultArenas.destinations6 ds1
       enabled := .No
       enabled_at := 0#u64
       rs_delay := 0#u64
       last_rs := .Never
       ns_unheld := .Never
       dest_next := 0#usize }
-  have hnd : nd.Nd.new Mem defaultSource defaultArenas.own defaultArenas.neighbours6 defaultArenas.routers6 =
-      ok nd₀ := by
+  have hnd : nd.Nd.new Mem defaultSource defaultArenas.own defaultArenas.neighbours6
+      defaultArenas.routers6 defaultArenas.destinations6 = ok nd₀ := by
     unfold nd.Nd.new
-    simp [hinto, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, nd₀]
+    simp [hinto, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, hds1, nd₀]
   apply Exists.intro
   simp [hnd, LinkLayerState.array_as_mut_eq, hnb1, hup1, memory.Config.DEFAULT, UNREACHABLE_DEFAULT_MS, OWED_UP]
   rfl
@@ -280,7 +284,7 @@ theorem link_starts_net_default :
   (witness := ⟨memory.Config.DEFAULT, defaultArenas, .Ethernet, defaultMac, defaultSource,
     Classical.choose link_starts_net_default, Classical.choose_spec link_starts_net_default, trivial⟩)
   (mutant Link.call :=
-    fun {M A N O N6 R6 W OU} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
+    fun {M A N O N6 R6 D6 W OU} _ s _ _ => ok (fictionet_interface_packets.LinkAnswer.Done, s))
   (refutes := fun claim => by
     obtain ⟨s₀, hstart⟩ := link_starts_net_default
     obtain ⟨Rel, hRel0, hMeets⟩ :=
@@ -321,7 +325,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 5264210184523154747)
+  (pin := 11889696498477024840)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc

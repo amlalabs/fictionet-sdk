@@ -7,6 +7,7 @@ public import FictionetLayerLink.Groups.ADDRESSES
 public import FictionetLayerLink.Groups.OWED
 public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.memory_Config
+public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_ROUTERS6
 public import FictionetLayerLink.Groups.nd_ADDRESSES6
 @[expose] public section
@@ -42,6 +43,7 @@ def memory.Config.DEFAULT : memory.Config :=
     addresses6 := nd.ADDRESSES6,
     neighbours6 := nd.NEIGHBOURS6,
     routers6 := nd.ROUTERS6,
+    destinations6 := nd.DESTS6,
     owed := OWED,
     unreachable_ms := UNREACHABLE_DEFAULT_MS,
     upward_notices := OWED_UP

@@ -34,10 +34,13 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
         then
           if self.routers6 = other.routers6
           then
-            if self.owed = other.owed
+            if self.destinations6 = other.destinations6
             then
-              if self.upward_notices = other.upward_notices
-              then ok (self.owed_up = other.owed_up)
+              if self.owed = other.owed
+              then
+                if self.upward_notices = other.upward_notices
+                then ok (self.owed_up = other.owed_up)
+                else ok false
               else ok false
             else ok false
           else ok false

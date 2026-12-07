@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
-public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Solicit
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
@@ -46,17 +45,18 @@ def when_elapsed
   | When.Never => ok true
   | When.At t => elapsed now t duration
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::ready_rs]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ready_rs]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.ready_rs
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
-  (now : Std.U64) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) :
   Result Bool
   := do
   if (self.nd.solicit_at = core.num.U64.MAX) || (self.nd.solicitations >=
@@ -71,31 +71,33 @@ def discovery.Link.ready_rs
       ok (b && (¬ b1))
     else when_elapsed self.nd.last_rs now nd.RTR_SOLICITATION_INTERVAL_MS
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::ns_ready]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ns_ready]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.ns_ready
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
-  (ns_spaced_from : When) (now : Std.U64) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (ns_spaced_from : When) (now : Std.U64) :
   Result Bool
   := do
   when_elapsed ns_spaced_from now self.nd.retrans_ms
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::ready_ns]: loop 0:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ready_ns]: loop 0:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.ready_ns_loop
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (m : Medium) (i : Std.Usize) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i1 : Std.Usize) (a1 : Array Std.U32 5#usize)
   (t1 : Clause0_Neighbours) (i2 : Std.U64) (i3 : Std.U64) (t2 : Clause0_Own)
@@ -103,11 +105,11 @@ def discovery.Link.ready_ns_loop
   (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U8) (i9 : Std.U32)
   (i10 : Std.U8) (l : nd.Loopback) (i11 : Std.U8) (i12 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i13 : Std.U64) (a2 : Array nd.Dest6 8#usize) (e : nd.Enabled)
-  (i14 : Std.U64) (i15 : Std.U64) (w : When) (w1 : When) (i16 : Std.Usize)
-  (t5 : Clause0_Owed) (i17 : Std.Usize) (i18 : Std.Usize) (t6 : Clause0_OwedUp)
-  (i19 : Std.Usize) (i20 : Std.Usize) (i21 : Std.Usize) (i22 : Std.U64)
-  (i23 : Std.U64) (i24 : Std.U64) (now : Std.U64) (count : Std.Usize)
+  (i13 : Std.U64) (t5 : Clause0_Destinations6) (e : nd.Enabled) (i14 : Std.U64)
+  (i15 : Std.U64) (w : When) (w1 : When) (i16 : Std.Usize) (t6 : Clause0_Owed)
+  (i17 : Std.Usize) (i18 : Std.Usize) (t7 : Clause0_OwedUp) (i19 : Std.Usize)
+  (i20 : Std.Usize) (i21 : Std.Usize) (i22 : Std.U64) (i23 : Std.U64)
+  (i24 : Std.U64) (now : Std.U64) (count : Std.Usize)
   (cache : Slice nd.Neighbour6) (place : Std.Usize) :
   Result Std.Usize
   := do
@@ -148,7 +150,7 @@ def discovery.Link.ready_ns_loop
               solicit_at := i12,
               random := s,
               generation := i13,
-              dests := a2,
+              dests := t5,
               enabled := e,
               enabled_at := i14,
               rs_delay := i15,
@@ -156,10 +158,10 @@ def discovery.Link.ready_ns_loop
               ns_unheld := w1,
               dest_next := i16
             },
-          owed := t5,
+          owed := t6,
           owed_start := i17,
           owed_len := i18,
-          owed_up := t6,
+          owed_up := t7,
           owed_up_start := i19,
           owed_up_len := i20,
           upward_notices := i21,
@@ -172,22 +174,23 @@ def discovery.Link.ready_ns_loop
     else
       let place1 ← place + 1#usize
       discovery.Link.ready_ns_loop memoryMemoryInst m i a t i1 a1 t1 i2 i3 t2
-        i4 t3 t4 i5 i6 i7 i8 i9 i10 l i11 i12 s i13 a2 e i14 i15 w w1 i16 t5
-        i17 i18 t6 i19 i20 i21 i22 i23 i24 now count cache place1
+        i4 t3 t4 i5 i6 i7 i8 i9 i10 l i11 i12 s i13 t5 e i14 i15 w w1 i16 t6
+        i17 i18 t7 i19 i20 i21 i22 i23 i24 now count cache place1
   else ok count
 partial_fixpoint
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::ready_ns]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ready_ns]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.ready_ns
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
-  (now : Std.U64) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) :
   Result Std.Usize
   := do
   let count ← nd.Nd.cache_len memoryMemoryInst self.nd
@@ -211,7 +214,7 @@ def discovery.Link.ready_ns
       self.owed_up_len self.upward_notices self.now self.due self.arp_due now
       count cache 0#usize
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::ready_dad]: loop 0:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ready_dad]: loop 0:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.ready_dad_loop
@@ -239,17 +242,18 @@ def discovery.Link.ready_dad_loop
   else ok (Slice.len owned)
 partial_fixpoint
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::ready_dad]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ready_dad]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.ready_dad
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
-  (now : Std.U64) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) :
   Result Std.Usize
   := do
   let transmits ←
@@ -257,18 +261,19 @@ def discovery.Link.ready_dad
   let owned ← nd.Nd.owned memoryMemoryInst self.nd
   discovery.Link.ready_dad_loop now transmits self.nd.retrans_ms owned 0#usize
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::nd_ready_len]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::nd_ready_len]:
     Source: 'layers/link/src/discovery.rs'
     Visibility: public -/
 def discovery.Link.nd_ready_len
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
-  (now : Std.U64) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) :
   Result Std.Usize
   := do
   let i ← discovery.Link.ready_dad memoryMemoryInst self now

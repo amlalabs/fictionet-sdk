@@ -13,11 +13,11 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
+variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
 
 /-- An IPv4 hop never fills the IPv6 cache: `stale_would_fill_active`
 answers `false` for it without reading anything. -/
-theorem stale_v4 (s : Link M A N O N6 R6 Ow OU) (a : Std.Array U8 4#usize) :
+theorem stale_v4 (s : Link M A N O N6 R6 D6 Ow OU) (a : Std.Array U8 4#usize) :
     Link.stale_would_fill_active mem s (.V4 a) = ok false := by
   unfold Link.stale_would_fill_active
   rfl

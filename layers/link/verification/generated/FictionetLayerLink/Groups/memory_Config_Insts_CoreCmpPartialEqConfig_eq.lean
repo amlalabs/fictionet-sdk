@@ -36,8 +36,11 @@ def memory.Config.Insts.CoreCmpPartialEqConfig.eq
           then
             if self.routers6 = other.routers6
             then
-              if self.owed = other.owed
-              then ok (self.upward_notices = other.upward_notices)
+              if self.destinations6 = other.destinations6
+              then
+                if self.owed = other.owed
+                then ok (self.upward_notices = other.upward_notices)
+                else ok false
               else ok false
             else ok false
           else ok false

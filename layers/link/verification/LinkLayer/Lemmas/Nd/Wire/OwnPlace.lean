@@ -83,7 +83,7 @@ theorem nd_has_tentative_loop_spec (owned : Slice nd.Own) (k : Usize)
 
 section NdState
 
-variable (ndState : nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize) (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize))
+variable (ndState : nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize) (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize) (Std.Array nd.Dest6 8#usize) (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize))
 
 theorem nd_has_tentative_spec (hlen : ndState.own_len.val ≤ 4) :
     ∃ b, nd.Nd.has_tentative Mem ndState = ok b ∧

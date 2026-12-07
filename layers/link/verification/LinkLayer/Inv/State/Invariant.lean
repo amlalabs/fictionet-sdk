@@ -797,6 +797,10 @@ theorem router6_clone_eq (v : nd.Router6) :
     nd.Router6.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
   simp [nd.Router6.Insts.CoreCloneClone.clone]
 
+theorem dest6_clone_eq (v : nd.Dest6) :
+    nd.Dest6.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
+  simp [nd.Dest6.Insts.CoreCloneClone.clone]
+
 theorem nb_clone_eq (v : Neighbour) :
     Neighbour.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
   simp [Neighbour.Insts.CoreCloneClone.clone]

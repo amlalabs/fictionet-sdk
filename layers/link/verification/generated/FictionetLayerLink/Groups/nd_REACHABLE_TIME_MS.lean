@@ -12,6 +12,7 @@ public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.nd_DRAW_OCTETS
 public import FictionetLayerLink.Groups.nd_NO_OWN
+public import FictionetLayerLink.Groups.nd_Dest6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Router6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Neighbour6_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.nd_Own_Insts_CoreCloneClone_clone
@@ -39,23 +40,25 @@ namespace fictionet_layer_link
     Visibility: public -/
 @[global_simps, irreducible] def nd.REACHABLE_TIME_MS : Std.U64 := 30000#u64
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::new]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::new]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Nd.new
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (source : fictionet_core.entropy.NdSource) (own : Clause0_Own)
-  (cache : Clause0_Neighbours6) (routers : Clause0_Routers6) :
+  (cache : Clause0_Neighbours6) (routers : Clause0_Routers6)
+  (dests : Clause0_Destinations6) :
   Result (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let random ← fictionet_core.entropy.NdSource.into_stream source
   let (reachable_ms, random1) ← nd.sample_from random nd.REACHABLE_TIME_MS
-  let a := Array.repeat 8#usize nd.NO_DEST6
   let (s, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut own
   let s1 ← core.slice.Slice.fill nd.Own.Insts.CoreCloneClone s nd.NO_OWN
@@ -70,9 +73,14 @@ def nd.Nd.new
       routers
   let s5 ←
     core.slice.Slice.fill nd.Router6.Insts.CoreCloneClone s4 nd.NO_ROUTER6
+  let (s6, as_mut_back3) ←
+    memoryMemoryInst.coreconvertAsMutSelf_Destinations6SliceDest6Inst.as_mut
+      dests
+  let s7 ← core.slice.Slice.fill nd.Dest6.Insts.CoreCloneClone s6 nd.NO_DEST6
   let own1 := as_mut_back s1
   let cache1 := as_mut_back1 s3
   let routers1 := as_mut_back2 s5
+  let dests1 := as_mut_back3 s7
   ok
     {
       own := own1,
@@ -90,7 +98,7 @@ def nd.Nd.new
       solicit_at := core.num.U64.MAX,
       random := random1,
       generation := 0#u64,
-      dests := a,
+      dests := dests1,
       enabled := nd.Enabled.No,
       enabled_at := 0#u64,
       rs_delay := 0#u64,

@@ -23,7 +23,7 @@ namespace LinkEffect
 
 open LinkLayerState
 
-variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
+variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
 
 /-- Whether the row `n` may give its place to an address made by `origin` at
 `now`: it holds a link address made by `origin`, and no ARP request went for
@@ -67,7 +67,7 @@ inductive OldestStep (rows : Slice Neighbour) (now : U64) (origin : Origin) (cou
 
 /-- The effect relation of `Link::oldest_of`: the places read, and the fold
 of `OldestStep` over them from none. -/
-inductive OldestOfRun (s : Link M A N O N6 R6 Ow OU) (now : U64) (origin : Origin) : Usize → Prop
+inductive OldestOfRun (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (origin : Origin) : Usize → Prop
   | scan {rows : Slice Neighbour} {last : Usize × U64}
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
       (fold : Loop.LoopFold (Slice.len rows) (OldestStep rows now origin (Slice.len rows)) 0#usize
@@ -140,7 +140,7 @@ private theorem oldest_loop_step (now : U64) (origin : Origin) (rows : Slice Nei
         · simp only [Std.bind_ok, uncurry_apply_pair, inc]
           exact rest
 
-theorem oldest_of_effect (s : Link M A N O N6 R6 Ow OU) (now : U64) (origin : Origin) (r : Usize) :
+theorem oldest_of_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (origin : Origin) (r : Usize) :
     Link.oldest_of mem s now origin = ok r ↔ OldestOfRun mem s now origin r := by
   have loop := fun rows => Loop.loopFoldOut_iff (oldestLoop now origin rows (Slice.len rows))
     (Slice.len rows) (OldestStep rows now origin (Slice.len rows)) Prod.fst

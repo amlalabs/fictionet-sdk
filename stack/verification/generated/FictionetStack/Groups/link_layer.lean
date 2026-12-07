@@ -10,6 +10,7 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.memory_Config
 public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.nd_Router6
 @[expose] public section
@@ -38,13 +39,14 @@ def link_layer
     (Array Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize)
     (Array fictionet_layer_link.nd.Own 4#usize) (Array
     fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-    fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
+    fictionet_layer_link.nd.Router6 2#usize) (Array
+    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
     8#usize) (Array fictionet_layer_link.OwedUp 32#usize)))
   := do
   let a ←
-    fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32.arrays
+    fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays
   fictionet_layer_link.Link.new
-    fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+    fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
     fictionet_layer_link.memory.Config.DEFAULT a medium address nd
 
 end fictionet_stack

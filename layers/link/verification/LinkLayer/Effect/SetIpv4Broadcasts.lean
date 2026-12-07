@@ -18,9 +18,9 @@ namespace LinkEffect
 /-- Pure inductive effect relation of the neighbour-clearing loop in
     `Link.set_ipv4_broadcasts`. -/
 inductive SetIpv4BroadcastsLoopRun
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (broadcasts : Std.Array U32 5#usize) :
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (broadcasts : Std.Array U32 5#usize) :
     N → Usize → N → Prop
   | done {nb : N} {at_ len : Usize} :
       Link.neighbours_len mem { self with ipv4_broadcasts := broadcasts, neighbours := nb } = ok len →
@@ -56,19 +56,19 @@ structure SetIpv4BroadcastsWitness (N : Type _) where
 
 /-- Pure effect relation of `Link::set_ipv4_broadcasts`. -/
 structure SetIpv4BroadcastsRun
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (link : Link M A N O N6 R6 Ow OU) (broadcasts : Std.Array U32 5#usize)
-    (out : Link M A N O N6 R6 Ow OU) (w : SetIpv4BroadcastsWitness N) : Prop where
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (link : Link M A N O N6 R6 D6 Ow OU) (broadcasts : Std.Array U32 5#usize)
+    (out : Link M A N O N6 R6 D6 Ow OU) (w : SetIpv4BroadcastsWitness N) : Prop where
   loopRun : SetIpv4BroadcastsLoopRun mem link broadcasts link.neighbours 0#usize w.neighbours
   nextArpCall : Link.next_arp mem { link with ipv4_broadcasts := broadcasts, neighbours := w.neighbours } =
     ok w.arpDue
   outEq : out = { link with ipv4_broadcasts := broadcasts, neighbours := w.neighbours, arp_due := w.arpDue }
 
 private theorem loop_of_run
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (broadcasts : Std.Array U32 5#usize)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (broadcasts : Std.Array U32 5#usize)
     {nb nbFinal : N} {at_ : Usize}
     (r : SetIpv4BroadcastsLoopRun mem self broadcasts nb at_ nbFinal) :
     Link.set_ipv4_broadcasts_loop mem self.medium self.receive_limit self.address self.addresses
@@ -92,9 +92,9 @@ private theorem loop_of_run
     exact ih
 
 private theorem loop_to_run_aux
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (broadcasts : Std.Array U32 5#usize) :
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (broadcasts : Std.Array U32 5#usize) :
     ∀ (fuel : Nat) (nb nbFinal : N) (at_ : Usize),
       Usize.max - at_.val ≤ fuel →
       Link.set_ipv4_broadcasts_loop mem self.medium self.receive_limit self.address self.addresses
@@ -160,10 +160,10 @@ private theorem loop_to_run_aux
       exact .done hlen' hlt
 
 theorem set_ipv4_broadcasts_to_run
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (broadcasts : Std.Array U32 5#usize)
-    (out : Link M A N O N6 R6 Ow OU)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (broadcasts : Std.Array U32 5#usize)
+    (out : Link M A N O N6 R6 D6 Ow OU)
     (h : Link.set_ipv4_broadcasts mem self broadcasts = ok out) :
     ∃ w, SetIpv4BroadcastsRun mem self broadcasts out w := by
   unfold Link.set_ipv4_broadcasts at h
@@ -177,10 +177,10 @@ theorem set_ipv4_broadcasts_to_run
   }⟩
 
 theorem set_ipv4_broadcasts_of_run
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (broadcasts : Std.Array U32 5#usize)
-    (out : Link M A N O N6 R6 Ow OU) {w : SetIpv4BroadcastsWitness N}
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (broadcasts : Std.Array U32 5#usize)
+    (out : Link M A N O N6 R6 D6 Ow OU) {w : SetIpv4BroadcastsWitness N}
     (r : SetIpv4BroadcastsRun mem self broadcasts out w) :
     Link.set_ipv4_broadcasts mem self broadcasts = ok out := by
   unfold Link.set_ipv4_broadcasts
@@ -188,10 +188,10 @@ theorem set_ipv4_broadcasts_of_run
 
 /-- Characterization of `Link::set_ipv4_broadcasts` in terms of `SetIpv4BroadcastsRun`. -/
 theorem set_ipv4_broadcasts_effect
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (broadcasts : Std.Array U32 5#usize)
-    (out : Link M A N O N6 R6 Ow OU) :
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (broadcasts : Std.Array U32 5#usize)
+    (out : Link M A N O N6 R6 D6 Ow OU) :
     Link.set_ipv4_broadcasts mem self broadcasts = ok out ↔
       ∃ w, SetIpv4BroadcastsRun mem self broadcasts out w :=
   ⟨set_ipv4_broadcasts_to_run mem self broadcasts out,

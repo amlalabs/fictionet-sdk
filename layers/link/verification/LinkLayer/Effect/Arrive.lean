@@ -21,10 +21,10 @@ set_option autoImplicit false
 namespace LinkEffect
 
 /-- Result of `Link::arrive`. -/
-abbrev ArriveOut (M A N O N6 R6 Ow OU : Type) :=
+abbrev ArriveOut (M A N O N6 R6 D6 Ow OU : Type) :=
   fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
     fictionet_interface_frames.Device ×
-  Link M A N O N6 R6 Ow OU
+  Link M A N O N6 R6 D6 Ow OU
 
 /-- Every `Slice U8` fits within `Usize.MAX`. -/
 theorem slice_len_not_gt_max (s : Slice U8) : ¬ Slice.len s > core.num.Usize.MAX := by
@@ -40,9 +40,9 @@ def isUnicastBool : fictionet_interface_packets.LinkCast → Bool
 /-- Ethernet dispatch inside `Link::arrive` once `advance` has run and the
 frame fits within `receive_limit`. -/
 inductive ArriveEth
-    {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (s1 : Link M A N O N6 R6 Ow OU) (below : fictionet_interface_frames.Wire (Slice U8)) :
-    ArriveOut M A N O N6 R6 Ow OU → Prop
+    {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (s1 : Link M A N O N6 R6 D6 Ow OU) (below : fictionet_interface_frames.Wire (Slice U8)) :
+    ArriveOut M A N O N6 R6 D6 Ow OU → Prop
   | decodeErr {err : fictionet_proto_link.ethernet.Error}
       (dec : fictionet_proto_link.ethernet.decode below.bytes = ok (.Err err)) :
       ArriveEth mem s1 below (.Done, s1)
@@ -73,7 +73,7 @@ inductive ArriveEth
       {kind : U16} {span : fictionet_codec.parse.Span}
       {sub : Slice U8} {a : fictionet_core.layer.Arrival
         (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_frames.Device}
-      {s2 : Link M A N O N6 R6 Ow OU}
+      {s2 : Link M A N O N6 R6 D6 Ow OU}
       (dec : fictionet_proto_link.ethernet.decode below.bytes = ok (.Ok frame))
       (untagged : core.option.Option.is_some frame.tag = false)
       (castEq : cast_of frame.destination = ok cast)
@@ -89,10 +89,10 @@ inductive ArriveEth
 
 /-- Complete branching effect relation of `Link::arrive`. -/
 inductive ArriveRun
-    {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (now : U64)
+    {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8)) :
-    ArriveOut M A N O N6 R6 Ow OU → Prop
+    ArriveOut M A N O N6 R6 D6 Ow OU → Prop
   | overLimitIp {now1 : U64}
       (time : fictionet_core.layer.call_time now = ok now1)
       (med : self.medium = .Ip)
@@ -106,13 +106,13 @@ inductive ArriveRun
       (fits : ¬ Slice.len below.bytes > self.receive_limit)
       (arriveIp : arrive_ip below.bytes = ok a) :
       ArriveRun mem self now below (a, { self with medium := .Ip })
-  | overLimitEth {now1 : U64} {s1 : Link M A N O N6 R6 Ow OU}
+  | overLimitEth {now1 : U64} {s1 : Link M A N O N6 R6 D6 Ow OU}
       (time : fictionet_core.layer.call_time now = ok now1)
       (med : self.medium = .Ethernet)
       (adv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
       (over : Slice.len below.bytes > self.receive_limit) :
       ArriveRun mem self now below (.Done, s1)
-  | eth {now1 : U64} {s1 : Link M A N O N6 R6 Ow OU} {res : ArriveOut M A N O N6 R6 Ow OU}
+  | eth {now1 : U64} {s1 : Link M A N O N6 R6 D6 Ow OU} {res : ArriveOut M A N O N6 R6 D6 Ow OU}
       (time : fictionet_core.layer.call_time now = ok now1)
       (med : self.medium = .Ethernet)
       (adv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
@@ -123,9 +123,9 @@ inductive ArriveRun
 /-- Simplifies `Link::arrive` on bare IP (`Medium::Ip`) when the frame fits
 within `receive_limit`. -/
 theorem arrive_ip_eq
-    {M A N O N6 R6 Ow OU : Type}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (now now1 : U64)
+    {M A N O N6 R6 D6 Ow OU : Type}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (now now1 : U64)
     (below : fictionet_interface_frames.Wire (Slice U8))
     (htime : fictionet_core.layer.call_time now = ok now1)
     (hmed : self.medium = .Ip)
@@ -142,11 +142,11 @@ theorem arrive_ip_eq
 /-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
 fits within `receive_limit` and `advance` produces `s1`. -/
 theorem arrive_eth_eq
-    {M A N O N6 R6 Ow OU : Type}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (now now1 : U64)
+    {M A N O N6 R6 D6 Ow OU : Type}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (now now1 : U64)
     (below : fictionet_interface_frames.Wire (Slice U8))
-    (s1 : Link M A N O N6 R6 Ow OU)
+    (s1 : Link M A N O N6 R6 D6 Ow OU)
     (htime : fictionet_core.layer.call_time now = ok now1)
     (hmed : self.medium = .Ethernet)
     (hadv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
@@ -186,11 +186,11 @@ theorem arrive_eth_eq
   congr 1
 
 theorem arrive_to_run
-    {M A N O N6 R6 Ow OU : Type}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (now : U64)
+    {M A N O N6 R6 D6 Ow OU : Type}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8))
-    (res : ArriveOut M A N O N6 R6 Ow OU)
+    (res : ArriveOut M A N O N6 R6 D6 Ow OU)
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       mem self now below = ok res) :
     ArriveRun mem self now below res := by
@@ -265,11 +265,11 @@ theorem arrive_to_run
               exact .eth htime hmed hadv hover (.client hdec htag hcast hneq hrec hpl hsub h)
 
 theorem arrive_of_run
-    {M A N O N6 R6 Ow OU : Type}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (now : U64)
+    {M A N O N6 R6 D6 Ow OU : Type}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8))
-    (res : ArriveOut M A N O N6 R6 Ow OU)
+    (res : ArriveOut M A N O N6 R6 D6 Ow OU)
     (r : ArriveRun mem self now below res) :
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       mem self now below = ok res := by
@@ -342,11 +342,11 @@ theorem arrive_of_run
 
 /-- Characterization of `Link::arrive` in terms of `ArriveRun`. -/
 theorem arrive_effect
-    {M A N O N6 R6 Ow OU : Type}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (self : Link M A N O N6 R6 Ow OU) (now : U64)
+    {M A N O N6 R6 D6 Ow OU : Type}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     (below : fictionet_interface_frames.Wire (Slice U8))
-    (res : ArriveOut M A N O N6 R6 Ow OU) :
+    (res : ArriveOut M A N O N6 R6 D6 Ow OU) :
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       mem self now below = ok res ↔
       ArriveRun mem self now below res :=

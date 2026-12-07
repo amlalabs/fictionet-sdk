@@ -77,8 +77,8 @@ theorem sample_from_spec (random : fictionet_core.entropy.Stream fictionet_core.
 
 /-- `Nd::sample_reachable` is `sample_from` on the ND state's stream: it
 returns, and keeps every other field. -/
-theorem sample_reachable_spec {M A N O N6 R6 W OU : Type} (mi : memory.Memory M A N O N6 R6 W OU)
-    (self : nd.Nd M A N O N6 R6 W OU) (base : U64) (hb : base.val ≤ U32.max)
+theorem sample_reachable_spec {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N O N6 R6 D6 W OU)
+    (self : nd.Nd M A N O N6 R6 D6 W OU) (base : U64) (hb : base.val ≤ U32.max)
     (h : StreamOk self.random) :
     ∃ sample random', nd.Nd.sample_reachable mi self base = ok (sample, { self with random := random' }) ∧
       SampleFromRun self.random base sample random' := by
@@ -86,8 +86,8 @@ theorem sample_reachable_spec {M A N O N6 R6 W OU : Type} (mi : memory.Memory M 
   exact ⟨sample, random', by unfold nd.Nd.sample_reachable; rw [hs, Std.bind_ok]; rfl, hrun⟩
 
 /-- `Nd::sample_reachable` changes only the stream. -/
-theorem sample_reachable_keeps {M A N O N6 R6 W OU : Type} (mi : memory.Memory M A N O N6 R6 W OU)
-    {self n : nd.Nd M A N O N6 R6 W OU} {base sample : U64}
+theorem sample_reachable_keeps {M A N O N6 R6 D6 W OU : Type} (mi : memory.Memory M A N O N6 R6 D6 W OU)
+    {self n : nd.Nd M A N O N6 R6 D6 W OU} {base sample : U64}
     (h : nd.Nd.sample_reachable mi self base = ok (sample, n)) :
     n = { self with random := n.random } := by
   unfold nd.Nd.sample_reachable at h

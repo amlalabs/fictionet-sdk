@@ -15,7 +15,7 @@ import LinkLayer.Effect.Nd.NoActions
 
 /-! # Link layer Neighbor Discovery receive path
 
-This file: `advertised_spec`, `redirected_spec`, `drop_router_loop_congr`, `drop_router_congr`, `router_lifetime_congr`, `lift_runs_collectRouter_ra`, and more. -/
+This file: `advertised_spec`, `redirected_spec`, `drop_router_congr`, `router_lifetime_congr`, `lift_runs_collectRouter_ra`, and more. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -518,55 +518,6 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
 
 /-! ## Section 4: `router_advertised_spec` -/
 
-theorem drop_router_loop_congr (router : U128) :
-    ∀ (rem : Nat) (k : Usize) (n1 n2 : ArrayNd),
-      8 - k.val = rem → k.val ≤ 8 → n1.dests = n2.dests →
-      ∀ n1', nd.Nd.drop_router_loop n1 router k = ok n1' →
-        nd.Nd.drop_router_loop n2 router k = ok { n2 with dests := n1'.dests } ∧
-        n1' = { n1 with dests := n1'.dests } := by
-  intro rem
-  induction rem with
-  | zero =>
-    intro k n1 n2 hrem hk hdeq n1' hok
-    have hk8 : k = nd.DESTS6 := UScalar.eq_of_val_eq (by
-      have : (nd.DESTS6 : Usize).val = 8 := by simp [nd.DESTS6]
-      omega)
-    rw [nd.Nd.drop_router_loop] at hok ⊢
-    rw [hk8] at hok ⊢
-    simp only [lt_irrefl, ↓reduceIte, ok.injEq] at hok ⊢
-    subst hok
-    exact ⟨by cases n2; simp [hdeq], rfl⟩
-  | succ rem ih =>
-    intro k n1 n2 hrem hk hdeq n1' hok
-    have hklt : k < nd.DESTS6 := by
-      have : (nd.DESTS6 : Usize).val = 8 := by simp [nd.DESTS6]
-      scalar_tac
-    have hidx : ∃ d, Array.index_usize n1.dests k = ok d := by
-      have hlen : n1.dests.val.length = 8 := n1.dests.property
-      have hk8 : k.val < 8 := by omega
-      refine ⟨n1.dests.val[k.val]'(by omega), ?_⟩
-      simp [Array.index_usize, Array.getElem?_Usize_eq, List.getElem?_eq_getElem (by omega : k.val < n1.dests.val.length)]
-    obtain ⟨d, hd⟩ := hidx
-    obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-    have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
-    rw [nd.Nd.drop_router_loop] at hok ⊢
-    simp only [hklt, ↓reduceIte] at hok ⊢
-    rw [← hdeq]
-    rw [hd, Std.bind_ok] at hok ⊢
-    by_cases hhit : d.hop = router
-    · simp only [hhit, ↓reduceIte] at hok ⊢
-      obtain ⟨d', hd', _⟩ := LinkStationSend.ok_of_spec
-        (Array.update_spec n1.dests k nd.NO_DEST6 (by simp; omega))
-      rw [hd', Std.bind_ok, hk1, Std.bind_ok] at hok ⊢
-      obtain ⟨h2, h1⟩ := ih k1 { n1 with dests := d' } { n2 with dests := d' }
-        (by omega) (by omega) rfl n1' hok
-      refine ⟨h2, ?_⟩
-      rw [h1]
-    · simp only [hhit, ↓reduceIte] at hok ⊢
-      rw [hk1, Std.bind_ok] at hok ⊢
-      exact ih k1 n1 n2 (by omega) (by omega) hdeq n1' hok
-
 theorem drop_router_congr (n1 n2 : ArrayNd) (router : U128) (hdeq : n1.dests = n2.dests)
     {n1' : ArrayNd} (hok : nd.Nd.drop_router Mem n1 router = ok n1') :
     nd.Nd.drop_router Mem n2 router = ok { n2 with dests := n1'.dests } ∧
@@ -576,8 +527,15 @@ theorem drop_router_congr (n1 n2 : ArrayNd) (router : U128) (hdeq : n1.dests = n
   · simp only [h0, ↓reduceIte, ok.injEq] at hok ⊢
     subst hok
     exact ⟨by cases n2; simp [hdeq], rfl⟩
-  · simp only [h0, ↓reduceIte] at hok ⊢
-    exact drop_router_loop_congr router 8 0#usize n1 n2 rfl (by decide) hdeq n1' hok
+  · simp only [h0, ↓reduceIte, array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at hok ⊢
+    cases hloop : nd.Nd.drop_router_loop router 0#usize n1.dests.to_slice with
+    | div => simp [hloop] at hok
+    | vis _ _ => simp [hloop] at hok
+    | ret d1 =>
+      rw [hloop, Std.bind_ok, ok.injEq] at hok
+      subst hok
+      rw [← hdeq, hloop, Std.bind_ok]
+      exact ⟨rfl, rfl⟩
 
 theorem router_lifetime_congr (s1 s2 : ArrayLink) (now : U64) (router : U128) (seconds : U16)
     (hr : s1.nd.routers = s2.nd.routers) (hd : s1.nd.dests = s2.nd.dests)

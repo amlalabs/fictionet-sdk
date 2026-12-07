@@ -61,15 +61,16 @@ def discovery.dad_deadline
     let i ← lift (core.num.U64.saturating_add t retrans_ms)
     discovery.active_at i
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::refresh_deadlines]: loop 0:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::refresh_deadlines]: loop 0:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.refresh_deadlines_loop0
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (t : Clause0_Own) (retrans_ms : Std.U64) (own_len : Std.Usize)
   («at» : Std.Usize) :
   Result Clause0_Own
@@ -101,15 +102,16 @@ def discovery.Link.refresh_deadlines_loop0
   else ok t
 partial_fixpoint
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::refresh_deadlines]: loop 1:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::refresh_deadlines]: loop 1:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.refresh_deadlines_loop1
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (t : Clause0_Neighbours6) (retrans_ms : Std.U64) (reachable_ms : Std.U64)
   (cache_len : Std.Usize) (place : Std.Usize) :
   Result Clause0_Neighbours6
@@ -175,18 +177,21 @@ def discovery.Link.refresh_deadlines_loop1
   else ok t
 partial_fixpoint
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::refresh_deadlines]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::refresh_deadlines]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.refresh_deadlines
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   let t ←
     discovery.Link.refresh_deadlines_loop0 memoryMemoryInst self.nd.own
@@ -197,19 +202,22 @@ def discovery.Link.refresh_deadlines
       self.nd.retrans_ms self.nd.reachable_ms cache_len 0#usize
   ok { self with nd := { self.nd with own := t, cache := t1 } }
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::router_advertised]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::router_advertised]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.router_advertised
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
-  (now : Std.U64) (envelope : ndwire.Envelope) (read : ndwire.Read) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64) (envelope : ndwire.Envelope)
+  (read : ndwire.Read) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
   := do
   match read.header with
   | fictionet_proto_link.ndp.Header.RouterSolicitation => ok self
@@ -226,7 +234,7 @@ def discovery.Link.router_advertised
       else ok self1.nd.cur_hop_limit
     let reachable ←
       discovery.clamp_ms reachable_time nd.MAX_REACHABLE_TIME_MS
-    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, s, i10, a, e, i11,
+    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, s, i10, t3, e, i11,
       i12, w, w1, i13) ←
       if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
       then
@@ -285,7 +293,7 @@ def discovery.Link.router_advertised
                     solicit_at := i9,
                     random := s,
                     generation := i10,
-                    dests := a,
+                    dests := t3,
                     enabled := e,
                     enabled_at := i11,
                     rs_delay := i12,
@@ -316,7 +324,7 @@ def discovery.Link.router_advertised
                     solicit_at := i9,
                     random := s,
                     generation := i10,
-                    dests := a,
+                    dests := t3,
                     enabled := e,
                     enabled_at := i11,
                     rs_delay := i12,
@@ -348,7 +356,7 @@ def discovery.Link.router_advertised
                   solicit_at := i9,
                   random := s,
                   generation := i10,
-                  dests := a,
+                  dests := t3,
                   enabled := e,
                   enabled_at := i11,
                   rs_delay := i12,

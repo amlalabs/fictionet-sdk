@@ -26,7 +26,7 @@ namespace fictionet_stack
     Visibility: public -/
 def Stack.receive_limit (self : Stack) : Result Std.Usize := do
   fictionet_layer_link.Link.impl.receive_limit
-    fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+    fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
     self.link
 
 end fictionet_stack

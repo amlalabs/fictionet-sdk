@@ -392,6 +392,7 @@ impl<M: Memory> Link<M> {
             own,
             neighbours6,
             routers6,
+            destinations6,
             owed,
             owed_up,
         } = arenas;
@@ -405,7 +406,7 @@ impl<M: Memory> Link<M> {
             neighbours,
             keep_ms: KEEP_MS,
             unreachable_ms: config.unreachable_ms,
-            nd: Nd::new(source, own, neighbours6, routers6),
+            nd: Nd::new(source, own, neighbours6, routers6, destinations6),
             owed,
             owed_start: 0,
             owed_len: 0,

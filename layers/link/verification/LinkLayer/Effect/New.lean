@@ -36,12 +36,12 @@ private theorem array6_index (a : Std.Array U8 6#usize) (i : Usize) (n : Nat)
 
 /-- Named initial fields of a `Link` constructed by `Link.new`. -/
 structure LinkNewFields
-    {M A N O N6 R6 Ow OU : Type _}
-    (arenas : memory.Arenas M A N O N6 R6 Ow OU)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize)
-    (ndState : nd.Nd M A N O N6 R6 Ow OU) (neighbours : N) (owedUp : OU)
+    (ndState : nd.Nd M A N O N6 R6 D6 Ow OU) (neighbours : N) (owedUp : OU)
     (upwardNotices : Usize) (unreachable : U64)
-    (link : Link M A N O N6 R6 Ow OU) : Prop where
+    (link : Link M A N O N6 R6 D6 Ow OU) : Prop where
   mediumEq : link.medium = medium
   receiveLimitEq : link.receive_limit = core.num.Usize.MAX
   addressEq : link.address = address
@@ -65,12 +65,12 @@ structure LinkNewFields
 
 /-- The `Link` that `LinkNewFields` describes: `Link::new`'s result, field by field. -/
 def newLink
-    {M A N O N6 R6 Ow OU : Type _}
-    (arenas : memory.Arenas M A N O N6 R6 Ow OU)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize)
-    (ndState : nd.Nd M A N O N6 R6 Ow OU) (neighbours : N) (owedUp : OU)
+    (ndState : nd.Nd M A N O N6 R6 D6 Ow OU) (neighbours : N) (owedUp : OU)
     (upwardNotices : Usize) (unreachable : U64) :
-    Link M A N O N6 R6 Ow OU :=
+    Link M A N O N6 R6 D6 Ow OU :=
   { medium
     receive_limit := core.num.Usize.MAX
     address
@@ -94,12 +94,12 @@ def newLink
 
 /-- `LinkNewFields` names every field, so the link it describes is `newLink`. -/
 theorem LinkNewFields.eq_newLink
-    {M A N O N6 R6 Ow OU : Type _}
-    {arenas : memory.Arenas M A N O N6 R6 Ow OU}
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    {arenas : memory.Arenas M A N O N6 R6 D6 Ow OU}
     {medium : Medium} {address : Std.Array U8 6#usize}
-    {ndState : nd.Nd M A N O N6 R6 Ow OU} {neighbours : N} {owedUp : OU}
+    {ndState : nd.Nd M A N O N6 R6 D6 Ow OU} {neighbours : N} {owedUp : OU}
     {upwardNotices : Usize} {unreachable : U64}
-    {link : Link M A N O N6 R6 Ow OU}
+    {link : Link M A N O N6 R6 D6 Ow OU}
     (fields : LinkNewFields arenas medium address ndState neighbours owedUp upwardNotices unreachable link) :
     link = newLink arenas medium address ndState neighbours owedUp upwardNotices unreachable := by
   cases link
@@ -110,11 +110,11 @@ theorem LinkNewFields.eq_newLink
 
 /-- Pure branching effect relation of `Link::new`. -/
 inductive LinkNewRun
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 Ow OU)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) :
-    Option (Link M A N O N6 R6 Ow OU) → Prop
+    Option (Link M A N O N6 R6 D6 Ow OU) → Prop
   | unfit {layout : memory.Layout}
       (layoutCall : memory.layout config = ok layout)
       (fitCall : memory.Arenas.fit mem arenas layout = ok false) :
@@ -130,15 +130,16 @@ inductive LinkNewRun
       (holdPos : 0 < config.unreachable_ms.val)
       (invalid : isInvalidEthAddress medium address = true) :
       LinkNewRun mem config arenas medium address source none
-  | created {layout : memory.Layout} {ndState : nd.Nd M A N O N6 R6 Ow OU}
+  | created {layout : memory.Layout} {ndState : nd.Nd M A N O N6 R6 D6 Ow OU}
       {nbSlice nbFilled : Slice Neighbour} {nbBack : Slice Neighbour → N}
       {upSlice upFilled : Slice OwedUp} {upBack : Slice OwedUp → OU}
-      {link : Link M A N O N6 R6 Ow OU}
+      {link : Link M A N O N6 R6 D6 Ow OU}
       (layoutCall : memory.layout config = ok layout)
       (fitCall : memory.Arenas.fit mem arenas layout = ok true)
       (holdPos : 0 < config.unreachable_ms.val)
       (valid : isInvalidEthAddress medium address = false)
-      (ndCall : nd.Nd.new mem source arenas.own arenas.neighbours6 arenas.routers6 = ok ndState)
+      (ndCall : nd.Nd.new mem source arenas.own arenas.neighbours6 arenas.routers6
+        arenas.destinations6 = ok ndState)
       (nbMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut arenas.neighbours =
         ok (nbSlice, nbBack))
       (nbFill : core.slice.Slice.fill Neighbour.Insts.CoreCloneClone nbSlice NO_NEIGHBOUR = ok nbFilled)
@@ -150,11 +151,11 @@ inductive LinkNewRun
       LinkNewRun mem config arenas medium address source (some link)
 
 theorem link_new_to_run
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 Ow OU)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
-    (res : Option (Link M A N O N6 R6 Ow OU))
+    (res : Option (Link M A N O N6 R6 D6 Ow OU))
     (h : Link.new mem config arenas medium address source = ok res) :
     LinkNewRun mem config arenas medium address source res := by
   unfold Link.new at h
@@ -195,6 +196,7 @@ theorem link_new_to_run
       | false =>
         have h' : (do
           let n ← nd.Nd.new mem source arenas.own arenas.neighbours6 arenas.routers6
+            arenas.destinations6
           let (s, as_mut_back) ←
             mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut arenas.neighbours
           let s1 ← core.slice.Slice.fill Neighbour.Insts.CoreCloneClone s NO_NEIGHBOUR
@@ -238,11 +240,11 @@ theorem link_new_to_run
         }
 
 theorem link_new_of_run
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 Ow OU)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
-    (res : Option (Link M A N O N6 R6 Ow OU))
+    (res : Option (Link M A N O N6 R6 D6 Ow OU))
     (r : LinkNewRun mem config arenas medium address source res) :
     Link.new mem config arenas medium address source = ok res := by
   unfold Link.new
@@ -284,11 +286,11 @@ theorem link_new_of_run
 
 /-- Characterization of `Link::new` in terms of `LinkNewRun`. -/
 theorem link_new_effect
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 Ow OU)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
-    (res : Option (Link M A N O N6 R6 Ow OU)) :
+    (res : Option (Link M A N O N6 R6 D6 Ow OU)) :
     Link.new mem config arenas medium address source = ok res ↔
       LinkNewRun mem config arenas medium address source res :=
   ⟨link_new_to_run mem config arenas medium address source res,
@@ -296,11 +298,11 @@ theorem link_new_effect
 
 /-- `Link::new` keeps the configured failed-neighbour hold. -/
 theorem link_new_unreachable_ms
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 Ow OU)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
-    (link : Link M A N O N6 R6 Ow OU)
+    (link : Link M A N O N6 R6 D6 Ow OU)
     (h : Link.new mem config arenas medium address source = ok (some link)) :
     link.unreachable_ms = config.unreachable_ms := by
   match link_new_to_run mem config arenas medium address source _ h with
@@ -308,11 +310,11 @@ theorem link_new_unreachable_ms
 
 /-- `Link::new` keeps the configured ordinary upward notice limit. -/
 theorem link_new_upward_notices
-    {M A N O N6 R6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow OU)
-    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 Ow OU)
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
-    (link : Link M A N O N6 R6 Ow OU)
+    (link : Link M A N O N6 R6 D6 Ow OU)
     (h : Link.new mem config arenas medium address source = ok (some link)) :
     link.upward_notices = config.upward_notices := by
   match link_new_to_run mem config arenas medium address source _ h with

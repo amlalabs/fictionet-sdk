@@ -30,7 +30,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32)
+  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32)
 
 local macro "arrayLink!" : term =>
   `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -38,6 +38,7 @@ local macro "arrayLink!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
       (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "arrayArenas!" : term =>
@@ -46,6 +47,7 @@ local macro "arrayArenas!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
       (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "linkTakes!" : term =>
@@ -181,7 +183,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max :
 
 local macro "validCfg!" config:term:max : term =>
   `(($config).addresses.val ≤ 4 ∧ ($config).neighbours.val ≤ 8 ∧ ($config).addresses6.val ≤ 4 ∧
-    ($config).neighbours6.val ≤ 8 ∧ ($config).routers6.val ≤ 2 ∧ ($config).owed.val ≤ 8)
+    ($config).neighbours6.val ≤ 8 ∧ ($config).routers6.val ≤ 2 ∧ ($config).destinations6.val ≤ 8 ∧ ($config).owed.val ≤ 8)
 
 theorem bind_pair_ok_elim {α₁ α₂ β : Type} {m : Result (α₁ × α₂)} {f : α₁ → α₂ → Result β} {y : β}
     (h : (do let (a, b) ← m; f a b) = ok y) : ∃ a b, m = ok (a, b) ∧ f a b = ok y := by
@@ -754,47 +756,26 @@ theorem note_ns_evicted_now_rs {s s' : ArrayLink} {w : When}
 
 theorem drop_router_rs {n n' : ArrayNd} {r : U128}
     (h : nd.Nd.drop_router Mem n r = ok n') : rsFields n' = rsFields n := by
-  have hloop : ∀ (st : ArrayNd) (k : Usize) (res : ArrayNd),
-      nd.Nd.drop_router_loop st r k = ok res → rsFields res = rsFields st := by
-    delta nd.Nd.drop_router_loop
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayNd → Usize → Result ArrayNd) =>
-        ∀ st k res, f st k = ok res → rsFields res = rsFields st)
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayNd) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : ArrayNd => rsFields res = rsFields st))
-      ?_
-    intro f ih st k res hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      split at hres
-      · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-        obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-        have hr := ih _ k1 res hres
-        exact hr
-      · obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-        exact ih st k1 res hres
-    · rw [ok.injEq] at hres; rw [← hres]
   unfold nd.Nd.drop_router at h
   split at h
   · rw [ok.injEq] at h; rw [← h]
-  · exact hloop n 0#usize n' h
+  · obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    rw [ok.injEq] at h; rw [← h]; rfl
 
 theorem set_dest_rs {n n' : ArrayNd} {dst hop : U128}
     (h : nd.Nd.set_dest Mem n dst hop = ok n') : rsFields n' = rsFields n := by
   unfold nd.Nd.set_dest at h
-  split at h
+  simp only [array_as_ref_eq, Std.bind_ok] at h
+  split_ifs at h
+  · rw [ok.injEq] at h; rw [← h]
   · rw [ok.injEq] at h; rw [← h]
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨n1, _, hn1, h⟩ := bind_pair_ok_elim h
-    have h1 : rsFields n1 = rsFields n := by
-      split at hn1
-      · obtain ⟨_, -, hn1⟩ := bind_ok_elim hn1
-        obtain ⟨_, -, hn1⟩ := bind_ok_elim hn1
-        rw [ok.injEq, Prod.mk.injEq] at hn1; rw [← hn1.1]; rfl
-      · rw [ok.injEq, Prod.mk.injEq] at hn1; rw [← hn1.1]
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
+    obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    rw [ok.injEq] at h; rw [← h]; exact h1
+    rw [ok.injEq] at h; rw [← h]; rfl
 
 theorem remove_router_now_rs {s s' : ArrayLink} {r : U128}
     (h : discovery.Link.remove_router Mem s r = ok s') : s'.now = s.now ∧ rsFields s'.nd = rsFields s.nd := by

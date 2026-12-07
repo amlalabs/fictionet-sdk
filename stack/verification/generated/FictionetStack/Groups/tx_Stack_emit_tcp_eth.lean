@@ -104,7 +104,7 @@ def tx.Stack.emit_tcp_eth
             { «end» := plan.total }
         let (l, s5) ←
           fictionet_layer_link.Link.wrap_resolved
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             self.link self.last_now plan.link_request plan.mac s4
         let self2 ← Stack.sync_link_due { self with link := l, ip := i1 }
         let out5 := index_mut_back3 s5

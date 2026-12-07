@@ -25,16 +25,21 @@ stream `r0` (`hinto`), the sample (`hsam`), the fills `ho1`, `hc1`, `hr1`, `hnb1
 built from them: `s₀` is the link `Link::new` builds over `Arrays`, read from the effect
 relations of `Link::new` and `nd::Nd::new`. -/
 local macro "new_link_record" : tactic => `(tactic| (
-  have hnd : nd.Nd.new Mem source arenas.own arenas.neighbours6 arenas.routers6 = ok nd₀ :=
-    (LinkEffect.nd_new_effect Mem source arenas.own arenas.neighbours6 arenas.routers6 nd₀).mpr
+  have hnd : nd.Nd.new Mem source arenas.own arenas.neighbours6 arenas.routers6
+      arenas.destinations6 = ok nd₀ :=
+    (LinkEffect.nd_new_effect Mem source arenas.own arenas.neighbours6 arenas.routers6
+        arenas.destinations6 nd₀).mpr
       ⟨{ stream := r0, reachableMs := rm, nextStream := st'
          ownSlice := arenas.own.to_slice, ownFilled := o1, ownBack := arrayMutBack arenas.own
          cacheSlice := arenas.neighbours6.to_slice, cacheFilled := c1
          cacheBack := arrayMutBack arenas.neighbours6
          routersSlice := arenas.routers6.to_slice, routersFilled := r1
-         routersBack := arrayMutBack arenas.routers6 },
+         routersBack := arrayMutBack arenas.routers6
+         destsSlice := arenas.destinations6.to_slice, destsFilled := ds1
+         destsBack := arrayMutBack arenas.destinations6 },
        { intoStream := hinto, sampleCall := hsam, ownMut := rfl, ownFill := ho1, cacheMut := rfl
-         cacheFill := hc1, routersMut := rfl, routersFill := hr1, ownEq := rfl, ownLenEq := rfl
+         cacheFill := hc1, routersMut := rfl, routersFill := hr1, destsMut := rfl,
+         destsFill := hds1, ownEq := rfl, ownLenEq := rfl
          cacheEq := rfl, routersEq := rfl, baseReachableEq := rfl, reachableEq := rfl
          retransEq := rfl, curHopLimitEq := rfl, linkMtuEq := rfl, dadTransmitsEq := rfl
          loopbackEq := rfl, solicitationsEq := rfl, solicitAtEq := rfl, randomEq := rfl
@@ -69,6 +74,7 @@ private theorem upward_notices_le_of_fit {config : memory.Config} {arenas : Arra
   unfold memory.Arenas.fit at hfit
   simp only [array_as_ref_eq, Std.bind_ok] at hfit
   split_ifs at hfit
+  · simp only [ok.injEq, Bool.false_eq_true] at hfit
   · simp only [ok.injEq, Bool.false_eq_true] at hfit
   · simp only [ok.injEq, Bool.false_eq_true] at hfit
   · simp only [ok.injEq, Bool.false_eq_true] at hfit
@@ -141,6 +147,9 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
           obtain ⟨r1, hr1, -, hr1v⟩ := LinkStationSend.ok_of_spec
             (core.slice.Slice.fill.spec nd.Router6.Insts.CoreCloneClone arenas.routers6.to_slice
               nd.NO_ROUTER6 (router6_clone_eq _))
+          obtain ⟨ds1, hds1, -, hds1v⟩ := LinkStationSend.ok_of_spec
+            (core.slice.Slice.fill.spec nd.Dest6.Insts.CoreCloneClone arenas.destinations6.to_slice
+              nd.NO_DEST6 (dest6_clone_eq _))
           obtain ⟨nb1, hnb1, -, hnb1v⟩ := LinkStationSend.ok_of_spec
             (core.slice.Slice.fill.spec Neighbour.Insts.CoreCloneClone arenas.neighbours.to_slice
               NO_NEIGHBOUR (nb_clone_eq _))
@@ -150,6 +159,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
           simp only [Slice.length, Array.val_to_slice, arenas.own.property] at ho1v
           simp only [Slice.length, Array.val_to_slice, arenas.neighbours6.property] at hc1v
           simp only [Slice.length, Array.val_to_slice, arenas.routers6.property] at hr1v
+          simp only [Slice.length, Array.val_to_slice, arenas.destinations6.property] at hds1v
           simp only [Slice.length, Array.val_to_slice, arenas.neighbours.property] at hnb1v
           let nd₀ : ArrayNd :=
             { own := arrayMutBack arenas.own o1
@@ -167,7 +177,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               solicit_at := core.num.U64.MAX
               random := st'
               generation := 0#u64
-              dests := Array.repeat 8#usize nd.NO_DEST6
+              dests := arrayMutBack arenas.destinations6 ds1
               enabled := .No
               enabled_at := 0#u64
               rs_delay := 0#u64
@@ -184,6 +194,8 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
             rw [arrayMutBack_val _ _ (by rw [hc1v]; simp)]; simpa using hc1v
           have hrv : (arrayMutBack arenas.routers6 r1).val = List.replicate 2 nd.NO_ROUTER6 := by
             rw [arrayMutBack_val _ _ (by rw [hr1v]; simp)]; simpa using hr1v
+          have hdsv : (arrayMutBack arenas.destinations6 ds1).val = List.replicate 8 nd.NO_DEST6 := by
+            rw [arrayMutBack_val _ _ (by rw [hds1v]; simp)]; simpa using hds1v
           have hno_nb_kept : NO_NEIGHBOUR.kept = .Empty := by simp [NO_NEIGHBOUR]
           have hno_nb6_addr : nd.NO_NEIGHBOUR6.address = 0#u128 := by simp [nd.NO_NEIGHBOUR6]
           have hno_r6_addr : nd.NO_ROUTER6.address = 0#u128 := by simp [nd.NO_ROUTER6]
@@ -365,21 +377,21 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 exact absurd hno_r6_addr hnz
               dests_nodup := by
                 intro i j hi _ _ d1 _ hd1 _ hne
-                change (Array.repeat 8#usize nd.NO_DEST6).val[i]? = some d1 at hd1
-                rw [Array.repeat_val] at hd1
+                change (arrayMutBack arenas.destinations6 ds1).val[i]? = some d1 at hd1
+                rw [hdsv] at hd1
                 have := List.mem_replicate.mp (List.mem_of_getElem? hd1)
                 exact absurd (by rw [this.2, hno_d6_dest]) hne
               dests_nonmcast := by
                 intro d hd hnz
-                change d ∈ (Array.repeat 8#usize nd.NO_DEST6).val at hd
-                rw [Array.repeat_val] at hd
+                change d ∈ (arrayMutBack arenas.destinations6 ds1).val at hd
+                rw [hdsv] at hd
                 obtain ⟨-, rfl⟩ := List.mem_replicate.mp hd
                 exact absurd hno_d6_dest hnz
               dest_next_lt := by simp [nd₀]
               dests_eq := by
                 intro a
-                change none = ((Array.repeat 8#usize nd.NO_DEST6).val.find? _).map _
-                simp [hno_d6_dest]
+                change none = ((arrayMutBack arenas.destinations6 ds1).val.find? _).map _
+                simp [hdsv, hno_d6_dest]
               vars_eq := by
                 simp [_root_.Link.Calls.State.initial, linkCfg, nd₀, nd.MAX_ETHERNET_MTU,
                   nd.REACHABLE_TIME_MS, nd.RETRANS_TIMER_MS]
@@ -448,6 +460,8 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
           (core.slice.Slice.fill.spec nd.Neighbour6.Insts.CoreCloneClone arenas.neighbours6.to_slice nd.NO_NEIGHBOUR6 (nb6_clone_eq _))
         obtain ⟨r1, hr1, -, hr1v⟩ := LinkStationSend.ok_of_spec
           (core.slice.Slice.fill.spec nd.Router6.Insts.CoreCloneClone arenas.routers6.to_slice nd.NO_ROUTER6 (router6_clone_eq _))
+        obtain ⟨ds1, hds1, -, -⟩ := LinkStationSend.ok_of_spec
+          (core.slice.Slice.fill.spec nd.Dest6.Insts.CoreCloneClone arenas.destinations6.to_slice nd.NO_DEST6 (dest6_clone_eq _))
         obtain ⟨nb1, hnb1, -, hnb1v⟩ := LinkStationSend.ok_of_spec
           (core.slice.Slice.fill.spec Neighbour.Insts.CoreCloneClone arenas.neighbours.to_slice NO_NEIGHBOUR (nb_clone_eq _))
         obtain ⟨up1, hup1, -, -⟩ := LinkStationSend.ok_of_spec
@@ -461,7 +475,7 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
             base_reachable_ms := nd.REACHABLE_TIME_MS, reachable_ms := rm, retrans_ms := nd.RETRANS_TIMER_MS,
             cur_hop_limit := 0#u8, link_mtu := nd.MAX_ETHERNET_MTU, dad_transmits := nd.DUP_ADDR_DETECT_TRANSMITS,
             loopback := .No, solicitations := 0#u8, solicit_at := core.num.U64.MAX, random := st',
-            generation := 0#u64, dests := Array.repeat 8#usize nd.NO_DEST6, enabled := .No, enabled_at := 0#u64,
+            generation := 0#u64, dests := arrayMutBack arenas.destinations6 ds1, enabled := .No, enabled_at := 0#u64,
             rs_delay := 0#u64, last_rs := .Never, ns_unheld := .Never, dest_next := 0#usize }
         new_link_record
         have hnbv : (arrayMutBack arenas.neighbours nb1).val = List.replicate 8 NO_NEIGHBOUR := by

@@ -24,64 +24,67 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed::{closure}]
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed::{closure}]
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
 def Link.resolution_failed.closure (M : Type _) (Clause0_Addresses : Type _)
   (Clause0_Neighbours : Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 :
-  Type _) (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) (Clause0_OwedUp :
-  Type _) :=
+  Type _) (Clause0_Routers6 : Type _) (Clause0_Destinations6 : Type _)
+  (Clause0_Owed : Type _) (Clause0_OwedUp : Type _) :=
   Link M Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed Clause0_OwedUp
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed::{impl core::ops::function::FnOnce<(&'_0 fictionet_layer_link::nd::Neighbour6,), bool> for fictionet_layer_link::{fictionet_layer_link::Link<M>[TraitClause0]}::resolution_failed::{closure}<'_0, '_1, M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::call_once]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed::{impl core::ops::function::FnOnce<(&'_0 fictionet_layer_link::nd::Neighbour6,), bool> for fictionet_layer_link::{fictionet_layer_link::Link<M>[TraitClause0]}::resolution_failed::{closure}<'_0, '_1, M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::call_once]:
     Source: 'layers/link/src/lib.rs' -/
 def
   Link.resolution_failed.closure.Insts.CoreOpsFunctionFnOnceTupleShared0Neighbour6Bool.call_once
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (c : Link.resolution_failed.closure M Clause0_Addresses Clause0_Neighbours
-  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
-  (tupled_args : nd.Neighbour6) :
+  Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
+  Clause0_Owed Clause0_OwedUp) (tupled_args : nd.Neighbour6) :
   Result Bool
   := do
   if tupled_args.failed
   then ok (c.now < tupled_args.deadline)
   else ok false
 
-/-- Trait implementation: [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed::{impl core::ops::function::FnOnce<(&'_0 fictionet_layer_link::nd::Neighbour6,), bool> for fictionet_layer_link::{fictionet_layer_link::Link<M>[TraitClause0]}::resolution_failed::{closure}<'_0, '_1, M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}]
+/-- Trait implementation: [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed::{impl core::ops::function::FnOnce<(&'_0 fictionet_layer_link::nd::Neighbour6,), bool> for fictionet_layer_link::{fictionet_layer_link::Link<M>[TraitClause0]}::resolution_failed::{closure}<'_0, '_1, M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}]
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
 def
   Link.resolution_failed.closure.Insts.CoreOpsFunctionFnOnceTupleShared0Neighbour6Bool
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp) :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) :
   core.ops.function.FnOnce (Link.resolution_failed.closure M Clause0_Addresses
   Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-  Clause0_Owed Clause0_OwedUp) nd.Neighbour6 Bool := {
+  Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) nd.Neighbour6 Bool := {
   call_once :=
     Link.resolution_failed.closure.Insts.CoreOpsFunctionFnOnceTupleShared0Neighbour6Bool.call_once
     memoryMemoryInst
 }
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::resolution_failed]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.resolution_failed
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
-  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
-  (hop : fictionet_core.addresses.Address) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (hop : fictionet_core.addresses.Address) :
   Result Bool
   := do
   match hop with

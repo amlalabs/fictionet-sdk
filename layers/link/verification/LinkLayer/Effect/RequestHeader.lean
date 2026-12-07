@@ -26,7 +26,7 @@ namespace LinkEffect
 
 open LinkLayerState
 
-variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
+variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
 
 /-- `u64::MAX - 1`, the latest time a deadline that comes can be. -/
 def beforeNever : U64 := core.num.U64.saturating_sub core.num.U64.MAX 1#u64
@@ -56,9 +56,9 @@ def idleDue (wake now : U64) (place count : Usize) : U64 :=
 /-- What `request_header` does once the spent resolutions of `s1` failed:
 the header of a minimal frame when a request goes at `now`, else nothing,
 with `arp_due` set to when to look again. -/
-inductive RequestHeaderScan (s1 : Link M A N O N6 R6 Ow OU) (now : U64) :
+inductive RequestHeaderScan (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) :
     Option (fictionet_core.layer.Header fictionet_interface_frames.Device) →
-      Link M A N O N6 R6 Ow OU → Prop
+      Link M A N O N6 R6 D6 Ow OU → Prop
   /-- A request goes: the header of a minimal frame. -/
   | ready {index count : Usize}
       (wanted : Link.wanted mem s1 now = ok index)
@@ -75,14 +75,14 @@ inductive RequestHeaderScan (s1 : Link M A N O N6 R6 Ow OU) (now : U64) :
       RequestHeaderScan s1 now none { s1 with arp_due := idleDue next now place count }
 
 /-- The scan changes nothing but `arp_due`. -/
-theorem RequestHeaderScan.frame {s1 s' : Link M A N O N6 R6 Ow OU} {now : U64}
+theorem RequestHeaderScan.frame {s1 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64}
     {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
     (scan : RequestHeaderScan mem s1 now o s') : s' = { s1 with arp_due := s'.arp_due } := by
   cases scan <;> rfl
 
 /-- A scan that answers a header found a request to go, and changed
 nothing. -/
-theorem RequestHeaderScan.ready_of_some {s1 s' : Link M A N O N6 R6 Ow OU} {now : U64}
+theorem RequestHeaderScan.ready_of_some {s1 s' : Link M A N O N6 R6 D6 Ow OU} {now : U64}
     {h : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (scan : RequestHeaderScan mem s1 now (some h) s') :
     s' = s1 ∧ h = { len := MIN_FRAME, requested := (), least := 0#usize } ∧
@@ -92,20 +92,20 @@ theorem RequestHeaderScan.ready_of_some {s1 s' : Link M A N O N6 R6 Ow OU} {now 
   | ready wanted len found => exact ⟨rfl, rfl, _, _, wanted, len, found⟩
 
 /-- The effect relation of `Link::request_header`. -/
-inductive RequestHeaderRun (s : Link M A N O N6 R6 Ow OU) :
+inductive RequestHeaderRun (s : Link M A N O N6 R6 D6 Ow OU) :
     Option (fictionet_core.layer.Header fictionet_interface_frames.Device) →
-      Link M A N O N6 R6 Ow OU → Prop
+      Link M A N O N6 R6 D6 Ow OU → Prop
   /-- Before `arp_due`: nothing. -/
   | early (before : s.now < s.arp_due) : RequestHeaderRun s none s
   /-- From `arp_due`: the spent resolutions fail, then the scan. -/
-  | scanned {s1 s' : Link M A N O N6 R6 Ow OU}
+  | scanned {s1 s' : Link M A N O N6 R6 D6 Ow OU}
       {o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)}
       (due : ¬ s.now < s.arp_due)
       (fail : Link.fail_due_arp mem s s.now = ok s1)
       (scan : RequestHeaderScan mem s1 s.now o s') :
       RequestHeaderRun s o s'
 
-private theorem due_ite (s1 : Link M A N O N6 R6 Ow OU) (wake now : U64) (place count : Usize) :
+private theorem due_ite (s1 : Link M A N O N6 R6 D6 Ow OU) (wake now : U64) (place count : Usize) :
     (if ((wake = core.num.U64.MAX) && (now >= beforeNever)) && (place = count)
       then ok ((none : Option (fictionet_core.layer.Header fictionet_interface_frames.Device)),
         { s1 with arp_due := beforeNever })
@@ -114,9 +114,9 @@ private theorem due_ite (s1 : Link M A N O N6 R6 Ow OU) (wake now : U64) (place 
   unfold idleDue
   split <;> rfl
 
-theorem request_header_effect (s : Link M A N O N6 R6 Ow OU)
+theorem request_header_effect (s : Link M A N O N6 R6 D6 Ow OU)
     (o : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
-    (s' : Link M A N O N6 R6 Ow OU) :
+    (s' : Link M A N O N6 R6 D6 Ow OU) :
     Link.request_header mem s = ok (o, s') ↔ RequestHeaderRun mem s o s' := by
   constructor
   · intro h

@@ -33,7 +33,7 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
+variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
 
 /-! ## The values the body computes inline -/
 
@@ -77,18 +77,18 @@ def apply6NsFrom (fresh : Bool) (unheld : When) (before : nd.Neighbour6) : When 
 
 /-- The router step: `remove_router` when the step removes the default
 router, else nothing. -/
-inductive Apply6Routers (s : Link M A N O N6 R6 Ow OU) (address : U128) (routers : nd.Routers) :
-    Link M A N O N6 R6 Ow OU → Prop
+inductive Apply6Routers (s : Link M A N O N6 R6 D6 Ow OU) (address : U128) (routers : nd.Routers) :
+    Link M A N O N6 R6 D6 Ow OU → Prop
   | keep (kept : routers = .Keep) : Apply6Routers s address routers s
-  | remove {s1 : Link M A N O N6 R6 Ow OU} (removed : routers = .Remove)
+  | remove {s1 : Link M A N O N6 R6 D6 Ow OU} (removed : routers = .Remove)
       (run : discovery.Link.remove_router mem s address = ok s1) :
       Apply6Routers s address routers s1
 
 /-- The prefix of a run that does not fail resolution: the router step
 (`s1`), the queued packets not unreachable, the row of the address (`pl`,
 the cache length `len` when there is none) and the cache length. -/
-structure Apply6Settle (s : Link M A N O N6 R6 Ow OU) (address : U128) (actions : nd.Actions)
-    (s1 : Link M A N O N6 R6 Ow OU) (pl len : Usize) : Prop where
+structure Apply6Settle (s : Link M A N O N6 R6 D6 Ow OU) (address : U128) (actions : nd.Actions)
+    (s1 : Link M A N O N6 R6 D6 Ow OU) (pl len : Usize) : Prop where
   routers : Apply6Routers mem s address actions.routers s1
   kept : actions.queued ≠ .Unreachable
   place : nd.Nd.place mem s1.nd address = ok pl
@@ -96,9 +96,9 @@ structure Apply6Settle (s : Link M A N O N6 R6 Ow OU) (address : U128) (actions 
 
 /-- Taking a fresh row whose old entry was live notes that entry's
 solicitation spacing (`note_ns_evicted`); otherwise nothing. -/
-inductive Apply6Evict (s1 : Link M A N O N6 R6 Ow OU) (fresh : Bool) (before : nd.Neighbour6) :
-    Link M A N O N6 R6 Ow OU → Prop
-  | note {s2 : Link M A N O N6 R6 Ow OU} (isFresh : fresh = true) (held : before.address ≠ 0#u128)
+inductive Apply6Evict (s1 : Link M A N O N6 R6 D6 Ow OU) (fresh : Bool) (before : nd.Neighbour6) :
+    Link M A N O N6 R6 D6 Ow OU → Prop
+  | note {s2 : Link M A N O N6 R6 D6 Ow OU} (isFresh : fresh = true) (held : before.address ≠ 0#u128)
       (run : discovery.Link.note_ns_evicted mem s1 before.ns_spaced_from = ok s2) :
       Apply6Evict s1 fresh before s2
   | keep (spare : ¬ (fresh = true ∧ before.address ≠ 0#u128)) : Apply6Evict s1 fresh before s1
@@ -130,10 +130,10 @@ inductive Apply6Stamp (now reachableMs : U64) (reach : nd.Reach) (before : nd.Ne
 did not hold the address): the old row `before`, the eviction note (`s2`),
 whether the entry kept its state (`same`), the timers, and `finish_apply6`
 with the new row. -/
-structure Apply6Place (s1 : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128) (en : nd.Entry)
+structure Apply6Place (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128) (en : nd.Entry)
     (actions : nd.Actions) (confirmed : discovery.Confirmed) (fresh : Bool) (slot : Usize)
-    (sl : Slice nd.Neighbour6) (before : nd.Neighbour6) (s2 : Link M A N O N6 R6 Ow OU) (same : Bool)
-    (since deadline : U64) (sent : U8) (s' : Link M A N O N6 R6 Ow OU) : Prop where
+    (sl : Slice nd.Neighbour6) (before : nd.Neighbour6) (s2 : Link M A N O N6 R6 D6 Ow OU) (same : Bool)
+    (since deadline : U64) (sent : U8) (s' : Link M A N O N6 R6 D6 Ow OU) : Prop where
   slice : mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache = ok sl
   row : Slice.index_usize sl slot = ok before
   evict : Apply6Evict mem s1 fresh before s2
@@ -148,11 +148,11 @@ structure Apply6Place (s1 : Link M A N O N6 R6 Ow OU) (now : U64) (address : U12
 
 /-- What a run does after the prefix, by whether the step has an entry and
 whether the cache holds the address. -/
-inductive Apply6Rest (s1 : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128)
+inductive Apply6Rest (s1 : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
     (actions : nd.Actions) (confirmed : discovery.Confirmed) (pl len : Usize) :
-    Option nd.Entry → Link M A N O N6 R6 Ow OU → Prop
+    Option nd.Entry → Link M A N O N6 R6 D6 Ow OU → Prop
   /-- No entry, a row for the address: its spacing is noted and the row cleared. -/
-  | forget {sl : Slice nd.Neighbour6} {evicted : nd.Neighbour6} {s2 : Link M A N O N6 R6 Ow OU}
+  | forget {sl : Slice nd.Neighbour6} {evicted : nd.Neighbour6} {s2 : Link M A N O N6 R6 D6 Ow OU}
       {sl2 sl3 : Slice nd.Neighbour6} {back : Slice nd.Neighbour6 → N6}
       (found : pl < len)
       (slice : mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref s1.nd.cache = ok sl)
@@ -169,33 +169,33 @@ inductive Apply6Rest (s1 : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128
       Apply6Rest s1 now address actions confirmed pl len (some en) s1
   /-- An entry for an address the cache does not hold: row `v` is taken. -/
   | fresh {en : nd.Entry} {v : Usize} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
-      {s2 : Link M A N O N6 R6 Ow OU} {same : Bool} {since deadline : U64} {sent : U8}
-      {s' : Link M A N O N6 R6 Ow OU}
+      {s2 : Link M A N O N6 R6 D6 Ow OU} {same : Bool} {since deadline : U64} {sent : U8}
+      {s' : Link M A N O N6 R6 D6 Ow OU}
       (missing : pl = len) (victim : nd.Nd.victim mem s1.nd = ok v) (spare : v ≠ len)
       (place : Apply6Place mem s1 now address en actions confirmed true v sl before s2 same
         since deadline sent s') :
       Apply6Rest s1 now address actions confirmed pl len (some en) s'
   /-- An entry for an address the cache holds at row `pl`: the row is updated. -/
   | update {en : nd.Entry} {sl : Slice nd.Neighbour6} {before : nd.Neighbour6}
-      {s2 : Link M A N O N6 R6 Ow OU} {same : Bool} {since deadline : U64} {sent : U8}
-      {s' : Link M A N O N6 R6 Ow OU}
+      {s2 : Link M A N O N6 R6 D6 Ow OU} {same : Bool} {since deadline : U64} {sent : U8}
+      {s' : Link M A N O N6 R6 D6 Ow OU}
       (found : pl ≠ len)
       (place : Apply6Place mem s1 now address en actions confirmed false pl sl before s2 same
         since deadline sent s') :
       Apply6Rest s1 now address actions confirmed pl len (some en) s'
 
 /-- The effect relation of `discovery::Link::apply6`. -/
-inductive Apply6Run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128)
+inductive Apply6Run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
     (actions : nd.Actions) (confirmed : discovery.Confirmed) :
-    Option nd.Entry → Link M A N O N6 R6 Ow OU → Prop
+    Option nd.Entry → Link M A N O N6 R6 D6 Ow OU → Prop
   /-- The queued packets are unreachable: `fail_resolution6` after the router step. -/
-  | unreachable {after : Option nd.Entry} {s' s1 : Link M A N O N6 R6 Ow OU}
+  | unreachable {after : Option nd.Entry} {s' s1 : Link M A N O N6 R6 D6 Ow OU}
       (routers : Apply6Routers mem s address actions.routers s1)
       (unreachable : actions.queued = .Unreachable)
       (fail : discovery.Link.fail_resolution6 mem s1 now address = ok s') :
       Apply6Run s now address actions confirmed after s'
   /-- Otherwise: the prefix, then the cache step. -/
-  | kept {after : Option nd.Entry} {s' s1 : Link M A N O N6 R6 Ow OU} {pl len : Usize}
+  | kept {after : Option nd.Entry} {s' s1 : Link M A N O N6 R6 D6 Ow OU} {pl len : Usize}
       (settle : Apply6Settle mem s address actions s1 pl len)
       (rest : Apply6Rest mem s1 now address actions confirmed pl len after s') :
       Apply6Run s now address actions confirmed after s'
@@ -268,7 +268,7 @@ private theorem ns_of {c : Prop} [Decidable c] {unheld z : When} {before : nd.Ne
   rw [ns_ite, ok.injEq] at h
   exact h.symm
 
-private theorem routers_of {s s1 : Link M A N O N6 R6 Ow OU} {address : U128} {routers : nd.Routers}
+private theorem routers_of {s s1 : Link M A N O N6 R6 D6 Ow OU} {address : U128} {routers : nd.Routers}
     (h : (if apply6Removes routers = true then discovery.Link.remove_router mem s address
       else ok s) = ok s1) :
     Apply6Routers mem s address routers s1 := by
@@ -279,7 +279,7 @@ private theorem routers_of {s s1 : Link M A N O N6 R6 Ow OU} {address : U128} {r
   · simp only [apply6Removes, ↓reduceIte] at h
     exact .remove rfl h
 
-private theorem routers_ite {s s1 : Link M A N O N6 R6 Ow OU} {address : U128} {routers : nd.Routers}
+private theorem routers_ite {s s1 : Link M A N O N6 R6 D6 Ow OU} {address : U128} {routers : nd.Routers}
     (h : Apply6Routers mem s address routers s1) :
     (if apply6Removes routers = true then discovery.Link.remove_router mem s address
       else ok s) = ok s1 := by
@@ -292,7 +292,7 @@ private theorem routers_ite {s s1 : Link M A N O N6 R6 Ow OU} {address : U128} {
     simp only [apply6Removes, ↓reduceIte]
     exact run
 
-private theorem evict_of {s1 s2 : Link M A N O N6 R6 Ow OU} {fresh : Bool} {before : nd.Neighbour6}
+private theorem evict_of {s1 s2 : Link M A N O N6 R6 D6 Ow OU} {fresh : Bool} {before : nd.Neighbour6}
     (h : (if (fresh && (before.address != 0#u128)) = true then
       discovery.Link.note_ns_evicted mem s1 before.ns_spaced_from else ok s1) = ok s2) :
     Apply6Evict mem s1 fresh before s2 := by
@@ -304,7 +304,7 @@ private theorem evict_of {s1 s2 : Link M A N O N6 R6 Ow OU} {fresh : Bool} {befo
     subst run
     exact .keep (by simpa using hc)
 
-private theorem ite_of_evict {s1 s2 : Link M A N O N6 R6 Ow OU} {fresh : Bool}
+private theorem ite_of_evict {s1 s2 : Link M A N O N6 R6 D6 Ow OU} {fresh : Bool}
     {before : nd.Neighbour6} (h : Apply6Evict mem s1 fresh before s2) :
     (if (fresh && (before.address != 0#u128)) = true then
       discovery.Link.note_ns_evicted mem s1 before.ns_spaced_from else ok s1) = ok s2 := by
@@ -432,9 +432,9 @@ local macro "place_of_run" : tactic => `(tactic| (
     exact place.finish))
 
 /-- A run of `apply6` is an `Apply6Run`. -/
-theorem apply6_to_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128)
+theorem apply6_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
     (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
-    (s' : Link M A N O N6 R6 Ow OU)
+    (s' : Link M A N O N6 R6 D6 Ow OU)
     (h : discovery.Link.apply6 mem s now address after actions confirmed = ok s') :
     Apply6Run mem s now address actions confirmed after s' := by
   unfold discovery.Link.apply6 at h
@@ -508,9 +508,9 @@ theorem apply6_to_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128
       exact .kept settle (.update found place)
 
 /-- An `Apply6Run` is a run of `apply6`. -/
-theorem apply6_of_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128)
+theorem apply6_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
     (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
-    (s' : Link M A N O N6 R6 Ow OU) (run : Apply6Run mem s now address actions confirmed after s') :
+    (s' : Link M A N O N6 R6 D6 Ow OU) (run : Apply6Run mem s now address actions confirmed after s') :
     discovery.Link.apply6 mem s now address after actions confirmed = ok s' := by
   unfold discovery.Link.apply6
   refine bind_ok_intro (x := apply6Removes actions.routers) ?_ ?_
@@ -568,9 +568,9 @@ theorem apply6_of_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128
       place_of_run
 
 /-- The effect lemma of `discovery::Link::apply6`, the only proof that unfolds it. -/
-theorem apply6_effect (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128)
+theorem apply6_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128)
     (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
-    (s' : Link M A N O N6 R6 Ow OU) :
+    (s' : Link M A N O N6 R6 D6 Ow OU) :
     discovery.Link.apply6 mem s now address after actions confirmed = ok s' ↔
       Apply6Run mem s now address actions confirmed after s' :=
   ⟨apply6_to_run mem s now address after actions confirmed s',
@@ -581,14 +581,14 @@ theorem apply6_effect (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U128
 variable {mem}
 
 /-- A row the cache held is never noted as evicted. -/
-theorem Apply6Evict.eq_of_held {s1 s2 : Link M A N O N6 R6 Ow OU} {before : nd.Neighbour6}
+theorem Apply6Evict.eq_of_held {s1 s2 : Link M A N O N6 R6 D6 Ow OU} {before : nd.Neighbour6}
     (h : Apply6Evict mem s1 false before s2) : s2 = s1 := by
   cases h with
   | note isFresh _ _ => cases isFresh
   | keep _ => rfl
 
 /-- The router step keeps the link when the step keeps the router. -/
-theorem Apply6Routers.eq_of_keep {s s1 : Link M A N O N6 R6 Ow OU} {address : U128}
+theorem Apply6Routers.eq_of_keep {s s1 : Link M A N O N6 R6 D6 Ow OU} {address : U128}
     {routers : nd.Routers} (h : Apply6Routers mem s address routers s1) (keep : routers = .Keep) :
     s1 = s := by
   cases h with

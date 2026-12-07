@@ -29,7 +29,7 @@ namespace LinkEffect
 
 open LinkLayerState
 
-variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
+variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
 
 /-- Whether the place, the address's own (`at_ ≠ count`), already resolves
 it. -/
@@ -55,17 +55,17 @@ def lookupRow (at_ count : Usize) (pending : Bool) (address : U32) (n : Neighbou
     kept := Kept.Unresolved, want := Want.Yes, origin := Origin.Ours }
 
 /-- The credit a new round needs: none while the place resolves already. -/
-inductive Resolve4Credit (s : Link M A N O N6 R6 Ow OU) : Bool → Prop
+inductive Resolve4Credit (s : Link M A N O N6 R6 D6 Ow OU) : Bool → Prop
   | pending : Resolve4Credit s true
   | credit (credit : Link.has_resolution_credit mem s false = ok true) : Resolve4Credit s false
 
 /-- What `resolve4` does at the place `p` it takes (`at_` is the address's
 own, `count` for none): the row written and the wake asked for, or nothing
 when a new round has no credit. -/
-inductive Resolve4Tail (s : Link M A N O N6 R6 Ow OU) (address : U32) (at_ count p : Usize) :
-    Link M A N O N6 R6 Ow OU → Prop
+inductive Resolve4Tail (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (at_ count p : Usize) :
+    Link M A N O N6 R6 D6 Ow OU → Prop
   | write {rows rowsMut : Slice Neighbour} {before n : Neighbour} {back : Slice Neighbour → N}
-      {put : Neighbour → Slice Neighbour} {ready : U64} {s' : Link M A N O N6 R6 Ow OU}
+      {put : Neighbour → Slice Neighbour} {ready : U64} {s' : Link M A N O N6 R6 D6 Ow OU}
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
       (read : Slice.index_usize rows p = ok before)
       (credit : Resolve4Credit mem s (pendingAt at_ count before))
@@ -88,15 +88,15 @@ inductive Resolve4Tail (s : Link M A N O N6 R6 Ow OU) (address : U32) (at_ count
 
 /-- The place a lookup takes: the one `place_for` gives this host for an
 address with no place, else the address's own while it is not held. -/
-inductive Resolve4Spot (s : Link M A N O N6 R6 Ow OU) (now : U64) (at_ count : Usize) : Usize → Prop
+inductive Resolve4Spot (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (at_ count : Usize) : Usize → Prop
   | fresh {p : Usize} (lacks : at_ = count) (offered : Link.place_for mem s now .Ours = ok p)
       (room : p ≠ count) : Resolve4Spot s now at_ count p
   | own (has : at_ ≠ count) (notHeld : Link.held mem s at_ now = ok false) :
       Resolve4Spot s now at_ count at_
 
 /-- The effect relation of `Link::resolve4`, one constructor per outcome. -/
-inductive Resolve4Run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U32) :
-    Link M A N O N6 R6 Ow OU → Prop
+inductive Resolve4Run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32) :
+    Link M A N O N6 R6 D6 Ow OU → Prop
   /-- An IPv4 group address: nothing. -/
   | group (group : Link.arp_group4 mem s address = ok true) : Resolve4Run s now address s
   /-- Its resolution failed and cools down: nothing. -/
@@ -116,7 +116,7 @@ inductive Resolve4Run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U32)
       (has : at_ ≠ count)
       (held : Link.held mem s at_ now = ok true) : Resolve4Run s now address s
   /-- No place: the link wakes when one frees. -/
-  | full {count at_ : Usize} {freed next : U64} {s' : Link M A N O N6 R6 Ow OU}
+  | full {count at_ : Usize} {freed next : U64} {s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
       (failed : Link.failed4 mem s now address = ok false)
       (addressed : s.addresses_len ≠ 0#usize)
@@ -129,7 +129,7 @@ inductive Resolve4Run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U32)
       (ask : Link.ask_at mem { s with arp_due := next } freed = ok s') :
       Resolve4Run s now address s'
   /-- A place taken: its tail. -/
-  | taken {count at_ p : Usize} {s' : Link M A N O N6 R6 Ow OU}
+  | taken {count at_ p : Usize} {s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
       (failed : Link.failed4 mem s now address = ok false)
       (addressed : s.addresses_len ≠ 0#usize)
@@ -154,7 +154,7 @@ private theorem start_eq (at_ count : Usize) (pending : Bool) (address : U32) (n
   · split <;> rfl
 
 /-- The write the tail makes, as the translation writes it. -/
-private theorem write_of {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {at_ count p : Usize}
+private theorem write_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at_ count p : Usize}
     {pending : Bool}
     (h : (do
       let (s1, as_mut_back) ←
@@ -185,7 +185,7 @@ private theorem write_of {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {at_ 
   obtain ⟨ready, readyAt, h⟩ := Library.bind_ok_inv h
   exact ⟨rowsMut, n, back, put, ready, asMut, write, readyAt, h⟩
 
-private theorem of_write {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {at_ count p : Usize}
+private theorem of_write {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at_ count p : Usize}
     {pending : Bool} {rowsMut : Slice Neighbour} {n : Neighbour} {back : Slice Neighbour → N}
     {put : Neighbour → Slice Neighbour} {ready : U64}
     (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
@@ -214,7 +214,7 @@ private theorem of_write {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {at_ 
 
 /-- The tail, from its run in the translation (the place's test offered as
 `flagOf`). -/
-private theorem tail_of {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {at_ count p : Usize}
+private theorem tail_of {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at_ count p : Usize}
     (flagOf : Neighbour → Result Bool)
     (flag : ∀ before, flagOf before = ok (pendingAt at_ count before))
     (h : (do
@@ -253,15 +253,15 @@ private theorem tail_of {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {at_ c
   obtain ⟨before, read, h⟩ := Library.bind_ok_inv h
   rw [flag_eq flagOf at_ count flag before, Std.bind_ok] at h
   by_cases pending : pendingAt at_ count before = true
-  · rw [ite_eq_left (α := Result (Link M A N O N6 R6 Ow OU)) pending] at h
+  · rw [ite_eq_left (α := Result (Link M A N O N6 R6 D6 Ow OU)) pending] at h
     obtain ⟨rowsMut, n, back, put, ready, asMut, write, readyAt, ask⟩ := write_of mem h
     exact .write asRef read (by rw [pending]; exact .pending) asMut write readyAt ask
-  · rw [ite_eq_right (α := Result (Link M A N O N6 R6 Ow OU)) pending] at h
+  · rw [ite_eq_right (α := Result (Link M A N O N6 R6 D6 Ow OU)) pending] at h
     have settled : pendingAt at_ count before = false := by simpa using pending
     obtain ⟨hasCredit, credit, h⟩ := Library.bind_ok_inv h
     cases hasCredit with
     | true =>
-      rw [ite_eq_left (α := Result (Link M A N O N6 R6 Ow OU)) rfl] at h
+      rw [ite_eq_left (α := Result (Link M A N O N6 R6 D6 Ow OU)) rfl] at h
       obtain ⟨rowsMut, n, back, put, ready, asMut, write, readyAt, ask⟩ := write_of mem h
       exact .write asRef read (by rw [settled]; exact .credit credit) asMut write readyAt ask
     | false =>
@@ -269,7 +269,7 @@ private theorem tail_of {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {at_ c
       cases Result.ok_injective h
       exact .noCredit asRef read settled credit
 
-private theorem of_tail {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {at_ count p : Usize}
+private theorem of_tail {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {at_ count p : Usize}
     (flagOf : Neighbour → Result Bool)
     (flag : ∀ before, flagOf before = ok (pendingAt at_ count before))
     (run : Resolve4Tail mem s address at_ count p s') :
@@ -310,19 +310,19 @@ private theorem of_tail {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {at_ c
     generalize pendingAt at_ count _ = p at credit readyAt ask ⊢
     cases credit with
     | pending =>
-      rw [ite_eq_left (α := Result (Link M A N O N6 R6 Ow OU)) rfl]
+      rw [ite_eq_left (α := Result (Link M A N O N6 R6 D6 Ow OU)) rfl]
       exact of_write mem asMut write readyAt ask
     | credit credit =>
-      rw [ite_eq_right (α := Result (Link M A N O N6 R6 Ow OU)) Bool.false_ne_true, credit, Std.bind_ok,
-        ite_eq_left (α := Result (Link M A N O N6 R6 Ow OU)) rfl]
+      rw [ite_eq_right (α := Result (Link M A N O N6 R6 D6 Ow OU)) Bool.false_ne_true, credit, Std.bind_ok,
+        ite_eq_left (α := Result (Link M A N O N6 R6 D6 Ow OU)) rfl]
       exact of_write mem asMut write readyAt ask
   | noCredit asRef read settled credit =>
     rw [asRef, Std.bind_ok, read, Std.bind_ok, flag, Std.bind_ok, settled,
-      ite_eq_right (α := Result (Link M A N O N6 R6 Ow OU)) Bool.false_ne_true,
-      credit, Std.bind_ok, ite_eq_right (α := Result (Link M A N O N6 R6 Ow OU)) Bool.false_ne_true]
+      ite_eq_right (α := Result (Link M A N O N6 R6 D6 Ow OU)) Bool.false_ne_true,
+      credit, Std.bind_ok, ite_eq_right (α := Result (Link M A N O N6 R6 D6 Ow OU)) Bool.false_ne_true]
 
-private theorem resolve4_to_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U32)
-    (s' : Link M A N O N6 R6 Ow OU) (h : Link.resolve4 mem s now address = ok s') :
+private theorem resolve4_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32)
+    (s' : Link M A N O N6 R6 D6 Ow OU) (h : Link.resolve4 mem s now address = ok s') :
     Resolve4Run mem s now address s' := by
   unfold Link.resolve4 at h
   obtain ⟨isGroup, group, h⟩ := Library.bind_ok_inv h
@@ -373,8 +373,8 @@ private theorem resolve4_to_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (addr
         (tail_of mem _ (fun before => by
           unfold pendingAt; rw [ite_eq_right lacks, ite_eq_right lacks]; cases before.kept <;> rfl) h)
 
-private theorem resolve4_of_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U32)
-    (s' : Link M A N O N6 R6 Ow OU) (run : Resolve4Run mem s now address s') :
+private theorem resolve4_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32)
+    (s' : Link M A N O N6 R6 D6 Ow OU) (run : Resolve4Run mem s now address s') :
     Link.resolve4 mem s now address = ok s' := by
   unfold Link.resolve4
   cases run with
@@ -403,8 +403,8 @@ private theorem resolve4_of_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (addr
       exact of_tail mem _ (fun before => by
         unfold pendingAt; rw [ite_eq_right has, ite_eq_right has]; cases before.kept <;> rfl) tail
 
-theorem resolve4_effect (s : Link M A N O N6 R6 Ow OU) (now : U64) (address : U32)
-    (s' : Link M A N O N6 R6 Ow OU) :
+theorem resolve4_effect (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32)
+    (s' : Link M A N O N6 R6 D6 Ow OU) :
     Link.resolve4 mem s now address = ok s' ↔ Resolve4Run mem s now address s' :=
   ⟨resolve4_to_run mem s now address s', resolve4_of_run mem s now address s'⟩
 

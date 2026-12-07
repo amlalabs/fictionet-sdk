@@ -1,5 +1,5 @@
 theorem LinkLayerNdBridge.link_meets_rfc
-statement 2770891988
+statement 3633886654
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040
@@ -1308,7 +1308,7 @@ spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_1 9972373924833131775
 spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_6 7607849267245363283
 
 theorem LinkStationSend.wrap_sends
-statement 28817786
+statement 1087254296
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.ofWire 16304475292387999300
 spec Link.Spec.Wire Link.u16 9053811777824134339

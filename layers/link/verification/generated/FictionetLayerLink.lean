@@ -50,7 +50,6 @@ public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.elapsed
 public import FictionetLayerLink.Groups.nd_NO_DEST6
-public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.nd_Nd_routers_len
 public import FictionetLayerLink.Groups.nd_Nd_cache_len
@@ -80,7 +79,7 @@ public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.Link_owe_up
-public import FictionetLayerLink.Groups.nd_Nd_dest_place_loop
+public import FictionetLayerLink.Groups.nd_Nd_dest_place
 public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.nd_same_link
 public import FictionetLayerLink.Groups.nd_DRAW_OCTETS
@@ -243,6 +242,7 @@ public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.memory_Config_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCmpPartialEqConfig_eq
 public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerLink.Groups.nd_DESTS6
 public import FictionetLayerLink.Groups.nd_ROUTERS6
 public import FictionetLayerLink.Groups.nd_ADDRESSES6
 public import FictionetLayerLink.Groups.nd_NEIGHBOURS6

@@ -83,14 +83,14 @@ private theorem forall2_snoc_left {α β : Type} {R : α → β → Prop} :
 /-! ## 1. `IpArena` storage laws and `Stack.new` constructor decomposition -/
 
 abbrev LinkMem :=
-  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
 abbrev ArrayLink :=
   fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
     (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-    (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+    (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
     (Std.Array fictionet_layer_link.Owed 8#usize)
     (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
@@ -99,7 +99,7 @@ abbrev ArrayLinkArenas :=
     (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-    (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+    (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
     (Std.Array fictionet_layer_link.Owed 8#usize)
     (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
@@ -256,6 +256,8 @@ private theorem link_new_initial_fields
       obtain ⟨s1_cache, _, hnd⟩ := bind_eq_ok_elim hnd
       obtain ⟨⟨s_rt, back_rt⟩, hmut_rt, hnd⟩ := bind_eq_ok_elim hnd
       obtain ⟨s1_rt, hfill_rt, hnd⟩ := bind_eq_ok_elim hnd
+      obtain ⟨⟨s_d, back_d⟩, _, hnd⟩ := bind_eq_ok_elim hnd
+      obtain ⟨s1_d, _, hnd⟩ := bind_eq_ok_elim hnd
       simp only [Result.ok.injEq] at hnd
       subst hnd
       have hmut_rt_eq : (s_rt, back_rt) = (arenas.routers6.to_slice, LinkLayerState.arrayMutBack arenas.routers6) := by
@@ -393,7 +395,7 @@ private theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
     (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-    (Std.Array fictionet_layer_link.nd.Router6 2#usize)
+    (Std.Array fictionet_layer_link.nd.Router6 2#usize) (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
     (Std.Array fictionet_layer_link.Owed 8#usize)
     (Std.Array fictionet_layer_link.OwedUp 32#usize))
     (hrt : nd_st.routers.val = List.replicate 2 fictionet_layer_link.nd.NO_ROUTER6)
@@ -738,7 +740,7 @@ theorem stack_new_parts
     (hmtu_hi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
     (start : Stack.new medium address mtu source 0#u64 = ok (some st)) :
     (∃ larenas,
-      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32.arrays =
+      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
         ok larenas ∧
       fictionet_layer_link.Link.new LinkMem fictionet_layer_link.memory.Config.DEFAULT
         larenas medium address source = ok (some st.link)) ∧
@@ -926,7 +928,7 @@ private theorem net_stack_new_parts
     (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
     (run : netStackNew medium address mtu loopback source = ok (some stack)) :
     (∃ arenas,
-      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32.arrays =
+      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
         ok arenas ∧
       fictionet_layer_link.Link.new LinkMem fictionet_layer_link.memory.Config.DEFAULT
         arenas medium address source = ok (some stack.link)) ∧

@@ -38,24 +38,24 @@ export Machines (callNow call_time_eq callNow_val callNow_of_lt callNow_callNow 
 
 /-- `memory::Arrays`'s `Memory` instance. -/
 abbrev Mem :=
-  memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+  memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
 /-- `Link<Arrays>`. -/
 abbrev ArrayLink :=
   fictionet_layer_link.Link memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
-    (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
+    (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize) (Std.Array nd.Dest6 8#usize)
     (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
 /-- `Nd<Arrays>`. -/
 abbrev ArrayNd :=
   nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
-    (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
+    (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize) (Std.Array nd.Dest6 8#usize)
     (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
 /-- `Arenas<Arrays>`. -/
 abbrev ArrayArenas :=
   memory.Arenas memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
-    (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
+    (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize) (Std.Array nd.Dest6 8#usize)
     (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
 /-- `Takes` instance for `ArrayLink`. -/
@@ -96,6 +96,11 @@ instance : Inhabited OwedUp := ⟨NOTHING_UP⟩
     Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref a = ok a.to_slice := rfl
 @[simp] theorem mem_routers_mut (a : Std.Array nd.Router6 2#usize) :
     Mem.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut a =
+      Array.Insts.CoreConvertAsMutSlice.as_mut a := rfl
+@[simp] theorem mem_dests_ref (a : Std.Array nd.Dest6 8#usize) :
+    Mem.coreconvertAsRefSelf_Destinations6SliceDest6Inst.as_ref a = ok a.to_slice := rfl
+@[simp] theorem mem_dests_mut (a : Std.Array nd.Dest6 8#usize) :
+    Mem.coreconvertAsMutSelf_Destinations6SliceDest6Inst.as_mut a =
       Array.Insts.CoreConvertAsMutSlice.as_mut a := rfl
 @[simp] theorem mem_owed_ref (a : Std.Array Owed 8#usize) :
     Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref a = ok a.to_slice := rfl

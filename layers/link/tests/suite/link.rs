@@ -582,7 +582,7 @@ fn ipv4_addresses_come_and_go_through_the_call() {
 }
 
 /// A link's arenas in vectors, sized at run time.
-struct Heap;
+pub(super) struct Heap;
 
 impl fictionet_layer_link::Memory for Heap {
     type Addresses = Vec<u32>;
@@ -590,13 +590,14 @@ impl fictionet_layer_link::Memory for Heap {
     type Own = Vec<fictionet_layer_link::nd::Own>;
     type Neighbours6 = Vec<fictionet_layer_link::nd::Neighbour6>;
     type Routers6 = Vec<fictionet_layer_link::nd::Router6>;
+    type Destinations6 = Vec<fictionet_layer_link::nd::Dest6>;
     type Owed = Vec<fictionet_layer_link::Owed>;
     type OwedUp = Vec<fictionet_layer_link::OwedUp>;
 }
 
 /// Arenas of vectors with the places `layout` gives for `config`, less
 /// one in the arena `short` names (`None`: none short).
-fn heap(config: &Config, short: Option<usize>) -> Arenas<Heap> {
+pub(super) fn heap(config: &Config, short: Option<usize>) -> Arenas<Heap> {
     let need = fictionet_layer_link::layout(config);
     let less = |n: usize, i: usize| if short == Some(i) { n - 1 } else { n };
     Arenas {
@@ -607,6 +608,7 @@ fn heap(config: &Config, short: Option<usize>) -> Arenas<Heap> {
         routers6: vec![fictionet_layer_link::nd::NO_ROUTER6; less(need.routers6, 4)],
         owed: vec![fictionet_layer_link::NOTHING_OWED; less(need.owed, 5)],
         owed_up: vec![fictionet_layer_link::NOTHING_UP; less(need.owed_up, 6)],
+        destinations6: vec![fictionet_layer_link::nd::NO_DEST6; less(need.destinations6, 7)],
     }
 }
 
@@ -621,6 +623,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         addresses6: 1,
         neighbours6: 2,
         routers6: 2,
+        destinations6: fictionet_layer_link::nd::DESTS6,
         owed: 2,
         upward_notices: 2,
         ..Config::DEFAULT
@@ -629,7 +632,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         Link::new(&config, a, Medium::Ethernet, OURS, super::nd_source(1)).is_some()
     };
     assert!(make(heap(&config, None)));
-    for arena in 0..7 {
+    for arena in 0..8 {
         assert!(!make(heap(&config, Some(arena))), "arena {arena} short");
     }
     let none = Config {
@@ -638,6 +641,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         addresses6: 0,
         neighbours6: 0,
         routers6: 0,
+        destinations6: fictionet_layer_link::nd::DESTS6,
         owed: 0,
         upward_notices: 0,
         ..Config::DEFAULT
@@ -661,6 +665,7 @@ fn the_cache_and_the_ring_are_the_arenas_sizes() {
         addresses6: 1,
         neighbours6: 1,
         routers6: 1,
+        destinations6: fictionet_layer_link::nd::DESTS6,
         owed: 2,
         upward_notices: 2,
         ..Config::DEFAULT
@@ -965,4 +970,37 @@ fn a_failed_arp_entry_honors_the_configured_hold_time() {
     assert!(drain(&mut link, failed).is_empty());
     let rows: &[fictionet_layer_link::Neighbour] = link.neighbours.as_ref();
     assert_eq!(rows[0].until, expires);
+}
+
+#[test]
+fn the_ipv6_destination_cache_uses_its_configured_capacity() {
+    for capacity in [12, 0] {
+        let config = Config {
+            destinations6: capacity,
+            ..Config::DEFAULT
+        };
+        let mut link = Link::new(
+            &config,
+            heap(&config, None),
+            Medium::Ethernet,
+            OURS,
+            super::nd_source(1),
+        )
+        .unwrap();
+        let destination = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+        let hop = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
+        for offset in 0..capacity.max(1) {
+            link.nd.set_dest(destination + offset as u128, hop);
+        }
+        for offset in 0..capacity {
+            assert_eq!(link.nd.first_hop(destination + offset as u128), Some(hop));
+        }
+        link.nd.set_dest(destination + capacity as u128, hop);
+        assert_eq!(link.nd.first_hop(destination), None);
+        if capacity != 0 {
+            assert_eq!(link.nd.first_hop(destination + capacity as u128), Some(hop));
+            link.nd.drop_router(hop);
+            assert_eq!(link.nd.first_hop(destination + capacity as u128), None);
+        }
+    }
 }

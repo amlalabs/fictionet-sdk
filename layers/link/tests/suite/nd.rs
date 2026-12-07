@@ -535,6 +535,7 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
         type Own = <Arrays as Memory>::Own;
         type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; 9];
         type Routers6 = <Arrays as Memory>::Routers6;
+        type Destinations6 = <Arrays as Memory>::Destinations6;
         type Owed = <Arrays as Memory>::Owed;
         type OwedUp = Vec<fictionet_layer_link::OwedUp>;
     }
@@ -551,6 +552,7 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
             own: defaults.own,
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; 9],
             routers6: defaults.routers6,
+            destinations6: defaults.destinations6,
             owed: defaults.owed,
             owed_up: vec![
                 fictionet_layer_link::NOTHING_UP;
@@ -1142,7 +1144,7 @@ fn redirect(target: u128, destination: u128, tlla: Option<[u8; 6]>) -> Vec<u8> {
 
 /// A packet from `ME` to `destination` through the router: wrapped by the
 /// link, which keeps the destination's first hop.
-fn send_through_router(l: &mut Link<Arrays>, destination: u128) {
+fn send_through_router<M: Memory>(l: &mut Link<M>, destination: u128) {
     let ra = icmp6(
         OURS,
         PEER,
@@ -1713,6 +1715,7 @@ impl<const ARP: usize, const ND: usize> Memory for NeighbourTables<ARP, ND> {
     type Own = <Arrays as Memory>::Own;
     type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; ND];
     type Routers6 = <Arrays as Memory>::Routers6;
+    type Destinations6 = <Arrays as Memory>::Destinations6;
     type Owed = <Arrays as Memory>::Owed;
     type OwedUp = Vec<fictionet_layer_link::OwedUp>;
 }
@@ -1731,6 +1734,7 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
             own: defaults.own,
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; ND],
             routers6: defaults.routers6,
+            destinations6: defaults.destinations6,
             owed: defaults.owed,
             owed_up: vec![
                 fictionet_layer_link::NOTHING_UP;
@@ -2020,4 +2024,164 @@ fn advertised_neighbour_timers_are_kept_within_bounds() {
         },
     );
     assert_eq!(l.nd.base_reachable_ms, 3_600_000);
+}
+
+fn assigned_with_destinations(capacity: usize) -> Link<super::link::Heap> {
+    let config = Config {
+        destinations6: capacity,
+        ..Config::DEFAULT
+    };
+    let mut l = Link::new(
+        &config,
+        super::link::heap(&config, None),
+        Medium::Ethernet,
+        OURS,
+        super::nd_source(7),
+    )
+    .expect("configured arenas");
+    install(&mut l, ME);
+    drain(&mut l, 0);
+    drain(&mut l, 1000);
+    drain(&mut l, 2000);
+    assert!(l.nd.own_in(ME, OwnState::Assigned));
+    l
+}
+
+fn send_ipv6<M: Memory>(l: &mut Link<M>, now: u64, next_hop: u128, destination: u128) {
+    let mut out = vec![0u8; HEADER + 40];
+    out[HEADER] = 0x60;
+    out[HEADER + 8..HEADER + 24].copy_from_slice(&ME.to_be_bytes());
+    out[HEADER + 24..HEADER + 40].copy_from_slice(&destination.to_be_bytes());
+    assert!(matches!(l.header(&hop(next_hop)), Sending::Now(_)));
+    l.wrap(now, &hop(next_hop), &mut out);
+}
+
+#[test]
+fn destination_arena_capacities_work_through_redirect_and_send() {
+    let far = |n: u128| 0x2001_0db8_0000_0000_0000_0000_0000_0100 + n;
+
+    // Zero capacity: sends succeed without caching, Redirect is ignored, and
+    // router collection runs cleanly.
+    let mut zero = assigned_with_destinations(0);
+    send_through_router(&mut zero, far(0));
+    assert_eq!(zero.nd.first_hop(far(0)), None);
+    let redir0 = icmp6(
+        OURS,
+        PEER,
+        ROUTER,
+        ME,
+        255,
+        &redirect(YOU, far(0), Some(OTHER)),
+    );
+    assert!(matches!(
+        zero.arrive(2200, Wire { bytes: &redir0 }),
+        Arrival::Done
+    ));
+    assert_eq!(zero.nd.first_hop(far(0)), None);
+    assert_eq!(zero.nd.entry(YOU), None);
+    assert_eq!(zero.destination(&Address::v6(YOU)), None);
+    zero.nd.drop_router(ROUTER);
+    assert_eq!(zero.nd.first_hop(far(0)), None);
+
+    // Nondefault small capacity (2): caches up to 2 entries, follows a Redirect
+    // from the cached first hop, updates send lookup, evicts on overflow, and
+    // drops collected router entries when the router expires.
+    let mut two = assigned_with_destinations(2);
+    send_through_router(&mut two, far(0));
+    send_through_router(&mut two, far(1));
+    assert_eq!(two.nd.first_hop(far(0)), Some(ROUTER));
+    assert_eq!(two.nd.first_hop(far(1)), Some(ROUTER));
+
+    let redir = icmp6(
+        OURS,
+        PEER,
+        ROUTER,
+        ME,
+        255,
+        &redirect(YOU, far(0), Some(OTHER)),
+    );
+    assert!(matches!(
+        two.arrive(2200, Wire { bytes: &redir }),
+        Arrival::Done
+    ));
+    assert_eq!(two.nd.first_hop(far(0)), Some(YOU));
+    assert_eq!(two.destination(&Address::v6(YOU)), Some(OTHER));
+    send_ipv6(&mut two, 2250, YOU, far(0));
+    assert_eq!(two.nd.first_hop(far(0)), Some(YOU));
+
+    // Adding a 3rd destination evicts the oldest (far(0)); a subsequent Redirect
+    // for far(0) is no longer from a cached first hop and is ignored.
+    send_through_router(&mut two, far(2));
+    assert_eq!(two.nd.first_hop(far(0)), None);
+    assert_eq!(two.nd.first_hop(far(1)), Some(ROUTER));
+    assert_eq!(two.nd.first_hop(far(2)), Some(ROUTER));
+    let other_target = YOU + 1;
+    let stale_redir = icmp6(
+        OURS,
+        PEER,
+        ROUTER,
+        ME,
+        255,
+        &redirect(other_target, far(0), Some(OTHER)),
+    );
+    assert!(matches!(
+        two.arrive(
+            2300,
+            Wire {
+                bytes: &stale_redir
+            }
+        ),
+        Arrival::Done
+    ));
+    assert_eq!(two.nd.first_hop(far(0)), None);
+    assert_eq!(two.nd.entry(other_target), None);
+
+    // Router withdrawal collects remaining entries routed via ROUTER.
+    let expired = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 0, 0, 0, Some(PEER), None),
+    );
+    two.arrive(2350, Wire { bytes: &expired });
+    assert_eq!(two.nd.first_hop(far(1)), None);
+    assert_eq!(two.nd.first_hop(far(2)), None);
+
+    // Nondefault larger capacity (12): holds more than the default 8 entries,
+    // updates via Redirect, evicts only after the 12th slot fills, and leaves
+    // redirected entries intact on router collection.
+    let mut twelve = assigned_with_destinations(12);
+    for i in 0..10u128 {
+        send_through_router(&mut twelve, far(i));
+    }
+    let redir9 = icmp6(
+        OURS,
+        PEER,
+        ROUTER,
+        ME,
+        255,
+        &redirect(YOU, far(9), Some(OTHER)),
+    );
+    assert!(matches!(
+        twelve.arrive(2200, Wire { bytes: &redir9 }),
+        Arrival::Done
+    ));
+    assert_eq!(twelve.nd.first_hop(far(9)), Some(YOU));
+    assert_eq!(twelve.destination(&Address::v6(YOU)), Some(OTHER));
+
+    send_through_router(&mut twelve, far(10));
+    send_through_router(&mut twelve, far(11));
+    assert_eq!(twelve.nd.first_hop(far(0)), Some(ROUTER));
+    assert_eq!(twelve.nd.first_hop(far(9)), Some(YOU));
+
+    send_through_router(&mut twelve, far(12));
+    assert_eq!(twelve.nd.first_hop(far(0)), None);
+    assert_eq!(twelve.nd.first_hop(far(9)), Some(YOU));
+    assert_eq!(twelve.nd.first_hop(far(12)), Some(ROUTER));
+
+    twelve.nd.drop_router(ROUTER);
+    assert_eq!(twelve.nd.first_hop(far(9)), Some(YOU));
+    assert_eq!(twelve.nd.first_hop(far(12)), None);
 }

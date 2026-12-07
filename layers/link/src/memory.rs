@@ -11,7 +11,8 @@
 //! a memory of arrays of [`Config::DEFAULT`]'s sizes.
 
 use crate::nd::{
-    ADDRESSES6, NEIGHBOURS6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, ROUTERS6, Router6,
+    ADDRESSES6, DESTS6, Dest6, NEIGHBOURS6, NO_DEST6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6,
+    Neighbour6, Own, ROUTERS6, Router6,
 };
 use crate::{
     ADDRESSES, NEIGHBOURS, NO_NEIGHBOUR, NOTHING_OWED, NOTHING_UP, Neighbour, OWED, OWED_UP, Owed,
@@ -32,6 +33,8 @@ pub trait Memory: Sized {
     type Neighbours6: AsRef<[Neighbour6]> + AsMut<[Neighbour6]>;
     /// The Default Router List (RFC 4861 section 5.1): a table arena.
     type Routers6: AsRef<[Router6]> + AsMut<[Router6]>;
+    /// The IPv6 Destination Cache.
+    type Destinations6: AsRef<[Dest6]> + AsMut<[Dest6]>;
     /// The frames of the link's own it owes (ARP and Neighbor Discovery
     /// messages): a table arena, a ring.
     type Owed: AsRef<[Owed]> + AsMut<[Owed]>;
@@ -53,6 +56,8 @@ pub struct Config {
     pub neighbours6: usize,
     /// How many default routers are kept.
     pub routers6: usize,
+    /// How many IPv6 destinations have cached next hops.
+    pub destinations6: usize,
     /// How many frames of its own the link keeps owed at once. One more
     /// is not sent, as one lost on the way.
     pub owed: usize,
@@ -67,13 +72,15 @@ pub struct Config {
 impl Config {
     /// Four addresses of each family, eight neighbours of each, two
     /// default routers ("A host MUST retain at least two router
-    /// addresses", RFC 4861 section 6.3.4) and eight frames owed.
+    /// addresses", RFC 4861 section 6.3.4), eight cached IPv6 destinations,
+    /// and eight frames owed.
     pub const DEFAULT: Self = Self {
         addresses: ADDRESSES,
         neighbours: NEIGHBOURS,
         addresses6: ADDRESSES6,
         neighbours6: NEIGHBOURS6,
         routers6: ROUTERS6,
+        destinations6: DESTS6,
         owed: OWED,
         unreachable_ms: crate::UNREACHABLE_DEFAULT_MS,
         upward_notices: OWED_UP,
@@ -94,6 +101,8 @@ pub struct Layout {
     pub neighbours6: usize,
     /// Places in the Default Router List.
     pub routers6: usize,
+    /// Places in the IPv6 Destination Cache.
+    pub destinations6: usize,
     /// Places for frames owed.
     pub owed: usize,
     /// How many ordinary notices may be owed up at once.
@@ -129,6 +138,7 @@ pub const fn layout(config: &Config) -> Layout {
         addresses6: config.addresses6,
         neighbours6: at_least_one(config.neighbours6),
         routers6: at_least_one(config.routers6),
+        destinations6: config.destinations6,
         owed: at_least_one(config.owed),
         upward_notices: config.upward_notices,
         owed_up: owed_up_places(
@@ -152,6 +162,8 @@ pub struct Arenas<M: Memory> {
     pub neighbours6: M::Neighbours6,
     /// The Default Router List.
     pub routers6: M::Routers6,
+    /// The IPv6 Destination Cache.
+    pub destinations6: M::Destinations6,
     /// The frames owed.
     pub owed: M::Owed,
     /// The notices owed up.
@@ -177,6 +189,9 @@ impl<M: Memory> Arenas<M> {
         if self.routers6.as_ref().len() < layout.routers6 {
             return false;
         }
+        if self.destinations6.as_ref().len() < layout.destinations6 {
+            return false;
+        }
         if self.owed.as_ref().len() < layout.owed {
             return false;
         }
@@ -200,6 +215,7 @@ impl Memory for Arrays {
     type Own = [Own; ADDRESSES6];
     type Neighbours6 = [Neighbour6; NEIGHBOURS6];
     type Routers6 = [Router6; ROUTERS6];
+    type Destinations6 = [Dest6; DESTS6];
     type Owed = [Owed; OWED];
     type OwedUp = [OwedUp; layout(&Config::DEFAULT).owed_up];
 }
@@ -214,6 +230,7 @@ impl Arenas<Arrays> {
             own: [NO_OWN; ADDRESSES6],
             neighbours6: [NO_NEIGHBOUR6; NEIGHBOURS6],
             routers6: [NO_ROUTER6; ROUTERS6],
+            destinations6: [NO_DEST6; DESTS6],
             owed: [NOTHING_OWED; OWED],
             owed_up: [NOTHING_UP; layout(&Config::DEFAULT).owed_up],
         }

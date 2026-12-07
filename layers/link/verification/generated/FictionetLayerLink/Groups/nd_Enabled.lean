@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
-public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Loopback
 @[expose] public section
@@ -36,8 +35,8 @@ inductive nd.Enabled where
     Visibility: public -/
 structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)
-  (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) (Clause0_OwedUp : Type _)
-  where
+  (Clause0_Routers6 : Type _) (Clause0_Destinations6 : Type _) (Clause0_Owed :
+  Type _) (Clause0_OwedUp : Type _) where
   own : Clause0_Own
   own_len : Std.Usize
   cache : Clause0_Neighbours6
@@ -53,7 +52,7 @@ structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   solicit_at : Std.U64
   random : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
   generation : Std.U64
-  dests : Array nd.Dest6 8#usize
+  dests : Clause0_Destinations6
   enabled : nd.Enabled
   enabled_at : Std.U64
   rs_delay : Std.U64

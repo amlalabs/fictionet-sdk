@@ -31,7 +31,7 @@ def Stack.learn_neighbour4
   := do
   let (_, l) ←
     fictionet_layer_link.Link.learn
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link address link self.last_now fictionet_layer_link.Insert.Yes
       fictionet_layer_link.Announced.No
   ok { self with link := l }

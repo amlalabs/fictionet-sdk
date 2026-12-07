@@ -23,6 +23,7 @@ public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.discovery_Link_report
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Nd_reachable_router_loop
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetStack.Groups.AUX_GEN_BIT
@@ -57,8 +58,9 @@ def Stack.configure6_loop
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-  8#usize) (Array fictionet_layer_link.OwedUp 32#usize))
+  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
+  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
+  fictionet_layer_link.OwedUp 32#usize))
   (host : fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -81,7 +83,7 @@ def Stack.configure6_loop
     let cidr ← Array.index_usize a i1
     let o ←
       fictionet_layer_link.discovery.Link.report
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         link cidr.address
     let assigned ←
       match o with
@@ -121,7 +123,7 @@ def Stack.configure6 (self : Stack) : Result Stack := do
       do
       let i1 ←
         fictionet_layer_link.nd.Nd.default_router
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           self.link.nd
       ok (self.link, i1)
   let host1 ←

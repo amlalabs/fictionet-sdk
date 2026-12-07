@@ -438,7 +438,7 @@ theorem is_router_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
 
 /-- What `dest_place_loop_spec` gives about `idx`. -/
 structure DestPlaceLoopSpecPost (n : ArrayNd) (dst : U128) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where
-  run : nd.Nd.dest_place_loop n dst at' = ok idx
+  run : nd.dest_place_in_loop n.dests.to_slice dst at' = ok idx
   ge : at'.val ≤ idx.val
   idx_le : idx.val ≤ 8
   found : (idx.val < 8 → ∃ d, n.dests.val[idx.val]? = some d ∧ d.destination = dst)
@@ -448,24 +448,28 @@ theorem dest_place_loop_spec (n : ArrayNd) (dst : U128) :
     ∀ (k : Nat) (at' : Usize), 8 - at'.val = k → at'.val ≤ 8 →
       ∃ idx, DestPlaceLoopSpecPost n dst at' idx := by
   intro k
+  have hlen8 : n.dests.to_slice.len = 8#usize := by
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
   induction k with
   | zero =>
     intro at' hk hle
-    have hnot : ¬ (at' < nd.DESTS6) := by simp [nd.DESTS6]; scalar_tac
-    refine ⟨nd.DESTS6, { run := ?_, ge := by simp [nd.DESTS6]; omega, idx_le := by simp [nd.DESTS6],
-                         found := fun h => by simp [nd.DESTS6] at h,
-                         before := fun j h1 h2 => by simp [nd.DESTS6] at h2; omega }⟩
-    rw [nd.Nd.dest_place_loop.eq_1, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
+    have hnot : ¬ (at' < 8#usize) := by scalar_tac
+    refine ⟨8#usize, { run := ?_, ge := by scalar_tac, idx_le := by scalar_tac,
+                        found := fun h => by scalar_tac,
+                        before := fun j h1 h2 => by scalar_tac }⟩
+    rw [nd.dest_place_in_loop.eq_1, hlen8, ite_eq_right_of_eq_false _ _ (eq_false hnot)]
   | succ k ih =>
     intro at' hk hle
-    have hloop : nd.Nd.dest_place_loop n dst at' = _ := nd.Nd.dest_place_loop.eq_1 ..
-    have hlt : at' < nd.DESTS6 := by simp [nd.DESTS6]; scalar_tac
+    have hloop : nd.dest_place_in_loop n.dests.to_slice dst at' = _ := nd.dest_place_in_loop.eq_1 ..
+    rw [hlen8] at hloop
+    have hlt : at' < 8#usize := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)] at hloop
     have hat8 : at'.val < n.dests.val.length := by rw [dests_len_8]; omega
     obtain ⟨d, hd, hdv⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec n.dests at' (by simp; omega))
+      (Slice.index_usize_spec n.dests.to_slice at' (by simp [Slice.length, Array.val_to_slice]; omega))
     rw [hd, Std.bind_ok] at hloop
-    have hget : n.dests.val[at'.val]? = some d := by rw [List.getElem?_eq_getElem hat8, hdv]
+    have hget : n.dests.val[at'.val]? = some d := by
+      rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hdv; rw [hdv]
     by_cases heq : d.destination = dst
     · rw [ite_eq_left_of_eq_true _ _ (eq_true heq)] at hloop
       exact ⟨at', { run := hloop.trans rfl, ge := le_refl _, idx_le := hle,
@@ -496,7 +500,8 @@ theorem dest_place_spec (n : ArrayNd) (dst : U128) :
   have hne := hpost.before
   refine ⟨idx, { run := ?_, idx_le := hpost.idx_le, found := hpost.found,
                  before := fun j hj => hne j (Nat.zero_le _) hj }⟩
-  unfold nd.Nd.dest_place
+  unfold nd.Nd.dest_place nd.dest_place_in
+  simp only [array_as_ref_eq, Std.bind_ok]
   exact hpost.run
 
 /-- Updating slot `i` in a unique-keyed table (`cache`, `routers`, `dests`) updates `List.find?`
@@ -573,36 +578,47 @@ theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 
       ∀ d1 d2, n.dests.val[i]? = some d1 → n.dests.val[j]? = some d2 →
         d1.destination ≠ 0#u128 → d2.destination ≠ 0#u128 → d1.destination ≠ d2.destination) :
     ∃ (n' : ArrayNd) (at2 : Usize), SetDestPurePost n dst hop n' at2 := by
+  have hcap8 : n.dests.to_slice.len = 8#usize := by
+    apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
+  have hcap_nz : ¬ (8#usize = 0#usize) := by decide
   obtain ⟨at0, hp0⟩ := dest_place_spec n dst
   have hat0_lt := hp0.found
   have hat0_ne := hp0.before
   have hat0_le := hp0.idx_le
-  have hd8 : (nd.DESTS6 : Usize) = 8#usize := by simp [nd.DESTS6]
-  by_cases hfound : at0 = nd.DESTS6
-  · have hat0_8 : at0.val = 8 := by rw [hfound, hd8]; rfl
+  by_cases hfound : at0 = 8#usize
+  · have hat0_8 : at0.val = 8 := by rw [hfound]; rfl
     obtain ⟨at1, hp1⟩ := dest_place_spec n 0#u128
     have hat1_lt := hp1.found
     have hat1_ne := hp1.before
     have hat1_le := hp1.idx_le
-    by_cases hemp : at1 = nd.DESTS6
-    · have hat1_8 : at1.val = 8 := by rw [hemp, hd8]; rfl
+    by_cases hemp : at1 = 8#usize
+    · have hat1_8 : at1.val = 8 := by rw [hemp]; rfl
       obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
         (Usize.add_spec (x := n.dest_next) (y := 1#usize) (by scalar_tac))
       obtain ⟨i2, hi2, hi2v⟩ := LinkStationSend.ok_of_spec
-        (Usize.rem_spec (x := i1) (y := nd.DESTS6) (by rw [hd8]; decide))
-      obtain ⟨arr', harr', harr'v⟩ := LinkStationSend.ok_of_spec
-        (Array.update_spec n.dests n.dest_next { destination := dst, hop := hop } (by simp; omega))
+        (Usize.rem_spec (x := i1) (y := 8#usize) (by decide))
+      obtain ⟨sl', hsl', hsl'v⟩ := LinkStationSend.ok_of_spec
+        (Slice.update_spec n.dests.to_slice n.dest_next { destination := dst, hop := hop }
+          (by simp [Slice.length, Array.val_to_slice]; omega))
+      let arr' : Std.Array nd.Dest6 8#usize := arrayMutBack n.dests sl'
+      have harr'v : arr'.val = n.dests.val.set n.dest_next.val { destination := dst, hop := hop } := by
+        have hb : sl'.val = n.dests.val.set n.dest_next.val { destination := dst, hop := hop } := by
+          rw [hsl'v, slice_set_val, Array.val_to_slice]
+        exact (arrayMutBack_val n.dests sl' (by rw [hb, List.length_set, dests_len_8]; rfl)).trans hb
       refine ⟨{ n with dests := arr', dest_next := i2 }, n.dest_next,
-        { run := ?_, at_lt := hnext, frame := rfl, next_lt := ?_, dests_set := ?_, others_ne := ?_, case := ?_ }⟩
+        { run := ?_, at_lt := hnext, frame := rfl, next_lt := ?_, dests_set := harr'v, others_ne := ?_, case := ?_ }⟩
       · unfold nd.Nd.set_dest
-        rw [ite_eq_right_of_eq_false _ _ (eq_false hdst_nz), hp0.run, Std.bind_ok,
+        rw [mem_dests_ref, Std.bind_ok]
+        dsimp only
+        rw [hcap8, ite_eq_right_of_eq_false _ _ (eq_false hdst_nz),
+          ite_eq_right_of_eq_false _ _ (eq_false hcap_nz), hp0.run, Std.bind_ok,
           ite_eq_left_of_eq_true _ _ (eq_true hfound), hp1.run, Std.bind_ok,
-          ite_eq_left_of_eq_true _ _ (eq_true hemp)]
-        simp [hi1, hi2, harr']
+          ite_eq_left_of_eq_true _ _ (eq_true hemp), hi1, Std.bind_ok, hi2, Std.bind_ok]
+        simp only [Std.bind_ok, Std.uncurry_apply_pair, array_as_mut_eq, hsl']
+        rfl
       · dsimp only
-        have hmod : i2.val = i1.val % 8 := by simpa [nd.DESTS6] using hi2v
+        have hmod : i2.val = i1.val % 8 := by simpa using hi2v
         omega
-      · rw [harr'v, array_set_val]
       · intro j hj _ d hd; exact hat0_ne j (by omega) d hd
       · right
         have hlt : n.dest_next.val < n.dests.val.length := by rw [dests_len_8]; omega
@@ -610,32 +626,54 @@ theorem set_dest_pure (n : ArrayNd) (dst hop : U128) (hnext : n.dest_next.val < 
         have hget : n.dests.val[n.dest_next.val]? = some d := List.getElem?_eq_getElem hlt
         exact ⟨d, hget, hat1_ne n.dest_next.val (by omega) d hget, hat0_ne n.dest_next.val (by omega) d hget⟩
     · have hat1_lt8 : at1.val < 8 := by
-        have : at1.val ≠ 8 := fun e => hemp (UScalar.eq_of_val_eq (by rw [hd8]; exact e))
+        have : at1.val ≠ 8 := fun e => hemp (UScalar.eq_of_val_eq e)
         omega
-      obtain ⟨arr', harr', harr'v⟩ := LinkStationSend.ok_of_spec
-        (Array.update_spec n.dests at1 { destination := dst, hop := hop } (by simp; omega))
+      obtain ⟨sl', hsl', hsl'v⟩ := LinkStationSend.ok_of_spec
+        (Slice.update_spec n.dests.to_slice at1 { destination := dst, hop := hop }
+          (by simp [Slice.length, Array.val_to_slice]; omega))
+      let arr' : Std.Array nd.Dest6 8#usize := arrayMutBack n.dests sl'
+      have harr'v : arr'.val = n.dests.val.set at1.val { destination := dst, hop := hop } := by
+        have hb : sl'.val = n.dests.val.set at1.val { destination := dst, hop := hop } := by
+          rw [hsl'v, slice_set_val, Array.val_to_slice]
+        exact (arrayMutBack_val n.dests sl' (by rw [hb, List.length_set, dests_len_8]; rfl)).trans hb
       refine ⟨{ n with dests := arr' }, at1,
         { run := ?_, at_lt := hat1_lt8, frame := rfl, next_lt := hnext,
-          dests_set := by rw [harr'v, array_set_val], others_ne := ?_, case := ?_ }⟩
+          dests_set := harr'v, others_ne := ?_, case := ?_ }⟩
       · unfold nd.Nd.set_dest
-        rw [ite_eq_right_of_eq_false _ _ (eq_false hdst_nz), hp0.run, Std.bind_ok,
+        rw [mem_dests_ref, Std.bind_ok]
+        dsimp only
+        rw [hcap8, ite_eq_right_of_eq_false _ _ (eq_false hdst_nz),
+          ite_eq_right_of_eq_false _ _ (eq_false hcap_nz), hp0.run, Std.bind_ok,
           ite_eq_left_of_eq_true _ _ (eq_true hfound), hp1.run, Std.bind_ok,
           ite_eq_right_of_eq_false _ _ (eq_false hemp)]
-        simp [harr']
+        simp only [Std.bind_ok, Std.uncurry_apply_pair, array_as_mut_eq, hsl']
+        rfl
       · intro j hj _ d hd; exact hat0_ne j (by omega) d hd
       · left; obtain ⟨d, hd, hdz⟩ := hat1_lt hat1_lt8; exact ⟨d, hd, Or.inr hdz⟩
   · have hat0_lt8 : at0.val < 8 := by
-      have : at0.val ≠ 8 := fun e => hfound (UScalar.eq_of_val_eq (by rw [hd8]; exact e))
+      have : at0.val ≠ 8 := fun e => hfound (UScalar.eq_of_val_eq e)
       omega
-    obtain ⟨arr', harr', harr'v⟩ := LinkStationSend.ok_of_spec
-      (Array.update_spec n.dests at0 { destination := dst, hop := hop } (by simp; omega))
+    obtain ⟨sl', hsl', hsl'v⟩ := LinkStationSend.ok_of_spec
+      (Slice.update_spec n.dests.to_slice at0 { destination := dst, hop := hop }
+        (by simp [Slice.length, Array.val_to_slice]; omega))
+    let arr' : Std.Array nd.Dest6 8#usize := arrayMutBack n.dests sl'
+    have harr'v : arr'.val = n.dests.val.set at0.val { destination := dst, hop := hop } := by
+      have hb : sl'.val = n.dests.val.set at0.val { destination := dst, hop := hop } := by
+        rw [hsl'v, slice_set_val, Array.val_to_slice]
+      exact (arrayMutBack_val n.dests sl' (by rw [hb, List.length_set, dests_len_8]; rfl)).trans hb
     obtain ⟨d0, hd0, hd0_eq⟩ := hat0_lt hat0_lt8
     refine ⟨{ n with dests := arr' }, at0,
       { run := ?_, at_lt := hat0_lt8, frame := rfl, next_lt := hnext,
-        dests_set := by rw [harr'v, array_set_val], others_ne := ?_, case := ?_ }⟩
+        dests_set := harr'v, others_ne := ?_, case := ?_ }⟩
     · unfold nd.Nd.set_dest
-      rw [ite_eq_right_of_eq_false _ _ (eq_false hdst_nz), hp0.run, Std.bind_ok]
-      simp [hfound, harr']
+      rw [mem_dests_ref, Std.bind_ok]
+      dsimp only
+      rw [hcap8, ite_eq_right_of_eq_false _ _ (eq_false hdst_nz),
+        ite_eq_right_of_eq_false _ _ (eq_false hcap_nz), hp0.run, Std.bind_ok,
+        ite_eq_right_of_eq_false _ _ (eq_false hfound), Std.bind_ok,
+        ite_eq_right_of_eq_false _ _ (eq_false hfound)]
+      simp only [Std.bind_ok, Std.uncurry_apply_pair, array_as_mut_eq, hsl']
+      rfl
     · intro j hj hjne d hd heq
       exact hnodup j at0.val hj hat0_lt8 hjne d d0 hd hd0 (heq ▸ hdst_nz) (hd0_eq ▸ hdst_nz) (heq.trans hd0_eq.symm)
     · exact Or.inl ⟨d0, hd0, Or.inl hd0_eq⟩
@@ -767,64 +805,66 @@ theorem set_dest_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         simp [had, hned, inv.dests_eq]
 
 theorem drop_router_loop_spec (router : U128) :
-    ∀ (k : Nat) (n : ArrayNd) (at' : Usize), 8 - at'.val = k → at'.val ≤ 8 →
-      ∃ n', nd.Nd.drop_router_loop n router at' = ok n' ∧
-        n' = { n with dests := n'.dests } ∧
-        (∀ j < 8, n'.dests.val[j]? =
-          if at'.val ≤ j then (n.dests.val[j]?).map (fun d => if d.hop = router then nd.NO_DEST6 else d)
-          else n.dests.val[j]?) := by
+    ∀ (k : Nat) (s : Slice nd.Dest6) (at' : Usize),
+      s.val.length = 8 → 8 - at'.val = k → at'.val ≤ 8 →
+      ∃ s', nd.Nd.drop_router_loop router at' s = ok s' ∧
+        s'.val.length = 8 ∧
+        (∀ j < 8, s'.val[j]? =
+          if at'.val ≤ j then (s.val[j]?).map (fun d => if d.hop = router then nd.NO_DEST6 else d)
+          else s.val[j]?) := by
   intro k
   induction k with
   | zero =>
-    intro n at' hk hle
-    rw [nd.Nd.drop_router_loop.eq_1]
-    have hnot : ¬ (at' < nd.DESTS6) := by simp [nd.DESTS6]; scalar_tac
+    intro s at' hlen hk hle
+    have hslen : s.len = 8#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, hlen]
+    rw [nd.Nd.drop_router_loop.eq_1, hslen]
+    have hnot : ¬ (at' < 8#usize) := by scalar_tac
     rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-    exact ⟨n, rfl, rfl, fun j hj => by
+    exact ⟨s, rfl, hlen, fun j hj => by
       have hge : ¬ (at'.val ≤ j) := by omega
       rw [ite_eq_right_of_eq_false _ _ (eq_false hge)]⟩
   | succ k ih =>
-    intro n at' hk hle
-    rw [nd.Nd.drop_router_loop.eq_1]
-    have hlt : at' < nd.DESTS6 := by simp [nd.DESTS6]; scalar_tac
+    intro s at' hlen hk hle
+    have hslen : s.len = 8#usize := by apply UScalar.eq_of_val_eq; simp [Slice.len, hlen]
+    rw [nd.Nd.drop_router_loop.eq_1, hslen]
+    have hlt : at' < 8#usize := by scalar_tac
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    have hat8 : at'.val < n.dests.val.length := by rw [dests_len_8]; omega
+    have hat8 : at'.val < s.val.length := by rw [hlen]; omega
     obtain ⟨d, hd, hdv⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec n.dests at' (by simp; omega))
+      (Slice.index_usize_spec s at' (by simp [Slice.length, hlen]; omega))
     rw [hd, Std.bind_ok]
-    have hget : n.dests.val[at'.val]? = some d := by rw [List.getElem?_eq_getElem hat8, hdv]
+    have hget : s.val[at'.val]? = some d := by rw [List.getElem?_eq_getElem hat8, hdv]
     obtain ⟨at1, hat1, hat1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at') (y := 1#usize) (by scalar_tac))
     have hat1e : at1.val = at'.val + 1 := by scalar_tac
     by_cases hhop : d.hop = router
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hhop)]
-      obtain ⟨arr1, harr1, harr1v⟩ := LinkStationSend.ok_of_spec
-        (Array.update_spec n.dests at' nd.NO_DEST6 (by simp; omega))
-      rw [harr1, Std.bind_ok, hat1, Std.bind_ok]
-      let n1 : ArrayNd := { n with dests := arr1 }
-      have hn1_val : n1.dests.val = n.dests.val.set at'.val nd.NO_DEST6 := by
-        change arr1.val = _; rw [harr1v, array_set_val]
-      obtain ⟨n', hn', hn'_eq, hgets⟩ := ih n1 at1 (by omega) (by omega)
-      refine ⟨n', hn', ?_, fun j hj => ?_⟩
-      · rw [hn'_eq]
-      · rw [hgets j hj]
-        by_cases hjeq : j = at'.val
-        · subst hjeq
-          have hnot1 : ¬ (at1.val ≤ at'.val) := by omega
-          rw [ite_eq_right_of_eq_false _ _ (eq_false hnot1), ite_eq_left_of_eq_true _ _ (eq_true (le_refl _)),
-              hn1_val, List.getElem?_set_self hat8, hget]
-          simp [hhop]
-        · have hne : at'.val ≠ j := Ne.symm hjeq
-          have harr_j : n1.dests.val[j]? = n.dests.val[j]? := by
-            rw [hn1_val, List.getElem?_set_ne hne]
-          by_cases hjgt : at'.val ≤ j
-          · have hjgt1 : at1.val ≤ j := by omega
-            rw [ite_eq_left_of_eq_true _ _ (eq_true hjgt1), ite_eq_left_of_eq_true _ _ (eq_true hjgt), harr_j]
-          · have hnot1 : ¬ (at1.val ≤ j) := by omega
-            rw [ite_eq_right_of_eq_false _ _ (eq_false hnot1), ite_eq_right_of_eq_false _ _ (eq_false hjgt), harr_j]
+      obtain ⟨sl1, hsl1, hsl1v⟩ := LinkStationSend.ok_of_spec
+        (Slice.update_spec s at' nd.NO_DEST6 (by simp [Slice.length, hlen]; omega))
+      rw [hsl1, Std.bind_ok, hat1, Std.bind_ok]
+      have hsl1_val : sl1.val = s.val.set at'.val nd.NO_DEST6 := by
+        rw [hsl1v, slice_set_val]
+      have hsl1_len : sl1.val.length = 8 := by rw [hsl1_val, List.length_set, hlen]
+      obtain ⟨s', hs', hs'len, hgets⟩ := ih sl1 at1 hsl1_len (by omega) (by omega)
+      refine ⟨s', hs', hs'len, fun j hj => ?_⟩
+      rw [hgets j hj]
+      by_cases hjeq : j = at'.val
+      · subst hjeq
+        have hnot1 : ¬ (at1.val ≤ at'.val) := by omega
+        rw [ite_eq_right_of_eq_false _ _ (eq_false hnot1), ite_eq_left_of_eq_true _ _ (eq_true (le_refl _)),
+            hsl1_val, List.getElem?_set_self hat8, hget]
+        simp [hhop]
+      · have hne : at'.val ≠ j := Ne.symm hjeq
+        have hsl1_j : sl1.val[j]? = s.val[j]? := by
+          rw [hsl1_val, List.getElem?_set_ne hne]
+        by_cases hjgt : at'.val ≤ j
+        · have hjgt1 : at1.val ≤ j := by omega
+          rw [ite_eq_left_of_eq_true _ _ (eq_true hjgt1), ite_eq_left_of_eq_true _ _ (eq_true hjgt), hsl1_j]
+        · have hnot1 : ¬ (at1.val ≤ j) := by omega
+          rw [ite_eq_right_of_eq_false _ _ (eq_false hnot1), ite_eq_right_of_eq_false _ _ (eq_false hjgt), hsl1_j]
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hhop), hat1, Std.bind_ok]
-      obtain ⟨n', hn', hn'_eq, hgets⟩ := ih n at1 (by omega) (by omega)
-      refine ⟨n', hn', hn'_eq, fun j hj => ?_⟩
+      obtain ⟨s', hs', hs'len, hgets⟩ := ih s at1 hlen (by omega) (by omega)
+      refine ⟨s', hs', hs'len, fun j hj => ?_⟩
       rw [hgets j hj]
       by_cases hjeq : j = at'.val
       · subst hjeq
@@ -851,19 +891,27 @@ theorem drop_router_spec (n : ArrayNd) (router : U128) :
   · refine ⟨n, { run := ?_, frame := rfl, zero_eq := fun _ => rfl, dests_map := fun h => absurd hz h }⟩
     unfold nd.Nd.drop_router
     rw [ite_eq_left_of_eq_true _ _ (eq_true hz)]
-  · obtain ⟨n', hn', hn'_eq, hgets⟩ := drop_router_loop_spec router 8 n 0#usize (by decide) (by decide)
-    refine ⟨n', { run := ?_, frame := hn'_eq, zero_eq := fun h => absurd h hz, dests_map := fun _ => ?_ }⟩
+  · obtain ⟨s', hs', hs'len, hgets⟩ :=
+      drop_router_loop_spec router 8 n.dests.to_slice 0#usize
+        (by simp [Array.val_to_slice]) (by decide) (by decide)
+    let n' : ArrayNd := { n with dests := arrayMutBack n.dests s' }
+    refine ⟨n', { run := ?_, frame := rfl, zero_eq := fun h => absurd h hz, dests_map := fun _ => ?_ }⟩
     · unfold nd.Nd.drop_router
       rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
-      exact hn'
-    · apply List.ext_getElem?
+      simp only [array_as_mut_eq, Std.bind_ok, hs', Std.uncurry_apply_pair]
+      rfl
+    · have hback : (arrayMutBack n.dests s').val = s'.val :=
+        arrayMutBack_val n.dests s' (by rw [hs'len]; rfl)
+      apply List.ext_getElem?
       intro j
+      change (arrayMutBack n.dests s').val[j]? = _
+      rw [hback]
       by_cases hj : j < 8
       · have h1 := hgets j hj
         have hz0 : (0#usize).val ≤ j := Nat.zero_le _
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hz0)] at h1
+        rw [ite_eq_left_of_eq_true _ _ (eq_true hz0), Array.val_to_slice] at h1
         rw [h1, List.getElem?_map]
-      · rw [List.getElem?_eq_none (by rw [dests_len_8]; omega),
+      · rw [List.getElem?_eq_none (by omega),
             List.getElem?_eq_none (by rw [List.length_map, dests_len_8]; omega)]
 
 theorem dests_find?_drop_router (dests : List nd.Dest6) (router : U128)
