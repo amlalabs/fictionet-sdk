@@ -587,7 +587,7 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
 /-- What `timers_loop0_rank_post` gives about `s'`, `es`, `q'`. -/
 structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop0 Mem s s.now at' = ok
-      (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+      (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
        s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
        s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
        s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,

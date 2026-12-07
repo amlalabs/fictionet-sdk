@@ -139,7 +139,6 @@ public import FictionetLayerLink.Groups.RETRY_MS
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.UNREACHABLE_DEFAULT_MS
 public import FictionetLayerLink.Groups.ADDRESSES
-public import FictionetLayerLink.Groups.IPV4_BROADCASTS
 public import FictionetLayerLink.Groups.Medium_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.Medium_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.Medium_Insts_CoreCmpPartialEqMedium_eq
@@ -191,6 +190,8 @@ public import FictionetLayerLink.Groups.Link_ready_at
 public import FictionetLayerLink.Groups.Link_neighbours_len
 public import FictionetLayerLink.Groups.Link_next_arp_loop
 public import FictionetLayerLink.Groups.Link_broadcast4_loop
+public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
+public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_place4_loop
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Link_advance

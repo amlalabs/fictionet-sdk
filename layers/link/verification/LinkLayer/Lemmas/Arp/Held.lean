@@ -519,7 +519,8 @@ theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize
       rw [UScalar.val_and, show (3#u8).val = 2 ^ 2 - 1 from rfl,
         Nat.and_two_pow_sub_one_eq_mod, lowByte]
       omega
-    obtain ⟨group, read, groupOf⟩ := LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s address)
+    obtain ⟨group, read, groupOf⟩ :=
+      LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
     change fictionet_layer_link.Link.arp_group4 Mem s address = ok false
     rw [read]
     cases group with
@@ -530,7 +531,8 @@ theorem destination_v4_none_group_spec (s : ArrayLink) (a : Std.Array U8 4#usize
       · exact False.elim (notLimited (by rw [← asBytes, limited]; decide))
       · have test : b3 &&& 3#u8 = 3#u8 := low mask
         obtain ⟨directed, broadcastRead, broadcastOf⟩ :=
-          LinkStationSend.ok_of_spec (LinkStationSend.broadcast4_spec Mem s address)
+          LinkStationSend.ok_of_spec
+            (LinkStationSend.broadcast4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
         have directedTrue : directed = true := broadcastOf.mpr (.inr ⟨mask, listed⟩)
         subst directed
         change fictionet_layer_link.Link.broadcast4 Mem s address = ok true at broadcastRead
@@ -608,7 +610,8 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   have ha4 : a.val.length = 4 := a.property
   have ofRun := fun o => (LinkEffect.header_effect Mem s rq o).mpr
   obtain ⟨r, er, hr⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq]) a)
+    (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
+      s.ipv4_broadcasts.to_slice rfl a)
   by_cases hbig : rq.bytes > MTU
   · refine ⟨.Never .TooLarge, { run := ofRun _ (.tooLarge (by rw [hhop]; exact hbig)),
                                 now_case := (fun _ h => by cases h),
@@ -665,6 +668,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
         · rw [← hb, bytes4_from_be_bytes]; rfl
       obtain ⟨out', hwrap, -, -, hlen', hdrop', hsends⟩ :=
         LinkStationSend.wrap_sends Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
+          s.ipv4_broadcasts.to_slice rfl
           now rq a out (q.station c).st (q.arp.fresh c.station.timeout) ⟨HEADER, (), MIN_FRAME⟩
           inv.medium hhop hans hroom hfits inv.station_hrd inv.station_hw hind hcache
       have sends : _root_.Link.Eth.SendsIpv4 (q.station c).st (q.arp.fresh c.station.timeout)

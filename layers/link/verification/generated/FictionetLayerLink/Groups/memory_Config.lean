@@ -111,7 +111,6 @@ def Link.new
     if b1 && ((i1 != 0#u8) || (i11 = 0#u8))
     then ok none
     else
-      let a := Array.repeat 5#usize 0#u32
       let n ←
         nd.Nd.new memoryMemoryInst source arenas.own arenas.neighbours6
           arenas.routers6 arenas.destinations6
@@ -134,7 +133,9 @@ def Link.new
           address,
           addresses := arenas.addresses,
           addresses_len := 0#usize,
-          ipv4_broadcasts := a,
+          ipv4_broadcasts := arenas.broadcasts,
+          broadcasts_capacity := config.addresses,
+          broadcasts_len := 0#usize,
           neighbours,
           keep_ms := KEEP_MS,
           unreachable_ms := config.unreachable_ms,

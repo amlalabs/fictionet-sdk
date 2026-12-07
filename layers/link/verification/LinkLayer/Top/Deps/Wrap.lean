@@ -771,7 +771,7 @@ private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} 
     ∀ (m : Nat) {sa sb : ArrayLink} {qa : _root_.Link.Calls.State} (_inv_a : StateInv c sa qa)
       (k : Usize), k.val ≤ sa.owed_len.val → sa.owed_len.val - k.val = m →
       discovery.Link.prune_owed_loop0 Mem sa sa.now 8#usize k = ok
-        (sb.medium, sb.receive_limit, sb.address, sb.addresses, sb.addresses_len, sb.ipv4_broadcasts,
+        (sb.medium, sb.receive_limit, sb.address, sb.addresses, sb.addresses_len, sb.ipv4_broadcasts, sb.broadcasts_capacity, sb.broadcasts_len,
          sb.neighbours, sb.keep_ms, sb.unreachable_ms, sb.nd, sb.owed, sb.owed_start,
          sb.owed_len, sb.owed_up, sb.owed_up_start, sb.owed_up_len,
          sb.upward_notices,
@@ -785,7 +785,7 @@ private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} 
     rw [discovery.Link.prune_owed_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hloop
     cases sa; cases sb
     simp only [Prod.mk.injEq] at hloop
-    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hloop
+    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hloop
     rfl
   | succ m ih =>
     intro sa sb qa inv_a k hk hm hloop hall_stale

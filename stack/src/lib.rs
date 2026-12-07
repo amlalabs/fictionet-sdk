@@ -51,8 +51,8 @@ pub const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
 /// Fixed byte capacity of the IP layer's queued ICMP message arena.
 pub const MESSAGE_BYTES: usize = QUEUE * MESSAGE_MAX;
 
-/// The most addresses an interface holds, matching smoltcp's default.
-pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_layer_link::IPV4_BROADCASTS;
+/// Combined IPv4 and IPv6 address capacity of the inline IP layer.
+pub const IFACE_MAX_ADDR_COUNT: usize = 2 * IP_ADDRESSES;
 
 /// The most routes of each family an interface holds besides the
 /// prefixes of its own addresses: as many as IP's static route table.
@@ -575,20 +575,23 @@ impl Stack {
             link.address4(fictionet_interface_packets::Address4Request::Withdraw(held));
         }
 
-        let mut broadcasts = [0; IFACE_MAX_ADDR_COUNT];
+        let mut broadcasts = [0; LinkConfig::DEFAULT.addresses];
+        let mut broadcast_count = 0;
         let mut i = 0;
         while i < len4 {
             let cidr = addrs4[i];
             let added = host.add4(cidr);
-            if added && cidr.prefix < 31 {
-                broadcasts[i] = cidr.address | !fictionet_layer_ip::mask4(cidr.prefix);
+            if added && cidr.prefix < 31 && broadcast_count < broadcasts.len() {
+                broadcasts[broadcast_count] =
+                    cidr.address | !fictionet_layer_ip::mask4(cidr.prefix);
+                broadcast_count += 1;
             }
             link.address4(fictionet_interface_packets::Address4Request::Install(
                 cidr.address,
             ));
             i += 1;
         }
-        link.set_ipv4_broadcasts(broadcasts);
+        link.set_ipv4_broadcasts(&broadcasts[..broadcast_count]);
 
         let mut j = 0;
         while j < len6 {

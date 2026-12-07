@@ -68,22 +68,23 @@ def discovery.Link.next_due_loop1
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
   (m : Medium) (i : Std.Usize) (a : Array Std.U8 6#usize)
-  (t : Clause0_Addresses) (i1 : Std.Usize) (a1 : Array Std.U32 5#usize)
-  (t1 : Clause0_Neighbours) (i2 : Std.U64) (i3 : Std.U64) (t2 : Clause0_Own)
-  (i4 : Std.Usize) (t3 : Clause0_Neighbours6) (t4 : Clause0_Routers6)
-  (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U8) (i9 : Std.U32)
-  (i10 : Std.U8) (l : nd.Loopback) (i11 : Std.U8) (i12 : Std.U64)
+  (t : Clause0_Addresses) (i1 : Std.Usize) (t1 : Clause0_Addresses)
+  (i2 : Std.Usize) (i3 : Std.Usize) (t2 : Clause0_Neighbours) (i4 : Std.U64)
+  (i5 : Std.U64) (t3 : Clause0_Own) (i6 : Std.Usize) (t4 : Clause0_Neighbours6)
+  (t5 : Clause0_Routers6) (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64)
+  (i10 : Std.U8) (i11 : Std.U32) (i12 : Std.U8) (l : nd.Loopback)
+  (i13 : Std.U8) (i14 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i13 : Std.U64) (t5 : Clause0_Destinations6) (e : nd.Enabled) (i14 : Std.U64)
-  (i15 : Std.U64) (w : When) (w1 : When) (i16 : Std.Usize) (t6 : Clause0_Owed)
-  (i17 : Std.Usize) (i18 : Std.Usize) (t7 : Clause0_OwedUp) (i19 : Std.Usize)
-  (i20 : Std.Usize) (i21 : Std.Usize) (i22 : Std.U64) (i23 : Std.U64)
-  (i24 : Std.U64) (due : Std.U64) (cache : Slice nd.Neighbour6)
+  (i15 : Std.U64) (t6 : Clause0_Destinations6) (e : nd.Enabled) (i16 : Std.U64)
+  (i17 : Std.U64) (w : When) (w1 : When) (i18 : Std.Usize) (t7 : Clause0_Owed)
+  (i19 : Std.Usize) (i20 : Std.Usize) (t8 : Clause0_OwedUp) (i21 : Std.Usize)
+  (i22 : Std.Usize) (i23 : Std.Usize) (i24 : Std.U64) (i25 : Std.U64)
+  (i26 : Std.U64) (due : Std.U64) (cache : Slice nd.Neighbour6)
   (place : Std.Usize) :
   Result Std.U64
   := do
-  let i25 := Slice.len cache
-  if place < i25
+  let i27 := Slice.len cache
+  if place < i27
   then
     let n ← Slice.index_usize cache place
     let due1 ←
@@ -101,7 +102,7 @@ def discovery.Link.next_due_loop1
         if b
         then ok due2
         else
-          let i26 ←
+          let i28 ←
             discovery.Link.ns_ready_at memoryMemoryInst
               {
                 medium := m,
@@ -109,55 +110,57 @@ def discovery.Link.next_due_loop1
                 address := a,
                 addresses := t,
                 addresses_len := i1,
-                ipv4_broadcasts := a1,
-                neighbours := t1,
-                keep_ms := i2,
-                unreachable_ms := i3,
+                ipv4_broadcasts := t1,
+                broadcasts_capacity := i2,
+                broadcasts_len := i3,
+                neighbours := t2,
+                keep_ms := i4,
+                unreachable_ms := i5,
                 nd :=
                   {
-                    own := t2,
-                    own_len := i4,
-                    cache := t3,
-                    routers := t4,
-                    base_reachable_ms := i5,
-                    reachable_ms := i6,
-                    retrans_ms := i7,
-                    cur_hop_limit := i8,
-                    link_mtu := i9,
-                    dad_transmits := i10,
+                    own := t3,
+                    own_len := i6,
+                    cache := t4,
+                    routers := t5,
+                    base_reachable_ms := i7,
+                    reachable_ms := i8,
+                    retrans_ms := i9,
+                    cur_hop_limit := i10,
+                    link_mtu := i11,
+                    dad_transmits := i12,
                     loopback := l,
-                    solicitations := i11,
-                    solicit_at := i12,
+                    solicitations := i13,
+                    solicit_at := i14,
                     random := s,
-                    generation := i13,
-                    dests := t5,
+                    generation := i15,
+                    dests := t6,
                     enabled := e,
-                    enabled_at := i14,
-                    rs_delay := i15,
+                    enabled_at := i16,
+                    rs_delay := i17,
                     last_rs := w,
                     ns_unheld := w1,
-                    dest_next := i16
+                    dest_next := i18
                   },
-                owed := t6,
-                owed_start := i17,
-                owed_len := i18,
-                owed_up := t7,
-                owed_up_start := i19,
-                owed_up_len := i20,
-                upward_notices := i21,
-                now := i22,
-                due := i23,
-                arp_due := i24
+                owed := t7,
+                owed_start := i19,
+                owed_len := i20,
+                owed_up := t8,
+                owed_up_start := i21,
+                owed_up_len := i22,
+                upward_notices := i23,
+                now := i24,
+                due := i25,
+                arp_due := i26
               } n.ns_spaced_from
-          let ready ← discovery.active_at i26
+          let ready ← discovery.active_at i28
           if ready < due2
           then ok ready
           else ok due2
       else ok due
     let place1 ← place + 1#usize
-    discovery.Link.next_due_loop1 memoryMemoryInst m i a t i1 a1 t1 i2 i3 t2 i4
-      t3 t4 i5 i6 i7 i8 i9 i10 l i11 i12 s i13 t5 e i14 i15 w w1 i16 t6 i17 i18
-      t7 i19 i20 i21 i22 i23 i24 due1 cache place1
+    discovery.Link.next_due_loop1 memoryMemoryInst m i a t i1 t1 i2 i3 t2 i4 i5
+      t3 i6 t4 t5 i7 i8 i9 i10 i11 i12 l i13 i14 s i15 t6 e i16 i17 w w1 i18 t7
+      i19 i20 t8 i21 i22 i23 i24 i25 i26 due1 cache place1
   else ok due
 partial_fixpoint
 
@@ -205,11 +208,12 @@ def discovery.Link.next_due
   let due1 ←
     discovery.Link.next_due_loop1 memoryMemoryInst self.medium
       self.receive_limit self.address self.addresses self.addresses_len
-      self.ipv4_broadcasts self.neighbours self.keep_ms self.unreachable_ms
-      self.nd.own self.nd.own_len self.nd.cache self.nd.routers
-      self.nd.base_reachable_ms self.nd.reachable_ms self.nd.retrans_ms
-      self.nd.cur_hop_limit self.nd.link_mtu self.nd.dad_transmits
-      self.nd.loopback self.nd.solicitations self.nd.solicit_at self.nd.random
+      self.ipv4_broadcasts self.broadcasts_capacity self.broadcasts_len
+      self.neighbours self.keep_ms self.unreachable_ms self.nd.own
+      self.nd.own_len self.nd.cache self.nd.routers self.nd.base_reachable_ms
+      self.nd.reachable_ms self.nd.retrans_ms self.nd.cur_hop_limit
+      self.nd.link_mtu self.nd.dad_transmits self.nd.loopback
+      self.nd.solicitations self.nd.solicit_at self.nd.random
       self.nd.generation self.nd.dests self.nd.enabled self.nd.enabled_at
       self.nd.rs_delay self.nd.last_rs self.nd.ns_unheld self.nd.dest_next
       self.owed self.owed_start self.owed_len self.owed_up self.owed_up_start

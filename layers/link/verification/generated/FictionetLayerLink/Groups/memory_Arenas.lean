@@ -26,6 +26,7 @@ structure memory.Arenas (M : Type _) (Clause0_Addresses : Type _)
   Type _) (Clause0_Routers6 : Type _) (Clause0_Destinations6 : Type _)
   (Clause0_Owed : Type _) (Clause0_OwedUp : Type _) where
   addresses : Clause0_Addresses
+  broadcasts : Clause0_Addresses
   neighbours : Clause0_Neighbours
   own : Clause0_Own
   neighbours6 : Clause0_Neighbours6

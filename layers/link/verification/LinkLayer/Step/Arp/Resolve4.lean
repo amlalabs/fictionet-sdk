@@ -49,7 +49,7 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
     ∃ s', Resolve4SpecPost c s q addr s' := by
   have ofRun := fun s' => (resolve4_effect Mem s s.now addr s').mpr
   obtain ⟨group, groupRead, groupOf⟩ :=
-    LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s addr)
+    LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s s.ipv4_broadcasts.to_slice rfl addr)
   cases group with
   | true =>
     exact ⟨s, { run := ofRun s (.group groupRead), frame := rfl, inv := inv, scheduled := (fun _ ordinary _ _ =>
@@ -62,8 +62,8 @@ theorem resolve4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         Bool.noConfusion (Result.ok_injective (failedRead.symm.trans fresh))) }⟩
     | false =>
     have notGroup : ¬ (addr.val / 2 ^ 28 = 14 ∨ addr = core.num.U32.MAX ∨
-        (addr &&& 3#u32) = 3#u32 ∧ addr ∈ s.ipv4_broadcasts.val) :=
-      fun group => Bool.noConfusion (groupOf.mpr group)
+        (addr &&& 3#u32) = 3#u32 ∧ addr ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val) :=
+      fun group => Bool.noConfusion (groupOf.mpr (by simpa only [Array.val_to_slice] using group))
     have cooldownOver : ∀ expiry, (bytes4 addr, expiry) ∈ q.failed4 → expiry ≤ s.now.val := by
       intro expiry found
       by_contra h

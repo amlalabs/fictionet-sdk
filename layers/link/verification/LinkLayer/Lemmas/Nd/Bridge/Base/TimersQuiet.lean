@@ -286,7 +286,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
         (nd.Nd.assigned_source Mem s.nd = ok 0#u128 → nb.want_ns = .Nothing)) →
       ∃ s' : ArrayLink,
         discovery.Link.timers_loop1 Mem s s.now place =
-          ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+          ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
               s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
               s'.upward_notices,
@@ -297,7 +297,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
   | zero =>
     intro s q inv place hle hm _
     have hnot : ¬ (place < 8#usize) := by scalar_tac
-    refine ⟨s, ?_, by cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl, inv⟩
+    refine ⟨s, ?_, by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl, inv⟩
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_right hnot]
   | succ m ih =>
     intro s q inv place hle hm hall
@@ -370,7 +370,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
             | false =>
               have hs1_id : s1 = s := hnoop1 hfl (hq_n.1 hfl hwn)
               rw [hs1_id] at hnt
-              refine ⟨s, ?_, by cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+              refine ⟨s, ?_, by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
                 fun _ _ _ => rfl, inv⟩
               have hd_nT : decide (¬ True) = false := by decide
               have hn_eq' : nd.Neighbour6.mk n.address n.entry n.since n.deadline n.sent false nd.Solicit.Nothing n.ns_spaced_from = n := by
@@ -379,17 +379,17 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
                 hd_nT, Bool.false_and, Bool.false_eq_true, decide_eq_true hdl, Bool.true_and, hn_eq']
               exact hnt
           · refine ⟨s, by simp [hnz_b, hasrc, hdl, uncurry_apply_pair],
-              by cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+              by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
               fun _ _ _ => rfl, inv⟩
         | Multicast | Unicast =>
           have hne0 : asrc ≠ 0#u128 := by
             intro h0; have := hq_n.2 (h0 ▸ hasrc); rw [hwn] at this; cases this
           refine ⟨s, by simp [hnz_b, hasrc, hne0, uncurry_apply_pair],
-            by cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+            by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
             fun _ _ _ => rfl, inv⟩
       · have hnz_f : (n.address != 0#u128) = false := by have h0 : n.address = 0#u128 := Classical.not_not.mp hnz; simp [h0]
         refine ⟨s, by simp [hnz_f],
-          by cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+          by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
           fun _ _ _ => rfl, inv⟩
     obtain ⟨s1, hs1_exec, hs1_eq, hs1_oth, inv1⟩ := hstep1
     have hs1_now : s1.now = s.now := by rw [hs1_eq]
@@ -408,7 +408,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
       ite_eq_left hlt, mem_cache_ref, Std.bind_ok, hn, Std.bind_ok]
     have hbind_eq : ∀ (x : Result ArrayLink), x = ok s1 →
         (do let self1 ← x; let place1 ← place + 1#usize; discovery.Link.timers_loop1 Mem self1 s.now place1) =
-          ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+          ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
             s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
@@ -484,7 +484,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hw01 := timers_loop1_quiescent_pure_post.want_place
   have hnoop1 := timers_loop1_quiescent_pure_post.noop
   have hs1_l0 : discovery.Link.timers_loop0 Mem s s.now 0#usize = ok
-      (s1.medium, s1.receive_limit, s1.address, s1.addresses, s1.addresses_len, s1.ipv4_broadcasts, s1.neighbours, s1.keep_ms,
+      (s1.medium, s1.receive_limit, s1.address, s1.addresses, s1.addresses_len, s1.ipv4_broadcasts, s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours, s1.keep_ms,
        s1.unreachable_ms, s1.nd.own, s1.nd.own_len, s1.nd.cache, s1.nd.routers, s1.nd.base_reachable_ms,
        s1.nd.reachable_ms, s1.nd.retrans_ms, s1.nd.cur_hop_limit, s1.nd.link_mtu,
        s1.nd.dad_transmits, s1.nd.loopback, s1.nd.solicitations, s1.nd.solicit_at,
@@ -532,7 +532,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have h1001v : (1001#u64).val = 1001 := rfl
     have hs2_repack : ({
         medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
-        addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
+        addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
         neighbours := s2.neighbours, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
         nd := { n3 with solicit_at := sol3 },
         owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
@@ -673,7 +673,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rwa [hd1_eq] at hd1
     have hs'_repack : ({
         medium := s'.medium, receive_limit := s'.receive_limit, address := s'.address, addresses := s'.addresses,
-        addresses_len := s'.addresses_len, ipv4_broadcasts := s'.ipv4_broadcasts,
+        addresses_len := s'.addresses_len, ipv4_broadcasts := s'.ipv4_broadcasts, broadcasts_capacity := s'.broadcasts_capacity, broadcasts_len := s'.broadcasts_len,
         neighbours := s'.neighbours, keep_ms := s'.keep_ms, unreachable_ms := s'.unreachable_ms,
         nd := {
           own := s'.nd.own, own_len := s'.nd.own_len, cache := s'.nd.cache, routers := s'.nd.routers,
@@ -689,21 +689,21 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         owed_up := s'.owed_up, owed_up_start := s'.owed_up_start, owed_up_len := s'.owed_up_len,
         upward_notices := s'.upward_notices,
         now := s'.now, due := s'.due, arp_due := s'.arp_due } : ArrayLink) = s' := by
-      cases s' with | mk _ _ _ _ _ _ _ _ _ nd' _ _ _ _ _ _ _ _ _ => cases nd'; rfl
+      cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ nd' _ _ _ _ _ _ _ _ _ _ => cases nd'; rfl
     have h1001v : (1001#u64).val = 1001 := rfl
     unfold discovery.Link.timers
     rw [hl'0, Std.bind_ok]
     simp only [uncurry_apply_pair, hl'1, Std.bind_ok, hl'2, h1001, elapsed_spec, h1001v, hsol_noop]
     have hs'_repack2 : ({
         medium := s'.medium, receive_limit := s'.receive_limit, address := s'.address, addresses := s'.addresses,
-        addresses_len := s'.addresses_len, ipv4_broadcasts := s'.ipv4_broadcasts,
+        addresses_len := s'.addresses_len, ipv4_broadcasts := s'.ipv4_broadcasts, broadcasts_capacity := s'.broadcasts_capacity, broadcasts_len := s'.broadcasts_len,
         neighbours := s'.neighbours, keep_ms := s'.keep_ms, unreachable_ms := s'.unreachable_ms,
         nd := { s'.nd with solicit_at := s'.nd.solicit_at },
         owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len,
         owed_up := s'.owed_up, owed_up_start := s'.owed_up_start, owed_up_len := s'.owed_up_len,
         upward_notices := s'.upward_notices,
         now := s'.now, due := s'.due, arp_due := s'.arp_due } : ArrayLink) = s' := by
-      cases s' with | mk _ _ _ _ _ _ _ _ _ nd' _ _ _ _ _ _ _ _ _ => cases nd'; rfl
+      cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ nd' _ _ _ _ _ _ _ _ _ _ => cases nd'; rfl
     rw [hs'_repack2, hnd_eq, Std.bind_ok]
   · -- Quiet case: when `TimersQuiescentFull s` and no unsendable `want_ns`, only `cache`, `ns_unheld`, `solicit_at`, `due` change, and `StateInv c s' q` holds!
     intro hq_s hnw0
@@ -716,7 +716,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hl1, ok.injEq] at hl1_q
     have hs2_same : s2_q = s2 := by
       cases s2_q; cases s2; simp only [Prod.mk.injEq] at hl1_q
-      rcases hl1_q with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+      rcases hl1_q with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst hs2_same
     have hl2_id := timers_loop2_noop 2 s2_q.nd s.now 0#usize (by decide) rfl
       (fun j _ hj rt hrt hnz => by

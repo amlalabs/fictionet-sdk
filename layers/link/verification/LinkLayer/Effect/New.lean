@@ -40,14 +40,16 @@ structure LinkNewFields
     (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize)
     (ndState : nd.Nd M A N O N6 R6 D6 Ow OU) (neighbours : N) (owedUp : OU)
-    (upwardNotices : Usize) (unreachable : U64)
+    (broadcastsCapacity : Usize) (upwardNotices : Usize) (unreachable : U64)
     (link : Link M A N O N6 R6 D6 Ow OU) : Prop where
   mediumEq : link.medium = medium
   receiveLimitEq : link.receive_limit = core.num.Usize.MAX
   addressEq : link.address = address
   addressesEq : link.addresses = arenas.addresses
   addressesLenEq : link.addresses_len = 0#usize
-  ipv4BroadcastsEq : link.ipv4_broadcasts = Std.Array.repeat 5#usize 0#u32
+  ipv4BroadcastsEq : link.ipv4_broadcasts = arenas.broadcasts
+  broadcastsCapacityEq : link.broadcasts_capacity = broadcastsCapacity
+  broadcastsLenEq : link.broadcasts_len = 0#usize
   neighboursEq : link.neighbours = neighbours
   keepMsEq : link.keep_ms = KEEP_MS
   unreachableMsEq : link.unreachable_ms = unreachable
@@ -69,14 +71,16 @@ def newLink
     (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
     (medium : Medium) (address : Std.Array U8 6#usize)
     (ndState : nd.Nd M A N O N6 R6 D6 Ow OU) (neighbours : N) (owedUp : OU)
-    (upwardNotices : Usize) (unreachable : U64) :
+    (broadcastsCapacity : Usize) (upwardNotices : Usize) (unreachable : U64) :
     Link M A N O N6 R6 D6 Ow OU :=
   { medium
     receive_limit := core.num.Usize.MAX
     address
     addresses := arenas.addresses
     addresses_len := 0#usize
-    ipv4_broadcasts := Std.Array.repeat 5#usize 0#u32
+    ipv4_broadcasts := arenas.broadcasts
+    broadcasts_capacity := broadcastsCapacity
+    broadcasts_len := 0#usize
     neighbours
     keep_ms := KEEP_MS
     unreachable_ms := unreachable
@@ -98,10 +102,12 @@ theorem LinkNewFields.eq_newLink
     {arenas : memory.Arenas M A N O N6 R6 D6 Ow OU}
     {medium : Medium} {address : Std.Array U8 6#usize}
     {ndState : nd.Nd M A N O N6 R6 D6 Ow OU} {neighbours : N} {owedUp : OU}
-    {upwardNotices : Usize} {unreachable : U64}
+    {broadcastsCapacity : Usize} {upwardNotices : Usize} {unreachable : U64}
     {link : Link M A N O N6 R6 D6 Ow OU}
-    (fields : LinkNewFields arenas medium address ndState neighbours owedUp upwardNotices unreachable link) :
-    link = newLink arenas medium address ndState neighbours owedUp upwardNotices unreachable := by
+    (fields : LinkNewFields arenas medium address ndState neighbours owedUp
+      broadcastsCapacity upwardNotices unreachable link) :
+    link = newLink arenas medium address ndState neighbours owedUp
+      broadcastsCapacity upwardNotices unreachable := by
   cases link
   cases fields
   simp only at *
@@ -147,7 +153,7 @@ inductive LinkNewRun
         ok (upSlice, upBack))
       (upFill : core.slice.Slice.fill OwedUp.Insts.CoreCloneClone upSlice NOTHING_UP = ok upFilled)
       (fields : LinkNewFields arenas medium address ndState (nbBack nbFilled) (upBack upFilled)
-        config.upward_notices config.unreachable_ms link) :
+        config.addresses config.upward_notices config.unreachable_ms link) :
       LinkNewRun mem config arenas medium address source (some link)
 
 theorem link_new_to_run
@@ -204,7 +210,7 @@ theorem link_new_to_run
             mem.coreconvertAsMutSelf_OwedUpSliceOwedUpInst.as_mut arenas.owed_up
           let s3 ← core.slice.Slice.fill OwedUp.Insts.CoreCloneClone s2 NOTHING_UP
           ok (some (newLink arenas medium address n (as_mut_back s1) (as_mut_back1 s3)
-            config.upward_notices config.unreachable_ms))) = ok res := by
+            config.addresses config.upward_notices config.unreachable_ms))) = ok res := by
           have hbad' := hbad
           cases medium <;>
             simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad' h <;>
@@ -223,6 +229,8 @@ theorem link_new_to_run
           addressesEq := rfl
           addressesLenEq := rfl
           ipv4BroadcastsEq := rfl
+          broadcastsCapacityEq := rfl
+          broadcastsLenEq := rfl
           neighboursEq := rfl
           keepMsEq := rfl
           unreachableMsEq := rfl

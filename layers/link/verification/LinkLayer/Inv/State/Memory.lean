@@ -191,14 +191,15 @@ theorem bytes4_inj {a b : U32} (h : bytes4 a = bytes4 b) : a = b := by
   rw [Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at h2
   exact UScalar.eq_of_val_eq h2
 
-/-- Reading the native broadcast array as the station's directed broadcast configuration. -/
+/-- Reading the live prefix of the native broadcast arena as the station's directed broadcast configuration. -/
 def readArpBroadcasts (s : ArrayLink) : List _root_.Link.Bytes :=
-  s.ipv4_broadcasts.val.map bytes4
+  (s.ipv4_broadcasts.val.take s.broadcasts_len.val).map bytes4
 
 /-- Agreement on entries the native link can treat as directed broadcasts. -/
 def ArpBroadcastsAgree (s : ArrayLink) (cfg : _root_.Link.Station.Config) : Prop :=
   ∀ address : U32, (address &&& 3#u32) = 3#u32 →
-    (bytes4 address ∈ cfg.ipv4Broadcasts ↔ address ∈ s.ipv4_broadcasts.val)
+    (bytes4 address ∈ cfg.ipv4Broadcasts ↔
+      address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val)
 
 theorem arpBroadcastsAgree_of_read (s : ArrayLink) (cfg : _root_.Link.Station.Config)
     (settings : cfg.ipv4Broadcasts = readArpBroadcasts s) : ArpBroadcastsAgree s cfg := by
@@ -217,7 +218,9 @@ theorem arp_group4_matches_station (s : ArrayLink) (cfg : _root_.Link.Station.Co
     (configured : ArpBroadcastsAgree s cfg) (address : U32) :
     fictionet_layer_link.Link.arp_group4 Mem s address = ok (cfg.ipv4ArpGroup (bytes4 address)) := by
   obtain ⟨result, native, reflects⟩ :=
-    LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s address)
+    LinkStationSend.ok_of_spec
+      (LinkStationSend.arp_group4_spec Mem s s.ipv4_broadcasts.to_slice rfl address)
+  simp only [Array.val_to_slice] at reflects
   rw [native]
   have octets : bytes4 address =
       [_root_.Link.ofWire (Wire.byte (address.val / 256 ^ 3)),
@@ -254,13 +257,15 @@ theorem arp_group4_matches_station (s : ArrayLink) (cfg : _root_.Link.Station.Co
   have directed :
       ((_root_.Link.ofWire (Wire.byte address.val)).toNat % 4 = 3 ∧
         bytes4 address ∈ cfg.ipv4Broadcasts) ↔
-      ((address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val) := by
+      ((address &&& 3#u32) = 3#u32 ∧
+        address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val) := by
     rw [low]
     exact ⟨fun ⟨mask, listed⟩ => ⟨mask, (configured address mask).mp listed⟩,
       fun ⟨mask, listed⟩ => ⟨mask, (configured address mask).mpr listed⟩⟩
   have reflectsCfg : cfg.ipv4ArpGroup (bytes4 address) = true ↔
       address.val / 2 ^ 28 = 14 ∨ address = core.num.U32.MAX ∨
-        (address &&& 3#u32) = 3#u32 ∧ address ∈ s.ipv4_broadcasts.val := by
+        (address &&& 3#u32) = 3#u32 ∧
+          address ∈ s.ipv4_broadcasts.val.take s.broadcasts_len.val := by
     rw [octets] at limited directed ⊢
     simp only [_root_.Link.Station.Config.ipv4ArpGroup, Bool.or_eq_true, Bool.and_eq_true,
       beq_iff_eq, List.contains_iff_mem, limited, high, directed]
@@ -829,7 +834,9 @@ theorem resolve4_during_cooldown (s : ArrayLink) (now : U64) (target : U32)
     (cooling : ∃ row ∈ s.neighbours.val,
       row.kept = .Empty ∧ row.address = target ∧ now.val < row.until.val) :
     fictionet_layer_link.Link.resolve4 Mem s now target = ok s := by
-  obtain ⟨group, groupRead, _⟩ := LinkStationSend.ok_of_spec (LinkStationSend.arp_group4_spec Mem s target)
+  obtain ⟨group, groupRead, _⟩ :=
+    LinkStationSend.ok_of_spec
+      (LinkStationSend.arp_group4_spec Mem s s.ipv4_broadcasts.to_slice rfl target)
   obtain ⟨failed, read, reflects⟩ := failed4_read_at s now target
   have failedTrue : failed = true := reflects.mpr cooling
   subst failedTrue

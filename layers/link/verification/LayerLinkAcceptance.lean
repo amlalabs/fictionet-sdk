@@ -42,7 +42,9 @@ def x : ArrayLink :=
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
     addresses := Std.Array.repeat 4#usize 0#u32
     addresses_len := 0#usize
-    ipv4_broadcasts := Std.Array.repeat 5#usize 0#u32
+    ipv4_broadcasts := Std.Array.repeat 4#usize 0#u32
+    broadcasts_capacity := 4#usize
+    broadcasts_len := 0#usize
     neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
     keep_ms := 60000#u64
     unreachable_ms := 3000#u64
@@ -86,6 +88,12 @@ def xCache : Slice Neighbour := Slice.from (Std.Array.repeat 8#usize NO_NEIGHBOU
 theorem x_cache_view :
     Mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref x.neighbours = ok xCache := rfl
 
+/-- The directed broadcasts station X's broadcast arena holds. -/
+def xBroadcasts : Slice U32 := Slice.from (Std.Array.repeat 4#usize 0#u32).val (by scalar_tac)
+
+theorem x_broadcasts_view :
+    Mem.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref x.ipv4_broadcasts = ok xBroadcasts := rfl
+
 /-- The limited broadcast address, 255.255.255.255. -/
 def allOnes : Std.Array U8 4#usize := Std.Array.make 4#usize [255#u8, 255#u8, 255#u8, 255#u8]
 
@@ -114,14 +122,15 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
   simp [NO_NEIGHBOUR] at h0
 
 #rfc_acceptance LinkStationSend.wrap_sends
-  (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, x, xCache, x_cache_view, 0#u64, toAll, allOnes,
+  (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, x, xCache, x_cache_view,
+    xBroadcasts, x_broadcasts_view, 0#u64, toAll, allOnes,
     buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
     by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap :=
     fun {M A N O N6 R6 D6 W OU} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨out', written, -, -, -, -, frame⟩ :=
-      claim Mem x xCache x_cache_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
+      claim Mem x xCache x_cache_view xBroadcasts x_broadcasts_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
         (by simp [buffer, HEADER]) (by simp [buffer]) rfl rfl (by decide) x_cache
     simp only [ok.injEq, Prod.mk.injEq, true_and] at written
     subst out'
@@ -147,11 +156,12 @@ theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.unt
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, MIN_FRAME, zero] at etherType)
-  (pin := 1567164619346128873)
+  (pin := 14545809913568617440)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8, 8`). -/
 def defaultArenas : LinkLayerState.ArrayArenas where
   addresses := Std.Array.repeat 4#usize 0#u32
+  broadcasts := Std.Array.repeat 4#usize 0#u32
   neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
   own := Std.Array.repeat 4#usize nd.NO_OWN
   neighbours6 := Std.Array.repeat 8#usize nd.NO_NEIGHBOUR6
@@ -204,7 +214,7 @@ theorem link_starts_net_default :
     rw [hplace_fit, Std.bind_ok]
     simp only [show ¬ (4#usize < 4#usize) by decide, show ¬ (8#usize < 8#usize) by decide,
       show ¬ (2#usize < 2#usize) by decide, show (32#usize ≥ 32#usize) by decide,
-      ↓reduceIte, decide_true, Bool.and_self]
+      ↓reduceIte, decide_false, Bool.or_self, Bool.false_eq_true, decide_true, Bool.and_self]
   rw [hlay, Std.bind_ok, hfit, Std.bind_ok]
   simp only [Std.bind_ok, lift]
   have hidx : ∀ k (hk : k < 6),

@@ -76,8 +76,6 @@ const UNREACHABLE_DEFAULT_MS: u64 = 3_000;
 /// How many IPv4 addresses the link answers ARP for by default
 /// (`Config::addresses`).
 pub const ADDRESSES: usize = 4;
-/// Maximum number of subnet broadcasts supplied by the attached interface.
-pub const IPV4_BROADCASTS: usize = 5;
 
 /// What the link carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -260,8 +258,12 @@ pub struct Link<M: Memory> {
     pub addresses: M::Addresses,
     /// How many.
     pub addresses_len: usize,
-    /// Subnet-directed IPv4 broadcasts, with zero for unused entries.
-    ipv4_broadcasts: [u32; IPV4_BROADCASTS],
+    /// Subnet-directed IPv4 broadcasts, up to `broadcasts_len` active entries.
+    ipv4_broadcasts: M::Addresses,
+    /// Configured capacity for directed IPv4 broadcasts.
+    broadcasts_capacity: usize,
+    /// Active directed IPv4 broadcast count.
+    broadcasts_len: usize,
     /// The ARP cache.
     pub neighbours: M::Neighbours,
     /// How long a learned IPv4 address is kept, in milliseconds.
@@ -388,6 +390,7 @@ impl<M: Memory> Link<M> {
         }
         let Arenas {
             addresses,
+            broadcasts,
             neighbours,
             own,
             neighbours6,
@@ -402,7 +405,9 @@ impl<M: Memory> Link<M> {
             address,
             addresses,
             addresses_len: 0,
-            ipv4_broadcasts: [0; IPV4_BROADCASTS],
+            ipv4_broadcasts: broadcasts,
+            broadcasts_capacity: config.addresses,
+            broadcasts_len: 0,
             neighbours,
             keep_ms: KEEP_MS,
             unreachable_ms: config.unreachable_ms,
@@ -450,9 +455,16 @@ impl<M: Memory> Link<M> {
     }
 
     /// Replaces the attached subnets' directed broadcasts. Any prior cache
-    /// or pending resolution of these addresses is discarded.
-    pub fn set_ipv4_broadcasts(&mut self, broadcasts: [u32; IPV4_BROADCASTS]) {
-        self.ipv4_broadcasts = broadcasts;
+    /// or pending resolution of these addresses is discarded. The configured
+    /// IPv4 address count bounds the number of entries accepted.
+    pub fn set_ipv4_broadcasts(&mut self, broadcasts: &[u32]) {
+        let places = self.ipv4_broadcasts.as_mut();
+        let mut at = 0;
+        while (at < broadcasts.len()) & (at < self.broadcasts_capacity) & (at < places.len()) {
+            places[at] = broadcasts[at];
+            at += 1;
+        }
+        self.broadcasts_len = at;
         let mut at = 0;
         while at < self.neighbours_len() {
             if self.broadcast4(self.neighbours.as_ref()[at].address) {
@@ -465,16 +477,17 @@ impl<M: Memory> Link<M> {
 
     #[cold]
     #[inline(never)]
-    const fn broadcast4(&self, address: u32) -> bool {
+    fn broadcast4(&self, address: u32) -> bool {
         if address == u32::MAX {
             return true;
         }
         if address & 3 != 3 {
             return false;
         }
+        let broadcasts = self.ipv4_broadcasts.as_ref();
         let mut at = 0;
-        while at < IPV4_BROADCASTS {
-            if self.ipv4_broadcasts[at] == address {
+        while (at < self.broadcasts_len) & (at < broadcasts.len()) {
+            if broadcasts[at] == address {
                 return true;
             }
             at += 1;
@@ -482,7 +495,7 @@ impl<M: Memory> Link<M> {
         false
     }
 
-    const fn arp_group4(&self, address: u32) -> bool {
+    fn arp_group4(&self, address: u32) -> bool {
         address >> 28 == 14 || self.broadcast4(address)
     }
 

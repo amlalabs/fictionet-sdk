@@ -53,7 +53,7 @@ namespace fictionet_stack
     Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure6_loop
-  (a : Array fictionet_layer_ip.Cidr6 5#usize) (i : Std.Usize)
+  (a : Array fictionet_layer_ip.Cidr6 8#usize) (i : Std.Usize)
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array

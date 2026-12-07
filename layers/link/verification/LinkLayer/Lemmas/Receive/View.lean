@@ -693,15 +693,45 @@ theorem bind_eq_ok_iff {α β : Type} {x : Result α} {f : α → Result β} {y 
   | vis _ _ => simp at h
   | div => simp at h
 
-/-- Updating the native directed broadcast table establishes agreement with the new station configuration. -/
+/-- Updating the native directed broadcast arena establishes agreement with the
+active prefix accepted by the configured capacity and arena size. -/
 theorem set_ipv4_broadcasts_agrees (s next : ArrayLink) (cfg : _root_.Link.Station.Config)
-    (broadcasts : Std.Array U32 5#usize)
+    (broadcasts : Slice U32)
     (run : fictionet_layer_link.Link.set_ipv4_broadcasts Mem s broadcasts = ok next) :
-    ArpBroadcastsAgree next { cfg with ipv4Broadcasts := broadcasts.val.map bytes4 } := by
-  obtain ⟨_, effect⟩ := (LinkEffect.set_ipv4_broadcasts_effect Mem s broadcasts next).mp run
+    ArpBroadcastsAgree next
+      { cfg with ipv4Broadcasts := (broadcasts.val.take (min s.broadcasts_capacity.val 4)).map bytes4 } := by
+  obtain ⟨places, places1, href, hlen, hblen, htake, _, _, _⟩ :=
+    LinkEffect.set_ipv4_broadcasts_prefix_and_tail Mem s next broadcasts run
+      (fun a s s' back hmut hlen => by
+        simp only [array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hmut
+        obtain ⟨rfl, rfl⟩ := hmut
+        have hs' : s'.val.length = 4 := by
+          rw [hlen]; simp [Array.val_to_slice, a.property]
+        change ok (arrayMutBack a s').to_slice = ok s'
+        congr 1
+        apply Slice.ext
+        simp [Array.val_to_slice, hs'])
+  have hplacesLen : places.val.length = 4 := by
+    obtain ⟨w, hw⟩ := LinkEffect.set_ipv4_broadcasts_to_run Mem s broadcasts next run
+    have hmut := hw.bcastMut
+    simp only [array_as_mut_eq, ok.injEq, Prod.mk.injEq] at hmut
+    have h4 : w.places.val.length = 4 := by
+      rw [← hmut.1]; simp [Array.val_to_slice, s.ipv4_broadcasts.property]
+    have hp : places1.val.length = 4 := by
+      have : next.ipv4_broadcasts.to_slice = places1 := Result.ok_injective href
+      rw [← this]; simp [Array.val_to_slice, next.ipv4_broadcasts.property]
+    omega
+  have hp1Eq : next.ipv4_broadcasts.to_slice = places1 := Result.ok_injective href
+  rw [← hp1Eq, Array.val_to_slice] at htake
+  rw [hplacesLen] at hblen
   apply arpBroadcastsAgree_of_read
   unfold readArpBroadcasts
-  rw [effect.outEq]
+  rw [htake, hblen]
+  dsimp only
+  congr 1
+  by_cases hle : broadcasts.val.length ≤ min s.broadcasts_capacity.val 4
+  · rw [Nat.min_eq_left hle, List.take_of_length_le hle, List.take_length]
+  · rw [Nat.min_eq_right (Nat.le_of_not_le hle)]
 
 theorem ok_inj {α : Type} {a b : α} (h : (ok a : Result α) = ok b) : a = b := by
   simp only [ok.injEq] at h; exact h

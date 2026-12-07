@@ -50,7 +50,7 @@ structure Stack where
   addresses : fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
     (Array Std.U128 4#usize)
   sizes : (Std.Usize × Std.Usize)
-  addrs6 : Array fictionet_layer_ip.Cidr6 5#usize
+  addrs6 : Array fictionet_layer_ip.Cidr6 8#usize
   addrs6_len : Std.Usize
   gateway6 : Std.U128
   link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array

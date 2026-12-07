@@ -124,10 +124,10 @@ def discovery.Link.timers_loop0
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64) («at» : Std.Usize) :
   Result (Medium × Std.Usize × (Array Std.U8 6#usize) × Clause0_Addresses ×
-    Std.Usize × (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 ×
-    Std.U64 × Clause0_Own × Std.Usize × Clause0_Neighbours6 ×
-    Clause0_Routers6 × Std.U64 × Std.U64 × Std.U64 × Std.U8 × Std.U32 ×
-    Std.U8 × nd.Loopback × Std.U8 × Std.U64 ×
+    Std.Usize × Clause0_Addresses × Std.Usize × Std.Usize ×
+    Clause0_Neighbours × Std.U64 × Std.U64 × Clause0_Own × Std.Usize ×
+    Clause0_Neighbours6 × Clause0_Routers6 × Std.U64 × Std.U64 × Std.U64 ×
+    Std.U8 × Std.U32 × Std.U8 × nd.Loopback × Std.U8 × Std.U64 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
     × Clause0_Destinations6 × nd.Enabled × Std.U64 × Std.U64 × When ×
     When × Std.Usize × Clause0_Owed × Std.Usize × Std.Usize ×
@@ -152,16 +152,17 @@ def discovery.Link.timers_loop0
     discovery.Link.timers_loop0 memoryMemoryInst self1 now at1
   else
     ok (self.medium, self.receive_limit, self.address, self.addresses,
-      self.addresses_len, self.ipv4_broadcasts, self.neighbours, self.keep_ms,
-      self.unreachable_ms, self.nd.own, self.nd.own_len, self.nd.cache,
-      self.nd.routers, self.nd.base_reachable_ms, self.nd.reachable_ms,
-      self.nd.retrans_ms, self.nd.cur_hop_limit, self.nd.link_mtu,
-      self.nd.dad_transmits, self.nd.loopback, self.nd.solicitations,
-      self.nd.solicit_at, self.nd.random, self.nd.generation, self.nd.dests,
-      self.nd.enabled, self.nd.enabled_at, self.nd.rs_delay, self.nd.last_rs,
-      self.nd.ns_unheld, self.nd.dest_next, self.owed, self.owed_start,
-      self.owed_len, self.owed_up, self.owed_up_start, self.owed_up_len,
-      self.upward_notices, self.now, self.due, self.arp_due)
+      self.addresses_len, self.ipv4_broadcasts, self.broadcasts_capacity,
+      self.broadcasts_len, self.neighbours, self.keep_ms, self.unreachable_ms,
+      self.nd.own, self.nd.own_len, self.nd.cache, self.nd.routers,
+      self.nd.base_reachable_ms, self.nd.reachable_ms, self.nd.retrans_ms,
+      self.nd.cur_hop_limit, self.nd.link_mtu, self.nd.dad_transmits,
+      self.nd.loopback, self.nd.solicitations, self.nd.solicit_at,
+      self.nd.random, self.nd.generation, self.nd.dests, self.nd.enabled,
+      self.nd.enabled_at, self.nd.rs_delay, self.nd.last_rs, self.nd.ns_unheld,
+      self.nd.dest_next, self.owed, self.owed_start, self.owed_len,
+      self.owed_up, self.owed_up_start, self.owed_up_len, self.upward_notices,
+      self.now, self.due, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::timers]: loop 1:
@@ -179,11 +180,12 @@ def discovery.Link.timers_loop1
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (now : Std.U64) (place : Std.Usize) :
   Result (Medium × Std.Usize × (Array Std.U8 6#usize) × Clause0_Addresses ×
-    Std.Usize × (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 ×
-    Std.U64 × (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp) × Clause0_Owed × Std.Usize × Std.Usize × Clause0_OwedUp
-    × Std.Usize × Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64)
+    Std.Usize × Clause0_Addresses × Std.Usize × Std.Usize ×
+    Clause0_Neighbours × Std.U64 × Std.U64 × (nd.Nd M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) × Clause0_Owed ×
+    Std.Usize × Std.Usize × Clause0_OwedUp × Std.Usize × Std.Usize ×
+    Std.Usize × Std.U64 × Std.U64 × Std.U64)
   := do
   let i ← nd.Nd.cache_len memoryMemoryInst self.nd
   if place < i
@@ -254,10 +256,11 @@ def discovery.Link.timers_loop1
     discovery.Link.timers_loop1 memoryMemoryInst self1 now place1
   else
     ok (self.medium, self.receive_limit, self.address, self.addresses,
-      self.addresses_len, self.ipv4_broadcasts, self.neighbours, self.keep_ms,
-      self.unreachable_ms, self.nd, self.owed, self.owed_start, self.owed_len,
-      self.owed_up, self.owed_up_start, self.owed_up_len, self.upward_notices,
-      self.now, self.due, self.arp_due)
+      self.addresses_len, self.ipv4_broadcasts, self.broadcasts_capacity,
+      self.broadcasts_len, self.neighbours, self.keep_ms, self.unreachable_ms,
+      self.nd, self.owed, self.owed_start, self.owed_len, self.owed_up,
+      self.owed_up_start, self.owed_up_len, self.upward_notices, self.now,
+      self.due, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::timers]: loop 2:
@@ -357,12 +360,12 @@ def discovery.Link.timers
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  let (m, i, a, t, i1, a1, t1, i2, i3, t2, i4, t3, t4, i5, i6, i7, i8, i9, i10,
-    l, i11, i12, s, i13, t5, e, i14, i15, w, w1, i16, t6, i17, i18, t7, i19,
-    i20, i21, i22, i23, i24) ←
+  let (m, i, a, t, i1, t1, i2, i3, t2, i4, i5, t3, i6, t4, t5, i7, i8, i9, i10,
+    i11, i12, l, i13, i14, s, i15, t6, e, i16, i17, w, w1, i18, t7, i19, i20,
+    t8, i21, i22, i23, i24, i25, i26) ←
     discovery.Link.timers_loop0 memoryMemoryInst self now 0#usize
-  let (m1, i25, a2, t8, i26, a3, t9, i27, i28, n, t10, i29, i30, t11, i31, i32,
-    i33, i34, i35, i36) ←
+  let (m1, i27, a1, t9, i28, t10, i29, i30, t11, i31, i32, n, t12, i33, i34,
+    t13, i35, i36, i37, i38, i39, i40) ←
     discovery.Link.timers_loop1 memoryMemoryInst
       {
         medium := m,
@@ -370,99 +373,105 @@ def discovery.Link.timers
         address := a,
         addresses := t,
         addresses_len := i1,
-        ipv4_broadcasts := a1,
-        neighbours := t1,
-        keep_ms := i2,
-        unreachable_ms := i3,
+        ipv4_broadcasts := t1,
+        broadcasts_capacity := i2,
+        broadcasts_len := i3,
+        neighbours := t2,
+        keep_ms := i4,
+        unreachable_ms := i5,
         nd :=
           {
-            own := t2,
-            own_len := i4,
-            cache := t3,
-            routers := t4,
-            base_reachable_ms := i5,
-            reachable_ms := i6,
-            retrans_ms := i7,
-            cur_hop_limit := i8,
-            link_mtu := i9,
-            dad_transmits := i10,
+            own := t3,
+            own_len := i6,
+            cache := t4,
+            routers := t5,
+            base_reachable_ms := i7,
+            reachable_ms := i8,
+            retrans_ms := i9,
+            cur_hop_limit := i10,
+            link_mtu := i11,
+            dad_transmits := i12,
             loopback := l,
-            solicitations := i11,
-            solicit_at := i12,
+            solicitations := i13,
+            solicit_at := i14,
             random := s,
-            generation := i13,
-            dests := t5,
+            generation := i15,
+            dests := t6,
             enabled := e,
-            enabled_at := i14,
-            rs_delay := i15,
+            enabled_at := i16,
+            rs_delay := i17,
             last_rs := w,
             ns_unheld := w1,
-            dest_next := i16
+            dest_next := i18
           },
-        owed := t6,
-        owed_start := i17,
-        owed_len := i18,
-        owed_up := t7,
-        owed_up_start := i19,
-        owed_up_len := i20,
-        upward_notices := i21,
-        now := i22,
-        due := i23,
-        arp_due := i24
+        owed := t7,
+        owed_start := i19,
+        owed_len := i20,
+        owed_up := t8,
+        owed_up_start := i21,
+        owed_up_len := i22,
+        upward_notices := i23,
+        now := i24,
+        due := i25,
+        arp_due := i26
       } now 0#usize
   let n1 ← discovery.Link.timers_loop2 memoryMemoryInst n now 0#usize
-  let i37 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-  let b ← elapsed now n1.enabled_at i37
-  let i38 ←
+  let i41 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+  let b ← elapsed now n1.enabled_at i41
+  let i42 ←
     if ((n1.solicit_at <= now) && (n1.solicitations = 0#u8)) && b
     then ok core.num.U64.MAX
     else ok n1.solicit_at
-  let i39 ←
+  let i43 ←
     discovery.Link.next_due memoryMemoryInst
       {
         medium := m1,
-        receive_limit := i25,
-        address := a2,
-        addresses := t8,
-        addresses_len := i26,
-        ipv4_broadcasts := a3,
-        neighbours := t9,
-        keep_ms := i27,
-        unreachable_ms := i28,
-        nd := { n1 with solicit_at := i38 },
-        owed := t10,
-        owed_start := i29,
-        owed_len := i30,
-        owed_up := t11,
-        owed_up_start := i31,
-        owed_up_len := i32,
-        upward_notices := i33,
-        now := i34,
-        due := i35,
-        arp_due := i36
+        receive_limit := i27,
+        address := a1,
+        addresses := t9,
+        addresses_len := i28,
+        ipv4_broadcasts := t10,
+        broadcasts_capacity := i29,
+        broadcasts_len := i30,
+        neighbours := t11,
+        keep_ms := i31,
+        unreachable_ms := i32,
+        nd := { n1 with solicit_at := i42 },
+        owed := t12,
+        owed_start := i33,
+        owed_len := i34,
+        owed_up := t13,
+        owed_up_start := i35,
+        owed_up_len := i36,
+        upward_notices := i37,
+        now := i38,
+        due := i39,
+        arp_due := i40
       }
   ok
     {
       medium := m1,
-      receive_limit := i25,
-      address := a2,
-      addresses := t8,
-      addresses_len := i26,
-      ipv4_broadcasts := a3,
-      neighbours := t9,
-      keep_ms := i27,
-      unreachable_ms := i28,
-      nd := { n1 with solicit_at := i38 },
-      owed := t10,
-      owed_start := i29,
-      owed_len := i30,
-      owed_up := t11,
-      owed_up_start := i31,
-      owed_up_len := i32,
-      upward_notices := i33,
-      now := i34,
-      due := i39,
-      arp_due := i36
+      receive_limit := i27,
+      address := a1,
+      addresses := t9,
+      addresses_len := i28,
+      ipv4_broadcasts := t10,
+      broadcasts_capacity := i29,
+      broadcasts_len := i30,
+      neighbours := t11,
+      keep_ms := i31,
+      unreachable_ms := i32,
+      nd := { n1 with solicit_at := i42 },
+      owed := t12,
+      owed_start := i33,
+      owed_len := i34,
+      owed_up := t13,
+      owed_up_start := i35,
+      owed_up_len := i36,
+      upward_notices := i37,
+      now := i38,
+      due := i43,
+      arp_due := i40
     }
 
 end fictionet_layer_link

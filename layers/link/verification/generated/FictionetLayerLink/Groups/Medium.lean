@@ -39,7 +39,9 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   address : Array Std.U8 6#usize
   addresses : Clause0_Addresses
   addresses_len : Std.Usize
-  ipv4_broadcasts : Array Std.U32 5#usize
+  ipv4_broadcasts : Clause0_Addresses
+  broadcasts_capacity : Std.Usize
+  broadcasts_len : Std.Usize
   neighbours : Clause0_Neighbours
   keep_ms : Std.U64
   unreachable_ms : Std.U64

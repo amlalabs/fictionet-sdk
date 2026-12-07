@@ -15,7 +15,7 @@ public import FictionetLayerLink.Groups.LOCK_MS
 public import FictionetLayerLink.Groups.be32
 public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.Link_neighbours_len
-public import FictionetLayerLink.Groups.Link_broadcast4_loop
+public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_ours_loop
 public import FictionetLayerLink.Groups.Link_place_of_loop
 public import FictionetLayerLink.Groups.Link_held

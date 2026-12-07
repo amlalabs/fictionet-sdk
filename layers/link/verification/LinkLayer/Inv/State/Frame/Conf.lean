@@ -37,7 +37,7 @@ def ConfFld.reads : ConfFld → List Part
   | .stationActive => []
   | .stationPromisc => []
   | .stationTimeout => [.keepMs]
-  | .stationBroadcasts => [.ipv4Broadcasts]
+  | .stationBroadcasts => [.ipv4Broadcasts, .broadcastsLen]
   | .keepMsEq => [.keepMs]
   | .unreachableEq => [.unreachableMs]
   | .unreachablePos => [.unreachableMs]
@@ -190,9 +190,10 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
   | stationBroadcasts =>
     have e0 : s'.ipv4_broadcasts = s.ipv4_broadcasts := ha .ipv4Broadcasts (by decide)
+    have e1 : s'.broadcasts_len = s.broadcasts_len := ha .broadcastsLen (by decide)
     simp only [ConfFld.holds] at h ⊢
     unfold ArpBroadcastsAgree at h ⊢
-    simp only [e0]
+    simp only [e0, e1]
     exact h
   | keepMsEq =>
     have e0 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)

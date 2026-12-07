@@ -290,7 +290,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   have hloop0 : ∀ (m : Nat) (x y : ArrayLink) (k : Usize),
       k.val ≤ x.nd.own_len.val → x.nd.own_len.val - k.val = m → ResCapInv x →
       discovery.Link.timers_loop0 Mem x now k = ok
-        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
+        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.keep_ms,
          y.unreachable_ms, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms, y.nd.reachable_ms,
          y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu, y.nd.dad_transmits, y.nd.loopback,
          y.nd.solicitations, y.nd.solicit_at, y.nd.random, y.nd.generation, y.nd.dests, y.nd.enabled,
@@ -327,7 +327,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   have hloop1 : ∀ (m : Nat) (x y : ArrayLink) (k : Usize),
       k.val ≤ 8 → 8 - k.val = m → ResCapInv x →
       discovery.Link.timers_loop1 Mem x now k = ok
-        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
+        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
          y.now, y.due, y.arp_due) →
@@ -338,8 +338,9 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       rw [discovery.Link.timers_loop1.eq_1, cache_len_ok, Std.bind_ok,
         ite_eq_right (show ¬ (k < 8#usize) by scalar_tac), ok.injEq] at hl
       simp only [Prod.mk.injEq] at hl
-      exact resCapInv_frame hrx hl.2.2.2.2.2.2.1.symm (congrArg nd.Nd.cache hl.2.2.2.2.2.2.2.2.2.1.symm)
-        (by rw [hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]) hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm
+      rcases hl with ⟨_, _, _, _, _, _, _, _, hnb, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _⟩
+      exact resCapInv_frame hrx hnb.symm (congrArg nd.Nd.cache hnd.symm)
+        (by rw [houl]) hun.symm
     | succ m ih =>
       intro x y k hk hm hrx hl
       have hlt : k < 8#usize := by scalar_tac
@@ -415,7 +416,7 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       exact (ih _ y r (by omega) (by omega) hl).trans ht1
   unfold discovery.Link.timers at h
   obtain ⟨r0, hr0, h⟩ := result_bind_eq_ok h
-  rcases r0 with ⟨m, rl, a, t, i, a1, t1, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, l, i9,
+  rcases r0 with ⟨m, rl, a, t, i, a1, bc0, bl0, t1, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, l, i9,
     i10, i11, i12, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19, unot0, i20, i21, i22⟩
   let nd0 : ArrayNd := {
     own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3,
@@ -425,15 +426,17 @@ theorem timers_preserves_resCapInv {s s' : ArrayLink} {now : U64}
     rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 }
   let s0 : ArrayLink := {
     medium := m, receive_limit := rl, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := a1,
+    broadcasts_capacity := bc0, broadcasts_len := bl0,
     neighbours := t1, keep_ms := i1, unreachable_ms := u, nd := nd0,
     owed := t5, owed_start := i16, owed_len := i17, owed_up := a3, owed_up_start := i18,
     owed_up_len := i19, upward_notices := unot0, now := i20, due := i21, arp_due := i22 }
   have hrs0 : ResCapInv s0 := hloop0 s.nd.own_len.val s s0 0#usize (Nat.zero_le _) (by simp) hr hr0
   simp only [uncurry_apply_pair] at h
   obtain ⟨r1, hr1, h⟩ := result_bind_eq_ok h
-  rcases r1 with ⟨m1, rl1, a4, t6, i23, a5, t7, i24, u1, n, t8, i25, i26, a6, i27, i28, unot1, i29, i30, i31⟩
+  rcases r1 with ⟨m1, rl1, a4, t6, i23, a5, bc1, bl1, t7, i24, u1, n, t8, i25, i26, a6, i27, i28, unot1, i29, i30, i31⟩
   let s1 : ArrayLink := {
     medium := m1, receive_limit := rl1, address := a4, addresses := t6, addresses_len := i23, ipv4_broadcasts := a5,
+    broadcasts_capacity := bc1, broadcasts_len := bl1,
     neighbours := t7, keep_ms := i24, unreachable_ms := u1, nd := n, owed := t8, owed_start := i25, owed_len := i26,
     owed_up := a6, owed_up_start := i27, owed_up_len := i28, upward_notices := unot1, now := i29, due := i30,
     arp_due := i31 }
@@ -569,7 +572,7 @@ theorem prune_owed_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   have hloop0 : ∀ (m : Nat) (x y : ArrayLink) (sz k : Usize),
       x.owed_len.val - k.val ≤ m → ResCapInv x →
       discovery.Link.prune_owed_loop0 Mem x now sz k = ok
-        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
+        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
          y.now, y.due, y.arp_due) →
@@ -580,8 +583,9 @@ theorem prune_owed_preserves_resCapInv {s s' : ArrayLink} {now : U64}
       have hge : ¬ (k < x.owed_len) := by intro hlt; have : k.val < x.owed_len.val := hlt; omega
       rw [discovery.Link.prune_owed_loop0.eq_1, ite_eq_right hge, ok.injEq] at hl
       simp only [Prod.mk.injEq] at hl
-      exact resCapInv_frame hrx hl.2.2.2.2.2.2.1.symm (congrArg nd.Nd.cache hl.2.2.2.2.2.2.2.2.2.1.symm)
-        (by rw [hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]) hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm
+      rcases hl with ⟨_, _, _, _, _, _, _, _, hnb, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _⟩
+      exact resCapInv_frame hrx hnb.symm (congrArg nd.Nd.cache hnd.symm)
+        (by rw [houl]) hun.symm
     | succ m ih =>
       intro x y sz k hm hrx hl
       by_cases hlt : k < x.owed_len
@@ -607,8 +611,9 @@ theorem prune_owed_preserves_resCapInv {s s' : ArrayLink} {now : U64}
         exact ih x1 y sz r (by omega) hx1_r.1 hl
       · rw [discovery.Link.prune_owed_loop0.eq_1, ite_eq_right hlt, ok.injEq] at hl
         simp only [Prod.mk.injEq] at hl
-        exact resCapInv_frame hrx hl.2.2.2.2.2.2.1.symm (congrArg nd.Nd.cache hl.2.2.2.2.2.2.2.2.2.1.symm)
-          (by rw [hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1]) hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm
+        rcases hl with ⟨_, _, _, _, _, _, _, _, hnb, _, _, hnd, _, _, _, _, _, houl, hun, _, _, _⟩
+        exact resCapInv_frame hrx hnb.symm (congrArg nd.Nd.cache hnd.symm)
+          (by rw [houl]) hun.symm
   unfold discovery.Link.prune_owed at h
   obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
   have hr1 : ResCapInv s1 := by
@@ -620,9 +625,10 @@ theorem prune_owed_preserves_resCapInv {s s' : ArrayLink} {now : U64}
   have hr2 : ResCapInv s2 := resCapInv_frame hr1 he2.1 (congrArg nd.Nd.cache he2.2.1) (by rw [he2.2.2.1]) he2.2.2.2
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr0, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, rl, a, t, i, a1, t1, i1, u, n, t2, i2, i3, a2, i4, i5, unot, i6, i7, i8⟩
+  rcases r with ⟨m, rl, a, t, i, a1, bc2, bl2, t1, i1, u, n, t2, i2, i3, a2, i4, i5, unot, i6, i7, i8⟩
   let s3 : ArrayLink := {
     medium := m, receive_limit := rl, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := a1,
+    broadcasts_capacity := bc2, broadcasts_len := bl2,
     neighbours := t1, keep_ms := i1, unreachable_ms := u, nd := n, owed := t2, owed_start := i2, owed_len := i3,
     owed_up := a2, owed_up_start := i4, owed_up_len := i5, upward_notices := unot, now := i6, due := i7,
     arp_due := i8 }

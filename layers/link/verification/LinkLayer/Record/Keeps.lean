@@ -57,6 +57,12 @@ theorem Keeps.addresses_len (h : Keeps cs s s') (hp : Part.addressesLen ∉ cs :
 theorem Keeps.ipv4_broadcasts (h : Keeps cs s s') (hp : Part.ipv4Broadcasts ∉ cs := by decide) :
     s'.ipv4_broadcasts = s.ipv4_broadcasts := h _ hp
 
+theorem Keeps.broadcasts_capacity (h : Keeps cs s s') (hp : Part.broadcastsCapacity ∉ cs := by decide) :
+    s'.broadcasts_capacity = s.broadcasts_capacity := h _ hp
+
+theorem Keeps.broadcasts_len (h : Keeps cs s s') (hp : Part.broadcastsLen ∉ cs := by decide) :
+    s'.broadcasts_len = s.broadcasts_len := h _ hp
+
 theorem Keeps.neighbours (h : Keeps cs s s') (hp : Part.neighbours ∉ cs := by decide) :
     s'.neighbours = s.neighbours := h _ hp
 

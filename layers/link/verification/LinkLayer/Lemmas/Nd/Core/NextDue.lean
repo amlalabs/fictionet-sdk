@@ -117,7 +117,7 @@ theorem ns_ready_at_spec (s : ArrayLink) (ns_spaced_from : When) :
 /-- What `next_due_loop1_spec` gives about `d`. -/
 structure NextDueLoop1SpecPost (s : ArrayLink) (due : U64) (place : Usize) (d : Aeneas.Std.U64) : Prop where
   run : discovery.Link.next_due_loop1 Mem
-      s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours s.keep_ms s.unreachable_ms
+      s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.keep_ms s.unreachable_ms
       s.nd.own s.nd.own_len s.nd.cache s.nd.routers
       s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms
       s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits

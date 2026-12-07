@@ -38,7 +38,7 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 /-- What `prune_owed_loop0_spec` gives about `s'`, `es`, `q'`. -/
 structure PruneOwedLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (k : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
-      (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+      (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
        s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
        s'.upward_notices,
@@ -93,7 +93,7 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
     ∀ (m : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
       ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
       discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
-        (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+        (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
          s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
          s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
          s'.upward_notices,
@@ -106,10 +106,9 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
     have hge : ¬ (k < s.owed_len) := fun h => by have : k.val < s.owed_len.val := h; omega
     rw [discovery.Link.prune_owed_loop0, ite_eq_right hge, ok.injEq] at hrun
     have hs'_eq : s' = s := by
-      rcases s with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-      rcases s' with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+      cases s; cases s'
       simp only [Prod.mk.injEq] at hrun
-      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hrun
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hrun
       rfl
     subst hs'_eq
     exact ⟨rfl, fun _ h _ => Or.inl h⟩
@@ -157,7 +156,7 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
     have hs1_now : s1.now = s.now := by rw [hs1_eq]
     have hs1_olen : s1.owed_len = s.owed_len := by rw [hs1_eq]
     have hrun' : discovery.Link.prune_owed_loop0 Mem s1 s1.now 8#usize k1 = ok
-        (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
+        (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
          s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
          s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
          s'.upward_notices,

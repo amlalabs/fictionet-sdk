@@ -24,7 +24,7 @@ namespace fictionet_stack
     Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def contains_addr6_loop
-  (addrs6 : Array fictionet_layer_ip.Cidr6 5#usize) (address : Std.U128)
+  (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (address : Std.U128)
   (limit : Std.Usize) (found : Bool) («at» : Std.Usize) :
   Result Bool
   := do
@@ -42,14 +42,14 @@ partial_fixpoint
 /-- [fictionet_stack::contains_addr6]:
     Source: 'stack/src/lib.rs' -/
 def contains_addr6
-  (addrs6 : Array fictionet_layer_ip.Cidr6 5#usize) (len : Std.Usize)
+  (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len : Std.Usize)
   (address : Std.U128) :
   Result Bool
   := do
-  let limit ←
-    if len < IFACE_MAX_ADDR_COUNT
-    then ok len
-    else ok IFACE_MAX_ADDR_COUNT
+  let i ← IFACE_MAX_ADDR_COUNT
+  let limit ← if len < i
+                then ok len
+                else ok i
   contains_addr6_loop addrs6 address limit false 0#usize
 
 end fictionet_stack

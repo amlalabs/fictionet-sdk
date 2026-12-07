@@ -743,7 +743,8 @@ structure ArpFieldsAgree (c : _root_.Link.Calls.Config) (s' : ArrayLink)
 broadcast list of the link and the ARP side of the model. -/
 theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hb : s'.ipv4_broadcasts = s.ipv4_broadcasts) (hn : s'.neighbours = s.neighbours)
+    (hb : s'.ipv4_broadcasts = s.ipv4_broadcasts)
+    (hbl : s'.broadcasts_len = s.broadcasts_len) (hn : s'.neighbours = s.neighbours)
     (hnow : s'.now = s.now) (hk : s'.keep_ms = s.keep_ms)
     (hf : q'.failed4 = q.failed4) (harp : q'.arp = q.arp) :
     ArpFieldsAgree c s' q' := by
@@ -755,7 +756,7 @@ theorem arp_fields_congr {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       sent_le := by simpa only [hf, harp] using hb'.sent_le
       expiry_le := by simpa only [hf] using hb'.expiry_le }⟩
   refine { broadcasts := ?_, unresolved_wanted := ?_, attempts := ?_, waiting := ?_, cooldown := ?_ }
-  · intro a ha; rw [hb]; exact inv.station_broadcasts a ha
+  · intro a ha; rw [hb, hbl]; exact inv.station_broadcasts a ha
   · rw [hn]; exact inv.nb_arp_unresolved_wanted
   · rw [hn]; intro row hr hk'
     obtain ⟨h1, h2⟩ := inv.nb_arp_attempts row hr hk'

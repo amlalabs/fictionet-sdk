@@ -529,6 +529,11 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       dsimp only [s3]; rw [hs2_eq]; dsimp only [s1_vars, nd_vars]
       rw [hs1_rl_eq]
     by_cases h0 : (lifetime != 0#u16) = true <;> simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;> exact h3
+  have hbcl4 : s4.broadcasts_len = s1_rl.broadcasts_len := by
+    have h3 : s3.broadcasts_len = s1_rl.broadcasts_len := by
+      dsimp only [s3]; rw [hs2_eq]; dsimp only [s1_vars, nd_vars]
+      rw [hs1_rl_eq]
+    by_cases h0 : (lifetime != 0#u16) = true <;> simp only [s4, h0, ↓reduceIte, Bool.false_eq_true] <;> exact h3
   have hs4_sol : s4.nd.solicit_at = if lifetime != 0#u16 then core.num.U64.MAX else s1_rl.nd.solicit_at := by
     have hs3_sol : s3.nd.solicit_at = s1_rl.nd.solicit_at := by
       rw [hs1_rl_eq]; simp only [s3]; rw [hs2_eq]
@@ -775,7 +780,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
             case medium =>
               exact hsf_f.keeps.medium.trans inv1_rl.medium
             case stationBroadcasts =>
-              rw [hsf_eq]; show ArpBroadcastsAgree s4 c.station; unfold ArpBroadcastsAgree; rw [hbc4]
+              rw [hsf_eq]; show ArpBroadcastsAgree s4 c.station; unfold ArpBroadcastsAgree; rw [hbc4, hbcl4]
               exact inv1_rl.station_broadcasts
             case loopbackS =>
               exact hsf_f.keeps.nd_loopback.trans inv1_rl.loopback_s

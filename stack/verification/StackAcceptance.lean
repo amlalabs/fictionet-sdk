@@ -52,7 +52,9 @@ def baseLink : ArrayLink :=
     address := Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8]
     addresses := Std.Array.repeat 4#usize 0#u32
     addresses_len := 0#usize
-    ipv4_broadcasts := Std.Array.repeat 5#usize 0#u32
+    ipv4_broadcasts := Std.Array.repeat 4#usize 0#u32
+    broadcasts_capacity := 4#usize
+    broadcasts_len := 0#usize
     neighbours := Std.Array.repeat 8#usize fictionet_layer_link.NO_NEIGHBOUR
     keep_ms := 60000#u64
     unreachable_ms := 3000#u64
@@ -158,7 +160,7 @@ def baseStack : Stack :=
     sources := (0#u32, 0#u128)
     addresses := fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
     sizes := (0#usize, 0#usize)
-    addrs6 := Std.Array.repeat 5#usize fictionet_layer_ip.NO_CIDR6
+    addrs6 := Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
     addrs6_len := 0#usize
     gateway6 := 0#u128
     link := baseLink
@@ -286,7 +288,7 @@ private theorem unresolved_ready_offset :
     simp only [Result.ok.injEq] at hok
     subst hok
     simp [stackWithOwedUp] at hup0)
-  (pin := 1430417866665511242)
+  (pin := 12242032006473857762)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -300,7 +302,7 @@ private theorem unresolved_ready_offset :
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 7718986128747009867)
+  (pin := 1251102387735732299)
 
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
@@ -315,7 +317,7 @@ private theorem unresolved_ready_offset :
     rw [unresolved_ready_offset, Result.ok.injEq] at hoff
     subst hoff
     simp [stackWithUnresolvedNd] at hlt)
-  (pin := 4008829449854067293)
+  (pin := 1530995559583917850)
 
 /-! ### 4A. `short_eth_accepts_complete_arp_rfc` — Mutant A (pre-fix drop of 42B ARP) -/
 
@@ -382,7 +384,7 @@ private theorem want_wake_ip_wake :
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 5305006897495083770)
+  (pin := 3386118384021863542)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 

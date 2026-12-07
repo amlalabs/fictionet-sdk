@@ -209,14 +209,10 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               station_promisc := rfl
               station_timeout := rfl
               station_broadcasts := by
-                intro target mask
+                intro target _
                 change bytes4 target ∈ ([] : List _root_.Link.Bytes) ↔
-                  target ∈ (Std.Array.repeat 5#usize 0#u32).val
-                simp only [List.not_mem_nil, false_iff]
-                intro member
-                have zero : target = 0#u32 := by simpa [Std.Array.repeat] using member
-                rw [zero] at mask
-                exact (by decide : (0#u32 &&& 3#u32) ≠ 3#u32) mask
+                  target ∈ arenas.broadcasts.val.take (0#usize).val
+                simp
               keep_ms_eq := rfl
               unreachable_eq := rfl
               unreachable_pos := hhold_pos

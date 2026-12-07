@@ -19,7 +19,8 @@ namespace LinkRecord
 /-- One field of `fictionet_layer_link.Link` (with `nd` split into its
 fields). -/
 inductive Part where
-  | medium | receiveLimit | address | addresses | addressesLen | ipv4Broadcasts | neighbours
+  | medium | receiveLimit | address | addresses | addressesLen | ipv4Broadcasts
+  | broadcastsCapacity | broadcastsLen | neighbours
   | keepMs | unreachableMs | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen | upwardNotices
   | now | due | arpDue
   | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
@@ -40,6 +41,8 @@ def Part.Same : Part → Link M A N O N6 R6 D6 W OU → Link M A N O N6 R6 D6 W 
   | .addresses, s, s' => s'.addresses = s.addresses
   | .addressesLen, s, s' => s'.addresses_len = s.addresses_len
   | .ipv4Broadcasts, s, s' => s'.ipv4_broadcasts = s.ipv4_broadcasts
+  | .broadcastsCapacity, s, s' => s'.broadcasts_capacity = s.broadcasts_capacity
+  | .broadcastsLen, s, s' => s'.broadcasts_len = s.broadcasts_len
   | .neighbours, s, s' => s'.neighbours = s.neighbours
   | .keepMs, s, s' => s'.keep_ms = s.keep_ms
   | .unreachableMs, s, s' => s'.unreachable_ms = s.unreachable_ms

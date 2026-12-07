@@ -830,7 +830,8 @@ theorem later_v4_guards {c : _root_.Link.Calls.Config} {s : ArrayLink}
       Link.failed4 Mem s s.now (core.num.U32.from_be_bytes a) = ok false := by
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok .Later at later
   obtain ⟨dest, read, _⟩ := LinkStationSend.ok_of_spec
-    (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq]) a)
+    (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
+      s.ipv4_broadcasts.to_slice rfl a)
   obtain ⟨failure, failureRead, _⟩ := resolution_failed4_read s a
   obtain ⟨noDestination, notFailed⟩ : Link.destination Mem s (.V4 a) = ok none ∧
       Link.resolution_failed Mem s (.V4 a) = ok false := by

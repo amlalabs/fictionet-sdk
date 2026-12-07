@@ -94,23 +94,25 @@ def
     OwedUp 32#usize))
   := do
   let a := Array.repeat 4#usize 0#u32
-  let a1 := Array.repeat 8#usize NO_NEIGHBOUR
-  let a2 := Array.repeat 4#usize nd.NO_OWN
-  let a3 := Array.repeat 8#usize nd.NO_NEIGHBOUR6
-  let a4 := Array.repeat 2#usize nd.NO_ROUTER6
-  let a5 := Array.repeat 8#usize nd.NO_DEST6
-  let a6 := Array.repeat 8#usize NOTHING_OWED
-  let a7 := Array.repeat 32#usize NOTHING_UP
+  let a1 := Array.repeat 4#usize 0#u32
+  let a2 := Array.repeat 8#usize NO_NEIGHBOUR
+  let a3 := Array.repeat 4#usize nd.NO_OWN
+  let a4 := Array.repeat 8#usize nd.NO_NEIGHBOUR6
+  let a5 := Array.repeat 2#usize nd.NO_ROUTER6
+  let a6 := Array.repeat 8#usize nd.NO_DEST6
+  let a7 := Array.repeat 8#usize NOTHING_OWED
+  let a8 := Array.repeat 32#usize NOTHING_UP
   ok
     {
       addresses := a,
-      neighbours := a1,
-      own := a2,
-      neighbours6 := a3,
-      routers6 := a4,
-      destinations6 := a5,
-      owed := a6,
-      owed_up := a7
+      broadcasts := a1,
+      neighbours := a2,
+      own := a3,
+      neighbours6 := a4,
+      routers6 := a5,
+      destinations6 := a6,
+      owed := a7,
+      owed_up := a8
     }
 
 end fictionet_layer_link

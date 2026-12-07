@@ -1795,7 +1795,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
 clock and IPv4 routing state, including when the address table is full. -/
 private theorem configure6_loop_queue_clock
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
-    (a : Std.Array fictionet_layer_ip.Cidr6 5#usize) (limit : Usize)
+    (a : Std.Array fictionet_layer_ip.Cidr6 8#usize) (limit : Usize)
     (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
       (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
       (Std.Array fictionet_layer_link.nd.Own 4#usize)

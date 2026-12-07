@@ -623,7 +623,8 @@ theorem arp_runs_sides {c : _root_.Link.Calls.Config} {es1 es2 : List _root_.Lin
 
 theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
     (agree : ArpBroadcastsAgree s cfg) {wire : _root_.Link.Bytes}
-    (native : LinkStationSend.IsIpv4Broadcast s wire) : cfg.isIpv4Broadcast wire := by
+    (native : LinkStationSend.IsIpv4Broadcast s.ipv4_broadcasts.to_slice s.broadcasts_len wire) :
+    cfg.isIpv4Broadcast wire := by
   rcases native with limited | ⟨array, octets, limited | ⟨mask, configured⟩⟩
   · exact Or.inl limited
   · left
@@ -635,7 +636,7 @@ theorem stationBroadcast4 {s : ArrayLink} {cfg : _root_.Link.Station.Config}
     have hwire : wire = bytes4 address := octets.trans (bytes4_from_be_bytes array).symm
     have listed : wire ∈ cfg.ipv4Broadcasts := by
       rw [hwire]
-      exact (agree address mask).mpr configured
+      exact (agree address mask).mpr (by simpa only [Array.val_to_slice] using configured)
     have last : (_root_.Link.ofWire (Wire.byte address.val)).toNat % 4 = 3 := by
       rw [LinkStationSend.ofWire_toNat, Wire.byte_val]
       have value := congrArg UScalar.val mask
