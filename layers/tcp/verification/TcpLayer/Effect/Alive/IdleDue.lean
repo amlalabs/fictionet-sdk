@@ -175,17 +175,7 @@ private def closeTail (row : conn.Conn B E) : Result (Bool × conn.Conn B E) := 
   let cr ←
     if row.incarnation.send.max > row.incarnation.send.una then ok conn.CloseReport.UserTimeout
     else ok conn.CloseReport.Aborted
-  let r ← ring.Ring.clear iR iM row.send_buffer
-  let r1 ← ring.Ring.clear iR iM row.recv_buffer
-  let r2 ← assemble.Runs.clear eR eM row.early
-  let r3 ← assemble.Runs.clear eR eM row.sacked
-  let self1 ← arrive.Conn.close_row iR iM eR eM
-    { row with
-      reports := { row.reports with close := cr, pending := true },
-      sacked := r3,
-      send_buffer := r,
-      recv_buffer := r1,
-      early := r2 }
+  let self1 ← alive.Conn.delete_timed_out iR iM eR eM row cr
   ok (true, self1)
 
 /-- The row as the translation passes it on: its own state set again. -/
@@ -257,7 +247,7 @@ private theorem closeTail_to_run {row : conn.Conn B E} {r : Bool × conn.Conn B 
           send_buffer := sendCleared,
           recv_buffer := recvCleared,
           early := earlyCleared } = ok closed := by
-  unfold closeTail at h
+  unfold closeTail alive.Conn.delete_timed_out at h
   have tail : ∀ cr, cr = closeReport row →
       (do
         let r ← ring.Ring.clear iR iM row.send_buffer
@@ -382,7 +372,7 @@ theorem idle_due_of_run {row : conn.Conn B E} {now : U64} {r : Bool × conn.Conn
       rw [Bool.or_eq_true, atFarFlag_iff]
       exact d
     have tail : closeTail iR iM eR eM row = ok (true, closed) := by
-      unfold closeTail
+      unfold closeTail alive.Conn.delete_timed_out
       by_cases above : row.incarnation.send.max > row.incarnation.send.una <;>
         simp only [closeReport, above, ↓reduceIte] at close <;>
         simp [above, clearSend, clearRecv, clearEarly, clearSacked, close, bind_ok]

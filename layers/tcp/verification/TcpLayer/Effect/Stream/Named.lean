@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.stream_Tcp_named
 import Library
+import TcpLayer.Effect.Conn.MatchesName
 
 /-! A name finds its current row while that row is live.
 `named_effect` is the only proof that unfolds `stream.Tcp.named`. -/
@@ -14,7 +15,7 @@ namespace TcpEffect
 variable {M Bf Rn Rw Ow : Type}
 
 abbrev namesLiveRow (slot : fictionet_interface_streams.tcp.TcpName) (row : conn.Conn Bf Rn) : Prop :=
-  row.incarnation.state ≠ .Closed ∧ row.generation = slot.generation
+  row.incarnation.state ≠ .Closed ∧ row.generation = slot.generation ∧ row.orphaned = false
 
 inductive NamedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (slot : fictionet_interface_streams.tcp.TcpName) : Option (conn.Conn Bf Rn) → Prop
@@ -38,8 +39,10 @@ theorem named_effect (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     cases lookup with
     | none => rfl
     | some row =>
-      cases state : row.incarnation.state <;> by_cases generation : row.generation = slot.generation <;>
-        simp [Option.filter, state, generation, namesLiveRow]
+      rw [conn.Conn.matches_name_eq]
+      cases state : row.incarnation.state <;> cases owner : row.orphaned <;>
+        by_cases generation : row.generation = slot.generation <;>
+        simp [Option.filter, state, owner, generation, namesLiveRow]
   rw [effect]
   constructor
   · intro run

@@ -253,6 +253,7 @@ private theorem finish_eta_eq (row : conn.Conn B E) (added : Option Usize) (r : 
           recovery_exit := row.recovery_exit,
           settings := row.settings,
           next_rtt_config := row.next_rtt_config,
+          orphaned := row.orphaned,
           owes := row.owes,
           changed := row.changed,
           now := row.now,
@@ -278,6 +279,7 @@ private theorem finish_eta_eq (row : conn.Conn B E) (added : Option Usize) (r : 
             recovery_exit := row.recovery_exit,
             settings := row.settings,
             next_rtt_config := row.next_rtt_config,
+            orphaned := row.orphaned,
             owes := row.owes,
             changed := row.changed,
             now := row.now,
@@ -299,18 +301,18 @@ private theorem finish_eta_eq (row : conn.Conn B E) (added : Option Usize) (r : 
 private theorem nonempty_tail_eq (self1 : conn.Conn B E) (position endPos : U64) :
     (do
       let (o, r) ← assemble.Runs.add_at eR eM self1.early position endPos
-      let (i6, o1, s1, tc, b, b1, i7, b2, r1, i8, r2, rs, r3, r4, r5, r6, added) ←
+      let (i6, o1, s1, tc, owner, b, b1, i7, b2, r1, i8, r2, rs, r3, r4, r5, r6, added) ←
         match o with
         | none =>
           do
           let self2 ← arrive.Conn.evict_highest_run iR iM eR eM { self1 with early := r }
           let (added1, r7) ← assemble.Runs.add_at eR eM self2.early position endPos
-          ok (self2.incarnation, self2.recovery_exit, self2.settings, self2.next_rtt_config,
+          ok (self2.incarnation, self2.recovery_exit, self2.settings, self2.next_rtt_config, self2.orphaned,
             self2.owes, self2.changed, self2.now, self2.bound, self2.reset,
             self2.generation, self2.reports, self2.reopen, self2.sacked,
             self2.send_buffer, self2.recv_buffer, r7, added1)
         | some _ =>
-          ok (self1.incarnation, self1.recovery_exit, self1.settings, self1.next_rtt_config,
+          ok (self1.incarnation, self1.recovery_exit, self1.settings, self1.next_rtt_config, self1.orphaned,
             self1.owes, self1.changed, self1.now, self1.bound, self1.reset,
             self1.generation, self1.reports, self1.reopen, self1.sacked,
             self1.send_buffer, self1.recv_buffer, r, o)
@@ -322,6 +324,7 @@ private theorem nonempty_tail_eq (self1 : conn.Conn B E) (position endPos : U64)
             recovery_exit := o1,
             settings := s1,
             next_rtt_config := tc,
+            orphaned := owner,
             owes := b,
             changed := b1,
             now := i7,
@@ -346,6 +349,7 @@ private theorem nonempty_tail_eq (self1 : conn.Conn B E) (position endPos : U64)
               recovery_exit := o1,
               settings := s1,
               next_rtt_config := tc,
+              orphaned := owner,
               owes := b,
               changed := b1,
               now := i7,

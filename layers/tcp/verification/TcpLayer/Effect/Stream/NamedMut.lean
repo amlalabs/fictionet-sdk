@@ -47,15 +47,13 @@ theorem named_mut_effect (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw
     cases row with
     | none => rfl
     | some row =>
-      by_cases generation : row.generation = slot.generation
-      · cases state : row.incarnation.state <;> simp [Option.filter, state, generation, namesLiveRow]
-        all_goals
-          funext replacement
-          cases replacement <;> rfl
-      · have different : row.generation.val ≠ slot.generation.val :=
-          fun eq => generation (UScalar.eq_of_val_eq eq)
-        cases state : row.incarnation.state <;>
-          simp [Option.filter, state, generation, different, namesLiveRow]
+      rw [conn.Conn.matches_name_eq]
+      cases state : row.incarnation.state <;> cases owner : row.orphaned <;>
+        by_cases generation : row.generation = slot.generation <;>
+        simp [Option.filter, state, owner, generation, namesLiveRow]
+      all_goals
+        funext replacement
+        cases replacement <;> rfl
   rw [effect]
   constructor
   · intro run
