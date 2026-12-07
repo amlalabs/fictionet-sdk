@@ -502,10 +502,7 @@ theorem exhausted_dad_source_progress
     obtain ⟨v, hv, hrfc⟩ := LinkStationSend.ok_of_spec (LinkNdHostRfc.dad_done_rfc 1#u32 retrans last now d)
     have h1 : (1#u32).val = 1 := rfl
     have hs1 : d.sent.val = 1 := by rw [hsent]; rfl
-    unfold _root_.Link.Nd.Host.dadDone at hrfc
-    rw [h1, hs1] at hrfc
-    have hcond : 1 ≤ 1 ∧ last.val + retrans.val ≤ now.val := ⟨le_refl _, hle⟩
-    simp only [hcond] at hrfc
+    simp [_root_.Link.Nd.Host.dadDone, h1, hs1, hle] at hrfc
     cases v <;> simp at hrfc
     exact hv
   · intro peerNonce d
