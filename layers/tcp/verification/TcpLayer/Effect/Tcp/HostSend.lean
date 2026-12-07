@@ -28,13 +28,12 @@ theorem Tcp.host_send_eq
           fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
           { self with rows := t })
       | some row =>
-        if row.generation != «name».generation
-        then
-          let t := row_mut_back o
-          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-            fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
-            { self with rows := t })
-        else
+        let current ← conn.Conn.matches_name
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row «name».generation
+        if current then
           let i ← if now > row.now
                     then ok now
                     else ok row.now
@@ -55,6 +54,11 @@ theorem Tcp.host_send_eq
             let t := row_mut_back (some c)
             ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
               { self with rows := t })
+        else
+          let t := row_mut_back o
+          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+            fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
+            { self with rows := t })
       ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
 
 end TcpEffect

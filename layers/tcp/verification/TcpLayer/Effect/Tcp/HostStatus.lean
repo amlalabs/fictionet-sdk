@@ -26,11 +26,12 @@ theorem Tcp.host_status_eq
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
           fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
       | some row =>
-        if row.generation != «name».generation
-        then
-          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-            fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
-        else
+        let current ← conn.Conn.matches_name
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row «name».generation
+        if current then
           let o1 ←
             tcp_status_of memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
@@ -39,6 +40,9 @@ theorem Tcp.host_status_eq
             ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
               fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
           | some st => ok (fictionet_interface_streams.tcp.TcpHostAnswer.Status st)
+        else
+          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+            fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
       ) : Result fictionet_interface_streams.tcp.TcpHostAnswer) := rfl
 
 end TcpEffect

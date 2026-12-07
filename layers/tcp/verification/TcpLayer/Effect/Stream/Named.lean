@@ -39,6 +39,7 @@ theorem named_effect (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     cases lookup with
     | none => rfl
     | some row =>
+      dsimp only
       rw [conn.Conn.matches_name_eq]
       cases state : row.incarnation.state <;> cases owner : row.orphaned <;>
         by_cases generation : row.generation = slot.generation <;>

@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.user_CallError
+import FictionetLayerTcp.Groups.Tcp_host_close
 
 /-! # `Tcp::host_close`, the one place proofs read it
 
@@ -28,13 +28,12 @@ theorem Tcp.host_close_eq
           fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
           { self with rows := t })
       | some row =>
-        if row.generation != «name».generation
-        then
-          let t := row_mut_back o
-          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-            fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
-            { self with rows := t })
-        else
+        let current ← conn.Conn.matches_name
+          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row «name».generation
+        if current then
           let i ← if now > row.now
                     then ok now
                     else ok row.now
@@ -57,6 +56,11 @@ theorem Tcp.host_close_eq
             let t := row_mut_back (some row1)
             ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
               { self with rows := t, reports_owed := b })
+        else
+          let t := row_mut_back o
+          ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+            fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
+            { self with rows := t })
       ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
 
 end TcpEffect
