@@ -257,7 +257,7 @@ theorem adv_settle {B E : Type}
     rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
   have hsome := w_rtt_native tv htv
-  simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hoffc, hact_k, hcov, hsent, and_self,
+  simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hact_k, hcov, hsent, and_self,
     ↓reduceIte, Option.map_some] at hsome
   exact ⟨_, hsome⟩
 

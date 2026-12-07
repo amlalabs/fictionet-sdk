@@ -235,8 +235,7 @@ theorem crossing_sync_native {B E : Type}
       after.incarnation.ts_recent = p.1 ∧ after.incarnation.recv_cold.ts_recent_at = clock) ∧
     (row.incarnation.agreed.ecn = .On → after.incarnation.agreed.ecn = .On) ∧
     (row.incarnation.ecn.enabled = .On → ((seg.flags &&& arrive.ECE) != 0#u8) = true →
-      ((seg.flags &&& arrive.CWR) != 0#u8) = true → after.incarnation.agreed.ecn = .On) ∧
-    (after.incarnation.karn.active = true → after.incarnation.agreed.stamps = .Off) := by
+      ((seg.flags &&& arrive.CWR) != 0#u8) = true → after.incarnation.agreed.ecn = .On) := by
   obtain ⟨c1, c2, irs, nxt, wnd, wl2, mask, -, -, -, -, hheard, hagree, -, harr'⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_spec bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
@@ -300,8 +299,7 @@ theorem crossing_sync_native {B E : Type}
   subst hc2
   refine ⟨hXpOff, hXpOn, hXl,
     agreeTs_karn_eta (TcpLayerUser.connSynTimestampOffer X) X seg.stamps hXk,
-    fun ha => ?_, fun hoffS => ?_, fun hon => ?_, fun he => ?_, fun hen hece hcwr => ?_,
-    fun ha => ?_⟩
+    fun ha => ?_, fun hoffS => ?_, fun hon => ?_, fun he => ?_, fun hen hece hcwr => ?_⟩
   · rw [← hXk]
     exact agreeTs_karn_imp (TcpLayerUser.connSynTimestampOffer X) X seg.stamps ha
   · have e := stamps_of_ite _ _ _ hoffS (by rfl)
@@ -320,8 +318,6 @@ theorem crossing_sync_native {B E : Type}
         ((seg.flags &&& arrive.ECE) != 0#u8) && ((seg.flags &&& arrive.CWR) != 0#u8)) = true
       rw [hXe, hen, hece, hcwr]
       try rfl) (by rfl)
-  · refine stamps_ite_of _ _ _ (by rfl) ?_
-    exact agreeTs_stamps_of_active (TcpLayerUser.connSynTimestampOffer X) X seg.stamps ha
 
 end TcpLayerTopHandshakeSynSentCrossingSync
 

@@ -216,10 +216,6 @@ private theorem isNoResend_false {r : conn.Resend} (h : r ≠ .No) : isNoResend 
 private theorem with_resend_eq (c : conn.Conn B E) :
     { c with incarnation := { c.incarnation with resend := c.incarnation.resend } } = c := rfl
 
-private theorem with_stamps_eq (c : conn.Conn B E) :
-    { c with incarnation := { c.incarnation with
-        agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps } } } = c := rfl
-
 private theorem next_seq_step_eq (self4 : conn.Conn B E) (plan : output.Plan) (endSeq : U64) :
     (if (endSeq != plan.seq) && (endSeq > self4.incarnation.send.next) then ok endSeq else ok self4.incarnation.send.next) =
     ok (sentNextSeq self4 plan endSeq) := (apply_ite ok _ _ _).symm
@@ -416,12 +412,12 @@ inductive SentEndRun (self2 : conn.Conn B E) (plan : output.Plan) : conn.Conn B 
         { self2 with incarnation := { self2.incarnation with send := { self2.incarnation.send with fin := .Sent textEnd } } } = ok self3)
       (syn_end_ok : textEnd + sentHasSyn plan = ok synEnd) (end_ok : synEnd + sentHasFin plan = ok endSeq) :
       SentEndRun self2 plan self3 endSeq
-/-- Stage 4 of `Conn::sent`: updating Karn RTT tracking when sequence space advances without timestamps. -/
+/-- Stage 4 of `Conn::sent`: updating Karn RTT tracking when sequence space advances. -/
 inductive SentKarnRun (self3 : conn.Conn B E) (plan : output.Plan) (endSeq prevMax now : U64) : conn.Conn B E → Prop
-  | karn {self4 : conn.Conn B E} (advances : endSeq ≠ plan.seq) (stamps_off : self3.incarnation.agreed.stamps = .Off)
+  | karn {self4 : conn.Conn B E} (advances : endSeq ≠ plan.seq)
       (karn_ok : output.Conn.sent_karn iR iM eR eM self3 plan.seq endSeq prevMax now = ok self4) :
       SentKarnRun self3 plan endSeq prevMax now self4
-  | skip (skip : endSeq = plan.seq ∨ self3.incarnation.agreed.stamps = .On) : SentKarnRun self3 plan endSeq prevMax now self3
+  | skip (skip : endSeq = plan.seq) : SentKarnRun self3 plan endSeq prevMax now self3
 /-- Stage 5 of `Conn::sent`: advancing `send.next`/`send.max` and calling `offered_syn` or `offered` on `ACK`. -/
 inductive SentAckRun (self4 : conn.Conn B E) (plan : output.Plan) (window : U16) (endSeq : U64) (idle : Bool) :
     conn.Conn B E → Bool → Prop
@@ -561,22 +557,12 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         obtain ⟨i3', hi3', haf⟩ := Library.bind_ok_inv hfin_step
         have hi3_eq : i3' = i3 := by rw [hi3', Result.ok.injEq] at hi3; exact hi3
         subst hi3_eq; exact .with_fin hsf hfin hi3 haf hi4 he1
-  obtain ⟨⟨st, bst⟩, hst_eq, h⟩ := Library.bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have ⟨hst, hbst⟩ : st = self3.incarnation.agreed.stamps ∧
-      bst = (match self3.incarnation.agreed.stamps with | .Off => true | .On => false) := by
-    cases hst_v : self3.incarnation.agreed.stamps <;>
-      · rw [hst_v] at hst_eq; obtain ⟨h1, h2⟩ := Library.ok_pair_inj hst_eq; exact ⟨h1.symm, h2.symm⟩
-  rw [hst, hbst, with_stamps_eq self3] at h
   obtain ⟨self4, hkarn, h⟩ := Library.bind_ok_inv h
   have hkarn_run : SentKarnRun iR iM eR eM self3 built.plan endSeq self.incarnation.send.max now self4 := by
     by_cases hadv : endSeq = built.plan.seq
-    · simp only [hadv, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hkarn
-      subst hkarn; exact .skip (Or.inl hadv)
-    · cases hst : self3.incarnation.agreed.stamps with
-      | Off => simp only [bne_iff_ne.mpr hadv, hst, Bool.and_self, ↓reduceIte] at hkarn; exact .karn hadv hst hkarn
-      | On => simp only [hst, Bool.and_false, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hkarn
-              subst hkarn; exact .skip (Or.inr hst)
+    · simp only [hadv, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hkarn
+      subst hkarn; exact .skip hadv
+    · simp only [bne_iff_ne.mpr hadv, ↓reduceIte] at hkarn; exact .karn hadv hkarn
   rw [next_seq_step_eq self4 built.plan endSeq, bind_ok, max_seq_step_eq self4 endSeq, bind_ok] at h
   obtain ⟨⟨self5, timerChanged1⟩, hack, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -833,18 +819,10 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         simp only [show built.plan.flags &&& (arrive.SYN ||| arrive.FIN) ≠ 0#u8 from hsf,
           ↓reduceIte, bind_ok, hne, hte, haf, hse, he]
     rw [bind_ok]; simp only [uncurry_apply_pair]
-    refine (congrArg (fun r => Aeneas.Std.bind r _)
-      (?_ : _ = ok (self3.incarnation.agreed.stamps,
-        match self3.incarnation.agreed.stamps with | .Off => true | .On => false))).trans ?_
-    · cases self3.incarnation.agreed.stamps <;> rfl
-    rw [bind_ok]; simp only [uncurry_apply_pair]; rw [with_stamps_eq self3]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok self4)).trans ?_
     · match hkarn with
-      | .karn hadv hst hk => simp only [bne_iff_ne.mpr hadv, hst, Bool.and_self, ↓reduceIte, hk]
-      | .skip hsk =>
-        rcases hsk with heq | hst
-        · simp only [heq, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-        · simp only [hst, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      | .karn hadv hk => simp only [bne_iff_ne.mpr hadv, ↓reduceIte, hk]
+      | .skip heq => simp only [heq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     rw [bind_ok, next_seq_step_eq self4 built.plan endSeq, bind_ok, max_seq_step_eq self4 endSeq, bind_ok]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self5, timerChanged1))).trans ?_
     · match hack with

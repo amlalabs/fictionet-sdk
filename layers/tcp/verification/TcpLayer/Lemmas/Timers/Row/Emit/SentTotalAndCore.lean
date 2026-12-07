@@ -206,23 +206,20 @@ theorem sent_total_and_core {B E : Type}
       self4.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
       self4.incarnation.recv = c.incarnation.recv := by
     by_cases hadv : end1 = b.plan.seq
-    · exact ⟨self3, .skip (Or.inl hadv), hp3, hcms3, hmss3, hrecv3⟩
-    · cases hst : self3.incarnation.agreed.stamps with
-      | Off =>
-        have hk_ex : ∃ self4,
-            output.Conn.sent_karn bR bM eR eM self3 b.plan.seq end1 c.incarnation.send.max now = ok self4 ∧
-            SentCorePreserved c self4 ∧ ColdMaskSound self4 ∧
-            self4.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
-            self4.incarnation.recv = c.incarnation.recv := by
-          rw [TcpLayerTopTimersEmitSent.sent_karn_spec]
-          refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
-          · split <;> [exact hp3.trans (by sent_core_rfl); (split <;> exact hp3.trans (by sent_core_rfl))]
-          · split <;> [exact hcms3; (split <;> exact hcms3)]
-          · split <;> [exact hmss3; (split <;> exact hmss3)]
-          · split <;> [exact hrecv3; (split <;> exact hrecv3)]
-        obtain ⟨self4, hk, hp4, hcms4, hmss4, hrecv4⟩ := hk_ex
-        exact ⟨self4, .karn hadv hst hk, hp4, hcms4, hmss4, hrecv4⟩
-      | On => exact ⟨self3, .skip (Or.inr hst), hp3, hcms3, hmss3, hrecv3⟩
+    · exact ⟨self3, .skip hadv, hp3, hcms3, hmss3, hrecv3⟩
+    · have hk_ex : ∃ self4,
+          output.Conn.sent_karn bR bM eR eM self3 b.plan.seq end1 c.incarnation.send.max now = ok self4 ∧
+          SentCorePreserved c self4 ∧ ColdMaskSound self4 ∧
+          self4.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
+          self4.incarnation.recv = c.incarnation.recv := by
+        rw [TcpLayerTopTimersEmitSent.sent_karn_spec]
+        refine ⟨_, rfl, ?_, ?_, ?_, ?_⟩
+        · split <;> [exact hp3.trans (by sent_core_rfl); (split <;> exact hp3.trans (by sent_core_rfl))]
+        · split <;> [exact hcms3; (split <;> exact hcms3)]
+        · split <;> [exact hmss3; (split <;> exact hmss3)]
+        · split <;> [exact hrecv3; (split <;> exact hrecv3)]
+      obtain ⟨self4, hk, hp4, hcms4, hmss4, hrecv4⟩ := hk_ex
+      exact ⟨self4, .karn hadv hk, hp4, hcms4, hmss4, hrecv4⟩
   obtain ⟨self4, hkarn_run, hp4, hcms4, _, hrecv4⟩ := hs4_ex
   -- Stage 5: `SentAckRun`
   have hs5_ex : ∃ (self5 : conn.Conn B E) (tc0 : Bool),

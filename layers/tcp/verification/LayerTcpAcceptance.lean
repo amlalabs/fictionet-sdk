@@ -2825,7 +2825,7 @@ theorem karnRow_rounded (ack : U64) : TcpEffect.rounded karnRow ack = karnRow :=
 theorem sample_from_ack_wit :
     arrive.Conn.sample_from_ack asRef asMut asRefRuns asMutRuns karnRow none 5#u64 = ok karnRow := by
   have run := TcpEffect.SampleFromAckRun.untimed (iR := asRef) (iM := asMut) (eR := asRefRuns) (eM := asMutRuns)
-    (x := karnRow) (stamps := none) (ack := 5#u64) rfl (Or.inl rfl)
+    (x := karnRow) (stamps := none) (ack := 5#u64) (Or.inl rfl) rfl
   rw [karnRow_rounded] at run
   exact (TcpEffect.sample_from_ack_effect asRef asMut asRefRuns asMutRuns karnRow karnRow none 5#u64).mpr run
 
@@ -2847,8 +2847,8 @@ theorem sample_from_ack_wit :
         unfold TcpEffect.rounded
         rw [TcpEffect.Congestion.hyRound_of_off _ _ _ off]
       have run := TcpEffect.SampleFromAckRun.untimed (iR := asRef) (iM := asMut) (eR := asRefRuns)
-        (eM := asMutRuns) (x := actRow) (stamps := none) (ack := 5#u64) rfl
-        (Or.inr (show (5#u64 : U64) < 10#u64 from by decide))
+        (eM := asMutRuns) (x := actRow) (stamps := none) (ack := 5#u64)
+        (Or.inr (show (5#u64 : U64) < 10#u64 from by decide)) rfl
       rw [kept] at run
       exact (TcpEffect.sample_from_ack_effect asRef asMut asRefRuns asMutRuns actRow actRow none
         5#u64).mpr run

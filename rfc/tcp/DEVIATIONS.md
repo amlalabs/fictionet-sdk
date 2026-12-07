@@ -246,3 +246,22 @@ Kinds:
   cause stalls and FIN-WAIT-1 hangs when every stripped segment is silently
   dropped; Linux accepts segments missing TSopt without updating `TS.Recent`.
 - **Goes away:** no.
+
+## RTT measured from this end's clock for data sent once even with Timestamps agreed
+
+- **Does:** when Timestamps were agreed, an advancing ACK of the segment
+  Karn's measurement times (sent once) takes the RTT sample from this end's own
+  clock instead of the echoed TSecr; only otherwise does the echoed TSecr supply
+  the sample (`arrive::Conn::sample_from_ack`, `output::Conn::sent_karn`).
+- **RFC 7323 4.1:** "A TSecr value received in a segment MAY be used to update
+  the averaged RTT measurement only if the segment advances the left edge of the
+  send window, i.e., SND.UNA is increased." **RFC 6298 3:** "A TCP
+  implementation MUST take at least one RTT measurement per RTT (unless that is
+  not possible per Karn's algorithm)."
+- **Kind:** Chooses (RFC 7323 permits using TSecr and RFC 6298 requires one RTT
+  measurement per RTT from either Karn's timer or TSecr; `RttSamplesOk` accepts
+  either an own-clock Karn sample or the TSecr sample).
+- **Why:** broken middleboxes or peers may set TSecr to arbitrary stale values;
+  Linux `tcp_ack_update_rtt` prefers its own clock over TSecr for data sent
+  once so one stale echo cannot inflate the RTO to its 60 s ceiling.
+- **Goes away:** no.

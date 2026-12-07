@@ -160,8 +160,8 @@ private theorem after_tuple_karn (before sent : conn.Conn B E) (plan : output.Pl
 
 open Classical in
 /-- **`Conn::sent` on the Karn marker** (`sent_karn`, `output.rs`): a send that occupies
-sequence space with Timestamps off clears the marker below SND.MAX, starts it at the
-segment's end from an idle marker, and otherwise keeps it. -/
+sequence space clears the marker below SND.MAX, starts it at the segment's end from
+an idle marker, and otherwise keeps it. -/
 theorem sent_karn_result (now : U64) (old sent : conn.Conn B E) (built : output.Built)
     (run : output.Conn.sent iR iM eR eM old built now = ok sent) :
     ∃ e1 : U64, e1.val = built.plan.seq.val + built.plan.text.val +
@@ -170,7 +170,7 @@ theorem sent_karn_result (now : U64) (old sent : conn.Conn B E) (built : output.
         (if ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8 then 1
           else 0) ∧
       sent.incarnation.karn =
-        if e1 ≠ built.plan.seq ∧ old.incarnation.agreed.stamps = .Off then
+        if e1 ≠ built.plan.seq then
           if built.plan.seq.val < old.incarnation.send.max.val then
             { old.incarnation.karn with active := false }
           else if old.incarnation.karn.active = false then
@@ -331,7 +331,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     Fld.holds (bufLaw laws) (runsLaw laws) l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)])
       .karn_sync := by
   have four : HasFourTuple row.state := ready.live
-  obtain ⟨K1, K2, K3⟩ := hrm0.karn_sync four
+  obtain ⟨K1, K2⟩ := hrm0.karn_sync four
   obtain ⟨e1, he1, hk⟩ := sent_karn_result _ _ _ _ s'.clock row row' s'.built hsent
   have hev := hcur.end_val
   have he : e1 = end1 := UScalar.eq_of_val_eq (by rw [he1, hev])
@@ -395,10 +395,10 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   dsimp only [Fld.holds, TcpLayerTopFrame.appendOwn_agreed]
   intro _
   rw [hent]
-  by_cases hY : e1 ≠ s'.built.plan.seq ∧ row.incarnation.agreed.stamps = .Off
+  by_cases hY : e1 ≠ s'.built.plan.seq
   · rw [ite_eq_left hY] at hk
     have hgt : s'.built.plan.seq.val < e1.val := by
-      have hne : e1.val ≠ s'.built.plan.seq.val := fun e => hY.1 (UScalar.eq_of_val_eq e)
+      have hne : e1.val ≠ s'.built.plan.seq.val := fun e => hY (UScalar.eq_of_val_eq e)
       omega
     have hpos : 0 < tx.seg.segLen := by omega
     by_cases hlt : s'.built.plan.seq.val < row.incarnation.send.max.val
@@ -459,7 +459,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       have hshape : ShapeOk (entries inc.log) := het0.1
       have hvalid := het0.2.2.2.2.1
       obtain ⟨_, _, _, _, _, _, _, _, _, _, hevok⟩ := hvalid
-      refine ⟨fun act => ?_, fun _ _ i s n hi his hss hso y _ _ hyocc => ?_, fun act => ?_⟩
+      refine ⟨fun act => ?_, fun _ _ i s n hi his hss hso y _ _ hyocc => ?_⟩
       · change row'.incarnation.karn.active = true at act
         rw [hk] at act; cases act
       · simp only [List.length_append, List.length_singleton] at hi
@@ -481,8 +481,6 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
           obtain ⟨rfl, rfl⟩ := his
           exact TcpLayerTopRowRecoveryKarnOnce.not_sentOnce_of_outstanding inc.agreed _ _
             (entries inc.log) tx more _ hshape hevok hout hocc' hso
-      · change row'.incarnation.karn.active = true at act
-        rw [hk] at act; cases act
     · rw [ite_eq_right hlt] at hk
       have hsm : s'.built.plan.seq.val = row.incarnation.send.max.val := by omega
       by_cases ha : row.incarnation.karn.active = false
@@ -506,7 +504,7 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
             have hnil := (hrm0.unsent_syn_no_syns four hmi).1
             have hsa := TcpProtoSpec.sndState_synAcked_false_of_ourSyns_nil inc.agreed inc.proto hnil
             simp [keepAliveForm, hsa]
-        refine ⟨fun _ => ?_, fun _ ina => ?_, fun _ => ?_⟩
+        refine ⟨fun _ => ?_, fun _ ina => ?_⟩
         · change row'.incarnation.send.una.val < row'.incarnation.karn.seq.val ∧
             row'.incarnation.karn.seq.val ≤ row'.incarnation.send.max.val ∧ _
           rw [hk, huna']
@@ -528,15 +526,13 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
             omega
         · change row'.incarnation.karn.active = false at ina
           rw [hk] at ina; cases ina
-        · change row'.incarnation.agreed.stamps = .Off
-          rw [hstampsEq]; exact hY.2
       · -- an active marker is kept
         rw [ite_eq_right ha] at hk
         have act0 : row.incarnation.karn.active = true := by
           cases h : row.incarnation.karn.active
           · exact absurd h ha
           · rfl
-        refine ⟨fun _ => ?_, fun _ ina => ?_, fun _ => ?_⟩
+        refine ⟨fun _ => ?_, fun _ ina => ?_⟩
         · obtain ⟨h1, h2, i, s, n, hi, his, hst, hss, hso, hocc⟩ := K1 act0
           have hkk : row'.karn = row.karn := hk
           change row'.incarnation.send.una.val < row'.karn.seq.val ∧
@@ -552,77 +548,61 @@ theorem emit_karn_sync {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
           · rw [fresh hsm y hy] at ho; cases ho
         · change row'.incarnation.karn.active = false at ina
           rw [hk] at ina; exact absurd ina ha
-        · change row'.incarnation.agreed.stamps = .Off
-          rw [hstampsEq]; exact hY.2
   · rw [ite_eq_right hY] at hk
-    by_cases hoff : row.incarnation.agreed.stamps = .Off
-    · -- the send occupies no sequence space: the marker and SND.MAX are kept
-      have heq : e1 = s'.built.plan.seq := by
-        by_contra hne; exact hY ⟨hne, hoff⟩
-      have hz : tx.seg.segLen = 0 := by rw [hseglen, heq]; simp
-      have hnone : ∀ y, occupies tx.seg y = false := by
-        intro y
-        cases hy : occupies tx.seg y
-        · rfl
-        · rw [TcpLayerTopRowRecoveryKarnOnce.occupies_iff, hz] at hy; omega
-      have hmaxEq : row'.incarnation.send.max.val = row.incarnation.send.max.val := by
-        rw [hmax', heq]; omega
-      refine ⟨fun act => ?_, fun _ ina i s n hi his hss hso y hy1 hy2 hyocc => ?_, fun act => ?_⟩
-      · change row'.incarnation.karn.active = true at act
-        rw [hk] at act
-        obtain ⟨h1, h2, i, s, n, hi, his, hst, hss, hso, hocc⟩ := K1 act
-        have hkk : row'.karn = row.karn := hk
-        change row'.incarnation.send.una.val < row'.karn.seq.val ∧
-          row'.karn.seq.val ≤ row'.incarnation.send.max.val ∧ _
-        rw [hkk, huna', hmaxEq]
-        exact ⟨h1, h2, i, s, n,
-          by simp only [List.length_append, List.length_singleton]; omega,
-          by rw [List.getElem?_append_left hi]; exact his, hst,
-          by rw [List.take_append_of_le_length (Nat.le_of_lt hi)]; exact hss,
-          sentOnce_snoc_sent hi hso (fun y _ _ => hnone y), hocc⟩
-      · change row'.incarnation.karn.active = false at ina
-        rw [hk] at ina
-        change row'.incarnation.send.una.val ≤ y at hy1
-        change y < row'.incarnation.send.max.val at hy2
-        rw [huna'] at hy1
-        rw [hmaxEq] at hy2
-        simp only [List.length_append, List.length_singleton] at hi
-        rcases Nat.lt_or_ge i (entries inc.log).length with hil | hig
-        · rw [List.getElem?_append_left hil] at his
-          rw [List.take_append_of_le_length (Nat.le_of_lt hil)] at hss
-          have hso' := TcpLayerTopRowRecovery.sentOnce_of_snoc hil hso
-          rcases K2 hoff ina i s n hil his hss hso' y hy1 hy2 hyocc with
-            ⟨k, t, r, hik, hk1, hkr⟩ | ⟨k, e, hik, hk1, hke, hm⟩
-          · left
-            exact ⟨k, t, r, hik, by simp only [List.length_append, List.length_singleton]; omega,
-              by rw [List.getElem?_append_left hk1]; exact hkr⟩
-          · right
-            refine ⟨k, e, hik, by simp only [List.length_append, List.length_singleton]; omega,
-              by rw [List.getElem?_append_left hk1]; exact hke, ?_⟩
-            rw [List.take_append_of_le_length (Nat.le_of_lt hk1)]
-            exact hm
-        · exfalso
-          have hieq : i = (entries inc.log).length := by omega
-          subst hieq
-          rw [hlast] at his
-          simp only [Option.some.injEq, Entry.sent.injEq] at his
-          obtain ⟨rfl, rfl⟩ := his
-          rw [hnone (UInt32.ofNat y)] at hyocc; cases hyocc
-      · change row'.incarnation.karn.active = true at act
-        change row'.incarnation.agreed.stamps = .Off
-        rw [hk] at act; rw [hstampsEq]; exact K3 act
-    · -- Timestamps on: the marker is idle and kept
-      have hina : row.incarnation.karn.active = false := by
-        cases h : row.incarnation.karn.active
-        · rfl
-        · exact absurd (K3 h) hoff
-      refine ⟨fun act => ?_, fun off => ?_, fun act => ?_⟩
-      · change row'.incarnation.karn.active = true at act
-        rw [hk, hina] at act; cases act
-      · change row'.incarnation.agreed.stamps = .Off at off
-        rw [hstampsEq] at off; exact absurd off hoff
-      · change row'.incarnation.karn.active = true at act
-        rw [hk, hina] at act; cases act
+    -- the send occupies no sequence space: the marker and SND.MAX are kept
+    have heq : e1 = s'.built.plan.seq := by
+      by_contra hne; exact hY hne
+    have hz : tx.seg.segLen = 0 := by rw [hseglen, heq]; simp
+    have hnone : ∀ y, occupies tx.seg y = false := by
+      intro y
+      cases hy : occupies tx.seg y
+      · rfl
+      · rw [TcpLayerTopRowRecoveryKarnOnce.occupies_iff, hz] at hy; omega
+    have hmaxEq : row'.incarnation.send.max.val = row.incarnation.send.max.val := by
+      rw [hmax', heq]; omega
+    refine ⟨fun act => ?_, fun hoff' ina i s n hi his hss hso y hy1 hy2 hyocc => ?_⟩
+    · change row'.incarnation.karn.active = true at act
+      rw [hk] at act
+      obtain ⟨h1, h2, i, s, n, hi, his, hst, hss, hso, hocc⟩ := K1 act
+      have hkk : row'.karn = row.karn := hk
+      change row'.incarnation.send.una.val < row'.karn.seq.val ∧
+        row'.karn.seq.val ≤ row'.incarnation.send.max.val ∧ _
+      rw [hkk, huna', hmaxEq]
+      exact ⟨h1, h2, i, s, n,
+        by simp only [List.length_append, List.length_singleton]; omega,
+        by rw [List.getElem?_append_left hi]; exact his, hst,
+        by rw [List.take_append_of_le_length (Nat.le_of_lt hi)]; exact hss,
+        sentOnce_snoc_sent hi hso (fun y _ _ => hnone y), hocc⟩
+    · change row'.incarnation.karn.active = false at ina
+      rw [hk] at ina
+      change row'.incarnation.agreed.stamps = .Off at hoff'
+      rw [hstampsEq] at hoff'
+      change row'.incarnation.send.una.val ≤ y at hy1
+      change y < row'.incarnation.send.max.val at hy2
+      rw [huna'] at hy1
+      rw [hmaxEq] at hy2
+      simp only [List.length_append, List.length_singleton] at hi
+      rcases Nat.lt_or_ge i (entries inc.log).length with hil | hig
+      · rw [List.getElem?_append_left hil] at his
+        rw [List.take_append_of_le_length (Nat.le_of_lt hil)] at hss
+        have hso' := TcpLayerTopRowRecovery.sentOnce_of_snoc hil hso
+        rcases K2 hoff' ina i s n hil his hss hso' y hy1 hy2 hyocc with
+          ⟨k, t, r, hik, hk1, hkr⟩ | ⟨k, e, hik, hk1, hke, hm⟩
+        · left
+          exact ⟨k, t, r, hik, by simp only [List.length_append, List.length_singleton]; omega,
+            by rw [List.getElem?_append_left hk1]; exact hkr⟩
+        · right
+          refine ⟨k, e, hik, by simp only [List.length_append, List.length_singleton]; omega,
+            by rw [List.getElem?_append_left hk1]; exact hke, ?_⟩
+          rw [List.take_append_of_le_length (Nat.le_of_lt hk1)]
+          exact hm
+      · exfalso
+        have hieq : i = (entries inc.log).length := by omega
+        subst hieq
+        rw [hlast] at his
+        simp only [Option.some.injEq, Entry.sent.injEq] at his
+        obtain ⟨rfl, rfl⟩ := his
+        rw [hnone (UInt32.ofNat y)] at hyocc; cases hyocc
 
 #print axioms emit_karn_sync
 

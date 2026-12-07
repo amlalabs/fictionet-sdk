@@ -411,15 +411,14 @@ theorem agree_full_spec {B E : Type}
     | .On => true
   simp only [conn.Conn.syn_timestamp_offer_eq]
   rw [bind_eq_ok (v := tsOffer) (by unfold tsOffer; cases c.incarnation.send_cold.active_ts_offer <;> rfl)]
-  let tsTuple : U32 × conn.Stamps × conn.KarnRtt × conn.RecvCold :=
+  let tsTuple : U32 × conn.Stamps × conn.RecvCold :=
     if tsOffer then
       match stamps with
-      | none => (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold)
+      | none => (c.ts_recent, conn.Stamps.Off, c.recv_cold)
       | some p =>
-        (p.1, conn.Stamps.On, { c.karn with active := false },
-          { c.recv_cold with ts_recent_at := c.now })
-    else (c.ts_recent, conn.Stamps.Off, c.karn, c.recv_cold)
-  rw [bind_eq_ok (v := (tsTuple.1, tsTuple.2.1, tsTuple.2.2.1, tsTuple.2.2.2, stamps)) (by
+        (p.1, conn.Stamps.On, { c.recv_cold with ts_recent_at := c.now })
+    else (c.ts_recent, conn.Stamps.Off, c.recv_cold)
+  rw [bind_eq_ok (v := (tsTuple.1, tsTuple.2.1, tsTuple.2.2, stamps)) (by
     cases ho : tsOffer
     · simp [tsTuple, ho]
     · cases hst : stamps with
@@ -444,8 +443,7 @@ theorem agree_full_spec {B E : Type}
         incarnation.agreed := { c.agreed with
           receive_mss := o, send_shift := ss, receive_shift := rs, stamps := tsTuple.2.1,
           scaling := sc, sack := sk },
-        incarnation.karn := tsTuple.2.2.1,
-        incarnation.recv_cold := tsTuple.2.2.2 }
+        incarnation.recv_cold := tsTuple.2.2 }
       mss (core.option.Option.is_some stamps) = ok outgoingMss := by
     unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss
     dsimp only

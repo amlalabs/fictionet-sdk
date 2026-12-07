@@ -93,8 +93,10 @@ than a reset this end sent less than 2^31 ms before (`TsEchoRecent`) is sampled 
 that TSval is the clock at its send (`sent_tsval_clock`), so the run's `tx_tsval() - TSecr`
 is the time since, below 2^31 (`arrive.rs` `sample`). -/
 theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
-    {c : conn.Conn B E} {inc : Inc Msg}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {sg : arrive.Seg} {ack : U64} {tv : U32} {reopened : Bool}
+    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) reopened)
     (tsNow : tsOkNow inc.agreed inc.proto = rxTsOn c)
@@ -107,7 +109,8 @@ theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
         | _ => none),
       y = (x.seg.header.dstPort, x.seg.header.srcPort))
     (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
-    (hadv : c.send.una.val < ack.val) :
+    (hadv : c.send.una.val < ack.val)
+    (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val) :
     tsOkNow inc.agreed inc.proto = true →
       TsEchoRecent (entries inc.log ++ [.received x m]) (entries inc.log).length →
       ∃ r, rttOf c sg.stamps ack tv = some r := by
@@ -178,9 +181,17 @@ theorem echo_rtt_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
       rw [core.num.U32.wrapping_sub_val_eq, period, nowNat, echoNat, offset, ← clock]
       omega
     rw [rttOf_of_advancing hadv]
-    simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, enabled, hstamps, age, ↓reduceIte,
-      Option.map_some]
-    exact ⟨_, rfl⟩
+    by_cases hka : c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val
+    · have hsent : c.incarnation.karn.sent_at.val ≤ c.now.val := by
+        obtain ⟨-, -, i0, s0, n0, -, hent0, hst0, -⟩ := (hm.karn_sync four).1 hka.1
+        rw [← hst0]
+        exact htime _ (List.mem_of_getElem? hent0)
+      simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hka.1, hka.2, hsent, and_self,
+        ↓reduceIte, Option.map_some]
+      exact ⟨_, rfl⟩
+    · simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hka, enabled, hstamps, age,
+        ↓reduceIte, Option.map_some]
+      exact ⟨_, rfl⟩
 
 #print axioms echo_rtt_open
 
@@ -223,8 +234,8 @@ theorem honce_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
         ∃ r, rttOf c sg.stamps ack tv = some r :=
   once_rtt_open hm hrec four tsNow tsAfter hU hN hle flight hadv ackMax postUna
     (karn_sample_of_covered hm four hadv htime)
-    (echo_rtt_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) (m := m) htr tsNow decode clock
-      offset ports tsval hadv)
+    (echo_rtt_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) (m := m) hm four htr tsNow decode clock
+      offset ports tsval hadv htime)
 
 #print axioms honce_open
 

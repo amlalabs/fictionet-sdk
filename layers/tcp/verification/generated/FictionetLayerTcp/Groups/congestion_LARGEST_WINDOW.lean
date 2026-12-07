@@ -119,20 +119,19 @@ def arrive.Conn.agree
                   }
             }
       }
-  let (i2, s1, kr, rc, stamps1) ←
+  let (i2, s1, rc, stamps1) ←
     if b
     then
       match stamps with
       | none =>
-        ok (self.incarnation.ts_recent, conn.Stamps.Off, self.incarnation.karn,
+        ok (self.incarnation.ts_recent, conn.Stamps.Off,
           self.incarnation.recv_cold, none)
       | some p =>
         let (value, _) := p
         ok (value, conn.Stamps.On,
-          { self.incarnation.karn with active := false },
           { self.incarnation.recv_cold with ts_recent_at := self.now }, stamps)
     else
-      ok (self.incarnation.ts_recent, conn.Stamps.Off, self.incarnation.karn,
+      ok (self.incarnation.ts_recent, conn.Stamps.Off,
         self.incarnation.recv_cold, stamps)
   let b1 ←
     match sack_permitted with
@@ -165,7 +164,6 @@ def arrive.Conn.agree
                       scaling := s,
                       sack := s2
                   },
-                karn := kr,
                 recv_cold := rc
             }
       } mss b2
@@ -224,7 +222,6 @@ def arrive.Conn.agree
                     sack := s2
                 },
               congestion := c1,
-              karn := kr,
               recv_cold := rc
           }
     }

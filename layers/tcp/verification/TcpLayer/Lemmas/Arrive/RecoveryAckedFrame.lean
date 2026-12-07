@@ -100,9 +100,9 @@ theorem sample_from_ack_frame (x d : conn.Conn B E) (stamps : Option (U32 × U32
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
   cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ sample => have kept := sample_frame iR iM eR eM _ _ _ sample; exact kept
+  | echoed _ _ _ sample => have kept := sample_frame iR iM eR eM _ _ _ sample; exact kept
   | unechoed => exact ⟨rfl, rfl, rfl⟩
-  | timed _ _ _ sample => have kept := sample_karn_frame iR iM eR eM _ _ sample; exact kept
+  | timed _ _ sample => have kept := sample_karn_frame iR iM eR eM _ _ sample; exact kept
   | untimed => exact ⟨rfl, rfl, rfl⟩
 
 /-- `Conn::sack_recovery` changes `resend`, cwnd (`congestion.sack_window`),
@@ -296,9 +296,9 @@ theorem sample_from_ack_ack_storage (x d : conn.Conn B E) (stamps : Option (U32 
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
   cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ sample => have kept := sample_ack_storage iR iM eR eM full _ _ _ sample; exact kept
+  | echoed _ _ _ sample => have kept := sample_ack_storage iR iM eR eM full _ _ _ sample; exact kept
   | unechoed => rfl
-  | timed _ _ _ sample => have kept := sample_karn_ack_storage iR iM eR eM full _ _ sample; exact kept
+  | timed _ _ sample => have kept := sample_karn_ack_storage iR iM eR eM full _ _ sample; exact kept
   | untimed => rfl
 
 theorem recovery_acked_ack_storage (x d : conn.Conn B E)

@@ -135,21 +135,24 @@ theorem advancing_ack_karn_sample_history {B E : Type}
   have four : HasFourTuple c.state := established.hasFourTuple
   by_cases picked : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val ∧
       c.karn.sent_at.val ≤ c.now.val
-  · simp only [ackRttSample, stamps, picked, true_and, ↓reduceIte, Option.some.injEq] at selected
+  · simp only [ackRttSample, picked, true_and, ↓reduceIte, Option.some.injEq] at selected
     subst sample
     have flight : c.send.max.val - c.send.una.val < 2147483648 :=
       Nat.lt_of_le_of_lt env.flight_le (by decide)
     have cleared : after.karn.active = false := by
       apply Bool.eq_false_iff.mpr
       intro stillActive
-      have beyond := (marker.2.2 stillActive).2.1
+      have beyond := (marker.2.2 stillActive).2
       exact (Nat.not_lt_of_ge picked.2.1) beyond
     obtain ⟨acks, i, sent, more, index, entry, stream, covered, elapsed, once⟩ :=
       karn_sample_history matched four picked.1 env.iss_le_una flight
         picked.2.1 inRange postUna clock
     exact ⟨update, ⟨picked.2.2, Or.inl rfl⟩, cleared,
       acks, Or.inl ⟨i, sent, more, index, entry, stream, covered, elapsed, once⟩⟩
-  · simp [ackRttSample, stamps, picked] at selected
+  · by_cases hka : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val
+    · have hnsent : ¬ c.karn.sent_at.val ≤ c.now.val := fun h => picked ⟨hka.1, hka.2, h⟩
+      simp [ackRttSample, hka, hnsent] at selected
+    · simp [ackRttSample, hka, stamps] at selected
 
 #print axioms advancing_ack_karn_sample_history
 
@@ -175,6 +178,7 @@ theorem advancing_ack_timestamp_sample_history {B E : Type}
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sackLen = ok (.Go, after))
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack) (advancing : c.send.una.val < ack.val)
     {value echo : U32}
+    (hinact : c.karn.active = false)
     (enabled : c.agreed.stamps = .On) (stamps : seg.stamps = some (value, echo))
     (negotiated : tsOkNow inc.agreed inc.proto = true)
     (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
@@ -189,11 +193,13 @@ theorem advancing_ack_timestamp_sample_history {B E : Type}
   have cleared : after.karn.active = false := by
     apply Bool.eq_false_iff.mpr
     intro active
-    have off := (marker.2.2 active).2.2
-    rw [enabled] at off
-    cases off
+    have wasActive := (marker.2.2 active).1
+    rw [hinact] at wasActive
+    cases wasActive
+  have hnokarn : ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) := by
+    intro h; rw [hinact] at h; cases h.1
   by_cases accepted : (core.num.U32.wrapping_sub tv echo).val < 2147483648
-  · simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte, Option.some.injEq] at selected
+  · simp only [ackRttSample, hnokarn, ↓reduceIte, enabled, stamps, accepted, Option.some.injEq] at selected
     subst sample
     have hval : (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val).toNat =
         (core.num.U32.wrapping_sub tv echo).val := by
@@ -203,7 +209,7 @@ theorem advancing_ack_timestamp_sample_history {B E : Type}
     change (core.num.U32.wrapping_sub tv echo).val - 0 = _
     rw [Nat.sub_zero, hval]
   · have rejected : ackRttSample c seg.stamps ack tv = none := by
-      simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte]
+      simp only [ackRttSample, hnokarn, ↓reduceIte, enabled, stamps, accepted]
     rw [rejected] at selected
     cases selected
 

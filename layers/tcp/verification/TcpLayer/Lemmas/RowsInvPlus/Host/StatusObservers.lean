@@ -601,10 +601,9 @@ theorem rmi_snoc_status_or_setting
   case karn_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .karn_sync
     exact fun hft => by
-        obtain ⟨k1, k2, k3⟩ := hrm.karn_sync (hst ▸ hft)
+        obtain ⟨k1, k2⟩ := hrm.karn_sync (hst ▸ hft)
         rw [hent]
-        refine ⟨fun hact => ?_, fun hoff hinact idx s0 n0 hidx hget hss honce y hy1 hy2 hocc => ?_,
-          fun hk3a => by rw [hpres.agreed]; exact k3 (hstep.karn_eq ▸ hk3a)⟩
+        refine ⟨fun hact => ?_, fun hoff hinact idx s0 n0 hidx hget hss honce y hy1 hy2 hocc => ?_⟩
         · obtain ⟨a1, a2, idx, s0, n0, hidx, hget, hst0, hss, honce, hocc⟩ := k1 (hstep.karn_eq ▸ hact)
           refine ⟨by rw [hpres.send, hstep.karn_eq]; exact a1, by rw [hpres.send, hstep.karn_eq]; exact a2,
             idx, s0, n0, by simp; omega, by rw [List.getElem?_append_left hidx]; exact hget,

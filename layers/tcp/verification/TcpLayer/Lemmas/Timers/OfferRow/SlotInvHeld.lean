@@ -339,8 +339,7 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
       have : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
       omega
     exact ⟨fun hact => (noAct hact).elim,
-      fun _ _ _ _ _ _ _ _ _ y hy1 hy2 => by exact (Nat.not_lt.mpr hy1 hy2).elim,
-      fun hact => (noAct hact).elim⟩
+      fun _ _ _ _ _ _ _ _ _ y hy1 hy2 => by exact (Nat.not_lt.mpr hy1 hy2).elim⟩
   case sent_before =>
     intro _ y hy1 _
     rw [hTextAfter] at hy1

@@ -143,10 +143,11 @@ private theorem agree_full_spec {B E : Type}
           scaling := sc } } = ok (TcpLayerUser.connSynTimestampOffer c) :=
     TcpLayerUser.syn_timestamp_offer_readback bR bM eR eM _
   rw [offer, bind_ok] at h
-  obtain ⟨⟨tsRecent, stampsOn, karn, receive, stampsRead⟩, stampsResult, h⟩ := bind_ok_inv h
+  obtain ⟨⟨tsRecent, stampsOn, receive, stampsRead⟩, stampsResult, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
-  have stampsFacts : karn.active = false ∧ receive.urgent_signaled = false ∧
-      (if TcpLayerUser.connSynTimestampOffer c && stamps.isSome then 12 else 0) = stampsOptLen stampsOn ∧
+  have stampsFacts : receive.urgent_signaled = false ∧
+      (if TcpLayerUser.connSynTimestampOffer c && stamps.isSome then 12 else 0) =
+        stampsOptLen stampsOn ∧
       (stampsOn = .On → ∃ v e, stamps = some (v, e) ∧ tsRecent = v ∧ receive.ts_recent_at = c.now) ∧
       core.option.Option.is_some stampsRead = stamps.isSome ∧
       receive.early_fin = c.recv_cold.early_fin := by
@@ -156,19 +157,19 @@ private theorem agree_full_spec {B E : Type}
       cases stamp : stamps with
       | none =>
         rw [stamp] at stampsResult
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective stampsResult)
-        refine ⟨hkarn, hurg, by simp [offered, stampsOptLen], ?_, rfl, rfl⟩
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective stampsResult)
+        refine ⟨hurg, by simp [offered, stampsOptLen], ?_, rfl, rfl⟩
         intro on
         cases on
       | some pair =>
         rw [stamp] at stampsResult
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective stampsResult)
-        exact ⟨rfl, hurg, by simp [offered, stampsOptLen], (fun _ => ⟨pair.1, pair.2, rfl, rfl, rfl⟩), rfl, rfl⟩
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective stampsResult)
+        exact ⟨hurg, by simp [offered, stampsOptLen], (fun _ => ⟨pair.1, pair.2, rfl, rfl, rfl⟩), rfl, rfl⟩
     · have disabled := Bool.eq_false_of_not_eq_true offered
       rw [disabled] at stampsResult
       simp only [Bool.false_eq_true, ↓reduceIte] at stampsResult
-      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective stampsResult)
-      refine ⟨hkarn, hurg, by simp [disabled, stampsOptLen], ?_, rfl, rfl⟩
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective stampsResult)
+      refine ⟨hurg, by simp [disabled, stampsOptLen], ?_, rfl, rfl⟩
       intro on
       cases on
   obtain ⟨sackOn, sackRead, h⟩ := bind_ok_inv h
@@ -185,14 +186,14 @@ private theorem agree_full_spec {B E : Type}
       subst e1
       exact (ok_inj sackSet).symm
   obtain ⟨sendMss, readMss, h⟩ := bind_ok_inv h
-  rw [stampsFacts.2.2.2.2.1] at readMss
+  rw [stampsFacts.2.2.2.1] at readMss
   have mssRead : arrive.Conn.send_mss_for bR bM eR eM c mss stamps.isSome = ok sendMss := by
     unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at readMss ⊢
     exact readMss
   have mssVal := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss stamps.isSome sendMss mssRead
   have rawMss : sendMss.val ≤
       min (optPeerMss c.ends.network mss) (netMaxMss c.ends.network) - stampsOptLen stampsOn := by
-    rw [mssVal, stampsFacts.2.2.1]
+    rw [mssVal, stampsFacts.2.1]
     apply Nat.sub_le_sub_right
     have peer : TcpLayerTier1.peerSendMss c.ends.network mss = optPeerMss c.ends.network mss := by
       cases c.ends.network <;> cases mss <;>
@@ -220,9 +221,9 @@ private theorem agree_full_spec {B E : Type}
   rw [hm2] at h
   obtain rfl := ok_inj h
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, stampsFacts.1, stampsFacts.2.1, hrs_le.1, ?_,
-    rawMss, stampsFacts.2.2.2.1, rfl, rfl, rfl, hrs_le.2.1, oursVal, rfl, hrs_le.2.2,
-    rfl, rfl, rfl, stampsFacts.2.2.2.2.2, sackFact⟩
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hkarn, stampsFacts.1, hrs_le.1, ?_,
+    rawMss, stampsFacts.2.2.1, rfl, rfl, rfl, hrs_le.2.1, oursVal, rfl, hrs_le.2.2,
+    rfl, rfl, rfl, stampsFacts.2.2.2.2, sackFact⟩
   refine ⟨by rw [hcg1_eq.1, hcg_mss]; omega, by rw [hcg1_eq.2, hcg_rec, hiss],
     by rw [hcg1_eq.2, hcg_rec, hiss]; simp [seq.CYCLE_eq, seq.LIMIT_eq]⟩
 

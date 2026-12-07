@@ -237,7 +237,7 @@ theorem crossing_keeps_isn_chosen_at {B E : Type}
   obtain ⟨⟨_, _, _⟩, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun
   simp only [uncurry_apply_pair] at agreeRun
   obtain ⟨_, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun
-  obtain ⟨⟨_, _, _, _, _⟩, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun
+  obtain ⟨⟨_, _, _, _⟩, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun
   simp only [uncurry_apply_pair] at agreeRun
   iterate 5 (obtain ⟨_, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun)
   obtain ⟨⟨_, _⟩, _, agreeRun⟩ := TcpLayerArrive.bind_ok_inv agreeRun

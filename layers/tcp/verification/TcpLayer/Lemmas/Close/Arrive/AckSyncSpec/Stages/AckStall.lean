@@ -527,8 +527,7 @@ theorem AckSackStage.nonadvancing_recovery
 /-- The identity and coverage of a Karn marker after an advancing ACK. -/
 def AckAdvancingKarn (before after : conn.Conn B E) (ack : U64) : Prop :=
   after.karn.seq = before.karn.seq ∧ after.karn.sent_at = before.karn.sent_at ∧
-  (after.karn.active = true →
-    before.karn.active = true ∧ ack.val < before.karn.seq.val ∧ before.agreed.stamps = .Off)
+  (after.karn.active = true → before.karn.active = true ∧ ack.val < before.karn.seq.val)
 
 /-- An active Karn marker an advancing ACK does not cover stays active with Timestamps off
 (RFC 6298 section 3: no sample is taken before the timed segment is acknowledged). -/

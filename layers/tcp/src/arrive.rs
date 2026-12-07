@@ -223,7 +223,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.incarnation.agreed.stamps = Stamps::On;
                 self.incarnation.ts_recent = value;
                 self.incarnation.recv_cold.ts_recent_at = self.now;
-                self.incarnation.karn.active = false;
             } else {
                 self.incarnation.agreed.stamps = Stamps::Off;
             }
@@ -384,25 +383,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// The RTT sample of an advancing ACK up to `ack`: from the echoed
-    /// timestamp when Timestamps were agreed (RFC 7323 section 4.1), else
-    /// from Karn's non-timestamp measurement (RFC 6298 section 3, MUST-18).
-    /// The round of `HyStart++` ends first when the ACK passes it (RFC 9406
-    /// section 4.2), so the sample counts in the round the ACK starts.
+    /// The RTT sample of an advancing ACK up to `ack`: this end's own clock
+    /// when it acknowledges the segment Karn's measurement times, sent once
+    /// (RFC 6298 section 3, MUST-18); else, when Timestamps were agreed, the
+    /// echoed timestamp (RFC 7323 section 4.1). The round of `HyStart++` ends
+    /// first when the ACK passes it (RFC 9406 section 4.2), so the sample
+    /// counts in the round the ACK starts.
     #[inline]
     fn sample_from_ack(&mut self, stamps: Option<(u32, u32)>, ack: u64) {
         let next = self.incarnation.send.max;
         congestion::hystart_round(&mut self.incarnation.congestion, ack, next);
-        let on = matches!(self.incarnation.agreed.stamps, Stamps::On);
-        if on {
-            self.incarnation.karn.active = false;
-            if let Some((_, echo)) = stamps {
-                self.sample(echo);
-            }
-            return;
-        }
         if self.incarnation.karn.active & (ack >= self.incarnation.karn.seq) {
             self.sample_karn();
+            return;
+        }
+        if matches!(self.incarnation.agreed.stamps, Stamps::On)
+            && let Some((_, echo)) = stamps
+        {
+            self.sample(echo);
         }
     }
 

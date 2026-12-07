@@ -289,11 +289,11 @@ theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32
       (TcpEffect.rounded x ack).congestion :=
     TcpLayerCongestionHyStartOnly.hyRound _ _ _
   cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ sample =>
+  | echoed _ _ _ sample =>
     have k := sample_keeps iR iM eR eM _ _ _ sample
     exact ⟨k.send, k.resend, k.cold, k.mask, round.trans k.cong, k.clock⟩
   | unechoed => exact ⟨rfl, rfl, rfl, rfl, round, rfl⟩
-  | timed _ _ _ sample =>
+  | timed _ _ sample =>
     have k := sample_karn_keeps iR iM eR eM _ _ sample
     exact ⟨k.send, k.resend, k.cold, k.mask, round.trans k.cong, k.clock⟩
   | untimed => exact ⟨rfl, rfl, rfl, rfl, round, rfl⟩

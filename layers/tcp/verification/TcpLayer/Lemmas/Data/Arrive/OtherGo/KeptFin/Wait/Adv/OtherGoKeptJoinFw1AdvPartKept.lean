@@ -423,7 +423,7 @@ theorem fw1_kept_adv_procRowOk
         rw [← hst0]; exact htime _ (List.mem_of_getElem? hent)
       have hsome := TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of (stamps := sg.stamps) hadv
         htv tv htv
-      simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hoffc, hcl.2.2, hcov, hsent, and_self,
+      simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hcl.2.2, hcov, hsent, and_self,
         ↓reduceIte, Option.map_some] at hsome
       obtain ⟨d, hd⟩ : ∃ d, optRtt = some d := ⟨_, hsome⟩
       exact TcpLayerTopDataGeneralGo.karn_cleared_by_rtt_reaction (bufLaw laws) (runsLaw laws)

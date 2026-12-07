@@ -80,6 +80,7 @@ theorem synAck_rtt_on
     (hon : stampedBy c seg = true)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
+    (htime : x.t = c.now.val) (ht : ∀ e ∈ entries inc.log, e.time ≤ x.t)
     (htv : conn.Conn.tx_tsval bR bM eR eM c = ok tv)
     (hsamp : x.d.rttSampleTicks = synAckSample c seg tv)
     (htsOk : tsOkNow a' (inc.proto ++ [.received x]) = stampedBy c seg)
@@ -125,54 +126,74 @@ theorem synAck_rtt_on
       (by rw [hs.iss, hs.una]) (by rw [hs.nxt, hs.una])
       (by rw [hackw, hs.una, hackv, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ])
   have hts : tsOkNow a' (proj (entries inc.log) ++ [.received x]) = true := htsOk.trans hon
-  obtain ⟨hsome, hnone⟩ := synAck_sample_on h hdata valid bounded hon htv
-  have hstamps : seg.stamps.isSome = true := by
-    unfold stampedBy at hon
-    simp only [Bool.and_eq_true] at hon
-    exact hon.2
-  obtain ⟨⟨v, echo⟩, hst'⟩ := Option.isSome_iff_exists.mp hstamps
-  by_cases hlt : (core.num.U32.wrapping_sub tv echo).val < 2147483648
-  · have hticks : x.d.rttSampleTicks =
-        some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val) := by
-      rw [hsamp]
-      unfold synAckSample
-      simp only [hon, hst', hlt, ↓reduceIte]
-    have hval : (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val).toNat =
-        (core.num.U32.wrapping_sub tv echo).val := by
-      rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hlt (by decide))]
-    refine ⟨some (core.num.U32.wrapping_sub tv echo).val,
-      Or.inr ⟨(core.num.U32.wrapping_sub tv echo).val,
+  by_cases hka : c.incarnation.karn.active = true
+  · have four : HasFourTuple c.state := by rw [hst]; trivial
+    obtain ⟨-, hk2, i0, s0, n0, -, hget0, ht0, -, -, -⟩ := (hm.karn_sync four).1 hka
+    have hle := ht _ (List.mem_of_getElem? hget0)
+    simp only [Entry.time] at hle
+    have sel : KarnSelected c ack := ⟨hka, by show c.karn.seq.val ≤ ack.val; omega,
+      by show c.karn.sent_at.val ≤ c.now.val; rw [← htime, ← ht0]; exact hle⟩
+    have hsome := synAck_sample_karn h hdata valid bounded sel
+    refine ⟨some (c.now.val - c.incarnation.karn.sent_at.val),
+      Or.inr ⟨c.now.val - c.incarnation.karn.sent_at.val,
         RttProofs.sample
-          { sent_at := 0#u64,
-            acknowledged_at := core.convert.num.FromU64U32.from (core.num.U32.wrapping_sub tv echo),
-            retransmitted := false, timestamp_disambiguated := true },
-        valid, rfl, ⟨Nat.zero_le _, Or.inl rfl⟩, ?_, hsome v echo hst' hlt⟩,
-      fun r hr => ?_, (fun hn => by cases hn), (fun hn => by cases hn)⟩
-    · change (core.num.U32.wrapping_sub tv echo).val - 0 = _
-      rw [Nat.sub_zero]
-    · obtain rfl := (Option.some.inj hr).symm
-      exact ⟨hacks, Or.inr ⟨hts, _, hticks, by rw [hval]; exact hlt, hval.symm⟩⟩
-  · have hnoS : synAckSample c seg tv = none := by
-      unfold synAckSample
-      simp only [hon, hst', hlt, ↓reduceIte]
-    refine ⟨none, Or.inl ⟨rfl, hnone hnoS⟩, fun r hr => (by cases hr), fun _ => ?_,
-      fun _ hoff => by rw [hon] at hoff; cases hoff⟩
-    dsimp only
-    intro _ _ _ _ _ _ _ hposs _
-    have htake : (entries inc.log ++ [Entry.received x m]).take ((entries inc.log).length + 1) =
-        entries inc.log ++ [Entry.received x m] :=
-      List.take_of_length_le (by simp)
-    have hproj : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [Event.received x] := by
-      simp [proj, List.filterMap_append, Entry.event?]; rfl
-    have hts1 : tsOkNow a' (proj ((entries inc.log ++ [Entry.received x m]).take
-        ((entries inc.log).length + 1))) = true := by
-      rw [htake, hproj]
-      exact htsOk.trans hon
-    obtain ⟨ts, hle, hage, henc⟩ := hecho v echo hst' (hposs.2 hts1)
-    have elapsed := TcpLayerTopCloseArriveAckSpec.ack_timestamp_elapsed bR bM eR eM c htv henc hle
-    apply hlt
-    rw [elapsed, Nat.mod_eq_of_lt (by omega)]
-    exact hage
+          { sent_at := c.incarnation.karn.sent_at, acknowledged_at := c.now,
+            retransmitted := false, timestamp_disambiguated := false },
+        valid, rfl, ⟨sel.2.2, Or.inl rfl⟩, rfl, hsome⟩, fun r hr => ?_, (fun hn => by cases hn),
+        (fun hn => by cases hn)⟩
+    obtain rfl := (Option.some.inj hr).symm
+    obtain ⟨hacks, i, s, n, hi, hget, hss, hcov, hdt, honce⟩ :=
+      synAck_karn_witness (a' := a') hm hst sent maxBound una noProc hact hackf hackw hackv htime sel
+    exact ⟨hacks, Or.inl ⟨i, s, n, hi, hget, hss, hcov, hdt, honce⟩⟩
+  · have hina : c.incarnation.karn.active = false := by cases hk : c.incarnation.karn.active <;> simp_all
+    obtain ⟨hsome, hnone⟩ := synAck_sample_on h hdata valid bounded hon hina htv
+    have hstamps : seg.stamps.isSome = true := by
+      unfold stampedBy at hon
+      simp only [Bool.and_eq_true] at hon
+      exact hon.2
+    obtain ⟨⟨v, echo⟩, hst'⟩ := Option.isSome_iff_exists.mp hstamps
+    by_cases hlt : (core.num.U32.wrapping_sub tv echo).val < 2147483648
+    · have hticks : x.d.rttSampleTicks =
+          some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val) := by
+        rw [hsamp]
+        unfold synAckSample
+        simp only [hon, hina, Bool.not_false, Bool.and_true, hst', hlt, ↓reduceIte]
+      have hval : (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val).toNat =
+          (core.num.U32.wrapping_sub tv echo).val := by
+        rw [UInt32.toNat_ofNat', Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hlt (by decide))]
+      refine ⟨some (core.num.U32.wrapping_sub tv echo).val,
+        Or.inr ⟨(core.num.U32.wrapping_sub tv echo).val,
+          RttProofs.sample
+            { sent_at := 0#u64,
+              acknowledged_at := core.convert.num.FromU64U32.from (core.num.U32.wrapping_sub tv echo),
+              retransmitted := false, timestamp_disambiguated := true },
+          valid, rfl, ⟨Nat.zero_le _, Or.inl rfl⟩, ?_, hsome v echo hst' hlt⟩,
+        fun r hr => ?_, (fun hn => by cases hn), (fun hn => by cases hn)⟩
+      · change (core.num.U32.wrapping_sub tv echo).val - 0 = _
+        rw [Nat.sub_zero]
+      · obtain rfl := (Option.some.inj hr).symm
+        exact ⟨hacks, Or.inr ⟨hts, _, hticks, by rw [hval]; exact hlt, hval.symm⟩⟩
+    · have hnoS : synAckSample c seg tv = none := by
+        unfold synAckSample
+        simp only [hon, hina, Bool.not_false, Bool.and_true, hst', hlt, ↓reduceIte]
+      refine ⟨none, Or.inl ⟨rfl, hnone hnoS⟩, fun r hr => (by cases hr), fun _ => ?_,
+        fun _ hoff => by rw [hon] at hoff; cases hoff⟩
+      dsimp only
+      intro _ _ _ _ _ _ _ hposs _
+      have htake : (entries inc.log ++ [Entry.received x m]).take ((entries inc.log).length + 1) =
+          entries inc.log ++ [Entry.received x m] :=
+        List.take_of_length_le (by simp)
+      have hproj : proj (entries inc.log ++ [Entry.received x m]) = inc.proto ++ [Event.received x] := by
+        simp [proj, List.filterMap_append, Entry.event?]; rfl
+      have hts1 : tsOkNow a' (proj ((entries inc.log ++ [Entry.received x m]).take
+          ((entries inc.log).length + 1))) = true := by
+        rw [htake, hproj]
+        exact htsOk.trans hon
+      obtain ⟨ts, hle, hage, henc⟩ := hecho v echo hst' (hposs.2 hts1)
+      have elapsed := TcpLayerTopCloseArriveAckSpec.ack_timestamp_elapsed bR bM eR eM c htv henc hle
+      apply hlt
+      rw [elapsed, Nat.mod_eq_of_lt (by omega)]
+      exact hage
 
 /-- The RTT inputs of `SynAckBareReact` for every `<SYN,ACK>`: `synAck_rtt_off`
 when it does not agree Timestamps (`stampsOff` from the SYN-SENT row's
@@ -234,7 +255,7 @@ theorem synAck_rtt
       (rtt = none → stampedBy c seg = false → ¬ KarnSelected c ack) := by
   rcases Bool.eq_false_or_eq_true (stampedBy c seg) with hon | hon
   · exact synAck_rtt_on (m := m) hm hst sent maxBound una noProc good h hdata valid bounded hon hact hackf
-      hackw htv hsamp htsOk (hecho hon)
+      hackw htime ht htv hsamp htsOk (hecho hon)
   · exact synAck_rtt_off (m := m) hm hst sent maxBound una stampsOff noProc htr good h hdata valid bounded
       hon ha hact hackf hackw htime ht
 

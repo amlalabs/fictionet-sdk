@@ -1336,14 +1336,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Updates Karn non-Timestamp RTT tracking on an occupying segment.
+    /// Updates Karn's own-clock RTT tracking on an occupying segment.
     #[inline]
     const fn sent_karn(&mut self, seq: u64, end: u64, prev_max: u64, now: u64) {
         if seq < prev_max {
             self.incarnation.karn.active = false;
-        } else if !self.incarnation.karn.active
-            & matches!(self.incarnation.agreed.stamps, Stamps::Off)
-        {
+        } else if !self.incarnation.karn.active {
             self.incarnation.karn.seq = end;
             self.incarnation.karn.sent_at = now;
             self.incarnation.karn.active = true;
@@ -1416,7 +1414,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             plan.seq + plan.text + syn + fin
         };
         let occupies = end != plan.seq;
-        if occupies & matches!(self.incarnation.agreed.stamps, Stamps::Off) {
+        // Karn's marker runs with or without Timestamps (own-clock RTT is
+        // preferred for data sent once), so a resend clears it either way,
+        // including a SYN,ACK resent after a crossing SYN agreed Timestamps.
+        if occupies {
             self.sent_karn(plan.seq, end, prev_max, now);
         }
         // An empty ACK carries SND.MAX even when the retransmission cursor

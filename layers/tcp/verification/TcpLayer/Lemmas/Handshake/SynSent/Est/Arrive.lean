@@ -225,7 +225,7 @@ that age is below 2^31 (`ackRttSample`'s Timestamps branch); none
 otherwise. -/
 def synAckSample {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) (tv : U32) :
     Option UInt32 :=
-  if TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg then
+  if TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg && !c.incarnation.karn.active then
     match seg.stamps with
     | some (_, echo) =>
       if (core.num.U32.wrapping_sub tv echo).val < 2147483648 then
@@ -299,40 +299,42 @@ theorem synAck_rttmOk {B E : Type}
   unfold RttmOk
   rw [hsamp]
   unfold synAckSample
-  cases hon : TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-  · simp only [eq_self_iff_true, ↓reduceIte]
-    cases hst : seg.stamps with
-    | none => exact True.intro
-    | some q =>
-      obtain ⟨v, echo⟩ := q
-      dsimp only
-      by_cases hlt : (core.num.U32.wrapping_sub tv echo).val < 2147483648
-      · simp only [hlt, ↓reduceIte]
-        have head : x.seg.tsValues.head? = some (UInt32.ofNat v.val, UInt32.ofNat echo.val) := by
-          rw [htsHead, hst]
-          rfl
-        have clock := TcpLayerTopDataGeneralGoHost.tx_tsval_config_clock rb key net
-          x.seg.header.dstPort x.seg.header.srcPort offset htv
-        have measured : UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val =
-            UInt32.ofNat tv.val - UInt32.ofNat echo.val := by
-          apply UInt32.toNat_inj.mp
-          have period : UScalar.size UScalarTy.U32 = 4294967296 := by
-            rw [UScalar.size_def, UScalarTy.U32_numBits_eq]
+  cases hk : c.incarnation.karn.active
+  · cases hon : TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg
+    · simp only [hk, Bool.not_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte]
+    · simp only [hk, Bool.not_false, Bool.and_true, hon, ↓reduceIte]
+      cases hst : seg.stamps with
+      | none => exact True.intro
+      | some q =>
+        obtain ⟨v, echo⟩ := q
+        dsimp only
+        by_cases hlt : (core.num.U32.wrapping_sub tv echo).val < 2147483648
+        · simp only [hlt, ↓reduceIte]
+          have head : x.seg.tsValues.head? = some (UInt32.ofNat v.val, UInt32.ofNat echo.val) := by
+            rw [htsHead, hst]
             rfl
-          have tvBound : tv.val < 4294967296 := tv.hBounds
-          have echoBound : echo.val < 4294967296 := echo.hBounds
-          have ticksBound : (core.num.U32.wrapping_sub tv echo).val < 4294967296 :=
-            (core.num.U32.wrapping_sub tv echo).hBounds
-          rw [UInt32.toNat_ofNat_of_lt' ticksBound, UInt32.toNat_sub,
-            UInt32.toNat_ofNat_of_lt' tvBound, UInt32.toNat_ofNat_of_lt' echoBound,
-            core.num.U32.wrapping_sub_val_eq, period]
-          omega
-        refine ⟨hact, hack, hrst, hts hon, hadv, _, List.mem_of_head? head, ?_, ?_⟩
-        · rw [htsv, hst]
-          rfl
-        · rw [measured, clock, htime]
-      · simp only [hlt, ↓reduceIte]
+          have clock := TcpLayerTopDataGeneralGoHost.tx_tsval_config_clock rb key net
+            x.seg.header.dstPort x.seg.header.srcPort offset htv
+          have measured : UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val =
+              UInt32.ofNat tv.val - UInt32.ofNat echo.val := by
+            apply UInt32.toNat_inj.mp
+            have period : UScalar.size UScalarTy.U32 = 4294967296 := by
+              rw [UScalar.size_def, UScalarTy.U32_numBits_eq]
+              rfl
+            have tvBound : tv.val < 4294967296 := tv.hBounds
+            have echoBound : echo.val < 4294967296 := echo.hBounds
+            have ticksBound : (core.num.U32.wrapping_sub tv echo).val < 4294967296 :=
+              (core.num.U32.wrapping_sub tv echo).hBounds
+            rw [UInt32.toNat_ofNat_of_lt' ticksBound, UInt32.toNat_sub,
+              UInt32.toNat_ofNat_of_lt' tvBound, UInt32.toNat_ofNat_of_lt' echoBound,
+              core.num.U32.wrapping_sub_val_eq, period]
+            omega
+          refine ⟨hact, hack, hrst, hts hon, hadv, _, List.mem_of_head? head, ?_, ?_⟩
+          · rw [htsv, hst]
+            rfl
+          · rw [measured, clock, htime]
+        · simp only [hlt, ↓reduceIte]
+  · simp only [hk, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
 
 /-- `TcpLayerTopHandshakeSynSentEstRecv.recvOk_synAck` with the RTTM rule for
 the decision's sample in place of no sample. -/

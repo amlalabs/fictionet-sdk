@@ -225,16 +225,18 @@ theorem ackRttSample_eligible {B E : Type} (c : conn.Conn B E) (stamps : Option 
   unfold ackRttSample at h
   split at h
   · split at h
-    · cases h
-    · dsimp only at h
-      split at h
-      · obtain rfl := Option.some.inj h
-        exact ⟨Nat.zero_le _, Or.inl rfl⟩
-      · cases h
-  · split at h
     · rename_i picked
       obtain rfl := Option.some.inj h
-      exact ⟨picked.2.2, Or.inl rfl⟩
+      exact ⟨picked, Or.inl rfl⟩
+    · cases h
+  · split at h
+    · split at h
+      · cases h
+      · dsimp only at h
+        split at h
+        · obtain rfl := Option.some.inj h
+          exact ⟨Nat.zero_le _, Or.inl rfl⟩
+        · cases h
     · cases h
 
 #print axioms ackRttSample_eligible

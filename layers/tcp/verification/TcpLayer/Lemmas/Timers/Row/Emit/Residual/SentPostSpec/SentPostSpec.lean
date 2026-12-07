@@ -1502,7 +1502,7 @@ theorem sent_post_spec {B E : Type}
         self4.send_buffer = self3.send_buffer ∧
         self4.recv_buffer = self3.recv_buffer := by
       cases hkarn_run with
-      | karn _ _ hs4 =>
+      | karn _ hs4 =>
         rw [TcpLayerTopTimersEmitSent.sent_karn_spec] at hs4
         obtain rfl := ok_inj hs4
         split

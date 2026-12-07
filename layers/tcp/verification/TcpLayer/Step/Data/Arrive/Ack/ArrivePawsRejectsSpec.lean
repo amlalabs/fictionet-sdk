@@ -172,36 +172,39 @@ theorem arrive_sample_from_ack_spec {B E : Type}
           incarnation.congestion := TcpEffect.hyAcked c.incarnation.congestion ack c.incarnation.send.max r } ∧
       (RttProofs.tcp rtt').Bounded := by
   obtain ⟨d, run⟩ : ∃ d, arrive.Conn.sample_from_ack bR bM eR eM c stamps ack = ok d := by
-    cases hst : c.incarnation.agreed.stamps with
-    | On =>
-      cases stamps with
-      | none => exact ⟨_, (TcpEffect.sample_from_ack_effect bR bM eR eM c _ none ack).mpr (.unechoed hst rfl)⟩
-      | some p =>
-        obtain ⟨_, _, _, hs, -⟩ := arrive_sample_spec bR bM eR eM
-          (TcpEffect.unkarned (TcpEffect.rounded c ack)) p.2 hcfg hbnd
-        exact ⟨_, (TcpEffect.sample_from_ack_effect bR bM eR eM c _ (some p) ack).mpr (.echoed hst rfl hs)⟩
-    | Off =>
-      by_cases hk : c.incarnation.karn.active = true ∧ c.incarnation.karn.seq ≤ ack
-      · obtain ⟨_, _, _, hs, -⟩ := arrive_sample_karn_spec bR bM eR eM (TcpEffect.rounded c ack) hcfg hbnd
-        exact ⟨_, (TcpEffect.sample_from_ack_effect bR bM eR eM c _ stamps ack).mpr (.timed hst hk.1 hk.2 hs)⟩
-      · have skip : c.incarnation.karn.active = false ∨ ack < c.incarnation.karn.seq := by
-          cases ha : c.incarnation.karn.active
-          · exact Or.inl rfl
-          · right
-            have : ¬ c.incarnation.karn.seq.val ≤ ack.val := fun le => hk ⟨ha, le⟩
-            show ack.val < c.incarnation.karn.seq.val
-            omega
-        exact ⟨_, (TcpEffect.sample_from_ack_effect bR bM eR eM c _ stamps ack).mpr (.untimed hst skip)⟩
+    by_cases hk : c.incarnation.karn.active = true ∧ c.incarnation.karn.seq ≤ ack
+    · obtain ⟨_, _, _, hs, -⟩ := arrive_sample_karn_spec bR bM eR eM (TcpEffect.rounded c ack) hcfg hbnd
+      exact ⟨_, (TcpEffect.sample_from_ack_effect bR bM eR eM c _ stamps ack).mpr (.timed hk.1 hk.2 hs)⟩
+    · have skip : c.incarnation.karn.active = false ∨ ack < c.incarnation.karn.seq := by
+        cases ha : c.incarnation.karn.active
+        · exact Or.inl rfl
+        · right
+          have : ¬ c.incarnation.karn.seq.val ≤ ack.val := fun le => hk ⟨ha, le⟩
+          show ack.val < c.incarnation.karn.seq.val
+          omega
+      cases hst : c.incarnation.agreed.stamps with
+      | On =>
+        cases stamps with
+        | none =>
+          exact ⟨_, (TcpEffect.sample_from_ack_effect bR bM eR eM c _ none ack).mpr
+            (.unechoed skip hst rfl)⟩
+        | some p =>
+          obtain ⟨_, _, _, hs, -⟩ := arrive_sample_spec bR bM eR eM
+            (TcpEffect.rounded c ack) p.2 hcfg hbnd
+          exact ⟨_, (TcpEffect.sample_from_ack_effect bR bM eR eM c _ (some p) ack).mpr
+            (.echoed skip hst rfl hs)⟩
+      | Off =>
+        exact ⟨_, (TcpEffect.sample_from_ack_effect bR bM eR eM c _ stamps ack).mpr (.untimed skip hst)⟩
   have hb : (RttProofs.tcp d.incarnation.rtt).Bounded := by
     cases (TcpEffect.sample_from_ack_effect bR bM eR eM c d stamps ack).mp run with
-    | @echoed value echo y on carried sample =>
+    | @echoed value echo y _ on carried sample =>
       obtain ⟨_, _, _, hs, hb⟩ := arrive_sample_spec bR bM eR eM
-        (TcpEffect.unkarned (TcpEffect.rounded c ack)) echo hcfg hbnd
+        (TcpEffect.rounded c ack) echo hcfg hbnd
       rw [hs] at sample
       obtain rfl := ok_inj sample
       exact hb
     | unechoed => exact hbnd
-    | timed _ _ _ sample =>
+    | timed _ _ sample =>
       obtain ⟨_, _, _, hs, hb⟩ := arrive_sample_karn_spec bR bM eR eM (TcpEffect.rounded c ack) hcfg hbnd
       rw [hs] at sample
       obtain rfl := ok_inj sample

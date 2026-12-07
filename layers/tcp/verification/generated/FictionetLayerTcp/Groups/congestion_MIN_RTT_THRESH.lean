@@ -299,61 +299,49 @@ def arrive.Conn.sample_from_ack
   let c ←
     congestion.hystart_round self.incarnation.congestion ack
       self.incarnation.send.max
-  let (s, on) ←
-    match self.incarnation.agreed.stamps with
-    | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-    | conn.Stamps.On => ok (conn.Stamps.On, true)
-  if on
+  if self.incarnation.karn.active && (ack >= self.incarnation.karn.seq)
   then
-    match stamps with
-    | none =>
-      ok
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  agreed := { self.incarnation.agreed with stamps := s },
-                  congestion := c,
-                  karn := { self.incarnation.karn with active := false }
-              }
-        }
-    | some p =>
-      let (_, echo) := p
-      arrive.Conn.sample coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  agreed := { self.incarnation.agreed with stamps := s },
-                  congestion := c,
-                  karn := { self.incarnation.karn with active := false }
-              }
-        } echo
+    arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst
+      { self with incarnation := { self.incarnation with congestion := c } }
   else
-    if self.incarnation.karn.active && (ack >= self.incarnation.karn.seq)
+    let (s, b) ←
+      match self.incarnation.agreed.stamps with
+      | conn.Stamps.Off => ok (conn.Stamps.Off, false)
+      | conn.Stamps.On => ok (conn.Stamps.On, true)
+    if b
     then
-      arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  agreed := { self.incarnation.agreed with stamps := s },
-                  congestion := c
-              }
-        }
+      match stamps with
+      | none =>
+        ok
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    agreed := { self.incarnation.agreed with stamps := s },
+                    congestion := c
+                }
+          }
+      | some p =>
+        let (_, echo) := p
+        arrive.Conn.sample coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    agreed := { self.incarnation.agreed with stamps := s },
+                    congestion := c
+                }
+          } echo
     else
       ok
         {

@@ -395,23 +395,21 @@ theorem crossing_alive_sync (hm : RowMatchesInc lwB lwE l nm row inc)
     · intro hf
       cases hf
 
-/-- `karn_sync`: the crossing `<SYN>` keeps Karn's marker, or `agree` stops it
-when Timestamps go on (RFC 7323 section 4.1, RFC 6298 section 3); the
-SYN-SENT row's clauses carry over the received segment. -/
+/-- `karn_sync`: the crossing `<SYN>` keeps Karn's marker; the SYN-SENT row's
+clauses carry over the received segment. -/
 theorem crossing_karn_sync (hm : RowMatchesInc lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnp : NoProc inc.proto)
     (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max)
     (hkarn : row'.karn = { row.karn with active := row'.karn.active })
     (hkact : row'.karn.active = true → row.karn.active = true)
     (hkoff : row'.agreed.stamps = .Off → row'.karn.active = row.karn.active)
-    (hstoff : row.agreed.stamps = .Off)
-    (hkon : row'.karn.active = true → row'.agreed.stamps = .Off) :
+    (hstoff : row.agreed.stamps = .Off) :
     Fld.karn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnp' : NoProc (proj (entries inc.log)) := hnp
   have hold := rowMatchesInc_field hm .karn_sync
   simp only [Fld.holds] at hold
-  obtain ⟨k1, k2, -⟩ := hold hft
+  obtain ⟨k1, k2⟩ := hold hft
   have hseq : row'.karn.seq = row.karn.seq := by rw [hkarn]
   have hsat : row'.karn.sent_at = row.karn.sent_at := by rw [hkarn]
   have hlen : ∀ i, i < (entries inc.log).length →
@@ -421,7 +419,7 @@ theorem crossing_karn_sync (hm : RowMatchesInc lwB lwE l nm row inc)
     omega
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries]
   intro _
-  refine ⟨fun ha => ?_, fun hoffS hna => ?_, hkon⟩
+  refine ⟨fun ha => ?_, fun hoffS hna => ?_⟩
   · obtain ⟨h1, h2, i, s, n, hi, hget, hst', hss, hso, hocc⟩ := k1 (hkact ha)
     refine ⟨by rw [huna, hseq]; exact h1, by rw [hseq, hmx]; exact h2, i, s, n, hlen i hi,
       by rw [List.getElem?_append_left hi]; exact hget, by rw [hsat]; exact hst', ?_, ?_,
@@ -587,20 +585,13 @@ theorem agreeTs_karn_eta {B E : Type} (o : Bool) (x : conn.Conn B E) (st : Optio
 theorem agreeTs_karn_imp {B E : Type} (o : Bool) (x : conn.Conn B E) (st : Option (U32 × U32))
     (h : (agreeTs o x st).2.2.1.active = true) : x.incarnation.karn.active = true := by
   rw [TcpLayerTopHandshakeSynSentEstFacts.agreeTs_karn_active] at h
-  simp only [Bool.and_eq_true] at h
-  exact h.1
+  exact h
 
 theorem agreeTs_karn_off {B E : Type} (o : Bool) (x : conn.Conn B E) (st : Option (U32 × U32))
     (h : (agreeTs o x st).2.1 = .Off) :
     (agreeTs o x st).2.2.1.active = x.incarnation.karn.active := by
   unfold agreeTs at h ⊢
-  cases o <;> rcases st with _ | ⟨_, _⟩ <;> first | rfl | simp at h
-
-theorem agreeTs_stamps_of_active {B E : Type} (o : Bool) (x : conn.Conn B E)
-    (st : Option (U32 × U32)) (h : (agreeTs o x st).2.2.1.active = true) :
-    (agreeTs o x st).2.1 = .Off := by
-  unfold agreeTs at h ⊢
-  cases o <;> rcases st with _ | ⟨_, _⟩ <;> simp_all
+  cases o <;> rcases st with _ | ⟨_, _⟩ <;> rfl
 
 theorem stamps_ite_of (p : Prop) [Decidable p] (t e : conn.Agreed) {s : conn.Stamps}
     (ht : t.stamps = e.stamps) (h : e.stamps = s) : (if p then t else e).stamps = s := by

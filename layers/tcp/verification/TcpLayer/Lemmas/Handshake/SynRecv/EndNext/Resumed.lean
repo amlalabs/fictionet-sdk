@@ -543,17 +543,13 @@ theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
   case karn_sync =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     exact fun _ => by
-      refine ⟨?_, ?_, ?_⟩
+      refine ⟨?_, ?_⟩
       · intro h
         change sv.karn.active = true at h
         rw [savedKarn] at h
         cases h
       · intro _ _ i s n _ _ _ _ y hy1 hy2
         exact (noOutstanding y hy1 hy2).elim
-      · intro h
-        change sv.karn.active = true at h
-        rw [savedKarn] at h
-        cases h
   case sent_before =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     intro _ y hy1 hy2

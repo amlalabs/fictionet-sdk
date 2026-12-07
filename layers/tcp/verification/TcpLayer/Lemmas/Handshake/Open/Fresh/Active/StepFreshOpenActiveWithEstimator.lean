@@ -521,8 +521,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     case karn_sync =>
       exact fun _ =>
           ⟨(fun h => by rw [hr'_karn] at h; cases h),
-           (fun _ _ _ _ _ _ _ _ _ y h1 h2 _ => by rw [hr'_una] at h1; rw [hr'_max] at h2; omega),
-           (fun h => by rw [hr'_karn] at h; cases h)⟩
+           (fun _ _ _ _ _ _ _ _ _ y h1 h2 _ => by rw [hr'_una] at h1; rw [hr'_max] at h2; omega)⟩
     case sent_before =>
       exact fun _ y h1 h2 => by rw [hr'_sbl] at h2; simp at h2; omega
     case written_eq =>

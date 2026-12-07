@@ -276,38 +276,14 @@ def output.Conn.sent
       let i4 ← i3 + syn
       let end1 ← i4 + fin
       ok (self4, end1)
-  let (s, b1) ←
-    match self3.incarnation.agreed.stamps with
-    | conn.Stamps.Off => ok (conn.Stamps.Off, true)
-    | conn.Stamps.On => ok (conn.Stamps.On, false)
   let self4 ←
-    if («end» != plan.seq) && b1
+    if «end» != plan.seq
     then
       output.Conn.sent_karn coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self3
-            with
-            incarnation :=
-              {
-                self3.incarnation
-                  with
-                  agreed := { self3.incarnation.agreed with stamps := s }
-              }
-        } plan.seq «end» self.incarnation.send.max now
-    else
-      ok
-        {
-          self3
-            with
-            incarnation :=
-              {
-                self3.incarnation
-                  with
-                  agreed := { self3.incarnation.agreed with stamps := s }
-              }
-        }
+        coreconvertAsMutESliceRunInst self3 plan.seq «end»
+        self.incarnation.send.max now
+    else ok self3
   let i1 ←
     if («end» != plan.seq) && («end» > self4.incarnation.send.next)
     then ok «end»
@@ -388,10 +364,10 @@ def output.Conn.sent
                      { self4.incarnation.send with next := i1, max := i2 }
                }
          }, idle)
-  let (s1, b2, i4, r1, ka, i5, i6, b3, i7, i8, i9, e, i10, i11, a, i12, i13,
-    i14, i15, i16, i17, s2, r2, c, t, o, tc, o1, i18, i19, a1, b4, i20, i21,
-    i22, i23, i24, i25, o2, rl, kr, cl, es, sc, rc, c1, i26, o3, s3, b5, b6,
-    i27, b7, r3, i28, r4, rs, r5, r6, r7, r8, timer_changed1) ←
+  let (s, b1, i4, r1, ka, i5, i6, b2, i7, i8, i9, e, i10, i11, a, i12, i13,
+    i14, i15, i16, i17, s1, r2, c, t, o, tc, o1, i18, i19, a1, b3, i20, i21,
+    i22, i23, i24, i25, o2, rl, kr, cl, es, sc, rc, c1, i26, o3, s2, b4, b5,
+    i27, b6, r3, i28, r4, rs, r5, r6, r7, r8, timer_changed1) ←
     if ((plan.text > 0#u64) || ((«end» != plan.seq) &&
       ((self5.incarnation.timers.retransmit = seq.FAR) ||
       (self.incarnation.send.max = self5.incarnation.send.una)))) || (((«end»
@@ -403,11 +379,11 @@ def output.Conn.sent
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self5
-      let (s4, b8, i29, r9, ka1, i30, i31, b9, i32, i33, i34, e1, i35, i36, a2,
-        «at», i37, i38, i39, i40, i41, s5, r10, c2, t1, o4, tc1, o5, i42,
-        i43, a3, b10, i44, i45, i46, i47, i48, i49, o6, rl1, kr1, cl1, es1,
-        sc1, rc1, c3, i50, o7, s6, b11, b12, i51, b13, r11, i52, r12, rs1, r13,
-        r14, r15, r16, timer_changed2) ←
+      let (s3, b7, i29, r9, ka1, i30, i31, b8, i32, i33, i34, e1, i35, i36, a2,
+        «at», i37, i38, i39, i40, i41, s4, r10, c2, t1, o4, tc1, o5, i42,
+        i43, a3, b9, i44, i45, i46, i47, i48, i49, o6, rl1, kr1, cl1, es1, sc1,
+        rc1, c3, i50, o7, s5, b10, b11, i51, b12, r11, i52, r12, rs1, r13, r14,
+        r15, r16, timer_changed2) ←
         if plan.text > 0#u64
         then
           do
@@ -455,7 +431,7 @@ def output.Conn.sent
                             }
                       }
                 }
-          let (i57, b14) ←
+          let (i57, b13) ←
             if self6.incarnation.timers.persist != seq.FAR
             then ok (seq.FAR, true)
             else ok (self6.incarnation.timers.persist, timer_changed)
@@ -487,7 +463,7 @@ def output.Conn.sent
             self6.settings, self6.owes, self6.changed, self6.now, self6.bound,
             self6.reset, self6.generation, self6.reports, self6.reopen,
             self6.sacked, self6.send_buffer, self6.recv_buffer, self6.early,
-            b14)
+            b13)
         else
           ok (self5.incarnation.state, self5.incarnation.ack_owed,
             self5.incarnation.idle, self5.incarnation.resend,
@@ -520,7 +496,7 @@ def output.Conn.sent
             self5.reset, self5.generation, self5.reports, self5.reopen,
             self5.sacked, self5.send_buffer, self5.recv_buffer, self5.early,
             timer_changed)
-      let (i53, s7, rl2, es2, b14) ←
+      let (i53, s6, rl2, es2, b13) ←
         if («end» != plan.seq) && ((self5.incarnation.timers.retransmit =
           seq.FAR) || (self.incarnation.send.max = self5.incarnation.send.una))
         then
@@ -531,13 +507,13 @@ def output.Conn.sent
             | conn.FirstHandoff.Deferred =>
               ok (conn.FirstHandoff.Deferred, true)
           let i54 ←
-            if self.incarnation.send.max = s5.una
+            if self.incarnation.send.max = s4.una
             then
               if «end» > self.incarnation.send.max
               then ok now
               else ok rl1.una_since
             else ok rl1.una_since
-          let (i55, i56, fh1, b15, es3) ←
+          let (i55, i56, fh1, b14, es3) ←
             if first_deferred
             then
               do
@@ -549,12 +525,12 @@ def output.Conn.sent
                 es1)
             else
               do
-              let (i57, i58, b16) ←
+              let (i57, i58, b15) ←
                 if ((«at» = seq.FAR) || es1.timer_hold) &&
-                  (self.incarnation.send.max = s5.una)
+                  (self.incarnation.send.max = s4.una)
                 then ok (now, 0#u8, false)
                 else ok (rl1.retry_since, rl1.retransmissions, rl1.r1_advised)
-              ok (i57, i58, fh, b16, es1)
+              ok (i57, i58, fh, b15, es1)
           let (es4, at1) ←
             if first_deferred
             then
@@ -568,11 +544,11 @@ def output.Conn.sent
               do
               let at2 ← lift (core.num.U64.saturating_add now rto)
               ok (es3, at2)
-          let (i57, b16) ←
+          let (i57, b15) ←
             if ((«at» = seq.FAR) && (¬ es4.timer_hold)) || (at1 > «at»)
             then ok (at1, true)
             else ok («at», timer_changed2)
-          ok (i57, s5,
+          ok (i57, s4,
             {
               rl1
                 with
@@ -580,11 +556,11 @@ def output.Conn.sent
                 retry_since := i55,
                 retransmissions := i56,
                 first_handoff := fh1,
-                r1_advised := b15
-            }, es4, b16)
+                r1_advised := b14
+            }, es4, b15)
         else
           do
-          let (i54, b15) ←
+          let (i54, b14) ←
             if ((«end» != plan.seq) && (plan.seq =
               self5.incarnation.send.una)) && (plan.seq <
               self.incarnation.send.max)
@@ -595,12 +571,12 @@ def output.Conn.sent
               then ok (at1, true)
               else ok («at», timer_changed2)
             else ok («at», timer_changed2)
-          ok (i54, s5, rl1, es1, b15)
-      ok (s4, b8, i29, r9, ka1, i30, i31, b9, i32, i33, i34, e1, i35, i36, a2,
-        i53, i37, i38, i39, i40, i41, s7, r10, c2, t1, o4, tc1, o5, i42, i43,
-        a3, b10, i44, i45, i46, i47, i48, i49, o6, rl2, kr1, cl1, es2, sc1,
-        rc1, c3, i50, o7, s6, b11, b12, i51, b13, r11, i52, r12, rs1, r13, r14,
-        r15, r16, b14)
+          ok (i54, s4, rl1, es1, b14)
+      ok (s3, b7, i29, r9, ka1, i30, i31, b8, i32, i33, i34, e1, i35, i36, a2,
+        i53, i37, i38, i39, i40, i41, s6, r10, c2, t1, o4, tc1, o5, i42, i43,
+        a3, b9, i44, i45, i46, i47, i48, i49, o6, rl2, kr1, cl1, es2, sc1, rc1,
+        c3, i50, o7, s5, b10, b11, i51, b12, r11, i52, r12, rs1, r13, r14, r15,
+        r16, b13)
     else
       ok (self5.incarnation.state, self5.incarnation.ack_owed,
         self5.incarnation.idle, self5.incarnation.resend,
@@ -644,14 +620,14 @@ def output.Conn.sent
             {
               incarnation :=
                 {
-                  state := s1,
-                  ack_owed := b2,
+                  state := s,
+                  ack_owed := b1,
                   idle := i4,
                   resend := r1,
                   keep_alive_owed := ka,
                   ts_recent := i5,
                   cold_mask := i6,
-                  has_rx_ack_window := b3,
+                  has_rx_ack_window := b2,
                   last_rx_ack_window := i7,
                   last_ack_sent := i8,
                   last_send := i9,
@@ -668,7 +644,7 @@ def output.Conn.sent
                       idle := i16,
                       wake := i17
                     },
-                  send := s2,
+                  send := s1,
                   recv := r2,
                   congestion := c,
                   rtt := t,
@@ -678,7 +654,7 @@ def output.Conn.sent
                   isn := i18,
                   probes_unanswered := i19,
                   probe_answered := a1,
-                  tw_at_far := b4,
+                  tw_at_far := b3,
                   last_heard := i20,
                   keep_alive_from := i21,
                   last_keep_alive := i22,
@@ -696,11 +672,11 @@ def output.Conn.sent
                   isn_chosen_at := i26
                 },
               recovery_exit := o3,
-              settings := s3,
-              owes := b5,
-              changed := b6,
+              settings := s2,
+              owes := b4,
+              changed := b5,
               now := i27,
-              bound := b7,
+              bound := b6,
               reset := r3,
               generation := i28,
               reports := r4,
@@ -715,14 +691,14 @@ def output.Conn.sent
             ({
                incarnation :=
                  {
-                   state := s1,
-                   ack_owed := b2,
+                   state := s,
+                   ack_owed := b1,
                    idle := i4,
                    resend := r1,
                    keep_alive_owed := ka,
                    ts_recent := i5,
                    cold_mask := i6,
-                   has_rx_ack_window := b3,
+                   has_rx_ack_window := b2,
                    last_rx_ack_window := i7,
                    last_ack_sent := i8,
                    last_send := i9,
@@ -739,7 +715,7 @@ def output.Conn.sent
                        idle := i16,
                        wake := i17
                      },
-                   send := s2,
+                   send := s1,
                    recv := r2,
                    congestion := c,
                    rtt := t,
@@ -749,7 +725,7 @@ def output.Conn.sent
                    isn := i18,
                    probes_unanswered := i19,
                    probe_answered := a1,
-                   tw_at_far := b4,
+                   tw_at_far := b3,
                    last_heard := i20,
                    keep_alive_from := i21,
                    last_keep_alive := i22,
@@ -767,11 +743,11 @@ def output.Conn.sent
                    isn_chosen_at := i26
                  },
                recovery_exit := o3,
-               settings := s3,
-               owes := b5,
-               changed := b6,
+               settings := s2,
+               owes := b4,
+               changed := b5,
                now := i27,
-               bound := b7,
+               bound := b6,
                reset := r3,
                generation := i28,
                reports := r4,
@@ -786,14 +762,14 @@ def output.Conn.sent
           ({
              incarnation :=
                {
-                 state := s1,
-                 ack_owed := b2,
+                 state := s,
+                 ack_owed := b1,
                  idle := i4,
                  resend := r1,
                  keep_alive_owed := ka,
                  ts_recent := i5,
                  cold_mask := i6,
-                 has_rx_ack_window := b3,
+                 has_rx_ack_window := b2,
                  last_rx_ack_window := i7,
                  last_ack_sent := i8,
                  last_send := i9,
@@ -810,7 +786,7 @@ def output.Conn.sent
                      idle := i16,
                      wake := i17
                    },
-                 send := s2,
+                 send := s1,
                  recv := r2,
                  congestion := c,
                  rtt := t,
@@ -820,7 +796,7 @@ def output.Conn.sent
                  isn := i18,
                  probes_unanswered := i19,
                  probe_answered := a1,
-                 tw_at_far := b4,
+                 tw_at_far := b3,
                  last_heard := i20,
                  keep_alive_from := i21,
                  last_keep_alive := i22,
@@ -838,11 +814,11 @@ def output.Conn.sent
                  isn_chosen_at := i26
                },
              recovery_exit := o3,
-             settings := s3,
-             owes := b5,
-             changed := b6,
+             settings := s2,
+             owes := b4,
+             changed := b5,
              now := i27,
-             bound := b7,
+             bound := b6,
              reset := r3,
              generation := i28,
              reports := r4,
@@ -857,14 +833,14 @@ def output.Conn.sent
         ({
            incarnation :=
              {
-               state := s1,
-               ack_owed := b2,
+               state := s,
+               ack_owed := b1,
                idle := i4,
                resend := r1,
                keep_alive_owed := ka,
                ts_recent := i5,
                cold_mask := i6,
-               has_rx_ack_window := b3,
+               has_rx_ack_window := b2,
                last_rx_ack_window := i7,
                last_ack_sent := i8,
                last_send := i9,
@@ -881,7 +857,7 @@ def output.Conn.sent
                    idle := i16,
                    wake := i17
                  },
-               send := s2,
+               send := s1,
                recv := r2,
                congestion := c,
                rtt := t,
@@ -891,7 +867,7 @@ def output.Conn.sent
                isn := i18,
                probes_unanswered := i19,
                probe_answered := a1,
-               tw_at_far := b4,
+               tw_at_far := b3,
                last_heard := i20,
                keep_alive_from := i21,
                last_keep_alive := i22,
@@ -909,11 +885,11 @@ def output.Conn.sent
                isn_chosen_at := i26
              },
            recovery_exit := o3,
-           settings := s3,
-           owes := b5,
-           changed := b6,
+           settings := s2,
+           owes := b4,
+           changed := b5,
            now := i27,
-           bound := b7,
+           bound := b6,
            reset := r3,
            generation := i28,
            reports := r4,
@@ -983,35 +959,35 @@ def output.Conn.sent
     if unsent > 0#u64
     then
       do
-      let (n, b8) ←
+      let (n, b7) ←
         match self8.settings.nagle with
         | conn.Nagle.On => ok (conn.Nagle.On, false)
         | conn.Nagle.Off => ok (conn.Nagle.Off, true)
-      let b9 ← seq.reached self8.incarnation.timers.persist self8.now
+      let b8 ← seq.reached self8.incarnation.timers.persist self8.now
       ok ({ self8 with settings := { self8.settings with nagle := n } },
-        (((unsent >= self8.incarnation.agreed.send_mss) || b8) ||
-        (self8.incarnation.send.next = self8.incarnation.send.una)) || b9)
+        (((unsent >= self8.incarnation.agreed.send_mss) || b7) ||
+        (self8.incarnation.send.next = self8.incarnation.send.una)) || b8)
     else ok (self8, false)
-  let (f, b8) ←
+  let (f, b7) ←
     match self9.incarnation.send.fin with
     | conn.Fin.None => ok (conn.Fin.None, true)
     | conn.Fin.Queued => ok (conn.Fin.Queued, false)
     | conn.Fin.Sent _ => ok (self9.incarnation.send.fin, false)
-  let (r9, b9) ←
+  let (r9, b8) ←
     match self9.incarnation.resend with
     | conn.Resend.No => ok (conn.Resend.No, true)
     | conn.Resend.First => ok (conn.Resend.First, false)
     | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-  let (ka1, b10) ←
+  let (ka1, b9) ←
     match self9.incarnation.keep_alive_owed with
     | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
     | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-  let (r10, b11) ←
+  let (r10, b10) ←
     match self9.reset with
     | conn.Reset.None => ok (conn.Reset.None, true)
     | conn.Reset.Owed _ _ _ _ _ _ _ => ok (self9.reset, false)
-  if ((((((¬ self9.incarnation.ack_owed) && (¬ more_text)) && b8) && b9) &&
-    (¬ b10)) && b11) && (self9.incarnation.send.next !=
+  if ((((((¬ self9.incarnation.ack_owed) && (¬ more_text)) && b7) && b8) &&
+    (¬ b9)) && b10) && (self9.incarnation.send.next !=
     self9.incarnation.send.iss)
   then
     ok

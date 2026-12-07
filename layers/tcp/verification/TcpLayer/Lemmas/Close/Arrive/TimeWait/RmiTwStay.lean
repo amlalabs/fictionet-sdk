@@ -614,8 +614,7 @@ theorem rmi_tw_stay
         have hk0 := hrmi.karn_sync h4t
         rw [hstay.karn, hstay.send_una, hstay.send_max]
         refine ⟨fun ha => by have h1 := (hk0.1 ha).1; have h2 := (hk0.1 ha).2.1; rw [huna_max] at h1; omega,
-          fun _ _ _ _ _ _ _ _ _ y hge hlt => by rw [huna_max] at hge; omega,
-          fun ha => by have h1 := (hk0.1 ha).1; have h2 := (hk0.1 ha).2.1; rw [huna_max] at h1; omega⟩
+          fun _ _ _ _ _ _ _ _ _ y hge hlt => by rw [huna_max] at hge; omega⟩
   case sent_before =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .sent_before
     exact fun _ y h1 h2 => by

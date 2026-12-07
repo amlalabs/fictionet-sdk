@@ -69,9 +69,7 @@ theorem sent_karn_fields {B E : Type}
   unfold TcpEffect.sentKarnValue
   split
   · rfl
-  · cases c.incarnation.agreed.stamps with
-    | Off => cases active : c.incarnation.karn.active <;> simp [active]
-    | On => rfl
+  · cases active : c.incarnation.karn.active <;> simp [active]
 
 private theorem sent_cold_tail_fields {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

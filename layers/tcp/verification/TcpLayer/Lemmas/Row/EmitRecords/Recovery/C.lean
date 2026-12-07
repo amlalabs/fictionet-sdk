@@ -227,8 +227,7 @@ theorem emit_karn_unsampled (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
     change row'.incarnation.agreed.stamps = .Off at hoff
     rw [C.hcore.agreed_eq] at hoff
     by_cases hocc : e1 ≠ s'.built.plan.seq
-    · have hcond : e1 ≠ s'.built.plan.seq ∧ row.incarnation.agreed.stamps = .Off := ⟨hocc, hoff⟩
-      rw [ite_eq_left hcond] at hk
+    · rw [ite_eq_left hocc] at hk
       have hgt : s'.built.plan.seq.val < e1.val := by
         have hne : e1.val ≠ s'.built.plan.seq.val := fun e => hocc (UScalar.eq_of_val_eq e)
         omega
@@ -327,9 +326,7 @@ theorem emit_karn_unsampled (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
           rw [C.hcur.una] at hy1
           have := ofNat_sub_far s'.built.plan.seq.val y (by omega) (by omega)
           omega
-    · have hcond : ¬ (e1 ≠ s'.built.plan.seq ∧ row.incarnation.agreed.stamps = .Off) :=
-        fun hc => hocc hc.1
-      rw [ite_eq_right hcond] at hk
+    · rw [ite_eq_right hocc] at hk
       have heq : e1 = s'.built.plan.seq := by
         by_contra hne; exact hocc hne
       have hz : seg.segLen = 0 := by rw [hseglen, heq]; simp

@@ -880,7 +880,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         dsimp only [inc'] at hest; rw [hproto', hest_f] at hest; cases hest
   case karn_sync =>
     exact fun _ => by
-        refine ⟨?_, ?_, fun active => by rw [h2_karn] at active; cases active⟩
+        refine ⟨?_, ?_⟩
         · intro active
           rw [h2_karn] at active
           cases active

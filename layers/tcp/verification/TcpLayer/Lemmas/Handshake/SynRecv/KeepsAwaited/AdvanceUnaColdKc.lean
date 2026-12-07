@@ -124,9 +124,9 @@ theorem sample_karn_kc (x d : conn.Conn B E)
 theorem sample_from_ack_kc (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Kc d = Kc x := by
   cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ sample => have kept := sample_kc iR iM eR eM _ _ _ sample; exact kept
+  | echoed _ _ _ sample => have kept := sample_kc iR iM eR eM _ _ _ sample; exact kept
   | unechoed => rfl
-  | timed _ _ _ sample => have kept := sample_karn_kc iR iM eR eM _ _ sample; exact kept
+  | timed _ _ sample => have kept := sample_karn_kc iR iM eR eM _ _ sample; exact kept
   | untimed => rfl
 
 theorem advance_una_cubic_kc (x d : conn.Conn B E) (ack acked next : U64)

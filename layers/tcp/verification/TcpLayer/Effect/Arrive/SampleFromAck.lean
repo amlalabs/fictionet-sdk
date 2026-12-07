@@ -8,11 +8,12 @@ import TcpLayer.Effect.Arrive.SampleKarn
 
 The RTT sample of an ACK up to `ack` that advances SND.UNA. First HyStart++'s
 round ends when the ACK passes it (`rounded`, `hyRound`, RFC 9406 section
-4.2). Then, with Timestamps agreed (RFC 7323 section 4.1), Karn's timer stops
-and the echoed timestamp is sampled (`echoed`) when the ACK carries one
-(`unechoed` when not); without Timestamps the timed segment is sampled when
-the ACK covers it and it was never resent (`timed`, Karn's algorithm, RFC
-6298 section 3), and nothing is sampled otherwise (`untimed`).
+4.2). Then, when the timed segment is covered (`karn.active` and `ack ≥
+karn.seq`) and it was never resent, Karn's own-clock sample is taken (`timed`,
+RFC 6298 section 3), even when Timestamps were agreed. Only otherwise, with
+Timestamps agreed (RFC 7323 section 4.1), the echoed timestamp is sampled
+(`echoed`) when the ACK carries one (`unechoed` when not), and nothing is
+sampled without Timestamps (`untimed`).
 
 `sample_from_ack_effect` states a run as `SampleFromAckRun`; it is the only
 proof that unfolds `arrive.Conn.sample_from_ack`.
@@ -37,25 +38,28 @@ def rounded (x : conn.Conn B E) (ack : U64) : conn.Conn B E :=
 /-- A run of `sample_from_ack`. -/
 inductive SampleFromAckRun (x : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64) :
     conn.Conn B E → Prop
-  /-- Timestamps agreed and an echo carried: Karn's timer stops, the echo is sampled. -/
-  | echoed {value echo : U32} {y : conn.Conn B E}
-      (on : x.incarnation.agreed.stamps = .On)
-      (carried : stamps = some (value, echo))
-      (sample : arrive.Conn.sample iR iM eR eM (unkarned (rounded x ack)) echo = ok y) :
-      SampleFromAckRun x stamps ack y
-  /-- Timestamps agreed and no echo: Karn's timer stops. -/
-  | unechoed (on : x.incarnation.agreed.stamps = .On) (none : stamps = none) :
-      SampleFromAckRun x stamps ack (unkarned (rounded x ack))
-  /-- No Timestamps, the timed segment covered: Karn's sample. -/
+  /-- Covered once-sent segment: Karn's own-clock sample. -/
   | timed {y : conn.Conn B E}
-      (off : x.incarnation.agreed.stamps = .Off)
       (active : x.incarnation.karn.active = true)
       (reached : x.incarnation.karn.seq ≤ ack)
       (sample : arrive.Conn.sample_karn iR iM eR eM (rounded x ack) = ok y) :
       SampleFromAckRun x stamps ack y
-  /-- No Timestamps and nothing timed covered: no sample. -/
-  | untimed (off : x.incarnation.agreed.stamps = .Off)
-      (skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq) :
+  /-- No covered Karn marker, Timestamps agreed, and an echo carried: the echo is sampled. -/
+  | echoed {value echo : U32} {y : conn.Conn B E}
+      (skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq)
+      (on : x.incarnation.agreed.stamps = .On)
+      (carried : stamps = some (value, echo))
+      (sample : arrive.Conn.sample iR iM eR eM (rounded x ack) echo = ok y) :
+      SampleFromAckRun x stamps ack y
+  /-- No covered Karn marker, Timestamps agreed, and no echo: no sample. -/
+  | unechoed
+      (skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq)
+      (on : x.incarnation.agreed.stamps = .On) (none : stamps = none) :
+      SampleFromAckRun x stamps ack (rounded x ack)
+  /-- No covered Karn marker and no Timestamps: no sample. -/
+  | untimed
+      (skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq)
+      (off : x.incarnation.agreed.stamps = .Off) :
       SampleFromAckRun x stamps ack (rounded x ack)
 
 /-- The effect lemma of `Conn::sample_from_ack`. -/
@@ -64,81 +68,84 @@ theorem sample_from_ack_effect (x d : conn.Conn B E) (stamps : Option (U32 × U3
       SampleFromAckRun iR iM eR eM x stamps ack d := by
   unfold arrive.Conn.sample_from_ack
   rw [Congestion.hystart_round_eq, bind_ok]
-  cases hs : x.incarnation.agreed.stamps with
-  | On =>
-    have e : ({ x.incarnation.agreed with stamps := conn.Stamps.On } : conn.Agreed) =
-        x.incarnation.agreed := by rw [← hs]
-    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, e]
-    cases stamps with
-    | none =>
+  by_cases go : (x.incarnation.karn.active && (ack >= x.incarnation.karn.seq)) = true
+  · simp only [go, ↓reduceIte]
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at go
+    constructor
+    · intro h
+      exact .timed go.1 go.2 h
+    · intro r
+      cases r with
+      | timed _ _ sample => exact sample
+      | echoed skip _ _ _ | unechoed skip _ _ | untimed skip _ =>
+        rcases skip with s | s
+        · rw [go.1] at s; cases s
+        · have : ¬ x.incarnation.karn.seq.val ≤ ack.val := by
+            have : ack.val < x.incarnation.karn.seq.val := s
+            omega
+          exact absurd go.2 this
+  · simp only [go, Bool.false_eq_true, ↓reduceIte]
+    have skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at go
+      cases ha : x.incarnation.karn.active
+      · exact Or.inl rfl
+      · right
+        have h1 := go ha
+        have : ¬ x.incarnation.karn.seq.val ≤ ack.val := h1
+        show ack.val < x.incarnation.karn.seq.val
+        omega
+    have notTimed : ∀ (active : x.incarnation.karn.active = true) (reached : x.incarnation.karn.seq ≤ ack),
+        False := fun active reached => by
+      rcases skip with s | s
+      · rw [active] at s; cases s
+      · have : ack.val < x.incarnation.karn.seq.val := s
+        have : x.incarnation.karn.seq.val ≤ ack.val := reached
+        omega
+    cases hs : x.incarnation.agreed.stamps with
+    | On =>
+      have e : ({ x.incarnation.agreed with stamps := conn.Stamps.On } : conn.Agreed) =
+          x.incarnation.agreed := by rw [← hs]
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, e]
+      cases stamps with
+      | none =>
+        constructor
+        · intro h
+          rw [← Library.ok_inj h]
+          exact SampleFromAckRun.unechoed (iR := iR) (iM := iM) (eR := eR) (eM := eM) skip hs rfl
+        · intro r
+          cases r with
+          | timed active reached => exact absurd reached (notTimed active)
+          | echoed _ _ carried => cases carried
+          | unechoed => rfl
+          | untimed _ off => rw [hs] at off; cases off
+      | some p =>
+        obtain ⟨value, echo⟩ := p
+        simp only [uncurry_apply_pair]
+        constructor
+        · intro h
+          exact .echoed skip hs rfl h
+        · intro r
+          cases r with
+          | timed active reached => exact absurd reached (notTimed active)
+          | echoed _ _ carried sample =>
+            cases carried
+            exact sample
+          | unechoed _ _ none => cases none
+          | untimed _ off => rw [hs] at off; cases off
+    | Off =>
+      have e : ({ x.incarnation.agreed with stamps := conn.Stamps.Off } : conn.Agreed) =
+          x.incarnation.agreed := by rw [← hs]
+      simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, e]
       constructor
       · intro h
         rw [← Library.ok_inj h]
-        exact SampleFromAckRun.unechoed (iR := iR) (iM := iM) (eR := eR) (eM := eM) hs rfl
+        exact .untimed skip hs
       · intro r
         cases r with
-        | echoed _ carried _ => cases carried
-        | unechoed _ _ => rfl
-        | timed off => rw [hs] at off; cases off
-        | untimed off => rw [hs] at off; cases off
-    | some p =>
-      obtain ⟨value, echo⟩ := p
-      simp only [uncurry_apply_pair]
-      constructor
-      · intro h
-        exact .echoed hs rfl h
-      · intro r
-        cases r with
-        | echoed _ carried sample =>
-          cases carried
-          exact sample
-        | unechoed _ none => cases none
-        | timed off => rw [hs] at off; cases off
-        | untimed off => rw [hs] at off; cases off
-  | Off =>
-    have e : ({ x.incarnation.agreed with stamps := conn.Stamps.Off } : conn.Agreed) =
-        x.incarnation.agreed := by rw [← hs]
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, e]
-    by_cases go : (x.incarnation.karn.active && (ack >= x.incarnation.karn.seq)) = true
-    · simp only [go, ↓reduceIte]
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at go
-      constructor
-      · intro h
-        exact .timed hs go.1 go.2 h
-      · intro r
-        cases r with
-        | echoed on => rw [hs] at on; cases on
-        | unechoed on => rw [hs] at on; cases on
-        | timed _ _ _ sample => exact sample
-        | untimed _ skip =>
-          rcases skip with s | s
-          · rw [go.1] at s; cases s
-          · have : ¬ x.incarnation.karn.seq.val ≤ ack.val := by
-              have : ack.val < x.incarnation.karn.seq.val := s
-              omega
-            exact absurd go.2 this
-    · simp only [go, Bool.false_eq_true, ↓reduceIte]
-      have skip : x.incarnation.karn.active = false ∨ ack < x.incarnation.karn.seq := by
-        simp only [Bool.and_eq_true, decide_eq_true_eq, not_and] at go
-        cases ha : x.incarnation.karn.active
-        · exact Or.inl rfl
-        · right
-          have h1 := go ha
-          have : ¬ x.incarnation.karn.seq.val ≤ ack.val := h1
-          show ack.val < x.incarnation.karn.seq.val
-          omega
-      constructor
-      · intro h
-        rw [← Library.ok_inj h]
-        exact .untimed hs skip
-      · intro r
-        cases r with
-        | echoed on => rw [hs] at on; cases on
-        | unechoed on => rw [hs] at on; cases on
-        | timed _ active reached =>
-          exact absurd (by simp [active, reached] : (x.incarnation.karn.active &&
-            (ack >= x.incarnation.karn.seq)) = true) go
-        | untimed _ _ => rfl
+        | timed active reached => exact absurd reached (notTimed active)
+        | echoed _ on => rw [hs] at on; cases on
+        | unechoed _ on => rw [hs] at on; cases on
+        | untimed => rfl
 
 /-- The congestion state after HyStart++'s round on an ACK up to `ack`, with
 SND.NXT at `next`, and the ACK's RTT sample `r` of `elapsed` ms if one was taken. -/
@@ -154,19 +161,19 @@ theorem sample_from_ack_congestion (x d : conn.Conn B E) (stamps : Option (U32 �
     ∃ r, d.incarnation.congestion =
       hyAcked x.incarnation.congestion ack x.incarnation.send.max r := by
   cases (sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ sample =>
+  | timed _ _ sample =>
+    cases (sample_karn_effect iR iM eR eM _ _).mp sample with
+    | early => exact ⟨none, rfl⟩
+    | observed _ observe =>
+      cases (observe_rtt_effect iR iM eR eM _ _ _).mp observe with
+      | run => rename_i elapsed _ _ _; exact ⟨some elapsed, rfl⟩
+  | echoed _ _ _ sample =>
     cases (sample_effect iR iM eR eM _ _ _).mp sample with
     | rejected => exact ⟨none, rfl⟩
     | observed _ _ observe =>
       cases (observe_rtt_effect iR iM eR eM _ _ _).mp observe with
       | run => rename_i elapsed _ _ _; exact ⟨some elapsed, rfl⟩
   | unechoed => exact ⟨none, rfl⟩
-  | timed _ _ _ sample =>
-    cases (sample_karn_effect iR iM eR eM _ _).mp sample with
-    | early => exact ⟨none, rfl⟩
-    | observed _ observe =>
-      cases (observe_rtt_effect iR iM eR eM _ _ _).mp observe with
-      | run => rename_i elapsed _ _ _; exact ⟨some elapsed, rfl⟩
   | untimed => exact ⟨none, rfl⟩
 
 /-- Only ssthresh and the HyStart++ state change, ssthresh never rises, and
@@ -203,13 +210,13 @@ theorem sample_from_ack_changes (x d : conn.Conn B E) (stamps : Option (U32 × U
       incarnation.rtt := t, incarnation.min_rtt_sample := m, incarnation.karn := k,
       incarnation.congestion := d.incarnation.congestion } := by
   cases (sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ sample =>
+  | timed _ _ sample =>
+    obtain ⟨t, m, s, rfl⟩ := sample_karn_changes iR iM eR eM _ _ sample
+    exact ⟨t, m, _, rfl⟩
+  | echoed _ _ _ sample =>
     obtain ⟨t, m, s, rfl⟩ := sample_changes iR iM eR eM _ _ _ sample
     exact ⟨t, m, _, rfl⟩
   | unechoed => exact ⟨_, _, _, rfl⟩
-  | timed _ _ _ sample =>
-    obtain ⟨t, m, s, rfl⟩ := sample_karn_changes iR iM eR eM _ _ sample
-    exact ⟨t, m, _, rfl⟩
   | untimed => exact ⟨_, _, _, rfl⟩
 
 /-- While HyStart++ is off, `hyAcked` changes nothing. -/

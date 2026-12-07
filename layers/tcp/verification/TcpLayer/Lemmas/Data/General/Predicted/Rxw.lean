@@ -131,14 +131,14 @@ theorem sample_from_ack_rxw (x d : conn.Conn B E) (stamps : Option (U32 × U32))
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     arrive.Conn.sample_from_ack iR iM eR eM (rxw a b x) stamps ack = ok (rxw a b d) := by
   cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed on carried sample =>
+  | echoed skip on carried sample =>
     exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr
-      (.echoed on carried (sample_rxw iR iM eR eM _ _ _ a b sample))
-  | unechoed on none =>
-    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.unechoed on none)
-  | timed off active reached sample =>
+      (.echoed skip on carried (sample_rxw iR iM eR eM _ _ _ a b sample))
+  | unechoed skip on none =>
+    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.unechoed skip on none)
+  | timed active reached sample =>
     exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr
-      (.timed off active reached (sample_karn_rxw iR iM eR eM _ _ a b sample))
+      (.timed active reached (sample_karn_rxw iR iM eR eM _ _ a b sample))
   | untimed off skip =>
     exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.untimed off skip)
 

@@ -192,7 +192,7 @@ theorem sent_static_frame {B E : Type}
           cases self2.incarnation.state <;> simp
     have h4_s : SendStaticEq row self4 := by
       cases karn_run with
-      | karn _ _ hk =>
+      | karn _ hk =>
         rw [TcpLayerTopTimersEmitSent.sent_karn_spec] at hk
         repeat' split at hk
         all_goals (obtain rfl := ok_inj hk; exact h3_s)

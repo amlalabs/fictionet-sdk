@@ -58,15 +58,15 @@ row those steps leave, field by field:
 
 /-- The Timestamps outcome of `agree`: TS.Recent, the Timestamps option, Karn's
 flag and the receive cold fields. With a Timestamps offer of ours and a TSopt
-on the segment, Timestamps are on, TS.Recent is SEG.TSval, recorded now, and
-Karn's measurement stops (RFC 7323 sections 3.2 and 4.1). -/
+on the segment, Timestamps are on and TS.Recent is SEG.TSval, recorded now
+(RFC 7323 sections 3.2 and 4.1). -/
 def agreeTs {B E : Type} (offer : Bool) (x : conn.Conn B E) (stamps : Option (U32 × U32)) :
     U32 × conn.Stamps × conn.KarnRtt × conn.RecvCold :=
   if offer then
     match stamps with
     | none => (x.incarnation.ts_recent, .Off, x.incarnation.karn, x.incarnation.recv_cold)
     | some (value, _) =>
-      (value, .On, { x.incarnation.karn with active := false },
+      (value, .On, x.incarnation.karn,
         { x.incarnation.recv_cold with ts_recent_at := x.now })
   else (x.incarnation.ts_recent, .Off, x.incarnation.karn, x.incarnation.recv_cold)
 
@@ -125,7 +125,7 @@ theorem agree_synSent_shape {B E : Type}
   obtain ⟨⟨i, i1, s⟩, hws, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   rw [TcpLayerUser.syn_timestamp_offer_readback, bind_ok] at h
-  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, hts, h⟩ := bind_ok_inv h
+  obtain ⟨⟨i2, s1, rc, stamps1⟩, hts, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
@@ -147,7 +147,7 @@ theorem agree_synSent_shape {B E : Type}
   rw [← hst] at hs3a
   subst hs3a
   subst hoff
-  have hts' : (i2, s1, kr, rc) = agreeTs (TcpLayerUser.connSynTimestampOffer x) x stamps ∧
+  have hts' : (i2, s1, x.incarnation.karn, rc) = agreeTs (TcpLayerUser.connSynTimestampOffer x) x stamps ∧
       stamps1 = stamps := by
     unfold agreeTs
     split at hts
@@ -158,7 +158,7 @@ theorem agree_synSent_shape {B E : Type}
       | none =>
         rw [hs] at hts
         simp only [ok.injEq, Prod.mk.injEq] at hts
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hts
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := hts
         exact ⟨rfl, rfl⟩
       | some p =>
         rcases p with ⟨v, e⟩
@@ -166,13 +166,13 @@ theorem agree_synSent_shape {B E : Type}
         dsimp only at hts
         have h' := ok_inj hts
         simp only [Prod.mk.injEq] at h'
-        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h'
+        obtain ⟨rfl, rfl, rfl, rfl⟩ := h'
         exact ⟨rfl, rfl⟩
     · rename_i hoff
       have hoff' : ¬ TcpLayerUser.connSynTimestampOffer x = true := hoff
       simp only [hoff']
       simp only [ok.injEq, Prod.mk.injEq] at hts
-      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hts
+      obtain ⟨rfl, rfl, rfl, rfl⟩ := hts
       exact ⟨rfl, rfl⟩
   obtain ⟨hts1, rfl⟩ := hts'
   have hws' : (i, i1, s) = agreeWs ws shift := by
@@ -264,7 +264,6 @@ def SynAckedShape {B E : Type}
   ∃ (dataRtt rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (kact : Bool) (rs : Option U64)
     (m : U8) (w : U64),
     fictionet_core.rtt.Tcp.begin_data x.incarnation.rtt = ok dataRtt ∧
-    (x.incarnation.agreed.stamps = .On → kact = false) ∧
     (kact = true →
       x.incarnation.karn.active = true ∧ x.incarnation.send.una.val < x.incarnation.karn.seq.val) ∧
     arrive.Conn.sample_from_ack bR bM eR eM
@@ -324,16 +323,11 @@ theorem syn_acked_shape {B E : Type}
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   have hs1' := hs1
-  obtain ⟨rtt', minRtt, kact, rs, hs1run, hkact⟩ :=
+  have ⟨rtt', minRtt, kact, rs, hs1run, hkact⟩ :=
     TcpLayerArriveSample.sample_from_ack_row bR bM eR eM _ s1 seg.stamps x.incarnation.send.una hs1
-  have hkon : x.incarnation.agreed.stamps = .On → kact = false := fun hst => by
-    cases hk : kact
-    · rfl
-    · have off : x.incarnation.agreed.stamps = .Off := (hkact.mp hk).2.2
-      rw [hst] at off; cases off
   have hkk : kact = true →
       x.incarnation.karn.active = true ∧ x.incarnation.send.una.val < x.incarnation.karn.seq.val :=
-    fun hk => ⟨(hkact.mp hk).1, (hkact.mp hk).2.1⟩
+    fun hk => ⟨(hkact.mp hk).1, (hkact.mp hk).2⟩
   subst hs1run
   simp only [lift, bind_ok] at h
   obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
@@ -346,7 +340,7 @@ theorem syn_acked_shape {B E : Type}
   obtain ⟨w, hw, hwv⟩ := TcpLayerTopHandshakeSynSentSpecs.set_retransmit_spec bR bM eR eM _ seq.FAR
   rw [hw] at hs3
   obtain rfl := ok_inj hs3
-  refine ⟨t, rtt', minRtt, kact, rs, m, w, ht, hkon, hkk, hs1', hm, hmd.trans (or_iw_deferred _), hmiw.trans (or_iw_iw _),
+  refine ⟨t, rtt', minRtt, kact, rs, m, w, ht, hkk, hs1', hm, hmd.trans (or_iw_deferred _), hmiw.trans (or_iw_iw _),
     hwv, ?_⟩
   simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at h
   cases hi : x.incarnation.idle <;> rw [hi] at h <;>
@@ -410,7 +404,6 @@ structure SynAckRowFacts {B E : Type}
        | _ => cg) with
       hystart := row.incarnation.congestion.hystart }
   karn : row.incarnation.karn = { c.incarnation.karn with active := kact }
-  karn_stamps : stampedBy c seg = true → kact = false
   /-- Karn's marker stays on only when it was on and is past SEG.ACK
   (`sample_from_ack` clears it once SEG.ACK reaches it). -/
   karn_kept : kact = true →
@@ -496,7 +489,7 @@ structure SynAckRowFacts {B E : Type}
     pre.incarnation.agreed.stamps = (if stampedBy c seg then .On else .Off) ∧
     pre.incarnation.karn.seq = c.incarnation.karn.seq ∧
     pre.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
-    pre.incarnation.karn.active = (c.incarnation.karn.active && !stampedBy c seg) ∧
+    pre.incarnation.karn.active = c.incarnation.karn.active ∧
     pre.incarnation.send_cold = c.incarnation.send_cold
 
 /-- SACK repair on the newly established row follows the peer's SACK permission. -/
@@ -570,10 +563,9 @@ theorem agreeTs_karn {B E : Type} (offer : Bool) (x : conn.Conn B E)
 
 theorem agreeTs_karn_active {B E : Type} (offer : Bool) (x : conn.Conn B E)
     (stamps : Option (U32 × U32)) :
-    (agreeTs offer x stamps).2.2.1.active =
-      (x.incarnation.karn.active && !(offer && stamps.isSome)) := by
+    (agreeTs offer x stamps).2.2.1.active = x.incarnation.karn.active := by
   unfold agreeTs
-  rcases stamps with _ | ⟨_, _⟩ <;> cases offer <;> simp
+  rcases stamps with _ | ⟨_, _⟩ <;> cases offer <;> rfl
 
 theorem agreeTs_karn_seq {B E : Type} (offer : Bool) (x : conn.Conn B E)
     (stamps : Option (U32 × U32)) :
@@ -686,7 +678,7 @@ theorem synAck_offered_rowFacts {B E : Type}
   subst hnext
   have hXmax : heardRow.incarnation.send.max.val ≤ ack1.val := by
     rw [k0.send]; exact hmaxack
-  obtain ⟨dataRtt, rtt', minRtt, kact, rs, m, w, hbd, hkon, hkk, hsamp, hrefresh, hmd, hmiw, hw, hfinal⟩ :=
+  obtain ⟨dataRtt, rtt', minRtt, kact, rs, m, w, hbd, hkk, hsamp, hrefresh, hmd, hmiw, hw, hfinal⟩ :=
     syn_acked_shape bR bM eR eM _ seg _ hXmax hacked
   obtain ⟨edge, rfl⟩ := offer_window_shape bR bM eR eM _ _ hoffered
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hrefresh).2
@@ -741,13 +733,10 @@ theorem synAck_offered_rowFacts {B E : Type}
           have hinit := opened_hystart hcg
           cases c.incarnation.congestion.recovery <;> exact hinit)
         karn := by dsimp only; exact agreeTs_karn _ _ _ _
-        karn_stamps := fun hb => hkon (by
-          unfold stampedBy at hb
-          simp only [synAckAgreed_stamps, agreeTs_stamps, hb, ↓reduceIte])
         karn_kept := fun hk => by
           obtain ⟨h1, h2⟩ := hkk hk
-          simp only [agreeTs_karn_active, agreeTs_karn_seq, Bool.and_eq_true] at h1 h2
-          exact ⟨h1.1, h2⟩
+          simp only [agreeTs_karn_active, agreeTs_karn_seq] at h1 h2
+          exact ⟨h1, h2⟩
         rtt := rfl
         rtt_bounded := hrtt2
         retrans := rfl
@@ -822,13 +811,10 @@ theorem synAck_offered_rowFacts {B E : Type}
           have hinit := opened_hystart hcg
           cases c.incarnation.congestion.recovery <;> exact hinit)
         karn := by dsimp only; exact agreeTs_karn _ _ _ _
-        karn_stamps := fun hb => hkon (by
-          unfold stampedBy at hb
-          simp only [synAckAgreed_stamps, agreeTs_stamps, hb, ↓reduceIte])
         karn_kept := fun hk => by
           obtain ⟨h1, h2⟩ := hkk hk
-          simp only [agreeTs_karn_active, agreeTs_karn_seq, Bool.and_eq_true] at h1 h2
-          exact ⟨h1.1, h2⟩
+          simp only [agreeTs_karn_active, agreeTs_karn_seq] at h1 h2
+          exact ⟨h1, h2⟩
         rtt := rfl
         rtt_bounded := hrtt2
         retrans := rfl

@@ -335,7 +335,7 @@ theorem reopen_agree_settings (c d : conn.Conn B E) (mss : Option U16)
   obtain ⟨⟨_, _, _⟩, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
-  obtain ⟨⟨_, _, _, recv, _⟩, hrecv, h⟩ := TcpLayerArrive.bind_ok_inv h
+  obtain ⟨⟨_, _, recv, _⟩, hrecv, h⟩ := TcpLayerArrive.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
   obtain ⟨_, -, h⟩ := TcpLayerArrive.bind_ok_inv h
@@ -352,11 +352,11 @@ theorem reopen_agree_settings (c d : conn.Conn B E) (mss : Option U16)
   change recv.early_fin = c.incarnation.recv_cold.early_fin
   split at hrecv
   · cases stamps with
-    | none => exact congrArg (fun p => p.2.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
+    | none => exact congrArg (fun p => p.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
     | some p =>
       cases p
-      exact congrArg (fun p => p.2.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
-  · exact congrArg (fun p => p.2.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
+      exact congrArg (fun p => p.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
+  · exact congrArg (fun p => p.2.2.1.early_fin) (TcpLayerArrive.ok_inj hrecv).symm
 
 private theorem reopen_offer_window_settings (c d : conn.Conn B E)
     (h : arrive.Conn.offer_syn_window iR iM eR eM c = ok d) : d.settings = c.settings ∧

@@ -132,7 +132,7 @@ theorem agree_preserves_send {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   rw [TcpLayerUser.syn_timestamp_offer_readback, bind_ok] at h
-  obtain ⟨⟨_, _, _, _, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _, _, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

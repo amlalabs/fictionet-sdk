@@ -458,12 +458,11 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       c.karn.active = true → ∃ (j t delay : Nat), es[j]? = some (Entry.rtt t delay) := by
     intro hoff hcl hact_k
     have hcov := w_karn_covered hoff hcl hact_k
-    have hoffc : c.agreed.stamps = .Off := by rw [← t_agr]; exact hoff
     obtain ⟨-, -, i, s0, n0, -, hent, hst, -⟩ := (hmatch0.karn_sync hft).1 hact_k
     have hsent : c.karn.sent_at.val ≤ c.now.val := by
       rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
     have hsome := w_rtt_native tv htv
-    simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hoffc, hact_k, hcov, hsent, and_self,
+    simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hact_k, hcov, hsent, and_self,
       ↓reduceIte, Option.map_some] at hsome
     rw [hes_split, hsome]
     exact ⟨0, c.now.val, _, rfl⟩

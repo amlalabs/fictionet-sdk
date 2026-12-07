@@ -11,8 +11,8 @@ records the peer's initial option agreement on `self`:
    `none`; `min shift 14`, `offered_shift`, `Scaling.On` when `some shift`).
 3. Queries `conn.Conn.syn_timestamp_offer` and, when enabled and `stamps` is
    `some (ts, _)`, sets `ts_recent := ts`, `agreed.stamps := Stamps.On`,
-   `karn.active := false`, and `recv_cold.ts_recent_at := self.now`; otherwise
-   sets `agreed.stamps := Stamps.Off` and keeps `ts_recent`, `karn`, and
+   and `recv_cold.ts_recent_at := self.now`; otherwise
+   sets `agreed.stamps := Stamps.Off` and keeps `ts_recent` and
    `recv_cold`.
 4. Sets `agreed.sack` (`On`/`Off`) and chooses congestion `Repair`
    (`Sack`/`Partial`) from `sack_permitted`.
@@ -66,14 +66,6 @@ def agreeStamps (ts_offer : Bool) (stamps : Option (U32 × U32)) : conn.Stamps :
   match ts_offer, stamps with
   | true, some _ => conn.Stamps.On
   | _, _ => conn.Stamps.Off
-
-/-- Karn RTT state after timestamp negotiation: deactivates Karn tracking when
-timestamps are agreed. -/
-def agreeKarn (self : conn.Conn B E) (ts_offer : Bool)
-    (stamps : Option (U32 × U32)) : conn.KarnRtt :=
-  match ts_offer, stamps with
-  | true, some _ => { self.incarnation.karn with active := false }
-  | _, _ => self.incarnation.karn
 
 /-- Cold receive state after timestamp negotiation: records
 `ts_recent_at := self.now` when timestamps are agreed. -/
@@ -138,7 +130,6 @@ def agreeSendMssRow (self : conn.Conn B E) (receive_mss : U64)
             stamps := agreeStamps ts_offer stamps,
             scaling := agreeScaling window_scale,
             sack := agreeSack sack_permitted },
-        karn := agreeKarn self ts_offer stamps,
         recv_cold := agreeRecvCold self ts_offer stamps } }
 
 /-- Row passed to `conn.Conn.refresh_cold_mask` at the end of `agree`. -/
@@ -161,7 +152,6 @@ def agreePreRefresh (self : conn.Conn B E) (receive_mss : U64)
             scaling := agreeScaling window_scale,
             sack := agreeSack sack_permitted },
         congestion := agreeCongestion self opened_cg send_mss,
-        karn := agreeKarn self ts_offer stamps,
         recv_cold := agreeRecvCold self ts_offer stamps } }
 
 /-- What a run of `arrive.Conn.agree` does: determines `receive_mss`, negotiates
@@ -252,7 +242,7 @@ private theorem agree_body_eq (self : conn.Conn B E) (mss : Option U16)
     (funext fun ts_offer => ?_)
   refine (congrArg (fun result => Std.bind result _)
     (?_ : _ = ok (agreeTsRecent self ts_offer stamps, agreeStamps ts_offer stamps,
-      agreeKarn self ts_offer stamps, agreeRecvCold self ts_offer stamps, stamps))).trans ?_
+      agreeRecvCold self ts_offer stamps, stamps))).trans ?_
   · cases ts_offer with
     | false => cases stamps <;> rfl
     | true =>

@@ -918,7 +918,7 @@ private theorem rmi_reopen_new
   case karn_sync =>
     exact fun _ => by
         rw [hrf.karn]
-        refine ⟨?_, ?_, ?_⟩
+        refine ⟨?_, ?_⟩
         · intro active
           simp [conn.KarnRtt.OFF_eq] at active
         · intro _ _ j sent more _ read
@@ -927,8 +927,6 @@ private theorem rmi_reopen_new
           rcases reopenCarried_entry inc.log y_syn m member with setting | impossible
           · cases setting
           · cases impossible
-        · intro active
-          simp [conn.KarnRtt.OFF_eq] at active
   case sent_before =>
     exact fun _ y hy1 hy2 => by
         unfold textStart at hy1 hy2

@@ -1288,7 +1288,7 @@ theorem close_go_karn_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     have hsent : c.karn.sent_at.val ≤ c.now.val := by
       rw [← hst0]; exact htime _ (List.mem_of_getElem? hent)
     have hsome := w_rtt_native ack hlift hadv tv htv
-    simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hoffc, hcl.2.2, hcov, hsent, and_self,
+    simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, hcl.2.2, hcov, hsent, and_self,
       ↓reduceIte, Option.map_some] at hsome
     obtain ⟨d, hd⟩ : ∃ d, optRtt = some d := ⟨_, hsome⟩
     subst hd

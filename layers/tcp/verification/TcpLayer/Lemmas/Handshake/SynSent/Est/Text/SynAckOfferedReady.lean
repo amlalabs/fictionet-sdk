@@ -190,7 +190,7 @@ theorem agree_early_fin {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _, _⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _, _, rc, _⟩, hts, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _, rc, _⟩, hts, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -204,11 +204,11 @@ theorem agree_early_fin {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   show rc.early_fin = _
   split at hts
   · split at hts
-    · obtain ⟨-, -, -, rfl, -⟩ := Prod.mk.inj (ok_inj hts)
+    · obtain ⟨-, -, rfl, -⟩ := Prod.mk.inj (ok_inj hts)
       rfl
-    · obtain ⟨-, -, -, rfl, -⟩ := Prod.mk.inj (ok_inj hts)
+    · obtain ⟨-, -, rfl, -⟩ := Prod.mk.inj (ok_inj hts)
       rfl
-  · obtain ⟨-, -, -, rfl, -⟩ := Prod.mk.inj (ok_inj hts)
+  · obtain ⟨-, -, rfl, -⟩ := Prod.mk.inj (ok_inj hts)
     rfl
 
 #print axioms syn_acked_ready

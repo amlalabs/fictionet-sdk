@@ -436,18 +436,9 @@ private theorem sent_step4_total {Bf Rn : Type}
       self3.sacked = row.sacked ∧
       self3.now = row.now ∧
       ColdMaskSound self3) :
-  ∃ self4, (do
-    let (s, b1) ← match self3.incarnation.agreed.stamps with
-      | conn.Stamps.Off => ok (conn.Stamps.Off, true)
-      | conn.Stamps.On => ok (conn.Stamps.On, false)
-    if (end1 != b.plan.seq) && b1 then
-      output.Conn.sent_karn bR bM eR eM { self3 with
-        incarnation := { self3.incarnation with
-          agreed := { self3.incarnation.agreed with stamps := s } } }
-        b.plan.seq end1 row.incarnation.send.max now
-    else ok { self3 with
-        incarnation := { self3.incarnation with
-          agreed := { self3.incarnation.agreed with stamps := s } } }) = ok self4 ∧
+  ∃ self4, (if end1 != b.plan.seq then
+      output.Conn.sent_karn bR bM eR eM self3 b.plan.seq end1 row.incarnation.send.max now
+    else ok self3) = ok self4 ∧
     HasFourTuple self4.incarnation.state ∧
     self4.incarnation.send.iss = row.incarnation.send.iss ∧
     self4.incarnation.send.una = row.incarnation.send.una ∧
@@ -478,34 +469,23 @@ private theorem sent_step4_total {Bf Rn : Type}
   rcases h3_rest with ⟨hs3_ft, hs3_iss, hs3_una, hs3_nxt, hs3_max, hs3_wnd, hs3_ag, hs3_mss,
     hs3_rec, hs3_rtt, hs3_rcv, hs3_cm, hs3_set, hs3_id, hs3_ls, hs3_tm, hs3_rt, hs3_ecn,
     hs3_ua, hs3_pl, hs3_rc, hs3_sb, hs3_rb, hs3_ea, hs3_sk, hs3_now, hcm3⟩
-  have hag_id : ∀ s, s = self3.incarnation.agreed.stamps →
-      ({ self3 with incarnation := { self3.incarnation with
-        agreed := { self3.incarnation.agreed with stamps := s } } } : conn.Conn Bf Rn) = self3 := by
-    intro s hs; cases self3; simp [hs]
-  cases hst_s : self3.incarnation.agreed.stamps
-  · simp only [hst_s, bind_ok, uncurry_apply_pair, hag_id _ hst_s.symm]
-    by_cases hk : (end1 != b.plan.seq) = true
-    · simp only [hk, Bool.and_true, ↓reduceIte,
-        TcpLayerTopTimersEmitSent.sent_karn_spec bR bM eR eM self3 b.plan.seq end1 row.incarnation.send.max now]
-      split
+  by_cases hk : (end1 != b.plan.seq) = true
+  · simp only [hk, ↓reduceIte,
+      TcpLayerTopTimersEmitSent.sent_karn_spec bR bM eR eM self3 b.plan.seq end1 row.incarnation.send.max now]
+    split
+    · exact ⟨_, rfl, hs3_ft, hs3_iss, hs3_una, hs3_nxt, hs3_max, hs3_wnd, hs3_ag, hs3_mss,
+        hs3_rec, hs3_rtt, hs3_rcv, hs3_cm, hs3_set, hs3_id, hs3_ls, hs3_tm, hs3_rt, hs3_ecn,
+        hs3_ua, hs3_pl, hs3_rc, hs3_sb, hs3_rb, hs3_ea, hs3_sk, hs3_now,
+        coldMaskSound_of hcm3 rfl (by unfold coldTx; rfl) (fun h => h)⟩
+    · split
       · exact ⟨_, rfl, hs3_ft, hs3_iss, hs3_una, hs3_nxt, hs3_max, hs3_wnd, hs3_ag, hs3_mss,
           hs3_rec, hs3_rtt, hs3_rcv, hs3_cm, hs3_set, hs3_id, hs3_ls, hs3_tm, hs3_rt, hs3_ecn,
           hs3_ua, hs3_pl, hs3_rc, hs3_sb, hs3_rb, hs3_ea, hs3_sk, hs3_now,
           coldMaskSound_of hcm3 rfl (by unfold coldTx; rfl) (fun h => h)⟩
-      · split
-        · exact ⟨_, rfl, hs3_ft, hs3_iss, hs3_una, hs3_nxt, hs3_max, hs3_wnd, hs3_ag, hs3_mss,
-            hs3_rec, hs3_rtt, hs3_rcv, hs3_cm, hs3_set, hs3_id, hs3_ls, hs3_tm, hs3_rt, hs3_ecn,
-            hs3_ua, hs3_pl, hs3_rc, hs3_sb, hs3_rb, hs3_ea, hs3_sk, hs3_now,
-            coldMaskSound_of hcm3 rfl (by unfold coldTx; rfl) (fun h => h)⟩
-        · exact ⟨_, rfl, hs3_ft, hs3_iss, hs3_una, hs3_nxt, hs3_max, hs3_wnd, hs3_ag, hs3_mss,
-            hs3_rec, hs3_rtt, hs3_rcv, hs3_cm, hs3_set, hs3_id, hs3_ls, hs3_tm, hs3_rt, hs3_ecn,
-            hs3_ua, hs3_pl, hs3_rc, hs3_sb, hs3_rb, hs3_ea, hs3_sk, hs3_now, hcm3⟩
-    · simp only [hk, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨self3, rfl, hs3_ft, hs3_iss, hs3_una, hs3_nxt, hs3_max, hs3_wnd, hs3_ag, hs3_mss,
-        hs3_rec, hs3_rtt, hs3_rcv, hs3_cm, hs3_set, hs3_id, hs3_ls, hs3_tm, hs3_rt, hs3_ecn,
-        hs3_ua, hs3_pl, hs3_rc, hs3_sb, hs3_rb, hs3_ea, hs3_sk, hs3_now, hcm3⟩
-  · simp only [hst_s, bind_ok, uncurry_apply_pair, hag_id _ hst_s.symm, Bool.and_false,
-      Bool.false_eq_true, ↓reduceIte]
+      · exact ⟨_, rfl, hs3_ft, hs3_iss, hs3_una, hs3_nxt, hs3_max, hs3_wnd, hs3_ag, hs3_mss,
+          hs3_rec, hs3_rtt, hs3_rcv, hs3_cm, hs3_set, hs3_id, hs3_ls, hs3_tm, hs3_rt, hs3_ecn,
+          hs3_ua, hs3_pl, hs3_rc, hs3_sb, hs3_rb, hs3_ea, hs3_sk, hs3_now, hcm3⟩
+  · simp only [hk, Bool.false_eq_true, ↓reduceIte]
     exact ⟨self3, rfl, hs3_ft, hs3_iss, hs3_una, hs3_nxt, hs3_max, hs3_wnd, hs3_ag, hs3_mss,
       hs3_rec, hs3_rtt, hs3_rcv, hs3_cm, hs3_set, hs3_id, hs3_ls, hs3_tm, hs3_rt, hs3_ecn,
       hs3_ua, hs3_pl, hs3_rc, hs3_sb, hs3_rb, hs3_ea, hs3_sk, hs3_now, hcm3⟩
@@ -627,24 +607,12 @@ theorem sent_total_of_built {mem : memory.Memory M Bf Rn Rw Ow}
   -- Stage 4: `sent_karn`
   obtain ⟨self4, hs4_eq, h4_rest⟩ := sent_step4_total bR bM eR eM row b now end1 self3 h3_rest
   have hkarn_run : TcpEffect.SentKarnRun bR bM eR eM self3 b.plan end1 row.incarnation.send.max now self4 := by
-    have hag_id : ∀ s, s = self3.incarnation.agreed.stamps →
-        ({ self3 with incarnation := { self3.incarnation with
-          agreed := { self3.incarnation.agreed with stamps := s } } } : conn.Conn Bf Rn) = self3 := by
-      intro s hs; cases self3; simp [hs]
-    cases hst : self3.incarnation.agreed.stamps with
-    | Off =>
-      simp only [hst, bind_ok, uncurry_apply_pair, hag_id _ hst.symm] at hs4_eq
-      by_cases hadv : end1 = b.plan.seq
-      · simp only [hadv, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hs4_eq
-        rw [← hs4_eq]
-        exact .skip (Or.inl hadv)
-      · simp only [bne_iff_ne.mpr hadv, Bool.and_true, ↓reduceIte] at hs4_eq
-        exact .karn hadv hst hs4_eq
-    | On =>
-      simp only [hst, bind_ok, uncurry_apply_pair, hag_id _ hst.symm, Bool.and_false,
-        Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hs4_eq
+    by_cases hadv : end1 = b.plan.seq
+    · simp only [hadv, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hs4_eq
       rw [← hs4_eq]
-      exact .skip (Or.inr hst)
+      exact .skip hadv
+    · simp only [bne_iff_ne.mpr hadv, ↓reduceIte] at hs4_eq
+      exact .karn hadv hs4_eq
   -- Stage 5: `send.{next, max}`, `ack` / `offered_syn` / `offered`
   set i1_s5 : U64 := TcpEffect.sentNextSeq self4 b.plan end1
   set i2_s5 : U64 := TcpEffect.sentMaxSeq self4 end1

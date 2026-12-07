@@ -136,7 +136,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           (core.num.U64.saturating_add c'.now (TcpEffect.rtoMs c')).val ≤ c'.incarnation.timers.retransmit.val) ∨
         c'.incarnation.timers.retransmit = core.num.U64.saturating_add c'.now (TcpEffect.rtoMs c')) ∧
       c'.incarnation.karn.seq = c.incarnation.karn.seq ∧ c'.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
-      (c'.incarnation.karn.active = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
+      (c'.incarnation.karn.active = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val) ∧
       (c.incarnation.send.iss.val < c.incarnation.send.una.val → AckRttObservation iR iM eR eM c stamps ack c'.incarnation.rtt hvalid) ∧
       AdvanceUnaTimers c c' ack ece_block ∧
       (c.incarnation.send.una = c.incarnation.send.iss →
@@ -340,7 +340,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       self1.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
       self1.incarnation.send_cold.ts_offset = c.incarnation.send_cold.ts_offset ∧
       self1.incarnation.karn.seq = c.incarnation.karn.seq ∧ self1.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
-      (self1.incarnation.karn.active = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
+      (self1.incarnation.karn.active = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val) ∧
       AckRttObservation iR iM eR eM c1 stamps ack self1.incarnation.rtt hvalid ∧
       ackClocks self1.retrans = ackClocks c.retrans ∧
       self1.incarnation.retrans.probe_since = c.incarnation.retrans.probe_since ∧
@@ -404,9 +404,9 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       have hrepS : cgS.repair = c.congestion.repair := by rw [hS]
       have hrecoverS : cgS.recover = c.congestion.recover := by rw [hS]
       have hmssS : cgS.mss = c.congestion.mss := by rw [hS]
-      have keepsActive : ka = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off :=
-        active_karn_after_sample_iff (c := c1) (ack := ack) (fun h => (on h).1)
-          (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
+      have keepsActive : ka = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val :=
+        active_karn_after_sample_iff (c := c1) (ack := ack) (fun covered => (on covered).1)
+          (fun later => (off later).1)
       let s2 : conn.Conn B E := { c1 with
         incarnation.rtt := rtt'
         incarnation.min_rtt_sample := minRtt
@@ -1040,7 +1040,7 @@ theorem advance_una_inner_retransmit_karn (lwB : PoolProofs.Lawful iR iM) (lwE :
         (row.incarnation.ecn.timer_hold = true ∧ c.incarnation.ecn.timer_hold = true ∧
           row.incarnation.timers.retransmit = c.incarnation.timers.retransmit)) ∧
       row.incarnation.karn.seq = c.incarnation.karn.seq ∧ row.incarnation.karn.sent_at = c.incarnation.karn.sent_at ∧
-      (row.incarnation.karn.active = true → c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
+      (row.incarnation.karn.active = true → c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val) ∧
       (c.incarnation.send.iss.val < c.incarnation.send.una.val →
         AckRttObservation iR iM eR eM c stamps ack row.incarnation.rtt hvalid) ∧
       (row.ecn.timer_hold = true → row.timers.retransmit = seq.FAR →
@@ -1103,7 +1103,7 @@ theorem advance_una_inner_karn_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
         ack.val < c.incarnation.karn.seq.val → row.incarnation.karn.active = true) := by
   obtain ⟨row, -, facts, _, _, _, _, active, _⟩ := advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
-  exact ⟨row, facts.1, fun off wasActive beyond => active.mpr ⟨wasActive, beyond, off⟩⟩
+  exact ⟨row, facts.1, fun _ wasActive beyond => active.mpr ⟨wasActive, beyond⟩⟩
 
 /-- The ACK that acknowledges our SYN (SND.UNA = ISS before it, RFC 6298 sections 2.1 to 2.5
 and 5.7): `left_handshake_edge` first ends the handshake's RTT state (`begin_data`: the RTO

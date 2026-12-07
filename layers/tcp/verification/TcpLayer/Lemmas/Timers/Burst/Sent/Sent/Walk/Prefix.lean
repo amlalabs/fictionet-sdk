@@ -517,7 +517,7 @@ theorem sent_walk_prefix_karn {B E : Type}
       self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit ∧
       self1.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd)
     (_hs4_karn : self4.incarnation.karn =
-      if end1 ≠ built.plan.seq ∧ c.incarnation.agreed.stamps = .Off then
+      if end1 ≠ built.plan.seq then
         if built.plan.seq.val < c.incarnation.send.max.val then
           { c.incarnation.karn with active := false }
         else if c.incarnation.karn.active = false then
@@ -636,10 +636,10 @@ theorem sent_walk_prefix_karn {B E : Type}
     -- Step 4: `sent_karn`
     have hs4_eq : self4 = { self3 with incarnation.karn := self4.incarnation.karn } := by
       cases hkarn_run with
-      | karn _ _ hk => exact sent_karn_fields iR iM eR eM self3 self4 _ _ _ _ hk
+      | karn _ hk => exact sent_karn_fields iR iM eR eM self3 self4 _ _ _ _ hk
       | skip _ => rfl
     have hs4_karn : self4.incarnation.karn =
-        if end1 ≠ built.plan.seq ∧ c.incarnation.agreed.stamps = .Off then
+        if end1 ≠ built.plan.seq then
           if built.plan.seq.val < c.incarnation.send.max.val then
             { c.incarnation.karn with active := false }
           else if c.incarnation.karn.active = false then
@@ -647,28 +647,19 @@ theorem sent_walk_prefix_karn {B E : Type}
           else c.incarnation.karn
         else c.incarnation.karn := by
       have hk3 : self3.incarnation.karn = c.incarnation.karn := by rw [hs3_eq, hs2_eq, hs1_eq]
-      have hst3 : self3.incarnation.agreed.stamps = c.incarnation.agreed.stamps := by
-        rw [hs3_eq, hs2_eq, hs1_eq]
       cases hkarn_run with
-      | karn hadv hst hk =>
-        have hcond' : end1 ≠ built.plan.seq ∧ c.incarnation.agreed.stamps = .Off :=
-          ⟨hadv, hst3 ▸ hst⟩
+      | karn hadv hk =>
         rw [TcpLayerTopTimersEmitSent.sent_karn_spec] at hk
         obtain rfl := ok_inj hk
-        simp only [hcond', ne_eq, not_false_eq_true, and_self, ↓reduceIte]
+        simp only [hadv, ne_eq, not_false_eq_true, ↓reduceIte]
         by_cases hlt : built.plan.seq.val < c.incarnation.send.max.val
         · simp only [hlt, ↓reduceIte, hk3]
         · simp only [hlt, ↓reduceIte]
           by_cases ha : c.incarnation.karn.active = false
-          · simp only [hk3, hst3, ha, hcond'.2, and_self, ↓reduceIte]
-          · simp only [hk3, hst3, ha, Bool.not_eq_false, Bool.true_eq_false, false_and, ↓reduceIte]
-      | skip hsk =>
-        have hn : ¬ (end1 ≠ built.plan.seq ∧ c.incarnation.agreed.stamps = .Off) := by
-          rintro ⟨h1, h2⟩
-          rcases hsk with heq | hst
-          · exact h1 heq
-          · rw [hst3, h2] at hst; cases hst
-        simp only [hn, ↓reduceIte, hk3]
+          · simp only [hk3, ha, ↓reduceIte]
+          · simp only [hk3, ha, Bool.true_eq_false, ↓reduceIte]
+      | skip heq =>
+        simp only [heq, ne_eq, not_true_eq_false, ↓reduceIte, hk3]
     -- Step 5: `next` / `max` + `ACK` / `offer_window` / `offered`
     set next1 : U64 := TcpEffect.sentNextSeq self4 built.plan end1
     set max1 : U64 := TcpEffect.sentMaxSeq self4 end1

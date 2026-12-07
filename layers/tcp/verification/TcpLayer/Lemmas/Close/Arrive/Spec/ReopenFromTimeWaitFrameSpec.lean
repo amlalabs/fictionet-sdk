@@ -86,7 +86,6 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
           incarnation.cold_mask := cm2,
           incarnation.ts_recent := stamp.getD c.incarnation.ts_recent,
           incarnation.recv_cold := if stamp.isSome then { c.incarnation.recv_cold with ts_recent_at := c.now } else c.incarnation.recv_cold,
-          incarnation.karn := if stamp.isSome then { c.incarnation.karn with active := false } else c.incarnation.karn,
           incarnation.agreed := { c.incarnation.agreed with
             send_mss := mssU64,
             receive_mss := ours,
@@ -134,7 +133,6 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
   let c_pre_cm : conn.Conn B E := { c with
     incarnation.ts_recent := stamp.getD c.incarnation.ts_recent,
     incarnation.recv_cold := if stamp.isSome then { c.incarnation.recv_cold with ts_recent_at := c.now } else c.incarnation.recv_cold,
-    incarnation.karn := if stamp.isSome then { c.incarnation.karn with active := false } else c.incarnation.karn,
     incarnation.agreed := { c.incarnation.agreed with
       send_mss := mssU64,
       receive_mss := ours,
@@ -195,7 +193,6 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
       (TcpLayerUser.syn_timestamp_offer_readback iR iM eR eM _).trans (congrArg ok hoffer)
     rw [hGet, bind_ok]
     rw [exactBind (a := (stamp.getD c.incarnation.ts_recent, stampMode stamp,
-        if stamp.isSome then { c.incarnation.karn with active := false } else c.incarnation.karn,
         if stamp.isSome then { c.incarnation.recv_cold with ts_recent_at := c.now } else c.incarnation.recv_cold, stamps)) (by
       cases hoff : c.settings.offer_timestamps
       all_goals
@@ -209,7 +206,6 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
         arrive.Conn.send_mss_for iR iM eR eM
           { c with
             incarnation.ts_recent := stamp.getD c.incarnation.ts_recent,
-            incarnation.karn := if stamp.isSome then { c.incarnation.karn with active := false } else c.incarnation.karn,
             incarnation.recv_cold := if stamp.isSome then { c.incarnation.recv_cold with ts_recent_at := c.now } else c.incarnation.recv_cold,
             incarnation.agreed := { c.incarnation.agreed with
               receive_mss := ours, send_shift := sh1, receive_shift := sh2,
@@ -419,7 +415,6 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     incarnation.state := conn.State.SynReceived,
     incarnation.ts_recent := stamp.getD c.incarnation.ts_recent,
     incarnation.recv_cold := if stamp.isSome then { c2.incarnation.recv_cold with ts_recent_at := now } else c2.incarnation.recv_cold,
-    incarnation.karn := if stamp.isSome then { c2.incarnation.karn with active := false } else c2.incarnation.karn,
     incarnation.cold_mask := cm2,
     incarnation.agreed := { c.incarnation.agreed with
       send_mss := mssU64, receive_mss := ours,

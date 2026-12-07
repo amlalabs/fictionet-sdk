@@ -121,10 +121,13 @@ def tsSample (c : conn.Conn B E) (stamps : Option (U32 × U32)) (tv : U32) : Opt
   | _, _ => none
 
 /-- The decision's RTTM sample of an arrival whose ACK lifts to `ack`: taken
-only on an ACK that advances SND.UNA (`sample_from_ack` runs only there). -/
+only on an ACK that advances SND.UNA when no covered Karn marker takes
+priority (`sample_from_ack` runs Karn first, then Timestamps). -/
 def sampOf (c : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64) (tv : U32) :
     Option UInt32 :=
-  if c.send.una.val < ack.val then tsSample c stamps tv else none
+  if c.send.una.val < ack.val ∧ ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) then
+    tsSample c stamps tv
+  else none
 
 /-- The receive's RTT reaction: the duration of the sample the run takes
 (`ackRttSample`), on an ACK that advances SND.UNA. -/
@@ -135,9 +138,10 @@ def rttOf (c : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64) (tv : U
   else none
 
 theorem sampOf_of_advancing {c : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
-    {tv : U32} (hadv : c.send.una.val < ack.val) :
+    {tv : U32} (hadv : c.send.una.val < ack.val)
+    (hnokarn : ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val)) :
     sampOf c stamps ack tv = tsSample c stamps tv := by
-  simp only [sampOf, hadv, ↓reduceIte]
+  simp only [sampOf, hadv, hnokarn, not_false_eq_true, and_self, ↓reduceIte]
 
 theorem rttOf_of_advancing {c : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
     {tv : U32} (hadv : c.send.una.val < ack.val) :
@@ -193,7 +197,7 @@ theorem settle_of_rttOf {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
   have hsent : c.karn.sent_at.val ≤ c.now.val := by
     rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
   rw [hrtt, rttOf_of_advancing adv]
-  simp only [ackRttSample, hoffc, hact, hcov, hsent, and_self, ↓reduceIte, Option.map_some]
+  simp only [ackRttSample, hact, hcov, hsent, and_self, ↓reduceIte, Option.map_some]
   exact ⟨_, rfl⟩
 
 private theorem ofNat32_lifted (base s : Nat) (hge : 4294967296 ≤ base) (hs : s < 4294967296) :
@@ -314,8 +318,8 @@ theorem ts_sample_witness (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
 
 #print axioms ts_sample_witness
 
-/-- The Karn branch of the receive's RTT witness (RFC 6298 section 3,
-Timestamps off): the sample `ackRttSample` takes is the time since the
+/-- The Karn branch of the receive's RTT witness (RFC 6298 section 3): the
+sample `ackRttSample` takes when Karn's marker fires is the time since the
 timed segment's only send, newly acknowledged by this ACK. -/
 theorem karn_rtt_witness
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
@@ -327,30 +331,31 @@ theorem karn_rtt_witness
     (flight : c.send.max.val - c.send.una.val < 2147483648)
     (ackMax : ack.val ≤ c.send.max.val)
     (postUna : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val)
-    (clock : x.t = c.now.val) (off : c.agreed.stamps = .Off)
+    (clock : x.t = c.now.val) (picked : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val)
     (selected : ackRttSample c stamps ack tv = some sample) :
     ReceiveRttWitness inc.agreed (entries inc.log) x
       (sample.acknowledged_at.val - sample.sent_at.val) := by
-  by_cases picked : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val ∧
-      c.karn.sent_at.val ≤ c.now.val
-  · simp only [ackRttSample, off, picked, true_and, ↓reduceIte, Option.some.injEq] at selected
+  by_cases htime : c.karn.sent_at.val ≤ c.now.val
+  · simp only [ackRttSample, picked.1, picked.2, htime, and_self, ↓reduceIte, Option.some.injEq] at selected
     subst sample
     obtain ⟨acks, i, sent, more, index, entry, stream, covered, elapsed, once⟩ :=
       TcpLayerTopDataGeneralGoAckObs.karn_sample_history matched four picked.1 issUna flight
-        picked.2.1 ackMax postUna clock
+        picked.2 ackMax postUna clock
     exact ⟨acks, Or.inl ⟨i, sent, more, index, entry, stream, covered, elapsed, once⟩⟩
-  · simp [ackRttSample, off, picked] at selected
+  · simp [ackRttSample, picked.1, picked.2, htime] at selected
 
 #print axioms karn_rtt_witness
 
 /-- The Timestamps branch of the receive's RTT witness (RFC 7323 section
 4.1, "The difference between a received TSecr value and the current
-timestamp clock value provides an RTT measurement."): the sample
-`ackRttSample` takes is the decision's own `rttSampleTicks`, the TSval at the
-arrival less the echoed TSecr, with its age below 2^31. -/
+timestamp clock value provides an RTT measurement."): when Karn does not take
+priority, the sample `ackRttSample` takes is the decision's own
+`rttSampleTicks`, the TSval at the arrival less the echoed TSecr, with its age
+below 2^31. -/
 theorem ts_rtt_witness {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {sg : arrive.Seg}
     {ack : U64} {tv value echo : U32}
     {sample : fictionet_core.rtt.TcpSample}
+    (hnokarn : ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val))
     (enabled : c.agreed.stamps = .On) (stamps : sg.stamps = some (value, echo))
     (negotiated : tsOkNow inc.agreed inc.proto = true)
     (acks : acksNew inc.agreed inc.proto x = true)
@@ -359,7 +364,7 @@ theorem ts_rtt_witness {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {sg : arrive
     ReceiveRttWitness inc.agreed (entries inc.log) x
       (sample.acknowledged_at.val - sample.sent_at.val) := by
   by_cases accepted : (core.num.U32.wrapping_sub tv echo).val < 2147483648
-  · simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte, Option.some.injEq] at selected
+  · simp only [ackRttSample, hnokarn, ↓reduceIte, enabled, stamps, accepted, Option.some.injEq] at selected
     subst sample
     have hval : (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val).toNat =
         (core.num.U32.wrapping_sub tv echo).val := by
@@ -372,7 +377,7 @@ theorem ts_rtt_witness {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {sg : arrive
     change (core.num.U32.wrapping_sub tv echo).val - 0 = _
     rw [Nat.sub_zero, hval]
   · have rejected : ackRttSample c sg.stamps ack tv = none := by
-      simp only [ackRttSample, enabled, stamps, accepted, ↓reduceIte]
+      simp only [ackRttSample, hnokarn, ↓reduceIte, enabled, stamps, accepted]
     rw [rejected] at selected
     cases selected
 
@@ -424,12 +429,13 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     exact ⟨h.1, h.2.1⟩
   refine ⟨?_, ?_⟩
   · intro bytes ceHon queued sample hs
-    have hadv : c.send.una.val < ack.val := by
-      by_contra h
-      simp [sampOf, h] at hs
-    rw [sampOf_of_advancing hadv] at hs
+    have hcond : c.send.una.val < ack.val ∧ ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val) := by
+      by_cases hc : c.send.una.val < ack.val ∧ ¬ (c.karn.active = true ∧ c.karn.seq.val ≤ ack.val)
+      · exact hc
+      · simp only [sampOf, hc, ↓reduceIte] at hs; cases hs
+    rw [sampOf_of_advancing hcond.1 hcond.2] at hs
     exact ts_sample_witness rb key net decode tsNow noSyn noRst isAck offset tsval
-      (fun x hxa hact => (post x hxa hact hadv).2) bytes ceHon queued _ sample hs
+      (fun x hxa hact => (post x hxa hact hcond.1).2) bytes ceHon queued _ sample hs
   · intro bytes ceHon queued r hr
     have hadv : c.send.una.val < ack.val := by
       by_contra h
@@ -438,18 +444,19 @@ theorem rtt_inputs_core (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     obtain ⟨sample, hsel, rfl⟩ := Option.map_eq_some_iff.mp hr
     obtain ⟨postUna, acks⟩ := post
       (openRx c c.now.val bytes arv .process ceHon queued (sampOf c sg.stamps ack tv)) rfl rfl hadv
-    cases hst : c.agreed.stamps with
-    | Off =>
-      exact karn_rtt_witness matched four issUna (by omega) (inRange hadv) postUna rfl hst hsel
-    | On =>
-      cases hstamps : sg.stamps with
-      | none => simp [ackRttSample, hst, hstamps] at hsel
-      | some pr =>
-        obtain ⟨value, e⟩ := pr
-        have negotiated : tsOkNow inc.agreed inc.proto = true := by
-          rw [tsNow]; simp [rxTsOn, hst]
-        exact ts_rtt_witness hst hstamps negotiated (by rw [← hstamps]; exact acks)
-          (by rw [← hstamps]; exact sampOf_of_advancing hadv) hsel
+    by_cases hkarn : c.karn.active = true ∧ c.karn.seq.val ≤ ack.val
+    · exact karn_rtt_witness matched four issUna (by omega) (inRange hadv) postUna rfl hkarn hsel
+    · cases hst : c.agreed.stamps with
+      | Off => simp [ackRttSample, hkarn, hst] at hsel
+      | On =>
+        cases hstamps : sg.stamps with
+        | none => simp [ackRttSample, hkarn, hst, hstamps] at hsel
+        | some pr =>
+          obtain ⟨value, e⟩ := pr
+          have negotiated : tsOkNow inc.agreed inc.proto = true := by
+            rw [tsNow]; simp [rxTsOn, hst]
+          exact ts_rtt_witness hkarn hst hstamps negotiated (by rw [← hstamps]; exact acks)
+            (by rw [← hstamps]; exact sampOf_of_advancing hadv hkarn) hsel
 
 #print axioms rtt_inputs_core
 
@@ -464,12 +471,12 @@ theorem karn_sample_of_covered
     (hadv : c.send.una.val < ack.val) (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val) :
     c.agreed.stamps = .Off → c.karn.active = true → c.karn.seq.val ≤ ack.val →
       ∃ r, rttOf c stamps ack tv = some r := by
-  intro off act cov
+  intro _ act cov
   obtain ⟨-, -, i, s0, n0, -, hent, hst, -⟩ := (hm.karn_sync four).1 act
   have time : c.karn.sent_at.val ≤ c.now.val := by
     rw [← hst]; exact htime _ (List.mem_of_getElem? hent)
   rw [rttOf_of_advancing hadv]
-  simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, off, act, cov, time, and_self,
+  simp only [TcpLayerTopCloseArriveAckSpec.ackRttSample, act, cov, time, and_self,
     ↓reduceIte, Option.map_some]
   exact ⟨_, rfl⟩
 

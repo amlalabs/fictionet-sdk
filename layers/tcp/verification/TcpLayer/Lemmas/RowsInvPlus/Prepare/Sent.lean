@@ -195,7 +195,7 @@ theorem sent_preserves_path_and_cmss {B E : Type}
         (self4.reopen = c.reopen ∨ self4.reopen.from_tw = false) ∧ ColdMaskSound self4 := by
       cases hkarn with
       | skip _ => exact hs3_p
-      | karn _ _ hs4 =>
+      | karn _ hs4 =>
         rw [TcpLayerTopTimersEmitSent.sent_karn_spec] at hs4
         obtain rfl := ok_inj hs4
         split <;> [exact hs3_p; (split <;> exact hs3_p)]

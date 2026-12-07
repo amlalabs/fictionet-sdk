@@ -1012,13 +1012,13 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
       | run _ ht => exact ⟨rfl, fun hlt' => by omega, fun _ => ⟨ht, rfl⟩⟩
   · intro hoff hact hge
     cases (TcpEffect.sample_from_ack_effect iR iM eR eM c c_ack stamps ack).mp h_ack with
-    | echoed on => rw [hoff] at on; cases on
-    | unechoed on => rw [hoff] at on; cases on
-    | untimed _ skip =>
+    | echoed _ on => rw [hoff] at on; cases on
+    | unechoed _ on => rw [hoff] at on; cases on
+    | untimed skip _ =>
       rcases skip with s | s
       · rw [hact] at s; cases s
       · have : ack.val < c.incarnation.karn.seq.val := s; omega
-    | timed _ _ _ sample =>
+    | timed _ _ sample =>
       cases (TcpEffect.sample_karn_effect iR iM eR eM _ _).mp sample with
       | early before =>
         cases (TcpEffect.sample_karn_effect iR iM eR eM c c_karn).mp h_karn with
@@ -1039,9 +1039,9 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
               exact ⟨rfl, rfl⟩
   · intro hoff hor
     cases (TcpEffect.sample_from_ack_effect iR iM eR eM c c_ack stamps ack).mp h_ack with
-    | echoed on => rw [hoff] at on; cases on
-    | unechoed on => rw [hoff] at on; cases on
-    | timed _ active reached =>
+    | echoed _ on => rw [hoff] at on; cases on
+    | unechoed _ on => rw [hoff] at on; cases on
+    | timed active reached =>
       rcases hor with s | s
       · rw [active] at s; cases s
       · have : c.incarnation.karn.seq.val ≤ ack.val := reached; omega
@@ -2352,7 +2352,8 @@ theorem agree_parts {B E : Type}
     (connSynTimestampOffer c = true →
       (stamps = none → c'.incarnation.agreed.stamps = .Off) ∧
       (∀ tv te, stamps = some (tv, te) →
-        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧ c'.incarnation.karn.active = false)) := by
+        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧
+        c'.incarnation.karn = c.incarnation.karn)) := by
   unfold arrive.Conn.agree at hagree
   obtain ⟨ours, -, hagree⟩ := bind_ok_inv hagree
   obtain ⟨⟨i, i1, s⟩, -, hagree⟩ := bind_ok_inv hagree
@@ -2366,7 +2367,7 @@ theorem agree_parts {B E : Type}
           scaling := s } } = ok (connSynTimestampOffer c) :=
     syn_timestamp_offer_readback iR iM eR eM _
   rw [hOffer, bind_ok] at hagree
-  obtain ⟨⟨i2, s1, kr, rc, stamps1⟩, hst_res, hagree⟩ := bind_ok_inv hagree
+  obtain ⟨⟨i2, s1, rc, stamps1⟩, hst_res, hagree⟩ := bind_ok_inv hagree
   simp only [uncurry_apply_pair] at hagree
   obtain ⟨b, -, hagree⟩ := bind_ok_inv hagree
   obtain ⟨s2, -, hagree⟩ := bind_ok_inv hagree
@@ -2384,11 +2385,11 @@ theorem agree_parts {B E : Type}
   have hst1 : core.option.Option.is_some stamps1 = stamps.isSome := by
     split at hst_res
     · split at hst_res
-      · obtain ⟨-, -, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+      · obtain ⟨-, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
         rfl
-      · obtain ⟨-, -, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+      · obtain ⟨-, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
         rfl
-    · obtain ⟨-, -, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+    · obtain ⟨-, -, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
       rfl
   rw [hst1] at hi3
   refine ⟨?_, ?_, ?_⟩
@@ -2397,17 +2398,17 @@ theorem agree_parts {B E : Type}
   · intro hoff
     rw [hoff] at hst_res
     simp only [Bool.false_eq_true, ↓reduceIte] at hst_res
-    obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
     exact ⟨rfl, rfl⟩
   · intro hon
     rw [hon] at hst_res
     simp only [↓reduceIte] at hst_res
     refine ⟨fun hst => ?_, fun tv te hst => ?_⟩
     · rw [hst] at hst_res
-      obtain ⟨-, rfl, -, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
+      obtain ⟨-, rfl, -, -⟩ := Prod.mk.inj (ok_inj hst_res)
       rfl
     · rw [hst] at hst_res
-      obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
+      obtain ⟨rfl, rfl, -, rfl⟩ := Prod.mk.inj (ok_inj hst_res)
       exact ⟨rfl, rfl, rfl⟩
 
 private theorem agree_timestamps_negotiation {B E : Type}
@@ -2429,7 +2430,8 @@ private theorem agree_timestamps_negotiation {B E : Type}
     (connSynTimestampOffer c = true →
       (stamps = none → c'.incarnation.agreed.stamps = .Off) ∧
       (∀ tv te, stamps = some (tv, te) →
-        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧ c'.incarnation.karn.active = false ∧
+        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧
+        c'.incarnation.karn = c.incarnation.karn ∧
         c'.incarnation.agreed.send_mss.val = min (min
           (match mss with
             | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
@@ -2578,7 +2580,8 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
     (connSynTimestampOffer c = true →
       (stamps = none → c'.incarnation.agreed.stamps = .Off) ∧
       (∀ tv te, stamps = some (tv, te) →
-        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧ c'.incarnation.karn.active = false ∧
+        c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧
+        c'.incarnation.karn = c.incarnation.karn ∧
         c'.incarnation.agreed.send_mss.val = min (min
           (match mss with
             | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val

@@ -93,35 +93,27 @@ theorem advance_una_cubic_total_spec (c : conn.Conn B E) (ack acked next : U64)
     exact ⟨cg, cb, by simp only [bind_ok]; exact hok, hwf', repair, recover, mss⟩
 
 private theorem active_karn_after_sample {c : conn.Conn B E} {ack : U64} {active : Bool}
-    (on : c.incarnation.agreed.stamps = .On → active = false)
-    (off : c.incarnation.agreed.stamps = .Off →
-      (c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val → active = false) ∧
-      (¬ (c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val) → active = c.incarnation.karn.active))
+    (covered : c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val → active = false)
+    (uncovered : ¬ (c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val) → active = c.incarnation.karn.active)
     (kept : active = true) :
-    c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off := by
-  cases stamps : c.incarnation.agreed.stamps with
-  | On => simp [on stamps] at kept
-  | Off =>
-    have rules := off stamps
-    by_cases covered : c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val
-    · simp [rules.1 covered] at kept
-    · have wasActive := (rules.2 covered).symm.trans kept
-      exact ⟨wasActive, Nat.lt_of_not_ge (fun le => covered ⟨wasActive, le⟩), by simp [stamps]⟩
+    c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val := by
+  by_cases hcov : c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val
+  · simp [covered hcov] at kept
+  · have wasActive := (uncovered hcov).symm.trans kept
+    exact ⟨wasActive, Nat.lt_of_not_ge (fun le => hcov ⟨wasActive, le⟩)⟩
 
 /-- The Karn marker after `sample_from_ack`, both ways: it stays active exactly when it
-was active, this ACK does not cover it and Timestamps are off. -/
+was active and this ACK does not cover it. -/
 theorem active_karn_after_sample_iff {c : conn.Conn B E} {ack : U64} {active : Bool}
-    (on : c.incarnation.agreed.stamps = .On → active = false)
-    (off : c.incarnation.agreed.stamps = .Off →
-      (c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val → active = false) ∧
-      (¬ (c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val) → active = c.incarnation.karn.active)) :
+    (covered : c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val → active = false)
+    (uncovered : ¬ (c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val) → active = c.incarnation.karn.active) :
     active = true ↔
-      c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off := by
-  refine ⟨active_karn_after_sample on off, ?_⟩
-  rintro ⟨wasActive, beyond, stamps⟩
+      c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val := by
+  refine ⟨active_karn_after_sample covered uncovered, ?_⟩
+  rintro ⟨wasActive, beyond⟩
   have notCovered : ¬ (c.incarnation.karn.active = true ∧ c.incarnation.karn.seq.val ≤ ack.val) :=
-    fun covered => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le beyond covered.2)
-  exact ((off stamps).2 notCovered).trans wasActive
+    fun hcov => Nat.lt_irrefl _ (Nat.lt_of_lt_of_le beyond hcov.2)
+  exact (uncovered notCovered).trans wasActive
 
 theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (una ack acked : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
@@ -163,7 +155,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
           incarnation.karn := { c.incarnation.karn with active := ka },
           reopen := reop, incarnation.send_cold := sc, sacked := sk,
           incarnation.cc := { c.incarnation.cc with cubic := cb } } ∧
-      (ka = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
+      (ka = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val) ∧
       AckRttObservation iR iM eR eM c stamps ack rtt' hvalid ∧
       cg.repair = c.congestion.repair ∧ cg.recover = c.congestion.recover ∧
       cg.mss = c.congestion.mss ∧
@@ -234,9 +226,9 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   have hmssS : cgS.mss = c.congestion.mss := by rw [hS]
   have hwfS : CongestionWf cgS c.incarnation.cc.cubic :=
     ⟨by rw [hmssS]; exact hwf.1, by rw [hrecoverS]; exact hwf.2.1, by rw [hrecoverS]; exact hwf.2.2⟩
-  have sampleKeeps : ka1 = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off :=
-    active_karn_after_sample_iff (c := c0) (ack := ack) (fun h => (on h).1)
-      (fun h => ⟨fun covered => ((off h).1 covered).1, fun later => ((off h).2 later).1⟩)
+  have sampleKeeps : ka1 = true ↔ c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val :=
+    active_karn_after_sample_iff (c := c0) (ack := ack) (fun covered => (on covered).1)
+      (fun later => (off later).1)
   let self1 : conn.Conn B E := { c0 with
     incarnation.rtt := rtt'
     incarnation.min_rtt_sample := minRtt
@@ -508,7 +500,7 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
           incarnation.karn := { c.incarnation.karn with active := ka },
           reopen := reop, incarnation.send_cold := sc, sacked := sk,
           incarnation.cc := { c.incarnation.cc with cubic := cb } } ∧
-      (ka = true → c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val ∧ c.incarnation.agreed.stamps = .Off) ∧
+      (ka = true → c.incarnation.karn.active = true ∧ ack.val < c.incarnation.karn.seq.val) ∧
       AckRttObservation iR iM eR eM c stamps ack rtt' hvalid ∧
       assemble.Runs.prune_below eR eM c.sacked ack = ok sk := by
   obtain ⟨cm, rs, cg, rtt', minRtt, ka, reop, sc, sk, cb, run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
