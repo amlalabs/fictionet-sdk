@@ -255,6 +255,33 @@ theorem dad_probe_opt_len (o : nd.Own) (group : U128) (mac : Std.Array U8 6#usiz
       if o.nonce = 0#u64 then 0 else 8 := by
   by_cases empty : o.nonce = 0#u64 <;> simp [optLen, empty]
 
+/-- A successful DAD send updates the selected own entry and the next due time. -/
+theorem emit_dad_own_update {s s' : ArrayLink} {now : U64} {idx : Usize} {out out' : Slice U8}
+    (run : discovery.Link.emit_dad Mem s now idx out = ok (s', out')) :
+    ∃ (tested : nd.Own) (back : nd.Own → Slice nd.Own) (sent : U32) (deadline due : U64),
+      Slice.index_mut_usize s.nd.own.to_slice idx = ok (tested, back) ∧
+      tested.dad.sent + 1#u32 = ok sent ∧
+      let updated : nd.Own :=
+        { tested with
+          dad := { sent := sent }
+          deadline := deadline
+          last := now
+          refused := .Never }
+      { s with nd.own := arrayMutBack s.nd.own (back updated), due := due } = s' := by
+  unfold discovery.Link.emit_dad at run
+  iterate 5 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  simp only [lift, Std.bind_ok] at run
+  obtain ⟨deadline, -, run⟩ := Library.bind_ok_inv run
+  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at run
+  obtain ⟨⟨tested, back⟩, selected, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨sent, incremented, run⟩ := Library.bind_ok_inv run
+  obtain ⟨due, -, run⟩ := Library.bind_ok_inv run
+  exact ⟨tested, back, sent, deadline, due, selected, incremented, (Prod.mk.inj (Result.ok_injective run)).1⟩
+
 /-- What `owed_len_of_spec` gives about `n`. -/
 structure OwedLenOfSpecPost (owed : Owed) (n : Aeneas.Std.Usize) : Prop where
   run : fictionet_layer_link.Link.owed_len_of Mem owed = ok n

@@ -136,7 +136,7 @@ theorem owes_of_prepare_prefix_ready {c : _root_.Link.Calls.Config}
     · rw [hready_eq] at hpos; simp at hpos
     · have hlen_gt : len > 0#usize := hlen_pos
       exact ⟨{ len := len, requested := (), least := 0#usize }, s_p',
-        prepared (.nd settle hready_eq hdue lenPost.len_run hlen_gt)⟩
+        prepared (.nd settle hready_eq hdue hlen_ok hlen_gt)⟩
     · have hnot_lt_arp : ¬ (s1.now < s_p'.arp_due) := by
         intro hlt
         have h1 : s1.now.val < s_p'.arp_due.val := hlt

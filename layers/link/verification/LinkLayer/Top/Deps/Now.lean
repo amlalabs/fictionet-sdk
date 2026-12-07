@@ -203,38 +203,24 @@ theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     exact UScalar.eq_of_val_eq (by omega)
   have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hidx4 : idx.val < 4 := by have := inv.own_len_le; omega
-  unfold discovery.Link.emit_dad at hemit
-  simp only [array_as_ref_eq, Std.bind_ok] at hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨⟨_, _⟩, -, hemit⟩ := bind_ok_elim hemit
-  simp only [uncurry_apply_pair] at hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨dl, -, hemit⟩ := bind_ok_elim hemit
-  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hemit
-  obtain ⟨⟨tested, back1⟩, hmut, htv, hbv⟩ := LinkStationSend.ok_of_spec
+  obtain ⟨tested, back1, i1, dl, _, selected, incremented, hs'_eq⟩ :=
+    LinkLayerNdWire.emit_dad_own_update hemit
+  obtain ⟨⟨entry, back⟩, indexRun, value, writeback⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.nd.own.to_slice idx (by simp [Slice.length, Array.val_to_slice, hown4]; exact hidx4))
-  rw [hmut, Std.bind_ok] at hemit
-  simp only [uncurry_apply_pair] at hemit
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective (indexRun.symm.trans selected))
   have hteq : tested = o := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
-    rw [ho] at h1; simp only [Array.val_to_slice] at htv; rw [htv]; exact (Option.some.inj h1).symm
-  obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
+    rw [ho] at h1; simp only [Array.val_to_slice] at value; rw [value]; exact (Option.some.inj h1).symm
+  obtain ⟨sent, added, hi1v⟩ := LinkStationSend.ok_of_spec
     (U32.add_spec (x := tested.dad.sent) (y := 1#u32) (by rw [hteq, hsent0]; scalar_tac))
-  rw [hi1, Std.bind_ok] at hemit
-  obtain ⟨due', -, hemit⟩ := bind_ok_elim hemit
-  rw [ok.injEq, Prod.mk.injEq] at hemit
-  obtain ⟨hs'_eq, -⟩ := hemit
+  have same := Result.ok_injective (added.symm.trans incremented)
+  subst sent
   let o' : nd.Own :=
     { tested with dad := { tested.dad with sent := i1 }, deadline := dl, last := s.now, refused := .Never }
   have hown'_val : s'.nd.own.val = s.nd.own.val.set idx.val o' := by
     rw [← hs'_eq]; dsimp only
     have hb : (back1 o').val = s.nd.own.val.set idx.val o' := by
-      rw [show back1 o' = s.nd.own.to_slice.set idx o' from congrFun hbv o', slice_set_val, Array.val_to_slice]
+      rw [show back1 o' = s.nd.own.to_slice.set idx o' from congrFun writeback o', slice_set_val, Array.val_to_slice]
     exact (arrayMutBack_val s.nd.own _ (by rw [hb, List.length_set, hown4]; rfl)).trans hb
   have htake'_eq : s'.nd.own.val.take s.nd.own_len.val =
       (s.nd.own.val.take s.nd.own_len.val).set idx.val o' := by
