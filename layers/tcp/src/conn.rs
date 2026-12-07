@@ -1132,10 +1132,10 @@ pub const MIN_R2_SYN_MS: u64 = 180_000;
 pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
 /// Linux's default `tcp_fin_timeout`, in milliseconds: how long FIN-WAIT-2
 /// waits for the peer (`TCP_FIN_TIMEOUT`, `include/net/tcp.h`).
-pub(crate) const TCP_FIN_TIMEOUT_MS: u64 = 60_000;
+pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;
 /// Linux's `TCP_FIN_TIMEOUT_MAX`, in milliseconds: the longest FIN-WAIT-2
 /// timeout a setting can ask for (`include/net/tcp.h`, 120 s).
-pub(crate) const TCP_FIN_TIMEOUT_MAX_MS: u64 = 120_000;
+pub const TCP_FIN_TIMEOUT_MAX_MS: u64 = 120_000;
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
 pub const MSS_V4: u64 = 1460;

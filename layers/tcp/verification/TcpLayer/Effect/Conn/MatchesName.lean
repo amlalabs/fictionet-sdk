@@ -17,7 +17,7 @@ theorem conn.Conn.matches_name_eq {B E : Type}
     (row : conn.Conn B E) (generation : U64) :
     conn.Conn.matches_name bR bM eR eM row generation =
       ok (!row.orphaned && decide (row.generation = generation)) := by
-  cases row.orphaned <;> rfl
+  cases ownership : row.orphaned <;> simp [conn.Conn.matches_name, ownership]
 
 end fictionet_layer_tcp
 
