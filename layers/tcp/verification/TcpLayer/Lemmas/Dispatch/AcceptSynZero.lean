@@ -27,6 +27,7 @@ import TcpLayer.Effect.Tcp.After
 import TcpLayer.Effect.User.SeatIss
 import TcpLayer.Effect.User.StartSending
 import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Effect.Tcp.TakeOwed
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -237,9 +238,8 @@ theorem take_owed_spec {mem : memory.Memory M Bf Rn Rw Ow}
     { s with owed_start := a, owed_len := d, deferred_mask := dm,
              deferred_at := if dm = 0#u8 then seq.FAR else s.deferred_at }
   have htake : Tcp.take_owed mem s = ok (o, s') := by
-    unfold Tcp.take_owed
+    simp only [TcpEffect.Tcp.take_owed_eq]
     rw [lw.as_ref, bind_ok, ho, bind_ok]
-    dsimp only
     rw [ha, bind_ok, hd, bind_ok]
     simp only [lift, bind_ok]
     split <;> simp [s', dm, *]

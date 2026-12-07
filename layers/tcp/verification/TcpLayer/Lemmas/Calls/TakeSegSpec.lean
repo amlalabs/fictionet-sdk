@@ -34,6 +34,11 @@ import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Effect.Tcp.SameEnds
 import TcpLayer.Effect.Tcp.SendOfOwed
 import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.Tcp.LayerEmit
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.LayerWake
+import TcpLayer.Effect.Tcp.WriteChosen
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1036,9 +1041,8 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   have from_general : Tcp.take_general mem sClk network bytes syns false
       (TcpLayerStepClock.effNow s now) = ok (arrived, s') → _ :=
     take_fast_from_general lw s s' rs count dgram network bytes syns now arrived hcnt hlen hrow admitted hsyns
-  unfold Tcp.take at htake
+  simp only [TcpEffect.Tcp.take_eq] at htake
   rw [hsc, bind_ok] at htake
-  dsimp only at htake
   have hite_cases : ∀ {α : Type} {p : Prop} [Decidable p] {a b : Result α} {r : α},
       (if p then a else b) = ok r → (p ∧ a = ok r) ∨ (¬ p ∧ b = ok r) := by
     intro α p _ a b r h
@@ -1337,7 +1341,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   have hpos_u : s.owed_len > 0#usize := hpos
   have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
   refine ⟨?_, ?_⟩
-  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
+  · simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
     simp only [hpos_u, hdef, hm0, lift, bind_ok, decide_true, Bool.true_and, ↓reduceIte]
   · obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hstart)
     obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
@@ -1368,7 +1372,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         TcpLayerStepClock.stepped_eq]
     have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
-      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      simp only [TcpEffect.Tcp.layer_prepare_eq]
       rw [hclen, bind_ok]
       simp [s1, lw.as_ref, ho, hip, TcpLayerStepClock.stepped_eq]
     obtain ⟨s2, out', r, hwr, henc, hrst_ok⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
@@ -1379,7 +1383,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       exact Nat.le_max_left _ _
     have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
         ok ({ s2 with prepared := .Nothing }, out') := by
-      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.write_chosen
+      simp only [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq]
       rw [TcpLayerStepClock.step_clock_of_le mem s1 now hreached]
       simp [s1, hwr]
     exact ⟨_, s1, hprep, rfl, hproto, rfl, { s2 with prepared := .Nothing }, out', r, hemit, rfl,

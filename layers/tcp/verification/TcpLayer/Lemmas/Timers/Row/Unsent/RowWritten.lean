@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Row.Unsent.PlanSource
 import TcpLayer.Lemmas.Timers.Row.Unsent.PrepareOrigin
 import TcpLayer.Lemmas.Timers.Row.Unsent.WriteTotal
+import TcpLayer.Effect.Tcp.UnsentChosen
 
 /-! # TcpLayerTopTimersRowUnsent: the unsent row is written -/
 
@@ -216,7 +217,7 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     if next < n_slot then { s1 with rows := t_back, turn := next, prepared := Prepared.Nothing }
     else { s1 with rows := t_back, turn := 0#usize, prepared := Prepared.Nothing }
   have hunsent_chosen : Tcp.unsent_chosen mem s_ref now = ok s'' := by
-    unfold Tcp.unsent_chosen
+    simp only [TcpEffect.Tcp.unsent_chosen_eq]
     rw [TcpLayerStepClock.step_clock_eq mem s_ref now, bind_ok]
     simp only [uncurry_apply_pair]
     rw [show TcpLayerStepClock.stepped s_ref now = s1 from rfl]

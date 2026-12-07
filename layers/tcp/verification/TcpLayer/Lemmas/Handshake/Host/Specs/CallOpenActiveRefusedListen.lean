@@ -30,6 +30,7 @@ import TcpLayer.Effect.Tcp.BoundOf
 import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
+import TcpLayer.Effect.Tcp.TakesArrive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -126,7 +127,7 @@ theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
   let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
   have harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s1) := by
     simp only [tcpTakes,
-      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
+      TcpEffect.Tcp.takes_arrive_eq,
       hclk, bind_ok, uncurry_apply_pair]
     rw [hrep eff, bind_ok]
   obtain ⟨hRel', hAt, hOT, hwit⟩ := step_noop_event_with (xs := [.below (.Upward (.Error p e))]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h) icmp

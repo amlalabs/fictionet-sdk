@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Data.Tick.AliveIdleDueSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.EndsOf
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -193,7 +194,7 @@ theorem tcp_owe_with_ts_spec
       (reply = .None → s'.owed_len = s.owed_len ∧ (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed) ∧
       (s.owed_len.val < ((owedLaw laws).view s.owed).length → reply ≠ .None →
         s'.owed_len.val = s.owed_len.val + 1) := by
-  unfold Tcp.owe_with_ts
+  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   set places := (owedLaw laws).view s.owed

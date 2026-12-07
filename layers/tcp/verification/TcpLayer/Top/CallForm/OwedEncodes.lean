@@ -25,6 +25,8 @@ import TcpLayer.Effect.Tcp.MatchesPeerEarly
 import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.QuotedEnds
+import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.TakeOwed
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -614,7 +616,7 @@ theorem owe_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ s', Tcp.owe_with_ts mem s ends .None 0#u8 none ts_present ts_val ts_ecr = ok s' ∧
       QueueMatch lw cap s' q ∧ s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
       s'.deferred_mask = s.deferred_mask := by
-  unfold Tcp.owe_with_ts
+  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := lw.as_mut s.owed
   rw [hmut, bind_ok]
   simp only [uncurry]
@@ -647,12 +649,11 @@ theorem take_owed_pop_spec {mem : memory.Memory M Bf Rn Rw Ow}
       QueueMatch lw cap s' rest ∧
       s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
       s'.deferred_mask = (s.deferred_mask &&& ~~~DEFERRED_OWED) := by
-  unfold Tcp.take_owed
+  simp only [TcpEffect.Tcp.take_owed_eq]
   rw [lw.as_ref, bind_ok]
   have hst_lt : s.owed_start.val < (lw.view s.owed).length := by rw [hq.cap_eq]; exact hq.start_lt
   obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hst_lt)
   rw [ho, bind_ok]
-  dsimp only
   have h1 : s.owed_start.val + 1 ≤ Usize.max := by
     have := hq.start_lt; have := hq.cap_add; omega
   obtain ⟨next, hnext, hnextv⟩ := ok_of_spec (UScalar.add_spec (x := s.owed_start) (y := 1#usize) (by rw [usize_max_eq]; simp; omega))

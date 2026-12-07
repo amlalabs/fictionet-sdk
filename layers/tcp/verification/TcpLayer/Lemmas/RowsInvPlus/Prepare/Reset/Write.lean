@@ -23,6 +23,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.After
+import TcpLayer.Effect.Tcp.TakeOwed
+import TcpLayer.Effect.Tcp.WriteReset
 
 /-! # TcpLayerTopRowsInvPlusPrepare: taking, writing, encoding and popping an owed reset -/
 
@@ -48,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 private theorem take_owed_rows_and_ro (s : Tcp M Bf Rn Rw Ow) {o : Owed} {s2 : Tcp M Bf Rn Rw Ow}
     (ht : Tcp.take_owed mem s = ok (o, s2)) :
     s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
-  unfold Tcp.take_owed at ht
+  simp only [TcpEffect.Tcp.take_owed_eq] at ht
   obtain ⟨_, _, ht⟩ := bind_ok_inv ht
   obtain ⟨_, _, ht⟩ := bind_ok_inv ht
   obtain ⟨_, _, ht⟩ := bind_ok_inv ht
@@ -60,7 +62,7 @@ private theorem write_reset_rows_and_ro (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
     {s2 : Tcp M Bf Rn Rw Ow} {out' : Slice U8}
     (hw : Tcp.write_reset mem s out = ok (s2, out')) :
     s2.rows = s.rows ∧ s2.clock = s.clock ∧ s2.reports_owed = s.reports_owed := by
-  unfold Tcp.write_reset at hw
+  simp only [TcpEffect.Tcp.write_reset_eq] at hw
   obtain ⟨⟨_, s_tk⟩, htk, hw⟩ := bind_ok_inv hw
   simp only [uncurry_apply_pair] at hw
   obtain ⟨hr, hc, hro⟩ := take_owed_rows_and_ro s htk
@@ -123,13 +125,13 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
       r.data = [] := by
   dsimp only
   have htk_ex : ∃ o s_tk, Tcp.take_owed mem s = ok (o, s_tk) := by
-    unfold Tcp.write_reset at hw
+    simp only [TcpEffect.Tcp.write_reset_eq] at hw
     obtain ⟨⟨o, s_tk⟩, htk, _⟩ := bind_ok_inv hw
     exact ⟨o, s_tk, htk⟩
   obtain ⟨o, s_tk, htk⟩ := htk_ex
   have ho_eq : o = ((owedLaw laws).view s.owed).val[s.owed_start.val]'hstart := by
     have htk' := htk
-    unfold Tcp.take_owed at htk'
+    simp only [TcpEffect.Tcp.take_owed_eq] at htk'
     rw [(owedLaw laws).as_ref, bind_ok] at htk'
     obtain ⟨o_idx, hidx, htk'⟩ := bind_ok_inv htk'
     obtain ⟨o_sp, hsp, hidx_v⟩ := ok_of_spec
@@ -176,7 +178,7 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
         hab_fields.2.2.2.2, hfix, hdrop, List.nil_append, List.map_nil, Nat.lt_irrefl,
         ↓reduceIte] at hm
       have hwr_calc : Tcp.write_reset mem s out = ok (s_tk, out'') := by
-        unfold Tcp.write_reset
+        simp only [TcpEffect.Tcp.write_reset_eq]
         simp [htk, hab, hts, lift, hw_rfc, outgoing]
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (hwr_calc.symm.trans hw))
       exact ⟨_, hm.2.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -221,7 +223,7 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
         hab_fields.2.2.2.2, h32v, hdrop, List.nil_append, List.append_nil, List.map_nil,
         Nat.lt_irrefl, ↓reduceIte] at hm
       have hwr_calc : Tcp.write_reset mem s out = ok (s_tk, out'') := by
-        unfold Tcp.write_reset
+        simp only [TcpEffect.Tcp.write_reset_eq]
         simp [htk, hab, hts, hadd32, lift, hw_rfc, outgoing, ab_ts]
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (hwr_calc.symm.trans hw))
       exact ⟨_, hm.2.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -435,10 +437,9 @@ theorem take_owed_fields_readback (s : Tcp M Bf Rn Rw Ow) {o : Owed} {s2 : Tcp M
       exact ⟨0#usize, by simp only [hlt, Bool.false_eq_true, ↓reduceIte],
         by rw [heq, Nat.mod_self]; rfl, hcap_pos⟩
   obtain ⟨a, ha, hav, halt⟩ := ha_ex
-  unfold Tcp.take_owed at ht
+  simp only [TcpEffect.Tcp.take_owed_eq] at ht
   rw [(owedLaw laws).as_ref, bind_ok] at ht
   obtain ⟨_, _, ht⟩ := bind_ok_inv ht
-  dsimp only at ht
   rw [ha, bind_ok, hd0, bind_ok] at ht
   simp only [lift, bind_ok] at ht
   by_cases hm0 : (s.deferred_mask &&& ~~~DEFERRED_OWED) = 0#u8

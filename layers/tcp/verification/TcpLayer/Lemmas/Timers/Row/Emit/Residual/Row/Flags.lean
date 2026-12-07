@@ -31,6 +31,9 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanTextAfterSynCursor
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
 
 /-! # TcpLayerTopTimersRowEmitResidual: the flag facts of the planned row, the offer, the choose loops and prepare_row -/
 
@@ -311,7 +314,7 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨_, hread⟩ := hRows.2.1 base.rows at_ r_in back hmut c2
           exact ⟨c2, by rw [hread at_]; simp, plan_row_flag_facts _ _ _ _ r0 c2 base.key b0 b2 eff1 planned1 hpr h1⟩
     · cases (Prod.mk.inj (ok_inj ht)).1
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o, back⟩, hmut, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   cases o with
@@ -322,7 +325,7 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [active, ↓reduceIte] at h
     · obtain ⟨eff, _, h⟩ := bind_ok_inv h
       split at h
-      · unfold Tcp.offer_after_tick at h
+      · simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
         obtain ⟨⟨o0, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         cases o0 with
         | none => simp only at h; cases (Prod.mk.inj (ok_inj h)).1
@@ -451,7 +454,7 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
   have hprep := prep
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
   cases o with
   | none => cases (Prod.mk.inj (ok_inj hprep)).1

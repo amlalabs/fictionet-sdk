@@ -29,6 +29,7 @@ import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -268,7 +269,7 @@ theorem take_with_ce_phase3_to_general_received
   rw [TcpLayerTakeWithCe.take_with_ce_eq]
   cases ce
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    unfold Tcp.take
+    simp only [TcpEffect.Tcp.take_eq]
     rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
     obtain ⟨h20, -, -, -, hph⟩ := decode_received_ok_hdr_facts hdec
     have hge20 : Slice.len bytes >= 20#usize := by
@@ -363,7 +364,7 @@ theorem take_with_ce_no_match_eq
       rw [TcpLayerTakeGeneral.take_general_step mem s]; rfl
     change Tcp.take mem s net bytes syns now = Tcp.take_general mem s net bytes syns false now
     rw [restart]
-    unfold Tcp.take
+    simp only [TcpEffect.Tcp.take_eq]
     rw [advance, bind_ok]
     simp only [uncurry_apply_pair]
     obtain ⟨minimum, _, _, _, header⟩ := decode_received_ok_hdr_facts decode

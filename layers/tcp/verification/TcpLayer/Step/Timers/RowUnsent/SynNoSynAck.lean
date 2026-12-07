@@ -29,6 +29,9 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
 
 /-! # TcpLayerTopTimersRowUnsent: a planned SYN row carries no SYN,ACK -/
 
@@ -486,7 +489,7 @@ private theorem prepare_syn_no_syn_ack
       c.incarnation.state = .SynSent →
       ¬ ((s1.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s1.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
     intro sx s1 ridx len eff0 ho hp1 c hc hcs
-    unfold Tcp.offer at ho
+    simp only [TcpEffect.Tcp.offer_eq] at ho
     simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at ho
     obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 sx.rows ridx
     rw [hmut0, bind_ok] at ho; simp only [uncurry_apply_pair] at ho
@@ -498,8 +501,8 @@ private theorem prepare_syn_no_syn_ack
         obtain ⟨eff, _, ho⟩ := bind_ok_inv ho
         by_cases hle : r0.timers.wake <= eff
         · simp only [hle, ↓reduceIte] at ho
-          unfold Tcp.offer_after_tick at ho
-          obtain ⟨o1, back1, _, hmut1⟩ := hRows.1 ({ sx with rows := back0 (some r0) }).rows ridx
+          simp only [TcpEffect.Tcp.offer_after_tick_eq] at ho
+          obtain ⟨o1, back1, _, hmut1⟩ := hRows.1 (back0 (some r0)) ridx
           rw [hmut1, bind_ok] at ho; simp only [uncurry_apply_pair] at ho
           cases o1 with
           | none => cases (Prod.mk.inj (ok_inj ho)).1
@@ -601,7 +604,7 @@ private theorem prepare_syn_no_syn_ack
         simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, self1⟩, hcl, hprep⟩ := bind_ok_inv hprep
   simp only [uncurry_apply_pair] at hprep
   cases o with

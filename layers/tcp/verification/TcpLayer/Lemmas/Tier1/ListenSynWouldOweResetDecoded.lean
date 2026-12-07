@@ -12,6 +12,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.ArriveOpenWith
+import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,7 +67,7 @@ theorem opening_syn_would_owe_reset_spec
           | .Listen => true
           | .TimeWait => timeWaitSynScope row seg && timeWaitSynFresh row seg
           | _ => false)) := by
-  unfold Tcp.listen_syn_would_owe_reset
+  simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
   simp only [has_syn, bind_ok]
   cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
   | false => simp

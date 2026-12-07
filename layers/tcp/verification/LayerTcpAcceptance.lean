@@ -131,6 +131,10 @@ import TcpLayer.Effect.User.SynAckUnsent
 import TcpLayer.Effect.User.SynUnsent
 import TcpLayer.Effect.User.SendPastLimit
 import TcpLayer.Effect.User.SeatIss
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.LayerWake
+import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Effect.Tcp.Take
 
 /-! # RFC acceptance: the TCP layer
 
@@ -1458,7 +1462,7 @@ theorem take_empty_dropped :
   have decode : fictionet_proto_tcp.segment.decode_received v4 (sl []) = ok (.Err .TooShort) := by
     simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN, sl]
   have general := TcpLayerTakeGeneral.of_run testMem (syns := .Taken) (ce := false) (.dropped clock decode)
-  simpa [Tcp.take, clock, sl] using general
+  simpa [TcpEffect.Tcp.take_eq, clock, sl] using general
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
   simp [TcpEffect.syns_of_eq, plainDatagram]
@@ -3905,15 +3909,15 @@ def ackDg : fictionet_interface_datagrams.Datagram (Slice U8) :=
 theorem topHost_prepare_none :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 =
       ok (none, topHost) := by
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-    Tcp.choose_len Tcp.choose_len_loop1
+  simp only [TcpEffect.Tcp.layer_prepare_eq]
+  unfold Tcp.choose_len Tcp.choose_len_loop1
   simp [topHost, topMem, emptyRows, bind_ok, TcpLayerStepClock.clock_at_eq]
 
 theorem topHost_wake_far :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake topMem topHost =
       ok seq.FAR := by
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
-    Tcp.earliest Tcp.earliest_loop
+  simp only [TcpEffect.Tcp.layer_wake_eq]
+  unfold Tcp.earliest Tcp.earliest_loop
   simp only [topHost, topMem, emptyRows, lift, bind_ok]
   obtain ⟨h, hh, hhv⟩ := UScalar.div_spec (x := seq.FAR) (y := 2#u64) (by simp)
   have hh_ne0 : h.val ≠ 0 := by
@@ -3925,7 +3929,7 @@ theorem topHost_wake_far :
 theorem topHost_pull_nothing :
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       topMem topHost 0#u64 = ok (.Nothing, topHost) := by
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  simp only [TcpEffect.Tcp.takes_pull_eq]
   simp [topHost]
 
 private theorem flatMap_nil_elem {α β : Type} {f : α → List β} {l : List α}

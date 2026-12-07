@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -90,7 +92,7 @@ theorem prepare_owed_reset_spec
       (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = effNow s now) := by
     by_cases hdm : (s1.deferred_mask != 0#u8) = true
     · simp only [hdm, ↓reduceIte]
-      unfold Tcp.maybe_clear_deferred
+      simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
       by_cases hda : (s1.deferred_at != effNow s now) = true
       · simp only [hda, ↓reduceIte]
         obtain ⟨t', ht', _, _⟩ := clear_deferred_spec mem laws.rows s1 (fun _ => ⟨count, by rw [hs1_rows]; exact hcnt⟩)
@@ -152,7 +154,7 @@ theorem prepare_owed_reset_spec
   refine ⟨s2, o, r, hs2_or, hs2_owed, hs2_start, hs2_len,
     hs2_clk.trans (TcpLayerStepClock.stepped_clock s now), hs2_da, ho_eq, hr, ?_⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  simp only [TcpEffect.Tcp.layer_prepare_eq]
   rw [hcl, bind_ok]
   simp only [uncurry_apply_pair, hs2_owed, hs2_start, (owedLaw laws).as_ref, bind_ok, ho, hr]
   rfl
@@ -420,7 +422,7 @@ theorem prepare_selected_reset
   have run : m.LayerInst.prepare s now =
       ok (some { len := len, requested := request, least := 0#usize }, after) := by
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    simp only [TcpEffect.Tcp.layer_prepare_eq]
     rw [selected, bind_ok]
     simp only [uncurry_apply_pair, prepared, (owedLaw laws).as_ref, bind_ok, headAt, send]
   obtain ⟨readHead, actualRead, indexed⟩ := ok_of_spec
@@ -483,7 +485,7 @@ theorem choose_len_of_deferred_owed_of_cold_walk
     simp only [pos, decide_true, Bool.true_or, ↓reduceIte, TcpLayerStepClock.step_clock_clockAt, bind_ok, uncurry_apply_pair]
     have deferStep : (if clocked.deferred_mask != 0#u8 then
         Tcp.maybe_clear_deferred mem clocked (effNow s now) else ok clocked) = ok clocked := by
-      unfold Tcp.maybe_clear_deferred
+      simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
       have same : clocked.deferred_at = effNow s now := by rw [clockedEq]; exact deferred
       simp only [same, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
       split <;> rfl

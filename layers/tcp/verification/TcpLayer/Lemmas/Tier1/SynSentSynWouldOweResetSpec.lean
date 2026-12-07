@@ -18,6 +18,7 @@ import TcpLayer.Effect.Seq.Lt32
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.SameEnds
+import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -410,7 +411,7 @@ theorem syn_sent_syn_would_owe_reset_spec
     Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst && decide (effective = 0#u64)) := by
-  unfold Tcp.listen_syn_would_owe_reset
+  simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
   simp only [has_syn, bind_ok]
   cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
   | false => simp

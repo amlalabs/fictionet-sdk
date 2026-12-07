@@ -28,6 +28,8 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,7 +122,7 @@ theorem offer_after_tick_tail
         match o1 with
         | none => ok (none, { afterTick s back row1 reported advised eff with rows := back1 none })
         | some row2 => offerTail mem (afterTick s back row1 reported advised eff) at_ now row2 back1) := by
-  unfold Tcp.offer_after_tick
+  simp only [TcpEffect.Tcp.offer_after_tick_eq]
   rw [hmut, bind_ok]
   simp only [uncurry_apply_pair, htick, bind_ok]
   cases reported <;> cases advised <;>
@@ -166,7 +168,7 @@ theorem offer_of_not_due
     (notDue : TcpLayerTier1.offerWakeActive row = true →
       effNow s now < row.timers.wake) :
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = offerTail mem s i (TcpLayerStepClock.clockAt now) row back := by
-  unfold Tcp.offer
+  simp only [TcpEffect.Tcp.offer_eq]
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
   rw [read, bind_ok]
   simp only [uncurry_apply_pair]
@@ -594,7 +596,7 @@ theorem offer_after_tick_of_deferred_row
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row eff (fun active => (deferred active).elim)).1 deferred
-  unfold Tcp.offer_after_tick
+  simp only [TcpEffect.Tcp.offer_after_tick_eq]
   rw [read, bind_ok]
   simp only [uncurry_apply_pair, skipped, bind_ok, Bool.false_eq_true, ↓reduceIte, next]
   rfl
@@ -622,7 +624,7 @@ theorem offer_after_tick_none_facts
   obtain ⟨r, hr⟩ := hpres
   rw [hr] at hrow0; obtain rfl := ok_inj hrow0
   have h0 := h
-  unfold Tcp.offer_after_tick at h0
+  simp only [TcpEffect.Tcp.offer_after_tick_eq] at h0
   rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
   obtain ⟨⟨⟨reported, advised⟩, row1⟩, htick, -⟩ := bind_ok_inv h0
   rw [offer_after_tick_tail mem s at_ _ eff r row1 back0 reported advised hmut0 htick] at h
@@ -654,7 +656,7 @@ theorem offer_after_tick_some_facts
   obtain ⟨r, hr⟩ := hpres
   rw [hr] at hrow0; obtain rfl := ok_inj hrow0
   have h0 := h
-  unfold Tcp.offer_after_tick at h0
+  simp only [TcpEffect.Tcp.offer_after_tick_eq] at h0
   rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
   obtain ⟨⟨⟨reported, advised⟩, row1⟩, htick, -⟩ := bind_ok_inv h0
   rw [offer_after_tick_tail mem s at_ _ eff r row1 back0 reported advised hmut0 htick] at h
@@ -679,7 +681,7 @@ theorem offer_some_facts
     (s1.prepared = Prepared.Reset ∨
       (s1.prepared = Prepared.Row at_ ∧
         ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row))) := by
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h

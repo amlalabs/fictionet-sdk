@@ -30,6 +30,7 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -91,7 +92,7 @@ theorem take_with_ce_due_to_general_received
   rw [TcpLayerTakeWithCe.take_with_ce_eq]
   cases ce
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    unfold Tcp.take
+    simp only [TcpEffect.Tcp.take_eq]
     rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
     obtain ⟨h20, -, -, -, hph⟩ := decode_received_ok_hdr_facts hdec
     have hge20 : Slice.len bytes >= 20#usize := by

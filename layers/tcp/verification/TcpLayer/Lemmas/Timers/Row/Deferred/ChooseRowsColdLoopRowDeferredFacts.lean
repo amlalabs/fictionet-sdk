@@ -28,6 +28,9 @@ import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -102,7 +105,7 @@ theorem maybe_clear_deferred_fields_local
     s1.owed_len = s.owed_len ∧
     (s1.deferred_mask ≠ 0#u8 → s1.deferred_at = eff ∧ s1.deferred_mask = s.deferred_mask) ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := by
-  unfold Tcp.maybe_clear_deferred at hmcd
+  simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at hmcd
   by_cases hne : (s.deferred_at != eff) = true
   · simp only [hne, ↓reduceIte] at hmcd
     obtain ⟨h1, h2, h3, _, h5⟩ := clear_deferred_fields_local mem hRows s s1 n hcnt hmcd
@@ -396,7 +399,7 @@ private theorem offer_after_tick_row_deferred_facts
   obtain ⟨r, hr⟩ := hpres
   rw [hr] at hrow0; obtain rfl := ok_inj hrow0
   have h0 := h
-  unfold Tcp.offer_after_tick at h0
+  simp only [TcpEffect.Tcp.offer_after_tick_eq] at h0
   rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
   obtain ⟨⟨⟨reported, advised⟩, row1⟩, htk, -⟩ := bind_ok_inv h0
   rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s at_ _ eff _ row1 back0 reported advised
@@ -427,7 +430,7 @@ private theorem offer_row_deferred_facts
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
           (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h

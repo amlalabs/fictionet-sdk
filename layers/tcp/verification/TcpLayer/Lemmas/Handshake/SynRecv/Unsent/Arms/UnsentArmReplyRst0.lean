@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Generation.Keep
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -593,7 +594,7 @@ theorem owe_with_ts_full {mem : memory.Memory M Bf Rn Rw Ow}
     (ts_present : Bool) (ts_val ts_ecr : U32) :
     ∃ o, Tcp.owe_with_ts mem s ends reply tos hop ts_present ts_val ts_ecr = ok { s with owed := o } ∧
       (owedLaw laws).view o = (owedLaw laws).view s.owed := by
-  unfold Tcp.owe_with_ts
+  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   have hge : s.owed_len >= Slice.len ((owedLaw laws).view s.owed) := by
     rw [hfull]

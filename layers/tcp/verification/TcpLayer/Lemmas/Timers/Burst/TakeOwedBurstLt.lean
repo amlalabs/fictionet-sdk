@@ -21,6 +21,9 @@ import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Tcp.OfferReset
+import TcpLayer.Effect.Tcp.TakeOwed
+import TcpLayer.Effect.Tcp.UnsentChosen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -292,7 +295,7 @@ theorem burst_lt_of_row_update {s s' : Tcp M Bf Rn Rw Ow} {n at_ : Usize} {r1 r2
 theorem take_owed_burst_lt (s s1 : Tcp M Bf Rn Rw Ow) (owed : Owed)
     (h : Tcp.take_owed mem s = ok (owed, s1)) :
     burst mem s1 < burst mem s := by
-  unfold Tcp.take_owed at h
+  simp only [TcpEffect.Tcp.take_owed_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨i1, _, h⟩ := bind_ok_inv h
@@ -343,9 +346,8 @@ theorem offer_reset_burst_and_retry_le
     (hat : at_.val < n.val)
     (h : Tcp.offer_reset mem s at_ now = ok (o, s1)) :
     burst mem s1 ≤ burst mem s ∧ retryBurst mem s1 ≤ retryBurst mem s := by
-  unfold Tcp.offer_reset at h
+  simp only [TcpEffect.Tcp.offer_reset_eq] at h
   obtain ⟨places, _, h⟩ := bind_ok_inv h
-  dsimp only at h
   split at h
   · rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1; exact ⟨le_refl _, le_refl _⟩
   · by_cases hgt : s.clock.val < Machines.callTime now
@@ -707,7 +709,7 @@ theorem unsent_chosen_row_spec
       s''.rows = back (some (unsentAfterSent (planOccupies s.built.plan) after)) ∧
       s''.owed_len = s.owed_len ∧ s''.deferred_mask = s.deferred_mask ∧
       s''.deferred_at = s.deferred_at := by
-  unfold Tcp.unsent_chosen at h
+  simp only [TcpEffect.Tcp.unsent_chosen_eq] at h
   rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
   have hp' : (stepped s now).prepared = Prepared.Row at_ := by unfold stepped; split <;> exact hp
   have hrs : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl

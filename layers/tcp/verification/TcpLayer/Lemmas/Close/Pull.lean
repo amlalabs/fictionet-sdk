@@ -13,6 +13,8 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Effect.Tcp.TcpReportOf
+import TcpLayer.Effect.Tcp.PullReportAt
+import TcpLayer.Effect.Tcp.TakesPull
 
 /-! # `Tcp::pull_report` and `Takes::pull` (Phase 3)
 
@@ -266,8 +268,8 @@ theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
         Tcp.pull_report mem (if s.clock.val < (TcpLayerStepClock.clockAt now).val then
           { s with clock := TcpLayerStepClock.clockAt now } else s)
       else ok (.Nothing, s) := by
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
-  unfold Tcp.pull_report_at
+  simp only [TcpEffect.Tcp.takes_pull_eq]
+  simp only [TcpEffect.Tcp.pull_report_at_eq]
   rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.stepped]
   cases s.reports_owed <;> simp
 

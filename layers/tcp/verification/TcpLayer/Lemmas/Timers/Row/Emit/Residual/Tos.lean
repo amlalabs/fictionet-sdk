@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Tcp.TxIpFields
+import TcpLayer.Effect.Tcp.LayerPrepare
 
 /-! # TcpLayerTopTimersRowEmitResidual: the TOS and ECT bits prepare_row writes -/
 
@@ -63,7 +64,7 @@ theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
   have hprep := prep
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, s1⟩, _, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
   cases o with
   | none => cases (Prod.mk.inj (ok_inj hprep)).1

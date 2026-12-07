@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.WakeStep
+import TcpLayer.Effect.Tcp.Offer
 
 /-! # TcpLayerTopRowsInvPlusPrepare: PrepareStepPlus, Phase4TimersPlus and the live producer bridges -/
 
@@ -268,7 +269,7 @@ theorem prepareStepPlus_of_plus_inputs
           cases present with
           | none =>
             have offerNone : Tcp.offer mem current i asked = ok (none, current) := by
-              unfold Tcp.offer
+              simp only [TcpEffect.Tcp.offer_eq]
               simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
               rw [write, bind_ok]
               have hback := laws.rows.2.2.2 current.rows i back write

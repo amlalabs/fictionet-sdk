@@ -23,6 +23,9 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
 
 /-! # TcpLayerTopStreamResendGate: the R1/R2 gate of a prepared resend
 
@@ -314,7 +317,7 @@ private theorem offer_after_tick_resend_gate
       ∃ c : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ResendGate c s1.clock s1.built.plan) := by
-  unfold Tcp.offer_after_tick at h
+  simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
@@ -341,7 +344,7 @@ private theorem offer_resend_gate
       ∃ c : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
         ResendGate c s1.clock s1.built.plan) := by
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -526,7 +529,7 @@ theorem prepare_resend_gate {mem : memory.Memory M Bf Rn Rw Ow}
     ResendGate row s'.clock s'.built.plan := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, self1⟩, hcl, hprep⟩ := bind_ok_inv hprep
   simp only [uncurry_apply_pair] at hprep
   cases o with

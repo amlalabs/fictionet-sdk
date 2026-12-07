@@ -35,6 +35,7 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.Take
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
 
@@ -131,7 +132,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
   have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
   have hbne_u16 : ∀ a b : U16, a ≠ b → (a != b) = true := fun a b h => by simp [bne_iff_ne, h]
-  unfold Tcp.take
+  simp only [TcpEffect.Tcp.take_eq]
   rw [hclk, bind_ok, uncurry_apply_pair]
   by_cases h20 : Slice.len bytes >= 20#usize
   · rw [ite_eq_left_of_eq_true _ _ (eq_true h20)]

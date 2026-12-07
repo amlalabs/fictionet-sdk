@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.TooLargeChosen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -661,7 +662,7 @@ theorem too_large_chosen_row_readback
       (if checked.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss then
         ok { s with rows := back (some checked), prepared := .Nothing }
       else Tcp.unsent_chosen mem { s with rows := back (some checked) } now) = ok after := by
-  unfold Tcp.too_large_chosen at run
+  simp only [TcpEffect.Tcp.too_large_chosen_eq] at run
   rw [selected] at run
   simp only [read, bind_ok, uncurry_apply_pair] at run
   obtain ⟨checked, mtu, run⟩ := bind_ok_inv run

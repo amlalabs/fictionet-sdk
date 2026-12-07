@@ -109,6 +109,7 @@ import TcpLayer.Step.Timers.RowUnsent.Cond.ChangedDueUnsentOfEmit
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
 import TcpLayer.Top.Phases.PhaseFourTimers
+import TcpLayer.Effect.Tcp.Offer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -439,7 +440,7 @@ theorem prepareStepPlus_of_minimal
           cases present with
           | none =>
             have offerNone : Tcp.offer mem current i asked = ok (none, current) := by
-              unfold Tcp.offer
+              simp only [TcpEffect.Tcp.offer_eq]
               simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
               rw [write, bind_ok]
               have hback := laws.rows.2.2.2 current.rows i back write

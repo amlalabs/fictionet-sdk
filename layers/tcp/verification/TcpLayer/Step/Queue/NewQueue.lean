@@ -14,6 +14,14 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.New
+import TcpLayer.Effect.Tcp.Choose
+import TcpLayer.Effect.Tcp.DeferredChosen
+import TcpLayer.Effect.Tcp.Report
+import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Effect.Tcp.WriteChosen
+import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,7 +42,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem write_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_reset mem s out = ok (s', out')) : HostOk lw s' := by
-  unfold Tcp.write_reset at h
+  simp only [TcpEffect.Tcp.write_reset_eq] at h
   obtain ⟨⟨o, s1⟩, h1, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -49,7 +57,7 @@ theorem write_reset_queue (s s' : Tcp M Bf Rn Rw Ow) (out out' : Slice U8)
 
 theorem write_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8)
     (hq : HostOk lw s) (h : Tcp.write_chosen mem s now out = ok (s', out')) : HostOk lw s' := by
-  unfold Tcp.write_chosen at h
+  simp only [TcpEffect.Tcp.write_chosen_eq] at h
   obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   have hq := step_clock_queue lw s s0 _ _ hq hsc
@@ -70,7 +78,7 @@ theorem write_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Sl
 
 theorem unsent_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hq : HostOk lw s) (h : Tcp.unsent_chosen mem s now = ok s') : HostOk lw s' := by
-  unfold Tcp.unsent_chosen at h
+  simp only [TcpEffect.Tcp.unsent_chosen_eq] at h
   obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   have hq := step_clock_queue lw s s0 _ _ hq hsc
@@ -89,7 +97,7 @@ theorem unsent_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
 
 theorem deferred_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hq : HostOk lw s) (h : Tcp.deferred_chosen mem s now = ok s') : HostOk lw s' := by
-  unfold Tcp.deferred_chosen at h
+  simp only [TcpEffect.Tcp.deferred_chosen_eq] at h
   obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   have hq := step_clock_queue lw s s0 _ _ hq hsc
@@ -106,7 +114,7 @@ theorem deferred_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
 
 theorem choose_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose mem s now = ok (o, s')) : HostOk lw s' := by
-  unfold Tcp.choose at h
+  simp only [TcpEffect.Tcp.choose_eq] at h
   obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   have q1 := choose_len_queue lw s now o1 s1 hq h1
@@ -178,7 +186,7 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
 theorem take_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (now : U64) a s'
     (hq : HostOk lw s) (h : Tcp.take mem s n bytes syns now = ok (a, s')) : HostOk lw s' := by
-  unfold Tcp.take at h
+  simp only [TcpEffect.Tcp.take_eq] at h
   obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   have hq := step_clock_queue lw s s0 _ _ hq hsc
@@ -273,7 +281,7 @@ theorem take_with_ce_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
 theorem report_queue (s s' : Tcp M Bf Rn Rw Ow)
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (hq : HostOk lw s) (h : Tcp.report mem s e = ok s') : HostOk lw s' := by
-  unfold Tcp.report at h
+  simp only [TcpEffect.Tcp.report_eq] at h
   apply ite_ok h
   · intro h; fins
   · intro h
@@ -327,7 +335,7 @@ theorem arrive_queue (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (hq : HostOk lw s)
     (h : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem s now b = ok (a, s')) : HostOk lw s' := by
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive at h
+  simp only [TcpEffect.Tcp.takes_arrive_eq] at h
   split at h
   · split at h
     · obtain ⟨_, _, h⟩ := bind_ok_inv h

@@ -24,6 +24,7 @@ import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Effect.Tcp.SynIgnoredAt
 import TcpLayer.Effect.Tcp.SynSourceUnspecified
 import TcpLayer.Effect.Tcp.SynsOf
+import TcpLayer.Effect.Tcp.TakesArrive
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -403,7 +404,7 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
       ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) := by
   show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
     mem s now (.Upward (.Transport protocol d)) = _
-  simp only [Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]
+  simp only [TcpEffect.Tcp.takes_arrive_eq]
   rw [transport_network_readback d source destination n addresses network]
   by_cases addressGroup : transportLocalGroup n = true
   · simp only [addressGroup, ↓reduceIte]
@@ -470,7 +471,7 @@ theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     rw [← link]
   show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
     mem s now (.Upward (.Transport protocol d)) = _
-  simp only [Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]
+  simp only [TcpEffect.Tcp.takes_arrive_eq]
   rw [transport_network_readback d source destination n addresses network]
   simp only [bind_ok, uncurry_apply_pair, link, directed, addressGroup, Bool.false_eq_true, not_false_eq_true, decide_true,
     Bool.true_and, ↓reduceIte, readSource, same, readCe]

@@ -18,6 +18,10 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
+import TcpLayer.Effect.Tcp.TakeOwed
+import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Effect.Tcp.WriteChosen
+import TcpLayer.Effect.Tcp.WriteReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,13 +63,13 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
     (hp : s.prepared = Prepared.Reset)
     (h : Tcp.write_chosen mem s now out = ok (s'', out')) :
     burst mem s'' < burst mem s := by
-  unfold Tcp.write_chosen at h
+  simp only [TcpEffect.Tcp.write_chosen_eq] at h
   rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
   have hp' : (stepped s now).prepared = Prepared.Reset := by unfold stepped; split <;> exact hp
   simp only [hp'] at h
   obtain ⟨⟨s2, out1⟩, hwr, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   rcases Prod.mk.inj (ok_inj h) with ⟨hs'', _⟩; subst hs''
-  unfold Tcp.write_reset at hwr
+  simp only [TcpEffect.Tcp.write_reset_eq] at hwr
   obtain ⟨⟨owed, s3⟩, htake, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
   obtain ⟨_, _, hwr⟩ := bind_ok_inv hwr
   obtain ⟨⟨_, _⟩, _, hwr⟩ := bind_ok_inv hwr; simp only [uncurry_apply_pair] at hwr
@@ -77,7 +81,7 @@ theorem write_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out
   rw [hprep_eq]
   by_cases hgt : s.clock.val < Machines.callTime now
   · have hclk_s3 : s3.clock = (stepped s now).clock := by
-      unfold Tcp.take_owed at htake
+      simp only [TcpEffect.Tcp.take_owed_eq] at htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -99,7 +103,7 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hp : s.prepared = Prepared.Reset)
     (h : Tcp.unsent_chosen mem s now = ok s'') :
     burst mem s'' < burst mem s := by
-  unfold Tcp.unsent_chosen at h
+  simp only [TcpEffect.Tcp.unsent_chosen_eq] at h
   rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
   have hp' : (stepped s now).prepared = Prepared.Reset := by unfold stepped; split <;> exact hp
   simp only [hp'] at h
@@ -110,7 +114,7 @@ theorem unsent_chosen_reset_burst_lt (s s'' : Tcp M Bf Rn Rw Ow) (now : U64)
   rw [hprep_eq]
   by_cases hgt : s.clock.val < Machines.callTime now
   · have hclk_s2 : s2.clock = (stepped s now).clock := by
-      unfold Tcp.take_owed at htake
+      simp only [TcpEffect.Tcp.take_owed_eq] at htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake
       obtain ⟨_, _, htake⟩ := bind_ok_inv htake

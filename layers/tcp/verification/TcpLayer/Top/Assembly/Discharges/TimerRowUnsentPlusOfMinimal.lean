@@ -66,6 +66,7 @@ import TcpLayer.Step.Timers.RowUnsent.Cond.ChangedDueUnsentOfEmit
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.UnsentChosen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -177,7 +178,7 @@ theorem timer_row_unsent_plus_of_minimal :
   have hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'' := by
     change Tcp.unsent_chosen mem s' now = ok s''
     rw [heq_unsent]
-    unfold Tcp.unsent_chosen
+    simp only [TcpEffect.Tcp.unsent_chosen_eq]
     rw [step_clock_eq mem s_ref now, bind_ok]
     simp only [uncurry_apply_pair, hstep_ref]
     have hprep_ref : s_ref.prepared = .Row at_ := selected

@@ -30,6 +30,10 @@ import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Tcp.TxIpFields
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -85,7 +89,7 @@ theorem choose_len_none_owed_zero
       have hst_rows : (TcpLayerStepClock.stepped s now).rows = s.rows := by
         unfold TcpLayerStepClock.stepped; split <;> rfl
       split at hs2
-      · unfold Tcp.maybe_clear_deferred at hs2
+      · simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at hs2
         split at hs2
         · obtain ⟨t', ht', _, _⟩ := clear_deferred_spec mem hRows _ (fun _ => ⟨count, by rw [hst_rows]; exact hcnt⟩)
           rw [ht'] at hs2; obtain rfl := ok_inj hs2; exact hst_owed
@@ -207,7 +211,7 @@ theorem offer_reset_full_spec (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (i : Usize) (now : U64)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed)) :
     Tcp.offer_reset mem s i (TcpLayerStepClock.clockAt now) = ok (none, s) := by
-  unfold Tcp.offer_reset
+  simp only [TcpEffect.Tcp.offer_reset_eq]
   rw [(owedLaw laws).as_ref, bind_ok]
   have enough : s.owed_len ≥ Slice.len ((owedLaw laws).view s.owed) := by
     rw [full]
@@ -228,7 +232,7 @@ private theorem offer_quiet_full_spec (laws : TcpStorageLaws mem)
   cases o with
   | none =>
     refine ⟨s, ?_, TcpObsEq.refl mem s⟩
-    unfold Tcp.offer
+    simp only [TcpEffect.Tcp.offer_eq]
     simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
     rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 s.rows i back write]
   | some row =>
@@ -433,7 +437,7 @@ theorem choose_len_of_row_offers_empty_queue
       ∃ next, Tcp.maybe_clear_deferred mem clocked (effNow s now) = ok next ∧
         next.owed_len = 0#usize ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows = ok count ∧ Ready none next := by
-    unfold Tcp.maybe_clear_deferred
+    simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
     by_cases same : clocked.deferred_at = effNow s now
     · refine ⟨clocked, ?_, clockedEmpty, clockedCount, clockedReady⟩
       simp only [same, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
@@ -530,7 +534,7 @@ theorem prepare_selected_row
     rw [← slot]
   refine ⟨{ len := len, requested := request, least := 0#usize }, ?_, rfl⟩
   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  simp only [TcpEffect.Tcp.layer_prepare_eq]
   rw [choice, bind_ok]
   simp only [uncurry_apply_pair, slot, read, bind_ok, lift]
   by_cases active : cold = true
@@ -570,7 +574,7 @@ theorem prepare_some_of_choose_len
     obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok head len
     refine ⟨{ len := len, requested := request, least := 0#usize }, ?_, rfl⟩
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    simp only [TcpEffect.Tcp.layer_prepare_eq]
     rw [choice, bind_ok]
     simp only [uncurry_apply_pair, reset, (owedLaw laws).as_ref, bind_ok, atHead, send]
   · exact prepare_selected_row mem choice slot read
@@ -602,7 +606,7 @@ theorem prepare_of_row_offers_when_empty
   | none =>
     refine ⟨none, after, ?_, kept⟩
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    simp only [TcpEffect.Tcp.layer_prepare_eq]
     rw [chosen, bind_ok]
     rfl
   | some len =>

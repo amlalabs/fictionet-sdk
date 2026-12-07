@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.DeferredChosen
 
 /-! # TcpLayerTopRowsInvPlusHost: deferred, with the lowerDeferred first-handoff arming -/
 
@@ -164,7 +165,7 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
   let s1 := TcpLayerStepClock.stepped s now
   have hdef : (tcpTakes mem).LayerInst.deferred s now = ok s1 := by
     show Tcp.deferred_chosen mem s now = ok s1
-    unfold Tcp.deferred_chosen
+    simp only [TcpEffect.Tcp.deferred_chosen_eq]
     rw [TcpLayerStepClock.step_clock_eq mem s now]
     have hp1 : (TcpLayerStepClock.stepped s now).prepared = .Nothing := by
       unfold TcpLayerStepClock.stepped; split <;> exact hp
@@ -300,7 +301,7 @@ theorem deferred_of_same_hostLog
   rcases hno_row_arm with hp | hp
   · have hdef0 : (tcpTakes mem).LayerInst.deferred s' now = ok (TcpLayerStepClock.stepped s' now) := by
       show Tcp.deferred_chosen mem s' now = _
-      unfold Tcp.deferred_chosen
+      simp only [TcpEffect.Tcp.deferred_chosen_eq]
       rw [TcpLayerStepClock.step_clock_eq mem s' now, bind_ok]
       have hp1 : (TcpLayerStepClock.stepped s' now).prepared = .Nothing := by
         unfold TcpLayerStepClock.stepped; split <;> exact hp

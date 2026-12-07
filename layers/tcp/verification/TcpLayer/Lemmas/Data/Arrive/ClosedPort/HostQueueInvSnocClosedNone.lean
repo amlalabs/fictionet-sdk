@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -340,7 +341,7 @@ theorem tcp_owe_none_exact
     ∃ s', Tcp.owe_with_ts mem s ends .None tos hop_limit ts_present ts_val ts_ecr = ok s' ∧
       s' = { s with owed := s'.owed } ∧
       (owedLaw laws).view s'.owed = (owedLaw laws).view s.owed := by
-  unfold Tcp.owe_with_ts
+  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   by_cases hfull : s.owed_len >= Slice.len ((owedLaw laws).view s.owed)
@@ -376,7 +377,7 @@ theorem tcp_owe_push_exact
           ((owedLaw laws).view s.owed).val[(s.owed_start.val + k) % cap]?) ∧
       ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) %
         ((owedLaw laws).view s.owed).length]? = some o := by
-  unfold Tcp.owe_with_ts
+  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   set places := (owedLaw laws).view s.owed

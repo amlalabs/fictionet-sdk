@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -329,7 +330,7 @@ theorem owe_with_ts_spec {mem : memory.Memory M Bf Rn Rw Ow}
            | .None => False
            | .Reset sq => item.seq = sq ∧ item.ack = 0#u32 ∧ item.flags = arrive.RST
            | .ResetAck ak => item.seq = 0#u32 ∧ item.ack = ak ∧ item.flags = (arrive.RST ||| arrive.ACK))) := by
-  unfold Tcp.owe_with_ts
+  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := (owedLaw laws).as_mut s.owed
   rw [hmut, bind_ok]
   simp only [uncurry]

@@ -24,6 +24,7 @@ import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Tcp.Offer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -423,7 +424,7 @@ theorem offer_none_preserves_deferred
     (hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (none, s1)) :
     (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := by
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0

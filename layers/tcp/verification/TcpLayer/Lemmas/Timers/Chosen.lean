@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Tcp.DeferredChosen
 
 /-! # Phase 4: what `deferred` does to the chosen segment, and the wake
 
@@ -359,7 +360,7 @@ theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
              prepared := Prepared.Nothing,
              deferred_mask := s.deferred_mask ||| DEFERRED_OWED,
              deferred_at := effNow s now } := by
-  unfold Tcp.deferred_chosen
+  simp only [TcpEffect.Tcp.deferred_chosen_eq]
   rw [step_clock_eq]
   have hp' : (stepped s now).prepared = Prepared.Reset := by
     unfold stepped; split <;> exact hp
@@ -403,7 +404,7 @@ theorem deferred_chosen_row
   have hnxv' : nx.val = at_.val + 1 := by simpa using hnxv
   have hc1' := hc1
   simp only [deferRow] at hc1'
-  unfold Tcp.deferred_chosen
+  simp only [TcpEffect.Tcp.deferred_chosen_eq]
   rw [step_clock_eq]
   by_cases hlt2 : nx.val < n.val
   · have hlt2' : nx < n := hlt2

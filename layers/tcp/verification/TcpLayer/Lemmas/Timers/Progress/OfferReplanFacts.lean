@@ -30,6 +30,11 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.OfferReset
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,7 +109,7 @@ theorem maybe_clear_deferred_fields
     s1.owed_len = s.owed_len ∧
     (s1.deferred_mask ≠ 0#u8 → s1.deferred_at = eff ∧ s1.deferred_mask = s.deferred_mask) ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := by
-  unfold Tcp.maybe_clear_deferred at hmcd
+  simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at hmcd
   by_cases hne : (s.deferred_at != eff) = true
   · simp only [hne, ↓reduceIte] at hmcd
     obtain ⟨h1, h2, h3, _, h5⟩ := clear_deferred_fields mem hRows s s1 n hcnt hmcd
@@ -122,7 +127,7 @@ private theorem owe_with_rows_clock
     (ts_p : Bool) (ts_v ts_e : U32)
     (h : Tcp.owe_with_ts mem s ends rep tos hop ts_p ts_v ts_e = ok s1) :
     s1.rows = s.rows ∧ s1.clock = s.clock := by
-  unfold Tcp.owe_with_ts at h
+  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
   obtain ⟨⟨places, back⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   split at h
   · obtain rfl := ok_inj h; exact ⟨rfl, rfl⟩
@@ -158,9 +163,8 @@ theorem offer_reset_facts_at
       s1.deferred_at = s.deferred_at ∧ s1.turn = s.turn ∧
       ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
-  unfold Tcp.offer_reset at h
+  simp only [TcpEffect.Tcp.offer_reset_eq] at h
   obtain ⟨places, _, h⟩ := bind_ok_inv h
-  dsimp only at h
   split at h
   · rcases Prod.mk.inj (ok_inj h) with ⟨ho, hs⟩; subst ho; subst hs
     exact ⟨le_refl _, Nat.le_max_right _ _, rfl, (fun _ hc => by cases hc),
@@ -307,7 +311,7 @@ theorem offer_of_active_wake
     (reached : row.timers.wake ≤ effNow s now) (active : TcpLayerTier1.offerWakeActive row = true) :
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) =
       Tcp.offer_after_tick mem { s with rows := back (some row) } i (TcpLayerStepClock.clockAt now) (effNow s now) := by
-  unfold Tcp.offer
+  simp only [TcpEffect.Tcp.offer_eq]
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
   rw [read, bind_ok]
   simp only [uncurry_apply_pair, active, ↓reduceIte,
@@ -342,7 +346,7 @@ theorem offer_after_tick_clock_update
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back)) :
     Tcp.offer_after_tick mem { s with clock := eff } i (TcpLayerStepClock.clockAt now) eff =
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) eff := by
-  unfold Tcp.offer_after_tick
+  simp only [TcpEffect.Tcp.offer_after_tick_eq]
   simp only [read, bind_ok, uncurry_apply_pair]
 
 #print axioms offer_of_due

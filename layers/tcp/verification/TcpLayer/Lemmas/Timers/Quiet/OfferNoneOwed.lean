@@ -33,6 +33,9 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Congestion.IdleRestart
 import TcpLayer.Effect.Congestion.CubicIdleRestart
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.OfferReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -609,9 +612,8 @@ private theorem offerTail_none_owed
         cases (Prod.mk.inj (ok_inj h)).1
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      unfold Tcp.offer_reset at h
+      simp only [TcpEffect.Tcp.offer_reset_eq] at h
       obtain ⟨sl, hsl, h⟩ := bind_ok_inv h
-      dsimp only at h
       split at h
       · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h); rfl
       · obtain ⟨⟨_, s_st⟩, hst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
@@ -643,7 +645,7 @@ private theorem offer_after_tick_none_owed
     (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64)
     (h : Tcp.offer_after_tick mem s0 at_ (TcpLayerStepClock.clockAt now) eff = ok (none, s1)) :
     s1.owed = s0.owed := by
-  unfold Tcp.offer_after_tick at h
+  simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s0.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with
@@ -668,7 +670,7 @@ theorem offer_none_owed
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64)
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (none, s1)) :
     s1.owed = s.owed := by
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h

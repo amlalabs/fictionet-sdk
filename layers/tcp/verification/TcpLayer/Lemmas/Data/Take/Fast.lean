@@ -41,6 +41,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.Take
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakeFast`)
 
@@ -163,7 +164,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
         ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem sf sg :=
     fun s0 h0 he => ⟨s0, h0, fun arr sg h => ⟨sg, by rw [← he, h], TcpObsEq.refl mem sg⟩⟩
-  unfold Tcp.take at htk
+  simp only [TcpEffect.Tcp.take_eq] at htk
   rw [hsc, bind_ok] at htk
   simp only [uncurry_apply_pair] at htk
   by_cases hge20 : Slice.len bytes >= 20#usize

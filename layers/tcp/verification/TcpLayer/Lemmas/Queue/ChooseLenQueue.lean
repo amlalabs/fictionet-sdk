@@ -13,6 +13,12 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Tcp.After
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.OfferReset
+import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.TakeOwed
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -113,7 +119,7 @@ theorem owe_with_ts_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply :
     unfold QueueOk
     rw [hback x hx, hx]
     exact ⟨hq.1, hn⟩
-  unfold Tcp.owe_with_ts at h
+  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
   obtain ⟨⟨places, bk⟩, hm', h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   rw [hm] at hm'
@@ -148,7 +154,7 @@ theorem owe_with_ts_queue (s s' : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (reply :
 
 theorem take_owed_queue (s s' : Tcp M Bf Rn Rw Ow) (o : Owed)
     (hq : HostOk lw s) (h : Tcp.take_owed mem s = ok (o, s')) : HostOk lw s' := by
-  unfold Tcp.take_owed at h
+  simp only [TcpEffect.Tcp.take_owed_eq] at h
   obtain ⟨places, hp, h⟩ := bind_ok_inv h
   rw [lw.as_ref] at hp
   have e := ok_inj hp
@@ -174,9 +180,8 @@ theorem step_clock_queue (s s' : Tcp M Bf Rn Rw Ow) (now t : U64)
 
 theorem offer_reset_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
     (h : Tcp.offer_reset mem s at' now = ok (o, s')) (hq : HostOk lw s) : HostOk lw s' := by
-  unfold Tcp.offer_reset at h
+  simp only [TcpEffect.Tcp.offer_reset_eq] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
-  dsimp only at h
   split at h
   · finp
   · obtain ⟨⟨_, s0⟩, hsc, h⟩ := bind_ok_inv h
@@ -255,7 +260,7 @@ private theorem offer_plan_branch_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (n
 
 theorem offer_after_tick_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now eff : U64) o s'
     (h : Tcp.offer_after_tick mem s at' now eff = ok (o, s')) (hq : HostOk lw s) : HostOk lw s' := by
-  unfold Tcp.offer_after_tick at h
+  simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
   obtain ⟨⟨o0, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   cases o0 with
@@ -281,7 +286,7 @@ theorem offer_after_tick_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now eff : 
 
 theorem offer_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.offer mem s at' now = ok (o, s')) : HostOk lw s' := by
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o0, back0⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
@@ -309,7 +314,7 @@ theorem clear_deferred_queue (s s' : Tcp M Bf Rn Rw Ow)
 
 theorem maybe_clear_deferred_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
     (hq : HostOk lw s) (h : Tcp.maybe_clear_deferred mem s now = ok s') : HostOk lw s' := by
-  unfold Tcp.maybe_clear_deferred at h
+  simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at h
   split at h
   · exact clear_deferred_queue lw _ _ hq h
   · rw [← ok_inj h]; exact hq

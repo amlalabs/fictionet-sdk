@@ -47,6 +47,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -138,7 +139,7 @@ private theorem owe_with_ts_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.clock = s.clock := by
-  unfold Tcp.owe_with_ts at howe
+  simp only [TcpEffect.Tcp.owe_with_ts_eq] at howe
   obtain ⟨⟨places, back⟩, -, howe⟩ := bind_ok_inv howe
   change (if s.owed_len >= Slice.len places then _ else _) = ok s' at howe
   split at howe

@@ -26,6 +26,9 @@ import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.SendOfOwed
 import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Effect.Tcp.WriteChosen
+import TcpLayer.Effect.Tcp.WriteReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -269,7 +272,7 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
           ok ({ s with owed_start := a, owed_len := d,
                        deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
                        deferred_at := popDeferredAt s }, out') := by
-        unfold Tcp.write_reset
+        simp only [TcpEffect.Tcp.write_reset_eq]
         simp [htake, hab, hts, lift, hw, outgoing]
       have hlen' : out'.length = 20 := by
         have h1 : (tcpOcts out'.val).length = out'.length := by simp [tcpOcts, Slice.length]
@@ -331,7 +334,7 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
           ok ({ s with owed_start := a, owed_len := d,
                        deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
                        deferred_at := popDeferredAt s }, out') := by
-        unfold Tcp.write_reset
+        simp only [TcpEffect.Tcp.write_reset_eq]
         simp [htake, hab, hts, hadd32, lift, hw, outgoing, ab_ts]
       have hlen' : out'.length = 32 := by
         have h1 : (tcpOcts out'.val).length = out'.length := by simp [tcpOcts, Slice.length]
@@ -395,7 +398,7 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       prepared := Prepared.Nothing }
   have hemit : (tcpTakes mem).LayerInst.emit s now out = ok (s'', out') := by
     change Tcp.write_chosen mem s now out = ok (s'', out')
-    unfold Tcp.write_chosen
+    simp only [TcpEffect.Tcp.write_chosen_eq]
     rw [step_clock_eq, bind_ok]
     have hsp' : (stepped s now).prepared = Prepared.Reset := hs1_prep
     simp only [uncurry_apply_pair, hsp']
@@ -552,7 +555,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       prepared := Prepared.Nothing }
   have hunsent : (tcpTakes mem).LayerInst.unsent s now f = ok s'' := by
     change Tcp.unsent_chosen mem s now = ok s''
-    unfold Tcp.unsent_chosen
+    simp only [TcpEffect.Tcp.unsent_chosen_eq]
     rw [step_clock_eq, bind_ok]
     have hsp' : (stepped s now).prepared = Prepared.Reset := hs1_prep
     simp only [uncurry_apply_pair, hsp']

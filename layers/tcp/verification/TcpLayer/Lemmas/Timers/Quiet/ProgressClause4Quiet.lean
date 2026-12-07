@@ -35,6 +35,9 @@ import TcpLayer.Lemmas.Timers.Quiet.UnvisitedQuietWfStep
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -78,7 +81,7 @@ private theorem offer_after_tick_none_quiet
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s0.rows at_
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
   have h0 := h
-  unfold Tcp.offer_after_tick at h0
+  simp only [TcpEffect.Tcp.offer_after_tick_eq] at h0
   rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
   obtain ⟨⟨⟨reported, advised⟩, row1⟩, htk, -⟩ := bind_ok_inv h0
   rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s0 at_ _ eff _ row1 back0 reported advised
@@ -128,7 +131,7 @@ private theorem offer_none_quiet
     obtain ⟨row', h1, h2, h3, h4⟩ := hsuf
     exact ⟨row', h1, h2, fun hlt => by rw [← heff_v]; exact h3 (heff_v ▸ hlt),
       fun hne => by rw [← heff_v]; exact h4 hne⟩
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
@@ -288,7 +291,7 @@ private theorem choose_len_loop0_none_quiet
           cases o0 with
           | none =>
             exfalso
-            unfold Tcp.offer at hoff
+            simp only [TcpEffect.Tcp.offer_eq] at hoff
             simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
             rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
             obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hoff)
@@ -446,7 +449,7 @@ private theorem choose_len_loop1_none_quiet
           cases o0 with
           | none =>
             exfalso
-            unfold Tcp.offer at hoff
+            simp only [TcpEffect.Tcp.offer_eq] at hoff
             simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
             rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
             obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hoff)
@@ -533,7 +536,7 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
           (r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
         (s2.deferred_mask ≠ 0#u8 → s2 = s_st) := by
       split at hs2
-      · unfold Tcp.maybe_clear_deferred at hs2
+      · simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at hs2
         split at hs2
         · obtain ⟨t', ht', hc', hrows'⟩ := clear_deferred_spec mem laws.rows s_st (fun _ => ⟨count, hcnt_st⟩)
           rw [ht'] at hs2; obtain rfl := ok_inj hs2

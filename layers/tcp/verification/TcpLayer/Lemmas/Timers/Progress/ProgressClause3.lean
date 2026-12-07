@@ -25,6 +25,8 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.PlanNothingExcludesQueuedFin
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.Offer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -153,7 +155,7 @@ theorem offer_none_facts
       row.timers.wake.val < seq.FAR.val →
       row.timers.wake.val ≤ max s.clock.val (callTime now) →
       max s.clock.val (callTime now) ≤ s1.clock.val) := by
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -548,7 +550,7 @@ theorem prepare_none_inv
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     Tcp.choose_len mem s now = ok (none, s') := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (none, s') at hprep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
   cases o with
   | none =>
@@ -579,7 +581,7 @@ theorem prepare_clock_le
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (o, s')) :
     s.clock.val ≤ s'.clock.val := by
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (o, s') at hprep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o_len, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
   obtain ⟨hclk1, _, _, _⟩ := choose_len_facts mem hRows s s1 now o_len count hcnt hfar hcl
   cases o_len with

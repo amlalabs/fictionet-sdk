@@ -21,6 +21,7 @@ import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
+import TcpLayer.Effect.Tcp.Offer
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -364,7 +365,7 @@ theorem offer_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hat : at'.val < n.val) :
     ∃ t', Tcp.offer mem s at' now = ok (none, { s with rows := t' }) ∧
       ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by
-  unfold Tcp.offer
+  simp only [TcpEffect.Tcp.offer_eq]
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
   obtain ⟨o, back, ho, hmut⟩ := hRows.1 s.rows at'
   rw [hmut, bind_ok]

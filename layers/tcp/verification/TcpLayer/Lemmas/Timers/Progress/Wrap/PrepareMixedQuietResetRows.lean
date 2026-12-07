@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareFullDeferredOwedResetStep
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Reset.OfferResetRel
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.Offer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -142,7 +144,7 @@ theorem prepare_mixed_quiet_reset_rows
     cases present with
     | none =>
       refine ⟨none, current, ?_, observed⟩
-      unfold Tcp.offer
+      simp only [TcpEffect.Tcp.offer_eq]
       simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
       rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
     | some row =>
@@ -188,7 +190,7 @@ theorem prepare_mixed_quiet_reset_rows
     let final : Tcp M Bf Rn Rw Ow := { after with prepared := .Nothing }
     have run : m.LayerInst.prepare s now = ok (none, final) := by
       show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      simp only [TcpEffect.Tcp.layer_prepare_eq]
       rw [chosen, bind_ok]
       rfl
     have throughRows := TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq ready rel

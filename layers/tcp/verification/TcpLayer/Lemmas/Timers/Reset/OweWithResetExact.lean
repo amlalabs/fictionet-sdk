@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.After
+import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.TakeOwed
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -555,7 +557,7 @@ theorem owe_with_reset_exact
   have hiv' : i.val = s.owed_len.val + 1 := by simpa using hiv
   let s2 : Tcp M Bf Rn Rw Ow := { s with owed := back places1, owed_len := i }
   have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 := by
-    unfold Tcp.owe_with_ts
+    simp only [TcpEffect.Tcp.owe_with_ts_eq]
     rw [hmut, bind_ok]
     dsimp only [item, abortResetOwed] at hupd
     simp only [uncurry_apply_pair, hnge, ↓reduceIte, hat, bind_ok, hat1, hupd, hi, s2]
@@ -659,9 +661,8 @@ theorem take_owed_exact (s : Tcp M Bf Rn Rw Ow)
       rw [heq, Nat.mod_self]; rfl
   obtain ⟨a, ha, hav, halt⟩ := ha_ex
   refine ⟨o, a, d, ?_, hov, hav, hdv', halt⟩
-  unfold Tcp.take_owed popDeferredAt
+  simp only [TcpEffect.Tcp.take_owed_eq, popDeferredAt]
   rw [(owedLaw laws).as_ref, bind_ok, ho, bind_ok]
-  dsimp only
   rw [ha, bind_ok, hd, bind_ok]
   simp only [lift, bind_ok]
   split <;> rfl

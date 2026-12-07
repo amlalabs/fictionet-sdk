@@ -24,6 +24,7 @@ import DatagramsInterface.Effect.ErroredIpv6
 import DatagramsInterface.Effect.ErroredMessage
 import DatagramsInterface.Effect.ErroredOriginalHeader
 import DatagramsInterface.Lemmas.Read
+import TcpLayer.Effect.Tcp.Report
 
 /-! # Phase 1 ICMP per-function `*_spec` lemmas, quoted-header bridge, and 2-event `HostReads`
 
@@ -157,7 +158,7 @@ theorem report_discards_incomplete_tcp_quote
       change (Slice.len quoted).val < 8
       rw [Slice.len_val]
       simpa [← hq, tcpOcts, Slice.length] using hshort
-    unfold Tcp.report
+    simp only [TcpEffect.Tcp.report_eq]
     by_cases hproto : e.protocol != 6#u8
     · simp only [hproto, ↓reduceIte]
     · by_cases hbytes : Slice.len bs < 2#usize <;>

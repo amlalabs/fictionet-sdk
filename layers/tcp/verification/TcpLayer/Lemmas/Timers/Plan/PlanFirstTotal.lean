@@ -23,6 +23,8 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.LostEdge
 import TcpLayer.Effect.Assemble.RunsLostEdge
+import TcpLayer.Effect.Tcp.PullReportAt
+import TcpLayer.Effect.Tcp.TakesPull
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -372,13 +374,13 @@ theorem pull_nothing_no_pending {laws : TcpStorageLaws mem} {s s' : Tcp M Bf Rn 
     (hpull : (tcpTakes mem).pull s now = ok (.Nothing, s')) :
     ∀ i row, SlotSome mem s i row → row.reports.pending = false := by
   change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (.Nothing, s') at hpull
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at hpull
+  simp only [TcpEffect.Tcp.takes_pull_eq] at hpull
   cases hro : s.reports_owed with
   | false =>
     exact hQ.reports_owed_sound hro
   | true =>
     simp only [hro, ↓reduceIte] at hpull
-    unfold Tcp.pull_report_at Tcp.pull_report at hpull
+    simp only [TcpEffect.Tcp.pull_report_at_eq, Tcp.pull_report] at hpull
     rw [step_clock_eq, bind_ok] at hpull
     simp only [uncurry_apply_pair] at hpull
     have hrs : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl

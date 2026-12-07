@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Row.TwLive.RowTwOfRel
 import TcpLayer.Lemmas.Timers.Tick.TwLive
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,7 +74,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := by
       by_cases hdm : ((stepped s now).deferred_mask != 0#u8) = true
       · simp only [hdm, ↓reduceIte] at hs2
-        unfold Tcp.maybe_clear_deferred at hs2
+        simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at hs2
         by_cases hne : ((stepped s now).deferred_at != effNow s now) = true
         · simp only [hne, ↓reduceIte] at hs2
           obtain ⟨s', hcd, rel'⟩ := TcpLayerTopTimersDeferred.clear_deferred_keeps relSt
@@ -196,7 +198,7 @@ theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at prep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at prep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at prep
   obtain ⟨⟨o, s1⟩, hcl, prep⟩ := bind_ok_inv prep; simp only [uncurry_apply_pair] at prep
   obtain ⟨hclk_ge, _, _, _⟩ := choose_len_facts mem laws.rows s s1 now o count hcnt
     rel.clock_inv.clock_lt_far hcl

@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -193,7 +194,7 @@ theorem owe_with_reset_exact_local
   have hiv' : i.val = s.owed_len.val + 1 := by simpa using hiv
   let s2 : Tcp M Bf Rn Rw Ow := { s with owed := back places1, owed_len := i }
   have howe : Tcp.owe_with_ts mem s ends (.Reset sq) tos hop ts_present ts_val ts_ecr = ok s2 := by
-    unfold Tcp.owe_with_ts
+    simp only [TcpEffect.Tcp.owe_with_ts_eq]
     rw [hmut, bind_ok]
     dsimp only [item, abortResetOwed] at hupd
     simp only [uncurry_apply_pair, hnge, ↓reduceIte, hat, bind_ok, hat1, hupd, hi, s2]

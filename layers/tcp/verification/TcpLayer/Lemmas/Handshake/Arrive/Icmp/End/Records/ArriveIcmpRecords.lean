@@ -54,6 +54,8 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Report
+import TcpLayer.Effect.Tcp.TakesArrive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -99,7 +101,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
       (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s') := fun s' hrep => by
     simp only [tcpTakes,
-      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
+      TcpEffect.Tcp.takes_arrive_eq,
       hclk, bind_ok, uncurry_apply_pair, s1]
     rw [hrep, bind_ok]
   have hnoop : Tcp.report mem s1 e = ok s1 →
@@ -126,7 +128,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨.Done, s1, harr, trivial, Or.inl ⟨[ev], ⟨hRel', rfl, hwit⟩, hAt, hOT, (fun h0 => by cases h0),
         (fun _ h0 => by cases h0)⟩⟩
   by_cases hpr : e.protocol != 6#u8
-  · refine hnoop (by unfold Tcp.report; simp only [hpr, ↓reduceIte]) ?_
+  · refine hnoop (by simp only [TcpEffect.Tcp.report_eq]; simp only [hpr, ↓reduceIte]) ?_
     intro hproto
     have hsix : e.protocol = 6#u8 := UScalar.eq_of_val_eq (by simpa [tcpErroredOf] using hproto)
     simp [hsix] at hpr
@@ -134,7 +136,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     have hproto6 : (tcpErroredOf e).protocol = 6 := by simp [tcpErroredOf, hpr6]
     obtain ⟨bs, hbs, hbs_shape, hbs_read, hbs_bounds⟩ := errored_bytes_spec e
     by_cases hlen2 : Slice.len bs < 2#usize
-    · refine hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2]) ?_
+    · refine hnoop (by simp only [TcpEffect.Tcp.report_eq]; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2]) ?_
       intro _ _ pair
       have hlt : (Slice.len bs).val < 2 := hlen2
       have hshort : ¬ 2 ≤ (tcpErroredOf e).control.bytes.length := by
@@ -168,7 +170,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
         cases hoqe : oqe with
         | none =>
           rw [hoqe] at hqe
-          refine hnoop (by unfold Tcp.report; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8, horig, hqe]) ?_
+          refine hnoop (by simp only [TcpEffect.Tcp.report_eq]; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8, horig, hqe]) ?_
           intro _ _ pair
           have hshort := hqe_short hoqe
           have hprojected : (tcpErroredOf e).originalHeader.length <
@@ -186,7 +188,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
             let b : Bool := quotedNetworkIpv6 net
             by_cases hv6b : v6 != b
             · refine hnoop (by
-                unfold Tcp.report
+                simp only [TcpEffect.Tcp.report_eq]
                 cases net <;>
                   simp only [v6, b, quotedNetworkIpv6, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
                     horig, hqe, uncurry_apply_pair, hnet, hv6_res, hv6b] at hv6b ⊢
@@ -243,7 +245,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                       if row2.reports.pending then
                         ok { s1 with rows := row_mut_back (some row2), reports_owed := true }
                       else ok { s1 with rows := row_mut_back (some row2) }) := by
-                unfold Tcp.report
+                simp only [TcpEffect.Tcp.report_eq]
                 simp only [lift, bind_ok] at hi7_eq hi13_eq hqseq_eq hqt_eq
                 obtain ⟨v1, h1, hi7_eq⟩ := TcpLayerScoreboard.bind_ok_inv hi7_eq
                 obtain rfl := ok_inj hi7_eq

@@ -37,6 +37,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -365,7 +367,7 @@ theorem offer_tw_live
   have hcall := TcpLayerStepClock.clockAt_val asked
   have hasked : (TcpLayerStepClock.clockAt asked).val ≤ eff.val := by rw [← heff, effNow_val]; omega
   have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -388,7 +390,7 @@ theorem offer_tw_live
     · simp only [hle, ↓reduceIte] at h
       have hlev : r.incarnation.timers.wake.val ≤ e2.val := hle
       obtain ⟨_, hread0⟩ := hRows.2.1 s.rows at_ r back0 hmut0 r
-      unfold Tcp.offer_after_tick at h
+      simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
       obtain ⟨o1, back1, hrow1, hmut1⟩ := hRows.1 (back0 (some r)) at_
       rw [hread0 at_] at hrow1; simp only [↓reduceIte] at hrow1
       obtain rfl := ok_inj hrow1
@@ -540,7 +542,7 @@ theorem choose_len_loop0_tw
         cases o0' with
         | none =>
           exfalso
-          unfold Tcp.offer at hoff
+          simp only [TcpEffect.Tcp.offer_eq] at hoff
           simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
           rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
           cases (Prod.mk.inj (ok_inj hoff)).1
@@ -611,7 +613,7 @@ theorem choose_rows_cold_loop_tw
         cases o0' with
         | none =>
           exfalso
-          unfold Tcp.offer at hoff
+          simp only [TcpEffect.Tcp.offer_eq] at hoff
           simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
           rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
           cases (Prod.mk.inj (ok_inj hoff)).1

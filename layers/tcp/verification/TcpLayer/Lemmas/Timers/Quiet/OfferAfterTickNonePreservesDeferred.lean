@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.PlanRow
+import TcpLayer.Effect.Tcp.OfferReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -636,7 +637,7 @@ theorem offerTail_none_preserves_deferred
     | false =>
       exfalso
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      unfold Tcp.offer_reset at h
+      simp only [TcpEffect.Tcp.offer_reset_eq] at h
       obtain ⟨sl, hsl, h⟩ := bind_ok_inv h
       have hpos : 0 < sl.length := hcap sl hsl
       have hnot_ge : ¬ (s.owed_len >= Slice.len sl) := by

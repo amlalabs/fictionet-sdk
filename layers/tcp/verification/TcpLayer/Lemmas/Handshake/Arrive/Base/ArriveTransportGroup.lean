@@ -33,6 +33,8 @@ import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -412,7 +414,7 @@ theorem owe_with_ts_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (howe : Tcp.owe_with_ts mem s ends reply tos hop tp tv te = ok s') :
     s'.clock = s.clock := by
-  unfold Tcp.owe_with_ts at howe
+  simp only [TcpEffect.Tcp.owe_with_ts_eq] at howe
   obtain ⟨⟨places, back⟩, -, howe⟩ := TcpLayerScoreboard.bind_ok_inv howe
   change (if s.owed_len >= Slice.len places then _ else _) = ok s' at howe
   split at howe
@@ -640,7 +642,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [UScalarTy.numBits]
         rw [Nat.mod_mod, hw0_eq]; simp only [Nat.reducePow]; omega
       exact ⟨w0, i2, by rwa [hbe0], hi2, UScalar.eq_of_val_eq hsp_nat, UScalar.eq_of_val_eq hdp_nat⟩
-    unfold Tcp.take
+    simp only [TcpEffect.Tcp.take_eq]
     rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
     by_cases h20 : Slice.len bytes >= 20#usize
     · simp only [h20, ↓reduceIte]

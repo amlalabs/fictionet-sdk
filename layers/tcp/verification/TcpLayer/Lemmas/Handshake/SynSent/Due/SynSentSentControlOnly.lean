@@ -33,6 +33,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -333,7 +334,7 @@ theorem listen_syn_would_owe_reset_equiv
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) :
     Tcp.listen_syn_would_owe_reset mem a at_ sg mss =
       Tcp.listen_syn_would_owe_reset mem b at_ sg mss := by
-  unfold Tcp.listen_syn_would_owe_reset
+  simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
 
 /-- Quiet-row `tick_row_for_take` lemma for `after0` when `current` is quiet

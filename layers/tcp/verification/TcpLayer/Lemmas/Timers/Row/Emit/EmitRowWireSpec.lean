@@ -36,6 +36,8 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Tcp.TxIpFields
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.WriteChosen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -108,7 +110,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
   have hprep := prep
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
   cases o with
   | none => cases (Prod.mk.inj (ok_inj hprep)).1
@@ -408,7 +410,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     { s' with rows := back0 (some row'), turn := turn', prepared := .Nothing }
   have hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') := by
     change Tcp.write_chosen mem s' now out = ok (s'', out')
-    unfold Tcp.write_chosen
+    simp only [TcpEffect.Tcp.write_chosen_eq]
     rw [step_clock_eq, bind_ok]
     simp only [uncurry_apply_pair, hstep_s', selected, heff_eq]
     rw [hmut0, bind_ok]; simp only [uncurry_apply_pair]

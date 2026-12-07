@@ -24,6 +24,9 @@ import DatagramsInterface.Effect.ErroredBytes
 import DatagramsInterface.Effect.ErroredIpv6
 import DatagramsInterface.Effect.ErroredOriginalHeader
 import DatagramsInterface.Effect.ErroredQuoted
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.Report
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -163,7 +166,7 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     Tcp.report mem s e = ok s := by
-  unfold Tcp.report
+  simp only [TcpEffect.Tcp.report_eq]
   by_cases hproto : e.protocol != 6#u8
   · simp only [hproto, ↓reduceIte]
   · simp only [hproto, Bool.false_eq_true, ↓reduceIte]
@@ -316,7 +319,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
       cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, bind_ok]
     · simp only [hpos, hdm, hgt, hne0, decide_true, Bool.true_or, ↓reduceIte, bind_ok,
         uncurry_apply_pair]
-      unfold Tcp.maybe_clear_deferred
+      simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
       by_cases hneq : s.deferred_at != TcpLayerStepClock.clockAt now
       · simp only [hneq, ↓reduceIte]
         unfold Tcp.clear_deferred
@@ -344,7 +347,7 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
       cases hts : o.ts_present <;> simp [owedLen, hts, fixed_len_add_12, bind_ok]
     · simp only [hpos, hdm, hgt, hne0, decide_true, Bool.true_or, ↓reduceIte, bind_ok,
         uncurry_apply_pair]
-      unfold Tcp.maybe_clear_deferred
+      simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
       by_cases hneq : s.deferred_at != s.clock
       · simp only [hneq, ↓reduceIte]
         unfold Tcp.clear_deferred
@@ -382,7 +385,7 @@ private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
   have htg_idem : Tcp.take_general mem sClk net bytes syns false now1 =
       Tcp.take_general mem s net bytes syns false now := by
     rw [TcpLayerTakeGeneral.take_general_step mem s, ← TcpLayerStepClock.stepped_eq]; rfl
-  unfold Tcp.take
+  simp only [TcpEffect.Tcp.take_eq]
   rw [hsc, bind_ok]
   simp only [uncurry_apply_pair]
   rw [← htg_idem]

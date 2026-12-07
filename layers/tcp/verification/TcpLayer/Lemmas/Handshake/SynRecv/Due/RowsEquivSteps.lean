@@ -26,6 +26,8 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -124,7 +126,7 @@ theorem listen_syn_would_owe_reset_equiv
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) :
     Tcp.listen_syn_would_owe_reset mem a at_ sg mss =
       Tcp.listen_syn_would_owe_reset mem b at_ sg mss := by
-  unfold Tcp.listen_syn_would_owe_reset
+  simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
 
 theorem owe_with_ts_equiv
@@ -136,7 +138,7 @@ theorem owe_with_ts_equiv
     ∃ a', Tcp.owe_with_ts mem a ends reply tos hop ts_p ts_v ts_e = ok a' ∧
       TcpRowsEquiv mem a' b' := by
   obtain ⟨hoved, hstart, hlen, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, hgen⟩ := hobs
-  unfold Tcp.owe_with_ts at howe ⊢
+  simp only [TcpEffect.Tcp.owe_with_ts_eq] at howe ⊢
   obtain ⟨⟨places, back⟩, hasm, howe⟩ := bind_ok_inv howe
   rw [hoved, hasm, bind_ok]; simp only [uncurry_apply_pair] at howe ⊢
   have hfull_iff : a.owed_len >= Slice.len places ↔ b.owed_len >= Slice.len places := by rw [hlen]

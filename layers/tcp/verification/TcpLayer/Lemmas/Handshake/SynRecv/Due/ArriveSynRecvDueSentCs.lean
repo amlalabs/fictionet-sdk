@@ -143,6 +143,7 @@ import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Effect.Tcp.TakesArrive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -472,7 +473,7 @@ theorem arrive_take_unicast_inv
           else Tcp.take mem after net bytes sy eff) >>= fun p => ok (.Done, p.2)) := by
     change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem after eff (.Upward (.Transport proto dg)) = _
-    simp only [Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive]
+    simp only [TcpEffect.Tcp.takes_arrive_eq]
     rw [TcpLayerHost.transport_network_readback dg src dst net haddr hnet]
     split
     · exfalso

@@ -23,6 +23,11 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
+import TcpLayer.Effect.Tcp.OfferReset
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -91,7 +96,7 @@ private theorem maybe_clear_deferred_readback
     s1.owed_len = s.owed_len ∧
     (s1.deferred_mask ≠ 0#u8 → s1.deferred_at = eff) ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n := by
-  unfold Tcp.maybe_clear_deferred at hmcd
+  simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at hmcd
   by_cases hne : (s.deferred_at != eff) = true
   · simp only [hne, ↓reduceIte] at hmcd
     obtain ⟨t', ht', hc', _⟩ :=
@@ -118,7 +123,7 @@ private theorem owe_with_ts_reset_some
     s2.deferred_mask = s.deferred_mask ∧
     s2.deferred_at = s.deferred_at := by
   obtain ⟨_, hm0, _⟩ := (owedLaw laws).as_mut s.owed
-  unfold Tcp.owe_with_ts at h
+  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
   obtain ⟨⟨places, _⟩, hm, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   rw [hm0] at hm
@@ -143,9 +148,8 @@ private theorem offer_reset_some_readback
     ∃ head,
       Slice.index_usize ((owedLaw laws).view s1.owed) s1.owed_start = ok head ∧
       len = owedHdrLen head := by
-  unfold Tcp.offer_reset at h
+  simp only [TcpEffect.Tcp.offer_reset_eq] at h
   rw [(owedLaw laws).as_ref, bind_ok] at h
-  dsimp only at h
   by_cases hge : s.owed_len >= Slice.len ((owedLaw laws).view s.owed)
   · simp only [hge, ↓reduceIte] at h
     cases (Prod.mk.inj (ok_inj h)).1
@@ -243,7 +247,7 @@ private theorem offer_some_reset_readback
     ∃ head,
       Slice.index_usize ((owedLaw laws).view s1.owed) s1.owed_start = ok head ∧
       len = owedHdrLen head := by
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := laws.rows.1 s.rows at_
   rw [hmut0, bind_ok] at h
@@ -269,7 +273,7 @@ private theorem offer_some_reset_readback
           omega
       by_cases hle : row.timers.wake <= eff
       · simp only [hle, ↓reduceIte] at h
-        unfold Tcp.offer_after_tick at h
+        simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
         obtain ⟨_, hread0⟩ := laws.rows.2.1 s.rows at_ row back0 hmut0 row
         have hat0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ =
             ok (some row) := by

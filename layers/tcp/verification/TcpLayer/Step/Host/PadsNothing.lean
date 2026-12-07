@@ -18,6 +18,8 @@ import TcpLayer.Lemmas.Queue.ChooseLenQueue
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.SendOf
 import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.Tcp.LayerHeader
+import TcpLayer.Effect.Tcp.LayerPrepare
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -114,7 +116,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     refine ⟨{ len := fictionet_proto_tcp.segment.FIXED_LEN, requested := r, least := 0#usize },
       { s1 with prepared := Prepared.Reset }, ?_⟩
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    simp only [TcpEffect.Tcp.layer_prepare_eq]
     rw [hc, bind_ok]
     simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
   | true =>
@@ -132,7 +134,7 @@ theorem owes_prepare_while_owed (s : Tcp M Bf Rn Rw Ow) (now : U64)
     refine ⟨{ len := len32, requested := r, least := 0#usize },
       { s1 with prepared := Prepared.Reset }, ?_⟩
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    simp only [TcpEffect.Tcp.layer_prepare_eq]
     rw [hc, bind_ok]
     simp [hs1_owed, hs1_start, lw.as_ref, ho, hr]
 
@@ -173,7 +175,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
 link). -/
 theorem pads_nothing : Machines.Calls.PadsNothing (tcpTakes mem) (fun _ => True) := by
   intro s rq hd _ h
-  simp [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header] at h
+  simp [TcpEffect.Tcp.layer_header_eq] at h
 
 end room
 

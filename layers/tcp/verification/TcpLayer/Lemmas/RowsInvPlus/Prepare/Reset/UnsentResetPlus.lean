@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Generation.Emit
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.UnsentChosen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -193,7 +194,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   have hci := H.clock_inv
   have hq := H.host_queue
   have hrc : Tcp.unsent_chosen mem s now = ok s'' := hunsent
-  unfold Tcp.unsent_chosen at hrc
+  simp only [TcpEffect.Tcp.unsent_chosen_eq] at hrc
   rw [step_clock_eq, bind_ok] at hrc
   let s1 := stepped s now
   have hs1_prep : s1.prepared = Prepared.Reset := by unfold s1 stepped; split <;> exact hp

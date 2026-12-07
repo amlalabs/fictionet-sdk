@@ -35,6 +35,19 @@ import TcpLayer.Effect.Tcp.EndsOf
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.SendOfOwed
 import TcpLayer.Effect.Tcp.SendOfWith
+import TcpLayer.Effect.Tcp.LayerDeferred
+import TcpLayer.Effect.Tcp.LayerEmit
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.LayerUnblocked
+import TcpLayer.Effect.Tcp.LayerWake
+import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.TakeOwed
+import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.TakesPull
+import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Effect.Tcp.WriteReset
+import TcpLayer.Effect.Tcp.WriteChosen
+import TcpLayer.Effect.Tcp.DeferredChosen
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -189,7 +202,7 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
       QueueMatch lw cap s' (q ++ [.reply arr (owedSentSeg o) (owedBytes o)]) ∧
       s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
       s'.deferred_mask = s.deferred_mask := by
-  unfold Tcp.owe_with_ts
+  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, hback⟩ := lw.as_mut s.owed
   rw [hmut, bind_ok]
   simp only [uncurry]
@@ -670,8 +683,8 @@ theorem tcp_meets_rfc {Secret : Type}
       | ProbeDue p pn =>
         have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
             mem s now (.ProbeDue p pn) = ok (.Done, sClk) := by
-          unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-          dsimp only; rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
+          simp only [TcpEffect.Tcp.takes_arrive_eq]
+          rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
         let ev : TcpProtoSpec.HostCalls.CallsEv Msg :=
           .unmatchedPath t (toAddrN pn.source) (toAddrN pn.destination) pn.tos.val pn.mtu.val
         have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=
@@ -701,8 +714,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have hrep_e := report_closed hRows' sClk n hcl_clk e
           have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
               mem s now (.Upward (.Error proto e)) = ok (.Done, sClk) := by
-            unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
-            dsimp only
+            simp only [TcpEffect.Tcp.takes_arrive_eq]
             rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hrep_e, bind_ok]
           let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .unmatchedIcmp t (erroredN e)
           have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=
@@ -991,7 +1003,7 @@ theorem tcp_meets_rfc {Secret : Type}
                   refine ⟨{ len := owedLen o, requested := rq, least := 0#usize },
                     { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }, ?_⟩
                   show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-                  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+                  simp only [TcpEffect.Tcp.layer_prepare_eq]
                   change Tcp.choose_len mem s now =
                     ok (some (owedLen o),
                       { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }) at hclen
@@ -1146,7 +1158,7 @@ theorem tcp_meets_rfc {Secret : Type}
       intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
       have hpull : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
           mem s now = ok (.Nothing, s) := by
-        unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+        simp only [TcpEffect.Tcp.takes_pull_eq]
         simp [hrep_s]
       refine ⟨.Nothing, s, [], hpull, ?_, (fun _ he => by cases he),
         (fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _),
@@ -1183,7 +1195,7 @@ theorem tcp_meets_rfc {Secret : Type}
         let s1 : Tcp M Bf Rn Rw Ow := { s with rows := t', prepared := .Nothing }
         have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
             mem s now = ok (none, s1) := by
-          unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+          simp only [TcpEffect.Tcp.layer_prepare_eq]
           simp only [hclen, bind_ok, uncurry, s1]
         have hqm1 : QueueMatch lw cap s1 [] :=
           { cap_eq := hqm.cap_eq, cap_pos := hqm.cap_pos, cap_add := hqm.cap_add,
@@ -1247,7 +1259,7 @@ theorem tcp_meets_rfc {Secret : Type}
           · simp [s1, sClk, hgt]
         have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
             mem s now = ok (some hd, s1) := by
-          unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+          simp only [TcpEffect.Tcp.layer_prepare_eq]
           change Tcp.choose_len mem s now = ok (some (owedLen o), s1) at hclen
           simp only [hclen, bind_ok, uncurry, s1, hd, lw.as_ref, ho, hrq]
         have hqm1 : QueueMatch lw cap s1 (.reply a r bs :: rest) :=
@@ -1277,7 +1289,7 @@ theorem tcp_meets_rfc {Secret : Type}
             obtain ⟨o', s2, htake, hr_eq, hbs_eq, ha_dest, ha_src, hqm2, hrows2, hrep2, hdef2⟩ :=
               take_owed_pop_spec lw hqm1
             have ho_eq : o' = o := by
-              unfold Tcp.take_owed at htake
+              simp only [TcpEffect.Tcp.take_owed_eq] at htake
               dsimp only [s1] at htake
               rw [lw.as_ref, bind_ok, ho, bind_ok] at htake
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -1287,7 +1299,7 @@ theorem tcp_meets_rfc {Secret : Type}
             subst o'
             obtain ⟨out', hwr, hout'_len, hout'_octs, -⟩ := owed_write_spec o out hout
             have hwrite_reset : Tcp.write_reset mem s1 out = ok (s2, out') := by
-              unfold Tcp.write_reset
+              simp only [TcpEffect.Tcp.write_reset_eq]
               rw [htake, bind_ok]
               cases hts : o.ts_present <;>
                 simp only [hts, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
@@ -1296,8 +1308,7 @@ theorem tcp_meets_rfc {Secret : Type}
             let s3 : Tcp M Bf Rn Rw Ow := { s2 with prepared := .Nothing }
             have hemit : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
                 mem s1 now out = ok (s3, out') := by
-              unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-                Tcp.write_chosen
+              simp only [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq]
               rw [hs1_sc, bind_ok]
               simp [s1, s3, hwrite_reset]
             let t' : Nat := rfc.clock (l ++ []) now
@@ -1346,7 +1357,7 @@ theorem tcp_meets_rfc {Secret : Type}
             obtain ⟨o', s2, htake, hr_eq, hbs_eq, ha_dest, ha_src, hqm2, hrows2, hrep2, hdef2⟩ :=
               take_owed_pop_spec lw hqm1
             have ho_eq : o' = o := by
-              unfold Tcp.take_owed at htake
+              simp only [TcpEffect.Tcp.take_owed_eq] at htake
               dsimp only [s1] at htake
               rw [lw.as_ref, bind_ok, ho, bind_ok] at htake
               obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -1358,7 +1369,7 @@ theorem tcp_meets_rfc {Secret : Type}
             have huns : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
                 mem s1 now f = ok s3 := by
               change Tcp.unsent_chosen mem s1 now = _
-              unfold Tcp.unsent_chosen
+              simp only [TcpEffect.Tcp.unsent_chosen_eq]
               rw [hs1_sc, bind_ok]
               simp [s1, s3, htake]
             let t' : Nat := rfc.clock (l ++ []) now
@@ -1407,8 +1418,7 @@ theorem tcp_meets_rfc {Secret : Type}
               { s1 with prepared := .Nothing, deferred_mask := DEFERRED_OWED, deferred_at := eff }
             have hdef_call : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
                 mem s1 now = ok s3 := by
-              unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
-                Tcp.deferred_chosen
+              simp only [TcpEffect.Tcp.layer_deferred_eq, TcpEffect.Tcp.deferred_chosen_eq]
               rw [hs1_sc, bind_ok]
               simp [s1, s3, eff, hset, lift]
             have hqm3 : QueueMatch lw cap s3 (.reply a r bs :: rest) :=
@@ -1425,7 +1435,7 @@ theorem tcp_meets_rfc {Secret : Type}
       rcases hdef_s with hdm0 | ⟨hdmo, hpos⟩
       · refine ⟨s, ?_, q, hcl, hrep_s, Or.inl hdm0, hqm, hoq, hprs, hnd, hnc, hk⟩
         show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok s
-        unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+        simp only [TcpEffect.Tcp.layer_unblocked_eq]
         simp [hdm0]
       · have hne0 : (DEFERRED_OWED != 0#u8) = true := by rewrite [DEFERRED_OWED_eq]; decide
         have hmor : (DEFERRED_OWED &&& DEFERRED_ROWS) = 0#u8 := by
@@ -1433,8 +1443,8 @@ theorem tcp_meets_rfc {Secret : Type}
         let s1 : Tcp M Bf Rn Rw Ow := { s with deferred_mask := 0#u8, deferred_at := seq.FAR }
         have hunb : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
             mem s = ok s1 := by
-          unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
-            Tcp.clear_deferred
+          simp only [TcpEffect.Tcp.layer_unblocked_eq]
+          unfold Tcp.clear_deferred
           simp [s1, hdmo, hne0, hmor, lift]
         have hqm1 : QueueMatch lw cap s1 q :=
           { cap_eq := hqm.cap_eq, cap_pos := hqm.cap_pos, cap_add := hqm.cap_add,
@@ -1447,7 +1457,7 @@ theorem tcp_meets_rfc {Secret : Type}
       by_cases hpos : s.owed_len > 0#usize
       · rcases hdef_s with hdm0 | ⟨hdmo, _⟩
         · have hw : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
+            simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
             simp [hpos, hdm0, hm0, lift]
           exact ⟨0#u64, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
         · have hmoo : (DEFERRED_OWED &&& DEFERRED_OWED) = DEFERRED_OWED := by
@@ -1456,14 +1466,14 @@ theorem tcp_meets_rfc {Secret : Type}
           have hne0' : ¬ (DEFERRED_OWED = 0#u8) := by rewrite [DEFERRED_OWED_eq]; decide
           obtain ⟨w, hw_ed⟩ := earliest_deferred_closed hRows' s n hcl hpos hdmo _ (lw.as_ref s.owed)
           have hw : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
+            simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
             simp only [hdmo, hmoo, hne0, hne0', decide_false, lift, bind_ok, Bool.and_false,
               Bool.false_eq_true, ↓reduceIte, hw_ed]
           exact ⟨w, hw, fun _ t hnot => absurd (recov hnc hoq hprs hnd t) hnot⟩
       · have hdef0 : s.deferred_mask = 0#u8 :=
           hdef_s.resolve_right (fun ⟨_, h⟩ => hpos h)
         have hw : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok seq.FAR := by
-          unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
+          simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
           simp only [hpos, hdef0, hm0, lift, bind_ok, decide_false, Bool.false_and,
             bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcl.1]
           simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' s n hcl n.val 0#usize (by simp)
@@ -1474,7 +1484,7 @@ theorem tcp_meets_rfc {Secret : Type}
         intro s l h now s' ⟨_, _, hrep_s, _, _, _, _, _, _, _⟩ hpull
         have hpull' : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
             mem s now = ok (.Nothing, s) := by
-          unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+          simp only [TcpEffect.Tcp.takes_pull_eq]
           simp [hrep_s]
         have hpull0 : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
             mem s now = ok (.Taken, s') := hpull
@@ -1508,7 +1518,7 @@ theorem tcp_meets_rfc {Secret : Type}
             rw [hcond, bind_ok, hloop]; simp [hdef0]
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+            simp only [TcpEffect.Tcp.layer_prepare_eq]
             simp only [hclen, bind_ok, uncurry]
           have hprep0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (none, s') := hprep
@@ -1517,7 +1527,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
           have hw' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
               mem { s with rows := t', prepared := .Nothing } = ok seq.FAR := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
+            simp only [TcpEffect.Tcp.layer_wake_eq, Tcp.earliest]
             simp only [hnotpos, hdef0, hm0, lift, bind_ok, decide_false, Bool.false_and,
               bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hcl'.1]
             simpa [hdef0, TcpLayerHostWalks.walk] using earliest_loop_closed hRows' { s with rows := t', prepared := .Nothing }
@@ -1545,7 +1555,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (some { len := owedLen o, requested := rq, least := 0#usize },
                 { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }) := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+            simp only [TcpEffect.Tcp.layer_prepare_eq]
             change Tcp.choose_len mem s now =
               ok (some (owedLen o),
                 { sClk with rows := t', deferred_mask := dm', deferred_at := da', prepared := .Reset }) at hclen
@@ -1573,7 +1583,7 @@ theorem tcp_meets_rfc {Secret : Type}
             (by simp) (by simpa using hat0) hcl
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare Tcp.choose_len
+            simp only [TcpEffect.Tcp.layer_prepare_eq, Tcp.choose_len]
             simp only [TcpLayerStepClock.clock_at_eq, hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
             have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
               simp only [at0]; split <;> rfl
@@ -1613,7 +1623,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (some { len := owedLen o, requested := rq, least := 0#usize },
                 s1) := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+            simp only [TcpEffect.Tcp.layer_prepare_eq]
             change Tcp.choose_len mem s now = ok (some (owedLen o), s1) at hclen
             simp only [hclen, bind_ok, uncurry, s1, lw.as_ref, ho, hrq]
           have hprep0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -1627,7 +1637,7 @@ theorem tcp_meets_rfc {Secret : Type}
               entry := hqm_clk.entry }
           obtain ⟨o', s2, htake, -, -, -, -, hqm2, -, -, -⟩ := take_owed_pop_spec lw hqm1
           have ho_eq : o' = o := by
-            unfold Tcp.take_owed at htake
+            simp only [TcpEffect.Tcp.take_owed_eq] at htake
             dsimp only [s1] at htake
             rw [lw.as_ref, bind_ok, ho, bind_ok] at htake
             obtain ⟨_, _, htake⟩ := bind_ok_inv htake
@@ -1639,8 +1649,7 @@ theorem tcp_meets_rfc {Secret : Type}
           obtain ⟨out2, hwr, -, -, -⟩ := owed_write_spec o out hout20
           have hemit' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
               mem s1 now out = ok ({ s2 with prepared := .Nothing }, out2) := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-              Tcp.write_chosen Tcp.write_reset
+            simp only [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq, TcpEffect.Tcp.write_reset_eq]
             rw [hs1_sc, bind_ok]
             cases hts : o.ts_present <;>
               simp only [s1, htake, hts, Bool.false_eq_true, ↓reduceIte, fixed_len_add_12, owedLen,
@@ -1673,7 +1682,7 @@ theorem tcp_meets_rfc {Secret : Type}
             (by simp) (by simpa using hat0) hcl
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (none, { s with rows := t', prepared := .Nothing }) := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare Tcp.choose_len
+            simp only [TcpEffect.Tcp.layer_prepare_eq, Tcp.choose_len]
             simp only [TcpLayerStepClock.clock_at_eq, hnotpos, hdef0, decide_false, bne_self_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte, hcl.1, bind_ok]
             have hcond : (if s.turn < n then ok s.turn else ok 0#usize) = ok at0 := by
               simp only [at0]; split <;> rfl
@@ -1707,7 +1716,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have hprep' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
               mem s now = ok (some { len := owedLen o, requested := rq, least := 0#usize },
                 s1) := by
-            unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+            simp only [TcpEffect.Tcp.layer_prepare_eq]
             change Tcp.choose_len mem s now = ok (some (owedLen o), s1) at hclen
             simp only [hclen, bind_ok, uncurry, s1, lw.as_ref, ho, hrq]
           have hprep0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -1728,7 +1737,7 @@ theorem tcp_meets_rfc {Secret : Type}
           have huns' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
               mem s1 now f = ok { s2 with prepared := .Nothing } := by
             change Tcp.unsent_chosen mem s1 now = _
-            unfold Tcp.unsent_chosen
+            simp only [TcpEffect.Tcp.unsent_chosen_eq]
             rw [hs1_sc, bind_ok]
             simp [s1, htake]
           have huns0 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent

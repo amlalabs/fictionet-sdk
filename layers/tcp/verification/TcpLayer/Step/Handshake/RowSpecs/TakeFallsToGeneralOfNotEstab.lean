@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,7 +58,7 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.take mem s net bytes syns now = Tcp.take_general mem s0 net bytes syns false eff by
     obtain ⟨s0, heq, htk⟩ := h
     exact ⟨eff, s0, hclk, heq, htk⟩
-  unfold Tcp.take
+  simp only [TcpEffect.Tcp.take_eq]
   rw [hclk, bind_ok]
   simp only [uncurry_apply_pair]
   by_cases h20 : Slice.len bytes >= 20#usize

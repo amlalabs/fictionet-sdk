@@ -36,6 +36,8 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.Offer
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -344,7 +346,7 @@ theorem prepare_quiet_and_time_wait_due
     cases found with
     | none =>
       refine ⟨none, current, ?_, keep⟩
-      unfold Tcp.offer
+      simp only [TcpEffect.Tcp.offer_eq]
       simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
       rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
     | some row =>
@@ -408,7 +410,7 @@ theorem prepare_quiet_and_time_wait_due
   let after : Tcp M Bf Rn Rw Ow := { scanned with prepared := .Nothing }
   have run : m.LayerInst.prepare s now = ok (none, after) := by
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    simp only [TcpEffect.Tcp.layer_prepare_eq]
     rw [chosen, bind_ok]
     rfl
   obtain ⟨cs, reads, finalRows, notBefore, due⟩ := kept.witness

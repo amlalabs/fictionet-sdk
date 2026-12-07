@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Effect.Tcp.SameEnds
+import TcpLayer.Effect.Tcp.WriteReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -150,7 +151,7 @@ theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨-, henc_eq, henc⟩ := hm
     have hts' : o.ts_present = false := by rw [ho]; exact hts
     have hwr : Tcp.write_reset mem s out = ok (s1, out') := by
-      unfold Tcp.write_reset
+      simp only [TcpEffect.Tcp.write_reset_eq]
       simp [htake, hab, hts', lift, hw, outgoing]
     have hlen' : out'.length = 20 := by
       have h1 : ⟪out'.val⟫.length = out'.length := by simp [Slice.length]

@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Tcp.OfferReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -169,7 +170,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   have hoffer : Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some (owedHdrLen
       (if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
        else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt)), s') := by
-    unfold Tcp.offer_reset
+    simp only [TcpEffect.Tcp.offer_reset_eq]
     rw [(owedLaw laws).as_ref, bind_ok]
     have hnot_ge : ¬ (s.owed_len >= Slice.len ((owedLaw laws).view s.owed)) := by
       intro hge

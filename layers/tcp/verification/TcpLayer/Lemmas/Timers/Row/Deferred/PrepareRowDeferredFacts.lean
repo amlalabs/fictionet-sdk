@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Timers.Row.Deferred.ChooseRowsColdLoopRowDeferredFacts
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.LayerPrepare
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -194,7 +195,7 @@ theorem prepare_row_deferred_facts
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
     ok (some hd, s') at prep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at prep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at prep
   obtain ⟨⟨o, s1⟩, hcl, prep⟩ := bind_ok_inv prep; simp only [uncurry_apply_pair] at prep
   obtain ⟨_, hcnt1, _, _⟩ := choose_len_facts mem laws.rows s s1 now o count hcnt
     rel.clock_inv.clock_lt_far hcl

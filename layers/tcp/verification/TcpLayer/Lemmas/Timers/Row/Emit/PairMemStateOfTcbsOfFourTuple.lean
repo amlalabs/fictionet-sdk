@@ -35,6 +35,8 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -168,7 +170,7 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
               rw [hclk_eq.1]; exact runs
           · rw [hpl1] at hpa; rewrite [PLAN_AGAIN_eq] at hpa; exact absurd hpa (by decide)
     · cases (Prod.mk.inj (ok_inj htail)).1
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o, back⟩, hmut, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   cases o with
@@ -179,7 +181,7 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [active, ↓reduceIte] at h
     · obtain ⟨eff, _, h⟩ := bind_ok_inv h
       split at h
-      · unfold Tcp.offer_after_tick at h
+      · simp only [TcpEffect.Tcp.offer_after_tick_eq] at h
         obtain ⟨⟨o0, _⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
         cases o0 with
         | none => simp only at h; cases (Prod.mk.inj (ok_inj h)).1

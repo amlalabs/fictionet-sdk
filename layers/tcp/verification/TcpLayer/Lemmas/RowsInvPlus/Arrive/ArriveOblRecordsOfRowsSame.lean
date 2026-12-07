@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -274,7 +275,7 @@ theorem take_falls_to_general_of_syn (s : Tcp M Bf Rn Rw Ow)
         Tcp.take_general mem { s with clock := eff } net bytes syns false eff := by
   obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   refine ⟨eff, hclk, ?_⟩
-  unfold Tcp.take
+  simp only [TcpEffect.Tcp.take_eq]
   rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
   by_cases h20 : Slice.len bytes >= 20#usize
   · simp only [h20, ↓reduceIte]

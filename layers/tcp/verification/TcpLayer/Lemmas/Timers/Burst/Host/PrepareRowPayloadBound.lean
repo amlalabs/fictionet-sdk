@@ -50,6 +50,10 @@ import TcpLayer.Effect.Congestion.IdleRestart
 import TcpLayer.Effect.Congestion.CubicIdleRestart
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.User.SynUnsent
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.MaybeClearDeferred
+import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Effect.Tcp.OfferAfterTick
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1066,7 +1070,7 @@ private theorem offer_after_tick_burst_le
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s0.rows at_
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
   have h0 := h
-  unfold Tcp.offer_after_tick at h0
+  simp only [TcpEffect.Tcp.offer_after_tick_eq] at h0
   rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
   obtain ⟨⟨⟨reported, advised⟩, row1⟩, htk, -⟩ := bind_ok_inv h0
   rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s0 at_ _ eff _ row1 back0 reported advised
@@ -1149,7 +1153,7 @@ private theorem offer_burst_le
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst c s1.built len)) := by
-  unfold Tcp.offer at h
+  simp only [TcpEffect.Tcp.offer_eq] at h
   simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -1457,7 +1461,7 @@ theorem choose_len_retryBurst_le
           BurstRowWf lwE s2.clock row) := by
       split at hs2
       · rename_i hdm
-        unfold Tcp.maybe_clear_deferred at hs2
+        simp only [TcpEffect.Tcp.maybe_clear_deferred_eq] at hs2
         split at hs2
         · rename_i hne_at
           have hdm_ne : s_st.deferred_mask ≠ 0#u8 := by simpa [bne_iff_ne] using hdm
@@ -1569,7 +1573,7 @@ theorem prepare_some_retry_spec {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨cs, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨n, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, s') at hprep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
   obtain ⟨hb1, hcnt1, hsome1⟩ := choose_len_retryBurst_le mem laws.rows (runsLaw laws) s s1 now n o
     hcnt hRel.clock_inv.deferred_clock (fun i row hi hr => burstRowWf_of_rel hRel ⟨n, hcnt, hi, hr⟩)

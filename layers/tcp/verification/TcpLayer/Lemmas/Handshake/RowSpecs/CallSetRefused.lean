@@ -36,6 +36,7 @@ import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostSet
 import TcpLayer.Effect.User.ReleaseNagle
 import TcpLayer.Effect.User.SetNagle
+import TcpLayer.Effect.Tcp.TakesArrive
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -197,7 +198,7 @@ theorem arrive_probe_due_with {mem : memory.Memory M Bf Rn Rw Ow}
   let ev : CallsEv Msg := .unmatchedPath t (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
   have harr : (tcpTakes mem).arrive s now (.ProbeDue p pn) = ok (.Done, { s with clock := eff }) := by
     simp only [tcpTakes,
-      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive,
+      TcpEffect.Tcp.takes_arrive_eq,
       hclk, bind_ok, uncurry_apply_pair]
   obtain ⟨hRel', hAt, hOT, hwit⟩ := step_noop_event_with (xs := [.below (.ProbeDue p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
     (unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]))

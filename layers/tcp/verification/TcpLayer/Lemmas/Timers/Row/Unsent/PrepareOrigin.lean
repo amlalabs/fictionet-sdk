@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Effect.Tcp.TxIpFields
+import TcpLayer.Effect.Tcp.LayerPrepare
 
 /-! # TcpLayerTopTimersRowUnsent: the cold IP fields and the origin of prepare_row -/
 
@@ -108,7 +109,7 @@ theorem prepare_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
     have hprep_eq := hprep
     change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
       ok (some hd, s') at hprep_eq
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep_eq
+    simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep_eq
     obtain ⟨⟨o, s1⟩, -, hprep_eq⟩ := bind_ok_inv hprep_eq
     simp only [uncurry_apply_pair] at hprep_eq
     cases o with

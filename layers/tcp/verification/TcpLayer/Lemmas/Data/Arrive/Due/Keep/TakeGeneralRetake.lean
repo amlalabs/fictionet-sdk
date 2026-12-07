@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.UserTimeoutAtFar
 import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.MatchesPeer
+import TcpLayer.Effect.Tcp.OweWithTs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -406,7 +407,7 @@ theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
     (hop : Option U8) (p : Bool) (v e : U32) :
     Tcp.owe_with_ts mem { T with rows := R } ends reply tos hop p v e =
       (do let s ← Tcp.owe_with_ts mem T ends reply tos hop p v e; ok { s with rows := R }) := by
-  unfold Tcp.owe_with_ts
+  simp only [TcpEffect.Tcp.owe_with_ts_eq]
   obtain ⟨back, hmut, -⟩ := (owedLaw laws).as_mut T.owed
   simp only [hmut, bind_ok, uncurry_apply_pair]
   by_cases hfull : T.owed_len >= Slice.len ((owedLaw laws).view T.owed)

@@ -33,6 +33,9 @@ import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Generation.Emit
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Effect.Tcp.LayerPrepare
+import TcpLayer.Effect.Tcp.WriteChosen
+import TcpLayer.Effect.Tcp.WriteReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -86,7 +89,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   have hq := H.host_queue
   -- Read back `write_chosen` on `s` (`prepared = .Reset`)
   have hwc : Tcp.write_chosen mem s now out = ok (s'', out') := hemit
-  unfold Tcp.write_chosen at hwc
+  simp only [TcpEffect.Tcp.write_chosen_eq] at hwc
   rw [step_clock_eq, bind_ok] at hwc
   let s1 := stepped s now
   have hs1_prep : s1.prepared = Prepared.Reset := by unfold s1 stepped; split <;> exact hp
@@ -127,7 +130,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       s_wr.owed_start.val = (s.owed_start.val + 1) % ((owedLaw laws).view s.owed).length ∧
       s_wr.owed_len.val = s.owed_len.val - 1 ∧
       s_wr.owed_start.val < ((owedLaw laws).view s.owed).length := by
-    unfold Tcp.write_reset at hwr
+    simp only [TcpEffect.Tcp.write_reset_eq] at hwr
     obtain ⟨⟨_, s_tk⟩, htk, hwr⟩ := bind_ok_inv hwr
     simp only [uncurry_apply_pair] at hwr
     obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12⟩ :=
@@ -357,7 +360,7 @@ theorem prepare_selected_reset_plus
   have run : m.LayerInst.prepare s now =
       ok (some { len := len, requested := request, least := 0#usize }, after) := by
     show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    simp only [TcpEffect.Tcp.layer_prepare_eq]
     rw [selected, bind_ok]
     simp only [uncurry_apply_pair, prepared, (owedLaw laws).as_ref, bind_ok, headAt, send]
   obtain ⟨readHead, actualRead, indexed⟩ := ok_of_spec
@@ -530,7 +533,7 @@ theorem timerResetColdFallback_plus
   have hprep :
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some hd, s') := run
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep
   simp only [uncurry_apply_pair] at hprep
   cases o with

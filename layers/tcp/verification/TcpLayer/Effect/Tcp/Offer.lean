@@ -1,0 +1,150 @@
+import FictionetLayerTcp.Groups.tick_if_not_deferred
+
+/-! # `Tcp::offer`, the one place proofs read it
+
+`Tcp.offer_eq` states the call as the translation writes it. It is the only
+proof that unfolds `fictionet_layer_tcp.Tcp.offer`.
+-/
+
+open Aeneas Aeneas.Std Result ControlFlow Error
+open fictionet_layer_tcp
+
+set_option autoImplicit false
+
+namespace TcpEffect
+
+/-- `Tcp::offer` as the translation writes it. -/
+theorem Tcp.offer_eq
+    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) («at» : Std.Usize) (now : Std.U64) :
+    fictionet_layer_tcp.Tcp.offer memoryMemoryInst self «at» now =
+      ((do
+      let (o, row_mut_back) ←
+        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+          self.rows «at»
+      match o with
+      | none => let t := row_mut_back none
+                ok (none, { self with rows := t })
+      | some row =>
+        let b ←
+          conn.State.Insts.CoreCmpPartialEqState.eq row.incarnation.state
+            conn.State.TimeWait
+        if (row.incarnation.timers.wake < seq.FAR) || (row.incarnation.tw_at_far &&
+          b)
+        then
+          let eff ← if now < self.clock
+                      then ok self.clock
+                      else ok now
+          if row.incarnation.timers.wake <= eff
+          then
+            let t := row_mut_back o
+            Tcp.offer_after_tick memoryMemoryInst { self with rows := t } «at»
+              now eff
+          else
+            if row.owes
+            then
+              let (r, b1) ←
+                match row.reset with
+                | conn.Reset.None => ok (conn.Reset.None, true)
+                | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, false)
+              if b1
+              then
+                let (i, eff1) ←
+                  if now > self.clock
+                  then ok (now, now)
+                  else ok (self.clock, self.clock)
+                let (planned, row1, b2) ←
+                  plan_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                    { row with reset := r } self.key self.built eff1
+                let (b3, row2, planned1) ←
+                  if planned = PLAN_AGAIN
+                  then
+                    do
+                    let (planned2, row3, b4) ←
+                      plan_row
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+                        self.key b2 eff1
+                    ok (b4, row3, planned2)
+                  else ok (b2, row1, planned)
+                if planned1 != 1#u8
+                then
+                  let t := row_mut_back (some row2)
+                  ok (none, { self with rows := t, built := b3, clock := i })
+                else
+                  let i1 ← output.Built.length b3
+                  let t := row_mut_back (some row2)
+                  ok (some i1,
+                    {
+                      self
+                        with
+                        rows := t,
+                        prepared := (Prepared.Row «at»),
+                        built := b3,
+                        clock := i
+                    })
+              else
+                let t := row_mut_back (some { row with reset := r })
+                Tcp.offer_reset memoryMemoryInst { self with rows := t } «at» now
+            else let t := row_mut_back o
+                 ok (none, { self with rows := t })
+        else
+          if row.owes
+          then
+            let (r, b1) ←
+              match row.reset with
+              | conn.Reset.None => ok (conn.Reset.None, true)
+              | conn.Reset.Owed _ _ _ _ _ _ _ => ok (row.reset, false)
+            if b1
+            then
+              let (i, eff) ←
+                if now > self.clock
+                then ok (now, now)
+                else ok (self.clock, self.clock)
+              let (planned, row1, b2) ←
+                plan_row memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                  { row with reset := r } self.key self.built eff
+              let (b3, row2, planned1) ←
+                if planned = PLAN_AGAIN
+                then
+                  do
+                  let (planned2, row3, b4) ←
+                    plan_row
+                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+                      self.key b2 eff
+                  ok (b4, row3, planned2)
+                else ok (b2, row1, planned)
+              if planned1 != 1#u8
+              then
+                let t := row_mut_back (some row2)
+                ok (none, { self with rows := t, built := b3, clock := i })
+              else
+                let i1 ← output.Built.length b3
+                let t := row_mut_back (some row2)
+                ok (some i1,
+                  {
+                    self
+                      with
+                      rows := t,
+                      prepared := (Prepared.Row «at»),
+                      built := b3,
+                      clock := i
+                  })
+            else
+              let t := row_mut_back (some { row with reset := r })
+              Tcp.offer_reset memoryMemoryInst { self with rows := t } «at» now
+          else let t := row_mut_back o
+               ok (none, { self with rows := t })
+      ) : Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
+
+end TcpEffect

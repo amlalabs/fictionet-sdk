@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Effect.Tcp.OfferReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -180,7 +181,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   have hoffer : Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some (TcpLayerTopTimersReset.owedHdrLen
       (if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
        else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hci.owed_start_lt)), s') := by
-    unfold Tcp.offer_reset
+    simp only [TcpEffect.Tcp.offer_reset_eq]
     rw [(owedLaw laws).as_ref, bind_ok]
     have hnot_ge : ¬ (s.owed_len >= Slice.len ((owedLaw laws).view s.owed)) := by
       intro hge
@@ -691,7 +692,7 @@ theorem offer_tail_reset_or_quiet_plus
           change s.owed_len.val = ((owedLaw laws).view s.owed).length
           omega
         have hfull_run : Tcp.offer_reset mem written i (TcpLayerStepClock.clockAt now) = ok (none, written) := by
-          unfold Tcp.offer_reset
+          simp only [TcpEffect.Tcp.offer_reset_eq]
           rw [(owedLaw laws).as_ref, bind_ok]
           have enough : written.owed_len ≥ Slice.len ((owedLaw laws).view written.owed) := by rw [full]
           simp only [enough, ↓reduceIte]

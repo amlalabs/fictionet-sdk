@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -75,7 +76,7 @@ theorem no_opening_reset_of_flags
     (flags : ((sg.flags &&& arrive.SYN) != 0#u8) = false ∨
       ((sg.flags &&& arrive.RST) != 0#u8) = true) :
     Tcp.listen_syn_would_owe_reset mem s i sg mss = ok false := by
-  unfold Tcp.listen_syn_would_owe_reset
+  simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
   rcases flags with noSyn | rst
   · simp [TcpLayerHas.has_eq sg.flags, noSyn, bind_ok]
   · cases syn : ((sg.flags &&& arrive.SYN) != 0#u8) <;>

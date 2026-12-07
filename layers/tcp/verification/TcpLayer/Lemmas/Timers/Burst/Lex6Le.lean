@@ -17,6 +17,8 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Effect.Tcp.WriteChosen
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -491,7 +493,7 @@ theorem owe_with_burst_fields
     s1.rows = s.rows ∧ s1.clock = s.clock ∧
     s1.deferred_mask = s.deferred_mask ∧ s1.deferred_at = s.deferred_at ∧
     s1.owed_len.val ≤ s.owed_len.val + 1 := by
-  unfold Tcp.owe_with_ts at h
+  simp only [TcpEffect.Tcp.owe_with_ts_eq] at h
   obtain ⟨⟨places, back⟩, _, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   split at h
   · obtain rfl := ok_inj h; exact ⟨rfl, rfl, rfl, rfl, Nat.le_succ _⟩
@@ -594,7 +596,7 @@ theorem write_chosen_row_spec
       s'.clock = effNow s now ∧ s'.rows = back (some after) ∧
       s'.owed_len = s.owed_len ∧ s'.deferred_mask = s.deferred_mask ∧
       s'.deferred_at = s.deferred_at := by
-  unfold Tcp.write_chosen at h
+  simp only [TcpEffect.Tcp.write_chosen_eq] at h
   rw [step_clock_eq, bind_ok] at h; simp only [uncurry_apply_pair] at h
   have hp' : (stepped s now).prepared = Prepared.Row at_ := by unfold stepped; split <;> exact prepared
   have hrs : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl

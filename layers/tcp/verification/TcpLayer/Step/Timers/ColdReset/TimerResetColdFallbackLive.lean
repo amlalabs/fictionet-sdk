@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareFullDeferredOwedResetStep
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Effect.Tcp.LayerPrepare
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -75,7 +76,7 @@ theorem timerResetColdFallback_live
   have hprep :
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some hd, s') := run
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep
   simp only [uncurry_apply_pair] at hprep
   cases o with
