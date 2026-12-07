@@ -96,7 +96,6 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         unreachable_pos := h (.conf .unreachablePos)
         transmits_eq := h (.conf .transmitsEq)
         dad_one := h (.conf .dadOne)
-        loopback_c := h (.conf .loopbackC)
         enhancedDad_c := h (.conf .enhancedDadC)
         timerSlack_eq := h (.conf .timerSlackEq)
         bareIp_false := h (.conf .bareIpFalse)

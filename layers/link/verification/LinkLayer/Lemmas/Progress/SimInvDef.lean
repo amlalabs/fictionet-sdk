@@ -884,7 +884,7 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   have htest := si.test_of_mem ho hst
   have htent : q.nd.tentative o.address = true := by simp [_root_.Link.Calls.NdState.tentative, htest]
   let nonceOpt := if c.enhancedDad then q.nd.dadNonce o.address else none
-  let opts := match nonceOpt with | none => [] | some n => [_root_.Link.Nd.Host.nonceRawOption n]
+  let opts := _root_.Link.Nd.Host.dadNonceOptions nonceOpt
   obtain ⟨ip, icmp, r, w, build_dadNs_encodes_post⟩ := build_dadNs_encodes si.sender_wf htent nonceOpt
   have hsrc := build_dadNs_encodes_post.src_eq
   have hdst := build_dadNs_encodes_post.dst_eq
@@ -896,7 +896,7 @@ theorem sim_step_dadNs {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       dadRefused := fun x => if x = a then none else q.nd.dadRefused x
       missedDeadline := false } }
   have hstep : _root_.Link.Calls.Step c q (.dadNs next_t a opts ip icmp r w) q' :=
-    LinkStep.dadNs_iff.mpr ⟨d, false, { clock_le := Nat.le_trans si.clock_le hle, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, test_eq := htest, sent_lt := by rw [si.transmits_one, hs0]; omega, due_le := hdue, src_eq := hsrc, dst_eq := hdst, encodes := heie, enhanced_opts := fun hed => by dsimp only [opts, nonceOpt, a]; rw [hed]; cases q.nd.dadNonce o.address <;> rfl, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := rfl }⟩
+    LinkStep.dadNs_iff.mpr ⟨d, false, { clock_le := Nat.le_trans si.clock_le hle, ethernet := si.bareIp_false, ipv6_on := si.ipv6_enabled, test_eq := htest, sent_lt := by rw [si.transmits_one, hs0]; omega, due_le := hdue, src_eq := hsrc, dst_eq := hdst, encodes := heie, enhanced_opts := fun hed => by dsimp only [opts, nonceOpt, a]; rw [hed]; rfl, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := rfl }⟩
   have hown_map : q'.nd.own.map (·.address) = q.nd.own.map (·.address) := by
     simp only [q', _root_.Link.Calls.NdState.setTest, List.map_map]
     congr 1; funext x; dsimp only [Function.comp_def]

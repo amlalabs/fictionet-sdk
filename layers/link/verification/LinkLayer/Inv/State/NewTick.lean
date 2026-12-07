@@ -229,7 +229,6 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               configured_mtu_bound := rfl
               transmits_eq := by simp [linkCfg, nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
               dad_one := by simp [nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
-              loopback_c := rfl
               enhancedDad_c := rfl
               timerSlack_eq := rfl
               bareIp_false := rfl

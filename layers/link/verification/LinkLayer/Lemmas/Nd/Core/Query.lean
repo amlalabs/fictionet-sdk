@@ -221,8 +221,8 @@ theorem is_router_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
 structure VictimLoopSpecPost (n : ArrayNd) (most : U8) (best : Usize) (best_rank : U8)
     (best_since : U64) (at' : Usize) (idx : Aeneas.Std.Usize) : Prop where
   run : nd.Nd.victim_loop Mem n.own n.own_len n.cache n.routers n.base_reachable_ms
-    n.reachable_ms n.retrans_ms n.cur_hop_limit n.link_mtu n.dad_transmits n.loopback
-    n.solicitations n.solicit_at n.random n.generation n.dests n.enabled n.enabled_at
+    n.reachable_ms n.retrans_ms n.cur_hop_limit n.link_mtu n.dad_transmits
+    n.solicitations n.solicit_at n.random n.nonces n.generation n.dests n.enabled n.enabled_at
     n.rs_delay n.last_rs n.ns_unheld n.dest_next 8#usize most n.cache.to_slice
     best best_rank best_since at' = ok idx
   idx_le : idx.val ≤ 8
@@ -287,8 +287,8 @@ theorem victim_loop_spec (n : ArrayNd) (most : U8) :
           base_reachable_ms := n.base_reachable_ms, reachable_ms := n.reachable_ms,
           retrans_ms := n.retrans_ms, cur_hop_limit := n.cur_hop_limit,
           link_mtu := n.link_mtu, dad_transmits := n.dad_transmits,
-          loopback := n.loopback, solicitations := n.solicitations,
-          solicit_at := n.solicit_at, random := n.random, generation := n.generation,
+          solicitations := n.solicitations,
+          solicit_at := n.solicit_at, random := n.random, nonces := n.nonces, generation := n.generation,
           dests := n.dests, enabled := n.enabled, enabled_at := n.enabled_at,
           rs_delay := n.rs_delay, last_rs := n.last_rs, ns_unheld := n.ns_unheld,
           dest_next := n.dest_next } nb.address = nd.Nd.is_router Mem n nb.address := rfl

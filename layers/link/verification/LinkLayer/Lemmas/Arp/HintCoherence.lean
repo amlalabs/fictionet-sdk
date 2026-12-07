@@ -102,10 +102,10 @@ def fabricatedHintLink : ArrayLink :=
         cur_hop_limit := 0#u8
         link_mtu := 1500#u32
         dad_transmits := 1#u8
-        loopback := .No
         solicitations := 0#u8
         solicit_at := core.num.U64.MAX
         random := dummyStream
+        nonces := dummyStream
         generation := 0#u64
         dests := Std.Array.repeat 8#usize nd.NO_DEST6
         enabled := .No
@@ -357,10 +357,10 @@ private theorem slice_getElem_eq_array (s : ArrayLink) (i : Nat) :
 /-- `Link::new` establishes `LinkCoherent` for every constructed link. -/
 theorem link_new_coherent (config : memory.Config) (arenas : ArrayArenas)
     (medium : Medium) (address : Std.Array U8 6#usize)
-    (source : fictionet_core.entropy.NdSource) (deviceMtu : U32) (s : ArrayLink)
-    (h : Link.new Mem config arenas medium address source deviceMtu = ok (some s)) :
+    (sources : Sources) (deviceMtu : U32) (s : ArrayLink)
+    (h : Link.new Mem config arenas medium address sources deviceMtu = ok (some s)) :
     LinkCoherent s := by
-  cases (link_new_effect Mem config arenas medium address source deviceMtu (some s)).mp h with
+  cases (link_new_effect Mem config arenas medium address sources deviceMtu (some s)).mp h with
   | @created layout ndState nbSlice nbFilled nbBack upSlice upFilled upBack _
       _ _ _ _ _ _ nbMut nbFill _ _ fields =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at nbMut

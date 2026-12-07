@@ -76,7 +76,8 @@ theorem prepare_none_of_prefix_readback {c : _root_.Link.Calls.Config}
     exact hnot_owes (owes_of_prepare_prefix_ready inv now ht' hpr' (Or.inl hpos))
   refine ⟨howed0, ?_⟩
   dsimp only; intro hdue
-  obtain ⟨len, _, _, _, _, _, _, _, _, hlen_ok, -⟩ := LinkLayerNdWire.nd_ready_len_spec s_p' s1.now inv_p.own_len_le
+  obtain ⟨len, _, _, _, _, lenPost⟩ := LinkLayerNdWire.nd_ready_len_spec s_p' s1.now inv_p.own_len_le
+  have hlen_ok := lenPost.len_run
   have hlen_zero : len = 0#usize := by
     by_contra hne
     have hpos : 0 < len.val := by

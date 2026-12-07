@@ -181,6 +181,13 @@ theorem emit_dad_spec
       if x.address = ip6Of o.address then match x.status with | .tentative d => some d | .assigned _ => none else none)).or _ = _
     rw [hnone1]; simp
   obtain ⟨data, dataRun, _, dataBody⟩ := nonce_octets_spec o.nonce
+  have opts_eq : optRawList msg data =
+      _root_.Link.Nd.Host.dadNonceOptions (if o.nonce = 0#u64 then none else some o.nonce.val) := by
+    dsimp only [optRawList, msg, opt]
+    by_cases empty : o.nonce = 0#u64
+    · simp [empty, _root_.Link.Nd.Host.dadNonceOptions]
+    · simp [empty, dataBody, _root_.Link.Nd.Host.dadNonceOptions,
+        _root_.Link.Nd.Host.nonceRawOption, _root_.Link.Nd.optNonce]
   -- Write Ethernet + IPv6 + DAD NS via `ndwire_write_eth_parts`
   have hdst_sn : ip6Of group = _root_.Link.Nd.solicitedNode (ip6Of o.address) := hgroup_ip6
   have hdst_is_sn : _root_.Link.Nd.isSolicitedNode (ip6Of group) = true := by
@@ -227,10 +234,8 @@ theorem emit_dad_spec
           split <;> omega
         · have haddr_ip6 : LinkNdEmitRfc.addr o.address = ip6Of o.address := rfl
           have hno_slla : _root_.Link.Nd.hasOption (optRawList msg data) _root_.Link.Nd.optSourceLinkAddr = false := by
-            by_cases hnz : o.nonce = 0#u64
-            · simp [optRawList, msg, opt, hnz, _root_.Link.Nd.hasOption]
-            · simp [optRawList, msg, opt, bne_iff_ne.mpr hnz, _root_.Link.Nd.hasOption,
-                _root_.Link.Nd.optSourceLinkAddr]
+            rw [opts_eq]
+            split <;> rfl
           simp only [msg, LinkNdEmitRfc.bodyOf, haddr_ip6]
           refine ⟨Or.inr ⟨by rw [isUnspecified_ip6Of]; rfl, hdad_in_prog⟩, Or.inl hdst_sn,
             by rw [isMulticast_ip6Of, decide_eq_false_iff_not]; exact hnonzero.2.2,
@@ -305,10 +310,7 @@ theorem emit_dad_spec
         exact max_le hdad_inv.started_le (hrefused t hr)
     · intro _
       rw [hnonce_inv.2]
-      dsimp only [optRawList, msg, opt]
-      by_cases empty : o.nonce = 0#u64
-      · simp [empty]
-      · simp [empty, dataBody, _root_.Link.Nd.Host.nonceRawOption, _root_.Link.Nd.optNonce]
+      exact opts_eq
     · simpa [msg, LinkNdEmitRfc.bodyOf, haddr_ip6] using hencEth
   -- Preserve `StateInv c s' q'`
   have hinv' : StateInv c s' q' := by

@@ -554,7 +554,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         refine LinkStep.nd_iff.mpr ⟨m0, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm0, outcome := ⟨n_nd, ?_, ?_, ?_⟩ }⟩
         · simp only [inv.ipv6_enabled, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, hident, hnlb, hnmc, and_self, ↓reduceIte]; exact hrec
         · simp only [hrd_hdr, LinkNdValidate.bodyView, _root_.Link.Calls.Accepts,
-            inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, ↓reduceIte]
+            inv.configured_mtu_bound, ↓reduceIte]
           refine ⟨reach_new.val, vars', hbase_match ▸ hreach_rok, deviceMtuMatch ▸ hvars'_eq, ?_⟩
           rw [_root_.Link.Calls.NdState.WithObservation]
           refine ⟨canDecline, ?_⟩
@@ -724,9 +724,9 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
         let q_nd_ev : _root_.Link.Calls.State := { q_ev with nd := { n_nd_ev with missedDeadline := m_nd } }
         have hstep_nd_ev : _root_.Link.Calls.Step c q_ev ev_nd q_nd_ev := by
           refine LinkStep.nd_iff.mpr ⟨m_nd, { clock_le := by rw [hqev_arp, inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm_nd, outcome := ⟨n_nd_ev, ?_, ?_, ?_⟩ }⟩
-          · simp only [hqev_dis, inv.ipv6_enabled, hqev_own, hident, hnlb, hnmc, and_self, inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, ↓reduceIte]; exact hqev_rec
+          · simp only [hqev_dis, inv.ipv6_enabled, hqev_own, hident, hnlb, hnmc, and_self, inv.configured_mtu_bound, ↓reduceIte]; exact hqev_rec
           · simp only [hrd_hdr, LinkNdValidate.bodyView, _root_.Link.Calls.Accepts,
-              inv.configured_mtu_bound, inv.enhancedDad_c, Bool.true_or, _root_.Link.Calls.NdState.WithObservation, _root_.Link.Calls.NdState.observe,
+              inv.configured_mtu_bound, _root_.Link.Calls.NdState.WithObservation, _root_.Link.Calls.NdState.observe,
               Bool.false_eq_true, false_implies, true_and, ↓reduceIte]
             refine ⟨reach_new.val, vars', by rw [hqev_vars]; exact hbase_match ▸ hreach_rok,
               by rw [hqev_vars, ← deviceMtuMatch]; exact hvars'_eq, ?_⟩

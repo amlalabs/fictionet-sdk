@@ -661,14 +661,8 @@ theorem nonce_at_spec (message : Slice U8) (start e : Usize)
     (hpos : 0 < start.val) (hle : start.val ≤ e.val) (hend : e.val ≤ message.val.length) :
     ∃ n : U64, ndwire.nonce_at message start e = ok n ∧
       (if n = 0#u64 then none else some n.val) =
-        let body := LinkNdOptionRead.spanBytes message.val ⟨start, e⟩
-        if body.length = 6 then
-          let v :=
-            _root_.Link.byteAt body 0 * 2 ^ 40 + _root_.Link.byteAt body 1 * 2 ^ 32 +
-            _root_.Link.byteAt body 2 * 2 ^ 24 + _root_.Link.byteAt body 3 * 2 ^ 16 +
-            _root_.Link.byteAt body 4 * 2 ^ 8 + _root_.Link.byteAt body 5
-          if v = 0 then none else some v
-        else none := by
+        _root_.Link.Nd.Host.nonceSixOf (LinkNdOptionRead.spanBytes message.val ⟨start, e⟩) := by
+  unfold _root_.Link.Nd.Host.nonceSixOf
   have hbody_len : (LinkNdOptionRead.spanBytes message.val ⟨start, e⟩).length = e.val - start.val := by
     simp [LinkNdOptionRead.spanBytes]; omega
   have hcond : (((start = 0#usize) || (e < start)) || (e > Slice.len message)) = false := by

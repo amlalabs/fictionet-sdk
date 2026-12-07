@@ -1216,10 +1216,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt a)
       due ≤ t ∧
       ip.src = unspecified ∧ ip.dst = solicitedNode a ∧
-      (c.enhancedDad = true →
-        opts = match q.nd.dadNonce a with
-          | some n => [nonceRawOption n]
-          | none => []) ∧
+      (c.enhancedDad = true → opts = dadNonceOptions (q.nd.dadNonce a)) ∧
       EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w ∧
       ∃ m, missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with

@@ -256,10 +256,7 @@ structure DadNs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip
   src_eq : ip.src = unspecified
   dst_eq : ip.dst = solicitedNode a
   enhanced_opts :
-    c.enhancedDad = true →
-      opts = match q.nd.dadNonce a with
-        | some n => [nonceRawOption n]
-        | none => []
+    c.enhancedDad = true → opts = dadNonceOptions (q.nd.dadNonce a)
   encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w
   missed : missedAt c q.nd t m
   next :
@@ -448,6 +445,17 @@ theorem evict_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {c
     exact ⟨m, ⟨clock, enabled, unlisted, claimAllowed, missed, body⟩⟩
   · rintro ⟨m, ⟨clock, enabled, unlisted, claimAllowed, missed, body⟩⟩
     exact ⟨clock, enabled, unlisted, claimAllowed, m, missed, body⟩
+
+/-- Eviction advances the clock and preserves IPv4 failures and DAD nonces. -/
+theorem Evict.frame {c : Config} {q q' : State} {t : Nat} {claim : EvictClaim}
+    {a : Ip6} {m : Bool} (h : Evict c q t claim a m q') :
+    q'.arp.clock = t ∧ q'.failed4 = q.failed4 ∧ q'.nd.dadNonce = q.nd.dadNonce := by
+  have body := h.body
+  cases claim with
+  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := body; exact ⟨rfl, rfl, rfl⟩
+  | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+  | router =>
+    rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- The facts of `Link.Calls.Step` at `.collectRouter`, by name. -/
 structure CollectRouter (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where

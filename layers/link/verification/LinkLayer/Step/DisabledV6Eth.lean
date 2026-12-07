@@ -5107,44 +5107,44 @@ theorem disabled_v6_eth_meets_rfc (c : _root_.Link.Calls.Config)
 
 /-- `Link.new` on `Medium.Ethernet` with `deviceMtu < 1280` establishes `DisabledV6EthRel`. -/
 theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArenas)
-    (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (address : Std.Array U8 6#usize) (sources : Sources)
     (routerPlaces : Nat) (hrouters : max 2 routerPlaces = 2)
     (deviceMtu : U32) (s₀ : ArrayLink)
-    (hnew : Link.new Mem config arenas .Ethernet address source deviceMtu = ok (some s₀))
+    (hnew : Link.new Mem config arenas .Ethernet address sources deviceMtu = ok (some s₀))
     (hlt : deviceMtu.val < 1280) :
-    DisabledV6EthRel (_root_.Link.Calls.linkLayerConfig address source false
+    DisabledV6EthRel (_root_.Link.Calls.linkLayerConfig address sources.nd false
       nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
       nd.REACHABLE_TIME_MS routerPlaces deviceMtu) s₀ [] [] := by
-  have hnew_run := (LinkEffect.link_new_effect Mem config arenas .Ethernet address source deviceMtu (some s₀)).mp hnew
-  have hnew_sh : Link.new Mem config arenas .Ethernet address source 1500#u32 = ok (some (shadowLink s₀)) := by
+  have hnew_run := (LinkEffect.link_new_effect Mem config arenas .Ethernet address sources deviceMtu (some s₀)).mp hnew
+  have hnew_sh : Link.new Mem config arenas .Ethernet address sources 1500#u32 = ok (some (shadowLink s₀)) := by
     cases hnew_run with
     | created hlay hfit hpos _ hval hnd hnbMut hnbFill hupMut hupFill hf =>
       rw [← hf.ndEq] at hnd
-      obtain ⟨w, hw⟩ := LinkEffect.nd_new_to_run Mem source arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu s₀.nd hnd
-      have hnd_sh : nd.Nd.new Mem source arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 1500#u32 =
+      obtain ⟨w, hw⟩ := LinkEffect.nd_new_to_run Mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu s₀.nd hnd
+      have hnd_sh : nd.Nd.new Mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 1500#u32 =
           ok { s₀.nd with link_mtu := 1500#u32 } :=
-        LinkEffect.nd_new_of_run Mem source arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 1500#u32
+        LinkEffect.nd_new_of_run Mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 1500#u32
           { s₀.nd with link_mtu := 1500#u32 }
           { hw with linkMtuEq := rfl }
-      exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address source 1500#u32 (some (shadowLink s₀))).mpr
+      exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address sources 1500#u32 (some (shadowLink s₀))).mpr
         (.created hlay hfit hpos (by decide) hval hnd_sh hnbMut hnbFill hupMut hupFill
           { hf with
             deviceMtuEq := rfl
             ndEq := rfl })
   obtain ⟨individual, -, hsol_max, hrm_fn, q_sh₀, hrun_sh₀, -, inv_sh₀⟩ :=
-    new_ok_refines_eth config arenas address source 1500#u32 (by decide) (shadowLink s₀) hnew_sh
-  obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.first_sample_spec source
+    new_ok_refines_eth config arenas address sources 1500#u32 (by decide) (shadowLink s₀) hnew_sh
+  obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.first_sample_spec sources.nd
   have hrm_eq : (shadowLink s₀).nd.reachable_ms = rm := hrm_fn rm st' hsam
   have hcfg_sh : linkCfg address individual (shadowLink s₀).nd.reachable_ms.val
       (shadowLink s₀).unreachable_ms.val (shadowLink s₀).upward_notices.val (1500#u32).val =
-      shadowCfg (_root_.Link.Calls.linkLayerConfig address source false
+      shadowCfg (_root_.Link.Calls.linkLayerConfig address sources.nd false
         nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
         nd.REACHABLE_TIME_MS routerPlaces deviceMtu) := by
-    rw [hrm_eq, ← LinkEffect.link_new_unreachable_ms _ config arenas _ address source 1500#u32 (shadowLink s₀) hnew_sh,
-      ← LinkEffect.link_new_upward_notices _ config arenas _ address source 1500#u32 (shadowLink s₀) hnew_sh]
-    exact linkCfg_eq_linkLayerConfig address source individual rm (shadowLink s₀).unreachable_ms
+    rw [hrm_eq, ← LinkEffect.link_new_unreachable_ms _ config arenas _ address sources 1500#u32 (shadowLink s₀) hnew_sh,
+      ← LinkEffect.link_new_upward_notices _ config arenas _ address sources 1500#u32 (shadowLink s₀) hnew_sh]
+    exact linkCfg_eq_linkLayerConfig address sources.nd individual rm (shadowLink s₀).unreachable_ms
       (shadowLink s₀).upward_notices routerPlaces hrouters 1500#u32 st' hsam
-  have hq0_sh : q_sh₀ = _root_.Link.Calls.State.initial (shadowCfg (_root_.Link.Calls.linkLayerConfig address source false
+  have hq0_sh : q_sh₀ = _root_.Link.Calls.State.initial (shadowCfg (_root_.Link.Calls.linkLayerConfig address sources.nd false
       nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices nd.REACHABLE_TIME_MS routerPlaces deviceMtu)) := by
     rw [← hcfg_sh]
     generalize hl : ([] : List _root_.Link.Calls.Ev) = l₀ at hrun_sh₀
@@ -5153,7 +5153,7 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
     | snoc _ _ => simp at hl
   rw [hcfg_sh, hq0_sh] at inv_sh₀
   have hdmtu : s₀.device_mtu = deviceMtu :=
-    (LinkEffect.link_new_device_mtu Mem config arenas .Ethernet address source deviceMtu s₀ hnew).1
+    (LinkEffect.link_new_device_mtu Mem config arenas .Ethernet address sources deviceMtu s₀ hnew).1
   obtain ⟨hnd_mtu, hdue_max, hnow0, hown0, hen0, hol0, hcache0, hrouters0⟩ :
       s₀.nd.link_mtu = deviceMtu ∧ s₀.due = core.num.U64.MAX ∧ s₀.now = 0#u64 ∧
       s₀.nd.own_len = 0#usize ∧ s₀.nd.enabled = .No ∧ s₀.owed_len = 0#usize ∧
@@ -5161,7 +5161,7 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
       (∀ r ∈ s₀.nd.routers.val, r.address = 0#u128) := by
     cases hnew_run with
     | created _ _ _ _ _ hnd _ _ _ _ hf =>
-      obtain ⟨w, hw⟩ := LinkEffect.nd_new_to_run Mem source arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu _ hnd
+      obtain ⟨w, hw⟩ := LinkEffect.nd_new_to_run Mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu _ hnd
       have hcv : s₀.nd.cache.val = List.replicate 8 nd.NO_NEIGHBOUR6 := by
         rw [hf.ndEq, hw.cacheEq]
         have hmut : w.cacheSlice = arenas.neighbours6.to_slice ∧ w.cacheBack = arrayMutBack arenas.neighbours6 := by
@@ -5192,7 +5192,7 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
         by rw [hf.ndEq, hw.enabledEq], hf.owedLenEq, ?_, ?_⟩
       · intro nb hnb; rw [hcv] at hnb; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hnb; simp [nd.NO_NEIGHBOUR6]
       · intro r hr; rw [hrv] at hr; obtain ⟨-, rfl⟩ := List.mem_replicate.mp hr; simp [nd.NO_ROUTER6]
-  let c := _root_.Link.Calls.linkLayerConfig address source false
+  let c := _root_.Link.Calls.linkLayerConfig address sources.nd false
       nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
       nd.REACHABLE_TIME_MS routerPlaces deviceMtu
   refine ⟨_root_.Link.Calls.State.initial c, .nil rfl, ⟨⟨_, .nil rfl⟩, rfl, rfl, .nil, .nil⟩, ?_⟩
@@ -5225,7 +5225,7 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
         have hst_eq : shadowState (_root_.Link.Calls.State.initial c) = _root_.Link.Calls.State.initial (shadowCfg c) := by
           simp [shadowState, shadowCfg, _root_.Link.Calls.State.initial, _root_.Link.Nd.minLinkMtu]
         rw [hst_eq]; exact inv_sh₀
-      cap := new_resolution_capacity config arenas .Ethernet address source 1500#u32 (shadowLink s₀) hnew_sh
+      cap := new_resolution_capacity config arenas .Ethernet address sources 1500#u32 (shadowLink s₀) hnew_sh
       fresh := fun ea hea => by simp [_root_.Link.Calls.State.initial] at hea }
 
 end LinkLayerDisabledV6Eth

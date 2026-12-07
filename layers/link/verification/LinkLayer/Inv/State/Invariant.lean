@@ -524,7 +524,6 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   unreachable_pos : 0 < s.unreachable_ms.val
   transmits_eq : c.transmits = s.nd.dad_transmits.val
   dad_one : s.nd.dad_transmits = 1#u8
-  loopback_c : c.loopback = false
   enhancedDad_c : c.enhancedDad = true
   timerSlack_eq : c.timerSlack = 1000
   bareIp_false : c.bareIp = false

@@ -314,28 +314,28 @@ structure BuildDadNsEncodesPost (maxMtu : Nat) (s : Sender) (target : Ip6) (opts
 theorem build_dadNs_encodes {maxMtu : Nat} {s : Sender} (hwf : s.WellFormedUpTo maxMtu)
     {target : Ip6} (htent : s.dadInProgress target)
     (nonce : Option Nat := none) :
-    let opts := match nonce with | none => [] | some n => [Host.nonceRawOption n]
+    let opts := Host.dadNonceOptions nonce
     ∃ ip icmp r w, BuildDadNsEncodesPost maxMtu s target opts ip icmp r w := by
-  let opts : List RawOption := match nonce with | none => [] | some n => [Host.nonceRawOption n]
+  let opts : List RawOption := Host.dadNonceOptions nonce
   let ip : IpFields := ⟨unspecified, solicitedNode target, 255, [], 0, none⟩
   let icmp := build ip (.ns target) opts
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target opts
   have htarget_ok := hwf.2.2.2.1 target (Or.inr (Or.inr htent))
   have hopts_len : (opts.flatMap RawOption.bytes).length ≤ 8 := by
-    cases nonce <;> simp [opts, Host.nonceRawOption, RawOption.bytes]
+    cases nonce <;> simp [opts, Host.dadNonceOptions, Host.nonceRawOption, RawOption.bytes]
   have hlen_ge : icmp.length ≥ 24 := by dsimp only [icmp]; omega
   have hlen_le : icmp.length ≤ 32 := by dsimp only [icmp]; omega
   have hopts_ok : ∀ o ∈ opts, optionSenderOk o ∧ linkAddrOk s .none .neighborSolicitation o := by
     intro o ho
     cases nonce with
-    | none => simp [opts] at ho
+    | none => simp [opts, Host.dadNonceOptions] at ho
     | some n =>
-      simp only [opts, List.mem_singleton] at ho
+      simp only [opts, Host.dadNonceOptions, List.mem_singleton] at ho
       subst ho
       simp [optionSenderOk, linkAddrOk, Host.nonceRawOption, optNonce, optSourceLinkAddr,
         optTargetLinkAddr, optPrefixInfo, optRedirectedHeader, optMtu]
   have hno_slla : hasOption opts optSourceLinkAddr = false := by
-    cases nonce <;> simp [opts, hasOption, Host.nonceRawOption, optNonce, optSourceLinkAddr]
+    cases nonce <;> simp [opts, Host.dadNonceOptions, hasOption, Host.nonceRawOption, optNonce, optSourceLinkAddr]
   let bounded : Sender := { s with linkMtu := max minLinkMtu (min s.linkMtu maxEthernetMtu) }
   have boundedWf : bounded.WellFormed :=
     ⟨le_max_left _ _, by dsimp only [bounded, minLinkMtu, maxEthernetMtu]; omega,

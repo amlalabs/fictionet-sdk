@@ -1876,23 +1876,22 @@ found, the address is unique and may be assigned. -/
 def dadDone (transmits retransTimer lastSent now : Nat) (d : Dad) : DadVerdict :=
   if d.sent = transmits ∧ lastSent + retransTimer ≤ now then .unique else .pending
 
-/-- Typed Link-level observation of the first Nonce option (type 14) in a
-Neighbor Solicitation's delivered options (RFC 7527 section 4.1; Linux
-`ndisc_recv_ns`). Recognizes a six-octet body as its big-endian value
-(returning `none` for an all-zero body, another length, or absence). RFC 3971
-section 5.3.2 permits longer multiples of eight octets minus two; longer
-bodies are accepted by the parser without being labeled malformed and yield
-`none` here (`rfc/link/DEVIATIONS.md`). -/
+/-- Interpret a nonzero six-octet nonce as a big-endian integer. -/
+def nonceSixOf (body : Bytes) : Option Nat :=
+  if body.length = 6 then
+    let v :=
+      byteAt body 0 * 2 ^ 40 + byteAt body 1 * 2 ^ 32 +
+      byteAt body 2 * 2 ^ 24 + byteAt body 3 * 2 ^ 16 +
+      byteAt body 4 * 2 ^ 8 + byteAt body 5
+    if v = 0 then none else some v
+  else none
+
+/-- Observe the first Nonce option in a Neighbor Solicitation. Longer
+bodies remain valid options under RFC 3971 section 5.3.2 and have no nonce
+value in this profile (`rfc/link/DEVIATIONS.md`). -/
 def firstNonceSix (os : List Option') : Option Nat :=
   match os.find? (fun o => o.type == optNonce) with
-  | some (.unrecognized _ body) =>
-    if body.length = 6 then
-      let v :=
-        byteAt body 0 * 2 ^ 40 + byteAt body 1 * 2 ^ 32 +
-        byteAt body 2 * 2 ^ 24 + byteAt body 3 * 2 ^ 16 +
-        byteAt body 4 * 2 ^ 8 + byteAt body 5
-      if v = 0 then none else some v
-    else none
+  | some (.unrecognized _ body) => nonceSixOf body
   | _ => none
 
 /-- The six-octet big-endian wire encoding of a 48-bit nonce `n`, framed as a
@@ -1909,6 +1908,11 @@ def nonceRawOption (n : Nat) : RawOption :=
       (n / 2 ^ 8 % 256).toUInt8,
       (n % 256).toUInt8
     ] }
+
+/-- The options emitted by a DAD probe with the selected nonce. -/
+def dadNonceOptions : Option Nat → List RawOption
+  | none => []
+  | some n => [nonceRawOption n]
 
 /-- Sibling DAD solicitation check with RFC 7527 nonce-based loopback
 detection (`rfc/link/DEVIATIONS.md`; Linux `ndisc_recv_ns` with enhanced

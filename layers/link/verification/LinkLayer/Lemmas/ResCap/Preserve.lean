@@ -460,21 +460,19 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
       · obtain ⟨⟨s2', _⟩, hed, hwnd⟩ := result_bind_eq_ok hwnd
         simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hwnd; rw [← hwnd.2.1]
         unfold discovery.Link.emit_dad at hed
+        iterate 5 obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
+        obtain ⟨⟨_, _⟩, -, hed⟩ := result_bind_eq_ok hed
+        simp only [uncurry_apply_pair] at hed
         obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
+        simp only [lift, Std.bind_ok] at hed
         obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        obtain ⟨⟨_, _⟩, -, hed⟩ := result_bind_eq_ok hed; simp only [uncurry_apply_pair] at hed
-        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        obtain ⟨⟨_, _⟩, -, hed⟩ := result_bind_eq_ok hed; simp only [uncurry_apply_pair] at hed
-        obtain ⟨⟨_, _⟩, -, hed⟩ := result_bind_eq_ok hed; simp only [uncurry_apply_pair] at hed
-        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
-        simp only [ok.injEq, Prod.mk.injEq] at hed; rw [← hed.1]; exact cap1.frame rfl rfl (le_refl _)
+        iterate 2
+          obtain ⟨⟨_, _⟩, -, hed⟩ := result_bind_eq_ok hed
+          simp only [uncurry_apply_pair] at hed
+        iterate 2 obtain ⟨_, -, hed⟩ := result_bind_eq_ok hed
+        simp only [ok.injEq, Prod.mk.injEq] at hed
+        rw [← hed.1]
+        exact cap1.frame rfl rfl (le_refl _)
       · obtain ⟨ns, -, hwnd⟩ := result_bind_eq_ok hwnd
         obtain ⟨_, -, hwnd⟩ := result_bind_eq_ok hwnd
         split_ifs at hwnd

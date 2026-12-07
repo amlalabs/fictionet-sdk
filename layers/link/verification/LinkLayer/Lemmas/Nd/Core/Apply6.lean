@@ -2794,7 +2794,7 @@ private theorem apply6_finish {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
           replace hs := LinkStep.nsUnsendable_iff.mp hs; obtain ⟨_, hs⟩ := hs; obtain rfl := hs.next; rfl)).trans
           ((runs_preserve_field (fun q => q.nd.dadNonce) hruns_col (fun e he _ _ hs => by
           obtain ⟨cl, a, _, rfl⟩ := hsil_col e he
-          replace hs := LinkStep.evict_iff.mp hs; obtain ⟨_, hs⟩ := hs; obtain rfl := hs.next; rfl)).trans
+          obtain ⟨_, read⟩ := LinkStep.evict_iff.mp hs; exact read.frame.2.2)).trans
           (by simp [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act]))
       have harpf := arp_fields_congr (q' := q_fin) inv
         (by rw [hs'_eq, hs5_eq]; dsimp only [s4, s4_pre]; rw [hs3_eq', hs2_eq, hs1_eq])

@@ -634,10 +634,6 @@ theorem sender_wellFormed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _r
     subst hi_eq
     rw [hst1] at hst2; cases hst2
 
-/-- Build a witness ICMPv6 buffer with the right checksum for `LinkNdFixed.wireOf c H ++ opts`,
-showing that if the policy for `Encodes` holds, `PutMessage.new` MUST succeed (cannot return `.Err`),
-and therefore `ndwire.writable out link = ok true` and `PutMessage.new` returns `.Ok pm` whose
-emitted bytes satisfy `Link.Nd.Encodes`. -/
 /-- Packet and sender obligations shared by the IPv6 and Ethernet writers. -/
 def WritePreconditions (out : ndwire.NdOut) (data : Std.Array U8 6#usize)
     (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause) : Prop :=
@@ -685,6 +681,10 @@ def WritePreconditions (out : ndwire.NdOut) (data : Std.Array U8 6#usize)
     | _ => False)
   | _ => False
 
+/-- Build a witness ICMPv6 buffer with the right checksum for `LinkNdFixed.wireOf c H ++ opts`,
+showing that if the policy for `Encodes` holds, `PutMessage.new` MUST succeed (cannot return `.Err`),
+and therefore `ndwire.writable out link = ok true` and `PutMessage.new` returns `.Ok pm` whose
+emitted bytes satisfy `Link.Nd.Encodes`. -/
 theorem ndwire_put_message_ok
     (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     (s : _root_.Link.Nd.Sender) (cause : _root_.Link.Nd.Cause)

@@ -821,11 +821,8 @@ theorem step_evict_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.C
     {t : Nat} {claim : _root_.Link.Calls.EvictClaim} {a : _root_.Link.Nd.Ip6}
     (h : _root_.Link.Calls.Step c q (.evict t claim a) q'') :
     q''.failed4 = q.failed4 := by
-  replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h; have hb := h.body
-  cases claim with
-  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; rfl
-  | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
-  | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  obtain ⟨_, read⟩ := LinkStep.evict_iff.mp h
+  exact read.frame.2.1
 
 theorem step_retargetNa_failed4 {c : _root_.Link.Calls.Config} {q q'' : _root_.Link.Calls.State}
     {t : Nat} {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac}

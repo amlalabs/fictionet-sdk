@@ -23,7 +23,7 @@ namespace LinkStateFrame
 inductive ConfFld where
   | medium | receiveLimitEq | deviceMtuEq | stationDeviceMtuEq | deviceMtuBounds
   | configuredMtuBound | stationHrd | stationHw | stationMac | stationActive | stationPromisc
-  | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | loopbackC | enhancedDadC
+  | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | enhancedDadC
   | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxRoutersEq | maxOwedUpEq | upwardNoticesLe
   | maxResolutionOwedUpEq | supportsLifetimesEq | unreachableEq | unreachablePos
   | answerOnlyKnownNsEq | allowClaimEvictionEq
@@ -49,7 +49,6 @@ def ConfFld.reads : ConfFld → List Part
   | .unreachablePos => [.unreachableMs]
   | .transmitsEq => [.ndDadTransmits]
   | .dadOne => [.ndDadTransmits]
-  | .loopbackC => []
   | .enhancedDadC => []
   | .timerSlackEq => []
   | .bareIpFalse => []
@@ -83,7 +82,6 @@ def ConfFld.specReads : ConfFld → List SpecPart
   | .unreachablePos => []
   | .transmitsEq => []
   | .dadOne => []
-  | .loopbackC => []
   | .enhancedDadC => []
   | .timerSlackEq => []
   | .bareIpFalse => []
@@ -122,7 +120,6 @@ def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .unreachablePos => 0 < s.unreachable_ms.val
   | .transmitsEq => c.transmits = s.nd.dad_transmits.val
   | .dadOne => s.nd.dad_transmits = 1#u8
-  | .loopbackC => c.loopback = false
   | .enhancedDadC => c.enhancedDad = true
   | .timerSlackEq => c.timerSlack = 1000
   | .bareIpFalse => c.bareIp = false
@@ -160,7 +157,6 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | unreachablePos => exact h.unreachable_pos
   | transmitsEq => exact h.transmits_eq
   | dadOne => exact h.dad_one
-  | loopbackC => exact h.loopback_c
   | enhancedDadC => exact h.enhancedDad_c
   | timerSlackEq => exact h.timerSlack_eq
   | bareIpFalse => exact h.bareIp_false
@@ -263,9 +259,6 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
     have e0 : s'.nd.dad_transmits = s.nd.dad_transmits := ha .ndDadTransmits (by decide)
     simp only [ConfFld.holds] at h ⊢
     simp only [e0]
-    exact h
-  | loopbackC =>
-    simp only [ConfFld.holds] at h ⊢
     exact h
   | enhancedDadC =>
     simp only [ConfFld.holds] at h ⊢
