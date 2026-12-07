@@ -17,4 +17,9 @@ theorem reopenState_NONE_lit :
       conn.ReopenState.NONE := by
   unfold conn.ReopenState.NONE; rfl
 
+/-- The parts of the empty reopen state. -/
+theorem conn.ReopenState.NONE_eq :
+    conn.ReopenState.NONE = { saved := none, from_tw := false, prev_max := seq.CYCLE } :=
+  reopenState_NONE_lit.symm
+
 end fictionet_layer_tcp
