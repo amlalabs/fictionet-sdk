@@ -68,7 +68,7 @@ structure ArpResolutionFailed (c : Link.Calls.Config) (q : Link.Calls.State) (ne
   room : ¬ c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)
   next :
     q' = { q with
-        failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + 3000)) ::
+        failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + c.unreachableMs)) ::
           q.failed4.filter (fun row => row.1 != nextHop)
         nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable nextHop] } }
 
@@ -312,7 +312,7 @@ structure Nud (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6)
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs))
   timer : TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t
   missed : missedAt c q.nd t m
-  next : q' = { q.at t with nd := { q.nd.applyNud c.resolutionOwedUp t a ev with missedDeadline := m } }
+  next : q' = { q.at t with nd := { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t a ev with missedDeadline := m } }
 
 theorem nud_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} {ev : Event} :
     Link.Calls.Step c q (.nud t a ev) q' ↔ ∃ m, Nud c q t a ev m q' := by

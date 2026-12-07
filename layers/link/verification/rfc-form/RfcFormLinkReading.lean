@@ -206,7 +206,7 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
-    (keepMs : Std.U64) (reachableBase : Std.U64) : Link.Calls.Config :=
+    (keepMs : Std.U64) (unreachableMs : Std.U64) (reachableBase : Std.U64) : Link.Calls.Config :=
   let reachable : Nat :=
     match (do let random ← source.into_stream; sampleFn random reachableBase).match with
     | .ok (rm, _) => rm.val
@@ -228,7 +228,8 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     maxAddrs6 := some 4
     maxOwedUp := some 16
     maxResolutionOwedUp := some 32
-    supportsLifetimes := false }
+    supportsLifetimes := false
+    unreachableMs := unreachableMs.val }
 
 attribute [rfc_from_config] Link.Calls.Config.station Link.Calls.Config.vars₀
   Link.Calls.Config.loopback Link.Calls.Config.timerSlack Link.Calls.Config.bareIp
@@ -243,8 +244,8 @@ theorem linkLayerConfig_transmits (address : Std.Array Std.U8 6#usize)
     (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
-    (keepMs reachableBase : Std.U64) :
-    (linkLayerConfig address source bareIp sampleFn keepMs reachableBase).transmits =
+    (keepMs unreachableMs reachableBase : Std.U64) :
+    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs reachableBase).transmits =
       if bareIp then 0 else 1 := rfl
 
 /-- The reading's MAC accepts every group address, as the Rust hands up every
@@ -254,8 +255,8 @@ theorem linkLayerConfig_active (address : Std.Array Std.U8 6#usize)
     (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
-    (keepMs reachableBase : Std.U64) :
-    (linkLayerConfig address source bareIp sampleFn keepMs reachableBase).station.recog.active =
+    (keepMs unreachableMs reachableBase : Std.U64) :
+    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs reachableBase).station.recog.active =
       Link.Eth.isGroup := rfl
 
 /-- Request sizing predicate for `Link`: the payload octets equal `rq.bytes`. -/

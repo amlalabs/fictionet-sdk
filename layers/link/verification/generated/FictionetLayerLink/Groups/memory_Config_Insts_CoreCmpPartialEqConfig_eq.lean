@@ -24,16 +24,19 @@ namespace fictionet_layer_link
     Visibility: public -/
 def memory.Config.Insts.CoreCmpPartialEqConfig.eq
   (self : memory.Config) (other : memory.Config) : Result Bool := do
-  if self.addresses = other.addresses
+  if self.unreachable_ms = other.unreachable_ms
   then
-    if self.neighbours = other.neighbours
+    if self.addresses = other.addresses
     then
-      if self.addresses6 = other.addresses6
+      if self.neighbours = other.neighbours
       then
-        if self.neighbours6 = other.neighbours6
+        if self.addresses6 = other.addresses6
         then
-          if self.routers6 = other.routers6
-          then ok (self.owed = other.owed)
+          if self.neighbours6 = other.neighbours6
+          then
+            if self.routers6 = other.routers6
+            then ok (self.owed = other.owed)
+            else ok false
           else ok false
         else ok false
       else ok false

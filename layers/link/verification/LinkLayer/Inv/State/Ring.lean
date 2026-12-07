@@ -153,7 +153,7 @@ structure FailDueArpStepPost (s : ArrayLink) (now : U64) (index : Usize) (row : 
   frame : updated = { s with
       neighbours := updated.neighbours, owed_up := updated.owed_up, owed_up_len := updated.owed_up_len }
   rows : updated.neighbours.val = s.neighbours.val.set index.val
-      { row with kept := .Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := .No }
+      { row with kept := .Empty, «until» := core.num.U64.saturating_add now s.unreachable_ms, want := .No }
   count : updated.owed_up_len.val = s.owed_up_len.val + 1
   items : ringElems updated.owed_up.val updated.owed_up_start.val updated.owed_up_len.val 32 =
       ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [.Unreachable4 row.address]
@@ -193,6 +193,9 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
   have neighbours : queued.neighbours = s.neighbours := by
     have frame := congrArg (fun q : ArrayLink => q.neighbours) queuedState
     exact frame
+  have unreachable : queued.unreachable_ms = s.unreachable_ms := by
+    have frame := congrArg (fun q : ArrayLink => q.unreachable_ms) queuedState
+    exact frame
   obtain ⟨⟨current, replace⟩, updateRun, updateValue, updateBack⟩ :=
     LinkStationSend.ok_of_spec (Slice.index_mut_usize_spec s.neighbours.to_slice index sliceBound)
   have currentRow : current = row := by
@@ -206,7 +209,7 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
   obtain ⟨next, add, nextValue⟩ :=
     LinkStationSend.ok_of_spec (Usize.add_spec (x := index) (y := 1#usize) canAdvance)
   let cooled : Neighbour :=
-    { row with kept := .Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := .No }
+    { row with kept := .Empty, «until» := core.num.U64.saturating_add now queued.unreachable_ms, want := .No }
   let updated : ArrayLink :=
     { queued with neighbours := arrayMutBack s.neighbours (replace cooled) }
   refine ⟨updated, next, { run := ?_,
@@ -222,7 +225,7 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
     change ((if true = true then do
           let (current, replace) ← queued.neighbours.to_slice.index_mut_usize index
           let cooledRow := { current with
-            kept := Kept.Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := Want.No }
+            kept := Kept.Empty, «until» := core.num.U64.saturating_add now queued.unreachable_ms, want := Want.No }
           ok { queued with neighbours := arrayMutBack queued.neighbours (replace cooledRow) }
         else ok queued) >>= fun updatedState =>
       fictionet_layer_link.Link.fail_due_arp_loop Mem updatedState now next) = _
@@ -237,6 +240,7 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
       rw [updateBack]
       simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
     rw [arrayMutBack_val _ _ (by rw [value, List.length_set]; exact s.neighbours.property), value]
+    simp only [cooled, unreachable]
 
 /-- One ARP failure updates its slot and appends its notice in the same step. -/
 structure ArpFailureUpdate (now : U64) (index : Nat) (before after : ArrayLink) (row : Neighbour) : Prop where
@@ -246,7 +250,7 @@ structure ArpFailureUpdate (now : U64) (index : Nat) (before after : ArrayLink) 
   fields : after = { before with
     neighbours := after.neighbours, owed_up := after.owed_up, owed_up_len := after.owed_up_len }
   neighbours : after.neighbours.val = before.neighbours.val.set index
-    { row with kept := .Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := .No }
+    { row with kept := .Empty, «until» := core.num.U64.saturating_add now before.unreachable_ms, want := .No }
   length : after.owed_up_len.val = before.owed_up_len.val + 1
   queue : ringElems after.owed_up.val after.owed_up_start.val after.owed_up_len.val 32 =
     ringElems before.owed_up.val before.owed_up_start.val before.owed_up_len.val 32 ++ [.Unreachable4 row.address]
@@ -838,9 +842,10 @@ def linkApi : Machines.Calls.Api ArrayLink fictionet_interface_packets.LinkCall
   admits _ _ := True
 
 /-- The `Link.Calls.Config` for an Ethernet link with MAC `address` and initial
-`ReachableTime` `reachable`. -/
+`ReachableTime` `reachable`, holding a failed neighbour `unreachable`
+milliseconds. -/
 def linkCfg (address : Std.Array U8 6#usize)
-    (individual : _root_.Link.Eth.isGroup (macOf address) = false) (reachable : Nat) :
+    (individual : _root_.Link.Eth.isGroup (macOf address) = false) (reachable unreachable : Nat) :
     _root_.Link.Calls.Config where
   station :=
     { st := ⟨_root_.Link.Arp.hrdEthernet, address.val.map _root_.Link.ofWire, []⟩
@@ -859,16 +864,18 @@ def linkCfg (address : Std.Array U8 6#usize)
   maxOwedUp := some 16
   maxResolutionOwedUp := some 32
   supportsLifetimes := false
+  unreachableMs := unreachable
 
 /-- `linkCfg` agrees with the shared `linkLayerConfig` when the MAC is
 individual and the first `sample_from` on the source's stream returns `rm`. -/
 theorem linkCfg_eq_linkLayerConfig (address : Std.Array U8 6#usize)
     (source : fictionet_core.entropy.NdSource)
     (individual : _root_.Link.Eth.isGroup (macOf address) = false)
-    (rm : U64) (st' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
+    (rm unreachable : U64) (st' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (hsam : (do let r ← source.into_stream; nd.sample_from r nd.REACHABLE_TIME_MS) = ok (rm, st')) :
-    linkCfg address individual rm.val =
-      _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS := by
+    linkCfg address individual rm.val unreachable.val =
+      _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS unreachable
+        nd.REACHABLE_TIME_MS := by
   have hmac : _root_.Link.Calls.linkMacOrDefault address = macOf address :=
     _root_.Link.Calls.linkMacOrDefault_eq_of_individual address individual
   have hkeep : max 1 KEEP_MS.val = KEEP_MS.val := by simp [KEEP_MS]

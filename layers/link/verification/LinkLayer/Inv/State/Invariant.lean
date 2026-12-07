@@ -477,6 +477,10 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   station_timeout : c.station.timeout = s.keep_ms.val
   station_broadcasts : ArpBroadcastsAgree s c.station
   keep_ms_eq : s.keep_ms = KEEP_MS
+  /-- The spec's failed-neighbour hold is the link's configured `unreachable_ms`. -/
+  unreachable_eq : c.unreachableMs = s.unreachable_ms.val
+  /-- The configured failed-neighbour hold is positive (`Link::new` refuses zero). -/
+  unreachable_pos : 0 < s.unreachable_ms.val
   transmits_eq : c.transmits = s.nd.dad_transmits.val
   dad_one : s.nd.dad_transmits = 1#u8
   loopback_c : c.loopback = false

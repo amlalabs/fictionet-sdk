@@ -39,11 +39,11 @@ def discovery.Link.drop_owed_na_loop
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U128)
   (size : Std.Usize) (k : Std.Usize) :
   Result (Medium × (Array Std.U8 6#usize) × Clause0_Addresses × Std.Usize ×
-    (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × (nd.Nd M
-    Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-    Clause0_Routers6 Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize ×
-    (Array OwedUp 32#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
-    Std.U64)
+    (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × Std.U64 ×
+    (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × Clause0_Owed ×
+    Std.Usize × Std.Usize × (Array OwedUp 32#usize) × Std.Usize × Std.Usize
+    × Std.U64 × Std.U64 × Std.U64)
   := do
   if k < self.owed_len
   then
@@ -72,9 +72,9 @@ def discovery.Link.drop_owed_na_loop
       discovery.Link.drop_owed_na_loop memoryMemoryInst self address size k1
   else
     ok (self.medium, self.address, self.addresses, self.addresses_len,
-      self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.nd, self.owed,
-      self.owed_start, self.owed_len, self.owed_up, self.owed_up_start,
-      self.owed_up_len, self.now, self.due, self.arp_due)
+      self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.unreachable_ms,
+      self.nd, self.owed, self.owed_start, self.owed_len, self.owed_up,
+      self.owed_up_start, self.owed_up_len, self.now, self.due, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::drop_owed_na]:
@@ -93,7 +93,7 @@ def discovery.Link.drop_owed_na
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
   let size := Slice.len s
-  let (m, a, t, i, a1, t1, i1, n, t2, i2, i3, a2, i4, i5, i6, i7, i8) ←
+  let (m, a, t, i, a1, t1, i1, i2, n, t2, i3, i4, a2, i5, i6, i7, i8, i9) ←
     discovery.Link.drop_owed_na_loop memoryMemoryInst self address size 0#usize
   ok
     {
@@ -104,16 +104,17 @@ def discovery.Link.drop_owed_na
       ipv4_broadcasts := a1,
       neighbours := t1,
       keep_ms := i1,
+      unreachable_ms := i2,
       nd := n,
       owed := t2,
-      owed_start := i2,
-      owed_len := i3,
+      owed_start := i3,
+      owed_len := i4,
       owed_up := a2,
-      owed_up_start := i4,
-      owed_up_len := i5,
-      now := i6,
-      due := i7,
-      arp_due := i8
+      owed_up_start := i5,
+      owed_up_len := i6,
+      now := i7,
+      due := i8,
+      arp_due := i9
     }
 
 end fictionet_layer_link

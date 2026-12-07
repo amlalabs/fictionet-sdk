@@ -5,7 +5,6 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.UNREACHABLE_MS
 public import FictionetLayerLink.Groups.RETRY_MS
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.spaced_from
@@ -38,17 +37,17 @@ def Link.freed_at_loop
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Owed) (m : Medium) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i : Std.Usize) (a1 : Array Std.U32 5#usize)
-  (t1 : Clause0_Neighbours) (i1 : Std.U64)
+  (t1 : Clause0_Neighbours) (i1 : Std.U64) (i2 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
-  (i2 : Std.Usize) (i3 : Std.Usize) (a2 : Array OwedUp 32#usize)
-  (i4 : Std.Usize) (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64)
-  (i8 : Std.U64) (neighbours : Slice Neighbour) (earliest : Std.U64)
+  (i3 : Std.Usize) (i4 : Std.Usize) (a2 : Array OwedUp 32#usize)
+  (i5 : Std.Usize) (i6 : Std.Usize) (i7 : Std.U64) (i8 : Std.U64)
+  (i9 : Std.U64) (neighbours : Slice Neighbour) (earliest : Std.U64)
   («at» : Std.Usize) :
   Result Std.U64
   := do
-  let i9 := Slice.len neighbours
-  if «at» < i9
+  let i10 := Slice.len neighbours
+  if «at» < i10
   then
     let n1 ← Slice.index_usize neighbours «at»
     let free_at ← spaced_from n1.asked
@@ -61,7 +60,10 @@ def Link.freed_at_loop
       if b
       then
         do
-        let i10 ←
+        let i11 ← lift (core.num.U8.saturating_sub ARP_ATTEMPTS n1.sent)
+        let i12 ← lift (core.convert.num.FromU64U8.from i11)
+        let retry_ms ← i12 * RETRY_MS
+        let i13 ←
           Link.ready_at memoryMemoryInst
             {
               medium := m,
@@ -71,22 +73,20 @@ def Link.freed_at_loop
               ipv4_broadcasts := a1,
               neighbours := t1,
               keep_ms := i1,
+              unreachable_ms := i2,
               nd := n,
               owed := t2,
-              owed_start := i2,
-              owed_len := i3,
+              owed_start := i3,
+              owed_len := i4,
               owed_up := a2,
-              owed_up_start := i4,
-              owed_up_len := i5,
-              now := i6,
-              due := i7,
-              arp_due := i8
+              owed_up_start := i5,
+              owed_up_len := i6,
+              now := i7,
+              due := i8,
+              arp_due := i9
             } «at»
-        let i11 ← lift (core.num.U8.saturating_sub ARP_ATTEMPTS n1.sent)
-        let i12 ← lift (core.convert.num.FromU64U8.from i11)
-        let i13 ← i12 * RETRY_MS
-        let i14 ← i13 + UNREACHABLE_MS
-        ok (core.num.U64.saturating_add i10 i14)
+        let i14 ← lift (core.num.U64.saturating_add i13 retry_ms)
+        ok (core.num.U64.saturating_add i14 i2)
       else
         do
         let b1 ←
@@ -101,8 +101,8 @@ def Link.freed_at_loop
                       then ok free_at1
                       else ok earliest
     let at1 ← «at» + 1#usize
-    Link.freed_at_loop memoryMemoryInst m a t i a1 t1 i1 n t2 i2 i3 a2 i4 i5 i6
-      i7 i8 neighbours earliest1 at1
+    Link.freed_at_loop memoryMemoryInst m a t i a1 t1 i1 i2 n t2 i3 i4 a2 i5 i6
+      i7 i8 i9 neighbours earliest1 at1
   else ok earliest
 partial_fixpoint
 
@@ -124,8 +124,8 @@ def Link.freed_at
       self.neighbours
   Link.freed_at_loop memoryMemoryInst self.medium self.address self.addresses
     self.addresses_len self.ipv4_broadcasts self.neighbours self.keep_ms
-    self.nd self.owed self.owed_start self.owed_len self.owed_up
-    self.owed_up_start self.owed_up_len self.now self.due self.arp_due
-    neighbours core.num.U64.MAX 0#usize
+    self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
+    self.owed_up self.owed_up_start self.owed_up_len self.now self.due
+    self.arp_due neighbours core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

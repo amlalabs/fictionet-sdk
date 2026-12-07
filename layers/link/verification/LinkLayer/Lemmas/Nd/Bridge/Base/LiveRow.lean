@@ -349,7 +349,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             · obtain ⟨dl, hdlv, hslot⟩ := hroom_case hroom
               rw [hslot, Option.some.injEq] at hnb; subst hnb
               dsimp only; rw [hdlv]; unfold activeAt
-              have hums : UNREACHABLE_MS.val = 3000 := by simp [UNREACHABLE_MS]
+              have := hcp.unreachable_pos
               omega
             · have hs1_eq := hfull_case hroom; subst hs1_eq
               rw [hn_get, Option.some.injEq] at hnb; subst hnb; rw [hfl] at hbf; cases hbf
@@ -539,7 +539,7 @@ theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
 structure TimersLoop1QuiescentPurePost (s : ArrayLink) (place : Usize) (s' : ArrayLink) : Prop where
   run : discovery.Link.timers_loop1 Mem s s.now place =
       ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-          s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+          s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
           s'.now, s'.due, s'.arp_due)
   cache_pure : CachePure s'
@@ -727,8 +727,8 @@ theorem timers_loop1_quiescent_pure :
             have hb1_true : (match n.entry.reach with | .Incomplete => ok true | .Reachable => ok false | .Stale => ok false | .Delay => ok false | .Probe => ok true) = ok true := by
               rcases hrc_ip with hr | hr <;> simp [hr]
             have hcp1 : CachePure s1 := by
-              obtain ⟨hr1, hr2, ho, hos, hol, hus, hul, hnd, hdl, hwni⟩ := hcp
-              refine ⟨hr1, hr2, ho, hos, hol, hus, hul, ?_, ?_, ?_⟩
+              obtain ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, hnd, hdl, hwni⟩ := hcp
+              refine ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, ?_, ?_, ?_⟩
               · intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
                 change c_arr.val[i]? = some n1 at hn1; change c_arr.val[j]? = some n2 at hn2
                 rw [hc_val] at hn1 hn2
@@ -808,7 +808,7 @@ theorem timers_loop1_quiescent_pure :
       have hbind_eq : ∀ (x : Result ArrayLink), x = ok s1 →
           (do let self1 ← x; let place1 ← place + 1#usize; discovery.Link.timers_loop1 Mem self1 s.now place1) =
             ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-              s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+              s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
               s'.now, s'.due, s'.arp_due) := by
         intro x hx; rw [hx, Std.bind_ok, hpl1, Std.bind_ok, ← hs1_now]; exact hloop'

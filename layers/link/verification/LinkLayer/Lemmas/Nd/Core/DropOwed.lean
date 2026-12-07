@@ -80,7 +80,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_loop Mem s addr 8#usize k =
           ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+            s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
@@ -209,7 +209,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
       ∃ s' : ArrayLink,
         discovery.Link.drop_owed_na_to_loop Mem s dst 8#usize k =
           ok (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-            s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+            s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
@@ -323,7 +323,7 @@ theorem drop_owed_na_to_spec (s : ArrayLink) (dst : U128)
 /-- What `fail_resolution6_room` gives about `s'`, `dl`. -/
 structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (place : Usize) (n : nd.Neighbour6) (s' : ArrayLink) (dl : Aeneas.Std.U64) : Prop where
   run : discovery.Link.fail_resolution6 Mem s now address = ok s'
-  deadline_val : dl.val = min (min U64.max (now.val + UNREACHABLE_MS.val)) (U64.max - 1)
+  deadline_val : dl.val = min (min U64.max (now.val + s.unreachable_ms.val)) (U64.max - 1)
   deadline_lt : dl.val < U64.max
   frame : s' = { s with
       nd := { s.nd with cache := s'.nd.cache }
@@ -344,7 +344,7 @@ structure FailResolution6RoomPost (s : ArrayLink) (now : U64) (address : U128) (
 
 /-- `fail_resolution6` with room in the upward queue: it queues the
 unreachable notice, drops the advertisements waiting on the neighbour, marks
-the neighbour's row failed with the cooldown deadline (`UNREACHABLE_MS`
+the neighbour's row failed with the cooldown deadline (`unreachable_ms`
 from `now`) and schedules that deadline. -/
 theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     (hst : s.owed_up_start.val < 32) (hroom : s.owed_up_len.val < 32)
@@ -382,7 +382,8 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
     have : idx.val < 8 := by omega
     exact this
   rw [place_post.run, Std.bind_ok, cache_len_eq, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hidx_lt)] at hrun
-  obtain ⟨dl, hdl, hdlv, hdl_lt⟩ := active_at_val (core.num.U64.saturating_add now UNREACHABLE_MS)
+  have hs2_hold : s2.unreachable_ms = s.unreachable_ms := by rw [hs2_eq, hs1_eq]
+  obtain ⟨dl, hdl, hdlv, hdl_lt⟩ := active_at_val (core.num.U64.saturating_add now s2.unreachable_ms)
   simp only [lift, Std.bind_ok, hdl, array_as_mut_eq, uncurry_apply_pair] at hrun
   have hidx_len : idx.val < s2.nd.cache.val.length := by rw [cache_len_8]; omega
   obtain ⟨⟨n1, back⟩, hmut, hn1v, hback⟩ := LinkStationSend.ok_of_spec
@@ -407,7 +408,7 @@ theorem fail_resolution6_room (s : ArrayLink) (now : U64) (address : U128)
   refine ⟨_, dl, { run := hrun, deadline_val := ?_, deadline_lt := hdl_lt, frame := ?_, cache_val := ht_val,
                    due := ?_, len_eq := ?_, up_ring := ?_, owed_start_lt := ?_, owed_len_le := ?_,
                    owed_ring := ?_ }⟩
-  · rw [hdlv, Library.u64_saturating_add_val]
+  · rw [hdlv, Library.u64_saturating_add_val, hs2_hold]
   · rw [hs2_eq, hs1_eq]
   · simp only [hs2_f.2.2.2.2]
   · simp only [hs2_f.2.2.1, hs1_len]
@@ -688,7 +689,7 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           change NdCooldownInv s'.nd.cache.val s.now.val q_base.nd
           rw [hcache']
           refine NdCooldownInv.update (key := n.address)
-            (expiry := some (min (2 ^ 64 - 2) (s.now.val + 3000))) inv.nd_cooldown hn ?_ ?_ ?_ ?_ ?_
+            (expiry := some (min (2 ^ 64 - 2) (s.now.val + s.unreachable_ms.val))) inv.nd_cooldown hn ?_ ?_ ?_ ?_ ?_
           · intro i row hrow same
             obtain ⟨hi, _⟩ := List.getElem?_eq_some_iff.mp hrow
             by_contra different
@@ -699,9 +700,8 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
             exact (different rfl).elim
           · exact apply6FailureQBase_failedUntil s q n.address m
           · intro d _
-            have hdl' : dl.val = min (2 ^ 64 - 2) (s.now.val + 3000) := by
-              have hunreachable : UNREACHABLE_MS.val = 3000 := by simp [UNREACHABLE_MS]
-              rw [hdl, hunreachable, u64_max_nat]
+            have hdl' : dl.val = min (2 ^ 64 - 2) (s.now.val + s.unreachable_ms.val) := by
+              rw [hdl, u64_max_nat]
               omega
             simp [hdl']
         case owedNsPerm =>
@@ -1301,7 +1301,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, a, addrs, al, bc, nb, km, nds, ow, os, ol, ou, ous, oul, nw, du, uh, ad⟩
+        rcases s1 with ⟨med, a, addrs, al, bc, nb, km, um, nds, ow, os, ol, ou, ous, oul, nw, du, uh, ad⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
       refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩

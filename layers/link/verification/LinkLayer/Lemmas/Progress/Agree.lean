@@ -244,7 +244,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     obtain ⟨m₂, h2⟩ := h2
     have hm2 := h2.missed
     obtain rfl := h2.next
-    have hn := h.applyNud_agree c.resolutionOwedUp t a ev
+    have hn := h.applyNud_agree c.resolutionOwedUp c.unreachableMs t a ev
     exact { hn with
             arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
             missedDeadline_eq := h.missedAt_eq t hm1 hm2 }

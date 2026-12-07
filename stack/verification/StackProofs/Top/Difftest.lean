@@ -597,7 +597,7 @@ private theorem arp_scan_drain_frame {now : U64} {start : Nat} {s final : ArrayL
     obtain ⟨frame, length, balance⟩ := ih
     have stepBalance : pendingLinkDrain after = pendingLinkDrain before := by
       obtain ⟨bound, read⟩ := List.getElem?_eq_some_iff.mp step.entry
-      let cooled := { row with kept := .Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := .No }
+      let cooled := { row with kept := .Empty, «until» := core.num.U64.saturating_add now before.unreachable_ms, want := .No }
       have count := LinkLayerNdCore.countP_set isPendingArp before.neighbours.val _ cooled bound
       rw [read] at count
       have rowPending := step.due.1

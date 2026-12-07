@@ -42,7 +42,7 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   let n1 := (q.nd.setEntry next_t a r.1 false).act a r.2 c.resolutionOwedUp
   let q' : _root_.Link.Calls.State := { q.at next_t with nd := { n1 with missedDeadline := false } }
   have hr_eq : r = (some { en with reach := .probe }, [.unicastNs]) := by simp [r, hc, nudStep, hr]
-  have happly : q.nd.applyNud c.resolutionOwedUp next_t a .delayTimeout = n1 := by
+  have happly : q.nd.applyNud c.resolutionOwedUp c.unreachableMs next_t a .delayTimeout = n1 := by
     have hf : (nudStep (q.nd.cache a) Event.delayTimeout).2.contains Action.addressUnreachable = false := by
       have hr' : nudStep (q.nd.cache a) Event.delayTimeout = r := rfl
       rw [hr', hr_eq]; rfl
@@ -195,15 +195,15 @@ theorem sim_step_delay {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
 /-- With room in `owedUp`, a retransmission timer applies its result and
 restarts the entry's timer; whether it also records a failure cooldown is
 left to the result. -/
-theorem applyNud_retrans_room (n : _root_.Link.Calls.NdState) (cap : Option Nat) (t : Nat)
+theorem applyNud_retrans_room (n : _root_.Link.Calls.NdState) (cap : Option Nat) (hold t : Nat)
     (a : Ip6) (k : Nat) (hcap : cap.any (· ≤ n.owedUp.length) = false) :
-    n.applyNud cap t a (.retransTimeout k) =
+    n.applyNud cap hold t a (.retransTimeout k) =
       { ((n.setEntry t a (nudStep (n.cache a) (.retransTimeout k)).1 false).act a
             (nudStep (n.cache a) (.retransTimeout k)).2 cap) with
         since := fun x => if x = a then t else
           ((n.setEntry t a (nudStep (n.cache a) (.retransTimeout k)).1 false).act a
             (nudStep (n.cache a) (.retransTimeout k)).2 cap).since x
-        failedUntil := (n.applyNud cap t a (.retransTimeout k)).failedUntil } := by
+        failedUntil := (n.applyNud cap hold t a (.retransTimeout k)).failedUntil } := by
   unfold _root_.Link.Calls.NdState.applyNud
   simp only [hcap, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
   cases (nudStep (n.cache a) (.retransTimeout k)).2.contains .addressUnreachable <;> rfl
@@ -243,10 +243,10 @@ theorem sim_step_retrans {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   let q' : _root_.Link.Calls.State := { q.at next_t with nd := { n2 with missedDeadline := false } }
   -- the step's state: `q'` with the failure cooldown the timer records
   let qf : _root_.Link.Calls.State :=
-    { q' with nd := { q'.nd with failedUntil := (q.nd.applyNud c.resolutionOwedUp next_t a ev).failedUntil } }
-  have happly : q.nd.applyNud c.resolutionOwedUp next_t a ev =
-      { n2 with failedUntil := (q.nd.applyNud c.resolutionOwedUp next_t a ev).failedUntil } :=
-    applyNud_retrans_room q.nd c.resolutionOwedUp next_t a (q.nd.sent a) hcap
+    { q' with nd := { q'.nd with failedUntil := (q.nd.applyNud c.resolutionOwedUp c.unreachableMs next_t a ev).failedUntil } }
+  have happly : q.nd.applyNud c.resolutionOwedUp c.unreachableMs next_t a ev =
+      { n2 with failedUntil := (q.nd.applyNud c.resolutionOwedUp c.unreachableMs next_t a ev).failedUntil } :=
+    applyNud_retrans_room q.nd c.resolutionOwedUp c.unreachableMs next_t a (q.nd.sent a) hcap
   have hstep : _root_.Link.Calls.Step c q (.nud next_t a ev) qf :=
     LinkStep.nud_iff.mpr ⟨false, { clock_le := Nat.le_trans si.clock_le hle, kind := Or.inr (Or.inr ⟨rfl, by rw [hc]; rcases hr with h | h <;> simp [h], hnm, hnu⟩), timer := hdue, missed := by simp [_root_.Link.Calls.missedAt, si.missed_false, hnod_next], next := by rw [happly] }⟩
   by_cases hlt3 : q.nd.sent a < 3

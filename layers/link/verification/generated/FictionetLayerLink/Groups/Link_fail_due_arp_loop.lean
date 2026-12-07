@@ -10,7 +10,6 @@ public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.OWED_UP
-public import FictionetLayerLink.Groups.UNREACHABLE_MS
 public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.EMPTY_PACKET
@@ -80,7 +79,8 @@ def Link.fail_due_arp_loop
                 memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
                   self2.neighbours
               let (n1, index_mut_back) ← Slice.index_mut_usize s1 «at»
-              let i2 ← lift (core.num.U64.saturating_add now UNREACHABLE_MS)
+              let i2 ←
+                lift (core.num.U64.saturating_add now self2.unreachable_ms)
               let s2 :=
                 index_mut_back
                   {

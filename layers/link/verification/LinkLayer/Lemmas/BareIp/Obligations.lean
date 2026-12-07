@@ -754,7 +754,7 @@ theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rw [discovery.Link.drop_owed_na_loop, inv.owed_len_zero, ite_eq_right (show ¬ (0#usize < 0#usize) by decide), Std.bind_ok]
   have hs_mk : ({
     medium := s.medium, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
-    ipv4_broadcasts := s.ipv4_broadcasts, neighbours := s.neighbours, keep_ms := s.keep_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
+    ipv4_broadcasts := s.ipv4_broadcasts, neighbours := s.neighbours, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := 0#usize, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
     now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
     have h0 := inv.owed_len_zero; cases s; simp only at h0; subst h0; rfl

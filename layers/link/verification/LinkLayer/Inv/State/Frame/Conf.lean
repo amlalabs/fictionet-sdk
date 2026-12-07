@@ -24,7 +24,7 @@ inductive ConfFld where
   | medium | stationHrd | stationHw | stationMac | stationActive | stationPromisc
   | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | loopbackC | loopbackS
   | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | maxResolutionOwedUpEq
-  | supportsLifetimesEq
+  | supportsLifetimesEq | unreachableEq | unreachablePos
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -38,6 +38,8 @@ def ConfFld.reads : ConfFld → List Part
   | .stationTimeout => [.keepMs]
   | .stationBroadcasts => [.ipv4Broadcasts]
   | .keepMsEq => [.keepMs]
+  | .unreachableEq => [.unreachableMs]
+  | .unreachablePos => [.unreachableMs]
   | .transmitsEq => [.ndDadTransmits]
   | .dadOne => [.ndDadTransmits]
   | .loopbackC => []
@@ -61,6 +63,8 @@ def ConfFld.specReads : ConfFld → List SpecPart
   | .stationTimeout => []
   | .stationBroadcasts => []
   | .keepMsEq => []
+  | .unreachableEq => []
+  | .unreachablePos => []
   | .transmitsEq => []
   | .dadOne => []
   | .loopbackC => []
@@ -89,6 +93,8 @@ def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .stationTimeout => c.station.timeout = s.keep_ms.val
   | .stationBroadcasts => ArpBroadcastsAgree s c.station
   | .keepMsEq => s.keep_ms = KEEP_MS
+  | .unreachableEq => c.unreachableMs = s.unreachable_ms.val
+  | .unreachablePos => 0 < s.unreachable_ms.val
   | .transmitsEq => c.transmits = s.nd.dad_transmits.val
   | .dadOne => s.nd.dad_transmits = 1#u8
   | .loopbackC => c.loopback = false
@@ -116,6 +122,8 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | stationTimeout => exact h.station_timeout
   | stationBroadcasts => exact h.station_broadcasts
   | keepMsEq => exact h.keep_ms_eq
+  | unreachableEq => exact h.unreachable_eq
+  | unreachablePos => exact h.unreachable_pos
   | transmitsEq => exact h.transmits_eq
   | dadOne => exact h.dad_one
   | loopbackC => exact h.loopback_c
@@ -171,6 +179,16 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
   | keepMsEq =>
     have e0 : s'.keep_ms = s.keep_ms := ha .keepMs (by decide)
+    simp only [ConfFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | unreachableEq =>
+    have e0 : s'.unreachable_ms = s.unreachable_ms := ha .unreachableMs (by decide)
+    simp only [ConfFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | unreachablePos =>
+    have e0 : s'.unreachable_ms = s.unreachable_ms := ha .unreachableMs (by decide)
     simp only [ConfFld.holds] at h ⊢
     simp only [e0]
     exact h

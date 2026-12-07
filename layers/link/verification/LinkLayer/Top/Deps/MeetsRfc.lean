@@ -388,6 +388,7 @@ theorem link_meets_rfc_of_deps
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
+            config.unreachable_ms
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
@@ -404,21 +405,22 @@ theorem link_meets_rfc_of_deps
       new_ok_refines_eth config arenas address source s₀ start
     obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.first_sample_spec source
     have hrm_eq : s₀.nd.reachable_ms = rm := hrm_fn rm st' hsam
-    have hcfg_eq : linkCfg address individual s₀.nd.reachable_ms.val =
-        _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS := by
-      rw [hrm_eq]
-      exact linkCfg_eq_linkLayerConfig address source individual rm st' hsam
-    have hq0_eq : q₀ = _root_.Link.Calls.State.initial (linkCfg address individual s₀.nd.reachable_ms.val) := by
+    have hcfg_eq : linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val =
+        _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS
+          config.unreachable_ms nd.REACHABLE_TIME_MS := by
+      rw [hrm_eq, ← LinkEffect.link_new_unreachable_ms _ config arenas _ address source s₀ start]
+      exact linkCfg_eq_linkLayerConfig address source individual rm s₀.unreachable_ms st' hsam
+    have hq0_eq : q₀ = _root_.Link.Calls.State.initial (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val) := by
       generalize hl : ([] : List _root_.Link.Calls.Ev) = l₀ at hrun₀
       cases hrun₀ with
       | nil h => exact h
       | snoc _ _ => simp at hl
     have hsol₀ : SolicitAtInv s₀ := fun h => absurd hsol_max h
     have hfresh₀ : ∀ ea ∈ q₀.arp.table,
-        q₀.arp.clock < ea.2 + (linkCfg address individual s₀.nd.reachable_ms.val).station.timeout := by
+        q₀.arp.clock < ea.2 + (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val).station.timeout := by
       intro ea hea; rw [hq0_eq] at hea; simp [_root_.Link.Calls.State.initial] at hea
     rw [← hcfg_eq, linkTakes_macro_eq, linkApi_macro_eq]
-    exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val),
+    exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val),
       ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
         new_resolution_capacity config arenas .Ethernet address source s₀ start, hfresh₀⟩,
       link_meets_rfc_inner _ (hdeps _)⟩

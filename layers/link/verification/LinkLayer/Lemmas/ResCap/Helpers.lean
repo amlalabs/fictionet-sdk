@@ -413,7 +413,7 @@ private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
       k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
       discovery.Link.drop_owed_na_to_loop Mem x dst sz k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
-         y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
+         y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.now, y.due, y.arp_due) →
       y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len := by
     intro m; induction m with
@@ -421,7 +421,7 @@ private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
       intro x y sz k hle hm hl
       rw [discovery.Link.drop_owed_na_to_loop.eq_1, ite_eq_right (show ¬ (k < x.owed_len) by scalar_tac), ok.injEq] at hl
       simp only [Prod.mk.injEq] at hl
-      exact ⟨hl.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩
+      exact ⟨hl.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩
     | succ m ih =>
       intro x y sz k hle hm hl
       have hlt : k < x.owed_len := by scalar_tac
@@ -447,7 +447,7 @@ private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
   unfold discovery.Link.drop_owed_na_to at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
+  rcases r with ⟨m, a, t, i, ab, t1, i1, u, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -458,7 +458,7 @@ private theorem resolve_owed_na_fields {s s' : ArrayLink} {now : U64} {dst : U12
       k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
       discovery.Link.resolve_owed_na_loop Mem x now dst link sz k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
-         y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
+         y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.now, y.due, y.arp_due) →
       y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len ∧ y.owed_len.val ≤ x.owed_len.val := by
     intro m; induction m with
@@ -466,8 +466,8 @@ private theorem resolve_owed_na_fields {s s' : ArrayLink} {now : U64} {dst : U12
       intro x y link sz k hle hm hl
       rw [discovery.Link.resolve_owed_na_loop.eq_1, ite_eq_right (show ¬ (k < x.owed_len) by scalar_tac), ok.injEq] at hl
       simp only [Prod.mk.injEq] at hl
-      exact ⟨hl.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm,
-        by rw [hl.2.2.2.2.2.2.2.2.2.2.1]⟩
+      exact ⟨hl.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm,
+        by rw [hl.2.2.2.2.2.2.2.2.2.2.2.1]⟩
     | succ m ih =>
       intro x y link sz k hle hm hl
       have hlt : k < x.owed_len := by scalar_tac
@@ -517,7 +517,7 @@ private theorem resolve_owed_na_fields {s s' : ArrayLink} {now : U64} {dst : U12
   · rw [ok.injEq] at h; subst h; exact ⟨rfl, rfl, rfl, le_refl _⟩
   · obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
     obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-    rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
+    rcases r with ⟨m, a, t, i, ab, t1, i1, u, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
     simp only [uncurry_apply_pair, ok.injEq] at h; subst h
     exact hloop s.owed_len.val s _ en.link sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -528,7 +528,7 @@ theorem expire_anycast_owed_fields {s s' : ArrayLink} {now : U64}
       k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
       discovery.Link.expire_anycast_owed_loop Mem x now sz k = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
-         y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
+         y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.now, y.due, y.arp_due) →
       y.neighbours = x.neighbours ∧ y.nd = x.nd ∧ y.owed_up_len = x.owed_up_len := by
     intro m; induction m with
@@ -536,7 +536,7 @@ theorem expire_anycast_owed_fields {s s' : ArrayLink} {now : U64}
       intro x y sz k hle hm hl
       rw [discovery.Link.expire_anycast_owed_loop.eq_1, ite_eq_right (show ¬ (k < x.owed_len) by scalar_tac), ok.injEq] at hl
       simp only [Prod.mk.injEq] at hl
-      exact ⟨hl.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩
+      exact ⟨hl.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.1.symm, hl.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm⟩
     | succ m ih =>
       intro x y sz k hle hm hl
       have hlt : k < x.owed_len := by scalar_tac
@@ -562,7 +562,7 @@ theorem expire_anycast_owed_fields {s s' : ArrayLink} {now : U64}
   unfold discovery.Link.expire_anycast_owed at h
   obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
   obtain ⟨r, hr, h⟩ := result_bind_eq_ok h
-  rcases r with ⟨m, a, t, i, ab, t1, i1, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
+  rcases r with ⟨m, a, t, i, ab, t1, i1, u, n, t2, i2, i3, a1, i4, i5, i6, i7, i8⟩
   simp only [uncurry_apply_pair, ok.injEq] at h; subst h
   exact hloop s.owed_len.val s _ sl.len 0#usize (Nat.zero_le _) (by simp) hr
 
@@ -572,7 +572,7 @@ theorem drop_oldest_unresolved_fields {s s' : ArrayLink} {addr : U128}
   have hloop : ∀ (m : Nat) (k : Usize) (sz : Usize),
       s.owed_len.val - k.val ≤ m →
       discovery.Link.drop_oldest_unresolved_loop Mem s.medium s.address s.addresses s.addresses_len
-        s.ipv4_broadcasts s.neighbours s.keep_ms s.nd s.owed s.owed_start s.owed_len
+        s.ipv4_broadcasts s.neighbours s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len
         s.owed_up s.owed_up_start s.owed_up_len s.now s.due s.arp_due addr sz k = ok s' →
       s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_up_len = s.owed_up_len := by
     intro m; induction m with

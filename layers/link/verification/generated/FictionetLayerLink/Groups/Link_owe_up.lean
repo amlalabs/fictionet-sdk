@@ -119,14 +119,14 @@ def discovery.Link.timers_loop0
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
   («at» : Std.Usize) :
   Result (Medium × (Array Std.U8 6#usize) × Clause0_Addresses × Std.Usize ×
-    (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × Clause0_Own ×
-    Std.Usize × Clause0_Neighbours6 × Clause0_Routers6 × Std.U64 × Std.U64
-    × Std.U64 × Std.U8 × Std.U32 × Std.U8 × nd.Loopback × Std.U8 ×
-    Std.U64 × (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-    × Std.U64 × (Array nd.Dest6 8#usize) × nd.Enabled × Std.U64 × Std.U64
-    × When × When × Std.Usize × Clause0_Owed × Std.Usize × Std.Usize ×
-    (Array OwedUp 32#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
-    Std.U64)
+    (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × Std.U64 ×
+    Clause0_Own × Std.Usize × Clause0_Neighbours6 × Clause0_Routers6 ×
+    Std.U64 × Std.U64 × Std.U64 × Std.U8 × Std.U32 × Std.U8 × nd.Loopback
+    × Std.U8 × Std.U64 × (fictionet_core.entropy.Stream
+    fictionet_core.entropy.ChaCha20) × Std.U64 × (Array nd.Dest6 8#usize) ×
+    nd.Enabled × Std.U64 × Std.U64 × When × When × Std.Usize ×
+    Clause0_Owed × Std.Usize × Std.Usize × (Array OwedUp 32#usize) ×
+    Std.Usize × Std.Usize × Std.U64 × Std.U64 × Std.U64)
   := do
   if «at» < self.nd.own_len
   then
@@ -146,8 +146,8 @@ def discovery.Link.timers_loop0
     discovery.Link.timers_loop0 memoryMemoryInst self1 now at1
   else
     ok (self.medium, self.address, self.addresses, self.addresses_len,
-      self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.nd.own,
-      self.nd.own_len, self.nd.cache, self.nd.routers,
+      self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.unreachable_ms,
+      self.nd.own, self.nd.own_len, self.nd.cache, self.nd.routers,
       self.nd.base_reachable_ms, self.nd.reachable_ms, self.nd.retrans_ms,
       self.nd.cur_hop_limit, self.nd.link_mtu, self.nd.dad_transmits,
       self.nd.loopback, self.nd.solicitations, self.nd.solicit_at,
@@ -172,11 +172,11 @@ def discovery.Link.timers_loop1
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
   (place : Std.Usize) :
   Result (Medium × (Array Std.U8 6#usize) × Clause0_Addresses × Std.Usize ×
-    (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × (nd.Nd M
-    Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-    Clause0_Routers6 Clause0_Owed) × Clause0_Owed × Std.Usize × Std.Usize ×
-    (Array OwedUp 32#usize) × Std.Usize × Std.Usize × Std.U64 × Std.U64 ×
-    Std.U64)
+    (Array Std.U32 5#usize) × Clause0_Neighbours × Std.U64 × Std.U64 ×
+    (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) × Clause0_Owed ×
+    Std.Usize × Std.Usize × (Array OwedUp 32#usize) × Std.Usize × Std.Usize
+    × Std.U64 × Std.U64 × Std.U64)
   := do
   let i ← nd.Nd.cache_len memoryMemoryInst self.nd
   if place < i
@@ -247,9 +247,9 @@ def discovery.Link.timers_loop1
     discovery.Link.timers_loop1 memoryMemoryInst self1 now place1
   else
     ok (self.medium, self.address, self.addresses, self.addresses_len,
-      self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.nd, self.owed,
-      self.owed_start, self.owed_len, self.owed_up, self.owed_up_start,
-      self.owed_up_len, self.now, self.due, self.arp_due)
+      self.ipv4_broadcasts, self.neighbours, self.keep_ms, self.unreachable_ms,
+      self.nd, self.owed, self.owed_start, self.owed_len, self.owed_up,
+      self.owed_up_start, self.owed_up_len, self.now, self.due, self.arp_due)
 partial_fixpoint
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::timers]: loop 2:
@@ -344,12 +344,12 @@ def discovery.Link.timers
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
   := do
-  let (m, a, t, i, a1, t1, i1, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, l, i9,
-    i10, s, i11, a2, e, i12, i13, w, w1, i14, t5, i15, i16, a3, i17, i18, i19,
-    i20, i21) ←
+  let (m, a, t, i, a1, t1, i1, i2, t2, i3, t3, t4, i4, i5, i6, i7, i8, i9, l,
+    i10, i11, s, i12, a2, e, i13, i14, w, w1, i15, t5, i16, i17, a3, i18, i19,
+    i20, i21, i22) ←
     discovery.Link.timers_loop0 memoryMemoryInst self now 0#usize
-  let (m1, a4, t6, i22, a5, t7, i23, n, t8, i24, i25, a6, i26, i27, i28, i29,
-    i30) ←
+  let (m1, a4, t6, i23, a5, t7, i24, i25, n, t8, i26, i27, a6, i28, i29, i30,
+    i31, i32) ←
     discovery.Link.timers_loop1 memoryMemoryInst
       {
         medium := m,
@@ -359,88 +359,91 @@ def discovery.Link.timers
         ipv4_broadcasts := a1,
         neighbours := t1,
         keep_ms := i1,
+        unreachable_ms := i2,
         nd :=
           {
             own := t2,
-            own_len := i2,
+            own_len := i3,
             cache := t3,
             routers := t4,
-            base_reachable_ms := i3,
-            reachable_ms := i4,
-            retrans_ms := i5,
-            cur_hop_limit := i6,
-            link_mtu := i7,
-            dad_transmits := i8,
+            base_reachable_ms := i4,
+            reachable_ms := i5,
+            retrans_ms := i6,
+            cur_hop_limit := i7,
+            link_mtu := i8,
+            dad_transmits := i9,
             loopback := l,
-            solicitations := i9,
-            solicit_at := i10,
+            solicitations := i10,
+            solicit_at := i11,
             random := s,
-            generation := i11,
+            generation := i12,
             dests := a2,
             enabled := e,
-            enabled_at := i12,
-            rs_delay := i13,
+            enabled_at := i13,
+            rs_delay := i14,
             last_rs := w,
             ns_unheld := w1,
-            dest_next := i14
+            dest_next := i15
           },
         owed := t5,
-        owed_start := i15,
-        owed_len := i16,
+        owed_start := i16,
+        owed_len := i17,
         owed_up := a3,
-        owed_up_start := i17,
-        owed_up_len := i18,
-        now := i19,
-        due := i20,
-        arp_due := i21
+        owed_up_start := i18,
+        owed_up_len := i19,
+        now := i20,
+        due := i21,
+        arp_due := i22
       } now 0#usize
   let n1 ← discovery.Link.timers_loop2 memoryMemoryInst n now 0#usize
-  let i31 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-  let b ← elapsed now n1.enabled_at i31
-  let i32 ←
+  let i33 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+  let b ← elapsed now n1.enabled_at i33
+  let i34 ←
     if ((n1.solicit_at <= now) && (n1.solicitations = 0#u8)) && b
     then ok core.num.U64.MAX
     else ok n1.solicit_at
-  let i33 ←
+  let i35 ←
     discovery.Link.next_due memoryMemoryInst
       {
         medium := m1,
         address := a4,
         addresses := t6,
-        addresses_len := i22,
+        addresses_len := i23,
         ipv4_broadcasts := a5,
         neighbours := t7,
-        keep_ms := i23,
-        nd := { n1 with solicit_at := i32 },
+        keep_ms := i24,
+        unreachable_ms := i25,
+        nd := { n1 with solicit_at := i34 },
         owed := t8,
-        owed_start := i24,
-        owed_len := i25,
+        owed_start := i26,
+        owed_len := i27,
         owed_up := a6,
-        owed_up_start := i26,
-        owed_up_len := i27,
-        now := i28,
-        due := i29,
-        arp_due := i30
+        owed_up_start := i28,
+        owed_up_len := i29,
+        now := i30,
+        due := i31,
+        arp_due := i32
       }
   ok
     {
       medium := m1,
       address := a4,
       addresses := t6,
-      addresses_len := i22,
+      addresses_len := i23,
       ipv4_broadcasts := a5,
       neighbours := t7,
-      keep_ms := i23,
-      nd := { n1 with solicit_at := i32 },
+      keep_ms := i24,
+      unreachable_ms := i25,
+      nd := { n1 with solicit_at := i34 },
       owed := t8,
-      owed_start := i24,
-      owed_len := i25,
+      owed_start := i26,
+      owed_len := i27,
       owed_up := a6,
-      owed_up_start := i26,
-      owed_up_len := i27,
-      now := i28,
-      due := i33,
-      arp_due := i30
+      owed_up_start := i28,
+      owed_up_len := i29,
+      now := i30,
+      due := i35,
+      arp_due := i32
     }
 
 end fictionet_layer_link

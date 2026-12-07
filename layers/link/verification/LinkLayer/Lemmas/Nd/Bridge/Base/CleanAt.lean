@@ -670,7 +670,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         have hfl_inv : ∀ (n0 : _root_.Link.Calls.NdState),
             ¬ n0.Overdue c t →
             ¬ (if (_root_.Link.Nd.Host.nudStep (q.nd.cache a) ev).2.contains .addressUnreachable = true then
-                { n0 with failedUntil := fun x => if x = a then some (min (2 ^ 64 - 2) (t + 3000)) else n0.failedUntil x }
+                { n0 with failedUntil := fun x => if x = a then some (min (2 ^ 64 - 2) (t + c.unreachableMs)) else n0.failedUntil x }
               else n0).Overdue c t := fun n0 h0 => by split_ifs <;> exact h0
         apply hfl_inv
         rcases hev_cases with hev_e | hev_e | ⟨hev_e, -, -⟩
@@ -698,7 +698,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
         have hfl_m : ∀ (n0 : _root_.Link.Calls.NdState),
             OwedNsMatched n0 →
             OwedNsMatched (if (_root_.Link.Nd.Host.nudStep (q.nd.cache a) ev).2.contains .addressUnreachable = true then
-                { n0 with failedUntil := fun x => if x = a then some (min (2 ^ 64 - 2) (t + 3000)) else n0.failedUntil x }
+                { n0 with failedUntil := fun x => if x = a then some (min (2 ^ 64 - 2) (t + c.unreachableMs)) else n0.failedUntil x }
               else n0) := fun n0 h0 => by split_ifs <;> exact h0
         apply hfl_m
         rcases hev_cases with rfl | rfl | ⟨rfl, -, -⟩

@@ -105,7 +105,7 @@ private def ndBeforeExhaustion : State :=
 
 private def ndAfterExhaustion (missed : Bool) : State :=
   { ndBeforeExhaustion.at 3000 with nd :=
-      { ndBeforeExhaustion.nd.applyNud Checks.x.maxOwedUp 3000 yLl (.retransTimeout 3) with
+      { ndBeforeExhaustion.nd.applyNud Checks.x.maxOwedUp Checks.x.unreachableMs 3000 yLl (.retransTimeout 3) with
         missedDeadline := missed } }
 
 private theorem nd_exhaustion_facts (missed : Bool) :
@@ -171,7 +171,7 @@ theorem nd_cooldown_expires (missed : Bool) :
 theorem nd_exhaustion_waits_for_a_notice_slot :
     let n := { ndBeforeExhaustion.nd with
       owedUp := List.replicate 16 (.report (.assigned xLl.toList)) }
-    n.applyNud (some 16) 3000 yLl (.retransTimeout 3) = n := by
+    n.applyNud (some 16) 3000 3000 yLl (.retransTimeout 3) = n := by
   dsimp only
   simp [ndBeforeExhaustion, withEntry, NdState.applyNud, nudStep, maxMulticastSolicit, State.initial]
 
@@ -621,7 +621,7 @@ theorem resolution_reserve_preserves_fifo :
       decide
     · have expiry : min (2 ^ 64 - 1) (3000 + 3000) = 6000 := by decide +kernel
       dsimp only [arpDone]
-      rw [show ndDone.arp.clock = 3000 by rfl, expiry]
+      rw [show ndDone.arp.clock = 3000 by rfl, show resolutionReserve.unreachableMs = 3000 by rfl, expiry]
       rfl
   · refine ⟨6000, by simp [arpDone], ?_⟩
     change 3000 < 6000

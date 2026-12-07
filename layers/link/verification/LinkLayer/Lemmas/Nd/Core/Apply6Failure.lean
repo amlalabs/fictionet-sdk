@@ -26,14 +26,14 @@ abbrev apply6FailureQBase (s : ArrayLink) (q : _root_.Link.Calls.State)
   let actions : nd.Actions := { routers := .Keep, solicit := .Nothing, queued := .Unreachable }
   let q' := apply6QBase s q address none actions discovery.Confirmed.No m
   let hop := ip6Of address
-  let until' := min (2 ^ 64 - 2) (s.now.val + 3000)
+  let until' := min (2 ^ 64 - 2) (s.now.val + s.unreachable_ms.val)
   { q' with nd := { q'.nd with
       failedUntil := fun a => if a = hop then some until' else q.nd.failedUntil a } }
 
 theorem apply6FailureQBase_failedUntil (s : ArrayLink) (q : _root_.Link.Calls.State)
     (address : U128) (m : Bool) (a : U128) :
     (apply6FailureQBase s q address m).nd.failedUntil (ip6Of a) =
-      if a = address then some (min (2 ^ 64 - 2) (s.now.val + 3000)) else q.nd.failedUntil (ip6Of a) := by
+      if a = address then some (min (2 ^ 64 - 2) (s.now.val + s.unreachable_ms.val)) else q.nd.failedUntil (ip6Of a) := by
   by_cases same : a = address
   · subst a
     simp only [↓reduceIte]

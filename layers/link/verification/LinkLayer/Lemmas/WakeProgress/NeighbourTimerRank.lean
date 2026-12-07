@@ -563,9 +563,9 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               rw [cache, List.getElem?_set_self (by omega), Option.some.injEq] at read
               subst row
               change s.now.val < deadline.val
-              have duration : UNREACHABLE_MS.val = 3000 := by rw [UNREACHABLE_MS]; rfl
-              rw [deadlineValue, duration]
+              rw [deadlineValue]
               have := u64_max_nat
+              have := inv.unreachable_pos
               omega
             · intro cap
               apply cap.replace_nd hn (by rw [fields]) cache
@@ -702,7 +702,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
 structure TimersLoop1RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop1 Mem s s.now place = ok
       (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-       s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+       s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
        s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'

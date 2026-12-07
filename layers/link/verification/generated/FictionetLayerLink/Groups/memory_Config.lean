@@ -39,6 +39,7 @@ structure memory.Config where
   neighbours6 : Std.Usize
   routers6 : Std.Usize
   owed : Std.Usize
+  unreachable_ms : Std.U64
 
 /-- [fictionet_layer_link::memory::layout]:
     Source: 'layers/link/src/memory.rs'
@@ -75,8 +76,9 @@ def Link.new
   := do
   let l ← memory.layout config
   let b ← memory.Arenas.fit memoryMemoryInst arenas l
-  if b
-  then
+  if (¬ b) || (config.unreachable_ms = 0#u64)
+  then ok none
+  else
     let b1 ←
       match medium with
       | Medium.Ethernet => ok true
@@ -116,6 +118,7 @@ def Link.new
           ipv4_broadcasts := a,
           neighbours,
           keep_ms := KEEP_MS,
+          unreachable_ms := config.unreachable_ms,
           nd := n,
           owed := arenas.owed,
           owed_start := 0#usize,
@@ -127,6 +130,5 @@ def Link.new
           due := core.num.U64.MAX,
           arp_due := core.num.U64.MAX
         })
-  else ok none
 
 end fictionet_layer_link

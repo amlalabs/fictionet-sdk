@@ -770,7 +770,7 @@ private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} 
       (k : Usize), k.val ≤ sa.owed_len.val → sa.owed_len.val - k.val = m →
       discovery.Link.prune_owed_loop0 Mem sa sa.now 8#usize k = ok
         (sb.medium, sb.address, sb.addresses, sb.addresses_len, sb.ipv4_broadcasts,
-         sb.neighbours, sb.keep_ms, sb.nd, sb.owed, sb.owed_start,
+         sb.neighbours, sb.keep_ms, sb.unreachable_ms, sb.nd, sb.owed, sb.owed_start,
          sb.owed_len, sb.owed_up, sb.owed_up_start, sb.owed_up_len,
          sb.now, sb.due, sb.arp_due) →
       (∀ n ∈ sb.nd.cache.val, n.address ≠ 0#u128 → n.entry.reach = .Stale) →

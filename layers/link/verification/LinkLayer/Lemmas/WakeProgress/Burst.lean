@@ -136,7 +136,7 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       discovery.Link.timers_loop0 Mem s s.now at' = ok
         (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-         s'.neighbours, s'.keep_ms, s'.nd.own, s'.nd.own_len,
+         s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
          s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
          s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
@@ -151,10 +151,10 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
+    cases s' with | mk _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ =>
     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
-    rcases hlp with ⟨_, _, _, _, _, _, _, hown, hownl, _⟩
+    rcases hlp with ⟨_, _, _, _, _, _, _, _, hown, hownl, _⟩
     unfold dadUnsentCount; rw [hown, hownl]
   | succ k ih =>
     intro s s' q inv at' hle hdiff hlp
@@ -318,7 +318,7 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       discovery.Link.timers_loop0 Mem s s.now at' = ok
         (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-         s'.neighbours, s'.keep_ms, s'.nd.own, s'.nd.own_len,
+         s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
          s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
          s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
@@ -333,10 +333,10 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
+    cases s' with | mk _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ =>
     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
-    rcases hlp with ⟨_, _, _, _, _, _, _, hown, hownl, _⟩
+    rcases hlp with ⟨_, _, _, _, _, _, _, _, hown, hownl, _⟩
     unfold dadRetryRank; rw [hown, hownl]
   | succ k ih =>
     intro s s' q inv at' hle hdiff hlp
@@ -421,7 +421,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     have hs1_re : ({
       medium := s1.medium, address := s1.address, addresses := s1.addresses,
       addresses_len := s1.addresses_len, ipv4_broadcasts := s1.ipv4_broadcasts,
-      neighbours := s1.neighbours, keep_ms := s1.keep_ms,
+      neighbours := s1.neighbours, keep_ms := s1.keep_ms, unreachable_ms := s1.unreachable_ms,
       nd := {
         own := s1.nd.own, own_len := s1.nd.own_len, cache := s1.nd.cache, routers := s1.nd.routers,
         base_reachable_ms := s1.nd.base_reachable_ms, reachable_ms := s1.nd.reachable_ms,
@@ -435,7 +435,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
       owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
       now := s1.now, due := s1.due, arp_due := s1.arp_due } : ArrayLink) = s1 := by
-      cases s1 with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl
+      cases s1 with | mk _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl
     unfold discovery.Link.timers
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
     rw [hs1_re, ← hs1_now, hl1, Std.bind_ok]; simp only [uncurry_apply_pair]
@@ -447,7 +447,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     have hs4_re : ({
       medium := s2.medium, address := s2.address, addresses := s2.addresses,
       addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
-      neighbours := s2.neighbours, keep_ms := s2.keep_ms,
+      neighbours := s2.neighbours, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
       nd := { n3 with solicit_at := sol3 }, owed := s2.owed, owed_start := s2.owed_start,
       owed_len := s2.owed_len, owed_up := s2.owed_up, owed_up_start := s2.owed_up_start,
       owed_up_len := s2.owed_up_len, now := s2.now, due := s2.due,

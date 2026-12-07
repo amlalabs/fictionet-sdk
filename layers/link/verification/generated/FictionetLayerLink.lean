@@ -78,7 +78,6 @@ public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
 public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.OWED_UP
-public import FictionetLayerLink.Groups.UNREACHABLE_MS
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
@@ -140,6 +139,7 @@ public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.LOCK_MS
 public import FictionetLayerLink.Groups.RETRY_MS
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
+public import FictionetLayerLink.Groups.UNREACHABLE_DEFAULT_MS
 public import FictionetLayerLink.Groups.ADDRESSES
 public import FictionetLayerLink.Groups.IPV4_BROADCASTS
 public import FictionetLayerLink.Groups.Medium_Insts_CoreCloneClone_clone

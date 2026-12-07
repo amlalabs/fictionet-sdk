@@ -754,7 +754,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     (history : ArpFailureAttemptHistory q row)
     (table : ¬ ∃ ea ∈ q.arp.table, ea.1.pro = _root_.Link.Eth.etherTypeIPv4 ∧ ea.1.spa = bytes4 row.address) :
     let target := bytes4 row.address
-    let cooldown := min (2 ^ 64 - 1) (q.arp.clock + 3000)
+    let cooldown := min (2 ^ 64 - 1) (q.arp.clock + c.unreachableMs)
     let q' : _root_.Link.Calls.State := { q with
       failed4 := (target, cooldown) :: q.failed4.filter (fun entry => entry.1 != target)
       nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable target] } }
@@ -765,7 +765,7 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
       (∀ j, j ≠ index → after.neighbours.val[j]? = before.neighbours.val[j]?) := by
   intro target cooldown q'
   let cooled : Neighbour :=
-    { row with kept := .Empty, «until» := core.num.U64.saturating_add now UNREACHABLE_MS, want := .No }
+    { row with kept := .Empty, «until» := core.num.U64.saturating_add now before.unreachable_ms, want := .No }
   have inside := (List.getElem?_eq_some_iff.mp run.entry).1
   have slot : after.neighbours.val[index]? = some cooled := by
     rw [run.neighbours, List.getElem?_set_self inside]
@@ -823,9 +823,8 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
   have start : after.owed_up_start = before.owed_up_start := by
     conv_lhs => rw [run.fields]
   have cooldownValue : cooled.until.val = cooldown := by
-    change (core.num.U64.saturating_add now UNREACHABLE_MS).val = cooldown
-    have duration : UNREACHABLE_MS.val = 3000 := by unfold UNREACHABLE_MS; rfl
-    simp only [Library.u64_saturating_add_val, u64_max_nat, cooldown, clockEq, duration]
+    change (core.num.U64.saturating_add now before.unreachable_ms).val = cooldown
+    simp only [Library.u64_saturating_add_val, u64_max_nat, cooldown, clockEq, inv.unreachable_eq]
   have currentHistory (n : Neighbour) (different : bytes4 n.address ≠ target)
       (prior : ArpFailureAttemptHistory q n) : ArpFailureAttemptHistory q' n := by
     let sought := bytes4 n.address

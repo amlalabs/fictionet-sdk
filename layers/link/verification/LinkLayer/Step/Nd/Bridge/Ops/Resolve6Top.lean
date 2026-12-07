@@ -593,7 +593,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   have hnoop0 := timers_loop0_quiescent_post.noop
                   rw [hl0, ok.injEq] at hl0'
                   have : s0 = s0' := by
-                    cases s0 with | mk _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
+                    cases s0 with | mk _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
                     cases s0' with | mk _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ =>
                     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hl0'
                     rcases hl0' with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
@@ -637,7 +637,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 have hs2_repack : ({
                     medium := s2.medium, address := s2.address, addresses := s2.addresses,
                     addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
-                    neighbours := s2.neighbours, keep_ms := s2.keep_ms,
+                    neighbours := s2.neighbours, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
                     nd := {
                       own := n3.own, own_len := n3.own_len, cache := n3.cache, routers := n3.routers,
                       base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
@@ -658,7 +658,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                 have hs1_eq_d' : ({
                     medium := s2.medium, address := s2.address, addresses := s2.addresses,
                     addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
-                    neighbours := s2.neighbours, keep_ms := s2.keep_ms,
+                    neighbours := s2.neighbours, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
                     nd := {
                       own := n3.own, own_len := n3.own_len, cache := n3.cache, routers := n3.routers,
                       base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,

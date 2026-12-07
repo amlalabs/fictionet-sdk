@@ -377,7 +377,7 @@ theorem timers_loop0_preserves_cache_now :
       at'.val ≤ x.nd.own_len.val → x.nd.own_len.val - at'.val = m →
       discovery.Link.timers_loop0 Mem x now at' = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
-         y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms,
+         y.unreachable_ms, y.nd.own, y.nd.own_len, y.nd.cache, y.nd.routers, y.nd.base_reachable_ms,
          y.nd.reachable_ms, y.nd.retrans_ms, y.nd.cur_hop_limit, y.nd.link_mtu,
          y.nd.dad_transmits, y.nd.loopback, y.nd.solicitations, y.nd.solicit_at,
          y.nd.random, y.nd.generation, y.nd.dests, y.nd.enabled, y.nd.enabled_at,
@@ -436,7 +436,7 @@ theorem timers_loop1_no_expired :
         HasHole x.nd.cache ∨ ∀ j < pl.val, ∀ n, x.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) →
       discovery.Link.timers_loop1 Mem x now pl = ok
         (y.medium, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.neighbours, y.keep_ms,
-         y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
+         y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.now, y.due, y.arp_due) →
       y.now = x.now ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧
       (0 < x.nd.retrans_ms.val →

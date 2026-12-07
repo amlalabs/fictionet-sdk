@@ -1,5 +1,5 @@
 theorem LinkLayerNdBridge.link_meets_rfc
-statement 2238390694
+statement 2087791211
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040
@@ -65,7 +65,7 @@ framework RfcFormLinkCalls Link.Calls.Above 16034097681468910514
 framework RfcFormLinkCalls Link.Calls.Accepts 10429478538183583556
 framework RfcFormLinkCalls Link.Calls.Below 16819428355878686761
 framework RfcFormLinkCalls Link.Calls.CarriesNd 9634427357552847700
-framework RfcFormLinkCalls Link.Calls.Config 17497755941601071347
+framework RfcFormLinkCalls Link.Calls.Config 16969533995392217219
 framework RfcFormLinkCalls Link.Calls.Done 17012285878803086483
 framework RfcFormLinkCalls Link.Calls.Down 13357239973293235235
 framework RfcFormLinkCalls Link.Calls.Ev 10632437510991538678
@@ -75,7 +75,7 @@ framework RfcFormLinkCalls Link.Calls.OwnRefused 4518623323866643263
 framework RfcFormLinkCalls Link.Calls.SendRefusable 13547913380879573490
 framework RfcFormLinkCalls Link.Calls.Solicited 1818585994723967878
 framework RfcFormLinkCalls Link.Calls.State 11563763877087593658
-framework RfcFormLinkCalls Link.Calls.Step 16463018343949559751
+framework RfcFormLinkCalls Link.Calls.Step 109343855583509670
 framework RfcFormLinkCalls Link.Calls.StepOwn 5613942277879583644
 framework RfcFormLinkCalls Link.Calls.Up 8154276676063570538
 framework RfcFormLinkCalls Link.Calls.filterAssignedNa 6236622698530296555
@@ -83,7 +83,7 @@ framework RfcFormLinkReading Link.Calls.linkAddressOf 15706913321887964346
 framework RfcFormLinkReading Link.Calls.linkAddressReportOf 7733591991461348396
 framework RfcFormLinkReading Link.Calls.linkBytes16 2665648667073617679
 framework RfcFormLinkReading Link.Calls.linkBytes4 543111150095614929
-framework RfcFormLinkReading Link.Calls.linkLayerConfig 6666480338817243590
+framework RfcFormLinkReading Link.Calls.linkLayerConfig 16744565850896436065
 framework RfcFormLinkReading Link.Calls.linkMacOf 14049629574346979560
 framework RfcFormLinkReading Link.Calls.linkMacOrDefault 909204007441705750
 framework RfcFormLinkReading Link.Calls.linkMacOrDefault_individual 2878185044751421812
@@ -392,12 +392,13 @@ framework RfcFormLinkCalls Link.Calls.Config.maxOwedUp 16883172519295290025
 framework RfcFormLinkCalls Link.Calls.Config.maxResolutionOwedUp 6465098181192193796
 framework RfcFormLinkCalls Link.Calls.Config.maxRtrAdvInterval 15076620107898307797
 framework RfcFormLinkCalls Link.Calls.Config.minRtrAdvInterval 15909945126911651812
-framework RfcFormLinkCalls Link.Calls.Config.mk 6002025011215870381
+framework RfcFormLinkCalls Link.Calls.Config.mk 13069775928942529053
 framework RfcFormLinkCalls Link.Calls.Config.resolutionOwedUp 17892114173165596577
 framework RfcFormLinkCalls Link.Calls.Config.station 15202988732303394477
 framework RfcFormLinkCalls Link.Calls.Config.supportsLifetimes 14284619981372258367
 framework RfcFormLinkCalls Link.Calls.Config.timerSlack 5770666695586086808
 framework RfcFormLinkCalls Link.Calls.Config.transmits 15036859957331308579
+framework RfcFormLinkCalls Link.Calls.Config.unreachableMs 2862638652229941859
 framework RfcFormLinkCalls Link.Calls.Config.vars₀ 13970150382263593478
 framework RfcFormLinkCalls Link.Calls.Down.deviceRequest 3084286252543087312
 framework RfcFormLinkCalls Link.Calls.Down.frame 9470432234110545654
@@ -440,7 +441,7 @@ framework RfcFormLinkCalls Link.Calls.NdState.CoolingDown 15086940521460790193
 framework RfcFormLinkCalls Link.Calls.NdState.Ends 3765715808015705410
 framework RfcFormLinkCalls Link.Calls.NdState.Overdue 1828980362069402304
 framework RfcFormLinkCalls Link.Calls.NdState.act 5244371583308956631
-framework RfcFormLinkCalls Link.Calls.NdState.applyNud 13929005027645483539
+framework RfcFormLinkCalls Link.Calls.NdState.applyNud 10995297439463381882
 framework RfcFormLinkCalls Link.Calls.NdState.assigned 2301243618269660708
 framework RfcFormLinkCalls Link.Calls.NdState.cache 5905440364607110977
 framework RfcFormLinkCalls Link.Calls.NdState.dadFinished 13652276867536239690

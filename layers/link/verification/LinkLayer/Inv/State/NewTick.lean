@@ -56,7 +56,7 @@ structure NewOkRefinesEthPost (address : Std.Array U8 6#usize) (source : fiction
   solicit_at_max : s₀.nd.solicit_at = core.num.U64.MAX
   reachable_ms : (∀ rm st', (do let r ← source.into_stream; nd.sample_from r nd.REACHABLE_TIME_MS) =
       ok (rm, st') → s₀.nd.reachable_ms = rm)
-  rel : LinkRel (linkCfg address individual s₀.nd.reachable_ms.val) s₀ [] []
+  rel : LinkRel (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val) s₀ [] []
 
 /-- Extracting `individual`, `ReachableTimeOk`, `solicit_at = U64.MAX`,
 `reachable_ms = rm`, and `LinkRel` directly from a successful Ethernet
@@ -65,8 +65,9 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
     (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) (s₀ : ArrayLink)
     (hnew : fictionet_layer_link.Link.new Mem config arenas .Ethernet address source = ok (some s₀)) :
     ∃ (individual : _root_.Link.Eth.isGroup (macOf address) = false), NewOkRefinesEthPost address source s₀ individual := by
-  cases (LinkEffect.link_new_effect Mem config arenas .Ethernet address source (some s₀)).mp hnew with
-  | created _ _ hvalid hnd_run hnb_mut hnb_fill fields =>
+  match (LinkEffect.link_new_effect Mem config arenas .Ethernet address source (some s₀)).mp hnew with
+  | .created (holdPos := hhold_pos) (valid := hvalid) (ndCall := hnd_run) (nbMut := hnb_mut)
+      (nbFill := hnb_fill) (fields := fields) .. =>
           have hb0 : address.val.getD 0 0#u8 = address.val[0]'(by rw [address.property]; decide) := by
             simp [List.getD_eq_getElem?_getD]
           have hi1_zero : (address.val.getD 0 0#u8 &&& 1#u8) = 0#u8 := by
@@ -158,6 +159,8 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 rw [zero] at mask
                 exact (by decide : (0#u32 &&& 3#u32) ≠ 3#u32) mask
               keep_ms_eq := rfl
+              unreachable_eq := rfl
+              unreachable_pos := hhold_pos
               transmits_eq := by simp [linkCfg, nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
               dad_one := by simp [nd₀, nd.DUP_ADDR_DETECT_TRANSMITS]
               loopback_c := rfl
@@ -380,8 +383,8 @@ theorem new_ok_bare_ip (config : memory.Config) (arenas : ArrayArenas)
     (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) (s₀ : ArrayLink)
     (hnew : fictionet_layer_link.Link.new Mem config arenas .Ip address source = ok (some s₀)) :
     NewOkBareIpPost s₀ := by
-  cases (LinkEffect.link_new_effect Mem config arenas .Ip address source (some s₀)).mp hnew with
-  | created _ _ _ hnd_run hnb_mut hnb_fill fields =>
+  match (LinkEffect.link_new_effect Mem config arenas .Ip address source (some s₀)).mp hnew with
+  | .created (ndCall := hnd_run) (nbMut := hnb_mut) (nbFill := hnb_fill) (fields := fields) .. =>
         obtain ⟨r0, hinto, hr0inv⟩ := LinkEffect.Nd.into_stream_spec source
         obtain ⟨rm, st', hsam, hrun⟩ := LinkEffect.Nd.sample_from_spec r0 nd.REACHABLE_TIME_MS
           (by simp [nd.REACHABLE_TIME_MS, U32.max, U32.numBits, UScalarTy.numBits])
@@ -431,7 +434,7 @@ theorem new_resolution_capacity (config : memory.Config) (arenas : ArrayArenas)
     exact resolution_capacity_of_ordinary_length s (by rw [empty]; decide)
   | Ethernet =>
     obtain ⟨individual, _, _, _, q, steps, _, inv⟩ := new_ok_refines_eth config arenas address source s run
-    have initial : q = _root_.Link.Calls.State.initial (linkCfg address individual s.nd.reachable_ms.val) := by
+    have initial : q = _root_.Link.Calls.State.initial (linkCfg address individual s.nd.reachable_ms.val s.unreachable_ms.val) := by
       generalize trace : ([] : List _root_.Link.Calls.Ev) = events at steps
       cases steps with
       | nil start => exact start

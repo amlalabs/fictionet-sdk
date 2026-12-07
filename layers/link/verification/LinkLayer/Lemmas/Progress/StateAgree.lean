@@ -188,9 +188,9 @@ applied to: the terminal-completion guard reads the cache entry and the
 length of `owedUp`, which agree, and the failure cooldown it may record is
 outside the agreement. -/
 theorem StateAgree.applyNud_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂)
-    (cap : Option Nat) (t : Nat) (a : Ip6) (ev : Event) :
-    StateAgree { q₁ with nd := q₁.nd.applyNud cap t a ev }
-               { q₂ with nd := q₂.nd.applyNud cap t a ev } := by
+    (cap : Option Nat) (hold : Nat) (t : Nat) (a : Ip6) (ev : Event) :
+    StateAgree { q₁ with nd := q₁.nd.applyNud cap hold t a ev }
+               { q₂ with nd := q₂.nd.applyNud cap hold t a ev } := by
   have hlen : q₁.nd.owedUp.length = q₂.nd.owedUp.length := h.owedUp_perm.length_eq
   have hact := (h.setEntry_agree t a (nudStep (q₂.nd.cache a) ev).1 false).act_agree a
     (nudStep (q₂.nd.cache a) ev).2 cap

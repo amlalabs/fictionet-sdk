@@ -60,6 +60,9 @@ theorem Keeps.neighbours (h : Keeps cs s s') (hp : Part.neighbours ∉ cs := by 
 theorem Keeps.keep_ms (h : Keeps cs s s') (hp : Part.keepMs ∉ cs := by decide) :
     s'.keep_ms = s.keep_ms := h _ hp
 
+theorem Keeps.unreachable_ms (h : Keeps cs s s') (hp : Part.unreachableMs ∉ cs := by decide) :
+    s'.unreachable_ms = s.unreachable_ms := h _ hp
+
 theorem Keeps.owed (h : Keeps cs s s') (hp : Part.owed ∉ cs := by decide) :
     s'.owed = s.owed := h _ hp
 

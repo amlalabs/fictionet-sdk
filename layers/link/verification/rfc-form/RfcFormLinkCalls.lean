@@ -110,6 +110,9 @@ structure Config where
   maxResolutionOwedUp : Option Nat := none
   /-- Whether finite address lifetimes on `AddressRequest.install` are supported. -/
   supportsLifetimes : Bool := true
+  /-- How long (milliseconds) a neighbour whose address resolution failed
+  stays failed, IPv4 and IPv6 alike. -/
+  unreachableMs : Nat := 3000
 
 /-- The capacity available to a terminal address-resolution notice. -/
 def Config.resolutionOwedUp (c : Config) : Option Nat :=
@@ -400,7 +403,7 @@ def NdState.act (n : NdState) (a : Ip6) (acts : List Action) (cap : Option Nat :
 
 /-- Apply the result of a neighbor timer. A terminal completion takes place
 when its unreachable notice can be queued with the other reports. -/
-def NdState.applyNud (n : NdState) (cap : Option Nat) (t : Nat) (a : Ip6) (ev : Event) :
+def NdState.applyNud (n : NdState) (cap : Option Nat) (hold : Nat) (t : Nat) (a : Ip6) (ev : Event) :
     NdState :=
   let result := nudStep (n.cache a) ev
   let failed := result.2.contains .addressUnreachable
@@ -412,7 +415,7 @@ def NdState.applyNud (n : NdState) (cap : Option Nat) (t : Nat) (a : Ip6) (ev : 
       | _ => updated
     if failed then
       { timed with failedUntil := fun x =>
-          if x = a then some (min (2 ^ 64 - 2) (t + 3000)) else timed.failedUntil x }
+          if x = a then some (min (2 ^ 64 - 2) (t + hold)) else timed.failedUntil x }
     else timed
 
 /-- The tentative address `a`'s test becomes `d`. -/
@@ -926,7 +929,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (¬ ∃ ea ∈ q.arp.table, ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = nextHop) ∧
       ¬ c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length) ∧
       q' = { q with
-        failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + 3000)) ::
+        failed4 := (nextHop, min (2 ^ 64 - 1) (q.arp.clock + c.unreachableMs)) ::
           q.failed4.filter (fun row => row.1 != nextHop)
         nd := { q.nd with owedUp := q.nd.owedUp ++ [.unreachable nextHop] } }
   /-
@@ -1065,7 +1068,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
           (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs)) ∧
       TimerAfter q.nd.vars.reachableTime q.nd.vars.retransTimer (q.nd.since a) ev t ∧
       ∃ m, missedAt c q.nd t m ∧
-      q' = { q.at t with nd := { q.nd.applyNud c.resolutionOwedUp t a ev with missedDeadline := m } }
+      q' = { q.at t with nd := { q.nd.applyNud c.resolutionOwedUp c.unreachableMs t a ev with missedDeadline := m } }
   | .resolve t a, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       q.nd.cache a = none ∧ ¬ q.nd.CoolingDown a t ∧
       isUnspecified a = false ∧ isLoopback a = false ∧ isMulticast a = false ∧

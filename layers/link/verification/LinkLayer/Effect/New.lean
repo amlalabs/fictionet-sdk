@@ -39,7 +39,7 @@ structure LinkNewFields
     {M A N O N6 R6 Ow : Type _}
     (arenas : memory.Arenas M A N O N6 R6 Ow)
     (medium : Medium) (address : Std.Array U8 6#usize)
-    (ndState : nd.Nd M A N O N6 R6 Ow) (neighbours : N)
+    (ndState : nd.Nd M A N O N6 R6 Ow) (neighbours : N) (unreachable : U64)
     (link : Link M A N O N6 R6 Ow) : Prop where
   mediumEq : link.medium = medium
   addressEq : link.address = address
@@ -48,6 +48,7 @@ structure LinkNewFields
   ipv4BroadcastsEq : link.ipv4_broadcasts = Std.Array.repeat 5#usize 0#u32
   neighboursEq : link.neighbours = neighbours
   keepMsEq : link.keep_ms = KEEP_MS
+  unreachableMsEq : link.unreachable_ms = unreachable
   ndEq : link.nd = ndState
   owedEq : link.owed = arenas.owed
   owedStartEq : link.owed_start = 0#usize
@@ -64,13 +65,15 @@ def newLink
     {M A N O N6 R6 Ow : Type _}
     (arenas : memory.Arenas M A N O N6 R6 Ow)
     (medium : Medium) (address : Std.Array U8 6#usize)
-    (ndState : nd.Nd M A N O N6 R6 Ow) (neighbours : N) : Link M A N O N6 R6 Ow :=
+    (ndState : nd.Nd M A N O N6 R6 Ow) (neighbours : N) (unreachable : U64) :
+    Link M A N O N6 R6 Ow :=
   { medium, address
     addresses := arenas.addresses
     addresses_len := 0#usize
     ipv4_broadcasts := Std.Array.repeat 5#usize 0#u32
     neighbours
     keep_ms := KEEP_MS
+    unreachable_ms := unreachable
     nd := ndState
     owed := arenas.owed
     owed_start := 0#usize
@@ -87,10 +90,10 @@ theorem LinkNewFields.eq_newLink
     {M A N O N6 R6 Ow : Type _}
     {arenas : memory.Arenas M A N O N6 R6 Ow}
     {medium : Medium} {address : Std.Array U8 6#usize}
-    {ndState : nd.Nd M A N O N6 R6 Ow} {neighbours : N}
+    {ndState : nd.Nd M A N O N6 R6 Ow} {neighbours : N} {unreachable : U64}
     {link : Link M A N O N6 R6 Ow}
-    (fields : LinkNewFields arenas medium address ndState neighbours link) :
-    link = newLink arenas medium address ndState neighbours := by
+    (fields : LinkNewFields arenas medium address ndState neighbours unreachable link) :
+    link = newLink arenas medium address ndState neighbours unreachable := by
   cases link
   cases fields
   simp only at *
@@ -104,26 +107,33 @@ inductive LinkNewRun
     (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 Ow)
     (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) :
     Option (Link M A N O N6 R6 Ow) → Prop
-  | unfit {layout : memory.Layout} :
-      memory.layout config = ok layout →
-      memory.Arenas.fit mem arenas layout = ok false →
+  | unfit {layout : memory.Layout}
+      (layoutCall : memory.layout config = ok layout)
+      (fitCall : memory.Arenas.fit mem arenas layout = ok false) :
       LinkNewRun mem config arenas medium address source none
-  | badAddress {layout : memory.Layout} :
-      memory.layout config = ok layout →
-      memory.Arenas.fit mem arenas layout = ok true →
-      isInvalidEthAddress medium address = true →
+  | zeroHold {layout : memory.Layout}
+      (layoutCall : memory.layout config = ok layout)
+      (fitCall : memory.Arenas.fit mem arenas layout = ok true)
+      (zeroHold : config.unreachable_ms = 0#u64) :
+      LinkNewRun mem config arenas medium address source none
+  | badAddress {layout : memory.Layout}
+      (layoutCall : memory.layout config = ok layout)
+      (fitCall : memory.Arenas.fit mem arenas layout = ok true)
+      (holdPos : 0 < config.unreachable_ms.val)
+      (invalid : isInvalidEthAddress medium address = true) :
       LinkNewRun mem config arenas medium address source none
   | created {layout : memory.Layout} {ndState : nd.Nd M A N O N6 R6 Ow}
       {nbSlice nbFilled : Slice Neighbour} {nbBack : Slice Neighbour → N}
-      {link : Link M A N O N6 R6 Ow} :
-      memory.layout config = ok layout →
-      memory.Arenas.fit mem arenas layout = ok true →
-      isInvalidEthAddress medium address = false →
-      nd.Nd.new mem source arenas.own arenas.neighbours6 arenas.routers6 = ok ndState →
-      mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut arenas.neighbours =
-        ok (nbSlice, nbBack) →
-      core.slice.Slice.fill Neighbour.Insts.CoreCloneClone nbSlice NO_NEIGHBOUR = ok nbFilled →
-      LinkNewFields arenas medium address ndState (nbBack nbFilled) link →
+      {link : Link M A N O N6 R6 Ow}
+      (layoutCall : memory.layout config = ok layout)
+      (fitCall : memory.Arenas.fit mem arenas layout = ok true)
+      (holdPos : 0 < config.unreachable_ms.val)
+      (valid : isInvalidEthAddress medium address = false)
+      (ndCall : nd.Nd.new mem source arenas.own arenas.neighbours6 arenas.routers6 = ok ndState)
+      (nbMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut arenas.neighbours =
+        ok (nbSlice, nbBack))
+      (nbFill : core.slice.Slice.fill Neighbour.Insts.CoreCloneClone nbSlice NO_NEIGHBOUR = ok nbFilled)
+      (fields : LinkNewFields arenas medium address ndState (nbBack nbFilled) config.unreachable_ms link) :
       LinkNewRun mem config arenas medium address source (some link)
 
 theorem link_new_to_run
@@ -139,65 +149,75 @@ theorem link_new_to_run
   obtain ⟨fit, hfit, h⟩ := Library.bind_ok_inv h
   cases fit with
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
+    simp only [Bool.false_eq_true, not_false_eq_true, decide_true, Bool.true_or, ↓reduceIte,
+      ok.injEq] at h
     subst h
     exact .unfit hlay hfit
   | true =>
-    simp only [↓reduceIte] at h
-    have h0 := array6_index address 0#usize 0 rfl (by decide)
-    have h1 := array6_index address 1#usize 1 rfl (by decide)
-    have h2 := array6_index address 2#usize 2 rfl (by decide)
-    have h3 := array6_index address 3#usize 3 rfl (by decide)
-    have h4 := array6_index address 4#usize 4 rfl (by decide)
-    have h5 := array6_index address 5#usize 5 rfl (by decide)
-    cases hbad : isInvalidEthAddress medium address with
-    | true =>
-      have hnone : ok none = ok res := by
-        have hbad' := hbad
-        cases medium <;>
-          simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad' h <;>
-          simp only [hbad', ↓reduceIte] at h <;>
-          exact h
-      obtain rfl := Result.ok_injective hnone
-      exact .badAddress hlay hfit hbad
-    | false =>
-      have h' : (do
-        let n ← nd.Nd.new mem source arenas.own arenas.neighbours6 arenas.routers6
-        let (s, as_mut_back) ←
-          mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut arenas.neighbours
-        let s1 ← core.slice.Slice.fill Neighbour.Insts.CoreCloneClone s NO_NEIGHBOUR
-        ok (some (Link.mk medium address arenas.addresses 0#usize (Std.Array.repeat 5#usize 0#u32)
-          (as_mut_back s1) KEEP_MS n arenas.owed 0#usize 0#usize
-          (Std.Array.repeat 32#usize NOTHING_UP) 0#usize 0#usize 0#u64 core.num.U64.MAX
-          core.num.U64.MAX))) = ok res := by
-        have hbad' := hbad
-        cases medium <;>
-          simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad' h <;>
-          simp only [hbad', Bool.false_eq_true, ↓reduceIte] at h <;>
-          exact h
-      obtain ⟨ndState, hnd, h'⟩ := Library.bind_ok_inv h'
-      obtain ⟨⟨nbSlice, nbBack⟩, hnbMut, h'⟩ := Library.bind_ok_inv h'
-      obtain ⟨nbFilled, hnbFill, h'⟩ := Library.bind_ok_inv h'
-      obtain rfl := Result.ok_injective h'
-      exact .created hlay hfit hbad hnd hnbMut hnbFill {
-        mediumEq := rfl
-        addressEq := rfl
-        addressesEq := rfl
-        addressesLenEq := rfl
-        ipv4BroadcastsEq := rfl
-        neighboursEq := rfl
-        keepMsEq := rfl
-        ndEq := rfl
-        owedEq := rfl
-        owedStartEq := rfl
-        owedLenEq := rfl
-        owedUpEq := rfl
-        owedUpStartEq := rfl
-        owedUpLenEq := rfl
-        nowEq := rfl
-        dueEq := rfl
-        arpDueEq := rfl
-      }
+    by_cases hzero : config.unreachable_ms = 0#u64
+    · simp only [not_true_eq_false, decide_false, Bool.false_or, hzero, decide_true, ↓reduceIte,
+        ok.injEq] at h
+      subst h
+      exact .zeroHold hlay hfit hzero
+    · have hpos : 0 < config.unreachable_ms.val :=
+        Nat.pos_of_ne_zero fun hz => hzero (UScalar.eq_of_val_eq hz)
+      simp only [not_true_eq_false, decide_false, Bool.false_or, hzero, Bool.false_eq_true,
+        ↓reduceIte] at h
+      have h0 := array6_index address 0#usize 0 rfl (by decide)
+      have h1 := array6_index address 1#usize 1 rfl (by decide)
+      have h2 := array6_index address 2#usize 2 rfl (by decide)
+      have h3 := array6_index address 3#usize 3 rfl (by decide)
+      have h4 := array6_index address 4#usize 4 rfl (by decide)
+      have h5 := array6_index address 5#usize 5 rfl (by decide)
+      cases hbad : isInvalidEthAddress medium address with
+      | true =>
+        have hnone : ok none = ok res := by
+          have hbad' := hbad
+          cases medium <;>
+            simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad' h <;>
+            simp only [hbad', ↓reduceIte] at h <;>
+            exact h
+        obtain rfl := Result.ok_injective hnone
+        exact .badAddress hlay hfit hpos hbad
+      | false =>
+        have h' : (do
+          let n ← nd.Nd.new mem source arenas.own arenas.neighbours6 arenas.routers6
+          let (s, as_mut_back) ←
+            mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut arenas.neighbours
+          let s1 ← core.slice.Slice.fill Neighbour.Insts.CoreCloneClone s NO_NEIGHBOUR
+          ok (some (Link.mk medium address arenas.addresses 0#usize (Std.Array.repeat 5#usize 0#u32)
+            (as_mut_back s1) KEEP_MS config.unreachable_ms n arenas.owed 0#usize 0#usize
+            (Std.Array.repeat 32#usize NOTHING_UP) 0#usize 0#usize 0#u64 core.num.U64.MAX
+            core.num.U64.MAX))) = ok res := by
+          have hbad' := hbad
+          cases medium <;>
+            simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad' h <;>
+            simp only [hbad', Bool.false_eq_true, ↓reduceIte] at h <;>
+            exact h
+        obtain ⟨ndState, hnd, h'⟩ := Library.bind_ok_inv h'
+        obtain ⟨⟨nbSlice, nbBack⟩, hnbMut, h'⟩ := Library.bind_ok_inv h'
+        obtain ⟨nbFilled, hnbFill, h'⟩ := Library.bind_ok_inv h'
+        obtain rfl := Result.ok_injective h'
+        exact .created hlay hfit hpos hbad hnd hnbMut hnbFill {
+          mediumEq := rfl
+          addressEq := rfl
+          addressesEq := rfl
+          addressesLenEq := rfl
+          ipv4BroadcastsEq := rfl
+          neighboursEq := rfl
+          keepMsEq := rfl
+          unreachableMsEq := rfl
+          ndEq := rfl
+          owedEq := rfl
+          owedStartEq := rfl
+          owedLenEq := rfl
+          owedUpEq := rfl
+          owedUpStartEq := rfl
+          owedUpLenEq := rfl
+          nowEq := rfl
+          dueEq := rfl
+          arpDueEq := rfl
+        }
 
 theorem link_new_of_run
     {M A N O N6 R6 Ow : Type _}
@@ -214,30 +234,29 @@ theorem link_new_of_run
   have h3 := array6_index address 3#usize 3 rfl (by decide)
   have h4 := array6_index address 4#usize 4 rfl (by decide)
   have h5 := array6_index address 5#usize 5 rfl (by decide)
-  cases r with
-  | unfit hlay hfit =>
+  match r with
+  | .unfit (layoutCall := hlay) (fitCall := hfit) =>
     simp [hlay, hfit]
-  | badAddress hlay hfit hbad =>
-    simp only [hlay, hfit, ↓reduceIte, Std.bind_ok]
+  | .zeroHold (layoutCall := hlay) (fitCall := hfit) (zeroHold := hzero) =>
+    simp [hlay, hfit, hzero]
+  | .badAddress (layoutCall := hlay) (fitCall := hfit) (holdPos := hpos) (invalid := hbad) =>
+    have hnz : config.unreachable_ms ≠ 0#u64 := fun hz => by
+      have : config.unreachable_ms.val = 0 := congrArg UScalar.val hz
+      omega
+    simp only [hlay, hfit, not_true_eq_false, decide_false, Bool.false_or, hnz, Bool.false_eq_true,
+      ↓reduceIte, Std.bind_ok]
     cases medium <;>
       simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad ⊢ <;>
       simp only [hbad, ↓reduceIte]
-  | @created layout ndState nbSlice nbFilled nbBack link hlay hfit hbad hnd hnbMut hnbFill hf =>
-    have hlinkEq : Link.mk medium address arenas.addresses 0#usize (Std.Array.repeat 5#usize 0#u32)
-        (nbBack nbFilled) KEEP_MS ndState arenas.owed 0#usize 0#usize
-        (Std.Array.repeat 32#usize NOTHING_UP) 0#usize 0#usize 0#u64 core.num.U64.MAX
-        core.num.U64.MAX = link := by
-      cases link
-      have e1 := hf.mediumEq; have e2 := hf.addressEq; have e3 := hf.addressesEq
-      have e4 := hf.addressesLenEq; have e5 := hf.ipv4BroadcastsEq; have e6 := hf.neighboursEq
-      have e7 := hf.keepMsEq; have e8 := hf.ndEq; have e9 := hf.owedEq
-      have e10 := hf.owedStartEq; have e11 := hf.owedLenEq; have e12 := hf.owedUpEq
-      have e13 := hf.owedUpStartEq; have e14 := hf.owedUpLenEq; have e15 := hf.nowEq
-      have e16 := hf.dueEq; have e18 := hf.arpDueEq
-      dsimp only at e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e18
-      subst e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e18
-      rfl
-    simp only [hlay, hfit, ↓reduceIte, Std.bind_ok]
+  | .created (layoutCall := hlay) (fitCall := hfit) (holdPos := hpos) (valid := hbad)
+      (ndCall := hnd) (nbMut := hnbMut) (nbFill := hnbFill) (fields := hf) =>
+    have hnz : config.unreachable_ms ≠ 0#u64 := fun hz => by
+      have : config.unreachable_ms.val = 0 := congrArg UScalar.val hz
+      omega
+    have hlinkEq := hf.eq_newLink.symm
+    unfold newLink at hlinkEq
+    simp only [hlay, hfit, not_true_eq_false, decide_false, Bool.false_or, hnz, Bool.false_eq_true,
+      ↓reduceIte, Std.bind_ok]
     cases medium <;>
       simp only [isInvalidEthAddress, h0, h1, h2, h3, h4, h5, Std.lift, Std.bind_ok] at hbad ⊢ <;>
       simp only [hbad, Bool.false_eq_true, ↓reduceIte, hnd, hnbMut, hnbFill, Std.bind_ok,
@@ -255,5 +274,17 @@ theorem link_new_effect
       LinkNewRun mem config arenas medium address source res :=
   ⟨link_new_to_run mem config arenas medium address source res,
    link_new_of_run mem config arenas medium address source res⟩
+
+/-- `Link::new` keeps the configured failed-neighbour hold. -/
+theorem link_new_unreachable_ms
+    {M A N O N6 R6 Ow : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow)
+    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 Ow)
+    (medium : Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource)
+    (link : Link M A N O N6 R6 Ow)
+    (h : Link.new mem config arenas medium address source = ok (some link)) :
+    link.unreachable_ms = config.unreachable_ms := by
+  match link_new_to_run mem config arenas medium address source _ h with
+  | .created (fields := fields) .. => exact fields.unreachableMsEq
 
 end LinkEffect

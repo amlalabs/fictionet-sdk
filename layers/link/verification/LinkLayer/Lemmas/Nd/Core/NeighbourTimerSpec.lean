@@ -349,7 +349,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             · have eqActs : acts = { routers := .Keep, solicit := .Nothing, queued := .Unreachable } := by
                 cases actualReach : n.entry.reach <;> simp [acts, actualReach] at hf ⊢
               let hop := ip6Of n.address
-              let expiry := min (2 ^ 64 - 2) (s.now.val + 3000)
+              let expiry := min (2 ^ 64 - 2) (s.now.val + s.unreachable_ms.val)
               let cooled := { updated with
                 missedDeadline := m
                 failedUntil := fun a => if a = hop then some expiry else updated.failedUntil a }
@@ -359,7 +359,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
                   readConfirmed, ne_eq, not_true_eq_false, and_false,
                   _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry]
               simp only [qNext, hf, decide_true, ↓reduceIte]
-              simpa only [cooled, updated, hf, ↓reduceIte] using exactFailure
+              simpa only [cooled, updated, hf, ↓reduceIte, expiry, hop, ← inv.unreachable_eq] using exactFailure
             · have exactQuiet : apply6QBase s q n.address none acts discovery.Confirmed.No m =
                   { q with nd := { updated with missedDeadline := m } } := by
                 simp only [apply6QBase, updated, readConfirmed, Option.map_none, Option.any_none,
@@ -640,7 +640,7 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
 structure TimersLoop1SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop1 Mem s s.now place = ok
       (s'.medium, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
-       s'.neighbours, s'.keep_ms, s'.nd, s'.owed, s'.owed_start,
+       s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
        s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'

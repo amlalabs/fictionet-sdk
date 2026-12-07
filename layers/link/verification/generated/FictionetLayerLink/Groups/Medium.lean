@@ -41,6 +41,7 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   ipv4_broadcasts : Array Std.U32 5#usize
   neighbours : Clause0_Neighbours
   keep_ms : Std.U64
+  unreachable_ms : Std.U64
   nd : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed
   owed : Clause0_Owed

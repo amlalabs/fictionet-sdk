@@ -357,7 +357,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hen1 : s1.nd.enabled = .No := inv1.enabled_no
           have hs1_re : ({
               medium := .Ip, address := s1.address, addresses := s1.addresses, addresses_len := s1.addresses_len,
-              ipv4_broadcasts := s1.ipv4_broadcasts, neighbours := s1.neighbours, keep_ms := s1.keep_ms,
+              ipv4_broadcasts := s1.ipv4_broadcasts, neighbours := s1.neighbours, keep_ms := s1.keep_ms, unreachable_ms := s1.unreachable_ms,
               nd := {
                 own := s1.nd.own, own_len := s1.nd.own_len, cache := s1.nd.cache, routers := s1.nd.routers,
                 base_reachable_ms := s1.nd.base_reachable_ms, reachable_ms := s1.nd.reachable_ms,
@@ -371,7 +371,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
               owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
               owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
               now := s1.now, due := s1.due, arp_due := s1.arp_due } : ArrayLink) = s1 := by
-            cases s1 with | mk m _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
+            cases s1 with | mk m _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
               cases nd0; simp only at hm1 hen1; subst hm1 hen1; rfl
           simp only [hm1, hen1, Std.bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hs1_re]
           have hnew_own : discovery.Link.new_own Mem s1 s.now addr anyc =

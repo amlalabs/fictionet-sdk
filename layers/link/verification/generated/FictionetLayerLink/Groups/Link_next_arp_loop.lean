@@ -38,12 +38,12 @@ def Link.next_arp_loop
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Owed) (m : Medium) (a : Array Std.U8 6#usize)
   (t : Clause0_Addresses) (i : Std.Usize) (a1 : Array Std.U32 5#usize)
-  (t1 : Clause0_Neighbours) (i1 : Std.U64)
+  (t1 : Clause0_Neighbours) (i1 : Std.U64) (i2 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
-  (i2 : Std.Usize) (i3 : Std.Usize) (a2 : Array OwedUp 32#usize)
-  (i4 : Std.Usize) (i5 : Std.Usize) (i6 : Std.U64) (i7 : Std.U64)
-  (i8 : Std.U64) (count : Std.Usize) (due : Std.U64) («at» : Std.Usize) :
+  (i3 : Std.Usize) (i4 : Std.Usize) (a2 : Array OwedUp 32#usize)
+  (i5 : Std.Usize) (i6 : Std.Usize) (i7 : Std.U64) (i8 : Std.U64)
+  (i9 : Std.U64) (count : Std.Usize) (due : Std.U64) («at» : Std.Usize) :
   Result Std.U64
   := do
   if «at» < count
@@ -77,16 +77,17 @@ def Link.next_arp_loop
                 ipv4_broadcasts := a1,
                 neighbours := t1,
                 keep_ms := i1,
+                unreachable_ms := i2,
                 nd := n,
                 owed := t2,
-                owed_start := i2,
-                owed_len := i3,
+                owed_start := i3,
+                owed_len := i4,
                 owed_up := a2,
-                owed_up_start := i4,
-                owed_up_len := i5,
-                now := i6,
-                due := i7,
-                arp_due := i8
+                owed_up_start := i5,
+                owed_up_len := i6,
+                now := i7,
+                due := i8,
+                arp_due := i9
               } «at»
         let ready1 ←
           if ready = core.num.U64.MAX
@@ -97,8 +98,8 @@ def Link.next_arp_loop
         else ok due
       else ok due
     let at1 ← «at» + 1#usize
-    Link.next_arp_loop memoryMemoryInst m a t i a1 t1 i1 n t2 i2 i3 a2 i4 i5 i6
-      i7 i8 count due1 at1
+    Link.next_arp_loop memoryMemoryInst m a t i a1 t1 i1 i2 n t2 i3 i4 a2 i5 i6
+      i7 i8 i9 count due1 at1
   else ok due
 partial_fixpoint
 
@@ -121,8 +122,8 @@ def Link.next_arp
     let count ← Link.neighbours_len memoryMemoryInst self
     Link.next_arp_loop memoryMemoryInst self.medium self.address self.addresses
       self.addresses_len self.ipv4_broadcasts self.neighbours self.keep_ms
-      self.nd self.owed self.owed_start self.owed_len self.owed_up
-      self.owed_up_start self.owed_up_len self.now self.due self.arp_due count
-      core.num.U64.MAX 0#usize
+      self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
+      self.owed_up self.owed_up_start self.owed_up_len self.now self.due
+      self.arp_due count core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

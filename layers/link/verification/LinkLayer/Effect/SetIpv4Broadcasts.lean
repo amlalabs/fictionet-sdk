@@ -72,7 +72,7 @@ private theorem loop_of_run
     {nb nbFinal : N} {at_ : Usize}
     (r : SetIpv4BroadcastsLoopRun mem self broadcasts nb at_ nbFinal) :
     Link.set_ipv4_broadcasts_loop mem self.medium self.address self.addresses
-      self.addresses_len broadcasts nb self.keep_ms self.nd self.owed self.owed_start
+      self.addresses_len broadcasts nb self.keep_ms self.unreachable_ms self.nd self.owed self.owed_start
       self.owed_len self.owed_up self.owed_up_start self.owed_up_len self.now self.due self.arp_due at_ = ok nbFinal := by
   induction r with
   | done hlen hge =>
@@ -98,7 +98,7 @@ private theorem loop_to_run_aux
     ∀ (fuel : Nat) (nb nbFinal : N) (at_ : Usize),
       Usize.max - at_.val ≤ fuel →
       Link.set_ipv4_broadcasts_loop mem self.medium self.address self.addresses
-        self.addresses_len broadcasts nb self.keep_ms self.nd self.owed self.owed_start
+        self.addresses_len broadcasts nb self.keep_ms self.unreachable_ms self.nd self.owed self.owed_start
         self.owed_len self.owed_up self.owed_up_start self.owed_up_len self.now self.due self.arp_due at_ = ok nbFinal →
       SetIpv4BroadcastsLoopRun mem self broadcasts nb at_ nbFinal := by
   intro fuel

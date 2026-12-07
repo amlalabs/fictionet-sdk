@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.NEIGHBOURS
+public import FictionetLayerLink.Groups.UNREACHABLE_DEFAULT_MS
 public import FictionetLayerLink.Groups.ADDRESSES
 public import FictionetLayerLink.Groups.OWED
 public import FictionetLayerLink.Groups.memory_Config
@@ -40,7 +41,8 @@ def memory.Config.DEFAULT : memory.Config :=
     addresses6 := nd.ADDRESSES6,
     neighbours6 := nd.NEIGHBOURS6,
     routers6 := nd.ROUTERS6,
-    owed := OWED
+    owed := OWED,
+    unreachable_ms := UNREACHABLE_DEFAULT_MS
   }
 
 end fictionet_layer_link

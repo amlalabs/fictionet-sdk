@@ -44,6 +44,7 @@ def x : ArrayLink :=
     ipv4_broadcasts := Std.Array.repeat 5#usize 0#u32
     neighbours := Std.Array.repeat 8#usize NO_NEIGHBOUR
     keep_ms := 60000#u64
+    unreachable_ms := 3000#u64
     nd :=
       { own := Std.Array.repeat 4#usize nd.NO_OWN
         own_len := 0#usize
@@ -188,7 +189,7 @@ theorem link_starts_net_default :
       show ¬ (2#usize < 2#usize) by decide, show (8#usize ≥ 8#usize) by decide,
       ↓reduceIte, decide_true]
   rw [hlay, Std.bind_ok, hfit, Std.bind_ok]
-  simp only [↓reduceIte, Std.bind_ok, lift]
+  simp only [Std.bind_ok, lift]
   have hidx : ∀ k (hk : k < 6),
       Array.index_usize defaultMac (UScalar.ofNatCore k (by scalar_tac)) =
         ok (defaultMac.val.getD k 0#u8) := by
@@ -253,7 +254,7 @@ theorem link_starts_net_default :
     unfold nd.Nd.new
     simp [hinto, hsam, LinkLayerState.array_as_mut_eq, ho1, hc1, hr1, nd₀]
   apply Exists.intro
-  simp [hnd, LinkLayerState.array_as_mut_eq, hnb1]
+  simp [hnd, LinkLayerState.array_as_mut_eq, hnb1, memory.Config.DEFAULT, UNREACHABLE_DEFAULT_MS]
   rfl
 
 #rfc_acceptance LinkLayerNdBridge.link_meets_rfc
@@ -277,7 +278,7 @@ theorem link_starts_net_default :
     simp only [List.nil_append, Machines.Calls.tookAbove, Machines.Calls.ups,
       List.filterMap, Machines.Calls.Ev.asUp, _root_.Link.Calls.linkReading] at habove hup
     let c := _root_.Link.Calls.linkLayerConfig defaultMac defaultSource false
-      nd.sample_from KEEP_MS nd.REACHABLE_TIME_MS
+      nd.sample_from KEEP_MS memory.Config.DEFAULT.unreachable_ms nd.REACHABLE_TIME_MS
     have hmem_ab : _root_.Link.Calls.Above.queryParameters ∈
         es.flatMap (_root_.Link.Calls.rfc c).above := by
       rw [habove]; simp
@@ -300,7 +301,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 3178196275899122905)
+  (pin := 6260954485876123269)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc

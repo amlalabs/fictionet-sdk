@@ -52,6 +52,7 @@ def baseLink : ArrayLink :=
     ipv4_broadcasts := Std.Array.repeat 5#usize 0#u32
     neighbours := Std.Array.repeat 8#usize fictionet_layer_link.NO_NEIGHBOUR
     keep_ms := 60000#u64
+    unreachable_ms := 3000#u64
     nd :=
       { own := Std.Array.repeat 4#usize fictionet_layer_link.nd.NO_OWN
         own_len := 0#usize

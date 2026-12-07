@@ -450,6 +450,7 @@ theorem link_meets_rfc
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
+            config.unreachable_ms
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame

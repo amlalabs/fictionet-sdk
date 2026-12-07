@@ -87,6 +87,8 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         station_timeout := h (.conf .stationTimeout)
         station_broadcasts := h (.conf .stationBroadcasts)
         keep_ms_eq := h (.conf .keepMsEq)
+        unreachable_eq := h (.conf .unreachableEq)
+        unreachable_pos := h (.conf .unreachablePos)
         transmits_eq := h (.conf .transmitsEq)
         dad_one := h (.conf .dadOne)
         loopback_c := h (.conf .loopbackC)
