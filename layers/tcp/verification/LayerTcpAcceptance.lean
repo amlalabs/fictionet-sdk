@@ -1,4 +1,5 @@
 import RfcAcceptance
+import TcpLayer.Effect.Ring.Clear
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.User.SendWrittenUrgent
@@ -109,6 +110,9 @@ import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Arrive.ArriveOpenWith
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.Ring.Commit
 
 /-! # RFC acceptance: the TCP layer
 
@@ -689,9 +693,10 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
   unfold output.Conn.window_field conn.Conn.window_offered
     conn.Conn.receive_window
-    conn.Conn.update_step ring.Ring.capacity conn.Conn.room ring.Ring.room seq.sub0
+    conn.Conn.update_step conn.Conn.room seq.sub0
     seq.LIMIT
-  simp only [hst, bind_ok, lift, TcpEffect.min64_eq, TcpEffect.lesser]
+  simp only [hst, TcpEffect.capacity_eq hst, TcpEffect.room_eq hst, bind_ok, lift,
+    TcpEffect.min64_eq, TcpEffect.lesser]
   step*
   all_goals first
     | (split <;> simp <;> done)
@@ -2576,9 +2581,8 @@ theorem sat_add_u8_eq (a b r : U8) (h : min 255 (a.val + b.val) = r.val) :
 theorem retransmit_timeout_abort_wit :
     ∃ c', output.Conn.retransmit_timeout asRef asMut asRefRuns asMutRuns r1r2AbortRow 6000#u64 = ok c' := by
   unfold output.Conn.retransmit_timeout seq.sub0
-    conn.ReopenState.has_saved ring.Ring.clear
-    arrive.Conn.close_row
-  simp only [TcpEffect.runs_clear_eq]
+    conn.ReopenState.has_saved arrive.Conn.close_row
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq]
   have hcl : conn.Conn.clear_limited_transmit asRef asMut asRefRuns asMutRuns r1r2AbortRow =
       ok r1r2AbortRow := by
     (unfold conn.Conn.clear_limited_transmit; rewrite [conn.COLD_LIMITED_eq])
@@ -2706,8 +2710,9 @@ theorem send_past_limit_small (c : conn.Conn (Slice U8) (Slice assemble.Run))
     (h0 : (Slice.len c.send_buffer.storage).val = 0)
     (hu : c.incarnation.send.una.val < 1099511627776) :
     user.Conn.send_past_limit asRef asMut asRefRuns asMutRuns c = ok false := by
-  unfold user.Conn.send_past_limit ring.Ring.capacity
-  rw [show asRef.as_ref c.send_buffer.storage = ok c.send_buffer.storage from rfl, bind_ok]
+  unfold user.Conn.send_past_limit
+  rw [TcpEffect.capacity_eq (show asRef.as_ref c.send_buffer.storage = ok c.send_buffer.storage from rfl),
+    bind_ok]
   simp only [lift, bind_ok]
   congr 1
   apply decide_eq_false
@@ -2739,17 +2744,16 @@ theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
   obtain ⟨a0, ha0, ha0v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := 0#usize) (y := 0#usize) (by scalar_tac))
   have ha0_0 : a0 = 0#usize := UScalar.eq_of_val_eq (by simpa using ha0v)
   have hroom : ring.Ring.room asRef asMut c.send_buffer = ok 0#usize := by
-    unfold ring.Ring.room
+    rw [TcpEffect.room_query_eq]
     simp only [c, row]
     rw [show asRef.as_ref (sl ([] : List U8)) = ok (sl ([] : List U8)) from rfl, bind_ok]
     simp only [hlen, hs0, hs0_0]
   have hcommit : ring.Ring.commit asRef asMut c.send_buffer 0#usize =
       ok { c.send_buffer with len := 0#usize } := by
-    unfold ring.Ring.commit
+    rw [TcpEffect.commit_eq]
     simp only [c, row]
     rw [show asRef.as_ref (sl ([] : List U8)) = ok (sl ([] : List U8)) from rfl, bind_ok]
-    simp only [hlen, hs0, hs0_0, ha0, ha0_0, bind_ok,
-      show ¬ (0#usize < 0#usize) from by decide, ↓reduceIte]
+    simp only [hlen, hs0, hs0_0, ha0, ha0_0, bind_ok, TcpEffect.upTo, lt_irrefl, ↓reduceIte]
   have hmax : seq.max64 c.incarnation.send.una
       (core.num.U64.saturating_add c.incarnation.send.iss 1#u64) = ok 4294967297#u64 := by
     simp only [c, row]
@@ -3745,7 +3749,8 @@ theorem twSaved_not_expired :
 theorem restore_tw_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) :
     ∃ c', arrive.Conn.restore_time_wait iR iM eR eM c = ok c' := by
-  unfold arrive.Conn.restore_time_wait ring.Ring.clear
+  unfold arrive.Conn.restore_time_wait
+  simp only [TcpEffect.ring_clear_eq]
   simp only [TcpEffect.runs_clear_eq]
   cases c.reopen.saved with
   | none => exact ⟨c, rfl⟩

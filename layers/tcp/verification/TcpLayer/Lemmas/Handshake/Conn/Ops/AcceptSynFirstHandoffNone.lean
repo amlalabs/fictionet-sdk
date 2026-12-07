@@ -25,6 +25,8 @@ import TcpLayer.Effect.Congestion.Constants
 import TcpLayer.Effect.Congestion.InitialWindow
 import TcpLayer.Effect.Congestion.New
 import TcpLayer.Effect.Congestion.Opened
+import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Ring.Room
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,9 +198,9 @@ theorem window_offered_spec {B E : Type}
     (hkept_add : (c.recv.edge.val - c.recv.next.val) + c.agreed.send_mss.val ≤ U64.max)
     (hnxt_lim : c.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w := by
-  unfold conn.Conn.window_offered conn.Conn.receive_window conn.Conn.room ring.Ring.room
-    conn.Conn.update_step ring.Ring.capacity seq.sub0
-  simp only [bind_ok, lw.as_ref]
+  unfold conn.Conn.window_offered conn.Conn.receive_window conn.Conn.room
+    conn.Conn.update_step seq.sub0
+  simp only [bind_ok, lw.as_ref, TcpEffect.room_lawful lw, TcpEffect.capacity_lawful lw]
   obtain ⟨rm, hrm, -⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
       (by simpa [Slice.len_val] using hbuf_le))
@@ -276,8 +278,8 @@ theorem offer_syn_window_bounds {B E : Type}
       c.recv.next.val ≤ edge'.val ∧
       edge'.val ≤ c.recv.next.val + 65535 ∧
       edge'.val - c.recv.next.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-  unfold arrive.Conn.offer_syn_window conn.Conn.room ring.Ring.room
-  simp only [bind_ok, lw.as_ref]
+  unfold arrive.Conn.offer_syn_window conn.Conn.room
+  simp only [bind_ok, lw.as_ref, TcpEffect.room_lawful lw]
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
       (by simpa [Slice.len_val] using hbuf_le))

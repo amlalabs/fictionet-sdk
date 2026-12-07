@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -26,6 +27,7 @@ import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Ring.Capacity
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -119,8 +121,7 @@ theorem start_sending_with_initial_count_spec {B E : Type}
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
   rw [hs1, bind_ok]
-  unfold ring.Ring.clear ring.Ring.capacity
-  simp only [TcpEffect.runs_clear_eq, bind_ok, lw.as_ref]
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw]
   obtain ⟨sh, hsh, hsh_le, hsh_eq⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok]
   obtain ⟨tc, htc, config⟩ := ok_of_spec RttProofs.config_default_spec
@@ -640,8 +641,7 @@ theorem open_active_ecn_spec {B E : Type}
     unfold user.Conn.start_sending at hs1
     obtain ⟨start, urg, hst, -, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     rw [hst, bind_ok] at hs1
-    unfold ring.Ring.clear ring.Ring.capacity at hs1
-    simp only [TcpEffect.runs_clear_eq, bind_ok, lw.as_ref] at hs1
+    simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at hs1
     obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c0.recv_buffer.storage))
     rw [hsh, bind_ok] at hs1
     have hdef : ∃ tc, fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default = ok tc := ⟨_, rfl⟩
@@ -797,8 +797,8 @@ theorem accept_syn_full_spec {B E : Type}
       { c with owes := true, now := now, incarnation.ends := ends, incarnation.tx_base_sum := i4, incarnation.tx_max_len := ml }
   have h1_cold := start_sending_send_cold bR bM eR eM lw _ s1 hs1
   rw [hs1, bind_ok]
-  have hcap_eq : ring.Ring.capacity bR bM s1.recv_buffer = ok (Slice.len (lw.view s1.recv_buffer.storage)) := by
-    unfold ring.Ring.capacity; simp [lw.as_ref]
+  have hcap_eq : ring.Ring.capacity bR bM s1.recv_buffer = ok (Slice.len (lw.view s1.recv_buffer.storage)) :=
+    TcpEffect.capacity_lawful lw _
   rw [hcap_eq, bind_ok]
   obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view s1.recv_buffer.storage))
   rw [hsh, bind_ok]

@@ -1,4 +1,5 @@
 import StorageLaws
+import TcpLayer.Effect.Ring.Clear
 import FictionetLayerTcp
 import TcpSerialEquivalence
 import TcpSegment
@@ -301,7 +302,7 @@ theorem abort_spec (c : conn.Conn B E) :
       ⟨rfl, rfl, (fun h => by exact False.elim h), fun _ => rfl⟩⟩
     unfold user.Conn.abort user.Conn.abort_refusal
     simp only [hs, bind_ok, Bool.false_eq_true, ↓reduceIte, close_row_spec,
-      ring.Ring.clear, TcpEffect.runs_clear_eq, c']
+      TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, c']
     rfl
   | SynReceived | Established | FinWait1 | FinWait2 | CloseWait =>
     let w' : U32 := if c.send.iss.val < c.send.max.val then w else 0#u32
@@ -322,11 +323,11 @@ theorem abort_spec (c : conn.Conn B E) :
     · have hgt' : c.send.max > c.send.iss := hgt
       cases hst : c.agreed.stamps <;> (
         simp [hs, hgt, hgt', hw, htv_eq, hst, hag_eta _ hst, close_row_spec, resetOwes,
-          ring.Ring.clear, TcpEffect.runs_clear_eq, lift, c', r', w'])
+          TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, lift, c', r', w'])
     · have hgt' : ¬ (c.send.max > c.send.iss) := hgt
       cases hst : c.agreed.stamps <;> (
         simp [hs, hgt, hgt', htv_eq, hst, hag_eta _ hst, close_row_spec, resetOwes,
-          ring.Ring.clear, TcpEffect.runs_clear_eq, lift, c', r', w'])
+          TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, lift, c', r', w'])
 
 /-- How many reports a row holds: the close report, the urgent report, the
 ICMP report, the R1 report and the abandoned-SEND notice. -/

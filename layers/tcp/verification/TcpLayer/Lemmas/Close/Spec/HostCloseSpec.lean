@@ -1,4 +1,5 @@
 import StorageLaws
+import TcpLayer.Effect.Ring.Clear
 import FictionetLayerTcp
 import TcpSerialEquivalence
 import TcpSegment
@@ -214,14 +215,14 @@ theorem close_spec (c : conn.Conn B E) :
         simp [harm, closeIwMask, unsentNat]
         rfl
     | SynSent =>
-      simp [hs, ClosingState, close_row_spec, ring.Ring.clear, closeIwMask, unsentNat,
+      simp [hs, ClosingState, close_row_spec, TcpEffect.ring_clear_eq, closeIwMask, unsentNat,
         closedRow, conn.Conn.cold_mask, mask_clear_again]
       split <;> simp_all
     | SynReceived | CloseWait =>
       simp [hs, ClosingState, closeIwMask, unsentNat]
       rfl
     | _ =>
-      simp [hs, ClosingState, close_row_spec, ring.Ring.clear, closeIwMask, unsentNat,
+      simp [hs, ClosingState, close_row_spec, TcpEffect.ring_clear_eq, closeIwMask, unsentNat,
         closedRow, conn.Conn.cold_mask, mask_clear_again]
 
 end conn

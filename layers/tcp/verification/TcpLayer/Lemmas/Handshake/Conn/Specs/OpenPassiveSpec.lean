@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -133,7 +134,8 @@ theorem open_passive_spec {B E : Type}
     simp only [lift, bind_ok]
     obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
     rw [hm, bind_ok]
-    unfold arrive.Conn.listen_again ring.Ring.clear
+    unfold arrive.Conn.listen_again
+    simp only [TcpEffect.ring_clear_eq]
     simp only [TcpEffect.runs_clear_eq, lift, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
     constructor <;> simp only [conn.Settings.DEFAULT, conn.ChallengeLimit.DEFAULT,

@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Ring.Capacity
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -135,8 +136,8 @@ theorem user_consume_spec {B E : Type}
   have hc1_ack : c1.incarnation.ack_owed = c.incarnation.ack_owed := by rw [hc1eq]
   obtain ⟨off, hoff, hoffv⟩ := receive_window_spec bR bM eR eM c1
   rw [hoff, bind_ok]
-  have hcap_eq : ring.Ring.capacity bR bM c1.recv_buffer = ok (Slice.len (lw.view c1.recv_buffer.storage)) := by
-    unfold ring.Ring.capacity; rw [lw.as_ref, bind_ok]
+  have hcap_eq : ring.Ring.capacity bR bM c1.recv_buffer = ok (Slice.len (lw.view c1.recv_buffer.storage)) :=
+    TcpEffect.capacity_lawful lw _
   rw [hcap_eq, bind_ok]
   have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
       Std.bind m f = f a := by rw [hm, bind_ok]

@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import TcpProtoSpec
 import TcpProtoSpec.Endpoint
 import TcpProtoSpec.Cubic
@@ -281,7 +282,7 @@ theorem retransmit_timeout_clears_sack_rfc
       unfold arrive.Conn.restore_time_wait_at at h
       obtain ⟨self1, hrtw_eq, h⟩ := bind_ok_inv h
       unfold arrive.Conn.restore_time_wait at hrtw_eq
-      simp only [hs, lift, bind_ok, ring.Ring.clear, TcpEffect.runs_clear_eq] at hrtw_eq
+      simp only [hs, lift, bind_ok, TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq] at hrtw_eq
       obtain ⟨_, -, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       obtain ⟨settled, settledRun, hrtw_eq⟩ := bind_ok_inv hrtw_eq
       have hsettled : settled.incarnation.state = .TimeWait := by

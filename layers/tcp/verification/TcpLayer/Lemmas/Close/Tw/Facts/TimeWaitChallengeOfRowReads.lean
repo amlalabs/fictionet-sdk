@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -40,6 +41,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Ring.Capacity
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -166,7 +168,7 @@ theorem reset_closed_in_place_twFacts {B E : Type}
   obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
   obtain ⟨_, _, incarnationRun⟩ := bind_ok_inv incarnationRun
   obtain rfl := ok_inj incarnationRun
-  unfold ring.Ring.clear at sendRun receiveRun
+  simp only [TcpEffect.ring_clear_eq] at sendRun receiveRun
   rw [TcpEffect.runs_clear_eq] at earlyRun sackRun
   obtain rfl := ok_inj sendRun
   obtain rfl := ok_inj receiveRun
@@ -486,9 +488,7 @@ theorem start_sending_tw_challenge_facts {B E : Type}
   unfold user.Conn.start_sending at h
   obtain ⟨start, _, hs1, _⟩ := seat_iss_spec bR bM eR eM c 0#u32
   rw [hs1, bind_ok] at h
-  unfold ring.Ring.clear ring.Ring.capacity at h
-  simp only [TcpEffect.runs_clear_eq] at h
-  simp only [bind_ok, lw.as_ref] at h
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, bind_ok, TcpEffect.capacity_lawful lw] at h
   obtain ⟨_, hsh, _⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok] at h
   obtain ⟨tc, htc, config⟩ := ok_of_spec RttProofs.config_default_spec

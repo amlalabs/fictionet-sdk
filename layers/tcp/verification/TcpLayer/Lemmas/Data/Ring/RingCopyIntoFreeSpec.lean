@@ -15,6 +15,10 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Segment.Out.BeginEstablishedTotal
+import TcpLayer.Effect.Ring.RunAt
+import TcpLayer.Effect.Ring.Write
+import TcpLayer.Effect.Ring.WriteAt
+import TcpLayer.Effect.Ring.CopyIntoFree
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,13 +41,10 @@ theorem ring_run_at_spec {B : Type}
     ∃ first second, ring.Ring.run_at bR bM r offset count = ok (first, second) ∧
       first.length + second.length = count.val := by
   have total : ∃ first second, ring.Ring.run_at bR bM r offset count = ok (first, second) := by
-    unfold ring.Ring.run_at
-    rw [lw.as_ref, bind_ok]
     by_cases empty : count = 0#usize
-    · simp only [empty, ↓reduceIte, lift, bind_ok]
-      exact ⟨_, _, rfl⟩
-    · simp only [empty, ↓reduceIte]
-      set storage := lw.view r.storage with storageEq
+    · exact ⟨_, _, (TcpEffect.run_at_effect bR bM r offset count _).mpr
+        (.empty (lw.as_ref r.storage) empty)⟩
+    · set storage := lw.view r.storage with storageEq
       set capacity := Slice.len storage
       have cap : capacity.val = storage.length := Slice.len_val _
       obtain ⟨capSmall, lenFits, startFits, _⟩ := wf
@@ -58,17 +59,17 @@ theorem ring_run_at_spec {B : Type}
         exact startFits (by omega)
       obtain ⟨at0, addOffset, at0Value⟩ := ok_of_spec (UScalar.add_spec (x := r.start)
         (y := offset) (by rw [usize_max_eq]; omega))
-      obtain ⟨at1, wrapped, _, at1Bound⟩ := ring_wrap_spec at0 capacity capPos (by omega)
+      obtain ⟨at1, wrapped, _, at1Bound⟩ := TcpEffect.wrap_mod at0 capacity capPos (by omega)
       obtain ⟨finish, addCount, finishValue⟩ := ok_of_spec (UScalar.add_spec (x := at1)
         (y := count) (by rw [usize_max_eq]; omega))
-      rw [addOffset, bind_ok, wrapped, bind_ok, addCount, bind_ok]
       by_cases fits : finish ≤ capacity
       · have bound : finish.val ≤ storage.length := by rw [← cap]; exact fits
         obtain ⟨first, read, _, _⟩ := ok_of_spec
           (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
             { start := at1, «end» := finish } storage (by change at1.val ≤ finish.val; omega) bound)
-        simp only [fits, ↓reduceIte, Slice.index_SliceIndexRangeUsizeSliceInst, read, lift, bind_ok]
-        exact ⟨first, _, rfl⟩
+        exact ⟨first, _, (TcpEffect.run_at_effect bR bM r offset count _).mpr
+          (.whole (lw.as_ref r.storage) empty addOffset wrapped addCount fits
+            (by simpa only [Slice.index_SliceIndexRangeUsizeSliceInst] using read))⟩
       · have bound : capacity.val ≤ finish.val := by
           exact Nat.le_of_lt (Nat.lt_of_not_ge fits)
         obtain ⟨rest, subtract, restValue, _⟩ := ok_of_spec
@@ -79,9 +80,10 @@ theorem ring_run_at_spec {B : Type}
         obtain ⟨second, readSecond, _, _⟩ := ok_of_spec
           (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
             { «end» := rest } storage (by change rest.val ≤ storage.length; omega))
-        simp only [fits, ↓reduceIte, Slice.index_SliceIndexRangeFromUsizeSliceInst, readFirst, bind_ok,
-          subtract, Slice.index_SliceIndexRangeToUsizeSliceInst, readSecond]
-        exact ⟨first, second, rfl⟩
+        exact ⟨first, second, (TcpEffect.run_at_effect bR bM r offset count _).mpr
+          (.split (lw.as_ref r.storage) empty addOffset wrapped addCount fits
+            (by simpa only [Slice.index_SliceIndexRangeFromUsizeSliceInst] using readFirst) subtract
+            (by simpa only [Slice.index_SliceIndexRangeToUsizeSliceInst] using readSecond))⟩
   obtain ⟨first, second, run⟩ := total
   obtain ⟨_, _, length, _⟩ := TcpLayerSegmentOut.run_at_facts bR bM r offset count first second run
   exact ⟨first, second, run, length⟩
@@ -180,9 +182,6 @@ theorem ring_write_spec {B : Type}
       (∀ k, taken.val ≤ k → k < (lw.view r.storage).length - r.len.val →
         (lw.view r'.storage).val[(r.start.val + r.len.val + k) % (lw.view r.storage).length]? =
           (lw.view r.storage).val[(r.start.val + r.len.val + k) % (lw.view r.storage).length]?) := by
-  unfold ring.Ring.write
-  rw [lw.as_ref, bind_ok]
-  try dsimp only
   set st := lw.view r.storage with hst_def
   set cap := Slice.len st with hcap_def
   have hcapv : cap.val = st.length := Slice.len_val _
@@ -192,20 +191,17 @@ theorem ring_write_spec {B : Type}
   · have hst0 : st.length = 0 := by
       have h0 : (0#usize).val = 0 := rfl
       have := congrArg UScalar.val hcap0; omega
-    simp only [hcap0, ↓reduceIte]
-    refine ⟨0#usize, r, rfl, ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩, rfl, by simp [hst0], rfl,
+    refine ⟨0#usize, r, (TcpEffect.write_effect bR bM r data _).mpr
+      (.empty (lw.as_ref r.storage) hcap0), ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩, rfl, by simp [hst0], rfl,
       by simp, by simp [ringBytes, ringSlice, show st.val.length = 0 from hst0],
       fun _ _ hk => by omega⟩
-  · simp only [hcap0, ↓reduceIte]
-    have hcap_pos : 0 < st.length := by
+  · have hcap_pos : 0 < st.length := by
       have h0 : (0#usize).val = 0 := rfl
       by_contra hc; apply hcap0; apply UScalar.eq_of_val_eq; omega
     have hst_lt : r.start.val < st.length := hwf_pos hcap_pos
     obtain ⟨rm, hrm, hrmv, -⟩ := ok_of_spec
       (UScalar.sub_spec (x := cap) (y := r.len) (by omega))
     let cnt : Usize := if Slice.len data < rm then Slice.len data else rm
-    have hcnt_eq : (if Slice.len data < rm then ok (Slice.len data) else ok rm) = ok cnt := by
-      by_cases h : Slice.len data < rm <;> simp [cnt, h]
     have hcntv : cnt.val = min data.length (st.length - r.len.val) := by
       by_cases h : Slice.len data < rm
       · have hdl := Slice.len_val data
@@ -216,12 +212,10 @@ theorem ring_write_spec {B : Type}
         simp only [cnt, h, ↓reduceIte]; omega
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
       (UScalar.add_spec (x := r.start) (y := r.len) (by rw [usize_max_eq]; omega))
-    obtain ⟨at_, hat_, hatv, hatlt⟩ := ring_wrap_spec i1 cap (by omega) (by omega)
+    obtain ⟨at_, hat_, hatv, hatlt⟩ := TcpEffect.wrap_mod i1 cap (by omega) (by omega)
     obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
       (UScalar.sub_spec (x := cap) (y := at_) (by omega))
     let first : Usize := if cnt < i2 then cnt else i2
-    have hfirst_eq : (if cnt < i2 then ok cnt else ok i2) = ok first := by
-      by_cases h : cnt < i2 <;> simp [first, h]
     have hfirstv : first.val = min cnt.val (st.length - at_.val) := by
       by_cases h : cnt < i2
       · have : cnt.val < i2.val := h; simp only [first, h, ↓reduceIte]; omega
@@ -246,9 +240,12 @@ theorem ring_write_spec {B : Type}
       (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s2 s3 (by omega))
     obtain ⟨lnew, hlnew, hlnewv⟩ := ok_of_spec
       (UScalar.add_spec (x := r.len) (y := cnt) (by rw [usize_max_eq]; omega))
-    simp only [hrm, hcnt_eq, hi1, hat_, hi2, hfirst_eq, hmut0, ← hst_def, hi3,
-      Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs2,
-      Slice.index_SliceIndexRangeToUsizeSliceInst, hs3, hs4, bind_ok, uncurry_apply_pair]
+    have hs2' : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8)
+        st { start := at_, «end» := i3 } = ok (s2, back_s2) := by
+      simp only [Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs2]
+    have hs3' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8)
+        data { «end» := first } = ok s3 := by
+      simp only [Slice.index_SliceIndexRangeToUsizeSliceInst, hs3]
     set s5 := back_s2 s4 with hs5_def
     have hs5_len : s5.length = st.length := by
       rw [hs5_def, hback_s2, Slice.setSlice!_length]
@@ -266,8 +263,7 @@ theorem ring_write_spec {B : Type}
       · rfl
     have hat_eq : at_.val = (r.start.val + r.len.val) % st.length := by rw [hatv, hi1v, hcapv]
     by_cases hlt_fc : first < cnt
-    · simp only [hlt_fc, ↓reduceIte]
-      have hlt_fcv : first.val < cnt.val := hlt_fc
+    · have hlt_fcv : first.val < cnt.val := hlt_fc
       have hfirst_eq_rem : first.val = st.length - at_.val := by
         rcases Nat.le_total cnt.val (st.length - at_.val) with hle | hle
         · rw [hfirstv, Nat.min_eq_left hle] at hlt_fcv; exact absurd hlt_fcv (Nat.lt_irrefl _)
@@ -286,8 +282,12 @@ theorem ring_write_spec {B : Type}
       dsimp only at hs8v hs8l
       obtain ⟨s9, hs9, hs9v⟩ := ok_of_spec
         (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s7 s8 (by omega))
-      simp only [hmut1, ht1_view, hi4, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs7,
-        Slice.index_SliceIndexRangeUsizeSliceInst, hs8, hs9, hlnew, bind_ok, uncurry_apply_pair]
+      have hs7' : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
+          (lw.view (back0 s5)) { «end» := i4 } = ok (s7, back_s7) := by
+        simp only [ht1_view, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs7]
+      have hs8' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)
+          data { start := first, «end» := cnt } = ok s8 := by
+        simp only [Slice.index_SliceIndexRangeUsizeSliceInst, hs8]
       set s10 := back_s7 s9 with hs10_def
       have hs10_len : s10.length = st.length := by
         show (back_s7 s9).val.length = st.val.length; rw [hback_s7, setSlice_length]; exact hs5_len
@@ -319,10 +319,12 @@ theorem ring_write_spec {B : Type}
       obtain ⟨hwf', hrb', hrem'⟩ := ring_write_post lw r data (back1 s10) cnt lnew at_.val first.val
         ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩ hcap_pos (by rw [← hst_def, hcntv]; exact Nat.min_le_right _ _)
         (by rw [hcntv]; exact Nat.min_le_left _ _) hlnewv hat_eq hat_lt_st hfirstv ht_len ht_get
-      exact ⟨cnt, { r with storage := back1 s10, len := lnew }, rfl,
+      exact ⟨cnt, { r with storage := back1 s10, len := lnew },
+        (TcpEffect.write_effect bR bM r data _).mpr
+        (.copy (lw.as_ref r.storage) hcap0 hrm rfl hi1 hat_ hi2 rfl hmut0 hi3 hs2' hs3' hs4
+          (.wrapped hlt_fc hmut1 hi4 hs7' hs8' hs9) hlnew),
         hwf', ht_len, hcntv, rfl, hlnewv, hrb', hrem'⟩
-    · simp only [hlt_fc, ↓reduceIte, hlnew, bind_ok]
-      have hfeq : first.val = cnt.val := by have : ¬ first.val < cnt.val := hlt_fc; omega
+    · have hfeq : first.val = cnt.val := by have : ¬ first.val < cnt.val := hlt_fc; omega
       have hvt : lw.view (back0 s5) = s5 := hback0 s5 hs5_len
       have ht_len : (lw.view (back0 s5)).length = st.length := by rw [hvt]; exact hs5_len
       have ht_get : ∀ p, p < st.length →
@@ -337,7 +339,10 @@ theorem ring_write_spec {B : Type}
       obtain ⟨hwf', hrb', hrem'⟩ := ring_write_post lw r data (back0 s5) cnt lnew at_.val first.val
         ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩ hcap_pos (by rw [← hst_def, hcntv]; exact Nat.min_le_right _ _)
         (by rw [hcntv]; exact Nat.min_le_left _ _) hlnewv hat_eq hat_lt_st hfirstv ht_len ht_get
-      exact ⟨cnt, { r with storage := back0 s5, len := lnew }, rfl,
+      exact ⟨cnt, { r with storage := back0 s5, len := lnew },
+        (TcpEffect.write_effect bR bM r data _).mpr
+        (.copy (lw.as_ref r.storage) hcap0 hrm rfl hi1 hat_ hi2 rfl hmut0 hi3 hs2' hs3' hs4
+          (.whole hlt_fc) hlnew),
         hwf', ht_len, hcntv, rfl, hlnewv, hrb', hrem'⟩
 
 /-! ## `ring.Ring.write_at` -/
@@ -359,9 +364,6 @@ theorem ring_write_at_spec {B : Type}
         (k < offset.val ∨ offset.val + data.length ≤ k) →
         (lw.view r'.storage).val[(r.start.val + r.len.val + k) % (lw.view r.storage).length]? =
           (lw.view r.storage).val[(r.start.val + r.len.val + k) % (lw.view r.storage).length]?) := by
-  unfold ring.Ring.write_at
-  rw [lw.as_ref, bind_ok]
-  try dsimp only
   set st := lw.view r.storage with hst_def
   set cap := Slice.len st with hcap_def
   set cnt := Slice.len data with hcnt_def
@@ -373,11 +375,10 @@ theorem ring_write_at_spec {B : Type}
   · have hd0 : data.length = 0 := by
       have h0 : (0#usize).val = 0 := rfl
       have := congrArg UScalar.val hcnt0; omega
-    simp only [hcnt0, ↓reduceIte]
-    exact ⟨r, rfl, ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩, rfl, rfl, rfl, rfl,
+    exact ⟨r, (TcpEffect.write_at_effect bR bM r offset data r).mpr
+      (.empty (lw.as_ref r.storage) hcnt0), ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩, rfl, rfl, rfl, rfl,
       fun _ hj => by omega, fun _ _ _ => rfl⟩
-  · simp only [hcnt0, ↓reduceIte]
-    have hd_pos : 0 < data.length := by
+  · have hd_pos : 0 < data.length := by
       have h0 : (0#usize).val = 0 := rfl
       by_contra hc; apply hcnt0; apply UScalar.eq_of_val_eq; omega
     have hcap_pos : 0 < st.length := by omega
@@ -386,12 +387,10 @@ theorem ring_write_at_spec {B : Type}
       (UScalar.add_spec (x := r.start) (y := r.len) (by rw [usize_max_eq]; omega))
     obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
       (UScalar.add_spec (x := i0) (y := offset) (by rw [usize_max_eq]; omega))
-    obtain ⟨at_, hat_, hatv, hatlt⟩ := ring_wrap_spec i1 cap (by omega) (by omega)
+    obtain ⟨at_, hat_, hatv, hatlt⟩ := TcpEffect.wrap_mod i1 cap (by omega) (by omega)
     obtain ⟨i2, hi2, hi2v, -⟩ := ok_of_spec
       (UScalar.sub_spec (x := cap) (y := at_) (by omega))
     let first : Usize := if cnt < i2 then cnt else i2
-    have hfirst_eq : (if cnt < i2 then ok cnt else ok i2) = ok first := by
-      by_cases h : cnt < i2 <;> simp [first, h]
     have hfirstv : first.val = min data.length (st.length - at_.val) := by
       by_cases h : cnt < i2
       · have : cnt.val < i2.val := h; simp only [first, h, ↓reduceIte]; omega
@@ -414,9 +413,12 @@ theorem ring_write_at_spec {B : Type}
     dsimp only at hs3v hs3l
     obtain ⟨s4, hs4, hs4v⟩ := ok_of_spec
       (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s2 s3 (by omega))
-    simp only [hi0, hi1, hat_, hi2, hfirst_eq, hmut0, ← hst_def, hi3,
-      Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs2,
-      Slice.index_SliceIndexRangeToUsizeSliceInst, hs3, hs4, bind_ok, uncurry_apply_pair]
+    have hs2' : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8)
+        st { start := at_, «end» := i3 } = ok (s2, back_s2) := by
+      simp only [Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs2]
+    have hs3' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8)
+        data { «end» := first } = ok s3 := by
+      simp only [Slice.index_SliceIndexRangeToUsizeSliceInst, hs3]
     set s5 := back_s2 s4 with hs5_def
     have hs5_len : s5.length = st.length := by
       rw [hs5_def, hback_s2, Slice.setSlice!_length]
@@ -435,8 +437,7 @@ theorem ring_write_at_spec {B : Type}
     have hat_eq : at_.val = (r.start.val + r.len.val + offset.val) % st.length := by
       rw [hatv, hi1v, hi0v, hcapv]
     by_cases hlt_fc : first < cnt
-    · simp only [hlt_fc, ↓reduceIte]
-      have hlt_fcv : first.val < data.length := by have : first.val < cnt.val := hlt_fc; omega
+    · have hlt_fcv : first.val < data.length := by have : first.val < cnt.val := hlt_fc; omega
       have hfirst_eq_rem : first.val = st.length - at_.val := by
         rcases Nat.le_total data.length (st.length - at_.val) with hle | hle
         · rw [hfirstv, Nat.min_eq_left hle] at hlt_fcv; exact absurd hlt_fcv (Nat.lt_irrefl _)
@@ -455,8 +456,12 @@ theorem ring_write_at_spec {B : Type}
       dsimp only at hs8v hs8l
       obtain ⟨s9, hs9, hs9v⟩ := ok_of_spec
         (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s7 s8 (by omega))
-      simp only [hmut1, ht1_view, hi4, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs7,
-        Slice.index_SliceIndexRangeFromUsizeSliceInst, hs8, hs9, bind_ok, uncurry_apply_pair]
+      have hs7' : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
+          (lw.view (back0 s5)) { «end» := i4 } = ok (s7, back_s7) := by
+        simp only [ht1_view, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs7]
+      have hs8' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
+          data { start := first } = ok s8 := by
+        simp only [Slice.index_SliceIndexRangeFromUsizeSliceInst, hs8]
       set s10 := back_s7 s9 with hs10_def
       have hs10_len : s10.length = st.length := by
         show (back_s7 s9).val.length = st.val.length; rw [hback_s7, setSlice_length]; exact hs5_len
@@ -486,9 +491,11 @@ theorem ring_write_at_spec {B : Type}
             simp only [hp1, ↓reduceIte]
       obtain ⟨hwf', hrb', hwr', hrem'⟩ := ring_write_at_post lw r offset.val data (back1 s10) at_.val first.val
         ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩ hcap_pos hfit hat_eq hat_lt_st hfirstv ht_len ht_get
-      exact ⟨{ r with storage := back1 s10 }, rfl, hwf', ht_len, rfl, rfl, hrb', hwr', hrem'⟩
-    · simp only [hlt_fc, ↓reduceIte]
-      have hfeq : first.val = data.length := by have : ¬ first.val < cnt.val := hlt_fc; omega
+      exact ⟨{ r with storage := back1 s10 },
+        (TcpEffect.write_at_effect bR bM r offset data _).mpr
+        (.copy (lw.as_ref r.storage) hcnt0 hi0 hi1 hat_ hi2 rfl hmut0 hi3 hs2' hs3' hs4
+          (.wrapped hlt_fc hmut1 hi4 hs7' hs8' hs9)), hwf', ht_len, rfl, rfl, hrb', hwr', hrem'⟩
+    · have hfeq : first.val = data.length := by have : ¬ first.val < cnt.val := hlt_fc; omega
       have hvt : lw.view (back0 s5) = s5 := hback0 s5 hs5_len
       have ht_len : (lw.view (back0 s5)).length = st.length := by rw [hvt]; exact hs5_len
       have ht_get : ∀ p, p < st.length →
@@ -502,7 +509,10 @@ theorem ring_write_at_spec {B : Type}
         simp [h0]
       obtain ⟨hwf', hrb', hwr', hrem'⟩ := ring_write_at_post lw r offset.val data (back0 s5) at_.val first.val
         ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩ hcap_pos hfit hat_eq hat_lt_st hfirstv ht_len ht_get
-      exact ⟨{ r with storage := back0 s5 }, rfl, hwf', ht_len, rfl, rfl, hrb', hwr', hrem'⟩
+      exact ⟨{ r with storage := back0 s5 },
+        (TcpEffect.write_at_effect bR bM r offset data _).mpr
+        (.copy (lw.as_ref r.storage) hcnt0 hi0 hi1 hat_ hi2 rfl hmut0 hi3 hs2' hs3' hs4
+          (.whole hlt_fc)), hwf', ht_len, rfl, rfl, hrb', hwr', hrem'⟩
 
 /-! ## `ring.Ring.copy_into_free` -/
 
@@ -522,9 +532,6 @@ theorem ring_copy_into_free_spec {B : Type}
       (∀ j, j < data.length →
         (lw.view r'.storage).val[(r.start.val + r.len.val + j) % (lw.view r.storage).length]? =
           data.val[j]?) := by
-  unfold ring.Ring.copy_into_free
-  rw [lw.as_ref, bind_ok]
-  try dsimp only
   set st := lw.view r.storage with hst_def
   set cap := Slice.len st with hcap_def
   set cnt := Slice.len data with hcnt_def
@@ -533,17 +540,18 @@ theorem ring_copy_into_free_spec {B : Type}
   obtain ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩ := hwf
   rw [← hst_def] at hwf_cap hwf_len hwf_pos hwf_zero
   by_cases hskip : ((cap = 0#usize) || (cnt = 0#usize)) = true
-  · simp only [hskip, ↓reduceIte]
-    have hd0 : data.length = 0 := by
+  · have hd0 : data.length = 0 := by
       have h0 : (0#usize).val = 0 := rfl
       simp only [Bool.or_eq_true, decide_eq_true_eq] at hskip
       rcases hskip with h1 | h2
       · have := congrArg UScalar.val h1; omega
       · have := congrArg UScalar.val h2; omega
     have hdnil : data.val = [] := List.eq_nil_of_length_eq_zero hd0
-    exact ⟨r, sum, rfl, ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩, rfl, rfl, rfl,
+    exact ⟨r, sum, (TcpEffect.copy_into_free_effect bR bM r sum data _).mpr
+      (.empty (lw.as_ref r.storage) hskip), ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩, rfl, rfl, rfl,
       by simp [hdnil], rfl, fun _ hj => by omega⟩
-  · simp only [hskip, Bool.false_eq_true, ↓reduceIte]
+  · have hnz : ((cap = 0#usize) || (cnt = 0#usize)) = false := by
+      simpa only [Bool.not_eq_true] using hskip
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hskip
     have hcap_pos : 0 < st.length := by
       have h0 : (0#usize).val = 0 := rfl
@@ -554,12 +562,10 @@ theorem ring_copy_into_free_spec {B : Type}
     have hst_lt : r.start.val < st.length := hwf_pos hcap_pos
     obtain ⟨i0, hi0, hi0v⟩ := ok_of_spec
       (UScalar.add_spec (x := r.start) (y := r.len) (by rw [usize_max_eq]; omega))
-    obtain ⟨at_, hat_, hatv, hatlt⟩ := ring_wrap_spec i0 cap (by omega) (by omega)
+    obtain ⟨at_, hat_, hatv, hatlt⟩ := TcpEffect.wrap_mod i0 cap (by omega) (by omega)
     obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec
       (UScalar.sub_spec (x := cap) (y := at_) (by omega))
     let first : Usize := if cnt < i1 then cnt else i1
-    have hfirst_eq : (if cnt < i1 then ok cnt else ok i1) = ok first := by
-      by_cases h : cnt < i1 <;> simp [first, h]
     have hfirstv : first.val = min data.length (st.length - at_.val) := by
       by_cases h : cnt < i1
       · have : cnt.val < i1.val := h; simp only [first, h, ↓reduceIte]; omega
@@ -587,9 +593,12 @@ theorem ring_copy_into_free_spec {B : Type}
     have hsum1 := hcopied3.sum
     have hs4v := hcopied3.copied
     simp only at hsum1 hs4v
-    simp only [hi0, hat_, hi1, hfirst_eq, Slice.index_SliceIndexRangeToUsizeSliceInst, hs1,
-      hmut0, ← hst_def, hi2, Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs3, hc1,
-      bind_ok, uncurry_apply_pair]
+    have hs1' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8)
+        data { «end» := first } = ok s1 := by
+      simp only [Slice.index_SliceIndexRangeToUsizeSliceInst, hs1]
+    have hs3' : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8)
+        st { start := at_, «end» := i2 } = ok (s3, back_s3) := by
+      simp only [Slice.index_mut_SliceIndexRangeUsizeSliceInst, hs3]
     set s6 := back_s3 s4 with hs6_def
     have hs6_len : s6.length = st.length := by
       rw [hs6_def, hback_s3, Slice.setSlice!_length]
@@ -609,8 +618,7 @@ theorem ring_copy_into_free_spec {B : Type}
       rw [Nat.add_zero, hatv, hi0v, hcapv]
     have hfit0 : 0 + data.length ≤ st.length - r.len.val := by omega
     by_cases hlt_fc : first < cnt
-    · simp only [hlt_fc, ↓reduceIte]
-      have hlt_fcv : first.val < data.length := by have : first.val < cnt.val := hlt_fc; omega
+    · have hlt_fcv : first.val < data.length := by have : first.val < cnt.val := hlt_fc; omega
       have hfirst_eq_rem : first.val = st.length - at_.val := by
         rcases Nat.le_total data.length (st.length - at_.val) with hle | hle
         · rw [hfirstv, Nat.min_eq_left hle] at hlt_fcv; exact absurd hlt_fcv (Nat.lt_irrefl _)
@@ -634,8 +642,12 @@ theorem ring_copy_into_free_spec {B : Type}
       have hsum2 := hcopied4.sum
       have hs9v := hcopied4.copied
       simp only at hsum2 hs9v
-      simp only [Slice.index_SliceIndexRangeUsizeSliceInst, hs5, hmut1, ht1_view, hi3,
-        Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs8, hc2, bind_ok, uncurry_apply_pair]
+      have hs5' : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)
+          data { start := first, «end» := cnt } = ok s5 := by
+        simp only [Slice.index_SliceIndexRangeUsizeSliceInst, hs5]
+      have hs8' : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
+          (lw.view (back0 s6)) { «end» := i3 } = ok (s8, back_s8) := by
+        simp only [ht1_view, Slice.index_mut_SliceIndexRangeToUsizeSliceInst, hs8]
       set s10 := back_s8 s9 with hs10_def
       have hs10_len : s10.length = st.length := by
         show (back_s8 s9).val.length = st.val.length; rw [hback_s8, setSlice_length]; exact hs6_len
@@ -672,10 +684,12 @@ theorem ring_copy_into_free_spec {B : Type}
             simp only [hp1, ↓reduceIte]
       obtain ⟨hwf', hrb', hwr', -⟩ := ring_write_at_post lw r 0 data (back1 s10) at_.val first.val
         ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩ hcap_pos hfit0 hat_eq hat_lt_st hfirstv ht_len ht_get
-      exact ⟨{ r with storage := back1 s10 }, sum2, rfl, hwf', ht_len, rfl, rfl, hsum_eq, hrb',
+      exact ⟨{ r with storage := back1 s10 }, sum2,
+        (TcpEffect.copy_into_free_effect bR bM r sum data _).mpr
+        (.copy (done := (back1 s10, sum2)) (lw.as_ref r.storage) hnz hi0 hat_ hi1 rfl hs1' hmut0 hi2 hs3' hc1
+          (.wrapped hlt_fc hs5' hmut1 hi3 hs8' hc2)), hwf', ht_len, rfl, rfl, hsum_eq, hrb',
         fun j hj => by simpa [Nat.add_zero] using hwr' j hj⟩
-    · simp only [hlt_fc, ↓reduceIte]
-      have hfeq : first.val = data.length := by have : ¬ first.val < cnt.val := hlt_fc; omega
+    · have hfeq : first.val = data.length := by have : ¬ first.val < cnt.val := hlt_fc; omega
       have hvt : lw.view (back0 s6) = s6 := hback0 s6 hs6_len
       have ht_len : (lw.view (back0 s6)).length = st.length := by rw [hvt]; exact hs6_len
       have hsum_eq : sum1 = data.val.foldl CodecMeaning.ibyte sum := by
@@ -693,7 +707,10 @@ theorem ring_copy_into_free_spec {B : Type}
         simp [h0]
       obtain ⟨hwf', hrb', hwr', -⟩ := ring_write_at_post lw r 0 data (back0 s6) at_.val first.val
         ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩ hcap_pos hfit0 hat_eq hat_lt_st hfirstv ht_len ht_get
-      exact ⟨{ r with storage := back0 s6 }, sum1, rfl, hwf', ht_len, rfl, rfl, hsum_eq, hrb',
+      exact ⟨{ r with storage := back0 s6 }, sum1,
+        (TcpEffect.copy_into_free_effect bR bM r sum data _).mpr
+        (.copy (done := (back0 s6, sum1)) (lw.as_ref r.storage) hnz hi0 hat_ hi1 rfl hs1' hmut0 hi2 hs3' hc1
+          (.whole hlt_fc)), hwf', ht_len, rfl, rfl, hsum_eq, hrb',
         fun j hj => by simpa [Nat.add_zero] using hwr' j hj⟩
 
 #print axioms ring_read_at_zero_spec

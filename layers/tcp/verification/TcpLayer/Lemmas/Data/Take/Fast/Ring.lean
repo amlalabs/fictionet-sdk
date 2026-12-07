@@ -14,6 +14,8 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Effect.Ring.CopyIntoFree
+import TcpLayer.Effect.Ring.Write
 
 /-! # The fused receive copy is `Ring::write` (`TcpLayerTopDataTakeFastRing`)
 
@@ -79,21 +81,17 @@ theorem write_of_copy_into_free {B : Type}
   obtain ⟨n, hn, hnv⟩ := ok_of_spec
     (UScalar.add_spec (x := r.len) (y := Slice.len data) (by rw [TcpLayerTopDataRing.usize_max_eq, hcntv]; omega))
   refine ⟨n, hn, by rw [hnv, hcntv], ?_⟩
-  unfold ring.Ring.copy_into_free at h
-  rw [lw.as_ref, bind_ok] at h
-  rw [← hst] at h
   have hskip : ((Slice.len st = 0#usize) || (Slice.len data = 0#usize)) = false := by
     simp [hcap_ne, hcnt_ne]
-  simp only [hskip, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨at', hat, h⟩ := bind_ok_inv h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  obtain ⟨first, hfirst, h⟩ := bind_ok_inv h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s2, back⟩, hmut, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s3, ib⟩, hs3, h⟩ := bind_ok_inv h
-  obtain ⟨⟨x1, sum1, s4⟩, hc1, h⟩ := bind_ok_inv h
+  rcases (TcpEffect.copy_into_free_effect bR bM r sum data _).mp h with
+    ⟨view, zero⟩ | @⟨_, i, at', i1, first, i2, s1, s2, back, s3, ib, x1, sum1, s4, _, view, _,
+      hi, hat, hi1, hfirst, hs1, hmut, hi2, hs3, hc1, tail⟩
+  · rw [lw.as_ref] at view
+    obtain rfl := ok_inj view
+    rw [hskip] at zero
+    exact absurd zero (by decide)
+  rw [lw.as_ref] at view
+  obtain rfl := ok_inj view
   -- the write
   have hroom_le : r.len.val ≤ (Slice.len st).val := by rw [hcapv]; omega
   obtain ⟨room, hroom, hroomv⟩ := ok_of_spec
@@ -109,17 +107,12 @@ theorem write_of_copy_into_free {B : Type}
       apply UScalar.eq_of_val_eq; rw [hcntv, hroomv.1, hcapv]; omega
   -- the lengths of the first piece
   have hfle : first.val ≤ data.length := by
-    split at hfirst
-    · rw [← ok_inj hfirst, hcntv]
-    · rename_i hlt
-      rw [← ok_inj hfirst]
-      have : ¬ data.length < i1.val := by
-        intro h'; apply hlt; rw [uscalar_lt_iff, hcntv]; exact h'
-      omega
+    rw [← hfirst, TcpEffect.upTo_val, hcntv]; omega
   obtain ⟨s1', hs1', hs1v, hs1l⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := first } data hfle)
-  rw [Slice.index_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
-  have hs1e : s1' = s1 := ok_inj hs1
+  have hs1e : s1' = s1 := by
+    rw [Slice.index_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
+    exact ok_inj hs1
   rw [hs1e] at hs1' hs1v hs1l
   have hs3l : s3.val.length = first.val := by
     have h' := hs3
@@ -143,22 +136,14 @@ theorem write_of_copy_into_free {B : Type}
   obtain rfl := ok_inj hp1
   simp only at hs4v
   have hs4 : s4 = s1 := slice_eq_of_val hs4v
-  rw [hs4] at h
+  subst s4
   have hcp1 : core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s1 = ok s1 :=
     copy_from_slice_eq s3 s1 (by show s3.val.length = s1.val.length; rw [hs3l, hs1l'])
-  unfold ring.Ring.write
-  rw [lw.as_ref, bind_ok, ← hst]
-  simp only [hcap_ne, ↓reduceIte, hroom, bind_ok, hcount, hi, hat, hi1, hfirst, hmut, hi2, hs3,
-    Slice.index_SliceIndexRangeToUsizeSliceInst, hs1', hcp1]
-  simp only [uncurry_apply_pair, hs3, bind_ok, hcp1]
-  split at h
-  · rename_i hlt
-    simp only [hlt, ↓reduceIte, bind_ok]
-    obtain ⟨s5, hs5, h⟩ := bind_ok_inv h
-    obtain ⟨⟨s7, back1⟩, hmut1, h⟩ := bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
-    obtain ⟨⟨s8, ib1⟩, hs8, h⟩ := bind_ok_inv h
-    obtain ⟨⟨x2, sum2, s9⟩, hc2, h⟩ := bind_ok_inv h
+  have hsource : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8)
+      data { «end» := first } = ok s1 := by
+    simpa only [Slice.index_SliceIndexRangeToUsizeSliceInst] using hs1'
+  cases tail with
+  | @wrapped s5 s7 back1 i3 s8 ib1 x2 sum2 s9 hlt hs5 hmut1 hi3 hs8 hc2 =>
     have hltv : first.val < data.length := by
       have := (uscalar_lt_iff _ _).mp hlt; rwa [hcntv] at this
     have hs5l : s5.val.length = data.length - first.val := by
@@ -192,15 +177,16 @@ theorem write_of_copy_into_free {B : Type}
     obtain rfl := ok_inj hp2
     simp only at hs9v
     have hs9 : s9 = s5 := slice_eq_of_val hs9v
-    rw [hs9] at h
+    subst s9
     have hcp2 : core.slice.Slice.copy_from_slice core.marker.CopyU8 s8 s5 = ok s5 :=
       copy_from_slice_eq s8 s5 (by show s8.val.length = s5.val.length; rw [hs8l, hs5l])
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    simp only [hmut1, bind_ok, hi3, hs8, hs5, hcp2, hn, uncurry_apply_pair]
-  · rename_i hge
-    simp only [hge, ↓reduceIte, bind_ok]
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-    simp only [hn, bind_ok]
+    exact (TcpEffect.write_effect bR bM r data _).mpr
+      (.copy (lw.as_ref r.storage) hcap_ne hroom (TcpEffect.upTo_of hcount) hi hat hi1 hfirst hmut
+        hi2 hs3 hsource hcp1 (.wrapped hlt hmut1 hi3 hs8 hs5 hcp2) hn)
+  | whole hge =>
+    exact (TcpEffect.write_effect bR bM r data _).mpr
+      (.copy (lw.as_ref r.storage) hcap_ne hroom (TcpEffect.upTo_of hcount) hi hat hi1 hfirst hmut
+        hi2 hs3 hsource hcp1 (.whole hge) hn)
 
 end TcpLayerTopDataTakeFastRing
 

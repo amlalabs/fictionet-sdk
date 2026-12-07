@@ -12,6 +12,8 @@ import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Effect.Ring.Wrap
+import TcpLayer.Effect.Ring.Consume
 
 /-! # TcpLayerTopCloseArriveUnaSpec: ring.Ring.consume totality, RingWf and the ringByteAt shift -/
 
@@ -40,14 +42,10 @@ theorem ring_consume_spec {B : Type}
       RingWf lwB r' ∧
       ∀ k, k < r'.len.val → ringByteAt lwB r' k = ringByteAt lwB r (k + taken) := by
   intro taken
-  unfold ring.Ring.consume
-  rw [lwB.as_ref r.storage, bind_ok]
   set cap := Slice.len (lwB.view r.storage)
   have hcap_val : cap.val = (lwB.view r.storage).length := by simp [cap, Slice.len, Slice.length]
   obtain ⟨hcap_half, hlen_le, hst_lt, hcap0⟩ := hwf
   set takenU : Usize := if count < r.len then count else r.len
-  have htaken_eq : (if count < r.len then ok count else ok r.len) = ok takenU := by
-    dsimp only [takenU]; split <;> rfl
   have htaken_val : takenU.val = min count.val r.len.val := by
     dsimp only [takenU]
     by_cases h : count < r.len
@@ -64,24 +62,13 @@ theorem ring_consume_spec {B : Type}
     have hwrap : ∃ newStart : Usize, ring.wrap i1 cap = ok newStart ∧
         newStart.val = (r.start.val + takenU.val) % (lwB.view r.storage).length ∧
         newStart.val < (lwB.view r.storage).length := by
-      unfold ring.wrap
-      by_cases hlt : i1 < cap
-      · have hltv : i1.val < cap.val := hlt
-        refine ⟨i1, by simp [hlt], ?_, by omega⟩
-        rw [Nat.mod_eq_of_lt (by omega)]; exact hi1v
-      · have hgev : cap.val ≤ i1.val := by have : ¬ (i1.val < cap.val) := hlt; omega
-        obtain ⟨d, hd, hdv⟩ := ok_of_spec (UScalar.sub_spec (x := i1) (y := cap) hgev)
-        refine ⟨d, by simp [hlt, hd], ?_, by omega⟩
-        have hmod : (r.start.val + takenU.val) % (lwB.view r.storage).length =
-            (r.start.val + takenU.val - (lwB.view r.storage).length) % (lwB.view r.storage).length := by
-          have : r.start.val + takenU.val = (r.start.val + takenU.val - (lwB.view r.storage).length) + (lwB.view r.storage).length := by omega
-          conv_lhs => rw [this]
-          exact Nat.add_mod_right _ _
-        rw [hmod, Nat.mod_eq_of_lt (by omega)]; omega
+      obtain ⟨w, hw, hwv, -⟩ := TcpEffect.wrap_mod i1 cap (by omega) (by omega)
+      exact ⟨w, hw, by rw [hwv, hi1v, hcap_val], by rw [hwv, hcap_val]; exact Nat.mod_lt _ hcp⟩
     obtain ⟨newStart, hwr, hwrv, hwr_lt⟩ := hwrap
     refine ⟨{ r with start := newStart, len := newLen }, ?_, rfl, by dsimp only [taken]; omega,
       ⟨hcap_half, by dsimp only; omega, fun _ => hwr_lt, fun h0 => by dsimp only at h0; omega⟩, ?_⟩
-    · simp only [htaken_eq, bind_ok, hnewLen, hcap_pos, ↓reduceIte, hi1, hwr]
+    · exact (TcpEffect.consume_effect iR iM r count _).mpr
+        (.around (lwB.as_ref r.storage) hnewLen hcap_pos hi1 hwr)
     · intro k _
       unfold ringByteAt
       have hne0 : (lwB.view r.storage).length ≠ 0 := by omega
@@ -97,7 +84,8 @@ theorem ring_consume_spec {B : Type}
     refine ⟨{ r with len := newLen }, ?_, rfl, by dsimp only [taken]; omega,
       ⟨hcap_half, by dsimp only; omega, fun h => by dsimp only at h; omega, fun _ => ⟨hs0, by dsimp only; omega⟩⟩,
       fun k hk => by dsimp only at hk; omega⟩
-    simp only [htaken_eq, bind_ok, hnewLen, hcap_pos, ↓reduceIte]
+    exact (TcpEffect.consume_effect iR iM r count _).mpr
+      (.bare (lwB.as_ref r.storage) hnewLen hcap_pos)
 
 end Helpers
 

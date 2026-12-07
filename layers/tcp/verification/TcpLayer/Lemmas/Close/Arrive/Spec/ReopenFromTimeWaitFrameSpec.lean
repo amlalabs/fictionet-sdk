@@ -26,6 +26,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Ring.Capacity
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -437,7 +438,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     change Std.bind (user.Conn.start_sending iR iM eR eM c1) _ = _
     have hcap_ok : ring.Ring.capacity iR iM { c.recv_buffer with start := 0#usize, len := 0#usize } =
         ok (Slice.len (lwB.view c.recv_buffer.storage)) := by
-      unfold ring.Ring.capacity; rw [lwB.as_ref, bind_ok]
+      exact TcpEffect.capacity_lawful lwB _
     have hsf_ok : output.shift_for (Slice.len (lwB.view c.recv_buffer.storage)) = ok shU8 := by
       unfold output.shift_for
       obtain ⟨sh2, hsh2_ok, _⟩ :=

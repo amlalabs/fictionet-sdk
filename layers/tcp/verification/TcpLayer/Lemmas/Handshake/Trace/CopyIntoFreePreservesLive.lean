@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Ring.CopyIntoFree
+import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -383,85 +385,43 @@ theorem copy_into_free_preserves_ring {B : Type}
     (h : ring.Ring.copy_into_free bR bM r sum data = ok (r', sum')) :
     (lw.view r'.storage).length = (lw.view r.storage).length ∧
     r'.start = r.start ∧ r'.len = r.len := by
-  unfold ring.Ring.copy_into_free at h
-  rw [lw.as_ref, bind_ok] at h
-  by_cases hzero : ((Slice.len (lw.view r.storage) = 0#usize) || (Slice.len data = 0#usize)) = true
-  · simp only [hzero, ↓reduceIte] at h
-    obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
-    exact ⟨rfl, rfl, rfl⟩
-  · simp only [hzero, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨_, _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨at', _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨first, _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨s1, _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨⟨s2, back0⟩, hmut0, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨back0', hmut0', hview0⟩ := lw.as_mut r.storage
-    rw [hmut0'] at hmut0
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hmut0)
-    obtain ⟨i2, _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨⟨s3, back1⟩, hs3, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    have hback1_len : ∀ x : Slice U8,
-        (back1 x).length = (lw.view r.storage).length := by
+  obtain ⟨back0', hmut0', hview0⟩ := lw.as_mut r.storage
+  cases (TcpEffect.copy_into_free_effect bR bM r sum data _).mp h with
+  | empty view zero => exact ⟨rfl, rfl, rfl⟩
+  | @copy s pos at_ toEnd first stop part whole back into back1 n sum1 copied done view nonzero
+      advance wrap after split source borrow stopAt target copy tail =>
+    obtain ⟨hwhole, hback⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (hmut0'.symm.trans borrow))
+    subst hwhole hback
+    have hback1_len : ∀ x : Slice U8, (back1 x).length = (lw.view r.storage).length := by
       intro x
       simp only [Slice.index_mut_SliceIndexRangeUsizeSliceInst,
-        core.slice.index.SliceIndexRangeUsizeSlice.index_mut] at hs3
-      split at hs3
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hs3)
+        core.slice.index.SliceIndexRangeUsizeSlice.index_mut] at target
+      split at target
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj target)
         simp [Slice.setSlice!, Slice.length]
-      · simp at hs3
-    obtain ⟨⟨_, sum1, s4⟩, _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    have ht_view : lw.view (back0' (back1 s4)) = back1 s4 :=
-      hview0 (back1 s4) (hback1_len s4)
-    have ht_len : (lw.view (back0' (back1 s4))).length = (lw.view r.storage).length := by
-      rw [ht_view]; exact hback1_len s4
-    split at h
-    · obtain ⟨s5, _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      obtain ⟨⟨s7, back2⟩, hmut2, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      obtain ⟨back2', hmut2', hview2⟩ := lw.as_mut (back0' (back1 s4))
-      rw [hmut2'] at hmut2
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hmut2)
-      obtain ⟨i3, _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      obtain ⟨⟨s8, back3⟩, hs8, h⟩ := TcpLayerScoreboard.bind_ok_inv h
+      · simp at target
+    have ht_len : (lw.view (back0' (back1 copied))).length = (lw.view r.storage).length := by
+      rw [hview0 (back1 copied) (hback1_len copied)]; exact hback1_len copied
+    cases tail with
+    | whole fin => exact ⟨ht_len, rfl, rfl⟩
+    | @wrapped part2 view2 back2 left into2 back3 n2 sum2 rest more source2 storage2 remaining2
+        target2 copy2 =>
+      obtain ⟨back2', hmut2', hview2⟩ := lw.as_mut (back0' (back1 copied))
+      obtain ⟨hview2eq, hback2⟩ :=
+        Prod.mk.inj (TcpLayerScoreboard.ok_inj (hmut2'.symm.trans storage2))
+      subst hview2eq hback2
       have hback3_len : ∀ x : Slice U8,
-          (back3 x).length = (lw.view (back0' (back1 s4))).length := by
+          (back3 x).length = (lw.view (back0' (back1 copied))).length := by
         intro x
         simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst,
-          core.slice.index.SliceIndexRangeToUsizeSlice.index_mut] at hs8
-        split at hs8
-        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hs8)
+          core.slice.index.SliceIndexRangeToUsizeSlice.index_mut] at target2
+        split at target2
+        · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj target2)
           simp [Slice.setSlice!, Slice.length]
-        · simp at hs8
-      obtain ⟨⟨_, sum2, s9⟩, _, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
+        · simp at target2
       refine ⟨?_, rfl, rfl⟩
-      rw [hview2 (back3 s9) (hback3_len s9), hback3_len s9, ht_len]
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
-      exact ⟨ht_len, rfl, rfl⟩
-
-private theorem list_setSlice_getElem?_outside {α : Type} (l r : List α) (i p : Nat)
-    (hout : p < i ∨ i + r.length ≤ p) :
-    (l.setSlice! i r)[p]? = l[p]? := by
-  unfold List.setSlice!
-  set m := min r.length (l.length - i)
-  have hm_r : m ≤ r.length := Nat.min_le_left _ _
-  have hm_l : m ≤ l.length - i := Nat.min_le_right _ _
-  by_cases hil : i ≤ l.length
-  · have htl : (l.take i).length = i := List.length_take_of_le hil
-    have hrl : (r.take m).length = m := List.length_take_of_le hm_r
-    rcases hout with hlt | hge
-    · rw [List.getElem?_append_left (by simp [htl]; omega),
-        List.getElem?_append_left (by rw [htl]; exact hlt),
-        List.getElem?_take_of_lt hlt]
-    · rw [List.getElem?_append_right (by simp [htl, hrl]; omega),
-        List.getElem?_drop]
-      congr 1
-      simp only [List.length_append, htl, hrl]
-      omega
-  · have htl : l.take i = l := List.take_of_length_le (by omega)
-    have hm0 : m = 0 := by omega
-    have hdrop : l.drop i = [] := List.drop_eq_nil_of_le (by omega)
-    simp [htl, hm0, hdrop]
+      show (lw.view (back2' (back3 rest))).length = _
+      rw [hview2 (back3 rest) (hback3_len rest), hback3_len rest, ht_len]
 
 /-- Under `RingWf` and `r.len + data.length ≤ capacity`, `ring.Ring.copy_into_free`
 preserves not only capacity/`start`/`len` but also every live byte at
@@ -481,186 +441,20 @@ theorem copy_into_free_preserves_live {B : Type}
   have ⟨hlen, hst, hrlen⟩ := copy_into_free_preserves_ring lw r r' sum sum' data h
   refine ⟨hlen, hst, hrlen, ?_⟩
   intro k hk
-  unfold ring.Ring.copy_into_free at h
-  rw [lw.as_ref, bind_ok] at h
-  set st := lw.view r.storage
-  set cap := st.length
-  have hcap_pos : 0 < cap := by omega
-  have hstart_lt : r.start.val < cap := hwf.2.2.1 hcap_pos
-  have hcap_half : cap ≤ Usize.max / 2 := hwf.1
+  have hcap_half : (lw.view r.storage).length ≤ Usize.max / 2 := hwf.1
   have hcap_40 : 40 ≤ Usize.max := TcpLayerTopHandshakeRowSpecs.usize_max_ge_40
-  have hdata_sz : data.val.length + 8 ≤ Usize.max := by omega
-  by_cases hzero : ((Slice.len st = 0#usize) || (Slice.len data = 0#usize)) = true
-  · simp only [hzero, ↓reduceIte] at h
-    obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
-    rfl
-  · simp only [hzero, Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨i, hi, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    have hiv : i.val = r.start.val + r.len.val := TcpLayerArrive.add_ok _ _ _ hi
-    obtain ⟨at', hat, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    have hatv : at'.val = if r.start.val + r.len.val < cap then r.start.val + r.len.val
-        else r.start.val + r.len.val - cap := by
-      unfold ring.wrap at hat
-      by_cases hlt : i < Slice.len st
-      · simp only [hlt, ↓reduceIte] at hat
-        obtain rfl := TcpLayerScoreboard.ok_inj hat
-        have hlt' : r.start.val + r.len.val < cap := by
-          have : i.val < (Slice.len st).val := by scalar_tac
-          simpa [Slice.len_val, hiv] using this
-        simp only [hlt', ↓reduceIte, hiv]
-      · simp only [hlt, ↓reduceIte] at hat
-        have hge' : ¬ (r.start.val + r.len.val < cap) := by
-          intro hc; apply hlt
-          have : i.val < (Slice.len st).val := by simpa [Slice.len_val, hiv] using hc
-          scalar_tac
-        simp only [hge', ↓reduceIte]
-        have hsub := (TcpLayerArrive.sub_ok _ _ _ hat).2
-        simpa [Slice.len_val, hiv] using hsub
-    obtain ⟨i1, hi1, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    have hi1v : i1.val = cap - at'.val := by
-      have := (TcpLayerArrive.sub_ok _ _ _ hi1).2
-      simpa [Slice.len_val] using this
-    obtain ⟨first, hfirst, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    have hfirstv : first.val = min data.val.length (cap - at'.val) := by
-      split at hfirst
-      · rename_i hlt
-        obtain rfl := TcpLayerScoreboard.ok_inj hfirst
-        have : data.val.length < cap - at'.val := by
-          have h1 : (Slice.len data).val < i1.val := by scalar_tac
-          simpa [Slice.len_val, hi1v] using h1
-        simp [Slice.len_val]; omega
-      · rename_i hge
-        obtain rfl := TcpLayerScoreboard.ok_inj hfirst
-        have : ¬ data.val.length < cap - at'.val := by
-          intro hc; apply hge
-          have h1 : (Slice.len data).val < i1.val := by simpa [Slice.len_val, hi1v] using hc
-          scalar_tac
-        omega
-    obtain ⟨s1, hs1, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    have hs1l : s1.val.length = first.val := by
-      obtain ⟨s1', hs1', -, hs1l'⟩ := ok_of_spec
-        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := first } data
-          (by change first.val ≤ data.val.length; omega))
-      rw [Slice.index_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
-      obtain rfl := TcpLayerScoreboard.ok_inj hs1
-      exact hs1l'
-    obtain ⟨⟨s2, back0⟩, hmut0, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨back0', hmut0', hview0⟩ := lw.as_mut r.storage
-    rw [hmut0'] at hmut0
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hmut0)
-    obtain ⟨i2, hi2, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    have hi2v : i2.val = at'.val + first.val := TcpLayerArrive.add_ok _ _ _ hi2
-    obtain ⟨⟨s3, back1⟩, hs3, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    have hs3_facts : s3.val.length = first.val ∧
-        (∀ x : Slice U8, (back1 x).val = st.val.setSlice! at'.val x.val) := by
-      simp only [Slice.index_mut_SliceIndexRangeUsizeSliceInst,
-        core.slice.index.SliceIndexRangeUsizeSlice.index_mut] at hs3
-      split at hs3
-      · rename_i hc
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hs3)
-        refine ⟨?_, fun x => by simp [Slice.from_val, st]⟩
-        have hstlen : (lw.view r.storage).val.length = cap := rfl
-        have hc2 : i2.val ≤ st.val.length := by
-          have : i2.val ≤ (Slice.len st).val := by scalar_tac
-          simpa [Slice.len_val] using this
-        simp only [Slice.slice, Slice.from_val, List.slice, List.length_take, List.length_drop,
-          hi2v, st, Slice.length]
-        omega
-      · simp at hs3
-    obtain ⟨⟨_, sum1, s4⟩, hc1, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-    obtain ⟨p1, hp1, hcopied1⟩ := ok_of_spec
-      (CodecMeaning.copy_spec sum s1 s3 (by rw [hs1l, hs3_facts.1]) (by rw [hs1l]; omega))
-    have hs4v := hcopied1.copied
-    rw [hc1] at hp1
-    obtain rfl := TcpLayerScoreboard.ok_inj hp1
-    have hs4l : s4.val.length = first.val := by rw [hs4v, hs1l]
-    have hback1_len : (back1 s4).length = cap := by
-      change (back1 s4).val.length = cap
-      rw [hs3_facts.2 s4, List.length_setSlice!]
-    have ht_view : lw.view (back0' (back1 s4)) = back1 s4 := hview0 (back1 s4) hback1_len
-    set p := (r.start.val + k) % cap
-    have hp_out1 : p < at'.val ∨ at'.val + s4.val.length ≤ p := by
-      rw [hs4l]
-      by_cases hwrap : r.start.val + r.len.val < cap
-      · simp only [hwrap, ↓reduceIte] at hatv
-        have hp_eq : p = r.start.val + k := Nat.mod_eq_of_lt (by omega)
-        left; omega
-      · simp only [hwrap, ↓reduceIte] at hatv
-        by_cases hk1 : r.start.val + k < cap
-        · have hp_eq : p = r.start.val + k := Nat.mod_eq_of_lt hk1
-          right; omega
-        · have hp_eq : p = r.start.val + k - cap := by
-            show (r.start.val + k) % cap = r.start.val + k - cap
-            have h1 : (r.start.val + k) % cap = ((r.start.val + k - cap) + cap) % cap := by
-              congr 1; omega
-            rw [h1, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
-          left; omega
-    have hlive1 : (lw.view (back0' (back1 s4))).val[p]? = st.val[p]? := by
-      rw [ht_view, hs3_facts.2 s4]
-      exact list_setSlice_getElem?_outside st.val s4.val at'.val p hp_out1
-    split at h
-    · rename_i hlt_fc
-      have hfc_lt : first.val < data.val.length := by
-        have : first.val < (Slice.len data).val := by scalar_tac
-        simpa [Slice.len_val] using this
-      obtain ⟨s5, hs5, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      have hs5l : s5.val.length = data.val.length - first.val := by
-        simp only [Slice.index_SliceIndexRangeUsizeSliceInst,
-          core.slice.index.SliceIndexRangeUsizeSlice.index] at hs5
-        split at hs5
-        · obtain rfl := TcpLayerScoreboard.ok_inj hs5
-          simp only [Slice.slice, Slice.from_val, List.slice, List.length_take, List.length_drop,
-            Slice.len_val, Slice.length]
-          omega
-        · simp at hs5
-      obtain ⟨⟨s7, back2⟩, hmut2, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      obtain ⟨back2', hmut2', hview2⟩ := lw.as_mut (back0' (back1 s4))
-      rw [hmut2'] at hmut2
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hmut2)
-      obtain ⟨i3, hi3, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      have hi3v : i3.val = data.val.length - first.val := by
-        have := (TcpLayerArrive.sub_ok _ _ _ hi3).2
-        simpa [Slice.len_val] using this
-      obtain ⟨⟨s8, back3⟩, hs8, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      have hs8_facts : s8.val.length = data.val.length - first.val ∧
-          (∀ x : Slice U8, (back3 x).val = (back1 s4).val.setSlice! 0 x.val) := by
-        simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst,
-          core.slice.index.SliceIndexRangeToUsizeSlice.index_mut] at hs8
-        split at hs8
-        · rename_i hc
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hs8)
-          refine ⟨?_, fun x => by rw [ht_view]; simp [Slice.from_val]⟩
-          have hc' : i3.val ≤ (back1 s4).val.length := by
-            have : i3.val ≤ (Slice.len (lw.view (back0' (back1 s4)))).val := by scalar_tac
-            simpa [Slice.len_val, ht_view] using this
-          simp only [Slice.slice, Slice.from_val, List.slice, List.length_take, List.length_drop,
-            Nat.sub_zero, hi3v, ht_view]
-          omega
-        · simp at hs8
-      obtain ⟨⟨_, sum2, s9⟩, hc2, h⟩ := TcpLayerScoreboard.bind_ok_inv h
-      obtain ⟨p2, hp2, hcopied2⟩ := ok_of_spec
-        (CodecMeaning.copy_spec sum1 s5 s8 (by rw [hs5l, hs8_facts.1]) (by rw [hs5l]; omega))
-      have hs9v := hcopied2.copied
-      rw [hc2] at hp2
-      obtain rfl := TcpLayerScoreboard.ok_inj hp2
-      have hs9l : s9.val.length = data.val.length - first.val := by rw [hs9v, hs5l]
-      have hback3_len : (back3 s9).length = (lw.view (back0' (back1 s4))).length := by
-        change (back3 s9).val.length = (lw.view (back0' (back1 s4))).val.length
-        rw [hs8_facts.2 s9, List.length_setSlice!, ht_view]
-      obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
-      rw [hview2 (back3 s9) hback3_len, hs8_facts.2 s9]
-      have hp_out2 : p < 0 ∨ 0 + s9.val.length ≤ p := by
-        right
-        rw [Nat.zero_add, hs9l]
-        by_cases hwrap : r.start.val + r.len.val < cap
-        · simp only [hwrap, ↓reduceIte] at hatv
-          have hp_eq : p = r.start.val + k := Nat.mod_eq_of_lt (by omega)
-          omega
-        · simp only [hwrap, ↓reduceIte] at hatv
-          omega
-      rw [list_setSlice_getElem?_outside (back1 s4).val s9.val 0 p hp_out2, ← ht_view]
-      exact hlive1
-    · obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj h)
-      exact hlive1
+  have hdl : data.length = data.val.length := rfl
+  obtain ⟨r2, sum2, hrun, -, -, -, -, -, hbytes, -⟩ :=
+    TcpLayerTopDataRing.ring_copy_into_free_spec lw r sum data hwf (by omega) (by omega)
+  rw [h] at hrun
+  obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hrun)
+  have hcap : 0 < (lw.view r.storage).length := by omega
+  have hl : (lw.view r'.storage).val.length = (lw.view r.storage).val.length := hlen
+  have h1 := congrArg (fun l => l[k]?) hbytes
+  simp only [TcpLayerTopDataRing.ringBytes, hst, hrlen] at h1
+  rw [TcpLayerTopDataRing.ringSlice_getElem? (s := (lw.view r'.storage).val)
+      (by rw [hl]; exact hcap) hk,
+    TcpLayerTopDataRing.ringSlice_getElem? hcap hk, hl] at h1
+  exact h1
 
 end TcpLayerTopHandshakeTrace

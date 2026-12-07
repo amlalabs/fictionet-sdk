@@ -29,6 +29,8 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.User.SendWrittenUrgent
+import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Ring.Commit
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -143,11 +145,11 @@ theorem update_step_spec {B E : Type}
     (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) :
     ∃ step : U64, conn.Conn.update_step bR bM eR eM c = ok step ∧
       step.val = min ((lw.view c.recv_buffer.storage).length ⌈/⌉ 2) c.incarnation.agreed.send_mss.val := by
-  unfold conn.Conn.update_step ring.Ring.capacity
+  unfold conn.Conn.update_step
   obtain ⟨half, hhalf, hhalfv⟩ := ok_of_spec
     (core.num.Usize.div_ceil.spec (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
   obtain ⟨st, hst, hstv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
-  simp only [lw.as_ref, hhalf, lift, hst, bind_ok]
+  simp only [TcpEffect.capacity_lawful lw, hhalf, lift, hst, bind_ok]
   refine ⟨st, rfl, ?_⟩
   rw [hstv, cast_usize_u64, hhalfv, Slice.len_val]
   rfl
@@ -444,8 +446,8 @@ theorem user_send_past_limit_spec {B E : Type}
     ∃ b, user.Conn.send_past_limit bR bM eR eM c = ok b ∧
       (b = false ↔ c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 +
         seq.CYCLE.val < seq.LIMIT.val) := by
-  unfold user.Conn.send_past_limit ring.Ring.capacity
-  rw [lw.as_ref, bind_ok]
+  unfold user.Conn.send_past_limit
+  rw [TcpEffect.capacity_lawful lw, bind_ok]
   simp only [lift, bind_ok]
   refine ⟨_, rfl, ?_⟩
   have hc := cast_usize_u64 (Slice.len (lw.view c.send_buffer.storage))
@@ -470,8 +472,6 @@ theorem ring_commit_spec {B : Type}
     (hle : count.val ≤ (lw.view r.storage).length - r.len.val) :
     ∃ r', ring.Ring.commit bR bM r count = ok r' ∧
       r' = { r with len := r'.len } ∧ r'.len.val = r.len.val + count.val ∧ RingWf lw r' := by
-  unfold ring.Ring.commit
-  rw [lw.as_ref, bind_ok]
   obtain ⟨hcap, hlen, hpos, hzero⟩ := hwf
   obtain ⟨rm, hrm, hrmv, -⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view r.storage)) (y := r.len)
@@ -485,9 +485,9 @@ theorem ring_commit_spec {B : Type}
       simp [h, heq]
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
     (UScalar.add_spec (x := r.len) (y := count) (by rw [usize_max_eq]; omega))
-  dsimp only
-  rw [hrm, bind_ok, hcnt, bind_ok, hi1, bind_ok]
-  refine ⟨{ r with len := i1 }, rfl, rfl, by omega, hcap,
+  refine ⟨{ r with len := i1 },
+    (by rw [TcpEffect.commit_eq, lw.as_ref, bind_ok, hrm, bind_ok, TcpEffect.upTo_of hcnt, hi1, bind_ok]),
+    rfl, by omega, hcap,
     by show i1.val ≤ (lw.view r.storage).length; omega,
     fun h => hpos h, fun h => ⟨(hzero h).1, by
       have h' : (lw.view r.storage).length = 0 := h

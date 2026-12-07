@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Ring.Room
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -385,8 +386,7 @@ theorem tcp_status_of_spec {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorag
         ∃ status, o = some status ∧ status.state = st) := by
   have hroom : ∃ rm, ring.Ring.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer = ok rm := by
-    unfold ring.Ring.room
-    rw [(bufLaw laws).as_ref, bind_ok]
+    rw [TcpEffect.room_lawful (bufLaw laws)]
     obtain ⟨rm, hrm, -, -⟩ := ok_of_spec
       (UScalar.sub_spec (x := Slice.len ((bufLaw laws).view row.send_buffer.storage))
         (y := row.send_buffer.len) (by rw [Slice.len_val]; exact hwf.2.1))

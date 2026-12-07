@@ -1,3 +1,4 @@
+import Library
 import FictionetLayerTcp
 import TcpSerialEquivalence
 import TcpSegment
@@ -25,6 +26,7 @@ import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Ring.Room
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1179,10 +1181,10 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨st_buf, hst_buf, hst_cap⟩ : ∃ st_buf,
               mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.recv_buffer.storage = ok st_buf ∧
               0 < st_buf.length := by
-            unfold conn.Conn.room ring.Ring.room at hi31
-            simp only [lift, bind_ok] at hi31
+            unfold conn.Conn.room at hi31
             obtain ⟨r_room, hrr, hi31⟩ := bind_ok_inv hi31
-            obtain ⟨st_buf, hst_buf, hrr⟩ := bind_ok_inv hrr
+            rw [TcpEffect.room_query_eq] at hrr
+            obtain ⟨st_buf, hst_buf, hrr⟩ := Library.bind_ok_inv hrr
             have hsub := (TcpLayerArrive.sub_ok _ _ _ hrr).2
             simp only [Slice.len_val] at hsub
             have hi31v : i31.val = r_room.val := by

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Ring.Room
 
 /-! # TcpLayerTopCloseArriveTextSpec: the receive window, the connection's room and hold_early -/
 
@@ -56,11 +57,11 @@ theorem conn_room_total (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
     (hwfB : RingWf lwB c.recv_buffer) :
     ∃ rm : U64, conn.Conn.room iR iM eR eM c = ok rm ∧
       rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-  unfold conn.Conn.room ring.Ring.room
+  unfold conn.Conn.room
   obtain ⟨rm, hrm, hrmv⟩ := sub_ok (lwB.view c.recv_buffer.storage).len c.recv_buffer.len
     (by simpa [Slice.len_val] using hwfB.2.1)
   simp only [Slice.len_val] at hrmv
-  refine ⟨UScalar.cast .U64 rm, by simp only [lwB.as_ref, bind_ok, hrm], by rw [cast_u64_usize, hrmv]⟩
+  refine ⟨UScalar.cast .U64 rm, by simp only [TcpEffect.room_lawful lwB, bind_ok, hrm], by rw [cast_u64_usize, hrmv]⟩
 
 theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (at_ text : Usize) (bytes : Slice U8) (position : U64)

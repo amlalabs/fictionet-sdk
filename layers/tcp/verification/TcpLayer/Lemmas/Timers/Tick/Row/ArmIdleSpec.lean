@@ -1,4 +1,5 @@
 import RfcFormTcpReading
+import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
@@ -133,7 +134,7 @@ theorem ring_clear_spec {B : Type}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (hwf : RingWf lw r) :
     ring.Ring.clear bR bM r = ok { r with start := 0#usize, len := 0#usize } ∧
     RingWf lw { r with start := 0#usize, len := 0#usize } := by
-  refine ⟨rfl, ?_⟩
+  refine ⟨TcpEffect.ring_clear_eq bR bM r, ?_⟩
   rcases hwf with ⟨hcap, _, _, _⟩
   refine ⟨hcap, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩
 

@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -178,7 +179,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
     by_cases hge : UScalar.cast .Usize acked >= c.send_buffer.len
     · have hgev : c.send_buffer.len.val ≤ (UScalar.cast .Usize acked).val := hge
       have hle_mod : (UScalar.cast .Usize acked).val ≤ acked.val := by rw [hcast_eq]; exact Nat.mod_le _ _
-      unfold ring.Ring.clear
+      simp only [TcpEffect.ring_clear_eq]
       refine ⟨{ c.send_buffer with start := 0#usize, len := 0#usize }, by simp [hge],
         ⟨hsend_buf.1, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩,
         rfl, by change 0 = _; omega, fun k hk => by change k < 0 at hk; omega⟩

@@ -23,6 +23,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Ring.Capacity
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -271,9 +272,8 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
       · simp only [heq, ↓reduceIte]
         have hstep : ∃ step, conn.Conn.update_step bR bM eR eM row = ok step ∧
             step.val ≤ 9223372036854775808 := by
-          unfold conn.Conn.update_step ring.Ring.capacity
-          rw [lwB.as_ref, bind_ok]
-          simp only [bind_ok]
+          unfold conn.Conn.update_step
+          rw [TcpEffect.capacity_lawful lwB, bind_ok]
           obtain ⟨q, hq, _, hq_hi⟩ := ok_of_spec
             (core.num.Usize.div_ceil.spec_bounds (Slice.len (lwB.view row.recv_buffer.storage)) 2#usize (by decide))
           rw [hq, bind_ok]

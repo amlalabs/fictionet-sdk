@@ -37,6 +37,7 @@ import TcpLayer.Effect.Congestion.Constants
 import TcpLayer.Effect.Congestion.InitialWindow
 import TcpLayer.Effect.Congestion.New
 import TcpLayer.Effect.Congestion.Opened
+import TcpLayer.Effect.Ring.Room
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -553,8 +554,8 @@ theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  unfold arrive.Conn.offer_syn_window conn.Conn.room ring.Ring.room
-  rw [lwB.as_ref, bind_ok, hlen0]
+  unfold arrive.Conn.offer_syn_window conn.Conn.room
+  rw [TcpEffect.room_lawful lwB, hlen0]
   set sl := lwB.view c.recv_buffer.storage
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len sl) (y := 0#usize) (Nat.zero_le _))
   rw [hrm, bind_ok, bind_ok]

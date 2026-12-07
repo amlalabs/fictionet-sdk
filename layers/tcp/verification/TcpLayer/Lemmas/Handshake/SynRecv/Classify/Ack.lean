@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -324,7 +325,7 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
       obtain ⟨rs, initial, _, close, shape, deferred, saved, fromTw, _⟩ :=
         TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM reported
       rw [same, close, bind_ok] at h
-      simp only [ring.Ring.clear, TcpEffect.runs_clear_eq, lift, bind_ok] at h
+      simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, lift, bind_ok] at h
       let drained := { initial with
         send_buffer := { initial.send_buffer with start := 0#usize, len := 0#usize }
         recv_buffer := { initial.recv_buffer with start := 0#usize, len := 0#usize }

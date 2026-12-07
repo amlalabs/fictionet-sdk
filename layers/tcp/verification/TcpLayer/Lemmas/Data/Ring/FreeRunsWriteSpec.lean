@@ -4,6 +4,7 @@ import Pool
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Effect.Ring.FreeRunsMut
 
 /-! # Writing in the send room (`Ring::free_runs_mut`)
 
@@ -102,22 +103,18 @@ theorem free_runs_write_spec {B : Type}
           if at_ ≤ p ∧ p < at_ + first then w[p - at_]?
           else if p < cnt - first then w[first + p]?
           else st.val[p]? := by
-  unfold ring.Ring.free_runs_mut
-  rw [lw.as_ref, bind_ok]
   obtain ⟨hcap, hlen, hpos, hzero⟩ := hwf
   have hcapv : (Slice.len (lw.view r.storage)).val = (lw.view r.storage).length := Slice.len_val _
   obtain ⟨room, hroom, hroomv, -⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view r.storage)) (y := r.len) (by rw [hcapv]; exact hlen))
   rw [hcapv] at hroomv
-  simp only [hroom, bind_ok]
   by_cases h0 : room = 0#usize
   · have hz : (lw.view r.storage).length - r.len.val = 0 := by
       have := congrArg UScalar.val h0
       have h00 : (0#usize).val = 0 := rfl
       omega
-    simp only [h0, ↓reduceIte]
-    exact ⟨none, fun _ => r, rfl, fun _ => ⟨hz, rfl⟩, fun a b h => by cases h⟩
-  simp only [h0, ↓reduceIte]
+    exact ⟨none, fun _ => r,
+      (TcpEffect.free_runs_mut_effect bR bM r _).mpr (.full (lw.as_ref r.storage) hroom h0 (fun _ => rfl)), fun _ => ⟨hz, rfl⟩, fun a b h => by cases h⟩
   have hroom_pos : 0 < room.val := by
     by_contra hc
     apply h0
@@ -129,7 +126,7 @@ theorem free_runs_write_spec {B : Type}
   have hst_lt : r.start.val < st.length := hpos hcap_pos
   obtain ⟨i, hi, hiv⟩ := ok_of_spec
     (UScalar.add_spec (x := r.start) (y := r.len) (by rw [usize_max_eq]; omega))
-  obtain ⟨at_, hat, hatv, hatlt⟩ := ring_wrap_spec i (Slice.len st) (by rw [hcapv]; exact hcap_pos)
+  obtain ⟨at_, hat, hatv, hatlt⟩ := TcpEffect.wrap_mod i (Slice.len st) (by rw [hcapv]; exact hcap_pos)
     (by rw [hcapv]; omega)
   rw [hcapv] at hatv hatlt
   obtain ⟨back0, hmut0, hback0⟩ := lw.as_mut r.storage
@@ -138,16 +135,17 @@ theorem free_runs_write_spec {B : Type}
   obtain ⟨after1, haf, hafv, -⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len st) (y := at_) (by rw [hcapv]; omega))
   rw [hcapv] at hafv
-  simp only [hi, hat, hmut0, ← hst, hsp, haf, bind_ok, uncurry_apply_pair]
   by_cases hle : room ≤ after1
   · have hlev : room.val ≤ after1.val := hle
-    simp only [hle, ↓reduceIte]
     obtain ⟨first, s2, sab1, hsp1, hfv, hs2v, hfl, hs2l, hsab1⟩ :=
       split_at_mut_ok tail room (by rw [htl]; omega)
     obtain ⟨second, s3, sab2, hsp2, hsecv, hs3v, hsecl, hs3l, hsab2⟩ :=
       split_at_mut_ok head 0#usize (by simp)
-    simp only [hsp1, hsp2, bind_ok, uncurry_apply_pair]
-    refine ⟨_, _, rfl, (fun h => by cases h), ?_⟩
+    refine ⟨_, fun o => { r with storage := back0 (sab (
+        sab2 ((TcpEffect.handedBack o (first, second)).2, s3),
+        sab1 ((TcpEffect.handedBack o (first, second)).1, s2))) },
+      (TcpEffect.free_runs_mut_effect bR bM r _).mpr (.within (lw.as_ref r.storage) hroom h0 hi hat
+        hmut0 hsp haf hle hsp1 hsp2 (fun _ => rfl)), (fun h => by cases h), ?_⟩
     intro a b hab
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hab).symm
     have h0v : (0#usize).val = 0 := rfl
@@ -160,9 +158,9 @@ theorem free_runs_write_spec {B : Type}
       (sab1 (writtenOver a w, s2)) (by rw [hhead1l, hhl]) (by rw [htail1l, htl])
     have hview := hback0 (sab (sab2 (writtenOver b (w.drop a.val.length), s3), sab1 (writtenOver a w, s2)))
       (by rw [hs6l])
-    refine ⟨rfl, hcap_pos, by simp only; rw [hview, hs6l], ?_⟩
+    refine ⟨rfl, hcap_pos, by simp only [TcpEffect.handedBack]; rw [hview, hs6l], ?_⟩
+    dsimp only [TcpEffect.handedBack]
     intro p hp
-    simp only
     rw [hview, hs6v, hhead1v, htail1v]
     have hb0 : (writtenOver b (w.drop a.val.length)).val = [] := by
       have : (writtenOver b (w.drop a.val.length)).val.length = 0 := by
@@ -205,12 +203,14 @@ theorem free_runs_write_spec {B : Type}
         have hp : at_.val + (room.val + (p - at_.val - room.val)) = p := by omega
         simp only [h1, h2, ↓reduceIte, hc, hn2, hp]
   · have hgtv : after1.val < room.val := by have : ¬ room.val ≤ after1.val := hle; omega
-    simp only [hle, ↓reduceIte]
     obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec (UScalar.sub_spec (x := room) (y := after1) (by omega))
     obtain ⟨second, s2, sab1, hsp1, hsecv, hs2v, hsecl, hs2l, hsab1⟩ :=
       split_at_mut_ok head i1 (by rw [hhl]; omega)
-    simp only [hi1, hsp1, bind_ok, uncurry_apply_pair]
-    refine ⟨_, _, rfl, (fun h => by cases h), ?_⟩
+    refine ⟨_, fun o => { r with storage := back0 (sab (
+        sab1 ((TcpEffect.handedBack o (tail, second)).2, s2),
+        (TcpEffect.handedBack o (tail, second)).1)) },
+      (TcpEffect.free_runs_mut_effect bR bM r _).mpr (.around (lw.as_ref r.storage) hroom h0 hi hat
+        hmut0 hsp haf hle hi1 hsp1 (fun _ => rfl)), (fun h => by cases h), ?_⟩
     intro a b hab
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hab).symm
     have hwa := writtenOver_length a w
@@ -221,9 +221,9 @@ theorem free_runs_write_spec {B : Type}
       (by rw [hhead1l, hhl]) (by rw [hwa, htl])
     have hview := hback0 (sab (sab1 (writtenOver b (w.drop a.val.length), s2), writtenOver a w))
       (by rw [hs5l])
-    refine ⟨rfl, hcap_pos, by simp only; rw [hview, hs5l], ?_⟩
+    refine ⟨rfl, hcap_pos, by simp only [TcpEffect.handedBack]; rw [hview, hs5l], ?_⟩
+    dsimp only [TcpEffect.handedBack]
     intro p hp
-    simp only
     rw [hview, hs5v, hhead1v, getElem?_append3, writtenOver_getElem?, writtenOver_getElem?]
     have hatm : at_.val = (r.start.val + r.len.val) % st.length := by rw [hatv, hiv]
     rw [← hatm]

@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -36,6 +37,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveOpenWith
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Ring.Capacity
 
 /-! # Phase 1 (`Handshake`): `arrive_open_with` on a `SYN-RECEIVED` row
 
@@ -187,8 +189,7 @@ private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
   · have hasRun (bit : U8) : arrive.has sg.flags bit = ok ((sg.flags &&& bit) != 0#u8) :=
       TcpLayerHas.has_eq _ _
     have capacity : ring.Ring.capacity bR bM c.recv_buffer = ok (lw.view c.recv_buffer.storage).len := by
-      unfold ring.Ring.capacity
-      rw [lw.as_ref, bind_ok]
+      exact TcpEffect.capacity_lawful lw _
     obtain ⟨shift, shiftRun, _⟩ := TcpLayerTopHandshakeConnSpecs.shift_for_spec
       (lw.view c.recv_buffer.storage).len
     have clamp (shift : U8) :
@@ -301,7 +302,7 @@ private theorem reset_syn_received_total (c : conn.Conn B E)
         cases reported.reset <;> simp only [bind_ok, uncurry_apply_pair] <;> exact ⟨_, rfl⟩
       obtain ⟨next, closeRun⟩ := closed
       rw [rebind, closeRun, bind_ok]
-      simp only [ring.Ring.clear, TcpEffect.runs_clear_eq, lift, bind_ok]
+      simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, lift, bind_ok]
       let drained := { next with
         send_buffer := { next.send_buffer with start := 0#usize, len := 0#usize },
         recv_buffer := { next.recv_buffer with start := 0#usize, len := 0#usize },

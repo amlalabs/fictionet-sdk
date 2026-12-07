@@ -1,3 +1,4 @@
+import Library
 import TcpSegment
 import FictionetLayerTcp
 import TcpSerialEquivalence
@@ -14,6 +15,8 @@ import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Congestion.SackWindow
+import TcpLayer.Effect.Ring.Write
+import TcpLayer.Effect.Ring.Room
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -565,46 +568,31 @@ theorem ring_write_count (r r' : ring.Ring B) (data : Slice U8) (taken : Usize)
     (h : ring.Ring.write iR iM r data = ok (taken, r')) :
     ∃ st, iR.as_ref r.storage = ok st ∧
       taken.val = (if st.length = 0 then 0 else min data.length (st.length - r.len.val)) := by
-  unfold ring.Ring.write at h
-  obtain ⟨st, hst, h⟩ := bind_ok_inv h
-  refine ⟨st, hst, ?_⟩
-  dsimp only at h
-  split at h
-  · rename_i h0
-    have e := ok_inj h
-    simp only [Prod.mk.injEq] at e
-    rw [← e.1]
+  cases (TcpEffect.write_effect iR iM r data _).mp h with
+  | @empty st hst h0 =>
+    refine ⟨st, hst, ?_⟩
     have : st.length = 0 := by
       have := congrArg (fun x : Usize => x.val) h0; simpa using this
     simp [this]
-  · rename_i h0
+  | @copy st room count _ _ _ _ _ _ _ _ _ _ _ _ _ hst h0 hroom take _ _ _ _ _ _ _ _ _ _ _ =>
+    refine ⟨st, hst, ?_⟩
     have hne : st.length ≠ 0 := by
       intro e; apply h0; apply UScalar.eq_of_val_eq; simpa using e
-    obtain ⟨room, hroom, h⟩ := bind_ok_inv h
     obtain ⟨hle, hrv⟩ := sub_ok _ _ _ hroom
-    obtain ⟨count, hcount, h⟩ := bind_ok_inv h
-    have hcv : count.val = min data.length (st.length - r.len.val) := by
-      split at hcount
-      · rename_i hlt; rw [← ok_inj hcount]
-        have : data.len.val < room.val := by scalar_tac
-        simp only [Slice.len_val] at this hrv
-        rw [Slice.len_val]; omega
-      · rename_i hlt; rw [← ok_inj hcount]
-        have : ¬ data.len.val < room.val := by scalar_tac
-        simp only [Slice.len_val] at this hrv
-        omega
-    iterate 11 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-    have e := ok_inj h
-    simp only [Prod.mk.injEq] at e
-    rw [← e.1, hcv]
+    have hcv : taken.val = min data.length (st.length - r.len.val) := by
+      rw [← take, TcpEffect.upTo_val]
+      simp only [Slice.len_val] at hrv ⊢
+      omega
+    rw [hcv]
     simp [hne]
 
 theorem room_val (x : conn.Conn B E) (v : U64) (h : conn.Conn.room iR iM eR eM x = ok v) :
     ∃ st, iR.as_ref x.recv_buffer.storage = ok st ∧
       v.val = st.length - x.recv_buffer.len.val ∧ x.recv_buffer.len.val ≤ st.length := by
-  unfold conn.Conn.room ring.Ring.room at h
+  unfold conn.Conn.room at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  obtain ⟨st, hst, hi⟩ := bind_ok_inv hi
+  rw [TcpEffect.room_query_eq] at hi
+  obtain ⟨st, hst, hi⟩ := Library.bind_ok_inv hi
   obtain ⟨hle, hv⟩ := sub_ok _ _ _ hi
   refine ⟨st, hst, ?_, by simpa using hle⟩
   rw [← ok_inj h, UScalar.cast_val_eq, hv]

@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import TcpLayer.Effect.Conn.ReopenNone
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -404,7 +405,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
           · rw [h]; simp
         rw [hnot_lis]
         simp only [Bool.false_eq_true, ↓reduceIte]
-        unfold ring.Ring.clear arrive.Conn.close_row
+        unfold arrive.Conn.close_row
+        simp only [TcpEffect.ring_clear_eq]
         simp only [TcpEffect.runs_clear_eq, lift, bind_ok]
         rw [hrst']
         simp only [bind_ok, uncurry_apply_pair, reopenState_NONE_lit]; rfl

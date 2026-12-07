@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import Pool
 import RttProofs
 import TcpProtoSpec
@@ -451,7 +452,7 @@ theorem restore_time_wait_fields {B E : Type}
   cases selected : c.reopen.saved with
   | none => simp [selected] at present
   | some saved =>
-    simp only [arrive.Conn.restore_time_wait, selected, ring.Ring.clear, TcpEffect.runs_clear_eq,
+    simp only [arrive.Conn.restore_time_wait, selected, TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq,
       lift, bind_ok] at h
     split at h <;>
       (simp only [bind_ok, TcpLayerSettleIdle.settle_idle_eq] at h
@@ -775,9 +776,9 @@ theorem r1_r2_thresholds_rfc {B E : Type}
         have hno_lis_p : ¬ (cleared.incarnation.state = .SynReceived ∧ cleared.incarnation.opened = .Passive) := by
           rintro ⟨h1, h2⟩; apply hno_lis; simp [hb4_iff.mpr h1, hb5_iff.mpr h2]
         obtain ⟨r1, hr1_c, h⟩ := bind_ok_inv h
-        unfold ring.Ring.clear at hr1_c; have hr1' := ok_inj hr1_c
+        simp only [TcpEffect.ring_clear_eq] at hr1_c; have hr1' := ok_inj hr1_c
         obtain ⟨r3, hr3_c, h⟩ := bind_ok_inv h
-        unfold ring.Ring.clear at hr3_c; have hr3' := ok_inj hr3_c
+        simp only [TcpEffect.ring_clear_eq] at hr3_c; have hr3' := ok_inj hr3_c
         obtain ⟨r4, hr4_c, h⟩ := bind_ok_inv h
         rw [TcpEffect.runs_clear_eq] at hr4_c; have hr4' := ok_inj hr4_c
         obtain ⟨r5, hr5_c, h⟩ := bind_ok_inv h
@@ -1135,7 +1136,7 @@ theorem close_report_rfc {B E : Type}
     unfold user.Conn.close user.Conn.close_refusal at h_close
     rw [hfin, hst] at h_close
     have hgt : c.send_buffer.len > 0#usize := hpos
-    simp only [bind_ok, hgt, ↓reduceIte, ring.Ring.clear] at h_close
+    simp only [bind_ok, hgt, ↓reduceIte, TcpEffect.ring_clear_eq] at h_close
     obtain ⟨self1, hcr, h_close⟩ := bind_ok_inv h_close
     obtain ⟨_, -, h_close⟩ := bind_ok_inv h_close
     unfold arrive.Conn.close_row at hcr
@@ -1956,7 +1957,7 @@ theorem restore_time_wait_reset_rfc {B E : Type}
       (restoredTimeWaitState saved c.now = .TimeWait → c_res = c_rst)) := by
   constructor
   · simp only [arrive.Conn.restore_time_wait, selected,
-      ring.Ring.clear, TcpEffect.runs_clear_eq, lift, bind_ok] at h_rst
+      TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, lift, bind_ok] at h_rst
     split at h_rst <;>
       (simp only [bind_ok, TcpLayerSettleIdle.settle_idle_eq] at h_rst
        obtain ⟨cold, hcold⟩ := refresh_cold_mask_eq iR iM eR eM _

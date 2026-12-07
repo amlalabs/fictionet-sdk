@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Ring.Room
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -198,8 +199,8 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
     rw [← ok_inj hk]
     exact TcpLayerScoreboard.sat_val _ _
   have hrv : room.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-    unfold conn.Conn.room ring.Ring.room at hr
-    simp only [bind_ok, lw.as_ref] at hr
+    unfold conn.Conn.room at hr
+    simp only [bind_ok, lw.as_ref, TcpEffect.room_lawful lw] at hr
     obtain ⟨rm, hrm, hrmv⟩ := TcpLayerAcceptable.ok_of_spec
       (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
         (by simpa [Slice.len_val] using hbuf_le))

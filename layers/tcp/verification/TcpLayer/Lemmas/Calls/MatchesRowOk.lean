@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Ring.CopyIntoFree
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -379,35 +380,28 @@ theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (hsz : data.length + 8 ≤ Usize.max)
     (h : ring.Ring.copy_into_free iR iM r sum data = ok (r', sum')) :
     (∃ st', r' = { r with storage := st' }) ∧ sum' = data.val.foldl CodecMeaning.ibyte sum := by
-  unfold ring.Ring.copy_into_free at h
-  rw [hst, bind_ok] at h
   have hne0 : ((Slice.len st = 0#usize) || (Slice.len data = 0#usize)) = false := by
     have h1 : Slice.len st ≠ 0#usize := fun e => by
       have := congrArg UScalar.val e; simp only [Slice.len_val] at this; change st.length = 0 at this; omega
     have h2 : Slice.len data ≠ 0#usize := fun e => by
       have := congrArg UScalar.val e; simp only [Slice.len_val] at this; change data.length = 0 at this; omega
     simp [h1, h2]
-  simp only [hne0, Bool.false_eq_true, ↓reduceIte] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨at', _, h⟩ := bind_ok_inv h
-  obtain ⟨i1, _, h⟩ := bind_ok_inv h
-  obtain ⟨first, hfirst, h⟩ := bind_ok_inv h
+  rcases (TcpEffect.copy_into_free_effect iR iM r sum data _).mp h with
+    ⟨view, zero⟩ | @⟨_, _, _, _, first, i2, s1, s2, _, s3, back1, _, sum1, s4, _, view, _, _, _,
+      _, split, hs1, _, hi2, hs3, hc1, tail⟩
+  · rw [hst] at view
+    obtain rfl := ok_inj view
+    rw [hne0] at zero
+    exact absurd zero (by decide)
+  rw [hst] at view
+  obtain rfl := ok_inj view
   have hfle : first.val ≤ data.length := by
-    split at hfirst
-    · rw [← ok_inj hfirst]; simp
-    · rename_i hlt
-      have : ¬ data.length < i1.val := by
-        intro h'; apply hlt; simpa [TcpLayerArrive.uscalar_lt_iff] using h'
-      rw [← ok_inj hfirst]; omega
-  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+    rw [← split, TcpEffect.upTo_val, Slice.len_val]; omega
   obtain ⟨s1', hs1', hs1v, hs1l⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := first } data hfle)
   rw [Slice.index_SliceIndexRangeToUsizeSliceInst, hs1'] at hs1
   obtain rfl := ok_inj hs1
-  obtain ⟨⟨s2, back0⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
   have hi2v := TcpLayerArrive.add_ok _ _ _ hi2
-  obtain ⟨⟨s3, back1⟩, hs3, h⟩ := bind_ok_inv h
   have hs3l : s3.val.length = first.val := by
     have h' := hs3
     simp only [Slice.index_mut_SliceIndexRangeUsizeSliceInst,
@@ -420,7 +414,6 @@ theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
         simpa [Slice.len_val, Slice.length] using this
       simp only [Slice.slice, Slice.from_val, List.slice, List.length_take, List.length_drop, hi2v]; omega
     · simp at h'
-  obtain ⟨⟨_, sum1, s4⟩, hc1, h⟩ := bind_ok_inv h
   have hs1l' : s1'.val.length = first.val := hs1l
   obtain ⟨p1, hp1, hcopied1⟩ := ok_of_spec (CodecMeaning.copy_spec sum s1' s3
     (by rw [hs1l', hs3l])
@@ -429,10 +422,9 @@ theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
   rw [hc1] at hp1
   obtain rfl := ok_inj hp1
   simp only at hsum1
-  split at h
-  · rename_i hlt
+  cases tail with
+  | @wrapped s5 s7 _ i3 s8 _ _ sum2 s9 hlt hs5 _ hi3 hs8 hc2 =>
     have hltv : first.val < data.length := by simpa [TcpLayerArrive.uscalar_lt_iff] using hlt
-    obtain ⟨s5, hs5, h⟩ := bind_ok_inv h
     have hs5v : s5.val = data.val.slice first.val data.length := by
       have h' := hs5
       simp only [Slice.index_SliceIndexRangeUsizeSliceInst,
@@ -442,11 +434,8 @@ theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
       · simp at h'
     have hs5l' : s5.val.length = data.length - first.val := by
       rw [hs5v]; simp only [List.slice, List.length_take, List.length_drop, Slice.length]; omega
-    obtain ⟨⟨s7, back2⟩, _, h⟩ := bind_ok_inv h
-    obtain ⟨i3, hi3, h⟩ := bind_ok_inv h
     have hi3v := (TcpLayerArrive.sub_ok _ _ _ hi3).2
     simp only [Slice.len_val] at hi3v
-    obtain ⟨⟨s8, back3⟩, hs8, h⟩ := bind_ok_inv h
     have hs8l : s8.val.length = data.length - first.val := by
       have h' := hs8
       simp only [Slice.index_mut_SliceIndexRangeToUsizeSliceInst,
@@ -459,7 +448,6 @@ theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
           simpa [Slice.len_val, Slice.length] using this
         simp only [Slice.slice, Slice.from_val, List.slice, List.length_take, List.length_drop, Nat.sub_zero, hi3v]; omega
       · simp at h'
-    obtain ⟨⟨_, sum2, s9⟩, hc2, h⟩ := bind_ok_inv h
     obtain ⟨p2, hp2, hcopied2⟩ := ok_of_spec (CodecMeaning.copy_spec sum1 s5 s8
       (by rw [hs5l', hs8l])
       (by rw [hs5l']; omega))
@@ -467,7 +455,6 @@ theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
     rw [hc2] at hp2
     obtain rfl := ok_inj hp2
     simp only at hsum2
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     refine ⟨⟨_, rfl⟩, ?_⟩
     rw [hsum2, hsum1, ← List.foldl_append]
     have hs15 : s1'.val ++ s5.val = data.val := by
@@ -478,11 +465,10 @@ theorem copy_into_free_facts {B : Type} (iR : core.convert.AsRef B (Slice U8))
         exact List.take_of_length_le (by simp)
       rw [h1, h5, List.take_append_drop]
     rw [hs15]
-  · rename_i hge
+  | whole hge =>
     have hfeq : first.val = data.length := by
       have : ¬ first.val < data.length := fun h' => hge (by simpa [TcpLayerArrive.uscalar_lt_iff] using h')
       omega
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     refine ⟨⟨_, rfl⟩, ?_⟩
     have hs1d : s1'.val = data.val := by
       have : s1'.val = data.val.take first.val := by simpa [List.slice] using hs1v

@@ -19,6 +19,7 @@ import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Effect.Ring.Commit
 
 /-! # Phase 4 (`TcpLayerTopTimersPrepareCompose`): native offer witnesses
 
@@ -82,9 +83,6 @@ theorem send_written_urgent_zero_inactive_frame
     omega
   have hcom : ring.Ring.commit bR bM row.send_buffer 0#usize =
       ok { row.send_buffer with len := 0#usize } := by
-    unfold ring.Ring.commit
-    rw [lwB.as_ref, bind_ok]
-    dsimp only
     have hsub : Slice.len (lwB.view row.send_buffer.storage) - row.send_buffer.len =
         ok (Slice.len (lwB.view row.send_buffer.storage)) := by
       rw [hEmpty]
@@ -93,23 +91,22 @@ theorem send_written_urgent_zero_inactive_frame
       rw [hz]; apply congrArg ok; apply UScalar.eq_of_val_eq
       have h0 : (0#usize).val = 0 := rfl
       omega
-    rw [hsub, bind_ok]
     have hadd : row.send_buffer.len + 0#usize = ok 0#usize := by
       rw [hEmpty]
       obtain ⟨z, hz, hzv⟩ := ok_of_spec (Usize.add_spec (x := 0#usize) (y := 0#usize) (by scalar_tac))
       rw [hz]; apply congrArg ok; apply UScalar.eq_of_val_eq
       have h0 : (0#usize).val = 0 := rfl
       omega
-    by_cases hc : (0#usize : Usize) < Slice.len (lwB.view row.send_buffer.storage)
-    · simp only [hc, ↓reduceIte, bind_ok]
-      rw [hadd, bind_ok]
-    · simp only [hc, ↓reduceIte, bind_ok]
-      have hlen0 : Slice.len (lwB.view row.send_buffer.storage) = 0#usize := by
+    have hup : TcpEffect.upTo 0#usize (Slice.len (lwB.view row.send_buffer.storage)) = 0#usize := by
+      unfold TcpEffect.upTo
+      split
+      · rfl
+      · rename_i hc
         apply UScalar.eq_of_val_eq
         change ¬ (0#usize).val < (Slice.len (lwB.view row.send_buffer.storage)).val at hc
         have h0 : (0#usize).val = 0 := rfl
         omega
-      rw [hlen0, hadd, bind_ok]
+    rw [TcpEffect.commit_eq, lwB.as_ref, bind_ok, hsub, bind_ok, hup, hadd, bind_ok]
   obtain ⟨ts, hts, _⟩ := TcpEffect.max64_exists row.incarnation.send.una
     (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)
   obtain ⟨row', hmask, hrow'eq, _⟩ := TcpLayerTopDataUser.refresh_cold_mask_spec bR bM eR eM

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Ring.Capacity
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: what `crossing_syn_ack` takes
 
@@ -55,9 +56,7 @@ def EcnTurnsOff (sg : arrive.Seg) : Prop :=
 
 theorem ring_capacity_val (lw : PoolProofs.Lawful iR iM) (r : ring.Ring B) :
     ∃ cap : Usize, ring.Ring.capacity iR iM r = ok cap ∧ cap.val = (lw.view r.storage).length := by
-  unfold ring.Ring.capacity
-  rw [lw.as_ref, bind_ok]
-  exact ⟨_, rfl, Slice.len_val _⟩
+  exact ⟨_, TcpEffect.capacity_lawful lw r, Slice.len_val _⟩
 
 /-- `crossing_syn_ack` on a row marked `Arrived`. -/
 theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B E)

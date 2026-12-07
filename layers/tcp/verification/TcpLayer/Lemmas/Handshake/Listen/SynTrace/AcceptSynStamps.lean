@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Ring.Capacity
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -341,8 +342,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off, s1_r2syn⟩ := hs1_facts
   obtain ⟨capacity, capacityRead, h⟩ := bind_ok_inv h
   have capacityEq : capacity = Slice.len (lw.view s1.recv_buffer.storage) := by
-    unfold ring.Ring.capacity at capacityRead
-    rw [lw.as_ref, bind_ok] at capacityRead
+    rw [TcpEffect.capacity_lawful lw] at capacityRead
     exact (ok_inj capacityRead).symm
   obtain ⟨shift, shiftOk, shiftBound, shiftValue⟩ := shift_for_spec capacity
   rw [shiftOk, bind_ok] at h

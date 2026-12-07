@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Ring.Room
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakeFast`)
 
@@ -341,8 +342,8 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row = ok w ∧
         w.val = ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
-      unfold conn.Conn.room ring.Ring.room
-      rw [(bufLaw laws).as_ref, bind_ok]
+      unfold conn.Conn.room
+      rw [TcpEffect.room_lawful (bufLaw laws)]
       obtain ⟨d', hd', hdv', -⟩ := ok_of_spec (UScalar.sub_spec
         (x := Slice.len ((bufLaw laws).view row.recv_buffer.storage)) (y := row.recv_buffer.len)
         (by rw [Slice.len_val]; exact hrw.rx_wf.2.1))

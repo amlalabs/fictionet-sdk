@@ -1,4 +1,5 @@
 import CodecMeaning
+import TcpLayer.Effect.Ring.Clear
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -69,7 +70,7 @@ theorem hard_icmp_close_spec {B E : Type}
     obtain ⟨_, closed, _, run, shape, deferred, saved, fromTw, _⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
     rw [run, bind_ok]
-    simp only [ring.Ring.clear, TcpEffect.runs_clear_eq, bind_ok]
+    simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, bind_ok]
     let cleared := { closed with
       send_buffer := { closed.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
@@ -116,7 +117,7 @@ theorem abort_syn_sent_exact {B E : Type}
     TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
   refine ⟨rs, empty, fromTw, ?_, ?_⟩
   · rw [run, bind_ok, shape, hrst]
-    unfold ring.Ring.clear
+    simp only [TcpEffect.ring_clear_eq]
     simp only [TcpEffect.runs_clear_eq, bind_ok, synSentAbortedRow, hrst]
   · rw [shape] at noDeferred
     exact noDeferred

@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Ring.Capacity
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -225,8 +226,8 @@ theorem window_offered_closed_edge {B E : Type}
     rw [hkept0] at h1 ⊢
     omega
   · simp only [heq, ↓reduceIte]
-    unfold conn.Conn.update_step ring.Ring.capacity
-    simp only [lw.as_ref, bind_ok]
+    unfold conn.Conn.update_step
+    simp only [lw.as_ref, TcpEffect.capacity_lawful lw, bind_ok]
     obtain ⟨half, hhalf, _, hhalf_hi⟩ := ok_of_spec
       (core.num.Usize.div_ceil.spec_bounds (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
     rw [hhalf, bind_ok]

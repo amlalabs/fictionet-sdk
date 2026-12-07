@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -20,6 +21,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Assemble.RunsCapacity
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.New
+import TcpLayer.Effect.Ring.Capacity
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -81,8 +83,7 @@ private theorem ring_capacity_spec {B : Type}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (cap : Usize)
     (h : ring.Ring.capacity bR bM r = ok cap) :
     cap.val = (lw.view r.storage).length := by
-  unfold ring.Ring.capacity at h
-  rw [lw.as_ref, bind_ok] at h
+  rw [TcpEffect.capacity_lawful lw] at h
   obtain rfl := ok_inj h
   exact Slice.len_val _
 
@@ -362,7 +363,7 @@ theorem reset_closed_in_place_spec {B E : Type}
   have hcg_rec : cg.recovery = congestion.Recovery.None := by
     obtain ⟨iw, -, rfl⟩ := (TcpEffect.Congestion.new_effect _ _).mp hcg
     rfl
-  unfold ring.Ring.clear at sendRun receiveRun
+  simp only [TcpEffect.ring_clear_eq] at sendRun receiveRun
   rw [TcpEffect.runs_clear_eq] at earlyRun sackRun
   obtain rfl := ok_inj sendRun
   obtain rfl := ok_inj receiveRun

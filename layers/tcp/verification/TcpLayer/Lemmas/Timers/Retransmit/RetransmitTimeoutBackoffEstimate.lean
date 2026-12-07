@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -281,7 +282,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
         fun h => absurd ⟨hpas.1, Or.inr hpas.2⟩ h⟩
     · have hpas_b : ¬ ((isSynRx && isPass) = true) := by
         simp only [Bool.and_eq_true, hisSynRx_iff, hisPass_iff]; exact hpas
-      simp only [hpas_b, ↓reduceIte, ring.Ring.clear, TcpEffect.runs_clear_eq, bind_ok]
+      simp only [hpas_b, ↓reduceIte, TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, bind_ok]
       set rowMid : conn.Conn B E :=
         { rowR1 with
           send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },

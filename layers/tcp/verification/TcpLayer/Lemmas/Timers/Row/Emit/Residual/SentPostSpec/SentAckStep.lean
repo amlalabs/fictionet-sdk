@@ -24,6 +24,8 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Lemmas.Timers.Min5Perm
+import TcpLayer.Effect.Ring.Capacity
+import TcpLayer.Effect.Ring.Room
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,8 +198,8 @@ theorem window_offered_bounds {B E : Type}
     have h1 := hsh_le_self (core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next).val
     rw [hkept_val] at h1 ⊢
     omega
-  unfold conn.Conn.window_offered conn.Conn.receive_window seq.sub0 conn.Conn.room ring.Ring.room
-  simp only [lift, bind_ok, lw.as_ref]
+  unfold conn.Conn.window_offered conn.Conn.receive_window seq.sub0 conn.Conn.room
+  simp only [lift, bind_ok, lw.as_ref, TcpEffect.room_lawful lw]
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
       (by simpa [Slice.len_val] using hbuf_le))
@@ -211,8 +213,8 @@ theorem window_offered_bounds {B E : Type}
   · simp only [heq, ↓reduceIte]
     exact ⟨_, rfl, by rw [hkept_val]; exact hedge_room, hkept_ok, by rw [hkept_val]; omega⟩
   · simp only [heq, ↓reduceIte]
-    unfold conn.Conn.update_step ring.Ring.capacity
-    simp only [lw.as_ref, bind_ok]
+    unfold conn.Conn.update_step
+    simp only [lw.as_ref, TcpEffect.capacity_lawful lw, bind_ok]
     obtain ⟨half, hhalf, _, hhalf_hi⟩ := ok_of_spec
       (core.num.Usize.div_ceil.spec_bounds (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
     rw [hhalf, bind_ok]

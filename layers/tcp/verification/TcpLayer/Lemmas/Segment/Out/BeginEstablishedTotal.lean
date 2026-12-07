@@ -14,6 +14,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Ring.RunAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -149,99 +150,91 @@ theorem run_at_facts (r : ring.Ring B) (offset count : Usize) (a b : Slice U8)
       a.val ++ b.val = ((st.val ++ st.val).drop
         (if r.start.val + offset.val < st.length then r.start.val + offset.val
           else r.start.val + offset.val - st.length)).take count.val := by
-  unfold ring.Ring.run_at at h
-  obtain ⟨st, hst, h⟩ := bind_ok_inv h
-  refine ⟨st, hst, ?_⟩
-  have hsl : st.length = st.val.length := rfl
-  dsimp only at h
-  split at h
-  · rename_i h0
+  cases (TcpEffect.run_at_effect iR iM r offset count _).mp h with
+  | @empty st hst h0 =>
+    refine ⟨st, hst, ?_⟩
     have hc0 : count.val = 0 := by rw [h0]; rfl
-    simp only [lift, bind_ok] at h
-    have e := ok_inj h
-    simp only [Prod.mk.injEq] at e
-    obtain ⟨rfl, rfl⟩ := e
-    simp [hc0, Array.to_slice, Std.Array.empty]
-  · rename_i hn0
-    obtain ⟨i, hi, h⟩ := bind_ok_inv h
+    simp [hc0, TcpEffect.emptyRun, Array.to_slice, Std.Array.empty]
+  | @whole st i at' e s1 hst hn0 hi hat he hle hs1 =>
+    refine ⟨st, hst, ?_⟩
+    have hsl : st.length = st.val.length := rfl
     have hiv := add_ok _ _ _ hi
-    obtain ⟨at', hat, h⟩ := bind_ok_inv h
     have hatv : at'.val = (if i.val < st.length then i.val else i.val - st.length) := by
-      unfold ring.wrap at hat
-      split at hat
-      · rename_i hlt
+      cases (TcpEffect.wrap_effect _ _ _).mp hat with
+      | inside hlt =>
         have : i.val < st.length := by simpa using hlt
-        rw [← ok_inj hat]; simp only [this, ↓reduceIte]
-      · rename_i hlt
+        simp only [this, ↓reduceIte]
+      | past hlt hsub =>
         have : ¬ i.val < st.length := by simpa using hlt
-        simp only [this, ↓reduceIte]; rw [(sub_ok _ _ _ hat).2]; simp
+        simp only [this, ↓reduceIte]; rw [(sub_ok _ _ _ hsub).2]; simp
     have hc0 : count.val ≠ 0 := by
       intro e; apply hn0; apply UScalar.eq_of_val_eq; rw [e]; rfl
-    obtain ⟨e, he, h⟩ := bind_ok_inv h
     have hev := add_ok _ _ _ he
     rw [← hiv, ← hatv]
-    split at h
-    · rename_i hle
-      have hle' : e.val ≤ st.length := by simpa using hle
-      have hatl : at'.val ≤ st.length := by omega
-      obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-      obtain ⟨hs1l, -, -⟩ := TcpLayerArrive.index_range_len _ _ _ _ hs1
-      have hs1v : s1.val = (st.val.drop at'.val).take count.val := by
-        have h' := hs1
-        simp only [core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice,
-          core.slice.index.SliceIndexRangeUsizeSlice.index] at h'
-        split at h'
-        · rw [← ok_inj h']; simp [List.slice, hev]
-        · simp at h'
-      simp only [lift, bind_ok] at h
-      have e2 := ok_inj h
-      simp only [Prod.mk.injEq] at e2
-      obtain ⟨rfl, rfl⟩ := e2
-      refine ⟨by simp [Array.to_slice, Std.Array.empty, Slice.length] at hs1l ⊢; omega, ?_⟩
-      rw [ringRead_split _ _ _ hatl (by omega)]
-      rw [ite_eq_left_of_eq_true _ _ (eq_true (by omega))]
-      simp [Array.to_slice, Std.Array.empty, hs1v]
-    · rename_i hle
-      have hle' : ¬ e.val ≤ st.length := by simpa using hle
-      obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-      have hatl : at'.val ≤ st.length := by
-        have h' := hs1
-        simp only [Slice.index_SliceIndexRangeFromUsizeSliceInst,
-          core.slice.index.SliceIndexRangeFromUsizeSlice.index] at h'
-        split at h'
-        · rename_i hc; simpa using hc
-        · simp at h'
-      obtain ⟨s1', hs1', hs1v, hs1l⟩ := ok_of_spec
-        (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := at' } st
-          (by show at'.val ≤ st.length; omega))
-      rw [Slice.index_SliceIndexRangeFromUsizeSliceInst, hs1'] at hs1
-      have e1 := ok_inj hs1
-      subst e1
-      obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-      obtain ⟨-, hi1v⟩ := sub_ok _ _ _ hi1
-      simp only [Slice.len_val] at hi1v
-      obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
-      have h' := hs2
-      simp only [Slice.index_SliceIndexRangeToUsizeSliceInst,
-        core.slice.index.SliceIndexRangeToUsizeSlice.index] at h'
+    have hle' : e.val ≤ st.length := by simpa using hle
+    have hatl : at'.val ≤ st.length := by omega
+    obtain ⟨hs1l, -, -⟩ := TcpLayerArrive.index_range_len _ _ _ _ hs1
+    have hs1v : a.val = (st.val.drop at'.val).take count.val := by
+      have h' := hs1
+      simp only [core.slice.index.Slice.index, core.slice.index.SliceIndexRangeUsizeSlice,
+        core.slice.index.SliceIndexRangeUsizeSlice.index] at h'
       split at h'
-      · rename_i hcap2
-        have hcap2' : i1.val ≤ st.length := by simpa using hcap2
-        obtain ⟨s2', hs2', hs2v, hs2l⟩ := ok_of_spec
-          (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := i1 } st hcap2')
-        rw [Slice.index_SliceIndexRangeToUsizeSliceInst, hs2'] at hs2
-        have e2 := ok_inj hs2
-        subst e2
-        have e3 := ok_inj h
-        simp only [Prod.mk.injEq] at e3
-        obtain ⟨rfl, rfl⟩ := e3
-        simp only at hs1v hs1l hs2v hs2l
-        refine ⟨by rw [hs1l, hs2l]; omega, ?_⟩
-        rw [ringRead_split _ _ _ hatl (by omega)]
-        rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega)), hs1v, hs2v]
-        simp [List.slice, hev]
-        rw [hi1v, hev, hsl]
+      · rw [← ok_inj h']; simp [List.slice, hev]
       · simp at h'
+    refine ⟨by simp [TcpEffect.emptyRun, Array.to_slice, Std.Array.empty, Slice.length] at hs1l ⊢; omega, ?_⟩
+    rw [ringRead_split _ _ _ hatl (by omega)]
+    rw [ite_eq_left_of_eq_true _ _ (eq_true (by omega))]
+    simp [TcpEffect.emptyRun, Array.to_slice, Std.Array.empty, hs1v]
+  | @split st i at' e i1 s1 s2 hst hn0 hi hat he hle hs1 hi1 hs2 =>
+    refine ⟨st, hst, ?_⟩
+    have hsl : st.length = st.val.length := rfl
+    have hiv := add_ok _ _ _ hi
+    have hatv : at'.val = (if i.val < st.length then i.val else i.val - st.length) := by
+      cases (TcpEffect.wrap_effect _ _ _).mp hat with
+      | inside hlt =>
+        have : i.val < st.length := by simpa using hlt
+        simp only [this, ↓reduceIte]
+      | past hlt hsub =>
+        have : ¬ i.val < st.length := by simpa using hlt
+        simp only [this, ↓reduceIte]; rw [(sub_ok _ _ _ hsub).2]; simp
+    have hc0 : count.val ≠ 0 := by
+      intro e; apply hn0; apply UScalar.eq_of_val_eq; rw [e]; rfl
+    have hev := add_ok _ _ _ he
+    rw [← hiv, ← hatv]
+    have hle' : ¬ e.val ≤ st.length := by simpa using hle
+    have hatl : at'.val ≤ st.length := by
+      have h' := hs1
+      simp only [Slice.index_SliceIndexRangeFromUsizeSliceInst,
+        core.slice.index.SliceIndexRangeFromUsizeSlice.index] at h'
+      split at h'
+      · rename_i hc; simpa using hc
+      · simp at h'
+    obtain ⟨s1', hs1', hs1v, hs1l⟩ := ok_of_spec
+      (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec { start := at' } st
+        (by show at'.val ≤ st.length; omega))
+    rw [Slice.index_SliceIndexRangeFromUsizeSliceInst, hs1'] at hs1
+    have e1 := ok_inj hs1
+    subst e1
+    obtain ⟨-, hi1v⟩ := sub_ok _ _ _ hi1
+    simp only [Slice.len_val] at hi1v
+    have h' := hs2
+    simp only [Slice.index_SliceIndexRangeToUsizeSliceInst,
+      core.slice.index.SliceIndexRangeToUsizeSlice.index] at h'
+    split at h'
+    · rename_i hcap2
+      have hcap2' : i1.val ≤ st.length := by simpa using hcap2
+      obtain ⟨s2', hs2', hs2v, hs2l⟩ := ok_of_spec
+        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := i1 } st hcap2')
+      rw [Slice.index_SliceIndexRangeToUsizeSliceInst, hs2'] at hs2
+      have e2 := ok_inj hs2
+      subst e2
+      simp only at hs1v hs1l hs2v hs2l
+      refine ⟨by rw [hs1l, hs2l]; omega, ?_⟩
+      rw [ringRead_split _ _ _ hatl (by omega)]
+      rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega)), hs1v, hs2v]
+      simp [List.slice, hev]
+      rw [hi1v, hev, hsl]
+    · simp at h'
 
 theorem copy_text_facts (c : conn.Conn B E) (sum : fictionet_codec.checksum.Internet) (offset : Usize)
     (out : Slice U8) (sum' : fictionet_codec.checksum.Internet) (out' : Slice U8)

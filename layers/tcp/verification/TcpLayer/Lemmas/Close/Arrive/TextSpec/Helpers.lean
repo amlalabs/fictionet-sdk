@@ -15,6 +15,8 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Totals
+import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Effect.Ring.Wrap
 
 /-! # TcpLayerTopCloseArriveTextSpec: machine-integer, slice and ring wrap and extend helpers -/
 
@@ -99,20 +101,6 @@ theorem setSlice_getElem_inside {α : Type} [Inhabited α] (l s : List α) (i j 
   rw [getElem!_pos _ (i + j) (by rw [setSlice_length]; exact hfit), getElem!_pos s j hj] at h1
   exact h1
 
-theorem ring_wrap_spec (at_ cap : Usize) (_hcap : 0 < cap.val) (hbound : at_.val < 2 * cap.val) :
-    ∃ w : Usize, ring.wrap at_ cap = ok w ∧ w.val = at_.val % cap.val ∧ w.val < cap.val := by
-  unfold ring.wrap
-  by_cases hlt : at_ < cap
-  · have hv : at_.val < cap.val := hlt
-    exact ⟨at_, by simp [hlt], (Nat.mod_eq_of_lt hv).symm, hv⟩
-  · have hge : cap.val ≤ at_.val := by have : ¬ (at_.val < cap.val) := hlt; omega
-    obtain ⟨w, hw, hwv⟩ := sub_ok at_ cap hge
-    have hmod : at_.val % cap.val = at_.val - cap.val := by
-      have h1 : at_.val = (at_.val - cap.val) + cap.val := by omega
-      conv_lhs => rw [h1, Nat.add_mod_right]
-      exact Nat.mod_eq_of_lt (by omega)
-    exact ⟨w, by simp only [hlt, ↓reduceIte, hw], by omega, by omega⟩
-
 theorem ring_extend_total_spec {B : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (lwB : PoolProofs.Lawful iR iM) (r : ring.Ring B) (count : Usize)
@@ -122,23 +110,8 @@ theorem ring_extend_total_spec {B : Type}
       r'.storage = r.storage ∧ r'.start = r.start ∧
       r'.len.val = r.len.val + count.val ∧
       RingWf lwB r' := by
-  unfold ring.Ring.extend
-  have hlen_le : r.len.val ≤ (lwB.view r.storage).length := hwf.2.1
-  have hmax := usize_max_ge_slice_len (lwB.view r.storage)
-  obtain ⟨room, hroom, hroomv⟩ := sub_ok (lwB.view r.storage).len r.len (by simpa [Slice.len_val] using hlen_le)
-  simp only [Slice.len_val] at hroomv
-  set c1 : Usize := if count < room then count else room
-  have hc1_ok : (if count < room then ok count else ok room) = ok c1 := by dsimp only [c1]; split <;> rfl
-  have hc1_v : c1.val = count.val := by
-    dsimp only [c1]; split
-    · rfl
-    · rename_i h; have : ¬ (count.val < room.val) := h; omega
-  obtain ⟨l', hl', hl'v⟩ := add_ok r.len c1 (by omega)
-  refine ⟨{ r with len := l' }, ?_, rfl, rfl, by dsimp only; omega,
-    ⟨hwf.1, by dsimp only; omega, hwf.2.2.1,
-     fun h0 => ⟨(hwf.2.2.2 h0).1, by dsimp only at h0 ⊢; omega⟩⟩⟩
-  rw [lwB.as_ref, bind_ok]; dsimp only
-  rw [hroom, bind_ok, hc1_ok, bind_ok, hl', bind_ok]
+  obtain ⟨r', hr', hst, hstart, hwf', hlen⟩ := TcpLayerTopDataRing.ring_extend_spec lwB r count hwf
+  exact ⟨r', hr', hst, hstart, by rw [hlen]; omega, hwf'⟩
 
 end Helpers
 

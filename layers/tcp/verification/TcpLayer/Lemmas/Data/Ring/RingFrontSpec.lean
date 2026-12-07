@@ -3,6 +3,7 @@ import Pool
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Effect.Ring.Front
 
 /-! # The octets held, where they lie (`Ring::front`)
 
@@ -29,19 +30,16 @@ theorem ring_front_spec {B : Type}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (hwf : RingWf lw r) :
     ∃ a b, ring.Ring.front bR bM r r.len = ok (a, b) ∧
       a.val ++ b.val = ringBytes lw r := by
-  unfold ring.Ring.front
-  rw [lw.as_ref, bind_ok]
   set st := lw.view r.storage with hst_def
   have hcapv : (Slice.len st).val = st.length := Slice.len_val _
   obtain ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩ := hwf
   rw [← hst_def] at hwf_cap hwf_len hwf_pos hwf_zero
   by_cases hc : r.len = 0#usize
   · have h0 : r.len.val = 0 := by rw [hc]; rfl
-    refine ⟨Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8), ?_, ?_⟩
-    · simp only [hc, ↓reduceIte, lift, bind_ok]
+    refine ⟨Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8),
+      (TcpEffect.front_effect bR bM r r.len _).mpr (.empty (lw.as_ref r.storage) hc), ?_⟩
     · show [] ++ [] = ringSlice st.val r.start.val r.len.val
       rw [h0, ringSlice_zero]; rfl
-  simp only [hc, ↓reduceIte]
   have hlen_pos : 0 < r.len.val := by
     have h00 : (0#usize).val = 0 := rfl
     by_contra hn; apply hc; apply UScalar.eq_of_val_eq; omega
@@ -53,18 +51,16 @@ theorem ring_front_spec {B : Type}
   have hsl : st.length = st.val.length := rfl
   obtain ⟨e, he, hev⟩ := ok_of_spec
     (UScalar.add_spec (x := r.start) (y := r.len) (by rw [usize_max_eq]; omega))
-  rw [he, bind_ok]
   by_cases hle : e ≤ Slice.len st
   · have hlev : e.val ≤ st.length := by rw [← hcapv]; exact hle
-    simp only [hle, ↓reduceIte]
     obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
         { start := r.start, «end» := e } st
         (by change r.start.val ≤ e.val; omega) (by change e.val ≤ st.length; exact hlev))
     dsimp only at hs1v hs1l
-    rw [Slice.index_SliceIndexRangeUsizeSliceInst, hs1]
-    simp only [lift, bind_ok]
-    refine ⟨s1, Array.to_slice (Std.Array.empty U8), rfl, ?_⟩
+    refine ⟨s1, Array.to_slice (Std.Array.empty U8),
+      (TcpEffect.front_effect bR bM r r.len _).mpr (.whole (lw.as_ref r.storage) hc he hle
+        (by simpa only [Slice.index_SliceIndexRangeUsizeSliceInst] using hs1)), ?_⟩
     show s1.val ++ [] = ringSlice st.val r.start.val r.len.val
     rw [List.append_nil]
     apply List.ext_getElem?
@@ -77,22 +73,20 @@ theorem ring_front_spec {B : Type}
   · have hgtv : st.length < e.val := by
       have : ¬ e.val ≤ (Slice.len st).val := hle
       omega
-    simp only [hle, ↓reduceIte]
     obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
         { start := r.start } st (by change r.start.val ≤ st.length; omega))
     dsimp only at hs1v hs1l
-    rw [Slice.index_SliceIndexRangeFromUsizeSliceInst, hs1, bind_ok]
     obtain ⟨i, hi, hiv, -⟩ := ok_of_spec
       (UScalar.sub_spec (x := e) (y := Slice.len st) (by omega))
-    rw [hi, bind_ok]
     obtain ⟨s2, hs2, hs2v, hs2l⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
         { «end» := i } st (by change i.val ≤ st.length; omega))
     dsimp only at hs2v hs2l
     have hs2len : s2.val.length = i.val := hs2l
-    rw [Slice.index_SliceIndexRangeToUsizeSliceInst, hs2]
-    refine ⟨s1, s2, by simp only [bind_ok], ?_⟩
+    refine ⟨s1, s2, (TcpEffect.front_effect bR bM r r.len _).mpr (.split (lw.as_ref r.storage) hc he hle
+      (by simpa only [Slice.index_SliceIndexRangeFromUsizeSliceInst] using hs1) hi
+      (by simpa only [Slice.index_SliceIndexRangeToUsizeSliceInst] using hs2)), ?_⟩
     show s1.val ++ s2.val = ringSlice st.val r.start.val r.len.val
     have hs1len : s1.val.length = st.length - r.start.val := hs1l
     apply List.ext_getElem?
