@@ -189,7 +189,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         have hdad_pend : _root_.Link.Nd.Host.dadOnNsNonce ip.src (_root_.Link.Nd.Host.firstNonceSix os)
             (q.nd.dadNonce (ip6Of target)) o.dad.sent.val = .pending := hdad_rfc.symm
         apply unchanged
-        · simp only [_root_.Link.Calls.Accepts, hta.1, inv.enhancedDad_c, ↓reduceIte, hdad_pend]
+        · simp only [_root_.Link.Calls.Accepts, hta.1, inv.enhancedDad_c, Bool.false_eq_true, ↓reduceIte, hdad_pend]
         · unfold discovery.Link.solicited
           rw [hidx_ok, Std.bind_ok]
           simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
