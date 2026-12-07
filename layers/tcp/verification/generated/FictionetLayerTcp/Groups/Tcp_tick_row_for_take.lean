@@ -169,8 +169,8 @@ def Tcp.take_general
     Clause0_Owed))
   := do
   let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
-  let r ← fictionet_proto_tcp.segment.decode_received network bytes
-  match r with
+  let received ← fictionet_proto_tcp.segment.decode_received network bytes
+  match received with
   | core.result.Result.Ok decoded =>
     let i := Slice.len bytes
     let seg ← arrive.seg_of decoded i
@@ -198,9 +198,9 @@ def Tcp.take_general
           let ends ←
             ends_of network decoded.fields.source_port
               decoded.fields.destination_port
-          let r1 ← arrive.reset_for { seg with stamps := o }
+          let r ← arrive.reset_for { seg with stamps := o }
           let self2 ←
-            Tcp.owe_with_ts memoryMemoryInst self1 ends r1 0#u8 none
+            Tcp.owe_with_ts memoryMemoryInst self1 ends r 0#u8 none
               seg_ts_present 0#u32 seg_ts_ecr
           ok (Arrived.Closed, self2)
       | some «at» =>
@@ -224,9 +224,9 @@ def Tcp.take_general
               let ends ←
                 ends_of network decoded.fields.source_port
                   decoded.fields.destination_port
-              let r1 ← arrive.reset_for { seg with stamps := o }
+              let r ← arrive.reset_for { seg with stamps := o }
               let self3 ←
-                Tcp.owe_with_ts memoryMemoryInst self2 ends r1 0#u8 none
+                Tcp.owe_with_ts memoryMemoryInst self2 ends r 0#u8 none
                   seg_ts_present 0#u32 seg_ts_ecr
               ok (Arrived.Closed, self3)
           | some at2 =>
@@ -258,7 +258,7 @@ def Tcp.take_general
                       ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32)
                     | some row =>
                       do
-                      let (r1, row1) ←
+                      let (r, row1) ←
                         arrive_row_with
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -303,7 +303,7 @@ def Tcp.take_general
                               row1
                           let t2 := row_mut_back (some row1)
                           ok (t2, tos, row1.settings.hop_limit, ts_val)
-                      ok (t1, r1, row1.reports.pending, i2, o4, i3)
+                      ok (t1, r, row1.reports.pending, i2, o4, i3)
                   let b4 ←
                     if reported
                     then ok true
@@ -337,7 +337,7 @@ def Tcp.take_general
                   ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32)
                 | some row =>
                   do
-                  let (r1, row1) ←
+                  let (r, row1) ←
                     arrive_row_with
                       memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -382,7 +382,7 @@ def Tcp.take_general
                           row1
                       let t2 := row_mut_back (some row1)
                       ok (t2, tos, row1.settings.hop_limit, ts_val)
-                  ok (t1, r1, row1.reports.pending, i2, o4, i3)
+                  ok (t1, r, row1.reports.pending, i2, o4, i3)
               let b2 ← if reported
                          then ok true
                          else ok self2.reports_owed
@@ -433,7 +433,7 @@ def Tcp.take_general
                     ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32)
                   | some row =>
                     do
-                    let (r1, row1) ←
+                    let (r, row1) ←
                       arrive_row_with
                         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -478,7 +478,7 @@ def Tcp.take_general
                             row1
                         let t2 := row_mut_back (some row1)
                         ok (t2, tos, row1.settings.hop_limit, ts_val)
-                    ok (t1, r1, row1.reports.pending, i2, o3, i3)
+                    ok (t1, r, row1.reports.pending, i2, o3, i3)
                 let b4 ← if reported
                            then ok true
                            else ok self2.reports_owed
@@ -511,7 +511,7 @@ def Tcp.take_general
                 ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32)
               | some row =>
                 do
-                let (r1, row1) ←
+                let (r, row1) ←
                   arrive_row_with
                     memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                     memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -556,7 +556,7 @@ def Tcp.take_general
                         row1
                     let t2 := row_mut_back (some row1)
                     ok (t2, tos, row1.settings.hop_limit, ts_val)
-                ok (t1, r1, row1.reports.pending, i2, o3, i3)
+                ok (t1, r, row1.reports.pending, i2, o3, i3)
             let b2 ← if reported
                        then ok true
                        else ok self2.reports_owed

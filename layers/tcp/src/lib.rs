@@ -994,10 +994,13 @@ impl<M: Memory> Tcp<M> {
         now: u64,
     ) -> Arrived {
         let now = self.step_clock(now);
-        let Ok(decoded) = segment::decode_received(network, bytes) else {
+        // Borrowed where `decode_received` left it: the summary of the
+        // options is not moved again.
+        let received = segment::decode_received(network, bytes);
+        let Ok(decoded) = &received else {
             return Arrived::Dropped;
         };
-        let seg = seg_of(&decoded, bytes.len());
+        let seg = seg_of(decoded, bytes.len());
         if syn_ignored(seg.flags, syns, network) {
             return Arrived::Ignored;
         }
@@ -1057,7 +1060,7 @@ impl<M: Memory> Tcp<M> {
                 let r = arrive_row_with(
                     row,
                     &self.key,
-                    &decoded,
+                    decoded,
                     seg,
                     bytes,
                     network,
