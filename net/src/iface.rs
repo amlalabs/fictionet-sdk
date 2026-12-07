@@ -72,7 +72,8 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 /// The entropy sources [`Config::new`] takes, one per consumer of
 /// randomness.
-pub use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+pub use fictionet_core::{DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+pub use fictionet_layer_link::Sources as LinkSources;
 pub use types::{
     Config, Context, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, PollIngressSingleResult,
     PollResult, Route, RouteList, RouteTableFull, Routes, SocketHandle, SocketStorage,

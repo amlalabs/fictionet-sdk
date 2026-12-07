@@ -249,6 +249,16 @@ pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0);
 /// queued packet (waiting packets stay in IP).
 const EMPTY_PACKET: [u8; 0] = [];
 
+/// The link's entropy sources, each moved into its one consumer.
+#[derive(Debug)]
+pub struct Sources {
+    /// Neighbor Discovery's random times: the Router Solicitation delay and
+    /// `ReachableTime` (RFC 4861 sections 6.3.2 and 6.3.7).
+    pub nd: fictionet_core::NdSource,
+    /// Duplicate address detection's nonces (RFC 7527 section 4.1).
+    pub dad: fictionet_core::DadSource,
+}
+
 /// The link layer, its tables in the arenas `M` names.
 pub struct Link<M: Memory> {
     /// What it carries.
@@ -395,7 +405,7 @@ pub(crate) const fn ring_at(start: usize, offset: usize, size: usize) -> usize {
 impl<M: Memory> Link<M> {
     /// A link for `config` of `medium` with the Ethernet address
     /// `address`, its random draws (Neighbor Discovery's delays and
-    /// `ReachableTime`) from `source`, on the arenas `arenas`, every place of
+    /// `ReachableTime`) and DAD nonces from `sources`, on the arenas `arenas`, every place of
     /// which it empties, for a device that carries IP datagrams of up to
     /// `device_mtu` octets (the link header excluded); `None` when an arena
     /// is smaller than `layout(config)` says, `config.unreachable_ms` is
@@ -409,7 +419,7 @@ impl<M: Memory> Link<M> {
         arenas: Arenas<M>,
         medium: Medium,
         address: [u8; 6],
-        source: fictionet_core::NdSource,
+        sources: Sources,
         device_mtu: u32,
     ) -> Option<Self> {
         if !arenas.fit(&layout(config))
@@ -436,6 +446,7 @@ impl<M: Memory> Link<M> {
             owed,
             owed_up,
         } = arenas;
+        let Sources { nd, dad } = sources;
         let mut link = Self {
             medium,
             receive_limit: usize::MAX,
@@ -452,7 +463,8 @@ impl<M: Memory> Link<M> {
             keep_ms: KEEP_MS,
             unreachable_ms: config.unreachable_ms,
             nd: Nd::new(
-                source,
+                nd,
+                dad,
                 own,
                 neighbours6,
                 routers6,

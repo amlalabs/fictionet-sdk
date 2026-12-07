@@ -14,8 +14,9 @@
     clippy::string_slice
 )]
 
-use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource, Stream};
+use fictionet_core::{DhcpSource, DnsSource, IsnKey, PortSource, Stream};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, Route4, Route6};
+use fictionet_layer_link::Sources;
 use fictionet_stack::Routing;
 use fictionet_stack::facade::micros_to_ms;
 
@@ -46,8 +47,9 @@ pub struct Config {
     pub isn_key: IsnKey,
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub ports: PortSource,
-    /// The source of Neighbor Discovery's random times (RFC 4861).
-    pub nd: NdSource,
+    /// The sources of Neighbor Discovery's random times (RFC 4861) and of
+    /// duplicate address detection's nonces (RFC 7527).
+    pub nd: Sources,
     /// The source of the `DHCPv4` client's transaction ids and jitter
     /// (RFC 2131).
     pub dhcp: DhcpSource,
@@ -64,7 +66,9 @@ impl Config {
     /// # Examples
     ///
     /// ```
-    /// use fictionet_net::iface::{Config, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+    /// use fictionet_net::iface::{
+    ///     Config, DadSource, DhcpSource, DnsSource, IsnKey, LinkSources, NdSource, PortSource,
+    /// };
     /// use fictionet_net::wire::HardwareAddress;
     ///
     /// // Each source is 32 secret octets the caller draws from its
@@ -74,7 +78,10 @@ impl Config {
     ///     HardwareAddress::Ip,
     ///     IsnKey::new([1; 32]),
     ///     PortSource::new([2; 32]),
-    ///     NdSource::new([3; 32]),
+    ///     LinkSources {
+    ///         nd: NdSource::new([3; 32]),
+    ///         dad: DadSource::new([6; 32]),
+    ///     },
     ///     DhcpSource::new([4; 32]),
     ///     DnsSource::new([5; 32]),
     /// );
@@ -85,7 +92,7 @@ impl Config {
         hardware_addr: HardwareAddress,
         isn_key: IsnKey,
         ports: PortSource,
-        nd: NdSource,
+        nd: Sources,
         dhcp: DhcpSource,
         dns: DnsSource,
     ) -> Self {
@@ -121,7 +128,10 @@ impl Config {
             hardware_addr,
             IsnKey::new(of(seed, 1)),
             PortSource::new(of(seed, 2)),
-            NdSource::new(of(seed, 3)),
+            Sources {
+                nd: fictionet_core::NdSource::new(of(seed, 3)),
+                dad: fictionet_core::DadSource::new(of(seed, 6)),
+            },
             DhcpSource::new(of(seed, 4)),
             DnsSource::new(of(seed, 5)),
         )

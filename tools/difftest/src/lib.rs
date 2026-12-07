@@ -99,7 +99,8 @@ pub mod ours {
     /// This branch's stack takes one source per consumer of randomness:
     /// each is seeded from `seed` and its place.
     fn config_of(hardware: HardwareAddress, seed: u64) -> Config {
-        use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+        use fictionet_core::{DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+        use fictionet_net::iface::LinkSources;
         let of = |place: u8| {
             let mut bytes = [place; 32];
             bytes[..8].copy_from_slice(&seed.to_le_bytes());
@@ -109,7 +110,10 @@ pub mod ours {
             hardware,
             IsnKey::new(of(1)),
             PortSource::new(of(2)),
-            NdSource::new(of(3)),
+            LinkSources {
+                nd: NdSource::new(of(3)),
+                dad: DadSource::new(of(6)),
+            },
             DhcpSource::new(of(4)),
             DnsSource::new(of(5)),
         )

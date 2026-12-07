@@ -110,14 +110,19 @@ fn node(last: u8, seed: u64) -> Node {
     let address = [2, 0, 0, 0, 0, last];
     let ip = u32::from_be_bytes([10, 0, 0, last]);
 
-    // stack_new: `Stack.new medium address mtu nd 0 = ok (some st)`.
+    // stack_new: `Stack.new medium address mtu sources 0 = ok (some st)`.
     let mut nd = [3; 32];
     nd[..8].copy_from_slice(&seed.to_le_bytes());
+    let mut dad = [6; 32];
+    dad[..8].copy_from_slice(&seed.to_le_bytes());
     let mut stack = Stack::new(
         Medium::Ethernet,
         address,
         MTU,
-        fictionet_core::NdSource::new(nd),
+        fictionet_layer_link::Sources {
+            nd: fictionet_core::NdSource::new(nd),
+            dad: fictionet_core::DadSource::new(dad),
+        },
         0,
     )
     .expect("Stack::new succeeds");

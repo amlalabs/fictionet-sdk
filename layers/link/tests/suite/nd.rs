@@ -283,6 +283,8 @@ fn a_new_address_is_tested_then_assigned() {
     install(&mut l, ME);
     assert!(l.nd.own_in(ME, OwnState::Tentative));
     let sent = not_rs(drain(&mut l, 0));
+    assert_eq!(sent.len(), 1);
+    let nonce = sent[0].option.map(|(kind, _)| kind);
     assert_eq!(
         sent,
         vec![Sent {
@@ -292,10 +294,11 @@ fn a_new_address_is_tested_then_assigned() {
             kind: 135,
             flags: 0,
             target: Some(ME),
-            option: None,
+            option: sent[0].option,
         }],
         "RFC 4862 5.4.2: from the unspecified address to the solicited-node group, no SLLA"
     );
+    assert_eq!(nonce, Some(14), "RFC 7527 4.1: with a nonce");
     assert!(not_rs(drain(&mut l, 999)).is_empty());
     assert!(l.nd.own_in(ME, OwnState::Tentative));
     drain(&mut l, 1000);
@@ -370,6 +373,130 @@ fn a_solicitation_from_the_unspecified_address_for_a_tentative_address_makes_it_
     l.arrive(10, Wire { bytes: &f });
     assert!(l.nd.own_in(ME, OwnState::Duplicate));
     assert!(not_rs(drain(&mut l, 10)).is_empty(), "never answered");
+}
+
+/// A duplicate address detection probe for `target` carrying a Nonce option
+/// with six-octet body `nonce` (RFC 7527 section 4.1).
+fn probe(target: u128, nonce: [u8; 6]) -> Vec<u8> {
+    let mut m = ns(target, None);
+    m.extend_from_slice(&[14, 1]);
+    m.extend_from_slice(&nonce);
+    m
+}
+
+/// A duplicate address detection probe carries a six-octet Nonce option; a
+/// looped-back probe carrying our nonce after a probe was sent is ignored,
+/// while a probe with another nonce, a longer nonce body, no nonce, or a
+/// match before any probe was sent marks the address duplicate.
+#[test]
+fn a_probe_with_our_nonce_is_our_own_and_another_is_a_duplicate() {
+    let g = solicited_node(ME);
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    let sent = drain(&mut l, 0);
+    let ours = sent
+        .iter()
+        .find(|f| read(f).kind == 135)
+        .expect("the probe")
+        .clone();
+    let (kind, nonce) = read(&ours)
+        .option
+        .expect("RFC 7527 4.1: the probe carries a nonce");
+    assert_eq!(kind, 14);
+    assert_ne!(nonce, [0; 6]);
+    l.arrive(10, Wire { bytes: &ours });
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "our own probe looped back"
+    );
+    drain(&mut l, 1000);
+    assert!(l.nd.own_in(ME, OwnState::Assigned));
+
+    // Another node's nonce makes the address duplicate.
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    drain(&mut l, 0);
+    let mut other = nonce;
+    other[5] ^= 1;
+    let f = icmp6(group_mac(g), PEER, 0, g, 255, &probe(ME, other));
+    l.arrive(10, Wire { bytes: &f });
+    assert!(l.nd.own_in(ME, OwnState::Duplicate), "another node's probe");
+
+    // A matching nonce arriving before we have sent any probe is not loopback.
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    l.arrive(0, Wire { bytes: &ours });
+    assert!(
+        l.nd.own_in(ME, OwnState::Duplicate),
+        "pre-send match is not loopback"
+    );
+
+    // A longer Nonce option (14 octets, length unit 2, RFC 3971 section 5.3.2)
+    // is accepted by the parser and treated as non-matching for loopback.
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    drain(&mut l, 0);
+    let mut long_ns = ns(ME, None);
+    long_ns.extend_from_slice(&[14, 2]);
+    long_ns.extend_from_slice(&nonce);
+    long_ns.extend_from_slice(&[0; 8]);
+    let f = icmp6(group_mac(g), PEER, 0, g, 255, &long_ns);
+    l.arrive(10, Wire { bytes: &f });
+    assert!(
+        l.nd.own_in(ME, OwnState::Duplicate),
+        "longer Nonce option is not silently discarded as malformed"
+    );
+}
+
+/// Without a nonce (as when the nonce stream is exhausted), the DAD probe
+/// omits the Nonce option, any unspecified-source probe marks the address
+/// duplicate (conservative DAD without nonce-based suppression), and an
+/// uncontested address still finishes DAD and becomes assigned.
+#[test]
+fn absent_nonce_runs_conservative_dad_without_loopback_suppression() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    let place = l.nd.own_place(ME);
+    l.nd.own[place].nonce = 0;
+
+    let sent = drain(&mut l, 0);
+    let probe_frame = sent
+        .iter()
+        .find(|f| read(f).kind == 135)
+        .expect("the probe")
+        .clone();
+    assert_eq!(
+        read(&probe_frame).option,
+        None,
+        "absent nonce omits the Nonce option on the wire"
+    );
+
+    // Without interference, the conservative DAD test finishes and assigns.
+    drain(&mut l, 1000);
+    assert!(l.nd.own_in(ME, OwnState::Assigned));
+
+    // Looping back an un-nonced probe marks the address duplicate (no
+    // constant-nonce suppression).
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    let place = l.nd.own_place(ME);
+    l.nd.own[place].nonce = 0;
+    let sent = drain(&mut l, 0);
+    let probe_frame = sent
+        .iter()
+        .find(|f| read(f).kind == 135)
+        .expect("the probe")
+        .clone();
+    l.arrive(
+        10,
+        Wire {
+            bytes: &probe_frame,
+        },
+    );
+    assert!(
+        l.nd.own_in(ME, OwnState::Duplicate),
+        "absent nonce never suppresses loopback"
+    );
 }
 
 #[test]

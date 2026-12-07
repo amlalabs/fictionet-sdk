@@ -24,7 +24,8 @@
 //! use std::rc::Rc;
 //!
 //! use fictionet_net::iface::{
-//!     Config, DhcpSource, DnsSource, Interface, IsnKey, NdSource, PortSource, SocketSet,
+//!     Config, DadSource, DhcpSource, DnsSource, Interface, IsnKey, LinkSources, NdSource,
+//!     PortSource, SocketSet,
 //! };
 //! use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 //! use fictionet_net::socket::tcp;
@@ -70,7 +71,10 @@
 //!         HardwareAddress::Ip,
 //!         IsnKey::new(secret(1)),
 //!         PortSource::new(secret(2)),
-//!         NdSource::new(secret(3)),
+//!         LinkSources {
+//!             nd: NdSource::new(secret(3)),
+//!             dad: DadSource::new(secret(6)),
+//!         },
 //!         DhcpSource::new(secret(4)),
 //!         DnsSource::new(secret(5)),
 //!     );

@@ -66,7 +66,7 @@ impl<M: Memory> Link<M> {
         }
         match read.header {
             ndp::Header::NeighborSolicitation { target } => {
-                self.solicited(now, &envelope, target, read.slla);
+                self.solicited(now, &envelope, target, &read);
             }
             ndp::Header::NeighborAdvertisement {
                 router,
@@ -97,16 +97,16 @@ impl<M: Memory> Link<M> {
     /// or the Neighbor Cache gives. With neither the answer is dropped: a
     /// peer's solicitation never starts address resolution (Linux,
     /// `ndisc_recv_ns`, answers only through a neighbour entry it holds).
-    fn solicited(&mut self, now: u64, envelope: &Envelope, target: u128, slla: Option<[u8; 6]>) {
+    fn solicited(&mut self, now: u64, envelope: &Envelope, target: u128, read: &Read) {
         let source = envelope.source;
+        let slla = read.slla;
         let at = self.nd.own_place(target);
         if at == self.nd.own_len {
             return;
         }
         let own = self.nd.own.as_ref()[at];
         if matches!(own.state, OwnState::Tentative) {
-            let (dad, verdict) = nd::dad_on_ns(self.nd.loopback, source, own.dad);
-            self.nd.own.as_mut()[at].dad = dad;
+            let verdict = nd::dad_on_ns(source, read.nonce, own.nonce, own.dad);
             if matches!(verdict, Verdict::Duplicate) {
                 self.found_duplicate(at);
             }
@@ -898,9 +898,10 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// A new address: tentative, its first solicitation due now; assigned
-    /// at once without a test.
-    const fn new_own(&mut self, now: u64, address: u128, anycast: bool) -> Own {
+    /// A new address: tentative, its first solicitation due now, with a new
+    /// nonce for its test (RFC 7527 section 4.1); assigned at once without
+    /// a test.
+    fn new_own(&mut self, now: u64, address: u128, anycast: bool) -> Own {
         let tested =
             matches!(self.medium, Medium::Ethernet) & nd::needs_dad(self.nd.dad_transmits, anycast);
         let mut own = NO_OWN;
@@ -910,6 +911,7 @@ impl<M: Memory> Link<M> {
             let at = active_at(now);
             own.state = OwnState::Tentative;
             own.deadline = at;
+            own.nonce = self.nd.draw_nonce();
             self.schedule(at);
         } else {
             own.state = OwnState::Assigned;
@@ -1092,8 +1094,14 @@ impl<M: Memory> Link<M> {
     /// `now` (DAD NS, NUD NS, or RS), or zero for none.
     #[must_use]
     pub fn nd_ready_len(&self, now: u64) -> usize {
-        if self.ready_dad(now) < self.nd.own_len {
-            return crate::HEADER + ndwire::IPV6_HEADER + 24;
+        let dad = self.ready_dad(now);
+        if dad < self.nd.own_len {
+            let opt = if self.nd.own.as_ref()[dad].nonce != 0 {
+                8
+            } else {
+                0
+            };
+            return crate::HEADER + ndwire::IPV6_HEADER + 24 + opt;
         }
         if self.ready_ns(now) < self.nd.cache_len() {
             return crate::HEADER + ndwire::IPV6_HEADER + 24 + 8;
@@ -1125,16 +1133,23 @@ impl<M: Memory> Link<M> {
         false
     }
 
-    /// Emits the DAD solicitation for `self.nd.own[at]`.
+    /// Emits the DAD solicitation for `self.nd.own[at]`, carrying its test's
+    /// nonce when present (RFC 7527 section 4.1).
     fn emit_dad(&mut self, now: u64, at: usize, out: &mut [u8]) {
-        let target = self.nd.own.as_ref()[at].address;
+        let own = self.nd.own.as_ref()[at];
+        let target = own.address;
         let group = nd::solicited_node(target);
+        let option = if own.nonce != 0 {
+            LinkOption::Nonce(own.nonce)
+        } else {
+            LinkOption::Nothing
+        };
         let msg = NdOut {
             header: ndp::Header::NeighborSolicitation { target },
             source: 0,
             destination: group,
             to: nd::group_link(group),
-            option: LinkOption::Nothing,
+            option,
             anycast_at: When::Never,
         };
         crate::write_header(out, msg.to, self.address, crate::IPV6);
