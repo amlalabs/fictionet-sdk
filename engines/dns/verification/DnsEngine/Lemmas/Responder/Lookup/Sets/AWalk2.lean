@@ -167,16 +167,16 @@ theorem nt_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {
   have hout := DnsResponderLookupAbsent.absent_spec MI hlaw (hR.head first) hR.rcode z hzlen at_ len m hR.named
     ask habs
   have hf := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl
-  have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
+  have hwild : ∀ src wanted cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype wanted cn src m A (first || rp.aa)
       (.Ok (.Next a l)) s1 rp1 → ∃ A1, DnsResponderLookupNegative.AInv MI config held .Answer A1 s1 rp1 ∧ NT A1 := by
-    intro src cn hw
+    intro src wanted cn hw
     obtain ⟨t, L, w⟩ := hw.2 a l rfl
     have hni := w.nameAt; have hinv := w.inv; have hB := w.built; have hrc1 := w.rcode; have haa1 := w.aa
     obtain ⟨N, hN, hNs⟩ := w.wildAn
     have hall := w.covered; have hq5 := w.ne_cname; have hq255 := w.ne_any
     obtain ⟨j, y, hcr⟩ := w.row
     have hat := hcr.atSrc; have hy5 := hcr.isCname; have hyt := hcr.target
-    have hsrc : ∀ j y, DnsResponderLookupNegative.AtSrc MI s1 z rp.qtype cn src j y →
+    have hsrc : ∀ j y, DnsResponderLookupNegative.AtSrc MI s1 z wanted cn src j y →
         y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 ∧ Dns.Name.Equiv y.name src := by
       intro j y hat
       have hat' := DnsResponderLookupNegative.AtSrc.keeps' hmv.keeps hat
@@ -195,7 +195,8 @@ theorem nt_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} {
       rcases hce with h | h | h | h | h | ⟨h, -⟩ <;> exact noTarget_of h (by decide)
   rcases hout with ⟨k, -, -, hk⟩ | ⟨-, hn⟩
   · obtain ⟨-, -, hw, hn⟩ := hk
-    exact (Classical.em _).elim (fun ho' => (hw ho').elim fun cn h => hwild _ cn h.2) (fun ho' => absurd rfl ((hn ho').2 a l))
+    exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
+      (fun ho' => absurd rfl ((hn ho').2 a l))
   · exact absurd rfl (hn.2 a l)
 
 theorem nt_next (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (hq : q.question = [qn])
@@ -293,16 +294,16 @@ end AWalk
 or authority section, every A RR (and for NS, MX and SRV every AAAA RR) held
 for its target in its CLASS is in the answer or additional section. -/
 theorem done_addrs (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupContent.DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+      DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ addresses, Dns.AdditionalAddresses ((respOf config addresses).withData (dataOf MI s)).held
         (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) := by
-  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc addresses
+  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc addresses
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
   have hq1 := hc.question_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq; have hB := hc.built
   have hR : RInv MI config (dataOf MI (DnsResponderLookup.staged0 s t)).held q [] q.qname (DnsResponderLookup.staged0 s t)
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked) 0#usize
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len :=
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
     { ainv := I0, named := hn0, rcode := hrc0, qtype := hkind, qclass := hclass, rc := rc_nil _ _ }
   have H := awalk MI hlaw m hq1 ask hF [] q.qname hR (fun x hx => by cases hx)
   have hheld : ((respOf config addresses).withData (dataOf MI s)).held =
@@ -343,10 +344,11 @@ and no answer RR of an authority RR's RRSet (the premise of
 `DnsResponderLookupMisc.done_answerSep_of`); the other sections are apart by
 `done_answerSep_of`, `done_authoritySep` and `done_extraSep`. -/
 theorem done_noDup_of (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s : responder.Server M Z R B O S X} {query : Slice U8} {ask : responder.Ask}
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DnsResponderLookupContent.DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L)
+    {L : Secs} (hc : DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L)
     (han : L.an.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hns : L.ns.Pairwise (fun a b => ¬ Dns.SameRR a b))
     (hgl : L.gl.Pairwise (fun a b => ¬ Dns.SameRR a b)) (hex : L.ex.Pairwise (fun a b => ¬ Dns.SameRR a b))
     (hans : ∀ a ∈ L.an, ∀ b ∈ L.ns, ¬ Dns.SameRRSet a b) :

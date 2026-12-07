@@ -6,7 +6,7 @@ public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_section_count
 public import FictionetEngineDns.Groups.responder_read_Opt
-public import FictionetEngineDns.Groups.responder_write_Reply
+public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Outcome
 public import FictionetEngineDns.Groups.responder_BlockedRow

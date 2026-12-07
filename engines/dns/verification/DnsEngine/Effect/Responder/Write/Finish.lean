@@ -52,7 +52,7 @@ record count `count` and the size `size` of all `count` records. -/
 structure Measured (s : responder.Server M Z R B O S X) (query : responder.read.Query)
     (rp : responder.write.Reply) (on : responder.Transport) (room head count size : Std.Usize) :
     Prop where
-  limit : responder.write.limit on query s.config.udp_payload = ok room
+  limit : responder.write.limit on query s.config.udp_payload s.config.nocookie_udp_bytes_max = ok room
   head : responder.write.Server.head_size mem s rp = ok head
   records : responder.write.Reply.records rp = ok count
   size : responder.write.Server.section_size mem s rp 0#usize count = ok size
@@ -121,7 +121,7 @@ private theorem sized_to (s : responder.Server M Z R B O S X) (query : responder
     (rp : responder.write.Reply) (on : responder.Transport) (out : Slice Std.U8)
     (res : responder.Outcome) (s' : responder.Server M Z R B O S X) (out' : Slice Std.U8)
     (h : (do
-      let room ← responder.write.limit on query s.config.udp_payload
+      let room ← responder.write.limit on query s.config.udp_payload s.config.nocookie_udp_bytes_max
       let head ← responder.write.Server.head_size mem s rp
       let i ← responder.write.Reply.records rp
       let i1 ← responder.write.Server.section_size mem s rp 0#usize i
@@ -159,7 +159,7 @@ private theorem of_sized {s : responder.Server M Z R B O S X} {query : responder
     {res : responder.Outcome} {s' : responder.Server M Z R B O S X} {out' : Slice Std.U8}
     (sized : Sized mem s query rp on out res s' out') :
     (do
-      let room ← responder.write.limit on query s.config.udp_payload
+      let room ← responder.write.limit on query s.config.udp_payload s.config.nocookie_udp_bytes_max
       let head ← responder.write.Server.head_size mem s rp
       let i ← responder.write.Reply.records rp
       let i1 ← responder.write.Server.section_size mem s rp 0#usize i

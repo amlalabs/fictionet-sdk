@@ -547,15 +547,15 @@ private theorem tcDnsMsg_rows :
 
 #rfc_acceptance DnsResponderNames.limit_rfc
   (witness := ⟨.Tcp, ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩, 1232#u16,
-    trivial⟩)
-  (mutant responder.write.limit := fun _ _ _ => ok 512#usize)
+    1232#u16, trivial⟩)
+  (mutant responder.write.limit := fun _ _ _ _ => ok 512#usize)
   (refutes := by
     intro h
     obtain ⟨l, hl, hv⟩ := h .Tcp ⟨false, 0#u16, 0#u16, 0#u16, 0#usize, none, 0#usize, none, false⟩
-      1232#u16
+      1232#u16 1232#u16
     rw [ok.injEq] at hl; subst hl
     exact absurd hv (by decide))
-  (pin := 2539738632110354525)
+  (pin := 9552215066979500374)
 
 /-! ## Section 7: Where the responder sends a UDP reply (`DnsResponderUdp`) -/
 
@@ -571,7 +571,7 @@ private theorem tcDnsMsg_rows :
     obtain ⟨-, hperm, -⟩ := hok _ rfl
     revert hperm
     decide)
-  (pin := 16714217812496468688)
+  (pin := 2323917274116944535)
 
 /-! ## Section 8: The client's query octets (`DnsQueryWire`) -/
 

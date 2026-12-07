@@ -72,7 +72,7 @@ theorem servedOk_decoded (p : Dns.Run.Responder) (on : Dns.Transport)
     (haddr : on = .udp → Dns.UdpReplyAddressing p.permitted p.addresses src dst rs rd)
     (htcp : ∀ c, on = .tcp c → rs = dst ∧ rd = src)
     (hok : ∃ full fb r, Dns.Truncation (Dns.Run.responderLimit p on q) q full fb r rb ∧
-      Dns.AdResponseRule p.authentic r ∧ Dns.Run.ResponderFullOk p q full) :
+      Dns.AdResponseRule p.authentic r ∧ Dns.Run.ResponderFullOk p q full on) :
     Dns.Run.ServedOk p {
       on := on,
       src := src,
@@ -160,7 +160,9 @@ theorem servedOk_bare (p : Dns.Run.Responder) (on : Dns.Transport)
   · intro _ h; rw [had] at h; cases h
   · refine DnsResponderSpec.responderFullOk_iff.mpr
       { cd := hcd, recursion := ⟨false, hra.trans hra_p.symm, ?_⟩, aa := ?_, answers := ⟨?_, ?_⟩,
-        addresses := ?_, notimp := ?_, zones := hzone,
+        addresses := ?_, notimp := ?_,
+        zones := fun h1 h2 h3 h4 h5 z hz =>
+          Dns.Run.servedZoneRules_minimalAny _ (hzone h1 h2 h3 h4 h5 z hz),
         cname_loop := Dns.Run.cnameLoopSignalled_of_no_cname fun x hx => by rw [han] at hx; cases hx }
     · intro _ _ h; rw [hra_p] at h; cases h
     · intro h; rw [haa] at h; cases h

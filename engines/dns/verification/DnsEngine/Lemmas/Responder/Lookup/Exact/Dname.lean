@@ -1,6 +1,7 @@
 import DnsEngine.Lemmas.Resolver.QueryWire
 import DnsEngine.Lemmas.Responder.Lookup.Exact.SameData
 import DnsEngine.Effect.Responder.Resolve.BesideAnswers
+import DnsEngine.Effect.Responder.Resolve.AnsweredType
 import DnsEngine.Effect.Responder.Resolve.Followed
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
@@ -75,15 +76,69 @@ structure NodeNext (MI : responder.Memory M Z R B O S X) (config : responder.Con
   head : SameHead rp rp'
   cname : ∃ c y t, NodeCname MI config held A s z m s' rp' a l c y t
 
-/-- `node` completing the answer: why no CNAME was followed, and the rows
-the QTYPE selects added (`NodeSel`). -/
+/-- What `answered_type` chose for `rp` at the name `m` of zone `z`: `rp.qtype`
+unless `rp.qtype = ANY` and `rp.any = First`, in which case either no row of `z`
+is owned by `m` (and `w = rp.qtype`) or `w` is the TYPE of a row of `z` owned by
+`m`. -/
+def AnsweredSpec (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
+    (rp : responder.write.Reply) (z : Usize) (m : Dns.Name) (w : U16) : Prop :=
+  (rp.any = .All ∨ rp.qtype ≠ responder.resolve.ANY → w = rp.qtype) ∧
+  (rp.any = .First → rp.qtype = responder.resolve.ANY →
+    (w = rp.qtype ∧ ∀ r ∈ recordRows MI s, ∀ y, rrOf (octetsOf MI s) r = some y →
+      r.zone = z → ¬ Dns.Name.Equiv y.name m) ∨
+    (∃ r ∈ recordRows MI s, ∃ y, rrOf (octetsOf MI s) r = some y ∧ r.zone = z ∧
+      Dns.Name.Equiv y.name m ∧ r.kind = w))
+
+theorem answered_type_spec (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder.Config}
+    {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} (hg : StoreGood MI config s)
+    (z at_ : Usize) (m : Dns.Name) (hmv : m.Valid) (hm : StagedName MI s rp at_ m)
+    {w : U16} (h : responder.resolve.Server.answered_type MI s rp z at_ = ok w) :
+    AnsweredSpec MI s rp z m w := by
+  match (DnsEffect.Responder.Resolve.answered_type_effect MI s rp z at_ w).mp h with
+  | .keep (keep := keep) .. =>
+    refine ⟨fun _ => rfl, fun hf ha => ?_⟩
+    rcases keep with hne | hall
+    · exact absurd ha hne
+    · rw [hf] at hall; cases hall
+  | .empty (isAny := isAny) (isFirst := isFirst) (st := st) (view := view) (scan := scan) .. =>
+    refine ⟨fun _ => rfl, fun _ _ => Or.inl ⟨rfl, ?_⟩⟩
+    obtain ⟨rest, hrest⟩ := drop_of_at (hm st view)
+    obtain ⟨o, ho, hiff⟩ := first_at_spec MI hlaw (hg.toW MI none) z st at_ none m rest hmv hrest
+    rw [scan, ok.injEq] at ho; subst ho
+    intro r hr y hy hrz he
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
+    exact (hiff.mp rfl) j hj y hy hrz (fun _ h => by cases h) he
+  | .first (isAny := isAny) (isFirst := isFirst) (st := st) (i := i) (row := row) (view := view)
+      (scan := scan) (read := read) .. =>
+    refine ⟨fun hkeep => ?_, fun _ _ => Or.inr ?_⟩
+    · rcases hkeep with hall | hne
+      · rw [isFirst] at hall; cases hall
+      · exact absurd isAny hne
+    · obtain ⟨rest, hrest⟩ := drop_of_at (hm st view)
+      obtain ⟨hil, y, hfas⟩ := first_at_some MI hlaw hg z st at_ none m rest hmv hrest i scan
+      obtain ⟨_, -, hrec, -⟩ := row_view MI hlaw (hg.toW MI none) i hfas.in_records
+      rw [hrec, ok.injEq] at read; subst read
+      exact ⟨_, List.getElem_mem hil, y, hfas.rr_eq, hfas.zone_eq, hfas.name_equiv, rfl⟩
+
+theorem AnsweredSpec.sel_imp {MI : responder.Memory M Z R B O S X} {s : responder.Server M Z R B O S X}
+    {rp : responder.write.Reply} {z : Usize} {m : Dns.Name} {w : U16}
+    (ha : AnsweredSpec MI s rp z m w) {t : Nat} (ht : Dns.QuestionSelectsType w.val t) :
+    Dns.QuestionSelectsType rp.qtype.val t := by
+  by_cases hq : rp.qtype = responder.resolve.ANY
+  · rw [hq, DnsResponderLookupNegative.ANY_val]
+    exact Or.inr (Or.inl rfl)
+  · rw [← ha.1 (Or.inr hq)]; exact ht
+
+/-- `node` completing the answer: why no CNAME was followed, the TYPE
+`answered_type` picked, and the rows it selects added (`NodeSel`). -/
 structure NodeDone (MI : responder.Memory M Z R B O S X) (config : responder.Config) (held A : List Dns.RR)
     (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (z : Usize) (m : Dns.Name)
     (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) : Prop where
   why : rp.qtype = responder.store.CNAME ∨ rp.qtype = responder.resolve.ANY ∨
     ¬ CnameAt (recordRows MI s) (octetsOf MI s) z m ∨
     BesideAt (recordRows MI s) (octetsOf MI s) z rp.qtype m
-  sel : ∃ Bs ph, NodeSel MI config held A Bs ph (recordRows MI s) (octetsOf MI s) z rp.qtype m rp s' rp'
+  sel : ∃ wanted Bs ph, AnsweredSpec MI s rp z m wanted ∧
+    NodeSel MI config held A Bs ph (recordRows MI s) (octetsOf MI s) z wanted m rp s' rp'
 
 /-- `node` at the name `m` of zone `z` (RFC 1034 4.3.2 step 3a). With QTYPE
 neither CNAME nor `*` and a CNAME row of the zone at `m`: that row's RR goes to
@@ -99,12 +154,12 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
     (r = .Ok .Done → NodeDone MI config held A s rp z m s' rp') := by
   have hg := hI.good
   obtain ⟨b', hb', hbiff⟩ := beside_answers_spec MI hlaw hg z at_ rp.qtype m hmv hm
-  -- the walk over the zone rows: the rows the QTYPE selects at `m`, then Done
-  have hwalk : ∀ {fresh : Bool} {res : core.result.Result responder.resolve.Step responder.resolve.Full},
-      DnsEffect.Responder.Resolve.Node.Walk MI z at_ rp.qtype fresh s rp 0#i32 0#usize res s' rp' →
+  -- the walk over the zone rows: the rows `w` selects at `m`, then Done
+  have hwalk : ∀ {w : U16} {fresh : Bool} {res : core.result.Result responder.resolve.Step responder.resolve.Full},
+      DnsEffect.Responder.Resolve.Node.Walk MI z at_ w fresh s rp 0#i32 0#usize res s' rp' →
       res = .Ok .Done →
-      ∃ Bs ph, NodeSel MI config held A Bs ph (recordRows MI s) (octetsOf MI s) z rp.qtype m rp s' rp' := by
-    intro fresh res walk hdone
+      ∃ Bs ph, NodeSel MI config held A Bs ph (recordRows MI s) (octetsOf MI s) z w m rp s' rp' := by
+    intro w fresh res walk hdone
     have hI' : AInv MI config held .Answer (A ++ []) s rp := by simpa using hI
     obtain ⟨-, Bs, ph, E⟩ := node_walk_ainv MI hlaw hmv A (recordRows MI s) (octetsOf MI s) rp walk [] hI' hz hm
       rfl rfl (SameHead.refl rp) (fun x hx => by simp at hx) (fun r0 hr0 => by simp at hr0) _ hdone
@@ -146,7 +201,8 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
                 staged := fun st h => by have hat := hin.2.2 st h; rw [ht] at hat; exact hat }⟩ }
   | .cnameFull .. =>
     exact ⟨fun a l hal => (by cases hal), fun hst' => (by cases hst')⟩
-  | .noCname (b := b) (st := st) (beside := beside) (view := view) (first := first) (walk := walk) .. =>
+  | .noCname (b := b) (st := st) (w := w) (beside := beside) (view := view) (first := first)
+      (answered := answered) (walk := walk) .. =>
     rw [hb', ok.injEq] at beside; subst beside
     obtain ⟨rest, hrest⟩ := drop_of_at (hm st view)
     obtain ⟨o', ho', hiff⟩ := first_at_spec MI hlaw (hg.toW MI none) z _ at_ (some responder.store.CNAME) m rest
@@ -157,10 +213,17 @@ theorem node_ainv (hlaw : DnsResponderArena.MemoryLawful MI) {config : responder
       obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hc
       exact (hiff.mp rfl) j hj y hy hcz (fun kk hkk => by cases hkk; exact hck) he
     exact ⟨fun a l hal => absurd hal (walk.not_next a l),
-      fun hst' => { why := Or.inr (Or.inr (Or.inl hnoc)), sel := hwalk walk hst' }⟩
-  | .data (beside := beside) (notWanted := notWanted) (walk := walk) .. =>
+      fun hst' =>
+        let ⟨Bs, ph, hsel⟩ := hwalk walk hst'
+        { why := Or.inr (Or.inr (Or.inl hnoc)),
+          sel := ⟨w, Bs, ph, answered_type_spec MI hlaw hg z at_ m hmv hm answered, hsel⟩ }⟩
+  | .data (w := w) (beside := beside) (notWanted := notWanted) (answered := answered) (walk := walk) .. =>
     rw [hb', ok.injEq] at beside; subst beside
-    refine ⟨fun a l hal => absurd hal (walk.not_next a l), fun hst' => { why := ?_, sel := hwalk walk hst' }⟩
+    refine ⟨fun a l hal => absurd hal (walk.not_next a l), fun hst' => ?_⟩
+    obtain ⟨Bs, ph, hsel⟩ := hwalk walk hst'
+    refine {
+      why := ?_,
+      sel := ⟨w, Bs, ph, answered_type_spec MI hlaw hg z at_ m hmv hm answered, hsel⟩ }
     by_cases h1 : rp.qtype = responder.store.CNAME
     · exact Or.inl h1
     · by_cases h2 : rp.qtype = responder.resolve.ANY

@@ -78,7 +78,7 @@ theorem malformed_echo (MI : responder.Memory M Z R B O S X) (self : responder.S
     simp [DnsEffect.Responder.Resolve.echoB, h1, hq]
   obtain ⟨r0, empty⟩ := DnsEffect.Responder.Write.empty_ok Q.opt_present
   rw [DnsEffect.Responder.Resolve.Malformed.eq_echoed empty rop echo hfirst hm hexp,
-    echoReply_of_empty empty]
+    echoReply_of_empty empty, ((DnsEffect.Responder.Write.empty_effect Q.opt_present r0).mp empty).any]
 
 /-! ## A reply written whole serves the octets -/
 

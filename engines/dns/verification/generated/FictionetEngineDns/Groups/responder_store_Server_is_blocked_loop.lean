@@ -5,7 +5,7 @@ public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetEngineDns.Groups.zones_same_label
 public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_resolve_Step
-public import FictionetEngineDns.Groups.responder_write_Reply
+public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_Ask

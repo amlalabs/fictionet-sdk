@@ -55,15 +55,18 @@ structure Whole (query : Slice U8) (flags : Std.U8) (q : responder.read.Query) (
   whole : q.whole = true
   version : Version q o vok
 
-/-- The one question `asked`, the empty reply, and its name expanded into
-the stage (`st` lent out and handed back as `st1`, the length as `o1`). -/
+/-- The one question `asked`, the empty reply, its ANY policy `aa`, and its
+name expanded into the stage (`st` lent out and handed back as `st1`, the
+length as `o1`). -/
 structure Expanded (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
-    (query : Slice U8) (q : responder.read.Query) (asked : responder.read.Asked)
-    (reply : responder.write.Reply) (st : Slice U8) (back : Slice U8 → S) (st1 : Slice U8)
+    (on : responder.Transport) (query : Slice U8) (q : responder.read.Query)
+    (asked : responder.read.Asked) (reply : responder.write.Reply)
+    (aa : responder.write.AnyAnswer) (st : Slice U8) (back : Slice U8 → S) (st1 : Slice U8)
     (o1 : Option Usize) : Prop where
   one : q.qdcount = 1#u16
   first : q.first = some asked
   empty : responder.write.Reply.empty (core.option.Option.is_some q.opt) = ok reply
+  any : responder.write.AnyAnswer.on on = ok aa
   view : MI.coreconvertAsMutSelf_StageSliceU8Inst.as_mut s.arenas.stage = ok (st, back)
   expand : responder.read.expand query asked.name.start st 0#usize = ok (o1, st1)
 
@@ -100,17 +103,19 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       Run MI s on query out ask (.Dropped, s, out)
   | unexpanded {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
-      {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S}
+      {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
+      {back : Slice U8 → S}
       (whole : Whole query flags q op o vok)
-      (expanded : Expanded MI s query q asked reply st back st1 none) :
+      (expanded : Expanded MI s on query q asked reply aa st back st1 none) :
       Run MI s on query out ask
         (.Dropped, { s with arenas := { s.arenas with stage := back st1 } }, out)
   | badVersion {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
-      {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+      {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
+      {back : Slice U8 → S} {len : Usize}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (whole : Whole query flags q op o vok) (versionBad : vok = false)
-      (expanded : Expanded MI s query q asked reply st back st1 (some len))
+      (expanded : Expanded MI s on query q asked reply aa st back st1 (some len))
       (fin : responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } }
         { q with opt := o }
         { reply with
@@ -119,14 +124,16 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
             qname_len := len,
             qtype := asked.kind,
             qclass := asked.class,
-            staged := len } on out = ok res) :
+            staged := len,
+            any := aa } on out = ok res) :
       Run MI s on query out ask res
   | transfer {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
-      {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+      {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
+      {back : Slice U8 → S} {len : Usize}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (whole : Whole query flags q op o vok) (versionOk : vok = true)
-      (expanded : Expanded MI s query q asked reply st back st1 (some len))
+      (expanded : Expanded MI s on query q asked reply aa st back st1 (some len))
       (xfr : transferB asked.kind = true)
       (fin : responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } }
         { q with opt := o }
@@ -136,14 +143,16 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
             qname_len := len,
             qtype := asked.kind,
             qclass := asked.class,
-            staged := len } on out = ok res) :
+            staged := len,
+            any := aa } on out = ok res) :
       Run MI s on query out ask res
   | standard {flags : Std.U8} {q : responder.read.Query} {op : Std.U16}
       {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
-      {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+      {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
+      {back : Slice U8 → S} {len : Usize}
       {res : responder.Outcome × responder.Server M Z R B O S X × Slice U8}
       (whole : Whole query flags q op o vok) (versionOk : vok = true)
-      (expanded : Expanded MI s query q asked reply st back st1 (some len))
+      (expanded : Expanded MI s on query q asked reply aa st back st1 (some len))
       (notXfr : transferB asked.kind = false)
       (std : responder.resolve.Server.standard MI
         { s with arenas := { s.arenas with stage := back st1 } } { q with opt := o }
@@ -152,7 +161,8 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
             qname_len := len,
             qtype := asked.kind,
             qclass := asked.class,
-            staged := len } on out ask = ok res) :
+            staged := len,
+            any := aa } on out ask = ok res) :
       Run MI s on query out ask res
 
 variable {MI : responder.Memory M Z R B O S X}
@@ -195,19 +205,19 @@ theorem of_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
     (run : Run MI s on query out ask res) :
     responder.resolve.Server.answer MI s on query out ask = ok res := by
   unfold responder.resolve.Server.answer
-  cases run with
-  | dropped octet short =>
+  match run with
+  | .dropped (octet := octet) (short := short) .. =>
     rw [octet, bind_ok, short_eq, short]
     simp only [↓reduceIte]
-  | @unsupported flags q op res head opcode notQuery unsup =>
+  | .unsupported (op := op) (head := head) (opcode := opcode) (notQuery := notQuery) (unsup := unsup) .. =>
     head_mpr
     have hq : (op != 0#u16) = true := by simp [notQuery]
     simp only [opcode, bind_ok, hq, ↓reduceIte, unsup]
-  | @malformed flags q op res head opcode isQuery notWhole mal =>
+  | .malformed (op := op) (head := head) (opcode := opcode) (isQuery := isQuery) (notWhole := notWhole) (mal := mal) .. =>
     head_mpr
     have hq : (op != 0#u16) = false := by simp [isQuery]
     simp only [opcode, bind_ok, hq, Bool.false_eq_true, ↓reduceIte, notWhole, mal]
-  | @count flags q op o vok r res whole notOne empty fin =>
+  | .count (q := q) (op := op) (vok := vok) (whole := whole) (notOne := notOne) (empty := empty) (fin := fin) .. =>
     have hc := count_ok q.qdcount vok
     whole_mpr
     all_goals
@@ -215,46 +225,46 @@ theorem of_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
       rw [hc]
       simp only [eq_true hn, ite_true, bind_ok, empty]
       exact fin
-  | @noQuestion flags q op o vok whole one noFirst =>
+  | .noQuestion (q := q) (op := op) (whole := whole) (one := one) (noFirst := noFirst) .. =>
     whole_mpr
     all_goals
       have hn : (q.qdcount != 1#u16) = false := by simp [one]
       simp only [hn, Bool.false_eq_true, ↓reduceIte, noFirst]
-  | @unexpanded flags q op o vok asked reply st st1 back whole expanded =>
+  | .unexpanded (q := q) (op := op) (whole := whole) (expanded := expanded) .. =>
     have one := expanded.one; have first := expanded.first; have empty := expanded.empty
-    have view := expanded.view; have expand := expanded.expand
+    have any := expanded.any; have view := expanded.view; have expand := expanded.expand
     whole_mpr
     all_goals
       have hn : (q.qdcount != 1#u16) = false := by simp [one]
-      simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+      simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
         uncurry_apply_pair]
-  | @badVersion flags q op o vok asked reply st st1 back len res whole versionBad expanded fin =>
+  | .badVersion (q := q) (op := op) (whole := whole) (versionBad := versionBad) (expanded := expanded) (fin := fin) .. =>
     have one := expanded.one; have first := expanded.first; have empty := expanded.empty
-    have view := expanded.view; have expand := expanded.expand
+    have any := expanded.any; have view := expanded.view; have expand := expanded.expand
     whole_mpr
     all_goals
       have hn : (q.qdcount != 1#u16) = false := by simp [one]
-      simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+      simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
         uncurry_apply_pair, versionBad, Bool.false_eq_true]
       rw [← first]; exact fin
-  | @transfer flags q op o vok asked reply st st1 back len res whole versionOk expanded xfr fin =>
+  | .transfer (q := q) (op := op) (whole := whole) (versionOk := versionOk) (expanded := expanded) (xfr := xfr) (fin := fin) .. =>
     have one := expanded.one; have first := expanded.first; have empty := expanded.empty
-    have view := expanded.view; have expand := expanded.expand
+    have any := expanded.any; have view := expanded.view; have expand := expanded.expand
     whole_mpr
     all_goals
       have hn : (q.qdcount != 1#u16) = false := by simp [one]
-      simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+      simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
         uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
       rw [transfer_eq, xfr]
       simp only [↓reduceIte]
       rw [← first]; exact fin
-  | @standard flags q op o vok asked reply st st1 back len res whole versionOk expanded notXfr std =>
+  | .standard (q := q) (op := op) (whole := whole) (versionOk := versionOk) (expanded := expanded) (notXfr := notXfr) (std := std) .. =>
     have one := expanded.one; have first := expanded.first; have empty := expanded.empty
-    have view := expanded.view; have expand := expanded.expand
+    have any := expanded.any; have view := expanded.view; have expand := expanded.expand
     whole_mpr
     all_goals
       have hn : (q.qdcount != 1#u16) = false := by simp [one]
-      simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+      simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
         uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
       rw [transfer_eq, notXfr]
       simp only [Bool.false_eq_true, ↓reduceIte]
@@ -305,10 +315,11 @@ theorem to_run {s : responder.Server M Z R B O S X} {on : responder.Transport} {
           | some asked =>
             simp only [hf] at h
             obtain ⟨reply, empty, h⟩ := bind_inv h
+            obtain ⟨aa, any, h⟩ := bind_inv h
             obtain ⟨⟨st, back⟩, view, h⟩ := bind_inv h
             obtain ⟨⟨o1, st1⟩, expand, h⟩ := bind_inv h
-            have expanded : Expanded MI s query q asked reply st back st1 o1 :=
-              { one := one, first := hf, empty := empty, view := view, expand := expand }
+            have expanded : Expanded MI s on query q asked reply aa st back st1 o1 :=
+              { one := one, first := hf, empty := empty, any := any, view := view, expand := expand }
             simp only [uncurry_apply_pair] at h
             cases o1 with
             | none =>
@@ -419,9 +430,10 @@ of the BADVERS reply echoing the question. -/
 theorem eq_badVersion {s : responder.Server M Z R B O S X} {on : responder.Transport}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
     {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
-    {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+    {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
+    {back : Slice U8 → S} {len : Usize}
     (whole : Whole query flags q op o vok) (versionBad : vok = false)
-    (expanded : Expanded MI s query q asked reply st back st1 (some len)) :
+    (expanded : Expanded MI s on query q asked reply aa st back st1 (some len)) :
     responder.resolve.Server.answer MI s on query out ask =
       responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } }
         { q with opt := o }
@@ -431,13 +443,14 @@ theorem eq_badVersion {s : responder.Server M Z R B O S X} {on : responder.Trans
             qname_len := len,
             qtype := asked.kind,
             qclass := asked.class,
-            staged := len } on out := by
+            staged := len,
+            any := aa } on out := by
   have one := expanded.one; have first := expanded.first; have empty := expanded.empty
-  have view := expanded.view; have expand := expanded.expand
+  have any := expanded.any; have view := expanded.view; have expand := expanded.expand
   whole_eq
   all_goals
     have hn : (q.qdcount != 1#u16) = false := by simp [one]
-    simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+    simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
       uncurry_apply_pair, versionBad, Bool.false_eq_true]
 
 /-- One question staged as `len` octets, VERSION 0, AXFR or IXFR: `finish`
@@ -445,9 +458,10 @@ of the REFUSED reply echoing the question. -/
 theorem eq_transfer {s : responder.Server M Z R B O S X} {on : responder.Transport}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
     {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
-    {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+    {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
+    {back : Slice U8 → S} {len : Usize}
     (whole : Whole query flags q op o vok) (versionOk : vok = true)
-    (expanded : Expanded MI s query q asked reply st back st1 (some len))
+    (expanded : Expanded MI s on query q asked reply aa st back st1 (some len))
     (xfr : transferB asked.kind = true) :
     responder.resolve.Server.answer MI s on query out ask =
       responder.write.Server.finish MI { s with arenas := { s.arenas with stage := back st1 } }
@@ -458,13 +472,14 @@ theorem eq_transfer {s : responder.Server M Z R B O S X} {on : responder.Transpo
             qname_len := len,
             qtype := asked.kind,
             qclass := asked.class,
-            staged := len } on out := by
+            staged := len,
+            any := aa } on out := by
   have one := expanded.one; have first := expanded.first; have empty := expanded.empty
-  have view := expanded.view; have expand := expanded.expand
+  have any := expanded.any; have view := expanded.view; have expand := expanded.expand
   whole_eq
   all_goals
     have hn : (q.qdcount != 1#u16) = false := by simp [one]
-    simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+    simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
       uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
     rw [transfer_eq, xfr]
     simp only [↓reduceIte]
@@ -474,9 +489,10 @@ with the reply echoing the question. -/
 theorem eq_standard {s : responder.Server M Z R B O S X} {on : responder.Transport}
     {query out : Slice U8} {ask : responder.Ask} {flags : Std.U8} {q : responder.read.Query}
     {op : Std.U16} {o : Option responder.read.Opt} {vok : Bool} {asked : responder.read.Asked}
-    {reply : responder.write.Reply} {st st1 : Slice U8} {back : Slice U8 → S} {len : Usize}
+    {reply : responder.write.Reply} {aa : responder.write.AnyAnswer} {st st1 : Slice U8}
+    {back : Slice U8 → S} {len : Usize}
     (whole : Whole query flags q op o vok) (versionOk : vok = true)
-    (expanded : Expanded MI s query q asked reply st back st1 (some len))
+    (expanded : Expanded MI s on query q asked reply aa st back st1 (some len))
     (notXfr : transferB asked.kind = false) :
     responder.resolve.Server.answer MI s on query out ask =
       responder.resolve.Server.standard MI
@@ -486,13 +502,14 @@ theorem eq_standard {s : responder.Server M Z R B O S X} {on : responder.Transpo
             qname_len := len,
             qtype := asked.kind,
             qclass := asked.class,
-            staged := len } on out ask := by
+            staged := len,
+            any := aa } on out ask := by
   have one := expanded.one; have first := expanded.first; have empty := expanded.empty
-  have view := expanded.view; have expand := expanded.expand
+  have any := expanded.any; have view := expanded.view; have expand := expanded.expand
   whole_eq
   all_goals
     have hn : (q.qdcount != 1#u16) = false := by simp [one]
-    simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, view, expand, bind_ok,
+    simp only [hn, Bool.false_eq_true, ↓reduceIte, first, empty, any, view, expand, bind_ok,
       uncurry_apply_pair, versionOk, eq_self_iff_true, ite_true, ↓reduceIte]
     rw [transfer_eq, notXfr]
     simp only [Bool.false_eq_true, ↓reduceIte]

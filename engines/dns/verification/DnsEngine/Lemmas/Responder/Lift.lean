@@ -108,10 +108,10 @@ theorem new_empty (MI : responder.Memory M Z R B O S X)
     (s : responder.Server M Z R B O S X)
     (run : responder.Server.new MI config arenas = ok (some s)) :
     NewEmpty MI config arenas s := by
-  cases (DnsEffect.Responder.new_effect MI config arenas _).mp run with
-  | made big sized viewStage _ _ _ fields =>
-    cases sized with
-    | sized viewOctets viewSections least most _ _ =>
+  match (DnsEffect.Responder.new_effect MI config arenas _).mp run with
+  | .made (big := big) (sized := sized) (viewStage := viewStage) (fields := fields) .. =>
+    match sized with
+    | .sized (viewOctets := viewOctets) (viewSections := viewSections) (least := least) (most := most) .. =>
       have hdata : dataOf MI s = ⟨[], []⟩ := by
         simp [dataOf, zoneRows, recordRows, fields.zones_len, fields.records_len]
       exact {
@@ -173,7 +173,7 @@ theorem udp_of_answer {MI : responder.Memory M Z R B O S X}
     A.Good config s' ∧ dataOf MI s' = dataOf MI s ∧
     ∃ ss, CallServes conns (.udp l r addresses q out ask) a ss ∧
       ∀ x ∈ ss, Dns.Run.ServedOk ((respOf config addresses).withData (dataOf MI s)) x := by
-  obtain ⟨_, ⟨w, hw, hww⟩, hout, _hr4⟩ := hf; obtain ⟨hout', hq⟩ := _hr4
+  obtain ⟨_, hout, _hr4⟩ := hf; obtain ⟨hout', hq⟩ := _hr4
   cases a with
   | udp o out' rep =>
     obtain ⟨hans, hrep⟩ := hc
@@ -198,7 +198,16 @@ theorem udp_of_answer {MI : responder.Memory M Z R B O S X}
       subst hx
       cases hrs : res with
       | none =>
-        exact absurd (hnone.mp hrs).2 (fun h => h w hw hww)
+        have hnotdir : ¬ Dns.Run.DirectedToResponder ((respOf config addresses).withData (dataOf MI s))
+            { on := .udp, src := epOf r, dst := epOf l, query := wireOf q.val, reply := none,
+              sessionUnavailable := false } := by
+          intro hdir
+          obtain ⟨hown, hng⟩ := hdir.2 rfl
+          rcases hnone.mp hrs with hno | hgrp
+          · exact hno hown
+          · exact Bool.false_ne_true (hng.symm.trans hgrp)
+        exact ⟨fun hd => absurd hd hnotdir, fun hd => absurd hd hnotdir,
+          fun hd => absurd hd hnotdir, fun _ _ _ h => by cases h⟩
       | some u =>
         exact hs.2 (epOf r) (epOf l) (epOf u.local) (epOf u.remote)
           (fun _ => haddr u hrs) (fun c hc => by cases hc)

@@ -142,7 +142,8 @@ def respOf (config : responder.Config) (addresses : Slice Address) : Dns.Run.Res
     authentic := fun _ => False
     permitted := fun a => a ∈ ownOf addresses
     addresses := ownOf addresses
-    udpPayload := config.udp_payload.val }
+    udpPayload := min config.udp_payload.val config.nocookie_udp_bytes_max.val
+    minimalAnyOnUdp := true }
 
 /-! ## Calls and runs -/
 
@@ -196,8 +197,8 @@ holds the largest reply (a TCP frame's 65,535 octets; `out` of a TCP call
 one frame more); and every slice is far from the end of the address
 space. -/
 def CallFits (addresses : Slice Address) : Call → Prop
-  | .udp l _ addrs query out _ =>
-      addrs = addresses ∧ (∃ a ∈ addresses.val, a.wide = l.wide) ∧
+  | .udp _ _ addrs query out _ =>
+      addrs = addresses ∧
       65535 ≤ out.length ∧ out.length + 65600 ≤ Usize.max ∧ query.length + 65600 ≤ Usize.max
   | .tcp _ stream out buffer _ =>
       65537 ≤ out.length ∧ out.length + 65600 ≤ Usize.max ∧

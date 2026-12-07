@@ -296,7 +296,7 @@ theorem done_absent (hlaw : DnsResponderArena.MemoryLawful MI)
     exact hrules full qn
   rcases hout with ⟨k, -, -, ⟨-, -, hw, hnx⟩⟩ | ⟨-, hnx⟩
   · by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
-    · obtain ⟨cn, -, hwc⟩ := hw hwo
+    · obtain ⟨wanted, cn, -, -, hwc⟩ := hw hwo
       obtain ⟨L, hB, _, hrc1, haa1, ⟨N, hN, hNs⟩, -, hno5⟩ := hwc.1 rfl
       have hNx : ∀ x ∈ N, ∃ y, y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 ∧
           x = { y with «name» := m } := by

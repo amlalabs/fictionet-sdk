@@ -154,6 +154,7 @@ structure Moves (MI : responder.Memory M Z R B O S X) (k : Nat) (s : responder.S
   qtype : rp'.qtype = rp.qtype
   qclass : rp'.qclass = rp.qclass
   opt : rp'.opt = rp.opt
+  any : rp'.any = rp.any
   room : Room MI s rp → Room MI s' rp'
 
 theorem Moves.refl (MI : responder.Memory M Z R B O S X) {k : Nat} (s : responder.Server M Z R B O S X)
@@ -166,6 +167,7 @@ theorem Moves.refl (MI : responder.Memory M Z R B O S X) {k : Nat} (s : responde
     qtype := rfl,
     qclass := rfl,
     opt := rfl,
+    any := rfl,
     room := id }
 
 theorem Moves.trans {MI : responder.Memory M Z R B O S X} {k : Nat} {s s1 s2 : responder.Server M Z R B O S X}
@@ -179,6 +181,7 @@ theorem Moves.trans {MI : responder.Memory M Z R B O S X} {k : Nat} {s s1 s2 : r
     qtype := h2.qtype.trans h1.qtype,
     qclass := h2.qclass.trans h1.qclass,
     opt := h2.opt.trans h1.opt,
+    any := h2.any.trans h1.any,
     room := (fun h => h2.room (h1.room h)) }
 
 /-! ## The stage and the sections -/
@@ -198,7 +201,7 @@ theorem Moves.ofKeeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : re
     {rp rp' : responder.write.Reply} (h : Keeps MI k s s') (hk : k ≤ rp'.staged.val)
     (qname_len : rp'.qname_len = rp.qname_len := by rfl) (echo : rp'.echo = rp.echo := by rfl)
     (qtype : rp'.qtype = rp.qtype := by rfl) (qclass : rp'.qclass = rp.qclass := by rfl)
-    (opt : rp'.opt = rp.opt := by rfl)
+    (opt : rp'.opt = rp.opt := by rfl) (any : rp'.any = rp.any := by rfl)
     (counts : rp'.answers.val + rp'.authorities.val + rp'.glue.val + rp'.extra.val ≤
       rp.answers.val + rp.authorities.val + rp.glue.val + rp.extra.val := by exact le_refl _) :
     Moves MI k s rp s' rp' :=
@@ -210,6 +213,7 @@ theorem Moves.ofKeeps {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : re
     qtype := qtype,
     qclass := qclass,
     opt := opt,
+    any := any,
     room := h.room counts }
 
 /-- `Moves` from `rp0`, for `rp` whose question and OPT are `rp0`'s and whose
@@ -218,7 +222,8 @@ theorem Moves.from {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : respo
     {rp0 rp rp' : responder.write.Reply} (h : Moves MI k s rp0 s' rp')
     (qname_len : rp0.qname_len = rp.qname_len := by rfl) (echo : rp0.echo = rp.echo := by rfl)
     (qtype : rp0.qtype = rp.qtype := by rfl) (qclass : rp0.qclass = rp.qclass := by rfl)
-    (opt : rp0.opt = rp.opt := by rfl) (room : Room MI s rp → Room MI s rp0 := by exact id) :
+    (opt : rp0.opt = rp.opt := by rfl) (any : rp0.any = rp.any := by rfl)
+    (room : Room MI s rp → Room MI s rp0 := by exact id) :
     Moves MI k s rp s' rp' :=
   {
     keeps := h.keeps,
@@ -228,6 +233,7 @@ theorem Moves.from {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : respo
     qtype := h.qtype.trans qtype,
     qclass := h.qclass.trans qclass,
     opt := h.opt.trans opt,
+    any := h.any.trans any,
     room := fun r => h.room (room r) }
 
 /-- `Moves` to `rp'`, whose question and OPT are `rp0`'s and whose room is
@@ -237,7 +243,8 @@ theorem Moves.to {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : respond
     (staged : k ≤ rp0.staged.val → k ≤ rp'.staged.val := by exact id)
     (qname_len : rp'.qname_len = rp0.qname_len := by rfl) (echo : rp'.echo = rp0.echo := by rfl)
     (qtype : rp'.qtype = rp0.qtype := by rfl) (qclass : rp'.qclass = rp0.qclass := by rfl)
-    (opt : rp'.opt = rp0.opt := by rfl) (room : Room MI s' rp0 → Room MI s' rp' := by exact id) :
+    (opt : rp'.opt = rp0.opt := by rfl) (any : rp'.any = rp0.any := by rfl)
+    (room : Room MI s' rp0 → Room MI s' rp' := by exact id) :
     Moves MI k s rp s' rp' :=
   {
     keeps := h.keeps,
@@ -247,6 +254,7 @@ theorem Moves.to {MI : responder.Memory M Z R B O S X} {k : Nat} {s s' : respond
     qtype := qtype.trans h.qtype,
     qclass := qclass.trans h.qclass,
     opt := opt.trans h.opt,
+    any := any.trans h.any,
     room := fun r => room (h.room r) }
 
 /-- Copying `len` octets of `x` from `fr` into the stage at `dst`, at or past

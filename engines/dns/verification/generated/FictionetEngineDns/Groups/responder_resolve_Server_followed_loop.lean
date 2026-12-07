@@ -8,7 +8,7 @@ public import FictionetEngineDns.Groups.responder_read_Opt
 public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_resolve_OPT_ROOM
 public import FictionetEngineDns.Groups.responder_resolve_Step
-public import FictionetEngineDns.Groups.responder_write_Reply
+public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_write_SERVFAIL
 public import FictionetEngineDns.Groups.responder_Config
 public import FictionetEngineDns.Groups.responder_Arenas

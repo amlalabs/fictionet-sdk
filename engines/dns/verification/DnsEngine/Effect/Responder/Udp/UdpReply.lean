@@ -4,35 +4,33 @@ import Library
 /-! # `responder::udp::udp_reply`, the one place proofs read it
 
 `udp_reply` picks the endpoints of the reply to a UDP query from `remote` to
-`local`: back to `remote`, from `local` when the server holds its address
-(`own`), else from `local`'s port on the first address of its family
-(`same_family`), else no reply. -/
+`local`: no reply when `remote` is a group address (`group`) or `local`'s
+address is not one of the server's (`own`), otherwise back to `remote` from
+`local`. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
-set_option linter.unusedTactic false
 
 namespace DnsEffect.Responder.Udp
-
 
 /-- What `udp_reply` answers, one constructor per outcome. -/
 inductive Reply (local_ remote : Endpoint) (addresses : Slice Address) :
     Option responder.udp.UdpReply → Prop
-  /-- The server holds `local`'s address: the reply goes from `local`. -/
-  | own {r : responder.udp.UdpReply} (owned : responder.udp.own local_ addresses = ok true)
-      (loc : r.«local» = local_) (rem : r.remote = remote) : Reply local_ remote addresses (some r)
-  /-- It does not, but holds an address of `local`'s family: the reply goes
-  from that address, at `local`'s port. -/
-  | family {own : Address} {r : responder.udp.UdpReply}
-      (notOwned : responder.udp.own local_ addresses = ok false)
-      (found : responder.udp.same_family local_ addresses = ok (some own))
-      (loc : r.«local» = { local_ with addr := own.addr, wide := own.wide })
-      (rem : r.remote = remote) : Reply local_ remote addresses (some r)
-  /-- It holds neither: no reply. -/
-  | none (notOwned : responder.udp.own local_ addresses = ok false)
-      (found : responder.udp.same_family local_ addresses = ok none) :
+  /-- The query came from a group address: no reply. -/
+  | group (isGroup : responder.udp.group remote = ok true) :
+      Reply local_ remote addresses none
+  /-- The query is not from a group address and the server holds `local`'s
+  address: the reply goes from `local` to `remote`. -/
+  | own {r : responder.udp.UdpReply}
+      (notGroup : responder.udp.group remote = ok false)
+      (owned : responder.udp.own local_ addresses = ok true)
+      (loc : r.«local» = local_) (rem : r.remote = remote) :
+      Reply local_ remote addresses (some r)
+  /-- The query is not from a group address and the server does not hold
+  `local`'s address: no reply. -/
+  | notOwned (notGroup : responder.udp.group remote = ok false)
+      (notOwned : responder.udp.own local_ addresses = ok false) :
       Reply local_ remote addresses none
 
 /-- The effect lemma of `udp::udp_reply`. -/
@@ -42,58 +40,42 @@ theorem udp_reply_effect (local_ remote : Endpoint) (addresses : Slice Address)
   constructor
   · intro e
     unfold responder.udp.udp_reply at e
-    obtain ⟨b, hb, e⟩ := Library.bind_eq_ok.mp e
-    cases b with
+    obtain ⟨g, hg, e⟩ := Library.bind_eq_ok.mp e
+    cases g with
     | true =>
       simp only [↓reduceIte, ok.injEq] at e
       subst e
-      exact .own hb rfl rfl
+      exact .group hg
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at e
-      obtain ⟨f, hf, e⟩ := Library.bind_eq_ok.mp e
-      cases f with
-      | none =>
-        simp only [ok.injEq] at e
+      obtain ⟨b, hb, e⟩ := Library.bind_eq_ok.mp e
+      cases b with
+      | true =>
+        simp only [↓reduceIte, ok.injEq] at e
         subst e
-        exact .none hb hf
-      | some own =>
-        simp only [ok.injEq] at e
+        exact .own hg hb rfl rfl
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at e
         subst e
-        exact .family hb hf rfl rfl
+        exact .notOwned hg hb
   · intro w
     unfold responder.udp.udp_reply
-    cases w with
-    | @own r owned loc rem =>
+    match w with
+    | .group (isGroup := isGroup) =>
+      rw [isGroup, bind_ok]
+      rfl
+    | .own (r := r) (notGroup := notGroup) (owned := owned) (loc := loc) (rem := rem) =>
+      rw [notGroup, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte]
       rw [owned, bind_ok]
-      simp only [↓reduceIte, ok.injEq]
-      cases r; simp_all
-    | @family own r notOwned found loc rem =>
-      rw [notOwned, bind_ok]
+      simp only [↓reduceIte, ok.injEq, Option.some.injEq]
+      cases r
+      simp only [responder.udp.UdpReply.mk.injEq]
+      exact ⟨loc.symm, rem.symm⟩
+    | .notOwned (notGroup := notGroup) (notOwned := notOwned) =>
+      rw [notGroup, bind_ok]
       simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [found, bind_ok]
-      simp only [ok.injEq]
-      cases r; simp_all
-    | none notOwned found =>
       rw [notOwned, bind_ok]
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [found, bind_ok]
-
-end DnsEffect.Responder.Udp
-
-namespace DnsEffect.Responder.Udp
-
-/-- `udp_reply` answers once `own` and `same_family` do. -/
-theorem udp_reply_answers (local_ remote : Endpoint) (addresses : Slice Address) {b : Bool}
-    {o : Option Address} (owned : responder.udp.own local_ addresses = ok b)
-    (found : responder.udp.same_family local_ addresses = ok o) :
-    ∃ r, responder.udp.udp_reply local_ remote addresses = ok r := by
-  unfold responder.udp.udp_reply
-  rw [owned, bind_ok]
-  cases b with
-  | true => exact ⟨_, rfl⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [found, bind_ok]
-    cases o <;> exact ⟨_, rfl⟩
+      rfl
 
 end DnsEffect.Responder.Udp

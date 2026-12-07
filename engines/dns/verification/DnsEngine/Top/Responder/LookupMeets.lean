@@ -30,12 +30,12 @@ variable {M Z R B O S X : Type}
 /-- `DoneGroups.zones`: every served zone's rules (`Dns.Run.ServedZoneRules`)
 for every complete answer. -/
 theorem done_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
         ∀ z ∈ ((respOf config addresses).withData (dataOf MI s)).zones,
           Dns.Run.ServedZoneRules ((respOf config addresses).withData (dataOf MI s)).zones m
-            (fullOf config.udp_payload Q rp1 q L) z := by
-  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc addresses z hz
+            (fullOf config.udp_payload Q rp1 q L) z (DnsResponderEchoed.isUdp on) := by
+  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc addresses z hz
   have hW := DnsResponderLookupAbsentDone.wildcard_group MI hlaw hc addresses z hz
   have hN := DnsResponderLookupAbsentDone.negative_group MI hlaw hc addresses z hz
   have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
@@ -60,7 +60,10 @@ theorem done_zones (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     (fullOf config.udp_payload Q rp1 q L) rfl hfr hfa z hz'
   have D := DnsResponderLookupChain.ds_group MI hlaw m q hq1 ask hF I0 hrc0 hn0 hkind hclass hb
     (fullOf config.udp_payload Q rp1 q L) rfl hfn hfr hfa z hz'
-  refine ⟨E.1, DnsResponderLookupChain.zoneWildcardRules_of_parts' _ _ _ _ _ _
+  have hany : DnsResponderLookupAbsent.isFirst (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).any =
+      (DnsResponderEchoed.isUdp on) := by cases on <;> rfl
+  rw [hany] at E
+  refine ⟨E.1, DnsResponderLookupChain.zoneWildcardRules_of_parts' _ _ _ _ _ _ (DnsResponderEchoed.isUdp on)
     (fun qn hqn hcl n han hzc => (E.2 qn hqn hcl n han hzc).1)
     (fun qn hqn hcl n han hzc => hW qn hqn hcl n han hzc.1)
     (fun qn hqn hcl n han hzc => (E.2 qn hqn hcl n han hzc).2), hN, D⟩
@@ -71,10 +74,10 @@ section: the authority, glue and other address sections from
 section from `done_answerSep`. -/
 theorem done_noDup (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
     (han : AnswerNoDup MI) :
-    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
         (fullOf config.udp_payload Q rp1 q L).records.Pairwise (fun a b => ¬ Dns.SameRR a b) := by
-  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc
+  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
   obtain ⟨hns, hgl, hex⟩ := DnsResponderLookupNoDup.done_tail MI hlaw hc
   exact DnsResponderLookupSets.done_noDup_of MI hlaw hc (han hc) hns hgl hex fun a ha b hb =>
     DnsResponderLookupMisc.done_answerSep MI hlaw hc a ha b
@@ -85,10 +88,11 @@ referral there is no glue; in a referral each glue address is the target of
 a cut's NS RR at or below the cut's owner (`RefAddr .Glue`), and that NS RR
 is required. -/
 theorem done_glue_of_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s : responder.Server M Z R B O S X} {query : Slice U8} {ask : responder.Ask}
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L)
+    {L : Secs} (hc : DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L)
     (hauth : ∀ r ∈ L.ns, Dns.AuthorityRequired m (fullOf config.udp_payload Q rp1 q L) r) :
     ∀ r ∈ L.gl, Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r := by
   intro y hy
@@ -107,10 +111,10 @@ a complete answer whose answer section holds a CNAME loop from a question
 of QTYPE neither CNAME nor ANY is not NOERROR
 (`DnsResponderLookupChain.loop_group`). -/
 theorem done_loopSignalled (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-      DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+      DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
         Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L) := by
-  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc
+  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc
   have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
   have hg := hc.good; have hd := hc.decode; have hq1 := hc.question_eq; have hcls := hc.class_ok

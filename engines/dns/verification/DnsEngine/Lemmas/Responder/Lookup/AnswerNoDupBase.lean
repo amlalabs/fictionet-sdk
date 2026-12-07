@@ -40,8 +40,8 @@ variable {M Z R B O S X : Type}
 /-- No two copies of one RR in the answer section of a complete answer
 (RFC 2181 5), the premise of `done_noDup`. -/
 def AnswerNoDup (MI : responder.Memory M Z R B O S X) : Prop :=
-  ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DnsResponderLookupContent.DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       L.an.Pairwise (fun a b => ¬ Dns.SameRR a b)
 
 end DnsResponderLookupMeets
@@ -384,8 +384,8 @@ theorem node_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     refine ⟨A, hI, hnd, fun hft b hb => ?_⟩
     have hl : A.length = 0 := by rw [ainv_len hI, hf hft]; rfl
     exact absurd (List.length_pos_of_mem hb) (by omega)
-  cases (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
-  | @cname b st0 c d s1 rp1 row beside wanted view first add read =>
+  match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
+  | .cname (d := d) (row := row) .. =>
     have hNx392 := hnext d row.data_len rfl
     obtain ⟨c, y, _, hNx392c⟩ := hNx392.cname
     have hc := hNx392c.mem
@@ -400,10 +400,10 @@ theorem node_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     have htype := (DnsResponderStore.sameRRSet_iff.mp hsr.1).type
     have hx5 : x.type.val = 5 := by rw [htype]; exact hy5
     exact hnc x hx hx5 (DnsResponderStore.eqv_trans heq hym)
-  | cnameFull beside wanted view first add => cases hst
-  | noCname beside wanted view first walk =>
+  | .cnameFull .. => cases hst
+  | .noCname (walk := walk) .. =>
     exact node_walk_nd MI hlaw walk (hK0 _ (fun hf => by simpa using hf)) hz st hst
-  | data beside notWanted walk =>
+  | .data (walk := walk) .. =>
     exact node_walk_nd MI hlaw walk (hK0 _ (fun hf => by simpa using hf)) hz st hst
 
 /-! ## The wildcard -/
@@ -448,10 +448,10 @@ wildcard's name `src`, copied with the name `m` as owner (RFC 4592 3.3.1),
 each once and in row order, so no two copies of one RR when none of them is
 a copy of an RR of `A0` (`Apart`). -/
 theorem wildcard_walk_nd (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {z at_ len star : Usize} {qtype : U16} {cname : Bool}
+    {config : responder.Config} {held : List Dns.RR} {z at_ len star : Usize} {qtype wanted : U16} {cname : Bool}
     (m src : Dns.Name) (A0 : List Dns.RR) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     {next : Option (Usize × Usize)} {added : I32} {i : Usize} {r s' rp'}
-    (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype cname s rp next added i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype wanted cname s rp next added i r s' rp') :
     z.val < s.zones_len.val → NameIs MI s rp at_ len m →
       (∀ st, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st →
         Dns.Wire.At (wireOf (st.val.take rp.staged.val)) star.val src.flat) → src.Valid →

@@ -365,9 +365,9 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI)
   have hout := DnsResponderLookupAbsent.absent_spec MI hlaw (hW.head MI) hW.rcode z hzlen at_ len m hW.named ask habs
   have hf := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl
   have hcl : (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.1 = qn.qclass := Fin.ext (by rw [hzc, hW.qclass])
-  have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
+  have hwild : ∀ src wanted cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype wanted cn src m A (first || rp.aa)
       (.Ok (.Next a l)) s1 rp1 → ∃ A1 t, WalkInv MI config held Zs q qn (V ++ [m]) A1 t false s1 rp1 a l := by
-    intro src cn hw
+    intro src wanted cn hw
     obtain ⟨t, L, w⟩ := hw.2 a l rfl
     have hni := w.nameAt; have hinv := w.inv; have hB := w.built; have hrc1 := w.rcode; have haa1 := w.aa
     obtain ⟨N, hN, hNs⟩ := w.wildAn
@@ -376,7 +376,7 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI)
     have hat := hcr.atSrc; have hy5 := hcr.isCname; have hyt := hcr.target
     have h5 : qn.qtype.val ≠ Dns.RRType.cname := by rw [← hW.qtype]; exact hq5
     have h255 : qn.qtype.val ≠ Dns.RRType.any := by rw [← hW.qtype]; exact hq255
-    have hsrc : ∀ j y, DnsResponderLookupNegative.AtSrc MI s1 z rp.qtype cn src j y →
+    have hsrc : ∀ j y, DnsResponderLookupNegative.AtSrc MI s1 z wanted cn src j y →
         y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 ∧ Dns.Name.Equiv y.name src := by
       intro j y hat
       obtain ⟨hj, hy, hyz, hys, -⟩ := DnsResponderLookupNegative.AtSrc.keeps' hmv.keeps hat
@@ -477,8 +477,8 @@ theorem next_absent (hlaw : DnsResponderArena.MemoryLawful MI)
   rcases hout with ⟨k, -, -, _hk⟩ | ⟨-, hnx⟩
   · obtain ⟨-, -, hw, hnx⟩ := _hk
     by_cases hwo : DnsResponderLookupAbsent.Occupied MI s z (Dns.wildcardLabel :: m.drop k)
-    · obtain ⟨cn, -, hw'⟩ := hw hwo
-      exact hwild _ cn hw'
+    · obtain ⟨wanted, cn, -, -, hw'⟩ := hw hwo
+      exact hwild _ wanted cn hw'
     · exact absurd rfl ((hnx hwo).2 a l)
   · exact absurd rfl (hnx.2 a l)
 
@@ -496,11 +496,12 @@ theorem walk_next (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = 
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
     (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) {a l : Usize} {s1 rp1}
     (h : responder.resolve.Server.one_name MI s rp at_ len first ask = ok (.Ok (.Next a l), s1, rp1)) :
-    ∃ A1 t, WalkInv MI config held Zs q qn (V ++ [m]) A1 t false s1 rp1 a l := by
+    rp1.any = rp.any ∧ ∃ A1 t, WalkInv MI config held Zs q qn (V ++ [m]) A1 t false s1 rp1 a l := by
   have hg := hW.ainv.good
   obtain ⟨Ls, hLs⟩ := stageLen_of MI hlaw s
   obtain ⟨hmv, -⟩ := DnsResponderLookupFrame.one_name_moves MI hlaw _ Ls s rp at_ len first ask le_rfl hLs
     (DnsResponderLookup.storeGood_rowsShort MI hlaw hg) (name_in MI hlaw hW.named hLs) h
+  refine ⟨hmv.any, ?_⟩
   have hdat : (dataOf MI s1).zones = (dataOf MI s).zones := by rw [(keeps_good MI hmv.keeps hg).2]
   have hon := DnsResponderLookupNegative.one_name_cases MI s rp at_ len first ask h (.Next a l) rfl
   cases hon with
@@ -517,18 +518,23 @@ theorem walk_done (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = 
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
     (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len) {s' rp'}
     (h : responder.resolve.Server.one_name MI s rp at_ len first ask = ok (.Ok .Done, s', rp')) :
-    WalkOut MI Zs q qn V [m] first s' rp' := by
+    WalkOut MI Zs q qn V [m] first s' rp' (DnsResponderLookupAbsent.isFirst rp.any) := by
   have hon := DnsResponderLookupNegative.one_name_cases MI s rp at_ len first ask h .Done rfl
   cases hon with
-  | loop hf hfol => exact done_loop MI hlaw hW hf hfol
-  | outsideFirst hf hst hzone hout => exact done_outsideFirst MI hlaw hW hf hst hzone hout
-  | outsideLater hf hfol hst hzone => exact done_outsideLater MI hlaw hW hf hfol hst hzone
-  | referral hnl hst hzone hz ho hb hnds href => exact done_referral MI hlaw hW hst hzone hz ho hb hnds href hnl
-  | dsNode hnl hst hzone hz ho hb hqd hn => exact done_dsNode MI hlaw hq hW hst hzone hz ho hb hqd hn hnl
+  | loop hf hfol => exact walkOut_minimalAny MI _ (done_loop MI hlaw hW hf hfol)
+  | outsideFirst hf hst hzone hout => exact walkOut_minimalAny MI _ (done_outsideFirst MI hlaw hW hf hst hzone hout)
+  | outsideLater hf hfol hst hzone => exact walkOut_minimalAny MI _ (done_outsideLater MI hlaw hW hf hfol hst hzone)
+  | referral hnl hst hzone hz ho hb hnds href =>
+    exact walkOut_minimalAny MI _ (done_referral MI hlaw hW hst hzone hz ho hb hnds href hnl)
+  | dsNode hnl hst hzone hz ho hb hqd hn =>
+    exact walkOut_minimalAny MI _ (done_dsNode MI hlaw hq hW hst hzone hz ho hb hqd hn hnl)
   | node hnl hst hzone hz ho hb2 hn => exact done_node MI hlaw hW hst hzone hz ho hb2 hn hnl
-  | ent hnl hst hzone hz ho hb2 hb3 hneg => exact done_ent MI hlaw hW hst hzone hz ho hb2 hb3 hneg hnl
-  | dname _ hst hzone hz ho _ hb3 hda hn => exact done_dname MI hlaw hW hst hzone hz ho hb3 hda hn
-  | absent hnl hst hzone hz ho _ hb3 hda hn => exact done_absent MI hlaw hW hst hzone hz ho hb3 hda ask hn hnl
+  | ent hnl hst hzone hz ho hb2 hb3 hneg =>
+    exact walkOut_minimalAny MI _ (done_ent MI hlaw hW hst hzone hz ho hb2 hb3 hneg hnl)
+  | dname _ hst hzone hz ho _ hb3 hda hn =>
+    exact walkOut_minimalAny MI _ (done_dname MI hlaw hW hst hzone hz ho hb3 hda hn)
+  | absent hnl hst hzone hz ho _ hb3 hda hn =>
+    exact walkOut_minimalAny MI _ (done_absent MI hlaw hW hst hzone hz ho hb3 hda ask hn hnl)
 
 /-- The walk of `Server::follow`, name by name (`Follows`). -/
 theorem walk (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = [qn]) (ask : responder.Ask)
@@ -536,13 +542,14 @@ theorem walk (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = [qn])
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
     (hf : DnsResponderLookupNegative.Follows MI ask s rp at_ len first s' rp') :
     ∀ V A m, WalkInv MI config held Zs q qn V A m first s rp at_ len →
-      ∃ W, WalkOut MI Zs q qn V W first s' rp' := by
+      ∃ W, WalkOut MI Zs q qn V W first s' rp' (DnsResponderLookupAbsent.isFirst rp.any) := by
   induction hf with
   | done h => intro V A m hW; exact ⟨[m], walk_done MI hlaw hq ask hW h⟩
   | next h1 _ ih =>
     intro V A m hW
-    obtain ⟨A1, t, hW1⟩ := walk_next MI hlaw hq ask hW h1
+    obtain ⟨hany, A1, t, hW1⟩ := walk_next MI hlaw hq ask hW h1
     obtain ⟨W, L, hB, hout, hds, hlp⟩ := ih (V ++ [m]) A1 t hW1
+    rw [hany] at hout
     have e : V ++ m :: W = (V ++ [m]) ++ W := by simp
     refine ⟨m :: W, L, hB, ⟨fun full e1 e2 e3 => ?_, fun full e1 e2 e3 e4 => by
       rw [e]; exact hds full e1 e2 e3 e4, hlp⟩⟩
@@ -573,7 +580,8 @@ theorem exact_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
     (hB : Built MI s' rp' L) (full : Dns.Message) (hfa : full.answer = L.an) (hfr : full.rcode = rp'.rcode.val)
     (hfaa : full.header.aa = rp'.aa) :
     ∀ zd ∈ (dataOf MI s).zones,
-      Dns.ZoneAnswerComplete zd.1 zd.2.1 zd.2.2 q full (Dns.Run.ParentDsAt (dataOf MI s).zones q zd) ∧
+      Dns.ZoneAnswerComplete zd.1 zd.2.1 zd.2.2 q full (Dns.Run.ParentDsAt (dataOf MI s).zones q zd)
+        (DnsResponderLookupAbsent.isFirst rp.any) ∧
       (∀ qn ∈ q.question, qn.qclass = zd.2.1 → ∀ n, Dns.AnswerName qn full.answer zd.2.1 n →
         (zd.1.Contains n ∧ ¬ (Dns.Run.ParentDsAt (dataOf MI s).zones q zd ∧ Dns.Name.Equiv n zd.1.origin)) →
         DnamePart zd.1 zd.2.1 zd.2.2 full qn n ∧ ExistsPart zd.1 zd.2.1 zd.2.2 full qn n) := by
@@ -601,7 +609,7 @@ theorem exact_group (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   obtain ⟨hrules, hprov, htar, hqn, -, haa⟩ := hout full hfa hfr hfaa
   intro zd hzd
   have hg := hI.good
-  exact rules_of_visits (dataOf MI s).zones q full qn hq hqcl ([] ++ W) hqn htar hrules hprov zd hzd
+  exact rules_of_visits (dataOf MI s).zones q full qn hq hqcl ([] ++ W) (DnsResponderLookupAbsent.isFirst rp.any) hqn htar hrules hprov zd hzd
     (hg.zones zd hzd).zone_structure (fun _ ⟨qn', hqn', hc, hcl⟩ => by
       rw [hq, List.mem_singleton] at hqn'; subst hqn'
       rw [hfaa]; exact haa rfl ⟨zd, hzd, hcl.symm, hc⟩)

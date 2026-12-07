@@ -57,58 +57,60 @@ inductive At (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B
 
 /-- The walk over the zone rows from `i`, `next` the name to follow so far
 and `added` the records added so far. -/
-inductive Walk (MI : responder.Memory M Z R B O S X) (z at_ len star : Usize) (qtype : Std.U16)
-    (cname : Bool) :
+inductive Walk (MI : responder.Memory M Z R B O S X) (z at_ len star : Usize)
+    (qtype wanted : Std.U16) (cname : Bool) :
     responder.Server M Z R B O S X → responder.write.Reply → Option (Usize × Usize) → I32 → Usize →
       core.result.Result responder.resolve.Step responder.resolve.Full →
       responder.Server M Z R B O S X → responder.write.Reply → Prop
   | pass {s s' : responder.Server M Z R B O S X} {reply reply' : responder.write.Reply}
       {next : Option (Usize × Usize)} {added : I32} {i i1 : Usize} {row : responder.RecordRow}
       {res : core.result.Result responder.resolve.Step responder.resolve.Full}
-      (cell : At MI s z star qtype cname i row false) (step : i1.val = i.val + 1)
-      (rest : Walk MI z at_ len star qtype cname s reply next added i1 res s' reply') :
-      Walk MI z at_ len star qtype cname s reply next added i res s' reply'
+      (cell : At MI s z star wanted cname i row false) (step : i1.val = i.val + 1)
+      (rest : Walk MI z at_ len star qtype wanted cname s reply next added i1 res s' reply') :
+      Walk MI z at_ len star qtype wanted cname s reply next added i res s' reply'
   | added {s s1 s' : responder.Server M Z R B O S X} {reply reply1 reply' : responder.write.Reply}
       {next : Option (Usize × Usize)} {added added1 : I32} {i i1 d : Usize}
       {row : responder.RecordRow}
       {res : core.result.Result responder.resolve.Step responder.resolve.Full}
-      (cell : At MI s z star qtype cname i row true)
+      (cell : At MI s z star wanted cname i row true)
       (add : responder.resolve.Server.add MI s reply .Answer i (.Staged at_ len) =
         ok (.Ok d, s1, reply1))
       (count : added1.val = added.val + 1) (step : i1.val = i.val + 1)
-      (rest : Walk MI z at_ len star qtype cname s1 reply1 (nextOf row qtype d next) added1 i1 res s'
+      (rest : Walk MI z at_ len star qtype wanted cname s1 reply1 (nextOf row qtype d next) added1 i1 res s'
         reply') :
-      Walk MI z at_ len star qtype cname s reply next added i res s' reply'
+      Walk MI z at_ len star qtype wanted cname s reply next added i res s' reply'
   | full {s s1 : responder.Server M Z R B O S X} {reply reply1 : responder.write.Reply}
       {next : Option (Usize × Usize)} {added : I32} {i : Usize} {row : responder.RecordRow}
-      (cell : At MI s z star qtype cname i row true)
+      (cell : At MI s z star wanted cname i row true)
       (add : responder.resolve.Server.add MI s reply .Answer i (.Staged at_ len) =
         ok (.Err (), s1, reply1)) :
-      Walk MI z at_ len star qtype cname s reply next added i (.Err ()) s1 reply1
+      Walk MI z at_ len star qtype wanted cname s reply next added i (.Err ()) s1 reply1
   | follow {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {added : I32}
       {i t l : Usize} (past : s.records_len.val ≤ i.val) :
-      Walk MI z at_ len star qtype cname s reply (some (t, l)) added i (.Ok (.Next t l)) s reply
+      Walk MI z at_ len star qtype wanted cname s reply (some (t, l)) added i (.Ok (.Next t l)) s reply
   | nodata {s s1 : responder.Server M Z R B O S X} {reply reply1 : responder.write.Reply} {i : Usize}
       {r : core.result.Result Unit responder.resolve.Full} (past : s.records_len.val ≤ i.val)
       (neg : responder.resolve.Server.negative MI s reply z responder.write.NOERROR =
         ok (r, s1, reply1)) :
-      Walk MI z at_ len star qtype cname s reply none 0#i32 i (doneOr r) s1 reply1
+      Walk MI z at_ len star qtype wanted cname s reply none 0#i32 i (doneOr r) s1 reply1
   | answered {s s1 : responder.Server M Z R B O S X} {reply reply1 : responder.write.Reply}
       {added : I32} {i : Usize} {r : core.result.Result Unit responder.resolve.Full}
       (past : s.records_len.val ≤ i.val) (some : added ≠ 0#i32)
       (addl : responder.resolve.Server.additional MI s reply = ok (r, s1, reply1)) :
-      Walk MI z at_ len star qtype cname s reply none added i (doneOr r) s1 reply1
+      Walk MI z at_ len star qtype wanted cname s reply none added i (doneOr r) s1 reply1
 
-/-- What a run of `wildcard` answered: CNAMEs taken unless the QTYPE's RRset
-at the wildcard answers, then the walk from the first zone row. -/
+/-- What a run of `wildcard` answered: `wanted` from `answered_type`, CNAMEs
+taken unless `wanted`'s RRset at the wildcard answers, then the walk from the
+first zone row. -/
 inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R B O S X)
     (reply : responder.write.Reply) (z at_ len star : Usize) :
     core.result.Result responder.resolve.Step responder.resolve.Full →
       responder.Server M Z R B O S X → responder.write.Reply → Prop
-  | mk {b : Bool} {res : core.result.Result responder.resolve.Step responder.resolve.Full}
+  | mk {w : Std.U16} {b : Bool} {res : core.result.Result responder.resolve.Step responder.resolve.Full}
       {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-      (beside : responder.resolve.Server.beside_answers MI s z star reply.qtype = ok b)
-      (walk : Walk MI z at_ len star reply.qtype (¬ b) s reply none 0#i32 0#usize res s' reply') :
+      (answered : responder.resolve.Server.answered_type MI s reply z star = ok w)
+      (beside : responder.resolve.Server.beside_answers MI s z star w = ok b)
+      (walk : Walk MI z at_ len star reply.qtype w (¬ b) s reply none 0#i32 0#usize res s' reply') :
       Run MI s reply z at_ len star res s' reply'
 
 variable {MI : responder.Memory M Z R B O S X}
@@ -126,11 +128,11 @@ private theorem next_ok (row : responder.RecordRow) (qtype : Std.U16) (d : Usize
   unfold nextOf; split <;> rfl
 
 theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ len star : Usize}
-    {qtype : Std.U16} {cname : Bool} {next : Option (Usize × Usize)} {added : I32} {i : Usize}
+    {qtype wanted : Std.U16} {cname : Bool} {next : Option (Usize × Usize)} {added : I32} {i : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-    (walk : Walk MI z at_ len star qtype cname s reply next added i res s' reply') :
-    responder.resolve.Server.wildcard_loop MI s reply z at_ len star qtype cname next added i =
+    (walk : Walk MI z at_ len star qtype wanted cname s reply next added i res s' reply') :
+    responder.resolve.Server.wildcard_loop MI s reply z at_ len star qtype wanted cname next added i =
       ok (res, s', reply') := by
   induction walk with
   | @pass s s' reply reply' next added i i1 row res cell step rest ih =>
@@ -188,12 +190,12 @@ theorem of_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
     | Err u => cases u; simp only [branch_err, bind_ok, residual_err, doneOr]
 
 theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ len star : Usize}
-    {qtype : Std.U16} {cname : Bool} {next : Option (Usize × Usize)} {added : I32} {i : Usize}
+    {qtype wanted : Std.U16} {cname : Bool} {next : Option (Usize × Usize)} {added : I32} {i : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-    (h : responder.resolve.Server.wildcard_loop MI s reply z at_ len star qtype cname next added i =
+    (h : responder.resolve.Server.wildcard_loop MI s reply z at_ len star qtype wanted cname next added i =
       ok (res, s', reply')) :
-    Walk MI z at_ len star qtype cname s reply next added i res s' reply' := by
+    Walk MI z at_ len star qtype wanted cname s reply next added i res s' reply' := by
   unfold responder.resolve.Server.wildcard_loop at h
   split at h
   · rename_i lt
@@ -216,7 +218,7 @@ theorem to_walk {s : responder.Server M Z R B O S X} {reply : responder.write.Re
         have step : i1.val = i.val + 1 := by have := add_val hi1; simpa using this
         exact .pass (.taken lt' read selects ht octets view owner) step (to_walk h)
       · simp only [↓reduceIte] at h
-        have cell : At MI s z star qtype cname i row true := .taken lt' read selects ht octets view owner
+        have cell : At MI s z star wanted cname i row true := .taken lt' read selects ht octets view owner
         obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h
         have add := hbind.run; have h := hbind.rest
         simp only [uncurry_apply_pair] at h
@@ -281,10 +283,10 @@ theorem of_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
     (run : Run MI s reply z at_ len star res s' reply') :
     responder.resolve.Server.wildcard MI s reply z at_ len star = ok (res, s', reply') := by
-  cases run with
-  | mk beside walk =>
+  match run with
+  | .mk (answered := answered) (beside := beside) (walk := walk) .. =>
     unfold responder.resolve.Server.wildcard
-    rw [beside, bind_ok]
+    rw [answered, bind_ok, beside, bind_ok]
     exact of_walk walk
 
 theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ len star : Usize}
@@ -293,8 +295,9 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
     (h : responder.resolve.Server.wildcard MI s reply z at_ len star = ok (res, s', reply')) :
     Run MI s reply z at_ len star res s' reply' := by
   unfold responder.resolve.Server.wildcard at h
+  obtain ⟨w, answered, h⟩ := bind_inv h
   obtain ⟨b, beside, h⟩ := bind_inv h
-  exact .mk beside (to_walk h)
+  exact .mk answered beside (to_walk h)
 
 end Wildcard
 

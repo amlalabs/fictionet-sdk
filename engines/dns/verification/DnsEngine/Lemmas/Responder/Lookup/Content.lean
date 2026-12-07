@@ -25,7 +25,8 @@ variable {M Z R B O S X : Type}
 
 /-- A complete answer of the zone lookup: the premises of `DoneContent`. -/
 structure DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Config)
-    (s : responder.Server M Z R B O S X) (query : Slice U8) (ask : responder.Ask) (m : Dns.Message)
+    (s : responder.Server M Z R B O S X) (on : responder.Transport) (query : Slice U8)
+    (ask : responder.Ask) (m : Dns.Message)
     (q : Dns.Question) (Q : responder.read.Query) (asked : responder.read.Asked) (t : S) (len1 : Usize)
     (s1 : Slice U8) (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply) (L : Secs) :
     Prop where
@@ -50,7 +51,8 @@ structure DoneGiven (MI : responder.Memory M Z R B O S X) (config : responder.Co
   qname_len : len1.val = q.qname.flat.length
   stage_len_eq : ∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 → s1.length = st0.length
   qname_at : Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat
-  follow_ok : responder.resolve.Server.follow MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked)
+  follow_ok : responder.resolve.Server.follow MI (staged0 s t)
+    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
     ask = ok (.Ok .Done, self1, rp1)
   built : Built MI self1 rp1 L
   all_from : AllFrom (dataOf MI s).held L
@@ -65,59 +67,59 @@ field is the group one lane proves:
 * `aa`, `rrsets`, `addrs`, `zones`, `extraNotGlue`, `extraSep`, `auth`,
   `glue`: the `ContentOk` fields of those names. -/
 structure DoneGroups (MI : responder.Memory M Z R B O S X) : Prop where
-  rcode : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → rp1.rcode.val ≤ 6
-  fits : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  rcode : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → rp1.rcode.val ≤ 6
+  fits : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       Dns.Wire.MessageFits (fullOf config.udp_payload Q rp1 q L)
-  ttls : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  ttls : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ a ∈ (fullOf config.udp_payload Q rp1 q L).records, ∀ b ∈ (fullOf config.udp_payload Q rp1 q L).records,
         Dns.SameRRSet a b → a.ttlRaw = b.ttlRaw
-  noDup : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  noDup : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       (fullOf config.udp_payload Q rp1 q L).records.Pairwise (fun a b => ¬ Dns.SameRR a b)
-  answerSep : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  answerSep : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ a ∈ (fullOf config.udp_payload Q rp1 q L).answer,
         ∀ b ∈ (fullOf config.udp_payload Q rp1 q L).authority ++
           (fullOf config.udp_payload Q rp1 q L).additionalRRs, ¬ Dns.SameRRSet a b
-  authoritySep : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  authoritySep : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ a ∈ (fullOf config.udp_payload Q rp1 q L).authority,
         ∀ b ∈ (fullOf config.udp_payload Q rp1 q L).additionalRRs, ¬ Dns.SameRRSet a b
-  aa : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+  aa : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
       Dns.AaOnlyForServedZones
         (((respOf config addresses).withData (dataOf MI s)).zones.map fun z => (z.1, z.2.1))
         (fullOf config.udp_payload Q rp1 q L)
-  rrsets : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+  rrsets : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
       Dns.AnswerRRSetsComplete ((respOf config addresses).withData (dataOf MI s)).held m
         (fullOf config.udp_payload Q rp1 q L)
-  addrs : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+  addrs : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
       Dns.AdditionalAddresses ((respOf config addresses).withData (dataOf MI s)).held
         (fullOf config.udp_payload Q rp1 q L)
-  zones : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
+  zones : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L → ∀ addresses,
       ∀ z ∈ ((respOf config addresses).withData (dataOf MI s)).zones,
         Dns.Run.ServedZoneRules ((respOf config addresses).withData (dataOf MI s)).zones m
-          (fullOf config.udp_payload Q rp1 q L) z
-  extraNotGlue : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+          (fullOf config.udp_payload Q rp1 q L) z (DnsResponderEchoed.isUdp on)
+  extraNotGlue : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ r ∈ L.ex, ¬ Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r
-  extraSep : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  extraSep : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ r ∈ L.ex, ∀ x ∈ L.an ++ L.ns ++ L.gl, ¬ Dns.SameRRSet x r
-  auth : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  auth : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ r ∈ L.ns, Dns.AuthorityRequired m (fullOf config.udp_payload Q rp1 q L) r
-  glue : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  glue : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ r ∈ L.gl, Dns.InDomainGlue m (fullOf config.udp_payload Q rp1 q L) r
-  loop : ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-    DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+  loop : ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+    DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       Dns.CnameLoopSignalledRecommended m (fullOf config.udp_payload Q rp1 q L)
 
 /-- `DoneContent` from its groups: the sender rules from `AllFrom` and the
@@ -126,9 +128,9 @@ additional section from `AllFrom` (`noSoaAdditional_built`), the rest from
 `DoneGroups`. -/
 theorem doneContent_of_groups (MI : responder.Memory M Z R B O S X) (G : DoneGroups MI) :
     DoneContent MI := by
-  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls hread hid hfl
+  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls hread hid hfl
     hkind hclass hn hs ht hlen1 hl1 hat1 hfol hb hf
-  have hc : DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L := {
+  have hc : DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L := {
     good := hg, decode := hd, qr_false := hqr, opcode_zero := hop, question_eq := hq1,
     opt_version_zero := hver0, not_xfr := hxfr, class_ok := hcls, read_ok := hread,
     id_eq := hid, flags_eq := hfl, kind_eq := hkind, class_eq := hclass,

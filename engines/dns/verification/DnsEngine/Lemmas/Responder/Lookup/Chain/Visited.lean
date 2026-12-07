@@ -137,7 +137,7 @@ not followed through a CNAME gets no NXDOMAIN, a CNAME at `v` is copied, on
 NOERROR every RR at `v` the QTYPE selects is in the answer (RFC 1034 4.3.2
 step 3a, 3b), and the DNAME rules (RFC 6672 3.2 step 3c). -/
 structure NameRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (cfg : List Dns.RR) (qn : Dns.Question) (full : Dns.Message)
-    (v : Dns.Name) : Prop where
+    (v : Dns.Name) (minimalAny : Bool := false) : Prop where
   exists_ne_nxdomain : z.NameExists cls cfg v →
     (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
       (¬ ∃ c ∈ cfg, c.rclass = cls ∧ Dns.Name.Equiv c.name v ∧ c.type.val = Dns.RRType.cname) ∨
@@ -152,19 +152,44 @@ structure NameRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (cfg : List Dns.RR) (qn 
     (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
       (¬ ∃ c ∈ cfg, c.rclass = cls ∧ Dns.Name.Equiv c.name v ∧ c.type.val = Dns.RRType.cname) ∨
       Dns.BesideCnameAnswers cls cfg qn.qtype.val v) →
-    ∀ a ∈ cfg, a.rclass = cls → Dns.Name.Equiv a.name v →
-      Dns.QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, Dns.SameRR x a
+    if minimalAny && qn.qtype.val == Dns.RRType.any then
+      (∃ a ∈ cfg, a.rclass = cls ∧ Dns.Name.Equiv a.name v ∧
+        Dns.QuestionSelectsType qn.qtype.val a.type.val) →
+      ∃ t, (∃ a ∈ cfg, a.rclass = cls ∧ Dns.Name.Equiv a.name v ∧ a.type.val = t) ∧
+        ∀ a ∈ cfg, a.rclass = cls → Dns.Name.Equiv a.name v → a.type.val = t →
+          ∃ x ∈ full.answer, Dns.SameRR x a
+    else
+      ∀ a ∈ cfg, a.rclass = cls → Dns.Name.Equiv a.name v →
+        Dns.QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, Dns.SameRR x a
   beside_no_cname : (full.rcode = Dns.Rcode.noError ∨ full.rcode = Dns.Rcode.nxDomain) →
     Dns.BesideCnameAnswers cls cfg qn.qtype.val v →
     ∀ x ∈ full.answer, x.rclass = cls → Dns.Name.Equiv x.name v → x.type.val ≠ Dns.RRType.cname
   dname_part : DnamePart z cls cfg full qn v
 
+theorem NameRules.of_full {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {qn : Dns.Question}
+    {full : Dns.Message} {v : Dns.Name} (minimalAny : Bool) (hr : NameRules z cls cfg qn full v false) :
+    NameRules z cls cfg qn full v minimalAny := by
+  cases minimalAny with
+  | false => exact hr
+  | true =>
+    refine { hr with noerror_selected := ?_ }
+    intro hrc hpre
+    have hfull := hr.noerror_selected hrc hpre
+    by_cases hany : qn.qtype.val = Dns.RRType.any
+    · simp only [Bool.true_and, beq_iff_eq, hany, ↓reduceIte]
+      rintro ⟨a, ha, hal, han, _⟩
+      refine ⟨a.type.val, ⟨a, ha, hal, han, rfl⟩, fun b hb hbl hbn hbt => ?_⟩
+      exact hfull b hb hbl hbn (by rw [hany]; exact Or.inr (Or.inl rfl))
+    · simp only [Bool.true_and, beq_iff_eq, hany, ↓reduceIte]
+      exact hfull
+
 theorem eqv_trans' {a b c : Dns.Name} (h1 : Dns.Name.Equiv a b) (h2 : Dns.Name.Equiv b c) :
     Dns.Name.Equiv a c := Eq.trans h1 h2
 
 theorem nameRules_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {qn : Dns.Question}
-    {full : Dns.Message} {v n : Dns.Name} (h : Dns.Name.Equiv v n) (hr : NameRules z cls cfg qn full v) :
-    NameRules z cls cfg qn full n := by
+    {full : Dns.Message} {v n : Dns.Name} {minimalAny : Bool}
+    (h : Dns.Name.Equiv v n) (hr : NameRules z cls cfg qn full v minimalAny) :
+    NameRules z cls cfg qn full n minimalAny := by
   have hs := eqv_symm h
   have h1 := hr.exists_ne_nxdomain; have h2 := hr.cname_copied; have h3 := hr.noerror_selected
   have hb4 := hr.beside_no_cname; have h4 := hr.dname_part
@@ -172,7 +197,7 @@ theorem nameRules_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} 
     exists_ne_nxdomain := fun he hc => h1 (DnsResponderLookupNegative.nameExists_congr hs he) ?_
     cname_copied := fun hr h5 h255 c hc hcl hcn ht hnb =>
       h2 hr h5 h255 c hc hcl (eqv_trans' hcn hs) ht (fun hB => hnb (DnsResponderLookupNegative.beside_congr h hB))
-    noerror_selected := fun hr hc a ha hal han hsel => h3 hr ?_ a ha hal (eqv_trans' han hs) hsel
+    noerror_selected := fun hr hc => ?_
     beside_no_cname := fun hr hB x hx hxc hxn => hb4 hr (DnsResponderLookupNegative.beside_congr hs hB) x hx hxc (eqv_trans' hxn hs)
     dname_part := ?_
   }
@@ -183,13 +208,28 @@ theorem nameRules_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} 
       obtain ⟨c, hcr⟩ := DnsResponderSpec.cnameRow_exists_iff.mp hx
       exact ⟨c, { mem := hcr.mem, rclass := hcr.rclass, owner := eqv_trans' hcr.owner h, type := hcr.type }⟩
     · exact Or.inr (Or.inr (Or.inr (DnsResponderLookupNegative.beside_congr hs hc)))
-  · rcases hc with hc | hc | hc | hc
-    · exact Or.inl hc
-    · exact Or.inr (Or.inl hc)
-    · refine Or.inr (Or.inr (Or.inl fun hx => hc (DnsResponderSpec.cnameRow_exists_iff.mpr ?_)))
-      obtain ⟨c, hcr⟩ := DnsResponderSpec.cnameRow_exists_iff.mp hx
-      exact ⟨c, { mem := hcr.mem, rclass := hcr.rclass, owner := eqv_trans' hcr.owner h, type := hcr.type }⟩
-    · exact Or.inr (Or.inr (Or.inr (DnsResponderLookupNegative.beside_congr hs hc)))
+  · have hc' : qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
+        (¬ ∃ c ∈ cfg, c.rclass = cls ∧ Dns.Name.Equiv c.name v ∧ c.type.val = Dns.RRType.cname) ∨
+        Dns.BesideCnameAnswers cls cfg qn.qtype.val v := by
+      rcases hc with hc | hc | hc | hc
+      · exact Or.inl hc
+      · exact Or.inr (Or.inl hc)
+      · refine Or.inr (Or.inr (Or.inl fun hx => hc (DnsResponderSpec.cnameRow_exists_iff.mpr ?_)))
+        obtain ⟨c, hcr⟩ := DnsResponderSpec.cnameRow_exists_iff.mp hx
+        exact ⟨c, { mem := hcr.mem, rclass := hcr.rclass, owner := eqv_trans' hcr.owner h, type := hcr.type }⟩
+      · exact Or.inr (Or.inr (Or.inr (DnsResponderLookupNegative.beside_congr hs hc)))
+    have h3' := h3 hr hc'
+    split
+    · rename_i hm
+      simp only [hm, ↓reduceIte] at h3'
+      rintro ⟨a, ha, hal, han, hsel⟩
+      obtain ⟨t, ⟨a0, ha0, ha0l, ha0n, ha0t⟩, hall⟩ := h3' ⟨a, ha, hal, eqv_trans' han hs, hsel⟩
+      exact ⟨t, ⟨a0, ha0, ha0l, eqv_trans' ha0n h, ha0t⟩,
+        fun b hb hbl hbn hbt => hall b hb hbl (eqv_trans' hbn hs) hbt⟩
+    · rename_i hm
+      simp only [hm] at h3'
+      intro a ha hal han hsel
+      exact h3' a ha hal (eqv_trans' han hs) hsel
   · intro hne d hd hdc hdt hdo hnb hnq target htg
     have hvb : Dns.Name.AtOrBelow v d.name := below_congr hs (eqv_refl _) hnb
     have hvq : ¬ Dns.Name.Equiv v d.name := fun he => hnq (eqv_trans' hs he)
@@ -363,14 +403,14 @@ theorem settled_rules {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {q f
 /-- `Dns.ZoneWildcardRules` with the origin skipped for `parentDs`, from its
 three parts at every reached name of the zone but that origin. -/
 theorem zoneWildcardRules_of_parts' (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR)
-    (q full : Dns.Message) (pd : Prop)
+    (q full : Dns.Message) (pd : Prop) (minimalAny : Bool := false)
     (hd : ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n →
       (z.Contains n ∧ ¬ (pd ∧ Dns.Name.Equiv n z.origin)) → DnamePart z cls configured full qn n)
     (ha : ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n →
-      (z.Contains n ∧ ¬ (pd ∧ Dns.Name.Equiv n z.origin)) → AbsentPart z cls configured full qn n)
+      (z.Contains n ∧ ¬ (pd ∧ Dns.Name.Equiv n z.origin)) → AbsentPart z cls configured full qn n minimalAny)
     (he : ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n →
       (z.Contains n ∧ ¬ (pd ∧ Dns.Name.Equiv n z.origin)) → ExistsPart z cls configured full qn n) :
-    Dns.ZoneWildcardRules z cls configured q full pd := fun qn hqn hc n han hz =>
+    Dns.ZoneWildcardRules z cls configured q full pd minimalAny := fun qn hqn hc n han hz =>
   ⟨DnsResponderLookupExact.dnamePart_iff.mp (hd qn hqn hc n han hz), ha qn hqn hc n han hz,
     he qn hqn hc n han hz⟩
 
@@ -382,25 +422,26 @@ from its zone (`ProvE`). With AA and the zone structure, this is
 `Dns.ZoneAnswerComplete`; with `AbsentPart`, `Dns.ZoneWildcardRules`. -/
 theorem rules_of_visits (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q full : Dns.Message)
     (qn : Dns.Question) (hq : q.question = [qn]) (hqcl : qn.qclass.val ≠ Dns.RRClass.any) (V : List Dns.Name)
+    (minimalAny : Bool := false)
     (hqn : ∃ v ∈ V, Dns.Name.Equiv v qn.qname)
     (hcn : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → ∀ x ∈ full.answer,
       x.rclass = qn.qclass → x.type.val = Dns.RRType.cname → ∀ t, x.rdata = .cname t →
         ∃ v ∈ V, Dns.Name.Equiv v t)
-    (hv : ∀ v ∈ V, ∀ zd, InZ Zs q qn zd v → NameRules zd.1 zd.2.1 zd.2.2 qn full v)
+    (hv : ∀ v ∈ V, ∀ zd, InZ Zs q qn zd v → NameRules zd.1 zd.2.1 zd.2.2 qn full v minimalAny)
     (hp : ∀ x ∈ full.answer, ProvE Zs q x)
     (zd : Dns.Zone × Fin (2 ^ 16) × List Dns.RR) (hzd : zd ∈ Zs)
     (hstr : Dns.ZoneStructure zd.1 zd.2.1 zd.2.2)
     (haa : (full.rcode = Dns.Rcode.noError ∨ full.rcode = Dns.Rcode.nxDomain ∨
       full.rcode = Dns.Rcode.yxDomain) →
       (∃ qn ∈ q.question, zd.1.Contains qn.qname ∧ qn.qclass = zd.2.1) → full.header.aa = true) :
-    Dns.ZoneAnswerComplete zd.1 zd.2.1 zd.2.2 q full (Dns.Run.ParentDsAt Zs q zd) ∧
+    Dns.ZoneAnswerComplete zd.1 zd.2.1 zd.2.2 q full (Dns.Run.ParentDsAt Zs q zd) minimalAny ∧
     (∀ qn ∈ q.question, qn.qclass = zd.2.1 → ∀ n, Dns.AnswerName qn full.answer zd.2.1 n →
       (zd.1.Contains n ∧ ¬ (Dns.Run.ParentDsAt Zs q zd ∧ Dns.Name.Equiv n zd.1.origin)) →
       DnamePart zd.1 zd.2.1 zd.2.2 full qn n ∧ ExistsPart zd.1 zd.2.1 zd.2.2 full qn n) := by
   have hrules : ∀ qn' ∈ q.question, (qn'.qclass = zd.2.1 ∨ qn'.qclass.val = Dns.RRClass.any) →
       ∀ n, Dns.AnswerName qn' full.answer zd.2.1 n →
       (zd.1.Contains n ∧ ¬ (Dns.Run.ParentDsAt Zs q zd ∧ Dns.Name.Equiv n zd.1.origin)) →
-      qn' = qn ∧ NameRules zd.1 zd.2.1 zd.2.2 qn full n := by
+      qn' = qn ∧ NameRules zd.1 zd.2.1 zd.2.2 qn full n minimalAny := by
     intro qn' hqn' hcl n han hz
     rw [hq, List.mem_singleton] at hqn'
     subst hqn'

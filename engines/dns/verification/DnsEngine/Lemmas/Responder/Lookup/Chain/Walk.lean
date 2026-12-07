@@ -395,11 +395,12 @@ structure WalkInv (config : responder.Config) (held : List Dns.RR) (Zs : List (D
 /-- What the walk from the names `V` gives once the answer completes, the
 names `W` visited from there on. -/
 def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Message) (qn : Dns.Question)
-    (V W : List Dns.Name) (first : Bool) (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply) :
+    (V W : List Dns.Name) (first : Bool) (s' : responder.Server M Z R B O S X) (rp' : responder.write.Reply)
+    (minimalAny : Bool := false) :
     Prop :=
   ∃ L, Built MI s' rp' L ∧ (∀ full : Dns.Message, full.answer = L.an → full.rcode = rp'.rcode.val →
     full.header.aa = rp'.aa →
-    (∀ v ∈ V ++ W, ∀ zd, InZ Zs q qn zd v → NameRules zd.1 zd.2.1 zd.2.2 qn full v) ∧
+    (∀ v ∈ V ++ W, ∀ zd, InZ Zs q qn zd v → NameRules zd.1 zd.2.1 zd.2.2 qn full v minimalAny) ∧
     (∀ x ∈ full.answer, ProvE Zs q x) ∧
     (qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → ∀ x ∈ full.answer,
       x.rclass = qn.qclass → x.type.val = Dns.RRType.cname → ∀ t, x.rdata = .cname t →
@@ -411,6 +412,16 @@ def WalkOut (Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)) (q : Dns.Messa
     full.header.aa = rp'.aa → ∀ v ∈ V ++ W, DsAt Zs qn full v) ∧
   (qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → Dns.CnameLoopIn qn L.an →
     rp'.rcode ≠ responder.write.NOERROR)
+
+theorem walkOut_minimalAny {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)} {q : Dns.Message}
+    {qn : Dns.Question} {V W : List Dns.Name} {first : Bool}
+    {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply} (minimalAny : Bool)
+    (h : WalkOut MI Zs q qn V W first s' rp' false) :
+    WalkOut MI Zs q qn V W first s' rp' minimalAny := by
+  obtain ⟨L, hB, hout, hds, hlp⟩ := h
+  refine ⟨L, hB, fun full hfa hfr hfaa => ?_, hds, hlp⟩
+  obtain ⟨hr, hrest⟩ := hout full hfa hfr hfaa
+  exact ⟨fun v hv zd hin => (hr v hv zd hin).of_full minimalAny, hrest⟩
 
 /-- The RCODE the last name leaves, for the names redirected before it. -/
 def LastRc (qn : Dns.Question) (m : Dns.Name) (L : Secs) (first : Bool) (rp' : responder.write.Reply) : Prop :=
@@ -424,11 +435,12 @@ def LastRc (qn : Dns.Question) (m : Dns.Name) (L : Secs) (first : Bool) (rp' : r
 theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (Dns.Zone × Fin (2 ^ 16) × List Dns.RR)}
     {q : Dns.Message} {qn : Dns.Question} {V : List Dns.Name} {A : List Dns.RR} {m : Dns.Name} {first : Bool}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {at_ len : Usize}
+    {minimalAny : Bool}
     (hW : WalkInv MI config held Zs q qn V A m first s rp at_ len)
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply} (L : Secs) (hB : Built MI s' rp' L)
     (hA : ∀ x ∈ A, x ∈ L.an)
     (hm : ∀ full : Dns.Message, full.answer = L.an → full.rcode = rp'.rcode.val → full.header.aa = rp'.aa →
-      ∀ zd, InZ Zs q qn zd m → NameRules zd.1 zd.2.1 zd.2.2 qn full m)
+      ∀ zd, InZ Zs q qn zd m → NameRules zd.1 zd.2.1 zd.2.2 qn full m minimalAny)
     (hprov : ∀ x ∈ L.an, ProvE Zs q x)
     (htar : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → ∀ x ∈ L.an,
       x.rclass = qn.qclass → x.type.val = Dns.RRType.cname → ∀ t, x.rdata = .cname t →
@@ -440,7 +452,7 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
       full.header.aa = rp'.aa → DsAt Zs qn full m)
     (hloop : qn.qtype.val ≠ Dns.RRType.cname → qn.qtype.val ≠ Dns.RRType.any → Dns.CnameLoopIn qn L.an →
       rp'.rcode ≠ responder.write.NOERROR) :
-    WalkOut MI Zs q qn V [m] first s' rp' := by
+    WalkOut MI Zs q qn V [m] first s' rp' minimalAny := by
   have hg := hW.ainv.good
   have hZ : ∀ zd ∈ Zs, ∀ r ∈ zd.2.2, r.rclass = zd.2.1 ∧ Dns.Name.AtOrBelow r.name zd.1.origin := by
     intro zd hzd
@@ -462,8 +474,8 @@ theorem walk_close {config : responder.Config} {held : List Dns.RR} {Zs : List (
             exact Or.inr (Or.inr (Or.inl ⟨by rw [hfr, h, yxdomain_val]; rfl, d2, by rw [hfa]; exact hd2, ⟨h39, hcl, m, ⟨answerName_mono (hW.reach notCname notAny) (fun x hx => by rw [hfa]; exact hA x hx), hb, hne, ⟨t2, ht2, hsub⟩⟩⟩⟩))
           · exact Or.inr (Or.inr (Or.inr ⟨by rw [hfr, h, DnsEffect.Responder.Write.SERVFAIL_val]; rfl,
               by rw [hfa]; exact cycle⟩))
-        exact settled_rules hZ (hW.settled v hv) zd hin (fun x hx => by rw [hfa]; exact hA x hx) hrc'
-          (by rw [hfaa]; exact haa hf)
+        exact (settled_rules hZ (hW.settled v hv) zd hin (fun x hx => by rw [hfa]; exact hA x hx) hrc'
+          (by rw [hfaa]; exact haa hf)).of_full minimalAny
     · rw [List.mem_singleton] at hv; subst hv
       exact hm full hfa hfr hfaa zd hin
   · cases hf : first with

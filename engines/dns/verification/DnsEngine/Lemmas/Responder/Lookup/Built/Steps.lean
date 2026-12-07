@@ -271,11 +271,11 @@ theorem nameIn_owner {MI : responder.Memory M Z R B O S X} {s : responder.Server
 /-- The walk of `wildcard` keeps the invariant; the CNAME target it goes on
 to follow is a name in the stage. -/
 theorem wildcard_walk_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {z at_ len star : Usize} {qtype : U16} {cname : Bool}
+    {config : responder.Config} {held : List Dns.RR} {z at_ len star : Usize} {qtype wanted : U16} {cname : Bool}
     {s : responder.Server M Z R B O S X} {rp : responder.write.Reply} {next : Option (Usize × Usize)}
     {added : I32} {i : Usize} {r : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype cname s rp next added i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype wanted cname s rp next added i r s' rp') :
     Inv MI config held .Answer s rp → z.val < s.zones_len.val → NameIn MI s rp at_ len →
       (∀ a l, next = some (a, l) → NameIn MI s rp a l) → StepOk MI config held s' rp' r := by
   match w with
@@ -332,6 +332,7 @@ theorem moves_mono {MI : responder.Memory M Z R B O S X} {k k' : Nat} {s s' : re
     qtype := h.qtype,
     qclass := h.qclass,
     opt := h.opt,
+    any := h.any,
     room := h.room }
 
 /-- A step that rewrites only the stage, keeps its staged octets and stages
@@ -512,8 +513,8 @@ theorem closest_inv (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
   | full staged => exact stepOk_err MI config held _ _ ()
   | wildcard staged view held wild =>
     have cs := closest_staged MI hlaw hI hz hn staged
-    cases (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp wild with
-    | mk beside walk => exact wildcard_walk_inv MI hlaw walk cs.inv cs.zone cs.named (fun _ _ h => by cases h)
+    match (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp wild with
+    | .mk (walk := walk) .. => exact wildcard_walk_inv MI hlaw walk cs.inv cs.zone cs.named (fun _ _ h => by cases h)
   | nxdomain staged view notHeld nx =>
     have cs := closest_staged MI hlaw hI hz hn staged
     rw [cs.back] at nx

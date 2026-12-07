@@ -157,11 +157,12 @@ theorem wild_at_read {MI : responder.Memory M Z R B O S X} {s : responder.Server
 /-- The walk of `wildcard`: the rows of the wildcard with the name as owner;
 the CNAME's target it goes on to follow lies inside the stage. -/
 theorem wildcard_walk_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    (k L : Nat) {z at_ len star : Usize} {qtype : U16} {cname : Bool} {s : responder.Server M Z R B O S X}
+    (k L : Nat) {z at_ len star : Usize} {qtype wanted : U16} {cname : Bool}
+    {s : responder.Server M Z R B O S X}
     {rp : responder.write.Reply} {next : Option (Usize × Usize)} {added : I32} {i : Usize}
     {r : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype cname s rp next added i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype wanted cname s rp next added i r s' rp') :
     k ≤ rp.staged.val → StageLen MI s L → RowsShort MI s →
       (∀ a l, next = some (a, l) → a.val + l.val ≤ L ∧ l.val ≤ 65535) →
       Moves MI k s rp s' rp' ∧ StepIn L r := by
@@ -224,8 +225,8 @@ theorem wildcard_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponde
     (hk : k ≤ rp.staged.val) (hL : StageLen MI s L) (hrd : RowsShort MI s) {r s' rp'}
     (h : responder.resolve.Server.wildcard MI s rp z at_ len star = ok (r, s', rp')) :
     Moves MI k s rp s' rp' ∧ StepIn L r := by
-  cases (DnsEffect.Responder.Resolve.wildcard_effect MI s rp z at_ len star r s' rp').mp h with
-  | mk beside walk => exact wildcard_walk_moves MI hlaw k L walk hk hL hrd (fun _ _ h => by cases h)
+  match (DnsEffect.Responder.Resolve.wildcard_effect MI s rp z at_ len star r s' rp').mp h with
+  | .mk (walk := walk) .. => exact wildcard_walk_moves MI hlaw k L walk hk hL hrd (fun _ _ h => by cases h)
 
 /-- `closest`: the wildcard at the closest encloser, or NXDOMAIN. -/
 theorem closest_moves (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)

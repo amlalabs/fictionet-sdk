@@ -80,6 +80,64 @@ theorem servedZoneRules_of {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q f
     (hds : DsAtCutRules z.1 z.2.1 z.2.2 q full) : ServedZoneRules zones q full z :=
   ⟨zoneAnswerComplete_skip _ h.1, zoneWildcardRules_skip _ h.2.1, negativeSoaTtl_skip _ h.2.2, hds⟩
 
+/-- Full `ZoneAnswerComplete` (`minimalAny := false`) implies `minimalAny` for
+any choice of `minimalAny`. -/
+theorem zoneAnswerComplete_minimalAny {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR}
+    {q full : Message} {P : Prop} (minimalAny : Bool)
+    (h : ZoneAnswerComplete z cls configured q full P false) :
+    ZoneAnswerComplete z cls configured q full P minimalAny := by
+  cases minimalAny with
+  | false => exact h
+  | true =>
+    obtain ⟨hs, ha, h1, h2, h3, h4⟩ := h
+    refine ⟨hs, ha, h1, h2, ?_, h4⟩
+    intro hr qn hqn hc n han hz ht
+    have hfull := h3 hr qn hqn hc n han hz ht
+    by_cases hany : qn.qtype.val = RRType.any
+    · simp only [Bool.true_and, beq_iff_eq, hany, ↓reduceIte]
+      rintro ⟨a, ha, hcl, hnm, _⟩
+      refine ⟨a.type.val, ⟨a, ha, hcl, hnm, rfl⟩, fun b hb hbcl hbnm hbt => ?_⟩
+      exact hfull b hb hbcl hbnm (by rw [hany]; right; left; rfl)
+    · simp only [Bool.true_and, beq_iff_eq, hany, ↓reduceIte]
+      exact hfull
+
+/-- Full `ZoneWildcardRules` (`minimalAny := false`) implies `minimalAny` for
+any choice of `minimalAny`. -/
+theorem zoneWildcardRules_minimalAny {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR}
+    {q full : Message} {P : Prop} (minimalAny : Bool)
+    (h : ZoneWildcardRules z cls configured q full P false) :
+    ZoneWildcardRules z cls configured q full P minimalAny := by
+  cases minimalAny with
+  | false => exact h
+  | true =>
+    intro qn hqn hc n han hz
+    obtain ⟨hd, hab, hex⟩ := h qn hqn hc n han hz
+    refine ⟨hd, fun hne hnd => ?_, hex⟩
+    obtain ⟨hnx, hsyn, hbes, hcn, hno⟩ := hab hne hnd
+    refine ⟨hnx, ?_, hbes, hcn, hno⟩
+    intro src hws hr
+    have hfull := hsyn src hws hr
+    by_cases hany : qn.qtype.val = RRType.any
+    · simp only [Bool.true_and, beq_iff_eq, hany, ↓reduceIte]
+      rintro ⟨a, ha, hcl, hnm, _, _⟩
+      refine ⟨a.type.val, ⟨a, ha, hcl, hnm, rfl⟩, fun b hb hbcl hbnm hbt => ?_⟩
+      refine hfull b hb hbcl hbnm (Or.inl (by rw [hany]; right; left; rfl)) ?_
+      intro _ hB
+      obtain ⟨hbt', _⟩ := hB
+      rw [hany] at hbt'
+      exact absurd hbt' (by decide)
+    · simp only [Bool.true_and, beq_iff_eq, hany, ↓reduceIte]
+      exact hfull
+
+/-- Full `ServedZoneRules` (`minimalAny := false`) implies `ServedZoneRules` for
+any choice of `minimalAny`. -/
+theorem servedZoneRules_minimalAny {zones : List (Zone × Fin (2 ^ 16) × List RR)} {q full : Message}
+    {z : Zone × Fin (2 ^ 16) × List RR} (minimalAny : Bool)
+    (h : ServedZoneRules zones q full z false) :
+    ServedZoneRules zones q full z minimalAny :=
+  ⟨zoneAnswerComplete_minimalAny minimalAny h.1,
+    zoneWildcardRules_minimalAny minimalAny h.2.1, h.2.2⟩
+
 /-- Every RR of a CNAME chain is a CNAME. -/
 theorem cnameChainFrom_cname {cls : Fin (2 ^ 16)} :
     ∀ {start : Name} {l : List RR}, CnameChainFrom cls start l → ∀ r ∈ l, r.type.val = RRType.cname

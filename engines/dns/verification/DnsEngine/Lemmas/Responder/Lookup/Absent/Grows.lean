@@ -151,15 +151,15 @@ theorem node_ag (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.
     (r = .Ok .Done → AG MI config held .Extra A0 s' rp') ∧
     (∀ a l, r = .Ok (.Next a l) → SameHead rp rp' ∧ AG MI config held .Answer A0 s' rp') := by
   have hg : DnsResponderStore.StoreGood MI config s := by obtain ⟨A, hA, -⟩ := hI; exact hA.good
-  cases (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
-  | cname _ _ hst ho h1 _ =>
+  match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
+  | .cname (view := hst) (first := ho) (add := h1) .. =>
     obtain ⟨m, hmv, -, hmat⟩ := hn
     obtain ⟨rest, hrest⟩ := drop_of_at (hmat _ hst)
     obtain ⟨hil, y, hfas⟩ := first_at_some MI hlaw hg z _ at_ _ m rest hmv hrest _ ho
     obtain ⟨-, hs1, hadd⟩ := ag_add MI hlaw hI _ hfas.in_records h1
     exact ⟨fun h => (by cases h), fun a l _ => ⟨hs1, hadd _ rfl⟩⟩
-  | cnameFull _ _ _ _ _ => exact ⟨fun h => (by cases h), fun _ _ h => by cases h⟩
-  | noCname _ _ _ _ w | data _ _ w =>
+  | .cnameFull .. => exact ⟨fun h => (by cases h), fun _ _ h => by cases h⟩
+  | .noCname (walk := w) .. | .data (walk := w) .. =>
     obtain ⟨h1, h2⟩ := node_walk_ag MI hlaw A0 z at_ _ _ s rp 0#i32 0#usize _ _ _ hI hz w
     exact ⟨h1, fun a l hal => absurd hal (h2 a l)⟩
 
@@ -309,10 +309,10 @@ theorem dname_ag (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
         exact hp3.trans hpre
 
 theorem wildOut_ag {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
-    {z : Usize} {qtype : U16} {cname : Bool} {src m : Dns.Name} {A0 A : List Dns.RR} {aa0 : Bool}
+    {z : Usize} {qtype wanted : U16} {cname : Bool} {src m : Dns.Name} {A0 A : List Dns.RR} {aa0 : Bool}
     {r : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (h : WildOut MI config held z qtype cname src m A aa0 r s' rp') (hp : A0 <+: A) :
+    (h : WildOut MI config held z qtype wanted cname src m A aa0 r s' rp') (hp : A0 <+: A) :
     (r = .Ok .Done → AG MI config held .Extra A0 s' rp') ∧
     (∀ a l, r = .Ok (.Next a l) → AG MI config held .Answer A0 s' rp' ∧
       rp'.rcode = responder.write.NOERROR ∧ rp'.aa = aa0) := by
@@ -343,17 +343,19 @@ theorem nxOut_ag {MI : responder.Memory M Z R B O S X} {config : responder.Confi
   ⟨fun hr => ((AG.of_ainv (h.1 hr).1).trans hp).mono (by simp [rank]), fun a l hr => absurd hr (h.2 a l)⟩
 
 theorem absentOut_ag {MI : responder.Memory M Z R B O S X} {config : responder.Config} {held : List Dns.RR}
-    {s : responder.Server M Z R B O S X} {z : Usize} {qtype : U16} {m : Dns.Name} {A0 A : List Dns.RR}
+    {s : responder.Server M Z R B O S X} {z : Usize} {qtype : U16} {any : responder.write.AnyAnswer}
+    {m : Dns.Name} {A0 A : List Dns.RR}
     {aa0 : Bool} {r : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {rp' : responder.write.Reply}
-    (h : AbsentOut MI config held s z qtype m A aa0 r s' rp') (hp : A0 <+: A) :
+    (h : AbsentOut MI config held s z qtype any m A aa0 r s' rp') (hp : A0 <+: A) :
     (r = .Ok .Done → AG MI config held .Extra A0 s' rp') ∧
     (∀ a l, r = .Ok (.Next a l) → AG MI config held .Answer A0 s' rp' ∧
       rp'.rcode = responder.write.NOERROR ∧ rp'.aa = aa0) := by
   rcases h with ⟨k, -, -, hks⟩ | ⟨-, hn⟩
   · obtain ⟨-, -, hw, hn⟩ := hks
     by_cases ho : Occupied MI s z (Dns.wildcardLabel :: m.drop k)
-    · exact (hw ho).elim fun _ h => wildOut_ag h.2 hp
+    · obtain ⟨_, _, -, -, hwo⟩ := hw ho
+      exact wildOut_ag hwo hp
     · exact nxOut_ag (hn ho) hp
   · exact nxOut_ag hn hp
 

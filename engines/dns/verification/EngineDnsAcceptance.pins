@@ -1090,7 +1090,7 @@ spec Dns.Spec.ProtoSpec Dns.svcParams._unary._proof_1 5800414138319766861
 spec Dns.Spec.ProtoSpec Dns.typeBitmaps._unary._proof_1 9969755501288694782
 
 theorem DnsResponderNames.limit_rfc
-statement 1800228539
+statement 4077687572
 spec Dns.Spec.ProtoSpec Dns.tcpMessageLimit 17451260764069285307
 spec Dns.Spec.ProtoSpec Dns.udpMaxPayload 3459425689074164553
 own DnsEngine.Lemmas.Responder.Names.Limit DnsResponderNames.limit_rfc.match_1 8285157847029387789
@@ -1359,10 +1359,14 @@ spec Dns.Spec.ProtoSpec Dns.svcParams._unary._proof_1 5800414138319766861
 spec Dns.Spec.ProtoSpec Dns.typeBitmaps._unary._proof_1 9969755501288694782
 
 theorem DnsResponderUdp.udp_reply_rfc
-statement 3518594243
+statement 3688702500
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.Endpoint 12894068862823667625
 spec Dns.Spec.ProtoSpec Dns.UdpReplyAddressing 10951362723598007543
 spec Dns.Spec.ProtoSpec Dns.Endpoint.addr 17149677972438758339
 spec Dns.Spec.ProtoSpec Dns.Endpoint.mk 1726704668156493239
 spec Dns.Spec.ProtoSpec Dns.Endpoint.port 12981951981541126999
+spec Dns.Spec.Run Dns.Run.isGroupAddress 10058701095835525385
+spec Dns.Spec.Run Dns.Run.isGroupAddress._sparseCasesOn_1 8746243587509454602
+spec Dns.Spec.Run Dns.Run.isGroupAddress._sparseCasesOn_2 7767952680721003321
+spec Dns.Spec.Run Dns.Run.isGroupAddress.match_1 3030297804460780017

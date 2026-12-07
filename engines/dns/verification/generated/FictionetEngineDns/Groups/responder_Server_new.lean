@@ -42,39 +42,42 @@ def responder.Server.new
   if config.udp_payload < 512#u16
   then ok none
   else
-    let s ←
-      MemoryInst.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref arenas.octets
-    let octets := Slice.len s
-    let s1 ←
-      MemoryInst.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref
-        arenas.sections
-    let sections := Slice.len s1
-    if (sections < 2#usize) || (sections > 65536#usize)
+    if config.nocookie_udp_bytes_max < 512#u16
     then ok none
     else
-      let reply_records ← sections - 1#usize
-      let i ← reply_records * 2#usize
-      let i1 ← i * responder.names.NAME_MAX
-      let i2 ← octets + i1
-      let i3 ← responder.STAGE_FIXED
-      let stage ← i2 + i3
-      let s2 ←
-        MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage
-      let stage_len := Slice.len s2
-      let b ← responder.stage_fits stage_len
-      if (stage_len < stage) || (¬ b)
+      let s ←
+        MemoryInst.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref arenas.octets
+      let octets := Slice.len s
+      let s1 ←
+        MemoryInst.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref
+          arenas.sections
+      let sections := Slice.len s1
+      if (sections < 2#usize) || (sections > 65536#usize)
       then ok none
       else
-        let s3 ← fictionet_proto_dns.dns_message.Scratch.new
-        ok (some
-          {
-            zones_len := 0#usize,
-            records_len := 0#usize,
-            blocked_len := 0#usize,
-            octets_len := 0#usize,
-            config,
-            arenas,
-            scratch := s3
-          })
+        let reply_records ← sections - 1#usize
+        let i ← reply_records * 2#usize
+        let i1 ← i * responder.names.NAME_MAX
+        let i2 ← octets + i1
+        let i3 ← responder.STAGE_FIXED
+        let stage ← i2 + i3
+        let s2 ←
+          MemoryInst.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage
+        let stage_len := Slice.len s2
+        let b ← responder.stage_fits stage_len
+        if (stage_len < stage) || (¬ b)
+        then ok none
+        else
+          let s3 ← fictionet_proto_dns.dns_message.Scratch.new
+          ok (some
+            {
+              zones_len := 0#usize,
+              records_len := 0#usize,
+              blocked_len := 0#usize,
+              octets_len := 0#usize,
+              config,
+              arenas,
+              scratch := s3
+            })
 
 end fictionet_engine_dns

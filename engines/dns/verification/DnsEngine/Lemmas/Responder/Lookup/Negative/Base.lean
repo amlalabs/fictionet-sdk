@@ -188,7 +188,7 @@ from the question `qn`: when `n` does not exist in zone `z` and no DNAME of
 is synthesized even with NXDOMAIN, and with no wildcard the answer is an
 authoritative NXDOMAIN (RFC 2308 2.1, RFC 6604 3). -/
 def AbsentRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (qn : Dns.Question)
-    (full : Dns.Message) (n : Dns.Name) : Prop :=
+    (full : Dns.Message) (n : Dns.Name) (minimalAny : Bool := false) : Prop :=
   ¬ z.NameExists cls configured n → ¬ z.DnameMatch cls configured n →
     ((∃ src, Dns.WildcardSource z cls configured n src ∧
         (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
@@ -197,10 +197,18 @@ def AbsentRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (
           Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
       full.rcode ≠ Dns.Rcode.nxDomain) ∧
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
-      ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src →
-        (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) →
-        (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src) →
-        ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }) ∧
+      if minimalAny && qn.qtype.val == Dns.RRType.any then
+        (∃ a ∈ configured, a.rclass = cls ∧ Dns.Name.Equiv a.name src ∧
+          (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) ∧
+          (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
+        ∃ t, (∃ a ∈ configured, a.rclass = cls ∧ Dns.Name.Equiv a.name src ∧ a.type.val = t) ∧
+          ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src → a.type.val = t →
+            ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }
+      else
+        ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src →
+          (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) →
+          (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src) →
+          ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }) ∧
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
       Dns.BesideCnameAnswers cls configured qn.qtype.val src →
       ∀ x ∈ full.answer, x.rclass = cls → Dns.Name.Equiv x.name n → x.type.val ≠ Dns.RRType.cname) ∧
@@ -215,7 +223,7 @@ def AbsentRules (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (
 /-- The conclusion of `AbsentRules`, by name. -/
 @[mk_iff absentParts_iff]
 structure AbsentParts (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (qn : Dns.Question)
-    (full : Dns.Message) (n : Dns.Name) : Prop where
+    (full : Dns.Message) (n : Dns.Name) (minimalAny : Bool := false) : Prop where
   notNx : (∃ src, Dns.WildcardSource z cls configured n src ∧
       (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
         (¬ ∃ c ∈ configured, c.rclass = cls ∧ Dns.Name.Equiv c.name src ∧
@@ -223,10 +231,18 @@ structure AbsentParts (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns
         Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
     full.rcode ≠ Dns.Rcode.nxDomain
   answers : ∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
-    ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src →
-      (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) →
-      (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src) →
-      ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }
+    if minimalAny && qn.qtype.val == Dns.RRType.any then
+      (∃ a ∈ configured, a.rclass = cls ∧ Dns.Name.Equiv a.name src ∧
+        (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) ∧
+        (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
+      ∃ t, (∃ a ∈ configured, a.rclass = cls ∧ Dns.Name.Equiv a.name src ∧ a.type.val = t) ∧
+        ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src → a.type.val = t →
+          ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }
+    else
+      ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src →
+        (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) →
+        (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src) →
+        ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }
   noCname : ∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
     Dns.BesideCnameAnswers cls configured qn.qtype.val src →
     ∀ x ∈ full.answer, x.rclass = cls → Dns.Name.Equiv x.name n → x.type.val ≠ Dns.RRType.cname
@@ -239,10 +255,10 @@ structure AbsentParts (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns
     full.rcode = Dns.Rcode.nxDomain ∧ full.header.aa = true
 
 theorem absentRules_iff {z : Dns.Zone} {cls : Fin (2 ^ 16)} {configured : List Dns.RR} {qn : Dns.Question}
-    {full : Dns.Message} {n : Dns.Name} :
-    AbsentRules z cls configured qn full n ↔
+    {full : Dns.Message} {n : Dns.Name} {minimalAny : Bool} :
+    AbsentRules z cls configured qn full n minimalAny ↔
       (¬ z.NameExists cls configured n → ¬ z.DnameMatch cls configured n →
-        AbsentParts z cls configured qn full n) := by
+        AbsentParts z cls configured qn full n minimalAny) := by
   simp only [AbsentRules, absentParts_iff]
 
 /-- A QTYPE that may be beside a CNAME selects only its own TYPE. -/
@@ -273,8 +289,9 @@ theorem beside_congr {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {qt : Nat} {a b : 
 
 /-- `AbsentRules` carries over to every name DNS compares equal. -/
 theorem absentRules_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {qn : Dns.Question}
-    {full : Dns.Message} {n n' : Dns.Name} (he : Dns.Name.Equiv n n') (h : AbsentRules z cls cfg qn full n) :
-    AbsentRules z cls cfg qn full n' := by
+    {full : Dns.Message} {n n' : Dns.Name} {minimalAny : Bool} (he : Dns.Name.Equiv n n')
+    (h : AbsentRules z cls cfg qn full n minimalAny) :
+    AbsentRules z cls cfg qn full n' minimalAny := by
   have he' := DnsResponderStore.eqv_symm he
   rw [absentRules_iff] at h ⊢
   intro hx hd
@@ -293,11 +310,25 @@ theorem absentRules_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR
         { mem := hc'.mem, rclass := hc'.rclass,
           owner := DnsResponderStore.eqv_trans hc'.owner (DnsResponderStore.eqv_symm hs), type := hc'.type }⟩
     · exact Or.inr (Or.inr (Or.inr (beside_congr hs hc)))
-  · intro src' hw' hr a ha hac han hat hnb
+  · intro src' hw' hr
     obtain ⟨src, hw, hs⟩ := wildcardSource_congr he' hw'
-    obtain ⟨x, hx, hsx⟩ := h2 src hw hr a ha hac (DnsResponderStore.eqv_trans han hs) hat
-      (fun h5 hB => hnb h5 (beside_congr (DnsResponderStore.eqv_symm hs) hB))
-    exact ⟨x, hx, sameRR_rename hsx he⟩
+    have h2' := h2 src hw hr
+    split
+    · rename_i hm
+      simp only [hm, ↓reduceIte] at h2'
+      rintro ⟨a, ha, hac, han, hat, hnb⟩
+      obtain ⟨t, ⟨a0, ha0, ha0c, ha0n, ha0t⟩, hall⟩ := h2' ⟨a, ha, hac, DnsResponderStore.eqv_trans han hs, hat,
+        fun h5 hB => hnb h5 (beside_congr (DnsResponderStore.eqv_symm hs) hB)⟩
+      refine ⟨t, ⟨a0, ha0, ha0c, DnsResponderStore.eqv_trans ha0n (DnsResponderStore.eqv_symm hs), ha0t⟩,
+        fun a1 ha1 ha1c ha1n ha1t => ?_⟩
+      obtain ⟨x, hx, hsx⟩ := hall a1 ha1 ha1c (DnsResponderStore.eqv_trans ha1n hs) ha1t
+      exact ⟨x, hx, sameRR_rename hsx he⟩
+    · rename_i hm
+      simp only [hm] at h2'
+      intro a ha hac han hat hnb
+      obtain ⟨x, hx, hsx⟩ := h2' a ha hac (DnsResponderStore.eqv_trans han hs) hat
+        (fun h5 hB => hnb h5 (beside_congr (DnsResponderStore.eqv_symm hs) hB))
+      exact ⟨x, hx, sameRR_rename hsx he⟩
   · intro src' hw' hr hB x hx hxc hxn
     obtain ⟨src, hw, hs⟩ := wildcardSource_congr he' hw'
     exact hb3 src hw hr (beside_congr hs hB) x hx hxc (DnsResponderStore.eqv_trans hxn he')
@@ -314,12 +345,12 @@ theorem absentRules_congr {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR
 name reached from the question is one DNS compares equal to a name in `vs`
 and `AbsentRules` holds for every name of `vs` in `z`. -/
 theorem absent_of_names {z : Dns.Zone} {cls : Fin (2 ^ 16)} {cfg : List Dns.RR} {q full : Dns.Message}
-    (vs : List Dns.Name)
+    {minimalAny : Bool} (vs : List Dns.Name)
     (hclose : ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n →
       ∃ v ∈ vs, Dns.Name.Equiv v n)
-    (hv : ∀ qn ∈ q.question, qn.qclass = cls → ∀ v ∈ vs, z.Contains v → AbsentRules z cls cfg qn full v) :
+    (hv : ∀ qn ∈ q.question, qn.qclass = cls → ∀ v ∈ vs, z.Contains v → AbsentRules z cls cfg qn full v minimalAny) :
     ∀ qn ∈ q.question, qn.qclass = cls → ∀ n, Dns.AnswerName qn full.answer cls n → z.Contains n →
-      AbsentRules z cls cfg qn full n := by
+      AbsentRules z cls cfg qn full n minimalAny := by
   intro qn hq hc n hn hz
   obtain ⟨v, hvm, he⟩ := hclose qn hq hc n hn
   exact absentRules_congr he (hv qn hq hc v hvm (contains_congr (DnsResponderStore.eqv_symm he) hz))

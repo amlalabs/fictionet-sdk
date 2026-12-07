@@ -28,6 +28,7 @@ structure EmptyAt (opt : Bool) (r : responder.write.Reply) : Prop where
   extra : r.extra = 0#usize
   blocked : r.blocked = false
   staged : r.staged = 0#usize
+  any : r.any = responder.write.AnyAnswer.All
 
 /-- The effect lemma of `Reply::empty`: it answers the one reply `EmptyAt` names. -/
 theorem empty_effect (opt : Bool) (r : responder.write.Reply) :
@@ -39,7 +40,7 @@ theorem empty_effect (opt : Bool) (r : responder.write.Reply) :
     subst h
     exact { rcode := rfl, aa := rfl, echo := rfl, qname_len := rfl, qtype := rfl, qclass := rfl,
             answers := rfl, authorities := rfl, opt := rfl, glue := rfl, extra := rfl,
-            blocked := rfl, staged := rfl }
+            blocked := rfl, staged := rfl, any := rfl }
   · intro h
     cases r
     cases h

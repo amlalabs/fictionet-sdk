@@ -23,5 +23,6 @@ namespace fictionet_engine_dns
     Visibility: public -/
 structure responder.Config where
   udp_payload : Std.U16
+  nocookie_udp_bytes_max : Std.U16
 
 end fictionet_engine_dns

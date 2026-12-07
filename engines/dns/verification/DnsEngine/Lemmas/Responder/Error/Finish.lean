@@ -121,7 +121,8 @@ theorem finish_header_only_rfc (MI : responder.Memory M Z R B O S X)
   have hr0_extra : r0.extra = 0#usize := hE.extra
   have hr0_blocked : r0.blocked = false := hE.blocked
   have hr0_staged : r0.staged = 0#usize := hE.staged
-  obtain ⟨room, hroom, hroom512⟩ := limit_ge on Q self.config.udp_payload
+  obtain ⟨room, hroom, hroom512⟩ :=
+    limit_ge on Q self.config.udp_payload self.config.nocookie_udp_bytes_max
   have hyx : Dns.Rcode.yxDomain = 6 := rfl
   have hbv : Dns.Rcode.badVers = 16 := rfl
   have hrc16 : rcode.val ≤ 16 := by omega

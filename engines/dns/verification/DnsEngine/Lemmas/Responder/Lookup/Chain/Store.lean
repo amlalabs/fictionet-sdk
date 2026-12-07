@@ -2,6 +2,7 @@ import DnsEngine.Lemmas.Responder.Lookup.Chain.Visited
 import DnsEngine.Lemmas.Responder.Store.SpecFields
 import DnsEngine.Effect.Responder.Resolve.AtCut
 import DnsEngine.Effect.Responder.Resolve.BesideAnswers
+import DnsEngine.Effect.Responder.Resolve.AnsweredType
 import DnsEngine.Lemmas.Responder.Names.Selects
 
 open Aeneas Aeneas.Std Result fictionet_engine_dns
@@ -624,7 +625,16 @@ theorem node_nodata (hlaw : DnsResponderArena.MemoryLawful MI) {config : respond
       rw [beside_cname_eq] at beside
       simp [hnb] at beside
   match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len _ s' rp').mp h with
-  | .noCname (walk := walk) .. =>
+  | .noCname (w := w) (answered := answered) (walk := walk) .. =>
+    have hw : w = rp.qtype := by
+      match (DnsEffect.Responder.Resolve.answered_type_effect MI s rp z at_ w).mp answered with
+      | .keep .. => rfl
+      | .empty .. => rfl
+      | .first (isAny := hq) .. =>
+        rw [hqd] at hq
+        have := congrArg UScalar.val hq
+        rw [DS_val, DnsResponderLookupNegative.ANY_val] at this; omega
+    subst hw
     refine node_walk_skip MI hlaw z at_ rp.qtype m hmv _ walk rfl hg hm ?_ _ rfl
     intro j hj _ y hy hjz hs
     refine hno j hj y hy hjz ?_

@@ -109,6 +109,9 @@ fn soa(primary: &str) -> Vec<u8> {
     d
 }
 
+/// The responder offering `udp_payload` octets over UDP, and sending
+/// replies that long to clients without a cookie: the tests of the MTU
+/// need UDP replies longer than the default 1,232 octets.
 fn responder(udp_payload: u16) -> Server<Heap> {
     let l = layout(&Limits {
         zones: 4,
@@ -125,7 +128,14 @@ fn responder(udp_payload: u16) -> Server<Heap> {
         stage: vec![0; l.stage],
         sections: vec![EMPTY_RECORD; l.sections],
     };
-    let mut s = Server::new(ServerConfig { udp_payload }, arenas).unwrap();
+    let mut s = Server::new(
+        ServerConfig {
+            udp_payload,
+            nocookie_udp_bytes_max: udp_payload,
+        },
+        arenas,
+    )
+    .unwrap();
     let origin = name("example.");
     let ns1 = name("ns1.example.");
     let z = s
@@ -202,7 +212,8 @@ impl World {
         Self::with_payload(tcp_sockets, tcp_tx, 1232)
     }
 
-    /// As `new`, with the responder's largest UDP payload `udp_payload`.
+    /// As `new`, with the responder's largest UDP payload `udp_payload`,
+    /// which also caps its replies to clients without a cookie.
     fn with_payload(tcp_sockets: usize, tcp_tx: usize, udp_payload: u16) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));

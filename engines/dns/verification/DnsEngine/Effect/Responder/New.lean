@@ -81,9 +81,13 @@ inductive New (mem : responder.Memory M Z R B O S X) (config : responder.Config)
     (arenas : responder.Arenas M Z R B O S X) : Option (responder.Server M Z R B O S X) → Prop
   /-- The UDP payload is below 512. -/
   | payload (small : config.udp_payload < 512#u16) : New mem config arenas none
+  /-- The no-cookie UDP reply cap is below 512. -/
+  | nocookie (big : ¬ config.udp_payload < 512#u16)
+      (small : config.nocookie_udp_bytes_max < 512#u16) : New mem config arenas none
   /-- The section arena has fewer than 2 or more than 65,536 rows. -/
   | rows {octets : Slice Std.U8} {sections : Slice fictionet_proto_dns.dns_message.Record}
       (big : ¬ config.udp_payload < 512#u16)
+      (nocookieBig : ¬ config.nocookie_udp_bytes_max < 512#u16)
       (viewOctets : mem.coreconvertAsRefSelf_OctetsSliceU8Inst.as_ref arenas.octets = ok octets)
       (viewSections : mem.coreconvertAsRefSelf_SectionsSliceRecordInst.as_ref arenas.sections =
         ok sections)
@@ -91,14 +95,16 @@ inductive New (mem : responder.Memory M Z R B O S X) (config : responder.Config)
   /-- The stage is shorter than the need, or too close to the end of the
   address space. -/
   | short {need : Std.Usize} {stage : Slice Std.U8} {fits : Bool}
-      (big : ¬ config.udp_payload < 512#u16) (sized : Need mem arenas need)
+      (big : ¬ config.udp_payload < 512#u16)
+      (nocookieBig : ¬ config.nocookie_udp_bytes_max < 512#u16) (sized : Need mem arenas need)
       (viewStage : mem.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage = ok stage)
       (checked : responder.stage_fits (Slice.len stage) = ok fits)
       (refused : stage.length < need.val ∨ fits = false) : New mem config arenas none
   /-- The server is made. -/
   | made {need : Std.Usize} {stage : Slice Std.U8}
       {scratch : fictionet_proto_dns.dns_message.Scratch} {s : responder.Server M Z R B O S X}
-      (big : ¬ config.udp_payload < 512#u16) (sized : Need mem arenas need)
+      (big : ¬ config.udp_payload < 512#u16)
+      (nocookieBig : ¬ config.nocookie_udp_bytes_max < 512#u16) (sized : Need mem arenas need)
       (viewStage : mem.coreconvertAsRefSelf_StageSliceU8Inst.as_ref arenas.stage = ok stage)
       (checked : responder.stage_fits (Slice.len stage) = ok true)
       (room : need.val ≤ stage.length)
@@ -116,6 +122,10 @@ theorem new_effect (mem : responder.Memory M Z R B O S X) (config : responder.Co
     · simp only [hsmall, ↓reduceIte, ok.injEq] at e
       subst e; exact .payload hsmall
     simp only [hsmall, ↓reduceIte] at e
+    by_cases hnc : config.nocookie_udp_bytes_max < 512#u16
+    · simp only [hnc, ↓reduceIte, ok.injEq] at e
+      subst e; exact .nocookie hsmall hnc
+    simp only [hnc, ↓reduceIte] at e
     obtain ⟨so, hso, e⟩ := Library.bind_eq_ok.mp e
     obtain ⟨ss, hss, e⟩ := Library.bind_eq_ok.mp e
     split at e
@@ -123,7 +133,7 @@ theorem new_effect (mem : responder.Memory M Z R B O S X) (config : responder.Co
       simp only [ok.injEq] at e
       subst e
       simp only [Bool.or_eq_true, decide_eq_true_eq] at hc
-      exact .rows hsmall hso hss (by scalar_tac)
+      exact .rows hsmall hnc hso hss (by scalar_tac)
     rename_i hc
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc
     obtain ⟨r1, hr1, e⟩ := Library.bind_eq_ok.mp e
@@ -149,7 +159,7 @@ theorem new_effect (mem : responder.Memory M Z R B O S X) (config : responder.Co
       simp only [ok.injEq] at e
       subst e
       simp only [Bool.or_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at hc2
-      refine .short hsmall sized hst hb ?_
+      refine .short hsmall hnc sized hst hb ?_
       rcases hc2 with h | h
       · exact Or.inl (by scalar_tac)
       · exact Or.inr (by simpa using h)
@@ -160,24 +170,30 @@ theorem new_effect (mem : responder.Memory M Z R B O S X) (config : responder.Co
     subst e
     have hbt : b = true := by cases b <;> simp_all
     subst hbt
-    exact .made hsmall sized hst hb (by scalar_tac) hsc
+    exact .made hsmall hnc sized hst hb (by scalar_tac) hsc
       { zones_len := rfl, records_len := rfl, blocked_len := rfl, octets_len := rfl,
         config := rfl, arenas := rfl, scratch := rfl }
   · intro w
     unfold responder.Server.new
-    cases w with
-    | payload small => simp only [small, ↓reduceIte]
-    | @rows octets sections big viewOctets viewSections count =>
-      simp only [big, ↓reduceIte]
+    match w with
+    | .payload (small := small) => simp only [small, ↓reduceIte]
+    | .nocookie (big := big) (small := small) =>
+      simp only [big, small, ↓reduceIte]
+    | .rows (octets := octets) (sections := sections) (big := big) (nocookieBig := nocookieBig)
+        (viewOctets := viewOctets) (viewSections := viewSections) (count := count) =>
+      simp only [big, nocookieBig, ↓reduceIte]
       rw [viewOctets, bind_ok, viewSections, bind_ok]
       have hc : (decide (Slice.len sections < 2#usize) ||
           decide (Slice.len sections > 65536#usize)) = true := by
         simp only [Bool.or_eq_true, decide_eq_true_eq]; scalar_tac
       simp only [hc, ↓reduceIte]
-    | @short need stage fits big sized viewStage checked refused =>
-      cases sized with
-      | @sized octets sections fixed viewOctets viewSections least most stageFixed sum =>
-      simp only [big, ↓reduceIte]
+    | .short (need := need) (stage := stage) (fits := fits) (big := big) (nocookieBig := nocookieBig)
+        (sized := sized) (viewStage := viewStage) (checked := checked) (refused := refused) =>
+      match sized with
+      | .sized (octets := octets) (sections := sections) (fixed := fixed) (viewOctets := viewOctets)
+          (viewSections := viewSections) (least := least) (most := most) (stageFixed := stageFixed)
+          (sum := sum) =>
+      simp only [big, nocookieBig, ↓reduceIte]
       rw [viewOctets, bind_ok, viewSections, bind_ok]
       have hc : (decide (Slice.len sections < 2#usize) ||
           decide (Slice.len sections > 65536#usize)) = false := by
@@ -207,10 +223,14 @@ theorem new_effect (mem : responder.Memory M Z R B O S X) (config : responder.Co
       rcases refused with h | h
       · simp [show Slice.len stage < need by scalar_tac]
       · simp [h]
-    | @made need stage scratch s big sized viewStage checked room fresh fields =>
-      cases sized with
-      | @sized octets sections fixed viewOctets viewSections least most stageFixed sum =>
-      simp only [big, ↓reduceIte]
+    | .made (need := need) (stage := stage) (scratch := scratch) (s := s) (big := big)
+        (nocookieBig := nocookieBig) (sized := sized) (viewStage := viewStage) (checked := checked)
+        (room := room) (fresh := fresh) (fields := fields) =>
+      match sized with
+      | .sized (octets := octets) (sections := sections) (fixed := fixed) (viewOctets := viewOctets)
+          (viewSections := viewSections) (least := least) (most := most) (stageFixed := stageFixed)
+          (sum := sum) =>
+      simp only [big, nocookieBig, ↓reduceIte]
       rw [viewOctets, bind_ok, viewSections, bind_ok]
       have hc : (decide (Slice.len sections < 2#usize) ||
           decide (Slice.len sections > 65536#usize)) = false := by

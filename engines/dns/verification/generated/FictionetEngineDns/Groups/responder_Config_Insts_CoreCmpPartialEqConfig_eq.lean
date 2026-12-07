@@ -24,7 +24,9 @@ namespace fictionet_engine_dns
     Visibility: public -/
 def responder.Config.Insts.CoreCmpPartialEqConfig.eq
   (self : responder.Config) (other : responder.Config) : Result Bool := do
-  ok (self.udp_payload = other.udp_payload)
+  if self.udp_payload = other.udp_payload
+  then ok (self.nocookie_udp_bytes_max = other.nocookie_udp_bytes_max)
+  else ok false
 
 /-- Trait implementation: [fictionet_engine_dns::responder::{impl core::cmp::PartialEq<fictionet_engine_dns::responder::Config> for fictionet_engine_dns::responder::Config}]
     Source: 'engines/dns/src/responder.rs' -/

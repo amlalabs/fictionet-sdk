@@ -107,13 +107,13 @@ theorem hdr_facts (x : List U8) (h12 : 12 ≤ x.length) (id flags rc : Nat) (aa 
 /-! ## The channel -/
 
 /-- `limit` is the spec's channel size `responderLimit` (RFC 1035 4.2.1,
-4.2.2, RFC 6891 6.2.3 to 6.2.5). -/
-theorem limit_eq (on : responder.Transport) (Q : responder.read.Query) (own : Std.U16)
-    (p : Dns.Run.Responder) (hp : p.udpPayload = own.val) (m : Dns.Message) (conn : Nat)
+4.2.2, RFC 6891 6.2.3 to 6.2.5), bounded by the no-cookie cap. -/
+theorem limit_eq (on : responder.Transport) (Q : responder.read.Query) (own nocookie : Std.U16)
+    (p : Dns.Run.Responder) (hp : p.udpPayload = min own.val nocookie.val) (m : Dns.Message) (conn : Nat)
     (hnone : m.opt? = none → Q.opt = none)
     (hsome : ∀ o, m.opt? = some o → ∃ op, Q.opt = some op ∧ op.payload.val = o.udpPayloadSize.val) :
-    ∃ l, responder.write.limit on Q own = ok l ∧ l.val = Dns.Run.responderLimit p (tOf on conn) m := by
-  obtain ⟨l, hl, hv⟩ := DnsResponderNames.limit_rfc on Q own
+    ∃ l, responder.write.limit on Q own nocookie = ok l ∧ l.val = Dns.Run.responderLimit p (tOf on conn) m := by
+  obtain ⟨l, hl, hv⟩ := DnsResponderNames.limit_rfc on Q own nocookie
   refine ⟨l, hl, ?_⟩
   rw [hv]
   cases on with
@@ -121,11 +121,12 @@ theorem limit_eq (on : responder.Transport) (Q : responder.read.Query) (own : St
   | Udp =>
     simp only [tOf, Dns.Run.responderLimit, Dns.udpResponseLimit, hp]
     cases ho : m.opt? with
-    | none => rw [hnone ho]
+    | none => rw [hnone ho]; dsimp only; omega
     | some o =>
       obtain ⟨op, hq, hpl⟩ := hsome o ho
       rw [hq]
       simp only [Dns.Opt.payloadSize, hpl]
+      omega
 
 /-! ## The full reply against the query -/
 
@@ -204,14 +205,14 @@ the additional addresses (RFC 2181 5.1, RFC 3596 3), the zone rules (RFC
 leave out: the other addresses are not in-domain glue and share no RRSet
 with what stays, every authority RR is required, every glue RR is in-domain
 glue (RFC 2181 9, RFC 9471 3.1). -/
-structure ContentOk (p : Dns.Run.Responder) (m M : Dns.Message) (L : Secs) : Prop where
+structure ContentOk (p : Dns.Run.Responder) (m M : Dns.Message) (L : Secs) (minimalAny : Bool := false) : Prop where
   fits : Dns.Wire.MessageFits M
   send : Dns.SenderRules M
   rules : Dns.ResponseRRSetRules M
   aa : Dns.AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) M
   rrsets : Dns.AnswerRRSetsComplete p.held m M
   addrs : Dns.AdditionalAddresses p.held M
-  zones : ∀ z ∈ p.zones, Dns.Run.ServedZoneRules p.zones m M z
+  zones : ∀ z ∈ p.zones, Dns.Run.ServedZoneRules p.zones m M z minimalAny
   extraNotGlue : ∀ r ∈ L.ex, ¬ Dns.InDomainGlue m M r
   extraSep : ∀ r ∈ L.ex, ∀ x ∈ L.an ++ L.ns ++ L.gl, ¬ Dns.SameRRSet x r
   auth : ∀ r ∈ L.ns, Dns.AuthorityRequired m M r
@@ -227,9 +228,9 @@ theorem fullOk_of_content (p : Dns.Run.Responder) (hra : p.recursionAvailable = 
     (hid : Q.id.val = Dns.be16 (wireOf query.val) 0) (hfl : Q.flags.val = Dns.be16 (wireOf query.val) 2)
     (hop : m.header.opcode.val = 0) (q : Dns.Question) (hq : m.question = [q])
     (hxfr : ¬ (q.qtype.val = 251 ∨ q.qtype.val = 252))
-    (payload : Std.U16) (rp : responder.write.Reply) (L : Secs)
-    (hc : ContentOk p m (fullOf payload Q rp q L) L) :
-    Dns.Run.ResponderFullOk p m (fullOf payload Q rp q L) := by
+    (payload : Std.U16) (rp : responder.write.Reply) (L : Secs) (on : Dns.Transport)
+    (hc : ContentOk p m (fullOf payload Q rp q L) L ((on == .udp) && p.minimalAnyOnUdp)) :
+    Dns.Run.ResponderFullOk p m (fullOf payload Q rp q L) on := by
   have hdw : Dns.decodeWith true (wireOf query.val) = .ok m := hd
   obtain ⟨h12w, hhdr⟩ := DnsResponderQuery.decoded_header _ _ _ hdw
   have h12 : 12 ≤ query.val.length := by simpa [wireOf] using h12w
@@ -302,8 +303,8 @@ addresses, else the header, question and OPT with TC set (RFC 1035 4.2.1,
 RFC 2181 9, RFC 6891 7). -/
 theorem truncation_of_sent (p : Dns.Run.Responder) (room : Nat) (len : Usize) (out' : Slice U8)
     (m : Dns.Message) (payload : Std.U16) (Q : responder.read.Query) (rp : responder.write.Reply)
-    (q : Dns.Question) (L : Secs)
-    (hresp : Dns.ResponseTo m (fullOf payload Q rp q L)) (hc : ContentOk p m (fullOf payload Q rp q L) L)
+    (q : Dns.Question) (L : Secs) {minimalAny : Bool}
+    (hresp : Dns.ResponseTo m (fullOf payload Q rp q L)) (hc : ContentOk p m (fullOf payload Q rp q L) L minimalAny)
     (hsent : SentOneOf room len out' (fullOf payload Q rp q L)
       (DnsResponderTrunc.reply (hdrOf Q rp) [q] L.an L.ns (optFor payload Q rp) L.gl)
       (DnsResponderTrunc.reply (Dns.decodeHeader (Dns.beBytes 2 Q.id.val ++
@@ -358,7 +359,7 @@ theorem finish_noopt (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderA
     (hsend : Dns.SenderRules (fullOf self.config.udp_payload Q rp q L))
     (hrules : Dns.ResponseRRSetRules (fullOf self.config.udp_payload Q rp q L))
     (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload = ok room ∧
+    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.nocookie_udp_bytes_max = ok room ∧
       ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         SentOneOf room.val len out' (fullOf self.config.udp_payload Q rp q L)
@@ -427,7 +428,7 @@ theorem finish_of_built (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
     (hsend : Dns.SenderRules (fullOf self.config.udp_payload Q rp q L))
     (hrules : Dns.ResponseRRSetRules (fullOf self.config.udp_payload Q rp q L))
     (out : Slice Std.U8) (hout : 65535 ≤ out.length) (hout' : out.length + 65600 ≤ Usize.max) :
-    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload = ok room ∧
+    ∃ room : Std.Usize, responder.write.limit on Q self.config.udp_payload self.config.nocookie_udp_bytes_max = ok room ∧
       ∃ len self' out', responder.write.Server.finish MI self Q rp on out = ok (.Reply len, self', out') ∧
         DnsResponderBare.Frame MI self self' ∧ out'.length = out.length ∧
         SentOneOf room.val len out' (fullOf self.config.udp_payload Q rp q L)
@@ -470,7 +471,8 @@ echoing its question, and the reply's rows stand for RRs `L` of the zones
 held, its RCODE is one the lookup gives (at most YXDOMAIN) and its full
 reply meets `ContentOk`. -/
 def DoneContent (MI : responder.Memory M Z R B O S X) : Prop :=
-  ∀ config (s : responder.Server M Z R B O S X) (query : Slice U8) (ask : responder.Ask) (m : Dns.Message)
+  ∀ config (s : responder.Server M Z R B O S X) (on : responder.Transport) (query : Slice U8)
+    (ask : responder.Ask) (m : Dns.Message)
     (q : Dns.Question) (Q : responder.read.Query) (asked : responder.read.Asked) (t : S) (len1 : Usize)
     (s1 : Slice U8) (self1 : responder.Server M Z R B O S X) (rp1 : responder.write.Reply) (L : Secs),
     DnsResponderStore.StoreGood MI config s →
@@ -488,11 +490,12 @@ def DoneContent (MI : responder.Memory M Z R B O S X) : Prop :=
     len1.val = q.qname.flat.length →
     (∀ st0, MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st0 → s1.length = st0.length) →
     Dns.Wire.At (wireOf (s1.val.take len1.val)) 0 q.qname.flat →
-    responder.resolve.Server.follow MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked)
+    responder.resolve.Server.follow MI (staged0 s t)
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
       ask = ok (.Ok .Done, self1, rp1) →
     Built MI self1 rp1 L → AllFrom (dataOf MI s).held L →
     rp1.rcode.val ≤ 6 ∧ ∀ addresses, ContentOk ((respOf config addresses).withData (dataOf MI s)) m
-      (fullOf config.udp_payload Q rp1 q L) L
+      (fullOf config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on)
 
 open DnsResponderLookup in
 /-- `DoneServes` from what every complete answer meets (`DoneContent`). -/
@@ -517,18 +520,21 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
     exact hv
   have hfl1 : q.qname.flat.length ≤ 255 := by rw [Dns.Wire.length_flat]; exact hv.2
   obtain ⟨hmv, -, -⟩ := follow_moves MI hlaw len1.val st0.length (staged0 s t)
-    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) ask (by simp [echoReply, DnsBuild.reply]) hL0
+    (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on))
+    ask (by simp [echoReply, DnsBuild.reply]) hL0
     (rowsShort_staged MI s _ (storeGood_rowsShort MI hlaw hg)) (by simp only [echoReply, DnsBuild.reply]; omega) hfol
   have hg0 : DnsResponderStore.StoreGood MI config (staged0 s t) :=
     DnsResponderStore.StoreGood.frame MI hg t s.arenas.sections s.scratch
       (fun x hx => by rw [hst0, ok.injEq] at hx; subst hx; exact ⟨s1, ht, hl1'⟩) (fun rs h => ⟨rs, h, rfl⟩)
-  have hb0 : Built MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) Secs.empty :=
+  have hb0 : Built MI (staged0 s t)
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) Secs.empty :=
     built_empty MI _ _ s1 ht rows hrows (by simp only [echoReply, DnsBuild.reply]; omega) (hrows1 rows hrows) rfl rfl rfl rfl
-  have hn0 : NameIn MI (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) 0#usize
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len :=
+  have hn0 : NameIn MI (staged0 s t)
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
     ⟨q.qname, hv, hlen1, fun st h => by rw [ht, ok.injEq] at h; subst h; exact hat1⟩
   obtain ⟨g1, d1, L, _hr8⟩ := follow_from_zones MI hlaw hg0 _ ask hb0 hn0 hfol; obtain ⟨hb1, hf1⟩ := _hr8
-  obtain ⟨hrc6, hcont⟩ := hc config s query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls
+  obtain ⟨hrc6, hcont⟩ := hc config s on query ask m q Q asked t len1 s1 self1 rp1 L hg hd hqr hop hq1 hver0 hxfr hcls
     hread hid hfl hkind hclass hn hs ht hlen1 hl1 hat1 hfol hb1 hf1
   -- the reply after the lookup
   have hcfg : self1.config = config := by
@@ -565,11 +571,13 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
   refine ⟨DnsResponderFinish.Frame.trans (DnsResponderFinish.Frame.trans hfr0 hmv.keeps.frame) hfr, hol,
     fun addresses conn => ?_⟩
   have hcf : ContentOk ((respOf config addresses).withData (dataOf MI s)) m
-      (fullOf self1.config.udp_payload Q rp1 q L) L := by rw [hcfg]; exact hcont addresses
+      (fullOf self1.config.udp_payload Q rp1 q L) L (DnsResponderEchoed.isUdp on) := by rw [hcfg]; exact hcont addresses
   obtain ⟨hopq, hra, hsup⟩ := DnsResponderAnswerAll.resp_facts config addresses (dataOf MI s)
-  have hp : ((respOf config addresses).withData (dataOf MI s)).udpPayload = self1.config.udp_payload.val := by
+  have hp : ((respOf config addresses).withData (dataOf MI s)).udpPayload =
+      min self1.config.udp_payload.val self1.config.nocookie_udp_bytes_max.val := by
     rw [hcfg]; rfl
-  obtain ⟨l, hl, hlv⟩ := limit_eq on Q self1.config.udp_payload _ hp m conn (fun h => (hn h).2)
+  obtain ⟨l, hl, hlv⟩ := limit_eq on Q self1.config.udp_payload self1.config.nocookie_udp_bytes_max _ hp m conn
+    (fun h => (hn h).2)
     (fun o h => by obtain ⟨_, op, hQo, _hr3⟩ := hs o h; obtain ⟨hpl, -⟩ := _hr3; exact ⟨op, hQo, hpl⟩)
   rw [hlim, ok.injEq] at hl; subst hl
   have hopt1 : rp1.opt = Q.opt.isSome := by rw [hmv.opt]; rfl
@@ -597,7 +605,10 @@ theorem doneServes_of_content (MI : responder.Memory M Z R B O S X) (hlaw : DnsR
   refine ⟨hlen, fun src dst rs rd haddr htcp => ?_⟩
   refine DnsResponderServed.servedOk_decoded _ (tOf on conn) src dst rs rd (wireOf query.val) _ m
     (by rw [hopq]; exact hd) haddr htcp ⟨_, fb, r, ⟨htr, (fun _ h => by rw [had] at h; cases h), ?_⟩⟩
-  exact fullOk_of_content _ hra rfl query m hd Q hid hfl hop q hq1 hxfr self1.config.udp_payload rp1 L hcf
+  have hminEq : ((tOf on conn == .udp) && ((respOf config addresses).withData (dataOf MI s)).minimalAnyOnUdp) =
+      (DnsResponderEchoed.isUdp on) := by cases on <;> rfl
+  exact fullOk_of_content _ hra rfl query m hd Q hid hfl hop q hq1 hxfr self1.config.udp_payload rp1 L (tOf on conn)
+    (by rw [hminEq]; exact hcf)
 
 /-! ## The responder's runs -/
 

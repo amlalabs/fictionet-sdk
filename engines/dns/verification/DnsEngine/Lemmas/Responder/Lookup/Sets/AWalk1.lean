@@ -250,10 +250,10 @@ theorem node_walk_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsRespond
 
 /-- The walk of `wildcard` over the zone rows: on `Done`, `ADone`. -/
 theorem wildcard_walk_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} {z at_ len star : Usize} {qtype : U16} {cname : Bool}
+    {config : responder.Config} {held : List Dns.RR} {z at_ len star : Usize} {qtype wanted : U16} {cname : Bool}
     (A0 : List Dns.RR) {s : responder.Server M Z R B O S X} {rp : responder.write.Reply}
     {next : Option (Usize × Usize)} {added : I32} {i : Usize} {r s' rp'}
-    (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype cname s rp next added i r s' rp') :
+    (w : DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype wanted cname s rp next added i r s' rp') :
     Inv MI config held .Answer s rp → z.val < s.zones_len.val → NameIn MI s rp at_ len → 0 ≤ added.val →
       (added = 0#i32 → DnsResponderLookupNegative.AInv MI config held .Answer A0 s rp) →
       (r = .Ok .Done → ADone MI config held A0 s' rp') := by
@@ -370,6 +370,7 @@ theorem closest_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
           qtype := rfl,
           qclass := rfl,
           opt := rfl,
+          any := rfl,
           room := hm12.keeps.room (le_refl _) }
       have I3 := DnsResponderLookupExact.ainv_restage MI hlaw hI t2 rp.staged hm2' (fun st hst => by
         obtain ⟨L, hb⟩ := hI.toInv.built
@@ -382,8 +383,8 @@ theorem closest_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponder
   | full staged => exact fun h => by cases h
   | wildcard staged view held wild =>
     obtain ⟨I2, hn2, hz2, -⟩ := key staged
-    cases (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp wild with
-    | mk beside walk =>
+    match (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp wild with
+    | .mk (walk := walk) .. =>
       exact wildcard_walk_adone MI hlaw A0 walk I2.toInv hz2 hn2 i32_zero_pos (fun _ => I2)
   | nxdomain staged view notHeld nx =>
     obtain ⟨-, -, hz2, I3⟩ := key staged
@@ -420,12 +421,12 @@ theorem node_adone (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAre
     (z at_ len : Usize) (hz : z.val < s.zones_len.val) (_hn : NameIn MI s rp at_ len) {r s' rp'}
     (h : responder.resolve.Server.node MI s rp z at_ len = ok (r, s', rp')) :
     (r = .Ok .Done → ADone MI config held A0 s' rp') := by
-  cases (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
-  | cname beside wanted view first add read => exact fun h => by cases h
-  | cnameFull beside wanted view first add => exact fun h => by cases h
-  | noCname beside wanted view first walk =>
+  match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
+  | .cname .. => exact fun h => by cases h
+  | .cnameFull .. => exact fun h => by cases h
+  | .noCname (walk := walk) .. =>
     exact node_walk_adone MI hlaw A0 walk hI.toInv hz i32_zero_pos (fun _ => hI)
-  | data beside notWanted walk =>
+  | .data (walk := walk) .. =>
     exact node_walk_adone MI hlaw A0 walk hI.toInv hz i32_zero_pos (fun _ => hI)
 
 /-- The walk of `referral` over the zone rows and its tail: every NS RR of

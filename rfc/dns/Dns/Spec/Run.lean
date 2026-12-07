@@ -70,6 +70,10 @@ structure Responder where
   recursionAvailable : Bool := false
   supportedOpcode : Fin 16 → Bool := fun op => op.val == Opcode.query
   udpPayload : Nat := udpMaxPayload
+  /-- Whether QTYPE ANY queries over UDP are answered with one complete RRset
+  rather than every RRset at the owner name (RFC 8482 section 4.1). Over TCP
+  the responder still returns every RRset (RFC 8482 section 4.4). -/
+  minimalAnyOnUdp : Bool := false
 
 /- RFC text (verbatim):
 RFC 1035 4.1.1:
@@ -328,9 +332,9 @@ every other QTYPE, for every other name, and for a DS query at its origin when
 no served zone of its class has that cut (RFC 4035 3.1.4.1: an authoritative
 "no data" response). -/
 def ServedZoneRules (zones : List (Zone × Fin (2 ^ 16) × List RR)) (q full : Message)
-    (z : Zone × Fin (2 ^ 16) × List RR) : Prop :=
-  ZoneAnswerComplete z.1 z.2.1 z.2.2 q full (ParentDsAt zones q z) ∧
-  ZoneWildcardRules z.1 z.2.1 z.2.2 q full (ParentDsAt zones q z) ∧
+    (z : Zone × Fin (2 ^ 16) × List RR) (minimalAny : Bool := false) : Prop :=
+  ZoneAnswerComplete z.1 z.2.1 z.2.2 q full (ParentDsAt zones q z) minimalAny ∧
+  ZoneWildcardRules z.1 z.2.1 z.2.2 q full (ParentDsAt zones q z) minimalAny ∧
   NegativeSoaTtl z.1 z.2.2 q full (ParentDsAt zones q z) ∧
   DsAtCutRules z.1 z.2.1 z.2.2 q full
 
@@ -352,7 +356,7 @@ response `full` by responder `p` (RFC 1034, 1035, 2181, 2308, 3596, 4035, 6672):
 * a CNAME loop the answer follows is signalled as an error, not NOERROR
   (`CnameLoopSignalledRecommended`, RFC 1034 3.6.2: "CNAME chains should be
   followed and CNAME loops signalled as an error"). -/
-def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
+def ResponderFullOk (p : Responder) (q full : Message) (on : Transport := .tcp 0) : Prop :=
   CdCopied q full ∧
   (∃ pursued, RecursionResponseRules p.recursionAvailable pursued q full) ∧
   AaOnlyForServedZones (p.zones.map fun z => (z.1, z.2.1)) full ∧
@@ -363,7 +367,7 @@ def ResponderFullOk (p : Responder) (q full : Message) : Prop :=
   (q.header.opcode.val = Opcode.query → ¬ StandardQuestionOverflow q →
     (∀ o, q.opt? = some o → o.version.val = 0) →
     ¬ TransferRefusal q full → ¬ ServerFailure full →
-    ∀ z ∈ p.zones, ServedZoneRules p.zones q full z) ∧
+    ∀ z ∈ p.zones, ServedZoneRules p.zones q full z ((on == .udp) && p.minimalAnyOnUdp)) ∧
   CnameLoopSignalledRecommended q full
 
 /-- Whether an IPv4 (4 octets) or IPv6 (16 octets) address is a group address:
@@ -439,7 +443,7 @@ def ServedOk (p : Responder) (s : Served) : Prop :=
         (s.on = .udp → rb.length ≤ max 512 p.udpPayload)) ∧
     (∀ q, decodeWith p.opq s.query = .ok q →
       ∃ full fb r, Truncation (responderLimit p s.on q) q full fb r rb ∧
-        AdResponseRule p.authentic r ∧ ResponderFullOk p q full)
+        AdResponseRule p.authentic r ∧ ResponderFullOk p q full s.on)
 
 /-- A responder's run: the queries it served, in order, and everything it
 received on each TCP connection (connection number and octets). -/
@@ -556,7 +560,7 @@ def NonEdnsServedOk (p : Responder) (s : Served) : Prop :=
           ResponseQuestions r.header.opcode r.rcode qs r.question)) ∧
     (∀ q, decodeWith p.opq s.query = .ok q → q.opt? = none →
       ∃ full fb r, Truncation (responderLimit p s.on q) q full fb r rb ∧
-        AdResponseRule p.authentic r ∧ ResponderFullOk p q full)
+        AdResponseRule p.authentic r ∧ ResponderFullOk p q full s.on)
 
 /-- The run of a responder that does not implement EDNS meets the rules:
 every served query meets `NonEdnsServedOk`, and its TCP connections are

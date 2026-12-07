@@ -478,8 +478,24 @@ theorem auth_absent (hlaw : DnsResponderArena.MemoryLawful MI)
             · exact he
             · exact absurd hocc (hmin' k hk0 hl)
           subst hkk
-          obtain ⟨cn, hcn, hwo'⟩ := hw' hwo
-          obtain ⟨j, y, hat⟩ := DnsResponderLookupAbsent.atSrc_some hcn ⟨j, y, hat⟩
+          obtain ⟨wanted, cn, hans, hcn, hwo'⟩ := hw' hwo
+          have hsome : ∃ j' y', DnsResponderLookupNegative.AtSrc MI s z wanted cn (Dns.wildcardLabel :: m.drop k') j' y' := by
+            by_cases hmin : rp.any = .First ∧ rp.qtype = responder.resolve.ANY
+            · rcases hans.2 hmin.1 hmin.2 with ⟨-, hnone'⟩ | ⟨r0, hr0, y0, hy0, hr0z, hy0n, hr0k⟩
+              · exact (hnone' _ (List.getElem_mem hat.lt) y hat.rr hat.zone hat.owner).elim
+              · obtain ⟨j0, hj0, rfl⟩ := List.getElem_of_mem hr0
+                obtain ⟨hty0, -, -⟩ := DnsResponderStore.rrOf_fields hy0
+                exact ⟨j0, y0, {
+                  lt := hj0, rr := hy0, zone := hr0z, owner := hy0n,
+                  sel := Or.inl (Or.inl (by rw [hty0, DnsResponderStore.fin16_val, hr0k])) }⟩
+            · have hwq : wanted = rp.qtype := by
+                apply hans.1
+                cases ha : rp.any
+                · exact Or.inl rfl
+                · right; intro hq; exact hmin ⟨ha, hq⟩
+              rw [hwq] at hcn ⊢
+              exact DnsResponderLookupAbsent.atSrc_some hcn ⟨j, y, hat⟩
+          obtain ⟨j, y, hat⟩ := hsome
           obtain ⟨L', w'⟩ := hwo'.1 rfl
           have hB' := w'.built; have hcp := w'.covered
           have e := DnsResponderLookupNegative.built_unique hB' hb
@@ -622,17 +638,17 @@ theorem knext_absent (hlaw : DnsResponderArena.MemoryLawful MI)
     (DnsResponderLookupChain.name_in MI hlaw hW.named hLs) habs).1
   have hout := DnsResponderLookupAbsent.absent_spec MI hlaw (hW.head MI) hW.rcode z hzlen at_ len m hW.named ask habs
   have hf := DnsResponderLookupNegative.zone_rr_facts MI hg z.val hzl
-  have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
+  have hwild : ∀ src wanted cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype wanted cn src m A (first || rp.aa)
       (.Ok (.Next a l)) s1 rp1 →
       ∃ A1, DnsResponderLookupNegative.AInv MI config held .Answer A1 s1 rp1 ∧ Kinds Zs qn A1 := by
-    intro src cn hw
+    intro src wanted cn hw
     obtain ⟨t, L, w⟩ := hw.2 a l rfl
     have hni := w.nameAt; have hinv := w.inv; have hB := w.built; have hrc1 := w.rcode; have haa1 := w.aa
     obtain ⟨N, hN, hNs⟩ := w.wildAn
     have hall := w.covered; have hq5 := w.ne_cname; have hq255 := w.ne_any
     obtain ⟨j, y, hcr⟩ := w.row
     have hat := hcr.atSrc; have hy5 := hcr.isCname; have hyt := hcr.target
-    have hsrc : ∀ j y, DnsResponderLookupNegative.AtSrc MI s1 z rp.qtype cn src j y →
+    have hsrc : ∀ j y, DnsResponderLookupNegative.AtSrc MI s1 z wanted cn src j y →
         y ∈ (zoneOf MI s z.val ((zoneRows MI s)[z.val]'hzl)).2.2 := by
       intro j y hat
       have hat' := DnsResponderLookupNegative.AtSrc.keeps' hmv.keeps hat
@@ -656,7 +672,8 @@ theorem knext_absent (hlaw : DnsResponderArena.MemoryLawful MI)
     · obtain ⟨j', y', hat', rfl⟩ := hNs x hx
       exact hcxn
   rcases hout with ⟨k, -, -, ⟨-, -, hw, hn⟩⟩ | ⟨-, hn⟩
-  · exact (Classical.em _).elim (fun ho' => (hw ho').elim fun cn h => hwild _ cn h.2) (fun ho' => absurd rfl ((hn ho').2 a l))
+  · exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
+      (fun ho' => absurd rfl ((hn ho').2 a l))
   · exact absurd rfl (hn.2 a l)
 
 /-- A name the walk goes on from keeps `Kinds`. -/
@@ -721,7 +738,7 @@ theorem auth_walk (hlaw : DnsResponderArena.MemoryLawful MI) (hq : q.question = 
       auth_end := auth_done MI hlaw hq ask hW hK hA0 h L hb hne }⟩
   | next h1 _ ih =>
     intro V A m hW hK hA0
-    obtain ⟨A1, t, hW1⟩ := DnsResponderLookupChain.walk_next MI hlaw hq ask hW h1
+    obtain ⟨-, A1, t, hW1⟩ := DnsResponderLookupChain.walk_next MI hlaw hq ask hW h1
     obtain ⟨A1', hI1', hK1⟩ := kinds_next MI hlaw hq ask hW hK h1
     have e := ainv_unique MI hW1.ainv hI1'
     subst e
@@ -735,10 +752,10 @@ end Steps
 every authority RR of a complete answer is required authority
 (`Dns.AuthorityRequired`). -/
 theorem done_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupContent.DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+      DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
         ∀ r ∈ L.ns, Dns.AuthorityRequired m (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) r := by
-  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc r hr
+  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc r hr
   have hne : L.ns ≠ [] := List.ne_nil_of_mem hr
   have hrc6 := DnsResponderLookupMisc.done_rcode MI hlaw hc
   have hshape := (DnsResponderLookupMisc.done_shape MI hlaw hc).1
@@ -750,8 +767,8 @@ theorem done_auth (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAren
   have hid16 : Q.id.val < 2 ^ 16 := by scalar_tac
   have hfr := DnsResponderLookupDone.full_rcode config.udp_payload Q rp1 q L hid16 hrc6
   have hW : WalkInv MI config (dataOf MI (staged0 s t)).held (dataOf MI (staged0 s t)).zones m q [] [] q.qname true
-      (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked) 0#usize
-      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len :=
+      (staged0 s t) (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
+      (echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
     {
       ainv := I0,
       zones := rfl,

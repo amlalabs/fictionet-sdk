@@ -7,7 +7,7 @@ public import FictionetEngineDns.Groups.responder_resolve_Part
 public import FictionetEngineDns.Groups.responder_resolve_Owner
 public import FictionetEngineDns.Groups.responder_resolve_Full
 public import FictionetEngineDns.Groups.responder_resolve_Step
-public import FictionetEngineDns.Groups.responder_write_Reply
+public import FictionetEngineDns.Groups.responder_write_AnyAnswer
 public import FictionetEngineDns.Groups.responder_Arenas
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_write_NOERROR
@@ -19,6 +19,7 @@ public import FictionetEngineDns.Groups.responder_resolve_Server_negative
 public import FictionetEngineDns.Groups.responder_store_CNAME
 public import FictionetEngineDns.Groups.responder_resolve_Server_add_once_loop
 public import FictionetEngineDns.Groups.responder_resolve_Server_additional
+public import FictionetEngineDns.Groups.responder_resolve_Server_answered_type
 public import FictionetEngineDns.Groups.responder_store_NXT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,7 +50,7 @@ def responder.resolve.Server.node_loop0
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
   (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize)
-  (qtype : Std.U16) (fresh : Bool) (added : Std.I32) (i : Std.Usize) :
+  (fresh : Bool) (wanted : Std.U16) (added : Std.I32) (i : Std.Usize) :
   Result ((core.result.Result responder.resolve.Step responder.resolve.Full) ×
     (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
@@ -57,7 +58,7 @@ def responder.resolve.Server.node_loop0
   if i < self.records_len
   then
     let row ← responder.store.Server.record MemoryInst self i
-    let b ← responder.resolve.selects qtype row.kind
+    let b ← responder.resolve.selects wanted row.kind
     if (row.zone = z) && b
     then
       let s ← responder.store.Server.octets MemoryInst self
@@ -78,7 +79,7 @@ def responder.resolve.Server.node_loop0
             let added1 ← added + 1#i32
             let i1 ← i + 1#usize
             responder.resolve.Server.node_loop0 MemoryInst self1 reply1 z
-              «at» qtype fresh added1 i1
+              «at» fresh wanted added1 i1
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r1 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -94,7 +95,7 @@ def responder.resolve.Server.node_loop0
             let added1 ← added + 1#i32
             let i1 ← i + 1#usize
             responder.resolve.Server.node_loop0 MemoryInst self1 reply1 z
-              «at» qtype fresh added1 i1
+              «at» fresh wanted added1 i1
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r1 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -104,11 +105,11 @@ def responder.resolve.Server.node_loop0
       else
         let i1 ← i + 1#usize
         responder.resolve.Server.node_loop0 MemoryInst self reply z «at»
-          qtype fresh added i1
+          fresh wanted added i1
     else
       let i1 ← i + 1#usize
-      responder.resolve.Server.node_loop0 MemoryInst self reply z «at» qtype
-        fresh added i1
+      responder.resolve.Server.node_loop0 MemoryInst self reply z «at» fresh
+        wanted added i1
   else
     if added = 0#i32
     then
@@ -152,7 +153,7 @@ def responder.resolve.Server.node_loop1
   (self : responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
   Clause0_Octets Clause0_Stage Clause0_Sections)
   (reply : responder.write.Reply) (z : Std.Usize) («at» : Std.Usize)
-  (qtype : Std.U16) (fresh : Bool) (added : Std.I32) (i : Std.Usize) :
+  (fresh : Bool) (wanted : Std.U16) (added : Std.I32) (i : Std.Usize) :
   Result ((core.result.Result responder.resolve.Step responder.resolve.Full) ×
     (responder.Server M Clause0_Zones Clause0_Records Clause0_Blocked
     Clause0_Octets Clause0_Stage Clause0_Sections) × responder.write.Reply)
@@ -160,7 +161,7 @@ def responder.resolve.Server.node_loop1
   if i < self.records_len
   then
     let row ← responder.store.Server.record MemoryInst self i
-    let b ← responder.resolve.selects qtype row.kind
+    let b ← responder.resolve.selects wanted row.kind
     if (row.zone = z) && b
     then
       let s ← responder.store.Server.octets MemoryInst self
@@ -181,7 +182,7 @@ def responder.resolve.Server.node_loop1
             let added1 ← added + 1#i32
             let i1 ← i + 1#usize
             responder.resolve.Server.node_loop1 MemoryInst self1 reply1 z
-              «at» qtype fresh added1 i1
+              «at» fresh wanted added1 i1
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r1 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -197,7 +198,7 @@ def responder.resolve.Server.node_loop1
             let added1 ← added + 1#i32
             let i1 ← i + 1#usize
             responder.resolve.Server.node_loop1 MemoryInst self1 reply1 z
-              «at» qtype fresh added1 i1
+              «at» fresh wanted added1 i1
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r1 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
@@ -207,11 +208,11 @@ def responder.resolve.Server.node_loop1
       else
         let i1 ← i + 1#usize
         responder.resolve.Server.node_loop1 MemoryInst self reply z «at»
-          qtype fresh added i1
+          fresh wanted added i1
     else
       let i1 ← i + 1#usize
-      responder.resolve.Server.node_loop1 MemoryInst self reply z «at» qtype
-        fresh added i1
+      responder.resolve.Server.node_loop1 MemoryInst self reply z «at» fresh
+        wanted added i1
   else
     if added = 0#i32
     then
@@ -272,8 +273,10 @@ def responder.resolve.Server.node
         responder.store.CNAME)
     match o with
     | none =>
+      let wanted ←
+        responder.resolve.Server.answered_type MemoryInst self reply z «at»
       responder.resolve.Server.node_loop0 MemoryInst self reply z «at»
-        reply.qtype (reply.answers = 0#usize) 0#i32 0#usize
+        (reply.answers = 0#usize) wanted 0#i32 0#usize
     | some c =>
       let (r, self1, reply1) ←
         responder.resolve.Server.add MemoryInst self reply
@@ -291,7 +294,9 @@ def responder.resolve.Server.node
             responder.resolve.Full) residual
         ok (r1, self1, reply1)
   else
+    let wanted ←
+      responder.resolve.Server.answered_type MemoryInst self reply z «at»
     responder.resolve.Server.node_loop1 MemoryInst self reply z «at»
-      reply.qtype (reply.answers = 0#usize) 0#i32 0#usize
+      (reply.answers = 0#usize) wanted 0#i32 0#usize
 
 end fictionet_engine_dns

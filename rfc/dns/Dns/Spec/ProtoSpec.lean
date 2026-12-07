@@ -9885,9 +9885,14 @@ RFC 3596 2.3: when answering from this authoritative zone:
 
 The per-name rules skip the zone's origin when `parentDs` holds: a DS query
 there whose RRset a served zone above the cut holds (RFC 4035 3.1.4.1,
-`Dns.Run.ParentDsAt`); by default `parentDs` is `False`. -/
+`Dns.Run.ParentDsAt`); by default `parentDs` is `False`.
+
+When `minimalAny` is `true` and `QTYPE` is `ANY` (RFC 8482 section 4.1), a
+NOERROR answer at a terminal in-zone name that owns matching records need only
+copy one complete owned RRset into `full.answer` instead of every RRset at that
+name; by default `minimalAny` is `false`. -/
 def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
-    (q full : Message) (parentDs : Prop := False) : Prop :=
+    (q full : Message) (parentDs : Prop := False) (minimalAny : Bool := false) : Prop :=
   ZoneStructure z cls configured ∧
   -- RFC 1035 4.1.1: an answer obtained from this authoritative zone
   -- reports that authority, rather than merely avoiding false AA claims.
@@ -9930,8 +9935,15 @@ def ZoneAnswerComplete (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
         (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
           c.type.val = RRType.cname) ∨
         BesideCnameAnswers cls configured qn.qtype.val n) →
-      ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name n →
-        QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a) ∧
+      if minimalAny && qn.qtype.val == RRType.any then
+        (∃ a ∈ configured, a.rclass = cls ∧ Name.Equiv a.name n ∧
+          QuestionSelectsType qn.qtype.val a.type.val) →
+        ∃ t, (∃ a ∈ configured, a.rclass = cls ∧ Name.Equiv a.name n ∧ a.type.val = t) ∧
+          ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name n → a.type.val = t →
+            ∃ x ∈ full.answer, SameRR x a
+      else
+        ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name n →
+          QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a) ∧
   -- RFC 1034 4.3.2 step 3a "Otherwise ... go to step 6": at a node whose
   -- QTYPE RRset is beside its CNAME, the CNAME is neither copied nor followed.
   ((full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
@@ -10278,9 +10290,14 @@ answer's CNAME chain (`AnswerName qn full.answer cls n`):
   and every answer RR owned by `n` comes from `configured` or DNAME synthesis.
 
 The zone's origin is skipped when `parentDs` holds (RFC 4035 3.1.4.1, as in
-`ZoneAnswerComplete`). -/
+`ZoneAnswerComplete`).
+
+When `minimalAny` is `true` and `QTYPE` is `ANY` (RFC 8482 section 4.1), a
+NOERROR wildcard answer whose source of synthesis owns matching records need
+only synthesize one complete owned RRset at `n` instead of every RRset at `src`;
+by default `minimalAny` is `false`. -/
 def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
-    (q full : Message) (parentDs : Prop := False) : Prop :=
+    (q full : Message) (parentDs : Prop := False) (minimalAny : Bool := false) : Prop :=
   ∀ qn ∈ q.question, qn.qclass = cls →
     ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
       -- RFC 6672 3.1 and 3.2 step 3.C: strict subdomain of a DNAME in `z`.
@@ -10317,10 +10334,18 @@ def ZoneWildcardRules (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR)
         -- RFC 4592 3.3.3: the wildcard's CNAME is copied unless the data at
         -- the source of synthesis is not only a CNAME for QTYPE.
         (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.noError →
-          ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name src →
-            (QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = RRType.cname) →
-            (a.type.val = RRType.cname → ¬ BesideCnameAnswers cls configured qn.qtype.val src) →
-            ∃ x ∈ full.answer, SameRR x { a with name := n }) ∧
+          if minimalAny && qn.qtype.val == RRType.any then
+            (∃ a ∈ configured, a.rclass = cls ∧ Name.Equiv a.name src ∧
+              (QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = RRType.cname) ∧
+              (a.type.val = RRType.cname → ¬ BesideCnameAnswers cls configured qn.qtype.val src)) →
+            ∃ t, (∃ a ∈ configured, a.rclass = cls ∧ Name.Equiv a.name src ∧ a.type.val = t) ∧
+              ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name src → a.type.val = t →
+                ∃ x ∈ full.answer, SameRR x { a with name := n }
+          else
+            ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name src →
+              (QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = RRType.cname) →
+              (a.type.val = RRType.cname → ¬ BesideCnameAnswers cls configured qn.qtype.val src) →
+              ∃ x ∈ full.answer, SameRR x { a with name := n }) ∧
         -- RFC 1034 4.3.2 step 3a "Otherwise" with RFC 4592 3.3.3: a wildcard
         -- whose QTYPE RRset is beside its CNAME gives no CNAME owned by `n`.
         (∀ src, WildcardSource z cls configured n src → full.rcode = Rcode.noError →

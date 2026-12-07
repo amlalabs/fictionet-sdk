@@ -357,18 +357,19 @@ end TWalk
 /-- No two copies of one RR in the authority section, nor among the glue
 and other addresses, of a complete answer (RFC 2181 5). -/
 theorem done_tail (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {s : responder.Server M Z R B O S X} {query : Slice U8} {ask : responder.Ask}
+    {config : responder.Config} {s : responder.Server M Z R B O S X} {on : responder.Transport}
+    {query : Slice U8} {ask : responder.Ask}
     {m : Dns.Message} {q : Dns.Question} {Q : responder.read.Query} {asked : responder.read.Asked} {t : S}
     {len1 : Usize} {s1 : Slice U8} {self1 : responder.Server M Z R B O S X} {rp1 : responder.write.Reply}
-    {L : Secs} (hc : DnsResponderLookupContent.DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L) :
+    {L : Secs} (hc : DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L) :
     L.ns.Pairwise (fun a b => ¬ Dns.SameRR a b) ∧ L.gl.Pairwise (fun a b => ¬ Dns.SameRR a b) ∧
       L.ex.Pairwise (fun a b => ¬ Dns.SameRR a b) := by
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
   have hq1 := hc.question_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq; have hB := hc.built
   have hR : RInv MI config (dataOf MI (DnsResponderLookup.staged0 s t)).held q [] q.qname
       (DnsResponderLookup.staged0 s t)
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked) 0#usize
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len :=
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
     { ainv := I0, named := hn0, rcode := hrc0, qtype := hkind, qclass := hclass, rc := rc_nil _ _ }
   obtain ⟨hns, hx⟩ := twalk MI hlaw m hq1 ask hF [] q.qname hR L hB
   exact ⟨hns, (List.pairwise_append.mp hx).1, (List.pairwise_append.mp hx).2.1⟩

@@ -104,9 +104,9 @@ theorem dnamePart_iff {z : Dns.Zone} {cls : Fin (2 ^ 16)} {configured : List Dns
   simp only [DnamePart, dnameYx_iff, dnameRedirect_iff, synthIn_iff]
 
 /-- The absent-name part of `Dns.ZoneWildcardRules` at the reached name `n`
-for the question `qn` (RFC 1034 4.3.2 step 3c, 4.3.3, RFC 4592). -/
+for the question `qn` (RFC 1034 4.3.2 step 3c, 4.3.3, RFC 4592, RFC 8482 4.1). -/
 def AbsentPart (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (full : Dns.Message)
-    (qn : Dns.Question) (n : Dns.Name) : Prop :=
+    (qn : Dns.Question) (n : Dns.Name) (minimalAny : Bool := false) : Prop :=
   ¬ z.NameExists cls configured n → ¬ z.DnameMatch cls configured n →
     ((∃ src, Dns.WildcardSource z cls configured n src ∧
         (qn.qtype.val = Dns.RRType.cname ∨ qn.qtype.val = Dns.RRType.any ∨
@@ -115,10 +115,18 @@ def AbsentPart (z : Dns.Zone) (cls : Fin (2 ^ 16)) (configured : List Dns.RR) (f
           Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
       full.rcode ≠ Dns.Rcode.nxDomain) ∧
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
-      ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src →
-        (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) →
-        (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src) →
-        ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }) ∧
+      if minimalAny && qn.qtype.val == Dns.RRType.any then
+        (∃ a ∈ configured, a.rclass = cls ∧ Dns.Name.Equiv a.name src ∧
+          (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) ∧
+          (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src)) →
+        ∃ t, (∃ a ∈ configured, a.rclass = cls ∧ Dns.Name.Equiv a.name src ∧ a.type.val = t) ∧
+          ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src → a.type.val = t →
+            ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }
+      else
+        ∀ a ∈ configured, a.rclass = cls → Dns.Name.Equiv a.name src →
+          (Dns.QuestionSelectsType qn.qtype.val a.type.val ∨ a.type.val = Dns.RRType.cname) →
+          (a.type.val = Dns.RRType.cname → ¬ Dns.BesideCnameAnswers cls configured qn.qtype.val src) →
+          ∃ x ∈ full.answer, Dns.SameRR x { a with «name» := n }) ∧
     (∀ src, Dns.WildcardSource z cls configured n src → full.rcode = Dns.Rcode.noError →
       Dns.BesideCnameAnswers cls configured qn.qtype.val src →
       ∀ x ∈ full.answer, x.rclass = cls → Dns.Name.Equiv x.name n → x.type.val ≠ Dns.RRType.cname) ∧

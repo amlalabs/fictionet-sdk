@@ -125,20 +125,23 @@ inductive Run (MI : responder.Memory M Z R B O S X) (s : responder.Server M Z R 
       (first : responder.store.Server.first_at MI s z st at_ (some responder.store.CNAME) = ok (some c))
       (add : responder.resolve.Server.add MI s reply .Answer c .Own = ok (.Err (), s1, reply1)) :
       Run MI s reply z at_ len (.Err ()) s1 reply1
-  | noCname {b : Bool} {st : Slice U8}
+  | noCname {b : Bool} {st : Slice U8} {w : Std.U16}
       {res : core.result.Result responder.resolve.Step responder.resolve.Full}
       {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
       (beside : responder.resolve.Server.beside_answers MI s z at_ reply.qtype = ok b)
       (wanted : cnameWanted reply.qtype b = true)
       (view : MI.coreconvertAsRefSelf_StageSliceU8Inst.as_ref s.arenas.stage = ok st)
       (first : responder.store.Server.first_at MI s z st at_ (some responder.store.CNAME) = ok none)
-      (walk : Walk MI z at_ reply.qtype (reply.answers = 0#usize) s reply 0#i32 0#usize res s' reply') :
+      (answered : responder.resolve.Server.answered_type MI s reply z at_ = ok w)
+      (walk : Walk MI z at_ w (reply.answers = 0#usize) s reply 0#i32 0#usize res s' reply') :
       Run MI s reply z at_ len res s' reply'
-  | data {b : Bool} {res : core.result.Result responder.resolve.Step responder.resolve.Full}
+  | data {b : Bool} {w : Std.U16}
+      {res : core.result.Result responder.resolve.Step responder.resolve.Full}
       {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
       (beside : responder.resolve.Server.beside_answers MI s z at_ reply.qtype = ok b)
       (notWanted : cnameWanted reply.qtype b = false)
-      (walk : Walk MI z at_ reply.qtype (reply.answers = 0#usize) s reply 0#i32 0#usize res s' reply') :
+      (answered : responder.resolve.Server.answered_type MI s reply z at_ = ok w)
+      (walk : Walk MI z at_ w (reply.answers = 0#usize) s reply 0#i32 0#usize res s' reply') :
       Run MI s reply z at_ len res s' reply'
 
 variable {MI : responder.Memory M Z R B O S X}
@@ -148,7 +151,7 @@ theorem of_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
     (walk : Walk MI z at_ qtype fresh s reply added i res s' reply') :
-    responder.resolve.Server.node_loop0 MI s reply z at_ qtype fresh added i = ok (res, s', reply') := by
+    responder.resolve.Server.node_loop0 MI s reply z at_ fresh qtype added i = ok (res, s', reply') := by
   induction walk with
   | @pass s s' reply reply' added i i1 row res cell step rest ih =>
     unfold responder.resolve.Server.node_loop0
@@ -213,7 +216,7 @@ theorem to_walk0 {s : responder.Server M Z R B O S X} {reply : responder.write.R
     {qtype : Std.U16} {fresh : Bool} {added : I32} {i : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-    (h : responder.resolve.Server.node_loop0 MI s reply z at_ qtype fresh added i = ok (res, s', reply')) :
+    (h : responder.resolve.Server.node_loop0 MI s reply z at_ fresh qtype added i = ok (res, s', reply')) :
     Walk MI z at_ qtype fresh s reply added i res s' reply' := by
   unfold responder.resolve.Server.node_loop0 at h
   split at h
@@ -313,7 +316,7 @@ theorem of_walk1 {s : responder.Server M Z R B O S X} {reply : responder.write.R
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
     (walk : Walk MI z at_ qtype fresh s reply added i res s' reply') :
-    responder.resolve.Server.node_loop1 MI s reply z at_ qtype fresh added i = ok (res, s', reply') := by
+    responder.resolve.Server.node_loop1 MI s reply z at_ fresh qtype added i = ok (res, s', reply') := by
   induction walk with
   | @pass s s' reply reply' added i i1 row res cell step rest ih =>
     unfold responder.resolve.Server.node_loop1
@@ -378,7 +381,7 @@ theorem to_walk1 {s : responder.Server M Z R B O S X} {reply : responder.write.R
     {qtype : Std.U16} {fresh : Bool} {added : I32} {i : Usize}
     {res : core.result.Result responder.resolve.Step responder.resolve.Full}
     {s' : responder.Server M Z R B O S X} {reply' : responder.write.Reply}
-    (h : responder.resolve.Server.node_loop1 MI s reply z at_ qtype fresh added i = ok (res, s', reply')) :
+    (h : responder.resolve.Server.node_loop1 MI s reply z at_ fresh qtype added i = ok (res, s', reply')) :
     Walk MI z at_ qtype fresh s reply added i res s' reply' := by
   unfold responder.resolve.Server.node_loop1 at h
   split at h
@@ -483,20 +486,21 @@ theorem of_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
     (run : Run MI s reply z at_ len res s' reply') :
     responder.resolve.Server.node MI s reply z at_ len = ok (res, s', reply') := by
   unfold responder.resolve.Server.node
-  cases run with
-  | cname beside wanted view first add read =>
+  match run with
+  | .cname (beside := beside) (wanted := wanted) (view := view) (first := first) (add := add) (read := read) .. =>
     rw [beside, bind_ok, wanted_eq, wanted]
     simp only [↓reduceIte, view, first, bind_ok, add, uncurry_apply_pair, branch_ok, read]
-  | cnameFull beside wanted view first add =>
+  | .cnameFull (beside := beside) (wanted := wanted) (view := view) (first := first) (add := add) .. =>
     rw [beside, bind_ok, wanted_eq, wanted]
     simp only [↓reduceIte, view, first, bind_ok, add, uncurry_apply_pair, branch_err, residual_err]
-  | noCname beside wanted view first walk =>
+  | .noCname (beside := beside) (wanted := wanted) (view := view) (first := first)
+      (answered := answered) (walk := walk) .. =>
     rw [beside, bind_ok, wanted_eq, wanted]
-    simp only [↓reduceIte, view, first, bind_ok]
+    simp only [↓reduceIte, view, first, answered, bind_ok]
     exact of_walk0 walk
-  | data beside notWanted walk =>
+  | .data (beside := beside) (notWanted := notWanted) (answered := answered) (walk := walk) .. =>
     rw [beside, bind_ok, wanted_eq, notWanted]
-    simp only [Bool.false_eq_true, ↓reduceIte]
+    simp only [Bool.false_eq_true, ↓reduceIte, answered, bind_ok]
     exact of_walk1 walk
 
 theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Reply} {z at_ len : Usize}
@@ -509,14 +513,16 @@ theorem to_run {s : responder.Server M Z R B O S X} {reply : responder.write.Rep
   rw [wanted_eq] at h
   cases hw : cnameWanted reply.qtype b
   · simp only [hw, Bool.false_eq_true, ↓reduceIte] at h
-    exact .data beside hw (to_walk1 h)
+    obtain ⟨w, answered, h⟩ := bind_inv h
+    exact .data beside hw answered (to_walk1 h)
   · simp only [hw, ↓reduceIte] at h
     obtain ⟨st, view, h⟩ := bind_inv h
     obtain ⟨o, first, h⟩ := bind_inv h
     cases o with
     | none =>
       simp only at h
-      exact .noCname beside hw view first (to_walk0 h)
+      obtain ⟨w, answered, h⟩ := bind_inv h
+      exact .noCname beside hw view first answered (to_walk0 h)
     | some c =>
       simp only at h
       obtain ⟨ra, s1, reply1, hbind⟩ := bind_inv3 h

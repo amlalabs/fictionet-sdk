@@ -125,7 +125,7 @@ theorem rdone_node (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR} 
   obtain ⟨-, hdone⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hR.head first) z at_ len hzlen m hR.named.1
     hR.named.2.2 hnode
   have hNd130 := hdone rfl
-  obtain ⟨Bs, ph, hNd130c⟩ := hNd130.sel
+  obtain ⟨_, Bs, ph, -, hNd130c⟩ := hNd130.sel
   have hI1 := hNd130c.inv
   have hsel := hNd130c.sel
   have hselin := hNd130c.selIn
@@ -151,7 +151,7 @@ theorem rdone_dsNode (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message
   obtain ⟨-, hdone⟩ := DnsResponderLookupExact.node_ainv MI hlaw (hR.head first) z at_ len hzlen m hR.named.1
     hR.named.2.2 hnode
   have hNd156 := hdone rfl
-  obtain ⟨Bs, ph, hNd156c⟩ := hNd156.sel
+  obtain ⟨_, Bs, ph, -, hNd156c⟩ := hNd156.sel
   have hI1 := hNd156c.inv
   have hsel := hNd156c.sel
   have hselin := hNd156c.selIn
@@ -227,15 +227,16 @@ theorem rdone_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
     ask habs
   have hnx : DnsResponderLookupAbsent.NxOut MI config held A (first || rp.aa) (.Ok .Done) s' rp' →
       ROut MI held qn s' rp' := fun hn => rOut_of MI (hn.1 rfl).1 hR.rc
-  have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
+  have hwild : ∀ src wanted cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype wanted cn src m A (first || rp.aa)
       (.Ok .Done) s' rp' → ROut MI held qn s' rp' := by
-    intro src cn hw
+    intro src wanted cn hw
     obtain ⟨L, w⟩ := hw.1 rfl
     have hB := w.built; have hwa := w.wildAn
     exact ⟨L, hB, rc_held MI hR.ainv (rc_wild MI hg hmv.keeps z hzl hcont hnone hR.rcS hwa)⟩
   rcases hout with ⟨k, -, -, hk⟩ | ⟨-, hn⟩
   · obtain ⟨-, -, hw, hn⟩ := hk
-    exact (Classical.em _).elim (fun ho' => (hw ho').elim fun cn h => hwild _ cn h.2) (fun ho' => hnx (hn ho'))
+    exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
+      (fun ho' => hnx (hn ho'))
   · exact hnx hn
 
 theorem rwalk_done (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (hq : q.question = [qn])
@@ -371,9 +372,9 @@ theorem rnext_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
     (DnsResponderLookupChain.name_in MI hlaw hR.named hLs) habs).1
   have hout := DnsResponderLookupAbsent.absent_spec MI hlaw (hR.head first) hR.rcode z hzlen at_ len m hR.named
     ask habs
-  have hwild : ∀ src cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype cn src m A (first || rp.aa)
+  have hwild : ∀ src wanted cn, DnsResponderLookupAbsent.WildOut MI config held z rp.qtype wanted cn src m A (first || rp.aa)
       (.Ok (.Next a l)) s1 rp1 → ∃ A1 t, RInv MI config held qn A1 t s1 rp1 a l := by
-    intro src cn hw
+    intro src wanted cn hw
     obtain ⟨t, L, w⟩ := hw.2 a l rfl
     have hni := w.nameAt; have hinv := w.inv; have hB := w.built; have hrc1 := w.rcode
     have hwa := w.wildAn
@@ -388,7 +389,8 @@ theorem rnext_absent (hlaw : DnsResponderArena.MemoryLawful MI) {A : List Dns.RR
         rc := rc_held MI hR.ainv (rc_wild MI hg hmv.keeps z hzl hcont hnone hR.rcS hwa) }⟩
   rcases hout with ⟨k, -, -, hk⟩ | ⟨-, hn⟩
   · obtain ⟨-, -, hw, hn⟩ := hk
-    exact (Classical.em _).elim (fun ho' => (hw ho').elim fun cn h => hwild _ cn h.2) (fun ho' => absurd rfl ((hn ho').2 a l))
+    exact (Classical.em _).elim (fun ho' => by obtain ⟨wanted, cn, -, -, hw'⟩ := hw ho'; exact hwild _ wanted cn hw')
+      (fun ho' => absurd rfl ((hn ho').2 a l))
   · exact absurd rfl (hn.2 a l)
 
 theorem rwalk_next (hlaw : DnsResponderArena.MemoryLawful MI) (q : Dns.Message) (hq : q.question = [qn])
@@ -437,16 +439,16 @@ end RWalk
 there whole, and for a SIG or ANY query every held SIG at the owner of a
 SIG there. -/
 theorem done_rrsets (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI) :
-    ∀ {config s query ask m q Q asked t len1 s1 self1 rp1 L},
-      DnsResponderLookupContent.DoneGiven MI config s query ask m q Q asked t len1 s1 self1 rp1 L →
+    ∀ {config s on query ask m q Q asked t len1 s1 self1 rp1 L},
+      DnsResponderLookupContent.DoneGiven MI config s on query ask m q Q asked t len1 s1 self1 rp1 L →
       ∀ addresses, Dns.AnswerRRSetsComplete ((respOf config addresses).withData (dataOf MI s)).held m
         (DnsResponderLookupDone.fullOf config.udp_payload Q rp1 q L) := by
-  intro config s query ask m q Q asked t len1 s1 self1 rp1 L hc addresses
+  intro config s on query ask m q Q asked t len1 s1 self1 rp1 L hc addresses
   obtain ⟨I0, hrc0, hn0, hF⟩ := DnsResponderLookupMisc.done_start MI hc
   have hq1 := hc.question_eq; have hkind := hc.kind_eq; have hclass := hc.class_eq; have hB := hc.built
   have hR : RInv MI config (dataOf MI (DnsResponderLookup.staged0 s t)).held q [] q.qname (DnsResponderLookup.staged0 s t)
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked) 0#usize
-      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked).qname_len :=
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)) 0#usize
+      (DnsResponderEchoed.echoReply Q.opt.isSome responder.write.NOERROR len1 asked (DnsResponderEchoed.anyOf on)).qname_len :=
     { ainv := I0, named := hn0, rcode := hrc0, qtype := hkind, qclass := hclass, rc := rc_nil _ _ }
   obtain ⟨L', hB', hrc⟩ := rwalk MI hlaw m hq1 ask hF [] q.qname hR
   have e := DnsResponderLookupNegative.built_unique hB hB'

@@ -55,13 +55,7 @@ fn server_with(reply_records: usize, payload: u16) -> Server<Heap> {
         stage: vec![0; l.stage],
         sections: vec![EMPTY_RECORD; l.sections],
     };
-    Server::new(
-        Config {
-            udp_payload: payload,
-        },
-        arenas,
-    )
-    .expect("arenas fit")
+    Server::new(Config::new(payload), arenas).expect("arenas fit")
 }
 
 fn server() -> Server<Heap> {

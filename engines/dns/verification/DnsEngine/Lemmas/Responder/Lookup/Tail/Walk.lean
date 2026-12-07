@@ -88,23 +88,24 @@ theorem node_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena
     (z at_ len : Usize) (hz : z.val < s.zones_len.val) (_hn : NameIn MI s rp at_ len) {r s' rp'}
     (h : responder.resolve.Server.node MI s rp z at_ len = ok (r, s', rp')) :
     (r = .Ok .Done → Fin MI s' rp' A held) := by
-  cases (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
-  | cname beside wanted view first add read => exact fun h => by cases h
-  | cnameFull beside wanted view first add => exact fun h => by cases h
-  | noCname beside wanted view first walk =>
+  match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len r s' rp').mp h with
+  | .cname .. => exact fun h => by cases h
+  | .cnameFull .. => exact fun h => by cases h
+  | .noCname (walk := walk) .. =>
     exact node_walk_fin MI hlaw z at_ _ _ A s rp 0#i32 0#usize r s' rp' hI (fun _ => hA) (by decide) hz walk
-  | data beside notWanted walk =>
+  | .data (walk := walk) .. =>
     exact node_walk_fin MI hlaw z at_ _ _ A s rp 0#i32 0#usize r s' rp' hI (fun _ => hA) (by decide) hz walk
 
 theorem wildcard_walk_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderArena.MemoryLawful MI)
-    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype : U16) (cname : Bool)
+    {config : responder.Config} {held : List Dns.RR} (z at_ len star : Usize) (qtype wanted : U16)
+    (cname : Bool)
     (A : List Dns.RR) :
     ∀ (s : responder.Server M Z R B O S X) (rp : responder.write.Reply) (next : Option (Usize × Usize))
       (added : I32) (i : Usize) r s' rp',
       Inv MI config held .Answer s rp → (added = 0#i32 → AnIs MI s rp A) →
       0 ≤ added.val → z.val < s.zones_len.val →
       NameIn MI s rp at_ len → (∀ a l, next = some (a, l) → NameIn MI s rp a l) →
-      DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype cname s rp next added i r s' rp' →
+      DnsEffect.Responder.Resolve.Wildcard.Walk MI z at_ len star qtype wanted cname s rp next added i r s' rp' →
       (r = .Ok .Done → Fin MI s' rp' A held) := by
   intro s rp next added i r s' rp' hI hA0 hpos hz hat hnext w
   induction w with
@@ -241,15 +242,16 @@ theorem closest_fin (MI : responder.Memory M Z R B O S X) (hlaw : DnsResponderAr
         qtype := rfl,
         qclass := rfl,
         opt := rfl,
+        any := rfl,
         room := hm12.keeps.room (le_refl _) }
   cases run with
   | full stg => exact fun h => by cases h
   | wildcard stg view held wild =>
     have I2 := (staged stg).inv; have hA2 := (staged stg).anIs
     have hn2 := (staged stg).named; have hz2 := (staged stg).zone
-    cases (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp wild with
-    | mk beside walk =>
-      exact wildcard_walk_fin MI hlaw z at_ len rp.staged _ _ A _ _ none 0#i32 0#usize r s' rp'
+    match (DnsEffect.Responder.Resolve.wildcard_effect MI _ _ z at_ len rp.staged r s' rp').mp wild with
+    | .mk (walk := walk) .. =>
+      exact wildcard_walk_fin MI hlaw z at_ len rp.staged _ _ _ A _ _ none 0#i32 0#usize r s' rp'
         I2 (fun _ => hA2) (by decide) hz2 hn2 (fun _ _ h => by cases h) walk
   | nxdomain stg view notHeld nx =>
     have hz2 := (staged stg).zone

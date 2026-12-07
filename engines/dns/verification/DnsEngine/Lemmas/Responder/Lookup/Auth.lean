@@ -1,4 +1,5 @@
 import DnsEngine.Effect.Responder.Resolve.Node
+import DnsEngine.Effect.Responder.Resolve.AnsweredType
 import DnsEngine.Lemmas.Responder.Lookup.Sets.AWalk2
 import DnsEngine.Lemmas.Responder.Lookup.Misc.Ttl
 import DnsEngine.Lemmas.Responder.Lookup.Chain.Next
@@ -127,13 +128,25 @@ theorem node_sel (hlaw : DnsResponderArena.MemoryLawful MI) {s : responder.Serve
     (hmv : m.Valid) (hm : DnsResponderLookupExact.StagedName MI s rp at_ m) (hsel : SelFrom MI s z rp.qtype m 0)
     {s' rp'} (h : responder.resolve.Server.node MI s rp z at_ len = ok (.Ok .Done, s', rp')) :
     ∀ L, Built MI s' rp' L → L.ns = [] := by
-  cases (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len _ s' rp').mp h with
-  | noCname beside wanted view first walk =>
-    exact node_walk_sel MI hlaw z at_ rp.qtype m hmv _ walk hI hm DnsResponderLookupSets.i32_zero_pos
-      (Or.inr hsel) rfl
-  | data beside notWanted walk =>
-    exact node_walk_sel MI hlaw z at_ rp.qtype m hmv _ walk hI hm DnsResponderLookupSets.i32_zero_pos
-      (Or.inr hsel) rfl
+  have hselW : ∀ {w}, responder.resolve.Server.answered_type MI s rp z at_ = ok w →
+      SelFrom MI s z w m 0 := by
+    intro w answered
+    match (DnsEffect.Responder.Resolve.answered_type_effect MI s rp z at_ w).mp answered with
+    | .keep .. => exact hsel
+    | .empty .. => exact hsel
+    | .first (st := st) (i := i) (row := row) (view := view) (scan := scan) (read := read) .. =>
+      obtain ⟨rest, hrest⟩ := drop_of_at (hm st view)
+      obtain ⟨hil, y, hfas⟩ := first_at_some MI hlaw hI.good z st at_ none m rest hmv hrest i scan
+      obtain ⟨_, -, hrec, -⟩ := row_view MI hlaw (hI.good.toW MI none) i hfas.in_records
+      rw [hrec, ok.injEq] at read; subst read
+      exact ⟨i.val, hil, Nat.zero_le _, y, hfas.rr_eq, hfas.zone_eq, Or.inl rfl, hfas.name_equiv⟩
+  match (DnsEffect.Responder.Resolve.node_effect MI s rp z at_ len _ s' rp').mp h with
+  | .noCname (w := w) (answered := answered) (walk := walk) .. =>
+    exact node_walk_sel MI hlaw z at_ w m hmv _ walk hI hm DnsResponderLookupSets.i32_zero_pos
+      (Or.inr (hselW answered)) rfl
+  | .data (w := w) (answered := answered) (walk := walk) .. =>
+    exact node_walk_sel MI hlaw z at_ w m hmv _ walk hI hm DnsResponderLookupSets.i32_zero_pos
+      (Or.inr (hselW answered)) rfl
 
 end Node
 

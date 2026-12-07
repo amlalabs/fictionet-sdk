@@ -12,6 +12,7 @@ public import FictionetEngineDns.Groups.responder_Transport
 public import FictionetEngineDns.Groups.responder_ZoneRow
 public import FictionetEngineDns.Groups.responder_write_TCP_LIMIT
 public import FictionetEngineDns.Groups.responder_write_NOERROR
+public import FictionetEngineDns.Groups.responder_write_AnyAnswer_on
 public import FictionetEngineDns.Groups.responder_write_BADVERS
 public import FictionetEngineDns.Groups.responder_write_REFUSED
 public import FictionetEngineDns.Groups.responder_write_FORMERR
@@ -121,6 +122,7 @@ def responder.resolve.Server.answer
           | none => ok (responder.Outcome.Dropped, self, out)
           | some asked =>
             let reply ← responder.write.Reply.empty opt
+            let aa ← responder.write.AnyAnswer.on on
             let (s, as_mut_back) ←
               MemoryInst.coreconvertAsMutSelf_StageSliceU8Inst.as_mut
                 self.arenas.stage
@@ -148,7 +150,8 @@ def responder.resolve.Server.answer
                         qname_len := len,
                         qtype := asked.kind,
                         qclass := asked.class,
-                        staged := len
+                        staged := len,
+                        any := aa
                     } on out
                 else
                   let t := as_mut_back s1
@@ -162,7 +165,8 @@ def responder.resolve.Server.answer
                         qname_len := len,
                         qtype := asked.kind,
                         qclass := asked.class,
-                        staged := len
+                        staged := len,
+                        any := aa
                     } on out ask
               else
                 let t := as_mut_back s1
@@ -177,7 +181,8 @@ def responder.resolve.Server.answer
                       qname_len := len,
                       qtype := asked.kind,
                       qclass := asked.class,
-                      staged := len
+                      staged := len,
+                      any := aa
                   } on out
       else responder.resolve.Server.malformed MemoryInst self q query on out
 

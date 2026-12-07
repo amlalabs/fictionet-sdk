@@ -252,6 +252,6 @@ pub mod dns_fixture {
             stage: vec![0u8; l.stage],
             sections: vec![EMPTY_RECORD; l.sections],
         };
-        Server::new(Config { udp_payload }, arenas).expect("DNS server config is sound")
+        Server::new(Config::new(udp_payload), arenas).expect("DNS server config is sound")
     }
 }

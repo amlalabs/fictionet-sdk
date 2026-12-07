@@ -187,10 +187,10 @@ theorem cnameChainFrom_cons {cls : Fin (2 ^ 16)} {start : Name} {r : RR} {rest :
     CnameChainFrom cls start (r :: rest) ↔ CnameLink cls start r rest := by
   simp only [CnameChainFrom, cnameLink_iff]
 
-/-- The facts of `Dns.ZoneAnswerComplete z cls rs q full parentDs`, by name. -/
+/-- The facts of `Dns.ZoneAnswerComplete z cls rs q full parentDs minimalAny`, by name. -/
 @[mk_iff zoneAnswerFields_iff]
 structure ZoneAnswerFields (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR) (q full : Message)
-    (parentDs : Prop) : Prop where
+    (parentDs : Prop) (minimalAny : Bool := false) : Prop where
   structure_ : ZoneStructure z cls configured
   aa : (full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain ∨ full.rcode = Rcode.yxDomain) →
     (∃ qn ∈ q.question, z.Contains qn.qname ∧ qn.qclass = cls) → full.header.aa = true
@@ -217,8 +217,15 @@ structure ZoneAnswerFields (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR
         (¬ ∃ c ∈ configured, c.rclass = cls ∧ Name.Equiv c.name n ∧
           c.type.val = RRType.cname) ∨
         BesideCnameAnswers cls configured qn.qtype.val n) →
-      ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name n →
-        QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a
+      if minimalAny && qn.qtype.val == RRType.any then
+        (∃ a ∈ configured, a.rclass = cls ∧ Name.Equiv a.name n ∧
+          QuestionSelectsType qn.qtype.val a.type.val) →
+        ∃ t, (∃ a ∈ configured, a.rclass = cls ∧ Name.Equiv a.name n ∧ a.type.val = t) ∧
+          ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name n → a.type.val = t →
+            ∃ x ∈ full.answer, SameRR x a
+      else
+        ∀ a ∈ configured, a.rclass = cls → Name.Equiv a.name n →
+          QuestionSelectsType qn.qtype.val a.type.val → ∃ x ∈ full.answer, SameRR x a
   beside : (full.rcode = Rcode.noError ∨ full.rcode = Rcode.nxDomain) →
     ∀ qn ∈ q.question, (qn.qclass = cls ∨ qn.qclass.val = RRClass.any) →
       ∀ n, AnswerName qn full.answer cls n → (z.Contains n ∧ ¬ (parentDs ∧ Name.Equiv n z.origin)) →
@@ -226,10 +233,10 @@ structure ZoneAnswerFields (z : Zone) (cls : Fin (2 ^ 16)) (configured : List RR
         ∀ x ∈ full.answer, x.rclass = cls → Name.Equiv x.name n → x.type.val ≠ RRType.cname
 
 theorem zoneAnswerComplete_iff {z : Zone} {cls : Fin (2 ^ 16)} {configured : List RR}
-    {q full : Message} {parentDs : Prop} :
-    ZoneAnswerComplete z cls configured q full parentDs ↔
-      ZoneAnswerFields z cls configured q full parentDs :=
-  (zoneAnswerFields_iff z cls configured q full parentDs).symm
+    {q full : Message} {parentDs : Prop} {minimalAny : Bool} :
+    ZoneAnswerComplete z cls configured q full parentDs minimalAny ↔
+      ZoneAnswerFields z cls configured q full parentDs minimalAny :=
+  (zoneAnswerFields_iff z cls configured q full parentDs minimalAny).symm
 
 /-- An NS RR `ns` of `full`'s authority section, required there, of `r`'s
 CLASS, whose target owns `r` and is at or below `ns`'s owner (the NS part of

@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Address
-public import FictionetEngineDns.Groups.responder_udp_UdpReply
-public import FictionetEngineDns.Groups.responder_udp_same_family_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,26 +46,5 @@ partial_fixpoint
 def responder.udp.own
   («local» : Endpoint) (addresses : Slice Address) : Result Bool := do
   responder.udp.own_loop «local» addresses 0#usize
-
-/-- [fictionet_engine_dns::responder::udp::udp_reply]:
-    Source: 'engines/dns/src/responder/udp.rs'
-    Visibility: public -/
-def responder.udp.udp_reply
-  («local» : Endpoint) (remote : Endpoint) (addresses : Slice Address) :
-  Result (Option responder.udp.UdpReply)
-  := do
-  let b ← responder.udp.own «local» addresses
-  if b
-  then ok (some { «local», remote })
-  else
-    let o ← responder.udp.same_family «local» addresses
-    match o with
-    | none => ok none
-    | some own =>
-      ok (some
-        {
-          «local» := { «local» with addr := own.addr, wide := own.wide },
-          remote
-        })
 
 end fictionet_engine_dns

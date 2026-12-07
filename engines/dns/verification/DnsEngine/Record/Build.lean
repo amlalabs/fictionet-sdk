@@ -88,9 +88,11 @@ given. -/
     message.Message B R :=
   { octets, question_at, question_end, records, answers, authorities, additionals }
 
-/-- A responder configuration offering `udp_payload` octets over UDP. -/
-@[simp] def responderConfig (udp_payload : U16 := 512#u16) : responder.Config :=
-  { udp_payload }
+/-- A responder configuration offering `udp_payload` octets over UDP, capped at
+`nocookie_udp_bytes_max` for clients without a cookie. -/
+@[simp] def responderConfig (udp_payload : U16 := 512#u16)
+    (nocookie_udp_bytes_max : U16 := 1232#u16) : responder.Config :=
+  { udp_payload, nocookie_udp_bytes_max }
 
 /-- The responder's six arenas. -/
 @[simp] def arenas {M Z R B O S X : Type} (zones : Z) (records : R) (blocked : B) (octets : O)
@@ -106,14 +108,15 @@ unless given. -/
   { zones_len, records_len, blocked_len, octets_len, config, arenas, scratch }
 
 /-- A responder reply: RCODE `0`, no flag, no question echoed, no record, no
-OPT and nothing staged, unless given. -/
+OPT, nothing staged, and all RRsets for ANY, unless given. -/
 @[simp] def reply (rcode : U16 := 0#u16) (aa : Bool := false) (echo : Bool := false)
     (qname_len : Usize := 0#usize) (qtype : U16 := 0#u16) (qclass : U16 := 0#u16)
     (answers : Usize := 0#usize) (authorities : Usize := 0#usize) (opt : Bool := false)
     (glue : Usize := 0#usize) (extra : Usize := 0#usize) (blocked : Bool := false)
-    (staged : Usize := 0#usize) : responder.write.Reply :=
+    (staged : Usize := 0#usize) (any : responder.write.AnyAnswer := .All) :
+    responder.write.Reply :=
   { rcode, aa, echo, qname_len, qtype, qclass, answers, authorities, opt, glue, extra, blocked,
-    staged }
+    staged, any }
 
 /-- Slices as their own arena: `as_ref` is the identity. -/
 def sliceRef {T : Type} : core.convert.AsRef (Slice T) (Slice T) := ⟨fun x => ok x⟩
