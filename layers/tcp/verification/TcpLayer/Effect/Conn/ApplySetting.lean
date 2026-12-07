@@ -47,6 +47,10 @@ theorem conn.Conn.apply_setting_eq
     alive.Conn.set_keep_alive coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self ms
+  | fictionet_interface_streams.tcp.TcpSetting.FinTimeoutMs ms =>
+    alive.Conn.set_fin_timeout coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ms
   | fictionet_interface_streams.tcp.TcpSetting.Reports on =>
     conn.Conn.set_reports coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -120,6 +124,9 @@ inductive ApplySettingRun {B E : Type}
   | keepAlive {ms : U64} {after : conn.Conn B E}
       (settingRun : alive.Conn.set_keep_alive bR bM eR eM row ms = ok after) :
       ApplySettingRun bR bM eR eM row (.KeepAliveMs ms) after
+  | finTimeout {ms : U64} {after : conn.Conn B E}
+      (settingRun : alive.Conn.set_fin_timeout bR bM eR eM row ms = ok after) :
+      ApplySettingRun bR bM eR eM row (.FinTimeoutMs ms) after
   | reports {on : Bool} {after : conn.Conn B E}
       (settingRun : conn.Conn.set_reports bR bM eR eM row on = ok after) :
       ApplySettingRun bR bM eR eM row (.Reports on) after
@@ -170,6 +177,8 @@ theorem conn.Conn.apply_setting_effect {B E : Type}
       exact .userTimeout (settingRun := run)
     | KeepAliveMs ms =>
       exact .keepAlive (settingRun := run)
+    | FinTimeoutMs ms =>
+      exact .finTimeout (settingRun := run)
     | Reports on =>
       exact .reports (settingRun := run)
     | Tos tos =>
@@ -213,6 +222,7 @@ theorem conn.Conn.apply_setting_effect {B E : Type}
     | .r2 (settingRun := settingRun) => exact settingRun
     | .userTimeout (settingRun := settingRun) => exact settingRun
     | .keepAlive (settingRun := settingRun) => exact settingRun
+    | .finTimeout (settingRun := settingRun) => exact settingRun
     | .reports (settingRun := settingRun) => exact settingRun
     | .tos (settingRun := settingRun) => exact settingRun
     | .timestamps (settingRun := settingRun) => exact settingRun

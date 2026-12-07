@@ -40,6 +40,8 @@ theorem Tcp.host_call_eq
         Tcp.host_receive memoryMemoryInst self1 now1 «name» count
       | fictionet_interface_streams.tcp.TcpHostCall.Close «name» =>
         Tcp.host_close memoryMemoryInst self1 now1 «name»
+      | fictionet_interface_streams.tcp.TcpHostCall.Release «name» =>
+        Tcp.host_release memoryMemoryInst self1 now1 «name»
       | fictionet_interface_streams.tcp.TcpHostCall.Abort «name» =>
         Tcp.host_abort memoryMemoryInst self1 now1 «name»
       | fictionet_interface_streams.tcp.TcpHostCall.Status «name» =>

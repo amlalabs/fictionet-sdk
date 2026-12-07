@@ -305,6 +305,7 @@ def tcpReading :
             .call (tcpNameId nm) (.send (tcpOcts data.val) urgent false)
         | .ReceiveRead nm _ => .call (tcpNameId nm) .receive
         | .Close nm => .call (tcpNameId nm) .close
+        | .Release nm => .call (tcpNameId nm) .release
         | .Abort nm => .call (tcpNameId nm) .abort
         | .Status nm => .call (tcpNameId nm) .status
         | .Set nm setting => .call (tcpNameId nm) (tcpSettingAsk setting)

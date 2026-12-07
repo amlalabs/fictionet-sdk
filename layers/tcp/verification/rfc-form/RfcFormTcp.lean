@@ -128,6 +128,7 @@ inductive UserAsk where
   | send (data : Bytes) (urgent push : Bool)
   | receive
   | close
+  | release
   | abort
   | status
   | setNagle (on : Bool)

@@ -48,7 +48,14 @@ theorem Tcp.host_set_eq
           | conn.State.Closing => ok false
           | conn.State.LastAck => ok false
           | conn.State.TimeWait => ok false
-        if b || (row.generation != «name».generation)
+        let named ←
+          conn.Conn.matches_name
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+            «name».generation
+        if b || (¬ named)
         then
           let t := row_mut_back o
           ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
