@@ -434,8 +434,9 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
     rcases hst with ⟨-, -, -, -, _, -, hq'⟩
     subst hq'; exact ⟨[], by simp⟩
   | dadNs _ _ _ _ _ _ _ =>
-    rcases hst with ⟨-, -, -, _, -, -, -, -, -, -, _, -, hq'⟩
-    subst hq'; exact ⟨[], by simp [_root_.Link.Calls.NdState.setTest]⟩
+    obtain ⟨_, _, step⟩ := LinkStep.dadNs_iff.mp hst
+    obtain rfl := step.next
+    exact ⟨[], by simp [_root_.Link.Calls.NdState.setTest]⟩
   | dadEnd _ _ =>
     rcases hst with ⟨-, _, -, -, n', _, hends, -, hq'⟩
     subst hq'
@@ -813,11 +814,11 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
           have := nd_wire_len_gt_60 henc; omega
       | dadNs _ _ _ _ _ _ w =>
         exfalso
-        rcases hst with ⟨-, -, -, _, -, -, -, -, -, henc, -⟩
+        obtain ⟨_, _, step⟩ := LinkStep.dadNs_iff.mp hst
         rcases he_dn with hnil | ⟨w', hde, hlen⟩
         · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hnil
         · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hde; subst w'
-          have := nd_wire_len_gt_60 henc; omega
+          have := nd_wire_len_gt_60 step.encodes; omega
       | rs _ _ _ _ _ w =>
         exfalso
         rcases hst with ⟨-, -, -, -, -, henc, -⟩
@@ -881,6 +882,7 @@ private theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : Arra
     own_eq := by rw [hnd]; exact inv1.own_eq
     own_dad_inv := by rw [hnd, hnow]; exact inv1.own_dad_inv
     own_refused_inv := by rw [hnd, hnow]; exact inv1.own_refused_inv
+    own_nonce_inv := by rw [hnd]; exact inv1.own_nonce_inv
     cache_eq := by rw [hnd]; exact inv1.cache_eq
     cache_fields := by rw [hnd, hnow]; exact inv1.cache_fields
     nd_cooldown := by rw [hnd, hnow]; exact inv1.nd_cooldown
@@ -2962,7 +2964,24 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             exact UScalar.eq_of_val_eq (by omega)
           rw [post_pl.run, Std.bind_ok, ite_eq_left hpl_eq]
         rw [hdrop, Std.bind_ok, hwo]
-    have hst_req : _root_.Link.Calls.Step c q1 (.request now1.val (readAddressRequest rq) q1.nd.own []) q1 := by
+    let addressed : _root_.Link.Calls.State :=
+      match rq with
+      | .Install .. => q1
+      | .Withdraw addr => { q1 with nd := { q1.nd with
+          dadNonce := fun x => if x.toList = bytes16 addr then none else q1.nd.dadNonce x } }
+    have addressInv : DisabledV6EthInv c s1 addressed := by
+      cases rq with
+      | Install _ _ _ _ => exact inv1
+      | Withdraw addr =>
+        refine { inv1 with nd_empty := { inv1.nd_empty with }, shadow := ?_ }
+        refine LinkStateFrame.inv_frame inv1.shadow [] [.ndDadNonce] (by frame_same) (by frame_same) ?_
+        state_frame_rest
+        case ownNonceInv =>
+          intro i hi
+          change i < s1.nd.own_len.val at hi
+          rw [inv1.nd_empty.own_len_zero] at hi
+          exact (Nat.not_lt_zero _ hi).elim
+    have hst_req : _root_.Link.Calls.Step c q1 (.request now1.val (readAddressRequest rq) q1.nd.own []) addressed := by
       refine ⟨by rw [hclk1], false, missedAt_false_of_not_overdue inv1.q_missed_false (inv1.not_overdue_real now1.val), ?_⟩
       cases rq with
       | Install addr anyc pref val =>
@@ -2972,8 +2991,9 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       | Withdraw addr =>
         right
         refine ⟨by simp [readAddressRequest, _root_.Link.Nd.Host.AddressRequestAllowed, _root_.Link.Nd.Host.without, inv1.nd_empty.q_own_nil]; exact Or.inl ⟨ip6Of addr, LinkLayerState.ip6Of_toList addr⟩,
-          trivial, ?_⟩
+          trivial, none, (fun _ h => by cases h), (fun _ => rfl), ?_⟩
         rw [hq1_at]
+        dsimp only [addressed]
         cases q1 with | mk _ _ dups nd0 _ =>
           cases nd0
           have hm := inv1.q_missed_false; have hd := inv1.nd_empty.q_dups_nil
@@ -2987,7 +3007,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       change (do let s2' ← discovery.Link.request Mem s1 s1.now rq; ok (fictionet_interface_packets.LinkAnswer.Done, s2')) = _
       rw [hreq_run, bind_tc_ok]
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
-        (es_t ++ [.request now1.val (readAddressRequest rq) q1.nd.own []]) q1 := .snoc hrun_t hst_req
+        (es_t ++ [.request now1.val (readAddressRequest rq) q1.nd.own []]) addressed := .snoc hrun_t hst_req
     have hrun2 := runs_append hrun hrun_es
     have hkept2 := disabled_kept_extend hrun hrun_es hkept
       (xs := [.above (.call (.Address rq)), .up (.answer fictionet_interface_packets.LinkAnswer.Done)])
@@ -3000,7 +3020,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         exact List.Forall₂.cons rfl .nil)
       (by rw [List.flatMap_append, ht_d]; exact List.Forall₂.nil)
     exact ⟨.Done, s1, es_t ++ [.request now1.val (readAddressRequest rq) q1.nd.own []], hcall,
-      ⟨q1, hrun2, hkept2, inv1⟩,
+      ⟨addressed, hrun2, hkept2, addressInv⟩,
       fun e he t' ht' => by
         rw [hclk_eq, ← hnow1_val]
         rcases List.mem_append.mp he with h1 | h2
@@ -3009,7 +3029,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           · rw [hsome] at ht'; exact Option.some.inj ht'.symm
         · simp at h2; subst h2
           exact Option.some.inj ht'.symm,
-      disabled_onTime hrun2 inv1 _ _⟩
+      disabled_onTime hrun2 addressInv _ _⟩
   | Confirm cf =>
     have hcf_run : discovery.Link.confirm6 Mem s1 s1.now cf = ok s1 := by
       unfold discovery.Link.confirm6
@@ -4733,8 +4753,8 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               List.mem_flatMap.mpr ⟨_, he, by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]⟩
             rw [hd_wr', List.mem_singleton] at hmem; cases hmem
             obtain ⟨_, _, hst_d⟩ := hruns_mem hrun_wr he
-            obtain ⟨-, -, -, d, -, -, -, -, -, henc, -⟩ := hst_d
-            have := nd_wire_len_gt_60 henc; simp [hlen] at this)
+            obtain ⟨_, _, step⟩ := LinkStep.dadNs_iff.mp hst_d
+            have := nd_wire_len_gt_60 step.encodes; simp [hlen] at this)
           f
       have hrun_es_u := runs_append post_u.runs hrun_fl3
       have hrun3_u := runs_append hrun2 hrun_es_u
