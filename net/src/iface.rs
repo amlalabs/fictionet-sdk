@@ -2050,6 +2050,21 @@ impl<'a> SocketSet<'a> {
         self.tcp.point(handle.0)
     }
 
+    /// Releases a TCP socket and closes its send side. The handle becomes invalid
+    /// immediately. The host keeps the slot until the connection closes.
+    ///
+    /// # Panics
+    ///
+    /// When `handle` names no TCP socket.
+    pub fn release_tcp(&mut self, handle: SocketHandle, timestamp: Instant) {
+        if self.tcp_member_at(handle).release(instant_to_ms(timestamp)) {
+            self.bounds.tcp_count = self.bounds.tcp_count.saturating_sub(1);
+            self.settle_pending();
+        } else {
+            drop(self.remove(handle));
+        }
+    }
+
     /// Removes the socket at `handle` and gives it back. An open TCP
     /// socket is aborted first, so its peer gets the reset (RFC 9293
     /// section 3.10.5), and its row leaves the host with its buffers. When
@@ -2069,11 +2084,11 @@ impl<'a> SocketSet<'a> {
             socket: Some(Socket::Tcp(_)),
         }) = self.tcp.slots().get(handle.0)
         {
-            self.bounds.tcp_count = self.bounds.tcp_count.saturating_sub(1);
             let removed = match self.tcp.remove(handle.0) {
                 Some(s) => s,
                 None => self.leaving_copy(handle.0),
             };
+            self.bounds.tcp_count = self.bounds.tcp_count.saturating_sub(1);
             self.recompute_bounds();
             return Socket::Tcp(removed);
         }

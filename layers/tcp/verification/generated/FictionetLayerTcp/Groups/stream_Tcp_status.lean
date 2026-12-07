@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
+public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.tcp_state_of
@@ -40,7 +41,14 @@ def stream.Tcp.status
   match o with
   | none => ok none
   | some row =>
-    if row.generation = «name».generation
+    let b ←
+      conn.Conn.matches_name
+        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+        «name».generation
+    if b
     then
       tcp_status_of memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row

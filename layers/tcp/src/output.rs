@@ -1657,6 +1657,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.close_row();
             return;
         }
+        if matches!(self.incarnation.state, State::FinWait2)
+            & reached(self.incarnation.timers.time_wait, now)
+        {
+            self.delete_timed_out(CloseReport::Aborted);
+            return;
+        }
         if self.idle_due(now) {
             return;
         }
@@ -1768,13 +1774,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 self.passive_back_to_listen();
                 return;
             }
-            self.reports.close = CloseReport::Aborted;
-            self.reports.pending = true;
-            self.send_buffer.clear();
-            self.recv_buffer.clear();
-            self.early.clear();
-            self.sacked.clear();
-            self.close_row();
+            self.delete_timed_out(CloseReport::Aborted);
             return;
         }
         if self.incarnation.send.max == self.incarnation.send.una {

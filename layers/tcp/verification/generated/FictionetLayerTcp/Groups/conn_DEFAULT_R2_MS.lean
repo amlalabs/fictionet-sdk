@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.conn_Nagle
 public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_INTERVAL_MS
+public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,6 +40,7 @@ def conn.Settings.DEFAULT : conn.Settings :=
     r2_ms := conn.DEFAULT_R2_MS,
     user_timeout_ms := seq.FAR,
     keep_alive_ms := seq.FAR,
+    fin_timeout_ms := conn.TCP_FIN_TIMEOUT_MS,
     reports := conn.ReportSwitch.On,
     tos := 0#u8,
     hop_limit := none,

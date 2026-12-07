@@ -37,6 +37,7 @@ structure conn.Settings where
   r2_ms : Std.U64
   user_timeout_ms : Std.U64
   keep_alive_ms : Std.U64
+  fin_timeout_ms : Std.U64
   reports : conn.ReportSwitch
   tos : Std.U8
   hop_limit : Option Std.U8

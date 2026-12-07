@@ -18,14 +18,20 @@
 //! (`TcpProtoSpec.CloseCause.timeout`); the reset of section 3.10.5 is
 //! ABORT's, which the timeout is not.
 //!
+//! An orphan in FIN-WAIT-2 has a 60-second default deadline, with
+//! a floor of 3.5 RTO as in Linux's `tcp_fin_time`. Traffic received
+//! during the wait follows the TCP receive rules. Closing the send side
+//! while the application owns the connection leaves RECEIVE available
+//! without the orphan deadline.
+//!
 //! With neither on, as by default, a row keeps none of this: each hook
 //! returns after one test. Turning either on starts from the row's clock,
 //! which is no earlier than the last segment heard or sent.
 
 use crate::assemble::Run;
-use crate::conn::{Answered, Conn, Idle, KeepAlive, State};
+use crate::conn::{Answered, CloseReport, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
-use crate::seq::{FAR, max64, min64, reached};
+use crate::seq::{FAR, arm, max64, min64, reached};
 #[cfg(feature = "trace")]
 use fictionet_layer_tcp_trace_derive::traced;
 
@@ -338,17 +344,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             if zwp_answered {
                 self.incarnation.outstanding_since = now;
             } else {
-                self.reports.close = if self.incarnation.send.max > self.incarnation.send.una {
-                    crate::conn::CloseReport::UserTimeout
+                let report = if self.incarnation.send.max > self.incarnation.send.una {
+                    CloseReport::UserTimeout
                 } else {
-                    crate::conn::CloseReport::Aborted
+                    CloseReport::Aborted
                 };
-                self.reports.pending = true;
-                self.send_buffer.clear();
-                self.recv_buffer.clear();
-                self.early.clear();
-                self.sacked.clear();
-                self.close_row();
+                self.delete_timed_out(report);
                 return true;
             }
         }
@@ -381,5 +382,41 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             return;
         }
         self.incarnation.keep_alive_from = now;
+    }
+
+    /// Closes a timed-out connection, discards its data and queues the report.
+    pub(crate) const fn delete_timed_out(&mut self, report: CloseReport) {
+        self.reports.close = report;
+        self.reports.pending = true;
+        self.send_buffer.clear();
+        self.recv_buffer.clear();
+        self.early.clear();
+        self.sacked.clear();
+        self.close_row();
+    }
+
+    /// An orphan in FIN-WAIT-2 waits from now for the peer's FIN:
+    /// `fin_timeout_ms`, at least 3.5 RTO.
+    pub(crate) const fn arm_fin_wait_2(&mut self) {
+        if !self.orphaned {
+            return;
+        }
+        let ms = self.settings.fin_timeout_ms;
+        let rto = self.rto_ms();
+        let floor = rto
+            .saturating_add(rto)
+            .saturating_add(rto)
+            .saturating_add(rto - rto / 2);
+        self.incarnation.timers.time_wait = arm(self.now, max64(ms, floor));
+        self.incarnation.timers.settle();
+    }
+
+    /// Sets the orphan FIN-WAIT-2 timeout, clamped to 120 seconds.
+    /// An orphan already in FIN-WAIT-2 waits that long from now.
+    pub(crate) const fn set_fin_timeout(&mut self, timeout_ms: u64) {
+        self.settings.fin_timeout_ms = min64(timeout_ms, crate::conn::TCP_FIN_TIMEOUT_MAX_MS);
+        if matches!(self.incarnation.state, State::FinWait2) {
+            self.arm_fin_wait_2();
+        }
     }
 }

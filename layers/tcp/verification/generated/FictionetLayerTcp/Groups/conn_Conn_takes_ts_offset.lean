@@ -40,6 +40,7 @@ def conn.Conn.takes_ts_offset
     | fictionet_interface_streams.tcp.TcpSetting.R1Ms _ => ok false
     | fictionet_interface_streams.tcp.TcpSetting.UserTimeoutMs _ => ok false
     | fictionet_interface_streams.tcp.TcpSetting.KeepAliveMs _ => ok false
+    | fictionet_interface_streams.tcp.TcpSetting.FinTimeoutMs _ => ok false
     | fictionet_interface_streams.tcp.TcpSetting.Reports _ => ok false
     | fictionet_interface_streams.tcp.TcpSetting.Tos _ => ok false
     | fictionet_interface_streams.tcp.TcpSetting.HopLimit _ => ok false

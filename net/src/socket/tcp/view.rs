@@ -51,10 +51,18 @@ pub fn socket_at<'s, 'a>(host: &'s Host<'a>, at: usize) -> &'s Socket<'a> {
     }
 }
 
+pub(crate) fn owned_socket_at<'s, 'a>(host: &'s Host<'a>, at: usize) -> &'s Socket<'a> {
+    let socket = socket_at(host, at);
+    if socket.shell().leaving {
+        invalid_socket_slot(false);
+    }
+    socket
+}
+
 impl<'s, 'a> View<'s, 'a> {
     /// The TCP socket in slot `at` of `host`'s memory.
     pub(crate) fn of(host: &'s Host<'a>, at: usize) -> Self {
-        let _ = socket_at(host, at);
+        let _ = owned_socket_at(host, at);
         Self { host, at }
     }
 

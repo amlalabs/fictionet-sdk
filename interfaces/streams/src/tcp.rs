@@ -152,6 +152,9 @@ pub enum TcpSetting {
     UserTimeoutMs(u64),
     /// Set the keep-alive interval in milliseconds (`u64::MAX` for off; MUST-24, MUST-27).
     KeepAliveMs(u64),
+    /// Set the orphan FIN-WAIT-2 timeout in milliseconds. The setting is capped
+    /// at 120 seconds. Values below the retransmission floor use that floor.
+    FinTimeoutMs(u64),
     /// Enable or disable asynchronous `ERROR_REPORT` upcalls (SHLD-20).
     Reports(bool),
     /// Set the per-connection Diffserv / TOS octet (MUST-48).
@@ -223,6 +226,12 @@ pub enum TcpHostCall {
     },
     /// CLOSE on `name` (RFC 9293 section 3.10.4).
     Close {
+        /// Local connection name.
+        name: TcpName,
+    },
+    /// Releases `name` and closes its send side. The name is invalidated
+    /// immediately, and the transport finishes the close.
+    Release {
         /// Local connection name.
         name: TcpName,
     },

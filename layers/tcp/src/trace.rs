@@ -300,6 +300,7 @@ pub(crate) fn setting(s: &TcpSetting) -> String {
         TcpSetting::Cubic(on) => format!("cubic {}", u8::from(on)),
         TcpSetting::AckDelayMs(ms) => format!("ackdelay {ms}"),
         TcpSetting::KeepAliveMs(ms) => format!("keepalive {ms}"),
+        TcpSetting::FinTimeoutMs(ms) => format!("fintimeout {ms}"),
         TcpSetting::UserTimeoutMs(ms) => format!("usertimeout {ms}"),
         TcpSetting::R2Ms(ms) => format!("r2 {ms}"),
         TcpSetting::R1Ms(ms) => format!("r1 {ms}"),
@@ -316,11 +317,12 @@ pub(crate) fn setting(s: &TcpSetting) -> String {
 #[must_use]
 pub(crate) fn settings(s: &Settings) -> String {
     format!(
-        "{} {} {} {} {} {} {} {} {} {} {} {} {}",
+        "{} {} {} {} {} {} {} {} {} {} {} {} {} {}",
         u8::from(matches!(s.nagle, crate::Nagle::On)),
         s.r2_ms,
         s.user_timeout_ms,
         s.keep_alive_ms,
+        s.fin_timeout_ms,
         u8::from(matches!(s.reports, crate::ReportSwitch::On)),
         s.tos,
         s.hop_limit
@@ -380,6 +382,7 @@ pub(crate) fn host_call(call: &TcpHostCall) -> String {
             format!("rr {} {} {count}", name.row, name.generation)
         }
         TcpHostCall::Close { name } => format!("cl {} {}", name.row, name.generation),
+        TcpHostCall::Release { name } => format!("release {} {}", name.row, name.generation),
         TcpHostCall::Abort { name } => format!("ab {} {}", name.row, name.generation),
         TcpHostCall::Status { name } => format!("st {} {}", name.row, name.generation),
         TcpHostCall::Set { name, setting: s } => {

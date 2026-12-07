@@ -200,6 +200,7 @@ impl<'a> Words<'a> {
             "cubic" => TcpSetting::Cubic(self.flag()?),
             "ackdelay" => TcpSetting::AckDelayMs(self.num()?),
             "keepalive" => TcpSetting::KeepAliveMs(self.num()?),
+            "fintimeout" => TcpSetting::FinTimeoutMs(self.num()?),
             "usertimeout" => TcpSetting::UserTimeoutMs(self.num()?),
             "r2" => TcpSetting::R2Ms(self.num()?),
             "r1" => TcpSetting::R1Ms(self.num()?),
@@ -238,6 +239,7 @@ impl<'a> Words<'a> {
             r2_ms: self.num()?,
             user_timeout_ms: self.num()?,
             keep_alive_ms: self.num()?,
+            fin_timeout_ms: self.num()?,
             reports: if self.flag()? {
                 ReportSwitch::On
             } else {
@@ -426,6 +428,7 @@ where
                     count: w.num()?,
                 },
                 "cl" => TcpHostCall::Close { name: w.name()? },
+                "release" => TcpHostCall::Release { name: w.name()? },
                 "ab" => TcpHostCall::Abort { name: w.name()? },
                 "st" => TcpHostCall::Status { name: w.name()? },
                 "set" => TcpHostCall::Set {

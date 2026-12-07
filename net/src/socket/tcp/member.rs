@@ -10,7 +10,7 @@ use fictionet_interface_streams::tcp::{
     TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport, TcpSetting,
 };
 
-use super::view::{View, socket_at};
+use super::view::{View, owned_socket_at, socket_at};
 use super::{Host, Open, Socket, SocketRows, host_on, icmp_message, next_ephemeral};
 use crate::iface::SocketStorage;
 use crate::socket::Socket as SetSocket;
@@ -132,7 +132,7 @@ impl<'a> Member<'a> {
     /// When the slot holds no socket, or one of another kind.
     #[inline]
     pub(crate) fn point(&mut self, at: usize) -> &mut Self {
-        let _ = socket_at(&self.host, at);
+        let _ = owned_socket_at(&self.host, at);
         self.at = at;
         self
     }
@@ -502,6 +502,30 @@ impl<'a> Member<'a> {
         }
     }
 
+    /// Releases the pointed-to row and keeps it in the host while it closes.
+    pub(crate) fn release(&mut self, now: u64) -> bool {
+        let Some(name) = self.name() else {
+            return false;
+        };
+        if !matches!(
+            self.host.host_call(now, TcpHostCall::Release { name }),
+            TcpHostAnswer::Taken
+        ) {
+            return false;
+        }
+        let shell = self.slot_mut().shell_mut();
+        shell.leaving = true;
+        #[cfg(feature = "async")]
+        {
+            shell.rx_waker.wake();
+            shell.tx_waker.wake();
+        }
+        self.pending = true;
+        self.called = true;
+        self.mark_input();
+        true
+    }
+
     /// Takes the TCP socket in slot `at` out of the set. An open
     /// connection is aborted (RFC 9293 section 3.10.5: the peer gets the
     /// reset), its reports pulled, and its row unseated, which gives the
@@ -626,7 +650,7 @@ impl<'a> Member<'a> {
                 socket: Some(SetSocket::Tcp(_)),
             })
         ) {
-            self.point(at);
+            self.at = at;
         }
     }
 }
@@ -659,8 +683,8 @@ impl<'a> Slots<'_, 'a> {
     pub(crate) fn tcp(&mut self, at: usize) -> Option<&mut Member<'a>> {
         match self.0.slots().get(at) {
             Some(SocketStorage {
-                socket: Some(SetSocket::Tcp(_)),
-            }) => Some(self.0.point(at)),
+                socket: Some(SetSocket::Tcp(socket)),
+            }) if !socket.shell().leaving => Some(self.0.point(at)),
             _ => None,
         }
     }

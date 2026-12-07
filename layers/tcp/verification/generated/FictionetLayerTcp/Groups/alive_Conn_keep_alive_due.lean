@@ -12,8 +12,6 @@ public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.ring_Ring_clear
-public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -172,36 +170,16 @@ def alive.Conn.idle_due
             coreconvertAsMutESliceRunInst self1
         ok (false, self2)
       else
-        let cr ←
+        let report ←
           if self.incarnation.send.max > self.incarnation.send.una
           then ok conn.CloseReport.UserTimeout
           else ok conn.CloseReport.Aborted
-        let r ←
-          ring.Ring.clear coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self.send_buffer
-        let r1 ←
-          ring.Ring.clear coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self.recv_buffer
-        let r2 ←
-          assemble.Runs.clear coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self.early
-        let r3 ←
-          assemble.Runs.clear coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self.sacked
         let self1 ←
-          arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+          alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation := { self.incarnation with state := s },
-                reports := { self.reports with close := cr, pending := true },
-                sacked := r3,
-                send_buffer := r,
-                recv_buffer := r1,
-                early := r2
-            }
+            { self with incarnation := { self.incarnation with state := s } }
+            report
         ok (true, self1)
     else
       let b4 ← seq.reached self.incarnation.keep_alive_at now
@@ -271,36 +249,16 @@ def alive.Conn.idle_due
               coreconvertAsMutESliceRunInst self1
           ok (false, self2)
         else
-          let cr ←
+          let report ←
             if self.incarnation.send.max > self.incarnation.send.una
             then ok conn.CloseReport.UserTimeout
             else ok conn.CloseReport.Aborted
-          let r ←
-            ring.Ring.clear coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self.send_buffer
-          let r1 ←
-            ring.Ring.clear coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst self.recv_buffer
-          let r2 ←
-            assemble.Runs.clear coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self.early
-          let r3 ←
-            assemble.Runs.clear coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self.sacked
           let self1 ←
-            arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+            alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  incarnation := { self.incarnation with state := s },
-                  reports := { self.reports with close := cr, pending := true },
-                  sacked := r3,
-                  send_buffer := r,
-                  recv_buffer := r1,
-                  early := r2
-              }
+              { self with incarnation := { self.incarnation with state := s } }
+              report
           ok (true, self1)
       else
         let b4 ← seq.reached self.incarnation.keep_alive_at now

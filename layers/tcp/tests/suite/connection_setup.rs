@@ -401,6 +401,63 @@ fn timestamp_setting_between_time_wait_arrivals_changes_reuse() {
     }));
 }
 
+#[test]
+fn releasing_a_time_wait_connection_invalidates_its_name_and_prevents_reopen() {
+    use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer, TcpHostCall, TcpName};
+
+    let (_, mut host) = closed_after_timestamp_offer(true, true);
+    let row = &host.rows[0];
+    assert_eq!(row.incarnation.state, State::TimeWait);
+    let seq = fictionet_layer_tcp::wire(row.incarnation.recv.next).wrapping_add(100_000);
+    let deadline = row.incarnation.timers.time_wait;
+    let name = TcpName {
+        row: 0,
+        generation: row.generation,
+    };
+    let mut options = Summary::absent();
+    options.timestamps = Some(segment::Timestamps {
+        value: row.incarnation.ts_recent.wrapping_add(1_000),
+        echo: 0,
+    });
+    let syn = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: seq,
+        acknowledgment: 0,
+        flags: F_SYN,
+        window: 65535,
+        urgent: 0,
+        options,
+    };
+
+    assert_eq!(
+        host.host_call(900, TcpHostCall::Release { name }),
+        TcpHostAnswer::Taken
+    );
+    assert_eq!(host.status(name), None);
+    assert!(host.send_room(name).is_none());
+    assert_eq!(host.readable(name), (&[][..], &[][..]));
+    for call in [
+        TcpHostCall::Release { name },
+        TcpHostCall::ReceiveRead { name, count: 0 },
+        TcpHostCall::Abort { name },
+    ] {
+        assert_eq!(
+            host.host_call(900, call),
+            TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist)
+        );
+    }
+
+    let _ = host.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    assert_eq!(host.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(host.rows[0].incarnation.timers.time_wait, deadline);
+    assert!(
+        drain(&mut host, 1_000)
+            .iter()
+            .all(|(d, _)| d.fields.flags & F_SYN == 0)
+    );
+}
+
 /// The fresh SYN reopens the passive row with Timestamps negotiated and
 /// retains the listener's configured Diffserv octet.
 #[test]

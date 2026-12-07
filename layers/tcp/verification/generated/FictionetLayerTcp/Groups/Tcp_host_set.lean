@@ -6,6 +6,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.conn_Conn_takes_ts_offset
 public import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
 public import FictionetLayerTcp.Groups.output_Built
@@ -63,7 +64,14 @@ def Tcp.host_set
       | conn.State.Closing => ok false
       | conn.State.LastAck => ok false
       | conn.State.TimeWait => ok false
-    if b || (row.generation != «name».generation)
+    let b1 ←
+      conn.Conn.matches_name
+        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+        «name».generation
+    if b || (¬ b1)
     then
       let t := row_mut_back o
       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
@@ -80,13 +88,13 @@ def Tcp.host_set
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
           { row with now := i } setting
-      let b1 ←
+      let b2 ←
         conn.Conn.takes_ts_offset
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1 setting
-      if b1
+      if b2
       then
         let i1 ← ts_offset self.key row1.incarnation.ends
         let t :=

@@ -61,8 +61,9 @@ def arrive.Conn.time_wait_syn_freshness
     | conn.State.Closing => ok false
     | conn.State.LastAck => ok false
     | conn.State.TimeWait => ok true
-  if b
-  then
+  if self.orphaned || (¬ b)
+  then ok none
+  else
     if self.incarnation.ack_owed || (self.incarnation.timers.ack != seq.FAR)
     then ok none
     else
@@ -100,7 +101,6 @@ def arrive.Conn.time_wait_syn_freshness
                 ok (some (((¬ b5) || b6) || ((tsval =
                   self.incarnation.ts_recent) && seq_gt)))
             else ok (some seq_gt)
-  else ok none
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::can_reopen_time_wait]:
     Source: 'layers/tcp/src/arrive.rs' -/

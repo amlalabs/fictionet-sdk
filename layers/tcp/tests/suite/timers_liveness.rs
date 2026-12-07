@@ -10,8 +10,8 @@ use crate::common::Opens;
 use crate::common::row_receive;
 use crate::common::row_set;
 use fictionet_layer_tcp::{
-    ACK, Arenas, Built, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, Plan, Prepared, RESETS,
-    Recovery, Run, Stamps, State, Syns, Tcp, layout, runs_for,
+    ACK, Arenas, Built, Config, Conn, Ends, FAR, Fin, Memory, NO_RESET, Owed, Plan, Prepared,
+    RESETS, Recovery, Run, Stamps, State, Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -333,12 +333,22 @@ impl World {
 
     /// Runs until `end`, moving the clock only to the next wake or delivery.
     fn run(&mut self, end: u64, drop: &mut dyn FnMut(&Seen, &World) -> bool) -> Stop {
+        self.run_observed(end, drop, |_| {})
+    }
+
+    fn run_observed(
+        &mut self,
+        end: u64,
+        drop: &mut dyn FnMut(&Seen, &World) -> bool,
+        mut observe: impl FnMut(&World),
+    ) -> Stop {
         let mut idle_passes = 0;
         let mut jumped_to_host = false;
         let mut kind = String::new();
         let mut kind_a = false;
         loop {
             let moved = self.pass(drop);
+            observe(self);
             if jumped_to_host {
                 self.jumps += 1;
                 if !moved {
@@ -416,6 +426,15 @@ impl World {
             }
             self.now = w;
         }
+    }
+
+    fn last_delivery(&self, dir: Dir) -> u64 {
+        self.delivered
+            .iter()
+            .filter(|d| d.1 == dir)
+            .map(|d| d.0)
+            .max()
+            .unwrap()
     }
 
     fn sent(&self, dir: Dir) -> impl Iterator<Item = &Seen> {
@@ -648,6 +667,239 @@ fn fin_into_answered_zero_window_stays_open() {
         "closed after {answered} zero-window answers from the peer\n{}",
         timeline(&w, Dir::AtoB)
     );
+}
+
+// ---------------------------------------------------------------------------
+// FIN-WAIT-2.
+// ---------------------------------------------------------------------------
+
+/// Whether a row is waiting on the peer or owes a reply: a peer-waiting state,
+/// or ESTABLISHED / CLOSE-WAIT with data outstanding, a FIN queued or sent,
+/// text against a zero window, or an ACK owed.
+fn waiting(r: &Conn<Vec<u8>, Vec<Run>>) -> bool {
+    let i = &r.incarnation;
+    match i.state {
+        State::SynSent
+        | State::SynReceived
+        | State::FinWait1
+        | State::FinWait2
+        | State::Closing
+        | State::LastAck
+        | State::TimeWait => true,
+        State::Established | State::CloseWait => {
+            i.send.una < i.send.max
+                || !matches!(i.send.fin, Fin::None)
+                || (i.send.window == 0 && r.unsent() > 0)
+                || i.ack_owed
+        }
+        _ => false,
+    }
+}
+
+/// Whether the row satisfies bounded wait (`timers.wake < FAR || owes || now >= FAR / 2`).
+fn bounded(r: &Conn<Vec<u8>, Vec<Run>>) -> bool {
+    r.incarnation.timers.wake < FAR || r.owes || r.now >= FAR / 2
+}
+
+fn assert_bounded_wait(w: &World) {
+    for (name, row) in [('A', &w.a.rows[0]), ('B', &w.b.rows[0])] {
+        assert!(
+            !waiting(row) || bounded(row),
+            "host {name} at {}: {:?}",
+            w.now,
+            row.incarnation.state
+        );
+    }
+}
+
+/// A closes via application release, its FIN is acknowledged, and B never
+/// sends its own FIN nor anything else. As Linux deletes an orphaned FIN-WAIT-2
+/// socket after `tcp_fin_timeout` (60 s; net/ipv4/tcp_input.c
+/// `tcp_rcv_state_process`, FIN-WAIT-1 case, and the FIN-WAIT-2 minisock of
+/// tcp_minisocks.c), A is deleted 60 s after it entered FIN-WAIT-2, silently
+/// (no reset).
+#[test]
+fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].release_application(w.now);
+    let stop = w.run_observed(w.now + 100, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    assert_eq!(w.b.rows[0].incarnation.state, State::CloseWait);
+    let a = &w.a.rows[0];
+    assert!(waiting(a));
+    assert!(a.incarnation.timers.wake < FAR);
+    assert!(bounded(a));
+    let entered = w.last_delivery(Dir::BtoA);
+    let stop = w.run_observed(entered + 60_000 - 1, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    let stop = w.run_observed(entered + 3_600_000, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    let closed_at = w
+        .wakes
+        .iter()
+        .find(|x| x.0 > entered && x.1 == FAR)
+        .map(|x| x.0);
+    assert_eq!(closed_at, Some(entered + 60_000));
+    assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
+}
+
+/// Closing the send side while an application reader still owns the socket
+/// keeps FIN-WAIT-2 open without timing out, so RECEIVE continues to work.
+#[test]
+fn fin_wait_2_socket_with_a_reader_stays_open() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].close().unwrap();
+    let stop = w.run(w.now + 60_100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    crate::common::row_send(&mut w.b, 0, &[5]).unwrap();
+    let stop = w.run(w.now + 100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].recv_buffer.len, 1);
+    w.a.rows[0].consume(1);
+}
+
+/// In FIN-WAIT-2 the peer trickles one octet every 59 s, which the test
+/// drains from the orphan to isolate the timer. The deadline runs from the
+/// entry to FIN-WAIT-2 and new text does not restart it: a peer that
+/// trickles text cannot hold the slot, and A is deleted 60 s after it
+/// entered FIN-WAIT-2, silently (no reset).
+#[test]
+fn fin_wait_2_trickling_peer_is_deleted_after_tcp_fin_timeout() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].release_application(w.now);
+    let stop = w.run(w.now + 100, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    let entered = w.last_delivery(Dir::BtoA);
+    let mut heard = 0;
+    for _ in 0..4 {
+        let at = w.now + 59_000;
+        let stop = w.run(at, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        if w.a.rows[0].incarnation.state != State::FinWait2 {
+            break;
+        }
+        crate::common::row_send(&mut w.b, 0, &[5]).unwrap();
+        let stop = w.run(w.now + 100, &mut never);
+        assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+        let got = w.a.rows[0].recv_buffer.len;
+        heard += got;
+        w.a.rows[0].consume(got);
+    }
+    assert!(heard > 0, "A took the first octet in FIN-WAIT-2");
+    let stop = w.run(entered + 3_600_000, &mut never);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    let closed_at = w
+        .wakes
+        .iter()
+        .find(|x| x.0 > entered && x.1 == FAR)
+        .map(|x| x.0);
+    assert_eq!(closed_at, Some(entered + 60_000));
+    assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
+}
+
+/// Orphaned FIN-WAIT-2, peer gone: the peer acknowledges our FIN and then
+/// vanishes (crash, partition). The FIN-WAIT-2 deadline still ends the row.
+#[test]
+fn fin_wait_2_with_vanished_peer_ends() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].release_application(w.now);
+    let stop = w.run_observed(w.now + 1_000, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    let stop = w.run_observed(w.now + 7_200_000, &mut |_, _| true, assert_bounded_wait);
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+}
+
+/// Orphaned FIN-WAIT-2 with a user timeout set and keep-alives off: the user
+/// timeout arms nothing here (`user_timeout_deadline` answers FAR with nothing
+/// outstanding), and the FIN-WAIT-2 deadline bounds the wait.
+#[test]
+fn fin_wait_2_with_user_timeout_is_bounded() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_user_timeout(300_000);
+    w.a.rows[0].release_application(w.now);
+    let stop = w.run_observed(w.now + 1_000, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    let a = &w.a.rows[0];
+    assert_eq!(a.incarnation.state, State::FinWait2);
+    assert_eq!(a.incarnation.user_timeout_at, FAR);
+    assert!(a.incarnation.timers.wake < FAR);
+    assert!(bounded(a));
+}
+
+/// With keep-alives on, FIN-WAIT-2 arms the keep-alive deadline.
+#[test]
+fn fin_wait_2_with_keep_alive_is_bounded() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    w.a.rows[0].close().unwrap();
+    let stop = w.run_observed(w.now + 60_000, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    let a = &w.a.rows[0];
+    assert_eq!(a.incarnation.state, State::FinWait2);
+    assert!(a.incarnation.timers.wake < FAR);
+}
+
+/// R2 set to FAR and a silent peer with data outstanding: the retransmission
+/// timer stays armed, so bounded wait holds, while the connection stays open.
+#[test]
+fn infinite_r2_retransmits_forever() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_r2(FAR);
+    crate::common::row_send(&mut w.a, 0, &[1; 100]).unwrap();
+    let stop = w.run_observed(w.now + 3_600_000, &mut |_, _| true, assert_bounded_wait);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    let a = &w.a.rows[0];
+    assert_eq!(a.incarnation.state, State::Established);
+    assert!(a.incarnation.timers.retransmit < FAR);
+}
+
+/// Releasing one end and closing the other stays bounded at every stop
+/// (FIN-WAIT-1, FIN-WAIT-2, LAST-ACK, and TIME-WAIT all arm a deadline).
+#[test]
+fn full_close_meets_bounded_wait() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].release_application(w.now);
+    let stop = w.run_observed(w.now + 1_000, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    w.b.rows[0].close().unwrap();
+    let stop = w.run_observed(w.now + 600_000, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    assert_eq!(w.b.rows[0].incarnation.state, State::Closed);
+}
+
+/// `set_fin_timeout(FAR)` no longer waits forever: the timeout is clamped
+/// to 120 seconds, so orphaned FIN-WAIT-2 with a silent peer arms a deadline
+/// and the row is deleted at the bound.
+#[test]
+fn fin_timeout_far_is_clamped_to_tcp_fin_timeout_max() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_fin_timeout(FAR);
+    w.a.rows[0].release_application(w.now);
+    let stop = w.run_observed(w.now + 1_000, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    let a = &w.a.rows[0];
+    assert_eq!(a.incarnation.state, State::FinWait2);
+    assert!(a.incarnation.timers.wake < FAR);
+    assert!(bounded(a));
+    let deadline = w.last_delivery(Dir::BtoA) + 120_000;
+    assert_eq!(a.incarnation.timers.time_wait, deadline);
+    let stop = w.run_observed(deadline - 1, &mut never, assert_bounded_wait);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
+    let stop = w.run_observed(deadline, &mut never, assert_bounded_wait);
+    assert!(
+        matches!(stop, Stop::Quiet(at) if at == deadline),
+        "{stop:?}"
+    );
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
 }
 
 // ---------------------------------------------------------------------------

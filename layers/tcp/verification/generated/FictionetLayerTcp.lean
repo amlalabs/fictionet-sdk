@@ -60,6 +60,8 @@ public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
+public import FictionetLayerTcp.Groups.seq_arm
+public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MAX_MS
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
@@ -89,7 +91,6 @@ public import FictionetLayerTcp.Groups.arrive_Conn_hold_fin_loop
 public import FictionetLayerTcp.Groups.ring_Ring_extend
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.ring_Ring_room
-public import FictionetLayerTcp.Groups.seq_arm
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
 public import FictionetLayerTcp.Groups.arrive_Conn_fin_room
 public import FictionetLayerTcp.Groups.assemble_remove_loop
@@ -346,6 +347,7 @@ public import FictionetLayerTcp.Groups.conn_EcnState_Insts_CoreCmpEq_assert_fiel
 public import FictionetLayerTcp.Groups.conn_ReopenState_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
 public import FictionetLayerTcp.Groups.conn_Settings_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.conn_Incarnation_Insts_CoreCloneClone_clone
@@ -359,6 +361,7 @@ public import FictionetLayerTcp.Groups.conn_Cc_Insts_CoreMarkerStructuralPartial
 public import FictionetLayerTcp.Groups.conn_Cc_Insts_CoreCmpPartialEqCc_eq
 public import FictionetLayerTcp.Groups.conn_Cc_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerTcp.Groups.conn_Incarnation_flight_beyond_probe
+public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.ring_Ring_new
 public import FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
 public import FictionetLayerTcp.Groups.conn_Conn_takes_ts_offset
@@ -472,6 +475,8 @@ public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
 public import FictionetLayerTcp.Groups.Tcp_host_set
 public import FictionetLayerTcp.Groups.tcp_state_of
 public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.stream_Tcp_named_mut
+public import FictionetLayerTcp.Groups.Tcp_host_close
 public import FictionetLayerTcp.Groups.user_Conn_consume_cold
 public import FictionetLayerTcp.Groups.user_Receive
 public import FictionetLayerTcp.Groups.user_Conn_send_past_limit
@@ -530,7 +535,6 @@ public import FictionetLayerTcp.Groups.output_Plan_Insts_CoreCmpEq_assert_fields
 public import FictionetLayerTcp.Groups.ring_Ring_front
 public import FictionetLayerTcp.Groups.ring_Ring_free_runs_mut
 public import FictionetLayerTcp.Groups.stream_Tcp_named
-public import FictionetLayerTcp.Groups.stream_Tcp_named_mut
 public import FictionetLayerTcp.Groups.user_Conn_readable
 public import FictionetLayerTcp.Groups.stream_Tcp_send_room
 public import FictionetLayerTcp.Groups.stream_Tcp_status

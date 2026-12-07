@@ -1895,6 +1895,7 @@ impl<M: Memory> Tcp<M> {
             } => self.host_send(now, name, count, urgent),
             TcpHostCall::ReceiveRead { name, count } => self.host_receive(now, name, count),
             TcpHostCall::Close { name } => self.host_close(now, name),
+            TcpHostCall::Release { name } => self.host_release(now, name),
             TcpHostCall::Abort { name } => self.host_abort(now, name),
             TcpHostCall::Status { name } => self.host_status(name),
             TcpHostCall::Set { name, setting } => self.host_set(now, name, setting),
@@ -2088,7 +2089,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         };
-        if row.generation != name.generation {
+        if !row.matches_name(name.generation) {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         }
         if now > row.now {
@@ -2109,7 +2110,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         };
-        if row.generation != name.generation {
+        if !row.matches_name(name.generation) {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         }
         if now > row.now {
@@ -2136,7 +2137,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         };
-        if row.generation != name.generation {
+        if !row.matches_name(name.generation) {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         }
         if now > row.now {
@@ -2153,6 +2154,17 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    #[cold]
+    #[inline(never)]
+    fn host_release(&mut self, now: u64, name: TcpName) -> TcpHostAnswer {
+        let Some(row) = self.named_mut(&name) else {
+            return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
+        };
+        row.release_application(now);
+        self.reports_owed |= row.reports.pending;
+        TcpHostAnswer::Taken
+    }
+
     #[allow(
         clippy::inline_always,
         reason = "inlined into the caller, whose row lookup it shares"
@@ -2162,7 +2174,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         };
-        if row.generation != name.generation {
+        if !row.matches_name(name.generation) {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         }
         if now > row.now {
@@ -2188,7 +2200,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row(name.row) else {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         };
-        if row.generation != name.generation {
+        if !row.matches_name(name.generation) {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         }
         match tcp_status_of(row) {
@@ -2204,7 +2216,7 @@ impl<M: Memory> Tcp<M> {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         };
         let st = row.incarnation.state;
-        if matches!(st, State::Closed) | (row.generation != name.generation) {
+        if matches!(st, State::Closed) | (!row.matches_name(name.generation)) {
             return TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist);
         }
         if now > row.now {

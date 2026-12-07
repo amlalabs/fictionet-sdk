@@ -31,6 +31,8 @@ public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
 public import FictionetLayerTcp.Groups.Tcp_host_set
 public import FictionetLayerTcp.Groups.tcp_state_of
 public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.stream_Tcp_named_mut
+public import FictionetLayerTcp.Groups.Tcp_host_close
 public import FictionetLayerTcp.Groups.user_Receive
 public import FictionetLayerTcp.Groups.ring_Ring_commit
 public import FictionetLayerTcp.Groups.user_Conn_reset_settings
@@ -114,7 +116,7 @@ def user.Conn.open_active
     let self1 ←
       user.Conn.reset_settings coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
+        coreconvertAsMutESliceRunInst { self with orphaned := false }
     let i ← fictionet_proto_tcp.segment.pseudo_const ends.network
     let i1 ← lift (core.convert.num.FromU64U16.from ends.local_port)
     let i2 ← i + i1
@@ -384,6 +386,8 @@ def Tcp.host_call
     Tcp.host_receive memoryMemoryInst self1 now1 «name» count
   | fictionet_interface_streams.tcp.TcpHostCall.Close «name» =>
     Tcp.host_close memoryMemoryInst self1 now1 «name»
+  | fictionet_interface_streams.tcp.TcpHostCall.Release «name» =>
+    Tcp.host_release memoryMemoryInst self1 now1 «name»
   | fictionet_interface_streams.tcp.TcpHostCall.Abort «name» =>
     Tcp.host_abort memoryMemoryInst self1 now1 «name»
   | fictionet_interface_streams.tcp.TcpHostCall.Status «name» =>

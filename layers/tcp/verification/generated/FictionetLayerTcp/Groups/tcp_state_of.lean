@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
@@ -112,11 +113,15 @@ def Tcp.host_status
     ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
       fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
   | some row =>
-    if row.generation != «name».generation
+    let b ←
+      conn.Conn.matches_name
+        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+        «name».generation
+    if b
     then
-      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-        fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
-    else
       let o1 ←
         tcp_status_of memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row
@@ -125,5 +130,8 @@ def Tcp.host_status
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
           fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
       | some st => ok (fictionet_interface_streams.tcp.TcpHostAnswer.Status st)
+    else
+      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+        fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
 
 end fictionet_layer_tcp

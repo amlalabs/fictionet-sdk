@@ -10,6 +10,7 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.ring_Ring_room
+public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.user_CallError
@@ -155,13 +156,15 @@ def Tcp.host_send
       fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
       { self with rows := t })
   | some row =>
-    if row.generation != «name».generation
+    let b ←
+      conn.Conn.matches_name
+        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+        «name».generation
+    if b
     then
-      let t := row_mut_back o
-      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-        fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
-        { self with rows := t })
-    else
       let i ← if now > row.now
                 then ok now
                 else ok row.now
@@ -182,5 +185,10 @@ def Tcp.host_send
         let t := row_mut_back (some c)
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
           { self with rows := t })
+    else
+      let t := row_mut_back o
+      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+        fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
+        { self with rows := t })
 
 end fictionet_layer_tcp

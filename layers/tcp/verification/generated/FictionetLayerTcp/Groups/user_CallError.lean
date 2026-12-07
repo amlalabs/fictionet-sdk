@@ -16,10 +16,12 @@ public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.seq_arm
 public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
@@ -200,17 +202,19 @@ def Tcp.host_abort
       fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
       { self with rows := t })
   | some row =>
-    if row.generation != «name».generation
+    let b ←
+      conn.Conn.matches_name
+        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+        «name».generation
+    if b
     then
-      let t := row_mut_back o
-      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-        fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
-        { self with rows := t })
-    else
       let i ← if now > row.now
                 then ok now
                 else ok row.now
-      let b ←
+      let b1 ←
         conn.Conn.time_wait_due
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -218,7 +222,7 @@ def Tcp.host_abort
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
           { row with now := i } now
       let row1 ←
-        if b
+        if b1
         then
           output.Conn.tick
             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -232,19 +236,24 @@ def Tcp.host_abort
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
           memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
-      let b1 ← if row2.reports.pending
+      let b2 ← if row2.reports.pending
                  then ok true
                  else ok self.reports_owed
       match res with
       | core.result.Result.Ok _ =>
         let t := row_mut_back (some row2)
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,
-          { self with rows := t, reports_owed := b1 })
+          { self with rows := t, reports_owed := b2 })
       | core.result.Result.Err e =>
         let te ← tcp_error_of e
         let t := row_mut_back (some row2)
         ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
-          { self with rows := t, reports_owed := b1 })
+          { self with rows := t, reports_owed := b2 })
+    else
+      let t := row_mut_back o
+      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+        fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
+        { self with rows := t })
 
 /-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::close_refusal]:
     Source: 'layers/tcp/src/user.rs' -/
@@ -493,55 +502,45 @@ def user.Conn.close
     else ok (core.result.Result.Ok (), { self1 with changed := true })
   | some e => ok (core.result.Result.Err e, self)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_close]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.host_close
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) («name» : fictionet_interface_streams.tcp.TcpName) :
-  Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
-    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::release_application]:
+    Source: 'layers/tcp/src/user.rs' -/
+def user.Conn.release_application
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
+  Result (conn.Conn B E)
   := do
-  let (o, row_mut_back) ←
-    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-      self.rows «name».row
-  match o with
-  | none =>
-    let t := row_mut_back none
-    ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-      fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
-      { self with rows := t })
-  | some row =>
-    if row.generation != «name».generation
+  if self.orphaned
+  then ok self
+  else
+    let i ← if now > self.now
+              then ok now
+              else ok self.now
+    let (_, self1) ←
+      user.Conn.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
+        { self with orphaned := true, now := i }
+    let (s, b) ←
+      match self1.incarnation.state with
+      | conn.State.Closed => ok (conn.State.Closed, false)
+      | conn.State.Listen => ok (conn.State.Listen, false)
+      | conn.State.SynSent => ok (conn.State.SynSent, false)
+      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+      | conn.State.Established => ok (conn.State.Established, false)
+      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+      | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+      | conn.State.Closing => ok (conn.State.Closing, false)
+      | conn.State.LastAck => ok (conn.State.LastAck, false)
+      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+    if b
     then
-      let t := row_mut_back o
-      ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-        fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
-        { self with rows := t })
-    else
-      let i ← if now > row.now
-                then ok now
-                else ok row.now
-      let (res, row1) ←
-        user.Conn.close memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-          { row with now := i }
-      let b ← if row1.reports.pending
-                then ok true
-                else ok self.reports_owed
-      match res with
-      | core.result.Result.Ok _ =>
-        let t := row_mut_back (some row1)
-        ok (fictionet_interface_streams.tcp.TcpHostAnswer.Taken,
-          { self with rows := t, reports_owed := b })
-      | core.result.Result.Err e =>
-        let te ← tcp_error_of e
-        let t := row_mut_back (some row1)
-        ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
-          { self with rows := t, reports_owed := b })
+      alive.Conn.arm_fin_wait_2 coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self1 with incarnation := { self1.incarnation with state := s } }
+    else ok { self1 with incarnation := { self1.incarnation with state := s } }
 
 end fictionet_layer_tcp

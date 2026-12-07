@@ -7,11 +7,14 @@ public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
 public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
+public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.ring_Ring_clear
+public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -88,6 +91,41 @@ def arrive.Conn.close_row
         changed := true,
         reset := r,
         reopen := { saved := none, from_tw := false, prev_max := seq.CYCLE }
+    }
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::delete_timed_out]:
+    Source: 'layers/tcp/src/alive.rs' -/
+def alive.Conn.delete_timed_out
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (report : conn.CloseReport) :
+  Result (conn.Conn B E)
+  := do
+  let r ←
+    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self.send_buffer
+  let r1 ←
+    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self.recv_buffer
+  let r2 ←
+    assemble.Runs.clear coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.early
+  let r3 ←
+    assemble.Runs.clear coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self.sacked
+  arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
+    {
+      self
+        with
+        reports := { self.reports with close := report, pending := true },
+        sacked := r3,
+        send_buffer := r,
+        recv_buffer := r1,
+        early := r2
     }
 
 end fictionet_layer_tcp

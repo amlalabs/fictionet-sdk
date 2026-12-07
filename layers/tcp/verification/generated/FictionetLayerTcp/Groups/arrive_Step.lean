@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.seq_arm
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.conn_MSL_MS
 @[expose] public section
@@ -116,8 +117,8 @@ def arrive.Conn.after_ack
               }
         })
     | conn.State.FinWait1 =>
-      let b ←
-        alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+      let self1 ←
+        alive.Conn.arm_fin_wait_2 coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
@@ -131,38 +132,18 @@ def arrive.Conn.after_ack
                     send := { self.incarnation.send with fin := f }
                 }
           }
+      let b ←
+        alive.Conn.idle_on coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self1
       if b
       then
-        let self1 ←
+        let self2 ←
           alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self
-                with
-                incarnation :=
-                  {
-                    self.incarnation
-                      with
-                      state := conn.State.FinWait2,
-                      send := { self.incarnation.send with fin := f }
-                  }
-            }
-        ok (arrive.Step.Go, { self1 with changed := true })
-      else
-        ok (arrive.Step.Go,
-          {
-            self
-              with
-              incarnation :=
-                {
-                  self.incarnation
-                    with
-                    state := conn.State.FinWait2,
-                    send := { self.incarnation.send with fin := f }
-                },
-              changed := true
-          })
+            coreconvertAsMutESliceRunInst self1
+        ok (arrive.Step.Go, { self2 with changed := true })
+      else ok (arrive.Step.Go, { self1 with changed := true })
     | conn.State.FinWait2 =>
       ok (arrive.Step.Go,
         {

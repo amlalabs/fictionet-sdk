@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
-public import FictionetLayerTcp.Groups.ring_Ring_free_runs_mut
 public import FictionetLayerTcp.Groups.stream_Tcp_named_mut
+public import FictionetLayerTcp.Groups.ring_Ring_free_runs_mut
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

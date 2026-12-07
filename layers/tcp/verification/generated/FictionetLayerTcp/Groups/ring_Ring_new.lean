@@ -67,6 +67,7 @@ def conn.Conn.closed
       recovery_exit := none,
       settings := conn.Settings.DEFAULT,
       next_rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT,
+      orphaned := false,
       owes := false,
       changed := false,
       now := 0#u64,

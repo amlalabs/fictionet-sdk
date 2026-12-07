@@ -43,6 +43,7 @@ structure conn.Conn (B : Type _) (E : Type _) where
   recovery_exit : Option conn.RecoveryExit
   settings : conn.Settings
   next_rtt_config : fictionet_core.rtt.TcpConfig
+  orphaned : Bool
   owes : Bool
   changed : Bool
   now : Std.U64

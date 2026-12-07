@@ -23,7 +23,7 @@ impl<M: Memory> Tcp<M> {
         match self.rows.row(slot.row) {
             Some(row) => {
                 let st = row.incarnation.state;
-                if matches!(st, State::Closed) | (row.generation != slot.generation) {
+                if matches!(st, State::Closed) | (!row.matches_name(slot.generation)) {
                     None
                 } else {
                     Some(row)
@@ -36,11 +36,11 @@ impl<M: Memory> Tcp<M> {
     /// The row `slot` names, to change, if it still holds that live
     /// (non-CLOSED) connection.
     #[inline]
-    fn named_mut(&mut self, slot: &TcpName) -> Option<&mut Conn<M::Buffer, M::Runs>> {
+    pub(crate) fn named_mut(&mut self, slot: &TcpName) -> Option<&mut Conn<M::Buffer, M::Runs>> {
         match self.rows.row_mut(slot.row) {
             Some(row) => {
                 let st = row.incarnation.state;
-                if matches!(st, State::Closed) | (row.generation != slot.generation) {
+                if matches!(st, State::Closed) | (!row.matches_name(slot.generation)) {
                     None
                 } else {
                     Some(row)
@@ -86,7 +86,7 @@ impl<M: Memory> Tcp<M> {
     #[must_use]
     pub fn status(&self, name: TcpName) -> Option<TcpStatus> {
         match self.rows.row(name.row) {
-            Some(row) if row.generation == name.generation => tcp_status_of(row),
+            Some(row) if row.matches_name(name.generation) => tcp_status_of(row),
             _ => None,
         }
     }
@@ -234,7 +234,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        if matches!(row.incarnation.state, State::Closed) {
+        if matches!(row.incarnation.state, State::Closed) | row.orphaned {
             return Some(Err(TcpError::ConnectionDoesNotExist));
         }
         if now > row.now {
@@ -259,7 +259,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        if matches!(row.incarnation.state, State::Closed) {
+        if matches!(row.incarnation.state, State::Closed) | row.orphaned {
             return Some(false);
         }
         if now > row.now {

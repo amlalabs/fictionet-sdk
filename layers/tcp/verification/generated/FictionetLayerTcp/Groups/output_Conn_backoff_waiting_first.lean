@@ -23,7 +23,6 @@ public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
@@ -354,19 +353,7 @@ def output.Conn.retransmit_timeout
               reports := r
           }
       else
-        let r1 ←
-          ring.Ring.clear coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self1.send_buffer
-        let r3 ←
-          ring.Ring.clear coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst self1.recv_buffer
-        let r4 ←
-          assemble.Runs.clear coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1.early
-        let r5 ←
-          assemble.Runs.clear coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1.sacked
-        arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+        alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
@@ -388,13 +375,8 @@ def output.Conn.retransmit_timeout
                       }
                 },
               settings := s1,
-              reports :=
-                { r with close := conn.CloseReport.Aborted, pending := true },
-              sacked := r5,
-              send_buffer := r1,
-              recv_buffer := r3,
-              early := r4
-          }
+              reports := r
+          } conn.CloseReport.Aborted
   else
     if self1.incarnation.send.max = self1.incarnation.send.una
     then
@@ -683,189 +665,50 @@ def output.Conn.tick
               }
         }
     else
-      let (b1, self1) ←
-        alive.Conn.idle_due coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst { self with owes := true, now := i }
-          now
-      if b1
-      then ok self1
-      else
-        let b2 ← seq.reached self1.incarnation.timers.retransmit now
-        let self2 ←
-          if b2
-          then
-            if (self1.incarnation.send.max = self1.incarnation.send.una) &&
-              self1.incarnation.ecn.timer_hold
-            then
-              do
-              let (fh, deferred) ←
-                match self1.incarnation.retrans.first_handoff with
-                | conn.FirstHandoff.None => ok (conn.FirstHandoff.None, false)
-                | conn.FirstHandoff.Deferred =>
-                  ok (conn.FirstHandoff.Deferred, true)
-              let i1 ←
-                if deferred
-                then
-                  do
-                  let i2 ←
-                    conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst
-                      coreconvertAsRefESliceRunInst
-                      coreconvertAsMutESliceRunInst
-                      {
-                        self1
-                          with
-                          incarnation :=
-                            {
-                              self1.incarnation
-                                with
-                                retrans :=
-                                  {
-                                    self1.incarnation.retrans
-                                      with
-                                      first_handoff := fh
-                                  },
-                                ecn :=
-                                  {
-                                    self1.incarnation.ecn
-                                      with
-                                      timer_hold := false
-                                  }
-                            }
-                      }
-                  ok (core.num.U64.saturating_add
-                    self1.incarnation.retrans.retry_since i2)
-                else ok seq.FAR
-              let retry_due ← seq.reached i1 now
-              let i2 ←
-                if (¬ deferred) || retry_due
-                then conn.Sending.data_end self1.incarnation.send
-                else ok self1.incarnation.ecn.reduced_until
-              let self3 ←
-                conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst
-                  {
-                    self1
-                      with
-                      incarnation :=
-                        {
-                          self1.incarnation
-                            with
-                            timers :=
-                              { self1.incarnation.timers with retransmit := i1
-                              },
-                            retrans :=
-                              {
-                                self1.incarnation.retrans
-                                  with
-                                  first_handoff := fh
-                              },
-                            ecn :=
-                              {
-                                self1.incarnation.ecn
-                                  with
-                                  reduced_until := i2, timer_hold := false
-                              }
-                        }
-                  }
-              if retry_due
-              then
-                output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self3 now
-              else ok self3
-            else
-              output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self1 now
-          else ok self1
-        let b3 ← seq.reached self2.incarnation.timers.ack now
-        let (b4, i1) ←
-          if b3
-          then ok (true, seq.FAR)
-          else ok (self2.incarnation.ack_owed, self2.incarnation.timers.ack)
-        let b5 ← seq.reached self2.incarnation.timers.persist now
-        let i2 ←
-          conn.Conn.unsent coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            {
-              self2
-                with
-                incarnation :=
-                  {
-                    self2.incarnation
-                      with
-                      ack_owed := b4,
-                      timers := { self2.incarnation.timers with ack := i1 }
-                  }
-            }
-        let (s, b6) ←
-          match self2.incarnation.state with
-          | conn.State.Closed => ok (conn.State.Closed, false)
-          | conn.State.Listen => ok (conn.State.Listen, false)
-          | conn.State.SynSent => ok (conn.State.SynSent, true)
-          | conn.State.SynReceived => ok (conn.State.SynReceived, true)
-          | conn.State.Established => ok (conn.State.Established, false)
-          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-          | conn.State.Closing => ok (conn.State.Closing, false)
-          | conn.State.LastAck => ok (conn.State.LastAck, false)
-          | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-        let i3 ←
-          if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max !=
-            self2.incarnation.send.una)) || b6)
-          then ok seq.FAR
-          else ok self2.incarnation.timers.persist
-        let t ←
-          conn.Timers.settle
-            { self2.incarnation.timers with persist := i3, ack := i1 }
-        ok
-          {
-            self2
-              with
-              incarnation :=
-                {
-                  self2.incarnation
-                    with
-                    state := s, ack_owed := b4, timers := t
-                }
-          }
-  else
-    if tw_due
-    then
-      if tw_due
+      let (s, b1) ←
+        match self.incarnation.state with
+        | conn.State.Closed => ok (conn.State.Closed, false)
+        | conn.State.Listen => ok (conn.State.Listen, false)
+        | conn.State.SynSent => ok (conn.State.SynSent, false)
+        | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+        | conn.State.Established => ok (conn.State.Established, false)
+        | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+        | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+        | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+        | conn.State.Closing => ok (conn.State.Closing, false)
+        | conn.State.LastAck => ok (conn.State.LastAck, false)
+        | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+      let b2 ← seq.reached self.incarnation.timers.time_wait now
+      if b1 && b2
       then
-        arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+        alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
             self
               with
+              incarnation := { self.incarnation with state := s },
               owes := true,
-              now := i,
-              reports :=
-                {
-                  self.reports
-                    with
-                    close := conn.CloseReport.Normal, pending := true
-                }
-          }
+              now := i
+          } conn.CloseReport.Aborted
       else
-        let (b1, self1) ←
+        let (b3, self1) ←
           alive.Conn.idle_due coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst { self with owes := true, now := i }
-            now
-        if b1
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation := { self.incarnation with state := s },
+                owes := true,
+                now := i
+            } now
+        if b3
         then ok self1
         else
-          let b2 ← seq.reached self1.incarnation.timers.retransmit now
+          let b4 ← seq.reached self1.incarnation.timers.retransmit now
           let self2 ←
-            if b2
+            if b4
             then
               if (self1.incarnation.send.max = self1.incarnation.send.una) &&
                 self1.incarnation.ecn.timer_hold
@@ -957,12 +800,12 @@ def output.Conn.tick
                   coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                   coreconvertAsMutESliceRunInst self1 now
             else ok self1
-          let b3 ← seq.reached self2.incarnation.timers.ack now
-          let (b4, i1) ←
-            if b3
+          let b5 ← seq.reached self2.incarnation.timers.ack now
+          let (b6, i1) ←
+            if b5
             then ok (true, seq.FAR)
             else ok (self2.incarnation.ack_owed, self2.incarnation.timers.ack)
-          let b5 ← seq.reached self2.incarnation.timers.persist now
+          let b7 ← seq.reached self2.incarnation.timers.persist now
           let i2 ←
             conn.Conn.unsent coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -974,11 +817,11 @@ def output.Conn.tick
                     {
                       self2.incarnation
                         with
-                        ack_owed := b4,
+                        ack_owed := b6,
                         timers := { self2.incarnation.timers with ack := i1 }
                     }
               }
-          let (s, b6) ←
+          let (s1, b8) ←
             match self2.incarnation.state with
             | conn.State.Closed => ok (conn.State.Closed, false)
             | conn.State.Listen => ok (conn.State.Listen, false)
@@ -992,8 +835,8 @@ def output.Conn.tick
             | conn.State.LastAck => ok (conn.State.LastAck, false)
             | conn.State.TimeWait => ok (conn.State.TimeWait, false)
           let i3 ←
-            if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max !=
-              self2.incarnation.send.una)) || b6)
+            if b7 && (((i2 = 0#u64) || (self2.incarnation.send.max !=
+              self2.incarnation.send.una)) || b8)
             then ok seq.FAR
             else ok self2.incarnation.timers.persist
           let t ←
@@ -1007,9 +850,221 @@ def output.Conn.tick
                   {
                     self2.incarnation
                       with
-                      state := s, ack_owed := b4, timers := t
+                      state := s1, ack_owed := b6, timers := t
                   }
             }
+  else
+    if tw_due
+    then
+      if tw_due
+      then
+        arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              owes := true,
+              now := i,
+              reports :=
+                {
+                  self.reports
+                    with
+                    close := conn.CloseReport.Normal, pending := true
+                }
+          }
+      else
+        let (s, b1) ←
+          match self.incarnation.state with
+          | conn.State.Closed => ok (conn.State.Closed, false)
+          | conn.State.Listen => ok (conn.State.Listen, false)
+          | conn.State.SynSent => ok (conn.State.SynSent, false)
+          | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+          | conn.State.Established => ok (conn.State.Established, false)
+          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+          | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+          | conn.State.Closing => ok (conn.State.Closing, false)
+          | conn.State.LastAck => ok (conn.State.LastAck, false)
+          | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+        let b2 ← seq.reached self.incarnation.timers.time_wait now
+        if b1 && b2
+        then
+          alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation := { self.incarnation with state := s },
+                owes := true,
+                now := i
+            } conn.CloseReport.Aborted
+        else
+          let (b3, self1) ←
+            alive.Conn.idle_due coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation := { self.incarnation with state := s },
+                  owes := true,
+                  now := i
+              } now
+          if b3
+          then ok self1
+          else
+            let b4 ← seq.reached self1.incarnation.timers.retransmit now
+            let self2 ←
+              if b4
+              then
+                if (self1.incarnation.send.max = self1.incarnation.send.una) &&
+                  self1.incarnation.ecn.timer_hold
+                then
+                  do
+                  let (fh, deferred) ←
+                    match self1.incarnation.retrans.first_handoff with
+                    | conn.FirstHandoff.None =>
+                      ok (conn.FirstHandoff.None, false)
+                    | conn.FirstHandoff.Deferred =>
+                      ok (conn.FirstHandoff.Deferred, true)
+                  let i1 ←
+                    if deferred
+                    then
+                      do
+                      let i2 ←
+                        conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
+                          coreconvertAsMutBSliceU8Inst
+                          coreconvertAsRefESliceRunInst
+                          coreconvertAsMutESliceRunInst
+                          {
+                            self1
+                              with
+                              incarnation :=
+                                {
+                                  self1.incarnation
+                                    with
+                                    retrans :=
+                                      {
+                                        self1.incarnation.retrans
+                                          with
+                                          first_handoff := fh
+                                      },
+                                    ecn :=
+                                      {
+                                        self1.incarnation.ecn
+                                          with
+                                          timer_hold := false
+                                      }
+                                }
+                          }
+                      ok (core.num.U64.saturating_add
+                        self1.incarnation.retrans.retry_since i2)
+                    else ok seq.FAR
+                  let retry_due ← seq.reached i1 now
+                  let i2 ←
+                    if (¬ deferred) || retry_due
+                    then conn.Sending.data_end self1.incarnation.send
+                    else ok self1.incarnation.ecn.reduced_until
+                  let self3 ←
+                    conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst
+                      {
+                        self1
+                          with
+                          incarnation :=
+                            {
+                              self1.incarnation
+                                with
+                                timers :=
+                                  {
+                                    self1.incarnation.timers
+                                      with
+                                      retransmit := i1
+                                  },
+                                retrans :=
+                                  {
+                                    self1.incarnation.retrans
+                                      with
+                                      first_handoff := fh
+                                  },
+                                ecn :=
+                                  {
+                                    self1.incarnation.ecn
+                                      with
+                                      reduced_until := i2, timer_hold := false
+                                  }
+                            }
+                      }
+                  if retry_due
+                  then
+                    output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+                      coreconvertAsMutBSliceU8Inst
+                      coreconvertAsRefESliceRunInst
+                      coreconvertAsMutESliceRunInst self3 now
+                  else ok self3
+                else
+                  output.Conn.retransmit_timeout coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst self1 now
+              else ok self1
+            let b5 ← seq.reached self2.incarnation.timers.ack now
+            let (b6, i1) ←
+              if b5
+              then ok (true, seq.FAR)
+              else
+                ok (self2.incarnation.ack_owed, self2.incarnation.timers.ack)
+            let b7 ← seq.reached self2.incarnation.timers.persist now
+            let i2 ←
+              conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self2
+                    with
+                    incarnation :=
+                      {
+                        self2.incarnation
+                          with
+                          ack_owed := b6,
+                          timers := { self2.incarnation.timers with ack := i1 }
+                      }
+                }
+            let (s1, b8) ←
+              match self2.incarnation.state with
+              | conn.State.Closed => ok (conn.State.Closed, false)
+              | conn.State.Listen => ok (conn.State.Listen, false)
+              | conn.State.SynSent => ok (conn.State.SynSent, true)
+              | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+              | conn.State.Established => ok (conn.State.Established, false)
+              | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+              | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+              | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+              | conn.State.Closing => ok (conn.State.Closing, false)
+              | conn.State.LastAck => ok (conn.State.LastAck, false)
+              | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+            let i3 ←
+              if b7 && (((i2 = 0#u64) || (self2.incarnation.send.max !=
+                self2.incarnation.send.una)) || b8)
+              then ok seq.FAR
+              else ok self2.incarnation.timers.persist
+            let t ←
+              conn.Timers.settle
+                { self2.incarnation.timers with persist := i3, ack := i1 }
+            ok
+              {
+                self2
+                  with
+                  incarnation :=
+                    {
+                      self2.incarnation
+                        with
+                        state := s1, ack_owed := b6, timers := t
+                    }
+              }
     else ok { self with now := i }
 
 end fictionet_layer_tcp

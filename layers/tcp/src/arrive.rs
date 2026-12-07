@@ -548,7 +548,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Classifies a bare SYN on a reusable TIME-WAIT row under RFC 6191.
     /// When the row cannot be reused, the usual arrival checks still apply.
     const fn time_wait_syn_freshness(&self, seg: &Seg) -> Option<bool> {
-        if !matches!(self.incarnation.state, State::TimeWait) {
+        if self.orphaned | !matches!(self.incarnation.state, State::TimeWait) {
             return None;
         }
         if self.incarnation.ack_owed | (self.incarnation.timers.ack != FAR) {
@@ -1571,6 +1571,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         match self.incarnation.state {
             State::FinWait1 => {
                 self.incarnation.state = State::FinWait2;
+                self.arm_fin_wait_2();
                 if self.idle_on() {
                     self.arm_idle();
                 }

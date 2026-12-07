@@ -62,7 +62,7 @@ def user.Conn.open_passive
     let self1 ←
       user.Conn.reset_settings coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self
+        coreconvertAsMutESliceRunInst { self with orphaned := false }
     let self2 ←
       arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

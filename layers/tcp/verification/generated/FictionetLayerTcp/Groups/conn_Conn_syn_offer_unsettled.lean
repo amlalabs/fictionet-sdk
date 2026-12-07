@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
+public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MAX_MS
 public import FictionetLayerTcp.Groups.user_Conn_release_nagle
 public import FictionetLayerTcp.Groups.conn_Conn_set_congestion_control
 public import FictionetLayerTcp.Groups.conn_Conn_set_ecn
@@ -174,6 +175,10 @@ def conn.Conn.apply_setting
       coreconvertAsMutESliceRunInst self ms
   | fictionet_interface_streams.tcp.TcpSetting.KeepAliveMs ms =>
     alive.Conn.set_keep_alive coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ms
+  | fictionet_interface_streams.tcp.TcpSetting.FinTimeoutMs ms =>
+    alive.Conn.set_fin_timeout coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self ms
   | fictionet_interface_streams.tcp.TcpSetting.Reports on =>

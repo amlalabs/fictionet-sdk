@@ -33,8 +33,12 @@ fn check_set_invariants(set: &SocketSet<'_>) {
 
     for (i, slot) in slice.iter().enumerate() {
         match &slot.socket {
-            Some(Socket::Tcp(_)) => {
-                tcp_seen += 1;
+            Some(Socket::Tcp(socket)) => {
+                if socket.shell().leaving {
+                    assert!(set.tcp.pending);
+                } else {
+                    tcp_seen += 1;
+                }
                 max_tcp_end = i + 1;
             }
             Some(Socket::Udp(_)) => {
