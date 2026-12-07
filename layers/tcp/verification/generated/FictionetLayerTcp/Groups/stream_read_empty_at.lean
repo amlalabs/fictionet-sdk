@@ -102,7 +102,7 @@ def stream.Tcp.read_recv_at
       | conn.State.Closing => ok (conn.State.Closing, false)
       | conn.State.LastAck => ok (conn.State.LastAck, false)
       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    if b
+    if b || row.orphaned
     then
       let t :=
         row_mut_back (some

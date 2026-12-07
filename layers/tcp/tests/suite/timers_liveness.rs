@@ -762,8 +762,9 @@ fn fin_wait_2_socket_with_a_reader_stays_open() {
     w.a.rows[0].consume(1);
 }
 
-/// In FIN-WAIT-2 the peer trickles one octet every 59 s, which the test
-/// drains from the orphan to isolate the timer. The deadline runs from the
+/// In FIN-WAIT-2 the peer trickles one octet every 59 s. The transport
+/// receives the octet while the application has no access to the row.
+/// The deadline runs from the
 /// entry to FIN-WAIT-2 and new text does not restart it: a peer that
 /// trickles text cannot hold the slot, and A is deleted 60 s after it
 /// entered FIN-WAIT-2, silently (no reset).
@@ -786,9 +787,11 @@ fn fin_wait_2_trickling_peer_is_deleted_after_tcp_fin_timeout() {
         crate::common::row_send(&mut w.b, 0, &[5]).unwrap();
         let stop = w.run(w.now + 100, &mut never);
         assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
-        let got = w.a.rows[0].recv_buffer.len;
-        heard += got;
-        w.a.rows[0].consume(got);
+        heard = w.a.rows[0].recv_buffer.len;
+        assert_eq!(
+            w.a.read_recv_at(0, &mut [0]),
+            Err(fictionet_interface_streams::tcp::TcpError::ConnectionDoesNotExist),
+        );
     }
     assert!(heard > 0, "A took the first octet in FIN-WAIT-2");
     let stop = w.run(entered + 3_600_000, &mut never);

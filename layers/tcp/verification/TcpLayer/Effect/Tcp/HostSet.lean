@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.MatchesName
 import FictionetLayerTcp.Groups.Tcp_host_set
 import Library
 import TcpLayer.Effect.Conn.TakesTsOffset
@@ -141,6 +142,7 @@ theorem host_set_taken (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows nm.row =
       ok (some row, back))
     (live : row.incarnation.state ≠ .Closed) (generation : row.generation = nm.generation)
+    (owned : row.orphaned = false)
     (apply : conn.Conn.apply_setting mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := stepNow row now } setting = ok row1)
@@ -151,12 +153,15 @@ theorem host_set_taken (s : Tcp M Bf Rn Rw Ow) (now : U64)
   simp only [uncurry_apply_pair]
   have clock : (if now > row.now then ok now else ok row.now) = (ok (stepNow row now) : Result U64) := by
     unfold stepNow; split <;> rfl
-  have current : (row.generation != nm.generation) = false := by simp [generation]
+  have current : conn.Conn.matches_name mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row nm.generation = ok true := by
+    simp [conn.Conn.matches_name_eq, generation, owned]
   cases state : row.incarnation.state with
   | Closed => exact absurd state live
   | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing
   | LastAck | TimeWait =>
-    simp only [bind_ok, current, Bool.false_or, Bool.false_eq_true, ↓reduceIte, clock, apply,
+    simp only [bind_ok, current, Bool.not_true, Bool.false_or, Bool.false_eq_true, ↓reduceIte, clock, apply,
       takes_ts_offset_eq]
     unfold setStamp at stamp
     cases takes : takesOffset row1 setting

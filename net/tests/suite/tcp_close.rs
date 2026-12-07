@@ -251,11 +251,11 @@ fn release_tcp_keeps_the_row_until_its_fin_wait_deadline() {
     );
     assert_eq!(data, [17]);
 
-    w.sa.release_tcp(w.client, Instant::from_millis(w.now));
+    w.sa.release_tcp(w.client, Instant::from_millis(70_000));
     assert!(!w.sa.iter().any(|(handle, _)| handle == w.client));
     assert!(!w.sa.iter_mut().any(|(handle, _)| handle == w.client));
 
-    w.now = 120_999;
+    w.now = 129_999;
     w.settle();
     assert_ne!(w.sa.add(spare_tcp_socket()), w.client);
     w.now += 1;

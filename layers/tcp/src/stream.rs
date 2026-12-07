@@ -204,7 +204,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return Err(TcpError::ConnectionDoesNotExist);
         };
-        if matches!(row.incarnation.state, State::Closed) {
+        if matches!(row.incarnation.state, State::Closed) | row.orphaned {
             return Err(TcpError::ConnectionDoesNotExist);
         }
         if (row.recv_buffer.len > 0) & !out.is_empty() {

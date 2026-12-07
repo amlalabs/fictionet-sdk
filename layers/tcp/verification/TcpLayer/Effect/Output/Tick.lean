@@ -71,6 +71,17 @@ abbrev tickAcked (self2 : conn.Conn B E) (ackDue : Bool) : conn.Conn B E :=
       ack_owed := tickAckOwed self2 ackDue,
       timers := { self2.incarnation.timers with ack := tickAckTimer self2 ackDue } } }
 
+/-- Whether a connection state is `FinWait2`. -/
+def tickFinWait2State : conn.State → Bool
+  | .FinWait2 => true
+  | _ => false
+
+/-- Whether a `FinWait2` row's deadline is due at `now`. -/
+def isFinWait2Due (self : conn.Conn B E) (now : U64) : Bool :=
+  tickFinWait2State self.incarnation.state &&
+    decide (self.incarnation.timers.time_wait.val < seq.FAR.val ∧
+      self.incarnation.timers.time_wait.val ≤ now.val)
+
 /-- Whether a connection state is a SYN handshake state (`SynSent` or `SynReceived`). -/
 def tickSynState : conn.State → Bool
   | .SynSent | .SynReceived => true
@@ -175,14 +186,22 @@ inductive TickRun (self : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
       (wake_ok : seq.reached self.incarnation.timers.wake now = ok wake)
       (close_ok : arrive.Conn.close_row iR iM eR eM (tickTwCloseRow self now) = ok out) :
       TickRun self now out
+  | fin_wait_2_deleted {out : conn.Conn B E}
+      (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
+      (wake_due : seq.reached self.incarnation.timers.wake now = ok true)
+      (fw2_due : isFinWait2Due self now = true)
+      (delete_ok : alive.Conn.delete_timed_out iR iM eR eM (tickOwedRow self now) .Aborted = ok out) :
+      TickRun self now out
   | idle_closed {self1 : conn.Conn B E}
       (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
       (wake_due : seq.reached self.incarnation.timers.wake now = ok true)
+      (not_fw2 : isFinWait2Due self now = false)
       (idle_due_ok : alive.Conn.idle_due iR iM eR eM (tickOwedRow self now) now = ok (true, self1)) :
       TickRun self now self1
   | timers {self1 self2 out : conn.Conn B E}
       (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
       (wake_due : seq.reached self.incarnation.timers.wake now = ok true)
+      (not_fw2 : isFinWait2Due self now = false)
       (idle_due_ok : alive.Conn.idle_due iR iM eR eM (tickOwedRow self now) now = ok (false, self1))
       (retrans_run : TickRetransRun iR iM eR eM self1 now self2)
       (tail_run : TickTailRun iR iM eR eM self2 now out) :
@@ -277,6 +296,22 @@ private theorem ack_step_eq (self2 : conn.Conn B E) (ackDue : Bool) :
     ok (tickAckOwed self2 ackDue, tickAckTimer self2 ackDue) := by
   unfold tickAckOwed tickAckTimer
   cases ackDue <;> rfl
+
+private theorem fin_wait_2_state_step_eq (state : conn.State) :
+    (match state with
+      | .Closed => ok (conn.State.Closed, false)
+      | .Listen => ok (conn.State.Listen, false)
+      | .SynSent => ok (conn.State.SynSent, false)
+      | .SynReceived => ok (conn.State.SynReceived, false)
+      | .Established => ok (conn.State.Established, false)
+      | .FinWait1 => ok (conn.State.FinWait1, false)
+      | .FinWait2 => ok (conn.State.FinWait2, true)
+      | .CloseWait => ok (conn.State.CloseWait, false)
+      | .Closing => ok (conn.State.Closing, false)
+      | .LastAck => ok (conn.State.LastAck, false)
+      | .TimeWait => ok (conn.State.TimeWait, false)) =
+      ok (state, tickFinWait2State state) := by
+  cases state <;> rfl
 
 private theorem state_step_eq (self2 : conn.Conn B E) :
     (match self2.incarnation.state with
@@ -516,19 +551,30 @@ theorem tick_to_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
       exact .time_wait_close htw hwake h
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨⟨b1, self1⟩, hidle, h⟩ := Library.bind_ok_inv h
+      rw [fin_wait_2_state_step_eq, bind_ok] at h
       simp only [uncurry_apply_pair] at h
-      cases b1 with
+      rw [TcpLayerTier1.reached_eq_set_first, bind_ok] at h
+      change (if isFinWait2Due self now then alive.Conn.delete_timed_out iR iM eR eM (tickOwedRow self now) .Aborted
+        else _) = ok out at h
+      cases hfw : isFinWait2Due self now with
       | true =>
-        simp only [↓reduceIte, Result.ok.injEq] at h
-        subst h
-        exact .idle_closed htw hwake hidle
+        simp only [hfw, ↓reduceIte] at h
+        exact .fin_wait_2_deleted htw hwake hfw h
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨b2, hb2, h⟩ := Library.bind_ok_inv h
-        obtain ⟨self2, hret, htail⟩ := Library.bind_ok_inv h
-        exact .timers htw hwake hidle (tickRetrans_to_run iR iM eR eM hb2 hret)
-          (tickTail_to_run iR iM eR eM htail)
+        simp only [hfw, Bool.false_eq_true, ↓reduceIte] at h
+        obtain ⟨⟨b1, self1⟩, hidle, h⟩ := Library.bind_ok_inv h
+        simp only [uncurry_apply_pair] at h
+        cases b1 with
+        | true =>
+          simp only [↓reduceIte, Result.ok.injEq] at h
+          subst h
+          exact .idle_closed htw hwake hfw hidle
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h
+          obtain ⟨b2, hb2, h⟩ := Library.bind_ok_inv h
+          obtain ⟨self2, hret, htail⟩ := Library.bind_ok_inv h
+          exact .timers htw hwake hfw hidle (tickRetrans_to_run iR iM eR eM hb2 hret)
+            (tickTail_to_run iR iM eR eM htail)
 
 theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
     (run : TickRun iR iM eR eM self now out) :
@@ -544,16 +590,35 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
     cases wake
     · simp only [Bool.false_eq_true, ↓reduceIte, hclose]
     · simp only [↓reduceIte, hclose]
-  | .idle_closed (tw_due_ok := htw) (wake_due := hwake) (idle_due_ok := hidle) =>
+  | .fin_wait_2_deleted (tw_due_ok := htw) (wake_due := hwake) (fw2_due := hfw)
+      (delete_ok := hdel) =>
     rw [htw, bind_ok, hwake, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [hidle, bind_ok]
+    rw [fin_wait_2_state_step_eq, bind_ok]
+    simp only [uncurry_apply_pair]
+    rw [TcpLayerTier1.reached_eq_set_first, bind_ok]
+    change (if isFinWait2Due self now then _ else _) = ok out
+    simp only [hfw, ↓reduceIte]
+    exact hdel
+  | .idle_closed (tw_due_ok := htw) (wake_due := hwake) (not_fw2 := hfw)
+      (idle_due_ok := hidle) =>
+    rw [htw, bind_ok, hwake, bind_ok]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [fin_wait_2_state_step_eq, bind_ok]
+    simp only [uncurry_apply_pair]
+    rw [TcpLayerTier1.reached_eq_set_first, bind_ok]
+    change (if isFinWait2Due self now then _ else _) = ok out
+    simp only [hfw, Bool.false_eq_true, ↓reduceIte, hidle, bind_ok]
     simp only [uncurry_apply_pair, ↓reduceIte]
-  | .timers (tw_due_ok := htw) (wake_due := hwake) (idle_due_ok := hidle)
-      (retrans_run := hret_run) (tail_run := htail_run) =>
+  | .timers (tw_due_ok := htw) (wake_due := hwake) (not_fw2 := hfw)
+      (idle_due_ok := hidle) (retrans_run := hret_run) (tail_run := htail_run) =>
     rw [htw, bind_ok, hwake, bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [hidle, bind_ok]
+    rw [fin_wait_2_state_step_eq, bind_ok]
+    simp only [uncurry_apply_pair]
+    rw [TcpLayerTier1.reached_eq_set_first, bind_ok]
+    change (if isFinWait2Due self now then _ else _) = ok out
+    simp only [hfw, Bool.false_eq_true, ↓reduceIte, hidle, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     exact tick_timers_of_run iR iM eR eM hret_run htail_run
 
