@@ -720,9 +720,20 @@ theorem header_v6_spec
         cases b2 with
         | true =>
           have hac7 : activeCount s.nd.cache.val = 7 := by
-            have hge := (hst_iff.mp rfl).2.2
+            obtain ⟨_, ⟨en, hen_ok, hrc_en⟩, hge⟩ := hst_iff.mp rfl
             have hcount := liveActiveCount_le s.nd.cache.val
-            have hlt := inv.active_count_lt
+            have hlt : activeCount s.nd.cache.val < 8 := by
+              obtain ⟨r, hr_ok, hsome, -⟩ := nd_entry_spec s.nd (core.num.U128.from_be_bytes a)
+              rw [hen_ok, ok.injEq] at hr_ok; subst hr_ok
+              obtain ⟨-, i, -, nb, hnb_get, -, hnb_en, -⟩ := hsome en rfl
+              have hle : activeCount s.nd.cache.val ≤ s.nd.cache.val.length := List.countP_le_length
+              have hne : activeCount s.nd.cache.val ≠ s.nd.cache.val.length := by
+                intro heq
+                have hall := List.countP_eq_length.mp heq nb (List.mem_of_getElem? hnb_get)
+                rw [hnb_en] at hall
+                rcases hrc_en with h | h <;> simp [h] at hall
+              have hlen8 : s.nd.cache.val.length = 8 := s.nd.cache.property
+              omega
             omega
           exact ⟨.Later, { run := ofRun _ (.v6 within inv.medium hhop (.stale usable hdst hst)),
                             now := (fun _ h => by cases h),

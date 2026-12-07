@@ -35,7 +35,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 theorem owedArps_filter_nd_only (l : List Owed) (p : ndwire.NdOut → Bool) :
@@ -597,10 +596,10 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
   have hn_el : s.nd.cache.val[place.val]'(by rw [cache_len_8]; exact hpl) = n := by
     have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl : place.val < s.nd.cache.val.length)
     rw [hn] at h; exact Option.some.inj h.symm
-  have hact' : activeCount s'.nd.cache.val < 8 := by
+  have hact' : activeCount s'.nd.cache.val ≤ 8 := by
     rw [hcache']
     have h := activeCount_set s.nd.cache.val place.val x (by rw [cache_len_8]; exact hpl)
-    have hinv_a := inv.active_count_lt
+    have hinv_a := inv.active_count_le
     dsimp only at h
     simp only [x, Bool.not_true, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
       Nat.add_zero] at h ⊢
@@ -932,33 +931,13 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
             have hba : (out.source != address) = true := by simp [heq]
             rw [hba, htrue]; simp only [↓reduceIte]
             refine .cons ?_ ih
-            exact {
-              received_le := hrel.received_le
+            exact { hrel with
               header_source := by rw [hrep_eq]; exact hrel.header_source
               destination_eq := by rw [hrep_eq]; exact hrel.destination_eq
               option_eq := by rw [hrep_eq]; exact hrel.option_eq
-              target_link_ok := by
-                have htl := hrel.target_link_ok
-                change match out.target_link with
-                  | .Known =>
-                      if _root_.Link.Nd.isMulticast (ndNaReplyOf q_w.nd.own s.address sol).destination then
-                        macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf q_w.nd.own s.address sol).destination
-                      else
-                        ∀ en, q.nd.cache (ndNaReplyOf q_w.nd.own s.address sol).destination = some en → en.reach ≠ .incomplete →
-                          en.linkAddr = some (macOf out.to)
-                  | .Resolve =>
-                      _root_.Link.Nd.isMulticast (ndNaReplyOf q_w.nd.own s.address sol).destination = false ∧
-                      (q.nd.cache (ndNaReplyOf q_w.nd.own s.address sol).destination).all (·.reach == .incomplete) = true
-                rw [hrep_eq]; exact htl
+              reply_link_ok := by rw [hrep_eq]; exact hrel.reply_link_ok
               anycast_at_ok := by rw [hany_eq]; exact hrel.anycast_at_ok
-              target_assigned := htrue
-              target_nonmcast := hrel.target_nonmcast
-              target_nonzero := hrel.target_nonzero
-              src_nonloopback := hrel.src_nonloopback
-              src_nonmcast := hrel.src_nonmcast
-              icmp_type := hrel.icmp_type
-              icmp_valid := hrel.icmp_valid
-              icmp_target := hrel.icmp_target }
+              target_assigned := htrue }
       exact hgen _ _ hl
     exact ⟨dr.filter p_na, lv.filter p_na, hperm_f, hdrop_f, hl_f⟩
   have hdups_w : ∀ a : _root_.Link.Nd.Ip6, (∃ d, (a, d) ∈ q_w.dups) ↔
@@ -1718,33 +1697,13 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
                 simp only [ndNaReplyOf, hany_eq]
               simp only [hk, List.filter_cons, hp_cb, ↓reduceIte] at ih ⊢
               refine .cons ?_ ih
-              exact {
-                received_le := hrel.received_le
+              exact { hrel with
                 header_source := by rw [hrep_eq]; exact hrel.header_source
                 destination_eq := by rw [hrep_eq]; exact hrel.destination_eq
                 option_eq := by rw [hrep_eq]; exact hrel.option_eq
-                target_link_ok := by
-                  have htl := hrel.target_link_ok
-                  change match out.target_link with
-                    | .Known =>
-                        if _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination then
-                          macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf q'.nd.own s.address sol).destination
-                        else
-                          ∀ en, q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination = some en → en.reach ≠ .incomplete →
-                            en.linkAddr = some (macOf out.to)
-                    | .Resolve =>
-                        _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination = false ∧
-                        (q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination).all (·.reach == .incomplete) = true
-                  rw [hrep_eq]; exact htl
+                reply_link_ok := by rw [hrep_eq]; exact hrel.reply_link_ok
                 anycast_at_ok := by rw [hany_eq]; exact hrel.anycast_at_ok
-                target_assigned := hp_nw
-                target_nonmcast := hrel.target_nonmcast
-                target_nonzero := hrel.target_nonzero
-                src_nonloopback := hrel.src_nonloopback
-                src_nonmcast := hrel.src_nonmcast
-                icmp_type := hrel.icmp_type
-                icmp_valid := hrel.icmp_valid
-                icmp_target := hrel.icmp_target }
+                target_assigned := hp_nw }
             | false =>
               have hp_cb : p_comb sol = false := by
                 by_cases hany_t : anycast = true
@@ -1803,33 +1762,13 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
             have hrep_eq : ndNaReplyOf q'.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
               simp only [ndNaReplyOf, hany_eq]
             have hba : (out.source != address) = true := by simp [heq]
-            have hrel' : NdNaRel c q' s.address out sol := {
-              received_le := hrel.received_le
+            have hrel' : NdNaRel c q' s.address out sol := { hrel with
               header_source := by rw [hrep_eq]; exact hrel.header_source
               destination_eq := by rw [hrep_eq]; exact hrel.destination_eq
               option_eq := by rw [hrep_eq]; exact hrel.option_eq
-              target_link_ok := by
-                have htl := hrel.target_link_ok
-                change match out.target_link with
-                  | .Known =>
-                      if _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination then
-                        macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf q'.nd.own s.address sol).destination
-                      else
-                        ∀ en, q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination = some en → en.reach ≠ .incomplete →
-                          en.linkAddr = some (macOf out.to)
-                  | .Resolve =>
-                      _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination = false ∧
-                      (q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination).all (·.reach == .incomplete) = true
-                rw [hrep_eq]; exact htl
+              reply_link_ok := by rw [hrep_eq]; exact hrel.reply_link_ok
               anycast_at_ok := by rw [hany_eq]; exact hrel.anycast_at_ok
-              target_assigned := hp_nw
-              target_nonmcast := hrel.target_nonmcast
-              target_nonzero := hrel.target_nonzero
-              src_nonloopback := hrel.src_nonloopback
-              src_nonmcast := hrel.src_nonmcast
-              icmp_type := hrel.icmp_type
-              icmp_valid := hrel.icmp_valid
-              icmp_target := hrel.icmp_target }
+              target_assigned := hp_nw }
             cases hk : keep_na with
             | true =>
               simp only [hk, List.filter_cons, hp_cb, ↓reduceIte] at ih ⊢
@@ -2028,7 +1967,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
             obtain ⟨j', hj', hget'⟩ := hmem_s1 j hj_lt1 o hget
             simpa [q', hne_list] using LinkStateFrame.OwnFld.ofInv inv .ownRefusedInv j' hj' o hget' hst
         case activeCountLt =>
-          rw [hs'_nd]; exact inv.active_count_lt
+          rw [hs'_nd]; exact inv.active_count_le
         case cacheNodup =>
           rw [hs'_nd]; exact inv.cache_nodup
         case cacheNonmcast =>

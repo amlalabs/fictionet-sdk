@@ -228,13 +228,13 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     cases se <;> exact hc
   | ipv6DisabledDrop _ _ => replace hs := LinkStep.ipv6DisabledDrop_iff.mp hs; obtain rfl := hs.next; rfl
   | tick t => obtain ⟨hle, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-  | nd _ _ t _ _ out _ =>
+  | nd _ _ t _ _ out _ _ =>
     replace hs := LinkStep.nd_iff.mp hs
     obtain ⟨_, hs⟩ := hs
     have hle := hs.clock_le
     have hrest := hs.outcome
     cases out with
-    | discard => obtain ⟨-, rfl⟩ := hrest; exact ⟨hle, rfl⟩
+    | discard => obtain rfl := hs.discard_next; exact ⟨hle, rfl⟩
     | accept _ _ => obtain ⟨_, -, -, rfl⟩ := hrest; exact ⟨hle, rfl⟩
     | routerRedirect => cases hrest
   | na t _ _ _ _ _ _ _ => replace hs := LinkStep.na_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
@@ -260,6 +260,13 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
       obtain ⟨_, _, -, -, -, -, rfl⟩ := hrest
       refine ⟨hle, ?_⟩; dsimp only [_root_.Link.Calls.State.at]; split <;> rfl
   | collect t _ => replace hs := LinkStep.collect_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+  | evict t cl _ =>
+    replace hs := LinkStep.evict_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; have hb := hs.body
+    cases cl with
+    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; exact ⟨hle, rfl⟩
+    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨hle, rfl⟩
+    | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨hle, rfl⟩
+  | retargetNa t _ _ => replace hs := LinkStep.retargetNa_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | collectDest _ => subst hs; rfl
   | collectRouter t _ => replace hs := LinkStep.collectRouter_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | routerExpires t _ => replace hs := LinkStep.routerExpires_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
@@ -381,19 +388,6 @@ theorem bare_tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Lin
       case clockEq => rfl)⟩
 
 /-! ## Section 3: Pure execution specs on bare IP states -/
-
-private theorem bare_ready_owed_zero {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
-    discovery.Link.ready_owed_offset Mem s = ok 0#usize := by
-  obtain ⟨r, ready_owed_offset_post⟩ :=
-    LinkLayerProgress.ready_owed_offset_spec s inv.owed_start_lt (by rw [inv.owed_len_zero]; decide)
-  have hr := ready_owed_offset_post.off_run
-  have hle := ready_owed_offset_post.le
-  have h0 : r = 0#usize := UScalar.eq_of_val_eq (by
-    rw [inv.owed_len_zero] at hle
-    have h0v : (0#usize).val = 0 := rfl
-    rw [h0v] at hle; omega)
-  rwa [h0] at hr
 
 theorem bare_next_due_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
@@ -661,8 +655,8 @@ theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · exact .due hge (bare_timers_noop inv1)
     · exact .early hge
   have hpr : LinkEffect.PreparePrune Mem s1 s1.now s1 := .empty (by rw [inv1.owed_len_zero]; decide)
-  have settle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 0#usize :=
-    { advance := hadv, timers := htm, prune := hpr, ready := bare_ready_owed_zero inv1 }
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 :=
+    { advance := hadv, timers := htm, prune := hpr }
   apply (LinkEffect.prepare_effect Mem s now none s1).mpr
   have tail : LinkEffect.PrepareArp Mem s1.now s1 none s1 := by
     by_cases ha : s1.now < s1.arp_due
@@ -675,17 +669,17 @@ theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
       cases s; simp only at hd; subst hd; rfl
     have tail' : LinkEffect.PrepareArp Mem s1.now { s1 with due := core.num.U64.MAX } none s1 := by
       rw [hs1_due]; exact tail
-    exact .due settle inv1.owed_len_zero.symm hge (bare_nd_ready_len_zero inv1) (by decide)
+    exact .due settle inv1.owed_len_zero hge (bare_nd_ready_len_zero inv1) (by decide)
       (bare_next_due_max inv1) tail'
-  · exact .idle settle inv1.owed_len_zero.symm hge tail
+  · exact .idle settle inv1.owed_len_zero hge tail
 
 theorem bare_wake_eq {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
     linkLayer.wake s = ok (if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX) := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = _
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-  rw [bare_ready_owed_zero inv, Std.bind_ok, inv.owed_len_zero, inv.arp_due_max, inv.due_max]
-  simp only [show ¬ (0#usize < 0#usize) by decide, decide_false, Bool.false_or,
+  rw [inv.owed_len_zero, inv.arp_due_max, inv.due_max]
+  simp only [show ¬ (0#usize > 0#usize) by decide, decide_false, Bool.false_or,
     show ¬ (core.num.U64.MAX < core.num.U64.MAX) by decide, ↓reduceIte]
   by_cases h : s.owed_up_len > 0#usize <;> simp [h]
 

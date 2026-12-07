@@ -7,7 +7,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.discovery_Link_replace_pending_reply
+public import FictionetLayerLink.Groups.nd_group_link
 public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP

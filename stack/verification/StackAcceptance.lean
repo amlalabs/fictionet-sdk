@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import RfcAcceptance
 import TcpLayer.Effect.Conn.Constants
 import StackProofs.Top.Difftest
@@ -9,7 +10,7 @@ witnesses and negative mutants covering every failure mode triaged in
 `difftest`:
 - Unread `owed_up` busy-poll after DAD completion (`drain_link_up_quiescent_rfc`)
 - Omitted `arp_due` in `needs_link_drain` (`needs_link_drain_complete_rfc`)
-- `owed_len > 0` false-positive on unresolved `Owed::Nd { Resolve }` (`has_link_owed_iff_ready_rfc`)
+- Ready owed-frame probe (`has_link_owed_iff_ready_rfc`)
 - Pre-fix drop of valid 42B ARP (`short_eth_accepts_complete_arp_rfc`)
 - Blind-pad forgery of 41B truncated ARP (`short_eth_pad_sound_and_runt_rejected_rfc`) -/
 
@@ -179,23 +180,22 @@ def stackWithArpDue : Stack :=
     link_due := 1000#u64
     link := { baseLink with arp_due := 1000#u64 } }
 
-/-- An `Owed::Nd` entry still waiting on address resolution (`target_link = Resolve`). -/
-def unresolvedNdOwed : fictionet_layer_link.Owed :=
+/-- A ready `Owed::Nd` Neighbor Advertisement to `ALL_NODES` with its multicast MAC. -/
+def readyNdOwed : fictionet_layer_link.Owed :=
   .Nd
-    { header := .RouterSolicitation
-      source := 0#u128
-      destination := 0#u128
-      «to» := Std.Array.repeat 6#usize 0#u8
-      option := .Nothing
-      anycast_at := .Never
-      target_link := .Resolve }
+    { header := .NeighborAdvertisement false false false 0xfe800000000000000000000000000001#u128
+      source := 0xfe800000000000000000000000000001#u128
+      destination := fictionet_layer_link.nd.ALL_NODES
+      «to» := Std.Array.make 6#usize [0x33#u8, 0x33#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x01#u8]
+      option := .Target
+      anycast_at := .Never }
 
-/-- Stack with `owed_len = 1` containing only an unresolved `Owed::Nd { Resolve }`. -/
-def stackWithUnresolvedNd : Stack :=
+/-- Stack with `owed_len = 1` containing one ready `Owed::Nd` reply. -/
+def stackWithReadyOwed : Stack :=
   { baseStack with
     link :=
       { baseLink with
-        owed := Std.Array.repeat 8#usize unresolvedNdOwed
+        owed := Std.Array.repeat 8#usize readyNdOwed
         owed_len := 1#usize } }
 
 /-- Valid 42-byte unpadded Ethernet/IPv4 ARP request (RFC 826: `hrd=1, pro=0x0800, hln=6, pln=4`). -/
@@ -239,44 +239,72 @@ private theorem arp_due_wake :
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
       LinkMem stackWithArpDue.link = ok 1000#u64 := by
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-  have hro : fictionet_layer_link.discovery.Link.ready_owed_offset LinkMem stackWithArpDue.link =
-      ok 0#usize := by
-    unfold fictionet_layer_link.discovery.Link.ready_owed_offset
-    change (do
-      let places ← ok stackWithArpDue.link.owed.to_slice
-      let size := Slice.len places
-      fictionet_layer_link.discovery.Link.ready_owed_offset_loop 0#usize 0#usize places size 0#usize) = ok 0#usize
-    simp only [Std.bind_ok]
-    rw [fictionet_layer_link.discovery.Link.ready_owed_offset_loop]
-    simp
-  rw [hro]
-  simp only [Std.bind_ok, stackWithArpDue, baseLink]
+  simp only [stackWithArpDue, baseLink]
   have h3 : (1000#u64 < core.num.U64.MAX) := by decide
   simp [h3]
 
-private theorem unresolved_ready_offset :
-    fictionet_layer_link.discovery.Link.ready_owed_offset LinkMem stackWithUnresolvedNd.link =
-      ok 1#usize := by
-  unfold fictionet_layer_link.discovery.Link.ready_owed_offset
-  change (do
-    let places ← ok stackWithUnresolvedNd.link.owed.to_slice
-    let size := Slice.len places
-    fictionet_layer_link.discovery.Link.ready_owed_offset_loop 0#usize 1#usize places size 0#usize) = ok 1#usize
-  simp only [Std.bind_ok]
-  rw [fictionet_layer_link.discovery.Link.ready_owed_offset_loop]
+/-- The real ready owed entry on `stackWithReadyOwed` prepares a header through `Link.prepare`. -/
+theorem ready_owed_prepares :
+    ∃ hdr next,
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+        LinkMem stackWithReadyOwed.link stackWithReadyOwed.last_now = ok (some hdr, next) := by
+  have hadv := LinkLayerState.advance_spec stackWithReadyOwed.link stackWithReadyOwed.last_now
+  let s1 := { stackWithReadyOwed.link with now :=
+      (if LinkLayerState.callNow stackWithReadyOwed.last_now > stackWithReadyOwed.link.now
+       then LinkLayerState.callNow stackWithReadyOwed.last_now
+       else stackWithReadyOwed.link.now) }
+  have hs1_now : s1.now = 1000#u64 := by
+    apply UScalar.eq_of_val_eq
+    change (if LinkLayerState.callNow stackWithReadyOwed.last_now > stackWithReadyOwed.link.now
+      then LinkLayerState.callNow stackWithReadyOwed.last_now
+      else stackWithReadyOwed.link.now).val = (1000#u64).val
+    rw [LinkLayerState.advance_now_val]
+    have hmax := LinkLayerState.u64_max_nat
+    simp only [stackWithReadyOwed, baseStack, baseLink]
+    have h1000 : (1000#u64).val = 1000 := rfl
+    omega
+  have hnot_due : ¬ (s1.now ≥ s1.due) := by
+    rw [hs1_now]; change ¬ (core.num.U64.MAX ≤ 1000#u64); decide
+  have hpos : s1.owed_len > 0#usize := by
+    change 0#usize < 1#usize; decide
+  have h8 : Slice.len s1.owed.to_slice = 8#usize :=
+    UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s1.owed.property])
   have hlt0 : (0#usize < 1#usize) := by decide
+  have hnot1 : ¬ (1#usize < 1#usize) := by decide
   have h00 : (0#usize + 0#usize : Result Usize) = ok 0#usize := usize_add_lit 0#usize 0#usize 0#usize rfl
-  have hr0 : fictionet_layer_link.ring_at 0#usize 0#usize (Slice.len stackWithUnresolvedNd.link.owed.to_slice) = ok 0#usize := by
+  have hr0 : fictionet_layer_link.ring_at s1.owed_start 0#usize 8#usize = ok 0#usize := by
+    change fictionet_layer_link.ring_at 0#usize 0#usize 8#usize = ok 0#usize
     unfold fictionet_layer_link.ring_at
-    rw [h00]
-    simp [Slice.len, stackWithUnresolvedNd, baseLink, Std.Array.to_slice, Std.Array.repeat]
-  have hidx0 : Slice.index_usize stackWithUnresolvedNd.link.owed.to_slice 0#usize = ok unresolvedNdOwed :=
-    rfl
+    rw [h00, Std.bind_ok, ite_eq_right (show ¬ (0#usize ≥ 8#usize) by decide)]
+  have hidx0 : Slice.index_usize s1.owed.to_slice 0#usize = ok readyNdOwed := rfl
   have h01 : (0#usize + 1#usize : Result Usize) = ok 1#usize := usize_add_lit 0#usize 1#usize 1#usize rfl
-  simp only [hlt0, ↓reduceIte, hr0, Std.bind_ok, hidx0, unresolvedNdOwed,
-    Bool.false_eq_true, h01]
-  rw [fictionet_layer_link.discovery.Link.ready_owed_offset_loop]
-  simp
+  have hprune : fictionet_layer_link.discovery.Link.prune_owed LinkMem s1 s1.now = ok s1 := by
+    rw [LinkEffect.prune_owed_eq]
+    rw [ite_eq_right hnot_due, Std.bind_ok]
+    have hexp : fictionet_layer_link.discovery.Link.expire_anycast_owed LinkMem s1 s1.now = ok s1 := by
+      unfold fictionet_layer_link.discovery.Link.expire_anycast_owed
+      have hloop0 : fictionet_layer_link.discovery.Link.expire_anycast_owed_loop LinkMem s1 s1.now 8#usize 0#usize = ok
+          (s1.medium, s1.receive_limit, s1.address, s1.addresses, s1.addresses_len, s1.ipv4_broadcasts,
+           s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours, s1.neighbours_used, s1.neighbour_hint,
+           s1.keep_ms, s1.unreachable_ms, s1.nd, s1.owed, s1.owed_start, s1.owed_len,
+           s1.owed_up, s1.owed_up_start, s1.owed_up_len, s1.upward_notices, s1.now, s1.due, s1.arp_due) := by
+        rw [fictionet_layer_link.discovery.Link.expire_anycast_owed_loop.eq_1,
+          ite_eq_left (show 0#usize < s1.owed_len from hlt0), hr0, Std.bind_ok,
+          LinkLayerState.mem_owed_ref, Std.bind_ok, hidx0, Std.bind_ok]
+        dsimp only [readyNdOwed]
+        rw [Std.bind_ok, ite_eq_right (show ¬ (false = true) by decide), h01, Std.bind_ok,
+          fictionet_layer_link.discovery.Link.expire_anycast_owed_loop.eq_1,
+          ite_eq_right (show ¬ (1#usize < s1.owed_len) from hnot1)]
+      rw [LinkLayerState.mem_owed_ref, Std.bind_ok]
+      dsimp only
+      rw [h8, hloop0, Std.bind_ok]
+      rfl
+    exact hexp
+  have hne0 : s1.owed_len ≠ 0#usize := by decide
+  obtain ⟨n_len, hn_post⟩ := LinkLayerNdWire.owed_len_of_spec readyNdOwed
+  refine ⟨⟨n_len, (), 0#usize⟩, s1, ?_⟩
+  exact (LinkEffect.prepare_effect LinkMem stackWithReadyOwed.link stackWithReadyOwed.last_now _ _).mpr
+    (.owed ⟨hadv, .early hnot_due, .owed hpos hprune⟩ hne0 (LinkLayerState.mem_owed_ref s1.owed) hidx0 hn_post.run)
 
 /-! ### 1. `drain_link_up_quiescent_rfc` -/
 
@@ -309,17 +337,26 @@ private theorem unresolved_ready_offset :
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
 #rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc
-  (witness := ⟨stackWithUnresolvedNd, rfl, rfl, rfl, trivial⟩)
-  (mutant tx.Stack.has_link_owed := fun s => ok (decide (s.link.owed_len > 0#usize)))
+  (witness := ⟨stackWithReadyOwed, rfl, rfl, rfl, trivial⟩)
+  (mutant tx.Stack.has_link_owed := fun _ => ok false)
   (refutes := fun claim => by
-    obtain ⟨hiff, -⟩ := claim stackWithUnresolvedNd rfl rfl rfl
-    have htrue : ok (decide (stackWithUnresolvedNd.link.owed_len > 0#usize)) = ok true := by
-      simp [stackWithUnresolvedNd]
-    obtain ⟨off, hoff, hlt, -⟩ := hiff.mp htrue
-    rw [unresolved_ready_offset, Result.ok.injEq] at hoff
-    subst hoff
-    simp [stackWithUnresolvedNd] at hlt)
-  (pin := 1530995559583917850)
+    obtain ⟨hiff, -⟩ := claim stackWithReadyOwed rfl rfl rfl
+    have hcap : Link.Nd.Host.QueueCapacity stackWithReadyOwed.link.owed_len.val := by
+      unfold Link.Nd.Host.QueueCapacity
+      decide
+    have hfalse := hiff.mpr hcap
+    simp at hfalse)
+  (pin := 11129707091793410454)
+
+/-- Empty-row check: an always-true `has_link_owed` implementation is rejected on `baseStack`. -/
+theorem has_link_owed_rejects_always_true :
+    ¬ (∀ s : Stack, s.link.owed_up_len = 0#usize → s.link.due = core.num.U64.MAX →
+        s.link.arp_due = core.num.U64.MAX →
+        (ok true = ok true ↔ Link.Nd.Host.QueueCapacity s.link.owed_len.val)) := by
+  intro claim
+  have hcap := (claim baseStack rfl rfl rfl).mp rfl
+  unfold Link.Nd.Host.QueueCapacity at hcap
+  simp [baseStack, baseLink] at hcap
 
 /-! ### 4A. `short_eth_accepts_complete_arp_rfc` — Mutant A (pre-fix drop of 42B ARP) -/
 

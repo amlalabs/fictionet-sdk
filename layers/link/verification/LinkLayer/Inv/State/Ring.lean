@@ -922,6 +922,8 @@ def linkCfg (address : Std.Array U8 6#usize)
   maxResolutionOwedUp := some 32
   supportsLifetimes := false
   unreachableMs := unreachable
+  answerOnlyKnownNs := true
+  allowClaimEviction := true
 
 /-- `linkCfg` agrees with the shared `linkLayerConfig` when the MAC is
 individual and the first `sample_from` on the source's stream returns `rm`. -/

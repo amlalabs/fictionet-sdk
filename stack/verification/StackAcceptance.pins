@@ -9,7 +9,7 @@ spec Link.Spec.NdHost Link.Nd.Host.Variables.mk 5616508655692787105
 spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 5481647141607825420
 
 theorem StackDifftest.has_link_owed_iff_ready_rfc
-statement 2962284339
+statement 451126955
 spec Link.Spec.NdHost Link.Nd.Host.QueueCapacity 8735441651195157591
 
 theorem StackDifftest.needs_ip_drain_complete_rfc

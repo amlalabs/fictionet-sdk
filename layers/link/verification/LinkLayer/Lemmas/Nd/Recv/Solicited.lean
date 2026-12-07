@@ -45,9 +45,9 @@ structure SolicitedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
 `discovery.Link.solicited` reaches the same state. -/
 private theorem solicitedSpecPost_of_branch {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} {b : _root_.Link.Bytes} {env : ndwire.Envelope} {target : U128}
-    {slla : Option (Std.Array U8 6#usize)} {o : nd.Own} {dropPending : Bool} {s' : ArrayLink}
+    {slla : Option (Std.Array U8 6#usize)} {o : nd.Own} {s' : ArrayLink}
     {es : List _root_.Link.Calls.Ev} {q' : _root_.Link.Calls.State}
-    (h : SolicitedAssignedBranchPost c s q b env target slla o dropPending s' es q')
+    (h : SolicitedAssignedBranchPost c s q b env target slla o s' es q')
     (hrun : discovery.Link.solicited Mem s s.now env target slla = ok s') :
     SolicitedSpecPost c s q b env target slla s' es q' :=
   { run := hrun, runs := h.runs, below_eq := h.below_eq, above_nil := h.above_nil,
@@ -64,7 +64,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
     (slla : Option (Std.Array U8 6#usize)) (os : List _root_.Link.Nd.Option')
     (hroom : s.owed_len.val < 8)
     (hup_len : s.owed_up_len.val ≤ 32)
-    (hquiesc : TimersQuiescent s)
+    (_hquiesc : TimersQuiescent s)
     (hcarries : _root_.Link.Calls.CarriesNd b f ip icmp)
     (hrecog : c.station.recog.Recognizes f.dst)
     (hident : _root_.Link.Nd.Host.Identifies q.nd.own (fun _ => false) ip.dst)
@@ -332,7 +332,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
               missed := hm0
               outcome := ⟨q.nd, ?_, ?_, ?_⟩ }⟩
           · simp only [hcond_nd, and_self, ↓reduceIte]; exact hrec
-          · simp only [_root_.Link.Calls.Accepts, hta.1, hdad_spec, hsetTest_id]
+          · simp [_root_.Link.Calls.Accepts, hta.1, hdad_spec, hsetTest_id]
           · simp
           · have htent_t : q.nd.tentative (ip6Of target) = true := by
               simp [_root_.Link.Calls.NdState.tentative, hta.1]
@@ -359,23 +359,25 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         have hval := congrArg UScalar.val h
         have h8 : (8#usize).val = 8 := rfl
         omega
+      have hlt8 : s.owed_len < 8#usize := hroom
       have admitted := solicited_assigned_branch deps inv b f ip icmp env target slla os idx o
-        true (Or.inl hroom) hquiesc hcarries hrecog hident hip_src hip_dst hnlb hnmc hrec hslla
+        hroom hcarries hrecog hident hip_src hip_dst hnlb hnmc hrec hslla
         hlt_val ho ho_addr host
       obtain ⟨s', es, q', branch_post⟩ := admitted
       obtain ⟨before, hbefore, -⟩ := deps.entry_spec s.nd env.source
       obtain ⟨after1, hafter1, -⟩ := ns_learn_ok env.source slla before
       have hrun := branch_post.run
       refine ⟨s', es, q', solicitedSpecPost_of_branch branch_post ?_⟩
-      simp only [hbefore, hafter1, hne8, ↓reduceIte, assignedReply,
-        Std.bind_ok] at hrun
+      simp only [hbefore, hafter1, assignedReply, Std.bind_ok] at hrun
       unfold discovery.Link.solicited
       rw [hidx_ok, Std.bind_ok]
       simp only [heq_len, ↓reduceIte, array_as_ref_eq, Std.bind_ok]
       rw [hidx_get, Std.bind_ok]
       simp only [host, bind_ok_pair, Bool.false_eq_true, ↓reduceIte]
       simp only [discovery.Link.admit_solicited, array_as_ref_eq, Std.bind_ok,
-        hsize, hne8, hbefore, hafter1, ↓reduceIte, uncurry_apply_pair]
+        hsize, hne8, hlt8, ↓reduceIte, decide_true]
+      change (if true = true then _ else _) = ok s'
+      simp only [↓reduceIte, hbefore, hafter1, Std.bind_ok]
       exact hrun
     | Duplicate =>
       have hta := ((own_mem_iff_of_stateInv inv target).2 idx.val hlt_val o ho ho_addr).2.2 host
@@ -676,7 +678,7 @@ theorem discovery_read_dispatch_spec {c : _root_.Link.Calls.Config} (deps : NdRe
       | RouterAdvertisement hop managed other lifetime reachable_time retrans_timer =>
         obtain ⟨s', es_d, q', ra_post⟩ :=
           router_advertised_spec deps inv_e b f ip icmp env rd hop managed other lifetime
-            reachable_time retrans_timer os hs_e_up hs_e_quiesc.2.2 hcarries hrecog hident_e
+            reachable_time retrans_timer os hs_e_up hs_e_quiesc.2.2 hnoexp_e hcarries hrecog hident_e
             hnlb hnmc rfl hhdr hrec_e hslla hmtu
         have hra_ok := ra_post.run
         rw [hs_e_now] at hra_ok

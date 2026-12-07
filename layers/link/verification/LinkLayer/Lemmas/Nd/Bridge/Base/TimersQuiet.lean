@@ -114,7 +114,7 @@ private theorem clear_due_failed_slot_stateInv {c : _root_.Link.Calls.Config}
                 | zero => simp [List.countP_cons, hp0]
                 | succ k => simp [List.countP_cons]; have := ih k p hp0; omega
             exact h1 s.nd.cache.val place _ (by simp [nd.NO_NEIGHBOUR6])
-          exact Nat.lt_of_le_of_lt hle inv.active_count_lt
+          exact Nat.le_trans hle (activeCount_le_eight s.nd.cache.val (cache_len_8 s.nd))
         case cacheNodup =>
           intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
           rw [hc_val] at hn1 hn2

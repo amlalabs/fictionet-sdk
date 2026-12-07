@@ -77,12 +77,6 @@ theorem na_writable_dst_ok (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     rw [hhdr] at hav
     exact hav.2 hsol
 
-/-- Helper: `unresolvedCount` does not increase when removing an element. -/
-theorem unresolvedCount_remove_le (pre post : List Owed) (x : Owed) :
-    unresolvedCount (pre ++ post) ≤ unresolvedCount (pre ++ x :: post) := by
-  simp only [unresolvedCount, List.countP_append, List.countP_cons]
-  omega
-
 /-- What `owed_na_emit_spec` gives about `s'`, `outBuf'`, `sol`, `reply`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
 structure OwedNaEmitSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (ready : Usize) (outBuf : Slice U8) (out : ndwire.NdOut) (s' : ArrayLink) (outBuf' : Aeneas.Std.Slice Aeneas.Std.U8) (sol : _root_.Link.Calls.Solicited) (reply : _root_.Link.Nd.Host.Reply) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
   pop : fictionet_layer_link.Link.pop_owed Mem s ready = ok (.Nd out, s')
@@ -109,11 +103,7 @@ theorem owed_na_emit_spec
     (hready : ready.val < s.owed_len.val)
     (out : ndwire.NdOut)
     (hitem : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[ready.val]? = some (.Nd out))
-    (hknown : out.target_link = .Known)
     (hanycast : ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val ≤ t0.val + 1000)
-    (hunicast : _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
-      ∃ en, q.nd.cache (ip6Of out.destination) = some en ∧
-        en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out.to))
     (hlen : ∃ pl, ndwire.packet_len out = ok pl ∧ outBuf.val.length = 14 + pl.val) :
     ∃ s' outBuf' sol reply opts ip icmp r q', OwedNaEmitSpecPost c s q ready outBuf out s' outBuf' sol reply opts ip icmp r q' := by
   obtain ⟨item, s', pop_owed_post⟩ :=
@@ -150,8 +140,21 @@ theorem owed_na_emit_spec
   have hrel := forall₂_split_cons_post.rel
   have hlive' := forall₂_split_cons_post.forall2
   -- Unpack `NdNaRel`
-  obtain ⟨hsol_rec, ⟨target, htarget_ip6, hout_hdr, hout_src⟩, hout_dst, hout_opt,
-    hout_tl, hout_any, hsol_ass, hsol_nm, hsol_nu, hsol_nl, hsol_nsm, hsol_ty, hsol_cb, hsol_tgt⟩ := hrel
+  have hsol_rec := hrel.received_le
+  obtain ⟨target, htarget_ip6, hout_hdr, hout_src⟩ := hrel.header_source
+  have hout_dst := hrel.destination_eq
+  have hout_opt := hrel.option_eq
+  have hout_tl := hrel.reply_link_ok
+  have hcache_agree := hrel.cache_agree
+  have hout_any := hrel.anycast_at_ok
+  have hsol_ass := hrel.target_assigned
+  have hsol_nm := hrel.target_nonmcast
+  have hsol_nu := hrel.target_nonzero
+  have hsol_nl := hrel.src_nonloopback
+  have hsol_nsm := hrel.src_nonmcast
+  have hsol_ty := hrel.icmp_type
+  have hsol_cb := hrel.icmp_valid
+  have hsol_tgt := hrel.icmp_target
   let anyc := q.nd.own.any fun o => o.address == sol.target && o.anycast
   let rep := _root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target anyc false true
   -- Destination properties from `NdNaRel`'s non-loopback / non-multicast `sol.ip.src`
@@ -197,9 +200,9 @@ theorem owed_na_emit_spec
   have hmcast_to : _root_.Link.Nd.isMulticast (ip6Of out.destination) = true →
       macOf out.to = _root_.Link.Nd.multicastMac (ip6Of out.destination) := by
     intro hm
-    rw [hknown] at hout_tl
     rw [hout_dst] at hm ⊢
-    simpa [hm] using hout_tl
+    simp only [hm, ↓reduceIte] at hout_tl
+    exact hout_tl.1
   have hk_opt : out.option = .Target →
       LinkNdEmitRfc.kindOf out.header = .neighborAdvertisement := by
     intro _; rw [hout_hdr]; rfl
@@ -329,8 +332,12 @@ theorem owed_na_emit_spec
         (outBuf'.val.map _root_.Link.ofWire)) q' := by
     refine LinkStep.na_iff.mpr ⟨preNa, postNa, m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, owed_split := hna_split, missed := hm, answers := hanswers, encodes := hencEth, dst_eq := hout_dst, unicast_resolved := ?_, tlla := hrep_tlla_has, next := rfl }⟩
     · intro hnm
-      obtain ⟨en, hcache, hreach, hlink⟩ := hunicast hnm
-      exact ⟨en, macOf out.to, hcache, hreach, hlink, hrdst⟩
+      simp only [inv.answerOnlyKnownNs_eq, ↓reduceIte]
+      have hrm : sol.replyMac = some (macOf out.to) := by
+        have htl := hout_tl
+        rw [← hout_dst, hnm] at htl
+        simpa using htl
+      exact ⟨hrdst ▸ hrm, fun en mac hcache hreach hlink => hrdst.trans (hcache_agree hnm en mac hcache hreach hlink)⟩
   -- Preserve `StateInv c s' q'`
   have hinv' : StateInv c s' q' := by
     have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq

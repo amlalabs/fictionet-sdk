@@ -116,6 +116,13 @@ structure Config where
   /-- How long (milliseconds) a neighbour whose address resolution failed
   stays failed, IPv4 and IPv6 alike. -/
   unreachableMs : Nat := 3000
+  /-- Whether unicast solicited Neighbor Advertisements require a known link
+  address (Source Link-Layer Address option or resolved Neighbor Cache entry)
+  rather than starting address resolution for a peer's solicitation. -/
+  answerOnlyKnownNs : Bool := false
+  /-- Whether bounded Neighbor Cache replacement follows host claim classes
+  (peer, host send, listed router) while protecting listed routers. -/
+  allowClaimEviction : Bool := false
 
 /-- The capacity available to a terminal address-resolution notice. -/
 def Config.resolutionOwedUp (c : Config) : Option Nat :=
@@ -169,12 +176,24 @@ inductive Above where
   | queryParameters
 
 /-- A Neighbor Solicitation received for an assigned address, with when,
-its IPv6 fields and ICMP octets (the cause of the answer, `Nd.Cause.answers`). -/
+its IPv6 fields and ICMP octets (the cause of the answer, `Nd.Cause.answers`),
+and the link-layer destination captured for a unicast reply under
+`answerOnlyKnownNs`. -/
 structure Solicited where
   received : Nat
   ip : IpFields
   icmp : Bytes
   target : Ip6
+  replyMac : Option Mac := none
+
+/-- Who needs a Neighbor Cache place when evicting an existing entry under
+`allowClaimEviction` (RFC 4861 section 5.3 leaves replacement policy to the
+host). -/
+inductive EvictClaim where
+  | peer (requester : Ip6)
+  | send (requester : Ip6)
+  | router (requester : Ip6)
+  deriving DecidableEq, Repr
 
 /-- The host's Neighbor Discovery state (RFC 4861 section 5.1, RFC 4862
 section 5.4), with what is owed and the send times the timing rules read. -/
@@ -309,6 +328,13 @@ options acted on (RFC 2464 section 6). -/
 def slla (os : List Option') : Option Mac :=
   os.findSome? fun | .sourceLinkAddr a => ethLinkAddr a | _ => none
 
+/-- Link-layer destination chosen for a unicast solicited Neighbor Advertisement
+under `answerOnlyKnownNs`: the solicitation's Source Link-Layer Address option
+takes precedence over a resolved Neighbor Cache entry. -/
+def nsReplyMac (os : List Option') (entry : Option Entry) : Option Mac :=
+  (slla os).orElse fun _ =>
+    entry.bind fun e => if e.reach == .incomplete then none else e.linkAddr
+
 /-- The same, of a Target Link-layer Address option. -/
 def tlla (os : List Option') : Option Mac :=
   os.findSome? fun | .targetLinkAddr a => ethLinkAddr a | _ => none
@@ -353,6 +379,47 @@ def NdState.setObservedEntry (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry
     (confirmed : Bool) : NdState :=
   { n.setEntry t a e confirmed with
     failedUntil := fun x => if x = a then none else n.failedUntil x }
+
+/-- A receive may decline to allocate a fresh cache entry. A listed router
+can be declined when there is no place for a resolution-failure notice.
+The decision is made against the cache before the receive. -/
+def NdState.CanDecline (n : NdState) (c : Config) (a : Ip6) (e : Option Entry) : Prop :=
+  c.allowClaimEviction = true ∧ n.cache a = none ∧
+  (∃ en, e = some en ∧ (en.reach = .stale ∨ en.reach = .reachable)) ∧
+  ((n.routers a).isNone = true ∨ c.resolutionOwedUp.any (· ≤ n.owedUp.length) = true)
+
+def NdState.observe (n : NdState) (t : Nat) (a : Ip6) (e : Option Entry)
+    (declined : Bool) : NdState :=
+  if declined then n else n.setObservedEntry t a e false
+
+@[simp] theorem NdState.observe_own (n : NdState) (t : Nat) (a : Ip6)
+    (e : Option Entry) (declined : Bool) : (n.observe t a e declined).own = n.own := by
+  cases declined <;> rfl
+
+@[simp] theorem NdState.observe_owedNa (n : NdState) (t : Nat) (a : Ip6)
+    (e : Option Entry) (declined : Bool) : (n.observe t a e declined).owedNa = n.owedNa := by
+  cases declined <;> rfl
+
+@[simp] theorem NdState.observe_missedDeadline (n : NdState) (t : Nat) (a : Ip6)
+    (e : Option Entry) (declined : Bool) : (n.observe t a e declined).missedDeadline = n.missedDeadline := by
+  cases declined <;> rfl
+
+@[simp] theorem NdState.observe_ipv6Disabled (n : NdState) (t : Nat) (a : Ip6)
+    (e : Option Entry) (declined : Bool) : (n.observe t a e declined).ipv6Disabled = n.ipv6Disabled := by
+  cases declined <;> rfl
+
+@[simp] theorem NdState.observe_vars (n : NdState) (t : Nat) (a : Ip6)
+    (e : Option Entry) (declined : Bool) : (n.observe t a e declined).vars = n.vars := by
+  cases declined <;> rfl
+
+@[simp] theorem NdState.observe_retransChangedAt (n : NdState) (t : Nat) (a : Ip6)
+    (e : Option Entry) (declined : Bool) :
+    (n.observe t a e declined).retransChangedAt = n.retransChangedAt := by
+  cases declined <;> rfl
+
+def NdState.WithObservation (n : NdState) (c : Config) (t : Nat) (a : Ip6)
+    (e : Option Entry) (declined : Bool) (next : NdState → Prop) : Prop :=
+  (declined = true → n.CanDecline c a e) ∧ next (n.observe t a e declined)
 
 /-- A failed resolution still suppresses a new request at clock `t`. -/
 def NdState.CoolingDown (n : NdState) (a : Ip6) (t : Nat) : Prop :=
@@ -403,6 +470,14 @@ def NdState.act (n : NdState) (a : Ip6) (acts : List Action) (cap : Option Nat :
     dest := if removes then n.dest.dropRouter a else n.dest
     owedUp := pushOwedUp cap n.owedUp
       (if unreach then [Up.unreachable a.toList] else []) }
+
+/-- A claim names the requester. A send has a pending solicitation, and
+only a listed router can claim the router's wider choice of victims. -/
+def EvictClaim.Allowed (n : NdState) (victim : Ip6) : EvictClaim → Prop
+  | .peer requester => requester ≠ victim ∧ (n.routers requester).isNone = true
+  | .send requester => requester ≠ victim ∧ (n.routers requester).isNone = true ∧
+      ((requester, .multicastNs) ∈ n.owedNs ∨ (requester, .unicastNs) ∈ n.owedNs)
+  | .router requester => requester ≠ victim ∧ (n.routers requester).isSome = true
 
 /-- Apply the result of a neighbor timer. A terminal completion takes place
 when its unreachable notice can be queued with the other reports. -/
@@ -472,21 +547,32 @@ IPv6 fields `ip` and ICMP octets `icmp` it came in, by its fixed part
 * Redirect (RFC 4861 8.3): the target's entry (`redirectLearn`) and the
   Destination Cache (`DestinationCache.redirect`).
 * RS: a host acts on none. -/
-def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) :
-    Body → List Option' → NdState → Prop
-  | .ns target, os, n' =>
+def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes)
+    (body : Body) (os : List Option') (n' : NdState) (declined : Bool := false) : Prop :=
+  match body with
+  | .ns target =>
     match n.test target with
     | some d =>
+      if declined then False else
       let r := dadOnNs c.loopback ip.src d
       match r.2 with
       | .pending => n' = n.setTest target r.1
       | v => (n.setTest target r.1).Ends c target v n'
     | none =>
       if n.assigned target then
-        n' = { (n.setObservedEntry t ip.src (nsLearn ip.src (slla os) (n.cache ip.src)) false) with
-          owedNa := n.owedNa ++ [⟨t, ip, icmp, target⟩] }
-      else n' = n
-  | .na router solicited override target, os, n' =>
+        n.WithObservation c t ip.src (nsLearn ip.src (slla os) (n.cache ip.src)) declined fun n1 =>
+        if c.answerOnlyKnownNs then
+          if isUnspecified ip.src then
+            n' = { n1 with owedNa := n.owedNa ++ [⟨t, ip, icmp, target, none⟩] }
+          else
+            match nsReplyMac os (n.cache ip.src) with
+            | some m => n' = { n1 with owedNa := n.owedNa ++ [⟨t, ip, icmp, target, some m⟩] }
+            | none => n' = n1
+        else
+          n' = { n1 with owedNa := n.owedNa ++ [⟨t, ip, icmp, target, none⟩] }
+      else if declined then False else n' = n
+  | .na router solicited override target =>
+    if declined then False else
     match n.test target with
     | some d => n.Ends c target (dadOnNa d) n'
     | none =>
@@ -521,11 +607,11 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
      advertisements.  However, a host MUST retain at least two router
      addresses and SHOULD retain more.
   -/
-  | .ra hop _ _ lifetime reachable retrans, os, n' =>
+  | .ra hop _ _ lifetime reachable retrans =>
     ∃ sample vars', ReachableTimeOk (raBaseReachableTime n.vars (reachable.getD 0)) sample ∧
       vars' = raVariables n.vars (hop.getD 0) (reachable.getD 0) (retrans.getD 0) (mtus os)
         maxEthernetMtu sample ∧
-      let n1 := n.setObservedEntry t ip.src (raLearn (slla os) (n.cache ip.src)) false
+      n.WithObservation c t ip.src (raLearn (slla os) (n.cache ip.src)) declined fun n1 =>
       let deadline := routerUpdate t lifetime (n.routers ip.src)
       let base : NdState := { n1 with
         vars := vars'
@@ -539,10 +625,10 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
         n' = { base with
           routers := fun x => if x = ip.src then deadline else n.routers x
           dest := if (n.routers ip.src).isSome && deadline = none then n.dest.dropRouter ip.src else n.dest })
-  | .redirect target destination, os, n' =>
-    n' = { (n.setObservedEntry t target (redirectLearn target destination (tlla os) (n.cache target))
-        false) with dest := n.dest.redirect destination target }
-  | .rs, _, n' => n' = n
+  | .redirect target destination =>
+    n.WithObservation c t target (redirectLearn target destination (tlla os) (n.cache target)) declined fun n1 =>
+      n' = { n1 with dest := n.dest.redirect destination target }
+  | .rs => if declined then False else n' = n
 
 /-! ## The events -/
 
@@ -578,9 +664,10 @@ inductive Ev where
   /-- The local retry policy ended an IPv4 address resolution at the current clock. -/
   | arpResolutionFailed (nextHop : Bytes)
   /-- A frame carrying a Neighbor Discovery message, at `t`, its outcome, and
-  whether a hardware link-local duplicate disables IPv6 (RFC 4862 section 5.4.5). -/
+  whether a hardware link-local duplicate disables IPv6 (RFC 4862 section 5.4.5)
+  or its proposed cache entry was declined. -/
   | nd (b : Bytes) (f : Frame) (t : Nat) (ip : IpFields) (icmp : Bytes) (out : Outcome)
-      (disableIpv6 : Bool := false)
+      (disableIpv6 : Bool := false) (declined : Bool := false)
   /-- The advertisement answering the owed solicitation `s`, at `t`. -/
   | na (t : Nat) (s : Solicited) (reply : Reply) (opts : List RawOption) (ip : IpFields)
       (icmp : Bytes) (r : Request) (w : Bytes)
@@ -621,6 +708,9 @@ inductive Ev where
   anycast target whose `MAX_ANYCAST_DELAY_TIME` window expired before address
   resolution completed, at `t` (RFC 4861 section 7.2.4). -/
   | expireUnresolvedAnycastNa (t : Nat) (s : Solicited)
+  /-- Refreshing a queued unicast solicited Neighbor Advertisement's link-layer
+  destination from a resolved Neighbor Cache entry at `t`. -/
+  | retargetNa (t : Nat) (s : Solicited) (m : Mac)
   /-- An owed solicitation for `target`, at `t`. -/
   | ns (t : Nat) (target : Ip6) (act : Action) (opts : List RawOption) (ip : IpFields)
       (icmp : Bytes) (r : Request) (w : Bytes)
@@ -643,6 +733,9 @@ inductive Ev where
   /-- Garbage collection of the Neighbor Cache entry of `a` at `t` (RFC 4861
   section 5.3). -/
   | collect (t : Nat) (a : Ip6)
+  /-- Claim-governed Neighbor Cache eviction of `a` at `t` under
+  `allowClaimEviction`. -/
+  | evict (t : Nat) (claim : EvictClaim) (a : Ip6)
   /-- Garbage collection of the Destination Cache entry of `d` (RFC 4861
   section 5.3). -/
   | collectDest (d : Ip6)
@@ -836,6 +929,19 @@ def filterAssignedNa (own : List OwnAddress) (owed : List Solicited) : List Soli
       | .assigned _ => true
       | .tentative _ => false
 
+/-- Link-layer destination requirement for a unicast solicited Neighbor
+Advertisement: under the canonical profile the Neighbor Cache holds a resolved
+entry with link address `r.dst`; under `answerOnlyKnownNs`, `r.dst` equals the
+queued reply's `replyMac` and agrees with any resolved Neighbor Cache entry. -/
+def NaUnicastDstOk (c : Config) (n : NdState) (s : Solicited) (ip : IpFields)
+    (r : Request) : Prop :=
+  isMulticast ip.dst = false →
+    if c.answerOnlyKnownNs then
+      s.replyMac = some r.dst ∧
+      ∀ en m, n.cache ip.dst = some en → en.reach ≠ .incomplete → en.linkAddr = some m → r.dst = m
+    else
+      ∃ en m, n.cache ip.dst = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧ r.dst = m
+
 /-- State transition when the layer below refuses one of the link's own frames
 without octets: either no state change (`OwnRefused.keep`) or consuming that
 pending output exactly as the corresponding own-output event would. -/
@@ -854,8 +960,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w ∧
       ip.dst = reply.destination ∧
-      (isMulticast ip.dst = false → ∃ en m, q.nd.cache ip.dst = some en ∧
-        en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧ r.dst = m) ∧
+      NaUnicastDstOk c q.nd s ip r ∧
       hasOption opts optTargetLinkAddr = reply.tlla.isSome ∧
       q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
   | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
@@ -932,6 +1037,40 @@ RFC 791, verbatim:
   to accept datagrams of up to 576 octets (whether they arrive whole
   or in fragments).
 -/
+/-- The victim states each authorized claim may remove. Evicting a pending
+resolution also queues its terminal notice. -/
+def EvictClaim.Removes (claim : EvictClaim) (c : Config) (q : State)
+    (t : Nat) (a : Ip6) (m : Bool) (q' : State) : Prop :=
+  match claim with
+  | .peer _ =>
+      ∃ en, q.nd.cache a = some en ∧ en.reach = .stale ∧
+        (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs ∧
+        q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }
+  | .send _ =>
+      (∃ en, q.nd.cache a = some en ∧ en.reach = .stale ∧
+        (a, .multicastNs) ∉ q.nd.owedNs ∧ (a, .unicastNs) ∉ q.nd.owedNs ∧
+        q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }) ∨
+      (∃ en, q.nd.cache a = some en ∧ en.reach = .incomplete ∧
+        !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) ∧
+        let n1 := q.nd.setEntry t a none false
+        q' = { q.at t with nd := { n1 with
+          owedUp := n1.owedUp ++ [Up.unreachable a.toList]
+          missedDeadline := m } })
+  | .router _ =>
+      (∃ en, q.nd.cache a = some en ∧ en.reach = .incomplete ∧
+        !(c.resolutionOwedUp.any (· ≤ q.nd.owedUp.length)) ∧
+        let n1 := q.nd.setEntry t a none false
+        q' = { q.at t with nd := { n1 with
+          owedUp := n1.owedUp ++ [Up.unreachable a.toList]
+          missedDeadline := m } }) ∨
+      (∃ en, q.nd.cache a = some en ∧
+        (en.reach = .stale ∨ en.reach = .reachable ∨ en.reach = .delay ∨ en.reach = .probe) ∧
+        q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }) ∨
+      (q.nd.cache a = none ∧ (q.nd.failedUntil a).isSome = true ∧
+        q' = { q.at t with nd := { q.nd with
+          failedUntil := fun x => if x = a then none else q.nd.failedUntil x
+          missedDeadline := m } })
+
 /-- One event, over the host's state, by the rules of `rfc/link`. -/
 def Step (c : Config) (q : State) : Ev → State → Prop
   | .station e, q' => ∃ arp' m, Station.Step (q.station c) q.arp e arp' ∧
@@ -974,7 +1113,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
      Multicast addresses must not be used as source addresses in IPv6
      packets or appear in any Routing header.
   -/
-  | .nd b f t ip icmp out disableIpv6, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ CarriesNd b f ip icmp ∧
+  | .nd b f t ip icmp out disableIpv6 declined, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ CarriesNd b f ip icmp ∧
       c.station.recog.Recognizes f.dst ∧
       (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst ∧
           isLoopback ip.src = false ∧ isMulticast ip.src = false then
@@ -982,8 +1121,9 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         else out = .discard) ∧
       ∃ m, missedAt c q.nd t m ∧
       match out with
-      | .discard => disableIpv6 = false ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }
-      | .accept body os => ∃ n', Accepts c q.nd t ip icmp body os n' ∧
+      | .discard => if declined then False else
+          disableIpv6 = false ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }
+      | .accept body os => ∃ n', Accepts c q.nd t ip icmp body os n' declined ∧
           n'.ipv6Disabled = (q.nd.ipv6Disabled || disableIpv6) ∧
           let newDups := match body with
             | .ns target | .na _ _ _ target =>
@@ -1001,8 +1141,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w ∧
       ip.dst = reply.destination ∧
-      (isMulticast ip.dst = false → ∃ en m, q.nd.cache ip.dst = some en ∧
-        en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧ r.dst = m) ∧
+      NaUnicastDstOk c q.nd s ip r ∧
       hasOption opts optTargetLinkAddr = reply.tlla.isSome ∧
       q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
   | .dropUnresolvedNa t s, q' => q.arp.clock ≤ t ∧ q.nd.ipv6Disabled = false ∧
@@ -1017,6 +1156,13 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       s.received + maxAnycastDelayTime < t ∧
       isUnspecified s.ip.src = false ∧ (q.nd.cache s.ip.src).all (·.reach == .incomplete) ∧
       q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
+  | .retargetNa t s mac, q' => q.arp.clock ≤ t ∧ c.answerOnlyKnownNs = true ∧ q.nd.ipv6Disabled = false ∧
+      ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
+      isUnspecified s.ip.src = false ∧
+      (∃ en, q.nd.cache s.ip.src = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some mac) ∧
+      q' = { q.at t with nd := { q.nd with
+        owedNa := pre ++ { s with replyMac := some mac } :: post
+        missedDeadline := m } }
   | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
@@ -1134,10 +1280,14 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         r.dst = m' ∧
         let s := nudStep (some en) (.send en.isRouter)
         q' = { q₁ with nd := (q₁.nd.setEntry t hop s.1 false).act hop s.2 }
-  | .collect t a, q' => q.arp.clock ≤ t ∧
+  | .collect t a, q' => q.arp.clock ≤ t ∧ (q.nd.routers a).isNone = true ∧
       ∃ en m, q.nd.cache a = some en ∧ (en.reach = .stale ∨ en.reach = .reachable) ∧
       missedAt c q.nd t m ∧
       q' = { q.at t with nd := { q.nd.setEntry t a none false with missedDeadline := m } }
+  | .evict t claim a, q' => q.arp.clock ≤ t ∧ c.allowClaimEviction = true ∧
+      (q.nd.routers a).isNone = true ∧ claim.Allowed q.nd a ∧
+      ∃ m, missedAt c q.nd t m ∧
+      claim.Removes c q t a m q'
   | .collectDest d, q' => q' = { q with nd := { q.nd with dest := q.nd.dest.collect d } }
   | .collectRouter t a, q' => q.arp.clock ≤ t ∧
       (∃ r₁ r₂, r₁ ≠ r₂ ∧ r₁ ≠ a ∧ r₂ ≠ a ∧
@@ -1319,10 +1469,11 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | _ => [])
     (fun
       | .station (.arp _ _ t _ _) | .station (.request t _ _ _ _) | .station (.flush t _ _) => some t
-      | .tick t | .nd _ _ t _ _ _ _ | .na t .. | .dropUnresolvedNa t _ | .expireUnresolvedAnycastNa t _
+      | .tick t | .nd _ _ t _ _ _ _ _ | .na t .. | .dropUnresolvedNa t _ | .expireUnresolvedAnycastNa t _
+      | .retargetNa t _ _
       | .ns t .. | .nsUnsendable t .. | .dadNs t ..
       | .dadEnd t _ | .rs t .. | .nud t _ _ | .resolve t _ | .send6 t ..
-      | .collect t _ | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _ =>
+      | .collect t _ | .evict t _ _ | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _ =>
         some t
       | .deviceRefusedOwn _ dropped => dropped.time
       | _ => none)
@@ -1517,7 +1668,7 @@ def nsOptions : List Option' := [interpret yLinkOpt]
 /-- X after accepting it: Y's entry learned, the advertisement owed. -/
 def n1 : NdState :=
   { (n0.setObservedEntry 0 nsIp.src (nsLearn nsIp.src (slla nsOptions) (n0.cache nsIp.src)) false) with
-    owedNa := [⟨0, nsIp, nsWire, xLl⟩] }
+    owedNa := [⟨0, nsIp, nsWire, xLl, none⟩] }
 
 theorem rx_x : n0.rx 0 = receiverX := by
   simp only [NdState.rx, receiverX]
@@ -1539,7 +1690,8 @@ theorem assigned_x : n0.assigned xLl = true := by simp [NdState.assigned, n0, xO
 
 /-- Accepting Y's solicitation owes the advertisement (RFC 4861 7.2.4). -/
 theorem ns_owes : Accepts x n0 0 nsIp nsWire (.ns xLl) nsOptions n1 := by
-  simp only [Accepts, test_x, assigned_x, ↓reduceIte]
+  simp only [Accepts, NdState.WithObservation, NdState.observe, test_x, assigned_x, x,
+    Bool.false_eq_true, false_implies, true_and, ↓reduceIte]
   rfl
 
 /-- With the advertisement owed, X's log is not finished. -/
@@ -1587,7 +1739,7 @@ def answered : State :=
 
 /-- Sending the advertisement is a step of the reading. -/
 theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1, []⟩
-    (.na 1 ⟨0, nsIp, nsWire, xLl⟩ reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
+    (.na 1 ⟨0, nsIp, nsWire, xLl, none⟩ reply [xLinkOpt] naIp naWire naFrame (Model.frame naFrame)) answered := by
   have hnot_od : ¬ n1.Overdue x 1 := by
     rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -⟩ | ⟨s, hs, hany, -, -⟩ | ⟨a, d, h, -⟩⟩
     · simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, NdState.test, xOwn] at h

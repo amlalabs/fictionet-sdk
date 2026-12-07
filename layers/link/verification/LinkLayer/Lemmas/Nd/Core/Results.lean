@@ -74,4 +74,22 @@ structure InstalledOwn (transmits now : Nat) (address : U128) (anycast : Bool) (
   fresh : o.state = .Tentative → o.dad = ⟨0#u32, 0#u32⟩ ∧ o.deadline.val = activeAt now ∧
     o.refused = .Never
 
+/-- A refused fresh observation leaves its input state intact. The receive
+uses this witness to avoid proposing an entry in the first place. -/
+structure Apply6Refusal (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (q : _root_.Link.Calls.State) (address : U128) (after : Option nd.Entry) (m : Bool)
+    (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  fresh : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address
+  canDecline : q.nd.CanDecline c (ip6Of address) (after.map readEntry)
+  nativeEq : s' = s
+  eventsEq : es = []
+  modelEq : q' = { q with nd := { q.nd with missedDeadline := m } }
+
+theorem Apply6Refusal.no_proposal {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q q' : _root_.Link.Calls.State} {address : U128} {m : Bool}
+    {es : List _root_.Link.Calls.Ev}
+    (refusal : Apply6Refusal c s q address none m s' es q') : False := by
+  obtain ⟨_, notEmpty, _⟩ := refusal.canDecline.2.2.1
+  cases notEmpty
+
 end LinkLayerNdCore

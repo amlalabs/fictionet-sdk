@@ -57,10 +57,10 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
   | ipv6DisabledDrop _ _ => replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep; obtain rfl := hstep.next; exact hclk
   | tick t' => have ht' := hte t' rfl; obtain ⟨-, _, _, rfl⟩ := hstep; exact ht'
   | arpResolutionFailed _ => replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep; obtain rfl := hstep.next; exact hclk
-  | nd _ _ t' _ _ out _ =>
+  | nd _ _ t' _ _ out _ _ =>
     have ht' := hte t' rfl
     cases out with
-    | discard => replace hstep := LinkStep.nd_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain ⟨-, rfl⟩ := hstep.outcome; exact ht'
+    | discard => replace hstep := LinkStep.nd_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.discard_next; exact ht'
     | accept _ _ => replace hstep := LinkStep.nd_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain ⟨_, -, -, rfl⟩ := hstep.outcome; exact ht'
     | routerRedirect => replace hstep := LinkStep.nd_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; have hfalse := hstep.outcome; exact hfalse.elim
   | na t' _ _ _ _ _ _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.na_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
@@ -82,6 +82,16 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     · subst hbr; split_ifs <;> exact ht'
     · obtain ⟨_, _, -, -, -, -, rfl⟩ := hbr; split_ifs <;> exact ht'
   | collect t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.collect_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
+  | evict t' cl _ =>
+    have ht' := hte t' rfl
+    replace hstep := LinkStep.evict_iff.mp hstep
+    obtain ⟨_, hstep⟩ := hstep
+    have hb := hstep.body
+    cases cl with
+    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; exact ht'
+    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ht'
+    | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ht'
+  | retargetNa t' _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | collectDest _ => subst hstep; exact hclk
   | collectRouter t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | routerExpires t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'

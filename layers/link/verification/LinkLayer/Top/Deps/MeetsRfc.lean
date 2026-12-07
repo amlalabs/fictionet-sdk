@@ -256,55 +256,25 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
           deps.timers_spec inv1 hge
         exact ⟨s2, q2, .due hge htm, inv2, hs2n, hrk2⟩
       · exact ⟨s1, q.at now1.val, .early hge, inv1, rfl, le_refl _⟩
-    obtain ⟨s3, q3, hpr, inv3, hrk3_fn⟩ : ∃ s3 q3,
+    obtain ⟨s3, q3, hpr, inv3, hrk3⟩ : ∃ s3 q3,
         LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
         StateInv c s3 q3 ∧
-        ((∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
-          out.target_link = .Resolve) → deps.rank s3 ≤ deps.rank s2) := by
+        deps.rank s3 ≤ deps.rank s2 := by
       by_cases hpos : s2.owed_len > 0#usize
       · have : s1.now = s2.now := hs2_now.symm; rw [this]
         obtain ⟨s3, -, q3, hpr, -, -, -, -, -, -, inv3, -, -, -, -, -, -, -, hrk3, -⟩ :=
           deps.prune_owed_spec inv2
         exact ⟨s3, q3, .owed hpos hpr, inv3, hrk3⟩
-      · exact ⟨s2, q2, .empty hpos, inv2, fun _ => le_refl _⟩
-    obtain ⟨ready, ready_owed_offset_post⟩ :=
-      LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
-    have hready := ready_owed_offset_post.off_run
-    have hready_le := ready_owed_offset_post.le
-    have hready_prev := ready_owed_offset_post.ready_all
-    have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 ready :=
-      { advance := advance_spec s now, timers := htm, prune := hpr, ready := hready }
-    have hready_eq_len : ready = s3.owed_len := by
+      · exact ⟨s2, q2, .empty hpos, inv2, le_refl _⟩
+    have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
+      { advance := advance_spec s now, timers := htm, prune := hpr }
+    have howed0 : s3.owed_len = 0#usize := by
       by_contra hne
-      have hlt_r : ready.val < s3.owed_len.val := by
-        have : ready.val ≠ s3.owed_len.val := fun e => hne (UScalar.eq_of_val_eq e); omega
-      have h8 : s3.owed.to_slice.len = 8#usize :=
-        UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s3.owed.property])
-      obtain ⟨idx, hidx, hidx_lt⟩ : ∃ idx : Usize, ring_at s3.owed_start ready s3.owed.to_slice.len = ok idx ∧ idx.val < 8 := by
-        unfold ring_at; rw [h8]
-        have hlen_le := inv3.owed_len_le; have hst_lt := inv3.owed_start_lt
-        obtain ⟨sa, hsa, hsav⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := s3.owed_start) (y := ready) (by scalar_tac))
-        rw [hsa, Std.bind_ok]
-        by_cases hc : sa >= 8#usize
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-          obtain ⟨d, hd, hdv⟩ := LinkStationSend.ok_of_spec (Usize.sub_spec (x := sa) (y := 8#usize) (by scalar_tac))
-          exact ⟨d, hd, by scalar_tac⟩
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]; exact ⟨sa, rfl, by scalar_tac⟩
       obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt))
+        (Slice.index_usize_spec s3.owed.to_slice s3.owed_start (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact inv3.owed_start_lt))
       obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
       have hn := owed_len_of_post.run
-      cases (run.owed_of settle hne (mem_owed_ref s3.owed) hidx hitem hn).1
-    have hall_res : ∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
-        out.target_link = .Resolve := by
-      intro out hout
-      obtain ⟨j, hj, hget⟩ := List.getElem_of_mem hout
-      have hj_lt : j < ready.val := by
-        rw [hready_eq_len]; simp only [ringElems, List.length_map, List.length_range] at hj; exact hj
-      obtain ⟨out', hget', hres'⟩ := hready_prev j hj_lt
-      rw [List.getElem?_eq_getElem hj] at hget'
-      rw [hget] at hget'; cases hget'; exact hres'
-    have hrk3 : deps.rank s3 ≤ deps.rank s2 := hrk3_fn hall_res
+      cases (run.owed_of settle hne (mem_owed_ref s3.owed) hitem hn).1
     obtain ⟨s3d, inv3d, hrk3d, hreq_branch⟩ : ∃ s3d, StateInv c s3d q3 ∧
         deps.rank s3d ≤ deps.rank s3 ∧
         LinkEffect.PrepareArp Mem s1.now s3d none s' := by
@@ -313,12 +283,12 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
           LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
         have hrl := nd_ready_len_post.len_run
         by_cases hpos : len > 0#usize
-        · cases (run.nd_of settle hready_eq_len hge hrl hpos).1
+        · cases (run.nd_of settle howed0 hge hrl hpos).1
         · obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
           exact ⟨{ s3 with due := d }, inv3.with_due hd_bound,
             deps.rank_next_due_le inv3.own_len_le hd_ok,
-            run.due_of settle hready_eq_len hge hrl hpos hd_ok⟩
-      · exact ⟨s3, inv3, le_refl _, run.idle_of settle hready_eq_len hge⟩
+            run.due_of settle howed0 hge hrl hpos hd_ok⟩
+      · exact ⟨s3, inv3, le_refl _, run.idle_of settle howed0 hge⟩
     cases hreq_branch with
     | quiet _ =>
       exact Nat.le_trans hrk3d (Nat.le_trans hrk3 (Nat.le_trans hrk2 hrk1))

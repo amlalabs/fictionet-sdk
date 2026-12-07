@@ -33,7 +33,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What `dad_timer_spec` gives about `s'`, `es`, `q'`. -/
@@ -210,33 +209,13 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
                   simpa only [ndNaAnycastOf] using hany_eq sol.target
                 have hrep_n : ndNaReplyOf q'.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
                   simp only [ndNaReplyOf, hany_n]
-                exact {
-                  received_le := hrel.received_le
+                exact { hrel with
                   header_source := by rw [hrep_n]; exact hrel.header_source
                   destination_eq := by rw [hrep_n]; exact hrel.destination_eq
                   option_eq := by rw [hrep_n]; exact hrel.option_eq
-                  target_link_ok := by
-                    have htl := hrel.target_link_ok
-                    change match out.target_link with
-                      | .Known =>
-                          if _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination then
-                            macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf q'.nd.own s.address sol).destination
-                          else
-                            ∀ en, q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination = some en → en.reach ≠ .incomplete →
-                              en.linkAddr = some (macOf out.to)
-                      | .Resolve =>
-                          _root_.Link.Nd.isMulticast (ndNaReplyOf q'.nd.own s.address sol).destination = false ∧
-                          (q.nd.cache (ndNaReplyOf q'.nd.own s.address sol).destination).all (·.reach == .incomplete) = true
-                    rw [hrep_n]; exact htl
+                  reply_link_ok := by rw [hrep_n]; exact hrel.reply_link_ok
                   anycast_at_ok := by rw [hany_n]; exact hrel.anycast_at_ok
-                  target_assigned := hass_mono sol.target hrel.target_assigned
-                  target_nonmcast := hrel.target_nonmcast
-                  target_nonzero := hrel.target_nonzero
-                  src_nonloopback := hrel.src_nonloopback
-                  src_nonmcast := hrel.src_nonmcast
-                  icmp_type := hrel.icmp_type
-                  icmp_valid := hrel.icmp_valid
-                  icmp_target := hrel.icmp_target }
+                  target_assigned := hass_mono sol.target hrel.target_assigned }
             case owedUpLenLe =>
               exact hs'_ulen
             case owedUpEq =>

@@ -97,8 +97,7 @@ theorem emit_ns_spec
       destination := dst,
       «to» := toMac,
       option := .Source,
-      anycast_at := .Never,
-      target_link := .Known }
+      anycast_at := .Never }
   have hdst_ok : _root_.Link.Nd.isUnspecified (ip6Of dst) = false ∧
       _root_.Link.Nd.isLoopback (ip6Of dst) = false ∧
       (ip6Of dst = _root_.Link.Nd.solicitedNode (ip6Of n.address) ∨ ip6Of dst = ip6Of n.address) ∧
@@ -289,7 +288,7 @@ theorem emit_ns_spec
           case activeCountLt =>
             have hac : activeCount s'.nd.cache.val = activeCount s.nd.cache.val := by
               rw [hc'split, hcsplit]; simp only [activeCount, List.countP_append, List.countP_cons, n']
-            rw [hac]; exact inv.active_count_lt
+            rw [hac]; exact inv.active_count_le
           case cacheNodup =>
             intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
             dsimp only [s'] at hn1 hn2
@@ -466,8 +465,7 @@ theorem emit_rs_spec
       destination := nd.ALL_ROUTERS,
       «to» := macArr,
       option := opt,
-      anycast_at := .Never,
-      target_link := .Known }
+      anycast_at := .Never }
   have hwf := sender_wellFormed inv
   have hsrc_ok : (q.nd.sender c).assigned (ip6Of src) ∨
       (_root_.Link.Nd.isUnspecified (ip6Of src) = true ∧ ¬ ∃ a, (q.nd.sender c).assigned a) := by

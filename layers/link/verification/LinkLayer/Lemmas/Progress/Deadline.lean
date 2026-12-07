@@ -75,7 +75,7 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep
     obtain rfl := hstep.next
     exact hm
-  | nd _ _ t _ _ out _ =>
+  | nd _ _ t _ _ out _ _ =>
     replace hstep := LinkStep.nd_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
@@ -83,7 +83,7 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     have hm' : m = true := hmiss.mpr (Or.inl hm)
     cases out with
     | discard =>
-      obtain ⟨-, rfl⟩ := hrest
+      obtain rfl := hstep.discard_next
       exact hm'
     | accept body os =>
       obtain ⟨n', -, -, rfl⟩ := hrest
@@ -167,6 +167,21 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
   | collect t _ =>
     replace hstep := LinkStep.collect_iff.mp hstep
     obtain ⟨en, m, hstep⟩ := hstep
+    have hmiss := hstep.missed
+    obtain rfl := hstep.next
+    exact hmiss.mpr (Or.inl hm)
+  | evict t cl _ =>
+    replace hstep := LinkStep.evict_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hmiss := hstep.missed
+    have hb := hstep.body
+    cases cl with
+    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; exact hmiss.mpr (Or.inl hm)
+    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact hmiss.mpr (Or.inl hm)
+    | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inl hm)
+  | retargetNa t _ _ =>
+    replace hstep := LinkStep.retargetNa_iff.mp hstep
+    obtain ⟨_, _, m, hstep⟩ := hstep
     have hmiss := hstep.missed
     obtain rfl := hstep.next
     exact hmiss.mpr (Or.inl hm)
@@ -315,10 +330,10 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
     have := hown.1; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
   | address4 _ | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _ | bareIpOut _ =>
     have := hown.2; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
-  | tick _ | nd _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
+  | tick _ | nd _ _ _ _ _ _ _ _ | na _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
   | expireUnresolvedAnycastNa _ _ | ns _ _ _ _ _ _ _ _ | nsUnsendable _ _ _
   | dadNs _ _ _ _ _ _ _ | dadEnd _ _ | rs _ _ _ _ _ _ | nud _ _ _ | resolve _ _
-  | send6 _ _ _ _ _ | collect _ _ | collectRouter _ _ | routerExpires _ _
+  | send6 _ _ _ _ _ | collect _ _ | evict _ _ _ | retargetNa _ _ _ | collectRouter _ _ | routerExpires _ _
   | age _ _ _ | request _ _ _ _ | confirm _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at huntimed
 
@@ -373,7 +388,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     exact hmiss.mpr (Or.inr hod)
   | arpResolutionFailed _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at htime
-  | nd _ _ t _ _ out _ =>
+  | nd _ _ t _ _ out _ _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
     subst ht
     replace hstep := LinkStep.nd_iff.mp hstep
@@ -383,7 +398,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     have hm' : m = true := hmiss.mpr (Or.inr hod)
     cases out with
     | discard =>
-      obtain ⟨-, rfl⟩ := hrest
+      obtain rfl := hstep.discard_next
       exact hm'
     | accept body os =>
       obtain ⟨n', -, -, rfl⟩ := hrest
@@ -491,6 +506,25 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     subst ht
     replace hstep := LinkStep.collect_iff.mp hstep
     obtain ⟨en, m, hstep⟩ := hstep
+    have hmiss := hstep.missed
+    obtain rfl := hstep.next
+    exact hmiss.mpr (Or.inr hod)
+  | evict t cl _ =>
+    have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
+    subst ht
+    replace hstep := LinkStep.evict_iff.mp hstep
+    obtain ⟨m, hstep⟩ := hstep
+    have hmiss := hstep.missed
+    have hb := hstep.body
+    cases cl with
+    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; exact hmiss.mpr (Or.inr hod)
+    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact hmiss.mpr (Or.inr hod)
+    | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact hmiss.mpr (Or.inr hod)
+  | retargetNa t _ _ =>
+    have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
+    subst ht
+    replace hstep := LinkStep.retargetNa_iff.mp hstep
+    obtain ⟨_, _, m, hstep⟩ := hstep
     have hmiss := hstep.missed
     obtain rfl := hstep.next
     exact hmiss.mpr (Or.inr hod)

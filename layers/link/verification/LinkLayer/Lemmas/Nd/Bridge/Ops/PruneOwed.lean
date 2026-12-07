@@ -32,58 +32,6 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
-/-- `prune_owed_loop0` preserves `HasActiveOrTentative`. -/
-private theorem prune_owed_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
-      ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
-      discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
-        (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-         s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
-         s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-         s'.upward_notices,
-         s'.now, s'.due, s'.arp_due) →
-      HasActiveOrTentative s → HasActiveOrTentative s' := by
-  intro m; induction m with
-  | zero =>
-    intro s s' q inv k hk hm hloop hhat
-    have hnot : ¬ (k < s.owed_len) := by scalar_tac
-    rw [discovery.Link.prune_owed_loop0.eq_1, ite_eq_right hnot, ok.injEq] at hloop
-    have : s = s' := by cases s; cases s'; simp only [Prod.mk.injEq] at hloop; rcases hloop with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
-    subst this; exact hhat
-  | succ m ih =>
-    intro s s' q inv k hk hm hloop hhat
-    have hlt : k < s.owed_len := by scalar_tac
-    have hk8 : k.val < 8 := by have := inv.owed_len_le; omega
-    obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize inv.owed_start_lt hk8 (by decide)
-    have hidx8 : idx.val < 8 := by have h8 : (8#usize).val = 8 := rfl; rw [h8] at hidxv; omega
-    obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
-    obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
-    have hk1e : k1.val = k.val + 1 := by simpa using hk1v
-    rw [discovery.Link.prune_owed_loop0.eq_1] at hloop
-    simp only [ite_eq_left hlt, hidx, Std.bind_ok,
-      array_as_ref_eq, hitem] at hloop
-    cases item with
-    | Arp _ =>
-      rw [Std.bind_ok, hk1, Std.bind_ok] at hloop
-      exact ih inv k1 (by omega) (by omega) hloop hhat
-    | Nd out =>
-      dsimp only at hloop
-      obtain ⟨oe, hoe, -⟩ := entry_spec s.nd out.destination
-      rw [hoe, Std.bind_ok] at hloop
-      by_cases hcond : ((out.destination != nd.ALL_NODES) && core.option.Option.is_none oe) = true
-      · simp only [hcond, ↓reduceIte] at hloop
-        obtain ⟨s1, _, q1, resolve6_now_post⟩ := resolve6_now_spec inv out.destination
-        have hrn := resolve6_now_post.run
-        have hs1_now := resolve6_now_post.now_eq
-        have hs1_olen := resolve6_now_post.owed_len_eq
-        have inv1 := resolve6_now_post.inv
-        rw [hrn, Std.bind_ok, hk1, Std.bind_ok] at hloop
-        have hhat1 := resolve6_now_preserves_hasActiveOrTentative inv out.destination hrn hhat
-        exact ih inv1 k1 (by rw [hs1_olen]; omega) (by rw [hs1_olen]; omega) (hs1_now ▸ hloop) hhat1
-      · simp only [hcond, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hk1] at hloop
-        exact ih inv k1 (by omega) (by omega) hloop hhat
-
 /-- `prune_owed` preserves `HasActiveOrTentative`. -/
 private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
@@ -106,64 +54,20 @@ private theorem prune_owed_preserves_hasActiveOrTentative {c : _root_.Link.Calls
   obtain ⟨s2, _, q2, expire_anycast_owed_post⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv1
   have hexp := expire_anycast_owed_post.run
   have hs2_eq := expire_anycast_owed_post.frame
-  have hnoexp2 := expire_anycast_owed_post.anycast_fresh
-  have inv2 := expire_anycast_owed_post.inv
-  have hs2_now : s2.now = s.now := by rw [hs2_eq]; exact hs1_now
-  have hhat2 : HasActiveOrTentative s2 := by
-    have hnow2 : s2.now = s1.now := by rw [hs2_eq]
-    have hnd2 : s2.nd = s1.nd := by rw [hs2_eq]
-    have hup2 : s2.upward_notices = s1.upward_notices := by rw [hs2_eq]
-    rcases hhat1 with h1 | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, ht⟩
-    · exact Or.inl (by rw [hs2_eq]; exact h1)
-    · exact Or.inr (Or.inl ⟨j, hj8, n, by rw [hnd2]; exact hn_get, hnz, by simpa [IsLiveActive, hnow2, hnd2] using hlive⟩)
-    · exact Or.inr (Or.inr ⟨i, by rw [hnd2]; exact hi, o, by rw [hnd2]; exact ho,
-        by simpa [IsLiveTentative, hnow2, hnd2, hup2] using ht⟩)
-  have hlen8 : s2.owed.to_slice.len = 8#usize :=
-    UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice])
-  obtain ⟨s3, _, q3, prune_owed_loop0_post⟩ :=
-    prune_owed_loop0_spec s2.owed_len.val inv2 0#usize (Nat.zero_le _) (by simp)
-  have hloop0 := prune_owed_loop0_post.run
-  have hs3_now := prune_owed_loop0_post.now_eq
-  have hs3_owed := prune_owed_loop0_post.owed_eq
-  have hs3_os := prune_owed_loop0_post.owed_start_eq
-  have hs3_ol := prune_owed_loop0_post.owed_len_eq
-  obtain ⟨-, -, -, -, -, -, -, -, atMax⟩ := prune_owed_loop0_post.fields_kept
-  have inv3 := prune_owed_loop0_post.inv
-  have hhat3 := prune_owed_loop0_preserves_hasActiveOrTentative s2.owed_len.val inv2 0#usize (Nat.zero_le _) (by simp) hloop0 hhat2
-  obtain ⟨s4, -, -, hloop1, -, -, hs4_eq, _, _, _, _, _⟩ :=
-    prune_owed_loop1_spec (2 * s3.owed_len.val) inv3 0#usize (Nat.zero_le _) (by simp)
-      (fun out hout t0 ht0 => by
-        rw [hs3_now, hs2_now, ← hs1_now]
-        exact hnoexp2 out (by rwa [← hs3_owed, ← hs3_os, ← hs3_ol]) t0 ht0)
-      (fun hmax quiet out hout hne => by
-        obtain ⟨hs3_s2, hcache3⟩ := atMax hmax
-        rw [hs3_s2] at hout ⊢
-        exact hcache3 quiet out (by simpa using hout) hne)
-      (fun _ h => by simp at h)
-  unfold discovery.Link.prune_owed at hpr
-  rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp, Std.bind_ok, mem_owed_ref,
-    Std.bind_ok, hlen8] at hpr
-  dsimp only at hpr
-  rw [hs1_now, ← hs2_now, hloop0, Std.bind_ok] at hpr
-  simp only [uncurry_apply_pair, hloop1, Std.bind_ok, ok.injEq] at hpr
-  have hs4_repack : ({
-      medium := s3.medium, receive_limit := s3.receive_limit, address := s3.address, addresses := s3.addresses,
-      addresses_len := s3.addresses_len, ipv4_broadcasts := s3.ipv4_broadcasts, broadcasts_capacity := s3.broadcasts_capacity, broadcasts_len := s3.broadcasts_len,
-      neighbours := s3.neighbours, neighbours_used := s3.neighbours_used, neighbour_hint := s3.neighbour_hint, keep_ms := s3.keep_ms, unreachable_ms := s3.unreachable_ms,
-      nd := s3.nd, owed := s4.owed, owed_start := s3.owed_start, owed_len := s3.owed_len,
-      owed_up := s3.owed_up, owed_up_start := s3.owed_up_start, owed_up_len := s3.owed_up_len,
-      upward_notices := s3.upward_notices,
-      now := s3.now, due := s3.due, arp_due := s3.arp_due } : ArrayLink) = s4 := by
-    rw [hs4_eq]
-  rw [hs4_repack] at hpr; subst hpr
-  have hnow4 : s4.now = s3.now := by rw [hs4_eq]
-  have hnd4 : s4.nd = s3.nd := by rw [hs4_eq]
-  have hup4 : s4.upward_notices = s3.upward_notices := by rw [hs4_eq]
-  rcases hhat3 with h1 | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, ht⟩
-  · exact Or.inl (by rw [hs4_eq]; exact h1)
-  · exact Or.inr (Or.inl ⟨j, hj8, n, by rw [hnd4]; exact hn_get, hnz, by simpa [IsLiveActive, hnow4, hnd4] using hlive⟩)
-  · exact Or.inr (Or.inr ⟨i, by rw [hnd4]; exact hi, o, by rw [hnd4]; exact ho,
-      by simpa [IsLiveTentative, hnow4, hnd4, hup4] using ht⟩)
+  rw [LinkEffect.prune_owed_eq] at hpr
+  rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp, ok.injEq] at hpr
+  subst hpr
+  have hnow2 : s2.now = s1.now := by rw [hs2_eq]
+  have hnd2 : s2.nd = s1.nd := by rw [hs2_eq]
+  have hup2 : s2.upward_notices = s1.upward_notices := by rw [hs2_eq]
+  have hol2 : s2.owed_up_len = s1.owed_up_len := by rw [hs2_eq]
+  rcases hhat1 with h1 | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, ht⟩
+  · exact Or.inl (by rw [hol2]; exact h1)
+  · exact Or.inr (Or.inl ⟨j, hj8, n, by rw [hnd2]; exact hn_get,
+      hnz, by simpa [IsLiveActive, hnow2, hnd2] using hlive⟩)
+  · exact Or.inr (Or.inr ⟨i, by rw [hnd2]; exact hi, o,
+      by rw [hnd2]; exact ho,
+      by simpa [IsLiveTentative, hnow2, hnd2, hup2] using ht⟩)
 
 /-- `linkLayer.prepare s s.now = ok (none, s'')` preserves `StateInv` (modulo `q''`) and `HasActiveOrTentative`
 and gives `∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max`. -/
@@ -204,10 +108,9 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
         prune_owed_preserves_hasActiveOrTentative inv2 hpr hhat2⟩
     · exact ⟨s2, q2, .empty hpos, hs2_now, inv2, hhat2⟩
   obtain ⟨s3, q3, hs3_exec, hs3_now, inv3, hhat3⟩ := hphase2
-  obtain ⟨ready, hready, -⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
-  have settle : LinkEffect.PrepareSettle Mem s s.now s s2 s3 ready :=
-    { advance := hadv, timers := hs2_exec, prune := hs3_exec, ready := hready }
-  by_cases hreq_eq : ready = s3.owed_len
+  have settle : LinkEffect.PrepareSettle Mem s s.now s s2 s3 :=
+    { advance := hadv, timers := hs2_exec, prune := hs3_exec }
+  by_cases hreq_eq : s3.owed_len = 0#usize
   · -- Both branches (`s.now ≥ s3.due` and `¬ s.now ≥ s3.due`) end with optional `due := next_due` + optional `request_header = none`!
     -- Helper: finishing from any `s4` with `StateInv c s4 q3` and `HasActiveOrTentative s4`
     have hfinish : ∀ (s4 : ArrayLink), StateInv c s4 q3 → HasActiveOrTentative s4 →
@@ -220,14 +123,7 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
         have hreq_none := request_header_none_exact inv4 htail
         have hs''_eq := hreq_none.fields
         have hquiet_s'' := hreq_none.quiet
-        obtain ⟨off, w, wake_eval_post⟩ := wake_eval s'' (by rw [hs''_eq]; exact inv4.owed_start_lt) (by rw [hs''_eq]; exact inv4.owed_len_le)
-        have hw := wake_eval_post.wake_run
-        have hw_eq := wake_eval_post.wake_eq
-        obtain ⟨off4, w4, wake_eval_post⟩ := wake_eval s4 inv4.owed_start_lt inv4.owed_len_le
-        have hw4 := wake_eval_post.wake_run
-        have hw4_eq := wake_eval_post.wake_eq
-        obtain ⟨w4', hw4', hne4⟩ := wake_ne_max_of_hasActiveOrTentative inv4 hhat4
-        rw [hw4, ok.injEq] at hw4'; subst hw4'
+        have hw := wake_eval s''
         have hs4_due_lt : s4.owed_up_len.val > 0 ∨ s4.due.val < U64.max := by
           rcases hhat4 with hup | ⟨j, hj8, n, hn_get, hnz, hlive⟩ | ⟨i, hi, o, ho, htent⟩
           · exact Or.inl hup
@@ -253,8 +149,7 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
               · rw [(hdad.unsent hs0).2]; unfold activeAt; have := u64_max_nat; omega
               · rw [(hdad.sent_once (by omega)).2.2]; unfold activeAt; have := u64_max_nat; omega
             omega
-        refine ⟨w, hw, ?_⟩
-        rw [hw_eq]
+        refine ⟨_, hw, ?_⟩
         split_ifs with h1 h2
         · have h0 : (0#u64).val = 0 := rfl; have := u64_max_nat; omega
         · have hdue_eq : s''.due = s4.due := by rw [hs''_eq]
@@ -289,7 +184,7 @@ theorem prepare_none_wake_ne_max_of_hasActiveOrTentative {c : _root_.Link.Calls.
         exact hfinish s4 inv4 hhat3 (run.due_of settle hreq_eq hdue3 hlen hpos hd4)
     · exact hfinish s3 inv3 hhat3 (run.idle_of settle hreq_eq hdue3)
   · -- The owed-frame branch answers a header, never `none`.
-    exact absurd (run.ready_of_none settle) hreq_eq
+    exact absurd (run.owed_len_of_none settle) hreq_eq
 
 /-- Helper: `has_tentative` returns `ok true` iff some own address `< own_len` is `.Tentative`. -/
 theorem has_tentative_true_iff (n : ArrayNd) (hown : n.own_len.val ≤ 4) :
@@ -522,8 +417,10 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
   rw [h1001v, hsol_step, Std.bind_ok] at htim
   have hs2_repack : ({
       medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
-      addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
-      neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
+      addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
+      broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
+      neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint,
+      keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
       nd := {
         own := n3.own, own_len := n3.own_len, cache := n3.cache, routers := n3.routers,
         base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
@@ -544,8 +441,10 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
   rw [hs2_repack, hd', Std.bind_ok] at htim
   have hs1_eq_d' : ({
       medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
-      addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
-      neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
+      addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts,
+      broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
+      neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint,
+      keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
       nd := {
         own := n3.own, own_len := n3.own_len, cache := n3.cache, routers := n3.routers,
         base_reachable_ms := n3.base_reachable_ms, reachable_ms := n3.reachable_ms,
@@ -621,7 +520,8 @@ theorem drop_owed_na_to_preserves_nd_now {s s' : ArrayLink} {dst : U128}
   have hloop : ∀ (m : Nat) (x y : ArrayLink) (sz k : Usize),
       k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
       discovery.Link.drop_owed_na_to_loop Mem x dst sz k = ok
-        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
+        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts,
+         y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
          y.now, y.due, y.arp_due) →
@@ -668,7 +568,8 @@ theorem resolve_owed_na_preserves_nd_now {s s' : ArrayLink} {now : U64} {dst : U
   have hloop : ∀ (m : Nat) (x y : ArrayLink) (link : Std.Array U8 6#usize) (sz k : Usize),
       k.val ≤ x.owed_len.val → x.owed_len.val - k.val = m →
       discovery.Link.resolve_owed_na_loop Mem x now dst link sz k = ok
-        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts, y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
+        (y.medium, y.receive_limit, y.address, y.addresses, y.addresses_len, y.ipv4_broadcasts,
+         y.broadcasts_capacity, y.broadcasts_len, y.neighbours, y.neighbours_used, y.neighbour_hint, y.keep_ms,
          y.unreachable_ms, y.nd, y.owed, y.owed_start, y.owed_len, y.owed_up, y.owed_up_start, y.owed_up_len,
          y.upward_notices,
          y.now, y.due, y.arp_due) →

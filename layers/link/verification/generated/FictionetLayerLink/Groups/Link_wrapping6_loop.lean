@@ -6,8 +6,8 @@ public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.discovery_Link_sending6
+public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.write_header
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.ether_type

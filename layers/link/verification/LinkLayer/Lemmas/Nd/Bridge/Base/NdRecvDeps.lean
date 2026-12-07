@@ -22,7 +22,7 @@ import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps`
 
-This file: `resolve6_ndRecv`, `ndRecvDeps`. -/
+This file: `ndRecvDeps`. -/
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerReceive LinkLayerArp LinkLayerNdWire LinkLayerNdCore
 open LinkLayerNdRecv LinkLayerProgress
@@ -30,112 +30,6 @@ open LinkLayerNdRecv LinkLayerProgress
 set_option autoImplicit false
 
 namespace LinkLayerNdBridge
-
-attribute [local instance] LinkLayerNdBridge.instDecidableEqSolicit_linkLayer
-attribute [local instance] LinkLayerNdBridge.instDecidableEqRouters_linkLayer
-attribute [local instance] LinkLayerNdBridge.instDecidableEqQueued_linkLayer
-attribute [local instance] LinkLayerNdBridge.instDecidableEqReach_linkLayer
-
-/-- `NdRecvDeps.resolve6_spec` bridge: when `TimersQuiescent s`, `∃ a, q.nd.assigned a = true`,
-and `(q.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true`, `resolve6` only modifies
-`cache`, `ns_unheld`, `solicit_at`, and `due`, emits only `.collect` / `.resolve`, and preserves
-`(q'.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true`. -/
-private theorem resolve6_ndRecv {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hq : TimersQuiescent s) (hass : ∃ a, q.nd.assigned a = true)
-    (addr : U128)
-    (hall_inc : (q.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true) :
-    ∃ s' es q',
-      discovery.Link.resolve6 Mem s s.now addr = ok s' ∧
-      s' = { s with
-        nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }
-        due := s'.due } ∧
-      (s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX) ∧
-      Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-      (∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ e = .resolve s.now.val (ip6Of addr)) ∧
-      (q'.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true ∧
-      StateInv c s' q' := by
-  have hmcast := (is_multicast_spec addr).1
-  by_cases hskip : addr = 0#u128 ∨ addr = 1#u128 ∨ addr.val / 2 ^ 120 = 0xff
-  · have hcond : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = true := by
-      rcases hskip with h | h | h
-      · simp only [h, decide_true, Bool.true_or]
-      · simp only [h, decide_true, Bool.or_true, Bool.true_or]
-      · simp only [h, decide_true, Bool.or_true]
-    refine ⟨s, [], q, ?_, by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
-      Or.inl rfl, .nil rfl, by simp, hall_inc, inv⟩
-    unfold discovery.Link.resolve6; rw [hmcast, Std.bind_ok, ite_eq_left hcond]
-  · push Not at hskip
-    obtain ⟨haddr_nz, haddr_ne1, haddr_nm⟩ := hskip
-    have hcond_f : (((decide (addr = 0#u128) || decide (addr = 1#u128)) || decide (addr.val / 2 ^ 120 = 0xff))) = false := by
-      simp only [decide_eq_false haddr_nz, decide_eq_false haddr_ne1, decide_eq_false haddr_nm, Bool.or_false]
-    have hasrc_nz : nd.Nd.assigned_source Mem s.nd ≠ ok 0#u128 := by
-      obtain ⟨asrc, hasrc, hnz⟩ := assigned_source_ne_zero_of_assigned inv hass
-      rw [hasrc]; intro h; rw [ok.injEq] at h; exact hnz h
-    -- Phase 1: `if s.now ≥ s.due then timers else ok s` only changes `cache`, `ns_unheld`, `solicit_at`, and `due`, with ZERO RFC steps!
-    have hphase1 : ∃ s1 : ArrayLink,
-        (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
-        s1 = { s with nd := { s.nd with cache := s1.nd.cache, ns_unheld := s1.nd.ns_unheld, solicit_at := s1.nd.solicit_at }, due := s1.due } ∧
-        (s1.nd.solicit_at = s.nd.solicit_at ∨ s1.nd.solicit_at = core.num.U64.MAX) ∧
-        StateInv c s1 q := by
-      by_cases hdue : s.due ≤ s.now
-      · obtain ⟨s1, _, _, timers_quiescent_full_post⟩ :=
-          timers_quiescent_full inv hdue
-        have htim := timers_quiescent_full_post.run
-        have hrs1 := timers_quiescent_full_post.preserved
-        have hquiet1 := timers_quiescent_full_post.quiet
-        obtain ⟨hs1_eq, inv1_q⟩ := hquiet1 (timersQuiescentFull_of_timersQuiescent hq) (fun h => absurd h hasrc_nz)
-        exact ⟨s1, by rw [ite_eq_left hdue]; exact htim, hs1_eq, hrs1.solicit_at, inv1_q⟩
-      · exact ⟨s, by rw [ite_eq_right hdue],
-          by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl, Or.inl rfl, inv⟩
-    obtain ⟨s1, hs1_exec, hs1_eq, hsol1, inv1⟩ := hphase1
-    have hs1_now : s1.now = s.now := by rw [hs1_eq]
-    obtain ⟨s', es, q', resolve6_now_post⟩ :=
-      LinkLayerNdCore.resolve6_now_spec inv1 addr
-    have hrn := resolve6_now_post.run
-    have hruns := resolve6_now_post.runs
-    have hall_none := resolve6_now_post.cache_incomplete
-    obtain ⟨-, -, -, -, -, -, -, -, -, keptShape, keptEvents⟩ := resolve6_now_post.fields_kept
-    have inv' := resolve6_now_post.inv
-    have hs'_eq_s1 := keptShape
-    have hes_kind := keptEvents hass
-    have hs'_eq : s' = { s with
-        nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }
-        due := s'.due } := by
-      rw [hs'_eq_s1, hs1_eq]
-    have hsol' : s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX := by
-      have : s'.nd.solicit_at = s1.nd.solicit_at := by rw [hs'_eq_s1]
-      rw [this]; exact hsol1
-    have hall_inc' : (q'.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true := by
-      cases hc : q.nd.cache (ip6Of addr) with
-      | none => exact hall_none hc
-      | some en =>
-        have hinc : en.reach = .incomplete := by simpa [hc] using hall_inc
-        have hstep_pres : ∀ (qa qb : _root_.Link.Calls.State) (xs : List _root_.Link.Calls.Ev),
-            Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) xs qb →
-            (∀ e ∈ xs, (∃ a, e = .collect s1.now.val a) ∨ e = .resolve s1.now.val (ip6Of addr)) →
-            (qa.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true →
-            (qb.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true := by
-          intro qa qb xs hr hks hpre
-          induction hr with
-          | nil h => subst h; exact hpre
-          | snoc _ hst ih =>
-            have hmid := ih (fun e he => hks e (List.mem_append_left _ he))
-            rcases hks _ (List.mem_append_right _ (List.mem_singleton_self _)) with ⟨a, rfl⟩ | rfl
-            · replace hst := LinkStep.collect_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; obtain rfl := hst.next
-              by_cases ha : ip6Of addr = a
-              · simp [_root_.Link.Calls.NdState.setEntry, ha]
-              · simpa [_root_.Link.Calls.NdState.setEntry, ha] using hmid
-            · replace hst := LinkStep.resolve_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hca := hst.uncached; obtain rfl := hst.next
-              simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry,
-                _root_.Link.Nd.Host.nudStep, hca]
-        exact hstep_pres q q' es hruns hes_kind hall_inc
-    refine ⟨s', es, q', ?_, hs'_eq, hsol', hruns, by simpa [hs1_now] using hes_kind, hall_inc', inv'⟩
-    unfold discovery.Link.resolve6
-    rw [hmcast, Std.bind_ok]
-    simp only [hcond_f, Bool.false_eq_true, ↓reduceIte]
-    rw [hs1_exec, Std.bind_ok, ← hs1_now]
-    exact hrn
 
 /-- Complete instantiation of all fields of `LinkLayerNdRecv.NdRecvDeps`. -/
 theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps c where
@@ -157,7 +51,6 @@ theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps c
   set_dest_pure := LinkLayerNdCore.set_dest_pure
   owe_up_spec := LinkLayerNdCore.owe_up_spec
   owe_up_any_spec := LinkLayerNdCore.owe_up_any_spec
-  drop_oldest_unresolved_spec := LinkLayerNdRecv.drop_oldest_unresolved_dep
   next_due_spec := LinkLayerNdCore.next_due_spec
   found_duplicate_spec := LinkLayerNdCore.found_duplicate_spec
   refresh_deadlines_spec := LinkLayerNdCore.refresh_deadlines_spec
@@ -165,7 +58,6 @@ theorem ndRecvDeps (c : _root_.Link.Calls.Config) : LinkLayerNdRecv.NdRecvDeps c
   group_link_spec := LinkLayerNdWire.group_link_spec
   owe_nd_na_writable := owe_nd_na_writable_bridge
   apply6_spec := apply6_ndRecv
-  resolve6_spec := resolve6_ndRecv
   timers_spec := fun inv hdue_le => by
     obtain ⟨s', es, q', timers_quiescent_full_post⟩ :=
       timers_quiescent_full inv hdue_le

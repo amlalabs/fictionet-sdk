@@ -139,12 +139,33 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
             from_at := from_append hfrom hfrom2, runs := runs_append (runs_single_step hstep) hrun2,
             done := hdone }⟩
     | nil =>
-      -- Priority 2: ready owedNa
+      -- Priority 2: ready owedNa (including any known-source queued NA under `answerOnlyKnownNs`)
       by_cases hready_ex : ∃ s ∈ q.nd.owedNa,
-          isUnspecified s.ip.src = true ∨ (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true
+          c.answerOnlyKnownNs = true ∨ isUnspecified s.ip.src = true ∨
+          (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true
       · obtain ⟨s, hs, hready⟩ := hready_ex
-        obtain ⟨e, q', sim_step_na_post⟩ := sim_step_na si hs hready
-        have hstep := sim_step_na_post.step
+        obtain ⟨es, q', sim_step_na_post⟩ : ∃ es q', SimStepNaPost c dom rdom q cur_t es q' := by
+          by_cases hexp : (q.nd.own.any fun o => o.address == s.target && o.anycast) = true ∧
+              s.received + maxAnycastDelayTime < cur_t
+          · by_cases hcr : isUnspecified s.ip.src = true ∨
+                (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true
+            · exact absurd ⟨si.ipv6_enabled,
+                Or.inr (Or.inr (Or.inr (Or.inl ⟨s, hs, hexp.1, hcr, hexp.2⟩)))⟩ si.not_overdue
+            · push Not at hcr
+              have hspec : isUnspecified s.ip.src = false := Bool.eq_false_iff.mpr hcr.1
+              have hunres : (q.nd.cache s.ip.src).all (·.reach == .incomplete) = true := by
+                cases hc : q.nd.cache s.ip.src with
+                | none => rfl
+                | some en =>
+                  have hne := hcr.2
+                  rw [hc] at hne
+                  simp only [Option.any_some, bne_iff_ne, ne_eq, not_not] at hne
+                  simp [Option.all_some, hne]
+              exact sim_step_expire_anycast si hs hexp.1 hexp.2 hspec hunres
+          · refine sim_step_na si hs (fun hany => ?_) hready
+            by_contra hlt
+            exact hexp ⟨hany, by omega⟩
+        have hruns := sim_step_na_post.runs
         have hrq := sim_step_na_post.routers_eq
         have hown := sim_step_na_post.own
         have hfrom := sim_step_na_post.from_time
@@ -155,15 +176,15 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
         have hfrom2 := ih_post.from_at
         have hrun2 := ih_post.runs
         have hdone := ih_post.done
-        exact ⟨[e] ++ ext, q_fin,
-            { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
+        exact ⟨es ++ ext, q_fin,
+            { own := own_append hown hown2,
               from_at := from_append hfrom hfrom2,
-              runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩
+              runs := runs_append hruns hrun2, done := hdone }⟩
       · have hno_ready_all : ∀ s ∈ q.nd.owedNa,
             isUnspecified s.ip.src = false ∧ (q.nd.cache s.ip.src).any (·.reach != .incomplete) = false := by
           intro s hs
           have hnot : ¬ (isUnspecified s.ip.src = true ∨ (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true) :=
-            fun hc => hready_ex ⟨s, hs, hc⟩
+            fun hc => hready_ex ⟨s, hs, Or.inr hc⟩
           push Not at hnot
           exact ⟨Bool.eq_false_iff.mpr hnot.1, Bool.eq_false_iff.mpr hnot.2⟩
         -- Priority 3: unresolved owedNa with cache = none and no cooldown running
@@ -337,7 +358,7 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                       simp only [dls, simDeadlines, List.mem_append, List.mem_map]
                       right; exact ⟨(a, act), hmem, rfl⟩
                     have h1 := hm_min _ (List.mem_append_left _ (List.mem_append_left _ hdl_mem)); omega
-                  · exact hready_ex ⟨s, hs, hready⟩
+                  · exact hready_ex ⟨s, hs, Or.inr hready⟩
                   · have hdl_mem : d ∈ rls := List.mem_filterMap.mpr ⟨a, si.routers_dom a d hra, hra⟩
                     have h1 := hm_min _ (List.mem_append_left _ (List.mem_append_right _ hdl_mem)); omega
               by_cases hrl : m ∈ rls

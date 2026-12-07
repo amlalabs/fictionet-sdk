@@ -106,7 +106,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     replace h2 := LinkStep.arpResolutionFailed_iff.mp h2
     obtain rfl := h2.next
     exact { h with owedUp_perm := h.owedUp_perm.append_right _ }
-  | nd _ _ _ _ _ _ _ => exact step_agree_nd h h1 h2
+  | nd _ _ _ _ _ _ _ _ => exact step_agree_nd h h1 h2
   | na t s reply opts ip icmp r w =>
     replace h1 := LinkStep.na_iff.mp h1
     obtain ⟨pre₁, post₁, m₁, h1⟩ := h1
@@ -275,6 +275,68 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     have hse := h.setEntry_agree t a none false
     exact { hse with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
                      missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+  | evict t cl a =>
+    replace h1 := LinkStep.evict_iff.mp h1
+    obtain ⟨m₁, h1⟩ := h1
+    replace h2 := LinkStep.evict_iff.mp h2
+    obtain ⟨m₂, h2⟩ := h2
+    have hse := h.setEntry_agree t a none false
+    have hmd := h.missedAt_eq t h1.missed h2.missed
+    have hb1 := h1.body
+    have hb2 := h2.body
+    cases cl with
+    | peer =>
+      obtain ⟨_, _, _, _, _, rfl⟩ := hb1
+      obtain ⟨_, _, _, _, _, rfl⟩ := hb2
+      exact { hse with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
+    | send =>
+      rcases hb1 with ⟨e1, hc1, hst1, _, _, rfl⟩ | ⟨e1, hc1, hinc1, _, rfl⟩ <;>
+        rcases hb2 with ⟨e2, hc2, hst2, _, _, rfl⟩ | ⟨e2, hc2, hinc2, _, rfl⟩
+      · exact { hse with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
+      · rw [h.cache_eq] at hc1; rw [hc1, Option.some.injEq] at hc2; subst hc2; rw [hst1] at hinc2; cases hinc2
+      · rw [h.cache_eq] at hc1; rw [hc1, Option.some.injEq] at hc2; subst hc2; rw [hinc1] at hst2; cases hst2
+      · exact { hse with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
+                         owedUp_perm := by dsimp only; exact h.owedUp_perm.append_right _,
+                         missedDeadline_eq := hmd }
+    | router =>
+      rcases hb1 with ⟨e1, hc1, hinc1, _, rfl⟩ | ⟨e1, hc1, hne1, rfl⟩ | ⟨hc1, _, rfl⟩ <;>
+        rcases hb2 with ⟨e2, hc2, hinc2, _, rfl⟩ | ⟨e2, hc2, hne2, rfl⟩ | ⟨hc2, _, rfl⟩
+      · exact { hse with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
+                         owedUp_perm := by dsimp only; exact h.owedUp_perm.append_right _,
+                         missedDeadline_eq := hmd }
+      · rw [h.cache_eq] at hc1; rw [hc1, Option.some.injEq] at hc2; subst hc2
+        rcases hne2 with h' | h' | h' | h' <;> rw [hinc1] at h' <;> cases h'
+      · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
+      · rw [h.cache_eq] at hc1; rw [hc1, Option.some.injEq] at hc2; subst hc2
+        rcases hne1 with h' | h' | h' | h' <;> rw [hinc2] at h' <;> cases h'
+      · exact { hse with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
+      · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
+      · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
+      · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
+      · exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
+  | retargetNa t s mac =>
+    replace h1 := LinkStep.retargetNa_iff.mp h1
+    obtain ⟨pre1, post1, m₁, h1⟩ := h1
+    replace h2 := LinkStep.retargetNa_iff.mp h2
+    obtain ⟨pre2, post2, m₂, h2⟩ := h2
+    have hmd := h.missedAt_eq t h1.missed h2.missed
+    have hs1 := h1.owed_split
+    have hs2 := h2.owed_split
+    obtain rfl := h1.next
+    obtain rfl := h2.next
+    have hperm : (pre1 ++ { s with replyMac := some mac } :: post1).Perm
+        (pre2 ++ { s with replyMac := some mac } :: post2) := by
+      have hp1 : (s :: (pre1 ++ post1)).Perm (s :: (pre2 ++ post2)) := by
+        have ha : (s :: (pre1 ++ post1)).Perm (pre1 ++ s :: post1) := List.perm_middle.symm
+        have hb : (pre2 ++ s :: post2).Perm (s :: (pre2 ++ post2)) := List.perm_middle
+        have hmid : (pre1 ++ s :: post1).Perm (pre2 ++ s :: post2) := by
+          rw [← hs1, ← hs2]; exact h.owedNa_perm
+        exact ha.trans (hmid.trans hb)
+      have hpp := (List.perm_cons s).mp hp1
+      exact List.perm_middle.trans (((List.perm_cons _).mpr hpp).trans List.perm_middle.symm)
+    exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
+                   owedNa_perm := hperm,
+                   missedDeadline_eq := hmd }
   | collectDest d =>
     subst h1; subst h2
     exact { h with dest_eq := by dsimp only; rw [h.dest_eq] }
@@ -529,12 +591,12 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
   | ipv6DisabledDrop _ _ => replace h := LinkStep.ipv6DisabledDrop_iff.mp h; obtain rfl := h.next; rfl
   | tick t => obtain ⟨-, -, -, rfl⟩ := h; rfl
   | arpResolutionFailed _ => replace h := LinkStep.arpResolutionFailed_iff.mp h; obtain rfl := h.next; rfl
-  | nd _ _ t _ _ out _ =>
+  | nd _ _ t _ _ out _ _ =>
     replace h := LinkStep.nd_iff.mp h
     obtain ⟨_, h⟩ := h
     have hrest := h.outcome
     cases out with
-    | discard => obtain ⟨-, rfl⟩ := hrest; rfl
+    | discard => obtain rfl := h.discard_next; rfl
     | accept _ _ => obtain ⟨_, -, -, rfl⟩ := hrest; rfl
     | routerRedirect => cases hrest
   | na t _ _ _ _ _ _ _ => replace h := LinkStep.na_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
@@ -557,6 +619,13 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     · simp only [hmc, Bool.false_eq_true, ↓reduceIte] at hrest
       obtain ⟨_, _, -, -, -, -, rfl⟩ := hrest; split <;> rfl
   | collect t _ => replace h := LinkStep.collect_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
+  | evict t cl _ =>
+    replace h := LinkStep.evict_iff.mp h; obtain ⟨_, h⟩ := h; have hb := h.body
+    cases cl with
+    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; rfl
+    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
+    | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  | retargetNa t _ _ => replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
   | collectDest _ => subst h; rfl
   | collectRouter t _ => replace h := LinkStep.collectRouter_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
   | routerExpires t _ => replace h := LinkStep.routerExpires_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl

@@ -223,6 +223,16 @@ theorem nd_step_silent_of_dropUnresolvedNa {c : _root_.Link.Calls.Config} {t : N
     SilentAt c t (.dropUnresolvedNa t sol) :=
   ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
 
+theorem nd_step_silent_of_evict {c : _root_.Link.Calls.Config} {t : Nat}
+    {cl : _root_.Link.Calls.EvictClaim} {a : _root_.Link.Nd.Ip6} :
+    SilentAt c t (.evict t cl a) :=
+  ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
+
+theorem nd_step_silent_of_retargetNa {c : _root_.Link.Calls.Config} {t : Nat}
+    {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac} :
+    SilentAt c t (.retargetNa t sol mac) :=
+  ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
+
 /-! ### `nd.redirect_learn` vs `Link.Nd.Host.redirectLearn` (RFC 4861 §8.3) -/
 
 /-- A valid Redirect for `target` and `destination` with Target Link-Layer

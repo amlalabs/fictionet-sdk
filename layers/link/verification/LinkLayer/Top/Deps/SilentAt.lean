@@ -200,6 +200,10 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     exact silentAt_step_preserves_not_overdue_collectDest hstep hsil hnm hnod hnd_own hmatch
   | collect t0 a =>
     exact silentAt_step_preserves_not_overdue_collect hstep hsil hnm hnod hnd_own hmatch
+  | evict t0 cl a =>
+    exact silentAt_step_preserves_not_overdue_evict hstep hsil hnm hnod hnd_own hmatch
+  | retargetNa t0 sol mac =>
+    exact silentAt_step_preserves_not_overdue_retargetNa hstep hsil hnm hnod hnd_own hmatch
   | collectRouter t0 a =>
     exact silentAt_step_preserves_not_overdue_collectRouter hstep hsil hnm hnod hnd_own hmatch
   | routerExpires t0 a =>
@@ -218,7 +222,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
     exact silentAt_step_preserves_not_overdue_resolve hstep hsil hnm hnod hnd_own hmatch
   | age t0 own' reports =>
     exact silentAt_step_preserves_not_overdue_age hstep hsil hnm hnod hnd_own hmatch
-  | ipv6DisabledDrop _ _ | nd _ _ _ _ _ _ _ | deviceRefusedSend _ _ _ | deviceRefusedOwn _ _ | bareIpIn _ _ =>
+  | ipv6DisabledDrop _ _ | nd _ _ _ _ _ _ _ _ | deviceRefusedSend _ _ _ | deviceRefusedOwn _ _ | bareIpIn _ _ =>
     cases hsil.below_nil
   | send6 _ _ _ _ _ | address4 _ | request _ _ _ _ | confirm _ _ | queryReport _ _
   | queryParameters _ | sendRefused _ _ _ =>

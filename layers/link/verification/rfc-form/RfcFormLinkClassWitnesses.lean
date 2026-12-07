@@ -277,7 +277,7 @@ theorem ra_anchor {c : Config} {n n' : NdState} {t : Nat} {ip : IpFields} {icmp 
       if (if advertisedTime (retrans.getD 0) maxRetransTimer = 0 then n.vars.retransTimer
           else advertisedTime (retrans.getD 0) maxRetransTimer) ≠ n.vars.retransTimer
       then t else n.retransChangedAt := by
-  obtain ⟨sample, vars', -, hv, ⟨-, -, -, rfl⟩ | ⟨-, rfl⟩⟩ := h <;> (subst hv; rfl)
+  obtain ⟨sample, vars', -, hv, -, ⟨-, -, -, rfl⟩ | ⟨-, rfl⟩⟩ := h <;> (subst hv; rfl)
 
 /-- Positive: an RA that changes RetransTimer from 1000 to 500 moves the
 anchor to its arrival. -/
@@ -772,9 +772,9 @@ theorem ra_full_two_omits_and_keeps_redirect :
       n'.routers r3Ll = none ∧ n'.routers xLl = some 5000 ∧ n'.routers yLl = some 6000 ∧
       n'.dest destD = some r3Ll ∧ n'.cache r3Ll = some ⟨.stale, some r3Mac, true⟩ ∧
       n'.vars.curHopLimit = 64 ∧ n'.ras = [1000] := by
-  refine ⟨_, ⟨30000, _, rok30000, rfl, Or.inl ⟨by simp [twoLiveRouters, raIp, show r3Ll ≠ xLl by decide,
-    show r3Ll ≠ yLl by decide], by decide, twoLiveRouters_full2, rfl⟩⟩, ?_⟩
-  simp [twoLiveRouters, raIp, State.initial, NdState.setObservedEntry, NdState.setEntry,
+  refine ⟨_, ⟨30000, _, rok30000, rfl, ⟨by simp, Or.inl ⟨by simp [twoLiveRouters, raIp, show r3Ll ≠ xLl by decide,
+    show r3Ll ≠ yLl by decide], by decide, twoLiveRouters_full2, rfl⟩⟩⟩, ?_⟩
+  simp [NdState.observe, twoLiveRouters, raIp, State.initial, NdState.setObservedEntry, NdState.setEntry,
     raLearn, slla, ethLinkAddr, raVariables, r3Mac, show r3Ll ≠ xLl by decide,
     show r3Ll ≠ yLl by decide, show yLl ≠ xLl by decide]
   decide
@@ -785,9 +785,9 @@ theorem ra_three_places_adds_and_cannot_omit :
       (.ra none false false 1800 none none) [] n' ∧ n'.routers r3Ll = some (1000 + 1000 * 1800)) ∧
     (∀ n', Accepts xRouters3 twoLiveRouters 1000 (raIp r3Ll) []
       (.ra none false false 1800 none none) [] n' → n'.routers r3Ll ≠ none) := by
-  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, Or.inr ⟨fun ⟨_, _, hf⟩ => twoLiveRouters_not_full3 hf, rfl⟩⟩,
+  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, ⟨by simp, Or.inr ⟨fun ⟨_, _, hf⟩ => twoLiveRouters_not_full3 hf, rfl⟩⟩⟩,
     by simp [twoLiveRouters, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]⟩, ?_⟩
-  rintro n' ⟨_, _, -, rfl, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
+  rintro n' ⟨_, _, -, rfl, -, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
   · exact (twoLiveRouters_not_full3 hf).elim
   · simp [twoLiveRouters, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]
 
@@ -795,7 +795,7 @@ theorem ra_three_places_adds_and_cannot_omit :
 theorem ra_full_two_refreshes_listed :
     ∀ n', Accepts xRouters2 twoLiveRouters 1000 (raIp xLl) []
       (.ra none false false 9 none none) [] n' → n'.routers xLl = some (1000 + 1000 * 9) := by
-  rintro n' ⟨_, _, -, rfl, ⟨hnone, -⟩ | ⟨-, rfl⟩⟩
+  rintro n' ⟨_, _, -, rfl, -, ⟨hnone, -⟩ | ⟨-, rfl⟩⟩
   · simp [twoLiveRouters, raIp] at hnone
   · simp [twoLiveRouters, raIp, routerUpdate]
 
@@ -806,7 +806,7 @@ theorem ra_expired_slot_adds_and_expiry_drops_dest :
     (∃ q', Step xRouters2 { State.initial xRouters2 with nd := oneExpiredRouter }
       (.routerExpires 1000 yLl) q' ∧ q'.nd.routers yLl = none ∧ q'.nd.dest destD = none) := by
   refine ⟨?_, ?_⟩
-  · rintro n' ⟨_, _, -, rfl, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
+  · rintro n' ⟨_, _, -, rfl, -, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
     · exact (oneExpiredRouter_not_full2 hf).elim
     · simp [oneExpiredRouter, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]
   · obtain ⟨m, hm⟩ := exists_missedAt xRouters2 oneExpiredRouter 1000
@@ -821,7 +821,7 @@ theorem genuine_router_removal_drops_dest :
       (.na false true true yLl) [] n' ∧ n'.routers yLl = none ∧ n'.dest destD = none) := by
   let r := naUpdate false true true (tlla []) (oneExpiredRouter.cache yLl)
   let nNa := (oneExpiredRouter.setObservedEntry 1000 yLl r.1 (r.1.any (·.reach == .reachable))).act yLl r.2
-  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, Or.inr ⟨fun ⟨_, hpos, _⟩ => Nat.lt_irrefl 0 hpos, rfl⟩⟩,
+  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, ⟨by simp, Or.inr ⟨fun ⟨_, hpos, _⟩ => Nat.lt_irrefl 0 hpos, rfl⟩⟩⟩,
     by simp [oneExpiredRouter, raIp, routerUpdate, show yLl ≠ xLl by decide],
     by simp [oneExpiredRouter, raIp, routerUpdate, DestinationCache.dropRouter, show yLl ≠ xLl by decide]⟩,
     ⟨nNa, ?_, ?_, ?_⟩⟩
@@ -829,6 +829,112 @@ theorem genuine_router_removal_drops_dest :
   · simp [nNa, r, oneExpiredRouter, NdState.act, NdState.setObservedEntry, NdState.setEntry, naUpdate, tlla]
   · simp [nNa, r, oneExpiredRouter, NdState.act, NdState.setObservedEntry, NdState.setEntry, naUpdate, tlla,
       DestinationCache.dropRouter]
+
+/-! ## Known-only solicited replies and claim-governed cache eviction -/
+
+private def knownOnlyConfig : Config :=
+  { Checks.x with answerOnlyKnownNs := true, allowClaimEviction := true }
+
+private def otherMac : Mac := #v[0x02, 0x00, 0x00, 0x00, 0x00, 0x09]
+
+private def assignedWithCache (cache : Ip6 → Option Entry) : NdState :=
+  { (State.initial knownOnlyConfig).nd with
+    own := [⟨xLl, false, .assigned true, none, none⟩]
+    cache := cache }
+
+/-- Positive: under `answerOnlyKnownNs`, a unicast NS without SLLA from an
+uncached source queues no Neighbor Advertisement. -/
+theorem ns_unknown_without_slla_owes_nothing {n' : NdState} {icmp : Bytes}
+    (h : Accepts knownOnlyConfig (assignedWithCache fun _ => none) 10
+      ⟨yLl, xLl, 255, [], 0, none⟩ icmp (.ns xLl) [] n') :
+    n'.owedNa = [] := by
+  have hunspec : isUnspecified yLl = false := by decide
+  simp [Accepts, NdState.WithObservation, NdState.observe, knownOnlyConfig, hunspec, nsReplyMac, slla, assignedWithCache, NdState.test,
+    NdState.assigned] at h
+  subst h
+  rfl
+
+/-- Positive: when the received SLLA differs from the cached MAC, the SLLA
+takes precedence as the queued reply MAC. -/
+theorem ns_known_slla_overrides_cached_mac {n' : NdState} {icmp : Bytes}
+    (h : Accepts knownOnlyConfig
+      (assignedWithCache fun a => if a = yLl then some ⟨.stale, some Link.HostModel.yMac, false⟩ else none)
+      10 ⟨yLl, xLl, 255, [], 0, none⟩ icmp (.ns xLl) [.sourceLinkAddr otherMac.toList] n') :
+    n'.owedNa = [⟨10, ⟨yLl, xLl, 255, [], 0, none⟩, icmp, xLl, some otherMac⟩] := by
+  have hunspec : isUnspecified yLl = false := by decide
+  have hslla : slla [.sourceLinkAddr otherMac.toList] = some otherMac := by decide
+  simp [Accepts, NdState.WithObservation, NdState.observe, knownOnlyConfig, hunspec, nsReplyMac, hslla, assignedWithCache, NdState.test,
+    NdState.assigned, State.initial] at h
+  subst h
+  rfl
+
+/-- Positive & negative: a cache-only unicast solicitation retains its stored
+reply MAC even after the peer's cache entry is evicted, accepting emission to
+that MAC and refusing any other MAC. -/
+theorem pending_reply_mac_survives_cache_eviction {n1 : NdState} {icmp : Bytes}
+    (hacc : Accepts knownOnlyConfig
+      (assignedWithCache fun a => if a = yLl then some ⟨.stale, some Link.HostModel.yMac, false⟩ else none)
+      10 ⟨yLl, xLl, 255, [], 0, none⟩ icmp (.ns xLl) [] n1) :
+    ∃ s ∈ n1.owedNa,
+      let nEvicted := n1.setEntry 20 yLl none false
+      nEvicted.cache yLl = none ∧
+      NaUnicastDstOk knownOnlyConfig nEvicted s ⟨xLl, yLl, 255, [], 0, none⟩
+        ⟨Link.HostModel.yMac, Link.HostModel.xMac, none, .typed etherTypeIPv6 []⟩ ∧
+      ¬ NaUnicastDstOk knownOnlyConfig nEvicted s ⟨xLl, yLl, 255, [], 0, none⟩
+        ⟨otherMac, Link.HostModel.xMac, none, .typed etherTypeIPv6 []⟩ := by
+  have hunspec : isUnspecified yLl = false := by decide
+  simp [Accepts, NdState.WithObservation, NdState.observe, knownOnlyConfig, hunspec, nsReplyMac, slla, assignedWithCache, NdState.test,
+    NdState.assigned, State.initial] at hacc
+  subst hacc
+  refine ⟨⟨10, ⟨yLl, xLl, 255, [], 0, none⟩, icmp, xLl, some Link.HostModel.yMac⟩,
+    by simp, by simp [NdState.setEntry], ?_, ?_⟩
+  · intro _
+    simp [knownOnlyConfig, NdState.setEntry]
+  · intro hbad
+    have hnmc : isMulticast yLl = false := by decide
+    have h := hbad hnmc
+    simp [knownOnlyConfig] at h
+    exact (by decide : Link.HostModel.yMac ≠ otherMac) h.1
+
+/-- Negative: no claim may evict an address on the Default Router List. -/
+theorem evict_protects_listed_router (claim : EvictClaim) (q q' : State) (t : Nat)
+    (hlisted : (q.nd.routers yLl).isSome = true) :
+    ¬ Step knownOnlyConfig q (.evict t claim yLl) q' := by
+  rintro ⟨-, -, hnone, -⟩
+  cases hr : q.nd.routers yLl <;> simp [hr] at hlisted hnone
+
+/-- Positive & negative: only the router claim may evict a cooling-down failed
+entry (`cache = none`, `failedUntil = some _`); peer and send claims cannot. -/
+theorem evict_cooldown_router_only (q' : State) :
+    let qCool : State :=
+      { State.initial knownOnlyConfig with
+        nd := { (State.initial knownOnlyConfig).nd with
+          failedUntil := fun a => if a = yLl then some 5000 else none
+          routers := fun a => if a = xLl then some 5000 else none } }
+    (∃ q1, Step knownOnlyConfig qCool (.evict 100 (.router xLl) yLl) q1 ∧ q1.nd.failedUntil yLl = none) ∧
+    ¬ Step knownOnlyConfig qCool (.evict 100 (.send xLl) yLl) q' ∧
+    ¬ Step knownOnlyConfig qCool (.evict 100 (.peer xLl) yLl) q' := by
+  intro qCool
+  refine ⟨?_, ?_, ?_⟩
+  · refine ⟨{ qCool.at 100 with nd := { qCool.nd with
+        failedUntil := fun x => if x = yLl then none else qCool.nd.failedUntil x
+        missedDeadline := false } }, ?_, by simp⟩
+    refine ⟨by simp [qCool, State.initial], rfl,
+      by simp [qCool, show yLl ≠ xLl by decide],
+      ⟨by decide, by simp [qCool]⟩, false, ?_, Or.inr (Or.inr ⟨by simp [qCool, State.initial],
+        by simp [qCool], rfl⟩)⟩
+    simp [missedAt, qCool, State.initial, NdState.Overdue, NdState.test]; omega
+  · rintro ⟨-, -, -, -, -, -, ⟨en, hca, -⟩ | ⟨en, hca, -⟩⟩ <;>
+      simp [qCool, State.initial] at hca
+  · rintro ⟨-, -, -, -, -, -, ⟨en, hca, -⟩⟩
+    simp [qCool, State.initial] at hca
+
+/-- A claim naming an unlisted router cannot evict a cache entry. -/
+theorem evict_refuses_unlisted_requester (q q' : State) (t : Nat) (requester victim : Ip6)
+    (unlisted : q.nd.routers requester = none) :
+    ¬ Step knownOnlyConfig q (.evict t (.router requester) victim) q' := by
+  rintro ⟨-, -, -, ⟨-, listed⟩, -⟩
+  simp [unlisted] at listed
 
 end ClassWitnesses
 end Calls

@@ -376,7 +376,7 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
           | false =>
             obtain ⟨sl2, hsl2, hsl2v⟩ := LinkStationSend.ok_of_spec
               (Slice.update_spec s.owed.to_slice idx
-                (Owed.Nd { out with destination := dst, «to» := link, anycast_at := w, target_link := .Known })
+                (Owed.Nd { out with destination := dst, «to» := link, anycast_at := w })
                 (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
             let s1 : ArrayLink := { s with owed := arrayMutBack s.owed sl2 }
             obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))

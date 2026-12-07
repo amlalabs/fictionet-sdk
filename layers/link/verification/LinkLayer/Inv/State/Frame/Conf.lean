@@ -25,6 +25,7 @@ inductive ConfFld where
   | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | loopbackC | loopbackS
   | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxRoutersEq | maxOwedUpEq | upwardNoticesLe
   | maxResolutionOwedUpEq | supportsLifetimesEq | unreachableEq | unreachablePos
+  | answerOnlyKnownNsEq | allowClaimEvictionEq
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -54,6 +55,8 @@ def ConfFld.reads : ConfFld → List Part
   | .upwardNoticesLe => [.upwardNotices]
   | .maxResolutionOwedUpEq => []
   | .supportsLifetimesEq => []
+  | .answerOnlyKnownNsEq => []
+  | .allowClaimEvictionEq => []
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
 def ConfFld.specReads : ConfFld → List SpecPart
@@ -82,6 +85,8 @@ def ConfFld.specReads : ConfFld → List SpecPart
   | .upwardNoticesLe => []
   | .maxResolutionOwedUpEq => []
   | .supportsLifetimesEq => []
+  | .answerOnlyKnownNsEq => []
+  | .allowClaimEvictionEq => []
 
 /-- Whether `f` reads a part in `changed` or `specChanged`. -/
 def ConfFld.Touched (f : ConfFld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
@@ -115,6 +120,8 @@ def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .maxResolutionOwedUpEq => c.resolutionOwedUp = some 32
   | .upwardNoticesLe => s.upward_notices.val ≤ 16
   | .supportsLifetimesEq => c.supportsLifetimes = false
+  | .answerOnlyKnownNsEq => c.answerOnlyKnownNs = true
+  | .allowClaimEvictionEq => c.allowClaimEviction = true
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
 theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -147,6 +154,8 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | maxResolutionOwedUpEq => exact h.maxResolutionOwedUp_eq
   | upwardNoticesLe => exact h.upward_notices_le
   | supportsLifetimesEq => exact h.supportsLifetimes_eq
+  | answerOnlyKnownNsEq => exact h.answerOnlyKnownNs_eq
+  | allowClaimEvictionEq => exact h.allowClaimEviction_eq
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
@@ -257,6 +266,12 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [ConfFld.holds] at h ⊢
     exact h
   | supportsLifetimesEq =>
+    simp only [ConfFld.holds] at h ⊢
+    exact h
+  | answerOnlyKnownNsEq =>
+    simp only [ConfFld.holds] at h ⊢
+    exact h
+  | allowClaimEvictionEq =>
     simp only [ConfFld.holds] at h ⊢
     exact h
 

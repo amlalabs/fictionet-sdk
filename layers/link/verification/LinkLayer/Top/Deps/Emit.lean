@@ -210,9 +210,9 @@ structure A1EmitCorePost (c : _root_.Link.Calls.Config) (s3 : ArrayLink) (q_r : 
 A1), as one event of the reading; when no Duplicate Address Detection
 solicitation is ready, that event is not one. -/
 theorem a1_emit_core {c : _root_.Link.Calls.Config} {s3 : ArrayLink} {q_r : _root_.Link.Calls.State}
-    {now : U64} {ready len : Usize} (inv_r : StateInv c s3 q_r) (hsol_r : SolicitAtInv s3)
+    {now : U64} {len : Usize} (inv_r : StateInv c s3 q_r) (hsol_r : SolicitAtInv s3)
     (hadv3 : fictionet_layer_link.Link.advance Mem s3 now = ok s3)
-    (hready : discovery.Link.ready_owed_offset Mem s3 = ok ready) (hreq_eq : ready = s3.owed_len)
+    (hreq_eq : s3.owed_len = 0#usize)
     (hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len) (hlen_pos : len > 0#usize)
     (hmax_s3 : max s3.now.val (min now.val (U64.max - 1)) = s3.now.val)
     (out : Slice U8) (hout_len : out.length = len.val) :
@@ -235,7 +235,7 @@ theorem a1_emit_core {c : _root_.Link.Calls.Config} {s3 : ArrayLink} {q_r : _roo
   have hemit : linkLayer.emit s3 now out = ok (s'', out') := by
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s3 now out = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-    rw [hadv3, Std.bind_ok, hready, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hreq_eq),
+    rw [hadv3, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hreq_eq),
       hwnr, Std.bind_ok]
     simp
   refine ⟨s'', out', [ev], q'', { run := hemit,
@@ -272,10 +272,10 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
       fictionet_interface_packets.LinkCall
       fictionet_interface_packets.LinkAnswer
       fictionet_interface_datagrams.SendRefusal)}
-    {now : U64} {ready len dad : Usize}
+    {now : U64} {len dad : Usize}
     (hrel_h : TopRel c s3 (l ++ es_all) h)
     (hadv3 : fictionet_layer_link.Link.advance Mem s3 now = ok s3)
-    (hready : discovery.Link.ready_owed_offset Mem s3 = ok ready) (hreq_eq : ready = s3.owed_len)
+    (hreq_eq : s3.owed_len = 0#usize)
     (hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len) (hlen_pos : len > 0#usize)
     (hnow_le : min now.val (U64.max - 1) ≤ s3.now.val)
     (hdad : discovery.Link.ready_dad Mem s3 s3.now = ok dad) (hdlt : dad.val < s3.nd.own_len.val) :
@@ -299,7 +299,7 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
   constructor
   · intro out hout_len
     obtain ⟨s'', out', es_w, q'', a1_emit_core_post⟩ :=
-      a1_emit_core inv_r hsol_r hadv3 hready hreq_eq hlen_s3 hlen_pos hmax_s3 out hout_len
+      a1_emit_core inv_r hsol_r hadv3 hreq_eq hlen_s3 hlen_pos hmax_s3 out hout_len
     have hemit := a1_emit_core_post.run
     have hout'_len := a1_emit_core_post.out_len
     have hrun_w := a1_emit_core_post.runs
@@ -326,10 +326,8 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
     have hon' := finish_topRel_post.on_time
     exact ⟨s'', out', es_em, hemit, hout'_len, hrel'', hat', hon'⟩
   · intro f
-    have hready' : discovery.Link.ready_owed_offset Mem s3 = ok s3.owed_len := by
-      rw [hready, hreq_eq]
     obtain ⟨s_u, es_u, q_u, dad_unsent_post⟩ :=
-      dad_unsent_spec inv_r hsol_r now hnow_le hready' dad hdad hdlt f
+      dad_unsent_spec inv_r hsol_r now hnow_le hreq_eq dad hdad hdlt f
     have hun := dad_unsent_post.run
     have hrun_u := dad_unsent_post.runs
     have hbu := dad_unsent_post.below_eq
@@ -359,7 +357,7 @@ theorem a1_dad_parts {c : _root_.Link.Calls.Config} {s3 : ArrayLink}
 theorem arp_output_at {c : _root_.Link.Calls.Config}
     {emission : ArrayLink} {state : _root_.Link.Calls.State} (valid : StateInv c emission state)
     (now : U64) (heldClock : min now.val (U64.max - 1) ≤ emission.now.val)
-    (ready : discovery.Link.ready_owed_offset Mem emission = ok emission.owed_len)
+    (ready : emission.owed_len = 0#usize)
     (noNd : discovery.Link.nd_ready_len Mem emission emission.now = ok 0#usize)
     (recheck : Link.request_header Mem emission = ok (some ⟨MIN_FRAME, (), 0#usize⟩, emission)) :
     (∀ out, linkLayer.emit emission now out = Link.write_request Mem emission out) ∧
@@ -404,14 +402,14 @@ theorem arp_output_at {c : _root_.Link.Calls.Config}
   · intro out
     change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem emission now out = _
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-    rw [noAdvance, Std.bind_ok, ready, Std.bind_ok, ite_eq_left rfl, ndNoOutput, Std.bind_ok]
+    rw [noAdvance, Std.bind_ok, ite_eq_left ready, ndNoOutput, Std.bind_ok]
     rfl
   · intro refusal scratch back scratchRead
     change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem emission now refusal = _
     unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
-    rw [noAdvance, Std.bind_ok, ready, Std.bind_ok, ite_eq_left rfl, dadRead, Std.bind_ok, ite_eq_right dadNone]
+    rw [noAdvance, Std.bind_ok, ite_eq_left ready, dadRead, Std.bind_ok, ite_eq_right dadNone]
     unfold Link.drop_unsent
-    rw [ite_eq_left rfl, noNd, Std.bind_ok, ite_eq_right (by decide : ¬ 0#usize > 0#usize),
+    rw [ite_eq_left ready, noNd, Std.bind_ok, ite_eq_right (by decide : ¬ 0#usize > 0#usize),
       recheck, Std.bind_ok]
     have fits : MIN_FRAME ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
       have size : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by

@@ -96,3 +96,50 @@ is, why, and whether it is meant to go away. Kinds are as in
   Lets jumbo Ethernet links (such as a 9000-octet link) accept Router
   Advertisement MTU options up to the configured device MTU at no extra cost.
 - **Goes away:** no.
+
+## Solicited Neighbor Advertisements answered only with a known link address
+
+- **Does:** a Neighbor Solicitation for an assigned address is answered at the
+  all-nodes multicast address when the source is unspecified, else at its Source
+  Link-Layer Address option when present (taking precedence over any cached link
+  address), else at the link-layer address already held in the Neighbor Cache.
+  With neither option nor resolved Neighbor Cache entry, the advertisement is
+  dropped and no address resolution starts (`answerOnlyKnownNs`). A queued
+  unicast advertisement retains the chosen link address if the cache entry is
+  later evicted, and refreshes it when the cache later holds a resolved link
+  address.
+- **RFC 4861 section 7.2.4:** when a unicast Neighbor Solicitation carries no
+  Source Link-Layer Address and the Neighbor Cache has no entry for the source,
+  a node starts multicast address resolution to determine the neighbor's link
+  address before sending the solicited Neighbor Advertisement.
+- **Kind:** Departs.
+- **Why:** Linux `ndisc_recv_ns` (`net/ipv6/ndisc.c`) answers only through a
+  neighbor entry it holds and does not let an uncached peer solicitation trigger
+  outbound address resolution or fill the reply queue with unresolved frames.
+- **Goes away:** no.
+
+## Bounded Neighbor Cache eviction by claim and router protection
+
+- **Does:** when the Neighbor Cache is full, a new entry takes a place according
+  to its claim (`nd::Claim`, `allowClaimEviction`): a peer's message takes only
+  an empty or idle `STALE` place; a send of this host's also takes an
+  `INCOMPLETE` place (oldest first); a send or message for a router on the
+  Default Router List may take any non-router place (including `REACHABLE`,
+  `DELAY`, `PROBE`, or a cooling-down failed entry). Entries of routers on the
+  Default Router List are never evicted by another neighbor. Evicting an
+  unresolved `INCOMPLETE` entry fails its resolution and queues one
+  `AddressUnreachable` notice from the resolution reserve (refusing eviction if
+  the reserve has no room).
+  Ordinary sends preserve REACHABLE entries. When all cache places are
+  REACHABLE, a send that needs a new entry waits for a place to age to STALE.
+  An eligible INCOMPLETE entry ranks ahead of a REACHABLE one for a router's
+  claim, so granting that claim can terminate an unfinished resolution.
+- **RFC 4861 sections 5.3 and 7.2.2:** section 5.3 leaves Neighbor Cache
+  replacement policy to the implementation; section 7.2.2 specifies failure after
+  `MAX_MULTICAST_SOLICIT` unanswered solicitations without describing early
+  eviction of an `INCOMPLETE` entry under cache pressure.
+- **Kind:** Adds a limit.
+- **Why:** keeps default router reachability intact under spoofed peer churn and
+  matches Linux neighbor garbage collection freeing a destroyed neighbor's
+  unresolved queue.
+- **Goes away:** no.

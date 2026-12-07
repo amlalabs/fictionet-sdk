@@ -241,13 +241,16 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     maxOwedUp := some upwardNotices.val
     maxResolutionOwedUp := some 32
     supportsLifetimes := false
-    unreachableMs := unreachableMs.val }
+    unreachableMs := unreachableMs.val
+    answerOnlyKnownNs := true
+    allowClaimEviction := true }
 
 attribute [rfc_from_config] Link.Calls.Config.station Link.Calls.Config.vars₀
   Link.Calls.Config.loopback Link.Calls.Config.timerSlack Link.Calls.Config.bareIp
   Link.Calls.Config.maxAddrs4 Link.Calls.Config.maxAddrs6 Link.Calls.Config.maxRouters
   Link.Calls.Config.maxOwedUp Link.Calls.Config.maxResolutionOwedUp
   Link.Calls.Config.supportsLifetimes
+  Link.Calls.Config.answerOnlyKnownNs Link.Calls.Config.allowClaimEviction
 
 /-- The reading tests each tentative address with one solicitation on
 Ethernet and runs no test on a bare IP medium, which carries no Neighbor

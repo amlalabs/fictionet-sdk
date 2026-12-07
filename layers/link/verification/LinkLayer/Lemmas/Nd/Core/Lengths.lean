@@ -59,9 +59,6 @@ local instance : DecidableEq nd.Queued := fun a b => by
 local instance : DecidableEq nd.Enabled := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (by intro h; cases h)
 
-local instance : DecidableEq ndwire.TargetLink := fun a b => by
-  cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (by intro h; cases h)
-
 local instance : DecidableEq discovery.Confirmed := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (by intro h; cases h)
 

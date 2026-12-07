@@ -3,14 +3,13 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
-import LinkLayer.Lemmas.Nd.Core.DropOldest
 import LinkLayer.Lemmas.Nd.Core.Results
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 
 /-! # Link layer Neighbor Discovery receive path
 
-This file: `drop_oldest_unresolved_dep`, `NdRecvDeps`, `RsFieldsPreserved`, `rsFieldsPreserved_refl`, `rsFieldsPreserved_trans`, `IsRecvCleanEv`. -/
+This file: `NdRecvDeps`, `RsFieldsPreserved`, `rsFieldsPreserved_refl`, `rsFieldsPreserved_trans`, `IsRecvCleanEv`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -20,113 +19,6 @@ set_option autoImplicit false
 namespace LinkLayerNdRecv
 
 /-! ## Section 2: Helper-spec dependency bundle `NdRecvDeps` -/
-
-open LinkLayerNdCore in
-/-- `NdRecvDeps.drop_oldest_unresolved_spec`: `drop_oldest_unresolved` either leaves the
-state alone or removes one queued Resolve advertisement for `destination`; the model side
-is the matching `owedNa` element taken out, with no step (the receive path makes its own
-`dropUnresolvedNa` step after it has queued the new answer). -/
-theorem drop_oldest_unresolved_dep {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (dst : U128) :
-    ∃ s', discovery.Link.drop_oldest_unresolved Mem s dst = ok s' ∧
-      s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
-      (s' = s ∨
-        (s'.owed_len.val + 1 = s.owed_len.val ∧
-          ∃ sol pre post m, q.nd.owedNa = pre ++ sol :: post ∧
-            _root_.Link.Calls.missedAt c q.nd s.now.val m ∧
-            _root_.Link.Nd.isUnspecified sol.ip.src = false ∧
-            (q.nd.cache sol.ip.src).all (·.reach == .incomplete) = true ∧
-            StateInv c s' { q with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } })) := by
-  obtain ⟨s', drop_oldest_unresolved_pure_post⟩ :=
-    drop_oldest_unresolved_pure s dst inv.owed_start_lt inv.owed_len_le
-  have hdrop := drop_oldest_unresolved_pure_post.run
-  have hs'_eq := drop_oldest_unresolved_pure_post.frame
-  have hs'_st := drop_oldest_unresolved_pure_post.owed_start_lt
-  have hres0 := drop_oldest_unresolved_pure_post.dropped
-  refine ⟨s', hdrop, hs'_eq, ?_⟩
-  rcases hres0 with ⟨-, hsame⟩ | hres
-  · exact Or.inl hsame
-  right
-  obtain ⟨off, out, hoff, htl, -, -, hsplit, hring, hs'_len⟩ : ∃ off out, off < s.owed_len.val ∧
-      out.target_link = .Resolve ∧ out.destination = dst ∧
-      (∀ i < off, ∀ x, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[i]? = some x →
-        pendingFor dst x = false) ∧
-      ringElems s.owed.val s.owed_start.val s.owed_len.val 8 =
-        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off ++
-          Owed.Nd out :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1) ∧
-      ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
-        (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off ++
-          (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1) ∧
-      s'.owed_len.val = s.owed_len.val - 1 := by
-    exact hres
-  have harps : owedArps (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
-      owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
-    rw [hring]; conv_rhs => rw [hsplit]
-    rw [owedArps_append, owedArps_append]; simp [owedArps]
-  have hnds_s : owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) =
-      owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off) ++
-        out :: owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1)) := by
-    conv_lhs => rw [hsplit]
-    rw [owedNds_append]; simp [owedNds]
-  have hnds_s' : owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) =
-      owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).take off) ++
-        owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (off + 1)) := by
-    rw [hring, owedNds_append]
-  obtain ⟨dropped, live, hperm, hdrop_inv, hlive⟩ := inv.owed_nd_rel
-  rw [hnds_s] at hlive
-  obtain ⟨l1, sol, l2, list_forall2_split_mid_post⟩ := list_forall2_split_mid hlive
-  obtain rfl := list_forall2_split_mid_post.split
-  have hl1 := list_forall2_split_mid_post.pre_rel
-  have hrel_sol := list_forall2_split_mid_post.mid_rel
-  have hl2 := list_forall2_split_mid_post.post_rel
-  have hlive' := list_forall2_append hl1 hl2
-  have hsol_mem : sol ∈ q.nd.owedNa :=
-    hperm.mem_iff.mpr (List.mem_append_right dropped (List.mem_append_right l1 (List.mem_cons_self ..)))
-  obtain ⟨pre, post, hsplit_q⟩ := List.append_of_mem hsol_mem
-  have hperm_rem : (pre ++ post).Perm (dropped ++ (l1 ++ l2)) := by
-    have h1 : (sol :: (pre ++ post)).Perm q.nd.owedNa := by
-      rw [hsplit_q]; exact List.perm_middle.symm
-    have h2 : (sol :: (dropped ++ (l1 ++ l2))).Perm (dropped ++ (l1 ++ sol :: l2)) := by
-      have ha : dropped ++ (l1 ++ sol :: l2) = (dropped ++ l1) ++ sol :: l2 := by simp [List.append_assoc]
-      have hb : dropped ++ (l1 ++ l2) = (dropped ++ l1) ++ l2 := by simp [List.append_assoc]
-      rw [ha, hb]; exact List.perm_middle.symm
-    exact (List.perm_cons sol).mp ((h1.trans hperm).trans h2.symm)
-  obtain ⟨hsrc_nu, hsrc_cache, _⟩ := ndNaRel_resolve_src hrel_sol htl
-  obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd s.now.val
-  refine ⟨by omega, sol, pre, post, m, hsplit_q, hm, hsrc_nu, hsrc_cache, ?_⟩
-  have hnd' : ∃ dropped live,
-      (pre ++ post).Perm (dropped ++ live) ∧
-      (∀ x ∈ dropped, m = true ∨
-        ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
-          (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
-            (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s.now.val)) ∧
-      List.Forall₂ (NdNaRel c { q with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } } s'.address)
-        (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live := by
-    refine ⟨dropped, l1 ++ l2, hperm_rem, fun x hx => ?_, ?_⟩
-    · rcases hdrop_inv x hx with hmd | hrest
-      · exact Or.inl (hm.mpr (Or.inl hmd))
-      · exact Or.inr hrest
-    · have haddr : s'.address = s.address := by rw [hs'_eq]
-      rw [hnds_s', haddr]
-      exact hlive'.imp fun {o1 o2} h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h
-  have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
-  have hsf : LinkRecord.Keeps [.owed, .owedStart, .owedLen] s s' := by
-    frame_same [hs'_eq]
-  exact
-    (LinkStateFrame.inv_frame hinv_m [.owed, .owedStart, .owedLen] [.ndOwedNa]
-      (by frame_same using hsf)
-      (by frame_same)
-      (by
-        state_frame_rest
-        case owedStartLt =>
-          exact hs'_st
-        case owedLenLe =>
-          have := inv.owed_len_le; omega
-        case owedArpRel =>
-          rw [hsf.address, harps]; exact inv.owed_arp_rel
-        case owedNdRel =>
-          simpa [hsf.address, hsf.now] using hnd'))
 
 /-- Exact helper-spec bundle linking `LinkLayerNdCore` and `LinkLayerNdWire`
 into `LinkLayerNdRecv`. Every field from `LinkLayerNdCore`/`LinkLayerNdWire`
@@ -171,18 +63,6 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
     ∀ (s : ArrayLink) (item : OwedUp),
       s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 → s.upward_notices.val ≤ 32 →
       ∃ b s', LinkLayerNdCore.OweUpAnySpecPost s item b s'
-  drop_oldest_unresolved_spec :
-    ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
-      StateInv c s q → ∀ (destination : U128),
-      ∃ s', discovery.Link.drop_oldest_unresolved Mem s destination = ok s' ∧
-        s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
-        (s' = s ∨
-          (s'.owed_len.val + 1 = s.owed_len.val ∧
-            ∃ sol pre post m, q.nd.owedNa = pre ++ sol :: post ∧
-              _root_.Link.Calls.missedAt c q.nd s.now.val m ∧
-              _root_.Link.Nd.isUnspecified sol.ip.src = false ∧
-              (q.nd.cache sol.ip.src).all (·.reach == .incomplete) = true ∧
-              StateInv c s' { q with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }))
   next_due_spec :
     ∀ (s : ArrayLink), s.nd.own_len.val ≤ 4 →
       ∃ d, discovery.Link.next_due Mem s = ok d ∧
@@ -261,7 +141,6 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         (actions = nd.NO_ACTIONS →
           s'.nd.routers = s.nd.routers ∧ s'.nd.dests = s.nd.dests ∧
           s'.nd.generation = s.nd.generation ∧
-          s'.owed_up = s.owed_up ∧ s'.owed_up_len = s.owed_up_len ∧
           s'.owed_len.val ≤ s.owed_len.val ∧
           (TimersQuiescent s →
             (∀ en, after = some en → en.reach = .Stale ∨
@@ -269,26 +148,17 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
                 (fun nb => if nb.failed then none else some nb.entry) = some en0 ∧
                 en0.reach = en.reach) →
             TimersQuiescent s')) ∧
-        Machines.Rfc.Runs (fun x => x = q_app) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ (∃ act, e = .nsUnsendable s.now.val (ip6Of addr) act)) ∧
-        StateInv c s' q'
-  resolve6_spec :
-    ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
-      StateInv c s q →
-      TimersQuiescent s →
-      (∃ a, q.nd.assigned a = true) →
-      ∀ (addr : U128),
-      (q.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true →
-      ∃ s' es q',
-        discovery.Link.resolve6 Mem s s.now addr = ok s' ∧
-        s' = { s with
-          nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }
-          due := s'.due } ∧
-        (s'.nd.solicit_at = s.nd.solicit_at ∨ s'.nd.solicit_at = core.num.U64.MAX) ∧
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
-        (∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ e = .resolve s.now.val (ip6Of addr)) ∧
-        (q'.nd.cache (ip6Of addr)).all (·.reach == .incomplete) = true ∧
-        StateInv c s' q'
+        (Machines.Rfc.Runs (fun x => x = q_app) (_root_.Link.Calls.Step c) es q' ∨
+          LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q') ∧
+        (∀ e ∈ es,
+          (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
+          (∃ act, e = .nsUnsendable s.now.val (ip6Of addr) act) ∨
+          (∃ sol mac, e = .retargetNa s.now.val sol mac)) ∧
+        (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
+        (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
+            q'.nd.cache (ip6Of addr) = after.map readEntry) ∧
+          ∀ en, q'.nd.cache (ip6Of addr) = some en → after.map readEntry = some en) ∧
+      StateInv c s' q'
   timers_spec :
     ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
       StateInv c s q →
@@ -323,6 +193,25 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         StateInv c s' q' ∧
         NoExpiredAnycast s'
 
+/-- Read the receive event's refusal flag and the model run after observing an entry. -/
+theorem apply6_observation_run {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q q' : _root_.Link.Calls.State} {address : U128} {after : Option nd.Entry}
+    {es : List _root_.Link.Calls.Ev}
+    (outcome : Machines.Rfc.Runs
+        (fun x => x = { q with nd := q.nd.setObservedEntry s.now.val (ip6Of address) (after.map readEntry) false })
+        (_root_.Link.Calls.Step c) es q' ∨
+        LinkLayerNdCore.Apply6Refusal c s q address after q.nd.missedDeadline s' es q') :
+    ∃ declined : Bool,
+      (declined = true → q.nd.CanDecline c (ip6Of address) (after.map readEntry) ∧ es = []) ∧
+      Machines.Rfc.Runs
+        (fun x => x = { q with nd := q.nd.observe s.now.val (ip6Of address) (after.map readEntry) declined })
+        (_root_.Link.Calls.Step c) es q' := by
+  rcases outcome with admitted | refused
+  · exact ⟨false, by simp, admitted⟩
+  · refine ⟨true, fun _ => ⟨refused.canDecline, refused.eventsEq⟩, ?_⟩
+    rw [refused.eventsEq, refused.modelEq]
+    exact .nil rfl
+
 /-- Preservation of the 5 Router Solicitation fields needed by `SolicitAtInv`. -/
 abbrev RsFieldsPreserved := LinkLayerState.RsFieldsKept
 
@@ -341,8 +230,10 @@ theorem rsFieldsPreserved_trans {s₁ s₂ s₃ : ArrayLink}
 /-- Events produced during ND packet receive/dispatch that preserve `missedDeadline = false`,
 `¬ Overdue c t`, and non-expired anycast NAs at `t`. -/
 def IsRecvCleanEv (t : Nat) : _root_.Link.Calls.Ev → Prop
-  | .nd _ _ t' _ _ _ _ => t' = t
+  | .nd _ _ t' _ _ _ _ _ => t' = t
   | .collect t' _ => t' = t
+  | .evict t' _ _ => t' = t
+  | .retargetNa t' _ _ => t' = t
   | .nsUnsendable t' _ _ => t' = t
   | .collectRouter t' _ => t' = t
   | .resolve t' _ => t' = t
@@ -663,5 +554,19 @@ theorem dadOnNs_sent_eq (lb : Bool) (src : _root_.Link.Nd.Ip6) (d : _root_.Link.
   split
   · rfl
   · dsimp only; split <;> (split <;> rfl)
+
+theorem observation_clean {c : _root_.Link.Calls.Config}
+    {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
+    {after : Option _root_.Link.Nd.Host.Entry} (declined : Bool)
+    (hnod : ¬ n.Overdue c t) (hcomp : OwedNsReachCompat n)
+    (hnoexp : ∀ sol ∈ n.owedNa, (n.own.any fun o => o.address == sol.target && o.anycast) = true →
+      t ≤ sol.received + 1000)
+    (hstable : ∀ en, after = some en → en.reach = .stale ∨ en.reach = .reachable ∨
+      ∃ en0, n.cache a = some en0 ∧ en0.reach = en.reach) :
+    ¬ (n.observe t a after declined).Overdue c t ∧ OwedNsReachCompat (n.observe t a after declined) := by
+  cases declined
+  · exact ⟨overdue_after_setEntry_stable (conf := false) hnod hcomp hnoexp hstable,
+      owedNsReachCompat_setEntry (t := t) (conf := false) hcomp⟩
+  · exact ⟨hnod, hcomp⟩
 
 end LinkLayerNdRecv

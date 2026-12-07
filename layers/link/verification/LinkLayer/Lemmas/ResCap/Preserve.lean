@@ -1,3 +1,4 @@
+import LinkLayer.Effect.ArpFrame
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Arp
 import LinkLayer.Effect.Resolve4
@@ -248,28 +249,8 @@ private theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slic
 private theorem arp_frame_preserves_resCapInv {s s' : ArrayLink} {p : Slice U8}
     (hr : ResCapInv s) (h : Link.arp_frame Mem s p = ok s') :
     ResCapInv s' := by
-  unfold Link.arp_frame at h
-  obtain ⟨sl, -, h⟩ := result_bind_eq_ok h
-  obtain ⟨s1, hs1, h⟩ := result_bind_eq_ok h
-  have hr1 : ResCapInv s1 := by
-    by_cases hfull : s.owed_len = sl.len
-    · rw [ite_eq_left hfull] at hs1
-      obtain ⟨s_t, hs_t, hs1⟩ := result_bind_eq_ok hs1
-      have hrt : ResCapInv s_t := by
-        split_ifs at hs_t
-        · exact timers_preserves_resCapInv hr hs_t
-        · rw [ok.injEq] at hs_t; subst hs_t; exact hr
-      split_ifs at hs1
-      · exact prune_owed_preserves_resCapInv hrt hs1
-      · rw [ok.injEq] at hs1; subst hs1; exact hrt
-    · rw [ite_eq_right hfull, ok.injEq] at hs1; subst hs1; exact hr
-  obtain ⟨⟨b, s2⟩, hrec, h⟩ := result_bind_eq_ok h
-  have hr2_f := reclaim_unready_owed_fields hrec
-  have hr2 : ResCapInv s2 := resCapInv_frame hr1 hr2_f.1 (congrArg nd.Nd.cache hr2_f.2.1) (by rw [hr2_f.2.2.1]) hr2_f.2.2.2
-  simp only [uncurry_apply_pair] at h
-  cases b with
-  | true => simp only [↓reduceIte] at h; exact arp_preserves_resCapInv hr2 h
-  | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h; subst h; exact hr2
+  exact LinkEffect.arp_frame_preserves hr timers_preserves_resCapInv
+    prune_owed_preserves_resCapInv arp_preserves_resCapInv h
 
 /-! ## Section 5: Exported Preservation Theorems (`resolve4`, `resolve6`, `wrap`, `emit`, `unsent`, `arrive`) -/
 
@@ -461,9 +442,7 @@ theorem emit_preserves_resolution_capacity {s s' : ArrayLink} {now : U64} {out o
   generalize hnow1 : (if callNow now > s.now then callNow now else s.now) = now1 at h
   let s1 : ArrayLink := { s with now := now1 }
   have cap1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
-  change (do let ready ← discovery.Link.ready_owed_offset Mem s1; _) = ok (s', out') at h
-  obtain ⟨rdy, -, h⟩ := result_bind_eq_ok h
-  by_cases hrdy : rdy = s1.owed_len
+  by_cases hrdy : s1.owed_len = 0#usize
   · rw [ite_eq_left hrdy] at h
     obtain ⟨⟨b, s2, out1⟩, hwnd, h⟩ := result_bind_eq_ok h
     have cap2 : ResolutionCapacity s2 := by
@@ -570,12 +549,12 @@ theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s now f = ok s') :
     ResolutionCapacity s' := by
-  have hdrop : ∀ (x : ArrayLink) (qx : _root_.Link.Calls.State) (rdy : Usize),
+  have hdrop : ∀ (x : ArrayLink) (qx : _root_.Link.Calls.State),
       StateInv c x qx → ResolutionCapacity x →
-      Link.drop_unsent Mem x x.now rdy = ok s' → ResolutionCapacity s' := by
-    intro x qx rdy invx capx hd
+      Link.drop_unsent Mem x x.now = ok s' → ResolutionCapacity s' := by
+    intro x qx invx capx hd
     unfold Link.drop_unsent at hd
-    by_cases hrdy : rdy = x.owed_len
+    by_cases hrdy : x.owed_len = 0#usize
     · rw [ite_eq_left hrdy] at hd
       obtain ⟨nd_len, -, hd⟩ := result_bind_eq_ok hd
       by_cases hpos : nd_len > 0#usize
@@ -609,7 +588,6 @@ theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     · rw [ite_eq_right hrdy] at hd
       obtain ⟨_, -, hd⟩ := result_bind_eq_ok hd
       obtain ⟨_, -, hd⟩ := result_bind_eq_ok hd
-      obtain ⟨_, -, hd⟩ := result_bind_eq_ok hd
       obtain ⟨ow_len, -, hd⟩ := result_bind_eq_ok hd
       obtain ⟨s_sc, -, hd⟩ := result_bind_eq_ok hd
       by_cases hle : ow_len ≤ s_sc.len
@@ -630,9 +608,7 @@ theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     · exact le_refl _
   have inv1 : StateInv c s1 (q.at now1.val) := inv.tick now1 hle
   have cap1 : ResolutionCapacity s1 := cap.frame rfl rfl (le_refl _)
-  change (do let ready ← discovery.Link.ready_owed_offset Mem s1; _) = ok s' at h
-  obtain ⟨rdy, -, h⟩ := result_bind_eq_ok h
-  by_cases hrdy : rdy = s1.owed_len
+  by_cases hrdy : s1.owed_len = 0#usize
   · rw [ite_eq_left hrdy] at h
     obtain ⟨dad, -, h⟩ := result_bind_eq_ok h
     by_cases hdad : dad < s1.nd.own_len
@@ -644,8 +620,8 @@ theorem unsent_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
       obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
       obtain ⟨_, -, h⟩ := result_bind_eq_ok h
       simp only [ok.injEq] at h; subst h; exact cap1.frame rfl rfl (le_refl _)
-    · rw [ite_eq_right hdad] at h; exact hdrop s1 (q.at now1.val) rdy inv1 cap1 h
-  · rw [ite_eq_right hrdy] at h; exact hdrop s1 (q.at now1.val) rdy inv1 cap1 h
+    · rw [ite_eq_right hdad] at h; exact hdrop s1 (q.at now1.val) inv1 cap1 h
+  · rw [ite_eq_right hrdy] at h; exact hdrop s1 (q.at now1.val) inv1 cap1 h
 
 /-- `Link.arrive` preserves `ResolutionCapacity`. -/
 theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}

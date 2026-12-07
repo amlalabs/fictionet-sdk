@@ -183,7 +183,9 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max u
       (some ($upwardNotices))
       (some 32)
       false
-      ($unreachable))
+      ($unreachable)
+      true
+      true)
 
 local macro "validCfg!" config:term:max : term =>
   `(($config).addresses.val ≤ 4 ∧ ($config).neighbours.val ≤ 8 ∧ ($config).addresses6.val ≤ 4 ∧
@@ -358,13 +360,13 @@ theorem step_clock {c : _root_.Link.Calls.Config}
   | ipv6DisabledDrop _ _ => replace hs := LinkStep.ipv6DisabledDrop_iff.mp hs; obtain rfl := hs.next; rfl
   | tick t => obtain ⟨hle, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | arpResolutionFailed _ => replace hs := LinkStep.arpResolutionFailed_iff.mp hs; obtain rfl := hs.next; rfl
-  | nd _ _ t _ _ out _ =>
+  | nd _ _ t _ _ out _ _ =>
     replace hs := LinkStep.nd_iff.mp hs
     obtain ⟨_, hs⟩ := hs
     have hle := hs.clock_le
     have hrest := hs.outcome
     cases out with
-    | discard => obtain ⟨-, rfl⟩ := hrest; exact ⟨hle, rfl⟩
+    | discard => obtain rfl := hs.discard_next; exact ⟨hle, rfl⟩
     | accept _ _ => obtain ⟨_, -, -, rfl⟩ := hrest; exact ⟨hle, rfl⟩
     | routerRedirect => cases hrest
   | na t _ _ _ _ _ _ _ =>
@@ -404,6 +406,16 @@ theorem step_clock {c : _root_.Link.Calls.Config}
       refine ⟨hle, ?_⟩
       dsimp only [_root_.Link.Calls.State.at]
       split <;> rfl
+  | retargetNa t _ _ =>
+    replace hs := LinkStep.retargetNa_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+  | evict t claim _ =>
+    replace hs := LinkStep.evict_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; have hb := hs.body
+    cases claim with
+    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; exact ⟨hle, rfl⟩
+    | send =>
+      rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨hle, rfl⟩
+    | router =>
+      rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨hle, rfl⟩
   | collect t _ =>
     replace hs := LinkStep.collect_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | collectDest _ => subst hs; rfl
@@ -675,21 +687,9 @@ theorem cleanAt_of_nd_eq {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   refine ⟨hnm', by rwa [hnd_eq], live, by rwa [hnd_eq], ?_⟩
   rw [howed, haddr]
   refine hlive.imp fun {out sol} h => ?_
-  exact {
-    received_le := Nat.le_trans h.received_le hclk
-    header_source := by simpa only [ndNaReply, ndNaAnycast, hnd_eq] using h.header_source
-    destination_eq := by simpa only [ndNaReply, ndNaAnycast, hnd_eq] using h.destination_eq
-    option_eq := by simpa only [ndNaReply, ndNaAnycast, hnd_eq] using h.option_eq
-    target_link_ok := by simpa only [ndNaReply, ndNaAnycast, hnd_eq] using h.target_link_ok
-    anycast_at_ok := by simpa only [ndNaAnycast, hnd_eq] using h.anycast_at_ok
-    target_assigned := by simpa only [_root_.Link.Calls.NdState.assigned, hnd_eq] using h.target_assigned
-    target_nonmcast := h.target_nonmcast
-    target_nonzero := h.target_nonzero
-    src_nonloopback := h.src_nonloopback
-    src_nonmcast := h.src_nonmcast
-    icmp_type := h.icmp_type
-    icmp_valid := h.icmp_valid
-    icmp_target := h.icmp_target }
+  have frame := h.with_frame rfl (congrArg _root_.Link.Calls.NdState.own hnd_eq)
+    (congrArg _root_.Link.Calls.NdState.cache hnd_eq)
+  exact { frame with received_le := Nat.le_trans h.received_le hclk }
 
 theorem runs_single {S E : Type} {step : S → E → S → Prop} {q q' : S} {e : E}
     (h : step q e q') : Machines.Rfc.Runs (fun x => x = q) step [e] q' :=
@@ -862,8 +862,8 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       exact ⟨hm_false m hm, hcl.2.1⟩
     | send6 _ _ _ _ _ | bareIpOut _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ha
-    | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ | dropUnresolvedNa _ _
-    | expireUnresolvedAnycastNa _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _
+    | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
+    | expireUnresolvedAnycastNa _ _ | retargetNa _ _ _ | evict _ _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _
     | resolve _ _ | collect _ _ | collectDest _ | collectRouter _ _
     | routerExpires _ _ | age _ _ _ | address4 _ | request _ _ _ _ | confirm _ _
     | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _

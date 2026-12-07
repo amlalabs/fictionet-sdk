@@ -33,7 +33,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- Helper for the `Stale` branch of `sending6_spec`. -/
@@ -41,7 +40,7 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
     {s1 : ArrayLink} {q_d : _root_.Link.Calls.State}
     (hinv_qd : StateInv c s1 q_d) (address : U128) (nb : nd.Neighbour6) (m : Bool)
     (haddr_nz : address ≠ 0#u128) (haddr_nm : address.val / 2 ^ 120 ≠ 0xff)
-    (haddr_ne1 : address ≠ 1#u128) (hact_b : activeCount s1.nd.cache.val + 1 < 8)
+    (haddr_ne1 : address ≠ 1#u128) (_hact_b : activeCount s1.nd.cache.val + 1 < 8)
     (hrow : nb ∈ s1.nd.cache.val ∧ nb.address = address)
     (hrc : nb.entry.reach = .Stale) (hmd_qd : q_d.nd.missedDeadline = m)
     (hm_qd : _root_.Link.Calls.missedAt c q_d.nd s1.now.val m) :
@@ -54,15 +53,15 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
        (∀ e ∈ es_post, SilentAt c s1.now.val e) ∧
        StateInv c s' q') := by
   let after1 : Option nd.Entry := some { nb.entry with reach := .Delay }
-  obtain ⟨s', es_post, q', happly, _, _, hruns_post, hsil_post, hinv'⟩ :=
+  obtain ⟨s', es_post, q', happly, _, _, hruns_post, hsil_post, _, hinv'⟩ :=
     apply6_spec hinv_qd address after1 nd.NO_ACTIONS discovery.Confirmed.No m hm_qd
       haddr_nz haddr_nm
       (fun _ _ _ => haddr_ne1)
       ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
       (fun en' ha' h => by simp [after1] at ha'; subst ha'; rcases h with h | h <;> cases h)
       (by simp [LinkEffect.no_actions_eq])
-      (fun _ _ _ _ => hact_b)
       (by simp [LinkEffect.no_actions_eq])
+      (fun _ _ hall => absurd hrow.2 (hall nb hrow.1))
       (fun _ _ hall => absurd hrow.2 (hall nb hrow.1)) false
       (by
         intro _
@@ -72,6 +71,7 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
         have live := live_of_not_incomplete hinv_qd hrow.1 valid (by rw [hrc]; decide)
         intro row member same
         exact cacheRow_failure_due hinv_qd hnb valid (by simp [live]) row member (same.trans hrow.2.symm))
+  have hruns_post := hruns_post.resolve_right (fun refused => refused.fresh nb hrow.1 hrow.2)
   have hnud_rfc : _root_.Link.Nd.Host.nudStep (some (readEntry nb.entry)) (.send (readEntry nb.entry).isRouter) =
       (some (readEntry { nb.entry with reach := .Delay }), []) := by
     rcases nb with ⟨a, ⟨rc, lk, rt⟩, _, _, _, _, _, _⟩; dsimp only at hrc; subst hrc
@@ -910,11 +910,12 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   have hstep : _root_.Link.Calls.Step c q (.tick s.now.val)
       (apply6QBase s q n.address none nd.NO_ACTIONS discovery.Confirmed.No m) := by
     rw [hqb]; exact ⟨by rw [inv.clock_eq], m, hm, rfl⟩
-  obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
+  obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, _, hinv'⟩ :=
     apply6_spec inv n.address none nd.NO_ACTIONS discovery.Confirmed.No m hm hnz hn_nm
       (fun _ h => by cases h) ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
-      (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq])
-      (fun _ h => by cases h) false (fun _ => cacheRow_failure_due inv hn hnz (fun _ => hdue))
+      (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
+      (fun _ h => by cases h) (fun _ h => by cases h) false (fun _ => cacheRow_failure_due inv hn hnz (fun _ => hdue))
+  have hruns := hruns.resolve_right Apply6Refusal.no_proposal
   have hnt : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
     unfold discovery.Link.neighbour_timer
     rw [ite_eq_left_of_eq_true _ _ (eq_true hfl)]

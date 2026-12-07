@@ -51,9 +51,6 @@ structure FinishApply6RankPost (s : ArrayLink) (at' : Usize) (place : nd.Neighbo
   known_le : knownNdCount s' ≤ knownNdCount s
   incomplete_kept : (place.entry.reach = .Incomplete →
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len)
-  unresolved_le : (place.entry.reach ≠ .Incomplete →
-      unresolvedNoCacheCount s' ≤
-        unresolvedNoCacheCount { s with nd := { s.nd with cache := s'.nd.cache } })
   due_le : s'.due.val ≤ s.due.val
   due_ns : (place'.want_ns ≠ .Nothing →
       s'.due.val ≤ activeAt (whenReady place'.ns_spaced_from s.nd.retrans_ms.val))
@@ -67,10 +64,7 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
     (hown : s.nd.own_len.val ≤ 4)
     (hown_nz : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.address ≠ 0#u128)
     (hst : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8)
-    (hat : at'.val < 8)
-    (hall : place.entry.reach ≠ .Incomplete → place.address ≠ nd.ALL_NODES →
-      ∀ out, Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 →
-        out.destination = place.address → out.target_link = .Known) :
+    (hat : at'.val < 8) :
     ∃ (s' : ArrayLink) (place' : nd.Neighbour6) (asrc : U128), FinishApply6RankPost s at' place s' place' asrc := by
   obtain ⟨asrc, hasrc, -, -⟩ := assigned_source_spec s.nd hown hown_nz
   -- Step 1: evaluate the `(want_ns ≠ Nothing && asrc = 0)` branch
@@ -227,15 +221,10 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
   obtain ⟨s', resolve_owed_na_rank_post⟩ :=
     resolve_owed_na_rank s2 place'.address place'.entry
       (by rw [hs2_base]; exact hst) (by rw [hs2_base]; exact hlen)
-      (by
-        intro h1 h2 out hout hdst
-        rw [hs2_base] at hout
-        exact hall (hp_ent ▸ h1) (hp_addr ▸ h2) out hout (hdst.trans hp_addr))
   have hres_ok := resolve_owed_na_rank_post.run
   have hs'_eq := resolve_owed_na_rank_post.frame
   have hQueue := resolve_owed_na_rank_post.owed_len_le
   have hkn' := resolve_owed_na_rank_post.known_le
-  have hunr' := resolve_owed_na_rank_post.unresolved_le
   have hinc_eq := resolve_owed_na_rank_post.incomplete_eq
   have hs'_final : s' = { s with
       nd := { s.nd with cache := s'.nd.cache }
@@ -246,8 +235,6 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
   have hs'_due : s'.due = s2.due := by rw [hs'_eq]
   have hs2_len : s2.owed_len = s.owed_len := by rw [hs2_base]
   have hs2_kn : knownNdCount s2 = knownNdCount s := by rw [hs2_base]; rfl
-  have hs2_unr : unresolvedNoCacheCount s2 = unresolvedNoCacheCount { s with nd := { s.nd with cache := s'.nd.cache } } := by
-    rw [hs2_base, hs'_cache]; rfl
   refine ⟨s', place', asrc,
       { assigned_run := hasrc,
         run := ?_,
@@ -262,7 +249,6 @@ theorem finish_apply6_rank (s : ArrayLink) (at' : Usize) (place : nd.Neighbour6)
         owed_len_le := by simpa only [hs2_len] using hQueue,
         known_le := by omega,
         incomplete_kept := fun hinc => by have h := hinc_eq (by rw [hp_ent, hinc]); rw [h, hs2_base]; exact ⟨rfl, rfl, rfl⟩,
-        unresolved_le := fun _ => by omega,
         due_le := by rw [hs'_due]; omega,
         due_ns := fun hwn' => by rw [hs'_due]; exact hs2_ns_due hwn',
         wake_gt := fun h1 h2 h3 => by rw [hs'_due]; exact hs2_gt (by omega) h3 }⟩
@@ -558,9 +544,8 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         10 * (s.nd.routers.val.countP fun r => r.address != 0#u128) +
         10 * ((s'.nd.own.val.take s.nd.own_len.val).countP isTentative) +
         (s.nd.cache.val.map cacheSlotWeight).sum +
-        40 * unresolvedNoCacheCount s +
         100 * knownNdCount s := by
-      unfold coreWakeRank unresolvedNoCacheCount knownNdCount
+      unfold coreWakeRank knownNdCount
       conv_lhs => rw [hs'_eq]
     rw [hcore_s', htake_set]
     unfold coreWakeRank
@@ -769,7 +754,6 @@ theorem failed_row_timer_rank {s s' : ArrayLink} (place : Usize) (n : nd.Neighbo
     LinkLayerNdCore.neighbour_timer_failed_readback place n inside row found failed run
   have replyQueue : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
       ringElems s.owed.val s.owed_start.val s.owed_len.val 8 := by rw [queued, start, len]
-  have unresolved := unresolvedNoCacheCount_expire row failed cache replyQueue
   have known : knownNdCount s' = knownNdCount s := by unfold knownNdCount; rw [replyQueue]
   have index : place.val < s.nd.cache.val.length := by rw [cache_len_8]; exact inside
   have hsum := list_sum_map_set cacheSlotWeight s.nd.cache.val place.val nd.NO_NEIGHBOUR6 index
@@ -780,7 +764,7 @@ theorem failed_row_timer_rank {s s' : ArrayLink} (place : Usize) (n : nd.Neighbo
   rw [old] at hsum
   have smaller := cacheSlotWeight_expire n nonzero failed
   unfold coreWakeRank
-  rw [solicitAt, routers, own, ownLen, unresolved, known, cache]
+  rw [solicitAt, routers, own, ownLen, known, cache]
   omega
 
 def FutureFailedAt (s : ArrayLink) (slot time : Nat) : Prop :=

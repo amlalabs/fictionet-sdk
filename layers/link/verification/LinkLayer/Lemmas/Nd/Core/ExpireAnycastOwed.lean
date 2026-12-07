@@ -16,7 +16,7 @@ import LinkLayer.Record.Clause.Calls
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
-This file: `expire_anycast_owed_loop_spec`, `expire_anycast_owed_spec`, `expire_anycast_owed_eq_of_len_eq`, `prune_owed_loop0_with_up_spec`. -/
+This file: `expire_anycast_owed_loop_spec`, `expire_anycast_owed_spec`, `expire_anycast_owed_eq_of_len_eq`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -33,7 +33,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- Loop invariant for `discovery.Link.expire_anycast_owed_loop`:
@@ -167,12 +166,6 @@ theorem expire_anycast_owed_loop_spec {c : _root_.Link.Calls.Config} :
             rw [hpop_ring, owedArps_append]
             conv_rhs => rw [hpop_split, hpop_eq]
             rw [owedArps_append]; rfl
-          have hunr_le : unresolvedCount (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8) ≤
-              unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) := by
-            rw [hpop_ring, unresolvedCount_append]
-            conv_rhs => rw [hpop_split]
-            rw [unresolvedCount_append]
-            simp only [unresolvedCount, List.countP_cons]; split_ifs <;> omega
           rw [hnds_split] at hlive_rel
           obtain ⟨l1, sol, l2, list_forall2_split_mid_post⟩ := list_forall2_split_mid hlive_rel
           have hlv_eq := list_forall2_split_mid_post.split
@@ -575,238 +568,5 @@ theorem expire_anycast_owed_eq_of_len_eq {c : _root_.Link.Calls.Config} {s s' : 
   subst hexp
   exact hloop_eq s.owed_len.val inv 0#usize (Nat.zero_le _) (by simp)
     (by intro out hout; simp [owedNds] at hout) hloop_ok hlen
-
-/-- What `prune_owed_loop0_with_up_spec` gives about `s'`, `es`, `q'`. -/
-structure PruneOwedLoop0WithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (k : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
-  run : discovery.Link.prune_owed_loop0 Mem s s.now 8#usize k = ok
-      (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
-       s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
-       s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
-       s'.upward_notices,
-       s'.now, s'.due, s'.arp_due)
-  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
-  silent : (∀ e ∈ es, SilentAt c s.now.val e)
-  now_eq : s'.now = s.now
-  owed_eq : s'.owed = s.owed
-  owed_start_eq : s'.owed_start = s.owed_start
-  owed_len_eq : s'.owed_len = s.owed_len
-  fields_kept : (s'.addresses_len = s.addresses_len ∧ s'.neighbours = s.neighbours ∧
-      s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
-      s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
-      RsFieldsUnchangedOrCleared s s' ∧
-      s'.due.val ≤ s.due.val ∧
-      (s'.due = core.num.U64.MAX →
-        s' = s ∧
-        (s'.owed_up_len = 0#usize → ∀ out ∈ owedNds ((ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val),
-          out.destination ≠ nd.ALL_NODES →
-          ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination)))
-  inv : StateInv c s' q'
-  owed_up_len_eq : s'.owed_up_len = s.owed_up_len
-
-/-- Pass 1 loop invariant for `discovery.Link.prune_owed_loop0`:
-calls `resolve6_now` on every non-`ALL_NODES` cache miss in `s.owed`, never mutating `s.owed`.
-If `s'.due = U64.MAX` afterwards, no insertions occurred (`s' = s`). With an empty upward queue every remaining
-non-`ALL_NODES` ND item has a live cache entry in `s'.nd.cache`. -/
-theorem prune_owed_loop0_with_up_spec {c : _root_.Link.Calls.Config} :
-    ∀ (m : Nat) {s : ArrayLink} {q : _root_.Link.Calls.State}, StateInv c s q →
-      ∀ (k : Usize), k.val ≤ s.owed_len.val → s.owed_len.val - k.val = m →
-      ∃ s' es q', PruneOwedLoop0WithUpSpecPost c s q k s' es q' := by
-  intro m; induction m with
-  | zero =>
-    intro s q inv k hk hm
-    have hk_eq : k.val = s.owed_len.val := by omega
-    have hge : ¬ (k < s.owed_len) := fun h => by have : k.val < s.owed_len.val := h; omega
-    have hdrop : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val = [] :=
-      List.drop_eq_nil_of_le (by simp [ringElems, hk_eq])
-    refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rfl, rfl, rfl,
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
-       fun _ => ⟨rfl, by rw [hdrop]; intro _ out hout; simp [owedNds] at hout⟩⟩,
-      inv, rfl⟩
-    rw [discovery.Link.prune_owed_loop0, ite_eq_right hge]
-  | succ m ih =>
-    intro s q inv k hk hm
-    have hk_lt : k.val < s.owed_len.val := by omega
-    have hlt : k < s.owed_len := hk_lt
-    have hk8 : k.val < 8 := by have := inv.owed_len_le; omega
-    obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s.owed_start k 8#usize inv.owed_start_lt hk8 (by decide)
-    have hidx_val : idx.val = (s.owed_start.val + k.val) % 8 := by simpa using hidxv
-    have hidx8 : idx.val < 8 := by rw [hidx_val]; omega
-    have howed8 : s.owed.val.length = 8 := owed_len_8 s
-    obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, howed8]; exact hidx8))
-    have hitem_eq : item = s.owed.val.getD ((s.owed_start.val + k.val) % 8) NOTHING_OWED := by
-      simp only [Array.val_to_slice] at hitemv
-      rw [hitemv, ← hidx_val, LinkStationSend.getD_eq _ _ _ (by rw [howed8]; exact hidx8)]
-    have hdrop_cons : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop k.val =
-        item :: (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).drop (k.val + 1) := by
-      have hlen_r : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
-      have hget : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]'(by omega) = item := by
-        simp only [ringElems, List.getElem_map, List.getElem_range]; exact hitem_eq.symm
-      rw [List.drop_eq_getElem_cons (by omega), hget]
-    have hitem_mem : item ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 := by
-      have hlen_r : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by simp [ringElems]
-      have hget : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[k.val]'(by omega) = item := by
-        simp only [ringElems, List.getElem_map, List.getElem_range]; exact hitem_eq.symm
-      exact hget ▸ List.getElem_mem (by omega)
-    have hstep1 : ∃ s1 es1 q1,
-        (match item with
-         | Owed.Arp _ => ok s
-         | Owed.Nd out => do
-             let o ← nd.Nd.entry Mem s.nd out.destination
-             if (out.destination != nd.ALL_NODES && core.option.Option.is_none o) = true then
-               discovery.Link.resolve6_now Mem s s.now out.destination
-             else ok s) = ok s1 ∧
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es1 q1 ∧
-        (∀ e ∈ es1, SilentAt c s.now.val e) ∧
-        s1.now = s.now ∧
-        s1.owed = s.owed ∧ s1.owed_start = s.owed_start ∧ s1.owed_len = s.owed_len ∧
-        (s1.addresses_len = s.addresses_len ∧ s1.neighbours = s.neighbours ∧
-         s1.keep_ms = s.keep_ms ∧ s1.arp_due = s.arp_due ∧
-         s1.nd.own = s.nd.own ∧ s1.nd.own_len = s.nd.own_len ∧
-         RsFieldsUnchangedOrCleared s s1 ∧
-         s1.due.val ≤ s.due.val ∧
-         (s1.due = core.num.U64.MAX →
-           s1 = s ∧
-           (s1.owed_up_len = 0#usize → ∀ out, item = Owed.Nd out → out.destination ≠ nd.ALL_NODES →
-             ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination))) ∧
-        StateInv c s1 q1 ∧ s1.owed_up_len = s.owed_up_len := by
-      cases hitem_c : item with
-      | Arp a =>
-        exact ⟨s, [], q, rfl, .nil rfl, by simp, rfl, rfl, rfl, rfl,
-          ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
-           fun _ => ⟨rfl, fun _ _ h => by cases h⟩⟩,
-          inv, rfl⟩
-      | Nd out =>
-        obtain ⟨oen, hoen_exec, hoen_eq⟩ := entry_eq_cache inv out.destination
-        by_cases hcond : out.destination ≠ nd.ALL_NODES ∧ oen.isNone = true
-        · obtain ⟨hne_all, his_none⟩ := hcond
-          have hcond_t : ((out.destination != nd.ALL_NODES) && core.option.Option.is_none oen) = true := by
-            rw [bne_iff_ne.mpr hne_all]; simpa [core.option.Option.is_none] using his_none
-          obtain ⟨s1, es1, q1, resolve6_now_post⟩ :=
-            resolve6_now_spec inv out.destination
-          have hr6 := resolve6_now_post.run
-          have hruns1 := resolve6_now_post.runs
-          have hsil1 := resolve6_now_post.silent
-          have hnow1 := resolve6_now_post.now_eq
-          have how1 := resolve6_now_post.owed_eq
-          have host1 := resolve6_now_post.owed_start_eq
-          have holen1 := resolve6_now_post.owed_len_eq
-          obtain ⟨ha1, hnb1, hkm1, had1, hown1, hownl1, hrs1, hdue1, hmax1, hframe1, _⟩ := resolve6_now_post.fields_kept
-          have hinv1 := resolve6_now_post.inv
-          have hout_mem : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :=
-            List.mem_filterMap.mpr ⟨Owed.Nd out, hitem_c ▸ hitem_mem, rfl⟩
-          refine ⟨s1, es1, q1, ?_, hruns1, hsil1, hnow1, how1, host1, holen1,
-            ⟨ha1, hnb1, hkm1, had1, hown1, hownl1, hrs1, hdue1,
-             fun hmax => by
-               obtain ⟨hs1_id, hcache_hit⟩ := hmax1 hmax
-               refine ⟨hs1_id, fun quiet out' hout' _ => ?_⟩
-               cases hout'
-               obtain ⟨_, lv, _, _, hlive_rel⟩ := inv.owed_nd_rel
-               obtain ⟨sol, _, hrel⟩ := list_forall2_mem_left hlive_rel hout_mem
-               have ⟨hnu, hsrc_eq⟩ := ndNaRel_non_allNodes_src hrel hne_all
-               have hnz : out.destination ≠ 0#u128 := fun h => by
-                 have := (isUnspecified_ip6Of_iff out.destination).mpr h
-                 rw [hsrc_eq] at this; rw [hnu] at this; cases this
-               have hne1 : out.destination ≠ 1#u128 := fun h => by
-                 have := (isLoopback_ip6Of_iff out.destination).mpr h
-                 rw [hsrc_eq] at this; rw [hrel.src_nonloopback] at this; cases this
-               have hnm : out.destination.val / 2 ^ 120 ≠ 0xff := fun h => by
-                 have := (isMulticast_ip6Of_iff out.destination).mpr h
-                 rw [hsrc_eq] at this; rw [hrel.src_nonmcast] at this; cases this
-               have hass : ∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned := by
-                 have ha := hrel.target_assigned
-                 rw [inv.own_eq, List.any_eq_true] at ha
-                 obtain ⟨oa, hoa, hcond_oa⟩ := ha
-                 obtain ⟨o, ho, hfm⟩ := List.mem_filterMap.mp hoa
-                 cases hst : o.state with
-                 | Assigned => exact ⟨o, ho, hst⟩
-                 | Tentative => simp [hst] at hfm; subst hfm; simp at hcond_oa
-                 | Duplicate => simp [hst] at hfm
-               exact hcache_hit quiet hnz hne1 hnm hass⟩,
-            hinv1, by rw [hframe1]⟩
-          simp only [hoen_exec, Std.bind_ok, hcond_t, ↓reduceIte]; exact hr6
-        · have hcond_f : ((out.destination != nd.ALL_NODES) && core.option.Option.is_none oen) = false := by
-            by_cases h1 : out.destination = nd.ALL_NODES
-            · simp [h1]
-            · have h2 : oen.isNone = false := by
-                cases h : oen.isNone
-                · rfl
-                · exact absurd ⟨h1, h⟩ hcond
-              simp [core.option.Option.is_none, h2]
-          refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rfl, rfl, rfl,
-            ⟨rfl, rfl, rfl, rfl, rfl, rfl, rsFieldsUnchangedOrCleared_refl s, le_refl _,
-             fun _ => ⟨rfl, fun _ out' hout' hne_all => by
-              cases hout'
-              cases hoen_c : oen with
-              | none => exact absurd ⟨hne_all, by simp [hoen_c]⟩ hcond
-              | some en =>
-                rw [hoen_c] at hoen_eq
-                have hq_c : q.nd.cache (ip6Of out.destination) = some (readEntry en) := hoen_eq.symm
-                rw [inv.cache_eq] at hq_c
-                cases hfd : s.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of out.destination)) with
-                | none => rw [hfd] at hq_c; simp at hq_c
-                | some nb =>
-                  have hp := List.find?_some hfd
-                  simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
-                  exact ⟨nb, List.mem_of_find?_eq_some hfd, hp.1, ip6Of_inj hp.2⟩⟩⟩,
-            inv, rfl⟩
-          simp only [hoen_exec, Std.bind_ok, hcond_f, Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_now, hs1_ow, hs1_ost, hs1_olen,
-      ⟨ha1, hnb1, hkm1, had1, hown1, hownl1, hrs1, hdue1, hmax1⟩, hinv1, hup1⟩ := hstep1
-    obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
-    have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
-    obtain ⟨s', es2, q', hloop, hruns2, hsil2, hs'_now, hs'_ow, hs'_ost, hs'_olen,
-      ⟨ha2, hnb2, hkm2, had2, hown2, hownl2, hrs2, hdue2, hmax2⟩, hinv', hup2⟩ :=
-      ih hinv1 k1 (by rw [hs1_olen]; omega) (by rw [hs1_olen]; omega)
-    refine ⟨s', es1 ++ es2, q', ?_, runs_append hruns1 hruns2,
-      fun e he => (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_now ▸ hsil2 e h),
-      hs'_now.trans hs1_now, hs'_ow.trans hs1_ow, hs'_ost.trans hs1_ost, hs'_olen.trans hs1_olen,
-      ⟨ha2.trans ha1, hnb2.trans hnb1, hkm2.trans hkm1, had2.trans had1,
-       hown2.trans hown1, hownl2.trans hownl1, rsFieldsUnchangedOrCleared_trans hrs1 hrs2,
-       Nat.le_trans hdue2 hdue1,
-       fun hmax => by
-         have hs1_max : s1.due = core.num.U64.MAX := by
-           apply UScalar.eq_of_val_eq
-           have h1 := hdue2
-           have h2 : s1.due.val ≤ U64.max := by
-             have := s1.due.hBounds
-             simp only [U64.max, U64.numBits, UScalarTy.numBits] at this ⊢
-             omega
-           rw [hmax, u64_max_val] at h1
-           rw [u64_max_val]; omega
-         obtain ⟨hs'_s1, hdrop_k1⟩ := hmax2 hmax
-         obtain ⟨hs1_s, hhit_k⟩ := hmax1 hs1_max
-         refine ⟨hs'_s1.trans hs1_s, fun quiet out hout hne_all => ?_⟩
-         have quiet1 : s1.owed_up_len = 0#usize := hup2.symm.trans quiet
-         rw [hdrop_cons] at hout
-         cases hitem_c : item with
-         | Arp a =>
-           rw [hitem_c] at hout; simp only [owedNds, List.filterMap_cons] at hout
-           rw [hs1_s, hk1_val] at hdrop_k1
-           exact hdrop_k1 quiet out hout hne_all
-         | Nd out0 =>
-           rw [hitem_c] at hout; simp only [owedNds, List.filterMap_cons] at hout
-           rcases List.mem_cons.mp hout with rfl | htail
-           · exact hhit_k quiet1 out hitem_c hne_all
-           · rw [hs1_s, hk1_val] at hdrop_k1
-             exact hdrop_k1 quiet out htail hne_all⟩,
-      hinv', hup2.trans hup1⟩
-    rw [discovery.Link.prune_owed_loop0, ite_eq_left hlt]
-    simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem]
-    have hstep_b : (do
-        let self1 ←
-          match item with
-          | Owed.Arp _ => ok s
-          | Owed.Nd out => do
-              let o ← nd.Nd.entry Mem s.nd out.destination
-              if (out.destination != nd.ALL_NODES && core.option.Option.is_none o) = true then
-                discovery.Link.resolve6_now Mem s s.now out.destination
-              else ok s
-        let k1_ ← k + 1#usize
-        discovery.Link.prune_owed_loop0 Mem self1 s.now 8#usize k1_) =
-        discovery.Link.prune_owed_loop0 Mem s1 s.now 8#usize k1 := by
-      rw [hs1_exec, Std.bind_ok, hk1, Std.bind_ok]
-    exact hstep_b.trans (by rw [← hs1_now]; exact hloop)
 
 end LinkLayerNdCore

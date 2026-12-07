@@ -29,7 +29,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 theorem owed_up_len_32 (s : ArrayLink) : s.owed_up.val.length = 32 := s.owed_up.property
@@ -121,75 +120,6 @@ theorem schedule_due_val (s : ArrayLink) (at' : U64) :
   · have : ¬ (at'.val < s.due.val) := fun hc => h (by scalar_tac)
     omega
 
-theorem unresolvedCount_filter_le (l : List Owed) (p : Owed → Bool) :
-    unresolvedCount (l.filter p) ≤ unresolvedCount l := by
-  induction l with
-  | nil => simp [unresolvedCount]
-  | cons x xs ih =>
-    unfold unresolvedCount at ih ⊢
-    simp only [List.filter_cons]
-    by_cases hp : p x = true
-    · simp only [hp, ↓reduceIte, List.countP_cons]; omega
-    · simp only [hp, List.countP_cons]
-      cases x with
-      | Arp _ => simpa using ih
-      | Nd out => cases out.target_link <;> simp <;> omega
-
-theorem ready_owed_offset_lt_8 (s : ArrayLink)
-    (hs : s.owed_start.val < 8) (hlen : s.owed_len.val = 8)
-    (hunres : unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) < 8) :
-    ∃ r, discovery.Link.ready_owed_offset Mem s = ok r ∧ r.val < 8 := by
-  obtain ⟨r, ready_owed_offset_post⟩ := ready_owed_offset_spec s hs (by omega)
-  have hr := ready_owed_offset_post.run
-  have hle := ready_owed_offset_post.le
-  have hall := ready_owed_offset_post.ready_all
-  refine ⟨r, hr, ?_⟩
-  by_contra hge
-  have hr8 : r.val = 8 := by omega
-  have hcnt : unresolvedCount (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) = 8 := by
-    have hrl : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = 8 := by simp [ringElems, hlen]
-    refine Eq.trans ?_ hrl
-    unfold unresolvedCount
-    rw [List.countP_eq_length]
-    intro x hx
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-    obtain ⟨out, hout, htl⟩ := hall i (by omega)
-    rw [List.getElem?_eq_getElem hi] at hout
-    have heq := Option.some.inj hout
-    rw [heq]; simp [htl]
-  omega
-
-theorem resolve_owed_na_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (dst : U128) (en : nd.Entry)
-    (hcache : en.reach ≠ .Incomplete → dst ≠ nd.ALL_NODES → q.nd.cache (ip6Of dst) = some (readEntry en)) :
-    ∃ s', discovery.Link.resolve_owed_na Mem s s.now dst en = ok s' ∧
-      s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
-      StateInv c s' q := by
-  unfold discovery.Link.resolve_owed_na
-  by_cases hinc : en.reach = .Incomplete
-  · refine ⟨s, ?_, rfl, inv⟩
-    simp [hinc]
-  · have hmatch : (match en.reach with
-        | nd.Reach.Incomplete => ok true | nd.Reach.Reachable => ok false | nd.Reach.Stale => ok false
-        | nd.Reach.Delay => ok false | nd.Reach.Probe => ok false) = ok false := by
-      cases h : en.reach <;> simp [h] at hinc ⊢
-    by_cases hskip : s.owed_len = 0#usize ∨ dst = nd.ALL_NODES
-    · refine ⟨s, ?_, rfl, inv⟩
-      refine Eq.trans (congrArg (· >>= _) hmatch) ?_
-      rcases hskip with h0 | hall
-      · simp [h0]
-      · simp [hall]
-    · have hne1 : s.owed_len ≠ 0#usize := fun h => hskip (Or.inl h)
-      have hne2 : dst ≠ nd.ALL_NODES := fun h => hskip (Or.inr h)
-      obtain ⟨s', hs', hs'_eq, inv'⟩ :=
-        resolve_owed_na_loop_spec dst en hne2 hinc (hcache hinc hne2)
-          s.owed_len.val s 0#usize inv (Nat.zero_le _) (by simp)
-      refine ⟨s', ?_, hs'_eq, inv'⟩
-      refine Eq.trans (congrArg (· >>= _) hmatch) ?_
-      have hlen8 : s.owed.to_slice.len = 8#usize := by
-        apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
-      simp [hne1, hne2, array_as_ref_eq, hlen8, hs']
-
 /-- `next_due = U64.MAX` iff there are no active timers (no tentative own, no active/reachable cache
 entry, no `want_ns ≠ Nothing`, no router, and `solicit_at = U64.MAX`). -/
 theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -276,23 +206,6 @@ theorem next_due_eq_max_iff {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
       · exact absurd hwn hne
     · exact absurd (hrt r hr) hnz
 
-theorem ndNaRel_to_except (dst : U128) {c q mac out sol} (h : NdNaRel c q mac out sol) :
-    NdNaRelExcept dst c q mac out sol :=
-  { received_le := h.received_le
-    header_source := h.header_source
-    destination_eq := h.destination_eq
-    option_eq := h.option_eq
-    target_link_ok := fun _ => h.target_link_ok
-    anycast_at_ok := h.anycast_at_ok
-    target_assigned := h.target_assigned
-    target_nonmcast := h.target_nonmcast
-    target_nonzero := h.target_nonzero
-    src_nonloopback := h.src_nonloopback
-    src_nonmcast := h.src_nonmcast
-    icmp_type := h.icmp_type
-    icmp_valid := h.icmp_valid
-    icmp_target := h.icmp_target }
-
 /-- Confirmation can preserve or retire a terminal credit in the Neighbor Cache. -/
 theorem confirm6_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} {confirm : fictionet_interface_packets.Confirm}
@@ -341,13 +254,13 @@ private theorem take_remove_mem_take_succ {α : Type} (l : List α) (j k : Nat) 
     exact List.mem_take_iff_getElem.mpr ⟨j + 1 + (i - (l.take j).length), Nat.lt_min.mpr ⟨hidx_lt, hidx_l⟩, rfl⟩
 
 /-- The actual quiet prepared state contains no selectable outbound frame. -/
-theorem prepare_none_ready_offset_before_due {c : _root_.Link.Calls.Config}
+theorem prepare_none_owed_len_before_due {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (now : U64) (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
     (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s now = ok (none, next)) :
-    discovery.Link.ready_owed_offset Mem next = ok next.owed_len :=
+    next.owed_len = 0#usize :=
   (prepare_before_due_frame_spec inv now early arpEarly none run).2 rfl
 
 /-- A real before-deadline selection and its completed emission keep an

@@ -218,21 +218,6 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
               have hb : (s.nd.cache.to_slice.set place n_new).val = s.nd.cache.val.set place.val n_new := by
                 rw [slice_set_val, Array.val_to_slice]
               exact (arrayMutBack_val s.nd.cache _ (by rw [hb, List.length_set, hcache8]; rfl)).trans hb
-            have hunr_eq : unresolvedNoCacheCount s1 = unresolvedNoCacheCount s := by
-              have hs1_ow : s1.owed = s.owed ∧ s1.owed_start = s.owed_start ∧ s1.owed_len = s.owed_len := by
-                rw [hs1_def]; exact ⟨rfl, rfl, rfl⟩
-              unfold unresolvedNoCacheCount
-              rw [hs1_ow.1, hs1_ow.2.1, hs1_ow.2.2, hs1_cval]
-              apply List.countP_congr
-              intro item _
-              cases item with
-              | Arp _ => rfl
-              | Nd out =>
-                cases target : out.target_link with
-                | Known => simp [resolveWithoutLive, target]
-                | Resolve =>
-                  have hsame : liveCacheMatches out.destination n_new = liveCacheMatches out.destination n := rfl
-                  simp only [resolveWithoutLive, target, cacheAny_set_eq hn_get hsame]
             have hsum := list_sum_map_set cacheSlotWeight s.nd.cache.val place.val n_new (by omega)
             rw [hn_el] at hsum
             have hsent_val : n_new.sent.val = n.sent.val + 1 := by
@@ -249,11 +234,10 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
                   10 * (s.nd.routers.val.countP fun r => r.address != 0#u128) +
                   10 * ((s.nd.own.val.take s.nd.own_len.val).countP isTentative) +
                   ((s.nd.cache.val.set place.val n_new).map cacheSlotWeight).sum +
-                  40 * unresolvedNoCacheCount s1 + 100 * knownNdCount s := by
+                  100 * knownNdCount s := by
                 have hkn1 : knownNdCount s1 = knownNdCount s := by rw [hs1_def]; rfl
                 unfold coreWakeRank; rw [hkn1, hs1_cval]; conv_lhs => rw [hs1_def]
-                rw [← hs1_cval, hs1_def]
-              rw [hcore_s1, hunr_eq]; unfold coreWakeRank; omega
+              rw [hcore_s1]; unfold coreWakeRank; omega
             refine ⟨s1, es1, q1, ?_, hr1, hs1, by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def],
               by omega, fun j hj hne => by rw [hs1_cval, List.getElem?_set_ne (Ne.symm hne)],
               ?_, fun _ _ _ _ => hcore_lt, fun h => by omega, hinv1, ?_, ?_⟩

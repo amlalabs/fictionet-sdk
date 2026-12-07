@@ -275,7 +275,7 @@ theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     simp only [Bool.false_eq_true, ↓reduceIte] at hc
     omega
   have hcore_eq : LinkLayerWakeProgress.coreWakeRank s' = LinkLayerWakeProgress.coreWakeRank s := by
-    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerProgress.unresolvedNoCacheCount LinkLayerWakeProgress.knownNdCount
+    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerWakeProgress.knownNdCount
     have hf : s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.routers = s.nd.routers ∧
         s'.nd.cache = s.nd.cache ∧ s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧
         s'.owed_len = s.owed_len := by rw [← hs'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -364,33 +364,14 @@ theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
         | Nothing => exact absurd hwn hn_want
         | Multicast | Unicast => dsimp only [n']; simp only [hi1_val]; omega
     omega
-  have hunres_eq : LinkLayerProgress.unresolvedNoCacheCount s' = LinkLayerProgress.unresolvedNoCacheCount s := by
-    unfold LinkLayerProgress.unresolvedNoCacheCount
-    have how_eq : s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
-      rw [← hs'_eq]; exact ⟨rfl, rfl, rfl⟩
-    rw [how_eq.1, how_eq.2.1, how_eq.2.2]
-    apply List.countP_congr
-    intro x _
-    cases x with
-    | Arp _ => rfl
-    | Nd frame =>
-      cases htarget : frame.target_link with
-      | Known => simp only [LinkLayerProgress.resolveWithoutLive, htarget]
-      | Resolve =>
-        simp only [LinkLayerProgress.resolveWithoutLive, htarget, hcache'_val]
-        have hsame :
-            LinkLayerProgress.liveCacheMatches frame.destination n' =
-              LinkLayerProgress.liveCacheMatches frame.destination n := by
-          dsimp only [LinkLayerProgress.liveCacheMatches, n']
-          rw [heneq]
-        rw [LinkLayerProgress.cacheAny_set_eq hn hsame]
   have hcore_lt : LinkLayerWakeProgress.coreWakeRank s' < LinkLayerWakeProgress.coreWakeRank s := by
     unfold LinkLayerWakeProgress.coreWakeRank LinkLayerWakeProgress.knownNdCount
     have hf : s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.routers = s.nd.routers ∧
         s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
         s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
       rw [← hs'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rw [hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hunres_eq, hf.2.2.2.2.1, hf.2.2.2.2.2.1, hf.2.2.2.2.2.2]
+    obtain ⟨solicitAt, routers, own, ownLen, owed, owedStart, owedLen⟩ := hf
+    rw [solicitAt, routers, own, ownLen, owed, owedStart, owedLen]
     omega
   have hrest_eq : s'.owed_len = s.owed_len ∧
       LinkLayerWakeProgress.dadUnsentCount s' = LinkLayerWakeProgress.dadUnsentCount s ∧
@@ -424,7 +405,7 @@ theorem emit_rs_burst_lt {s s' : ArrayLink} (out out' : Slice U8)
   obtain ⟨hs'_eq, -⟩ := hemit
   have hsol_b : (s.nd.solicit_at == core.num.U64.MAX) = false := beq_false_of_ne hsol_ne
   have hcore_le : LinkLayerWakeProgress.coreWakeRank s' ≤ LinkLayerWakeProgress.coreWakeRank s := by
-    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerProgress.unresolvedNoCacheCount LinkLayerWakeProgress.knownNdCount
+    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerWakeProgress.knownNdCount
     rw [← hs'_eq]; dsimp only; rw [hsol_b]
     cases (i1 == core.num.U64.MAX) <;> simp
   have hrs_lt : LinkLayerWakeProgress.rsBurst s' < LinkLayerWakeProgress.rsBurst s := by
@@ -499,7 +480,7 @@ theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out' : Slic
       s'.owed_len = s.owed_len ∧
       LinkLayerWakeProgress.dadUnsentCount s' = LinkLayerWakeProgress.dadUnsentCount s ∧
       LinkLayerWakeProgress.rsBurst s' = LinkLayerWakeProgress.rsBurst s := by
-    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerProgress.unresolvedNoCacheCount
+    unfold LinkLayerWakeProgress.coreWakeRank
       LinkLayerWakeProgress.knownNdCount LinkLayerWakeProgress.dadUnsentCount
       LinkLayerWakeProgress.rsBurst
     rw [← hs'_eq]; exact ⟨rfl, rfl, rfl, rfl⟩

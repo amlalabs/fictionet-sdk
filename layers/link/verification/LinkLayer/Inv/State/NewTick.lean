@@ -230,6 +230,8 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               maxResolutionOwedUp_eq := rfl
               upward_notices_le := hup_le
               supportsLifetimes_eq := rfl
+              answerOnlyKnownNs_eq := rfl
+              allowClaimEviction_eq := rfl
               clock_eq := rfl
               addrs4_len := by simp
               addrs4_nodup := by simp
@@ -317,8 +319,8 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               dups_false := by intro p hp; simp [_root_.Link.Calls.State.initial] at hp
               own_dad_inv := by intro i hi; simp [nd₀] at hi
               own_refused_inv := by intro i hi; simp [nd₀] at hi
-              active_count_lt := by
-                change activeCount (arrayMutBack arenas.neighbours6 c1).val < 8
+              active_count_le := by
+                change activeCount (arrayMutBack arenas.neighbours6 c1).val ≤ 8
                 simp [activeCount, hcv, hno_nb6_addr]
               cache_nodup := by
                 intro i j hi _ _ n1 _ hn1 _ hne
@@ -970,7 +972,6 @@ theorem emit_owed_up_eq (s next : ArrayLink) (now : U64) (out written : Slice U8
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at run
   rw [advance_spec, Std.bind_ok] at run
   generalize clocked : (if callNow now > s.now then callNow now else s.now) = clock at run
-  obtain ⟨_, _, run⟩ := bind_success run
   split at run
   · obtain ⟨⟨ready, after, wire⟩, emitted, run⟩ := bind_success run
     simp only [uncurry_apply_pair] at run

@@ -35,7 +35,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-! ## Part 3B: `is_multicast`, `confirm6`, `sending6`, `wrapping6`, `withdraw`, `install`, `request` -/
@@ -135,6 +134,60 @@ private theorem pending_nd_count_le_of_addresses {c : _root_.Link.Calls.Config} 
   have bound := unique.length_le_of_subset subset
   rwa [length, length] at bound
 
+private theorem pending_nd_count_le_of_addresses_lt {c : _root_.Link.Calls.Config} {s later : ArrayLink}
+    {q : _root_.Link.Calls.State} (valid : StateInv c later q)
+    (old : ∀ row ∈ later.nd.cache.val, isPendingNd row = true →
+      ∃ entry ∈ s.nd.cache.val, isPendingNd entry = true ∧ entry.address = row.address)
+    (missing : ∃ entry ∈ s.nd.cache.val, isPendingNd entry = true ∧
+      ∀ row ∈ later.nd.cache.val, row.address ≠ entry.address) :
+    pendingNdCount later + 1 ≤ pendingNdCount s := by
+  let encode : nd.Neighbour6 → Option U128 := fun row =>
+    if isPendingNd row then some row.address else none
+  have encoded (row : nd.Neighbour6) (key : U128) :
+      encode row = some key ↔ isPendingNd row = true ∧ row.address = key := by
+    by_cases active : isPendingNd row = true <;> simp [encode, active]
+  have length (state : ArrayLink) :
+      (state.nd.cache.val.filterMap encode).length = pendingNdCount state := by
+    rw [List.length_filterMap_eq_countP]
+    unfold pendingNdCount
+    congr 1
+    funext row
+    cases active : isPendingNd row <;> simp [encode, active]
+  have distinct : later.nd.cache.val.Pairwise (fun x y =>
+      isPendingNd x = true → isPendingNd y = true → x.address ≠ y.address) := by
+    apply List.pairwise_iff_getElem.mpr
+    intro i j hi hj order pendingI pendingJ
+    have insideI : i < 8 := by simpa [cache_len_8] using hi
+    have insideJ : j < 8 := by simpa [cache_len_8] using hj
+    exact valid.cache_nodup i j insideI insideJ (Nat.ne_of_lt order) _ _
+      (List.getElem?_eq_getElem hi) (List.getElem?_eq_getElem hj)
+      ((pending_nd_fields _).mp pendingI).1 ((pending_nd_fields _).mp pendingJ).1
+  have unique : (later.nd.cache.val.filterMap encode).Nodup := by
+    apply List.Pairwise.filterMap encode _ distinct
+    intro x y different a ha b hb
+    obtain ⟨liveX, rfl⟩ := (encoded x a).mp ha
+    obtain ⟨liveY, rfl⟩ := (encoded y b).mp hb
+    exact different liveX liveY
+  obtain ⟨evicted, hev_mem, hev_pend, hev_gone⟩ := missing
+  have hev_not_later : evicted.address ∉ later.nd.cache.val.filterMap encode := by
+    intro hmem
+    obtain ⟨row, hrow, hread⟩ := List.mem_filterMap.mp hmem
+    obtain ⟨_, haddr⟩ := (encoded row evicted.address).mp hread
+    exact hev_gone row hrow haddr
+  have unique_cons : (evicted.address :: later.nd.cache.val.filterMap encode).Nodup :=
+    List.nodup_cons.mpr ⟨hev_not_later, unique⟩
+  have subset : (evicted.address :: later.nd.cache.val.filterMap encode) ⊆ s.nd.cache.val.filterMap encode := by
+    intro address found
+    rcases List.mem_cons.mp found with rfl | found'
+    · exact List.mem_filterMap.mpr ⟨evicted, hev_mem, (encoded _ _).mpr ⟨hev_pend, rfl⟩⟩
+    · obtain ⟨row, present, read⟩ := List.mem_filterMap.mp found'
+      obtain ⟨live, rfl⟩ := (encoded row address).mp read
+      obtain ⟨entry, member, liveEntry, same⟩ := old row present live
+      exact List.mem_filterMap.mpr ⟨entry, member, (encoded _ _).mpr ⟨liveEntry, same⟩⟩
+  have bound := unique_cons.length_le_of_subset subset
+  rw [List.length_cons, length, length] at bound
+  exact bound
+
 theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     {s later : ArrayLink} {q : _root_.Link.Calls.State} {address : U128} {after : Option nd.Entry}
     (valid : StateInv c later q) (neighbours : later.neighbours = s.neighbours)
@@ -144,10 +197,8 @@ theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Confi
     (cap : ResolutionCapacity s) : ResolutionCapacity later := by
   have other := post.other_cache_mem
   have selected := post.target_cache_entry
-  have upper : later.owed_up_len = s.owed_up_len :=
-    (post.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])).owed_up_len
-  have count : pendingNdCount later ≤ pendingNdCount s := by
-    apply pending_nd_count_le_of_addresses valid
+  have old : ∀ row ∈ later.nd.cache.val, isPendingNd row = true →
+      ∃ entry ∈ s.nd.cache.val, isPendingNd entry = true ∧ entry.address = row.address := by
     intro row member pending
     have live := (pending_nd_fields row).mp pending
     by_cases same : row.address = address
@@ -155,11 +206,18 @@ theorem confirm_apply_preserves_resolution_capacity {c : _root_.Link.Calls.Confi
       obtain ⟨old, present, active, key⟩ := previous entry found (entryEq ▸ live.2.2)
       exact ⟨old, present, active, key.trans same.symm⟩
     · exact ⟨row, other row member live.1 same, pending, rfl⟩
-  unfold ResolutionCapacity at cap ⊢
-  rw [upper, show pendingArpCount later = pendingArpCount s by
+  have harp : pendingArpCount later = pendingArpCount s := by
     unfold pendingArpCount
-    rw [neighbours]]
-  omega
+    rw [neighbours]
+  unfold ResolutionCapacity at cap ⊢
+  rcases (post.routers_kept (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])).owed_up_step with
+    ⟨_, upper⟩ | ⟨upper, missing⟩
+  · have count := pending_nd_count_le_of_addresses valid old
+    rw [upper, harp]
+    omega
+  · have count := pending_nd_count_le_of_addresses_lt valid old missing
+    rw [upper, harp]
+    omega
 
 /-- Helper: the Neighbor Cache read of `q` at a neighbor held in slot `place` of `s`. -/
 theorem neighbour_cache_read {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -268,7 +326,8 @@ abbrev withDest (q : _root_.Link.Calls.State) (d : _root_.Link.Nd.Host.Destinati
 leave it as it was. -/
 def DestFreeEv (e : _root_.Link.Calls.Ev) : Prop :=
   (∃ t a, e = .nud t a .reachableTimeout) ∨ (∃ t a, e = .collect t a) ∨
-    (∃ t a act, e = .nsUnsendable t a act)
+    (∃ t a act, e = .nsUnsendable t a act) ∨
+    (∃ t cl a, e = .evict t cl a) ∨ (∃ t s mac, e = .retargetNa t s mac)
 
 theorem nudStep_reachableTimeout_actions (o : Option _root_.Link.Nd.Host.Entry) :
     (_root_.Link.Nd.Host.nudStep o .reachableTimeout).2 = [] := by
@@ -279,7 +338,7 @@ theorem nudStep_reachableTimeout_actions (o : Option _root_.Link.Nd.Host.Entry) 
 theorem step_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
     {e : _root_.Link.Calls.Ev} (he : DestFreeEv e) (h : _root_.Link.Calls.Step c q e q') :
     q'.nd.dest = q.nd.dest := by
-  rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩
+  rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩ | ⟨t, cl, a, rfl⟩ | ⟨t, s, mac, rfl⟩
   · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next
     simp [_root_.Link.Calls.NdState.applyNud, _root_.Link.Calls.NdState.act,
       _root_.Link.Calls.NdState.setEntry, nudStep_reachableTimeout_actions]
@@ -287,20 +346,49 @@ theorem step_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.St
     rfl
   · replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; obtain rfl := h.next
     rfl
+  · replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h
+    cases cl with
+    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := h.body; rfl
+    | send =>
+      rcases h.body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> rfl
+    | router =>
+      rcases h.body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
+  · replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next
+    rfl
 
 theorem step_withDest {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
     {e : _root_.Link.Calls.Ev} (d : _root_.Link.Nd.Host.DestinationCache) (he : DestFreeEv e)
     (h : _root_.Link.Calls.Step c q e q') :
     _root_.Link.Calls.Step c (withDest q d) e (withDest q' d) := by
-  rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩
+  rcases he with ⟨t, a, rfl⟩ | ⟨t, a, rfl⟩ | ⟨t, a, act, rfl⟩ | ⟨t, cl, a, rfl⟩ | ⟨t, s, mac, rfl⟩
   · replace h := LinkStep.nud_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.kind; have h3 := h.timer; have hm := h.missed; obtain rfl := h.next
     refine LinkStep.nud_iff.mpr ⟨m, { clock_le := h1, kind := h2, timer := h3, missed := hm, next := ?_ }⟩
     simp [_root_.Link.Calls.NdState.applyNud, _root_.Link.Calls.NdState.act,
       _root_.Link.Calls.NdState.setEntry, nudStep_reachableTimeout_actions, _root_.Link.Calls.State.at]
-  · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; have h1 := h.clock_le; have h2 := h.cache_eq; have h3 := h.collectable; have h4 := h.missed; obtain rfl := h.next
-    exact LinkStep.collect_iff.mpr ⟨en, m, { clock_le := h1, cache_eq := h2, collectable := h3, missed := h4, next := rfl }⟩
+  · replace h := LinkStep.collect_iff.mp h; obtain ⟨en, m, h⟩ := h; have h1 := h.clock_le; have h2 := h.cache_eq; have h3 := h.collectable; have notRouter := h.not_router; have h4 := h.missed; obtain rfl := h.next
+    exact LinkStep.collect_iff.mpr ⟨en, m, { clock_le := h1, not_router := notRouter, cache_eq := h2, collectable := h3, missed := h4, next := rfl }⟩
   · replace h := LinkStep.nsUnsendable_iff.mp h; obtain ⟨m, h⟩ := h; have h1 := h.clock_le; have h2 := h.ipv6_on; have h3 := h.owed; have h4 := h.unassigned; have hm := h.missed; obtain rfl := h.next
     exact LinkStep.nsUnsendable_iff.mpr ⟨m, { clock_le := h1, ipv6_on := h2, owed := h3, unassigned := h4, missed := hm, next := rfl }⟩
+  · replace h := LinkStep.evict_iff.mp h; obtain ⟨m, h⟩ := h
+    refine LinkStep.evict_iff.mpr ⟨m, { clock_le := h.clock_le, enabled := h.enabled, not_router := h.not_router, claim_allowed := h.claim_allowed, missed := h.missed, body := ?_ }⟩
+    cases cl with
+    | peer =>
+      obtain ⟨en, hc, hr, h1, h2, rfl⟩ := h.body
+      exact ⟨en, hc, hr, h1, h2, rfl⟩
+    | send =>
+      rcases h.body with ⟨en, hc, hr, h1, h2, rfl⟩ | ⟨en, hc, hr, hcap, rfl⟩
+      · exact Or.inl ⟨en, hc, hr, h1, h2, rfl⟩
+      · exact Or.inr ⟨en, hc, hr, hcap, rfl⟩
+    | router =>
+      rcases h.body with ⟨en, hc, hr, hcap, rfl⟩ | ⟨en, hc, hr, rfl⟩ | ⟨hc, hfu, rfl⟩
+      · exact Or.inl ⟨en, hc, hr, hcap, rfl⟩
+      · exact Or.inr (Or.inl ⟨en, hc, hr, rfl⟩)
+      · exact Or.inr (Or.inr ⟨hc, hfu, rfl⟩)
+  · replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨pre, post, m, h⟩ := h; obtain rfl := h.next
+    exact LinkStep.retargetNa_iff.mpr ⟨pre, post, m, {
+      clock_le := h.clock_le, known_only := h.known_only, ipv6_on := h.ipv6_on,
+      owed_split := h.owed_split, missed := h.missed, specified := h.specified,
+      resolved := h.resolved, next := rfl }⟩
 
 theorem runs_dest_eq {c : _root_.Link.Calls.Config} {q q' : _root_.Link.Calls.State}
     {es : List _root_.Link.Calls.Ev} (hes : ∀ e ∈ es, DestFreeEv e)
