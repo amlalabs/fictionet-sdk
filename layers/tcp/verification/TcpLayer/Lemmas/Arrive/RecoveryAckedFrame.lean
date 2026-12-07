@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Alive.FinWait2
+import TcpLayer.Effect.Arrive.AfterAck
 import Library
 import TcpSegment
 import FictionetLayerTcp
@@ -409,90 +411,48 @@ theorem after_ack_go (x d : conn.Conn B E) (st : arrive.Step)
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) :
     st = .Go ∧ d.incarnation.recv = x.incarnation.recv ∧
       (d.incarnation.state = .Established ∨ d.incarnation.state = .FinWait1 ∨ d.incarnation.state = .FinWait2) := by
-  unfold arrive.Conn.after_ack at h
-  obtain ⟨⟨f, fa⟩, hf, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · rcases hst with hs | hs | hs <;> simp only [hs] at h
-    · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
-      simp [hs]
-    · obtain ⟨b, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-        obtain ⟨r1, r2, -⟩ := arm_idle_frame iR iM eR eM _ s1 hs1
-        have e := Prod.mk.inj (ok_inj h); obtain ⟨rfl, rfl⟩ := e
-        exact ⟨rfl, r1, Or.inr (Or.inr r2)⟩
-      · have e := Prod.mk.inj (ok_inj h); obtain ⟨rfl, rfl⟩ := e
-        exact ⟨rfl, rfl, Or.inr (Or.inr rfl)⟩
-    · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
-      simp [hs]
-  · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
-    simp only [true_and]
-    exact hst
+  have run := TcpEffect.after_ack_to_run iR iM eR eM h
+  cases run with
+  | unchanged _ => exact ⟨rfl, rfl, hst⟩
+  | fin_wait_1_idle_on _ _ fin_arm _ arm =>
+    rw [TcpEffect.arm_fin_wait_2_eq, Result.ok.injEq] at fin_arm
+    subst fin_arm
+    obtain ⟨recv, state, -⟩ := arm_idle_frame iR iM eR eM _ _ arm
+    unfold TcpEffect.armedFinWait2 at recv state
+    split at recv state <;> exact ⟨rfl, recv, Or.inr (Or.inr state)⟩
+  | fin_wait_1_idle_off _ _ fin_arm _ =>
+    rw [TcpEffect.arm_fin_wait_2_eq, Result.ok.injEq] at fin_arm
+    subst fin_arm
+    unfold TcpEffect.armedFinWait2
+    split <;> exact ⟨rfl, rfl, Or.inr (Or.inr rfl)⟩
+  | closing _ state _ => simp [state] at hst
+  | last_ack _ state _ => simp [state] at hst
+
+theorem after_ack_go_storage (x d : conn.Conn B E)
+    (h : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
+    ackReceiveStorage full d = ackReceiveStorage full x := by
+  have run := TcpEffect.after_ack_to_run iR iM eR eM h
+  cases run with
+  | unchanged _ => rfl
+  | fin_wait_1_idle_on _ _ fin_arm _ arm =>
+    rw [TcpEffect.arm_fin_wait_2_eq, Result.ok.injEq] at fin_arm
+    subst fin_arm
+    have storage := arm_idle_ack_storage iR iM eR eM full _ _ arm
+    unfold TcpEffect.armedFinWait2 at storage
+    split at storage <;> exact storage
+  | fin_wait_1_idle_off _ _ fin_arm _ =>
+    rw [TcpEffect.arm_fin_wait_2_eq, Result.ok.injEq] at fin_arm
+    subst fin_arm
+    unfold TcpEffect.armedFinWait2
+    split <;> rfl
+  | closing _ _ enter => exact enter_time_wait_ack_storage iR iM eR eM full _ _ _ enter
 
 theorem after_ack_ack_storage (x d : conn.Conn B E) (st : arrive.Step)
     (hst : x.incarnation.state = .Established ∨ x.incarnation.state = .FinWait1 ∨ x.incarnation.state = .FinWait2)
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.after_ack at h
-  obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
-  have hfin : f = x.incarnation.send.fin := by
-    cases hk : x.incarnation.send.fin <;> rw [hk] at hfa' <;>
-      first
-      | exact (Prod.mk.inj (ok_inj hfa')).1.symm
-      | (obtain ⟨_, _, hfa'⟩ := bind_ok_inv hfa'; exact (Prod.mk.inj (ok_inj hfa')).1.symm)
-  subst hfin
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · rcases hst with hs | hs | hs <;> simp only [hs] at h
-    · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
-      rfl
-    · obtain ⟨b, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
-        have r1 := arm_idle_ack_storage iR iM eR eM full _ s1 hs1
-        have e := Prod.mk.inj (ok_inj h); obtain ⟨rfl, rfl⟩ := e
-        exact r1
-      · have e := Prod.mk.inj (ok_inj h); obtain ⟨rfl, rfl⟩ := e
-        rfl
-    · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
-      rfl
-  · have e := ok_inj h; simp only [Prod.mk.injEq] at e; obtain ⟨e1, e2⟩ := e; subst e1 e2
-    rfl
-
-theorem after_ack_go_storage (x d : conn.Conn B E)
-    (h : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.after_ack at h
-  obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
-  have hfin : f = x.incarnation.send.fin := by
-    cases hk : x.incarnation.send.fin <;> rw [hk] at hfa' <;>
-      first
-      | exact (Prod.mk.inj (ok_inj hfa')).1.symm
-      | (obtain ⟨_, _, hfa'⟩ := bind_ok_inv hfa'; exact (Prod.mk.inj (ok_inj hfa')).1.symm)
-  subst hfin
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · cases hs : x.incarnation.state <;> simp only [hs] at h
-    all_goals try
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-      rfl
-    · obtain ⟨b, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨d1, run, h⟩ := bind_ok_inv h
-        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-        have storage := arm_idle_ack_storage iR iM eR eM full _ _ run
-        exact storage
-      · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-        rfl
-    · obtain ⟨d1, run, h⟩ := bind_ok_inv h
-      obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-      have storage := enter_time_wait_ack_storage iR iM eR eM full _ _ _ run
-      exact storage
-    · obtain ⟨_, _, h⟩ := bind_ok_inv h
-      exact arrive.Step.noConfusion (Prod.mk.inj (ok_inj h)).1
-  · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-    rfl
+  obtain ⟨rfl, _, _⟩ := after_ack_go iR iM eR eM x d st hst h
+  exact after_ack_go_storage iR iM eR eM full x d h
 
 /-- The SACK blocks' loop hands back the sender's record it was given. -/
 theorem ingest_sack_loop_send
