@@ -48,6 +48,7 @@ theorem named_mut_effect (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw
     | none => rfl
     | some row =>
       dsimp only
+      simp only [uncurry_apply_pair]
       rw [conn.Conn.matches_name_eq]
       cases state : row.incarnation.state <;> cases owner : row.orphaned <;>
         by_cases generation : row.generation = slot.generation <;>

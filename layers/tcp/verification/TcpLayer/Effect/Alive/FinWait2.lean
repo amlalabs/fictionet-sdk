@@ -20,7 +20,7 @@ variable {B E : Type}
 /-- The configured delay with a floor of three and a half retransmission intervals. -/
 def finWait2Delay (timeout rto : U64) : U64 :=
   greater timeout (UScalar.ofNatCore
-    (min (3 * rto.val + (rto.val - rto.val / 2)) U64.max) (Nat.lt_of_le_of_lt (Nat.min_le_right ..) (by decide)))
+    (min (3 * rto.val + (rto.val - rto.val / 2)) U64.max) (Nat.lt_of_le_of_lt (Nat.min_le_right ..) (by rw [U64.max_eq]; decide)))
 
 /-- The exact timer update, including the resulting wake time. -/
 def armedFinWait2 (row : conn.Conn B E) : conn.Conn B E :=
@@ -34,9 +34,9 @@ theorem arm_fin_wait_2_eq (row : conn.Conn B E) :
     alive.Conn.arm_fin_wait_2 iR iM eR eM row = ok (armedFinWait2 row) := by
   unfold alive.Conn.arm_fin_wait_2 armedFinWait2
   cases owned : row.orphaned with
-  | false => simp [owned]
+  | false => rfl
   | true =>
-    simp only [owned, ↓reduceIte, rto_ms_eq, bind_ok, lift]
+    simp only [↓reduceIte, rto_ms_eq, bind_ok, lift]
     let rto := rtoMs row
     obtain ⟨half, half_run, half_val⟩ := UScalar.div_spec rto (y := 2#u64) (by decide)
     have half_value : half.val = rto.val / 2 := half_val
@@ -46,12 +46,11 @@ theorem arm_fin_wait_2_eq (row : conn.Conn B E) :
     have floor : core.num.U64.saturating_add
           (core.num.U64.saturating_add (core.num.U64.saturating_add rto rto) rto) tail =
         UScalar.ofNatCore (min (3 * rto.val + (rto.val - rto.val / 2)) U64.max)
-          (Nat.lt_of_le_of_lt (Nat.min_le_right ..) (by decide)) := by
+          (Nat.lt_of_le_of_lt (Nat.min_le_right ..) (by rw [U64.max_eq]; decide)) := by
       apply UScalar.eq_of_val_eq
       simp only [Library.u64_saturating_add_val, UScalar.ofNatCore_val_eq, tail_val, half_value]
       omega
     rw [half_run, bind_ok, tail_run, bind_ok]
-    simp only [lift, bind_ok]
     rw [floor, max64_eq, arm_eq, bind_ok, settle_eq, bind_ok]
     rfl
 
