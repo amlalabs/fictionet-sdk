@@ -140,8 +140,8 @@ theorem owe_nd_na_writable_bridge {c : _root_.Link.Calls.Config} {s : ArrayLink}
     simp only [↓reduceIte] at hopt
     simp [LinkLayerNdWire.optRawList, hopt, _root_.Link.Nd.hasOption, _root_.Link.Nd.optTargetLinkAddr]
   refine LinkLayerNdWire.ndwire_writable_spec out s.address (q.nd.sender c) (.answers sol.ip sol.icmp)
-    hwf hmac (fun _ => by rw [hhdr]; rfl) ?_
-  dsimp only
+    hwf (fun _ => hmac) (fun _ => by rw [hhdr]; rfl) ?_
+  unfold LinkLayerNdWire.WritePreconditions
   rw [hhdr]
   simp only [LinkNdEmitRfc.kindOf, LinkNdEmitRfc.bodyOf, _root_.Link.Nd.Kind.fixedLen]
   refine ⟨hdst_nu, hdst_nlb, hsrc_nlb, by omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
