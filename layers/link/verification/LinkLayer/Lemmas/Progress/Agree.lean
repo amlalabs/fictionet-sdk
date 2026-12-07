@@ -228,11 +228,7 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
             · rfl
           exact ⟨hne, (hlt v hv).2⟩
         · exact hb a v hv
-      | withdraw addr =>
-        dsimp only at hv
-        split at hv
-        · cases hv
-        · exact hb a v hv
+      | withdraw _ => exact hb a v hv
   | confirm _ _ =>
     obtain ⟨_, _, _, hdisj⟩ := hstep
     rcases hdisj with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> exact hb
@@ -743,16 +739,12 @@ theorem step_agree {c : _root_.Link.Calls.Config}
                            · simp only [List.mem_singleton] at ho_s; subst ho_s
                              exact absurd haddr hoa)
                     · exact absurd hc1.2.1 hnv
-                  | withdraw a =>
-                    dsimp only
-                    by_cases hoa : o.address.toList = a
-                    · simp [hoa]
-                    · simp only [hoa, ↓reduceIte]
-                      rcases hall1 with ⟨addr, _, hwo, -⟩ | ⟨-, hwo, -⟩
-                      · rw [hwo, without, List.mem_filter] at ho
-                        exact h.dadNonce_sent_eq o ho.1 dx hst hsent
-                      · rw [hwo] at ho
-                        exact h.dadNonce_sent_eq o ho dx hst hsent }
+                  | withdraw _ =>
+                    rcases hall1 with ⟨_, _, hwo, -⟩ | ⟨-, hwo, -⟩
+                    · rw [hwo, without, List.mem_filter] at ho
+                      exact h.dadNonce_sent_eq o ho.1 dx hst hsent
+                    · rw [hwo] at ho
+                      exact h.dadNonce_sent_eq o ho dx hst hsent }
   | confirm t cf =>
     obtain ⟨-, m₁, hm1, hrest1⟩ := h1
     obtain ⟨-, m₂, hm2, hrest2⟩ := h2
