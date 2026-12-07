@@ -408,8 +408,7 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
             unfold discovery.Link.dad_timer at hdt
             simp only [array_as_ref_eq, Std.bind_ok, ho, lift] at hdt
             have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by rw [inv.dad_one]; decide
-            obtain ⟨v, hv_exec, _⟩ := LinkStationSend.ok_of_spec
-              (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
+            obtain ⟨v, hv_exec, _⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o.last s.now o.dad
             simp only [htr, hv_exec, Std.bind_ok] at hdt
             cases hv : v with
             | Pending | Duplicate =>
@@ -417,7 +416,7 @@ private theorem timers_loop0_preserves_hasActiveOrTentative {c : _root_.Link.Cal
               subst s1; exact hhat
             | Unique =>
               rw [hv] at hdt
-              have hdone := (LinkNdHostRfc.dad_done_unique_iff hv_exec).mp hv
+
               by_cases hup_nz : 0 < s.upward_notices.val
               · have hlt_up : s.owed_up_len.val < s.upward_notices.val := by omega
                 have hup_le16 : s.upward_notices.val ≤ 16 := inv.upward_notices_le

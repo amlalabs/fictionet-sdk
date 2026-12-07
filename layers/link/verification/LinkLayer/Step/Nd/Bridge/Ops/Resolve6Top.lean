@@ -112,9 +112,8 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
             unfold discovery.Link.dad_timer at hdt_u
             simp only [array_as_ref_eq, Std.bind_ok, ho_at, lift] at hdt_u
             have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by rw [inv.dad_one]; decide
-            obtain ⟨v, hv_exec, _⟩ := LinkStationSend.ok_of_spec
-              (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o_at.last s.now o_at.dad)
-            have hv_uniq := (LinkNdHostRfc.dad_done_unique_iff hv_exec).mpr ⟨hsent, hle_now⟩
+            obtain ⟨v, hv_exec, ready⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o_at.last s.now o_at.dad
+            have hv_uniq := ready.mpr ⟨hsent, hle_now⟩
             simp only [htr, hv_exec, hv_uniq, Std.bind_ok, ↓reduceIte, array_as_mut_eq] at hdt_u
             obtain ⟨⟨om, hbm⟩, him, homv, hbmv⟩ := LinkStationSend.ok_of_spec
               (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; exact hat4))

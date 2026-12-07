@@ -66,8 +66,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   rw [ho0_eq] at ho0
   have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by
     rw [inv.dad_one]; exact from_u32_u8_one
-  obtain ⟨v, hv_exec, _⟩ := LinkStationSend.ok_of_spec
-    (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
+  obtain ⟨v, hv_exec, ready⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o.last s.now o.dad
   have h_dad := inv.own_dad_inv at'.val hat o ho hst
   have hsent_le1 := h_dad.sent_le
   have hstarted_le := h_dad.started_le
@@ -75,7 +74,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
   have hsent1 := h_dad.sent_once
   have hc_tr1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
   by_cases hv_u : v = .Unique
-  · have hdone := (LinkNdHostRfc.dad_done_unique_iff hv_exec).mp hv_u
+  · have hdone := ready.mp hv_u
     obtain ⟨hdad_times, _, _⟩ := hsent1 hdone.1
     obtain ⟨⟨o1, hb1⟩, hm1, ho1v, hb1v⟩ := LinkStationSend.ok_of_spec
       (Slice.index_mut_usize_spec s.nd.own.to_slice at' (by simp [Slice.length, Array.val_to_slice, hown4]; exact hat4))
@@ -305,7 +304,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     · right
       have hs1 : o.dad.sent.val = 1 := by omega
       by_contra early
-      exact hv_u ((LinkNdHostRfc.dad_done_unique_iff hv_exec).mpr ⟨hs1, by omega⟩)
+      exact hv_u (ready.mpr ⟨hs1, by omega⟩)
 
 /-- What `timers_loop0_spec` gives about `s'`, `es`, `q'`. -/
 structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (at' : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

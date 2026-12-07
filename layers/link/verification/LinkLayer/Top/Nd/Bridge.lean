@@ -499,16 +499,17 @@ theorem exhausted_dad_source_progress
     subst hopts
     exact ⟨s', out', ip, icmp, r, q', post.run, by simpa [hzero] using post.out_len, post.step, post.inv⟩
   · intro retrans last now d hsent hle
-    obtain ⟨v, hv, _⟩ := LinkStationSend.ok_of_spec (LinkNdHostRfc.dad_done_rfc 1#u32 retrans last now d)
+    obtain ⟨v, hv, ready⟩ := LinkNdHostRfc.dad_done_once retrans last now d
     have hs1 : d.sent.val = 1 := by rw [hsent]; rfl
-    rwa [(LinkNdHostRfc.dad_done_unique_iff hv).mpr ⟨hs1, hle⟩] at hv
+    rwa [ready.mpr ⟨hs1, hle⟩] at hv
   · intro peerNonce d
     obtain ⟨v, hv, hrfc⟩ := LinkStationSend.ok_of_spec (LinkNdHostRfc.dad_on_ns_rfc 0#u128 peerNonce 0#u64 d)
     have hsrc : _root_.Link.Nd.ip6At (List.map _root_.Link.ofWire (Wire.beBytes 16 (0#u128).val)) 0 =
         _root_.Link.Nd.unspecified := by
       rw [show (0#u128).val = 0 from rfl]; decide
-    simp [_root_.Link.Nd.Host.dadOnNsNonce, hsrc] at hrfc
-    cases v <;> simp at hrfc
-    exact hv
+    unfold _root_.Link.Nd.Host.dadOnNsNonce at hrfc
+    simp only [hsrc, ne_eq, not_true_eq_false, ↓reduceIte] at hrfc
+    by_cases absent : peerNonce = 0#u64 <;> simp only [absent, ↓reduceIte] at hrfc <;>
+      cases v <;> simp at hrfc <;> exact hv
 
 end LinkLayerNdBridge

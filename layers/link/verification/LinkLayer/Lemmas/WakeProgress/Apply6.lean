@@ -438,18 +438,16 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
     rw [ho0_eq] at ho0
     have htr : core.convert.num.FromU32U8.from s.nd.dad_transmits = 1#u32 := by
       rw [inv.dad_one]; decide
-    obtain ⟨v, hv_exec, _⟩ := LinkStationSend.ok_of_spec
-      (LinkNdHostRfc.dad_done_rfc 1#u32 s.nd.retrans_ms o.last s.now o.dad)
-    have hv_unique_iff := LinkNdHostRfc.dad_done_unique_iff hv_exec
+    obtain ⟨v, hv_exec, ready⟩ := LinkNdHostRfc.dad_done_once s.nd.retrans_ms o.last s.now o.dad
     simp only [array_as_ref_eq, Std.bind_ok, ho0, lift, htr, hv_exec] at hdad_e
     cases hv : v with
     | Pending | Duplicate =>
       have hnot_u : ¬ (o.dad.sent.val = 1 ∧ o.last.val + s.nd.retrans_ms.val ≤ s.now.val) := by
-        intro hc; have := hv_unique_iff.mpr hc; rw [hv] at this; cases this
+        intro hc; have := ready.mpr hc; rw [hv] at this; cases this
       simp only [hv, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hdad_e
       exact Or.inr ⟨hnot_u, hdad_e.symm⟩
     | Unique =>
-      have hu := hv_unique_iff.mp hv
+      have hu := ready.mp hv
       simp only [hv, Std.bind_ok, ↓reduceIte,
         array_as_mut_eq, uncurry_apply_pair] at hdad_e
       obtain ⟨⟨o1, hb1⟩, hm1, -, hb1v⟩ := LinkStationSend.ok_of_spec
