@@ -40,8 +40,12 @@ variable {B E : Type}
 /-- The row passed to closing after a timeout has cleared its queues. -/
 def timedOutRow (row : conn.Conn B E) (report : conn.CloseReport)
     (send recv : ring.Ring B) (early sacked : assemble.Runs E) : conn.Conn B E :=
-  { row with reports := { row.reports with close := report, pending := true },
-    send_buffer := send, recv_buffer := recv, early := early, sacked := sacked }
+  { row with
+    reports := { row.reports with close := report, pending := true }
+    send_buffer := send
+    recv_buffer := recv
+    early := early
+    sacked := sacked }
 
 theorem delete_timed_out_effect (row : conn.Conn B E) (report : conn.CloseReport)
     (closed : conn.Conn B E) :
