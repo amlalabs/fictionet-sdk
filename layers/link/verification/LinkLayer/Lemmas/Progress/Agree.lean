@@ -146,9 +146,13 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
           cases ht : q.nd.test target with
           | none =>
             rw [ht] at hacc
-            split at hacc
-            · rw [hacc]
-            · exact congrArg _root_.Link.Calls.NdState.dadNonce hacc
+            dsimp only at hacc
+            by_cases assigned : q.nd.assigned target = true
+            · rw [ite_eq_left assigned] at hacc
+              rw [hacc]
+            · rw [ite_eq_right assigned] at hacc
+              rw [hacc]
+              rfl
           | some d =>
             rw [ht] at hacc; obtain ⟨_, _, -, rfl⟩ := hacc; rfl
       intro a v hv; exact hb a v (hsame ▸ hv)
