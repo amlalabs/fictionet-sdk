@@ -277,9 +277,7 @@ theorem ra_anchor {c : Config} {n n' : NdState} {t : Nat} {ip : IpFields} {icmp 
       if (if advertisedTime (retrans.getD 0) maxRetransTimer = 0 then n.vars.retransTimer
           else advertisedTime (retrans.getD 0) maxRetransTimer) ≠ n.vars.retransTimer
       then t else n.retransChangedAt := by
-  obtain ⟨sample, vars', -, hv, rfl⟩ := h
-  subst hv
-  rfl
+  obtain ⟨sample, vars', -, hv, ⟨-, -, -, rfl⟩ | ⟨-, rfl⟩⟩ := h <;> (subst hv; rfl)
 
 /-- Positive: an RA that changes RetransTimer from 1000 to 500 moves the
 anchor to its arrival. -/
@@ -707,6 +705,130 @@ theorem arp_present_pair_cannot_refuse :
   · simp [xIp] at wrong
   · have length := congrArg List.length wrong
     simp [xIp] at length
+
+/-! ## Bounded Default Router List (RFC 4861 section 6.3.4) -/
+
+private def r3Mac : Mac := #v[0x02, 0, 0, 0, 0, 3]
+private def r3Ll : Ip6 := linkLocalOf (interfaceIdentifier r3Mac)
+private def destD : Ip6 := #v[0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+private def raIp (src : Ip6) : IpFields := { src := src, dst := allNodes, hopLimit := 255 }
+private def xRouters2 : Config := { Checks.x with maxRouters := some 2 }
+private def xRouters3 : Config := { Checks.x with maxRouters := some 3 }
+
+private def twoLiveRouters : NdState :=
+  { (State.initial xRouters2).nd with
+    routers := fun a => if a = xLl then some 5000 else if a = yLl then some 6000 else none
+    dest := fun d => if d = destD then some r3Ll else none }
+
+private def oneExpiredRouter : NdState :=
+  { (State.initial xRouters2).nd with
+    cache := fun a => if a = yLl then some ⟨.reachable, some yMac, true⟩ else none
+    routers := fun a => if a = xLl then some 5000 else if a = yLl then some 1000 else none
+    dest := fun d => if d = destD then some yLl else none }
+
+private theorem rok30000 : ReachableTimeOk (raBaseReachableTime (State.initial xRouters2).nd.vars 0) 30000 := by
+  simp [State.initial, xRouters2, Checks.x, ReachableTimeOk, raBaseReachableTime, advertisedTime]
+
+private theorem twoLiveRouters_full2 : routersFull xRouters2 twoLiveRouters 1000 :=
+  ⟨2, rfl, Nat.le_refl _, [xLl, yLl], by decide, rfl, fun r hr => by
+    rcases List.mem_cons.mp hr with rfl | hr
+    · simp [twoLiveRouters]
+    · rcases List.mem_singleton.mp hr with rfl; simp [twoLiveRouters, show yLl ≠ xLl by decide]⟩
+
+private theorem twoLiveRouters_not_full3 : ¬ routersFull xRouters3 twoLiveRouters 1000 := by
+  rintro ⟨_, hlim, -, rs, hnd, hlen, hlive⟩; cases hlim
+  match rs, hnd, hlen with
+  | [a, b, c], hnd, _ =>
+    have hmem : ∀ r ∈ [a, b, c], r = xLl ∨ r = yLl := fun r hr => by
+      have h := hlive r hr; simp only [twoLiveRouters] at h
+      by_cases h1 : r = xLl
+      · exact Or.inl h1
+      · by_cases h2 : r = yLl
+        · exact Or.inr h2
+        · simp [h1, h2] at h
+    simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd
+    rcases hmem a (by simp) with rfl | rfl <;> rcases hmem b (by simp) with rfl | rfl <;>
+      rcases hmem c (by simp) with rfl | rfl <;>
+      first | exact hnd.1.1 rfl | exact hnd.1.2 rfl | exact hnd.2.1 rfl
+
+private theorem oneExpiredRouter_not_full2 : ¬ routersFull xRouters2 oneExpiredRouter 1000 := by
+  rintro ⟨_, hlim, -, rs, hnd, hlen, hlive⟩; cases hlim
+  match rs, hnd, hlen with
+  | [a, b], hnd, _ =>
+    have hmem : ∀ r ∈ [a, b], r = xLl := fun r hr => by
+      have h := hlive r hr; simp only [oneExpiredRouter] at h
+      by_cases h1 : r = xLl
+      · exact h1
+      · by_cases h2 : r = yLl
+        · simp [h2, show yLl ≠ xLl by decide] at h
+        · simp [h1, h2] at h
+    have ha := hmem a (by simp); have hb := hmem b (by simp); subst ha; subst hb; simp at hnd
+
+/-- Full two-place list: a positive RA from an unlisted third router omits it,
+keeps cache and parameter updates, and retains its Redirect next hop. -/
+theorem ra_full_two_omits_and_keeps_redirect :
+    ∃ n', Accepts xRouters2 twoLiveRouters 1000 (raIp r3Ll) []
+      (.ra (some 64) false false 1800 none none) [.sourceLinkAddr r3Mac.toList] n' ∧
+      n'.routers r3Ll = none ∧ n'.routers xLl = some 5000 ∧ n'.routers yLl = some 6000 ∧
+      n'.dest destD = some r3Ll ∧ n'.cache r3Ll = some ⟨.stale, some r3Mac, true⟩ ∧
+      n'.vars.curHopLimit = 64 ∧ n'.ras = [1000] := by
+  refine ⟨_, ⟨30000, _, rok30000, rfl, Or.inl ⟨by simp [twoLiveRouters, raIp, show r3Ll ≠ xLl by decide,
+    show r3Ll ≠ yLl by decide], by decide, twoLiveRouters_full2, rfl⟩⟩, ?_⟩
+  simp [twoLiveRouters, raIp, State.initial, NdState.setObservedEntry, NdState.setEntry,
+    raLearn, slla, ethLinkAddr, raVariables, r3Mac, show r3Ll ≠ xLl by decide,
+    show r3Ll ≠ yLl by decide, show yLl ≠ xLl by decide]
+  decide
+
+/-- Larger three-place arena with two live routers: adds a third and cannot omit it. -/
+theorem ra_three_places_adds_and_cannot_omit :
+    (∃ n', Accepts xRouters3 twoLiveRouters 1000 (raIp r3Ll) []
+      (.ra none false false 1800 none none) [] n' ∧ n'.routers r3Ll = some (1000 + 1000 * 1800)) ∧
+    (∀ n', Accepts xRouters3 twoLiveRouters 1000 (raIp r3Ll) []
+      (.ra none false false 1800 none none) [] n' → n'.routers r3Ll ≠ none) := by
+  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, Or.inr ⟨fun ⟨_, _, hf⟩ => twoLiveRouters_not_full3 hf, rfl⟩⟩,
+    by simp [twoLiveRouters, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]⟩, ?_⟩
+  rintro n' ⟨_, _, -, rfl, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
+  · exact (twoLiveRouters_not_full3 hf).elim
+  · simp [twoLiveRouters, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]
+
+/-- Full two-place list: refreshing a listed router still updates its deadline. -/
+theorem ra_full_two_refreshes_listed :
+    ∀ n', Accepts xRouters2 twoLiveRouters 1000 (raIp xLl) []
+      (.ra none false false 9 none none) [] n' → n'.routers xLl = some (1000 + 1000 * 9) := by
+  rintro n' ⟨_, _, -, rfl, ⟨hnone, -⟩ | ⟨-, rfl⟩⟩
+  · simp [twoLiveRouters, raIp] at hnone
+  · simp [twoLiveRouters, raIp, routerUpdate]
+
+/-- An expired router leaves space in a two-place list; genuine expiry drops `dest`. -/
+theorem ra_expired_slot_adds_and_expiry_drops_dest :
+    (∀ n', Accepts xRouters2 oneExpiredRouter 1000 (raIp r3Ll) []
+      (.ra none false false 1800 none none) [] n' → n'.routers r3Ll = some (1000 + 1000 * 1800)) ∧
+    (∃ q', Step xRouters2 { State.initial xRouters2 with nd := oneExpiredRouter }
+      (.routerExpires 1000 yLl) q' ∧ q'.nd.routers yLl = none ∧ q'.nd.dest destD = none) := by
+  refine ⟨?_, ?_⟩
+  · rintro n' ⟨_, _, -, rfl, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
+    · exact (oneExpiredRouter_not_full2 hf).elim
+    · simp [oneExpiredRouter, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]
+  · obtain ⟨m, hm⟩ := exists_missedAt xRouters2 oneExpiredRouter 1000
+    exact ⟨_, ⟨Nat.zero_le _, 1000, by simp [oneExpiredRouter, show yLl ≠ xLl by decide],
+      Nat.le_refl _, m, hm, rfl⟩, by simp, by simp [oneExpiredRouter, DestinationCache.dropRouter]⟩
+
+/-- Zero-lifetime RA and NA router-flag withdrawal still remove the router and drop `dest`. -/
+theorem genuine_router_removal_drops_dest :
+    (∃ n', Accepts xRouters2 oneExpiredRouter 1000 (raIp yLl) []
+      (.ra none false false 0 none none) [] n' ∧ n'.routers yLl = none ∧ n'.dest destD = none) ∧
+    (∃ n', Accepts xRouters2 oneExpiredRouter 1000 (raIp yLl) []
+      (.na false true true yLl) [] n' ∧ n'.routers yLl = none ∧ n'.dest destD = none) := by
+  let r := naUpdate false true true (tlla []) (oneExpiredRouter.cache yLl)
+  let nNa := (oneExpiredRouter.setObservedEntry 1000 yLl r.1 (r.1.any (·.reach == .reachable))).act yLl r.2
+  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, Or.inr ⟨fun ⟨_, hpos, _⟩ => Nat.lt_irrefl 0 hpos, rfl⟩⟩,
+    by simp [oneExpiredRouter, raIp, routerUpdate, show yLl ≠ xLl by decide],
+    by simp [oneExpiredRouter, raIp, routerUpdate, DestinationCache.dropRouter, show yLl ≠ xLl by decide]⟩,
+    ⟨nNa, ?_, ?_, ?_⟩⟩
+  · simp [Accepts, oneExpiredRouter, State.initial, NdState.test, NdState.assigned, nNa, r]
+  · simp [nNa, r, oneExpiredRouter, NdState.act, NdState.setObservedEntry, NdState.setEntry, naUpdate, tlla]
+  · simp [nNa, r, oneExpiredRouter, NdState.act, NdState.setObservedEntry, NdState.setEntry, naUpdate, tlla,
+      DestinationCache.dropRouter]
 
 end ClassWitnesses
 end Calls

@@ -181,6 +181,7 @@ public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetLayerLink.Groups.memory_owed_up_places
 public import FictionetLayerLink.Groups.memory_Layout
+public import FictionetLayerLink.Groups.memory_at_least_two
 public import FictionetLayerLink.Groups.memory_at_least_one
 public import FictionetLayerLink.Groups.memory_Config
 public import FictionetLayerLink.Groups.Link_impl_receive_limit

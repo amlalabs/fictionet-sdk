@@ -98,6 +98,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         bareIp_false := h (.conf .bareIpFalse)
         maxAddrs4_eq := h (.conf .maxAddrs4Eq)
         maxAddrs6_eq := h (.conf .maxAddrs6Eq)
+        maxRouters_eq := h (.conf .maxRoutersEq)
         maxOwedUp_eq := h (.conf .maxOwedUpEq)
         upward_notices_le := h (.conf .upwardNoticesLe)
         maxResolutionOwedUp_eq := h (.conf .maxResolutionOwedUpEq)

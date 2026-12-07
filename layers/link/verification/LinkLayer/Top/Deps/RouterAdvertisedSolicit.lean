@@ -54,24 +54,25 @@ private theorem router_lifetime_rs {s2 s3 : ArrayLink} {t : U64} {r : U128} {lif
     obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
     obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
     obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-    obtain ⟨n, _, hn, hrl⟩ := bind_pair_ok_elim hrl
-    have hn_rs : rsFields n = rsFields s2.nd := by
-      split at hn
-      · obtain ⟨_, -, hn⟩ := bind_ok_elim hn
-        obtain ⟨_, -, hn⟩ := bind_ok_elim hn
-        obtain ⟨_, -, hn⟩ := bind_ok_elim hn
-        obtain ⟨n1, hn1, hn⟩ := bind_ok_elim hn
+    split at hrl
+    · obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
+      split at hrl
+      · rw [ok.injEq] at hrl; rw [← hrl]
+      · obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
+        obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
+        obtain ⟨n1, hn1, hrl⟩ := bind_ok_elim hrl
         have h1 : rsFields n1 = rsFields s2.nd := by
           split at hn1
           · exact drop_router_rs hn1
           · rw [ok.injEq] at hn1; rw [← hn1]
-        obtain ⟨_, -, hn⟩ := bind_ok_elim hn
-        rw [ok.injEq, Prod.mk.injEq] at hn; rw [← hn.1]; exact h1
-      · rw [ok.injEq, Prod.mk.injEq] at hn; rw [← hn.1]
-    obtain ⟨⟨_, _⟩, -, hrl⟩ := bind_ok_elim hrl
-    obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-    have hsc : rsFields s3.nd = rsFields n := by simpa [rsFields] using (schedule_now_rs hrl).2
-    exact hsc.trans hn_rs
+        obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
+        obtain ⟨⟨_, _⟩, -, hrl⟩ := bind_ok_elim hrl
+        obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
+        have hsc : rsFields s3.nd = rsFields n1 := by simpa [rsFields] using (schedule_now_rs hrl).2
+        exact hsc.trans h1
+    · obtain ⟨⟨_, _⟩, -, hrl⟩ := bind_ok_elim hrl
+      obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
+      simpa [rsFields] using (schedule_now_rs hrl).2
 
 /-- Ending the router solicitations keeps `SolicitAtInv`. -/
 private theorem raSolicited_solicitAtInv {s : ArrayLink} (lifetime : U16) (hso : SolicitAtInv s) :

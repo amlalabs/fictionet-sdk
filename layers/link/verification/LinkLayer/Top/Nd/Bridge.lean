@@ -456,7 +456,9 @@ theorem link_meets_rfc
             fictionet_layer_link.KEEP_MS
             config.unreachable_ms
             config.upward_notices
-            fictionet_layer_link.nd.REACHABLE_TIME_MS))
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            (_root_.Link.Calls.linkRouterPlaces
+              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel

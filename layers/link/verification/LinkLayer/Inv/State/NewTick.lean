@@ -229,6 +229,7 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
               bareIp_false := rfl
               maxAddrs4_eq := rfl
               maxAddrs6_eq := rfl
+              maxRouters_eq := rfl
               maxOwedUp_eq := rfl
               maxResolutionOwedUp_eq := rfl
               upward_notices_le := hup_le

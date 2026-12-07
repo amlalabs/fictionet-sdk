@@ -354,11 +354,13 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
             set r := naUpdate router sol ov (_root_.Link.Calls.tlla os) (q₂.nd.cache target)
             exact (h.setObservedEntry_agree t target r.1 (sol && r.1.any (·.reach == .reachable))).act_agree target r.2
       | ra hop _ _ lifetime reachable retrans =>
-        obtain ⟨s₁, v₁, -, hv1, hn1'⟩ := hacc1
-        obtain ⟨s₂, v₂, -, hv2, hn2'⟩ := hacc2
+        obtain ⟨s₁, v₁, -, hv1, hbr1⟩ := hacc1
+        obtain ⟨s₂, v₂, -, hv2, hbr2⟩ := hacc2
         have hse := h.setEntry_agree t ip.src (raLearn (_root_.Link.Calls.slla os) (q₂.nd.cache ip.src)) false
         have hdl : routerUpdate t lifetime (q₁.nd.routers ip.src) =
                    routerUpdate t lifetime (q₂.nd.routers ip.src) := by rw [h.routers_eq]
+        have hfull_iff : _root_.Link.Calls.routersFull c q₁.nd t ↔ _root_.Link.Calls.routersFull c q₂.nd t := by
+          simp [_root_.Link.Calls.routersFull, h.routers_eq]
         have hmtu : v₁.linkMtu = v₂.linkMtu := by rw [hv1, hv2]; simp [raVariables, h.linkMtu_eq]
         have hhop : v₁.curHopLimit = v₂.curHopLimit := by rw [hv1, hv2]; simp [raVariables, h.curHopLimit_eq]
         have hbase : v₁.baseReachableTime = v₂.baseReachableTime := by rw [hv1, hv2]; simp [raVariables, raBaseReachableTime, h.baseReachable_eq]
@@ -366,27 +368,52 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
         have hpar1 : v₁.parameters = v₂.parameters := by simp [Variables.parameters, hmtu, hhop]
         have hpar0 : q₁.nd.vars.parameters = q₂.nd.vars.parameters := by
           simp [Variables.parameters, h.linkMtu_eq, h.curHopLimit_eq]
-        rw [hn1', hn2']
-        refine
-          { arp_eq := h.arp_eq, addrs4_eq := h.addrs4_eq, dups_eq := h.dups_eq
-            cache_eq := by dsimp only; rw [h.cache_eq]; exact hse.cache_eq
-            since_eq := by dsimp only; rw [h.cache_eq]; exact hse.since_eq
-            sent_eq := by dsimp only; rw [h.cache_eq]; exact hse.sent_eq
-            own_eq := h.own_eq, started_eq := h.started_eq, dadTimes_eq := h.dadTimes_eq, dadRefused_eq := h.dadRefused_eq
-            routers_eq := by funext x; dsimp only; rw [hdl, h.routers_eq]
-            dest_eq := by dsimp only; rw [h.routers_eq, h.dest_eq]
-            linkMtu_eq := hmtu, curHopLimit_eq := hhop
-            baseReachable_eq := hbase, retransTimer_eq := hret
-            owedNa_perm := h.owedNa_perm
-            owedNs_perm := by dsimp only; rw [h.cache_eq]; exact hse.owedNs_perm
-            nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq
-            ras_eq := by dsimp only; rw [h.ras_eq]
-            enabled_eq := h.enabled_eq
-            owedUp_perm := by dsimp only; rw [hpar1, hpar0]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
-            ipv6Disabled_eq := h.ipv6Disabled_eq
-            retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq, hret, h.retransTimer_eq]
-            dadFinished_eq := h.dadFinished_eq
-            missedDeadline_eq := h.missedDeadline_eq }
+        rcases hbr1 with ⟨hnone1, hpos1, hfull1, hn1'⟩ | ⟨hnot1, hn1'⟩ <;>
+        rcases hbr2 with ⟨hnone2, hpos2, hfull2, hn2'⟩ | ⟨hnot2, hn2'⟩
+        · rw [hn1', hn2']
+          refine
+            { arp_eq := h.arp_eq, addrs4_eq := h.addrs4_eq, dups_eq := h.dups_eq
+              cache_eq := by dsimp only; rw [h.cache_eq]; exact hse.cache_eq
+              since_eq := by dsimp only; rw [h.cache_eq]; exact hse.since_eq
+              sent_eq := by dsimp only; rw [h.cache_eq]; exact hse.sent_eq
+              own_eq := h.own_eq, started_eq := h.started_eq, dadTimes_eq := h.dadTimes_eq, dadRefused_eq := h.dadRefused_eq
+              routers_eq := h.routers_eq
+              dest_eq := h.dest_eq
+              linkMtu_eq := hmtu, curHopLimit_eq := hhop
+              baseReachable_eq := hbase, retransTimer_eq := hret
+              owedNa_perm := h.owedNa_perm
+              owedNs_perm := by dsimp only; rw [h.cache_eq]; exact hse.owedNs_perm
+              nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq
+              ras_eq := by dsimp only; rw [h.ras_eq]
+              enabled_eq := h.enabled_eq
+              owedUp_perm := by dsimp only; rw [hpar1, hpar0]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
+              ipv6Disabled_eq := h.ipv6Disabled_eq
+              retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq, hret, h.retransTimer_eq]
+              dadFinished_eq := h.dadFinished_eq
+              missedDeadline_eq := h.missedDeadline_eq }
+        · exact (hnot2 ⟨h.routers_eq ▸ hnone1, hpos1, hfull_iff.mp hfull1⟩).elim
+        · exact (hnot1 ⟨h.routers_eq.symm ▸ hnone2, hpos2, hfull_iff.mpr hfull2⟩).elim
+        · rw [hn1', hn2']
+          refine
+            { arp_eq := h.arp_eq, addrs4_eq := h.addrs4_eq, dups_eq := h.dups_eq
+              cache_eq := by dsimp only; rw [h.cache_eq]; exact hse.cache_eq
+              since_eq := by dsimp only; rw [h.cache_eq]; exact hse.since_eq
+              sent_eq := by dsimp only; rw [h.cache_eq]; exact hse.sent_eq
+              own_eq := h.own_eq, started_eq := h.started_eq, dadTimes_eq := h.dadTimes_eq, dadRefused_eq := h.dadRefused_eq
+              routers_eq := by funext x; dsimp only; rw [hdl, h.routers_eq]
+              dest_eq := by dsimp only; rw [h.routers_eq, h.dest_eq]
+              linkMtu_eq := hmtu, curHopLimit_eq := hhop
+              baseReachable_eq := hbase, retransTimer_eq := hret
+              owedNa_perm := h.owedNa_perm
+              owedNs_perm := by dsimp only; rw [h.cache_eq]; exact hse.owedNs_perm
+              nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq
+              ras_eq := by dsimp only; rw [h.ras_eq]
+              enabled_eq := h.enabled_eq
+              owedUp_perm := by dsimp only; rw [hpar1, hpar0]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
+              ipv6Disabled_eq := h.ipv6Disabled_eq
+              retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq, hret, h.retransTimer_eq]
+              dadFinished_eq := h.dadFinished_eq
+              missedDeadline_eq := h.missedDeadline_eq }
       | redirect target dest =>
         simp only [_root_.Link.Calls.Accepts] at hacc1 hacc2
         rw [hacc1, hacc2, h.cache_eq]

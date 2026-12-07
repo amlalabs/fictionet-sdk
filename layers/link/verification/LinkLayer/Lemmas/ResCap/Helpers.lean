@@ -370,25 +370,28 @@ theorem router_lifetime_fields {s s' : ArrayLink} {now : U64} {r : U128} {lt : U
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨⟨n1, _⟩, hn1, h⟩ := result_bind_eq_ok h
-    have hn1_c : n1.cache = s.nd.cache := by
-      split_ifs at hn1
-      · obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-        obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-        obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-        obtain ⟨n2, hn2, hn1⟩ := result_bind_eq_ok hn1
+    split_ifs at h
+    · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+      split_ifs at h
+      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl, rfl⟩
+      · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨n2, hn2, h⟩ := result_bind_eq_ok h
         have hn2_c : n2.cache = s.nd.cache := by
           split_ifs at hn2
           · exact drop_router_cache hn2
           · rw [ok.injEq] at hn2; rw [← hn2]
-        obtain ⟨_, -, hn1⟩ := result_bind_eq_ok hn1
-        rw [ok.injEq, Prod.mk.injEq] at hn1; rw [← hn1.1]; exact hn2_c
-      · rw [ok.injEq, Prod.mk.injEq] at hn1; rw [← hn1.1]
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-    obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    have hs := schedule_fields h
-    exact ⟨hs.1, by rw [hs.2.1]; exact hn1_c, hs.2.2.1, hs.2.2.2.2⟩
+        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+        simp only [uncurry_apply_pair] at h
+        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        have hs := schedule_fields h
+        exact ⟨hs.1, by rw [hs.2.1]; exact hn2_c, hs.2.2.1, hs.2.2.2.2⟩
+    · obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+      simp only [uncurry_apply_pair] at h
+      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+      have hs := schedule_fields h
+      exact ⟨hs.1, by rw [hs.2.1], hs.2.2.1, hs.2.2.2.2⟩
 
 private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
     (h : discovery.Link.drop_owed_na_to Mem s dst = ok s') :

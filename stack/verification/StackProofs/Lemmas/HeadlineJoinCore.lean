@@ -363,6 +363,7 @@ theorem iface_reach_joined_of_link_and_tcp
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
+    (linkRouters : Nat)
     -- IP
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -513,7 +514,8 @@ theorem iface_reach_joined_of_link_and_tcp
             fictionet_layer_link.KEEP_MS
             linkHold
             linkUpwardNotices
-            fictionet_layer_link.nd.REACHABLE_TIME_MS))
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            linkRouters))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel₁
@@ -564,7 +566,8 @@ theorem iface_reach_joined_of_link_and_tcp
         fictionet_layer_link.KEEP_MS
         linkHold
         linkUpwardNotices
-        fictionet_layer_link.nd.REACHABLE_TIME_MS)
+        fictionet_layer_link.nd.REACHABLE_TIME_MS
+        linkRouters)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -623,6 +626,7 @@ theorem stack_reach_joined_of_link_and_tcp
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
+    (linkRouters : Nat)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -769,7 +773,8 @@ theorem stack_reach_joined_of_link_and_tcp
             fictionet_layer_link.KEEP_MS
             linkHold
             linkUpwardNotices
-            fictionet_layer_link.nd.REACHABLE_TIME_MS))
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            linkRouters))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel₁
@@ -803,7 +808,8 @@ theorem stack_reach_joined_of_link_and_tcp
         fictionet_layer_link.KEEP_MS
         linkHold
         linkUpwardNotices
-        fictionet_layer_link.nd.REACHABLE_TIME_MS)
+        fictionet_layer_link.nd.REACHABLE_TIME_MS
+        linkRouters)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -865,6 +871,7 @@ theorem iface_reach_joined_of_link_real
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
+    (linkRouters : Nat)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -920,7 +927,8 @@ theorem iface_reach_joined_of_link_real
             fictionet_layer_link.KEEP_MS
             linkHold
             linkUpwardNotices
-            fictionet_layer_link.nd.REACHABLE_TIME_MS))
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            linkRouters))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel₁
@@ -978,7 +986,8 @@ theorem iface_reach_joined_of_link_real
         fictionet_layer_link.KEEP_MS
         linkHold
         linkUpwardNotices
-        fictionet_layer_link.nd.REACHABLE_TIME_MS)
+        fictionet_layer_link.nd.REACHABLE_TIME_MS
+        linkRouters)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -1003,7 +1012,7 @@ theorem iface_reach_joined_of_link_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold linkUpwardNotices
+    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (Api.none _)
     (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcpCfg)
@@ -1022,6 +1031,7 @@ theorem stack_reach_joined_of_link_real
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
+    (linkRouters : Nat)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1077,7 +1087,8 @@ theorem stack_reach_joined_of_link_real
             fictionet_layer_link.KEEP_MS
             linkHold
             linkUpwardNotices
-            fictionet_layer_link.nd.REACHABLE_TIME_MS))
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            linkRouters))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel₁
@@ -1121,7 +1132,8 @@ theorem stack_reach_joined_of_link_real
         fictionet_layer_link.KEEP_MS
         linkHold
         linkUpwardNotices
-        fictionet_layer_link.nd.REACHABLE_TIME_MS)
+        fictionet_layer_link.nd.REACHABLE_TIME_MS
+        linkRouters)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -1146,7 +1158,7 @@ theorem stack_reach_joined_of_link_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold linkUpwardNotices
+    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (Api.none _)
     (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcpCfg)
@@ -1165,6 +1177,7 @@ theorem iface_reach_joined_of_link_open_api
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
+    (linkRouters : Nat)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1226,7 +1239,8 @@ theorem iface_reach_joined_of_link_open_api
             fictionet_layer_link.KEEP_MS
             linkHold
             linkUpwardNotices
-            fictionet_layer_link.nd.REACHABLE_TIME_MS))
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            linkRouters))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel₁
@@ -1276,7 +1290,8 @@ theorem iface_reach_joined_of_link_open_api
         fictionet_layer_link.KEEP_MS
         linkHold
         linkUpwardNotices
-        fictionet_layer_link.nd.REACHABLE_TIME_MS)
+        fictionet_layer_link.nd.REACHABLE_TIME_MS
+        linkRouters)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -1301,7 +1316,7 @@ theorem iface_reach_joined_of_link_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold linkUpwardNotices
+    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (tcpHostApi tcpMem)
     (TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey)
@@ -1320,6 +1335,7 @@ theorem stack_reach_joined_of_link_open_api
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
     (linkUpwardNotices : Std.Usize)
+    (linkRouters : Nat)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1381,7 +1397,8 @@ theorem stack_reach_joined_of_link_open_api
             fictionet_layer_link.KEEP_MS
             linkHold
             linkUpwardNotices
-            fictionet_layer_link.nd.REACHABLE_TIME_MS))
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            linkRouters))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel₁
@@ -1414,7 +1431,8 @@ theorem stack_reach_joined_of_link_open_api
         fictionet_layer_link.KEEP_MS
         linkHold
         linkUpwardNotices
-        fictionet_layer_link.nd.REACHABLE_TIME_MS)
+        fictionet_layer_link.nd.REACHABLE_TIME_MS
+        linkRouters)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
         ipCfg.reassembly_timeout_ms ipCfg.loopback
@@ -1439,7 +1457,7 @@ theorem stack_reach_joined_of_link_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold linkUpwardNotices
+    medium linkAddr linkSource linkHold linkUpwardNotices linkRouters
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (tcpHostApi tcpMem)
     (TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey)

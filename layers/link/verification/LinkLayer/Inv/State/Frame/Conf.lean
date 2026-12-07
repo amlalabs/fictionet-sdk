@@ -23,7 +23,7 @@ namespace LinkStateFrame
 inductive ConfFld where
   | medium | receiveLimitEq | stationHrd | stationHw | stationMac | stationActive | stationPromisc
   | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | loopbackC | loopbackS
-  | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | upwardNoticesLe
+  | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxRoutersEq | maxOwedUpEq | upwardNoticesLe
   | maxResolutionOwedUpEq | supportsLifetimesEq | unreachableEq | unreachablePos
   deriving DecidableEq, Repr
 
@@ -49,6 +49,7 @@ def ConfFld.reads : ConfFld → List Part
   | .bareIpFalse => []
   | .maxAddrs4Eq => []
   | .maxAddrs6Eq => []
+  | .maxRoutersEq => []
   | .maxOwedUpEq => [.upwardNotices]
   | .upwardNoticesLe => [.upwardNotices]
   | .maxResolutionOwedUpEq => []
@@ -76,6 +77,7 @@ def ConfFld.specReads : ConfFld → List SpecPart
   | .bareIpFalse => []
   | .maxAddrs4Eq => []
   | .maxAddrs6Eq => []
+  | .maxRoutersEq => []
   | .maxOwedUpEq => []
   | .upwardNoticesLe => []
   | .maxResolutionOwedUpEq => []
@@ -108,6 +110,7 @@ def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .bareIpFalse => c.bareIp = false
   | .maxAddrs4Eq => c.maxAddrs4 = some 4
   | .maxAddrs6Eq => c.maxAddrs6 = some 4
+  | .maxRoutersEq => c.maxRouters = some 2
   | .maxOwedUpEq => c.maxOwedUp = some s.upward_notices.val
   | .maxResolutionOwedUpEq => c.resolutionOwedUp = some 32
   | .upwardNoticesLe => s.upward_notices.val ≤ 16
@@ -139,6 +142,7 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | bareIpFalse => exact h.bareIp_false
   | maxAddrs4Eq => exact h.maxAddrs4_eq
   | maxAddrs6Eq => exact h.maxAddrs6_eq
+  | maxRoutersEq => exact h.maxRouters_eq
   | maxOwedUpEq => exact h.maxOwedUp_eq
   | maxResolutionOwedUpEq => exact h.maxResolutionOwedUp_eq
   | upwardNoticesLe => exact h.upward_notices_le
@@ -233,6 +237,9 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [ConfFld.holds] at h ⊢
     exact h
   | maxAddrs6Eq =>
+    simp only [ConfFld.holds] at h ⊢
+    exact h
+  | maxRoutersEq =>
     simp only [ConfFld.holds] at h ⊢
     exact h
   | maxOwedUpEq =>

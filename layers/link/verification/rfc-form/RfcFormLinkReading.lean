@@ -163,6 +163,8 @@ one the Rust constructor builds from its configuration.
 * `timerSlack`: from the configuration (the reading's scheduling slack past
   an RFC deadline; not an RFC value).
 * `maxAddrs4`, `maxAddrs6`: from the configuration (`ADDRESSES = 4`).
+* `maxRouters`: from the router arena's size, at least two (`ROUTERS6 = 2`;
+  RFC 4861 section 6.3.4).
 * `maxOwedUp`: from the configuration (`Config::upward_notices`).
 * `maxResolutionOwedUp`: the physical capacity including reserved failure reports.
 * `supportsLifetimes`: from the configuration (false: no finite lifetime is
@@ -200,6 +202,14 @@ RFC 1112, verbatim:
    JoinLocalGroup requests, if it is unable to filter incoming packets
    adequately.
 -/
+/-- Number of places in the router arena read through `AsRef`, at least two
+(RFC 4861 section 6.3.4). -/
+def linkRouterPlaces {R T : Type}
+    (asRef : core.convert.AsRef R (Slice T)) (routers : R) : Nat :=
+  match (asRef.as_ref routers).match with
+  | .ok s => max 2 s.val.length
+  | _ => 2
+
 /-- `Link.Calls.Config` determined purely from the link layer's constructor
 configuration (never from `s₀`). -/
 def linkLayerConfig (address : Std.Array Std.U8 6#usize)
@@ -207,7 +217,7 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
     (keepMs : Std.U64) (unreachableMs : Std.U64) (upwardNotices : Std.Usize)
-    (reachableBase : Std.U64) : Link.Calls.Config :=
+    (reachableBase : Std.U64) (routerPlaces : Nat) : Link.Calls.Config :=
   let reachable : Nat :=
     match (do let random ← source.into_stream; sampleFn random reachableBase).match with
     | .ok (rm, _) => rm.val
@@ -227,6 +237,7 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     bareIp := bareIp
     maxAddrs4 := some 4
     maxAddrs6 := some 4
+    maxRouters := some (max 2 routerPlaces)
     maxOwedUp := some upwardNotices.val
     maxResolutionOwedUp := some 32
     supportsLifetimes := false
@@ -234,8 +245,9 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
 
 attribute [rfc_from_config] Link.Calls.Config.station Link.Calls.Config.vars₀
   Link.Calls.Config.loopback Link.Calls.Config.timerSlack Link.Calls.Config.bareIp
-  Link.Calls.Config.maxAddrs4 Link.Calls.Config.maxAddrs6 Link.Calls.Config.maxOwedUp
-  Link.Calls.Config.maxResolutionOwedUp Link.Calls.Config.supportsLifetimes
+  Link.Calls.Config.maxAddrs4 Link.Calls.Config.maxAddrs6 Link.Calls.Config.maxRouters
+  Link.Calls.Config.maxOwedUp Link.Calls.Config.maxResolutionOwedUp
+  Link.Calls.Config.supportsLifetimes
 
 /-- The reading tests each tentative address with one solicitation on
 Ethernet and runs no test on a bare IP medium, which carries no Neighbor
@@ -245,8 +257,9 @@ theorem linkLayerConfig_transmits (address : Std.Array Std.U8 6#usize)
     (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
-    (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64) :
-    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase).transmits =
+    (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64)
+    (routerPlaces : Nat) :
+    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase routerPlaces).transmits =
       if bareIp then 0 else 1 := rfl
 
 /-- The reading's MAC accepts every group address, as the Rust hands up every
@@ -256,8 +269,9 @@ theorem linkLayerConfig_active (address : Std.Array Std.U8 6#usize)
     (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
-    (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64) :
-    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase).station.recog.active =
+    (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64)
+    (routerPlaces : Nat) :
+    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase routerPlaces).station.recog.active =
       Link.Eth.isGroup := rfl
 
 /-- Request sizing predicate for `Link`: the payload octets equal `rq.bytes`. -/

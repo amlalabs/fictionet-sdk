@@ -490,6 +490,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   bareIp_false : c.bareIp = false
   maxAddrs4_eq : c.maxAddrs4 = some 4
   maxAddrs6_eq : c.maxAddrs6 = some 4
+  maxRouters_eq : c.maxRouters = some 2
   maxOwedUp_eq : c.maxOwedUp = some s.upward_notices.val
   upward_notices_le : s.upward_notices.val ≤ 16
   maxResolutionOwedUp_eq : c.resolutionOwedUp = some 32

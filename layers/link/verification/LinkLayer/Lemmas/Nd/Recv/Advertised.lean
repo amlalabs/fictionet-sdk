@@ -15,7 +15,7 @@ import LinkLayer.Effect.Nd.NoActions
 
 /-! # Link layer Neighbor Discovery receive path
 
-This file: `advertised_spec`, `redirected_spec`, `drop_router_congr`, `router_lifetime_congr`, `lift_runs_collectRouter_ra`, and more. -/
+This file: `advertised_spec`, `redirected_spec`, `drop_router_loop_congr`, `drop_router_congr`, `router_lifetime_congr`, and more. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -556,7 +556,7 @@ theorem router_lifetime_congr (s1 s2 : ArrayLink) (now : U64) (router : U128) (s
   have hlen : nd.Nd.routers_len Mem s2.nd = nd.Nd.routers_len Mem s1.nd := by
     unfold nd.Nd.routers_len
     simp only [array_as_ref_eq, hr]
-  have hvic : discovery.Link.router_victim Mem s2 = discovery.Link.router_victim Mem s1 := by
+  have hvic : discovery.Link.router_victim Mem s2 now = discovery.Link.router_victim Mem s1 now := by
     unfold discovery.Link.router_victim
     simp only [hplace, hlen, array_as_ref_eq, hr]
   unfold discovery.Link.router_lifetime at hok ⊢
@@ -620,99 +620,31 @@ theorem router_lifetime_congr (s1 s2 : ArrayLink) (now : U64) (router : U128) (s
         rw [← htail, hn2']; simp [hd', hg', hdue]
     by_cases heq_at : at0 = rl
     · simp only [heq_at, ↓reduceIte, hvic] at hok ⊢
-      obtain ⟨⟨n_res, at_res⟩, hbranch, htail⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-      obtain ⟨at2, hv, hbranch⟩ := LinkLayerReceive.bind_eq_ok_iff hbranch
+      obtain ⟨at2, hv, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
       rw [hv, Std.bind_ok]
-      simp only [array_as_ref_eq, Std.bind_ok] at hbranch ⊢
-      rw [← hr]
-      obtain ⟨r, hi, hbranch⟩ := LinkLayerReceive.bind_eq_ok_iff hbranch
-      rw [hi, Std.bind_ok]
-      by_cases hrz : r.address != 0#u128
-      · simp only [hrz, ↓reduceIte] at hbranch ⊢
-        obtain ⟨n1', hdr, hbranch⟩ := LinkLayerReceive.bind_eq_ok_iff hbranch
-        obtain ⟨hdr2, hn1'_eq⟩ := drop_router_congr s1.nd s2.nd r.address hd hdr
-        rw [hdr2, Std.bind_ok]
-        simp only [ok.injEq, Prod.mk.injEq] at hbranch
-        rcases hbranch with ⟨rfl, rfl⟩
-        simp only [Std.bind_ok]
-        have hr1 : n1'.routers = s2.nd.routers := by rw [hn1'_eq]; exact hr
-        have hg1 : n1'.generation = s2.nd.generation := by rw [hn1'_eq]; exact hg
-        exact hstep_tail { n1' with generation := core.num.U64.wrapping_add n1'.generation 1#u64 }
-          { s2.nd with dests := n1'.dests, generation := core.num.U64.wrapping_add s2.nd.generation 1#u64 }
-          at2 hr1 rfl (by simp [hg1]) rfl htail
-      · simp only [hrz, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, ok.injEq, Prod.mk.injEq] at hbranch
-        rcases hbranch with ⟨rfl, rfl⟩
-        simp only [hrz, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-        exact hstep_tail { s1.nd with generation := core.num.U64.wrapping_add s1.nd.generation 1#u64 }
-          { s2.nd with generation := core.num.U64.wrapping_add s2.nd.generation 1#u64 }
-          at2 hr hd (by simp [hg]) rfl htail
-    · simp only [heq_at, ↓reduceIte, Std.bind_ok] at hok ⊢
+      by_cases heq_vic : at2 = rl
+      · simp only [heq_vic, ↓reduceIte, ok.injEq] at hok ⊢
+        subst hok; cases s2; simp [hr, hd, hg, hdue]
+      · simp only [heq_vic, ↓reduceIte, array_as_ref_eq, Std.bind_ok] at hok ⊢
+        rw [← hr]
+        obtain ⟨r, hi, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
+        rw [hi, Std.bind_ok]
+        by_cases hrz : r.address != 0#u128
+        · simp only [hrz, ↓reduceIte] at hok ⊢
+          obtain ⟨n1', hdr, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
+          obtain ⟨hdr2, hn1'_eq⟩ := drop_router_congr s1.nd s2.nd r.address hd hdr
+          rw [hdr2, Std.bind_ok]
+          have hr1 : n1'.routers = s2.nd.routers := by rw [hn1'_eq]; exact hr
+          have hg1 : n1'.generation = s2.nd.generation := by rw [hn1'_eq]; exact hg
+          exact hstep_tail { n1' with generation := core.num.U64.wrapping_add n1'.generation 1#u64 }
+            { s2.nd with dests := n1'.dests, generation := core.num.U64.wrapping_add s2.nd.generation 1#u64 }
+            at2 hr1 rfl (by simp [hg1]) rfl hok
+        · simp only [hrz, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] at hok ⊢
+          exact hstep_tail { s1.nd with generation := core.num.U64.wrapping_add s1.nd.generation 1#u64 }
+            { s2.nd with generation := core.num.U64.wrapping_add s2.nd.generation 1#u64 }
+            at2 hr hd (by simp [hg]) rfl hok
+    · simp only [heq_at, ↓reduceIte] at hok ⊢
       exact hstep_tail s1.nd s2.nd at0 hr hd hg rfl hok
-
-theorem lift_runs_collectRouter_ra {c : _root_.Link.Calls.Config} {t : Nat}
-    {q₁ q₂ : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev}
-    (vars' : _root_.Link.Nd.Host.Variables)
-    (ras' : List Nat) (rca' : Nat) (owedUp' : List _root_.Link.Calls.Up)
-    (m0 : Bool) (hm0 : q₁.nd.missedDeadline = true → m0 = true)
-    (hov1 : q₁.nd.Overdue c t → q₁.nd.missedDeadline = true ∨ OverdueAnycastNa q₁.nd t)
-    (hrun : Machines.Rfc.Runs (fun x => x = q₁) (_root_.Link.Calls.Step c) es q₂)
-    (hkind : ∀ e ∈ es, ∃ a, e = .collectRouter t a) :
-    ∃ m2 : Bool, (q₂.nd.missedDeadline = true → m2 = true) ∧
-      Machines.Rfc.Runs
-        (fun x => x = { q₁ with nd := { q₁.nd with
-          vars := vars', ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m0 } })
-        (_root_.Link.Calls.Step c) es
-        { q₂ with nd := { q₂.nd with
-          vars := vars', ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m2 } } := by
-  have haux :
-      ∃ m2 : Bool, (q₂.nd.missedDeadline = true → m2 = true) ∧
-        (q₂.nd.Overdue c t → q₂.nd.missedDeadline = true ∨ OverdueAnycastNa q₂.nd t) ∧
-        Machines.Rfc.Runs
-          (fun x => x = { q₁ with nd := { q₁.nd with
-            vars := vars', ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m0 } })
-          (_root_.Link.Calls.Step c) es
-          { q₂ with nd := { q₂.nd with
-            vars := vars', ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m2 } } := by
-    induction hrun with
-    | nil h => subst h; exact ⟨m0, hm0, hov1, .nil rfl⟩
-    | snoc hpre hstep ih =>
-      have hk_pre := fun e he => hkind e (List.mem_append_left _ he)
-      obtain ⟨a, rfl⟩ := hkind _ (List.mem_append_right _ (List.mem_singleton_self _))
-      obtain ⟨m1, hm1, hovm, hrun1⟩ := ih hk_pre
-      replace hstep := LinkStep.collectRouter_iff.mp hstep
-      obtain ⟨m, hstep⟩ := hstep
-      have hclk := hstep.clock_le
-      have htwo := hstep.others_live
-      have hmiss := hstep.missed
-      have hq' := hstep.next
-      rename_i qm qn
-      let qm_ra : _root_.Link.Calls.State := { qm with nd := { qm.nd with
-        vars := vars', ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m1 } }
-      obtain ⟨m2, hm2⟩ := _root_.Link.Calls.exists_missedAt c qm_ra.nd t
-      refine ⟨m2, ?_, ?_, .snoc hrun1 (LinkStep.collectRouter_iff.mpr ⟨m2, { clock_le := hclk, others_live := htwo, missed := hm2, next := ?_ }⟩)⟩
-      · intro hqn
-        subst hq'
-        have hm_t : m = true := hqn
-        rcases hmiss.mp hm_t with hmd | hov
-        · exact hm2.mpr (Or.inl (hm1 hmd))
-        · rcases hovm hov with hmd | hna
-          · exact hm2.mpr (Or.inl (hm1 hmd))
-          · exact hm2.mpr (Or.inr (overdue_of_anycastNa hna))
-      · intro hovn
-        subst hq'
-        left
-        refine hmiss.mpr (Or.inr ?_)
-        rcases hovn with ⟨hen, h1 | h2 | h3 | h4 | ⟨b, dd, hb, hlt⟩⟩
-        · exact ⟨hen, Or.inl h1⟩
-        · exact ⟨hen, Or.inr (Or.inl h2)⟩
-        · exact ⟨hen, Or.inr (Or.inr (Or.inl h3))⟩
-        · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inl h4)))⟩
-        · simp only at hb; split at hb
-          · cases hb
-          · exact ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr ⟨b, dd, hb, hlt⟩)))⟩
-      · subst hq'; rfl
-  obtain ⟨m2, hm2, -, hrun2⟩ := haux
-  exact ⟨m2, hm2, hrun2⟩
 
 theorem foldl_mtu_range (ms : List Nat) (cur : Nat) (hcur : cur = 0 ∨ (1280 ≤ cur ∧ cur ≤ 1500)) :
     let res := ms.foldl (fun m x => if 1280 ≤ x ∧ x ≤ 1500 then x else m) cur

@@ -104,10 +104,11 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
 /-- `Link.new` with `Medium.Ip` establishes `BareIpRel` at the initial state. -/
 theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
     (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) (s₀ : ArrayLink)
+    (routerPlaces : Nat)
     (hnew : fictionet_layer_link.Link.new Mem config arenas .Ip address source = ok (some s₀)) :
     BareIpRel (_root_.Link.Calls.linkLayerConfig address source true
       fictionet_layer_link.nd.sample_from KEEP_MS config.unreachable_ms config.upward_notices
-      nd.REACHABLE_TIME_MS) s₀ [] [] := by
+      nd.REACHABLE_TIME_MS routerPlaces) s₀ [] [] := by
   obtain ⟨hmed, hrlim, ha4l, host, hol, houst, houl, huple, hnow, hdue, harpd, hkm,
     hownl, hmtu, hhop, hret, hen, hsol_at, hsols, hnb, hcache, hrtr⟩ :=
     new_ok_bare_ip config arenas address source s₀ hnew

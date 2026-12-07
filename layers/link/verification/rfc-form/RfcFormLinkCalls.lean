@@ -103,6 +103,9 @@ structure Config where
   maxAddrs4 : Option Nat := none
   /-- Optional IPv6 address table capacity (`none` = unbounded). -/
   maxAddrs6 : Option Nat := none
+  /-- Optional Default Router List capacity (`none` = unbounded). When set,
+  RFC 4861 section 6.3.4 requires retaining at least two routers. -/
+  maxRouters : Option Nat := none
   /-- Optional ordinary upward report threshold (`none` = unbounded). -/
   maxOwedUp : Option Nat := none
   /-- Optional upward limit for resolution failures. Absent an override, both
@@ -445,6 +448,13 @@ def NdState.Ends (c : Config) (n : NdState) (a : Ip6) (v : DadVerdict) (n' : NdS
       failedUntil := if dis then (fun _ => none) else n.failedUntil
       ipv6Disabled := dis }
 
+/-- The Default Router List is at its configured capacity (`≥ 2`) with every
+place holding a distinct live router at time `t` (RFC 4861 section 6.3.4). -/
+def routersFull (c : Config) (n : NdState) (t : Nat) : Prop :=
+  ∃ limit, c.maxRouters = some limit ∧ 2 ≤ limit ∧
+    ∃ rs : List Ip6, rs.Nodup ∧ rs.length = limit ∧
+      ∀ r ∈ rs, (n.routers r).any (t < ·) = true
+
 /-- What an accepted Neighbor Discovery message does at `t`, with the
 IPv6 fields `ip` and ICMP octets `icmp` it came in, by its fixed part
 `body` and the options acted on `os`.
@@ -457,7 +467,8 @@ IPv6 fields `ip` and ICMP octets `icmp` it came in, by its fixed part
 * RA (RFC 4861 6.3.4): the source's entry (`raLearn`), the variables
   (`raVariables`, a new ReachableTime meeting `ReachableTimeOk`) with their
   parameters owed to IP when they change, and the source's place on the
-  Default Router List (`routerUpdate`).
+  Default Router List (`routerUpdate`, omitting an unlisted positive-lifetime
+  source when a bounded list is full of live routers).
 * Redirect (RFC 4861 8.3): the target's entry (`redirectLearn`) and the
   Destination Cache (`DestinationCache.redirect`).
 * RS: a host acts on none. -/
@@ -500,20 +511,34 @@ def Accepts (c : Config) (n : NdState) (t : Nat) (ip : IpFields) (icmp : Bytes) 
      To check an address, a node sends DupAddrDetectTransmits Neighbor
      Solicitations, each separated by RetransTimer milliseconds.
   -/
+  /-
+  RFC 4861, verbatim:
+
+  6.3.4.  Processing Received Router Advertisements
+
+     To limit the storage needed for the Default Router List, a host MAY
+     choose not to store all of the router addresses discovered via
+     advertisements.  However, a host MUST retain at least two router
+     addresses and SHOULD retain more.
+  -/
   | .ra hop _ _ lifetime reachable retrans, os, n' =>
     ∃ sample vars', ReachableTimeOk (raBaseReachableTime n.vars (reachable.getD 0)) sample ∧
       vars' = raVariables n.vars (hop.getD 0) (reachable.getD 0) (retrans.getD 0) (mtus os)
         maxEthernetMtu sample ∧
       let n1 := n.setObservedEntry t ip.src (raLearn (slla os) (n.cache ip.src)) false
       let deadline := routerUpdate t lifetime (n.routers ip.src)
-      n' = { n1 with
+      let base : NdState := { n1 with
         vars := vars'
-        routers := fun x => if x = ip.src then deadline else n.routers x
-        dest := if (n.routers ip.src).isSome && deadline = none then n.dest.dropRouter ip.src else n.dest
         ras := if lifetime = 0 then n.ras else n.ras ++ [t]
         retransChangedAt := if vars'.retransTimer ≠ n.vars.retransTimer then t else n.retransChangedAt
         owedUp := pushOwedUp c.maxOwedUp n.owedUp
           (if vars'.parameters = n.vars.parameters then [] else [Up.parameters vars'.parameters]) }
+      (n.routers ip.src = none ∧ 0 < lifetime ∧ routersFull c n t ∧
+        n' = { base with routers := n.routers, dest := n.dest }) ∨
+      (¬ (n.routers ip.src = none ∧ 0 < lifetime ∧ routersFull c n t) ∧
+        n' = { base with
+          routers := fun x => if x = ip.src then deadline else n.routers x
+          dest := if (n.routers ip.src).isSome && deadline = none then n.dest.dropRouter ip.src else n.dest })
   | .redirect target destination, os, n' =>
     n' = { (n.setObservedEntry t target (redirectLearn target destination (tlla os) (n.cache target))
         false) with dest := n.dest.redirect destination target }

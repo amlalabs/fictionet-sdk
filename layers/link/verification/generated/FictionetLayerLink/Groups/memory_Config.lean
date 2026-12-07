@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.memory_Arenas
 public import FictionetLayerLink.Groups.memory_owed_up_places
 public import FictionetLayerLink.Groups.memory_Layout
+public import FictionetLayerLink.Groups.memory_at_least_two
 public import FictionetLayerLink.Groups.memory_at_least_one
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,7 +52,7 @@ structure memory.Config where
 def memory.layout (config : memory.Config) : Result memory.Layout := do
   let i ← memory.at_least_one config.neighbours
   let i1 ← memory.at_least_one config.neighbours6
-  let i2 ← memory.at_least_one config.routers6
+  let i2 ← memory.at_least_two config.routers6
   let i3 ← memory.at_least_one config.owed
   let i4 ← memory.owed_up_places config.upward_notices i i1
   ok

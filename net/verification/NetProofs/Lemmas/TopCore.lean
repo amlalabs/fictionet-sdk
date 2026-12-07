@@ -1290,7 +1290,8 @@ def netLinkApi :
   admits := fun _ _ => True
 
 def netLinkRfcOf (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
-    (source : fictionet_core.entropy.NdSource) (unreachableMs : U64) (upwardNotices : Usize) :=
+    (source : fictionet_core.entropy.NdSource) (unreachableMs : U64) (upwardNotices : Usize)
+    (routerPlaces : Nat) :=
   _root_.Link.Calls.rfc
     (_root_.Link.Calls.linkLayerConfig address source
       (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
@@ -1298,11 +1299,12 @@ def netLinkRfcOf (medium : fictionet_layer_link.Medium) (address : Std.Array U8 
       fictionet_layer_link.KEEP_MS
       unreachableMs
       upwardNotices
-      fictionet_layer_link.nd.REACHABLE_TIME_MS)
+      fictionet_layer_link.nd.REACHABLE_TIME_MS
+      routerPlaces)
 
 def netLinkRfc (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) :=
   netLinkRfcOf medium address source fictionet_layer_link.memory.Config.DEFAULT.unreachable_ms
-    fictionet_layer_link.memory.Config.DEFAULT.upward_notices
+    fictionet_layer_link.memory.Config.DEFAULT.upward_notices fictionet_layer_link.nd.ROUTERS6.val
 
 /-- Exact signature of `LinkLayerNdBridge.link_meets_rfc` (definitionally equal). -/
 abbrev LinkMeetsRfcProducer : Prop :=
@@ -1316,7 +1318,9 @@ abbrev LinkMeetsRfcProducer : Prop :=
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc netLinkTakes netLinkApi
-        (netLinkRfcOf medium address source config.unreachable_ms config.upward_notices)
+        (netLinkRfcOf medium address source config.unreachable_ms config.upward_notices
+          (_root_.Link.Calls.linkRouterPlaces
+            LinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel
@@ -1481,6 +1485,12 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
     net_stack_new_parts medium address mtu loopback source st hinit.mtu_lo hinit.mtu_hi hinit.stack_new
   obtain ⟨Rel₁, start₁, m₁⟩ :=
     hlink fictionet_layer_link.memory.Config.DEFAULT larenas medium address source st.link hlink_new
+  have hrouters : _root_.Link.Calls.linkRouterPlaces
+      LinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst larenas.routers6 =
+      fictionet_layer_link.nd.ROUTERS6.val := by
+    change max 2 larenas.routers6.to_slice.val.length = fictionet_layer_link.nd.ROUTERS6.val
+    simp [Std.Array.val_to_slice, larenas.routers6.property, fictionet_layer_link.nd.ROUTERS6]
+  rw [hrouters] at m₁
   obtain ⟨Rel₂, start₂, m₂⟩ :=
     IpLayerTop.ip_meets_rfc IpMem
       (array_sliceLawful _ _) (array_sliceLawful _ _)
@@ -1643,6 +1653,12 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     net_stack_new_parts medium address mtu loopback source st hinit.mtu_lo hinit.mtu_hi hinit.stack_new
   obtain ⟨Rel₁, start₁, m₁⟩ :=
     hlink fictionet_layer_link.memory.Config.DEFAULT larenas medium address source st.link hlink_new
+  have hrouters : _root_.Link.Calls.linkRouterPlaces
+      LinkMem.coreconvertAsRefSelf_Routers6SliceRouter6Inst larenas.routers6 =
+      fictionet_layer_link.nd.ROUTERS6.val := by
+    change max 2 larenas.routers6.to_slice.val.length = fictionet_layer_link.nd.ROUTERS6.val
+    simp [Std.Array.val_to_slice, larenas.routers6.property, fictionet_layer_link.nd.ROUTERS6]
+  rw [hrouters] at m₁
   obtain ⟨Rel₂, start₂, m₂⟩ :=
     IpLayerTop.ip_meets_rfc IpMem
       (array_sliceLawful _ _) (array_sliceLawful _ _)

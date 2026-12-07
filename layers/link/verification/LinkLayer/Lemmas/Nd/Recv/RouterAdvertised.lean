@@ -371,8 +371,17 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       exact inv.owed_up_eq.symm
   obtain ⟨s2, hs2_run, hs2_eq, hs2_up_le, hs2_up_ring⟩ := hs2_exists
   -- Step 4: `router_lifetime` via `deps.router_lifetime_spec` on `inv1` + `router_lifetime_congr`
-  obtain ⟨s1_rl, es_rl, q1_rl, hrl1_ok, hs1_rl_eq, hrun_rl, hkind_rl, ⟨m_rl, hm_rl_mono, hq1_rl_eq⟩, inv1_rl⟩ :=
+  obtain ⟨s1_rl, fullOmit, hrl1_ok, hs1_rl_eq, hfull_iff, inv1_rl⟩ :=
     deps.router_lifetime_spec inv1 env.source lifetime hsrc_nz hlive1
+  let q1_rl : _root_.Link.Calls.State :=
+    if fullOmit then q1
+    else if lifetime = 0#u16 then
+      { q1 with nd := { q1.nd with
+          routers := fun x => if x = ip6Of env.source then none else q1.nd.routers x
+          dest := if (q1.nd.routers (ip6Of env.source)).isSome then q1.nd.dest.dropRouter (ip6Of env.source) else q1.nd.dest } }
+    else
+      { q1 with nd := { q1.nd with
+          routers := fun x => if x = ip6Of env.source then some (s1.now.val + 1000 * lifetime.val) else q1.nd.routers x } }
   have hs2_congr_eqs : s1.nd.routers = s2.nd.routers ∧ s1.nd.dests = s2.nd.dests ∧
       s1.nd.generation = s2.nd.generation ∧ s1.due = s2.due := by
     rw [hs2_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -385,12 +394,39 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     rw [hnow2]
     exact router_lifetime_congr s1 s2 s1.now env.source lifetime
       hs2_congr_eqs.1 hs2_congr_eqs.2.1 hs2_congr_eqs.2.2.1 hs2_congr_eqs.2.2.2 hrl1_ok hs1_rl_eq
-  -- Step 5: Construct `Step.nd` and lift both `es1` and `es_rl`
+  -- Step 5: Construct `Step.nd` and lift `es1`
+  let q_app0 : _root_.Link.Calls.State :=
+    { q with nd :=
+        (({ q with nd := { q.nd with missedDeadline := m0 } }).nd.setObservedEntry s.now.val (ip6Of env.source)
+          (after.map readEntry) false) }
+  have hrun1' : Machines.Rfc.Runs (fun x => x = q_app0) (_root_.Link.Calls.Step c) es1 q1 := by
+    simpa [q_app0, _root_.Link.Calls.NdState.act] using hrun1
+  have hq1_rd : q1.nd.routers = q.nd.routers ∧ q1.nd.dest = q.nd.dest ∧ q1.nd.vars = q.nd.vars ∧
+      q1.nd.ras = q.nd.ras ∧ q1.nd.retransChangedAt = q.nd.retransChangedAt ∧ q1.nd.owedUp = q.nd.owedUp := by
+    have haux : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
+        Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
+        (∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act)) →
+        qb.nd.routers = qa.nd.routers ∧ qb.nd.dest = qa.nd.dest ∧ qb.nd.vars = qa.nd.vars ∧
+        qb.nd.ras = qa.nd.ras ∧ qb.nd.retransChangedAt = qa.nd.retransChangedAt ∧ qb.nd.owedUp = qa.nd.owedUp := by
+      intro qa qb es hr hk
+      induction hr with
+      | nil h => subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | snoc _ hst ih =>
+        have hp := ih (fun e he => hk e (List.mem_append_left _ he))
+        rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with ⟨a, rfl⟩ | ⟨act, rfl⟩
+        · replace hst := LinkStep.collect_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
+        · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
+    simpa [q_app0, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using haux hrun1' hkind1
+  have hfull_q : fullOmit = true ↔
+      q.nd.routers (ip6Of env.source) = none ∧ 0 < lifetime.val ∧
+      _root_.Link.Calls.routersFull c q.nd s.now.val := by
+    simpa [hq1_rd.1, hs1_now, _root_.Link.Calls.routersFull] using hfull_iff
   let dl_ra := _root_.Link.Nd.Host.routerUpdate s.now.val lifetime.val (q.nd.routers (ip6Of env.source))
   let routers_ra : _root_.Link.Nd.Ip6 → Option Nat :=
-    fun x => if x = ip6Of env.source then dl_ra else q.nd.routers x
+    if fullOmit then q.nd.routers else fun x => if x = ip6Of env.source then dl_ra else q.nd.routers x
   let dest_ra : _root_.Link.Nd.Host.DestinationCache :=
-    if (q.nd.routers (ip6Of env.source)).isSome && dl_ra = none then
+    if fullOmit then q.nd.dest
+    else if (q.nd.routers (ip6Of env.source)).isSome && dl_ra = none then
       q.nd.dest.dropRouter (ip6Of env.source)
     else q.nd.dest
   let ras_ra : List Nat := if lifetime.val = 0 then q.nd.ras else q.nd.ras ++ [s.now.val]
@@ -425,17 +461,20 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           unfold _root_.Link.Nd.Host.raBaseReachableTime
           simp only [← hadv]
         rw [hbase_match]; exact hreach_rok
-      · simp only [n_nd, hip_src, hra_eq, dl_ra, routers_ra, dest_ra, ras_ra, rca_ra, owedUp_ra]
+      · cases hfo : fullOmit
+        · right
+          have hnot : ¬ (q.nd.routers ip.src = none ∧ 0 < lifetime.val ∧
+              _root_.Link.Calls.routersFull c q.nd s.now.val) := by
+            rw [hip_src]; intro h; have := hfull_q.mpr h; rw [hfo] at this; cases this
+          exact ⟨hnot, by simp only [n_nd, hip_src, hra_eq, dl_ra, routers_ra, dest_ra, ras_ra, rca_ra, owedUp_ra, hfo, Bool.false_eq_true, ↓reduceIte]⟩
+        · left
+          obtain ⟨hnone, hpos, hrf⟩ := hfull_q.mp hfo
+          refine ⟨hip_src ▸ hnone, hpos, hrf, ?_⟩
+          simp only [n_nd, hip_src, hra_eq, routers_ra, dest_ra, ras_ra, rca_ra, owedUp_ra, hfo, ↓reduceIte]
     · simp [n_nd, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
     · simp only [hrd_hdr, LinkNdValidate.bodyView, q_nd, hqat]
       simp [n_nd, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hm0_or]
   -- Lift `es1` (from `apply6`) onto `q_nd`
-  let q_app0 : _root_.Link.Calls.State :=
-    { q with nd :=
-        (({ q with nd := { q.nd with missedDeadline := m0 } }).nd.setObservedEntry s.now.val (ip6Of env.source)
-          (after.map readEntry) false) }
-  have hrun1' : Machines.Rfc.Runs (fun x => x = q_app0) (_root_.Link.Calls.Step c) es1 q1 := by
-    simpa [q_app0, _root_.Link.Calls.NdState.act] using hrun1
   have hov_app0 : q_app0.nd.Overdue c s.now.val → q_app0.nd.missedDeadline = true ∨ OverdueAnycastNa q_app0.nd s.now.val := by
     intro hov
     have hov_q : (q.nd.setObservedEntry s.now.val (ip6Of env.source)
@@ -445,84 +484,36 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     rcases overdue_after_raLearn_or_na inv hov_q with hq_ov | hna
     · exact Or.inl (hm0.mpr (Or.inr hq_ov))
     · exact Or.inr (by simpa [q_app0, hra_eq, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, OverdueAnycastNa] using hna)
-  obtain ⟨m1_ra, hm1_ra, hov1_ra, hrun1_lift⟩ :=
+  obtain ⟨m1_ra, hm1_ra, -, hrun1_lift⟩ :=
     lift_runs_ra_fields vars' routers_ra dest_ra ras_ra rca_ra owedUp_ra m0 id hov_app0 hrun1'
       (fun e he => by
         rcases hkind1 e he with ⟨a, rfl⟩ | ⟨act, rfl⟩
         · exact Or.inl ⟨a, rfl⟩
         · exact Or.inr ⟨ip6Of env.source, act, rfl⟩)
-  -- Check that `q1`'s `routers` & `dest` equal `q.nd.routers` & `q.nd.dest`
-  have hq1_rd : q1.nd.routers = q.nd.routers ∧ q1.nd.dest = q.nd.dest ∧ q1.nd.vars = q.nd.vars ∧
-      q1.nd.ras = q.nd.ras ∧ q1.nd.retransChangedAt = q.nd.retransChangedAt ∧ q1.nd.owedUp = q.nd.owedUp := by
-    have haux : ∀ {qa qb : _root_.Link.Calls.State} {es : List _root_.Link.Calls.Ev},
-        Machines.Rfc.Runs (fun x => x = qa) (_root_.Link.Calls.Step c) es qb →
-        (∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ (∃ act, e = .nsUnsendable s.now.val (ip6Of env.source) act)) →
-        qb.nd.routers = qa.nd.routers ∧ qb.nd.dest = qa.nd.dest ∧ qb.nd.vars = qa.nd.vars ∧
-        qb.nd.ras = qa.nd.ras ∧ qb.nd.retransChangedAt = qa.nd.retransChangedAt ∧ qb.nd.owedUp = qa.nd.owedUp := by
-      intro qa qb es hr hk
-      induction hr with
-      | nil h => subst h; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | snoc _ hst ih =>
-        have hp := ih (fun e he => hk e (List.mem_append_left _ he))
-        rcases hk _ (List.mem_append_right _ (List.mem_singleton_self _)) with ⟨a, rfl⟩ | ⟨act, rfl⟩
-        · replace hst := LinkStep.collect_iff.mp hst; obtain ⟨_, _, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
-        · replace hst := LinkStep.nsUnsendable_iff.mp hst; obtain ⟨_, hst⟩ := hst; have hq' := hst.next; subst hq'; exact hp
-    simpa [q_app0, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry] using haux hrun1' hkind1
-  -- Show `q1_rl_pre` (starting state of `hrun_rl`) matches `q1` with `routers_ra`, `dest_ra`
-  let q1_rl_pre : _root_.Link.Calls.State :=
-    if lifetime = 0#u16 then
-      { q1 with nd := { q1.nd with
-          routers := fun x => if x = ip6Of env.source then none else q1.nd.routers x
-          dest := if (q1.nd.routers (ip6Of env.source)).isSome then q1.nd.dest.dropRouter (ip6Of env.source) else q1.nd.dest } }
-    else
-      { q1 with nd := { q1.nd with
-          routers := fun x => if x = ip6Of env.source then some (s1.now.val + 1000 * lifetime.val) else q1.nd.routers x } }
-  have hq1_rl_pre_eq : q1_rl_pre = { q1 with nd := { q1.nd with routers := routers_ra, dest := dest_ra } } := by
-    by_cases h0 : lifetime = 0#u16
-    · subst h0
-      have hdl : dl_ra = none := by
-        simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate, show (0#u16).val = 0 from rfl, ↓reduceIte]
-        cases q.nd.routers (ip6Of env.source) <;> rfl
-      simp only [q1_rl_pre, ↓reduceIte, routers_ra, dest_ra, hdl, hq1_rd.1, hq1_rd.2.1,
-        decide_true, Bool.and_true]
-    · have h0v : lifetime.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq h)
-      have hdl : dl_ra = some (s.now.val + 1000 * lifetime.val) := by
-        simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate, h0v, ↓reduceIte]
-        cases q.nd.routers (ip6Of env.source) <;> rfl
-      simp only [q1_rl_pre, h0, ↓reduceIte, routers_ra, dest_ra, hdl, hq1_rd.1, hq1_rd.2.1, hs1_now,
-        reduceCtorEq, decide_false, Bool.and_false, Bool.false_eq_true]
-  have hov_rl_pre : q1_rl_pre.nd.Overdue c s.now.val →
-      q1_rl_pre.nd.missedDeadline = true ∨ OverdueAnycastNa q1_rl_pre.nd s.now.val := by
-    rw [hq1_rl_pre_eq]
-    intro hov
-    have hov1 : q1.nd.Overdue c s.now.val := _root_.Link.Calls.overdue_of_routers_update c q1.nd s.now.val routers_ra dest_ra
-      (fun a dd h => by
-        simp only [routers_ra] at h
-        split at h
-        · right
-          revert h
-          simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate]
-          cases q.nd.routers (ip6Of env.source) <;> dsimp only <;> split <;> intro h <;> cases h <;> omega
-        · left; rw [hq1_rd.1]; exact h) hov
-    exact hov1_ra hov1
-  -- Lift `es_rl` onto `q1` with RA fields
-  have hrun_rl_s : Machines.Rfc.Runs (fun x => x = q1_rl_pre) (_root_.Link.Calls.Step c) es_rl q1_rl := by
-    simpa [q1_rl_pre, hs1_now] using hrun_rl
-  obtain ⟨m2_ra, hm2_ra, hrun_rl_lift⟩ :=
-    lift_runs_collectRouter_ra vars' ras_ra rca_ra owedUp_ra m1_ra
-      (by rw [hq1_rl_pre_eq]; exact hm1_ra) hov_rl_pre hrun_rl_s
-      (by simpa [hs1_now] using hkind_rl)
-  have hrun_rl_lift' : Machines.Rfc.Runs
-      (fun x => x = { q1 with nd := { q1.nd with
-        vars := vars', routers := routers_ra, dest := dest_ra,
-        ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, missedDeadline := m1_ra } })
-      (_root_.Link.Calls.Step c) es_rl
-      { q1_rl with nd := { q1_rl.nd with
-        vars := vars', ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, missedDeadline := m2_ra } } := by
-    simpa [hq1_rl_pre_eq] using hrun_rl_lift
+  have hq1_rl_eq : q1_rl = { q1 with nd := { q1.nd with routers := routers_ra, dest := dest_ra } } := by
+    cases hfo : fullOmit
+    · by_cases h0 : lifetime = 0#u16
+      · subst h0
+        have hdl : dl_ra = none := by
+          simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate, show (0#u16).val = 0 from rfl, ↓reduceIte]
+          cases q.nd.routers (ip6Of env.source) <;> rfl
+        simp only [q1_rl, hfo, Bool.false_eq_true, ↓reduceIte, routers_ra, dest_ra, hdl, hq1_rd.1, hq1_rd.2.1,
+          decide_true, Bool.and_true]
+      · have h0v : lifetime.val ≠ 0 := fun h => h0 (UScalar.eq_of_val_eq h)
+        have hdl : dl_ra = some (s.now.val + 1000 * lifetime.val) := by
+          simp only [dl_ra, _root_.Link.Nd.Host.routerUpdate, h0v, ↓reduceIte]
+          cases q.nd.routers (ip6Of env.source) <;> rfl
+        simp only [q1_rl, hfo, Bool.false_eq_true, h0, ↓reduceIte, routers_ra, dest_ra, hdl, hq1_rd.1, hq1_rd.2.1, hs1_now,
+          reduceCtorEq, decide_false, Bool.and_false]
+    · simp only [q1_rl, hfo, ↓reduceIte, routers_ra, dest_ra, ← hq1_rd.1, ← hq1_rd.2.1]
+  have hm_rl_mono : q1_rl.nd.missedDeadline = true → m1_ra = true := by
+    rw [hq1_rl_eq]; exact hm1_ra
   let q_final : _root_.Link.Calls.State :=
     { q1_rl with nd := { q1_rl.nd with
-      vars := vars', ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, missedDeadline := m2_ra } }
+      vars := vars', ras := ras_ra, retransChangedAt := rca_ra, owedUp := owedUp_ra, missedDeadline := m1_ra } }
+  have hrun1_lift' : Machines.Rfc.Runs (fun x => x = q_nd) (_root_.Link.Calls.Step c) es1 q_final := by
+    simpa [q_final, q_nd, n_nd, q_app0, hq1_rl_eq, _root_.Link.Calls.NdState.setObservedEntry,
+      _root_.Link.Calls.NdState.setEntry] using hrun1_lift
   -- Step 6: `solicit_at` update + optional `refresh_deadlines` + `next_due`
   let s4 : ArrayLink :=
     if lifetime != 0#u16 then { s3 with nd := { s3.nd with solicit_at := core.num.U64.MAX } } else s3
@@ -800,7 +791,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               refine ⟨dr, lv, hperm, ?_, ?_⟩
               · intro x hx
                 rcases hdrop x hx with hmd | hright
-                · exact Or.inl (hm2_ra hmd)
+                · exact Or.inl (hm_rl_mono hmd)
                 · exact Or.inr (by rw [hsf_f.keeps.now]; exact hright)
               · rw [hsf_f.keeps.address, hsf_f.keeps.owed, hsf_f.keeps.owed_start, hsf_f.keeps.owed_len]
                 exact hlive_nd.imp fun _ _ h => by simpa [NdNaRel, _root_.Link.Calls.NdState.assigned] using h
@@ -1012,8 +1003,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               · subst h0
                 simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hne
                 have hras_eq : q_final.nd.ras = q1_rl.nd.ras := by
-                  have h1 : q1_rl.nd.ras = q1.nd.ras := by
-                    rw [hq1_rl_eq]; simp only [↓reduceIte]
+                  have h1 : q1_rl.nd.ras = q1.nd.ras := by rw [hq1_rl_eq]
                   rw [h1, hq1_rd.2.2.2.1]
                   simp only [q_final, ras_ra, show (0#u16).val = 0 from rfl, ↓reduceIte]
                 rw [hras_eq,
@@ -1123,27 +1113,22 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
     rcases hkind1 e he with ⟨a, rfl⟩ | ⟨act, rfl⟩
     · exact nd_step_silent_of_collect
     · exact nd_step_silent_of_nsUnsendable
-  have hsil_rl : ∀ e ∈ es_rl, SilentAt c s.now.val e := by
-    intro e he
-    obtain ⟨a, rfl⟩ := hkind_rl e he
-    rw [hs1_now]
-    exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
-  have hsil_all := silentAt_append hsil1 hsil_rl
   let ev_nd := _root_.Link.Calls.Ev.nd b f s.now.val ip icmp
     (.accept (LinkNdValidate.bodyView rd.header) os) false
   have hrun_total : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
-      ([ev_nd] ++ (es1 ++ es_rl)) q_final :=
-    runs_append (runs_single hstep_nd) (runs_append hrun1_lift hrun_rl_lift')
-  refine ⟨s_fin, [ev_nd] ++ (es1 ++ es_rl), q_final, { run := ?_,
-                                                       runs := hrun_total,
-                                                       below_eq := by rw [List.flatMap_append, flatMap_silent_below hsil_all]; rfl,
-                                                       above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil_all]; rfl,
-                                                       up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil_all]; rfl,
-                                                       down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil_all]; rfl,
-                                                       time_ok := ?_,
-                                                       clean := ?_,
-                                                       preserved := hrs_fin,
-                                                       inv := inv_fin }⟩
+      ([ev_nd] ++ es1) q_final :=
+    runs_append (runs_single hstep_nd) hrun1_lift'
+  refine ⟨s_fin, [ev_nd] ++ es1, q_final,
+    { run := ?_,
+      runs := hrun_total,
+      below_eq := by rw [List.flatMap_append, flatMap_silent_below hsil1]; rfl,
+      above_nil := by rw [List.flatMap_append, flatMap_silent_above hsil1]; rfl,
+      up_nil := by rw [List.flatMap_append, flatMap_silent_up hsil1]; rfl,
+      down_nil := by rw [List.flatMap_append, flatMap_silent_down hsil1]; rfl,
+      time_ok := ?_,
+      clean := ?_,
+      preserved := hrs_fin,
+      inv := inv_fin }⟩
   · have hnow_s2 : s.now = s2.now := by rw [hs2_eq]; exact hs1_now.symm
     exact (LinkEffect.router_advertised_effect Mem s s.now env rd s_fin).mpr (.advertised
       { header := hrd_hdr, entry := hbefore_ok, learn := hra_ok, apply6 := happ_ok,
@@ -1153,12 +1138,10 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; exact Or.inr rfl
-    · exact (hsil_all e h2).time_eq
+    · exact (hsil1 e h2).time_eq
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
     · simp only [List.mem_singleton] at h1; subst h1; rfl
-    · rcases List.mem_append.mp h2 with h2a | h2b
-      · rcases hkind1 e h2a with ⟨a, rfl⟩ | ⟨act, rfl⟩ <;> rfl
-      · obtain ⟨a, rfl⟩ := hkind_rl e h2b; exact congrArg UScalar.val hs1_now
+    · rcases hkind1 e h2 with ⟨a, rfl⟩ | ⟨act, rfl⟩ <;> rfl
 
 end LinkLayerNdRecv

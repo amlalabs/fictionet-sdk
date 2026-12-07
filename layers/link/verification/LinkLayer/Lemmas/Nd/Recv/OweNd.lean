@@ -339,7 +339,7 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
             · simpa [OwedNsReachCompat, _root_.Link.Calls.NdState.act, hact_filt, n_se] using hcomp_se
             · simpa [_root_.Link.Calls.NdState.act, hno_unreach_mem, n_se] using hnoexp_se
       | ra hop _ _ lifetime reachable retrans =>
-        obtain ⟨sample, vars', -, hvars', rfl⟩ := hacc
+        obtain ⟨sample, vars', -, hvars', hbr⟩ := hacc
         have hstab : ∀ en, _root_.Link.Nd.Host.raLearn (_root_.Link.Calls.slla os) (q₁.nd.cache ip.src) = some en →
             en.reach = .stale ∨ en.reach = .reachable ∨ ∃ en0, q₁.nd.cache ip.src = some en0 ∧ en0.reach = en.reach := by
           intro en hra
@@ -356,33 +356,50 @@ theorem step_recv_clean_preserves {c : _root_.Link.Calls.Config} {t : Nat}
               simp only [hs, h0] at hra
               split at hra <;> (cases hra; first | exact Or.inl rfl | exact Or.inr (Or.inr ⟨en0, rfl, rfl⟩))
         have hnod_se := overdue_after_setEntry_stable (conf := false) hnod hcomp hnoexp hstab
-        refine ⟨by simp [hnm, hmf, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry], ?_,
-          owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
-        intro hov
-        have hrouter : ∀ ra rd, (if ra = ip.src then _root_.Link.Nd.Host.routerUpdate t' lifetime (q₁.nd.routers ip.src) else q₁.nd.routers ra) = some rd →
-            rd + c.timerSlack < t' → False := by
-          intro ra rd hra hrlt
-          split at hra
-          · revert hra; unfold _root_.Link.Nd.Host.routerUpdate
-            cases q₁.nd.routers ip.src <;> dsimp only <;> split <;> intro hra <;> cases hra <;> omega
-          · exact hnod_se ⟨hov.1, Or.inr (Or.inr (Or.inr (Or.inr ⟨ra, rd, hra, hrlt⟩)))⟩
-        by_cases hrt_eq : vars'.retransTimer = q₁.nd.vars.retransTimer
-        · apply hnod_se
-          refine ⟨hov.1, ?_⟩
-          rcases _root_.Link.Calls.or5_last hov.2 with ⟨ra, rd, hra, hrlt⟩ | ⟨x, d, htx, hdt⟩ | ⟨x, en, hcx, hor⟩ | ⟨x, act, hm, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
-          · exact (hrouter ra rd hra hrlt).elim
-          · left; refine ⟨x, d, htx, ?_⟩; simpa [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hrt_eq] using hdt
-          · right; left; refine ⟨x, en, hcx, ?_⟩; simpa [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hrt_eq] using hor
-          · right; right; left; refine ⟨x, act, hm, ?_⟩; simpa [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hrt_eq] using hlt
-          · exfalso; have hle := hnoexp s hs ha; have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; omega
-        · rcases _root_.Link.Calls.or5_last hov.2 with ⟨ra, rd, hra, hrlt⟩ | ⟨_, _, _, ⟨_, hlt⟩ | ⟨_, hlt⟩⟩ | ⟨x, en, hcx, ⟨hd, hlt⟩ | ⟨_, _, _, hlt⟩⟩ | ⟨_, _, _, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
-          · exact (hrouter ra rd hra hrlt).elim
-          · simp [hrt_eq] at hlt; omega
-          · simp [hrt_eq] at hlt; omega
-          · exact hnod_se ⟨hov.1, Or.inr (Or.inl ⟨x, en, hcx, Or.inl ⟨hd, hlt⟩⟩)⟩
-          · simp [hrt_eq] at hlt; omega
-          · simp [hrt_eq] at hlt; omega
-          · have hle := hnoexp s hs ha; have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; omega
+        have hfinish : ∀ (routers' : _root_.Link.Nd.Ip6 → Option Nat) (dest' : _root_.Link.Nd.Host.DestinationCache),
+            (∀ ra rd, routers' ra = some rd → rd + c.timerSlack < t' →
+              q₁.nd.ipv6Disabled = false → False) →
+            let n_ra : _root_.Link.Calls.NdState :=
+              { q₁.nd.setObservedEntry t' ip.src (_root_.Link.Nd.Host.raLearn (_root_.Link.Calls.slla os) (q₁.nd.cache ip.src)) false with
+                vars := vars'
+                routers := routers'
+                dest := dest'
+                ras := if lifetime = 0 then q₁.nd.ras else q₁.nd.ras ++ [t']
+                retransChangedAt := if vars'.retransTimer ≠ q₁.nd.vars.retransTimer then t' else q₁.nd.retransChangedAt
+                owedUp := _root_.Link.Calls.pushOwedUp c.maxOwedUp q₁.nd.owedUp
+                  (if vars'.parameters = q₁.nd.vars.parameters then [] else [.parameters vars'.parameters]) }
+            (n_ra.missedDeadline || m) = false ∧ ¬ n_ra.Overdue c t' ∧ OwedNsReachCompat n_ra ∧
+              ∀ s ∈ n_ra.owedNa, (n_ra.own.any fun o => o.address == s.target && o.anycast) = true →
+                t' ≤ s.received + 1000 := by
+          intro routers' dest' hrouter
+          refine ⟨by simp [hnm, hmf, _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry], ?_,
+            owedNsReachCompat_setEntry (t := t') (conf := false) hcomp, hnoexp⟩
+          intro hov
+          by_cases hrt_eq : vars'.retransTimer = q₁.nd.vars.retransTimer
+          · apply hnod_se
+            refine ⟨hov.1, ?_⟩
+            rcases _root_.Link.Calls.or5_last hov.2 with ⟨ra, rd, hra, hrlt⟩ | ⟨x, d, htx, hdt⟩ | ⟨x, en, hcx, hor⟩ | ⟨x, act, hm, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
+            · exact (hrouter ra rd hra hrlt hov.1).elim
+            · left; refine ⟨x, d, htx, ?_⟩; simpa [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hrt_eq] using hdt
+            · right; left; refine ⟨x, en, hcx, ?_⟩; simpa [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hrt_eq] using hor
+            · right; right; left; refine ⟨x, act, hm, ?_⟩; simpa [_root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry, hrt_eq] using hlt
+            · exfalso; have hle := hnoexp s hs ha; have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; omega
+          · rcases _root_.Link.Calls.or5_last hov.2 with ⟨ra, rd, hra, hrlt⟩ | ⟨_, _, _, ⟨_, hlt⟩ | ⟨_, hlt⟩⟩ | ⟨x, en, hcx, ⟨hd, hlt⟩ | ⟨_, _, _, hlt⟩⟩ | ⟨_, _, _, hlt⟩ | ⟨s, hs, ha, -, hgt⟩
+            · exact (hrouter ra rd hra hrlt hov.1).elim
+            · simp [hrt_eq] at hlt; omega
+            · simp [hrt_eq] at hlt; omega
+            · exact hnod_se ⟨hov.1, Or.inr (Or.inl ⟨x, en, hcx, Or.inl ⟨hd, hlt⟩⟩)⟩
+            · simp [hrt_eq] at hlt; omega
+            · simp [hrt_eq] at hlt; omega
+            · have hle := hnoexp s hs ha; have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl; omega
+        rcases hbr with ⟨-, -, -, rfl⟩ | ⟨-, rfl⟩
+        · exact hfinish q₁.nd.routers q₁.nd.dest fun ra rd hra hrlt hen =>
+            hnod_se ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr ⟨ra, rd, hra, hrlt⟩)))⟩
+        · exact hfinish _ _ fun ra rd hra hrlt hen => by
+            split at hra
+            · revert hra; unfold _root_.Link.Nd.Host.routerUpdate
+              cases q₁.nd.routers ip.src <;> dsimp only <;> split <;> intro hra <;> cases hra <;> omega
+            · exact hnod_se ⟨hen, Or.inr (Or.inr (Or.inr (Or.inr ⟨ra, rd, hra, hrlt⟩)))⟩
       | redirect target destination =>
         subst hacc
         have hstab : ∀ en, _root_.Link.Nd.Host.redirectLearn target destination (_root_.Link.Calls.tlla os) (q₁.nd.cache target) = some en →

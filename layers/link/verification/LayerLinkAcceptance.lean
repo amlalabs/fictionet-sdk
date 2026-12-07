@@ -185,9 +185,9 @@ theorem link_starts_net_default :
     omega
   have hlay : memory.layout memory.Config.DEFAULT =
       ok ⟨4#usize, 8#usize, 4#usize, 8#usize, 2#usize, 8#usize, 8#usize, 16#usize, 32#usize⟩ := by
-    unfold memory.layout memory.at_least_one memory.Config.DEFAULT
+    unfold memory.layout memory.at_least_one memory.at_least_two memory.Config.DEFAULT
     simp only [ADDRESSES, NEIGHBOURS, nd.ADDRESSES6, nd.NEIGHBOURS6, nd.ROUTERS6, nd.DESTS6, OWED,
-      show ¬ (8#usize = 0#usize) by decide, show ¬ (2#usize = 0#usize) by decide,
+      show ¬ (8#usize = 0#usize) by decide, show ¬ (2#usize < 2#usize) by decide,
       ↓reduceIte, Std.bind_ok, hplace16]
     simp [OWED_UP]
   have hfit : memory.Arenas.fit Mem defaultArenas
@@ -303,6 +303,8 @@ theorem link_starts_net_default :
     let c := _root_.Link.Calls.linkLayerConfig defaultMac defaultSource false
       nd.sample_from KEEP_MS memory.Config.DEFAULT.unreachable_ms
       memory.Config.DEFAULT.upward_notices nd.REACHABLE_TIME_MS
+      (_root_.Link.Calls.linkRouterPlaces
+        Mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst defaultArenas.routers6)
     have hmem_ab : _root_.Link.Calls.Above.queryParameters ∈
         es.flatMap (_root_.Link.Calls.rfc c).above := by
       rw [habove]; simp
@@ -325,7 +327,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 11889696498477024840)
+  (pin := 13694879985346348506)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc

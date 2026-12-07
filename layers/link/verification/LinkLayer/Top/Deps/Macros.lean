@@ -179,6 +179,7 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max u
       false
       (some 4)
       (some 4)
+      (some 2)
       (some ($upwardNotices))
       (some 32)
       false
@@ -238,9 +239,22 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
       exact ⟨1#usize, rfl, fun _ => rfl, fun hne => absurd (by rw [h]; rfl) hne⟩
     · rename_i h
       exact ⟨x, rfl, fun h0 => absurd (UScalar.eq_of_val_eq h0) h, fun _ => rfl⟩
+  have halt : ∀ x : Usize, ∃ y, memory.at_least_two x = ok y ∧
+      (x.val < 2 → y.val = 2) ∧ (2 ≤ x.val → y = x) := by
+    intro x
+    unfold memory.at_least_two
+    split
+    · rename_i h
+      have hlt : x.val < 2 := by scalar_tac
+      exact ⟨2#usize, rfl, fun _ => rfl, fun hge => by omega⟩
+    · rename_i h
+      have hge : 2 ≤ x.val := by
+        have : ¬ (x.val < 2) := fun hc => h (by scalar_tac)
+        omega
+      exact ⟨x, rfl, fun hlt => by omega, fun _ => rfl⟩
   obtain ⟨n1, hn1, hn1_0, hn1_ne⟩ := halo config.neighbours
   obtain ⟨n2, hn2, hn2_0, hn2_ne⟩ := halo config.neighbours6
-  obtain ⟨n3, hn3, hn3_0, hn3_ne⟩ := halo config.routers6
+  obtain ⟨n3, hn3, hn3_lt, hn3_ge⟩ := halt config.routers6
   obtain ⟨n4, hn4, hn4_0, hn4_ne⟩ := halo config.owed
   let upPlaces := core.num.Usize.saturating_add (core.num.Usize.saturating_add config.upward_notices n1) n2
   have hupPlaces : memory.owed_up_places config.upward_notices n1 n2 = ok upPlaces := by
@@ -256,13 +270,18 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
     by_cases hx : x.val = 0
     · rw [h0 hx, hx]; omega
     · rw [hne hx]
+  have hge2 : n3.val ≤ 2 → config.routers6.val ≤ 2 := by
+    intro hle
+    by_cases hx : config.routers6.val < 2
+    · omega
+    · rw [hn3_ge (by omega)] at hle; exact hle
   have hbad_l : ¬ (config.addresses.val ≤ 4 ∧ n1.val ≤ 8 ∧ config.addresses6.val ≤ 4 ∧
       n2.val ≤ 8 ∧ n3.val ≤ 2 ∧ config.destinations6.val ≤ 8 ∧ n4.val ≤ 8) := by
     intro h
     apply hbad
     exact ⟨h.1, (hge _ _ 8 hn1_0 hn1_ne (by omega)).mp h.2.1, h.2.2.1,
       (hge _ _ 8 hn2_0 hn2_ne (by omega)).mp h.2.2.2.1,
-      (hge _ _ 2 hn3_0 hn3_ne (by omega)).mp h.2.2.2.2.1,
+      hge2 h.2.2.2.2.1,
       h.2.2.2.2.2.1,
       (hge _ _ 8 hn4_0 hn4_ne (by omega)).mp h.2.2.2.2.2.2⟩
   have hfit_false : memory.Arenas.fit Mem arenas

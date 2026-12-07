@@ -394,7 +394,9 @@ theorem link_meets_rfc_of_deps
             fictionet_layer_link.KEEP_MS
             config.unreachable_ms
             config.upward_notices
-            fictionet_layer_link.nd.REACHABLE_TIME_MS))
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            (_root_.Link.Calls.linkRouterPlaces
+              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel
@@ -403,21 +405,28 @@ theorem link_meets_rfc_of_deps
   | Ip =>
     rw [linkTakes_macro_eq, linkApi_macro_eq]
     exact ⟨LinkLayerBareIp.BareIpRel _,
-      LinkLayerBareIp.new_ok_bare_ip_rel config arenas address source s₀ start,
+      LinkLayerBareIp.new_ok_bare_ip_rel config arenas address source s₀ _ start,
       LinkLayerBareIp.bare_ip_meets_rfc _⟩
   | Ethernet =>
     obtain ⟨individual, -, hsol_max, hrm_fn, q₀, hrun₀, hkept₀, inv₀⟩ :=
       new_ok_refines_eth config arenas address source s₀ start
     obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.first_sample_spec source
     have hrm_eq : s₀.nd.reachable_ms = rm := hrm_fn rm st' hsam
+    have hrouters_eq : max 2
+        (_root_.Link.Calls.linkRouterPlaces
+          (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) = 2 := by
+      change max 2 (max 2 arenas.routers6.to_slice.val.length) = 2
+      simp [Array.val_to_slice, arenas.routers6.property]
     have hcfg_eq : linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
         s₀.upward_notices.val =
         _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS
-          config.unreachable_ms config.upward_notices nd.REACHABLE_TIME_MS := by
+          config.unreachable_ms config.upward_notices nd.REACHABLE_TIME_MS
+          (_root_.Link.Calls.linkRouterPlaces
+            (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6) := by
       rw [hrm_eq, ← LinkEffect.link_new_unreachable_ms _ config arenas _ address source s₀ start,
         ← LinkEffect.link_new_upward_notices _ config arenas _ address source s₀ start]
       exact linkCfg_eq_linkLayerConfig address source individual rm s₀.unreachable_ms
-        s₀.upward_notices st' hsam
+        s₀.upward_notices _ hrouters_eq st' hsam
     have hq0_eq : q₀ = _root_.Link.Calls.State.initial (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val) := by
       generalize hl : ([] : List _root_.Link.Calls.Ev) = l₀ at hrun₀
       cases hrun₀ with
