@@ -2188,6 +2188,9 @@ inductive CloseCause where
   | abort
   /-- The user timeout or the retransmission limit (§3.8.3, §3.10.8). -/
   | timeout
+  /-- Resource management deletes an orphan in FIN-WAIT-2 after its deadline
+  (§3.10.7.4, RFC 1122 §4.2.3.5). -/
+  | orphanExpired
   /-- LAST-ACK: "If our FIN is now acknowledged, delete the TCB" (§3.10.7.4
   fifth check). -/
   | finished
@@ -4005,6 +4008,11 @@ def activeClose (a : Agreed) (tr : List Event) : Bool :=
       | _ => false) with
   | some pe => (peerFinSeq a pe.1).isNone
   | none => false
+
+/-- FIN-WAIT-2 starts when the peer acknowledges this side's active close
+and we are still waiting for the peer's FIN (§3.10.7.4 fifth check). -/
+def finWait2 (a : Agreed) (tr : List Event) : Bool :=
+  activeClose a tr && ourFinAcked a tr && (peerFinSeq a tr).isNone
 
 /- RFC 9293 §3.3.2, verbatim:
 
@@ -7274,6 +7282,9 @@ def SendOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
 * Timeout: not in TIME-WAIT, where nothing is outstanding and only the
   time-wait timer runs.
 * LAST-ACK: once this side's FIN is acknowledged.
+* Orphan FIN-WAIT-2: the active close was acknowledged, and the peer's FIN
+  is still outstanding. The endpoint log ties deletion to the release and
+  timer expiry.
 * TIME-WAIT: "When a connection is closed actively, it MUST linger in the
   TIME-WAIT state for a time 2xMSL" (MUST-13), from the last start of the
   timer.
@@ -7283,6 +7294,7 @@ def SendOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
 def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .abort => abortMayRst a p = true → pendingAbort a p = true
   | .timeout => timeWait a p = false
+  | .orphanExpired => finWait2 a p = true
   | .finished => lastAck a p = true ∧ ourFinAcked a p = true
   | .timeWaitDone => timeWait a p = true ∧ twAnchor a p + 2 * mslMs ≤ t
   | .userClose => phase a p = .start ∨ phase a p = .synSent

@@ -146,6 +146,9 @@ inductive CallsEv (Message : Type) where
   connection record (e.g. stale/nonexistent handle, out-of-range slot, or
   invalid remote address). -/
   | hostRefused (t : Nat) (ask : Above) (why : CallError)
+  /-- The application relinquished this name. An open send side also receives
+  the ordinary CLOSE on this connection. -/
+  | release (t : Nat) (nm : Nat) (startsClose : Bool)
   /-- An implementation-local per-connection tuning setting (`R1Ms`,
   `Timestamps`, `Ecn`, `AckDelayMs`, `Cubic`, or ignored
   hop limit `0`) accepted on record `nm`. -/
@@ -188,6 +191,10 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .unmatchedIcmp .. :: rest => toHostLog rest
   | .unmatchedPath .. :: rest => toHostLog rest
   | .hostRefused .. :: rest => toHostLog rest
+  | .release t nm startsClose :: rest =>
+      .conn nm ⟨none, none, .entry (.user t .release)⟩ ::
+        ((if startsClose then [.conn nm ⟨none, none, .entry (.user t .close)⟩] else []) ++
+          toHostLog rest)
   | .localSetting .. :: rest => toHostLog rest
   | .clockTick _ :: rest => toHostLog rest
   | .upperRefusal _ :: rest => toHostLog rest
@@ -197,7 +204,7 @@ theorem toHostLog_append (l₁ l₂ : List (CallsEv Message)) :
   induction l₁ with
   | nil => rfl
   | cons e rest ih =>
-    cases e <;> simp [toHostLog, ih]
+    cases e <;> simp [toHostLog, ih, List.append_assoc]
 
 /-- A `HostEv` carries no bundled reply (deferred replies use `closedOwe` /
 `listenOwe` + `sendReply` / `unsentReply`). -/
@@ -285,6 +292,7 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
   | .unmatchedIcmp .. => some st
   | .unmatchedPath .. => some st
   | .hostRefused .. => some st
+  | .release .. => some st
   | .localSetting .. => some st
   | .clockTick _ => some st
   | .upperRefusal _ => some st
@@ -469,6 +477,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .unmatchedIcmp _ e => [.icmp e]
   | .unmatchedPath _ src dst tos mtu => [.pathNotice src dst tos mtu]
   | .hostRefused .. => []
+  | .release .. => []
   | .localSetting .. => []
   | .clockTick _ => []
   | .upperRefusal _ => []
@@ -477,6 +486,7 @@ def CallsEv.above : CallsEv Message → List Above
   | .host e => e.above
   | .abortOwe _ nm .. => [.call nm .abort]
   | .hostRefused _ ask _ => [ask]
+  | .release _ nm _ => [.call nm .release]
   | .localSetting _ nm => [.call nm .setLocal]
   | .upperRefusal _ => [.call 0 .abort]
   | _ => []
@@ -487,6 +497,7 @@ def CallsEv.up : CallsEv Message → List Up
   | .pullReport _ nm r => [.user nm (.report r)]
   | .hostRefused _ (.call nm _) why => [.user nm (.refused why)]
   | .hostRefused _ (.opens _ _) why => [.user 0 (.refused why)]
+  | .release _ nm _ => [.user nm .taken]
   | .localSetting _ nm => [.user nm .taken]
   | _ => []
 
@@ -511,6 +522,7 @@ def CallsEv.time : CallsEv Message → Option Nat
   | .sendConnReply t .. | .unsentConnReply t .. | .deferred t ..
   | .queueReport _ t _ | .negativeAdvice _ _ t | .pullReport t ..
   | .unmatchedIcmp t .. | .unmatchedPath t .. | .hostRefused t .. | .localSetting t ..
+  | .release t ..
   | .clockTick t | .upperRefusal t => some t
 
 /-- Non-decreasing timestamps across the call-layer log. -/

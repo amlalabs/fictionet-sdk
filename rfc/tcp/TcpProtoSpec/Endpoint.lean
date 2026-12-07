@@ -421,6 +421,7 @@ inductive UserCall where
   | send (data : Bytes) (urgent push : Bool)
   | receive (data : Bytes)
   | close
+  | release
   | abort
   | status
   | setNagle (on : Bool)
@@ -430,6 +431,7 @@ inductive UserCall where
   | setAckDelay (ms : Nat)
   | setR2 (r2 : Option Threshold)
   | setUserTimeout (ms : Option Nat)
+  | setFinTimeout (ms : Nat)
   | setKeepAlive (on : Bool) (idleMs : Nat)
   | setReports (on : Bool)
   | setDiffserv (value : Nat)
@@ -760,6 +762,7 @@ inductive Entry (Message : Type) where
   | rtt (t : Nat) (sample : Nat)
   | rttCleared (t : Nat)
   | timerExpired (t : Nat)
+  | orphanTimerExpired (t : Nat)
   | lowerDeferred (t : Nat) (seq : UInt32) (syn : Bool)
   | negativeAdvice (t : Nat)
   | sourceSelected (t : Nat) (address : AddressesRoutes.Address)
@@ -784,7 +787,7 @@ def Entry.time : Entry Message → Nat
   | .negativeAdvice t | .sourceSelected t _ | .congestion t _ | .idleRestart t _ | .icmp t _
   | .memoryLost t => t
   | .interfaceMtus t _ | .lossDetected t _ | .optionReset t _ _ | .refused t _ _ | .reclaimed t
-  | .ecnHoldReleased t => t
+  | .ecnHoldReleased t | .orphanTimerExpired t => t
 
 /-- The protocol log entry, if this is one. `.user t .close` projects to
 `.closeRequested t` so `activeClose`, `closing`, `timeWait`, and `lastAck`
@@ -836,6 +839,7 @@ negative advice, and the deletion. -/
 def Entry.input : Entry Message → Bool
   | .received .. | .user .. | .refused .. | .timerExpired _ | .icmp .. | .sourceSelected .. => true
   | .interfaceMtus .. | .memoryLost _ | .optionReset .. | .reclaimed _ | .lowerDeferred .. => true
+  | .orphanTimerExpired _ => true
   | .wire (.received _) | .wire (.pathMtuReduced ..) | .wire (.pathMtuConfirmed ..) => true
   | .wire (.pathProbeRequested ..) => true
   | _ => false
@@ -1073,6 +1077,7 @@ structure Settings where
   ecn : Bool := false
   r2 : Option Threshold := none
   userTimeout : Option Nat := none
+  finTimeoutMs : Nat := 60000
   keepAlive : Bool × Nat := (false, 2 * 60 * 60 * 1000)
   reports : Bool := true
   diffserv : Nat := 0
@@ -1093,6 +1098,7 @@ abbrev Settings.read (defaults : Settings) (tr : List (Entry Message)) : Setting
   ecn := (lastCall tr fun | .setEcnOffer on => some on | _ => none).getD defaults.ecn
   r2 := (lastCall tr fun | .setR2 r => some r | _ => none).getD defaults.r2
   userTimeout := (lastCall tr fun | .setUserTimeout ms => some ms | _ => none).getD defaults.userTimeout
+  finTimeoutMs := (lastCall tr fun | .setFinTimeout ms => some (min ms 120000) | _ => none).getD defaults.finTimeoutMs
   keepAlive := (lastCall tr fun | .setKeepAlive on ms => some (on, ms) | _ => none).getD defaults.keepAlive
   reports := (lastCall tr fun | .setReports on => some on | _ => none).getD defaults.reports
   diffserv := (lastCall tr fun | .setDiffserv v => some v | _ => none).getD defaults.diffserv
@@ -1122,7 +1128,7 @@ abbrev settingsNow (cfg : EndpointConfig) (tr : List (Entry Message)) : Settings
 /-- Whether an application call contributes to the connection's settings. -/
 def UserCall.isSetting : UserCall → Bool
   | .setNagle _ | .setCubic _ | .setTimestampOffer _ | .setEcnOffer _
-  | .setAckDelay _ | .setR2 _ | .setUserTimeout _ | .setKeepAlive _ _
+  | .setAckDelay _ | .setR2 _ | .setUserTimeout _ | .setFinTimeout _ | .setKeepAlive _ _
   | .setReports _ | .setDiffserv _ | .setTtl _ | .setChallengeLimit _
   | .setChallengeInterval _ => true
   | _ => false
@@ -4277,6 +4283,23 @@ def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message
       2 ≤ keepAlivesUnanswered a p ∧
       ∀ tk, lastKeepAliveTime a p = some tk →
         (tk : Rat) + (rtoAfter cfg.rto a (tr.take i)).rto ≤ (t : Rat))
+
+/-- The orphan FIN-WAIT-2 timer starts at application release or at entry
+to FIN-WAIT-2, whichever is later. Its delay is the setting at release,
+with a floor of three and a half retransmission intervals. -/
+def OrphanCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i t, tr[i]? = some (.wire (.closed t .orphanExpired)) →
+    ∃ k j n releaseTime entry,
+      inResponse tr k i = true ∧ tr[k]? = some (.orphanTimerExpired t) ∧
+      j < k ∧ tr[j]? = some (.user releaseTime .release) ∧
+      n < k ∧ tr[n]? = some entry ∧
+      finWait2 a (proj (tr.take n)) = false ∧
+      (∀ m, n < m → m ≤ k →
+        finWait2 a (proj (tr.take m)) = true ∧ ended (proj (tr.take m)) = false) ∧
+      let anchor := max releaseTime entry.time
+      let beforeExpiry := tr.take k
+      anchor + (settingsNow cfg (tr.take j)).finTimeoutMs ≤ t ∧
+      (anchor : Rat) + (7 / 2 : Rat) * (rtoAfter cfg.rto a beforeExpiry).rto ≤ (t : Rat)
 
 /-! ## RFC 9293 §3.8.4: keep-alives -/
 

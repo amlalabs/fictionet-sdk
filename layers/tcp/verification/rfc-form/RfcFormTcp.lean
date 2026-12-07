@@ -138,6 +138,7 @@ inductive UserAsk where
   | setAckDelay (ms : Nat)
   | setR2 (r2 : Option Threshold)
   | setUserTimeout (ms : Option Nat)
+  | setFinTimeout (ms : Nat)
   | setKeepAlive (on : Bool) (idleMs : Nat)
   | setReports (on : Bool)
   | setDiffserv (value : Nat)
@@ -155,6 +156,7 @@ def UserCall.toAsk : UserCall → UserAsk
   | .send d u p => .send d u p
   | .receive _ => .receive
   | .close => .close
+  | .release => .release
   | .abort => .abort
   | .status => .status
   | .setNagle on => .setNagle on
@@ -164,6 +166,7 @@ def UserCall.toAsk : UserCall → UserAsk
   | .setAckDelay ms => .setAckDelay ms
   | .setR2 r2 => .setR2 r2
   | .setUserTimeout ms => .setUserTimeout ms
+  | .setFinTimeout ms => .setFinTimeout ms
   | .setKeepAlive on ms => .setKeepAlive on ms
   | .setReports on => .setReports on
   | .setDiffserv v => .setDiffserv v

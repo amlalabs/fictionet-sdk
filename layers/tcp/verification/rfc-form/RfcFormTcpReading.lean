@@ -187,6 +187,7 @@ def tcpSettingAsk : fictionet_interface_streams.tcp.TcpSetting → UserAsk
   | .R2Ms ms => .setR2 (if ms.val = U64.max then none else some (.elapsed ms.val))
   | .UserTimeoutMs ms =>
       .setUserTimeout (if ms.val = U64.max then none else some (tcpClampIdleMs ms.val))
+  | .FinTimeoutMs ms => .setFinTimeout (min ms.val 120000)
   | .KeepAliveMs ms =>
       if ms.val = U64.max then .setKeepAlive false U64.max
       else .setKeepAlive true (tcpClampIdleMs ms.val)
@@ -533,6 +534,10 @@ private theorem activeOpen_calls_member {M : Type} (l : List (CallsEv M))
       rcases logged with rfl | later
       · exact Or.inl rfl
       · exact Or.inr (ih later)
+    case' release _ _ startsClose =>
+      cases startsClose <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append, List.singleton_append,
+          List.mem_cons] at logged
     all_goals
       apply Or.inr
       apply ih
