@@ -21,34 +21,34 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{impl fictionet_core::layer::Holds<()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::release]:
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Holds<()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::release]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.Insts.Fictionet_coreLayerHoldsTuple.release
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (_now : Std.U64)
-  (_refused : Option Unit) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (_now : Std.U64) (_refused : Option Unit) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   := do
   ok self
 
-/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Holds<()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}]
+/-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Holds<()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}]
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
 def Link.Insts.Fictionet_coreLayerHoldsTuple {M : Type _} {Clause0_Addresses :
   Type _} {Clause0_Neighbours : Type _} {Clause0_Own : Type _}
   {Clause0_Neighbours6 : Type _} {Clause0_Routers6 : Type _} {Clause0_Owed :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses
-  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-  Clause0_Owed) : fictionet_core.layer.Holds (Link M Clause0_Addresses
-  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-  Clause0_Owed) Unit := {
+  Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed Clause0_OwedUp) : fictionet_core.layer.Holds
+  (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Owed Clause0_OwedUp) Unit := {
   release := Link.Insts.Fictionet_coreLayerHoldsTuple.release memoryMemoryInst
 }
 

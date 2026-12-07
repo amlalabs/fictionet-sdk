@@ -31,7 +31,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::withdraw4]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::withdraw4]: loop 0:
     Source: 'layers/link/src/lib.rs' -/
 @[rust_loop]
 def Link.withdraw4_loop
@@ -47,18 +47,19 @@ def Link.withdraw4_loop
   else ok places
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::withdraw4]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::withdraw4]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.withdraw4
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U32) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (address : Std.U32) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   := do
   let «at» ← Link.place4 memoryMemoryInst self address
   if «at» = self.addresses_len
@@ -76,20 +77,20 @@ def Link.withdraw4
         { self with addresses := t, addresses_len := i }
     ok { self with addresses := t, addresses_len := i, arp_due := i1 }
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::address4]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::address4]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.address4
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (request : fictionet_interface_packets.Address4Request) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   := do
   match request with
   | fictionet_interface_packets.Address4Request.Install address =>
@@ -115,21 +116,21 @@ def Link.address4
   | fictionet_interface_packets.Address4Request.Withdraw address =>
     Link.withdraw4 memoryMemoryInst self address
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::call]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::call]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.call
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (now : Std.U64)
-  (call : fictionet_interface_packets.LinkCall) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (now : Std.U64) (call : fictionet_interface_packets.LinkCall) :
   Result (fictionet_interface_packets.LinkAnswer × (Link M Clause0_Addresses
     Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-    Clause0_Owed))
+    Clause0_Owed Clause0_OwedUp))
   := do
   let self1 ← Link.advance memoryMemoryInst self now
   match call with

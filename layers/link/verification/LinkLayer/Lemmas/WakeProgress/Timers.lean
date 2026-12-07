@@ -791,6 +791,7 @@ private theorem expire_anycast_owed_loop_rank :
            s'.ipv4_broadcasts,
            s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+           s'.upward_notices,
            s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧

@@ -39,19 +39,19 @@ namespace fictionet_layer_link
     Visibility: public -/
 @[global_simps, irreducible] def nd.REACHABLE_TIME_MS : Std.U64 := 30000#u64
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::new]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::new]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Nd.new
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (source : fictionet_core.entropy.NdSource)
-  (own : Clause0_Own) (cache : Clause0_Neighbours6)
-  (routers : Clause0_Routers6) :
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (source : fictionet_core.entropy.NdSource) (own : Clause0_Own)
+  (cache : Clause0_Neighbours6) (routers : Clause0_Routers6) :
   Result (nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   := do
   let random ← fictionet_core.entropy.NdSource.into_stream source
   let (reachable_ms, random1) ← nd.sample_from random nd.REACHABLE_TIME_MS

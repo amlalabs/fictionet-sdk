@@ -642,6 +642,7 @@ structure TimersLoop1SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
       (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
        s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+       s'.upward_notices,
        s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)

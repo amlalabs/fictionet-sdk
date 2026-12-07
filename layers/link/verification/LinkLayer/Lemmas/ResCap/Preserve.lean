@@ -88,8 +88,8 @@ private theorem router_advertised_preserves_resCapInv {s s' : ArrayLink} {now : 
       exact entry_some_pending (hb ▸ steps.entry) hbinc) steps.apply6).1
     have hcache := raReachable_cache steps.draw
     have hr2 := raReport_resCapInv steps.report hr1 hcache
-    obtain ⟨hrl_neighbours, hrl_cache, hrl_up_len⟩ := router_lifetime_fields steps.lifetime
-    have hr3 := resCapInv_frame hr2 hrl_neighbours hrl_cache (by rw [hrl_up_len])
+    obtain ⟨hrl_neighbours, hrl_cache, hrl_up_len, hrl_up_not⟩ := router_lifetime_fields steps.lifetime
+    have hr3 := resCapInv_frame hr2 hrl_neighbours hrl_cache (by rw [hrl_up_len]) hrl_up_not
     exact raDeadlines_resCapInv (raSolicited_resCapInv _ hr3) steps.deadlines
 
 private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
@@ -164,7 +164,7 @@ private theorem discovery_preserves_resCapInv {s s' : ArrayLink} {now : U64}
         have hr2 : ResCapInv s2 := by
           split_ifs at hs2
           · have he := expire_anycast_owed_fields hs2
-            exact resCapInv_frame hr1 he.1 (congrArg nd.Nd.cache he.2.1) (by rw [he.2.2])
+            exact resCapInv_frame hr1 he.1 (congrArg nd.Nd.cache he.2.1) (by rw [he.2.2.1]) he.2.2.2
           · rw [ok.injEq] at hs2; subst hs2; exact hr1
         cases hhdr : rd.header with
         | RouterSolicitation => rw [hhdr, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact hr2
@@ -237,7 +237,7 @@ private theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slic
     cases answer with
     | request _ owe =>
       have ho := owe_fields owe
-      exact resCapInv_frame hr2 ho.1 (congrArg nd.Nd.cache ho.2.1) (by rw [ho.2.2])
+      exact resCapInv_frame hr2 ho.1 (congrArg nd.Nd.cache ho.2.1) (by rw [ho.2.2.1]) ho.2.2.2
     | other _ _ => exact hr2
 
 private theorem arp_frame_preserves_resCapInv {s s' : ArrayLink} {p : Slice U8}
@@ -260,7 +260,7 @@ private theorem arp_frame_preserves_resCapInv {s s' : ArrayLink} {p : Slice U8}
     · rw [ite_eq_right hfull, ok.injEq] at hs1; subst hs1; exact hr
   obtain ⟨⟨b, s2⟩, hrec, h⟩ := result_bind_eq_ok h
   have hr2_f := reclaim_unready_owed_fields hrec
-  have hr2 : ResCapInv s2 := resCapInv_frame hr1 hr2_f.1 (congrArg nd.Nd.cache hr2_f.2.1) (by rw [hr2_f.2.2])
+  have hr2 : ResCapInv s2 := resCapInv_frame hr1 hr2_f.1 (congrArg nd.Nd.cache hr2_f.2.1) (by rw [hr2_f.2.2.1]) hr2_f.2.2.2
   simp only [uncurry_apply_pair] at h
   cases b with
   | true => simp only [↓reduceIte] at h; exact arp_preserves_resCapInv hr2 h
@@ -323,7 +323,7 @@ theorem resolve6_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (h : discovery.Link.resolve6 Mem s now addr = ok s') :
     ResolutionCapacity s' :=
-  (resolve6_preserves_resCapInv ⟨cap, inv.cache_nodup⟩ h).1
+  (resolve6_preserves_resCapInv ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩ h).1
 
 /-- `Link.wrap` (IPv4 & IPv6) preserves `ResolutionCapacity`. -/
 theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
@@ -332,7 +332,7 @@ theorem wrap_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem s now rq out = ok (s', out')) :
     ResolutionCapacity s' := by
-  have hr : ResCapInv s := ⟨cap, inv.cache_nodup⟩
+  have hr : ResCapInv s := ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap at h
   obtain ⟨⟨m, b⟩, hmb, h⟩ := result_bind_eq_ok h
   simp only [uncurry_apply_pair] at h
@@ -628,7 +628,7 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       Mem s now below = ok (a, s')) :
     ResolutionCapacity s' := by
-  have hr : ResCapInv s := ⟨cap, inv.cache_nodup⟩
+  have hr : ResCapInv s := ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩
   cases (LinkEffect.arrive_effect Mem s now below (a, s')).mp h with
   | overLimitIp => exact cap.frame rfl rfl (le_refl _)
   | ip => exact cap.frame rfl rfl (le_refl _)

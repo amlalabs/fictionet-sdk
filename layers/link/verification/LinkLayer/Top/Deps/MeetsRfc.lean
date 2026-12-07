@@ -34,7 +34,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8)
+  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32)
 
 local macro "arrayLink!" : term =>
   `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -42,7 +42,8 @@ local macro "arrayLink!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize)
+      (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "arrayArenas!" : term =>
   `(fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
@@ -50,7 +51,8 @@ local macro "arrayArenas!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize)
+      (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "linkTakes!" : term =>
   `(fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple memInst!)
@@ -389,6 +391,7 @@ theorem link_meets_rfc_of_deps
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
             config.unreachable_ms
+            config.upward_notices
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
@@ -405,22 +408,25 @@ theorem link_meets_rfc_of_deps
       new_ok_refines_eth config arenas address source s₀ start
     obtain ⟨rm, st', hsam, -⟩ := LinkEffect.Nd.first_sample_spec source
     have hrm_eq : s₀.nd.reachable_ms = rm := hrm_fn rm st' hsam
-    have hcfg_eq : linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val =
+    have hcfg_eq : linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val
+        s₀.upward_notices.val =
         _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS
-          config.unreachable_ms nd.REACHABLE_TIME_MS := by
-      rw [hrm_eq, ← LinkEffect.link_new_unreachable_ms _ config arenas _ address source s₀ start]
-      exact linkCfg_eq_linkLayerConfig address source individual rm s₀.unreachable_ms st' hsam
-    have hq0_eq : q₀ = _root_.Link.Calls.State.initial (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val) := by
+          config.unreachable_ms config.upward_notices nd.REACHABLE_TIME_MS := by
+      rw [hrm_eq, ← LinkEffect.link_new_unreachable_ms _ config arenas _ address source s₀ start,
+        ← LinkEffect.link_new_upward_notices _ config arenas _ address source s₀ start]
+      exact linkCfg_eq_linkLayerConfig address source individual rm s₀.unreachable_ms
+        s₀.upward_notices st' hsam
+    have hq0_eq : q₀ = _root_.Link.Calls.State.initial (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val) := by
       generalize hl : ([] : List _root_.Link.Calls.Ev) = l₀ at hrun₀
       cases hrun₀ with
       | nil h => exact h
       | snoc _ _ => simp at hl
     have hsol₀ : SolicitAtInv s₀ := fun h => absurd hsol_max h
     have hfresh₀ : ∀ ea ∈ q₀.arp.table,
-        q₀.arp.clock < ea.2 + (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val).station.timeout := by
+        q₀.arp.clock < ea.2 + (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val).station.timeout := by
       intro ea hea; rw [hq0_eq] at hea; simp [_root_.Link.Calls.State.initial] at hea
     rw [← hcfg_eq, linkTakes_macro_eq, linkApi_macro_eq]
-    exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val),
+    exact ⟨TopRel (linkCfg address individual s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val),
       ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
         new_resolution_capacity config arenas .Ethernet address source s₀ start, hfresh₀⟩,
       link_meets_rfc_inner _ (hdeps _)⟩

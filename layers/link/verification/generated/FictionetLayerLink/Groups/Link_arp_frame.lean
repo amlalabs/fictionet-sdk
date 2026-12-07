@@ -24,18 +24,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::arp_frame]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::arp_frame]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.arp_frame
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (p : Slice Std.U8) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (p : Slice Std.U8) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed

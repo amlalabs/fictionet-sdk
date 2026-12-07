@@ -348,6 +348,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
       have upperLengthBound : s1_vars.owed_up_len.val ≤ 32 := by simp [s1_vars, hs1_up_len]; exact hup_len
       obtain ⟨_, s2, owe_up_any_post⟩ :=
         deps.owe_up_any_spec s1_vars (OwedUp.Parameters { link_mtu := mtu_new, cur_hop_limit := hop_new }) upperHeadBound upperLengthBound
+          (Nat.le_trans (by change s1.upward_notices.val ≤ 16; rw [hs1_eq]; exact inv.upward_notices_le) (by decide))
       have howe_ok := owe_up_any_post.run
       have hlen2 := owe_up_any_post.len_le
       have hs2_eq := owe_up_any_post.frame
@@ -358,7 +359,9 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           have hs1_st : s1.owed_up_start = s.owed_up_start := by rw [hs1_eq]
           simp only [s1_vars, hs1_up, hs1_up_len, hs1_st]
           exact inv.owed_up_eq.symm
-        rw [hprev]; rfl
+        have hup_eq : s1_vars.upward_notices = s.upward_notices := by
+          change s1.upward_notices = s.upward_notices; rw [hs1_eq]
+        rw [hprev, hup_eq]; rfl
     · have heq_p : vars'.parameters = q.nd.vars.parameters := by
         by_contra hne; exact hpc (hparams_changed_iff.mpr hne)
       simp only [↓reduceIte, heq_p, _root_.Link.Calls.pushOwedUp, List.append_nil]

@@ -24,7 +24,7 @@ namespace LinkEffect
 
 open LinkLayerState
 
-variable {M A N O N6 R6 Ow : Type} (mem : memory.Memory M A N O N6 R6 Ow)
+variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
 
 /-- Whether the request for the address of the row `n` goes at `now`: the
 address is being resolved, a request is wanted, requests are left, and it is
@@ -42,21 +42,21 @@ theorem asksNow_eq_true (n : Neighbour) (now : U64) :
   cases n.kept <;> cases n.want <;> simp [UScalar.lt_equiv, attempts]
 
 /-- The place `at_` is passed over: its row's request does not go at `now`. -/
-inductive WantedSkip (s : Link M A N O N6 R6 Ow) (now : U64) (at_ : Usize) : Prop
+inductive WantedSkip (s : Link M A N O N6 R6 Ow OU) (now : U64) (at_ : Usize) : Prop
   | skip {rows : Slice Neighbour} {n : Neighbour}
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
       (read : Slice.index_usize rows at_ = ok n) (waits : asksNow n now = false) :
       WantedSkip s now at_
 
 /-- The place `at_` is the answer: its row's request goes at `now`. -/
-inductive WantedHit (s : Link M A N O N6 R6 Ow) (now : U64) (at_ : Usize) : Usize → Prop
+inductive WantedHit (s : Link M A N O N6 R6 Ow OU) (now : U64) (at_ : Usize) : Usize → Prop
   | hit {rows : Slice Neighbour} {n : Neighbour}
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
       (read : Slice.index_usize rows at_ = ok n) (asks : asksNow n now = true) :
       WantedHit s now at_ at_
 
 /-- The effect relation of `Link::wanted`, one constructor per outcome. -/
-inductive WantedRun (s : Link M A N O N6 R6 Ow) (now : U64) : Usize → Prop
+inductive WantedRun (s : Link M A N O N6 R6 Ow OU) (now : U64) : Usize → Prop
   /-- No IPv4 address to ask from: none. -/
   | unaddressed {count : Usize}
       (len : Link.neighbours_len mem s = ok count)
@@ -69,7 +69,7 @@ inductive WantedRun (s : Link M A N O N6 R6 Ow) (now : U64) : Usize → Prop
       (first : Loop.LoopFirst count (WantedSkip mem s now) (WantedHit mem s now) count 0#usize r) :
       WantedRun s now r
 
-private theorem wanted_loop_done (s : Link M A N O N6 R6 Ow) (now : U64) (count at_ r : Usize)
+private theorem wanted_loop_done (s : Link M A N O N6 R6 Ow OU) (now : U64) (count at_ r : Usize)
     (past : ¬ at_.val < count.val) :
     Link.wanted_loop mem s.neighbours now count at_ = ok r ↔ r = count := by
   have ge : ¬ at_ < count := past
@@ -78,7 +78,7 @@ private theorem wanted_loop_done (s : Link M A N O N6 R6 Ow) (now : U64) (count 
 
 /-- One place of the scan, read: its request goes and the scan answers it,
 or the scan goes on from the next place. -/
-private theorem wanted_loop_body (s : Link M A N O N6 R6 Ow) (now : U64) (count at_ : Usize)
+private theorem wanted_loop_body (s : Link M A N O N6 R6 Ow OU) (now : U64) (count at_ : Usize)
     {rows : Slice Neighbour} {n : Neighbour} (below : at_.val < count.val)
     (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
     (read : Slice.index_usize rows at_ = ok n) :
@@ -92,7 +92,7 @@ private theorem wanted_loop_body (s : Link M A N O N6 R6 Ow) (now : U64) (count 
   unfold asksNow
   cases n.kept <;> cases n.want <;> simp
 
-private theorem wanted_loop_step (s : Link M A N O N6 R6 Ow) (now : U64) (count at_ at1 r : Usize)
+private theorem wanted_loop_step (s : Link M A N O N6 R6 Ow OU) (now : U64) (count at_ at1 r : Usize)
     (below : at_.val < count.val) (inc : at_ + 1#usize = ok at1) :
     Link.wanted_loop mem s.neighbours now count at_ = ok r ↔
       WantedHit mem s now at_ r ∨
@@ -117,7 +117,7 @@ private theorem wanted_loop_step (s : Link M A N O N6 R6 Ow) (now : U64) (count 
         Std.bind_ok]
       exact rest
 
-theorem wanted_effect (s : Link M A N O N6 R6 Ow) (now : U64) (r : Usize) :
+theorem wanted_effect (s : Link M A N O N6 R6 Ow OU) (now : U64) (r : Usize) :
     Link.wanted mem s now = ok r ↔ WantedRun mem s now r := by
   have loop := fun count => Loop.loopSearch_iff
     (fun at_ => Link.wanted_loop mem s.neighbours now count at_) count

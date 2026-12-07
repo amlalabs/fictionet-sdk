@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.memory_Arenas
+public import FictionetLayerLink.Groups.memory_owed_up_places
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,18 +31,21 @@ structure memory.Layout where
   neighbours6 : Std.Usize
   routers6 : Std.Usize
   owed : Std.Usize
+  upward_notices : Std.Usize
+  owed_up : Std.Usize
 
-/-- [fictionet_layer_link::memory::{fictionet_layer_link::memory::Arenas<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::fit]:
+/-- [fictionet_layer_link::memory::{fictionet_layer_link::memory::Arenas<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::fit]:
     Source: 'layers/link/src/memory.rs'
     Visibility: public -/
 def memory.Arenas.fit
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (MemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (MemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : memory.Arenas M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (layout : memory.Layout) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (layout : memory.Layout) :
   Result Bool
   := do
   let s ←
@@ -81,6 +85,16 @@ def memory.Arenas.fit
               MemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
                 self.owed
             let i5 := Slice.len s5
-            ok (i5 >= layout.owed)
+            if i5 < layout.owed
+            then ok false
+            else
+              let s6 ←
+                MemoryInst.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref
+                  self.owed_up
+              let places := Slice.len s6
+              let i6 := Slice.len s1
+              let i7 := Slice.len s3
+              let i8 ← memory.owed_up_places layout.upward_notices i6 i7
+              ok ((places >= layout.owed_up) && (places >= i8))
 
 end fictionet_layer_link

@@ -30,7 +30,8 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   transmits_zero : c.transmits = 0
   maxAddrs4_eq : c.maxAddrs4 = some 4
   maxAddrs6_eq : c.maxAddrs6 = some 4
-  maxOwedUp_eq : c.maxOwedUp = some 16
+  maxOwedUp_eq : c.maxOwedUp = some s.upward_notices.val
+  upward_notices_le : s.upward_notices.val ≤ 16
   supportsLifetimes_eq : c.supportsLifetimes = false
   medium : s.medium = .Ip
   receive_limit_eq : s.receive_limit = core.num.Usize.MAX
@@ -74,7 +75,7 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   owed_start_lt : s.owed_start.val < 8
   owed_len_zero : s.owed_len = 0#usize
   owed_up_start_lt : s.owed_up_start.val < 32
-  owed_up_len_le : s.owed_up_len.val ≤ 16
+  owed_up_len_le : s.owed_up_len.val ≤ s.upward_notices.val
   owed_up_eq : q.nd.owedUp = (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
 
 /-- Top-level relation for `Medium.Ip`: `Runs` + `Kept` + `BareIpInv`. -/

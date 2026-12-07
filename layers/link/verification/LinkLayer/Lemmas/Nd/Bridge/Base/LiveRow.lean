@@ -541,6 +541,7 @@ structure TimersLoop1QuiescentPurePost (s : ArrayLink) (place : Usize) (s' : Arr
       ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
           s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+          s'.upward_notices,
           s'.now, s'.due, s'.arp_due)
   cache_pure : CachePure s'
   now_eq : s'.now = s.now
@@ -810,6 +811,7 @@ theorem timers_loop1_quiescent_pure :
             ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
               s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+              s'.upward_notices,
               s'.now, s'.due, s'.arp_due) := by
         intro x hx; rw [hx, Std.bind_ok, hpl1, Std.bind_ok, ← hs1_now]; exact hloop'
       apply hbind_eq

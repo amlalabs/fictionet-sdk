@@ -19,20 +19,20 @@ namespace LinkEffect
 
 open LinkLayerState
 
-variable {M A N O N6 R6 Ow : Type} (mem : memory.Memory M A N O N6 R6 Ow)
+variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
 
 /-- When a request for the address of `n` may go: a second after the last
 one. -/
 def readyTime (n : Neighbour) : U64 := whenReadyAt n.asked RETRY_MS
 
 /-- The effect relation of `Link::ready_at`: the place's row read. -/
-inductive ReadyAtRun (s : Link M A N O N6 R6 Ow) (at_ : Usize) : U64 → Prop
+inductive ReadyAtRun (s : Link M A N O N6 R6 Ow OU) (at_ : Usize) : U64 → Prop
   | ready {rows : Slice Neighbour} {n : Neighbour}
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
       (read : Slice.index_usize rows at_ = ok n) :
       ReadyAtRun s at_ (readyTime n)
 
-theorem ready_at_effect (s : Link M A N O N6 R6 Ow) (at_ : Usize) (r : U64) :
+theorem ready_at_effect (s : Link M A N O N6 R6 Ow OU) (at_ : Usize) (r : U64) :
     Link.ready_at mem s at_ = ok r ↔ ReadyAtRun mem s at_ r := by
   constructor
   · intro h

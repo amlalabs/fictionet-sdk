@@ -16,15 +16,15 @@ set_option autoImplicit false
 
 namespace LinkRecord
 
-variable {M A N O N6 R6 W : Type}
+variable {M A N O N6 R6 W OU : Type}
 
 /-- `s'` keeps every part of `s` outside `changed`. -/
-def Keeps (changed : List Part) (s s' : Link M A N O N6 R6 W) : Prop :=
+def Keeps (changed : List Part) (s s' : Link M A N O N6 R6 W OU) : Prop :=
   ∀ p, p ∉ changed → p.Same s s'
 
-variable {cs cs₁ cs₂ : List Part} {s s₁ s' : Link M A N O N6 R6 W}
+variable {cs cs₁ cs₂ : List Part} {s s₁ s' : Link M A N O N6 R6 W OU}
 
-theorem Keeps.refl (cs : List Part) (s : Link M A N O N6 R6 W) : Keeps cs s s :=
+theorem Keeps.refl (cs : List Part) (s : Link M A N O N6 R6 W OU) : Keeps cs s s :=
   fun p _ => Part.Same.refl p s
 
 theorem Keeps.of_eq (h : s' = s) : Keeps cs s s' :=
@@ -83,6 +83,9 @@ theorem Keeps.owed_up_start (h : Keeps cs s s') (hp : Part.owedUpStart ∉ cs :=
 
 theorem Keeps.owed_up_len (h : Keeps cs s s') (hp : Part.owedUpLen ∉ cs := by decide) :
     s'.owed_up_len = s.owed_up_len := h _ hp
+
+theorem Keeps.upward_notices (h : Keeps cs s s') (hp : Part.upwardNotices ∉ cs := by decide) :
+    s'.upward_notices = s.upward_notices := h _ hp
 
 theorem Keeps.now (h : Keeps cs s s') (hp : Part.now ∉ cs := by decide) :
     s'.now = s.now := h _ hp

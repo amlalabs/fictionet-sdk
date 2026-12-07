@@ -24,7 +24,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::listens]: loop 0:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::listens]: loop 0:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 @[rust_loop]
@@ -58,17 +58,18 @@ def nd.Nd.listens_loop
   else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::listens]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::listens]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Nd.listens
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (destination : Std.U128) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (destination : Std.U128) :
   Result Bool
   := do
   if destination = nd.ALL_NODES

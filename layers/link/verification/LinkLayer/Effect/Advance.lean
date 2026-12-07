@@ -19,8 +19,8 @@ def advancedNow (current now : U64) : U64 :=
 
 /-- Updated link state returned by `Link.advance`. -/
 def advancedLink
-    {M A N O N6 R6 Ow : Type _}
-    (s : Link M A N O N6 R6 Ow) (now : U64) : Link M A N O N6 R6 Ow :=
+    {M A N O N6 R6 Ow OU : Type _}
+    (s : Link M A N O N6 R6 Ow OU) (now : U64) : Link M A N O N6 R6 Ow OU :=
   { s with now := advancedNow s.now now }
 
 theorem advancedNow_val (current now : U64) :
@@ -39,9 +39,9 @@ theorem advancedNow_val (current now : U64) :
 
 /-- Pure effect equation of `Link::advance`. -/
 theorem advance_eq
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (s : Link M A N O N6 R6 Ow) (now : U64) :
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
+    (s : Link M A N O N6 R6 Ow OU) (now : U64) :
     Link.advance mem s now = ok (advancedLink s now) := by
   unfold Link.advance advancedLink advancedNow
   rw [Machines.call_time_eq, Std.bind_ok]
@@ -50,9 +50,9 @@ theorem advance_eq
   · simp only [h, ↓reduceIte]
 
 @[step] theorem advance_spec
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (s : Link M A N O N6 R6 Ow) (now : U64) :
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
+    (s : Link M A N O N6 R6 Ow OU) (now : U64) :
     Link.advance mem s now ⦃ s' => s' = advancedLink s now ⦄ := by
   rw [advance_eq]
   simp

@@ -5,6 +5,7 @@ public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Want
 public import FictionetLayerLink.Groups.Origin
@@ -53,7 +54,7 @@ structure Neighbour where
     Visibility: public -/
 structure memory.Memory (Self : Type _) (Self_Addresses : Type _)
   (Self_Neighbours : Type _) (Self_Own : Type _) (Self_Neighbours6 : Type _)
-  (Self_Routers6 : Type _) (Self_Owed : Type _) where
+  (Self_Routers6 : Type _) (Self_Owed : Type _) (Self_OwedUp : Type _) where
   coreconvertAsRefSelf_AddressesSliceU32Inst : core.convert.AsRef
     Self_Addresses (Slice Std.U32)
   coreconvertAsMutSelf_AddressesSliceU32Inst : core.convert.AsMut
@@ -78,18 +79,22 @@ structure memory.Memory (Self : Type _) (Self_Addresses : Type _)
     Owed)
   coreconvertAsMutSelf_OwedSliceOwedInst : core.convert.AsMut Self_Owed (Slice
     Owed)
+  coreconvertAsRefSelf_OwedUpSliceOwedUpInst : core.convert.AsRef Self_OwedUp
+    (Slice OwedUp)
+  coreconvertAsMutSelf_OwedUpSliceOwedUpInst : core.convert.AsMut Self_OwedUp
+    (Slice OwedUp)
 
-/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::owned]:
+/-- [fictionet_layer_link::nd::{fictionet_layer_link::nd::Nd<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::owned]:
     Source: 'layers/link/src/nd.rs'
     Visibility: public -/
 def nd.Nd.owned
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp) :
   Result (Slice nd.Own)
   := do
   let s ←

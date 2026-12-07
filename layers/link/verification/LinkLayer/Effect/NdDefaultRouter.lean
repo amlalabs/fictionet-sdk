@@ -26,9 +26,9 @@ private theorem ok_of_spec {α : Type _} {m : Result α} {P : α → Prop} (h : 
 
 /-- Pure inductive effect relation of `nd.Nd.reachable_router_loop`. -/
 inductive ReachableRouterRun
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (self : nd.Nd M A N O N6 R6 Ow) (count : Usize) : Usize → U128 → Prop
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
+    (self : nd.Nd M A N O N6 R6 Ow OU) (count : Usize) : Usize → U128 → Prop
   | done {at_ : Usize} :
       ¬ (at_ < count) →
       ReachableRouterRun mem self count at_ 0#u128
@@ -70,9 +70,9 @@ inductive AnyRouterRun (routers : Slice nd.Router6) : Usize → U128 → Prop
 
 /-- Pure branching effect relation of `nd::Nd::default_router`. -/
 inductive DefaultRouterRun
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (self : nd.Nd M A N O N6 R6 Ow) : U128 → Prop
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
+    (self : nd.Nd M A N O N6 R6 Ow OU) : U128 → Prop
   | reachable {count : Usize} {addr : U128} :
       nd.Nd.routers_len mem self = ok count →
       ReachableRouterRun mem self count 0#usize addr →
@@ -86,9 +86,9 @@ inductive DefaultRouterRun
       DefaultRouterRun mem self addr
 
 private theorem reachable_loop_of_run
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (self : nd.Nd M A N O N6 R6 Ow) {count at_ : Usize} {addr : U128}
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
+    (self : nd.Nd M A N O N6 R6 Ow OU) {count at_ : Usize} {addr : U128}
     (run : ReachableRouterRun mem self count at_ addr) :
     nd.Nd.reachable_router_loop mem self count at_ = ok addr := by
   induction run with
@@ -110,9 +110,9 @@ private theorem reachable_loop_of_run
     exact ih
 
 private theorem reachable_loop_to_run
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (self : nd.Nd M A N O N6 R6 Ow) (count : Usize) :
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
+    (self : nd.Nd M A N O N6 R6 Ow OU) (count : Usize) :
     ∀ (rem : Nat) (at_ : Usize) (addr : U128),
       count.val - at_.val ≤ rem →
       nd.Nd.reachable_router_loop mem self count at_ = ok addr →
@@ -217,9 +217,9 @@ private theorem any_loop_to_run (routers : Slice nd.Router6) :
       exact .done hlt
 
 theorem default_router_to_run
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (self : nd.Nd M A N O N6 R6 Ow) (addr : U128)
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
+    (self : nd.Nd M A N O N6 R6 Ow OU) (addr : U128)
     (h : nd.Nd.default_router mem self = ok addr) :
     DefaultRouterRun mem self addr := by
   unfold nd.Nd.default_router at h
@@ -240,9 +240,9 @@ theorem default_router_to_run
     exact .reachable hlen hrRun hzero
 
 theorem default_router_of_run
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (self : nd.Nd M A N O N6 R6 Ow) (addr : U128)
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
+    (self : nd.Nd M A N O N6 R6 Ow OU) (addr : U128)
     (run : DefaultRouterRun mem self addr) :
     nd.Nd.default_router mem self = ok addr := by
   unfold nd.Nd.default_router nd.Nd.reachable_router
@@ -259,16 +259,16 @@ theorem default_router_of_run
 
 /-- Characterization of `nd::Nd::default_router` in terms of `DefaultRouterRun`. -/
 theorem default_router_effect
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
-    (self : nd.Nd M A N O N6 R6 Ow) (addr : U128) :
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
+    (self : nd.Nd M A N O N6 R6 Ow OU) (addr : U128) :
     nd.Nd.default_router mem self = ok addr ↔ DefaultRouterRun mem self addr :=
   ⟨default_router_to_run mem self addr, default_router_of_run mem self addr⟩
 
 private theorem reachable_zero_of_all_zero
-    {M A N O N6 R6 Ow : Type _}
-    {mem : memory.Memory M A N O N6 R6 Ow}
-    {self : nd.Nd M A N O N6 R6 Ow} {count at_ : Usize} {addr : U128}
+    {M A N O N6 R6 Ow OU : Type _}
+    {mem : memory.Memory M A N O N6 R6 Ow OU}
+    {self : nd.Nd M A N O N6 R6 Ow OU} {count at_ : Usize} {addr : U128}
     {routers : Slice nd.Router6}
     (href : mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref self.routers = ok routers)
     (hall : ∀ r ∈ routers.val, r.address = 0#u128)
@@ -312,9 +312,9 @@ private theorem any_zero_of_all_zero
 /-- Corollary: when every slot in `self.routers` has address `0`, any successful
     `nd.Nd.default_router` call returns `0`. -/
 theorem default_router_zero_of_all_zero
-    {M A N O N6 R6 Ow : Type _}
-    {mem : memory.Memory M A N O N6 R6 Ow}
-    {self : nd.Nd M A N O N6 R6 Ow} {routers : Slice nd.Router6} {addr : U128}
+    {M A N O N6 R6 Ow OU : Type _}
+    {mem : memory.Memory M A N O N6 R6 Ow OU}
+    {self : nd.Nd M A N O N6 R6 Ow OU} {routers : Slice nd.Router6} {addr : U128}
     (href : mem.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref self.routers = ok routers)
     (hall : ∀ r ∈ routers.val, r.address = 0#u128)
     (h : nd.Nd.default_router mem self = ok addr) :

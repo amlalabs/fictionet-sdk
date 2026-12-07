@@ -131,6 +131,7 @@ theorem iface_reach_joined_real
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkCfg.unreachable_ms
+        linkCfg.upward_notices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -156,7 +157,7 @@ theorem iface_reach_joined_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_real
-    medium linkAddr linkSource linkCfg.unreachable_ms
+    medium linkAddr linkSource linkCfg.unreachable_ms linkCfg.upward_notices
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem cfgOf secret tolPpm tcpCfg nTcp hOwed hTcpRows
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
@@ -259,6 +260,7 @@ theorem stack_reach_joined_real
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkCfg.unreachable_ms
+        linkCfg.upward_notices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -284,7 +286,7 @@ theorem stack_reach_joined_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_real
-    medium linkAddr linkSource linkCfg.unreachable_ms
+    medium linkAddr linkSource linkCfg.unreachable_ms linkCfg.upward_notices
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem cfgOf secret tolPpm tcpCfg nTcp hOwed hTcpRows
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
@@ -404,6 +406,7 @@ theorem iface_reach_joined_open_api
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkCfg.unreachable_ms
+        linkCfg.upward_notices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -429,7 +432,7 @@ theorem iface_reach_joined_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_open_api
-    medium linkAddr linkSource linkCfg.unreachable_ms
+    medium linkAddr linkSource linkCfg.unreachable_ms linkCfg.upward_notices
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
@@ -528,6 +531,7 @@ theorem stack_reach_joined_open_api
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkCfg.unreachable_ms
+        linkCfg.upward_notices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -553,7 +557,7 @@ theorem stack_reach_joined_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_open_api
-    medium linkAddr linkSource linkCfg.unreachable_ms
+    medium linkAddr linkSource linkCfg.unreachable_ms linkCfg.upward_notices
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey
     udpMem hUM hUP hURows udpCfg udpHost udpArenas

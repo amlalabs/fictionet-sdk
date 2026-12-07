@@ -41,7 +41,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8)
+  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32)
 
 local macro "arrayLink!" : term =>
   `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -49,7 +49,7 @@ local macro "arrayLink!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "arrayArenas!" : term =>
   `(fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
@@ -57,7 +57,7 @@ local macro "arrayArenas!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "linkTakes!" : term =>
   `(fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple memInst!)
@@ -772,6 +772,7 @@ private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} 
         (sb.medium, sb.receive_limit, sb.address, sb.addresses, sb.addresses_len, sb.ipv4_broadcasts,
          sb.neighbours, sb.keep_ms, sb.unreachable_ms, sb.nd, sb.owed, sb.owed_start,
          sb.owed_len, sb.owed_up, sb.owed_up_start, sb.owed_up_len,
+         sb.upward_notices,
          sb.now, sb.due, sb.arp_due) →
       (∀ n ∈ sb.nd.cache.val, n.address ≠ 0#u128 → n.entry.reach = .Stale) →
       sb = sa := by
@@ -782,7 +783,7 @@ private theorem prune_owed_loop0_eq_of_all_stale {c : _root_.Link.Calls.Config} 
     rw [discovery.Link.prune_owed_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hloop
     cases sa; cases sb
     simp only [Prod.mk.injEq] at hloop
-    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hloop
+    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hloop
     rfl
   | succ m ih =>
     intro sa sb qa inv_a k hk hm hloop hall_stale

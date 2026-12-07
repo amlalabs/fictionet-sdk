@@ -5,7 +5,6 @@ public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
@@ -26,25 +25,26 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::drop_oldest_unresolved]: loop 0:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::drop_oldest_unresolved]: loop 0:
     Source: 'layers/link/src/discovery.rs' -/
 @[rust_loop]
 def discovery.Link.drop_oldest_unresolved_loop
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (m : Medium) (i : Std.Usize)
-  (a : Array Std.U8 6#usize) (t : Clause0_Addresses) (i1 : Std.Usize)
-  (a1 : Array Std.U32 5#usize) (t1 : Clause0_Neighbours) (i2 : Std.U64)
-  (i3 : Std.U64)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (m : Medium) (i : Std.Usize) (a : Array Std.U8 6#usize)
+  (t : Clause0_Addresses) (i1 : Std.Usize) (a1 : Array Std.U32 5#usize)
+  (t1 : Clause0_Neighbours) (i2 : Std.U64) (i3 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
-  (i4 : Std.Usize) (i5 : Std.Usize) (a2 : Array OwedUp 32#usize)
-  (i6 : Std.Usize) (i7 : Std.Usize) (i8 : Std.U64) (i9 : Std.U64)
-  (i10 : Std.U64) (destination : Std.U128) (size : Std.Usize) (k : Std.Usize) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (t2 : Clause0_Owed) (i4 : Std.Usize) (i5 : Std.Usize) (t3 : Clause0_OwedUp)
+  (i6 : Std.Usize) (i7 : Std.Usize) (i8 : Std.Usize) (i9 : Std.U64)
+  (i10 : Std.U64) (i11 : Std.U64) (destination : Std.U128) (size : Std.Usize)
+  (k : Std.Usize) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   := do
   if k < i5
   then
@@ -79,18 +79,19 @@ def discovery.Link.drop_oldest_unresolved_loop
             owed := t2,
             owed_start := i4,
             owed_len := i5,
-            owed_up := a2,
+            owed_up := t3,
             owed_up_start := i6,
             owed_up_len := i7,
-            now := i8,
-            due := i9,
-            arp_due := i10
+            upward_notices := i8,
+            now := i9,
+            due := i10,
+            arp_due := i11
           } k
       ok self
     else
       let k1 ← k + 1#usize
       discovery.Link.drop_oldest_unresolved_loop memoryMemoryInst m i a t i1 a1
-        t1 i2 i3 n t2 i4 i5 a2 i6 i7 i8 i9 i10 destination size k1
+        t1 i2 i3 n t2 i4 i5 t3 i6 i7 i8 i9 i10 i11 destination size k1
   else
     ok
       {
@@ -107,27 +108,29 @@ def discovery.Link.drop_oldest_unresolved_loop
         owed := t2,
         owed_start := i4,
         owed_len := i5,
-        owed_up := a2,
+        owed_up := t3,
         owed_up_start := i6,
         owed_up_len := i7,
-        now := i8,
-        due := i9,
-        arp_due := i10
+        upward_notices := i8,
+        now := i9,
+        due := i10,
+        arp_due := i11
       }
 partial_fixpoint
 
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::drop_oldest_unresolved]:
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::drop_oldest_unresolved]:
     Source: 'layers/link/src/discovery.rs' -/
 def discovery.Link.drop_oldest_unresolved
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (destination : Std.U128) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (destination : Std.U128) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   := do
   let s ←
     memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed
@@ -136,7 +139,7 @@ def discovery.Link.drop_oldest_unresolved
     self.receive_limit self.address self.addresses self.addresses_len
     self.ipv4_broadcasts self.neighbours self.keep_ms self.unreachable_ms
     self.nd self.owed self.owed_start self.owed_len self.owed_up
-    self.owed_up_start self.owed_up_len self.now self.due self.arp_due
-    destination size 0#usize
+    self.owed_up_start self.owed_up_len self.upward_notices self.now 
+    self.due self.arp_due destination size 0#usize
 
 end fictionet_layer_link

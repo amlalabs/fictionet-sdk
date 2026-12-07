@@ -89,7 +89,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
         s.nd.link_mtu s.nd.dad_transmits s.nd.loopback s.nd.solicitations s.nd.solicit_at
         s.nd.random s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
         s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
-        s.owed_up s.owed_up_start s.owed_up_len s.now s.due s.arp_due
+        s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due
         due cache k = ok d ∧
       d.val ≤ due.val ∧
       ∀ i, k.val ≤ i → i < cache.val.length → ∀ n, cache.val[i]? = some n →
@@ -164,6 +164,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
                   last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
               owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
+              upward_notices := s.upward_notices,
               now := s.now, due := s.due, arp_due := s.arp_due }
             n.ns_spaced_from = ok ra := hra
         obtain ⟨act, hact, hactv, -⟩ := active_at_val ra
@@ -209,6 +210,7 @@ theorem next_due_loop1_spec (s : ArrayLink) (due : U64) (cache : Slice nd.Neighb
                   last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
               owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
               owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
+              upward_notices := s.upward_notices,
               now := s.now, due := s.due, arp_due := s.arp_due }
             n.ns_spaced_from = ok ra := hra
         obtain ⟨act, hact, hactv, -⟩ := active_at_val ra
@@ -488,7 +490,7 @@ structure ReadyNsLoopSpecPost (s : ArrayLink) (now : U64) (count : Usize) (cache
       s.nd.link_mtu s.nd.dad_transmits s.nd.loopback s.nd.solicitations s.nd.solicit_at
       s.nd.random s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at s.nd.rs_delay
       s.nd.last_rs s.nd.ns_unheld s.nd.dest_next s.owed s.owed_start s.owed_len
-      s.owed_up s.owed_up_start s.owed_up_len s.now s.due s.arp_due
+      s.owed_up s.owed_up_start s.owed_up_len s.upward_notices s.now s.due s.arp_due
       now count cache k = ok idx
   k_le : k.val ≤ idx.val
   idx_le : idx.val ≤ count.val
@@ -532,6 +534,7 @@ theorem ready_ns_loop_spec (s : ArrayLink) (now : U64) (count : Usize) (cache : 
               last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld, dest_next := s.nd.dest_next },
           owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
           owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
+          upward_notices := s.upward_notices,
           now := s.now, due := s.due, arp_due := s.arp_due }
         n.ns_spaced_from now =
         ok (match n.ns_spaced_from with

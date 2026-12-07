@@ -39,7 +39,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8)
+  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32)
 
 local macro "arrayLink!" : term =>
   `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -47,7 +47,7 @@ local macro "arrayLink!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "arrayArenas!" : term =>
   `(fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
@@ -55,7 +55,7 @@ local macro "arrayArenas!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "linkTakes!" : term =>
   `(fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple memInst!)

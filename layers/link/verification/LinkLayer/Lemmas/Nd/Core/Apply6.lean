@@ -3106,10 +3106,10 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
             (by simp [isPendingNd, hrc_st])
           have arp := pending_arp_count_le s1
           rw [has_resolution_credit_spec s1 true hinv1.owed_up_len_le, ok.injEq, decide_eq_true_eq]
-          refine ⟨Or.inl rfl, by omega, ?_⟩
+          refine ⟨by simp; omega, ?_⟩
           rw [hup0]
-          change 0 + pendingArpCount s1 + pendingNdCount s1 < 32
-          omega
+          change 0 + pendingArpCount s1 + pendingNdCount s1 + _ < 32
+          simp; omega
         have hnb_nz : nb_p.address ≠ 0#u128 := hnb_p_addr ▸ haddr_nz
         have hnb_cf := hinv1.cache_fields nb_p hnb_mem hnb_nz
         have hnb_wn : nb_p.want_ns = .Nothing := by
@@ -3506,11 +3506,10 @@ theorem resolve6_now_spec_full {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
               omega
             have arp := pending_arp_count_le s
             have granted : Link.has_resolution_credit Mem s1 true = ok true := by
-              rw [has_resolution_credit_spec s1 true hinv1.owed_up_len_le, ok.injEq, decide_eq_true_eq]
-              change (true = true ∨ pendingArpCount s < 15) ∧ pendingArpCount s + pendingNdCount s < 16 ∧
-                s.owed_up_len.val + pendingArpCount s + pendingNdCount s < 32
+              dsimp only [s1]
+              rw [has_resolution_credit_spec s true hinv1.owed_up_len_le, ok.injEq, decide_eq_true_eq]
               rw [pending, quiet]
-              exact ⟨Or.inl rfl, by omega, by change 0 + pendingArpCount s + 0 < 32; omega⟩
+              exact ⟨by simp; omega, by simp; omega⟩
             rw [granted, ok.injEq] at credit
             contradiction
         by_cases hge : ac1 ≥ 8#usize

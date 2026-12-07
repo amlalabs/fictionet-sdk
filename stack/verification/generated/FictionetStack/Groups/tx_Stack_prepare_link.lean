@@ -31,7 +31,7 @@ def tx.Stack.prepare_link
   (self : Stack) : Result ((Option tx.LinkPlan) × Stack) := do
   let (next, l) ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
       self.link self.last_now
   let self1 ←
     if l.owed_up_len > 0#usize

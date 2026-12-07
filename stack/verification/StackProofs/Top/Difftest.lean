@@ -582,7 +582,7 @@ private theorem fail_due_arp_at_capacity (s : ArrayLink) (now : U64)
         · cases due : (match row.asked with
             | .Never => true
             | .At since => decide (since.val + RETRY_MS.val ≤ now.val)) <;>
-            simp [attempts, elapsed, due, up_capacity_spec, refuse, add, tail, Std.bind_ok]
+            simp [attempts, elapsed, due, LinkLayerState.up_capacity_spec, refuse, add, tail, Std.bind_ok]
         · simp [attempts, add, tail, Std.bind_ok]
   exact scan 8 0#usize rfl
 
@@ -649,8 +649,8 @@ private theorem pull_for_drain_before_nd (l : ArrayLink) (now : U64)
   have firstNotZero : l.owed_up_len ≠ 0#usize := by intro eq; rw [eq] at nonempty; scalar_tac
   have laterNotZero : after.owed_up_len ≠ 0#usize := by intro eq; rw [eq] at afterNonempty; scalar_tac
   have entries : after.owed_up.val.length = 32 := after.owed_up.property
-  obtain ⟨item, head, _⟩ := ok_of_spec (Std.Array.index_usize_spec after.owed_up after.owed_up_start
-    (by change after.owed_up_start.val < after.owed_up.val.length; rw [entries]; exact afterStart))
+  obtain ⟨item, head, _⟩ := ok_of_spec (Slice.index_usize_spec after.owed_up.to_slice after.owed_up_start
+    (by simpa only [Slice.length, Array.val_to_slice, entries] using afterStart))
   have capacityPositive : 0 < (32#usize : Usize).val := by decide
   have capacityBound : (32#usize : Usize).val ≤ Usize.max := by
     have bound := (32#usize : Usize).hBounds
@@ -672,7 +672,7 @@ private theorem pull_for_drain_before_nd (l : ArrayLink) (now : U64)
     rw [arpRun, Std.bind_ok]
     have empty : core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-    cases item <;> simp [laterNotZero, head, up_capacity_spec, advance, shorten, empty,
+    cases item <;> simp [laterNotZero, head, LinkLayerState.up_capacity_spec, advance, shorten, empty,
       queuedNotice, next, lift, Std.bind_ok]
   have smaller : pendingLinkDrain next < pendingLinkDrain l := by
     change after.owed_up_len.val + pendingArpCount after = l.owed_up_len.val + pendingArpCount l at balance
@@ -737,10 +737,11 @@ private theorem ready_owed_offset_zero
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize)
+      (Std.Array fictionet_layer_link.OwedUp 32#usize))
     (hzero : l.owed_len = 0#usize) :
     fictionet_layer_link.discovery.Link.ready_owed_offset
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
       l = ok 0#usize := by
   unfold fictionet_layer_link.discovery.Link.ready_owed_offset
   change (do
@@ -804,7 +805,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     simp only [Std.bind_ok]
     exact hsync
   have hlw : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
       s'.link = ok (if s'.link.arp_due < s'.link.due then s'.link.arp_due else s'.link.due) := by
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
     have hlo0 : s'.link.owed_len = 0#usize := by dsimp [s']; rw [holen]; exact howed
@@ -876,7 +877,7 @@ theorem needs_link_drain_complete_rfc (s : Stack)
     (hup : s.link.owed_up_len = 0#usize) :
     (∀ w,
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
         s.link = ok w →
       w.val ≤ s.last_now.val →
       tx.Stack.needs_link_drain s = ok true) ∧
@@ -930,13 +931,13 @@ theorem has_link_owed_iff_ready_rfc (s : Stack)
     (tx.Stack.has_link_owed s = ok true ↔
       ∃ off,
         fictionet_layer_link.discovery.Link.ready_owed_offset
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
           s.link = ok off ∧
         off.val < s.link.owed_len.val ∧
         Link.Nd.Host.QueueCapacity s.link.owed_len.val) ∧
     (tx.Stack.has_link_owed s = ok true ↔
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
         s.link = ok 0#u64) := by
   constructor
   · unfold tx.Stack.has_link_owed
@@ -1777,7 +1778,8 @@ private theorem configure6_loop_queue_clock
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize)
+      (Std.Array fictionet_layer_link.OwedUp 32#usize))
     (host host' : fictionet_layer_ip.Host IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
@@ -1917,7 +1919,7 @@ abbrev Configure6QueueFrame (s s' : Stack) : Prop :=
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)) (gateway : U128),
       Stack.configure6_loop s.addrs6 s.addrs6_len s.link { s.ip.host with v6_len := 0#usize } 0#usize = ok host ∧
       (if s.gateway6 != 0#u128 then ok s.gateway6 else
-        fictionet_layer_link.nd.Nd.default_router fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8 s.link.nd) = ok gateway ∧
+        fictionet_layer_link.nd.Nd.default_router fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32 s.link.nd) = ok gateway ∧
       s'.ip.host.v6 = host.v6 ∧ s'.ip.host.v6_len = host.v6_len ∧
       s'.ip.host.config = { s.ip.host.config with gateway6 := gateway } ∧
       s'.ip.host.last4 = s.ip.host.last4 ∧ s'.ip.host.last6 = (0#u128, 0#u128, none) ∧
@@ -1963,7 +1965,7 @@ theorem configure6_install_frame (s s' : Stack)
   simp only [Std.uncurry_apply_pair] at run
   have hgw : link = s.link ∧
       (if s.gateway6 != 0#u128 then ok s.gateway6 else
-        fictionet_layer_link.nd.Nd.default_router fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8 s.link.nd) = ok gateway := by
+        fictionet_layer_link.nd.Nd.default_router fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32 s.link.nd) = ok gateway := by
     by_cases hg : (s.gateway6 != 0#u128) = true
     · simp only [hg, ↓reduceIte] at hgateway ⊢
       obtain ⟨hl, he⟩ := Prod.mk.inj (Result.ok_injective hgateway)

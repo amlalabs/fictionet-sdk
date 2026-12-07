@@ -19,10 +19,10 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-variable {M A N O N6 R6 Ow : Type} (mem : memory.Memory M A N O N6 R6 Ow)
+variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
 
 /-- The effect relation of `Link::place_for`, one constructor per outcome. -/
-inductive PlaceForRun (s : Link M A N O N6 R6 Ow) (now : U64) (origin : Origin) : Usize → Prop
+inductive PlaceForRun (s : Link M A N O N6 R6 Ow OU) (now : U64) (origin : Origin) : Usize → Prop
   /-- An empty or free place. -/
   | free {count p : Usize}
       (len : Link.neighbours_len mem s = ok count)
@@ -48,7 +48,7 @@ inductive PlaceForRun (s : Link M A N O N6 R6 Ow) (now : U64) (origin : Origin) 
       (owned : Link.oldest_of mem s now .Ours = ok own) :
       PlaceForRun s now origin own
 
-theorem place_for_effect (s : Link M A N O N6 R6 Ow) (now : U64) (origin : Origin) (r : Usize) :
+theorem place_for_effect (s : Link M A N O N6 R6 Ow OU) (now : U64) (origin : Origin) (r : Usize) :
     Link.place_for mem s now origin = ok r ↔ PlaceForRun mem s now origin r := by
   constructor
   · intro h

@@ -23,8 +23,8 @@ namespace LinkStateFrame
 inductive ConfFld where
   | medium | receiveLimitEq | stationHrd | stationHw | stationMac | stationActive | stationPromisc
   | stationTimeout | stationBroadcasts | keepMsEq | transmitsEq | dadOne | loopbackC | loopbackS
-  | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | maxResolutionOwedUpEq
-  | supportsLifetimesEq | unreachableEq | unreachablePos
+  | timerSlackEq | bareIpFalse | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | upwardNoticesLe
+  | maxResolutionOwedUpEq | supportsLifetimesEq | unreachableEq | unreachablePos
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -49,7 +49,8 @@ def ConfFld.reads : ConfFld → List Part
   | .bareIpFalse => []
   | .maxAddrs4Eq => []
   | .maxAddrs6Eq => []
-  | .maxOwedUpEq => []
+  | .maxOwedUpEq => [.upwardNotices]
+  | .upwardNoticesLe => [.upwardNotices]
   | .maxResolutionOwedUpEq => []
   | .supportsLifetimesEq => []
 
@@ -76,6 +77,7 @@ def ConfFld.specReads : ConfFld → List SpecPart
   | .maxAddrs4Eq => []
   | .maxAddrs6Eq => []
   | .maxOwedUpEq => []
+  | .upwardNoticesLe => []
   | .maxResolutionOwedUpEq => []
   | .supportsLifetimesEq => []
 
@@ -106,8 +108,9 @@ def ConfFld.holds (f : ConfFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .bareIpFalse => c.bareIp = false
   | .maxAddrs4Eq => c.maxAddrs4 = some 4
   | .maxAddrs6Eq => c.maxAddrs6 = some 4
-  | .maxOwedUpEq => c.maxOwedUp = some 16
+  | .maxOwedUpEq => c.maxOwedUp = some s.upward_notices.val
   | .maxResolutionOwedUpEq => c.resolutionOwedUp = some 32
+  | .upwardNoticesLe => s.upward_notices.val ≤ 16
   | .supportsLifetimesEq => c.supportsLifetimes = false
 
 /-- Every field of this group holds of a state satisfying `StateInv`. -/
@@ -138,6 +141,7 @@ theorem ConfFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | maxAddrs6Eq => exact h.maxAddrs6_eq
   | maxOwedUpEq => exact h.maxOwedUp_eq
   | maxResolutionOwedUpEq => exact h.maxResolutionOwedUp_eq
+  | upwardNoticesLe => exact h.upward_notices_le
   | supportsLifetimesEq => exact h.supportsLifetimes_eq
 
 /-- A field holds after a step that keeps every part it reads. -/
@@ -232,7 +236,14 @@ theorem ConfFld.frame (f : ConfFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [ConfFld.holds] at h ⊢
     exact h
   | maxOwedUpEq =>
+    have e0 : s'.upward_notices = s.upward_notices := ha .upwardNotices (by decide)
     simp only [ConfFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | upwardNoticesLe =>
+    have e0 : s'.upward_notices = s.upward_notices := ha .upwardNotices (by decide)
+    simp only [ConfFld.holds] at h ⊢
+    simp only [e0]
     exact h
   | maxResolutionOwedUpEq =>
     simp only [ConfFld.holds] at h ⊢

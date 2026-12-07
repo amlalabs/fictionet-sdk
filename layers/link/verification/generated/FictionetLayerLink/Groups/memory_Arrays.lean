@@ -4,11 +4,13 @@ public import Aeneas
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.nd_NO_OWN
+public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.NOTHING_OWED
 public import FictionetLayerLink.Groups.memory_Arenas
@@ -35,14 +37,14 @@ namespace fictionet_layer_link
 @[reducible]
 def memory.Arrays := Unit
 
-/-- Trait implementation: [fictionet_layer_link::memory::{impl fictionet_layer_link::memory::Memory<[u32; 4usize], [fictionet_layer_link::Neighbour; 8usize], [fictionet_layer_link::nd::Own; 4usize], [fictionet_layer_link::nd::Neighbour6; 8usize], [fictionet_layer_link::nd::Router6; 2usize], [fictionet_layer_link::Owed; 8usize]> for fictionet_layer_link::memory::Arrays}]
+/-- Trait implementation: [fictionet_layer_link::memory::{impl fictionet_layer_link::memory::Memory<[u32; 4usize], [fictionet_layer_link::Neighbour; 8usize], [fictionet_layer_link::nd::Own; 4usize], [fictionet_layer_link::nd::Neighbour6; 8usize], [fictionet_layer_link::nd::Router6; 2usize], [fictionet_layer_link::Owed; 8usize], [fictionet_layer_link::OwedUp; 32usize]> for fictionet_layer_link::memory::Arrays}]
     Source: 'layers/link/src/memory.rs' -/
 @[reducible]
 def
-  memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+  memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
   : memory.Memory memory.Arrays (Array Std.U32 4#usize) (Array Neighbour
   8#usize) (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array
-  nd.Router6 2#usize) (Array Owed 8#usize) := {
+  nd.Router6 2#usize) (Array Owed 8#usize) (Array OwedUp 32#usize) := {
   coreconvertAsRefSelf_AddressesSliceU32Inst :=
     Array.Insts.CoreConvertAsRefSlice Std.U32 4#usize
   coreconvertAsMutSelf_AddressesSliceU32Inst :=
@@ -67,17 +69,21 @@ def
     Owed 8#usize
   coreconvertAsMutSelf_OwedSliceOwedInst := Array.Insts.CoreConvertAsMutSlice
     Owed 8#usize
+  coreconvertAsRefSelf_OwedUpSliceOwedUpInst :=
+    Array.Insts.CoreConvertAsRefSlice OwedUp 32#usize
+  coreconvertAsMutSelf_OwedUpSliceOwedUpInst :=
+    Array.Insts.CoreConvertAsMutSlice OwedUp 32#usize
 }
 
-/-- [fictionet_layer_link::memory::{fictionet_layer_link::memory::Arenas<fictionet_layer_link::memory::Arrays, [u32; 4usize], [fictionet_layer_link::Neighbour; 8usize], [fictionet_layer_link::nd::Own; 4usize], [fictionet_layer_link::nd::Neighbour6; 8usize], [fictionet_layer_link::nd::Router6; 2usize], [fictionet_layer_link::Owed; 8usize]>}::arrays]:
+/-- [fictionet_layer_link::memory::{fictionet_layer_link::memory::Arenas<fictionet_layer_link::memory::Arrays, [u32; 4usize], [fictionet_layer_link::Neighbour; 8usize], [fictionet_layer_link::nd::Own; 4usize], [fictionet_layer_link::nd::Neighbour6; 8usize], [fictionet_layer_link::nd::Router6; 2usize], [fictionet_layer_link::Owed; 8usize], [fictionet_layer_link::OwedUp; 32usize]>}::arrays]:
     Source: 'layers/link/src/memory.rs'
     Visibility: public -/
 def
-  memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8.arrays
+  memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32.arrays
   :
   Result (memory.Arenas memory.Arrays (Array Std.U32 4#usize) (Array Neighbour
     8#usize) (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array
-    nd.Router6 2#usize) (Array Owed 8#usize))
+    nd.Router6 2#usize) (Array Owed 8#usize) (Array OwedUp 32#usize))
   := do
   let a := Array.repeat 4#usize 0#u32
   let a1 := Array.repeat 8#usize NO_NEIGHBOUR
@@ -85,6 +91,7 @@ def
   let a3 := Array.repeat 8#usize nd.NO_NEIGHBOUR6
   let a4 := Array.repeat 2#usize nd.NO_ROUTER6
   let a5 := Array.repeat 8#usize NOTHING_OWED
+  let a6 := Array.repeat 32#usize NOTHING_UP
   ok
     {
       addresses := a,
@@ -92,7 +99,8 @@ def
       own := a2,
       neighbours6 := a3,
       routers6 := a4,
-      owed := a5
+      owed := a5,
+      owed_up := a6
     }
 
 end fictionet_layer_link

@@ -99,6 +99,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         maxAddrs4_eq := h (.conf .maxAddrs4Eq)
         maxAddrs6_eq := h (.conf .maxAddrs6Eq)
         maxOwedUp_eq := h (.conf .maxOwedUpEq)
+        upward_notices_le := h (.conf .upwardNoticesLe)
         maxResolutionOwedUp_eq := h (.conf .maxResolutionOwedUpEq)
         supportsLifetimes_eq := h (.conf .supportsLifetimesEq)
         clock_eq := h (.arp .clockEq)

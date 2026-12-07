@@ -9,7 +9,7 @@ use fictionet_core::layer::{Arrival, Layer, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{
-    Address4Request, AddressReport, AddressRequest, Frame, IpInput, LinkCall, ToIp,
+    Address4Request, AddressReport, AddressRequest, Frame, IpInput, LinkAnswer, LinkCall, ToIp,
 };
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
@@ -536,6 +536,7 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
         type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; 9];
         type Routers6 = <Arrays as Memory>::Routers6;
         type Owed = <Arrays as Memory>::Owed;
+        type OwedUp = Vec<fictionet_layer_link::OwedUp>;
     }
 
     let defaults = Arenas::arrays();
@@ -551,6 +552,14 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; 9],
             routers6: defaults.routers6,
             owed: defaults.owed,
+            owed_up: vec![
+                fictionet_layer_link::NOTHING_UP;
+                fictionet_layer_link::owed_up_places(
+                    Config::DEFAULT.upward_notices,
+                    Config::DEFAULT.neighbours,
+                    9,
+                )
+            ],
         },
         Medium::Ethernet,
         OURS,
@@ -1705,6 +1714,7 @@ impl<const ARP: usize, const ND: usize> Memory for NeighbourTables<ARP, ND> {
     type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; ND];
     type Routers6 = <Arrays as Memory>::Routers6;
     type Owed = <Arrays as Memory>::Owed;
+    type OwedUp = Vec<fictionet_layer_link::OwedUp>;
 }
 
 fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<NeighbourTables<ARP, ND>> {
@@ -1722,6 +1732,14 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
             neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; ND],
             routers6: defaults.routers6,
             owed: defaults.owed,
+            owed_up: vec![
+                fictionet_layer_link::NOTHING_UP;
+                fictionet_layer_link::owed_up_places(
+                    Config::DEFAULT.upward_notices,
+                    ARP,
+                    ND
+                )
+            ],
         },
         Medium::Ethernet,
         OURS,
@@ -1737,6 +1755,31 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
         Pulled::Up(ToIp::Address(AddressReport::Assigned(ME)))
     ));
     link
+}
+
+#[test]
+fn a_large_neighbour_cache_can_report_each_failed_resolution() {
+    let mut link = assigned_with_neighbours::<1, 21>();
+    for offset in 0..20 {
+        link.want(3000, &hop(YOU + offset));
+    }
+    assert_eq!(link.nd.active_count(), 20);
+
+    for now in [3000, 4000, 5000, 6000] {
+        drain(&mut link, now);
+    }
+    let mut failures = Vec::new();
+    while let Pulled::Up(record) = link.pull(6000) {
+        if let ToIp::Unreachable(report) = record {
+            failures.push(report.next_hop);
+        }
+    }
+    assert_eq!(
+        failures,
+        (0..20)
+            .map(|offset| Address::v6(YOU + offset))
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -1790,23 +1833,78 @@ fn ipv6_resolutions_release_credits_after_the_last_ipv6_address_is_withdrawn() {
         bytes: 40,
         tos: 0,
     };
-    for now in [3000, 4000, 5000, 6000] {
-        assert!(matches!(link.header(&request4), Sending::Later));
-        link.want(now, &request4);
-        let frames = drain(&mut link, now);
-        if now == 5000 {
-            assert_eq!(frames.len(), 1);
-            assert_eq!(frames[0][12..14], [0x86, 0xdd]);
-            assert_eq!(frames[0][54], 133);
-        } else {
-            assert!(frames.is_empty(), "{now}: {frames:?}");
+    assert!(matches!(link.header(&request4), Sending::Later));
+    link.want(3000, &request4);
+    let requests = drain(&mut link, 3000);
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0][12..14], [0x08, 0x06]);
+
+    for now in [4000, 5000, 6000] {
+        drain(&mut link, now);
+    }
+    assert_eq!(link.nd.active_count(), 0);
+    let mut failed6 = Vec::new();
+    while let Pulled::Up(record) = link.pull(6000) {
+        if let ToIp::Unreachable(report) = record
+            && matches!(report.next_hop, Address::V6(_))
+        {
+            failed6.push(report.next_hop);
         }
     }
-    assert_eq!(link.owed_up_len, 16);
-    link.want(6000, &request4);
+    assert_eq!(
+        failed6,
+        (0..16)
+            .map(|offset| Address::v6(YOU + offset))
+            .collect::<Vec<_>>()
+    );
+
+    let next_arp = Frame {
+        next_hop: Address::v4(0xc000_0203),
+        ..request4
+    };
+    link.want(6000, &next_arp);
     let requests = drain(&mut link, 6000);
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0][12..14], [0x08, 0x06]);
+}
+
+#[test]
+fn zero_upward_notices_suppresses_ordinary_reports_but_keeps_resolution_failures() {
+    let config = Config {
+        upward_notices: 0,
+        ..Config::DEFAULT
+    };
+    let mut link = Link::new(
+        &config,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::nd_source(7),
+    )
+    .expect("zero upward_notices fits the default array layout");
+
+    install(&mut link, ME);
+    for now in [0, 1000, 2000] {
+        drain(&mut link, now);
+    }
+    assert_eq!(link.nd.own[0].state, OwnState::Assigned);
+    assert_eq!(link.owed_up_len, 0);
+    assert!(matches!(link.pull(2000), Pulled::Nothing));
+    assert!(matches!(
+        link.call(2000, LinkCall::Parameters),
+        LinkAnswer::Parameters(_)
+    ));
+
+    link.want(3000, &hop(YOU));
+    for now in [3000, 4000, 5000, 6000] {
+        drain(&mut link, now);
+    }
+    assert!(matches!(
+        link.pull(6000),
+        Pulled::Up(ToIp::Unreachable(report)) if report.next_hop == Address::v6(YOU)
+    ));
+    assert_eq!(link.owed_up_len, 0);
+    assert!(matches!(link.pull(6000), Pulled::Nothing));
 }
 
 fn arp_request_frame(sender_link: [u8; 6], sender: u32, target: u32) -> Vec<u8> {

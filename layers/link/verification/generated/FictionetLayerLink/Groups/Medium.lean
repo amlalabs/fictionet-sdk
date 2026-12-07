@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.OwedUp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,7 +32,8 @@ inductive Medium where
     Visibility: public -/
 structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)
-  (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) where
+  (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) (Clause0_OwedUp : Type _)
+  where
   medium : Medium
   receive_limit : Std.Usize
   address : Array Std.U8 6#usize
@@ -44,13 +44,14 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   keep_ms : Std.U64
   unreachable_ms : Std.U64
   nd : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp
   owed : Clause0_Owed
   owed_start : Std.Usize
   owed_len : Std.Usize
-  owed_up : Array OwedUp 32#usize
+  owed_up : Clause0_OwedUp
   owed_up_start : Std.Usize
   owed_up_len : Std.Usize
+  upward_notices : Std.Usize
   now : Std.U64
   due : Std.U64
   arp_due : Std.U64

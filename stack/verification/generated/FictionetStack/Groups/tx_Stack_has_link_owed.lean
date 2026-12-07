@@ -29,7 +29,7 @@ def tx.Stack.has_link_owed (self : Stack) : Result Bool := do
   then
     let i ←
       fictionet_layer_link.discovery.Link.ready_owed_offset
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
         self.link
     ok (i < self.link.owed_len)
   else ok false

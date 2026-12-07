@@ -14,6 +14,7 @@ public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
@@ -47,7 +48,7 @@ def Stack.deliver_held
   fictionet_layer_link.nd.Own 4#usize) (Array
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-  8#usize))
+  8#usize) (Array fictionet_layer_link.OwedUp 32#usize))
   (ip : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
   (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -61,8 +62,9 @@ def Stack.deliver_held
     fictionet_layer_link.nd.Own 4#usize) (Array
     fictionet_layer_link.nd.Neighbour6 8#usize) (Array
     fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-    8#usize)) × (fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+    8#usize) (Array fictionet_layer_link.OwedUp 32#usize)) ×
+    (fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
+    (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
@@ -73,7 +75,7 @@ def Stack.deliver_held
   let (refused, ip1, upper1) ← take_link_held UpperInst link ip upper now
   let link1 ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerHoldsTuple.release
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
       link now refused
   ok (link1, ip1, upper1)
 

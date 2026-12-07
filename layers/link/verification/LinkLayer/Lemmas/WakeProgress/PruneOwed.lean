@@ -564,8 +564,9 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     let swept ← if s1.now ≥ s1.due then discovery.Link.timers Mem s1 s1.now else ok s1
     let scanned ← if s1.now ≥ swept.arp_due then Link.fail_due_arp Mem swept s1.now else ok swept
     if scanned.owed_up_len = 0#usize then ok (.Nothing, scanned) else do
-      let item ← Array.index_usize scanned.owed_up scanned.owed_up_start
-      let width ← UP_CAPACITY
+      let s_owed ← Mem.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref scanned.owed_up
+      let item ← Slice.index_usize s_owed scanned.owed_up_start
+      let width ← Link.up_capacity Mem scanned
       let next ← after scanned.owed_up_start width
       let remaining ← scanned.owed_up_len - 1#usize
       let final := { scanned with owed_up_start := next, owed_up_len := remaining }
@@ -609,13 +610,13 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     exact capacity3
   rw [ite_eq_right empty] at run
   obtain ⟨item, itemRead, _⟩ := LinkStationSend.ok_of_spec
-    (Array.index_usize_spec s3.owed_up s3.owed_up_start
-      (by simpa [Array.length, s3.owed_up.property] using head))
+    (Slice.index_usize_spec s3.owed_up.to_slice s3.owed_up_start
+      (by simpa [Slice.length, Array.val_to_slice, s3.owed_up.property] using head))
   obtain ⟨next, headRead, _⟩ := after_spec s3.owed_up_start 32#usize head (by scalar_tac)
   have positive : 0 < s3.owed_up_len.val := Nat.pos_of_ne_zero (fun zero => empty (UScalar.eq_of_val_eq zero))
   obtain ⟨remaining, lengthRead, length⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := s3.owed_up_len) (y := 1#usize) (by scalar_tac))
-  rw [itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, headRead, Std.bind_ok, lengthRead, Std.bind_ok] at run
+  rw [mem_owed_up_ref, Std.bind_ok, itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, headRead, Std.bind_ok, lengthRead, Std.bind_ok] at run
   have available : ResolutionCapacity { s3 with owed_up_start := next, owed_up_len := remaining } :=
     capacity3.frame rfl rfl (by change remaining.val ≤ s3.owed_up_len.val; omega)
   have packet :

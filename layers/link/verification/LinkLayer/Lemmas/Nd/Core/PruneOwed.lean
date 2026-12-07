@@ -41,6 +41,7 @@ structure PruneOwedLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
       (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
        s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+       s'.upward_notices,
        s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
@@ -95,6 +96,7 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
         (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
          s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
          s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+         s'.upward_notices,
          s'.now, s'.due, s'.arp_due) →
       s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
       ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb ∈ s.nd.cache.val ∨ nb.since = s.now := by
@@ -104,10 +106,10 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
     have hge : ¬ (k < s.owed_len) := fun h => by have : k.val < s.owed_len.val := h; omega
     rw [discovery.Link.prune_owed_loop0, ite_eq_right hge, ok.injEq] at hrun
     have hs'_eq : s' = s := by
-      rcases s with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+      rcases s with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       rcases s' with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       simp only [Prod.mk.injEq] at hrun
-      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hrun
+      obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hrun
       rfl
     subst hs'_eq
     exact ⟨rfl, fun _ h _ => Or.inl h⟩
@@ -158,6 +160,7 @@ theorem prune_owed_loop0_cache_fresh {c : _root_.Link.Calls.Config} :
         (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
          s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
          s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+         s'.upward_notices,
          s'.now, s'.due, s'.arp_due) := by
       have htmp : (do
           let self1 ←
@@ -838,15 +841,15 @@ private theorem pull_nothing_after_timers {s swept result : ArrayLink} {now : U6
     rw [ite_eq_right empty] at pull
     have inside : scanned.owed_up_start.val < 32 := by rw [offset]; exact start
     obtain ⟨item, itemRead, -⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec scanned.owed_up scanned.owed_up_start
-        (by simpa [Array.length, scanned.owed_up.property] using inside))
+      (Slice.index_usize_spec scanned.owed_up.to_slice scanned.owed_up_start
+        (by simpa [Slice.length, Array.val_to_slice, scanned.owed_up.property] using inside))
     obtain ⟨next, nextRead, -⟩ := after_spec scanned.owed_up_start 32#usize
       inside (by scalar_tac)
     have positive : 0 < scanned.owed_up_len.val := Nat.pos_of_ne_zero (fun zero =>
       empty (UScalar.eq_of_val_eq zero))
     obtain ⟨remaining, remainingRead, -⟩ := LinkStationSend.ok_of_spec
       (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
-    rw [itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok] at pull
+    rw [mem_owed_up_ref, Std.bind_ok, itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok] at pull
     cases item with
     | Address _ | Parameters _ => simp at pull
     | Unreachable _ | Unreachable4 _ =>
@@ -924,14 +927,14 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rw [ite_eq_right hne3]
   have inside : scanned.owed_up_start.val < 32 := by rw [offset]; exact start
   obtain ⟨item, itemRead, -⟩ := LinkStationSend.ok_of_spec
-    (Array.index_usize_spec scanned.owed_up scanned.owed_up_start
-      (by simpa [Array.length, scanned.owed_up.property] using inside))
+    (Slice.index_usize_spec scanned.owed_up.to_slice scanned.owed_up_start
+      (by simpa [Slice.length, Array.val_to_slice, scanned.owed_up.property] using inside))
   obtain ⟨next, nextRead, -⟩ := after_spec scanned.owed_up_start 32#usize
     inside (by scalar_tac)
   have positive : 0 < scanned.owed_up_len.val := by omega
   obtain ⟨remaining, remainingRead, -⟩ := LinkStationSend.ok_of_spec
     (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
-  rw [itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok]
+  rw [mem_owed_up_ref, Std.bind_ok, itemRead, Std.bind_ok, up_capacity_spec, Std.bind_ok, nextRead, Std.bind_ok, remainingRead, Std.bind_ok]
   have packet :
       core.array.Array.index
         (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))

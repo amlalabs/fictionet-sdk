@@ -490,7 +490,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   bareIp_false : c.bareIp = false
   maxAddrs4_eq : c.maxAddrs4 = some 4
   maxAddrs6_eq : c.maxAddrs6 = some 4
-  maxOwedUp_eq : c.maxOwedUp = some 16
+  maxOwedUp_eq : c.maxOwedUp = some s.upward_notices.val
+  upward_notices_le : s.upward_notices.val ≤ 16
   maxResolutionOwedUp_eq : c.resolutionOwedUp = some 32
   supportsLifetimes_eq : c.supportsLifetimes = false
   -- 2. Clock
@@ -799,6 +800,10 @@ theorem router6_clone_eq (v : nd.Router6) :
 theorem nb_clone_eq (v : Neighbour) :
     Neighbour.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
   simp [Neighbour.Insts.CoreCloneClone.clone]
+
+theorem up_clone_eq (v : OwedUp) :
+    OwedUp.Insts.CoreCloneClone.clone v ⦃ fun v' => v' = v ⦄ := by
+  simp [OwedUp.Insts.CoreCloneClone.clone]
 
 /-- Helper: when the Ethernet MAC check in `Link.new` passes (`(address[0] &&& 1#u8) = 0#u8`),
 `macOf address` is an individual MAC (`isGroup = false`). -/

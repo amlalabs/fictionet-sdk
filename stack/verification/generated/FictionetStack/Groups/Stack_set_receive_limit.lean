@@ -28,7 +28,7 @@ def Stack.set_receive_limit
   (self : Stack) (limit : Std.Usize) : Result Stack := do
   let l ←
     fictionet_layer_link.Link.set_receive_limit
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
       self.link limit
   ok { self with link := l }
 

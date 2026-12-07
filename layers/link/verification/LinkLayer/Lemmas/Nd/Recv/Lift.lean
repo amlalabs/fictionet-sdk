@@ -82,7 +82,7 @@ theorem found_duplicate_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLin
     (hown_val : s'.nd.own.val = s.nd.own.val.set at'.val { o with dad := dad', state := .Duplicate, deadline := core.num.U64.MAX })
     (hup_len' : s'.owed_up_len.val ≤ 32)
     (hup_ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-      _root_.Link.Calls.pushOwedUp (some 16)
+      _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
         ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
         [readOwedUp (OwedUp.Address (.Duplicate o.address false))])
     {m : Bool} (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m) :

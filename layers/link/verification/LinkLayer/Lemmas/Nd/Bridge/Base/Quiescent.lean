@@ -137,7 +137,7 @@ theorem dad_timer_quiescent {c : _root_.Link.Calls.Config} {s : ArrayLink}
     let s_pre : ArrayLink := { s with nd := { s.nd with own := own1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
     obtain ⟨_, s_fin, owe_up_any_post⟩ :=
       owe_up_any_spec s_pre (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned o.address))
-        inv.owed_up_start_lt inv.owed_up_len_le
+        inv.owed_up_start_lt inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
     have howe := owe_up_any_post.run
     have hsfin_mono := owe_up_any_post.owed_up_len_le
     have hsfin_eq := owe_up_any_post.frame
@@ -166,7 +166,7 @@ structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due, s'.arp_due)
+       s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due)
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
@@ -316,6 +316,7 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
           ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
               s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+              s'.upward_notices,
               s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val := by

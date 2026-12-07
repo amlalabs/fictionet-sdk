@@ -83,7 +83,7 @@ private theorem forall2_snoc_left {α β : Type} {R : α → β → Prop} :
 /-! ## 1. `IpArena` storage laws and `Stack.new` constructor decomposition -/
 
 abbrev LinkMem :=
-  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
 
 abbrev ArrayLink :=
   fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -92,6 +92,7 @@ abbrev ArrayLink :=
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
     (Std.Array fictionet_layer_link.nd.Router6 2#usize)
     (Std.Array fictionet_layer_link.Owed 8#usize)
+    (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
 abbrev ArrayLinkArenas :=
   fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
@@ -100,6 +101,7 @@ abbrev ArrayLinkArenas :=
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
     (Std.Array fictionet_layer_link.nd.Router6 2#usize)
     (Std.Array fictionet_layer_link.Owed 8#usize)
+    (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
 abbrev IpMem :=
   IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
@@ -223,6 +225,8 @@ private theorem link_new_initial_fields
     · obtain ⟨nd0, hnd, hnew⟩ := bind_eq_ok_elim hnew
       obtain ⟨⟨s_nb, back_nb⟩, hmut_nb, hnew⟩ := bind_eq_ok_elim hnew
       obtain ⟨s1_nb, hfill_nb, hnew⟩ := bind_eq_ok_elim hnew
+      obtain ⟨⟨s_up, back_up⟩, hmut_up, hnew⟩ := bind_eq_ok_elim hnew
+      obtain ⟨s1_up, hfill_up, hnew⟩ := bind_eq_ok_elim hnew
       simp only [Result.ok.injEq, Option.some.injEq] at hnew
       subst hnew
       have hmut_eq : (s_nb, back_nb) = (arenas.neighbours.to_slice, LinkLayerState.arrayMutBack arenas.neighbours) := by
@@ -300,7 +304,7 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
         link.medium link.receive_limit link.address link.addresses link.addresses_len
         (Std.Array.repeat 5#usize 0#u32) link.neighbours link.keep_ms
         link.unreachable_ms link.nd link.owed link.owed_start link.owed_len link.owed_up
-        link.owed_up_start link.owed_up_len link.now link.due
+        link.owed_up_start link.owed_up_len link.upward_notices link.now link.due
         link.arp_due idx = ok link.neighbours := by
     intro rem
     induction rem with
@@ -342,7 +346,7 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
         link.medium link.receive_limit link.address link.addresses link.addresses_len
         (Std.Array.repeat 5#usize 0#u32) link.neighbours link.keep_ms
         link.unreachable_ms link.nd link.owed link.owed_start link.owed_len link.owed_up
-        link.owed_up_start link.owed_up_len link.now link.due
+        link.owed_up_start link.owed_up_len link.upward_notices link.now link.due
         link.arp_due 8#usize core.num.U64.MAX idx = ok core.num.U64.MAX := by
     intro rem
     induction rem with
@@ -389,7 +393,8 @@ private theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
     (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-    (Std.Array fictionet_layer_link.Owed 8#usize))
+    (Std.Array fictionet_layer_link.Owed 8#usize)
+    (Std.Array fictionet_layer_link.OwedUp 32#usize))
     (hrt : nd_st.routers.val = List.replicate 2 fictionet_layer_link.nd.NO_ROUTER6)
     {out : U128}
     (hok : fictionet_layer_link.nd.Nd.default_router LinkMem nd_st = ok out) :
@@ -725,7 +730,7 @@ theorem stack_new_parts
     (hmtu_hi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
     (start : Stack.new medium address mtu source 0#u64 = ok (some st)) :
     (∃ larenas,
-      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8.arrays =
+      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32.arrays =
         ok larenas ∧
       fictionet_layer_link.Link.new LinkMem fictionet_layer_link.memory.Config.DEFAULT
         larenas medium address source = ok (some st.link)) ∧
@@ -790,10 +795,10 @@ theorem stack_new_parts
           (link.medium, link.receive_limit, link.address, link.addresses, link.addresses_len,
            link.ipv4_broadcasts, link.neighbours, link.keep_ms, link.unreachable_ms, link.nd,
            link.owed, link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
-           link.owed_up_len, link.now, link.due, link.arp_due) := by
+           link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due) := by
         rw [Stack.configure_loop0]
         simp [hl_alen]
-      obtain ⟨⟨m0, rlim0, a0, a1, i0, a2, a3, i1, i_unr, n0, a4, i2, i3, a5, i4, i5, i6, i7, i8⟩, hc0_call, hconf⟩ :=
+      obtain ⟨⟨m0, rlim0, a0, a1, i0, a2, a3, i1, i_unr, n0, a4, i2, i3, a5, i4, i5, unot0, i6, i7, i8⟩, hc0_call, hconf⟩ :=
         bind_eq_ok_elim hconf
       have hc1 : Stack.configure_loop1
           (Std.Array.repeat 5#usize fictionet_layer_ip.NO_CIDR4) 0#usize
@@ -803,7 +808,7 @@ theorem stack_new_parts
         simp
       obtain ⟨⟨host0, link0, bcast1⟩, hc1_call, hconf⟩ := bind_eq_ok_elim hconf
       rw [hc0, Result.ok.injEq] at hc0_call
-      rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rw [host_v4_zero_id ip.host hip_v4, hc1, Result.ok.injEq] at hc1_call
       rcases hc1_call with ⟨rfl, rfl, rfl⟩
       obtain ⟨link1, hbcast_call, hconf⟩ := bind_eq_ok_elim hconf
@@ -828,13 +833,13 @@ theorem stack_new_parts
            link.nd.random, link.nd.generation, link.nd.dests, link.nd.enabled,
            link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs, link.nd.ns_unheld,
            link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
-           link.owed_up, link.owed_up_start, link.owed_up_len, link.now, link.due,
+           link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now, link.due,
            link.arp_due) := by
         rw [Stack.configure_loop3]
         simp [hl_own]
       obtain ⟨⟨m1, rlim1, a6, a7, i9, a8, a9, i10, i10_unr, a10, i11, a11, a12, i12, i13, i14, i15,
                i16, i17, l, i18, i19, i20, i21, a13, e, i22, i23, w1, w2, i24, a14, i25,
-               i26, a15, i27, i28, i29, i30, i31⟩, hc3_call, hconf⟩ :=
+               i26, a15, i27, i28, unot1, i29, i30, i31⟩, hc3_call, hconf⟩ :=
         bind_eq_ok_elim hconf
       have hip_gw4_id :
           ({ ip with host := { ip.host with config := { ip.host.config with gateway4 := 0#u32 } } } :
@@ -861,7 +866,7 @@ theorem stack_new_parts
       rw [hc3, Result.ok.injEq] at hc3_call
       rcases hc3_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       have hip_cfg_props :
           ip_cfg.host.v6_len = 0#usize ∧
           ip_cfg.host.icmp.len = 0#usize ∧
@@ -913,7 +918,7 @@ private theorem net_stack_new_parts
     (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
     (run : netStackNew medium address mtu loopback source = ok (some stack)) :
     (∃ arenas,
-      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8.arrays =
+      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32.arrays =
         ok arenas ∧
       fictionet_layer_link.Link.new LinkMem fictionet_layer_link.memory.Config.DEFAULT
         arenas medium address source = ok (some stack.link)) ∧
@@ -1275,17 +1280,19 @@ def netLinkApi :
   admits := fun _ _ => True
 
 def netLinkRfcOf (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
-    (source : fictionet_core.entropy.NdSource) (unreachableMs : U64) :=
+    (source : fictionet_core.entropy.NdSource) (unreachableMs : U64) (upwardNotices : Usize) :=
   _root_.Link.Calls.rfc
     (_root_.Link.Calls.linkLayerConfig address source
       (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
       fictionet_layer_link.nd.sample_from
       fictionet_layer_link.KEEP_MS
       unreachableMs
+      upwardNotices
       fictionet_layer_link.nd.REACHABLE_TIME_MS)
 
 def netLinkRfc (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (source : fictionet_core.entropy.NdSource) :=
   netLinkRfcOf medium address source fictionet_layer_link.memory.Config.DEFAULT.unreachable_ms
+    fictionet_layer_link.memory.Config.DEFAULT.upward_notices
 
 /-- Exact signature of `LinkLayerNdBridge.link_meets_rfc` (definitionally equal). -/
 abbrev LinkMeetsRfcProducer : Prop :=
@@ -1299,7 +1306,7 @@ abbrev LinkMeetsRfcProducer : Prop :=
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc netLinkTakes netLinkApi
-        (netLinkRfcOf medium address source config.unreachable_ms)
+        (netLinkRfcOf medium address source config.unreachable_ms config.upward_notices)
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
         (fun _ _ => True) (fun _ _ => True) Rel

@@ -118,8 +118,8 @@ theorem draw_from_spec (random : fictionet_core.entropy.Stream fictionet_core.en
 
 /-- `Nd::draw` is `draw_from` on the ND state's stream, with zero when the
 stream cannot draw: it returns, and keeps every other field. -/
-theorem draw_spec {M A N O N6 R6 W : Type} (mi : memory.Memory M A N O N6 R6 W)
-    (self : nd.Nd M A N O N6 R6 W) (most : U64) (h : StreamOk self.random) :
+theorem draw_spec {M A N O N6 R6 W OU : Type} (mi : memory.Memory M A N O N6 R6 W OU)
+    (self : nd.Nd M A N O N6 R6 W OU) (most : U64) (h : StreamOk self.random) :
     ∃ r random', nd.Nd.draw mi self most = ok (r, { self with random := random' }) ∧
       DrawFromRun self.random most 0#u64 r random' := by
   obtain ⟨r, random', hd, hrun⟩ := draw_from_spec self.random most 0#u64 h

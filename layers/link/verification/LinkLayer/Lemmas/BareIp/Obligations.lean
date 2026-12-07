@@ -216,7 +216,8 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       have hpos : 0 < s1.owed_up_len.val := by
         have : s1.owed_up_len.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq e); omega
       obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-        (Std.Array.index_usize_spec s1.owed_up s1.owed_up_start (by simpa [s1.owed_up.property] using inv1.owed_up_start_lt))
+        (Slice.index_usize_spec s1.owed_up.to_slice s1.owed_up_start
+          (by simpa [Slice.length, Array.val_to_slice, s1.owed_up.property] using inv1.owed_up_start_lt))
       obtain ⟨st1, hst1, hst1v⟩ := LinkLayerState.after_spec s1.owed_up_start 32#usize
         inv1.owed_up_start_lt (by scalar_tac)
       have hst1_mod : st1.val = (s1.owed_up_start.val + 1) % 32 := hst1v
@@ -228,6 +229,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           item :: ringElems s1.owed_up.val st1.val len1.val 32 := by
         have hitem_getD : s1.owed_up.val.getD (s1.owed_up_start.val % 32) default = item := by
           rw [Nat.mod_eq_of_lt inv1.owed_up_start_lt, LinkStationSend.getD_eq _ _ _ (by rw [s1.owed_up.property]; exact inv1.owed_up_start_lt)]
+          simp only [Array.val_to_slice] at hitemv
           exact hitemv.symm
         unfold ringElems
         rw [show s1.owed_up_len.val = len1.val + 1 by omega, List.range_succ_eq_map, List.map_cons, List.map_map]
@@ -250,12 +252,13 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             case owedUpStartLt =>
               change st1.val < 32; rw [hst1_mod]; exact Nat.mod_lt _ (by decide)
             case owedUpLenLe =>
-              change len1.val ≤ 16; have := inv1.owed_up_len_le; omega))
+              change len1.val ≤ s1.upward_notices.val; have := inv1.owed_up_len_le; omega))
       have hrun2 := LinkLayerState.runs_append hrun (LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep_t) (LinkLayerProgress.runs_single_step hstep_up))
       let toIp := queuedNotice item
       have hexec : (do
-          let item0 ← Std.Array.index_usize s1.owed_up s1.owed_up_start
-          let width ← UP_CAPACITY
+          let s_up ← Mem.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref s1.owed_up
+          let item0 ← Slice.index_usize s_up s1.owed_up_start
+          let width ← Link.up_capacity Mem s1
           let i1 ← after s1.owed_up_start width
           let i2 ← s1.owed_up_len - 1#usize
           match item0 with
@@ -270,7 +273,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
               ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, packet := s_e }), { s1 with owed_up_start := i1, owed_up_len := i2 })) =
           ok (fictionet_core.layer.Pulled.Up toIp, s2) := by
-        rw [hitem, Std.bind_ok, up_capacity_spec, Std.bind_ok, hst1, Std.bind_ok, hlen1, Std.bind_ok]
+        rw [mem_owed_up_ref, Std.bind_ok, hitem, Std.bind_ok, up_capacity_spec, Std.bind_ok, hst1, Std.bind_ok, hlen1, Std.bind_ok]
         have empty : core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () =
             ok EMPTY_PACKET.to_slice := rfl
         cases item <;> simp [toIp, queuedNotice, s2, lift, Std.bind_ok, empty]
@@ -758,6 +761,7 @@ theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
     ipv4_broadcasts := s.ipv4_broadcasts, neighbours := s.neighbours, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := 0#usize, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
+    upward_notices := s.upward_notices,
     now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
     have h0 := inv.owed_len_zero; cases s; simp only at h0; subst h0; rfl
   exact congrArg ok hs_mk

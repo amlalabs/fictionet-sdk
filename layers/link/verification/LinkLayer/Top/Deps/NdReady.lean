@@ -27,7 +27,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8)
+  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32)
 
 local macro "arrayLink!" : term =>
   `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -35,7 +35,7 @@ local macro "arrayLink!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "arrayArenas!" : term =>
   `(fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
@@ -43,7 +43,7 @@ local macro "arrayArenas!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "linkTakes!" : term =>
   `(fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple memInst!)
@@ -691,18 +691,8 @@ theorem arrive_preserves_solicitAtInv {s s' : ArrayLink} {now : U64}
 
 private theorem arp_queue_up_now_eq {s after : ArrayLink} {item : fictionet_layer_link.OwedUp}
     {limit : Usize} {accepted : Bool} (read : Link.queue_up Mem s item limit = ok (accepted, after)) :
-    after.now = s.now := by
-  unfold Link.queue_up at read
-  split at read
-  · obtain ⟨_, _, read⟩ := bind_ok_elim read
-    obtain ⟨_, _, read⟩ := bind_ok_elim read
-    obtain ⟨_, _, read⟩ := bind_ok_elim read
-    obtain ⟨_, _, read⟩ := bind_ok_elim read
-    obtain ⟨_, _, read⟩ := bind_ok_elim read
-    rw [ok.injEq, Prod.mk.injEq] at read
-    rw [← read.2]
-  · rw [ok.injEq, Prod.mk.injEq] at read
-    rw [← read.2]
+    after.now = s.now :=
+  (queue_up_now_rs read).left
 
 private theorem arp_failure_scan_now_eq {s after : ArrayLink} {now : U64}
     (read : Link.fail_due_arp Mem s now = ok after) : after.now = s.now := by

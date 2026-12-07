@@ -97,12 +97,12 @@ private theorem arrive_ip_ne_held (octets : Slice U8) :
       cases o <;> simp
     · simp
 
-private theorem link_client_ne_held {M A N O N6 R6 Ow : Type}
-    (mem : fictionet_layer_link.memory.Memory M A N O N6 R6 Ow)
-    (self : fictionet_layer_link.Link M A N O N6 R6 Ow)
+private theorem link_client_ne_held {M A N O N6 R6 Ow OU : Type}
+    (mem : fictionet_layer_link.memory.Memory M A N O N6 R6 Ow OU)
+    (self : fictionet_layer_link.Link M A N O N6 R6 Ow OU)
     (src : Std.Array U8 6#usize) (kind : U16)
     (cast : fictionet_interface_packets.LinkCast) (data : Slice U8)
-    (t' : fictionet_layer_link.Link M A N O N6 R6 Ow) :
+    (t' : fictionet_layer_link.Link M A N O N6 R6 Ow OU) :
     fictionet_layer_link.Link.client mem self src kind cast data ≠ ok (.Held, t') := by
   unfold fictionet_layer_link.Link.client
   apply bind_ne_ok_of; intro b
@@ -125,11 +125,11 @@ private theorem link_client_ne_held {M A N O N6 R6 Ow : Type}
 
 /-- `Link.arrive` never answers `Arrival.Held` (it hands up directly from the
 incoming slice, never reassembling). -/
-theorem link_arrive_ne_held {M A N O N6 R6 Ow : Type}
-    (mem : fictionet_layer_link.memory.Memory M A N O N6 R6 Ow)
-    (t : fictionet_layer_link.Link M A N O N6 R6 Ow)
+theorem link_arrive_ne_held {M A N O N6 R6 Ow OU : Type}
+    (mem : fictionet_layer_link.memory.Memory M A N O N6 R6 Ow OU)
+    (t : fictionet_layer_link.Link M A N O N6 R6 Ow OU)
     (now : U64) (b : fictionet_interface_frames.Wire (Slice U8))
-    (t' : fictionet_layer_link.Link M A N O N6 R6 Ow) :
+    (t' : fictionet_layer_link.Link M A N O N6 R6 Ow OU) :
     (fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
       mem).arrive t now b ≠ ok (.Held, t') := by
   intro h
@@ -286,7 +286,7 @@ abbrev ArrayLink :=
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
     (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-    (Std.Array fictionet_layer_link.Owed 8#usize)
+    (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
 /-- Convenience abbreviation for the concrete `Arrays` link arenas. -/
 abbrev ArrayLinkArenas :=
@@ -295,11 +295,11 @@ abbrev ArrayLinkArenas :=
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
     (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-    (Std.Array fictionet_layer_link.Owed 8#usize)
+    (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
 /-- Convenience abbreviation for the concrete `Arrays` link memory instance. -/
 abbrev arrayLinkMem :=
-  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
 
 /-- Convenience abbreviation for the link layer's `Takes` instance. -/
 abbrev linkTakes :=
@@ -362,6 +362,7 @@ theorem iface_reach_joined_of_link_and_tcp
     (linkAddr : Std.Array U8 6#usize)
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
+    (linkUpwardNotices : Std.Usize)
     -- IP
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -511,6 +512,7 @@ theorem iface_reach_joined_of_link_and_tcp
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
             linkHold
+            linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
@@ -561,6 +563,7 @@ theorem iface_reach_joined_of_link_and_tcp
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkHold
+        linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -619,6 +622,7 @@ theorem stack_reach_joined_of_link_and_tcp
     (linkAddr : Std.Array U8 6#usize)
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
+    (linkUpwardNotices : Std.Usize)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -764,6 +768,7 @@ theorem stack_reach_joined_of_link_and_tcp
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
             linkHold
+            linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
@@ -797,6 +802,7 @@ theorem stack_reach_joined_of_link_and_tcp
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkHold
+        linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -858,6 +864,7 @@ theorem iface_reach_joined_of_link_real
     (linkAddr : Std.Array U8 6#usize)
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
+    (linkUpwardNotices : Std.Usize)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -912,6 +919,7 @@ theorem iface_reach_joined_of_link_real
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
             linkHold
+            linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
@@ -969,6 +977,7 @@ theorem iface_reach_joined_of_link_real
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkHold
+        linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -994,7 +1003,7 @@ theorem iface_reach_joined_of_link_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold
+    medium linkAddr linkSource linkHold linkUpwardNotices
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (Api.none _)
     (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcpCfg)
@@ -1012,6 +1021,7 @@ theorem stack_reach_joined_of_link_real
     (linkAddr : Std.Array U8 6#usize)
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
+    (linkUpwardNotices : Std.Usize)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1066,6 +1076,7 @@ theorem stack_reach_joined_of_link_real
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
             linkHold
+            linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
@@ -1109,6 +1120,7 @@ theorem stack_reach_joined_of_link_real
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkHold
+        linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -1134,7 +1146,7 @@ theorem stack_reach_joined_of_link_real
       JoinedPair r₂ RfcFormIpReading.ipReading r₃ tcpReadingN r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold
+    medium linkAddr linkSource linkHold linkUpwardNotices
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (Api.none _)
     (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcpCfg)
@@ -1152,6 +1164,7 @@ theorem iface_reach_joined_of_link_open_api
     (linkAddr : Std.Array U8 6#usize)
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
+    (linkUpwardNotices : Std.Usize)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1212,6 +1225,7 @@ theorem iface_reach_joined_of_link_open_api
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
             linkHold
+            linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
@@ -1261,6 +1275,7 @@ theorem iface_reach_joined_of_link_open_api
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkHold
+        linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -1286,7 +1301,7 @@ theorem iface_reach_joined_of_link_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   iface_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold
+    medium linkAddr linkSource linkHold linkUpwardNotices
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (tcpHostApi tcpMem)
     (TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey)
@@ -1304,6 +1319,7 @@ theorem stack_reach_joined_of_link_open_api
     (linkAddr : Std.Array U8 6#usize)
     (linkSource : fictionet_core.entropy.NdSource)
     (linkHold : Std.U64)
+    (linkUpwardNotices : Std.Usize)
     {MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (ipMem : fictionet_layer_ip.memory.Memory MI A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful ipMem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -1364,6 +1380,7 @@ theorem stack_reach_joined_of_link_open_api
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
             linkHold
+            linkUpwardNotices
             fictionet_layer_link.nd.REACHABLE_TIME_MS))
         _root_.Link.Calls.linkReading
         _root_.Link.Calls.linkMaxFrame
@@ -1396,6 +1413,7 @@ theorem stack_reach_joined_of_link_open_api
         fictionet_layer_link.nd.sample_from
         fictionet_layer_link.KEEP_MS
         linkHold
+        linkUpwardNotices
         fictionet_layer_link.nd.REACHABLE_TIME_MS)
     let r₂ := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf ipCfg.gateway4 ipCfg.gateway6 ipCfg.hop_limit ipCfg.mtu
@@ -1421,7 +1439,7 @@ theorem stack_reach_joined_of_link_open_api
         r₄ Udp.Host.udpReading
         ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
   stack_reach_joined_of_link_and_tcp
-    medium linkAddr linkSource linkHold
+    medium linkAddr linkSource linkHold linkUpwardNotices
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
     tcpMem (tcpHostApi tcpMem)
     (TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey)

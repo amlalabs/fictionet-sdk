@@ -20,7 +20,7 @@ namespace LinkRecord
 fields). -/
 inductive Part where
   | medium | receiveLimit | address | addresses | addressesLen | ipv4Broadcasts | neighbours
-  | keepMs | unreachableMs | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen
+  | keepMs | unreachableMs | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen | upwardNotices
   | now | due | arpDue
   | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
   | ndRetransMs | ndCurHopLimit | ndLinkMtu | ndDadTransmits | ndLoopback
@@ -30,10 +30,10 @@ inductive Part where
 
 section Same
 
-variable {M A N O N6 R6 W : Type}
+variable {M A N O N6 R6 W OU : Type}
 
 /-- `s'` keeps part `p` of `s`. -/
-def Part.Same : Part → Link M A N O N6 R6 W → Link M A N O N6 R6 W → Prop
+def Part.Same : Part → Link M A N O N6 R6 W OU → Link M A N O N6 R6 W OU → Prop
   | .medium, s, s' => s'.medium = s.medium
   | .receiveLimit, s, s' => s'.receive_limit = s.receive_limit
   | .address, s, s' => s'.address = s.address
@@ -49,6 +49,7 @@ def Part.Same : Part → Link M A N O N6 R6 W → Link M A N O N6 R6 W → Prop
   | .owedUp, s, s' => s'.owed_up = s.owed_up
   | .owedUpStart, s, s' => s'.owed_up_start = s.owed_up_start
   | .owedUpLen, s, s' => s'.owed_up_len = s.owed_up_len
+  | .upwardNotices, s, s' => s'.upward_notices = s.upward_notices
   | .now, s, s' => s'.now = s.now
   | .due, s, s' => s'.due = s.due
   | .arpDue, s, s' => s'.arp_due = s.arp_due
@@ -76,30 +77,30 @@ def Part.Same : Part → Link M A N O N6 R6 W → Link M A N O N6 R6 W → Prop
   | .ndDestNext, s, s' => s'.nd.dest_next = s.nd.dest_next
 
 /-- Every part in `ps` is kept from `s` to `s'`. -/
-def LinkAgree (ps : List Part) (s s' : Link M A N O N6 R6 W) : Prop :=
+def LinkAgree (ps : List Part) (s s' : Link M A N O N6 R6 W OU) : Prop :=
   ∀ p ∈ ps, p.Same s s'
 
-theorem Part.Same.refl (p : Part) (s : Link M A N O N6 R6 W) : p.Same s s := by
+theorem Part.Same.refl (p : Part) (s : Link M A N O N6 R6 W OU) : p.Same s s := by
   cases p <;> rfl
 
-theorem Part.Same.symm {p : Part} {s s' : Link M A N O N6 R6 W}
+theorem Part.Same.symm {p : Part} {s s' : Link M A N O N6 R6 W OU}
     (h : p.Same s s') : p.Same s' s := by
   cases p <;> exact Eq.symm h
 
-theorem Part.Same.trans {p : Part} {s s₁ s₂ : Link M A N O N6 R6 W}
+theorem Part.Same.trans {p : Part} {s s₁ s₂ : Link M A N O N6 R6 W OU}
     (h1 : p.Same s s₁) (h2 : p.Same s₁ s₂) : p.Same s s₂ := by
   cases p <;> exact Eq.trans h2 h1
 
-theorem same_of_eq {s s' : Link M A N O N6 R6 W} (h : s' = s) (p : Part) :
+theorem same_of_eq {s s' : Link M A N O N6 R6 W OU} (h : s' = s) (p : Part) :
     p.Same s s' := by
   subst h; exact Part.Same.refl p _
 
-theorem same_mono {cs₁ cs₂ : List Part} {s s' : Link M A N O N6 R6 W}
+theorem same_mono {cs₁ cs₂ : List Part} {s s' : Link M A N O N6 R6 W OU}
     (hsub : ∀ p ∈ cs₁, p ∈ cs₂) (h : ∀ p, p ∉ cs₁ → p.Same s s') :
     ∀ p, p ∉ cs₂ → p.Same s s' :=
   fun p hp => h p (fun h1 => hp (hsub p h1))
 
-theorem same_trans {cs₁ cs₂ : List Part} {s s₁ s₂ : Link M A N O N6 R6 W}
+theorem same_trans {cs₁ cs₂ : List Part} {s s₁ s₂ : Link M A N O N6 R6 W OU}
     (h1 : ∀ p, p ∉ cs₁ → p.Same s s₁) (h2 : ∀ p, p ∉ cs₂ → p.Same s₁ s₂) :
     ∀ p, p ∉ cs₁ ++ cs₂ → p.Same s s₂ := by
   intro p hp

@@ -30,7 +30,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8)
+  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32)
 
 local macro "arrayLink!" : term =>
   `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -38,7 +38,7 @@ local macro "arrayLink!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "arrayArenas!" : term =>
   `(fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
@@ -46,7 +46,7 @@ local macro "arrayArenas!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "linkTakes!" : term =>
   `(fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple memInst!)
@@ -622,14 +622,14 @@ abbrev LinkTuple38 :=
     Std.Array nd.Neighbour6 8#usize × Std.Array nd.Router6 2#usize × U64 × U64 × U64 ×
     U8 × U32 × U8 × nd.Loopback × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × Std.Array nd.Dest6 8#usize ×
     nd.Enabled × U64 × U64 × When × When × Usize × Std.Array Owed 8#usize × Usize ×
-    Usize × Std.Array OwedUp 32#usize × Usize × Usize × U64 × U64 × U64
+    Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64
 
 def tuple17NowRs (r : LinkLayerNdCore.LinkStateFields) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, n, _, _, _, _, _, _, now_v, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, n, _, _, _, _, _, _, _, now_v, _, _) := r
   (now_v, rsFields n)
 
 def tuple38NowRs (r : LinkTuple38) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, i20, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, i20, _, _) := r
   (i20, (i9, i10, i13, i14, w))
 
 private theorem result_le_ok {α : Type} {t : Result α} {y : α}
@@ -705,6 +705,7 @@ theorem queue_up_now_rs {s s' : ArrayLink} {item : OwedUp} {limit : Usize} {b : 
   unfold Link.queue_up at h
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -839,7 +840,7 @@ theorem drop_owed_na_to_now_rs {s s' : ArrayLink} {dst : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, _, now_v, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 
@@ -875,7 +876,7 @@ theorem drop_owed_na_now_rs {s s' : ArrayLink} {addr : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have hn := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, now_v, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, n_v, _, _, _, _, _, _, _, now_v, _, _⟩
   rw [← ok.injEq.mp h]
   exact Prod.mk.inj hn
 

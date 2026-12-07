@@ -505,7 +505,8 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           own := arrayMutBack t_mid (hb2 { o2 with deadline := core.num.U64.MAX }),
           generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
       obtain ⟨_, s1, owe_up_any_post⟩ :=
-        owe_up_any_spec s_pre_up (OwedUp.Address (.Assigned o.address)) inv.owed_up_start_lt inv.owed_up_len_le
+        owe_up_any_spec s_pre_up (OwedUp.Address (.Assigned o.address)) inv.owed_up_start_lt
+          inv.owed_up_len_le (Nat.le_trans inv.upward_notices_le (by decide))
       have howe := owe_up_any_post.run
       have hulen_mono := owe_up_any_post.owed_up_len_le
       have hs1_eq := owe_up_any_post.frame
@@ -533,9 +534,11 @@ theorem dad_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
         rw [hs'_s1, hs1_own, List.getElem?_set_self (by omega), Option.some.injEq] at ho'
         rw [← ho']; exact ho2_st
       have upperWidth := congrArg List.length report
-      rw [show s_pre_up.owed_up_len = s.owed_up_len from rfl] at upperWidth
+      rw [show s_pre_up.owed_up_len = s.owed_up_len from rfl,
+        show s_pre_up.upward_notices = s.upward_notices from rfl] at upperWidth
       have ordinary : s1.owed_up_len.val ≤ 16 ∨ s1.owed_up_len = s.owed_up_len := by
-        by_cases room : s.owed_up_len.val < 16
+        have hup_cap := inv.upward_notices_le
+        by_cases room : s.owed_up_len.val < s.upward_notices.val
         · left
           simp [ringElems, _root_.Link.Calls.pushOwedUp, Nat.not_le.mpr room] at upperWidth
           omega
@@ -593,7 +596,7 @@ structure TimersLoop0RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due, s'.arp_due)
+       s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with

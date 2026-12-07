@@ -28,7 +28,7 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-variable {M A N O N6 R6 Ow : Type} (mem : memory.Memory M A N O N6 R6 Ow)
+variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
 
 /-- Until when a link address learned at `now` is kept. -/
 def learnUntil (now keep : U64) : U64 := core.num.U64.saturating_add now keep
@@ -51,7 +51,7 @@ def learnLocks (announced : Announced) (n : Neighbour) (link : Std.Array U8 6#us
 
 /-- What a new triplet keeps of the address's own place: its spacing and who
 made it; for an address with no place, none and a peer. -/
-inductive LearnBefore (s : Link M A N O N6 R6 Ow) (at_ count : Usize) : When × Origin → Prop
+inductive LearnBefore (s : Link M A N O N6 R6 Ow OU) (at_ count : Usize) : When × Origin → Prop
   | own {rows : Slice Neighbour} {n : Neighbour} (inside : at_ < count)
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok rows)
       (read : Slice.index_usize rows at_ = ok n) :
@@ -60,14 +60,14 @@ inductive LearnBefore (s : Link M A N O N6 R6 Ow) (at_ count : Usize) : When × 
 
 /-- The place a new triplet takes: the address's own, else the one
 `place_for` gives a peer's packet. -/
-inductive LearnPlace (s : Link M A N O N6 R6 Ow) (now : U64) (at_ count : Usize) : Usize → Prop
+inductive LearnPlace (s : Link M A N O N6 R6 Ow OU) (now : U64) (at_ count : Usize) : Usize → Prop
   | own (has : at_ ≠ count) : LearnPlace s now at_ count at_
   | other {place : Usize} (lacks : at_ = count) (offered : Link.place_for mem s now .Peer = ok place) :
       LearnPlace s now at_ count place
 
 /-- The effect relation of `Link::learn`, one constructor per outcome. -/
-inductive LearnRun (s : Link M A N O N6 R6 Ow) (address : U32) (link : Std.Array U8 6#usize)
-    (now : U64) (insert : Insert) (announced : Announced) : Bool → Link M A N O N6 R6 Ow → Prop
+inductive LearnRun (s : Link M A N O N6 R6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
+    (now : U64) (insert : Insert) (announced : Announced) : Bool → Link M A N O N6 R6 Ow OU → Prop
   /-- An IPv4 group address: not learned. -/
   | group (group : Link.arp_group4 mem s address = ok true) :
       LearnRun s address link now insert announced false s
@@ -133,7 +133,7 @@ inductive LearnRun (s : Link M A N O N6 R6 Ow) (address : U32) (link : Std.Array
         (learnedRow address link (learnUntil now s.keep_ms) now before.1 before.2) = ok rows') :
       LearnRun s address link now insert announced false { s with neighbours := back rows' }
 
-private theorem before_of {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {before : When × Origin}
+private theorem before_of {s : Link M A N O N6 R6 Ow OU} {at_ count : Usize} {before : When × Origin}
     (h : (if at_ < count then do
       let rows ← mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours
       let n ← Slice.index_usize rows at_
@@ -150,7 +150,7 @@ private theorem before_of {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {befor
     cases Result.ok_injective h
     exact .none inside
 
-private theorem of_before {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {before : When × Origin}
+private theorem of_before {s : Link M A N O N6 R6 Ow OU} {at_ count : Usize} {before : When × Origin}
     (h : LearnBefore mem s at_ count before) :
     (if at_ < count then do
       let rows ← mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours
@@ -161,7 +161,7 @@ private theorem of_before {s : Link M A N O N6 R6 Ow} {at_ count : Usize} {befor
   | own inside asRef read => rw [ite_eq_left inside, asRef, Std.bind_ok, read, Std.bind_ok]
   | none outside => rw [ite_eq_right outside]
 
-private theorem place_of' {s : Link M A N O N6 R6 Ow} {now : U64} {at_ count at1 : Usize}
+private theorem place_of' {s : Link M A N O N6 R6 Ow OU} {now : U64} {at_ count at1 : Usize}
     (h : (if at_ = count then Link.place_for mem s now .Peer else ok at_) = ok at1) :
     LearnPlace mem s now at_ count at1 := by
   by_cases lacks : at_ = count
@@ -171,16 +171,16 @@ private theorem place_of' {s : Link M A N O N6 R6 Ow} {now : U64} {at_ count at1
     cases Result.ok_injective h
     exact .own lacks
 
-private theorem of_place {s : Link M A N O N6 R6 Ow} {now : U64} {at_ count at1 : Usize}
+private theorem of_place {s : Link M A N O N6 R6 Ow OU} {now : U64} {at_ count at1 : Usize}
     (h : LearnPlace mem s now at_ count at1) :
     (if at_ = count then Link.place_for mem s now .Peer else ok at_) = ok at1 := by
   cases h with
   | own has => rw [ite_eq_right has]
   | other lacks offered => rw [ite_eq_left lacks, offered]
 
-private theorem learn_to_run (s : Link M A N O N6 R6 Ow) (address : U32)
+private theorem learn_to_run (s : Link M A N O N6 R6 Ow OU) (address : U32)
     (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (announced : Announced)
-    (merged : Bool) (s' : Link M A N O N6 R6 Ow)
+    (merged : Bool) (s' : Link M A N O N6 R6 Ow OU)
     (h : Link.learn mem s address link now insert announced = ok (merged, s')) :
     LearnRun mem s address link now insert announced merged s' := by
   unfold Link.learn at h
@@ -238,9 +238,9 @@ private theorem learn_to_run (s : Link M A N O N6 R6 Ow) (address : U32)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     exact .added group len place held rfl (before_of mem kept) (place_of' mem taken) none asMut write
 
-private theorem learn_of_run (s : Link M A N O N6 R6 Ow) (address : U32)
+private theorem learn_of_run (s : Link M A N O N6 R6 Ow OU) (address : U32)
     (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (announced : Announced)
-    (merged : Bool) (s' : Link M A N O N6 R6 Ow)
+    (merged : Bool) (s' : Link M A N O N6 R6 Ow OU)
     (run : LearnRun mem s address link now insert announced merged s') :
     Link.learn mem s address link now insert announced = ok (merged, s') := by
   unfold Link.learn
@@ -302,16 +302,16 @@ private theorem learn_of_run (s : Link M A N O N6 R6 Ow) (address : U32)
     refine Library.bind_eq_ok.mpr ⟨_, asMut, ?_⟩
     exact Library.bind_eq_ok.mpr ⟨_, write, rfl⟩
 
-theorem learn_effect (s : Link M A N O N6 R6 Ow) (address : U32) (link : Std.Array U8 6#usize)
+theorem learn_effect (s : Link M A N O N6 R6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
     (now : U64) (insert : Insert) (announced : Announced) (merged : Bool)
-    (s' : Link M A N O N6 R6 Ow) :
+    (s' : Link M A N O N6 R6 Ow OU) :
     Link.learn mem s address link now insert announced = ok (merged, s') ↔
       LearnRun mem s address link now insert announced merged s' :=
   ⟨learn_to_run mem s address link now insert announced merged s',
    learn_of_run mem s address link now insert announced merged s'⟩
 
 /-- `learn` changes only the cache. -/
-theorem LearnRun.frame {s s' : Link M A N O N6 R6 Ow} {address : U32} {link : Std.Array U8 6#usize}
+theorem LearnRun.frame {s s' : Link M A N O N6 R6 Ow OU} {address : U32} {link : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
     (run : LearnRun mem s address link now insert announced merged s') :
     s' = { s with neighbours := s'.neighbours } := by

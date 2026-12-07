@@ -17,6 +17,7 @@ public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
@@ -54,7 +55,7 @@ def tx.Stack.prepare_ip_loop
   fictionet_layer_link.nd.Own 4#usize) (Array
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-  8#usize))
+  8#usize) (Array fictionet_layer_link.OwedUp 32#usize))
   (ip : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
   (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
@@ -68,8 +69,9 @@ def tx.Stack.prepare_ip_loop
     fictionet_layer_link.nd.Own 4#usize) (Array
     fictionet_layer_link.nd.Neighbour6 8#usize) (Array
     fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.Owed
-    8#usize)) × (fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+    8#usize) (Array fictionet_layer_link.OwedUp 32#usize)) ×
+    (fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
+    (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
     fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
@@ -89,7 +91,7 @@ def tx.Stack.prepare_ip_loop
     | some unit =>
       let s ←
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
           link unit.requested
       match s with
       | fictionet_core.layer.Sending.Now link_hdr =>
@@ -114,7 +116,7 @@ def tx.Stack.prepare_ip_loop
       | fictionet_core.layer.Sending.Later =>
         let link1 ←
           fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
             link now unit.requested
         tx.Stack.prepare_ip_loop now link1 ip1 (some tx.IpStep.DrainLink) true
       | fictionet_core.layer.Sending.Never why =>

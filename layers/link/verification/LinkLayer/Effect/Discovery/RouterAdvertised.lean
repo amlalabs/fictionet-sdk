@@ -37,7 +37,7 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-variable {M A N O N6 R6 Ow : Type} (mem : memory.Memory M A N O N6 R6 Ow)
+variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
 
 /-! ## The values the body computes inline -/
 
@@ -59,12 +59,12 @@ def raTimingChanged (reachable base : U64) (retrans : U32) : Bool :=
 
 /-- A nonzero router lifetime ends the router solicitations (`solicit_at`
 is `u64::MAX`). -/
-def raSolicited (lifetime : U16) (s : Link M A N O N6 R6 Ow) : Link M A N O N6 R6 Ow :=
+def raSolicited (lifetime : U16) (s : Link M A N O N6 R6 Ow OU) : Link M A N O N6 R6 Ow OU :=
   if lifetime != 0#u16 then { s with nd := { s.nd with solicit_at := core.num.U64.MAX } } else s
 
 /-- The 22 fields of `n`, as the translation carries them through the
 Reachable Time step. -/
-def raTimes (n : nd.Nd M A N O N6 R6 Ow) :=
+def raTimes (n : nd.Nd M A N O N6 R6 Ow OU) :=
   (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, n.reachable_ms, n.retrans_ms,
     n.cur_hop_limit, n.link_mtu, n.dad_transmits, n.loopback, n.solicitations, n.solicit_at,
     n.random, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs,
@@ -75,10 +75,10 @@ def raTimes (n : nd.Nd M A N O N6 R6 Ow) :=
 /-- The Reachable Time step on `n` with Cur Hop Limit `hop`: a changed
 BaseReachableTime `reachable` draws a new ReachableTime (`sample_reachable`),
 otherwise only the Cur Hop Limit is set. -/
-inductive RaReachable (n : nd.Nd M A N O N6 R6 Ow) (hop : U8) (reachable : U64) :
-    nd.Nd M A N O N6 R6 Ow → Prop
+inductive RaReachable (n : nd.Nd M A N O N6 R6 Ow OU) (hop : U8) (reachable : U64) :
+    nd.Nd M A N O N6 R6 Ow OU → Prop
   /-- A new BaseReachableTime: the drawn ReachableTime `r`. -/
-  | draw {r : U64} {n1 : nd.Nd M A N O N6 R6 Ow}
+  | draw {r : U64} {n1 : nd.Nd M A N O N6 R6 Ow OU}
       (changed : raReachableChanged reachable n.base_reachable_ms = true)
       (sample : nd.Nd.sample_reachable mem
         { n with base_reachable_ms := reachable, cur_hop_limit := hop } reachable = ok (r, n1)) :
@@ -99,11 +99,11 @@ inductive RaRetrans (retrans : U32) (cur : U64) : U64 → Prop
 
 /-- The parameters report: when Cur Hop Limit or LinkMTU of `n` differ from
 `s1`'s, the parameters of `{ s1 with nd := n }` are owed to IP. -/
-inductive RaReport (s1 : Link M A N O N6 R6 Ow) (n : nd.Nd M A N O N6 R6 Ow) :
-    Link M A N O N6 R6 Ow → Prop
+inductive RaReport (s1 : Link M A N O N6 R6 Ow OU) (n : nd.Nd M A N O N6 R6 Ow OU) :
+    Link M A N O N6 R6 Ow OU → Prop
   /-- A parameter changed: `parameters`, then `owe_up`. -/
   | report {lp : fictionet_interface_packets.LinkParameters} {owed : Bool}
-      {s2 : Link M A N O N6 R6 Ow}
+      {s2 : Link M A N O N6 R6 Ow OU}
       (changed : ((n.cur_hop_limit != s1.nd.cur_hop_limit) || (n.link_mtu != s1.nd.link_mtu)) = true)
       (parameters : discovery.Link.parameters mem { s1 with nd := n } = ok lp)
       (owe : Link.owe_up mem { s1 with nd := n } (OwedUp.Parameters lp) = ok (owed, s2)) :
@@ -113,9 +113,9 @@ inductive RaReport (s1 : Link M A N O N6 R6 Ow) (n : nd.Nd M A N O N6 R6 Ow) :
       RaReport s1 n { s1 with nd := n }
 
 /-- The deadlines: computed again when a timer changed (`timing`). -/
-inductive RaDeadlines (s : Link M A N O N6 R6 Ow) (timing : Bool) : Link M A N O N6 R6 Ow → Prop
+inductive RaDeadlines (s : Link M A N O N6 R6 Ow OU) (timing : Bool) : Link M A N O N6 R6 Ow OU → Prop
   /-- A timer changed: `refresh_deadlines`, then `next_due`. -/
-  | refresh {s1 : Link M A N O N6 R6 Ow} {due : U64} (changed : timing = true)
+  | refresh {s1 : Link M A N O N6 R6 Ow OU} {due : U64} (changed : timing = true)
       (refresh : discovery.Link.refresh_deadlines mem s = ok s1)
       (next : discovery.Link.next_due mem s1 = ok due) :
       RaDeadlines s timing { s1 with due := due }
@@ -127,11 +127,11 @@ the source's entry `before` and what the advertisement makes of it
 (`after`), `apply6` (`s1`), the advertised BaseReachableTime `base`,
 the Reachable Time step (`n1`), RetransTimer `retransMs`, the parameters
 report (`s2`), `router_lifetime` (`s3`) and the deadlines (`s'`). -/
-structure RouterAdvertisedSteps (s : Link M A N O N6 R6 Ow) (now : U64) (env : ndwire.Envelope)
+structure RouterAdvertisedSteps (s : Link M A N O N6 R6 Ow OU) (now : U64) (env : ndwire.Envelope)
     (rd : ndwire.Read) (hop : U8) (managed other : Bool) (seconds : U16)
     (reachableTime retransTimer : U32) (before after : Option nd.Entry)
-    (s1 : Link M A N O N6 R6 Ow) (base : U64) (n1 : nd.Nd M A N O N6 R6 Ow) (retransMs : U64)
-    (s2 s3 s' : Link M A N O N6 R6 Ow) : Prop where
+    (s1 : Link M A N O N6 R6 Ow OU) (base : U64) (n1 : nd.Nd M A N O N6 R6 Ow OU) (retransMs : U64)
+    (s2 s3 s' : Link M A N O N6 R6 Ow OU) : Prop where
   /-- The message is a Router Advertisement. -/
   header : rd.header = .RouterAdvertisement hop managed other seconds reachableTime retransTimer
   /-- The source's entry. -/
@@ -156,16 +156,16 @@ structure RouterAdvertisedSteps (s : Link M A N O N6 R6 Ow) (now : U64) (env : n
     (raTimingChanged base s1.nd.base_reachable_ms retransTimer) s'
 
 /-- The effect relation of `discovery::Link::router_advertised`. -/
-inductive RouterAdvertisedRun (s : Link M A N O N6 R6 Ow) (now : U64) (env : ndwire.Envelope)
-    (rd : ndwire.Read) : Link M A N O N6 R6 Ow → Prop
+inductive RouterAdvertisedRun (s : Link M A N O N6 R6 Ow OU) (now : U64) (env : ndwire.Envelope)
+    (rd : ndwire.Read) : Link M A N O N6 R6 Ow OU → Prop
   /-- Not a Router Advertisement: nothing changes. -/
   | other (header : ∀ hop managed other lifetime reachableTime retransTimer,
         rd.header ≠ .RouterAdvertisement hop managed other lifetime reachableTime retransTimer) :
       RouterAdvertisedRun s now env rd s
   /-- A Router Advertisement: the steps. -/
   | advertised {hop : U8} {managed other : Bool} {seconds : U16} {reachableTime retransTimer : U32}
-      {before after : Option nd.Entry} {s1 : Link M A N O N6 R6 Ow} {base : U64}
-      {n1 : nd.Nd M A N O N6 R6 Ow} {retransMs : U64} {s2 s3 s' : Link M A N O N6 R6 Ow}
+      {before after : Option nd.Entry} {s1 : Link M A N O N6 R6 Ow OU} {base : U64}
+      {n1 : nd.Nd M A N O N6 R6 Ow OU} {retransMs : U64} {s2 s3 s' : Link M A N O N6 R6 Ow OU}
       (steps : RouterAdvertisedSteps mem s now env rd hop managed other seconds reachableTime
         retransTimer before after s1 base n1 retransMs s2 s3 s') :
       RouterAdvertisedRun s now env rd s'
@@ -210,15 +210,15 @@ private theorem retrans_iff (retrans : U32) (cur r : U64) :
     | kept unspecified => subst unspecified; rw [ite_eq_right (by decide)]
 
 /-- The translation's solicitation step is `raSolicited`. -/
-private theorem solicited_ite (lifetime : U16) (s : Link M A N O N6 R6 Ow) :
+private theorem solicited_ite (lifetime : U16) (s : Link M A N O N6 R6 Ow OU) :
     (if lifetime != 0#u16 then ok { s with nd := { s.nd with solicit_at := core.num.U64.MAX } }
-      else ok s : Result (Link M A N O N6 R6 Ow)) = ok (raSolicited lifetime s) := by
+      else ok s : Result (Link M A N O N6 R6 Ow OU)) = ok (raSolicited lifetime s) := by
   unfold raSolicited
   split <;> rfl
 
 /-- The translation's Reachable Time step is a `RaReachable`, carried as
 `raTimes`. -/
-private theorem reachable_iff (n : nd.Nd M A N O N6 R6 Ow) (hop : U8) (reachable : U64) (t) :
+private theorem reachable_iff (n : nd.Nd M A N O N6 R6 Ow OU) (hop : U8) (reachable : U64) (t) :
     (if (reachable != 0#u64) && (reachable != n.base_reachable_ms) then do
         let (i, n1) ← nd.Nd.sample_reachable mem
           { n with base_reachable_ms := reachable, cur_hop_limit := hop } reachable
@@ -255,8 +255,8 @@ private theorem reachable_iff (n : nd.Nd M A N O N6 R6 Ow) (hop : U8) (reachable
       rfl
 
 /-- The translation's parameters report is a `RaReport`. -/
-private theorem report_iff (s1 : Link M A N O N6 R6 Ow) (n : nd.Nd M A N O N6 R6 Ow)
-    (s2 : Link M A N O N6 R6 Ow) :
+private theorem report_iff (s1 : Link M A N O N6 R6 Ow OU) (n : nd.Nd M A N O N6 R6 Ow OU)
+    (s2 : Link M A N O N6 R6 Ow OU) :
     (if (n.cur_hop_limit != s1.nd.cur_hop_limit) || (n.link_mtu != s1.nd.link_mtu) then do
         let lp ← discovery.Link.parameters mem { s1 with nd := n }
         let (_, s3) ← Link.owe_up mem { s1 with nd := n } (OwedUp.Parameters lp)
@@ -283,7 +283,7 @@ private theorem report_iff (s1 : Link M A N O N6 R6 Ow) (n : nd.Nd M A N O N6 R6
     | quiet same => rw [ite_eq_right (by rw [same]; decide)]
 
 /-- The translation's deadlines step is a `RaDeadlines`. -/
-private theorem deadlines_iff (s : Link M A N O N6 R6 Ow) (timing : Bool) (s' : Link M A N O N6 R6 Ow) :
+private theorem deadlines_iff (s : Link M A N O N6 R6 Ow OU) (timing : Bool) (s' : Link M A N O N6 R6 Ow OU) :
     (if timing = true then do
         let s1 ← discovery.Link.refresh_deadlines mem s
         let due ← discovery.Link.next_due mem s1
@@ -307,8 +307,8 @@ private theorem deadlines_iff (s : Link M A N O N6 R6 Ow) (timing : Bool) (s' : 
     | keep same => rw [ite_eq_right (by rw [same]; decide)]
 
 /-- A run of `router_advertised` is a `RouterAdvertisedRun`. -/
-theorem router_advertised_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (env : ndwire.Envelope)
-    (rd : ndwire.Read) (s' : Link M A N O N6 R6 Ow)
+theorem router_advertised_to_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (env : ndwire.Envelope)
+    (rd : ndwire.Read) (s' : Link M A N O N6 R6 Ow OU)
     (h : discovery.Link.router_advertised mem s now env rd = ok s') :
     RouterAdvertisedRun mem s now env rd s' := by
   unfold discovery.Link.router_advertised at h
@@ -350,8 +350,8 @@ theorem router_advertised_to_run (s : Link M A N O N6 R6 Ow) (now : U64) (env : 
     exact .other (fun _ _ _ _ _ _ => by rw [header]; simp)
 
 /-- A `RouterAdvertisedRun` is a run of `router_advertised`. -/
-theorem router_advertised_of_run (s : Link M A N O N6 R6 Ow) (now : U64) (env : ndwire.Envelope)
-    (rd : ndwire.Read) (s' : Link M A N O N6 R6 Ow) (run : RouterAdvertisedRun mem s now env rd s') :
+theorem router_advertised_of_run (s : Link M A N O N6 R6 Ow OU) (now : U64) (env : ndwire.Envelope)
+    (rd : ndwire.Read) (s' : Link M A N O N6 R6 Ow OU) (run : RouterAdvertisedRun mem s now env rd s') :
     discovery.Link.router_advertised mem s now env rd = ok s' := by
   unfold discovery.Link.router_advertised
   cases run with
@@ -400,8 +400,8 @@ theorem router_advertised_of_run (s : Link M A N O N6 R6 Ow) (now : U64) (env : 
 
 /-- The effect lemma of `discovery::Link::router_advertised`, the only proof
 that unfolds it. -/
-theorem router_advertised_effect (s : Link M A N O N6 R6 Ow) (now : U64) (env : ndwire.Envelope)
-    (rd : ndwire.Read) (s' : Link M A N O N6 R6 Ow) :
+theorem router_advertised_effect (s : Link M A N O N6 R6 Ow OU) (now : U64) (env : ndwire.Envelope)
+    (rd : ndwire.Read) (s' : Link M A N O N6 R6 Ow OU) :
     discovery.Link.router_advertised mem s now env rd = ok s' ↔
       RouterAdvertisedRun mem s now env rd s' :=
   ⟨router_advertised_to_run mem s now env rd s', router_advertised_of_run mem s now env rd s'⟩

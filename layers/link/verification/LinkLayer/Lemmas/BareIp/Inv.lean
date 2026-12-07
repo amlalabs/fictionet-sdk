@@ -170,7 +170,7 @@ theorem bare_recoverable_any {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (by
           bare_frame_rest
           case owedUpLenLe =>
-            change (0#usize).val ≤ 16; decide
+            change (0#usize).val ≤ s.upward_notices.val; exact Nat.zero_le _
           case owedUpEq =>
             rw [hq']; simp [ringElems]))
     exact (bare_done_iff inv').mpr (by rw [hq'])
@@ -419,6 +419,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
          s.nd.random, s.nd.generation, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
          s.nd.rs_delay, s.nd.last_rs, s.nd.ns_unheld, s.nd.dest_next,
          s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
+         s.upward_notices,
          s.now, s.due, s.arp_due) := by
     intro k; induction k with
     | zero =>
@@ -442,6 +443,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
       discovery.Link.timers_loop1 Mem s s.now i = ok
         (s.medium, s.receive_limit, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.neighbours, s.keep_ms,
          s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
+         s.upward_notices,
          s.now, s.due, s.arp_due) := by
     intro k; induction k with
     | zero =>
@@ -508,11 +510,12 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
       dest_next := s.nd.dest_next },
     owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
     owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
+    upward_notices := s.upward_notices,
     now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
-    cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl
+    cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
   have hsol_max : s.nd.solicit_at = core.num.U64.MAX := inv.solicit_at_max
   have hnd_re : { s.nd with solicit_at := core.num.U64.MAX } = s.nd := by
-    cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
       cases nd0; simp only at hsol_max; subst hsol_max; rfl
   have hs_due_re : { s with due := core.num.U64.MAX } = s := by
     have hd := inv.due_max; cases s; simp only at hd; subst hd; rfl
@@ -532,6 +535,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
     ipv4_broadcasts := s.ipv4_broadcasts, neighbours := s.neighbours, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := s.owed_len, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
+    upward_notices := s.upward_notices,
     now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
     cases s; rfl
   rw [hre2, bare_next_due_max inv, Std.bind_ok]

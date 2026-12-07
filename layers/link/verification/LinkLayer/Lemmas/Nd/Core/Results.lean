@@ -32,7 +32,7 @@ structure FoundDuplicateSpecPost (s : ArrayLink) (at' : Usize) (o : nd.Own) (s' 
   own_set : s'.nd.own.val = s.nd.own.val.set at'.val { o with state := .Duplicate, deadline := core.num.U64.MAX }
   len_le : s'.owed_up_len.val ≤ 32
   ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-      _root_.Link.Calls.pushOwedUp (some 16)
+      _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
         ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
         [readOwedUp (OwedUp.Address (.Duplicate o.address false))]
 

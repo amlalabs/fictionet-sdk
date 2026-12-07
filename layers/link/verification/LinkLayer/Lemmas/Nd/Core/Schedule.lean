@@ -36,15 +36,16 @@ structure OweUpAnySpecPost (s : ArrayLink) (item : OwedUp) (b : Bool) (s' : Arra
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   frame : s' = { s with owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
   ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-      _root_.Link.Calls.pushOwedUp (some 16)
+      _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
         ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
         [readOwedUp item]
 
 theorem owe_up_any_spec (s : ArrayLink) (item : OwedUp)
-    (hs : s.owed_up_start.val < 32) (hlen : s.owed_up_len.val ≤ 32) :
+    (hs : s.owed_up_start.val < 32) (hlen : s.owed_up_len.val ≤ 32)
+    (hcap : s.upward_notices.val ≤ 32) :
     ∃ b s', OweUpAnySpecPost s item b s' := by
-  by_cases hlt : s.owed_up_len.val < 16
-  · obtain ⟨s', owe_up_post⟩ := owe_up_spec s item hs hlt
+  by_cases hlt : s.owed_up_len.val < s.upward_notices.val
+  · obtain ⟨s', owe_up_post⟩ := owe_up_spec s item hs hcap hlt
     have howe := owe_up_post.run
     have hst := owe_up_post.start_eq
     have hlen' := owe_up_post.len_eq
@@ -60,8 +61,7 @@ theorem owe_up_any_spec (s : ArrayLink) (item : OwedUp)
     have hrl : ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp).length =
         s.owed_up_len.val := by simp [ringElems]
     simp [_root_.Link.Calls.pushOwedUp, hrl, Nat.not_le.mpr hlt]
-  · have h16 : (OWED_UP : Usize).val = 16 := by simp [OWED_UP]
-    have hnot : ¬ (s.owed_up_len < OWED_UP) := fun h => hlt (by scalar_tac)
+  · have hnot : ¬ (s.owed_up_len < s.upward_notices) := fun h => hlt (by scalar_tac)
     refine ⟨false, s, { run := ?_,
                         start_eq := rfl,
                         len_le := hlen,
@@ -386,6 +386,7 @@ theorem resolve_owed_na_loop_spec {c : _root_.Link.Calls.Config} {q : _root_.Lin
           ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+            s'.upward_notices,
             s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         StateInv c s' q := by

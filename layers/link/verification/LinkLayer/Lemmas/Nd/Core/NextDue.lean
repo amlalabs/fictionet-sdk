@@ -125,7 +125,7 @@ structure NextDueLoop1SpecPost (s : ArrayLink) (due : U64) (place : Usize) (d : 
       s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at
       s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld s.nd.dest_next
       s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-      s.owed_up_len s.now s.due s.arp_due due s.nd.cache.to_slice place = ok d
+      s.owed_up_len s.upward_notices s.now s.due s.arp_due due s.nd.cache.to_slice place = ok d
   d_le : d.val ≤ due.val
   cache_ge : (∀ j, place.val ≤ j → j < 8 → ∀ n, s.nd.cache.val[j]? = some n → n.address ≠ 0#u128 →
       d.val ≤ n.deadline.val ∧
@@ -533,7 +533,8 @@ theorem remove_router_spec (s : ArrayLink) (router : U128) :
 `deadline = U64.MAX`, increments `generation` with `wrapping_add`, pushes `AddressReport.Duplicate`). -/
 theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
     (hat : at'.val < 4) (ho : s.nd.own.val[at'.val]? = some o)
-    (hup_st : s.owed_up_start.val < 32) (hup_len : s.owed_up_len.val ≤ 32) :
+    (hup_st : s.owed_up_start.val < 32) (hup_len : s.owed_up_len.val ≤ 32)
+    (hcap : s.upward_notices.val ≤ 32) :
     ∃ s', FoundDuplicateSpecPost s at' o s' := by
   have hat_len : at'.val < s.nd.own.val.length := by rw [own_len_4]; exact hat
   obtain ⟨o0, ho0, ho0v⟩ := LinkStationSend.ok_of_spec
@@ -567,7 +568,7 @@ theorem found_duplicate_spec (s : ArrayLink) (at' : Usize) (o : nd.Own)
     rw [arrayMutBack_val t _ (by rw [hb, List.length_set, t.property]), hb, ht_val, ho2_eq, List.set_set]
   let s0 : ArrayLink := { s with nd := { s.nd with own := t1, generation := core.num.U64.wrapping_add s.nd.generation 1#u64 } }
   obtain ⟨_, s', owe_post⟩ :=
-    owe_up_any_spec s0 (OwedUp.Address (.Duplicate o.address false)) hup_st hup_len
+    owe_up_any_spec s0 (OwedUp.Address (.Duplicate o.address false)) hup_st hup_len hcap
   have hs' := owe_post.run
   have hs'_eq := owe_post.frame
   refine ⟨s', { run := ?_, frame := ?_, own_set := ?_, len_le := owe_post.len_le, ring := owe_post.ring }⟩

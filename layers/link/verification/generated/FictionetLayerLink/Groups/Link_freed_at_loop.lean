@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.RETRY_MS
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
@@ -26,29 +25,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::freed_at]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::freed_at]: loop 0:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Link.freed_at_loop
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (m : Medium) (i : Std.Usize)
-  (a : Array Std.U8 6#usize) (t : Clause0_Addresses) (i1 : Std.Usize)
-  (a1 : Array Std.U32 5#usize) (t1 : Clause0_Neighbours) (i2 : Std.U64)
-  (i3 : Std.U64)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (m : Medium) (i : Std.Usize) (a : Array Std.U8 6#usize)
+  (t : Clause0_Addresses) (i1 : Std.Usize) (a1 : Array Std.U32 5#usize)
+  (t1 : Clause0_Neighbours) (i2 : Std.U64) (i3 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
-  (i4 : Std.Usize) (i5 : Std.Usize) (a2 : Array OwedUp 32#usize)
-  (i6 : Std.Usize) (i7 : Std.Usize) (i8 : Std.U64) (i9 : Std.U64)
-  (i10 : Std.U64) (neighbours : Slice Neighbour) (earliest : Std.U64)
-  («at» : Std.Usize) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (t2 : Clause0_Owed) (i4 : Std.Usize) (i5 : Std.Usize) (t3 : Clause0_OwedUp)
+  (i6 : Std.Usize) (i7 : Std.Usize) (i8 : Std.Usize) (i9 : Std.U64)
+  (i10 : Std.U64) (i11 : Std.U64) (neighbours : Slice Neighbour)
+  (earliest : Std.U64) («at» : Std.Usize) :
   Result Std.U64
   := do
-  let i11 := Slice.len neighbours
-  if «at» < i11
+  let i12 := Slice.len neighbours
+  if «at» < i12
   then
     let n1 ← Slice.index_usize neighbours «at»
     let free_at ← spaced_from n1.asked
@@ -61,10 +60,10 @@ def Link.freed_at_loop
       if b
       then
         do
-        let i12 ← lift (core.num.U8.saturating_sub ARP_ATTEMPTS n1.sent)
-        let i13 ← lift (core.convert.num.FromU64U8.from i12)
-        let retry_ms ← i13 * RETRY_MS
-        let i14 ←
+        let i13 ← lift (core.num.U8.saturating_sub ARP_ATTEMPTS n1.sent)
+        let i14 ← lift (core.convert.num.FromU64U8.from i13)
+        let retry_ms ← i14 * RETRY_MS
+        let i15 ←
           Link.ready_at memoryMemoryInst
             {
               medium := m,
@@ -80,15 +79,16 @@ def Link.freed_at_loop
               owed := t2,
               owed_start := i4,
               owed_len := i5,
-              owed_up := a2,
+              owed_up := t3,
               owed_up_start := i6,
               owed_up_len := i7,
-              now := i8,
-              due := i9,
-              arp_due := i10
+              upward_notices := i8,
+              now := i9,
+              due := i10,
+              arp_due := i11
             } «at»
-        let i15 ← lift (core.num.U64.saturating_add i14 retry_ms)
-        ok (core.num.U64.saturating_add i15 i3)
+        let i16 ← lift (core.num.U64.saturating_add i15 retry_ms)
+        ok (core.num.U64.saturating_add i16 i3)
       else
         do
         let b1 ←
@@ -103,22 +103,22 @@ def Link.freed_at_loop
                       then ok free_at1
                       else ok earliest
     let at1 ← «at» + 1#usize
-    Link.freed_at_loop memoryMemoryInst m i a t i1 a1 t1 i2 i3 n t2 i4 i5 a2 i6
-      i7 i8 i9 i10 neighbours earliest1 at1
+    Link.freed_at_loop memoryMemoryInst m i a t i1 a1 t1 i2 i3 n t2 i4 i5 t3 i6
+      i7 i8 i9 i10 i11 neighbours earliest1 at1
   else ok earliest
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::freed_at]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::freed_at]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.freed_at
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp) :
   Result Std.U64
   := do
   let neighbours ←
@@ -128,7 +128,7 @@ def Link.freed_at
     self.address self.addresses self.addresses_len self.ipv4_broadcasts
     self.neighbours self.keep_ms self.unreachable_ms self.nd self.owed
     self.owed_start self.owed_len self.owed_up self.owed_up_start
-    self.owed_up_len self.now self.due self.arp_due neighbours core.num.U64.MAX
-    0#usize
+    self.owed_up_len self.upward_notices self.now self.due self.arp_due
+    neighbours core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

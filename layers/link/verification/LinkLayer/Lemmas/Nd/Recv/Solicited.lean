@@ -156,6 +156,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
           rw [hs_dad_own, List.getElem?_set_self (by omega)]
         obtain ⟨s', hfd_ok, hs'_eq, hown_val', hup_len', hup_ring'⟩ :=
           deps.found_duplicate_spec s_dad idx o_dad hidx4 hs_dad_get inv.owed_up_start_lt hup_len
+            (Nat.le_trans inv.upward_notices_le (by decide))
         have hs'_eq_s : s' = { s with
             nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
             owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } := by
@@ -164,7 +165,7 @@ theorem solicited_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
             s.nd.own.val.set idx.val { o with dad := { o.dad with received := 1#u32 }, state := .Duplicate, deadline := core.num.U64.MAX } := by
           rw [hown_val', hs_dad_own, List.set_set]
         have hup_ring_s : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-            _root_.Link.Calls.pushOwedUp (some 16)
+            _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
               ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
               [readOwedUp (OwedUp.Address (.Duplicate o.address false))] := by
           simpa [s_dad, o_dad] using hup_ring'

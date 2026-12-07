@@ -509,7 +509,7 @@ theorem prune_owed_quiescent_assigned_spec {c : _root_.Link.Calls.Config}
       obtain ⟨hs1_eq, inv1_q⟩ := hquiet1 (timersQuiescentFull_of_timersQuiescent hq) (fun h => absurd h hasrc_nz)
       exact ⟨s1, by rw [ite_eq_left hdue]; exact htim, hs1_eq, hq1, inv1_q⟩
     · exact ⟨s, by rw [ite_eq_right hdue],
-        by cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; rfl, hq, inv⟩
+        by cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl, hq, inv⟩
   obtain ⟨s1, hs1_exec, hs1_eq, hq1, inv1⟩ := hstep1
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
   have hs1_own : s1.nd.own = s.nd.own := by rw [hs1_eq]

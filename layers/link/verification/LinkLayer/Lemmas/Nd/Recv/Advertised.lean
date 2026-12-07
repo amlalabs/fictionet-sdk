@@ -90,6 +90,7 @@ theorem advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       have hidx4 : idx.val < 4 := by have := inv.own_len_le; omega
       obtain ⟨s', hfd_ok, hs'_eq, hown_val, hup_len', hup_ring⟩ :=
         deps.found_duplicate_spec s idx o hidx4 ho inv.owed_up_start_lt hup_len
+          (Nat.le_trans inv.upward_notices_le (by decide))
       obtain ⟨hends, _, ht_b, ht_a, ha_a, inv'⟩ :=
         found_duplicate_stateInv inv idx o o.dad hlt_val ho host hs'_eq hown_val hup_len' hup_ring hm
       have hta := ((own_mem_iff_of_stateInv inv target).2 idx.val hlt_val o ho ho_addr).1 host

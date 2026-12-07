@@ -164,11 +164,12 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
       ∃ (n' : ArrayNd) (at2 : Usize), LinkLayerNdCore.SetDestPurePost n dst hop n' at2
   owe_up_spec :
     ∀ (s : ArrayLink) (item : OwedUp),
-      s.owed_up_start.val < 32 → s.owed_up_len.val < 16 →
+      s.owed_up_start.val < 32 → s.upward_notices.val ≤ 32 →
+      s.owed_up_len.val < s.upward_notices.val →
       ∃ s', OweUpSpecPost s item s'
   owe_up_any_spec :
     ∀ (s : ArrayLink) (item : OwedUp),
-      s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 →
+      s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 → s.upward_notices.val ≤ 32 →
       ∃ b s', LinkLayerNdCore.OweUpAnySpecPost s item b s'
   drop_oldest_unresolved_spec :
     ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
@@ -195,7 +196,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
   found_duplicate_spec :
     ∀ (s : ArrayLink) (at' : Usize) (o : nd.Own),
       at'.val < 4 → s.nd.own.val[at'.val]? = some o →
-      s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 →
+      s.owed_up_start.val < 32 → s.owed_up_len.val ≤ 32 → s.upward_notices.val ≤ 32 →
       ∃ s', LinkLayerNdCore.FoundDuplicateSpecPost s at' o s'
   refresh_deadlines_spec :
     ∀ (s : ArrayLink), s.nd.own_len.val ≤ 4 →

@@ -287,7 +287,7 @@ def arpRetryAt (n : Neighbour) : Nat := whenReady n.asked 1000
 structure NextArpLoopSpecPost (s : ArrayLink) (due : U64) (at' : Usize) (res : Aeneas.Std.U64) : Prop where
   run : fictionet_layer_link.Link.next_arp_loop Mem s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts
       s.neighbours s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-      s.owed_up_len s.now s.due s.arp_due 8#usize due at' = ok res
+      s.owed_up_len s.upward_notices s.now s.due s.arp_due 8#usize due at' = ok res
   le : res.val ≤ due.val
   before : (∀ j, at'.val ≤ j → j < 8 → ∀ n, s.neighbours.val[j]? = some n →
       n.kept = .Unresolved → n.want = .Yes →
@@ -319,7 +319,7 @@ theorem next_arp_loop_spec (s : ArrayLink) :
     case Unresolved.Yes =>
       have hs_eta : (Link.mk s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts s.neighbours
           s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
-          s.owed_up_len s.now s.due s.arp_due : ArrayLink) = s := rfl
+          s.owed_up_len s.upward_notices s.now s.due s.arp_due : ArrayLink) = s := rfl
       obtain ⟨rdy, hrdy, hrdy'⟩ : ∃ rdy,
           (if n.sent = ARP_ATTEMPTS then spaced_from n.asked else
             fictionet_layer_link.Link.ready_at Mem s at') = ok rdy ∧

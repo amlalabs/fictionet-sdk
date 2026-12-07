@@ -33,6 +33,7 @@ public import FictionetLayerLink.Groups.ndwire_ICMP6
 public import FictionetLayerLink.Groups.ndwire_envelope_loop
 public import FictionetLayerLink.Groups.nd_Loopback
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ndwire_TargetLink
 public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ArpOut
@@ -43,7 +44,6 @@ public import FictionetLayerLink.Groups.nd_solicited_node
 public import FictionetLayerLink.Groups.nd_ALL_NODES
 public import FictionetLayerLink.Groups.nd_Nd_listens_loop
 public import FictionetLayerLink.Groups.nd_is_multicast
-public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_MAX_RTR_SOLICITATION_DELAY_MS
 public import FictionetLayerLink.Groups.ring_at
@@ -75,9 +75,7 @@ public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.Link_schedule
 public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
-public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
-public import FictionetLayerLink.Groups.NEIGHBOURS
-public import FictionetLayerLink.Groups.OWED_UP
+public import FictionetLayerLink.Groups.Link_up_capacity
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Verdict
@@ -135,6 +133,7 @@ public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP
 public import FictionetLayerLink.Groups.ARP_LEN
 public import FictionetLayerLink.Groups.BROADCAST
+public import FictionetLayerLink.Groups.NEIGHBOURS
 public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.LOCK_MS
 public import FictionetLayerLink.Groups.RETRY_MS
@@ -162,6 +161,7 @@ public import FictionetLayerLink.Groups.ArpOut_Insts_CoreCmpPartialEqArpOut_eq
 public import FictionetLayerLink.Groups.ArpOut_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerLink.Groups.Owed_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.OWED
+public import FictionetLayerLink.Groups.OWED_UP
 public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.EMPTY_PACKET
@@ -180,6 +180,7 @@ public import FictionetLayerLink.Groups.nd_DUP_ADDR_DETECT_TRANSMITS
 public import FictionetLayerLink.Groups.nd_RETRANS_TIMER_MS
 public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.memory_Arenas
+public import FictionetLayerLink.Groups.memory_owed_up_places
 public import FictionetLayerLink.Groups.memory_Layout
 public import FictionetLayerLink.Groups.memory_at_least_one
 public import FictionetLayerLink.Groups.memory_Config
@@ -244,6 +245,7 @@ public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCmpPartialEqConf
 public import FictionetLayerLink.Groups.memory_Config_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerLink.Groups.nd_ROUTERS6
 public import FictionetLayerLink.Groups.nd_ADDRESSES6
+public import FictionetLayerLink.Groups.nd_NEIGHBOURS6
 public import FictionetLayerLink.Groups.memory_Layout_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.memory_Layout_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerLink.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq

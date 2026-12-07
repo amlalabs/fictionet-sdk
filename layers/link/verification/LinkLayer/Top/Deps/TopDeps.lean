@@ -27,7 +27,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8)
+  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32)
 
 local macro "arrayLink!" : term =>
   `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -35,7 +35,7 @@ local macro "arrayLink!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "arrayArenas!" : term =>
   `(fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
@@ -43,7 +43,7 @@ local macro "arrayArenas!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "linkTakes!" : term =>
   `(fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple memInst!)
@@ -407,7 +407,8 @@ theorem pull_ne_taken (s : ArrayLink) (now : U64) (s' : ArrayLink) :
     split at run
     · rw [ok.injEq, Prod.mk.injEq] at run
       cases run.1
-    · obtain ⟨item, _, run⟩ := bind_ok_elim run
+    · obtain ⟨_, _, run⟩ := bind_ok_elim run
+      obtain ⟨item, _, run⟩ := bind_ok_elim run
       obtain ⟨_, _, run⟩ := bind_ok_elim run
       obtain ⟨_, _, run⟩ := bind_ok_elim run
       obtain ⟨_, _, run⟩ := bind_ok_elim run
@@ -555,8 +556,8 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have hpo_step : fictionet_layer_link.Link.pull_owed Mem s now =
       (if s2.owed_up_len = 0#usize then ok (fictionet_core.layer.Pulled.Nothing, s2)
        else do
-         let item ← Array.index_usize s2.owed_up s2.owed_up_start
-         let cap ← UP_CAPACITY
+         let item ← Slice.index_usize s2.owed_up.to_slice s2.owed_up_start
+         let cap ← Link.up_capacity Mem s2
          let i ← after s2.owed_up_start cap
          let i1 ← s2.owed_up_len - 1#usize
          match item with
@@ -579,7 +580,10 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       _) = _
     rw [scanRead]
     simp only [bind_tc_ok]
-    rfl
+    split
+    · rfl
+    · rw [array_as_ref_eq, Std.bind_ok]
+      rfl
   by_cases h0 : s2.owed_up_len = 0#usize
   · refine ⟨.Nothing, s2, .tick now1.val :: es2, q2, { run := ?_,
                                                        cases := Or.inl rfl,
@@ -604,7 +608,9 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hst_lt : s2.owed_up_start.val < 32 := inv2.owed_up_start_lt
     have hcap_32 : (32#usize).val = 32 := rfl
     obtain ⟨item, hitem, hitem_v⟩ := LinkStationSend.ok_of_spec
-      (Array.index_usize_spec s2.owed_up s2.owed_up_start (by scalar_tac))
+      (Slice.index_usize_spec s2.owed_up.to_slice s2.owed_up_start
+        (by simp [Slice.length, Array.val_to_slice, s2.owed_up.property]; scalar_tac))
+    simp only [Array.val_to_slice] at hitem_v
     obtain ⟨nxt, hnxt, hnxt_v⟩ := after_spec s2.owed_up_start 32#usize
       (by omega) (by scalar_tac)
     obtain ⟨len1, hlen1, hlen1_v⟩ := LinkStationSend.ok_of_spec

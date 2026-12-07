@@ -100,7 +100,7 @@ def tx.Stack.prepare_tcp_eth
       else
         let o1 ←
           fictionet_layer_link.Link.destination
-            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+            fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
             self.link hdr.requested.next_hop
         match o1 with
         | none =>
@@ -118,7 +118,7 @@ def tx.Stack.prepare_tcp_eth
           else
             let l ←
               fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
-                fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+                fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
                 self.link self.last_now hdr.requested
             let (b1, self1, tcp2) ←
               tx.Stack.defer_tcp_eth fictionet_layer_tcpmemoryMemoryInst

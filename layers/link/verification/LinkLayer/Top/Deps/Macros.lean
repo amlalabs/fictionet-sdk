@@ -30,7 +30,7 @@ set_option autoImplicit false
 namespace LinkLayerTop
 
 local macro "memInst!" : term =>
-  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8)
+  `(fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32)
 
 local macro "arrayLink!" : term =>
   `(fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -38,7 +38,8 @@ local macro "arrayLink!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize)
+      (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "arrayArenas!" : term =>
   `(fictionet_layer_link.memory.Arenas fictionet_layer_link.memory.Arrays
@@ -46,7 +47,8 @@ local macro "arrayArenas!" : term =>
       (Std.Array fictionet_layer_link.nd.Own 4#usize)
       (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
       (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize))
+      (Std.Array fictionet_layer_link.Owed 8#usize)
+      (Std.Array fictionet_layer_link.OwedUp 32#usize))
 
 local macro "linkTakes!" : term =>
   `(fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple memInst!)
@@ -160,7 +162,7 @@ local macro "linkApi!" : term =>
       (fun s now q => fictionet_layer_link.Link.call memInst! s now q)
       (fun _ _ => True))
 
-local macro "linkCfg!" address:term:max individual:term:max reachable:term:max : term =>
+local macro "linkCfg!" address:term:max individual:term:max reachable:term:max unreachable:term:max upwardNotices:term:max : term =>
   `(_root_.Link.Calls.Config.mk
       { st := ⟨_root_.Link.Arp.hrdEthernet, ($address).val.map _root_.Link.ofWire, []⟩
         recog := ⟨macOf! ($address), ($individual), _root_.Link.Eth.isGroup, fun _ g => g, false⟩
@@ -175,9 +177,10 @@ local macro "linkCfg!" address:term:max individual:term:max reachable:term:max :
       false
       (some 4)
       (some 4)
-      (some 16)
+      (some ($upwardNotices))
       (some 32)
-      false)
+      false
+      ($unreachable))
 
 local macro "validCfg!" config:term:max : term =>
   `(($config).addresses.val ≤ 4 ∧ ($config).neighbours.val ≤ 8 ∧ ($config).addresses6.val ≤ 4 ∧
@@ -190,8 +193,10 @@ theorem linkTakes_macro_eq : linkTakes! = linkTakes := rfl
 theorem linkApi_macro_eq : linkApi! = linkApi := rfl
 
 theorem linkCfg_macro_eq (address : Std.Array U8 6#usize)
-    (individual : _root_.Link.Eth.isGroup (macOf! address) = false) (reachable : Nat) :
-    linkCfg! address individual reachable = linkCfg address individual reachable := rfl
+    (individual : _root_.Link.Eth.isGroup (macOf! address) = false)
+    (reachable unreachable upwardNotices : Nat) :
+    linkCfg! address individual reachable unreachable upwardNotices =
+      linkCfg address individual reachable unreachable upwardNotices := rfl
 
 theorem linkReading_macro_eq : linkReading! = linkReading := by
   unfold linkReading
@@ -235,9 +240,13 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
   obtain ⟨n2, hn2, hn2_0, hn2_ne⟩ := halo config.neighbours6
   obtain ⟨n3, hn3, hn3_0, hn3_ne⟩ := halo config.routers6
   obtain ⟨n4, hn4, hn4_0, hn4_ne⟩ := halo config.owed
-  have hlay : memory.layout config = ok ⟨config.addresses, n1, config.addresses6, n2, n3, n4⟩ := by
+  let upPlaces := core.num.Usize.saturating_add (core.num.Usize.saturating_add config.upward_notices n1) n2
+  have hupPlaces : memory.owed_up_places config.upward_notices n1 n2 = ok upPlaces := by
+    unfold memory.owed_up_places; simp [lift, Std.bind_ok]; rfl
+  have hlay : memory.layout config =
+      ok ⟨config.addresses, n1, config.addresses6, n2, n3, n4, config.upward_notices, upPlaces⟩ := by
     unfold memory.layout
-    simp only [hn1, hn2, hn3, hn4, Std.bind_ok]
+    simp only [hn1, hn2, hn3, hn4, hupPlaces, Std.bind_ok]
   have hge : ∀ (x y : Usize) (b : Nat), (x.val = 0 → y.val = 1) → (x.val ≠ 0 → y = x) →
       1 ≤ b → (y.val ≤ b ↔ x.val ≤ b) := by
     intro x y b h0 hne hb
@@ -253,7 +262,7 @@ theorem new_refines_none (config : memory.Config) (arenas : ArrayArenas)
       (hge _ _ 2 hn3_0 hn3_ne (by omega)).mp h.2.2.2.2.1,
       (hge _ _ 8 hn4_0 hn4_ne (by omega)).mp h.2.2.2.2.2⟩
   have hfit_false : memory.Arenas.fit Mem arenas
-      ⟨config.addresses, n1, config.addresses6, n2, n3, n4⟩ = ok false := by
+      ⟨config.addresses, n1, config.addresses6, n2, n3, n4, config.upward_notices, upPlaces⟩ = ok false := by
     unfold memory.Arenas.fit
     simp only [
       array_as_ref_eq, Std.bind_ok]

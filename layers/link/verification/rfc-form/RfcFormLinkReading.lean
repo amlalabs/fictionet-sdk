@@ -163,7 +163,7 @@ one the Rust constructor builds from its configuration.
 * `timerSlack`: from the configuration (the reading's scheduling slack past
   an RFC deadline; not an RFC value).
 * `maxAddrs4`, `maxAddrs6`: from the configuration (`ADDRESSES = 4`).
-* `maxOwedUp`: the ordinary upward admission threshold (`OWED_UP`).
+* `maxOwedUp`: from the configuration (`Config::upward_notices`).
 * `maxResolutionOwedUp`: the physical capacity including reserved failure reports.
 * `supportsLifetimes`: from the configuration (false: no finite lifetime is
   handed to the link while stateless autoconfiguration is outside the
@@ -206,7 +206,8 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
-    (keepMs : Std.U64) (unreachableMs : Std.U64) (reachableBase : Std.U64) : Link.Calls.Config :=
+    (keepMs : Std.U64) (unreachableMs : Std.U64) (upwardNotices : Std.Usize)
+    (reachableBase : Std.U64) : Link.Calls.Config :=
   let reachable : Nat :=
     match (do let random ← source.into_stream; sampleFn random reachableBase).match with
     | .ok (rm, _) => rm.val
@@ -226,7 +227,7 @@ def linkLayerConfig (address : Std.Array Std.U8 6#usize)
     bareIp := bareIp
     maxAddrs4 := some 4
     maxAddrs6 := some 4
-    maxOwedUp := some 16
+    maxOwedUp := some upwardNotices.val
     maxResolutionOwedUp := some 32
     supportsLifetimes := false
     unreachableMs := unreachableMs.val }
@@ -244,8 +245,8 @@ theorem linkLayerConfig_transmits (address : Std.Array Std.U8 6#usize)
     (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
-    (keepMs unreachableMs reachableBase : Std.U64) :
-    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs reachableBase).transmits =
+    (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64) :
+    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase).transmits =
       if bareIp then 0 else 1 := rfl
 
 /-- The reading's MAC accepts every group address, as the Rust hands up every
@@ -255,8 +256,8 @@ theorem linkLayerConfig_active (address : Std.Array Std.U8 6#usize)
     (source : fictionet_core.entropy.NdSource) (bareIp : Bool)
     (sampleFn : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 → Std.U64 →
       Result (Std.U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20))
-    (keepMs unreachableMs reachableBase : Std.U64) :
-    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs reachableBase).station.recog.active =
+    (keepMs unreachableMs : Std.U64) (upwardNotices : Std.Usize) (reachableBase : Std.U64) :
+    (linkLayerConfig address source bareIp sampleFn keepMs unreachableMs upwardNotices reachableBase).station.recog.active =
       Link.Eth.isGroup := rfl
 
 /-- Request sizing predicate for `Link`: the payload octets equal `rq.bytes`. -/

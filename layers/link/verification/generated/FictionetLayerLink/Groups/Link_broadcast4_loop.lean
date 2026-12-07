@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.IPV4_BROADCASTS
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
@@ -26,16 +25,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::broadcast4]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::broadcast4]: loop 0:
     Source: 'layers/link/src/lib.rs' -/
 @[rust_loop]
 def Link.broadcast4_loop
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _}
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _}
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U32)
-  («at» : Std.Usize) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (address : Std.U32) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < IPV4_BROADCASTS
@@ -48,16 +47,17 @@ def Link.broadcast4_loop
   else ok false
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::broadcast4]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::broadcast4]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.broadcast4
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U32) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (address : Std.U32) :
   Result Bool
   := do
   if address = core.num.U32.MAX
@@ -68,27 +68,27 @@ def Link.broadcast4
     then ok false
     else Link.broadcast4_loop self address 0#usize
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::set_ipv4_broadcasts]: loop 0:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::set_ipv4_broadcasts]: loop 0:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Link.set_ipv4_broadcasts_loop
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (m : Medium) (i : Std.Usize)
-  (a : Array Std.U8 6#usize) (t : Clause0_Addresses) (i1 : Std.Usize)
-  (broadcasts : Array Std.U32 5#usize) (t1 : Clause0_Neighbours) (i2 : Std.U64)
-  (i3 : Std.U64)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (m : Medium) (i : Std.Usize) (a : Array Std.U8 6#usize)
+  (t : Clause0_Addresses) (i1 : Std.Usize) (broadcasts : Array Std.U32 5#usize)
+  (t1 : Clause0_Neighbours) (i2 : Std.U64) (i3 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (t2 : Clause0_Owed)
-  (i4 : Std.Usize) (i5 : Std.Usize) (a1 : Array OwedUp 32#usize)
-  (i6 : Std.Usize) (i7 : Std.Usize) (i8 : Std.U64) (i9 : Std.U64)
-  (i10 : Std.U64) («at» : Std.Usize) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (t2 : Clause0_Owed) (i4 : Std.Usize) (i5 : Std.Usize) (t3 : Clause0_OwedUp)
+  (i6 : Std.Usize) (i7 : Std.Usize) (i8 : Std.Usize) (i9 : Std.U64)
+  (i10 : Std.U64) (i11 : Std.U64) («at» : Std.Usize) :
   Result Clause0_Neighbours
   := do
-  let i11 ←
+  let i12 ←
     Link.neighbours_len memoryMemoryInst
       {
         medium := m,
@@ -104,14 +104,15 @@ def Link.set_ipv4_broadcasts_loop
         owed := t2,
         owed_start := i4,
         owed_len := i5,
-        owed_up := a1,
+        owed_up := t3,
         owed_up_start := i6,
         owed_up_len := i7,
-        now := i8,
-        due := i9,
-        arp_due := i10
+        upward_notices := i8,
+        now := i9,
+        due := i10,
+        arp_due := i11
       }
-  if «at» < i11
+  if «at» < i12
   then
     let s ←
       memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
@@ -133,12 +134,13 @@ def Link.set_ipv4_broadcasts_loop
           owed := t2,
           owed_start := i4,
           owed_len := i5,
-          owed_up := a1,
+          owed_up := t3,
           owed_up_start := i6,
           owed_up_len := i7,
-          now := i8,
-          due := i9,
-          arp_due := i10
+          upward_notices := i8,
+          now := i9,
+          due := i10,
+          arp_due := i11
         } n1.address
     if b
     then
@@ -147,52 +149,54 @@ def Link.set_ipv4_broadcasts_loop
           t1
       let s2 ← Slice.update s1 «at» NO_NEIGHBOUR
       let at1 ← «at» + 1#usize
-      let t3 := as_mut_back s2
-      Link.set_ipv4_broadcasts_loop memoryMemoryInst m i a t i1 broadcasts t3
-        i2 i3 n t2 i4 i5 a1 i6 i7 i8 i9 i10 at1
+      let t4 := as_mut_back s2
+      Link.set_ipv4_broadcasts_loop memoryMemoryInst m i a t i1 broadcasts t4
+        i2 i3 n t2 i4 i5 t3 i6 i7 i8 i9 i10 i11 at1
     else
       let at1 ← «at» + 1#usize
       Link.set_ipv4_broadcasts_loop memoryMemoryInst m i a t i1 broadcasts t1
-        i2 i3 n t2 i4 i5 a1 i6 i7 i8 i9 i10 at1
+        i2 i3 n t2 i4 i5 t3 i6 i7 i8 i9 i10 i11 at1
   else ok t1
 partial_fixpoint
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::set_ipv4_broadcasts]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::set_ipv4_broadcasts]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.set_ipv4_broadcasts
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (broadcasts : Array Std.U32 5#usize) :
   Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed)
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   := do
   let t ←
     Link.set_ipv4_broadcasts_loop memoryMemoryInst self.medium
       self.receive_limit self.address self.addresses self.addresses_len
       broadcasts self.neighbours self.keep_ms self.unreachable_ms self.nd
       self.owed self.owed_start self.owed_len self.owed_up self.owed_up_start
-      self.owed_up_len self.now self.due self.arp_due 0#usize
+      self.owed_up_len self.upward_notices self.now self.due self.arp_due
+      0#usize
   let i ←
     Link.next_arp memoryMemoryInst
       { self with ipv4_broadcasts := broadcasts, neighbours := t }
   ok { self with ipv4_broadcasts := broadcasts, neighbours := t, arp_due := i }
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::arp_group4]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::arp_group4]:
     Source: 'layers/link/src/lib.rs' -/
 def Link.arp_group4
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (address : Std.U32) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (address : Std.U32) :
   Result Bool
   := do
   let i ← address >>> 28#i32

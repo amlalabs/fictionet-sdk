@@ -36,10 +36,10 @@ structure NdNewWitness (O N6 R6 : Type _) where
 
 /-- Pure effect relation of `nd::Nd::new`. -/
 structure NdNewRun
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
     (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6)
-    (out : nd.Nd M A N O N6 R6 Ow) (w : NdNewWitness O N6 R6) : Prop where
+    (out : nd.Nd M A N O N6 R6 Ow OU) (w : NdNewWitness O N6 R6) : Prop where
   intoStream : fictionet_core.entropy.NdSource.into_stream source = ok w.stream
   sampleCall : nd.sample_from w.stream nd.REACHABLE_TIME_MS = ok (w.reachableMs, w.nextStream)
   ownMut : mem.coreconvertAsMutSelf_OwnSliceOwnInst.as_mut own = ok (w.ownSlice, w.ownBack)
@@ -76,10 +76,10 @@ structure NdNewRun
   destNextEq : out.dest_next = 0#usize
 
 theorem nd_new_to_run
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
     (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6)
-    (out : nd.Nd M A N O N6 R6 Ow)
+    (out : nd.Nd M A N O N6 R6 Ow OU)
     (h : nd.Nd.new mem source own cache routers = ok out) :
     ∃ w, NdNewRun mem source own cache routers out w := by
   unfold nd.Nd.new at h
@@ -139,10 +139,10 @@ theorem nd_new_to_run
   }⟩
 
 theorem nd_new_of_run
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
     (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6)
-    (out : nd.Nd M A N O N6 R6 Ow) {w : NdNewWitness O N6 R6}
+    (out : nd.Nd M A N O N6 R6 Ow OU) {w : NdNewWitness O N6 R6}
     (r : NdNewRun mem source own cache routers out w) :
     nd.Nd.new mem source own cache routers = ok out := by
   unfold nd.Nd.new
@@ -162,10 +162,10 @@ theorem nd_new_of_run
 
 /-- Characterization of `nd::Nd::new` in terms of `NdNewRun`. -/
 theorem nd_new_effect
-    {M A N O N6 R6 Ow : Type _}
-    (mem : memory.Memory M A N O N6 R6 Ow)
+    {M A N O N6 R6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 Ow OU)
     (source : fictionet_core.entropy.NdSource) (own : O) (cache : N6) (routers : R6)
-    (out : nd.Nd M A N O N6 R6 Ow) :
+    (out : nd.Nd M A N O N6 R6 Ow OU) :
     nd.Nd.new mem source own cache routers = ok out ↔
       ∃ w, NdNewRun mem source own cache routers out w :=
   ⟨nd_new_to_run mem source own cache routers out,

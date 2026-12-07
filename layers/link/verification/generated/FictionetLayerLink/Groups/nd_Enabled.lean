@@ -36,7 +36,8 @@ inductive nd.Enabled where
     Visibility: public -/
 structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 : Type _)
-  (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) where
+  (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) (Clause0_OwedUp : Type _)
+  where
   own : Clause0_Own
   own_len : Std.Usize
   cache : Clause0_Neighbours6

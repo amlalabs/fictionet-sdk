@@ -23,12 +23,14 @@ namespace fictionet_layer_link
     Visibility: public -/
 structure memory.Arenas (M : Type _) (Clause0_Addresses : Type _)
   (Clause0_Neighbours : Type _) (Clause0_Own : Type _) (Clause0_Neighbours6 :
-  Type _) (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) where
+  Type _) (Clause0_Routers6 : Type _) (Clause0_Owed : Type _) (Clause0_OwedUp :
+  Type _) where
   addresses : Clause0_Addresses
   neighbours : Clause0_Neighbours
   own : Clause0_Own
   neighbours6 : Clause0_Neighbours6
   routers6 : Clause0_Routers6
   owed : Clause0_Owed
+  owed_up : Clause0_OwedUp
 
 end fictionet_layer_link

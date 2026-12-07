@@ -27,7 +27,7 @@ set_option autoImplicit false
 
 namespace LinkEffect
 
-variable {M A N O N6 R6 Ow : Type} (mem : memory.Memory M A N O N6 R6 Ow)
+variable {M A N O N6 R6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 Ow OU)
 
 /-- What `header` answers. -/
 abbrev Sending := fictionet_core.layer.Sending fictionet_interface_frames.Device
@@ -35,7 +35,7 @@ abbrev Sending := fictionet_core.layer.Sending fictionet_interface_frames.Device
 
 /-- The largest datagram the link sends to `hop`: 1500 octets to an IPv4
 hop, the link MTU to an IPv6 one. -/
-def sendMtu (s : Link M A N O N6 R6 Ow) (hop : fictionet_core.addresses.Address) : U32 :=
+def sendMtu (s : Link M A N O N6 R6 Ow OU) (hop : fictionet_core.addresses.Address) : U32 :=
   match hop with
   | .V4 _ => MTU
   | .V6 _ => s.nd.link_mtu
@@ -46,7 +46,7 @@ def resolvedHeader : fictionet_core.layer.Header fictionet_interface_frames.Devi
 
 /-- `header` to the IPv4 hop `a` on an Ethernet link, the datagram within
 the MTU. -/
-inductive HeaderV4 (s : Link M A N O N6 R6 Ow) (a : Std.Array U8 4#usize) : Sending → Prop
+inductive HeaderV4 (s : Link M A N O N6 R6 Ow OU) (a : Std.Array U8 4#usize) : Sending → Prop
   /-- Resolved, and the cache keeps it fresh: the header now. -/
   | resolved {dst : Std.Array U8 6#usize}
       (dest : Link.destination mem s (.V4 a) = ok (some dst))
@@ -69,7 +69,7 @@ inductive HeaderV4 (s : Link M A N O N6 R6 Ow) (a : Std.Array U8 4#usize) : Send
 
 /-- `header` to the IPv6 hop `a` on an Ethernet link, the datagram within
 the link MTU. -/
-inductive HeaderV6 (s : Link M A N O N6 R6 Ow) (a : Std.Array U8 16#usize) : Sending → Prop
+inductive HeaderV6 (s : Link M A N O N6 R6 Ow OU) (a : Std.Array U8 16#usize) : Sending → Prop
   /-- The unspecified or the loopback address: refused. -/
   | special (unusable : core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128) :
       HeaderV6 s a (.Never .LocalNetwork)
@@ -110,7 +110,7 @@ inductive HeaderV6 (s : Link M A N O N6 R6 Ow) (a : Std.Array U8 16#usize) : Sen
       HeaderV6 s a .Later
 
 /-- The effect relation of `header`. -/
-inductive HeaderRun (s : Link M A N O N6 R6 Ow) (rq : fictionet_interface_packets.Frame U32) :
+inductive HeaderRun (s : Link M A N O N6 R6 Ow OU) (rq : fictionet_interface_packets.Frame U32) :
     Sending → Prop
   /-- Over the MTU: refused for good. -/
   | tooLarge (big : rq.bytes > sendMtu s rq.next_hop) : HeaderRun s rq (.Never .TooLarge)
@@ -129,7 +129,7 @@ inductive HeaderRun (s : Link M A N O N6 R6 Ow) (rq : fictionet_interface_packet
 /-! ## Reading the body -/
 
 /-- The body over the MTU. -/
-private theorem header_big (s : Link M A N O N6 R6 Ow) (rq : fictionet_interface_packets.Frame U32)
+private theorem header_big (s : Link M A N O N6 R6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (big : rq.bytes > sendMtu s rq.next_hop) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq =
       ok (.Never .TooLarge) := by
@@ -143,7 +143,7 @@ private theorem header_big (s : Link M A N O N6 R6 Ow) (rq : fictionet_interface
     simp only [Std.bind_ok, uncurry_apply_pair, big, ↓reduceIte]
 
 /-- The body within the MTU on a link of bare IP packets. -/
-private theorem header_bare (s : Link M A N O N6 R6 Ow) (rq : fictionet_interface_packets.Frame U32)
+private theorem header_bare (s : Link M A N O N6 R6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (fits : ¬ rq.bytes > sendMtu s rq.next_hop) (ip : s.medium = .Ip) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq =
       ok (.Now { len := 0#usize, requested := (), least := 0#usize }) := by
@@ -157,7 +157,7 @@ private theorem header_bare (s : Link M A N O N6 R6 Ow) (rq : fictionet_interfac
     simp only [Std.bind_ok, uncurry_apply_pair, fits, ↓reduceIte, ip]
 
 /-- The body for an IPv4 hop on Ethernet within the MTU. -/
-private theorem header_v4_read (s : Link M A N O N6 R6 Ow) (rq : fictionet_interface_packets.Frame U32)
+private theorem header_v4_read (s : Link M A N O N6 R6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
     (fits : ¬ rq.bytes > MTU) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq =
@@ -180,7 +180,7 @@ private theorem header_v4_read (s : Link M A N O N6 R6 Ow) (rq : fictionet_inter
   rfl
 
 /-- The body for an IPv6 hop on Ethernet within the link MTU. -/
-private theorem header_v6_read (s : Link M A N O N6 R6 Ow) (rq : fictionet_interface_packets.Frame U32)
+private theorem header_v6_read (s : Link M A N O N6 R6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (a : Std.Array U8 16#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V6 a)
     (fits : ¬ rq.bytes > s.nd.link_mtu) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq =
@@ -206,7 +206,7 @@ private theorem header_v6_read (s : Link M A N O N6 R6 Ow) (rq : fictionet_inter
   simp only [hop, fits, lift, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
   rfl
 
-private theorem v4_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize} {o : Sending}
+private theorem v4_to_run {s : Link M A N O N6 R6 Ow OU} {a : Std.Array U8 4#usize} {o : Sending}
     (h : (do
         let o ← Link.destination mem s (.V4 a)
         if core.option.Option.is_some o then do
@@ -247,7 +247,7 @@ private theorem v4_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize}
         cases Result.ok_injective h
         exact .waiting dest failed unaddressed
 
-private theorem v4_of_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize} {o : Sending}
+private theorem v4_of_run {s : Link M A N O N6 R6 Ow OU} {a : Std.Array U8 4#usize} {o : Sending}
     (run : HeaderV4 mem s a o) :
     (do
         let o ← Link.destination mem s (.V4 a)
@@ -274,7 +274,7 @@ private theorem v4_of_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 4#usize}
     rw [dest, Std.bind_ok]
     simp [core.option.Option.is_some, failed, addressed]
 
-private theorem v6_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 16#usize} {o : Sending}
+private theorem v6_to_run {s : Link M A N O N6 R6 Ow OU} {a : Std.Array U8 16#usize} {o : Sending}
     (h : (if (core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128) then
         ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
       else do
@@ -338,7 +338,7 @@ private theorem v6_to_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 16#usize
         cases Result.ok_injective h
         exact .waiting unusable dest failed assigned tentatives none
 
-private theorem v6_of_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 16#usize} {o : Sending}
+private theorem v6_of_run {s : Link M A N O N6 R6 Ow OU} {a : Std.Array U8 16#usize} {o : Sending}
     (run : HeaderV6 mem s a o) :
     (if (core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128) then
         ok (fictionet_core.layer.Sending.Never fictionet_interface_datagrams.SendRefusal.LocalNetwork)
@@ -386,7 +386,7 @@ private theorem v6_of_run {s : Link M A N O N6 R6 Ow} {a : Std.Array U8 16#usize
       have nonzero : source ≠ 0#u128 := fun e => some ⟨e, rfl⟩
       simp [core.option.Option.is_some, failed, assigned, tentatives, nonzero]
 
-theorem header_effect (s : Link M A N O N6 R6 Ow) (rq : fictionet_interface_packets.Frame U32)
+theorem header_effect (s : Link M A N O N6 R6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (o : Sending) :
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mem s rq = ok o ↔
       HeaderRun mem s rq o := by

@@ -112,6 +112,7 @@ theorem dad_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     let s1_pre : ArrayLink := { s with nd := { s.nd with own := t1, generation := gen1 } }
     obtain ⟨b_up, s', owe_up_any_post⟩ := owe_up_any_spec s1_pre
       (OwedUp.Address (.Assigned o.address)) inv.owed_up_start_lt inv.owed_up_len_le
+      (Nat.le_trans inv.upward_notices_le (by decide))
     have howe := owe_up_any_post.run
     have hs'_ust := owe_up_any_post.start_eq
     have hs'_ulen := owe_up_any_post.len_le
@@ -341,7 +342,7 @@ structure TimersLoop0SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-       s'.owed_up_start, s'.owed_up_len, s'.now, s'.due, s'.arp_due)
+       s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due)
   runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   frame : s' = { s with
@@ -468,7 +469,7 @@ theorem neighbour_timer_failed_readback {s s' : ArrayLink} (place : Usize) (n : 
 abbrev LinkStateFields :=
   Medium × Usize × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 5#usize × Std.Array Neighbour 8#usize × U64 × U64 × ArrayNd × Std.Array Owed 8#usize ×
-    Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × U64 × U64 × U64
+    Usize × Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64
 
 abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let payload := fields.2
@@ -476,7 +477,7 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
   let neighbours := addresses.2.2.2
   let owed := neighbours.2.2.2.2
   let owedUp := owed.2.2.2
-  let clocks := owedUp.2.2.2
+  let clocks := owedUp.2.2.2.2
   { medium := fields.1
     receive_limit := payload.1
     address := payload.2.1
@@ -493,6 +494,7 @@ abbrev linkOfFields (fields : LinkStateFields) : ArrayLink :=
     owed_up := owedUp.1
     owed_up_start := owedUp.2.1
     owed_up_len := owedUp.2.2.1
+    upward_notices := owedUp.2.2.2.1
     now := clocks.1
     due := clocks.2.1
     arp_due := clocks.2.2 }

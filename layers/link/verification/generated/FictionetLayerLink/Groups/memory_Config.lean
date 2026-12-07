@@ -6,10 +6,12 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.Neighbour_Insts_CoreCloneClone_clone
+public import FictionetLayerLink.Groups.OwedUp_Insts_CoreCloneClone_clone
 public import FictionetLayerLink.Groups.NOTHING_UP
 public import FictionetLayerLink.Groups.NO_NEIGHBOUR
 public import FictionetLayerLink.Groups.nd_REACHABLE_TIME_MS
 public import FictionetLayerLink.Groups.memory_Arenas
+public import FictionetLayerLink.Groups.memory_owed_up_places
 public import FictionetLayerLink.Groups.memory_Layout
 public import FictionetLayerLink.Groups.memory_at_least_one
 @[expose] public section
@@ -40,6 +42,7 @@ structure memory.Config where
   routers6 : Std.Usize
   owed : Std.Usize
   unreachable_ms : Std.U64
+  upward_notices : Std.Usize
 
 /-- [fictionet_layer_link::memory::layout]:
     Source: 'layers/link/src/memory.rs'
@@ -49,6 +52,7 @@ def memory.layout (config : memory.Config) : Result memory.Layout := do
   let i1 ← memory.at_least_one config.neighbours6
   let i2 ← memory.at_least_one config.routers6
   let i3 ← memory.at_least_one config.owed
+  let i4 ← memory.owed_up_places config.upward_notices i i1
   ok
     {
       addresses := config.addresses,
@@ -56,23 +60,27 @@ def memory.layout (config : memory.Config) : Result memory.Layout := do
       addresses6 := config.addresses6,
       neighbours6 := i1,
       routers6 := i2,
-      owed := i3
+      owed := i3,
+      upward_notices := config.upward_notices,
+      owed_up := i4
     }
 
-/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed>}::new]:
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Owed, Clause0_OwedUp>}::new]:
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 def Link.new
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Owed) (config : memory.Config)
+  Type _} {Clause0_Owed : Type _} {Clause0_OwedUp : Type _} (memoryMemoryInst :
+  memory.Memory M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (config : memory.Config)
   (arenas : memory.Arenas M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed) (medium : Medium)
-  (address : Array Std.U8 6#usize) (source : fictionet_core.entropy.NdSource) :
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp)
+  (medium : Medium) (address : Array Std.U8 6#usize)
+  (source : fictionet_core.entropy.NdSource) :
   Result (Option (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed))
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Owed Clause0_OwedUp))
   := do
   let l ← memory.layout config
   let b ← memory.Arenas.fit memoryMemoryInst arenas l
@@ -102,13 +110,18 @@ def Link.new
       let n ←
         nd.Nd.new memoryMemoryInst source arenas.own arenas.neighbours6
           arenas.routers6
-      let a1 := Array.repeat 32#usize NOTHING_UP
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
           arenas.neighbours
       let s1 ←
         core.slice.Slice.fill Neighbour.Insts.CoreCloneClone s NO_NEIGHBOUR
+      let (s2, as_mut_back1) ←
+        memoryMemoryInst.coreconvertAsMutSelf_OwedUpSliceOwedUpInst.as_mut
+          arenas.owed_up
+      let s3 ←
+        core.slice.Slice.fill OwedUp.Insts.CoreCloneClone s2 NOTHING_UP
       let neighbours := as_mut_back s1
+      let owed_up := as_mut_back1 s3
       ok (some
         {
           medium,
@@ -124,9 +137,10 @@ def Link.new
           owed := arenas.owed,
           owed_start := 0#usize,
           owed_len := 0#usize,
-          owed_up := a1,
+          owed_up,
           owed_up_start := 0#usize,
           owed_up_len := 0#usize,
+          upward_notices := config.upward_notices,
           now := 0#u64,
           due := core.num.U64.MAX,
           arp_due := core.num.U64.MAX

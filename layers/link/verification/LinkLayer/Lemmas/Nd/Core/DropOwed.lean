@@ -82,6 +82,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
           ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+            s'.upward_notices,
             s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
@@ -211,6 +212,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
           ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts,
             s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+            s'.upward_notices,
             s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
@@ -1301,7 +1303,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, rl, a, addrs, al, bc, nb, km, um, nds, ow, os, ol, ou, ous, oul, nw, du, ad⟩
+        rcases s1 with ⟨med, rl, a, addrs, al, bc, nb, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
       refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩
@@ -1416,6 +1418,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
     have hs4_up : s4_pre.owed_up = s.owed_up := by
       dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
+    have hs4_unot : s4_pre.upward_notices = s.upward_notices := by
+      dsimp only [s4_pre]; rw [hs3_eq_due.1, hs2_eq, hs1_eq]
     have hqup_len : q.nd.owedUp.length = s.owed_up_len.val := by
       rw [inv.owed_up_eq, List.length_map]; simp [ringElems]
     rcases hown_props.tentative_or_assigned with hst | hst
@@ -1431,18 +1435,21 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
     · have hnd_f : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = false := hown_props.assigned_iff.mp hst
       have hrec : { own_new with state := nd.OwnState.Assigned } = own_new := by
         cases own_new; simp at hst; subst hst; rfl
-      by_cases hulen_lt16 : s4_pre.owed_up_len.val < 16
+      by_cases hulen_lt16 : s4_pre.owed_up_len.val < s4_pre.upward_notices.val
       · obtain ⟨s', owe_up_post⟩ := owe_up_spec s4_pre
           (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address))
-          (by rw [hs4_ust]; exact inv.owed_up_start_lt) hulen_lt16
+          (by rw [hs4_ust]; exact inv.owed_up_start_lt)
+          (by rw [hs4_unot]; have := inv.upward_notices_le; omega)
+          hulen_lt16
         have howe_exec := owe_up_post.run
         have hs'_ust' := owe_up_post.start_eq
         have hs'_len := owe_up_post.len_eq
         have hs'_eq := owe_up_post.frame
         have hs'_ring := owe_up_post.ring
         have hcap_up : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
-          rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen] at hulen_lt16; simp; omega
-        refine ⟨s', ?_, hs'_eq, by rw [hs'_ust', hs4_ust]; exact inv.owed_up_start_lt, by omega, ?_⟩
+          rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen, hs4_unot] at hulen_lt16; simp; omega
+        refine ⟨s', ?_, hs'_eq, by rw [hs'_ust', hs4_ust]; exact inv.owed_up_start_lt,
+          by have := inv.upward_notices_le; rw [hs4_unot] at hulen_lt16; omega, ?_⟩
         · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
           change (do let (_, self4) ← Link.owe_up Mem s4_pre _; ok self4) = ok s'
@@ -1450,17 +1457,16 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         · simp only [hcap_up, Bool.false_eq_true, ↓reduceIte, reports, hnd_f, List.map_cons, List.map_nil]
           rw [hs'_ring, List.map_append, List.map_singleton, hs4_up, hs4_ust, hs4_ulen, ← inv.owed_up_eq]
           rfl
-      · have hnot_lt : ¬ (s4_pre.owed_up_len < OWED_UP) := by
-          have h16 : (OWED_UP : Usize).val = 16 := by simp [OWED_UP]
+      · have hnot_lt : ¬ (s4_pre.owed_up_len < s4_pre.upward_notices) := by
           intro h
-          have hlt : s4_pre.owed_up_len.val < OWED_UP.val := h
+          have hlt : s4_pre.owed_up_len.val < s4_pre.upward_notices.val := h
           omega
         have howe_noop : Link.owe_up Mem s4_pre
             (OwedUp.Address (fictionet_interface_packets.AddressReport.Assigned address)) = ok (false, s4_pre) := by
           unfold Link.owe_up Link.queue_up
           rw [ite_eq_right_of_eq_false _ _ (eq_false hnot_lt)]
         have hcap_up : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = true := by
-          rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen] at hulen_lt16; simp; omega
+          rw [inv.maxOwedUp_eq, hqup_len]; rw [hs4_ulen, hs4_unot] at hulen_lt16; simp; omega
         refine ⟨s4_pre, ?_, rfl, by rw [hs4_ust]; exact inv.owed_up_start_lt, by rw [hs4_ulen]; exact inv.owed_up_len_le, ?_⟩
         · rw [hst]; simp only [Std.bind_ok, uncurry_apply_pair, array_as_mut_eq, ho_mut, hlen2, lift,
             ↓reduceIte, hrec]
@@ -1856,8 +1862,9 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       rw [inv.owed_up_eq]
       simp [ringElems]
     have length := congrArg List.length hs'_upeq
-    by_cases ordinary : s.owed_up_len.val < 16
-    · have room : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
+    by_cases ordinary : s.owed_up_len.val < s.upward_notices.val
+    · have upCap := inv.upward_notices_le
+      have room : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) = false := by
         simp [inv.maxOwedUp_eq, oldLength, Nat.not_le.mpr ordinary]
       have single : reports.length ≤ 1 := by
         dsimp only [reports]

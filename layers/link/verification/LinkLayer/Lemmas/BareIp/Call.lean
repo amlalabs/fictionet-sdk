@@ -124,7 +124,7 @@ private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : Array
       rw [List.filter_eq_self]; intro o ho; rw [inv.own_eq, List.mem_map] at ho
       obtain ⟨x, hx, rfl⟩ := ho; simp [bne_iff_ne]; intro heq'; exact hnmem x hx (ip6Of_inj heq')
     have hs_due : { s with nd := { s.nd with own := s.nd.own, own_len := s.nd.own_len, generation := s.nd.generation }, due := core.num.U64.MAX } = s := by
-      have hd := inv.due_max; cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ => cases nd0; simp only at hd; subst hd; rfl
+      have hd := inv.due_max; cases s with | mk _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; simp only at hd; subst hd; rfl
     exact ⟨s, rfl, hs_due.symm, le_refl _, hflt_s.symm, by
       have hqe : { q with nd := { q.nd with own := q.nd.own.filter (fun o => o.address != ip6Of addr) } } = q := by
         rw [hflt_q]
@@ -370,8 +370,9 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 dest_next := s1.nd.dest_next },
               owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
               owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
+              upward_notices := s1.upward_notices,
               now := s1.now, due := s1.due, arp_due := s1.arp_due } : ArrayLink) = s1 := by
-            cases s1 with | mk m _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ =>
+            cases s1 with | mk m _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
               cases nd0; simp only at hm1 hen1; subst hm1 hen1; rfl
           simp only [hm1, hen1, Std.bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hs1_re]
           have hnew_own : discovery.Link.new_own Mem s1 s.now addr anyc =
@@ -409,15 +410,21 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           let s2 : ArrayLink := { s1 with nd := { s1.nd with own := arr1, own_len := l1, generation := core.num.U64.wrapping_add s1.nd.generation 1#u64 } }
           obtain ⟨_, s3, owe_up_any_post⟩ :=
             LinkLayerNdCore.owe_up_any_spec s2 (.Address (.Assigned addr)) inv1.owed_up_start_lt
-              (Nat.le_trans inv1.owed_up_len_le (by decide))
+              (Nat.le_trans inv1.owed_up_len_le (Nat.le_trans inv1.upward_notices_le (by decide)))
+              (Nat.le_trans inv1.upward_notices_le (by decide))
           have howe := owe_up_any_post.run
           have hs3_st := owe_up_any_post.start_eq
           have hs3_eq := owe_up_any_post.frame
           have hs3_ring := owe_up_any_post.ring
-          have hs3_le : s3.owed_up_len.val ≤ 16 := by
-            have inputBound : s2.owed_up_len.val ≤ 16 := inv1.owed_up_len_le
+          have hs3_le : s3.owed_up_len.val ≤ s3.upward_notices.val := by
+            have s2Up : s2.upward_notices = s.upward_notices := by dsimp only [s2]; rw [hs1_eq]
+            have inputBound : s2.owed_up_len.val ≤ s.upward_notices.val := by
+              rw [← s2Up]; exact inv1.owed_up_len_le
+            have upEq : s3.upward_notices = s.upward_notices := by rw [hs3_eq, s2Up]
             have length := congrArg List.length hs3_ring
-            by_cases room : s2.owed_up_len.val < 16
+            rw [s2Up] at length
+            rw [upEq]
+            by_cases room : s2.owed_up_len.val < s.upward_notices.val
             · simp [ringElems, _root_.Link.Calls.pushOwedUp, Nat.not_le.mpr room] at length
               omega
             · simp [ringElems, _root_.Link.Calls.pushOwedUp, Nat.le_of_not_gt room] at length
@@ -494,12 +501,12 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                     change own' = (arr1.val.take l1.val).map _
                     rw [htake1, List.map_append, List.map_singleton, ← inv1.own_eq]
                   case owedUpLenLe =>
-                    exact hs3_le
+                    rw [← hs3_eq]; exact hs3_le
                   case owedUpEq =>
                     change _root_.Link.Calls.pushOwedUp c.maxOwedUp q.nd.owedUp [.report rep] =
                       (ringElems s3.owed_up.val s2.owed_up_start.val s3.owed_up_len.val 32).map readOwedUp
-                    rw [← hs3_st, hs3_ring, inv.maxOwedUp_eq]; dsimp only [s2]
-                    rw [← inv1.owed_up_eq]; rfl))
+                    rw [← hs3_st, hs3_ring, inv.maxOwedUp_eq]; dsimp only [s2]; rw [hs1_eq]
+                    rw [← inv.owed_up_eq]; rfl))
           refine ⟨s3, own', [rep], q', ?_, hst, inv3⟩
           rw [array_as_mut_eq, Std.bind_ok]; simp only [uncurry_apply_pair]
           rw [ho_mut, Std.bind_ok]; simp only [uncurry_apply_pair]
@@ -754,6 +761,7 @@ theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
       obtain ⟨rfl, rfl⟩ := run
       exact ⟨empty, rfl⟩
     · rw [ite_eq_right empty] at run
+      obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
       obtain ⟨item, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
       obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
       obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run

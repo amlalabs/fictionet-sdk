@@ -38,25 +38,25 @@ export Machines (callNow call_time_eq callNow_val callNow_of_lt callNow_callNow 
 
 /-- `memory::Arrays`'s `Memory` instance. -/
 abbrev Mem :=
-  memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+  memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
 
 /-- `Link<Arrays>`. -/
 abbrev ArrayLink :=
   fictionet_layer_link.Link memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
     (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
-    (Std.Array Owed 8#usize)
+    (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
 /-- `Nd<Arrays>`. -/
 abbrev ArrayNd :=
   nd.Nd memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
     (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
-    (Std.Array Owed 8#usize)
+    (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
 /-- `Arenas<Arrays>`. -/
 abbrev ArrayArenas :=
   memory.Arenas memory.Arrays (Std.Array U32 4#usize) (Std.Array Neighbour 8#usize)
     (Std.Array nd.Own 4#usize) (Std.Array nd.Neighbour6 8#usize) (Std.Array nd.Router6 2#usize)
-    (Std.Array Owed 8#usize)
+    (Std.Array Owed 8#usize) (Std.Array OwedUp 32#usize)
 
 /-- `Takes` instance for `ArrayLink`. -/
 abbrev linkTakes :=
@@ -101,6 +101,11 @@ instance : Inhabited OwedUp := ⟨NOTHING_UP⟩
     Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref a = ok a.to_slice := rfl
 @[simp] theorem mem_owed_mut (a : Std.Array Owed 8#usize) :
     Mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut a =
+      Array.Insts.CoreConvertAsMutSlice.as_mut a := rfl
+@[simp] theorem mem_owed_up_ref (a : Std.Array OwedUp 32#usize) :
+    Mem.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref a = ok a.to_slice := rfl
+@[simp] theorem mem_owed_up_mut (a : Std.Array OwedUp 32#usize) :
+    Mem.coreconvertAsMutSelf_OwedUpSliceOwedUpInst.as_mut a =
       Array.Insts.CoreConvertAsMutSlice.as_mut a := rfl
 
 @[simp] theorem to_slice_mut_val {α : Type} {n : Usize} (a : Std.Array α n) (s : Slice α)
@@ -411,21 +416,12 @@ theorem after_spec (at' size : Usize) (h : at'.val < size.val) (hsize : size.val
       rw [this, Nat.mod_self]; rfl
   exact LinkStationSend.ok_of_spec sp
 
-theorem resolution_notices_spec : RESOLUTION_NOTICES = ok 16#usize := by
-  unfold RESOLUTION_NOTICES NEIGHBOURS nd.NEIGHBOURS6
-  obtain ⟨sum, run, value⟩ := LinkStationSend.ok_of_spec
-    (Usize.add_spec (x := 8#usize) (y := 8#usize) (by scalar_tac))
-  have exactSum : sum = 16#usize := by scalar_tac
-  simpa only [exactSum] using run
-
-theorem up_capacity_spec : UP_CAPACITY = ok 32#usize := by
-  unfold UP_CAPACITY
-  rw [resolution_notices_spec, Std.bind_ok]
-  unfold OWED_UP
-  obtain ⟨sum, run, value⟩ := LinkStationSend.ok_of_spec
-    (Usize.add_spec (x := 16#usize) (y := 16#usize) (by scalar_tac))
-  have exactSum : sum = 32#usize := by scalar_tac
-  simpa only [exactSum] using run
+theorem up_capacity_spec (s : ArrayLink) :
+    fictionet_layer_link.Link.up_capacity Mem s = ok 32#usize := by
+  unfold fictionet_layer_link.Link.up_capacity
+  simp only [array_as_ref_eq, Std.bind_ok, ok.injEq]
+  apply UScalar.eq_of_val_eq
+  simp [Slice.len, Array.val_to_slice, s.owed_up.property]
 
 theorem advance_spec (s : ArrayLink) (now : U64) :
     fictionet_layer_link.Link.advance Mem s now =
@@ -495,7 +491,7 @@ theorem fail_due_arp_skip (s : ArrayLink) (t : U64) (index : Usize) (row : Neigh
           have room : ¬ (s.owed_up_len < 32#usize) := by
             scalar_tac
           rw [ite_eq_right room]
-        simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, up_capacity_spec, refuse, add]
+        simp only [Std.bind_ok, attempts, elapsed, ↓reduceIte, up_capacity_spec s, refuse, add]
         change (ok s >>= fun state => fictionet_layer_link.Link.fail_due_arp_loop Mem state t next) = _
         simp only [Bind.bind, Std.bind_ok]
     · simp only [Std.bind_ok, attempts, ↓reduceIte, add]

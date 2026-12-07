@@ -27,7 +27,7 @@ namespace fictionet_stack
 def Stack.advance_link_now (self : Stack) : Result Stack := do
   let l ←
     fictionet_layer_link.Link.advance
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
       self.link self.last_now
   ok { self with link := l }
 

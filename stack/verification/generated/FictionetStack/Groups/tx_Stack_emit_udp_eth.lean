@@ -70,7 +70,7 @@ def tx.Stack.emit_udp_eth
         { «end» := plan.total }
     let (l, s5) ←
       fictionet_layer_link.Link.wrap_resolved
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
         self.link self.last_now plan.link_request plan.mac s4
     let (out3, b) ←
       match plan.link_request.next_hop with

@@ -172,6 +172,7 @@ private theorem solicited_non_assigned_spec {c : _root_.Link.Calls.Config}
           rw [hs_dad_own, List.getElem?_set_self (by omega)]
         obtain ⟨s', found_duplicate_post⟩ :=
           LinkLayerNdCore.found_duplicate_spec s_dad idx o_dad hidx4 hs_dad_get inv.owed_up_start_lt hup_len
+            (Nat.le_trans inv.upward_notices_le (by decide))
         have hfd_ok := found_duplicate_post.run
         have hs'_eq := found_duplicate_post.frame
         have hown_val' := found_duplicate_post.own_set
@@ -185,7 +186,7 @@ private theorem solicited_non_assigned_spec {c : _root_.Link.Calls.Config}
             s.nd.own.val.set idx.val { o with dad := { o.dad with received := 1#u32 }, state := .Duplicate, deadline := core.num.U64.MAX } := by
           rw [hown_val', hs_dad_own, List.set_set]
         have hup_ring_s : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-            _root_.Link.Calls.pushOwedUp (some 16)
+            _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
               ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
               [readOwedUp (OwedUp.Address (.Duplicate o.address false))] := by
           simpa [s_dad, o_dad] using hup_ring'

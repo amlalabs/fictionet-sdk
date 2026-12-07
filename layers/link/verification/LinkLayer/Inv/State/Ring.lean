@@ -104,23 +104,27 @@ theorem queue_up_spec (s : ArrayLink) (item : OwedUp) (limit : Usize)
       rw [Nat.mod_eq_of_lt hlt32]; omega
   have hat1_32 : at1.val < 32 := by rw [hat1v]; omega
   have size : s.owed_up.val.length = 32 := s.owed_up.property
-  obtain ⟨arr1, harr1, harr1v⟩ := LinkStationSend.ok_of_spec
-    (Array.update_spec s.owed_up at1 item (by simpa [size] using hat1_32))
+  obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
+    (Slice.update_spec s.owed_up.to_slice at1 item (by simp [Slice.length, Array.val_to_slice, size]; exact hat1_32))
   obtain ⟨len1, hlen1, hlen1v⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
-  let s' : ArrayLink := { s with owed_up := arr1, owed_up_len := len1 }
+  let s' : ArrayLink := { s with owed_up := arrayMutBack s.owed_up pl1, owed_up_len := len1 }
   refine ⟨s', { run := ?_, start_eq := rfl, len_eq := by scalar_tac, frame := rfl, ring := ?_ }⟩
   · unfold fictionet_layer_link.Link.queue_up
     rw [ite_eq_left_of_eq_true _ _ (eq_true hlt)]
-    rw [hat, Std.bind_ok, up_capacity_spec, Std.bind_ok]
+    rw [up_capacity_spec s, Std.bind_ok, hat, Std.bind_ok]
     rw [hat1, Std.bind_ok]
-    rw [harr1, Std.bind_ok]
+    rw [mem_owed_up_mut, array_as_mut_eq, Std.bind_ok]
+    simp only [uncurry_apply_pair]
+    rw [hpl1, Std.bind_ok]
     rw [hlen1, Std.bind_ok]
   have hbv : s'.owed_up.val = s.owed_up.val.set ((s.owed_up_start.val + s.owed_up_len.val) % 32) item := by
-    change arr1.val = _
-    have setValue : (s.owed_up.set at1 item).val = s.owed_up.val.set at1.val item := by
-      simp [Std.Array.set]
-    rw [harr1v, setValue, hat1v]
+    change (arrayMutBack s.owed_up pl1).val = _
+    have setValue : (s.owed_up.to_slice.set at1 item).val = s.owed_up.val.set at1.val item := by
+      simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
+    have hpl1_val : pl1.val = s.owed_up.val.set at1.val item := by
+      rw [hpl1v, setValue]
+    rw [arrayMutBack_val s.owed_up pl1 (by rw [hpl1_val, List.length_set, size]; rfl), hpl1_val, hat1v]
   have hlen_eq : s'.owed_up_len.val = s.owed_up_len.val + 1 := by scalar_tac
   rw [hbv, hlen_eq]
   exact ringElems_push s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 item s.owed_up.property hs (by omega)
@@ -134,12 +138,14 @@ structure OweUpSpecPost (s : ArrayLink) (item : OwedUp) (s' : ArrayLink) : Prop 
   ring : ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32 =
       ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32 ++ [item]
 
-/-- Ordinary notices use the original admission threshold and the shared FIFO. -/
+/-- Ordinary notices use the configured admission threshold and the shared FIFO. -/
 theorem owe_up_spec (s : ArrayLink) (item : OwedUp)
-    (hs : s.owed_up_start.val < 32) (hlen : s.owed_up_len.val < 16) :
+    (hs : s.owed_up_start.val < 32)
+    (hcap : s.upward_notices.val ≤ 32)
+    (hlen : s.owed_up_len.val < s.upward_notices.val) :
     ∃ s', OweUpSpecPost s item s' := by
   obtain ⟨s', post⟩ :=
-    queue_up_spec s item OWED_UP hs (by simp [OWED_UP]) (by simpa [OWED_UP] using hlen)
+    queue_up_spec s item s.upward_notices hs hcap hlen
   refine ⟨s', { run := ?_, start_eq := post.start_eq, len_eq := post.len_eq,
                 frame := post.frame, ring := post.ring }⟩
   unfold fictionet_layer_link.Link.owe_up
@@ -220,7 +226,7 @@ theorem fail_due_arp_step (s : ArrayLink) (now : U64) (index : Usize) (row : Nei
                            items := queue }⟩
   · rw [fictionet_layer_link.Link.fail_due_arp_loop.eq_1, length, Std.bind_ok, ite_eq_left atEntry]
     simp only [array_as_ref_eq, Std.bind_ok, readResult, readRow, pending, attempts, elapsed,
-      up_capacity_spec, queuedRun, add, ↓reduceIte, lift]
+      up_capacity_spec s, queuedRun, add, ↓reduceIte, lift]
     simp only [array_as_mut_eq, Std.bind_ok]
     change ((if true = true then do
           let (current, replace) ← queued.neighbours.to_slice.index_mut_usize index
@@ -548,35 +554,69 @@ private theorem count_nd_resolutions (s : ArrayLink) :
 theorem has_resolution_credit_spec (s : ArrayLink) (ipv6 : Bool)
     (width : s.owed_up_len.val ≤ 32) :
     Link.has_resolution_credit Mem s ipv6 = ok (decide (
-      (ipv6 = true ∨ pendingArpCount s < 15) ∧
-      pendingArpCount s + pendingNdCount s < 16 ∧
-      s.owed_up_len.val + pendingArpCount s + pendingNdCount s < 32)) := by
+      (let reserve := if !ipv6 && pendingNdCount s = 0 then 1 else 0
+       pendingArpCount s + pendingNdCount s + reserve < 16 ∧
+       s.owed_up_len.val + pendingArpCount s + pendingNdCount s + reserve < 32))) := by
   obtain ⟨arp, arpRun, arpVal⟩ := count_arp_resolutions s
   obtain ⟨nd, ndRun, ndVal⟩ := count_nd_resolutions s
   have arpBound := pending_arp_count_le s
   have ndBound := pending_nd_count_le s
   obtain ⟨sum, sumRun, sumVal⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := arp) (y := nd) (by scalar_tac))
-  obtain ⟨used, usedRun, usedVal⟩ := LinkStationSend.ok_of_spec
+  let reserveU : Usize := if !ipv6 && nd = 0#usize then 1#usize else 0#usize
+  have reserveRun :
+      (if (¬ ipv6) && (nd = 0#usize) then ok 1#usize else ok 0#usize) = ok reserveU := by
+    cases ipv6 <;> by_cases hnd : nd = 0#usize <;> simp [reserveU, hnd]
+  have reserveBound : reserveU.val ≤ 1 := by
+    dsimp [reserveU]
+    split_ifs <;> decide
+  have h0 : (0#usize).val = 0 := rfl
+  have h16 : (16#usize).val = 16 := rfl
+  have h32 : (32#usize).val = 32 := rfl
+  have reserveEq : reserveU.val = (if !ipv6 && pendingNdCount s = 0 then 1 else 0) := by
+    dsimp [reserveU]
+    have hnd0 : nd = 0#usize ↔ pendingNdCount s = 0 := by
+      constructor <;> intro h
+      · rw [← ndVal, h]; rfl
+      · apply UScalar.eq_of_val_eq; rw [ndVal, h, h0]
+    cases ipv6 <;> by_cases h : nd = 0#usize <;> simp [h, hnd0.mp];
+      simp [mt hnd0.mpr, h]
+  obtain ⟨totalPending, totalPendingRun, totalPendingVal⟩ := LinkStationSend.ok_of_spec
+    (Usize.add_spec (x := sum) (y := reserveU) (by scalar_tac))
+  obtain ⟨used0, used0Run, used0Val⟩ := LinkStationSend.ok_of_spec
     (Usize.add_spec (x := s.owed_up_len) (y := sum) (by scalar_tac))
-  obtain ⟨arpMax, arpMaxRun, arpMaxVal⟩ := LinkStationSend.ok_of_spec
-    (Usize.sub_spec (x := 16#usize) (y := 1#usize) (by scalar_tac))
-  have arpLimit : (arp < arpMax) ↔ pendingArpCount s < 15 := by
-    change arp.val < arpMax.val ↔ pendingArpCount s < 15
-    scalar_tac
-  have liveLimit : (sum < 16#usize) ↔ pendingArpCount s + pendingNdCount s < 16 := by
-    change sum.val < (16#usize).val ↔ _
-    scalar_tac
+  obtain ⟨used, usedRun, usedVal⟩ := LinkStationSend.ok_of_spec
+    (Usize.add_spec (x := used0) (y := reserveU) (by scalar_tac))
+  have liveLimit : (totalPending < 16#usize) ↔
+      pendingArpCount s + pendingNdCount s + (if !ipv6 && pendingNdCount s = 0 then 1 else 0) < 16 := by
+    change totalPending.val < (16#usize).val ↔ _
+    rw [h16]; omega
   have physicalLimit :
-      (used < 32#usize) ↔ s.owed_up_len.val + pendingArpCount s + pendingNdCount s < 32 := by
+      (used < 32#usize) ↔
+      s.owed_up_len.val + pendingArpCount s + pendingNdCount s +
+        (if !ipv6 && pendingNdCount s = 0 then 1 else 0) < 32 := by
     change used.val < (32#usize).val ↔ _
-    scalar_tac
+    rw [h32]; omega
+  have cacheSliceLen : (Slice.len s.nd.cache.to_slice).val = 8 := by
+    simp [Slice.len, Array.val_to_slice, s.nd.cache.property]
+  have nbSliceLen : (Slice.len s.neighbours.to_slice).val = 8 := by
+    simp [Slice.len, Array.val_to_slice, s.neighbours.property]
+  obtain ⟨credits, creditsRun, creditsVal⟩ := LinkStationSend.ok_of_spec
+    (Usize.add_spec (x := Slice.len s.neighbours.to_slice) (y := Slice.len s.nd.cache.to_slice)
+      (by scalar_tac))
+  have creditsEq : credits = 16#usize := UScalar.eq_of_val_eq (by rw [h16]; omega)
   unfold Link.has_resolution_credit
-  simp only [array_as_ref_eq, Std.bind_ok, arpRun, ndRun, sumRun,
-    resolution_notices_spec, arpMaxRun, usedRun, up_capacity_spec]
-  cases ipv6 <;> simp [arpLimit, liveLimit, physicalLimit]
-  all_goals split <;> simp_all
-  all_goals split <;> simp_all
+  rw [mem_nb_ref, Std.bind_ok, arpRun, Std.bind_ok]
+  rw [mem_cache_ref, Std.bind_ok, ndRun, Std.bind_ok]
+  rw [sumRun, Std.bind_ok, reserveRun, Std.bind_ok]
+  dsimp only
+  rw [creditsRun, Std.bind_ok, creditsEq, totalPendingRun, Std.bind_ok]
+  by_cases hlt : totalPending < 16#usize
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hlt), used0Run, Std.bind_ok, usedRun, Std.bind_ok,
+      up_capacity_spec, Std.bind_ok, ok.injEq, decide_eq_decide]
+    exact ⟨fun h => ⟨liveLimit.mp hlt, physicalLimit.mp h⟩, fun ⟨_, h⟩ => physicalLimit.mpr h⟩
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hlt), ok.injEq, eq_comm, decide_eq_false_iff_not]
+    exact fun ⟨hp1, _⟩ => hlt (liveLimit.mpr hp1)
 
 theorem pending_arp_count_lt_of_available_slot {s : ArrayLink} {row : Neighbour}
     (member : row ∈ s.neighbours.val) (notPending : isPendingArp row = false) :
@@ -604,7 +644,11 @@ theorem denied_resolution_has_upward_work {s : ArrayLink} {ipv6 : Bool}
   rw [has_resolution_credit_spec s ipv6 width, ok.injEq, decide_eq_false_iff_not] at denied
   by_contra noWork
   apply denied
-  cases ipv6 <;> simp_all <;> omega
+  cases ipv6
+  · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, decide_eq_true_eq] at available denied
+    split_ifs at denied <;> omega
+  · simp only [↓reduceIte, Bool.not_true, Bool.false_and, Bool.false_eq_true] at available denied
+    omega
 
 /-- Once the native admission guard succeeds, a single new live row can
 use its reservation without displacing any previously admitted report. -/
@@ -618,7 +662,7 @@ theorem ResolutionCapacity.admitted {s after : ArrayLink} {ipv6 : Bool}
   rw [has_resolution_credit_spec s ipv6 width, ok.injEq, decide_eq_true_eq] at guard
   unfold ResolutionCapacity
   rw [sameLength]
-  have available := guard.2.2
+  have available := guard.2
   omega
 
 /-! ## Conversions between translated interface types and `Link.Calls` -/
@@ -742,7 +786,18 @@ theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp
   rw [ite_eq_right arpNotDue, Std.bind_ok]
   have empty : core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-  cases item <;> simp [hasHead, head, up_capacity_spec, advance, shorten, empty, queuedNotice, lift, Std.bind_ok]
+  have headSlice : Slice.index_usize s.owed_up.to_slice s.owed_up_start = ok item := by
+    obtain ⟨item', hslice, hslice_v⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_usize_spec s.owed_up.to_slice s.owed_up_start
+        (by simpa [Slice.length, Array.val_to_slice, s.owed_up.property] using start))
+    obtain ⟨item'', harr, harr_v⟩ := LinkStationSend.ok_of_spec
+      (Std.Array.index_usize_spec s.owed_up s.owed_up_start
+        (by simpa [s.owed_up.property] using start))
+    rw [head, ok.injEq] at harr
+    subst harr
+    simp only [Array.val_to_slice] at hslice_v
+    rw [hslice, hslice_v, ← harr_v]
+  cases item <;> simp [hasHead, headSlice, up_capacity_spec, advance, shorten, empty, queuedNotice, lift, Std.bind_ok]
 
 /-- `Address4Request` to `StackBoundary.Address4Request`. -/
 def readAddress4Request : fictionet_interface_packets.Address4Request → StackBoundary.Address4Request
@@ -845,7 +900,8 @@ def linkApi : Machines.Calls.Api ArrayLink fictionet_interface_packets.LinkCall
 `ReachableTime` `reachable`, holding a failed neighbour `unreachable`
 milliseconds. -/
 def linkCfg (address : Std.Array U8 6#usize)
-    (individual : _root_.Link.Eth.isGroup (macOf address) = false) (reachable unreachable : Nat) :
+    (individual : _root_.Link.Eth.isGroup (macOf address) = false)
+    (reachable unreachable upwardNotices : Nat) :
     _root_.Link.Calls.Config where
   station :=
     { st := ⟨_root_.Link.Arp.hrdEthernet, address.val.map _root_.Link.ofWire, []⟩
@@ -861,7 +917,7 @@ def linkCfg (address : Std.Array U8 6#usize)
   bareIp := false
   maxAddrs4 := some 4
   maxAddrs6 := some 4
-  maxOwedUp := some 16
+  maxOwedUp := some upwardNotices
   maxResolutionOwedUp := some 32
   supportsLifetimes := false
   unreachableMs := unreachable
@@ -871,11 +927,12 @@ individual and the first `sample_from` on the source's stream returns `rm`. -/
 theorem linkCfg_eq_linkLayerConfig (address : Std.Array U8 6#usize)
     (source : fictionet_core.entropy.NdSource)
     (individual : _root_.Link.Eth.isGroup (macOf address) = false)
-    (rm unreachable : U64) (st' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
+    (rm unreachable : U64) (upwardNotices : Usize)
+    (st' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (hsam : (do let r ← source.into_stream; nd.sample_from r nd.REACHABLE_TIME_MS) = ok (rm, st')) :
-    linkCfg address individual rm.val unreachable.val =
+    linkCfg address individual rm.val unreachable.val upwardNotices.val =
       _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS unreachable
-        nd.REACHABLE_TIME_MS := by
+        upwardNotices nd.REACHABLE_TIME_MS := by
   have hmac : _root_.Link.Calls.linkMacOrDefault address = macOf address :=
     _root_.Link.Calls.linkMacOrDefault_eq_of_individual address individual
   have hkeep : max 1 KEEP_MS.val = KEEP_MS.val := by simp [KEEP_MS]

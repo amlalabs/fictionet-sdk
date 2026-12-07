@@ -18,7 +18,7 @@ open Aeneas Aeneas.Std Result fictionet_stack
 namespace StackDifftestAcceptance
 
 abbrev LinkMem :=
-  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8
+  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayOwed8ArrayOwedUp32
 
 abbrev ArrayLink :=
   fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
@@ -26,7 +26,7 @@ abbrev ArrayLink :=
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
     (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
     (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-    (Std.Array fictionet_layer_link.Owed 8#usize)
+    (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
 abbrev ArrayIp :=
   fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
@@ -84,6 +84,7 @@ def baseLink : ArrayLink :=
     owed_up := Std.Array.repeat 32#usize fictionet_layer_link.NOTHING_UP
     owed_up_start := 0#usize
     owed_up_len := 0#usize
+    upward_notices := 16#usize
     now := 1000#u64
     due := core.num.U64.MAX
     arp_due := core.num.U64.MAX }
@@ -284,7 +285,7 @@ private theorem unresolved_ready_offset :
     simp only [Result.ok.injEq] at hok
     subst hok
     simp [stackWithOwedUp] at hup0)
-  (pin := 1465848184521254398)
+  (pin := 6025276153406526494)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -298,7 +299,7 @@ private theorem unresolved_ready_offset :
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 1073027094927812521)
+  (pin := 3449523419894446577)
 
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
@@ -313,7 +314,7 @@ private theorem unresolved_ready_offset :
     rw [unresolved_ready_offset, Result.ok.injEq] at hoff
     subst hoff
     simp [stackWithUnresolvedNd] at hlt)
-  (pin := 15053625282638255746)
+  (pin := 7240526395379662829)
 
 /-! ### 4A. `short_eth_accepts_complete_arp_rfc` — Mutant A (pre-fix drop of 42B ARP) -/
 
@@ -380,7 +381,7 @@ private theorem want_wake_ip_wake :
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 17514567179976183716)
+  (pin := 5305006897495083770)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 

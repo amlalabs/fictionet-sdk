@@ -25,7 +25,7 @@ namespace LinkBareIpFrame
 
 /-- One field of `BareIpInv`. -/
 inductive BareFld where
-  | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | supportsLifetimesEq
+  | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | upwardNoticesLe | supportsLifetimesEq
   | medium | receiveLimitEq | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
   | addrs4Eq | nbEmpty | arpDueMax | keepMsPos | ndCacheNone | ndRoutersNone
   | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Enabled
@@ -41,7 +41,8 @@ def BareFld.reads : BareFld → List Part
   | .transmitsZero => []
   | .maxAddrs4Eq => []
   | .maxAddrs6Eq => []
-  | .maxOwedUpEq => []
+  | .maxOwedUpEq => [.upwardNotices]
+  | .upwardNoticesLe => [.upwardNotices]
   | .supportsLifetimesEq => []
   | .medium => [.medium]
   | .receiveLimitEq => [.receiveLimit]
@@ -83,7 +84,7 @@ def BareFld.reads : BareFld → List Part
   | .owedStartLt => [.owedStart]
   | .owedLenZero => [.owedLen]
   | .owedUpStartLt => [.owedUpStart]
-  | .owedUpLenLe => [.owedUpLen]
+  | .owedUpLenLe => [.owedUpLen, .upwardNotices]
   | .owedUpEq => [.owedUp, .owedUpStart, .owedUpLen]
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
@@ -93,6 +94,7 @@ def BareFld.specReads : BareFld → List SpecPart
   | .maxAddrs4Eq => []
   | .maxAddrs6Eq => []
   | .maxOwedUpEq => []
+  | .upwardNoticesLe => []
   | .supportsLifetimesEq => []
   | .medium => []
   | .receiveLimitEq => []
@@ -148,7 +150,8 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .transmitsZero => c.transmits = 0
   | .maxAddrs4Eq => c.maxAddrs4 = some 4
   | .maxAddrs6Eq => c.maxAddrs6 = some 4
-  | .maxOwedUpEq => c.maxOwedUp = some 16
+  | .maxOwedUpEq => c.maxOwedUp = some s.upward_notices.val
+  | .upwardNoticesLe => s.upward_notices.val ≤ 16
   | .supportsLifetimesEq => c.supportsLifetimes = false
   | .medium => s.medium = .Ip
   | .receiveLimitEq => s.receive_limit = core.num.Usize.MAX
@@ -192,7 +195,7 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .owedStartLt => s.owed_start.val < 8
   | .owedLenZero => s.owed_len = 0#usize
   | .owedUpStartLt => s.owed_up_start.val < 32
-  | .owedUpLenLe => s.owed_up_len.val ≤ 16
+  | .owedUpLenLe => s.owed_up_len.val ≤ s.upward_notices.val
   | .owedUpEq => q.nd.owedUp = (ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp
 
 /-- Every field holds of a state satisfying `BareIpInv`. -/
@@ -206,6 +209,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | maxAddrs4Eq => exact h.maxAddrs4_eq
   | maxAddrs6Eq => exact h.maxAddrs6_eq
   | maxOwedUpEq => exact h.maxOwedUp_eq
+  | upwardNoticesLe => exact h.upward_notices_le
   | supportsLifetimesEq => exact h.supportsLifetimes_eq
   | medium => exact h.medium
   | receiveLimitEq => exact h.receive_limit_eq
@@ -269,7 +273,14 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [BareFld.holds] at h ⊢
     exact h
   | maxOwedUpEq =>
+    have e0 : s'.upward_notices = s.upward_notices := ha .upwardNotices (by decide)
     simp only [BareFld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | upwardNoticesLe =>
+    have e0 : s'.upward_notices = s.upward_notices := ha .upwardNotices (by decide)
+    simp only [BareFld.holds] at h ⊢
+    simp only [e0]
     exact h
   | supportsLifetimesEq =>
     simp only [BareFld.holds] at h ⊢
@@ -484,8 +495,9 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     exact h
   | owedUpLenLe =>
     have e0 : s'.owed_up_len = s.owed_up_len := ha .owedUpLen (by decide)
+    have e1 : s'.upward_notices = s.upward_notices := ha .upwardNotices (by decide)
     simp only [BareFld.holds] at h ⊢
-    simp only [e0]
+    simp only [e0, e1]
     exact h
   | owedUpEq =>
     have e0 : s'.owed_up = s.owed_up := ha .owedUp (by decide)
@@ -507,6 +519,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         maxAddrs4_eq := h .maxAddrs4Eq
         maxAddrs6_eq := h .maxAddrs6Eq
         maxOwedUp_eq := h .maxOwedUpEq
+        upward_notices_le := h .upwardNoticesLe
         supportsLifetimes_eq := h .supportsLifetimesEq
         medium := h .medium
         receive_limit_eq := h .receiveLimitEq

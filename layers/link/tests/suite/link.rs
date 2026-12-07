@@ -591,6 +591,7 @@ impl fictionet_layer_link::Memory for Heap {
     type Neighbours6 = Vec<fictionet_layer_link::nd::Neighbour6>;
     type Routers6 = Vec<fictionet_layer_link::nd::Router6>;
     type Owed = Vec<fictionet_layer_link::Owed>;
+    type OwedUp = Vec<fictionet_layer_link::OwedUp>;
 }
 
 /// Arenas of vectors with the places `layout` gives for `config`, less
@@ -605,6 +606,7 @@ fn heap(config: &Config, short: Option<usize>) -> Arenas<Heap> {
         neighbours6: vec![fictionet_layer_link::nd::NO_NEIGHBOUR6; less(need.neighbours6, 3)],
         routers6: vec![fictionet_layer_link::nd::NO_ROUTER6; less(need.routers6, 4)],
         owed: vec![fictionet_layer_link::NOTHING_OWED; less(need.owed, 5)],
+        owed_up: vec![fictionet_layer_link::NOTHING_UP; less(need.owed_up, 6)],
     }
 }
 
@@ -620,13 +622,14 @@ fn arenas_smaller_than_the_layout_are_refused() {
         neighbours6: 2,
         routers6: 2,
         owed: 2,
+        upward_notices: 2,
         ..Config::DEFAULT
     };
     let make = |a: Arenas<Heap>| {
         Link::new(&config, a, Medium::Ethernet, OURS, super::nd_source(1)).is_some()
     };
     assert!(make(heap(&config, None)));
-    for arena in 0..6 {
+    for arena in 0..7 {
         assert!(!make(heap(&config, Some(arena))), "arena {arena} short");
     }
     let none = Config {
@@ -636,6 +639,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         neighbours6: 0,
         routers6: 0,
         owed: 0,
+        upward_notices: 0,
         ..Config::DEFAULT
     };
     let need = fictionet_layer_link::layout(&none);
@@ -658,6 +662,7 @@ fn the_cache_and_the_ring_are_the_arenas_sizes() {
         neighbours6: 1,
         routers6: 1,
         owed: 2,
+        upward_notices: 2,
         ..Config::DEFAULT
     };
     let mut l = Link::new(

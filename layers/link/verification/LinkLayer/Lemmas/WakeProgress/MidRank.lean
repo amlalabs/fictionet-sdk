@@ -480,6 +480,7 @@ structure PruneOwedLoop0MidRankPostPost (c : _root_.Link.Calls.Config) (s : Arra
        s'.ipv4_broadcasts,
        s'.neighbours, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
+       s'.upward_notices,
        s'.now, s'.due, s'.arp_due)
   rank : (s' = s ∨ midRank s' + 24 ≤ midRank s)
   now_eq : s'.now = s.now
