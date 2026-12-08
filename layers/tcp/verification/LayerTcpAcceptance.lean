@@ -345,7 +345,7 @@ def defCong : congestion.Congestion :=
 def defRtt : fictionet_core.rtt.Tcp :=
   { estimate := none, rto := 0#u128, backoffs := 0#u8, short_syn_timeout := false }
 def defReopen : conn.ReopenState :=
-  { saved := none, from_tw := false, prev_max := 0#u64 }
+  { from_tw := false, prev_max := 0#u64 }
 /-- The run tables of the example rows: slices of rows, read and written
 in place. -/
 def asRefRuns : core.convert.AsRef (Slice assemble.Run) (Slice assemble.Run) := ⟨fun x => ok x⟩
@@ -2748,14 +2748,14 @@ theorem retransmit_timeout_abort_wit :
       Bool.and_true, ↓reduceIte]
     rw [sat_add_u8_eq 3#u8 1#u8 4#u8 (by decide), seq.FAR_eq, conn.R1_RETRANSMISSIONS_eq]
     decide
-  obtain ⟨_, r, -, closeRun, -⟩ := TcpLayerTopTimersTickRow.close_row_spec asRef asMut asRefRuns asMutRuns
+  have closeRun := TcpEffect.close_row_eq asRef asMut asRefRuns asMutRuns
     (TcpLayerRetransmitTimeout.aborted (TcpLayerRetransmitTimeout.advised r1r2AbortRow)
       { r1r2AbortRow.send_buffer with start := 0#usize, len := 0#usize }
       { r1r2AbortRow.recv_buffer with start := 0#usize, len := 0#usize }
       { r1r2AbortRow.early with len := 0#usize, dropped := 0#u64 }
       { r1r2AbortRow.sacked with len := 0#usize, dropped := 0#u64 })
-  exact ⟨r, (TcpLayerRetransmitTimeout.retransmit_timeout_effect asRef asMut asRefRuns asMutRuns
-    r1r2AbortRow 6000#u64 r).mpr (.close hcl elapsed r2
+  exact ⟨_, (TcpLayerRetransmitTimeout.retransmit_timeout_effect asRef asMut asRefRuns asMutRuns
+    r1r2AbortRow 6000#u64 _).mpr (.close hcl elapsed r2
       (TcpLayerReturnsToListen.returns_to_listen_eq asRef asMut asRefRuns asMutRuns _) rfl
       (TcpEffect.ring_clear_eq _ _ _) (TcpEffect.ring_clear_eq _ _ _)
       (TcpEffect.runs_clear_eq _ _ _) (TcpEffect.runs_clear_eq _ _ _) closeRun)⟩
