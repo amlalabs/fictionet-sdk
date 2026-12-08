@@ -140,7 +140,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     rw [TcpLayerTopTimersDeferred.walkRow_id]
     exact lastRecords_walkRow (hRec i row hs)
   have hRows' : RowsInv mem laws config key (TcpLayerTopTimersDeferred.cleared s t') cs l :=
-    (hRows.keep (fun _ _ hnm => hnm)
+    hRows.keep_same_history
     { count_ok := by
         obtain ⟨n, hn, hle⟩ := hRows.count_ok
         exact ⟨n, hcnt'.trans hn, hle⟩
@@ -183,7 +183,11 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       reopen_saved_sync := fun i row' inc ha => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-        rw [heq]; exact hRows.reopen_saved_sync i row inc ha0 })
+        rw [heq]; exact hRows.reopen_saved_sync i row inc ha0 }
+    (fun i row' inc active => by
+      obtain ⟨row, rfl, old⟩ := hact_back i row' inc active
+      obtain ⟨_, _, walked⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
+      exact ⟨row, old, TcpLayerTopTimersDeferred.walkRow_id i, by rw [walked]⟩)
   have hNB' : NotBeforeInv mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     { rto_floor := fun i row' inc ha => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
