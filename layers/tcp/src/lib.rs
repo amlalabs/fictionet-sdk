@@ -1125,13 +1125,13 @@ impl<M: Memory> Tcp<M> {
         };
         // A SYN that may reopen a TIME-WAIT row (RFC 9293 3.6.1 MAY-2, RFC
         // 6191) goes to a record in LISTEN on the port, as a new connection:
-        // the TIME-WAIT record ends, and the row the user closed never
-        // reopens. With no listener the TIME-WAIT row answers it.
+        // the TIME-WAIT record ends. When no listener can take the SYN,
+        // the TIME-WAIT row handles it.
         // RFC 6191 reads "TCP Timestamps would be enabled for the new
         // incarnation" from the listener's offer, or with none from the
         // row's own. A listener that would answer the SYN with a reset (no
         // room for text, section 3.7.1) does not take it.
-        let Ok((tw_offers, handed)) = self.time_wait_handoff(
+        let (tw_offers, handed) = self.time_wait_handoff(
             at,
             network,
             source_port,
@@ -1139,9 +1139,7 @@ impl<M: Memory> Tcp<M> {
             &seg,
             decoded.options.mss,
             mtu,
-        ) else {
-            return Arrived::Row(at);
-        };
+        );
         let tw = at;
         let at = match handed {
             Some(listener) => listener,
@@ -1327,32 +1325,32 @@ impl<M: Memory> Tcp<M> {
         seg: &Seg,
         mss: Option<u16>,
         mtu: u32,
-    ) -> Result<(bool, Option<usize>), ()> {
+    ) -> (bool, Option<usize>) {
         if !has(seg.flags, SYN) {
-            return Ok((false, None));
+            return (false, None);
         }
         let Some(previous) = self.rows.row(at) else {
-            return Ok((false, None));
+            return (false, None);
         };
         let current_offer = previous.settings.offer_timestamps;
         if !matches!(previous.incarnation.state, State::TimeWait) {
-            return Ok((current_offer, None));
+            return (current_offer, None);
         }
         let Some(listener) = self.find_for_with::<true>(network, source_port, destination_port)
         else {
-            return Ok((current_offer, None));
+            return (current_offer, None);
         };
         let Some(next) = self.rows.row(listener) else {
-            return Ok((current_offer, None));
+            return (current_offer, None);
         };
         let offers = next.settings.offer_timestamps;
         if !previous.may_hand_off_time_wait(seg, offers) {
-            return Ok((offers, None));
+            return (offers, None);
         }
         if self.listen_syn_would_owe_reset_with_mtu(listener, seg, mss, network, mtu) {
-            return Err(());
+            return (current_offer, None);
         }
-        Ok((offers, Some(listener)))
+        (offers, Some(listener))
     }
 
     /// A SYN opening a listener owes a reset when it
