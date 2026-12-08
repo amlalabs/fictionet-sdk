@@ -94,7 +94,7 @@ theorem unsent_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     (uenv : UnsentEnv { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     (act : RxAction) (throttled : Bool)
     (hact : act = .dropSilent ∨ act = .replyAck)
@@ -163,7 +163,7 @@ theorem unsent_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
     (uenv : UnsentEnv { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, refusedRow { row with now := eff } m rs'))
     (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       inc.proto (openRx (offRow { row with now := eff }) eff.val segIn.bytes
