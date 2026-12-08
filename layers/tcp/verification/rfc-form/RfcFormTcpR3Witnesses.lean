@@ -2821,13 +2821,11 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
     simp [cs, hoClampCs, hlen, current, wrapTwInc, htake]
   have hpre0 : (hoNewInc rx (1 : UInt32)).own.take 2 =
       [(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))] := rfl
-  have hcur_new : current (cs 0) 2 = some (inc, hpre0.1) := by
+  have hcur_new : current (cs 0) 2 =
+      some (inc, [(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))]) := by
     have hcur2 : current (cs 0) 2 = some (inc, inc.own.take 2) := by
       simp [cs, hoClampCs, current, inc, hoNewInc, hoListenerEvs]
-    simpa [hpre0] using hcur2
-  have hcur_new' : current (cs 0) 2 =
-      some (inc, [(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))]) := by
-    simpa [hpre0] using hcur_new
+    simpa only [inc, hpre0] using hcur2
   have hho_true : hostHandedOff log cs 0 inc = true := by
     rw [hostHandedOff_singleton_iff log cs 0 inc rfl, hostHandedOffAtOffset_eq_true_iff]
     refine ⟨9, 1, ⟨some p1, none, .entry (.wire (.closed 60 .handOff))⟩, 60, wrapTwInc,
@@ -2842,7 +2840,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
     · decide
     · rfl
     · refine ⟨[(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))],
-        hcur_new', by simp [entries, proj, evOpenPassiveTag], by simp [entries, proj, evOpenPassiveTag, phase],
+        hcur_new, by simp [entries, proj, evOpenPassiveTag], by simp [entries, proj, evOpenPassiveTag, phase],
         by simp [listens, evOpenPassiveTag, entries, lastCall]⟩
   have hhandoffs : HandOffsOk log cs := by
     intro j nm x t hj hev
