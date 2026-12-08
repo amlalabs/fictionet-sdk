@@ -62,8 +62,7 @@ theorem hard_icmp_role_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
     (openedPassively (entries inc.log) && !closeRequestedIn inc.proto) =
       TcpLayerReturnsToListen.returnsToListen row := by
   obtain ⟨_, _, _, _, _, _, _, _, _, opened⟩ := matched.settings_sync
-  rw [opened, closeRequestedIn_of_row matched live wire]
-  change (TcpLayerReturnsToListen.openedPassive row && !(!TcpLayerReturnsToListen.noFin row)) = _
+  rw [opened, TcpLayerReturnsToListen.openedPassive_of_opened, closeRequestedIn_of_row matched live wire]
   simp only [Bool.not_not, TcpLayerReturnsToListen.returnsToListen]
 
 /-- A native SYN-RECEIVED row relistens exactly when it was opened

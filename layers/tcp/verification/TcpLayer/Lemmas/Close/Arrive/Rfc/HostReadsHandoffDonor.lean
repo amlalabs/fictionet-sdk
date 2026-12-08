@@ -93,7 +93,7 @@ theorem hostReads_snoc_handoff_donor
   have present : inc ∈ cs donor := by rw [record]; simp
   obtain ⟨net, network, validEvents, trace⟩ := history.incOk inc present
   have entryLog : entries closed.log = entries inc.log ++ [.wire (.closed t .handOff)] :=
-    entries_extendLast_entry inc (.wire (.closed t .handOff))
+    TcpLayerTopCloseHelpers.entries_extendLast_entry inc (.wire (.closed t .handOff))
   have proto : closed.proto = inc.proto ++ [.closed t .handOff] := by
     change proj (entries closed.log) = _
     rw [entryLog, proj_snoc_closed]
@@ -131,6 +131,8 @@ theorem hostReads_snoc_handoff_donor
     rw [← clock]
     exact hostTime e member oldTime oldClock
   · intro _ p _ held
+    change p ∈ (stateOf (pre ++ [closed]) ((subLog donor log).length + 1)
+      (awaitsAt donor (log ++ [.conn donor x]))).tcbs at held
     rw [count, TcpLayerTopCloseHelpers.stateOf_end_tcbs_empty pre inc x.ev _ ended] at held
     cases held
 
