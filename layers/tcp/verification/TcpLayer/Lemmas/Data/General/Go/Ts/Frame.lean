@@ -252,29 +252,19 @@ theorem take_text_ts_at {c c' : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice
       rw [← (Prod.mk.inj (ok_inj h)).2]
       exact h2.1.trans h1
 
-/-- A reset keeps the Timestamps receive state, except the reset that sends a
-SYN-RECEIVED row reopened from TIME-WAIT back to its saved incarnation. -/
+/-- A reset keeps the Timestamps receive state. -/
 private theorem reset_ts {c d : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM c = ok d) :
     (c.incarnation.state = .SynReceived ∧ (d.state = .TimeWait ∨ d.state = .Closed)) ∨
       tsKeep d = tsKeep c := by
   cases (TcpLayerReset.reset_effect iR iM eR eM c d).mp h with
-  | timeWait synRcvd _ hasSaved restore =>
-    refine Or.inl ⟨synRcvd, ?_⟩
-    have present : c.reopen.saved.isSome = true :=
-      Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
-    obtain ⟨saved, selected⟩ := Option.isSome_iff_exists.mp present
-    change d.incarnation.state = .TimeWait ∨ d.incarnation.state = .Closed
-    rw [TcpLayerTier1.restore_time_wait_at_state iR iM eR eM c d c.now saved selected restore]
-    unfold TcpLayerTier1.restoredTimeWaitState
-    split <;> simp
-  | listen _ _ _ _ listen refresh =>
+  | listen _ _ listen refresh =>
     refine Or.inr ?_
     obtain ⟨_, listened, -, run, shape, -⟩ :=
       TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM c
     obtain rfl := Library.ok_inj (listen.symm.trans run)
     subst shape
     exact (refresh_ts_at iR iM eR eM refresh).1
-  | close _ _ _ _ closeRow _ _ _ _ refresh =>
+  | close _ _ closeRow _ _ _ _ refresh =>
     refine Or.inr ?_
     rw [TcpLayerTopCloseSpec.close_row_spec iR iM eR eM] at closeRow
     obtain rfl := Library.ok_inj closeRow
