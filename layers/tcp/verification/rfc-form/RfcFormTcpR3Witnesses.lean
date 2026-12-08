@@ -3075,8 +3075,8 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
       intro h
       have := congrArg (fun z => z.own.length) h
       simp [scopedHandedInc, laterInc, hoListenerEvs] at this
-    simpa [scopedCs, incPriorLens, incPriorLens.go, Ne.symm hne] using
-      (rfl : [scopedHandedInc.own.length] = [5])
+    have count : scopedHandedInc.own.length = 5 := rfl
+    simp [scopedCs, incPriorLens, incPriorLens.go, Ne.symm hne, count]
   have h4 : hostHandedOff scopedLog scopedCs 0 laterInc = false := by
     apply Bool.eq_false_iff.mpr
     intro h

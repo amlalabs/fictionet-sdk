@@ -91,10 +91,10 @@ theorem listenNext_snoc {pre : List (Inc Message)} {c c' : Inc Message}
     (hc' : ended c'.proto = true → nextStart c'.toConn ≠ .listen) : ListenNext (pre ++ [c']) :=
   listenNext_replace_last h hstart (listenNext_single hc')
 
-/-- Where the log after `c` starts reads only `c`'s start and protocol events. -/
+/-- Where the log after `c` starts follows its final protocol event. -/
 theorem nextStart_congr {c c' : Inc Message} (hproto : c'.proto = c.proto)
-    (hstart : c'.start = c.start) : nextStart c'.toConn = nextStart c.toConn := by
-  unfold nextStart; rw [hproto, hstart]
+    (_sameStart : c'.start = c.start) : nextStart c'.toConn = nextStart c.toConn := by
+  unfold nextStart; rw [hproto]
 
 /-- A log with the start and protocol events of one that does not end toward
 LISTEN does not either. -/
