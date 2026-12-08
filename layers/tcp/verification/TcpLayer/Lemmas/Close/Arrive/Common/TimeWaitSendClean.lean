@@ -693,9 +693,9 @@ theorem time_wait_freshness_history
     unfold TcpProtoSpec.timeWait at phaseTimeWait
     exact (Bool.and_eq_true_iff.mp phaseTimeWait).2
   have finConsumed : recv.finDone = true := by
-    unfold peerFinSeq at finPresent
-    rw [receive] at finPresent
-    cases recv.finDone <;> simp_all
+    cases consumed : recv.finDone
+    · simp [peerFinSeq, receive, consumed] at finPresent
+    · rfl
   have history := reads.1 (slotRecordId i row) active.in_names
   obtain ⟨_, _, _, endpoint⟩ := history.incOk inc (List.mem_of_getLast? active.latest)
   have fin := TcpLayerTopCloseArriveTwSpec.peerFinSeq_eq_next_sub_one
@@ -715,9 +715,9 @@ theorem time_wait_freshness_history
   unfold lastTsVal
   cases timestamp : tsState inc.agreed inc.proto with
   | none =>
-    have exists := timestampExists sent
-    rw [timestamp] at exists
-    cases exists
+    have recorded := timestampExists sent
+    rw [timestamp] at recorded
+    cases recorded
   | some value => exact congrArg some (timestampFields value timestamp).1
 
 theorem timeWait_send_clean
