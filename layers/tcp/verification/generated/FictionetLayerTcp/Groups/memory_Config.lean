@@ -36,6 +36,7 @@ structure memory.Config where
   receive_bytes : Std.Usize
   send_bytes : Std.Usize
   runs : Std.Usize
+  early_runs : Std.Usize
   resets : Std.Usize
 
 /-- [fictionet_layer_tcp::memory::layout]:
@@ -45,8 +46,8 @@ def memory.layout (config : memory.Config) : Result memory.Layout := do
   let per_row ←
     lift (core.num.Usize.saturating_add config.receive_bytes config.send_bytes)
   let i ← memory.sat_mul_usize config.connections per_row
-  let i1 ← memory.sat_mul_usize config.connections 2#usize
-  let i2 ← memory.sat_mul_usize i1 config.runs
+  let i1 ← lift (core.num.Usize.saturating_add config.runs config.early_runs)
+  let i2 ← memory.sat_mul_usize config.connections i1
   ok
     {
       rows := config.connections,
@@ -54,6 +55,7 @@ def memory.layout (config : memory.Config) : Result memory.Layout := do
       send_bytes := config.send_bytes,
       buffer_bytes := i,
       runs := config.runs,
+      early := config.early_runs,
       run_places := i2,
       owed := config.resets
     }

@@ -34,6 +34,7 @@ structure memory.Layout where
   send_bytes : Std.Usize
   buffer_bytes : Std.Usize
   runs : Std.Usize
+  early : Std.Usize
   run_places : Std.Usize
   owed : Std.Usize
 
@@ -70,7 +71,7 @@ def memory.row_fits
       let i4 ←
         assemble.Runs.capacity coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst row.sacked
-      ok ((i3 >= layout.runs) && (i4 >= layout.runs))
+      ok ((i3 >= layout.early) && (i4 >= layout.runs))
 
 /-- [fictionet_layer_tcp::memory::buffers_fit]: loop 0:
     Source: 'layers/tcp/src/memory.rs'

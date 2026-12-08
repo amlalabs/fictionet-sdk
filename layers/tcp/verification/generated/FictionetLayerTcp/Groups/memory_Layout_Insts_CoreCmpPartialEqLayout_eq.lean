@@ -34,8 +34,11 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
         then
           if self.runs = other.runs
           then
-            if self.run_places = other.run_places
-            then ok (self.owed = other.owed)
+            if self.early = other.early
+            then
+              if self.run_places = other.run_places
+              then ok (self.owed = other.owed)
+              else ok false
             else ok false
           else ok false
         else ok false
