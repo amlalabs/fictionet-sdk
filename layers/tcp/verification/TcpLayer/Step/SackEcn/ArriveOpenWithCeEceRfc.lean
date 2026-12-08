@@ -55,15 +55,12 @@ local notation "row⟦" l ", " i "⟧" =>
 
 /-- RFC 3168 §§6.1.3, 6.1.5: when an acceptable, PAWS-valid, non-RST, non-SYN
 segment marked with IP CE (`ce = true`) arrives on an ECN-agreed connection in
-`arrive_open_with` (without TIME-WAIT reopen and without being rejected by ACK
-validation), a processed ACK sets the ECE obligation. Without ACK, the silent
+`arrive_open_with` with an ACK that passes validation, a processed ACK sets the ECE obligation. Without ACK, the silent
 drop leaves the row unchanged. -/
 theorem arrive_open_with_ce_ece_rfc
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (now : U64)
-    (reply : arrive.Reply)
-    (_hno_reopen : arrive.Conn.can_reopen_time_wait iR iM eR eM c seg = ok false)
+    (seg : arrive.Seg) (bytes : Slice U8) (twOffers : Bool) (reply : arrive.Reply)
     (hno_rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = false)
     (hno_syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false)
     (hpaws_ok : arrive.Conn.paws_rejects iR iM eR eM c seg = ok false)
@@ -72,15 +69,15 @@ theorem arrive_open_with_ce_ece_rfc
       arrive.acceptable c.incarnation.recv.next win seg.seq len = ok true)
     (hack_go : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true →
       ∃ c2, arrive.Conn.arrive_ack_with iR iM eR eM c seg decoded.options.sack decoded.options.sack_len = ok (.Go, c2) ∧
-        c2.incarnation.agreed.ecn = .On ∧ c2.reopen.from_tw = false)
-    (h : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends true now = ok (reply, c')) :
+        c2.incarnation.agreed.ecn = .On)
+    (h : arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes true twOffers = ok (reply, c')) :
     c.incarnation.agreed.ecn = conn.Ecn.On →
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true → c'.incarnation.ecn.ece_owed = true) ∧
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = false → c' = c) := by
   intro hc_ecn
   have hscope : TcpLayerTier1.timeWaitSynScope c seg = false := by
     simp [TcpLayerTier1.timeWaitSynScope, hno_syn]
-  have fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg = ok none := by
+  have fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg twOffers = ok none := by
     simp only [TcpLayerTier1.time_wait_syn_freshness_rfc, hscope, Bool.false_eq_true, ↓reduceIte]
   have hpick : TcpEffect.withOptions c decoded seg true = true := by
     unfold TcpEffect.withOptions TcpEffect.openWithEcnOn
@@ -94,7 +91,7 @@ theorem arrive_open_with_ce_ece_rfc
           let next ← arrive.Conn.crossing_syn_ack iR iM eR eM s1 seg
           ok (r1, next))
         else ok (r1, s1)) = ok (reply, c') := by
-    match (TcpEffect.arrive_open_with_effect iR iM eR eM c decoded seg bytes ends true now reply c').mp h with
+    match (TcpEffect.arrive_open_with_effect iR iM eR eM c decoded seg bytes true twOffers reply c').mp h with
     | .crossed (crossing := haw) (path := path) (synAck := synAck) .. =>
       match path with
       | .options (general := general) .. =>
@@ -105,8 +102,6 @@ theorem arrive_open_with_ce_ece_rfc
       | .options (general := general) .. =>
         exact ⟨false, _, _, haw, general, by simp only [Bool.false_eq_true, ↓reduceIte]⟩
       | .plain (pick := pick) .. => rw [hpick] at pick; cases pick
-    | .reopened (fresh := fresh') .. => cases Library.ok_inj (fresh.symm.trans fresh')
-    | .refused (fresh := fresh') .. => cases Library.ok_inj (fresh.symm.trans fresh')
     | .stale (fresh := fresh') .. => cases Library.ok_inj (fresh.symm.trans fresh')
   suffices core : ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = true → s1.incarnation.ecn.ece_owed = true) ∧
       ((TcpProtoSpec.Flags.ofNat seg.flags.val).ack = false → s1 = c) by
@@ -157,12 +152,12 @@ theorem arrive_open_with_ce_ece_rfc
     rw [ackFlag checks, ack] at noAck
     cases noAck
   | .beforeSynAck (checks := checks) (ack := ack) (unsent := unsent) .. =>
-    obtain ⟨c2, hc2, -, -⟩ := hack_go ((ackFlag checks).symm.trans ack)
+    obtain ⟨c2, hc2, _⟩ := hack_go ((ackFlag checks).symm.trans ack)
     have sent := syn_ack_unsent_false_of_ack_go iR iM eR eM c c2 seg _ _ hc2
     rw [ok_inj (checks.synAckUnsent.symm.trans sent)] at unsent
     cases unsent
   | .stopped (checks := checks) (ack := ack) (ackWith := ackWith) (notGo := notGo) .. =>
-    obtain ⟨c2, hc2, -, -⟩ := hack_go ((ackFlag checks).symm.trans ack)
+    obtain ⟨c2, hc2, _⟩ := hack_go ((ackFlag checks).symm.trans ack)
     rw [hc2] at ackWith
     exact absurd (Prod.mk.inj (ok_inj ackWith)).1.symm notGo
   | .go (r := r) (checks := checks) (ack := ack) (ackWith := ackWith) (tail := tail) .. =>
@@ -170,7 +165,7 @@ theorem arrive_open_with_ce_ece_rfc
     refine ⟨fun _ => ?_, fun noAck => ?_⟩
     swap
     · rw [noAck] at ackSet; cases ackSet
-    obtain ⟨c2, hc2, hc2_ecn, _⟩ := hack_go ackSet
+    obtain ⟨c2, hc2, hc2_ecn⟩ := hack_go ackSet
     rw [hc2] at ackWith
     obtain rfl := (Prod.mk.inj (ok_inj ackWith)).2
     match tail with
