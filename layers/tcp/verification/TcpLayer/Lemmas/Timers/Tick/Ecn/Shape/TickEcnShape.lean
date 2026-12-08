@@ -124,8 +124,9 @@ theorem cong_clean_of_row {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hmw : row.send.max_window.val ≤ 1073725440)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened) :
+      inc.start.isReopened staleOffer handedOff) :
     HasFourTuple row.state → established inc.agreed inc.proto = true →
       dupAcks inc.agreed (entries inc.log) = 0 ∧
       inRecovery inc.agreed (entries inc.log) = false ∧

@@ -44,7 +44,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
-import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocTimerEntry
+import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.TimersSettle
@@ -260,12 +260,13 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         exact ⟨timed framed.1 postReads postRows, framed.1,
           chosen, postReads, postRows, postNotBefore, postDue, otherRecords,
           pre0, inc0, lastOld, Or.inr ⟨htw, lastNew⟩⟩)
-      (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := [x0]) (recordsFit := timing)
+      (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (row := row) (row' := row1)
+      (es := [e0]) (xs := [x0]) (recordsFit := timing)
       (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
-(ordinary := by
-  intro n tag u member impossible
-  have hm : HostEv.conn n tag ∈ [HostEv.conn nm x0] := member
-        obtain same := List.mem_singleton.mp hm
+      (ordinary := by
+        intro n tag u member impossible
+        change HostEv.conn n tag ∈ [HostEv.conn nm x0] at member
+        obtain same := List.mem_singleton.mp member
         obtain rfl := (HostEv.conn.inj same).2
         cases impossible)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact htw))
@@ -310,8 +311,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       have hnm : nm ∈ names (toHostLog l) := hmI.in_names
       have hrec := hR.1 nm hnm
       have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp
-      have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-        hrec.2.2.2.2.2.2.2.2 inc hinc_mem
+      have hok := hrec.incOk inc hinc_mem
       have hevt : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val := by
         rw [← hnow]
         exact TcpLayerTopTimersTickShared.ev_time_le_of_recReads hrec
@@ -331,19 +331,17 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ [e0])) (csSnoc cs nm pre inc (.entry (.timerExpired now.val))) := by
         rw [toHostLog_append]
-        exact TcpLayerTopTimersTickShared.hostReads_snoc_timer_entry hR hnm hcs (t := now.val) (some p)
-          (.timerExpired now.val)
+        exact TcpLayerTopTimersTickReads.hostReads_append_tick_reopens hR hnm hcs (t := now.val) hpair.symm
+          [.timerExpired now.val]
           (fun ev hev ta hta => by rw [← hnow]; exact hci.host_time_le ev hev ta hta)
-          (fun q hq => by cases hq; exact hpair.symm) rfl rfl rfl rfl rfl
-          (fun ev hev => by simp [Entry.event?] at hev)
-          (fun t0 h0 => by simp [Entry.event?] at h0)
-          ⟨(fun x m h0 => by cases h0), (fun t0 ie h0 => by cases h0),
-            (fun t0 passive h0 => by cases h0)⟩
+          (fun e he => by obtain rfl := List.mem_singleton.mp he; rfl)
+          (fun e he => by obtain rfl := List.mem_singleton.mp he; trivial)
+          (fun _ he => by cases List.mem_singleton.mp he)
           (fun hend => by
             change ended inc'.proto = true at hend
             rw [hpr, hmI.not_ended] at hend
             cases hend)
-          hok'
+          hRows.handOffs_complete (fun _ he => by cases List.mem_singleton.mp he) hok'
       -- the release, with the expiry logged
       have hrm2 : ∀ mask' : U8,
           r2 = { rowI with
@@ -383,7 +381,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         (tick_ack_cases hack_s) hpers hwt
       refine ⟨csSnoc cs nm pre inc (.entry (.timerExpired now.val)), inc', hR',
         fun n hn => by unfold csSnoc; exact ite_eq_right hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · exact ⟨pre, inc, hcs, by simp [csSnoc, hinc'], rfl, rfl, rfl, rfl⟩
+      · refine ⟨pre, inc, hcs, ?_, rfl, rfl, rfl, rfl⟩
+        change csSnoc cs nm pre inc (.entry (.timerExpired now.val)) nm = pre ++ [inc']
+        simp [csSnoc, hinc']
       · exact hRows.reopen_no_syn_data nm hnm inc hinc_mem
       · intro hns
         have he := ended_of_nextStart_listen inc'.toConn hns

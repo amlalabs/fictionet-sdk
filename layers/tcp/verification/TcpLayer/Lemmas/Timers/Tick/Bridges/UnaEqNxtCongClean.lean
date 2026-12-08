@@ -192,7 +192,8 @@ and `(lossEpisode).1 = none`. -/
 theorem una_eq_nxt_cong_clean {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hmaxWnd : (sndState a (proj tr)).maxWnd ≤ 1073725440)
     (huna_eq : (sndState a (proj tr)).una = (sndState a (proj tr)).nxt) :
     dupAcks a tr = 0 ∧ inRecovery a tr = false ∧ (lossEpisode a tr).1 = none := by
