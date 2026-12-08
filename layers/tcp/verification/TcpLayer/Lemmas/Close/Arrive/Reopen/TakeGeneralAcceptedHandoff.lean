@@ -316,14 +316,14 @@ theorem AcceptedHandoff.donor_slot_inv
         (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])))
     (fun flagged => before.cold_mask_sound.2
       (TcpLayerTopTimersTickCloseRow.coldRx_close_row flagged
-        (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])
+        (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape]; rfl)
         (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])))
   rw [← shape] at cold
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed (cs' := after) (l' := lf)
     (ro' := true) (row1 := terminal) before four rfl before.row_now_le
     (fun impossible => by cases impossible) before.advice_owed_sound cold
     rfl rfl rfl rfl oldWf.recv_ring oldWf.send_ring oldWf.sack_board oldWf.early_runs
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl closeOwes rfl
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (hnext_rtt := rfl) closeOwes rfl
     (clear_deferred_iw_bits previous.cold_mask).1 rfl rfl rfl rfl
 
 /-- Inheriting the floor changes the cold mask and leaves the ordinary
