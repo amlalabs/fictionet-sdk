@@ -154,7 +154,7 @@ theorem handoff_final_witness
     rows timing listenerSlot listenerState listenerRun.accept listenerRun.offset_read
     (last := some opened) (recordId := slotRecordId listener accepted) (finalLog := lf) rfl
   obtain ⟨clauses, rowWf⟩ := localFrame (preparedShape ▸ finalMatch)
-  have records := lastRecords_accept_syn_of_run (laws := laws) (ts_off := offset)
+  have records := TcpLayerTopRowsInvPlusArrive.lastRecords_accept_syn_of_run (laws := laws) (ts_off := offset)
     (init := listenerPre) listenerState listenerRun.accept listenerRun.hasSendRoom entriesOk quiet
     openedEntries openedProto listenPassive
   obtain ⟨after, frame, donorAfter, listenerAfter, afterReads, terminal⟩ :=
