@@ -231,30 +231,10 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       cases hzn
       rw [take_snoc_le tr _ (le_refl _), List.take_length, hss_false] at hss2; cases hss2
   -- R2Ok
-  · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-    · by_cases hjlt : j < tr.length
-      · rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr _ (by omega)] at hss hout hsa hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-      · have hjeq : j = tr.length := by
-          have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
-        subst hjeq
-        have hzn : (Entry.sent tx more : Entry M) = .sent z n := Option.some.inj (by simpa [tr'] using hj)
-        cases hzn
-        rw [take_snoc_le tr _ (le_refl _), List.take_length, hss_false] at hss; cases hss
-    · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr _ (by omega)] at heo hr2 hreach hpa
-      have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-      obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-      rcases hk with hk | ⟨hph, hk⟩
-      · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le tr _ (by omega)],
-          Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
-      · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le tr _ (by omega)],
-          Or.inr ⟨by rwa [take_snoc_le tr _ (by omega)],
-            by rwa [getElem?_snoc_lt hklt]⟩⟩
+  · apply hR2.snoc_nonStream _ hNoR2
+    intro z n same
+    cases same
+    exact hss_false
   -- TimeoutCloseOk
   · intro i ti c hc hi
     have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti c).symm

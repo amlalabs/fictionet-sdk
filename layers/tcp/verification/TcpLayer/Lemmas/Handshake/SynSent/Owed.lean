@@ -1,4 +1,4 @@
-import TcpProtoSpec.ResetProgress
+import TcpProtoSpec.Replies
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: nothing but resets is owed before the peer's SYN
 
@@ -105,31 +105,6 @@ theorem action_of_peerSyn_none {net : Network} {cfg : LocalConfig} {a : Agreed}
                 · exact Or.inr (Or.inl hact)
               · exact Or.inl hact
 
-/-- Removing the reset a sent RST answers keeps only replies that were owed. -/
-theorem mem_of_removeAnsweredRst {s : Segment} :
-    ∀ {o o' : List Reply}, removeAnsweredRst s o = some o' → ∀ r ∈ o', r ∈ o := by
-  intro o
-  induction o with
-  | nil => intro o' h; simp [removeAnsweredRst] at h
-  | cons q rest ih =>
-    intro o' h r hr
-    cases q with
-    | rst orig =>
-      unfold removeAnsweredRst at h
-      split at h
-      · obtain rfl := Option.some.inj h
-        exact List.mem_cons_of_mem _ hr
-      · obtain ⟨o'', ho'', rfl⟩ := Option.map_eq_some_iff.mp h
-        rcases List.mem_cons.mp hr with rfl | hr'
-        · exact List.mem_cons_self ..
-        · exact List.mem_cons_of_mem _ (ih ho'' r hr')
-    | _ =>
-      unfold removeAnsweredRst at h
-      obtain ⟨o'', ho'', rfl⟩ := Option.map_eq_some_iff.mp h
-      rcases List.mem_cons.mp hr with rfl | hr'
-      · exact List.mem_cons_self ..
-      · exact List.mem_cons_of_mem _ (ih ho'' r hr')
-
 /-- While no peer SYN has been processed, every owed reply of a correct log is a reset. -/
 theorem owedReplies_rst_of_peerSyn_none (net : Network) (cfg : LocalConfig) (a : Agreed) :
     ∀ (tr : List Event), (∀ pe ∈ withPrefix tr, EventOk net cfg a pe) → peerSyn tr = none →
@@ -165,32 +140,7 @@ theorem owedReplies_rst_of_peerSyn_none (net : Network) (cfg : LocalConfig) (a :
         · exact ⟨x.seg, rfl⟩
       · simp [hact] at hr
       · rw [hact, hsyn] at hnps; simp at hnps
-    | sent t =>
-      dsimp only at hr
-      have hdrop : ∀ o : List Reply, r ∈ (match o with
-          | [] => ([] : List Reply)
-          | (q : Reply) :: rest =>
-            if Reply.isAck q then rest.filter (fun q' : Reply => !(Reply.isAck q')) else rest) →
-          r ∈ o := by
-        intro o ho
-        cases o with
-        | nil => simp at ho
-        | cons q rest =>
-          dsimp only at ho
-          split at ho
-          · exact List.mem_cons_of_mem _ (List.mem_filter.mp ho).1
-          · exact List.mem_cons_of_mem _ ho
-      refine ih' r ?_
-      split at hr
-      · split at hr
-        · rename_i o' hrm
-          exact mem_of_removeAnsweredRst hrm r hr
-        · exact hdrop _ hr
-      · cases ho : owedReplies a tr with
-        | nil => simp [ho] at hr
-        | cons q rest =>
-          rw [ho] at hr
-          exact List.mem_cons_of_mem _ (List.mem_of_mem_filter hr)
+    | sent t => exact ih' r ((Replies.owedStep_sent_sublist (a := a) (pre := tr) (tx := t) _).subset hr)
     | closed _ _ => simp at hr
     | cwndReduced _ => exact ih' r hr
     | pathMtuReduced _ _ => exact ih' r hr

@@ -184,30 +184,10 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       · have : (tr ++ [e]).length ≤ j := by simp; omega
         rw [List.getElem?_eq_none this] at hj; cases hj
   -- 12. R2Ok
-  · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y hocc hout hsa r2 hr2
-      by_cases hltj : j < tr.length
-      · rw [getElem?_snoc_lt hltj] at hj
-        rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-      · by_cases heqj : j = tr.length
-        · subst heqj; simp at hj
-          obtain ⟨rfl, _⟩ := rs_sent_rst he hj
-          rw [abortRstTx_not_streamSend] at hss; cases hss
-        · have : (tr ++ [e]).length ≤ j := by simp; omega
-          rw [List.getElem?_eq_none this] at hj; cases hj
-    · intro i t0 hi _ y hy r2 hr2 hreach hpa
-      obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (rs_ne_timer he t0)
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
-      have hi1 := hnp6 i t0 hi' y hy r2 hr2 hreach hpa
-      obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t0 hi' hi1 y hy r2 hr2 hreach hpa
-      have hltk : k < tr.length := by
-        rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
-      refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
-      rcases hk with hk | ⟨hp, hk⟩
-      · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
-      · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
-          by rw [getElem?_snoc_lt hltk]; exact hk⟩
+  · apply hR2.snoc_nonStream _ hnp6
+    intro x m sent
+    obtain ⟨rfl, _⟩ := rs_sent_rst he sent
+    exact abortRstTx_not_streamSend _ _ _ _ _ _ _
   -- 13. TimeoutCloseOk
   · intro i t0 cause hcause hi
     have hne_c : e ≠ .wire (.closed t0 cause) := by
