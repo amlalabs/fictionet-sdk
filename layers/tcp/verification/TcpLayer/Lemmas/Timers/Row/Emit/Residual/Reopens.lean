@@ -34,7 +34,7 @@ open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendO
 open TcpLayerTopFrameHost (SlotStep slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -200,58 +200,9 @@ theorem reopens_ok_after_emit {config : memory.Config} {key : Std.Array U8 32#us
                 simp only [List.cons_append, List.nil_append, PairsLinked] at hpl_x
                 refine ⟨fun hst_b net hnet => ?_, ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
                   (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))⟩
-                have hro := hre_x.1 hst_b net hnet
-                have hpair_ba : b.pair = a.pair := by
-                  rcases hpl_x.1 with h | ⟨h1 | h2, _⟩
-                  · exact h
-                  · rw [hst_b] at h1; cases h1
-                  · rw [hst_b] at h2; cases h2
-                have hpair_cb : inc.pair = b.pair := by
-                  rcases hpl_x.2.1 with h | ⟨h1 | h2, _⟩
-                  · exact h
-                  · rw [hcs] at h1; cases h1
-                  · rw [hcs] at h2; cases h2
-                have hfol_ab := hlk_x.1
-                have hfol_bc := hlk_x.2.1
-                have hbc_car := hfol_bc.2.2
+                have hbc_car := hlk_x.2.1.2.2
                 rw [hcs] at hbc_car
-                obtain ⟨a', ha'_eq, hc_car, hc_ag, _⟩ := hbc_car
-                obtain rfl : a' = a.toConn := Option.some.inj ha'_eq.symm
-                have hab_car := hfol_ab.2.2
-                rw [hst_b] at hab_car
-                obtain ⟨x0, y0, m0, ha_last, _⟩ := hab_car
-                have hvalid_c' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 a.agreed
-                    (a.proto.dropLast ++ proj (entries inc2.own)) := by
-                  have h1 := hvalid' net (by rw [hpair_cb, hpair_ba]; exact hnet)
-                  rw [hc_ag] at h1
-                  have hpeq : inc.proto ++ [.sent tx] =
-                      a.proto.dropLast ++ proj (entries inc2.own) := by
-                    rw [← hproto2]
-                    show proj (entries (inc.carried ++ (inc.own ++ [.entry (.sent tx more)]))) =
-                      (proj (entries (a.carried ++ a.own))).dropLast ++ proj (entries (inc.own ++ [.entry (.sent tx more)]))
-                    rw [hc_car, TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append,
-                      TcpProtoSpec.resumeCarried_proj,
-                      TcpLayerTopDataGeneralGoReadsReopens.proj_entries_dropLast_of_received ha_last]
-                    rfl
-                  rwa [hpeq] at h1
-                obtain ⟨hva, hvb, hopen, hisn, hret, hTie⟩ := hro
-                refine ⟨hva, hvb, hopen, hisn, fun hlast => ?_, hTie⟩
-                refine ⟨by simpa [resumedOwn, inc2, Inc.appendOwn, hcs, Start.isResumed] using hvalid_c', ?_⟩
-                intro last hgl ev hev
-                have hst' : inc2.toConn.start = .resumed r := hcs
-                simp only [List.map_cons, List.map_nil, resumedOwn, hst', Start.isResumed,
-                  ↓reduceIte] at hev
-                have hown_mem : ev ∈ proj (entries inc.own) ∨ ev = .sent tx := by
-                  have h1 : proj (entries inc2.own) = proj (entries inc.own) ++ [.sent tx] := by
-                    show proj (entries (inc.own ++ [.entry (.sent tx more)])) = _
-                    rw [TcpLayerTopDataRfc.entries_append, TcpLayerTopDataRfc.proj_append]; rfl
-                  rw [h1, List.mem_append, List.mem_singleton] at hev
-                  exact hev
-                rcases hown_mem with h1 | rfl
-                · exact (hret hlast).2 last hgl ev
-                    (by simpa [resumedOwn, hcs, Start.isResumed] using h1)
-                · exact hpt_x b (List.mem_cons_of_mem a List.mem_cons_self) last
-                    (List.mem_of_getLast? hgl)
+                exact False.elim hbc_car
               | cons c rest'' =>
                 simp only [List.cons_append, IncReopens] at hre_x ⊢
                 simp only [List.cons_append, List.map_cons, Linked] at hlk_x
