@@ -123,7 +123,7 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
       refine ⟨fun y m' hget => by simp [trC, trB] at hget, fun t' c hget hc => ?_⟩
       simp [trC, trB] at hget
       obtain ⟨-, rfl⟩ := hget
-      rcases hc with hc | hc <;> cases hc
+      rcases hc with hc | hc | hc <;> cases hc
     · intro i t' ic hi hget
       rw [hlenC] at hi
       have hieq : i = tr0.length + 2 := by omega
