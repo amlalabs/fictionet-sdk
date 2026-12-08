@@ -670,7 +670,11 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
           current (cs donor) (subLog donor ((toHostLog l).take i0)).length = some (d, log) ∧
           oldRow.reopen.from_tw = true ∧
           UInt32.ofNat ((oldRow.reopen.prev_max.val - 1) % 4294967296) =
-            (sndState d.agreed (proj (entries log))).nxt - 1) : _ := by
+            (sndState d.agreed (proj (entries log))).nxt - 1) :
+        ∃ d log, current (cs' donor) (subLog donor ((toHostLog (l ++ [ev])).take i0)).length =
+            some (d, log) ∧ rj.reopen.from_tw = true ∧
+          UInt32.ofNat ((rj.reopen.prev_max.val - 1) % 4294967296) =
+            (sndState d.agreed (proj (entries log))).nxt - 1 := by
       obtain ⟨d, log, read, flag, bound⟩ := oldFloor
       obtain ⟨d', log', read', _, agreed, entriesEq⟩ :=
         TcpLayerTopRecoverable.handoffCurrent_of_current_key (currentFrame i0 donor) read
@@ -690,7 +694,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       have lastOffset : ¬ count < TcpLayerTopRecoverable.total init := by
         intro early
         rw [ite_eq_left early] at chosen
-        exact newLast (incAt_mem chosen)
+        exact newLast (incAt_mem init count inc' chosen)
       have oldRead : incAt (cs nm) count = some inc := by
         rw [hcs_nm, TcpLayerTopRecoverable.incAt_snoc_of_lt init inc count countBound,
           ite_eq_right lastOffset]
