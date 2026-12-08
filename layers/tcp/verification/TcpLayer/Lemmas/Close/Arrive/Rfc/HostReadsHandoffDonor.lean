@@ -1,0 +1,137 @@
+import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedAndNoPendingSnocAbortRst
+import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
+import TcpLayer.Lemmas.Recoverable.Step
+import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
+import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
+
+open TcpProtoSpec TcpProtoSpec.HostForm
+open TcpLayerTopRecoverable TcpLayerTopHandshakeReclaim
+
+set_option autoImplicit false
+
+namespace TcpLayerTopCloseArriveHandoff
+
+variable {Secret Message : Type} {cfgOf : Secret → LocalConfig}
+  {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+
+/-- A TIME-WAIT donor closes before its ordinary deadline. It still owes its
+normal close report. -/
+private theorem endpointTraceUntimed_snoc_timeWaitHandoff
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (pending : NoPendingEndpointObligations cfg a tr reopened)
+    (noAbort : tr.any Entry.abortCall = false)
+    (time : ∀ x ∈ tr, x.time ≤ t)
+    (live : ended (proj tr) = false) (noReset : awaitingRstClose (proj tr) = false)
+    (noAbortPending : pendingAbort a (proj tr) = false)
+    (timeWaitNow : timeWait a (proj tr) = true) (beforeDeadline : t < twAnchor a (proj tr) + 2 * mslMs) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .handOff)])
+      reopened staleOffer handedOff := by
+  have valid : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := by
+    obtain ⟨_, _, _, _, valid, _⟩ := trace
+    exact valid
+  have active : activeClose a (proj tr) = true := ((Bool.and_eq_true _ _).mp
+    ((Bool.and_eq_true _ _).mp timeWaitNow).1).1
+  have closedValid : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .handOff)])) := by
+    rw [proj_snoc_closed]
+    exact validTraceUntimed_snoc_closed net a (proj tr) t .handOff valid
+      (entry_time_le_of_proj time) live noReset
+      (by rw [noAbortPending]; intro impossible; cases impossible)
+      (by simp [lastAck, active])
+      (fun _ expired => (Nat.not_le_of_lt beforeDeadline expired).elim) timeWaitNow
+  have normal : CloseCause.handOff = .finished ∨ CloseCause.handOff = .timeWaitDone ∨
+      CloseCause.handOff = .handOff := Or.inr (Or.inr rfl)
+  exact endpointTraceUntimed_snoc_closed_normal net a tr reopened t .handOff normal
+    trace pending noAbort time closedValid
+
+/-- The donor's TIME-WAIT handoff is a normal close before its deadline.
+The intervening listener arrival belongs to the listener's own history. -/
+theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
+    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (pending : NoPendingEndpointObligations cfg a tr reopened)
+    (noAbort : tr.any Entry.abortCall = false)
+    (time : ∀ x ∈ tr, x.time ≤ t)
+    (live : ended (proj tr) = false) (noReset : awaitingRstClose (proj tr) = false)
+    (noAbortPending : pendingAbort a (proj tr) = false)
+    (timeWaitNow : timeWait a (proj tr) = true) (beforeDeadline : t < twAnchor a (proj tr) + 2 * mslMs) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened staleOffer handedOff ∧
+    NoPendingEndpointObligations cfg a
+      (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened := by
+  have closed := endpointTraceUntimed_snoc_timeWaitHandoff net a tr reopened t trace pending
+    noAbort time live noReset noAbortPending timeWaitNow beforeDeadline
+  simpa only [List.append_assoc, List.singleton_append] using
+    endpointTraceUntimed_and_noPending_snoc_report_closedNormally net a tr reopened t .handOff
+      (Or.inr (Or.inr rfl)) closed pending time
+
+/-- Append the donor's close before taking the SYN on the selected listener.
+The completed handoff will use the recipient as the very next host event. -/
+theorem hostReads_snoc_handoff_donor
+    {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    {donor : Nat} {pre : List (Inc Message)} {inc : Inc Message} {t : Nat}
+    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
+    (named : donor ∈ names log) (record : cs donor = pre ++ [inc])
+    (listening : ∃ listener ∈ (held cs log).listening, listener.takes inc.pair)
+    (reopens : IncReopens cfgOf secret tolPpm (pre ++ [extendLast inc (.entry (.wire (.closed t .handOff)))]))
+    (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened)
+    (noAbort : (entries inc.log).any Entry.abortCall = false)
+    (time : ∀ x ∈ entries inc.log, x.time ≤ t)
+    (hostTime : ∀ x ∈ log, ∀ u, x.time = some u → u ≤ t)
+    (live : ended inc.proto = false) (noReset : awaitingRstClose inc.proto = false)
+    (noAbortPending : pendingAbort inc.agreed inc.proto = false)
+    (timeWaitNow : timeWait inc.agreed inc.proto = true)
+    (beforeDeadline : t < twAnchor inc.agreed inc.proto + 2 * mslMs) :
+    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor (closeTag t .handOff)])
+      (csSnoc cs donor pre inc (.entry (.wire (.closed t .handOff)))) := by
+  let x : Tagged Message := closeTag t .handOff
+  let closed := extendLast inc x.ev
+  have history := reads.1 donor named
+  have present : inc ∈ cs donor := by rw [record]; simp
+  obtain ⟨net, network, validEvents, trace⟩ := history.incOk inc present
+  have entryLog : entries closed.log = entries inc.log ++ [.wire (.closed t .handOff)] :=
+    entries_extendLast_entry inc (.wire (.closed t .handOff))
+  have proto : closed.proto = inc.proto ++ [.closed t .handOff] := by
+    change proj (entries closed.log) = _
+    rw [entryLog, proj_snoc_closed]
+    rfl
+  have ended : TcpProtoSpec.ended closed.proto = true := by
+    rw [proto]
+    exact ended_snoc_closed _ _ _
+  have oldRead : closed.Ok cfgOf secret tolPpm cfg (hostStaleOffer log cs donor inc)
+      (hostHandedOff log cs donor inc) := by
+    refine ⟨net, network, ?_, ?_⟩
+    · intro e member
+      change e ∈ inc.own ++ [x.ev] at member
+      rcases List.mem_append.mp member with former | added
+      · exact validEvents e former
+      · obtain rfl := List.mem_singleton.mp added
+        trivial
+    · rw [entryLog]
+      exact endpointTraceUntimed_snoc_timeWaitHandoff net inc.agreed (entries inc.log)
+        inc.start.isReopened t trace pending noAbort time live noReset noAbortPending
+        timeWaitNow beforeDeadline
+  have ok := incOk_snoc_no_receive reads named record x
+    (by simp [x, closeTag, closeEv, entries]) complete oldRead
+  have count : (subLog donor log).length = total pre + inc.own.length := by
+    have lengths := congrArg List.length history.ownEvents
+    rw [record] at lengths
+    simpa [total] using lengths
+  have iss : HandoffIssChange log cs donor inc closed :=
+    HandoffIssChange.of_eq (by rw [proto, sndState_snoc_closed]; rfl)
+  refine TcpLayerTopHandshakeHostLog.hostReads_snoc_existing_conn reads donor x pre inc named record
+    (fun _ => TcpLayerTopCloseHelpers.nextStart_of_closed inc t .handOff (by decide))
+    reopens (tagOk_close inc.pair t .handOff) complete (fun _ _ => listening) iss ok trivial
+    (fun _ _ impossible => nomatch impossible) ?_ ?_ (fun _ _ _ _ _ impossible => nomatch impossible)
+  · intro e member oldTime newTime oldClock newClock
+    have clock : t = newTime := Option.some.inj newClock
+    rw [← clock]
+    exact hostTime e member oldTime oldClock
+  · intro _ p _ held
+    rw [count, TcpLayerTopCloseHelpers.stateOf_end_tcbs_empty pre inc x.ev _ ended] at held
+    cases held
+
+end TcpLayerTopCloseArriveHandoff

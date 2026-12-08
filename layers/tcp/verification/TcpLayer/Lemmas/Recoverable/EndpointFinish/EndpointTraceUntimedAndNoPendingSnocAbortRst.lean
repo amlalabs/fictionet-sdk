@@ -21,7 +21,6 @@ import TcpLayer.Lemmas.Handshake.Reclaim.EndpointTraceUntimedAndNoPendingSnocRec
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.AbortSeg
 import TcpLayer.Lemmas.Recoverable.Extend
-import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 set_option autoImplicit false
@@ -1463,42 +1462,6 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
     simp
   obtain ⟨rfl, rfl⟩ := Entry.report.inj (Option.some.inj same)
   refine ⟨tr.length, t, cause, inResponse_next _ _, by simp, hc⟩
-
-/-- The donor's TIME-WAIT handoff is a normal close before its deadline.
-The intervening listener arrival belongs to the listener's own history. -/
-theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
-    (pending : NoPendingEndpointObligations cfg a tr reopened)
-    (noAbort : tr.any Entry.abortCall = false)
-    (time : ∀ x ∈ tr, x.time ≤ t)
-    (live : ended (proj tr) = false) (noReset : awaitingRstClose (proj tr) = false)
-    (noAbortPending : pendingAbort a (proj tr) = false)
-    (timeWaitNow : timeWait a (proj tr) = true) (beforeDeadline : t < twAnchor a (proj tr) + 2 * mslMs) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened staleOffer handedOff ∧
-    NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened := by
-  have valid : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := by
-    obtain ⟨_, _, _, _, valid, _⟩ := trace
-    exact valid
-  have active : activeClose a (proj tr) = true := ((Bool.and_eq_true _ _).mp
-    ((Bool.and_eq_true _ _).mp timeWaitNow).1).1
-  have closedValid : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .handOff)])) := by
-    rw [proj_snoc_closed]
-    exact validTraceUntimed_snoc_closed net a (proj tr) t .handOff valid
-      (entry_time_le_of_proj time) live noReset
-      (by rw [noAbortPending]; intro impossible; cases impossible)
-      (by simp [lastAck, active])
-      (fun _ expired => (Nat.not_le_of_lt beforeDeadline expired).elim) timeWaitNow
-  have normal : CloseCause.handOff = .finished ∨ CloseCause.handOff = .timeWaitDone ∨
-      CloseCause.handOff = .handOff := Or.inr (Or.inr rfl)
-  have closed := endpointTraceUntimed_snoc_closed_normal net a tr reopened t .handOff normal
-    trace pending noAbort time closedValid
-  simpa only [List.append_assoc, List.singleton_append] using
-    endpointTraceUntimed_and_noPending_snoc_report_closedNormally net a tr reopened t .handOff
-      normal closed pending time
 
 /-- The report queued by a hard ICMP handler is in the response to the same
 quoted error that closed the opening incarnation. -/
