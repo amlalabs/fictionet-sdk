@@ -355,4 +355,34 @@ Kinds:
 - **Kind:** Chooses.
 - **Why:** follows Linux `tcp_send_challenge_ack`, which runs challenge ACKs
   through `__tcp_oow_rate_limited` before the per-interval challenge counter.
+
+## A segment past the cap of held runs is not held and not reported
+
+- **Does:** out-of-order text is held in at most `Config::early_runs` runs
+  (`EARLY_RUNS`, 256, by default). A segment that would open one more run is
+  not held: it draws the immediate duplicate ACK, is never selectively
+  acknowledged, and nothing already held is dropped for it. A segment that
+  touches a held run is still taken. The first SACK block of the ACK it
+  draws is the latest run held. `sackTrigger` counts, for a segment that does
+  not reach RCV.NXT, only the octets the arrival retained.
+- **RFC 2018 4:** "The first SACK block (i.e., the one immediately following
+  the kind and length fields in the option) MUST specify the contiguous block
+  of data containing the segment which triggered this ACK, unless that
+  segment advanced the Acknowledgment Number field in the header." **RFC 2018
+  8:** "The first SACK block MUST reflect the newest segment. Even if the
+  newest segment is going to be discarded and the receiver has already
+  discarded adjacent segments, the first SACK block MUST report, at a
+  minimum, the left and right edges of the newest segment."
+- **Kind:** Adds a limit (the cap), and Departs from section 8: a segment
+  refused at the cap is treated as one lost on the way, not as one received
+  and then discarded.
+- **Why:** owner ruling 2026-11-28. A segment's cost is bounded by the
+  cap, not by the receive buffer. Reporting a segment that is not held makes
+  the sender take it as received and wait for its retransmission timer;
+  the earlier rule (evict the highest run to hold the newest) reneged on
+  data the peer had been told was held, and forgot a FIN kept at that run's
+  end. smoltcp drops a segment its assembler has no room for
+  (`TooManyHolesError`); Linux drops an out-of-order segment it cannot charge
+  to the socket (`tcp_data_queue_ofo`, `TCPOFODrop`) before it records any
+  SACK block for it.
 - **Goes away:** no.

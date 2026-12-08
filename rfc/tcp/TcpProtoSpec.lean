@@ -4326,7 +4326,8 @@ def RcvNxtOk (a : Agreed) (tr : List Event) (n : UInt32) : Prop :=
 /-- The segment that triggered the next ACK, for the SACK and D-SACK rules:
 the newest segment received when the receiver took it (recording both the
 accepted data span, in the window and before a FIN kept before the arrival,
-and the untrimmed raw span), or an out-of-window
+for a segment that does not reach RCV.NXT up to its first octet the arrival
+did not retain, and the untrimmed raw span), or an out-of-window
 non-RST non-SYN data segment answered with `.replyAck` or processed on a
 zero window (for RFC 2883 §4 below-cumulative-ACK D-SACK blocks), along with
 pre-arrival `RCV.NXT` and whether an ACK was already sent after that arrival. -/
@@ -4338,13 +4339,15 @@ def sackTrigger (a : Agreed) (tr : List Event) : Option AckTrigger :=
       | _ => false
     if r.taken then
       let keptFin := (receiveState a p).bind (·.fin)
-      let qs := (receivePositions a p r).filter
+      let advanced := inRange32 r.seg.firstDataSeq r.seg.data.length r.d.rcvNxt
+      let qs := ((receivePositions a p r).filter
         (fun y => inRange32 r.seg.firstDataSeq r.seg.data.length y &&
           match keptFin with
           | some f => lt32 y f
-          | none => true)
+          | none => true)).takeWhile
+        (fun y => advanced || r.d.queued.contains y)
       some { firstSeq := qs.headD r.seg.firstDataSeq, len := qs.length,
-             advancedAck := inRange32 r.seg.firstDataSeq r.seg.data.length r.d.rcvNxt,
+             advancedAck := advanced,
              rawFirstSeq := r.seg.firstDataSeq, rawLen := r.seg.data.length, taken := true,
              priorRcvNxt := r.d.rcvNxt, alreadyAcked := acked }
     else if r.d.verdict == .outsideWindow &&
