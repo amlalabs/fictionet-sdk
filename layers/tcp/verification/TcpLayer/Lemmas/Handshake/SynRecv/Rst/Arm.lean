@@ -203,7 +203,7 @@ theorem arrive_replyRst_synRecv_step_rel
     hmatch0.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
     hchallenge hrecv hact (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hfits
-    hretRoute hdispatch hhold hmore_loc hipf
+    hretRoute hdispatch hhold hmore_loc hipf hRows.handOffs_complete
   rw [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp hold hack tsval] at hno'
   -- RCV.NXT of the arrival (`RecvOk`, the synchronized checks).
   have hrn : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
