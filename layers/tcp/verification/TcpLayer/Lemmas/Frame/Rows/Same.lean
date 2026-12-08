@@ -67,9 +67,14 @@ theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
           ((tcpHostForm config.receive_bytes key).latest l') →
         AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧
         FinishedAckOkCalls l' nm inc.agreed inc.proto)
-    (gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (gen : s'.generation = s.generation := by first | rfl | assumption)
+    (suffix : List (HostEv Msg) := [])
+    (appended : toHostLog l' = toHostLog l ++ suffix := by
+      first | rfl | simpa only [List.append_nil] using (by assumption : toHostLog l' = toHostLog l))
+    (noHandoff : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)) := by
+      intro _ _ _ absent; cases absent) :
     RowsInv mem laws config key s' cs l' :=
-  hRows.keep (fun _ _ hnm => names_back _ hnm)
+  hRows.keep_of_host_append names_back
     { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, count.trans hn, hle⟩
       rows := fun i r hs => hRows.rows i r (slot i r hs)
       reopen_no_syn_data := fun nm hnm => hRows.reopen_no_syn_data nm (names_back nm hnm)
@@ -83,6 +88,6 @@ theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
       unique_tcb := fun i j r1 r2 hij hs1 hs2 =>
         hRows.unique_tcb i j r1 r2 hij (slot i r1 hs1) (slot j r2 hs2)
       reopen_saved_sync := fun i r inc ha => hRows.reopen_saved_sync i r inc (act i r inc ha) }
-    gen
+    (fun i r inc ha => ⟨r, act i r inc ha, rfl, rfl⟩) appended noHandoff gen
 
 end TcpLayerTopFrameRows

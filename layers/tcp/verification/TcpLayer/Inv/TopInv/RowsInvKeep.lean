@@ -40,8 +40,47 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     handoff_recipient := recipient
     handoff_isn_floor := floor }
 
-/-- With unchanged histories, an active row retains its handoff facts when
-the old row matched the same incarnation, record name and reopen state. -/
+/-- An append with no handoff close keeps the paired handoffs of the old log
+when record histories and the active row's handoff fields are preserved. -/
+theorem RowsInv.keep_of_host_append {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {suffix : List (HostEv Msg)} (h : RowsInv mem laws config key s cs l)
+    (namesBack : ∀ n, n ∈ names (toHostLog l') → n ∈ names (toHostLog l))
+    (body : RowsBody mem laws config key s' cs l')
+    (activeBack : ∀ i row inc, ActiveRowInc mem laws s' cs l' i row inc →
+      ∃ old, ActiveRowInc mem laws s cs l i old inc ∧
+        slotRecordId i row = slotRecordId i old ∧ row.reopen = old.reopen)
+    (appended : toHostLog l' = toHostLog l ++ suffix)
+    (noHandoff : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (gen : s'.generation = s.generation := by first | rfl | assumption) :
+    RowsInv mem laws config key s' cs l' :=
+  h.keep (fun _ _ named => namesBack _ named) body (gen := gen)
+    (complete := appended.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe
+      h.handOffs_complete noHandoff)
+    (recipient := by
+      intro i row inc active reopened
+      obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack i row inc active
+      rw [appended, recordId, hostHandedOff_append_same rfl h.handOffs_complete noHandoff
+        (fun _ _ _ _ _ _ _ => rfl) (fun _ _ _ _ => rfl) inc (List.mem_of_getLast? oldActive.2.2.1)]
+      exact h.handoff_recipient i old inc oldActive (by rw [← reopen]; exact reopened))
+    (floor := by
+      intro i twNm x t at_ row inc y active close closed _ paired recipient unsent
+      obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack at_ row inc active
+      rw [appended] at close paired recipient ⊢
+      have before : i < (toHostLog l).length := by
+        by_contra outside
+        rw [List.getElem?_append_right (Nat.le_of_not_lt outside)] at close
+        exact noHandoff twNm x t (List.mem_of_getElem? close) closed
+      rw [List.getElem?_append_left before] at close
+      have nextBefore := h.handOffs_complete i twNm x t close closed
+      rw [recordId, List.getElem?_append_left nextBefore] at paired
+      rw [recordId, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at recipient
+      rw [reopen, List.take_append_of_le_length (Nat.le_of_lt before)]
+      exact h.handoff_isn_floor i twNm x t at_ old inc y oldActive close closed nextBefore
+        paired recipient unsent)
+
+/-- The active row frame when the call log and record histories stay fixed. -/
 theorem RowsInv.keep_same_history {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -51,18 +90,7 @@ theorem RowsInv.keep_same_history {mem : memory.Memory M Bf Rn Rw Ow}
         slotRecordId i row = slotRecordId i old ∧ row.reopen = old.reopen)
     (gen : s'.generation = s.generation := by first | rfl | assumption) :
     RowsInv mem laws config key s' cs l :=
-  h.keep (fun _ _ named => named) body (gen := gen) (complete := h.handOffs_complete)
-    (recipient := by
-      intro i row inc active reopened
-      obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack i row inc active
-      rw [recordId]
-      exact h.handoff_recipient i old inc oldActive (by rw [← reopen]; exact reopened))
-    (floor := by
-      intro i twNm x t at_ row inc y active close closed next paired recipient unsent
-      obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack at_ row inc active
-      rw [recordId] at paired recipient
-      rw [reopen]
-      exact h.handoff_isn_floor i twNm x t at_ old inc y oldActive close closed next
-        paired recipient unsent)
+  h.keep_of_host_append (suffix := []) (fun _ named => named) body activeBack
+    (by rw [List.append_nil]) (fun _ _ _ gone => nomatch gone) gen
 
 end TcpLayerTopInv
