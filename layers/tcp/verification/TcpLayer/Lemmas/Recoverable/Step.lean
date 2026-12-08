@@ -92,7 +92,7 @@ theorem incOk_snoc_no_receive {L : List (HostEv Message)} {cs : Nat → List (In
     (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
   obtain ⟨net, networkRead, events, trace⟩ := handed
   have timestamp := timestampOfferOkWith_extendLast_no_recv (suf := [HostEv.conn nm x])
-    records records' recordReads.ownEvents rfl rfl rfl rfl noReceive
+    records records' recordReads.ownEvents rfl rfl rfl rfl rfl noReceive
     (fun d member => by
       obtain ⟨_, _, _, oldTrace⟩ := recordReads.incOk d member
       exact oldTrace.timestampOfferOk)
