@@ -173,7 +173,7 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
   exact hostReads_snoc_existing_conn hreads nm tg init inc member hcs_nm
     (fun hend => by rw [hinc'_proto] at hend; exact False.elim (by rw [live] at hend; cases hend))
     hreop' (by cases uc <;> simp [IsStatusOrSetting, UserCall.isSetting] at kind <;>
-      simp [TagOk, Fits, OpensOk, Ev.addressed, Ev.ends, Ev.openCall, tg]) complete ordinary issChange hinc'_ok
+      simp [TagOk, Fits, OpensOk, Ev.addressed, Ev.ends, Ev.openCall, tg]) complete (fun t closes => (ordinary t closes).elim) issChange hinc'_ok
     (by simp [EvOk, tg]) hnot_open htime_host
     (fun nm' p hne hp => by
       rw [hstate_same] at hp

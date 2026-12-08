@@ -330,6 +330,34 @@ theorem handOffsOk_append_non_handoff {L M : List (HostEv Message)} {cs cs' : Na
     rw [List.getElem?_append_right hge] at hi
     exact absurd hev (hM nm0 x0 t (List.mem_of_getElem? hi))
 
+/-- A partial host history may stop at its donor close. The listener must
+already be available at that prefix. -/
+theorem handOffsOk_append_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    {donor : Nat} {tag : Tagged Message} {c : Inc Message} {history : List (Ev Message)}
+    (before : HandOffsOk L cs) (complete : HandOffsComplete L)
+    (donorRead : current (cs donor) (subLog donor L).length = some (c, history))
+    (awaits : ∀ t, tag.ev = .entry (.wire (.closed t .handOff)) →
+      ∃ listener ∈ (held cs L).listening, listener.takes c.pair) :
+    HandOffsOk (L ++ [.conn donor tag]) cs := by
+  intro i nm x t got closes
+  by_cases old : i < L.length
+  · rw [List.getElem?_append_left old] at got
+    have paired := complete i nm x t got closes
+    obtain ⟨previous, history, reading, listener, next⟩ := before i nm x t got closes
+    rw [List.take_append_of_le_length (Nat.le_of_lt old)]
+    refine ⟨previous, history, reading, listener, fun _ => ?_⟩
+    obtain ⟨recipient, tag, rx, more, distinct, received, event, pair, time, eligible, iss⟩ := next paired
+    rw [List.getElem?_append_left paired, List.take_append_of_le_length (Nat.le_of_lt paired)]
+    exact ⟨recipient, tag, rx, more, distinct, received, event, pair, time, eligible, iss⟩
+  · have bound := (List.getElem?_eq_some_iff.mp got).1
+    have index : i = L.length := by simp only [List.length_append, List.length_singleton] at bound; omega
+    subst i
+    rw [List.getElem?_append_right (Nat.le_refl _)] at got
+    simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq, HostEv.conn.injEq] at got
+    obtain ⟨rfl, rfl⟩ := got
+    rw [List.take_left]
+    exact ⟨c, history, donorRead, awaits t closes, fun more => by simp at more⟩
+
 /-- The two new events extend the already checked handoffs in the old prefix.
 The selected listener supplies the held-listener witness, and the recipient
 ISS is checked against the exact donor history. -/

@@ -98,7 +98,8 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
     (hreop : IncReopens cfgOf secret tolPpm (init ++ [{ inc with own := inc.own ++ [x.ev] }]))
     (htag : TagOk inc.pair x)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
-    (ordinary : ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)))
+    (handoffTail : ∀ t, x.ev = .entry (.wire (.closed t .handOff)) →
+      ∃ listener ∈ (held cs log).listening, listener.takes inc.pair)
     (issChange : TcpLayerTopRecoverable.HandoffIssChange log cs nm inc
       { inc with own := inc.own ++ [x.ev] })
     (hok : let extended : Inc M := { inc with own := inc.own ++ [x.ev] }
@@ -161,11 +162,6 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
     · simp [cs', hn]
   have hheld_pre : ∀ k, held cs' (log.take k) = held cs (log.take k) :=
     fun i => held_eq_of_recordAt (fun n _ => hrec_pre i n)
-  have ordinarySuffix : ∀ n y t, HostEv.conn n y ∈ [HostEv.conn nm x] →
-      y.ev ≠ .entry (.wire (.closed t .handOff)) := by
-    intro n y t member
-    obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
-    exact ordinary t
   have records : cs' nm = init ++ [inc'] := ite_eq_left rfl
   have other : ∀ n, n ≠ nm → cs' n = cs n := fun n ne => ite_eq_right ne
   have length : (subLog nm log).length = TcpLayerTopRecoverable.total init + inc.own.length := by
@@ -181,8 +177,19 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       rw [← length]
       exact subLog_length_take_le nm log i
     · rw [other n named]
-  have newHandoffs := TcpLayerTopRecoverable.handOffsOk_append_extend_own oldHandoffs complete
-    ordinarySuffix hcs_nm records other length (by simp [inc']) currentFrame hrec_pre issChange
+  have prefixHandoffs : HandOffsOk log cs' := by
+    simpa only [List.append_nil] using
+      TcpLayerTopRecoverable.handOffsOk_append_extend_own (suffix := []) oldHandoffs complete
+        (by simp) hcs_nm records other length (by simp [inc']) currentFrame hrec_pre issChange
+  have donorRead : current (cs' nm) (subLog nm log).length = some (inc', inc.log) := by
+    rw [records, htot, current_snoc_own_extend_le init inc x.ev (Nat.le_refl _), current_end]
+    have afterEarlier : ¬totalOwn (init ++ [inc]) < totalOwn init := by
+      rw [totalOwn_append, totalOwn_cons, totalOwn_nil]; omega
+    simp [afterEarlier, inc']
+  have sameHeld : held cs' log = held cs log := by
+    simpa only [List.take_length] using hheld_pre log.length
+  have newHandoffs := TcpLayerTopFrameToListen.handOffsOk_append_snoc prefixHandoffs complete
+    donorRead (fun t closes => by rw [sameHeld]; exact handoffTail t closes)
   have donorFrame : ∀ i n y t, i + 1 < log.length → log[i]? = some (.conn n y) →
       y.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs' n) (subLog n (log.take i)).length).map
@@ -196,9 +203,10 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
     fun i _ n _ => ⟨congrArg (·.listening) (hrec_pre i n), hts_pre i n⟩
   have nextOk := recReads_extendLast_preserve_init (suf := [HostEv.conn nm x]) hcs_nm records
     (by rwa [hcs_nm]) (by rwa [hcs_nm]) hok complete
-    (fun _ n y t _ after old closes _ => by
-      rw [List.getElem?_append_right after] at old
-      exact (ordinarySuffix n y t (List.mem_of_getElem? old) closes).elim)
+    (fun i _ _ _ _ after _ _ next => by
+      have bound := (List.getElem?_eq_some_iff.mp next).1
+      simp only [List.length_append, List.length_singleton] at bound
+      omega)
     donorFrame prefixFrame
   rw [records] at nextOk
   refine ⟨?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, newHandoffs⟩⟩
