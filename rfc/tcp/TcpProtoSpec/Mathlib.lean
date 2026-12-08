@@ -10,6 +10,7 @@ public import Mathlib.Data.Nat.Basic
 public import Mathlib.Data.Nat.Cast.Basic
 public import Mathlib.Order.Basic
 public import Mathlib.Tactic.ByContra
+public import Mathlib.Tactic.IntervalCases
 public import Mathlib.Tactic.Linarith
 public import Mathlib.Tactic.Ring
 
