@@ -147,23 +147,7 @@ theorem endpointTraceUntimed_snoc_closed_normal
     have hklt := (List.getElem?_eq_some_iff.mp hk).1
     exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
   · exact r1Ok_snoc_nonSend cfg a tr e (by intro x m; simp [e]) hR1
-  · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-    · have hjlt := lt_of_getElem?_snoc_ne hj (by simp [e])
-      rw [getElem?_snoc_lt hjlt] at hj
-      rw [take_snoc_le tr e (by omega)] at hss hout hsa hr2 ⊢
-      exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-    · have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])
-      rw [getElem?_snoc_lt hilt] at hi
-      rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
-      have hi1 := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-      obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-      rcases hk with hk | ⟨hph, hk⟩
-      · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
-      · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-        exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
-          Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
-            by rwa [getElem?_snoc_lt hklt]⟩⟩
+  · exact hR2.snoc_nonSend (by intro x m; simp [e]) hNoR2
   · intro i ti c hct hi
     have hilt := lt_of_getElem?_snoc_ne hi (hne_to ti c hct).symm
     rw [getElem?_snoc_lt hilt] at hi
@@ -795,24 +779,11 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       rw [hre_eq j hjlt0, hre1_tr j hjlt0]
       exact ⟨k, hik, hkre, tk, r, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk⟩
     · exact r1Ok_snoc_nonSend cfg a tr1 rpt hne_sent hR1
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-      · have hjlt := lt_of_getElem?_snoc_ne hj (hne_sent z n).symm
-        rw [getElem?_snoc_lt hjlt] at hj
-        rw [take_snoc_le tr1 rpt (by omega)] at hss hout hsa hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-      · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
-        rw [getElem?_snoc_lt hilt] at hi
-        have hilt0 := hne_last (.timerExpired ti) (by simp) i hi
-        rw [take_snoc_le tr1 rpt (by omega)] at heo hr2 hreach hpa
-        have hi1 : i + 1 < tr1.length := by simp [htr1_def]; omega
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hk⟩
-        · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr1 rpt (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
-        · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr1 rpt (by omega)],
-            Or.inr ⟨by rwa [take_snoc_le tr1 rpt (by omega)],
-              by rwa [getElem?_snoc_lt hklt]⟩⟩
+    · apply hR2.snoc_nonSend hne_sent
+      intro i ti hi _ _ _ _ _ _
+      have prior := hne_last (.timerExpired ti) (by simp) i hi
+      simp only [htr1_def, List.length_append, List.length_singleton]
+      omega
     · intro i ti c hct hi
       have hilt := lt_of_getElem?_snoc_ne hi (hne_to ti c hct).symm
       rw [getElem?_snoc_lt hilt] at hi; rw [take_snoc_le tr1 rpt (by omega)]
@@ -1675,30 +1646,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
           List.getElem?_cons_zero, Option.some.injEq, e, Entry.sent.injEq] at hj
         obtain ⟨rfl, rfl⟩ := hj
         rw [hss_false] at hss2; cases hss2
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-      · by_cases hjlt : j < tr.length
-        · rw [getElem?_snoc_lt hjlt] at hj
-          rw [take_snoc_le tr e (by omega)] at hss hout hsa hr2 ⊢
-          exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-        · have hjeq : j = tr.length := by
-            have := (List.getElem?_eq_some_iff.mp hj).1; simp [tr'] at this; omega
-          subst hjeq
-          simp only [tr', List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
-            List.getElem?_cons_zero, Option.some.injEq, e, Entry.sent.injEq] at hj
-          obtain ⟨rfl, rfl⟩ := hj
-          rw [hss_false] at hss; cases hss
-      · have hilt := lt_of_getElem?_snoc_ne hi (hne_tim ti).symm
-        rw [getElem?_snoc_lt hilt] at hi
-        rw [take_snoc_le tr e (by omega)] at heo hr2 hreach hpa
-        have hi1 := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hph, hk⟩
-        · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)], Or.inl (by rwa [getElem?_snoc_lt hklt])⟩
-        · have hklt := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [inResponse_snoc_le tr e (by omega)],
-            Or.inr ⟨by rwa [take_snoc_le tr e (by omega)],
-              by rwa [getElem?_snoc_lt hklt]⟩⟩
+    · apply hR2.snoc_nonStream _ hNoR2
+      intro z n same
+      cases same
+      exact hss_false _
     · intro i ti c hct hi
       have hilt := lt_of_getElem?_snoc_ne hi (hne_cl ti c).symm
       rw [getElem?_snoc_lt hilt] at hi; rw [take_snoc_le tr e (by omega)]

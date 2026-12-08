@@ -124,23 +124,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
   · exact r1Ok_snoc_nonSend cfg a tr (.lossDetected t y) (ld_ne_sent t y) hR1
-  · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y0 hocc hout hsa r2 hr2
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (ld_ne_sent t y z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
-      exact hR2.1 j z n hj' hss y0 hocc hout hsa r2 hr2
-    · intro i t0 hi _ y0 hy r2 hr2 hreach hpa
-      obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ld_ne_timer t y t0)
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
-      have hi1 := hnp6 i t0 hi' y0 hy r2 hr2 hreach hpa
-      obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t0 hi' hi1 y0 hy r2 hr2 hreach hpa
-      have hltk : k < tr.length := by
-        rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
-      refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
-      rcases hk with hk | ⟨hp, hk⟩
-      · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
-      · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
-          by rw [getElem?_snoc_lt hltk]; exact hk⟩
+  · exact hR2.snoc_nonSend (ld_ne_sent t y) hnp6
   · intro i t0 cause hcause hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ld_ne_wire t y _)
     rw [take_snoc_of_le (Nat.le_of_lt hlti)]

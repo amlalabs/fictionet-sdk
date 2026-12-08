@@ -322,8 +322,12 @@ theorem effectiveRcvWnd_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (
 
 theorem demandedReply_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
     demandedReply a p x = demandedReply a' p x := by
-  unfold demandedReply passiveSynRetry relistens
-  rw [phase_agreed a a' h]
+  cases answer : x.d.action with
+  | replyAck =>
+    have ordinary (settings : Agreed) : passiveSynRetry settings p x = false := by
+      simp [passiveSynRetry, peerSyn_none_of_noProc h]
+    rw [demandedReply_ordinary answer (ordinary a), demandedReply_ordinary answer (ordinary a')]
+  | _ => simp only [demandedReply, answer, phase_agreed a a' h]
 
 theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     owedReplies a p = owedReplies a' p := by

@@ -296,24 +296,10 @@ theorem endpointTraceUntimed_snoc_nonWireReact {Secret : Type}
   -- 11. R1Ok
   · exact r1Ok_snoc_nonSend cfg a tr e (nwr_ne_sent he) hR1
   -- 12. R2Ok
-  · refine ⟨?_, ?_⟩
-    · intro j z n hj hss y hocc hout hsa r2 hr2
-      obtain ⟨hltj, hj'⟩ := lt_length_of_getElem?_snoc_ne hj (nwr_ne_sent he z n)
-      rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hss hout hsa hr2 ⊢
-      exact hR2.1 j z n hj' hss y hocc hout hsa r2 hr2
-    · intro i t hi _ y hy r2 hr2 hreach hpa
-      obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (nwr_ne_timer he t)
-      rw [take_snoc_of_le (Nat.le_of_lt hlti)] at hy hr2 hreach hpa
-      by_cases hi1 : i + 1 < tr.length
-      · obtain ⟨k, t', hresp, hk⟩ := hR2.2 i t hi' hi1 y hy r2 hr2 hreach hpa
-        have hltk : k < tr.length := by
-          rcases hk with hk | ⟨_, hk⟩ <;> exact (List.getElem?_eq_some_iff.mp hk).1
-        refine ⟨k, t', by rw [inResponse_snoc_of_le tr e i k (Nat.le_of_lt hltk)]; exact hresp, ?_⟩
-        rcases hk with hk | ⟨hp, hk⟩
-        · exact Or.inl (by rw [getElem?_snoc_lt hltk]; exact hk)
-        · exact Or.inr ⟨by rw [take_snoc_of_le (Nat.le_of_lt hlti)]; exact hp,
-            by rw [getElem?_snoc_lt hltk]; exact hk⟩
-      · exact False.elim (hr2_tail i t (by omega) hi' y hy r2 hr2 hreach hpa)
+  · apply hR2.snoc_nonSend (nwr_ne_sent he)
+    intro i date event y oldest threshold chosen hit unanswered
+    have before := (List.getElem?_eq_some_iff.mp event).1
+    exact Nat.lt_of_le_of_ne before (fun last => hr2_tail i date last event y oldest threshold chosen hit unanswered)
   -- 13. TimeoutCloseOk
   · intro i t cause hcause hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (nwr_ne_wire he _)

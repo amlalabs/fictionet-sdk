@@ -353,8 +353,9 @@ theorem owedReplies_snoc_replyAck (a : Agreed) (p : List Event) (x : Rx)
       (if passiveSynRetry a p x then .synAck else .ack x.d.rcvNxt) true := by
   unfold owedReplies
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  cases retry : passiveSynRetry a p x <;>
-    simp [TcpProtoSpec.owedStep, demandedReply, h, retry, settleOwed_of_not_process]
+  cases retry : passiveSynRetry a p x with
+  | false => simp [TcpProtoSpec.owedStep, demandedReply_ordinary h retry, h, settleOwed_of_not_process]
+  | true => simp [TcpProtoSpec.owedStep, demandedReply_retry h retry, h, settleOwed_of_not_process]
 
 theorem owedReplies_snoc_ordinaryAck (a : Agreed) (p : List Event) (x : Rx)
     (h : x.d.action = .replyAck) (ordinary : passiveSynRetry a p x = false) :
