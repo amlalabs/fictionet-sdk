@@ -83,8 +83,9 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) 
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened offer handed)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -115,7 +116,7 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m ::
-          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) inc.start.isReopened ∧
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) inc.start.isReopened offer handed ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m ::
           TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) inc.start.isReopened := by
@@ -173,8 +174,9 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened offer handed)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -186,7 +188,7 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     (hlocal : m.localAddress = net.localAddress)
     (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-        (entries inc.log ++ [Entry.received x m]) inc.start.isReopened ∧
+        (entries inc.log ++ [Entry.received x m]) inc.start.isReopened offer handed ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -206,6 +208,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
@@ -283,7 +286,7 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
         TcpLayerTopDataGeneralGoReads.reactTag]
   have h := TcpLayerTopDataGeneralGoReads.hostReads_proc_burst (rest := rest) (es := es) hR
     hm.in_names hcs hm.not_ended (by rw [env.phase]; intro hh; cases hh) htimeH hact
-    hes hrest hfits hdispatch
+    hes hrest hfits hdispatch complete
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact htr'.1)
   refine ⟨?_, htr'.2⟩
   cases optUrg <;> simpa only [rest, es] using h
@@ -299,6 +302,7 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {x : Rx} {m : RecvMore}
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
@@ -324,7 +328,7 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
-  have h := go_slice_reads_urgent (optUrg := none) rb key net lwB lwE hR hcs env hm hest hiu
+  have h := go_slice_reads_urgent (optUrg := none) rb key net lwB lwE hR complete hcs env hm hest hiu
     hnet hrecv hact hsyn hchallenge (fun n hn => by cases hn) (by
       intro _ _ uOff hu
       simp [rxUrgentOffset, rxUrgent, hurg] at hu) hnoadv hports htimeH hlocal hret hfits hdispatch
@@ -476,7 +480,7 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopDataGeneralGoTextUrg.urgentPost_of_open hx.2.2.2.2.2) hseg hurgp rfl (phase_synchronized_of_established hx.2.2.2.2.1) rfl
       (fun h => by obtain ⟨u, -, hu⟩ := hncl h; rw [hu])
   obtain ⟨hreads, hnp⟩ := go_slice_reads_urgent config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) hR hcs_nm env hmatch0 hest hiu hnet hrecvx rfl hsyn
+    (bufLaw laws) (runsLaw laws) hR hRows.handOffs_complete hcs_nm env hmatch0 hest hiu hnet hrecvx rfl hsyn
     (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (by rw [env.snd_una]; exact hnoadv)
     (hports _) htimeH hlocal hret hfits hdispatch
   refine ⟨hrecvx, ?_, ?_, hnone, hsome, hur, hlo, hsignal, hx.2.2.2.2.2, hncl⟩

@@ -190,7 +190,7 @@ theorem goStep_slice {mem : memory.Memory M Bf Rn Rw Ow}
     go_slice_row (bufLaw laws) (runsLaw laws) (t := t) hk hest hx.2.2.2.2.2 hurg' hncl (by rw [hnow])
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
-  obtain ⟨hreads, hnp⟩ := go_slice_reads config.receive_bytes key net (bufLaw laws) (runsLaw laws) hR
+  obtain ⟨hreads, hnp⟩ := go_slice_reads config.receive_bytes key net (bufLaw laws) (runsLaw laws) hR hRows.handOffs_complete
     hcs_nm env hmatch0 hest hiu hnet hrecvx rfl hsyn
     (by constructor <;> intro suppressed <;> cases suppressed) hurg
     (by rw [env.snd_una]; exact hnoadv) (hports _) htimeH hlocal hret
