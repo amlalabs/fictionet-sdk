@@ -352,7 +352,9 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
 #print axioms ecn_deferred_backoff_ok
 
 /-- The retained retry updates the selected host record and leaves the
-other records unchanged. The timer and report events stay on that record. -/
+other records unchanged. The timer and report events stay on that record.
+The extended log meets the connection's rules under the host readings of
+`inc` before the tick (`valid`). -/
 theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {pre : List (Inc Msg)} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -361,8 +363,10 @@ theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalCon
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (times : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ now.val)
     (live : ended inc.proto = false)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (valid : (Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)).Ok
-      cfgOf secret 0 tcpEndpointConfig)
+      cfgOf secret 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc))
     (proto : (Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)).proto =
       inc.proto) :
     let es := deferredBackoffEntries row now
@@ -372,7 +376,7 @@ theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalCon
   dsimp only
   rw [toHostLog_append, TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs]
   refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens reads named last rfl
-    (deferredBackoffEntries row now) times ?_ ?_ ?_ ?_ valid
+    (deferredBackoffEntries row now) times ?_ ?_ ?_ ?_ complete ?_ valid
   · intro e member
     rcases mem_deferredBackoffEntries member with rfl | rfl | rfl <;> rfl
   · intro e member
@@ -385,6 +389,9 @@ theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalCon
       true at endedAfter
     rw [proto, live] at endedAfter
     cases endedAfter
+  · intro u member
+    rcases mem_deferredBackoffEntries member with impossible | impossible | impossible <;>
+      cases impossible
 
 #print axioms host_reads_deferred_backoff
 
