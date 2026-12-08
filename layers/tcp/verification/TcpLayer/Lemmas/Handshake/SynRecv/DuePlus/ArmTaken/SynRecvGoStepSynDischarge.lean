@@ -105,7 +105,7 @@ def SynRecvProcArmTakenPlus : Prop :=
     (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (reply, c') →
     (ce' = true → ce = true) →
     (row.incarnation.agreed.ecn = .On → ce' = ce) →
