@@ -119,8 +119,7 @@ theorem handoff_final_witness
     rw [listenerAfter, List.getLast?_concat]
   have finalRowWf : RowSlotWf laws config (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared := by
-    rw [AcceptedHandoff.listener_record_id mem run, last]
-    exact rowWf
+    simpa only [AcceptedHandoff.listener_record_id mem run, last] using rowWf
   obtain ⟨rowsFinal, recipient⟩ :=
     handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
       clauses finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
