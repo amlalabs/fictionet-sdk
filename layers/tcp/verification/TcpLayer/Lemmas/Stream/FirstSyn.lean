@@ -115,9 +115,10 @@ theorem emit_first_syn_isn {mem : memory.Memory M Bf Rn Rw Ow}
     (htx_seg : tx.seg = seg) (htx_t : tx.t = s'.clock.val)
     (htx_isn : tx.isnChosenAt = emitIsnChosenAt row seg) :
     inc.start.isReopened = false →
+    hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc = false →
     IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto tx := by
-  intro fresh
+  intro _fresh notHandedOff
   have hwf := (hRows.slot_wf at_ row hslot).connected
   obtain ⟨_, issUna, unaNxt, nxtMax, _⟩ := hwf hft
   apply TcpLayerTopTimersRowEmitInputs.emit_isn_of_selected_row config.receive_bytes key row
@@ -143,9 +144,9 @@ theorem emit_first_syn_isn {mem : memory.Memory M Bf Rn Rw Ow}
     | true =>
       have live : row.state ≠ .Closed := fun closed => by rw [closed] at hft; exact hft
       have last : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs]; simp
-      have reopened := (hRows.reopen_saved_sync at_ row inc ⟨hslot, live, last, hrm⟩ h).2.1
-      rw [reopened] at fresh
-      cases fresh
+      have recipient := hRows.handoff_recipient at_ row inc ⟨hslot, live, last, hrm⟩ h
+      rw [notHandedOff] at recipient
+      cases recipient
   obtain ⟨selected, before⟩ := hclk.row_fresh_isn at_ row hslot fromTw seatedIsn pending
   exact ⟨selected, by rw [htx_t]; exact before⟩
 

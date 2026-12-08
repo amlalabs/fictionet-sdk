@@ -1,8 +1,8 @@
 import TcpLayer.Inv.TopInv.RowDefs.ActiveRow
 import TcpLayer.Inv.TopInv.RowDefs.ColdMask
-import TcpLayer.Inv.TopInv.RowDefs.ReopenBody
 import TcpLayer.Inv.TopInv.RowDefs.SlotWf
 import TcpLayer.Inv.TopInv.RowDefs.TsOffset
+import TcpLayer.Lemmas.Frame.ToListen
 
 /-! # Group 1 of the invariant: the rows (`RowsInv`)
 
@@ -129,17 +129,11 @@ structure RowsBody (mem : memory.Memory M Bf Rn Rw Ow)
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends
-  /-- The saved incarnation retains the state needed to return to TIME-WAIT.
-  Configuration is read from the current row and its latest call history. -/
+  /-- The listener that took the SYN keeps the old row's sequence floor
+  until its own SYN has been seated. -/
   reopen_saved_sync : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.reopen.from_tw = true →
-    row.state = .SynReceived ∧
-    inc.start = .reopened ∧
-    ∃ sv pre prev, row.reopen.saved = some sv ∧
-      cs (slotRecordId i row) = pre ++ [prev, inc] ∧
-      TcpLayerTopTimersTickSlot.ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
-        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
-      ReopenSeatIss row
+    row.state = .SynReceived ∧ row.opened = conn.Opened.Passive ∧ ReopenSeatIss row
 
 /-! The row clauses of a slot, read one at a time. -/
 
@@ -229,5 +223,12 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
   whatever row is seated in its place. -/
   gen_mono : ∀ i g, tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
     g.val ≤ s.generation.val
+  /-- A handoff close is followed immediately by its recipient event. -/
+  handOffs_complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)
+  /-- The native floor is used only by the recipient incarnation selected
+  by the completed pair in the host log. -/
+  handoff_recipient : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    row.reopen.from_tw = true →
+    hostHandedOff (toHostLog l) cs (slotRecordId i row) inc = true
 
 end TcpLayerTopInv
