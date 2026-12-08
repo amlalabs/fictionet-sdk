@@ -918,7 +918,7 @@ fn too_big_for_a_timer_resend_resends_the_refused_octets_from_snd_una() {
     // No ACK: the retransmission timer resends from SND.UNA.
     let mut timer_resend = None;
     for t in (300..10_000).step_by(10) {
-        a.tick(t);
+        a.fire_timers(t);
         if let Some((n, _)) = crate::common::pull(&mut a, &mut out, t) {
             timer_resend = Some((t, seq_of(&out[..n]), n - 20));
             while crate::common::pull(&mut a, &mut out, t).is_some() {}
@@ -1051,7 +1051,7 @@ fn zero_window_probe_while_path_retry_is_pending_does_not_corrupt_retry() {
     a.rows[0].incarnation.send.window = 0;
     let rto = a.rows[0].rto_ms();
     let probe_t = 251 + rto + 10;
-    a.tick(probe_t);
+    a.fire_timers(probe_t);
 
     // PTB arrives while the zero-window probe is owed and window == 0.
     assert_eq!(
@@ -1105,7 +1105,7 @@ fn path_mtu_retry_in_timeout_recovery_stops_at_timer_resent_end() {
     // and timer_resent_end == una + 200 while staying in Recovery::Timeout).
     let mut rto_t = 0;
     for t in (300..10_000).step_by(10) {
-        a.tick(t);
+        a.fire_timers(t);
         if let Some((n, _)) = crate::common::pull(&mut a, &mut out, t) {
             assert_eq!(n, 20 + 200);
             rto_t = t;
@@ -1184,7 +1184,7 @@ fn path_mtu_retry_at_r1_waits_for_next_timeout_advice() {
     let mut t = 260u64;
     let mut rtos = 0u8;
     while rtos < 3 && t < 60_000 {
-        a.tick(t);
+        a.fire_timers(t);
         if let Some((n, _)) = crate::common::pull(&mut a, &mut out, t) {
             assert_eq!(seq_of(&out[..n]), seq);
             rtos += 1;
@@ -1283,7 +1283,7 @@ fn path_mtu_retry_waits_for_post_timeout_recovery_point() {
     // Trigger RTO: SND.NXT rewinds to SND.UNA and recover is set to SND.MAX - 1.
     let mut rto_t = 0;
     for t in (300..10_000).step_by(10) {
-        a.tick(t);
+        a.fire_timers(t);
         if a.rows[0].incarnation.send.next == a.rows[0].incarnation.send.una {
             rto_t = t;
             break;
