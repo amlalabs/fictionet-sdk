@@ -186,9 +186,6 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
       subst he; rfl)
   case invalidAckAt =>
     intro rb key
-    change invalidAckAt (tcpLocalConfigOf rb key) inc.agreed
-      (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.user t uc)]).proto =
-        invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto
     rw [hproto]
   all_goals first
     | exact False.elim ((by decide : _ ∉ statusSetKept) ho)
