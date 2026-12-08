@@ -256,7 +256,8 @@ theorem handOffsComplete_append_pair {L : List (HostEv Message)}
   · omega
   · have second : i = 1 := by omega
     subst i
-    have rfl := (HostEv.conn.inj (Option.some.inj got)).2.symm
+    have same : x = accept := (HostEv.conn.inj (Option.some.inj got)).2.symm
+    subst x
     rw [receives] at closes
     cases closes
 

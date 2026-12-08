@@ -62,11 +62,10 @@ structure RowMatchesInc {Bf Rn : Type}
       s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535 ∧
       s.hasSackPermitted = true
   syn_recv_passive  : row.state = .SynReceived →
-    (TcpProtoSpec.passiveOpen inc.proto = true ↔
-      (row.opened = conn.Opened.Passive ∨ row.reopen.from_tw = true))
+    (TcpProtoSpec.passiveOpen inc.proto = true ↔ row.opened = conn.Opened.Passive)
   syn_recv_reopened : row.state = .SynReceived → inc.start = .reopened → row.reopen.from_tw = true
-  /-- In SYN-RECEIVED, the peer SYN's reopen marker is set exactly when the row reopened from TIME-WAIT. -/
-  syn_recv_reopen_log : row.state = .SynReceived → reopenedLog inc.proto = row.reopen.from_tw
+  /-- A native SYN-RECEIVED row uses an ordinary SYN receipt. The listener's inherited sequence floor is a host fact. -/
+  syn_recv_reopen_log : row.state = .SynReceived → reopenedLog inc.proto = false
   syn_recv_not_resumed : row.state = .SynReceived → inc.start.isResumed = false
   syn_recv_listen_carried : row.state = .SynReceived → row.opened = conn.Opened.Passive →
     row.reopen.from_tw = false →
