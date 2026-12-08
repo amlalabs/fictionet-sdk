@@ -164,7 +164,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
                     window_storage := by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact c28
                     matched := ⟨inc, hlast, (hrm_iff inc).mpr hrm, hpos⟩ } }
       reopen_saved_sync := fun inc ha => by
-        dsimp only [row2]; rw [hbuf_len]
+        dsimp only [row2]
         exact hinv.reopen_saved_sync inc ((hact_iff inc).mp ha)
       rto_floor := fun inc ha => hinv.rto_floor inc ((hact_iff inc).mp ha)
       persist_floor := fun inc ha => hinv.persist_floor inc ((hact_iff inc).mp ha)
@@ -666,7 +666,7 @@ theorem replace_listener_after_zero_mss_with
     bR bM eR eM (bufLaw laws) { row with now := eff } accepted decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
-  obtain ⟨_, actual, _, actualRestore, layout, _, _, _, _⟩ :=
+  obtain ⟨_, actual, _, actualRestore, layout, _, _, noFloor, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
       { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   rw [restore] at actualRestore; obtain rfl := ok_inj actualRestore
@@ -680,12 +680,13 @@ theorem replace_listener_after_zero_mss_with
   have newPending : rowPendingReports listener = rowPendingReports row := by
     unfold rowPendingReports; rw [newReports]
   have noTuple : ¬ HasFourTuple listener.state := by rw [state]; exact id
-  refine TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_with_records
+  refine TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_unreopened
     (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [state]; intro h0; cases h0))
     rel reads rows notBefore due selected update (fun h => reports.trans h) (fun h => advice.trans h)
     newGen (fun h => (noTuple h).elim) (fun _ => newPort) newBound
     (state.trans listening.symm) newReset (congrArg conn.Reports.pending newReports)
     newPending (fun h => ?_) (fun inc matched => ?_) (fun _ => ?_)
+    (Or.inr ⟨by rw [shape, layout]; exact noFloor, by rw [listening]; exact conn.State.noConfusion⟩)
   · change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at h
     rw [shape] at h; exact (h clear).elim
   · exact rowMatchesInc_listener_replacement matched listening state newBound newPort
