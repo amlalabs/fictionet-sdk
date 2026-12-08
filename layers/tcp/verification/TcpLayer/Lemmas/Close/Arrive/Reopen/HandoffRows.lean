@@ -176,7 +176,18 @@ theorem handoff_rows_inv
     (rows : RowsInv mem laws config tcpKey host cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs)
-    (body : RowsBody mem laws config tcpKey final after lf)
+    (afterReads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog lf) after)
+    (afterClock : ClockInv mem laws config.receive_bytes tcpKey final lf)
+    (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
+    (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey after lf
+      final.clock final.reports_owed final.advice_owed donor closed)
+    (recipientClauses : RowClauses laws config tcpKey prepared)
+    (recipientWf : RowSlotWf laws config (after (slotRecordId listener accepted)).getLast?
+      lf (slotRecordId listener accepted) prepared)
+    (recipientPassive : prepared.opened = .Passive)
+    (issuance : prepared.incarnation.isn = .Due ∧ prepared.send.max = prepared.send.iss)
     {donorPre listenerPre : List (Inc Msg)} {prevInc waiting opened : Inc Msg}
     {close receive : Tagged Msg} {bound : conn.Bound} {agreed : Agreed} {rx : Rx} {more : RecvMore}
     {reportTime : Nat}
@@ -190,10 +201,15 @@ theorem handoff_rows_inv
     (quiet : waiting.proto = [])
     (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (received : receive.ev = .entry (.received rx more))
+    (initial : rx.seg.isInitialSyn = true) (process : rx.d.action = .process)
+    (endsDonor : close.ev = closeEv reportTime .handOff)
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
       cs after l lf close receive (reportTag reportTime .closedNormally))
     (donorAfter : after (slotRecordId donor previous) = donorPre ++
       [extendMany prevInc [close.ev, .entry (.report reportTime .closedNormally)]])
+    (done : NoPendingEndpointObligations tcpEndpointConfig prevInc.agreed
+      (entries (extendMany prevInc [close.ev, .entry (.report reportTime .closedNormally)]).log)
+      prevInc.start.isReopened)
     (receipt : HostHandoffAtOffset (toHostLog lf) after (slotRecordId listener accepted)
       (total listenerPre) opened)
     (boundary : receipt.index = (toHostLog l).length)
@@ -206,6 +222,52 @@ theorem handoff_rows_inv
   let report := reportTag reportTime .closedNormally
   have append : toHostLog lf = log ++ [.conn donorId close, .conn listenerId receive, .conn donorId report] :=
     frame.log_append
+  have waitingMember : waiting ∈ cs listenerId := by
+    rw [listenerRecord]
+    exact List.mem_append_right _ List.mem_cons_self
+  have waitingFacts : TcpLayerTopTimersTickFrameRe.IncFacts waiting :=
+    ⟨rows.reopen_no_syn_data listenerId listenerNamed waiting waitingMember,
+      rows.listen_start_clean listenerId listenerNamed waiting waitingMember,
+      rows.all_syns_ws listenerId listenerNamed waiting waitingMember⟩
+  have openedFacts : TcpLayerTopTimersTickFrameRe.IncFacts opened := by
+    rw [openedEq, received]
+    exact handoff_opened_inc_facts _ agreed rx more waitingFacts quiet initial process
+  let retired := extendMany prevInc [closeEv reportTime .handOff, (reportTag reportTime .closedNormally).ev]
+  have donorRecordFinal : after donorId = donorPre ++ [retired] := by
+    simpa only [retired, endsDonor] using donorAfter
+  have facts := handoff_record_facts rows frame donorNamed listenerNamed donorRecord listenerRecord
+    donorRecordFinal listenerAfter openedFacts
+  have donorNamedAfter : donorId ∈ names (toHostLog lf) := by
+    rw [append, TcpLayerTopFrameToListen.mem_names_append]
+    exact Or.inl donorNamed
+  have retiredMember : retired ∈ after donorId := by
+    rw [donorRecordFinal]
+    exact List.mem_append_right _ List.mem_cons_self
+  have retiredOk := handoff_donor_closed_inc afterClock afterReads facts donorNamedAfter retiredMember
+    (by rw [endsDonor] at done; exact done)
+  have listenerIdEq : slotRecordId listener accepted = listenerId :=
+    AcceptedHandoff.listener_record_id mem run
+  have afterRecipient : after (slotRecordId listener accepted) = listenerPre ++ [opened] := by
+    rw [listenerIdEq]
+    exact listenerAfter
+  have lastOpened : (after (slotRecordId listener accepted)).getLast? = some opened := by
+    rw [afterRecipient]
+    exact List.getLast?_concat
+  have live : accepted.state ≠ .Closed := by rw [run.listener_state]; nofun
+  have connected : HasFourTuple accepted.state := by rw [run.listener_state]; trivial
+  obtain ⟨openedInc, records, matched, _⟩ :=
+    ((AcceptedHandoff.listener_slot_wf mem run recipientWf).connected connected).matched
+  have sameOpened := Option.some.inj (lastOpened.symm.trans records)
+  subst openedInc
+  have activeRecipient : ActiveRowOwns mem laws final lf listenerId opened := by
+    have slot := AcceptedHandoff.slot_after mem run listenerSlot
+    rw [ite_eq_right run.distinct, ite_eq_left rfl] at slot
+    exact ⟨listener, accepted, slot, live, listenerIdEq, listenerIdEq ▸ matched⟩
+  have body := handoff_rows_body run rows donorSlot donorTuple listenerEnds donorFacts recipientClauses
+    recipientWf recipientPassive issuance frame facts
+    (handoff_closed_inc_facts run rows reads afterReads afterClock donorSlot listenerSlot frame
+      donorNamed listenerNamed donorRecord listenerRecord donorRecordFinal listenerAfter
+      facts retiredOk activeRecipient)
   refine rows.keep (fun _ _ => handoff_old_name frame donorNamed listenerNamed) body
     (gen := by rw [run.host_frame])
     (complete := by
@@ -226,17 +288,11 @@ theorem handoff_rows_inv
     exact (active.live run.donor_closed).elim
   · subst i
     subst row
-    have listenerIdEq : slotRecordId listener accepted = listenerId := AcceptedHandoff.listener_record_id mem run
-    have finalRecord : after (slotRecordId listener accepted) = listenerPre ++ [opened] := by
-      rw [listenerIdEq]
-      exact listenerAfter
-    have latest := active.latest
-    rw [finalRecord, List.getLast?_append_of_ne_nil _ (by simp), List.getLast?_singleton] at latest
-    have sameInc := Option.some.inj latest
+    have sameInc := Option.some.inj (lastOpened.symm.trans active.latest)
     subst inc
     have oldReads := (reads.1 _ listenerNamed).linked
     rw [listenerRecord] at oldReads
-    refine TcpLayerTopHandshakeSynRecvToListen.handoff_listener_observation finalRecord (fun member => ?_)
+    refine TcpLayerTopHandshakeSynRecvToListen.handoff_listener_observation afterRecipient (fun member => ?_)
       (by simpa only [foldl_own_length_eq, Nat.zero_add, total] using receipt)
     have endedBefore := Uniq.ended_of_mem_init_linked listenerPre waiting oldReads opened member
     exact Bool.false_ne_true (active.matched.not_ended.symm.trans endedBefore)

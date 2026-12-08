@@ -331,8 +331,8 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
   have harr_row1 :
       arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce eff =
-        ok (.None, row_ts) := by
+        row1 s0.key decoded sg bytes net decoded.fields.source_port decoded.fields.destination_port ce
+        (TcpEffect.rowSynOffer row1 sg) eff = ok (.None, row_ts) := by
     simp only [TcpEffect.arrive_row_with_eq]
     have hng : ¬ (eff > row1.now) := by dsimp only [row1]; intro h; exact Nat.lt_irrefl _ h
     simp only [hng, ↓reduceIte, bind_ok]
@@ -374,8 +374,8 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     have result := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws
       s0 net bytes syns ce eff eff decoded sg at_ s0_ticked row1 back2 ends false present echo
       (by rwa [sameClock]) hdec hsg (by rwa [gfl]) stamps
-      (by rwa [sameClock]) (by rwa [sameClock]) hmut2 hends
-      (fun _ => hrwor_false) (fun _ => guardOpening)
+      (by rwa [sameClock]) (by rwa [sameClock]) hmut2 (by rw [show row1.incarnation.state = .Listen from hlis]; nofun)
+      hends (fun _ => hrwor_false) (fun _ => guardOpening)
     have reportsKeep : (row_ts.reports.pending || s0.reports_owed) = s0.reports_owed := by
       cases pending : row_ts.reports.pending with
       | false => rfl
