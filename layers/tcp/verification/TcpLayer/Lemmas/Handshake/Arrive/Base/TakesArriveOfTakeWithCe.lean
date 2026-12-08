@@ -186,6 +186,59 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
     exact TcpLayerHost.arrive_take_unicast mem s now proto dg srcA dstA net bytes syns ce r s'
       haddr hnet_of (by cases net <;> exact group) hbytes hsyns hce taken
 
+/-- Read the same public packet facts after the caller has already selected
+the native addresses, bytes and SYN classification. -/
+theorem arrive_transport_read (mem : memory.Memory M Bf Rn Rw Ow)
+    (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (h : List LayerEv)
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns}
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (network : network_of src dst = ok (some net))
+    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (readSyns : syns_of dg = ok syns) :
+    ∃ (ce : Bool) (packet : TcpProtoSpec.SegmentIn),
+      ce_of net dg = ok ce ∧
+      packet.bytes = tcpOcts bytes.val ∧
+      packet.ip.localAddress = tcpToAddr dst ∧
+      packet.ip.ipOptions = [] ∧
+      packet.facts.returnRoute = none ∧
+      packet.facts.sourceUnspecified = unspecifiedSource (tcpToAddr src) ∧
+      packet.facts.broadcastDestination =
+        (dg.directed_broadcast ||
+          (match dg.link with | .Unicast => false | _ => true) ||
+          (netSwap (netOf net)).localGroup) ∧
+      packet.facts.sourceValid =
+        (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup) ∧
+      tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
+        .host (.segment (tcpToAddr src) (tcpToAddr dst) packet) ∧
+      (∀ (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (r : Arrived),
+        packet.facts.broadcastDestination = false →
+        (if ce then Tcp.take_with_ce mem s net bytes syns true now
+         else Tcp.take mem s net bytes syns now) = ok (r, s') →
+        (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) := by
+  obtain ⟨src', dst', net', bytes', syns', ce, packet, addressRead, networkRead, datagramRead,
+    synsRead, ceRead, packetBytes, packetLocal, broadcast, sourceValid, _, below, _, finish⟩ :=
+    arrive_transport_setup mem proto dg h
+  obtain ⟨sameSrc, sameDst⟩ := Prod.mk.inj (Result.ok_injective (addressRead.symm.trans addresses))
+  subst src'
+  subst dst'
+  have sameNetwork := Option.some.inj (Result.ok_injective (networkRead.symm.trans network))
+  have sameBytes := Result.ok_injective (datagramRead.symm.trans datagram)
+  have sameSyns := Result.ok_injective (synsRead.symm.trans readSyns)
+  subst net'
+  subst bytes'
+  subst syns'
+  let metadata : CallsBelow Msg → Prop
+    | .host (.segment source _ received) => received.ip.ipOptions = [] ∧
+        received.facts.returnRoute = none ∧ received.facts.sourceUnspecified = unspecifiedSource source
+    | _ => True
+  have fields : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) packet)) := by
+    rw [← below]
+    exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨ipOptions, returnRoute, sourceMatch⟩ := fields
+  exact ⟨ce, packet, ceRead, packetBytes, packetLocal, ipOptions, returnRoute, sourceMatch,
+    broadcast, sourceValid, below, finish⟩
+
 #print axioms arrive_transport_setup
 /-! ## `ArriveObl` for MUST-57 / MUST-63 `syn_ignored` segments (any `s`) -/
 

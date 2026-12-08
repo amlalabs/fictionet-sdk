@@ -73,7 +73,7 @@ theorem public_handoff_of_selected_decoded
     TimeWaitTakenRecords mem laws config key original cs l h now input := by
   obtain ⟨next, closed, prepared, accepted, final, initial, ends, offset,
       listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run⟩ :=
-    accepted_handoff_of_selected mem rows reads before.clock_inv atClock network segment
+    accepted_handoff_of_selected mem (ce := ce) rows reads before.clock_inv atClock network segment
       donorActive.slot timeWait selected
   have listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset := by
     simpa only [before.clock_inv.key_eq] using nativeReceive
