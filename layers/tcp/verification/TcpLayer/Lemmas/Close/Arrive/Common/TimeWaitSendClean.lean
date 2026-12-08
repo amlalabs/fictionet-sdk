@@ -485,18 +485,23 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
       rw [htk_p] at hdisj
       rcases hdisj with ⟨hpn, _⟩ | ⟨_, rsts, rest, how_cons, hrsts⟩
       · rw [Option.isNone_iff_eq_none.mp hpn] at hps_some; cases hps_some
-      · have hrul := hevOk.2.2.2.2.2.2.2.1.2.2.1
+      · have noFallback (head : Reply) (rest : List Reply) :
+            retryAckForm a (proj (tr.take k)) tx1.seg (head :: rest) = false := by
+          apply Bool.eq_false_iff.mpr
+          intro retry
+          exact Bool.noConfusion (hf1.symm.trans (Replies.retryAckForm_fin_false retry))
+        have hrul := hevOk.2.2.2.2.2.2.2.1.2.2.1
         rw [how_cons] at hrul
         cases rsts with
         | nil =>
-          simp only [List.nil_append] at hrul
+          simp only [List.nil_append, noFallback, Bool.false_eq_true, or_false] at hrul
           rcases hrul with hrep | ⟨hrst, _⟩ | ⟨hrst, _, _, _, _⟩
           · unfold TcpProtoSpec.ReplyOk at hrep; rw [hsyn_f] at hrep; cases hrep.1
           · rw [hr1] at hrst; cases hrst
           · rw [hr1] at hrst; cases hrst
         | cons q0 rsts' =>
           obtain ⟨o0, rfl⟩ := hrsts q0 List.mem_cons_self
-          simp only [List.cons_append] at hrul
+          simp only [List.cons_append, noFallback, Bool.false_eq_true, or_false] at hrul
           rcases hrul with hrep | ⟨hrst, _⟩ | ⟨hrst, _, _, _, _⟩
           · unfold TcpProtoSpec.ReplyOk RstFormOk at hrep; rw [hr1] at hrep; cases hrep.2.2.2.1
           · rw [hr1] at hrst; cases hrst
