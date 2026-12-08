@@ -72,8 +72,9 @@ theorem opening_hard_icmp_trace {B E Secret : Type}
     (matched : RowMatchesInc lwB lwE l nm row inc)
     (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
       row.state = .SynReceived)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
     (times : ∀ e ∈ entries inc.log, e.time ≤ t)
     (hard : ie.hard = true) (flight : ie.seqInFlight inc.agreed inc.proto = true)
     (mtu : IcmpPathMtuOk (cfgOf secret) inc.agreed
@@ -83,7 +84,7 @@ theorem opening_hard_icmp_trace {B E Secret : Type}
       | .On => [.report t (.icmp ie.ipv6 ie.type ie.code)]
       | .Off => []
     let tr := entries inc.log ++ tail
-    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened ∧
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened ∧
       ended (proj tr) = true ∧ owedReplies inc.agreed (proj tr) = [] ∧
       pendingAbort inc.agreed (proj tr) = false := by

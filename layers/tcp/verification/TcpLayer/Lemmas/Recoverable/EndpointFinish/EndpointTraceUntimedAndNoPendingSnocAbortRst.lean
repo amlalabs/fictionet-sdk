@@ -1437,16 +1437,17 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
 /-- The report queued by a hard ICMP handler is in the response to the same
 quoted error that closed the opening incarnation. -/
 theorem endpointTraceUntimed_and_noPending_snoc_report_hardIcmp
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (ie : IcmpError Message) (passive : Bool)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened)
+      (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hquench : ie.sourceQuench = false) (hflight : ie.seqInFlight a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
-        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened ∧
+        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
         [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened := by
