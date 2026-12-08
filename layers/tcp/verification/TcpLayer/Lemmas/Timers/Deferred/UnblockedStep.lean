@@ -232,9 +232,23 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         reopen_saved_sync := fun i row' inc ha hftw => by
           obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
-          rw [walkRow_id]
           rw [heq] at hftw ⊢
-          exact hrows.reopen_saved_sync i row inc hrow hftw })
+          exact hrows.reopen_saved_sync i row inc hrow hftw }
+      (recipient := by
+        intro i row' inc active reopened
+        obtain ⟨row, old, rfl⟩ := active_back (b := b) hiff active
+        rw [walkRow_id]
+        obtain ⟨o, c, eq⟩ := walkRow_eq b row
+        rw [eq] at reopened
+        exact hrows.handoff_recipient i row inc old reopened)
+      (floor := by
+        intro i twNm x t at_ row' inc y active close closed next paired recipient unsent
+        obtain ⟨row, old, rfl⟩ := active_back (b := b) hiff active
+        rw [walkRow_id] at paired recipient
+        obtain ⟨o, c, eq⟩ := walkRow_eq b row
+        rw [eq]
+        exact hrows.handoff_isn_floor i twNm x t at_ row inc y old close closed next
+          paired recipient unsent))
   · -- NotBeforeInv
     exact
       { rto_floor := fun i row' inc ha hne => by
