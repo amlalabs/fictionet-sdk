@@ -80,15 +80,14 @@ open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCoun
 open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
-open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
-  marked_restore_saved)
+open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadlineDue backoffKept
   listen_sync_backoff ack_timer_unacked_backoff karn_sync_backoff)
 open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv SavedEst ReopenKept)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
@@ -128,8 +127,9 @@ theorem deferred_backoff_rowRecords
       row.send.iss.val < row.send.max.val)
     (hdef : row.retrans.first_handoff = .Deferred)
     (horig : DeferredOriginFacts row inc)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened staleOffer handedOff)
     (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row)
     (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
     (hle : row.now.val ≤ now.val)
@@ -403,10 +403,10 @@ theorem deferred_backoff_rowRecords
       · exact TcpLayerTopRowReads.finAckOwed_of_same hrd0.fin_ack_owed hwf.state
           (congrArg (·.fin) hwf.recv) hsame hwf.ack_owed_mono
     case synack_ack =>
-      exact TcpLayerTopRowReads.synAckAck_of_step hrd0.synack_ack hwf.state
-        (fun h => by rw [hag, hproto] at h; exact h)
+      exact TcpLayerTopRowReads.synAckAck_of_timer hrd0.synack_ack hrd0.syn_timers_quiet hwf.state
+        (by rw [hag, hproto])
         (congrArg (·.max) hwf.send) (congrArg (·.iss) hwf.send) hwf.ack_owed_mono
-        (congrArg (·.una) hwf.send)
+        (congrArg (·.una) hwf.send) (by rw [hwf.send_cold]) hwf.ack_owed_imp
     case seat_reads =>
       intro opening unsent due
       rw [hwf.state] at opening
@@ -468,7 +468,7 @@ theorem deferred_backoff_rowRecords
                not_fast := by rw [hwf.congestion]; exact old.1.not_fast
                prev_loss_zero := by rw [g_ple]; exact old.1.prev_loss_zero
                iw_cap := by rw [hwf.congestion]; exact old.1.iw_cap },
-        by rw [hwf.congestion, hwf.send]; exact old.2⟩
+        by rw [hwf.congestion]; exact old.2⟩
     case fast_una_le =>
       intro _ _
       rw [hwf.congestion, hwf.send]

@@ -46,8 +46,9 @@ theorem synAcked_false_iff_una_eq_iss {Secret : Type} {cfgOf : Secret → LocalC
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened) :
+      inc.start.isReopened staleOffer handedOff) :
     (sndState inc.agreed inc.proto).synAcked = false ↔ row.send.una = row.send.iss := by
   by_cases hsyn : row.send.una = row.send.iss
   · constructor
