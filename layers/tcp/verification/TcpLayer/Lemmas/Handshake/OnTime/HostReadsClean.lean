@@ -45,8 +45,38 @@ theorem hostReads_clean {Secret M : Type}
       rw [hrec_mem k n (mem_names_take hn)]
     · apply List.flatMap_congr; intro n hn
       rw [hrec_mem k n (mem_names_take hn)]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hpw⟩
-  · intro nm hnm; simp only [cs', hnm, ↓reduceIte]; exact hrecs nm hnm
+  have keptName (nm : Nat) (named : nm ∈ names log) : cs' nm = cs nm :=
+    ite_eq_left named
+  have handoffs : HandOffsOk log cs' := by
+    intro i nm x t atClose closes
+    obtain ⟨c, evs, currentRead, waiting, successor⟩ := hpw.2 i nm x t atClose closes
+    refine ⟨c, evs, ?_, ?_, ?_⟩
+    · rwa [keptName nm (mem_names_of_getElem?_conn atClose)]
+    · rwa [hheld]
+    · intro present
+      obtain ⟨next, tag, r, m, different, atReceive, receives, pair, time, fresh, floor⟩ := successor present
+      refine ⟨next, tag, r, m, different, atReceive, receives, pair, time, fresh, ?_⟩
+      rw [keptName next (mem_names_of_getElem?_conn atReceive)]
+      exact floor
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hpw.1, handoffs⟩
+  · intro nm hnm
+    have unchanged := keptName nm hnm
+    have stale := recReads_congr_staleOffer (s₂ := hostStaleOffer log cs' nm) (fun _ _ _ _ _ _ _ =>
+      hostStaleOffer_congr unchanged.symm (fun i _ name named => by
+        have same := keptName name (mem_names_take named)
+        exact ⟨congrArg (·.listening) (hrec_mem i name (mem_names_take named)).symm,
+          by simp only [tsForNewAt, same]⟩)) (hrecs nm hnm)
+    rw [unchanged]
+    refine recReads_replace_handedOff (fun c member cleared => ?_) stale
+    have exactRead := hostHandedOff_append_same (suf := []) unchanged
+      (fun i _ _ _ _ _ _ atReceive => by
+        rw [List.append_nil] at atReceive
+        exact (List.getElem?_eq_some_iff.mp atReceive).1)
+      (fun _ donor _ _ _ atClose _ => by rw [keptName donor (mem_names_of_getElem?_conn atClose)])
+      (fun i _ name named => congrArg (·.listening) (hrec_mem i name (mem_names_take named)))
+      c (unchanged.symm ▸ member)
+    rw [List.append_nil] at exactRead
+    exact exactRead.symm.trans cleared
   · intro i e hi
     have hev0 := hev_all i e hi
     cases e with

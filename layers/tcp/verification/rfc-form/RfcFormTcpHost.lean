@@ -1998,6 +1998,47 @@ theorem firstMatchingListener_congr {cs₁ cs₂ : Nat → List (Inc Message)}
     firstMatchingListener cs₁ pre pair = firstMatchingListener cs₂ pre pair :=
   firstMatchingListener_congr_prefix rfl hrec
 
+theorem hostOfferAtOffset_congr {log : List (HostEv Message)}
+    {cs₁ cs₂ : Nat → List (Inc Message)} {nm prior : Nat} {c : Inc Message} {entryIdx : Nat}
+    (records : ∀ i, i < log.length → ∀ name ∈ names (log.take i),
+      (recordAt cs₁ (log.take i) name).listening = (recordAt cs₂ (log.take i) name).listening ∧
+      tsForNewAt cs₁ (log.take i) name = tsForNewAt cs₂ (log.take i) name) :
+    hostOfferAtOffset log cs₁ nm prior c entryIdx = hostOfferAtOffset log cs₂ nm prior c entryIdx := by
+  unfold hostOfferAtOffset
+  dsimp only
+  split
+  · rfl
+  · cases evIdxOfEntry c.own (entryIdx - (entries c.carried).length) with
+    | none => rfl
+    | some localIndex =>
+      dsimp only
+      cases atHost : hostIdxOfSub nm log (prior + localIndex) with
+      | none => rfl
+      | some i =>
+        dsimp only
+        have bound := hostIdxOfSub_lt nm log _ i atHost
+        rw [firstMatchingListener_congr (fun name named => (records i bound name named).1)]
+        cases selected : firstMatchingListener cs₂ (log.take i) c.pair with
+        | none => rfl
+        | some name =>
+          have listed := pickMin_mem _ name selected
+          unfold matchingListeners at listed
+          have named := List.mem_eraseDups.mp (List.mem_filter.mp listed).1
+          simp only [Option.map_some, (records i bound name named).2]
+
+theorem hostStaleOffer_congr {log : List (HostEv Message)}
+    {cs₁ cs₂ : Nat → List (Inc Message)} {nm : Nat} {c : Inc Message} {entryIdx : Nat}
+    (own : cs₁ nm = cs₂ nm)
+    (records : ∀ i, i < log.length → ∀ name ∈ names (log.take i),
+      (recordAt cs₁ (log.take i) name).listening = (recordAt cs₂ (log.take i) name).listening ∧
+      tsForNewAt cs₁ (log.take i) name = tsForNewAt cs₂ (log.take i) name) :
+    hostStaleOffer log cs₁ nm c entryIdx = hostStaleOffer log cs₂ nm c entryIdx := by
+  unfold hostStaleOffer
+  rw [own]
+  apply List.map_congr_left
+  intro _ _
+  exact hostOfferAtOffset_congr records
+
 theorem hostOfferAtOffset_append_congr {log suf : List (HostEv Message)}
     {cs₁ cs₂ : Nat → List (Inc Message)} {nm prior : Nat}
     {c : Inc Message} {entryIdx : Nat}
@@ -2009,34 +2050,25 @@ theorem hostOfferAtOffset_append_congr {log suf : List (HostEv Message)}
       tsForNewAt cs₁ (log.take hIdx) m = tsForNewAt cs₂ (log.take hIdx) m) :
     hostOfferAtOffset (log ++ suf) cs₁ nm prior c entryIdx =
       hostOfferAtOffset log cs₂ nm prior c entryIdx := by
-  unfold hostOfferAtOffset
-  dsimp only
-  split
-  · rfl
-  · rename_i hge
-    have hge' : (entries c.carried).length ≤ entryIdx := Nat.le_of_not_lt hge
-    cases hev : evIdxOfEntry c.own (entryIdx - (entries c.carried).length) with
-    | none => rfl
-    | some ownEvIdx =>
+  calc
+    hostOfferAtOffset (log ++ suf) cs₁ nm prior c entryIdx =
+        hostOfferAtOffset log cs₁ nm prior c entryIdx := by
+      unfold hostOfferAtOffset
       dsimp only
-      have hsub_lt := hlen ownEvIdx hge' hev
-      rw [hostIdxOfSub_append_left nm log suf _ hsub_lt]
-      cases hh : hostIdxOfSub nm log (prior + ownEvIdx) with
-      | none => rfl
-      | some hIdx =>
-        dsimp only
-        have hh_lt : hIdx < log.length := hostIdxOfSub_lt nm log _ hIdx hh
-        have htake : (log ++ suf).take hIdx = log.take hIdx :=
-          List.take_append_of_le_length (Nat.le_of_lt hh_lt)
-        rw [htake, firstMatchingListener_congr (fun n hn => (hrec hIdx hh_lt n hn).1)]
-        cases hfl : firstMatchingListener cs₂ (log.take hIdx) c.pair with
+      split
+      · rfl
+      · rename_i pastCarried
+        cases own : evIdxOfEntry c.own (entryIdx - (entries c.carried).length) with
         | none => rfl
-        | some lrNm =>
-          have hmem : lrNm ∈ names (log.take hIdx) := by
-            have hm := pickMin_mem _ lrNm hfl
-            unfold matchingListeners at hm
-            exact List.mem_eraseDups.mp (List.mem_filter.mp hm).1
-          simp only [Option.map_some, (hrec hIdx hh_lt lrNm hmem).2]
+        | some localIndex =>
+          dsimp only
+          rw [hostIdxOfSub_append_left nm log suf _ (hlen _ (Nat.le_of_not_lt pastCarried) own)]
+          cases atHost : hostIdxOfSub nm log (prior + localIndex) with
+          | none => rfl
+          | some i =>
+            dsimp only
+            rw [List.take_append_of_le_length (Nat.le_of_lt (hostIdxOfSub_lt nm log _ i atHost))]
+    _ = hostOfferAtOffset log cs₂ nm prior c entryIdx := hostOfferAtOffset_congr hrec
 
 private theorem incPriorLens_go_append (c : Inc Message) (xs ys : List (Inc Message)) (acc : Nat) :
     incPriorLens.go c acc (xs ++ ys) =
