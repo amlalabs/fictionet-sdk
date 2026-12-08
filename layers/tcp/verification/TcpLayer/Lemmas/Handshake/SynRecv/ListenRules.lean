@@ -99,10 +99,10 @@ theorem listening_row {mem : memory.Memory M Bf Rn Rw Ow}
   have read := TcpLayerTopHandshakeHostLog.mem_names_of_awaitsAt_some
     (stateOf_listening_some _ _ _ _ h)
   rcases TcpLayerTopHandshakeArriveDispatch.recordAt_of_mem_names hR hRows read with
-    empty | ⟨i, row, slot, name, state, listening⟩ | ⟨_, _, _, _, _, connected⟩
+    empty | ⟨i, row, slot, recordName, state, listening⟩ | ⟨_, _, _, _, _, connected⟩
   · rw [empty] at h; cases h
   · rw [listening] at h
-    exact ⟨i, row, slot, name, state, (List.mem_singleton.mp h).symm⟩
+    exact ⟨i, row, slot, recordName, state, (List.mem_singleton.mp h).symm⟩
   · rw [connected] at h; cases h
 
 /-- Native listener-only selection and the host's minimum record name agree.
@@ -130,7 +130,7 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
     exact addresses row
   obtain ⟨count, counted, run⟩ := (TcpLayerFindFor.find_for_listener_effect host net sp dp _).mp find
   cases run with
-  | @hit j _ below before found =>
+  | @hit j _ _ below before found =>
     obtain ⟨answer, index⟩ := found
     have sameIndex : i = j := Option.some.inj index
     subst i
@@ -150,10 +150,10 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
       · intro nm member
         obtain ⟨_, accepts⟩ := List.mem_filter.mp member
         obtain ⟨binding, inRecord, accepts⟩ := List.any_eq_true.mp accepts
-        obtain ⟨k, other, otherSlot, name, stateOther, bindingEq⟩ :=
+        obtain ⟨k, other, otherSlot, recordName, stateOther, bindingEq⟩ :=
           listening_row reads rows inRecord
         have otherMatches : matches_peer other net sp dp = ok Match.Listener :=
-          (matching other).mpr ⟨stateOther, bindingEq ▸ of_decide_eq_true accepts⟩
+          (matching other).mpr ⟨stateOther, by rw [bindingEq]; exact of_decide_eq_true accepts⟩
         rcases Nat.lt_trichotomy k.val j.val with earlier | same | later
         · obtain ⟨_, _, _, otherRead⟩ := otherSlot
           rcases before k (Nat.zero_le _) earlier with connection | noMatch
@@ -168,8 +168,8 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨_, _, _, otherRead⟩ := otherSlot
           rw [native] at otherRead
           obtain rfl := Option.some.inj (Result.ok_injective otherRead)
-          exact name ▸ Nat.le_refl _
-        · rw [← name]
+          rw [← recordName]
+        · rw [← recordName]
           exact Nat.le_of_lt (tcpNameId_lt_of_row_lt later)
 
 end TcpLayerTopHandshakeSynRecvListenRules
