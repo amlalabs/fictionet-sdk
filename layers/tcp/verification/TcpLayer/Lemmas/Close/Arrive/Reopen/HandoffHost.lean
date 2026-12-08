@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Recoverable.ConnLogs
+import TcpLayer.Lemmas.Recoverable.Host.ReadsFinish
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,6 +49,46 @@ theorem handoffEvents_reports {l : List (CallsEv Msg)} {prs : List (Nat × Repor
   rw [pendingReportsFrom_append, history]
   simp [handoffEvents, pendingReportsFrom, reportsStep,
     TcpLayerTopCloseHelpers.upsertReport_closedNormally]
+
+/-- Append the donor's report after the recipient SYN while the donor's own
+record still ends in its handoff close. -/
+theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {l : List (CallsEv Msg)} {paired : Nat → List (Inc Msg)}
+    {donor listener : Nat} {pre : List (Inc Msg)} {previous : Inc Msg}
+    (rx : Rx) (more : RecvMore)
+    (reads : HostReads cfgOf secret tolPpm cfg
+      (toHostLog l ++ [.conn donor (closeTag rx.t .handOff),
+        .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) paired)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
+    (named : donor ∈ names (toHostLog l))
+    (record : paired donor = pre ++ [extendLast previous (closeEv rx.t .handOff)])
+    (time : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ rx.t)
+    (quiet : NoPendingEndpointObligations cfg previous.agreed (entries previous.log) previous.start.isReopened)
+    (past : ∀ x ∈ entries previous.log, x.time ≤ rx.t) :
+    let closed := extendLast previous (closeEv rx.t .handOff)
+    let reported := extendLast closed (.entry (.report rx.t .closedNormally))
+    HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ handoffEvents donor listener previous.pair rx more))
+      (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) ∧
+    NoPendingEndpointObligations cfg reported.agreed (entries reported.log) reported.start.isReopened := by
+  dsimp only
+  rw [toHostLog_append, handoffEvents_log]
+  have adjacent := TcpLayerTopFrameToListen.handOffsComplete_append_pair complete donor listener
+    (closeTag rx.t .handOff) ⟨some previous.pair, none, .entry (.received rx more)⟩ rx more rfl
+  have seen := TcpLayerTopFrameToListen.mem_names_append.mpr
+    (M := [.conn donor (closeTag rx.t .handOff),
+      .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) (Or.inl named)
+  have upToReport : ∀ e ∈ (toHostLog l ++ [.conn donor (closeTag rx.t .handOff),
+      .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]), ∀ t,
+      e.time = some t → t ≤ rx.t := by
+    intro e member t actual
+    rcases List.mem_append.mp member with old | pair
+    · exact time e old t actual
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at pair
+      rcases pair with rfl | rfl <;> exact (Option.some.inj actual).symm.le
+  obtain ⟨full, done⟩ := hostReads_snoc_report_closedNormally reads seen (.inr (.inr rfl))
+    record upToReport quiet past adjacent
+  exact ⟨by simpa only [List.append_assoc, List.cons_append, List.nil_append] using full, done⟩
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
   {config : memory.Config} {tcpKey : Array U8 32#usize}
