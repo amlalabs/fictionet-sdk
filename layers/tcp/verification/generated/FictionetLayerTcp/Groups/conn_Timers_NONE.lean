@@ -90,7 +90,7 @@ def arrive.Conn.close_row
         owes := (¬ b),
         changed := true,
         reset := r,
-        reopen := { saved := none, from_tw := false, prev_max := seq.CYCLE }
+        reopen := { from_tw := false, prev_max := seq.CYCLE }
     }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::discard_and_close]:

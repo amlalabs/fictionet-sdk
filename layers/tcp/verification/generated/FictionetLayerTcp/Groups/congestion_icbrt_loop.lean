@@ -288,10 +288,6 @@ def arrive.Conn.advance_una_cold
   let r ←
     assemble.Runs.prune_below coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self1.sacked ack
-  let (o, b1) ←
-    if self1.reopen.from_tw
-    then ok (none, false)
-    else ok (self1.reopen.saved, self1.reopen.from_tw)
   let self2 ←
     arrive.Conn.sample_from_ack coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -312,7 +308,7 @@ def arrive.Conn.advance_una_cold
                 send_cold :=
                   { self1.incarnation.send_cold with urgent_active := b }
             },
-          reopen := { self1.reopen with saved := o, from_tw := b1 },
+          reopen := { self1.reopen with from_tw := false },
           sacked := r
       } stamps ack
   let (r1, was_fast) ←

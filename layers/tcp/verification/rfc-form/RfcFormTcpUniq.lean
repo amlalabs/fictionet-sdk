@@ -1194,13 +1194,12 @@ theorem startPrefix_proj_protoRel {Message : Type} {a₁ a₂ : Agreed}
     have hsyn2 : y₂.seg.isSyn = true := by rw [← hseg]; exact hsyn
     simp [List.takeWhile_cons, hseg, ha1, ha2, hsyn2, beq_self_eq_true]
 
-/-- `nextStart c b?` depends only on `c.start`, `c.proto`, and `b?.map (·.start.isReopened)`
-(even across `ProtoRel` when `ended = true`). -/
+/-- An ended connection's last protocol event determines its next start. -/
 theorem nextStart_protoRel {Message : Type} {c₁ c₂ : Inc Message}
     {b₁? b₂? : Option (Conn Message)}
-    (hs : c₁.start = .reopened ↔ c₂.start = .reopened) (hrel : ProtoRel c₁.proto c₂.proto)
+    (_sameStart : c₁.start = .reopened ↔ c₂.start = .reopened) (hrel : ProtoRel c₁.proto c₂.proto)
     (hend : ended c₁.proto = true)
-    (hb : b₁?.map (·.start.isReopened) = b₂?.map (·.start.isReopened)) :
+    (_samePrevious : b₁?.map (·.start.isReopened) = b₂?.map (·.start.isReopened)) :
     nextStart c₁.toConn b₁? = nextStart c₂.toConn b₂? := by
   have h2 : c₁.proto = c₂.proto ∨ 2 ≤ c₁.proto.length := by
     rcases hrel with heq | ⟨y₁, y₂, tail, h1, h2, -, -, -, ha1, -, -, -⟩
@@ -1213,57 +1212,15 @@ theorem nextStart_protoRel {Message : Type} {c₁ c₂ : Inc Message}
       | cons _ _ => rw [h1]; simp
   unfold nextStart
   rw [show c₁.toConn.proto = c₁.proto from rfl, show c₂.toConn.proto = c₂.proto from rfl,
-    hrel.getLast?_of_two h2, show c₁.toConn.start = c₁.start from rfl,
-    show c₂.toConn.start = c₂.start from rfl]
-  by_cases hre1 : c₁.start = .reopened
-  · have hre2 : c₂.start = .reopened := hs.mp hre1
-    simp only [hre1, hre2, ↓reduceIte]
-    cases hb1 : b₁? <;> cases hb2 : b₂?
-    · rfl
-    · simp [hb1, hb2] at hb
-    · simp [hb1, hb2] at hb
-    · simp only [hb1, hb2, Option.map_some, Option.some.injEq] at hb ⊢
-      rw [hb]
-  · have hre2 : c₂.start ≠ .reopened := fun h => hre1 (hs.mpr h)
-    simp only [hre1, hre2, ↓reduceIte]
+    hrel.getLast?_of_two h2]
 
 private theorem nextStart_eq_reopened_iff {Message : Type} (c : Conn Message)
     (b? : Option (Conn Message)) :
-    nextStart c b? = .reopened ↔ nextStart c none = .reopened := by
-  unfold nextStart
-  cases c.proto.getLast? with
-  | none => rfl
-  | some ev =>
-    cases ev with
-    | received x =>
-      dsimp only
-      by_cases h1 : x.d.action = .toListen
-      · simp only [h1, ↓reduceIte]; by_cases h2 : c.start = .reopened <;> simp [h2]
-      · simp only [h1, ↓reduceIte]
-    | closed _ c0 =>
-      cases c0 with
-      | toListenTimeout => dsimp only; by_cases h2 : c.start = .reopened <;> simp [h2]
-      | _ => rfl
-    | _ => rfl
+    nextStart c b? = .reopened ↔ nextStart c none = .reopened := Iff.rfl
 
 private theorem nextStart_eq_fresh_iff {Message : Type} (c : Conn Message)
     (b? : Option (Conn Message)) :
-    nextStart c b? = .fresh ↔ nextStart c none = .fresh := by
-  unfold nextStart
-  cases c.proto.getLast? with
-  | none => rfl
-  | some ev =>
-    cases ev with
-    | received x =>
-      dsimp only
-      by_cases h1 : x.d.action = .toListen
-      · simp only [h1, ↓reduceIte]; by_cases h2 : c.start = .reopened <;> simp [h2]
-      · simp only [h1, ↓reduceIte]
-    | closed _ c0 =>
-      cases c0 with
-      | toListenTimeout => dsimp only; by_cases h2 : c.start = .reopened <;> simp [h2]
-      | _ => rfl
-    | _ => rfl
+    nextStart c b? = .fresh ↔ nextStart c none = .fresh := Iff.rfl
 
 /-- An arrival a connection reopens on is an initial SYN without RST, and it
 arrives in TIME-WAIT. -/
@@ -1327,7 +1284,9 @@ theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List 
 
 /-- Inductive alignment of two `RecReads` incarnation lists over `tl₁` and `tl₁ ++ tl₂`. -/
 theorem recReads_proto_align_aux {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} :
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)}
+    {h₁ h₂ : Inc Message → Bool} :
     ∀ (b₁? b₂? : Option (Inc Message)) (xs₁ xs₂ : List (Inc Message)) (rem₂ : List Event),
       (∀ b₁ b₂, b₁? = some b₁ → b₂? = some b₂ →
         (b₁.start = .reopened ↔ b₂.start = .reopened) ∧
@@ -1344,8 +1303,8 @@ theorem recReads_proto_align_aux {Secret Message : Type}
       IncReopens cfgOf secret tolPpm xs₂ →
       (∀ c, xs₂.getLast? = some c → ended c.proto = true →
         nextStart c.toConn = .fresh ∨ nextStart c.toConn = .listen) →
-      (∀ c ∈ xs₁, c.Ok cfgOf secret tolPpm cfg) →
-      (∀ c ∈ xs₂, c.Ok cfgOf secret tolPpm cfg) →
+      (∀ c ∈ xs₁, c.Ok cfgOf secret tolPpm cfg (s₁ c) (h₁ c)) →
+      (∀ c ∈ xs₂, c.Ok cfgOf secret tolPpm cfg (s₂ c) (h₂ c)) →
       AllReopenClean xs₁ →
       AllListenStartClean xs₁ →
       (xs₁.map pevs).flatten ++ rem₂ = (xs₂.map pevs).flatten →
@@ -1490,15 +1449,14 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     | received x =>
                       simp only at hnext2
                       by_cases htl : x.d.action = .toListen
-                      · simp only [htl, ↓reduceIte] at hnext2
-                        split at hnext2 <;> cases hnext2
+                      · simp [htl] at hnext2
                       · simp only [htl, ↓reduceIte] at hnext2
                         by_cases hre : x.d.action = .reopen
                         · exact ⟨x, rfl, hre⟩
                         · simp only [hre, ↓reduceIte] at hnext2; cases hnext2
                     | closed _ c0 =>
                       cases c0 with
-                      | toListenTimeout => simp only at hnext2; split at hnext2 <;> cases hnext2
+                      | toListenTimeout => simp at hnext2
                       | hardIcmp passive => cases passive <;> simp at hnext2
                       | _ => simp at hnext2
                     | _ => simp at hnext2
@@ -1661,32 +1619,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                   | user _ uc => cases uc <;> simp [isListenerSetting, UserCall.isSetting] at hx <;> rfl
                   | _ => simp at hx), List.append_nil]
               have hns_listen_none : nextStart c₁.toConn (b₁?.map Inc.toConn) = .listen →
-                  nextStart c₁.toConn none = .listen := by
-                intro h
-                unfold nextStart at h ⊢
-                cases hg : c₁.toConn.proto.getLast? with
-                | none => rw [hg] at h; cases h
-                | some ev =>
-                  rw [hg] at h
-                  cases ev with
-                  | received x =>
-                    simp only at h ⊢
-                    split at h
-                    · rename_i htl; simp only [htl, ↓reduceIte]
-                      split at h
-                      · cases h
-                      · rename_i hnr; simp only [hnr, ↓reduceIte]
-                    · split at h <;> cases h
-                  | closed _ c0 =>
-                    cases c0 with
-                    | toListenTimeout =>
-                      simp only at h ⊢
-                      split at h
-                      · cases h
-                      · rename_i hnr; simp only [hnr, ↓reduceIte]
-                    | hardIcmp _ => exact h
-                    | _ => simp at h
-                  | _ => simp at h
+                  nextStart c₁.toConn none = .listen := fun h => h
               cases r₂ with
               | nil =>
                 have hend2 : ended c₂.proto = true := by rw [← ended_protoRel hrel12]; exact hend1
@@ -1703,31 +1636,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       · rw [hns1] at hl; cases hl
                     rw [hd1_fresh] at hfol1; rw [hfol1]; rfl
                   · have hns1_li : nextStart c₁.toConn (b₁?.map Inc.toConn) = .listen := by
-                      have hns2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .listen := by
-                        unfold nextStart at hli ⊢
-                        cases hg : c₂.toConn.proto.getLast? with
-                        | none => rw [hg] at hli; cases hli
-                        | some ev =>
-                          rw [hg] at hli
-                          cases ev with
-                          | received x =>
-                            simp only at hli ⊢
-                            split at hli
-                            · rename_i htl; simp only [htl, ↓reduceIte]
-                              split at hli
-                              · cases hli
-                              · rename_i hnr; simp only [hnr, ↓reduceIte]
-                            · split at hli <;> cases hli
-                          | closed _ c0 =>
-                            cases c0 with
-                            | toListenTimeout =>
-                              simp only at hli ⊢
-                              split at hli
-                              · cases hli
-                              · rename_i hnr; simp only [hnr, ↓reduceIte]
-                            | hardIcmp _ => exact hli
-                            | _ => simp at hli
-                          | _ => simp at hli
+                      have hns2 : nextStart c₂.toConn (b₂?.map Inc.toConn) = .listen := hli
                       exact hns.trans hns2
                     rcases hL1.1.2.1 with h | ⟨_, hd1_fr⟩
                     · have hd1_li : d₁.start = .listen := h.trans hns1_li
@@ -1849,64 +1758,8 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     refine ⟨Or.inr ⟨y₁, y₂, [], rfl, rfl, ht1.trans ht2.symm, hbs1.trans hbs2.symm,
                       har1.trans har2.symm, hact1, hact2, hq1, hf1, hsyn1⟩, ?_⟩
                     simp [entries, proj, Entry.event?, ended, withPrefix, withPrefixAux, hact1]
-                  | resumed r =>
-                  rw [hds] at hfol1 hfol2
-                  obtain ⟨b₁_c, hb1_eq, hcar1, -, -⟩ := hfol1
-                  obtain ⟨b₂_c, hb2_eq, hcar2, -, -⟩ := hfol2
-                  cases b₁? with
-                  | none => simp at hb1_eq
-                  | some b₁ =>
-                    cases b₂? with
-                    | none => simp at hb2_eq
-                    | some b₂ =>
-                      simp only [Option.map_some, Option.some.injEq] at hb1_eq hb2_eq
-                      subst hb1_eq; subst hb2_eq
-                      have hc1_reop : c₁.start = .reopened := by
-                        have hns_r : nextStart c₁.toConn (some b₁.toConn) = .resumed r :=
-                          hd1_start.symm.trans hds
-                        unfold nextStart at hns_r
-                        cases hg : c₁.toConn.proto.getLast? with
-                        | none => rw [hg] at hns_r; cases hns_r
-                        | some ev =>
-                          rw [hg] at hns_r
-                          cases ev with
-                          | received x =>
-                            simp only at hns_r
-                            by_cases htl : x.d.action = .toListen
-                            · simp only [htl, ↓reduceIte] at hns_r
-                              by_cases hr : c₁.toConn.start = .reopened
-                              · exact hr
-                              · simp only [hr, ↓reduceIte] at hns_r; cases hns_r
-                            · simp only [htl, ↓reduceIte] at hns_r
-                              split at hns_r <;> cases hns_r
-                          | closed _ c0 =>
-                            cases c0 with
-                            | toListenTimeout =>
-                              simp only at hns_r
-                              by_cases hr : c₁.toConn.start = .reopened
-                              · exact hr
-                              · simp only [hr, ↓reduceIte] at hns_r; cases hns_r
-                            | hardIcmp passive => cases passive <;> simp at hns_r
-                            | _ => simp at hns_r
-                          | _ => simp at hns_r
-                      obtain ⟨-, -, hb_rel, hb_last⟩ := hb b₁ b₂ rfl rfl
-                      obtain ⟨hb1_l, hb2_l, hb1_nd⟩ := hb_last c₁ (d₁ :: r₁') rfl hc1_reop
-                      have hdrop_proj : ∀ (b : Inc Message),
-                          (∃ x m, b.log.getLast? = some (.entry (.received x m))) →
-                          proj (entries b.log.dropLast) = b.proto.dropLast := by
-                        intro b ⟨x, m, hgl⟩
-                        have hne : b.log ≠ [] := by intro h0; rw [h0] at hgl; cases hgl
-                        obtain ⟨init, last, hsp⟩ := (List.eq_nil_or_concat b.log).resolve_left hne
-                        rw [List.concat_eq_append] at hsp
-                        have : b.log.getLast? = some last := by rw [hsp]; simp
-                        rw [hgl] at this; cases this
-                        unfold Conn.proto
-                        rw [hsp, List.dropLast_append_of_ne_nil (by simp), List.dropLast_singleton,
-                          List.append_nil, entries_append, proj_append]
-                        simp [entries, proj, Entry.event?]
-                      rw [hcar1, hcar2, resumeCarried_proj, resumeCarried_proj,
-                        hdrop_proj b₁ hb1_l, hdrop_proj b₂ hb2_l]
-                      exact ⟨hb_rel.dropLast, hb1_nd⟩)
+                  | resumed _ =>
+                    simp only [hds] at hfol1)
           rcases hih_res k c hcr1 with hemp' | ⟨c₂', rest₂', hsuf, hsr', he1, he2⟩
           · exact Or.inl hemp'
           · refine Or.inr ⟨c₂', rest₂', by simpa using hsuf, hsr', he1, ?_⟩
@@ -1930,8 +1783,9 @@ extended on the right. -/
 theorem recReads_proto_align_at {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl₁ tl₂ : List (Tagged Message)} {xs₁ xs₂ : List (Inc Message)}
-    (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁)
-    (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁ s₁ h₁)
+    (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂ s₂ h₂)
     (hCl1 : AllReopenClean xs₁)
     (hLs1 : AllListenStartClean xs₁) :
     ∀ k c₁, xs₁[k]? = some c₁ →
@@ -1968,8 +1822,9 @@ theorem recReads_proto_align_at {Secret Message : Type}
 theorem recReads_proto_align_owned {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl₁ tl₂ : List (Tagged Message)} {xs₁ xs₂ : List (Inc Message)}
-    (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁)
-    (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁ s₁ h₁)
+    (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂ s₂ h₂)
     (hCl1 : AllReopenClean xs₁)
     (hLs1 : AllListenStartClean xs₁) :
     ∀ c₁ ∈ xs₁,
@@ -1992,8 +1847,9 @@ theorem recReads_proto_align_owned {Secret Message : Type}
 theorem recReads_proto_align {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl₁ tl₂ : List (Tagged Message)} {xs₁ xs₂ : List (Inc Message)}
-    (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁)
-    (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (h1 : RecReads cfgOf secret tolPpm cfg tl₁ xs₁ s₁ h₁)
+    (h2 : RecReads cfgOf secret tolPpm cfg (tl₁ ++ tl₂) xs₂ s₂ h₂)
     (hCl1 : AllReopenClean xs₁)
     (hLs1 : AllListenStartClean xs₁) :
     ∀ c₁ ∈ xs₁,
@@ -2020,8 +1876,8 @@ theorem activeOpen_pair {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {c : Inc Message} {x : Tagged Message} {t : Nat} {localAddress : HostForm.Address}
     {localPort : UInt16} {remote : Lookup.Socket HostForm.Address}
-    {b : Bool} {route : Option (List Nat)}
-    (correct : c.Ok cfgOf secret tolPpm cfg) (member : x.ev ∈ c.own)
+    {b : Bool} {route : Option (List Nat)} {s : Nat → List (Option Bool)} {handedOff : Bool}
+    (correct : c.Ok cfgOf secret tolPpm cfg s handedOff) (member : x.ev ∈ c.own)
     (tag : TagOk c.pair x) (call : x.ev = .entry (.user t (.openActive (some localAddress) b route)))
     (opens : x.opens = some (.active localPort remote)) :
     c.pair = ⟨⟨localAddress, localPort⟩, remote⟩ := by
@@ -2079,14 +1935,15 @@ starting index in the complete projected record history. -/
 theorem recReads_live_last_owned {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {xs ys : List (Inc Message)} {c : Inc Message}
-    (first : RecReads cfgOf secret tolPpm cfg log xs)
-    (second : RecReads cfgOf secret tolPpm cfg log ys)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (first : RecReads cfgOf secret tolPpm cfg log xs s₁ h₁)
+    (second : RecReads cfgOf secret tolPpm cfg log ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
     (last : xs.getLast? = some c) (nonempty : c.proto ≠ [])
     (live : ended c.proto = false) :
     ∃ d, ys.getLast? = some d ∧ ProtoRel c.proto d.proto ∧ pevs c = pevs d ∧
       (xs.dropLast.map pevs).flatten.length = (ys.dropLast.map pevs).flatten.length := by
-  have second' : RecReads cfgOf secret tolPpm cfg (log ++ []) ys := by simpa using second
+  have second' : RecReads cfgOf secret tolPpm cfg (log ++ []) ys s₂ h₂ := by simpa using second
   rcases recReads_proto_align_owned first second' cleanReopen cleanListen c (List.mem_of_getLast? last) with
     empty | ⟨d, tail, suffix, _, align⟩
   · exact (nonempty empty).elim
@@ -2119,8 +1976,9 @@ has different decision metadata. -/
 theorem recReads_live_last_proto {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {xs ys : List (Inc Message)} {c : Inc Message}
-    (first : RecReads cfgOf secret tolPpm cfg log xs)
-    (second : RecReads cfgOf secret tolPpm cfg log ys)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (first : RecReads cfgOf secret tolPpm cfg log xs s₁ h₁)
+    (second : RecReads cfgOf secret tolPpm cfg log ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
     (last : xs.getLast? = some c) (nonempty : c.proto ≠ [])
     (live : ended c.proto = false) :
@@ -2134,7 +1992,8 @@ every reading, with exactly the own events of the tagged record. -/
 theorem recReads_no_protocol {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {xs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg log xs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log xs s h₀)
     (noProtocol : proj (entries (log.map Tagged.ev)) = []) :
     ∃ c, xs = [c] ∧ c.start = .fresh ∧ c.carried = [] ∧ c.own = log.map Tagged.ev := by
   obtain ⟨⟨c, rest, rfl, fresh, carried⟩, linked, _, _, _, events, _, _, _⟩ := reads
@@ -2244,7 +2103,8 @@ theorem recordAt_no_protocol_eq {Secret Message : Type}
   · obtain ⟨tag, tagMember, t, la, b, r, call⟩ := activeOpen_tag_of_active active
     obtain ⟨idx, atTag⟩ := List.mem_iff_getElem?.mp tagMember
     have observe {xs : List (Inc Message)} {x : Inc Message}
-        (reads : RecReads cfgOf secret tolPpm cfg sub xs) (one : xs = [x])
+        {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+        (reads : RecReads cfgOf secret tolPpm cfg sub xs s h₀) (one : xs = [x])
         (own : x.own = sub.map Tagged.ev) : TagOk x.pair tag := by
       obtain ⟨y, whereRead, tagging⟩ := reads.2.2.2.2.2.2.2.1 idx tag atTag
       have inside : idx < x.own.length := by simpa [own] using (List.getElem?_eq_some_iff.mp atTag).1
@@ -2330,7 +2190,8 @@ index and the incarnation selected at the original position. -/
 theorem recReads_own_protocol_tag {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {init tail : List (Inc Message)} {c : Inc Message}
-    (reads : RecReads cfgOf secret tolPpm cfg log (init ++ c :: tail))
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log (init ++ c :: tail) s h₀)
     {k : Nat} {pe : Event} (read : (pevs c)[k]? = some pe) :
     ∃ j tag, log[j]? = some tag ∧
       (proj (entries ((log.take j).map Tagged.ev))).length = (init.map pevs).flatten.length + k ∧
@@ -2398,13 +2259,15 @@ last owned protocol event is one and the same original tag of the record. -/
 theorem recReads_last_protocol_tag {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {beforeC beforeD : List (Inc Message)} {c d : Inc Message}
-    (left : RecReads cfgOf secret tolPpm cfg log (beforeC ++ [c]))
-    (right : RecReads cfgOf secret tolPpm cfg log (beforeD ++ [d]))
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg log (beforeC ++ [c]) s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg log (beforeD ++ [d]) s₂ h₂)
     {pe₁ pe₂ : Event} (lastC : (pevs c).getLast? = some pe₁)
     (lastD : (pevs d).getLast? = some pe₂) :
     ∃ tag ∈ log, proj (entries [tag.ev]) = [pe₁] ∧ pe₁ = pe₂ ∧ TagOk c.pair tag ∧ TagOk d.pair tag := by
   have read {xs : List (Inc Message)} {x : Inc Message} {pe : Event}
-      (reads : RecReads cfgOf secret tolPpm cfg log (xs ++ [x])) (last : (pevs x).getLast? = some pe) :
+      {s : Inc Message → Nat → List (Option Bool)} {h : Inc Message → Bool}
+      (reads : RecReads cfgOf secret tolPpm cfg log (xs ++ [x]) s h) (last : (pevs x).getLast? = some pe) :
       ∃ j tag, log[j]? = some tag ∧
         (proj (entries ((log.take j).map Tagged.ev))).length =
           (proj (entries (log.map Tagged.ev))).length - 1 ∧
@@ -2434,7 +2297,8 @@ placeholders for them are excluded by the endpoint log's shape. -/
 theorem recReads_addressed_segment_tag {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {xs : List (Inc Message)} {tag : Tagged Message}
-    (reads : RecReads cfgOf secret tolPpm cfg log xs) (member : tag ∈ log)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log xs s h₀) (member : tag ∈ log)
     {pe : Event} (projected : proj (entries [tag.ev]) = [pe])
     (segment : (∃ tx, pe = .sent tx) ∨ ∃ rx, pe = .received rx) : tag.ev.addressed = true := by
   have eventMember := List.mem_map_of_mem (f := Tagged.ev) member
@@ -2469,8 +2333,9 @@ theorem recReads_addressed_segment_tag {Secret Message : Type}
 theorem recReads_last_segment_pair {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {beforeC beforeD : List (Inc Message)} {c d : Inc Message}
-    (left : RecReads cfgOf secret tolPpm cfg log (beforeC ++ [c]))
-    (right : RecReads cfgOf secret tolPpm cfg log (beforeD ++ [d]))
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg log (beforeC ++ [c]) s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg log (beforeD ++ [d]) s₂ h₂)
     {pe₁ pe₂ : Event} (lastC : (pevs c).getLast? = some pe₁)
     (lastD : (pevs d).getLast? = some pe₂)
     (segment : (∃ tx, pe₁ = .sent tx) ∨ ∃ rx, pe₁ = .received rx) : c.pair = d.pair := by
@@ -2484,8 +2349,9 @@ events need not be addressed. -/
 theorem recReads_live_owned_segment_pair {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {xs ys : List (Inc Message)} {c : Inc Message}
-    (left : RecReads cfgOf secret tolPpm cfg log xs)
-    (right : RecReads cfgOf secret tolPpm cfg log ys)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg log xs s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg log ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
     (last : xs.getLast? = some c) (live : ended c.proto = false)
     {k : Nat} {pe : Event} (read : (pevs c)[k]? = some pe)
@@ -2499,9 +2365,9 @@ theorem recReads_live_owned_segment_pair {Secret Message : Type}
     cases read
   obtain ⟨d, lastD, protocol, own, offset⟩ :=
     recReads_live_last_owned left right cleanReopen cleanListen last nonempty live
-  have splitLeft : RecReads cfgOf secret tolPpm cfg log (xs.dropLast ++ c :: []) :=
+  have splitLeft : RecReads cfgOf secret tolPpm cfg log (xs.dropLast ++ c :: []) s₁ h₁ :=
     (split_last_inc last) ▸ left
-  have splitRight : RecReads cfgOf secret tolPpm cfg log (ys.dropLast ++ d :: []) :=
+  have splitRight : RecReads cfgOf secret tolPpm cfg log (ys.dropLast ++ d :: []) s₂ h₂ :=
     (split_last_inc lastD) ▸ right
   obtain ⟨i, a, readA, indexA, projectA, _, tagA⟩ := recReads_own_protocol_tag splitLeft read
   obtain ⟨j, b, readB, indexB, projectB, _, tagB⟩ :=
@@ -2780,12 +2646,13 @@ theorem mem_subLog_time_of_pevs {Message : Type} {tl : List (Tagged Message)}
 
 theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {tl : List (Tagged Message)} :
+    {tl : List (Tagged Message)}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool} :
     ∀ (b? : Option (Inc Message)) (xs : List (Inc Message)),
       (∀ b, b? = some b → ∀ ev ∈ b.proto, ∃ x ∈ tl, x.ev.time = some ev.time) →
       Linked (b?.map Inc.toConn) (xs.map Inc.toConn) →
       IncReopens cfgOf secret tolPpm xs →
-      (∀ c ∈ xs, c.Ok cfgOf secret tolPpm cfg) →
+      (∀ c ∈ xs, c.Ok cfgOf secret tolPpm cfg (s c) (h₀ c)) →
       (∀ c ∈ xs, ∀ ev ∈ pevs c, ∃ x ∈ tl, x.ev.time = some ev.time) →
       (∀ c r, xs = c :: r → ∀ ev ∈ proj (entries c.carried), ∃ x ∈ tl, x.ev.time = some ev.time) →
       ∀ c ∈ xs, ∀ ev ∈ c.proto, ∃ x ∈ tl, x.ev.time = some ev.time := by
@@ -2880,24 +2747,7 @@ theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
           obtain ⟨x, hx, hxt⟩ := hc_all (.received x') hx_mem
           exact ⟨x, hx, by simpa [Event.time, ht] using hxt⟩
         | resumed =>
-          rw [hds] at hfol
-          obtain ⟨b_c, hbc, hcar0, -⟩ := hfol
-          cases b? with
-          | none => simp at hbc
-          | some b =>
-            simp only [Option.map_some, Option.some.injEq] at hbc
-            subst hbc
-            rw [hcar0, resumeCarried_proj] at hev
-            have hsub : ev ∈ b.proto := by
-              cases hne : b.log with
-              | nil => rw [hne] at hev; cases hev
-              | cons _ _ =>
-                have hsp : b.log = b.log.dropLast ++ [b.log.getLast (by simp [hne])] :=
-                  (List.dropLast_append_getLast (by simp [hne])).symm
-                unfold Conn.proto
-                rw [hsp, entries_append, proj_append]
-                exact List.mem_append_left _ hev
-            exact hb b rfl ev hsub
+          simp only [hds] at hfol
 
 theorem proto_event_time_le {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -3039,10 +2889,16 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
     obtain ⟨hext_sub, hnsup_fn⟩ := hlast_info hlast
     have hnsup' : ¬ Superseded (rest₂.map Inc.toConn) := hnsup_fn hnorx
     -- Extract `IncFinishedCalls` on `c₂` from `hlive2 nm hnm2` and `c₂ :: rest₂ <:+ cs₂ nm`.
-    have hfin_c2 : IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂ := by
+    have hfin_c2 : IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂
+        (hostStaleOffer (toHostLog (l ++ ext)) cs₂ nm c₂)
+        (hostHandedOff (toHostLog (l ++ ext)) cs₂ nm c₂) := by
       have hgo : ∀ (xs : List (Inc Message)),
-          IncLive (IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm) xs →
-          c₂ :: rest₂ <:+ xs → IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂ := by
+          IncLive (fun c => IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c
+            (hostStaleOffer (toHostLog (l ++ ext)) cs₂ nm c)
+            (hostHandedOff (toHostLog (l ++ ext)) cs₂ nm c)) xs →
+          c₂ :: rest₂ <:+ xs → IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c₂
+            (hostStaleOffer (toHostLog (l ++ ext)) cs₂ nm c₂)
+            (hostHandedOff (toHostLog (l ++ ext)) cs₂ nm c₂) := by
         intro xs
         induction xs with
         | nil => intro _ hs; obtain ⟨pre, hp⟩ := hs; cases pre <;> simp at hp
@@ -3057,7 +2913,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
           | cons b pre' =>
             simp only [List.cons_append, List.cons.injEq] at hp
             exact ih hlv.2 ⟨pre', hp.2⟩
-      exact hgo (cs₂ nm) (hlive2 nm hnm2) hsuf
+      exact hgo (cs₂ nm) (by simpa only [← toHostLog_append] using hlive2 nm hnm2) hsuf
     obtain ⟨_, _, _, _, _, _, hfinAck2, _⟩ := hfin_c2
     have hc₂_mem : c₂ ∈ cs₂ nm := hsuf.subset List.mem_cons_self
     obtain ⟨net₁, -, -, htr1⟩ := hrec1.2.2.2.2.2.2.2.2 c₁ hc₁

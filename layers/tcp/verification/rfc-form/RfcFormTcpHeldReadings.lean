@@ -117,7 +117,8 @@ theorem follows_at {Message : Type} :
 theorem first_of_recReads {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)} {z : Inc Message}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs) (at₀ : zs[0]? = some z) :
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (at₀ : zs[0]? = some z) :
     z.start = .fresh ∧ z.carried = [] := by
   obtain ⟨⟨c, rest, rfl, fresh, carried⟩, -⟩ := reads
   simp only [List.getElem?_cons_zero, Option.some.injEq] at at₀
@@ -127,32 +128,8 @@ theorem first_of_recReads {Secret Message : Type}
 /-! ## Where a log starts -/
 
 theorem nextStart_listen_none {Message : Type} (c : Conn Message) (b? : Option (Conn Message)) :
-    nextStart c b? = .listen → nextStart c none = .listen := by
-  intro h
-  unfold nextStart at h ⊢
-  cases hg : c.proto.getLast? with
-  | none => rw [hg] at h; cases h
-  | some ev =>
-    rw [hg] at h
-    cases ev with
-    | received x =>
-      simp only at h ⊢
-      split at h
-      · rename_i htl; simp only [htl, ↓reduceIte]
-        split at h
-        · cases h
-        · rename_i hnr; simp only [hnr, ↓reduceIte]
-      · split at h <;> cases h
-    | closed _ c0 =>
-      cases c0 with
-      | toListenTimeout =>
-        simp only at h ⊢
-        split at h
-        · cases h
-        · rename_i hnr; simp only [hnr, ↓reduceIte]
-      | hardIcmp _ => exact h
-      | _ => simp at h
-    | _ => simp at h
+    nextStart c b? = .listen → nextStart c none = .listen :=
+  id
 
 /-- A log that starts reopened follows one that ended on an arrival it
 reopened on. -/
@@ -168,20 +145,18 @@ theorem nextStart_reopened {Message : Type} (c : Conn Message) (b? : Option (Con
     | received x =>
       simp only at h
       by_cases htl : x.d.action = .toListen
-      · simp only [htl, ↓reduceIte] at h
-        split at h <;> cases h
+      · simp [htl] at h
       · simp only [htl, ↓reduceIte] at h
         by_cases hre : x.d.action = .reopen
         · exact ⟨x, rfl, hre⟩
-        · simp only [hre, ↓reduceIte] at h; cases h
+        · simp [hre] at h
     | closed _ c0 =>
       cases c0 with
-      | toListenTimeout => simp only at h; split at h <;> cases h
       | hardIcmp passive => cases passive <;> simp at h
       | _ => simp at h
     | _ => simp at h
 
-/-- A log that resumes TIME-WAIT follows a reopened one. -/
+/-- `nextStart` never returns `.resumed _`. -/
 theorem nextStart_resumed {Message : Type} (c : Conn Message) (b? : Option (Conn Message))
     {r : Bool} (h : nextStart c b? = .resumed r) : c.start = .reopened := by
   unfold nextStart at h
@@ -193,19 +168,11 @@ theorem nextStart_resumed {Message : Type} (c : Conn Message) (b? : Option (Conn
     | received x =>
       simp only at h
       by_cases htl : x.d.action = .toListen
-      · simp only [htl, ↓reduceIte] at h
-        by_cases hr : c.start = .reopened
-        · exact hr
-        · simp only [hr, ↓reduceIte] at h; cases h
+      · simp [htl] at h
       · simp only [htl, ↓reduceIte] at h
         split at h <;> cases h
     | closed _ c0 =>
       cases c0 with
-      | toListenTimeout =>
-        simp only at h
-        by_cases hr : c.start = .reopened
-        · exact hr
-        · simp only [hr, ↓reduceIte] at h; cases h
       | hardIcmp passive => cases passive <;> simp at h
       | _ => simp at h
     | _ => simp at h
@@ -247,7 +214,8 @@ event, when the reading's LISTEN logs are clean. -/
 theorem carried_proj_nil {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)} {k : Nat} {z : Inc Message}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs) (clean : AllListenStartClean zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) (clean : AllListenStartClean zs)
     (at₁ : zs[k]? = some z) (start : z.start = .fresh ∨ z.start = .listen) :
     proj (entries z.carried) = [] := by
   cases k with
@@ -281,12 +249,13 @@ logs agree (`ProtoRel`), and they own the same protocol events. -/
 theorem align_same {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
-    (left : RecReads cfgOf secret tolPpm cfg tl xs)
-    (right : RecReads cfgOf secret tolPpm cfg tl ys)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
     {k : Nat} {x : Inc Message} (at₁ : xs[k]? = some x) (nonempty : x.proto ≠ []) :
     ∃ y, ys[k]? = some y ∧ StartRel x.start y.start ∧ ProtoRel x.proto y.proto ∧ pevs y = pevs x := by
-  have right' : RecReads cfgOf secret tolPpm cfg (tl ++ []) ys := by simpa using right
+  have right' : RecReads cfgOf secret tolPpm cfg (tl ++ []) ys s₂ h₂ := by simpa using right
   rcases recReads_proto_align_at left right' cleanReopen cleanListen k x at₁ with
     empty | ⟨y, rest, dropped, start, closed, live⟩
   · exact (nonempty empty).elim
@@ -310,8 +279,9 @@ not the first reading's last. -/
 theorem prefix_pevs_eq {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
-    (left : RecReads cfgOf secret tolPpm cfg tl xs)
-    (right : RecReads cfgOf secret tolPpm cfg tl ys)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs) :
     ∀ k, k < xs.length → ((xs.take k).map pevs).flatten = ((ys.take k).map pevs).flatten
   | 0, _ => by simp
@@ -332,8 +302,9 @@ same place of the record's protocol events, fixes the same pair for both. -/
 theorem pair_eq_of_shared_segment {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
-    (left : RecReads cfgOf secret tolPpm cfg tl xs)
-    (right : RecReads cfgOf secret tolPpm cfg tl ys)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
     {k : Nat} {x y : Inc Message} (atX : xs[k]? = some x) (atY : ys[k]? = some y)
     (before : ((xs.take k).map pevs).flatten.length = ((ys.take k).map pevs).flatten.length)
     (same : pevs y = pevs x) {j : Nat} {pe : Event} (read : (pevs x)[j]? = some pe)
@@ -344,9 +315,9 @@ theorem pair_eq_of_shared_segment {Secret Message : Type}
   have splitY : ys = ys.take k ++ y :: ys.drop (k + 1) := by
     obtain ⟨inside, eq⟩ := List.getElem?_eq_some_iff.mp atY
     conv_lhs => rw [← List.take_append_drop k ys, List.drop_eq_getElem_cons inside, eq]
-  have readsX : RecReads cfgOf secret tolPpm cfg tl (xs.take k ++ x :: xs.drop (k + 1)) :=
+  have readsX : RecReads cfgOf secret tolPpm cfg tl (xs.take k ++ x :: xs.drop (k + 1)) s₁ h₁ :=
     splitX ▸ left
-  have readsY : RecReads cfgOf secret tolPpm cfg tl (ys.take k ++ y :: ys.drop (k + 1)) :=
+  have readsY : RecReads cfgOf secret tolPpm cfg tl (ys.take k ++ y :: ys.drop (k + 1)) s₂ h₂ :=
     splitY ▸ right
   obtain ⟨i, a, readA, indexA, projectA, _, tagA⟩ := recReads_own_protocol_tag readsX read
   obtain ⟨i', b, readB, indexB, projectB, _, tagB⟩ :=
@@ -367,8 +338,9 @@ or resumed, has the pair of the log at the same position of the second. -/
 theorem pair_chain {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
-    (left : RecReads cfgOf secret tolPpm cfg tl xs)
-    (right : RecReads cfgOf secret tolPpm cfg tl ys)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs) :
     ∀ (k : Nat) (x y : Inc Message), xs[k]? = some x → ys[k]? = some y → x.proto ≠ [] →
       ((∃ (j : Nat) (pe : Event), (pevs x)[j]? = some pe ∧ IsSegment pe) ∨ x.start = .reopened ∨
@@ -477,7 +449,8 @@ last connection log holds. -/
 theorem recordAt_tcbs {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat} {c : Inc Message}
-    (reads : RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm))
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm) s h₀)
     (last : (cs nm).getLast? = some c) :
     (recordAt cs log nm).tcbs = tcbsOf c := by
   have length : (subLog nm log).length = ((cs nm).map fun z => z.own).flatten.length := by
@@ -545,8 +518,9 @@ pair is carried from a TIME-WAIT log it reopened or restored. -/
 theorem tcbsOf_last_synced {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
-    (left : RecReads cfgOf secret tolPpm cfg tl xs)
-    (right : RecReads cfgOf secret tolPpm cfg tl ys)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
     {c : Inc Message} (last : xs.getLast? = some c) (live : ended c.proto = false)
     (synced : phase c.agreed c.proto ≠ .start) :
@@ -619,7 +593,8 @@ reading of the record is the record's first event. -/
 theorem open_events_first {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl) :
     ∀ (k : Nat) (z : Inc Message), zs[k]? = some z → ∀ e ∈ z.log, e.isOpen = true →
       ∃ x, tl[0]? = some x ∧ e = x.ev := by
@@ -672,8 +647,7 @@ theorem open_events_first {Secret Message : Type}
         | .listen => z.carried = listenCarried zs[m].agreed zs[m].toConn.log
         | .reopened => ∃ x y m', zs[m].toConn.log.getLast? = some (.entry (.received x m')) ∧
             y.d.action = .process ∧ z.carried = reopenCarried zs[m].toConn.log y m'
-        | .resumed r => ∃ b', b = some b' ∧ z.carried = resumeCarried b'.log zs[m].own ∧
-            z.agreed = b'.agreed ∧ r = b'.start.isReopened) at carried
+        | .resumed _ => False) at carried
       cases hs : z.start with
       | fresh =>
         rw [hs] at carried
@@ -695,23 +669,9 @@ theorem open_events_first {Secret Message : Type}
         · rw [List.mem_singleton] at h
           subst h
           simp [Ev.isOpen] at isOpen
-      | resumed r =>
+      | resumed _ =>
         rw [hs] at carried
-        obtain ⟨b', isSome, eq, -, -⟩ := carried
-        rw [eq] at inCarried
-        unfold resumeCarried settingsCarried at inCarried
-        rcases List.mem_append.mp inCarried with h | h
-        · cases m with
-          | zero => rw [first rfl] at isSome; cases isSome
-          | succ m' =>
-            have atM' : zs[m']? = some zs[m'] := List.getElem?_eq_getElem (by omega)
-            rw [later m' rfl, atM'] at isSome
-            simp only [Option.map_some, Option.some.injEq] at isSome
-            subst isSome
-            exact ih m' (by omega) zs[m'] atM' e (List.mem_of_mem_dropLast h) isOpen
-        · have := (List.mem_filter.mp h).2
-          rw [not_setting_of_isOpen isOpen] at this
-          cases this
+        cases carried
   · exact owned z (List.mem_of_getElem? atZ) e inOwn isOpen
 
 theorem user_entry_mem {Message : Type} {l : List (Ev Message)} {t : Nat} {c : UserCall}
@@ -744,7 +704,8 @@ active OPEN in any reading. -/
 theorem activeOpen_false {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     (notActive : ∀ x t la b r, tl[0]? = some x → x.ev ≠ .entry (.user t (.openActive la b r)))
     {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) : activeOpen z.log = false := by
@@ -765,7 +726,8 @@ passive OPEN in any reading. -/
 theorem listens_false {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     {x₀ : Tagged Message} {t₀ : Nat} {la₀ : Option Address} {b₀ : Bool} {r₀ : Option (List Nat)}
     (active : tl[0]? = some x₀) (call : x₀.ev = .entry (.user t₀ (.openActive la₀ b₀ r₀)))
@@ -888,7 +850,8 @@ record, or the arrival a TIME-WAIT reopen carries over. -/
 theorem events_of_tl {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs) :
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) :
     ∀ (k : Nat) (z : Inc Message), zs[k]? = some z → ∀ e ∈ z.log,
       e ∈ tl.map Tagged.ev ∨ ∃ y m, e = .entry (.received y m) := by
   have owned : ∀ (z : Inc Message), z ∈ zs → ∀ e ∈ z.own, e ∈ tl.map Tagged.ev := by
@@ -913,8 +876,7 @@ theorem events_of_tl {Secret Message : Type}
         | .listen => z.carried = listenCarried zs[m].agreed zs[m].toConn.log
         | .reopened => ∃ x y m', zs[m].toConn.log.getLast? = some (.entry (.received x m')) ∧
             y.d.action = .process ∧ z.carried = reopenCarried zs[m].toConn.log y m'
-        | .resumed r => ∃ b', b = some b' ∧ z.carried = resumeCarried b'.log zs[m].own ∧
-            z.agreed = b'.agreed ∧ r = b'.start.isReopened) at carried
+        | .resumed _ => False) at carried
       cases hs : z.start with
       | fresh =>
         rw [hs] at carried
@@ -933,22 +895,9 @@ theorem events_of_tl {Secret Message : Type}
         · exact ih m (by omega) zs[m] atM e (List.mem_filter.mp h).1
         · rw [List.mem_singleton] at h
           exact Or.inr ⟨y, m', h⟩
-      | resumed r =>
+      | resumed _ =>
         rw [hs] at carried
-        obtain ⟨b', isSome, eq, -, -⟩ := carried
-        rw [eq] at inCarried
-        unfold resumeCarried settingsCarried at inCarried
-        rcases List.mem_append.mp inCarried with h | h
-        · cases m with
-          | zero => rw [first rfl] at isSome; cases isSome
-          | succ m' =>
-            have atM' : zs[m']? = some zs[m'] := List.getElem?_eq_getElem (by omega)
-            rw [later m' rfl, atM'] at isSome
-            simp only [Option.map_some, Option.some.injEq] at isSome
-            subst isSome
-            exact ih m' (by omega) zs[m'] atM' e (List.mem_of_mem_dropLast h)
-        · exact ih m (by omega) zs[m] atM e
-            (List.mem_append_right _ (List.mem_filter.mp h).1)
+        cases carried
   · exact Or.inl (owned z (List.mem_of_getElem? atZ) e inOwn)
 
 theorem entry_mem {Message : Type} {l : List (Ev Message)} {e : Entry Message}
@@ -1226,7 +1175,8 @@ incarnation carries `r.d.activeOpen = true` (`SynRequiresOpenOk`). -/
 theorem start_rx_active_of_active {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     {x₀ : Tagged Message} {t₀ : Nat} {la₀ : Option Address} {b₀ : Bool} {r₀ : Option (List Nat)}
     (active : tl[0]? = some x₀) (call : x₀.ev = .entry (.user t₀ (.openActive la₀ b₀ r₀)))
@@ -1343,8 +1293,8 @@ def ActiveNoPassiveIcmp {Message : Type} (tl : List (Tagged Message)) : Prop :=
 /-- How a log can end so that the next returns to LISTEN. -/
 theorem nextStart_listen_cases {Message : Type} (c : Conn Message) (b? : Option (Conn Message))
     (h : nextStart c b? = .listen) :
-    (∃ p x, c.proto = p ++ [.received x] ∧ x.d.action = .toListen ∧ c.start ≠ .reopened) ∨
-    (∃ p t, c.proto = p ++ [.closed t .toListenTimeout] ∧ c.start ≠ .reopened) ∨
+    (∃ p x, c.proto = p ++ [.received x] ∧ x.d.action = .toListen) ∨
+    (∃ p t, c.proto = p ++ [.closed t .toListenTimeout]) ∨
     (∃ p t, c.proto = p ++ [.closed t (.hardIcmp true)]) := by
   unfold nextStart at h
   cases hg : c.proto.getLast? with
@@ -1356,19 +1306,12 @@ theorem nextStart_listen_cases {Message : Type} (c : Conn Message) (b? : Option 
     | received x =>
       simp only at h
       by_cases htl : x.d.action = .toListen
-      · simp only [htl, ↓reduceIte] at h
-        by_cases hr : c.start = .reopened
-        · simp only [hr, ↓reduceIte] at h; cases h
-        · exact Or.inl ⟨p, x, hp, htl, hr⟩
+      · exact Or.inl ⟨p, x, hp, htl⟩
       · simp only [htl, ↓reduceIte] at h
         split at h <;> cases h
     | closed t c0 =>
       cases c0 with
-      | toListenTimeout =>
-        simp only at h
-        by_cases hr : c.start = .reopened
-        · simp only [hr, ↓reduceIte] at h; cases h
-        · exact Or.inr (Or.inl ⟨p, t, hp, hr⟩)
+      | toListenTimeout => exact Or.inr (Or.inl ⟨p, t, hp⟩)
       | hardIcmp passive =>
         cases passive
         · simp at h
@@ -1376,167 +1319,34 @@ theorem nextStart_listen_cases {Message : Type} (c : Conn Message) (b? : Option 
       | _ => simp at h
     | _ => simp at h
 
-/-- A log that resumes TIME-WAIT carries the protocol log of the TIME-WAIT
-log before the failed reopen, up to the SYN it reopened on: the peer's SYN
-was processed there and this side's FIN sent. -/
+/-- Since `.resumed` cannot follow another log (`Follows`), no reading contains
+a `.resumed` incarnation (`resumed_shape` holds vacuously). -/
 theorem resumed_shape {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     {k : Nat} {z : Inc Message} {r : Bool} (atZ : zs[k]? = some z) (hs : z.start = .resumed r) :
     ∃ (j : Nat) (b : Inc Message) (B : List Event) (x : Rx), zs[j]? = some b ∧
       b.proto = B ++ [.received x] ∧ x.d.action = .reopen ∧ z.proto = B ++ pevs z ∧
       z.agreed = b.agreed ∧ (peerSyn B).isSome = true ∧ (ourFinSeq B).isSome = true := by
-  have inside := (List.getElem?_eq_some_iff.mp atZ).1
   cases k with
   | zero => rw [(first_of_recReads reads atZ).1] at hs; cases hs
-  | succ m₁ =>
-    have atM₁ : zs[m₁]? = some zs[m₁] := List.getElem?_eq_getElem (by omega)
-    obtain ⟨b₁, ⟨-, how₁, carried₁⟩, -, later₁⟩ := follows_at none zs m₁ zs[m₁] z reads.2.1 atM₁ atZ
-    change (match z.start with
-      | .fresh => _ | .listen => _ | .reopened => _
-      | .resumed r => ∃ b', b₁ = some b' ∧ z.carried = resumeCarried b'.log zs[m₁].own ∧
-          z.agreed = b'.agreed ∧ r = b'.start.isReopened) at carried₁
-    rw [hs] at carried₁
-    obtain ⟨b', isSome, carriedEq, agreedEq, -⟩ := carried₁
-    have reopenedM₁ : zs[m₁].start = .reopened := by
-      rcases how₁ with h | ⟨_, h⟩
-      · exact nextStart_resumed _ _ ((show z.start = _ from h) ▸ hs)
-      · rw [hs] at h; cases h
-    cases m₁ with
-    | zero => rw [(first_of_recReads reads atM₁).1] at reopenedM₁; cases reopenedM₁
-    | succ m₂ =>
-      have atM₂ : zs[m₂]? = some zs[m₂] := List.getElem?_eq_getElem (by omega)
-      rw [later₁ m₂ rfl, atM₂] at isSome
-      simp only [Option.map_some, Option.some.injEq] at isSome
-      subst isSome
-      obtain ⟨b₂, ⟨-, how₂, carried₂⟩, -, -⟩ :=
-        follows_at none zs m₂ zs[m₂] zs[m₂ + 1] reads.2.1 atM₂ atM₁
-      change (match zs[m₂ + 1].start with
-        | .fresh => _ | .listen => _
-        | .reopened => ∃ x y m', zs[m₂].toConn.log.getLast? = some (.entry (.received x m')) ∧ _
-        | .resumed _ => _) at carried₂
-      rw [reopenedM₁] at carried₂
-      obtain ⟨x', -, m', lastLog, -⟩ := carried₂
-      have nextM₂ : nextStart zs[m₂].toConn b₂ = .reopened := by
-        rcases how₂ with h | ⟨_, h⟩
-        · exact (show zs[m₂ + 1].start = _ from h) ▸ reopenedM₁
-        · rw [reopenedM₁] at h; cases h
-      obtain ⟨x, lastProto, reopenAction⟩ := nextStart_reopened _ _ nextM₂
-      obtain ⟨logInit, logSplit⟩ := List.getLast?_eq_some_iff.mp lastLog
-      have protoM₂ : zs[m₂].proto = proj (entries zs[m₂].log.dropLast) ++ [.received x'] := by
-        show proj (entries zs[m₂].log) = proj (entries zs[m₂].log.dropLast) ++ _
-        rw [logSplit, List.dropLast_concat]
-        simp [entries_append, proj_append, entries, proj, Entry.event?]
-      rw [protoM₂] at lastProto
-      have sameX : x' = x := by simpa using lastProto
-      subst sameX
-      obtain ⟨net₂, -, -, trace₂⟩ := reads.2.2.2.2.2.2.2.2 zs[m₂] (List.mem_of_getElem? atM₂)
-      have hv₂ : ValidTraceUntimed cfgOf secret net₂ tolPpm zs[m₂].agreed
-          (proj (entries zs[m₂].log.dropLast) ++ [.received x']) :=
-        protoM₂ ▸ trace₂.2.2.2.2.1
-      obtain ⟨peer, fin⟩ := reopen_prefix hv₂ reopenAction
-      refine ⟨m₂, zs[m₂], _, x', atM₂, protoM₂, reopenAction, ?_, agreedEq, peer, fin⟩
-      rw [proto_eq_carried_append_pevs, carriedEq]
-      unfold resumeCarried
-      rw [entries_append, proj_append, settingsCarried_proj, List.append_nil]
-
-/-- RFC 9293 §3.10.7.4 (SYN-RECEIVED, "If this connection was initiated with
-a passive OPEN ... return this connection to LISTEN"): a record whose first
-event is an active OPEN never returns to LISTEN, in any reading, when it has
-no hard ICMP close of a passive OPEN. -/
-theorem act_no_listen {Secret Message : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
-    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
-    {x₀ : Tagged Message} {t₀ : Nat} {la₀ : Option Address} {b₀ : Bool} {r₀ : Option (List Nat)}
-    (active : tl[0]? = some x₀) (call : x₀.ev = .entry (.user t₀ (.openActive la₀ b₀ r₀)))
-    (noPassiveIcmp : ∀ x ∈ tl, ∀ t, x.ev ≠ .entry (.wire (.closed t (.hardIcmp true)))) :
-    ∀ (k : Nat) (z : Inc Message), zs[k]? = some z → z.start ≠ .listen := by
-  intro k
-  induction k using Nat.strong_induction_on with
-  | _ k ih =>
-  intro z atZ listen
-  cases k with
-  | zero =>
-    rw [(first_of_recReads reads atZ).1] at listen
-    cases listen
   | succ m =>
     have inside := (List.getElem?_eq_some_iff.mp atZ).1
     have atM : zs[m]? = some zs[m] := List.getElem?_eq_getElem (by omega)
-    obtain ⟨b, ⟨-, how, -⟩, -, laterM⟩ := follows_at none zs m zs[m] z reads.2.1 atM atZ
-    have next : nextStart zs[m].toConn b = .listen := by
-      rcases how with h | ⟨h, _⟩
-      · exact (show z.start = _ from h) ▸ listen
-      · exact h
-    have prevNotListen := ih m (by omega) zs[m] atM
-    obtain ⟨net, -, -, trace⟩ := reads.2.2.2.2.2.2.2.2 zs[m] (List.mem_of_getElem? atM)
-    have hv : ValidTraceUntimed cfgOf secret net tolPpm zs[m].agreed zs[m].proto := trace.2.2.2.2.1
-    -- The arrival or close that returned the log to LISTEN came from a passive SYN-RECEIVED.
-    have passive : ∀ p e, zs[m].proto = p ++ [e] → ended (p ++ [e]) = true → zs[m].start ≠ .reopened →
-        phase zs[m].agreed p = .synReceived → passiveOpen p = true → False := by
-      intro p e split closes notReopened synRcvd passiveP
-      cases hs : zs[m].start with
-      | listen => exact prevNotListen hs
-      | reopened => exact notReopened hs
-      | fresh =>
-        have startAct := start_rx_active_of_active reads openFirst passiveFirst active call atM
-          (by simp [hs, Start.isReopened])
-        have notPassive := active_open_not_passive startAct p [e] split
-          (peerSyn_of_phase (Or.inl synRcvd))
-        rw [notPassive] at passiveP
-        cases passiveP
-      | resumed r =>
-        obtain ⟨j, b', B, x', atJ, protoB, -, protoM, agreedEq, peer, fin⟩ := resumed_shape reads atM hs
-        obtain ⟨net₂, -, -, trace₂⟩ := reads.2.2.2.2.2.2.2.2 b' (List.mem_of_getElem? atJ)
-        have hv₂ : ValidTraceUntimed cfgOf secret net₂ tolPpm b'.agreed (B ++ [.received x']) :=
-          protoB ▸ trace₂.2.2.2.2.1
-        cases hpevs : pevs zs[m] with
-        | cons pe rest =>
-          have prefixB : ∃ q, p = B ++ q := by
-            rw [protoM, hpevs] at split
-            refine ⟨(pe :: rest).dropLast, ?_⟩
-            have := congrArg List.dropLast split
-            rw [List.dropLast_concat] at this
-            rw [← this, List.dropLast_append_of_ne_nil (by simp)]
-          obtain ⟨q, rfl⟩ := prefixB
-          rw [agreedEq, phase_synchronized_append b'.agreed peer fin q] at synRcvd
-          cases synRcvd
-        | nil =>
-          rw [protoM, hpevs, List.append_nil] at split
-          rw [split] at hv₂
-          have := ended_prefix_false hv₂ (by simp : [Event.received x'] ≠ [])
-          rw [closes] at this
-          cases this
-    rcases nextStart_listen_cases zs[m].toConn b next with
-      ⟨p, x, split, toListen, notReopened⟩ | ⟨p, t, split, notReopened⟩ | ⟨p, t, split⟩
-    · have hev := hv.2.2.2.2.2.2.2.2.2.2 (p, .received x) (by rw [show zs[m].proto = _ from split]; exact mem_withPrefix_split p _ [])
-      have hrecv : RecvOk net (cfgOf secret) zs[m].agreed p x := hev.2.2.2.2.2.2
-      have hif := hrecv.2.2.2.2.2.2.2.1
-      have hact : ActionOk (cfgOf secret) zs[m].agreed p x := by
-        split at hif
-        · rw [toListen] at hif; cases hif
-        · exact hif
-      obtain ⟨syn, pas⟩ := actionOk_toListen _ _ _ _ hact toListen
-      exact passive p _ split (by rw [ended_snoc]; simp [toListen]) notReopened syn pas
-    · have hev := hv.2.2.2.2.2.2.2.2.2.2 (p, .closed t .toListenTimeout) (by rw [show zs[m].proto = _ from split]; exact mem_withPrefix_split p _ [])
-      have close : CloseOk zs[m].agreed p t .toListenTimeout := hev.2.2.2.2.2.2
-      exact passive p _ split (by rw [ended_snoc]; simp) notReopened
-        (relistens_phase_passive close).1 (relistens_phase_passive close).2
-    · have member : Event.closed t (.hardIcmp true) ∈ zs[m].proto := by
-        rw [show zs[m].proto = _ from split]; simp
-      obtain inTl | ⟨y, m', bad⟩ := events_of_tl reads m zs[m] atM _ (closed_mem member)
-      · obtain ⟨x, xIn, xEv⟩ := List.mem_map.mp inTl
-        exact noPassiveIcmp x xIn t xEv
-      · cases bad
-
+    obtain ⟨b, ⟨-, -, carried⟩, -, -⟩ := follows_at none zs m zs[m] z reads.2.1 atM atZ
+    change (match z.start with
+      | .fresh => _ | .listen => _ | .reopened => _ | .resumed _ => False) at carried
+    rw [hs] at carried
+    cases carried
 
 /-- With OPEN calls first, an OPEN event of the record is its first event. -/
 theorem open_index_zero {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     {i : Nat} {x : Tagged Message} (atI : tl[i]? = some x) (isOpen : x.ev.isOpen = true) : i = 0 := by
   obtain ⟨c, -, tag⟩ := reads.2.2.2.2.2.2.2.1 i x atI
@@ -1560,7 +1370,8 @@ theorem open_index_zero {Secret Message : Type}
 theorem no_open_in_later_own {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) (later : 1 ≤ k) :
     ∀ e ∈ z.own, e.isOpen = false := by
@@ -1613,37 +1424,129 @@ theorem no_open_in_later_own {Secret Message : Type}
         exact Nat.lt_of_lt_of_le (List.length_pos_of_ne_nil nonempty) (Nat.le_add_right _ _)
       omega
 
+/-- On a record whose first event is an active OPEN and which has no hard ICMP
+close of a passive OPEN, an active `openActive` entry never appears in any
+incarnation after the first. -/
+theorem no_openActive_in_later {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {zs : List (Inc Message)}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
+    {x₀ : Tagged Message} {t₀ : Nat} {la₀ : Option Address} {b₀ : Bool} {r₀ : Option (List Nat)}
+    (active : tl[0]? = some x₀) (call : x₀.ev = .entry (.user t₀ (.openActive la₀ b₀ r₀)))
+    (noPassiveIcmp : ∀ x ∈ tl, ∀ t, x.ev ≠ .entry (.wire (.closed t (.hardIcmp true)))) :
+    ∀ (k : Nat) (z : Inc Message), zs[k]? = some z → 1 ≤ k →
+      ∀ t la b r, Entry.user t (.openActive la b r) ∉ entries z.log := by
+  intro k
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+  intro z atZ later t la b r memLog
+  cases k with
+  | zero => omega
+  | succ m =>
+    have inLog := user_entry_mem memLog
+    rcases List.mem_append.mp inLog with inCarried | inOwn
+    · have inside := (List.getElem?_eq_some_iff.mp atZ).1
+      have atM : zs[m]? = some zs[m] := List.getElem?_eq_getElem (by omega)
+      obtain ⟨b', ⟨-, how, carried⟩, -, -⟩ := follows_at none zs m zs[m] z reads.2.1 atM atZ
+      change (match z.start with
+        | .fresh => z.carried = []
+        | .listen => z.carried = listenCarried zs[m].agreed zs[m].toConn.log
+        | .reopened => ∃ x y m', zs[m].toConn.log.getLast? = some (.entry (.received x m')) ∧
+            y.d.action = .process ∧ z.carried = reopenCarried zs[m].toConn.log y m'
+        | .resumed _ => False) at carried
+      cases hs : z.start with
+      | fresh => rw [hs] at carried; rw [carried] at inCarried; cases inCarried
+      | resumed _ => rw [hs] at carried; cases carried
+      | reopened =>
+        rw [hs] at carried
+        obtain ⟨-, y, m', -, -, eq⟩ := carried
+        rw [eq] at inCarried
+        unfold reopenCarried settingsCarried at inCarried
+        rcases List.mem_append.mp inCarried with h | h
+        · have := (List.mem_filter.mp h).2
+          simp [Ev.setting, Entry.setting, UserCall.isSetting] at this
+        · simp at h
+      | listen =>
+        rw [hs] at carried
+        rw [carried] at inCarried
+        have inPrev := mem_listenCarried inCarried
+        cases m with
+        | succ m' =>
+          have inPrevEntries : Entry.user t (.openActive la b r) ∈ entries zs[m' + 1].log := by
+            generalize zs[m' + 1].log = lg at inPrev ⊢
+            clear * - inPrev
+            induction lg with
+            | nil => cases inPrev
+            | cons e rest ihL =>
+              cases e with
+              | entry en =>
+                rcases List.mem_cons.mp inPrev with h | h
+                · cases h; exact List.mem_cons_self
+                · exact List.mem_cons_of_mem _ (ihL h)
+              | dropped => exact ihL (by simpa [entries] using inPrev)
+              | reset _ _ _ =>
+                rcases List.mem_cons.mp inPrev with h | h
+                · cases h
+                · exact List.mem_cons_of_mem _ (ihL h)
+          exact ih (m' + 1) (by omega) zs[m' + 1] atM (by omega) t la b r inPrevEntries
+        | zero =>
+          have startFresh : zs[0].start = .fresh := (first_of_recReads reads atM).1
+          have next : nextStart zs[0].toConn b' = .listen := by
+            rcases how with h | ⟨h, _⟩
+            · exact (show z.start = _ from h) ▸ hs
+            · exact h
+          obtain ⟨net, -, -, trace⟩ := reads.2.2.2.2.2.2.2.2 zs[0] (List.mem_of_getElem? atM)
+          have hv : ValidTraceUntimed cfgOf secret net tolPpm zs[0].agreed zs[0].proto :=
+            trace.2.2.2.2.1
+          have passive : ∀ p e, zs[0].proto = p ++ [e] → ended (p ++ [e]) = true →
+              phase zs[0].agreed p = .synReceived → passiveOpen p = true → False := by
+            intro p e split _ synRcvd passiveP
+            have startAct := start_rx_active_of_active reads openFirst passiveFirst active call atM
+              (by simp [startFresh, Start.isReopened])
+            have notPassive := active_open_not_passive startAct p [e] split
+              (peerSyn_of_phase (Or.inl synRcvd))
+            rw [notPassive] at passiveP
+            cases passiveP
+          rcases nextStart_listen_cases zs[0].toConn b' next with
+            ⟨p, x, split, toListen⟩ | ⟨p, t', split⟩ | ⟨p, t', split⟩
+          · have hev := hv.2.2.2.2.2.2.2.2.2.2 (p, .received x)
+              (by rw [show zs[0].proto = _ from split]; exact mem_withPrefix_split p _ [])
+            have hrecv : RecvOk net (cfgOf secret) zs[0].agreed p x := hev.2.2.2.2.2.2
+            have hif := hrecv.2.2.2.2.2.2.2.1
+            have hact : ActionOk (cfgOf secret) zs[0].agreed p x := by
+              split at hif
+              · rw [toListen] at hif; cases hif
+              · exact hif
+            obtain ⟨syn, pas⟩ := actionOk_toListen _ _ _ _ hact toListen
+            exact passive p _ split (by rw [ended_snoc]; simp [toListen]) syn pas
+          · have hev := hv.2.2.2.2.2.2.2.2.2.2 (p, .closed t' .toListenTimeout)
+              (by rw [show zs[0].proto = _ from split]; exact mem_withPrefix_split p _ [])
+            have close : CloseOk zs[0].agreed p t' .toListenTimeout := hev.2.2.2.2.2.2
+            exact passive p _ split (by rw [ended_snoc]; simp) close.1 close.2
+          · have member : Event.closed t' (.hardIcmp true) ∈ zs[0].proto := by
+              rw [show zs[0].proto = _ from split]; simp
+            obtain inTl | ⟨y, m', bad⟩ := events_of_tl reads 0 zs[0] atM _ (closed_mem member)
+            · obtain ⟨x, xIn, xEv⟩ := List.mem_map.mp inTl
+              exact noPassiveIcmp x xIn t' xEv
+            · cases bad
+    · have := no_open_in_later_own reads openFirst passiveFirst atZ later _ inOwn
+      simp [Ev.isOpen] at this
+
 
 /-! ## The readback -/
 
 theorem nextStart_of_none_fresh_listen {Message : Type} (c : Conn Message) (b? : Option (Conn Message))
-    (h : nextStart c none = .fresh ∨ nextStart c none = .listen) :
-    nextStart c b? = nextStart c none := by
-  unfold nextStart at h ⊢
-  cases hg : c.proto.getLast? with
-  | none => rfl
-  | some ev =>
-    rw [hg] at h
-    cases ev with
-    | received x =>
-      by_cases htl : x.d.action = .toListen
-      · by_cases hr : c.start = .reopened
-        · simp [htl, hr] at h
-        · simp [htl, hr]
-      · simp [htl]
-    | closed _ c0 =>
-      cases c0 with
-      | toListenTimeout =>
-        by_cases hr : c.start = .reopened
-        · simp [hr] at h
-        · simp [hr]
-      | _ => rfl
-    | _ => rfl
+    (_noneFreshListen : nextStart c none = .fresh ∨ nextStart c none = .listen) :
+    nextStart c b? = nextStart c none :=
+  rfl
 
 theorem carried_nil_of_fresh {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs) {k : Nat} {z : Inc Message}
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) {k : Nat} {z : Inc Message}
     (atZ : zs[k]? = some z) (fresh : z.start = .fresh) : z.carried = [] := by
   cases k with
   | zero => exact (first_of_recReads reads atZ).2
@@ -1668,7 +1571,8 @@ active OPEN. -/
 theorem active_first_of_activeOpen {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) (active : activeOpen z.log = true) :
     ∃ x₀ t₀ la₀ b₀ r₀, tl[0]? = some x₀ ∧ x₀.ev = .entry (.user t₀ (.openActive la₀ b₀ r₀)) := by
@@ -1684,7 +1588,8 @@ actively opened record, and one that resumes TIME-WAIT is synchronized. -/
 theorem later_activeOpen {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {zs : List (Inc Message)}
-    (reads : RecReads cfgOf secret tolPpm cfg tl zs)
+    {s : Inc Message → Nat → List (Option Bool)} {h₀ : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     (noPassiveIcmp : ActiveNoPassiveIcmp tl)
     {k : Nat} {z : Inc Message} (atZ : zs[k]? = some z) (later : 1 ≤ k)
@@ -1694,37 +1599,8 @@ theorem later_activeOpen {Secret Message : Type}
   obtain ⟨t, c, member, read⟩ := lastCall_some (beq_iff_eq.mp active)
   cases c <;> simp at read
   case openActive la b r =>
-  have inLog := user_entry_mem member
-  rcases List.mem_append.mp inLog with inCarried | inOwn
-  · cases hs : z.start with
-    | fresh => rw [carried_nil_of_fresh reads atZ hs] at inCarried; cases inCarried
-    | listen => exact (act_no_listen reads openFirst passiveFirst first call (noPassiveIcmp x₀ t₀ la₀ b₀ r₀ first call) k z atZ hs).elim
-    | reopened =>
-      cases k with
-      | zero => omega
-      | succ m =>
-        have inside := (List.getElem?_eq_some_iff.mp atZ).1
-        have atM : zs[m]? = some zs[m] := List.getElem?_eq_getElem (by omega)
-        obtain ⟨b', ⟨-, -, carried⟩, -, -⟩ := follows_at none zs m zs[m] z reads.2.1 atM atZ
-        change (match z.start with
-          | .fresh => _ | .listen => _
-          | .reopened => ∃ x y m', zs[m].toConn.log.getLast? = some (.entry (.received x m')) ∧
-              y.d.action = .process ∧ z.carried = reopenCarried zs[m].toConn.log y m'
-          | .resumed _ => _) at carried
-        rw [hs] at carried
-        obtain ⟨-, y, m', -, -, eq⟩ := carried
-        rw [eq] at inCarried
-        unfold reopenCarried settingsCarried at inCarried
-        rcases List.mem_append.mp inCarried with h | h
-        · have := (List.mem_filter.mp h).2
-          simp [Ev.setting, Entry.setting, UserCall.isSetting] at this
-        · simp at h
-    | resumed r =>
-      obtain ⟨j, b', B, x', -, -, -, protoZ, agreedEq, peer, fin⟩ := resumed_shape reads atZ hs
-      rw [protoZ, agreedEq, phase_synchronized_append b'.agreed peer fin]
-      intro h; cases h
-  · have := no_open_in_later_own reads openFirst passiveFirst atZ later _ inOwn
-    simp [Ev.isOpen] at this
+  exact (no_openActive_in_later reads openFirst passiveFirst first call
+    (noPassiveIcmp x₀ t₀ la₀ b₀ r₀ first call) k z atZ later t la b r member).elim
 
 
 /-- RFC 9293 §3.9.2.2 (MUST-54) readback for one record with protocol
@@ -1734,8 +1610,9 @@ LISTEN with no protocol event, or holds its own pair as a TCB. -/
 theorem tcbsOf_last_sub {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
-    (left : RecReads cfgOf secret tolPpm cfg tl xs)
-    (right : RecReads cfgOf secret tolPpm cfg tl ys)
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
     (cleanReopen : AllReopenClean xs) (cleanListen : AllListenStartClean xs)
     (openFirst : OpenFirst tl) (passiveFirst : PassiveFirst tl)
     (noPassiveIcmp : ActiveNoPassiveIcmp tl)
@@ -1801,7 +1678,8 @@ theorem tcbsOf_last_sub {Secret Message : Type}
           unfold Conn.log; rw [carriedC, carriedD, ownC, ownD]
         obtain ⟨x₀, t₀, la₀, b₀, r₀, first, call⟩ :=
           active_first_of_activeOpen left openFirst passiveFirst atC activeC
-        have tagOf {z : Inc Message} (reads : RecReads cfgOf secret tolPpm cfg tl [z])
+        have tagOf {z : Inc Message} {sz : Inc Message → Nat → List (Option Bool)} {hz : Inc Message → Bool}
+            (reads : RecReads cfgOf secret tolPpm cfg tl [z] sz hz)
             (own : z.own = tl.map Tagged.ev) : TagOk z.pair x₀ := by
           obtain ⟨w, inc, tag⟩ := reads.2.2.2.2.2.2.2.1 0 x₀ first
           have nonemptyOwn : 0 < z.own.length := by
@@ -2154,7 +2032,7 @@ theorem held_tcbs_sub {Secret Message : Type}
 #print axioms tcbsOf_last_sub
 #print axioms tcbsOf_last_synced
 #print axioms pair_chain
-#print axioms act_no_listen
+#print axioms no_openActive_in_later
 
 
 end Uniq
