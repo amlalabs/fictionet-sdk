@@ -21,7 +21,6 @@ import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.SameEnds
 import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 import TcpLayer.Effect.Conn.IncarnationFlightBeyondProbe
-import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.SendingDataEnd
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.TimeWaitDue
@@ -57,8 +56,8 @@ Formally proves Tier-1 Gaps 1–6 of `layers/tcp` directly against `TcpProtoSpec
    collision checks.
 6. `challenge_ack_and_tw_reopen_rfc` (RFC 5961 §7, RFC 6191 §2, RFC 9293
    §3.6.1 MAY-2, `ChallengeOk`, `ReopenOk`, `ReopenIsnOk`): per-second
-   challenge-ACK throttling, TIME-WAIT SYN reuse predicate, `SynReceived` RST
-   rollback to saved TIME-WAIT state, and `plan_row` monotonic reopen ISN guard. -/
+   challenge-ACK throttling, TIME-WAIT SYN reuse predicate, and the monotonic
+   initial sequence number for a listener receiving a TIME-WAIT handoff. -/
 
 /-- The octets at SND.UNA first sent as a persist probe: one when the
 recorded probe position is SND.UNA, else none. -/
@@ -326,11 +325,6 @@ expiry (`output.Conn.retransmit_timeout`):
 - Default SYN R2 is at least 3 minutes (180,000 ms, MUST-23), R1 is at least 3
   due retransmission timeouts (SHLD-10), and R2 additionally requires its
   elapsed limit. -/
-theorem reopen_has_saved_eq (reopen : conn.ReopenState) :
-    conn.ReopenState.has_saved reopen = ok reopen.saved.isSome := by
-  rewrite [conn.ReopenState.has_saved_eq]
-  cases reopen.saved <;> rfl
-
 theorem time_wait_due_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
