@@ -284,8 +284,8 @@ variable {host final : Tcp M B E R O} {donor listener : Usize}
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
   {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-  {cs afterDonor after : Nat → List (Inc Msg)}
-  {l ld lf : List (CallsEv Msg)}
+  {cs after : Nat → List (Inc Msg)}
+  {l lf : List (CallsEv Msg)}
 
 /-- The donor's normal close has the same slot facts as a TIME-WAIT
 expiry, with the report already owed by the host. -/
@@ -423,16 +423,40 @@ theorem AcceptedHandoff.listener_record_id
     slotRecordId listener accepted = slotRecordId listener next := by
   simp only [slotRecordId, run.listener_generation]
 
-/-- The two host events reuse the ordinary untouched-slot frame at each record. -/
+/-- The record and log writes made by the donor close, listener receive and donor report. -/
+structure HandoffSlotFrame (donorId listenerId : Nat) (cs after : Nat → List (Inc Msg))
+    (l lf : List (CallsEv Msg)) (close receive report : Tagged Msg) where
+  closeCalls : List (CallsEv Msg)
+  receiveCalls : List (CallsEv Msg)
+  closedRecords : Nat → List (Inc Msg)
+  receivedRecords : Nat → List (Inc Msg)
+  close_log : toHostLog closeCalls = toHostLog l ++ [.conn donorId close]
+  receive_log : toHostLog receiveCalls = toHostLog closeCalls ++ [.conn listenerId receive]
+  report_log : toHostLog lf = toHostLog receiveCalls ++ [.conn donorId report]
+  close_records : ∀ n, n ≠ donorId → closedRecords n = cs n
+  receive_records : ∀ n, n ≠ listenerId → receivedRecords n = closedRecords n
+  report_records : ∀ n, n ≠ donorId → after n = receivedRecords n
+
+theorem HandoffSlotFrame.log_append {donorId listenerId : Nat} {close receive report : Tagged Msg}
+    (frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report) :
+    toHostLog lf = toHostLog l ++ [.conn donorId close, .conn listenerId receive, .conn donorId report] := by
+  rw [frame.report_log, frame.receive_log, frame.close_log, List.append_assoc, List.append_assoc]
+  rfl
+
+theorem HandoffSlotFrame.other_records {donorId listenerId : Nat} {close receive report : Tagged Msg}
+    (frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report)
+    {n : Nat} (notDonor : n ≠ donorId) (notListener : n ≠ listenerId) : after n = cs n :=
+  (frame.report_records n notDonor).trans
+    ((frame.receive_records n notListener).trans (frame.close_records n notDonor))
+
+/-- An untouched slot reads the ordinary close frame at each record write. -/
 theorem AcceptedHandoff.slot_wf_other
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config key host cs l)
-    {close receive : Tagged Msg}
-    (donorLog : toHostLog ld = toHostLog l ++ [.conn (slotRecordId donor previous) close])
-    (listenerLog : toHostLog lf = toHostLog ld ++ [.conn (slotRecordId listener next) receive])
-    (donorRecords : ∀ n, n ≠ slotRecordId donor previous → afterDonor n = cs n)
-    (listenerRecords : ∀ n, n ≠ slotRecordId listener next → after n = afterDonor n)
+    {close receive report : Tagged Msg}
+    (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
+      cs after l lf close receive report)
     {i : Usize} {row : conn.Conn B E} (otherDonor : i ≠ donor) (otherListener : i ≠ listener)
     (slot : SlotSome mem final i row) : TcpLayerTopCloseFrame.SlotWf laws config after lf i row := by
   have notDonor : slotRecordId i row ≠ slotRecordId donor previous :=
@@ -441,19 +465,19 @@ theorem AcceptedHandoff.slot_wf_other
     TcpLayerTopFrameHost.other_id_ne i row otherListener
   have before := rows.slot_wf i row (AcceptedHandoff.slot_other_before mem run otherDonor otherListener slot)
   have afterClose := TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [close]) otherDonor
-    (fun _ _ => notDonor) donorRecords donorLog notDonor before
-  exact TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [receive]) otherListener
-    (fun _ _ => notListener) listenerRecords listenerLog notListener afterClose
+    (fun _ _ => notDonor) frame.close_records frame.close_log notDonor before
+  have afterReceive := TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [receive]) otherListener
+    (fun _ _ => notListener) frame.receive_records frame.receive_log notListener afterClose
+  exact TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [report]) otherDonor
+    (fun _ _ => notDonor) frame.report_records frame.report_log notDonor afterReceive
 
 /-- An unrelated active row still has its original incarnation and host reads. -/
 theorem AcceptedHandoff.active_other_before
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    {close receive : Tagged Msg}
-    (donorLog : toHostLog ld = toHostLog l ++ [.conn (slotRecordId donor previous) close])
-    (listenerLog : toHostLog lf = toHostLog ld ++ [.conn (slotRecordId listener next) receive])
-    (donorRecords : ∀ n, n ≠ slotRecordId donor previous → afterDonor n = cs n)
-    (listenerRecords : ∀ n, n ≠ slotRecordId listener next → after n = afterDonor n)
+    {close receive report : Tagged Msg}
+    (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
+      cs after l lf close receive report)
     {i : Usize} {row : conn.Conn B E} {inc : Inc Msg} (otherDonor : i ≠ donor)
     (otherListener : i ≠ listener) (active : ActiveRowInc mem laws final after lf i row inc) :
     ActiveRowInc mem laws host cs l i row inc := by
@@ -462,11 +486,13 @@ theorem AcceptedHandoff.active_other_before
   have notListener : slotRecordId i row ≠ slotRecordId listener next :=
     TcpLayerTopFrameHost.other_id_ne i row otherListener
   obtain ⟨slot, live, latest, matched⟩ := active
-  rw [listenerRecords _ notListener, donorRecords _ notDonor] at latest
+  rw [frame.other_records notDonor notListener] at latest
+  have beforeReport := TcpLayerTopCloseHelpers.rmi_other_slot_back (xs := [report])
+    notDonor frame.report_log matched
   have beforeListener := TcpLayerTopCloseHelpers.rmi_other_slot_back (xs := [receive])
-    notListener listenerLog matched
+    notListener frame.receive_log beforeReport
   exact ⟨AcceptedHandoff.slot_other_before mem run otherDonor otherListener slot, live, latest,
-    TcpLayerTopCloseHelpers.rmi_other_slot_back (xs := [close]) notDonor donorLog beforeListener⟩
+    TcpLayerTopCloseHelpers.rmi_other_slot_back (xs := [close]) notDonor frame.close_log beforeListener⟩
 
 /-- The former donor tuple moves to the listener slot, and all other live
 tuples retain their original slots. -/
@@ -553,14 +579,17 @@ theorem AcceptedHandoff.floor_at_new_pair
     {prior : Nat} {connection : Inc Msg}
     (receipt : HostHandoffAtOffset (toHostLog lf) after (slotRecordId listener accepted) prior connection)
     (boundary : receipt.index = (toHostLog l).length)
-    (length : (toHostLog lf).length = (toHostLog l).length + 2)
+    (newClose : ∀ i n (tag : Tagged Msg) t, (toHostLog l).length ≤ i →
+      (toHostLog lf)[i]? = some (.conn n tag) →
+      tag.ev = .entry (.wire (.closed t .handOff)) → i = (toHostLog l).length)
     (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
       (TcpProtoSpec.sndState receipt.previous.agreed
         (TcpProtoSpec.proj (TcpProtoSpec.entries receipt.previousLog))).nxt - 1)
     (i : Nat) (new : (toHostLog l).length ≤ i) :
     HandoffIsnFloorAt mem laws final after lf i := by
-  intro donorName tag t j row inc received active close _ hasNext paired _ _
-  have atBoundary : i = receipt.index := by omega
+  intro donorName tag t j row inc received active close closes _ paired _ _
+  have atBoundary : i = receipt.index :=
+    (newClose i donorName tag t new close closes).trans boundary.symm
   subst i
   have sameDonor := (HostEv.conn.inj (Option.some.inj (receipt.atClose.symm.trans close))).1
   subst donorName

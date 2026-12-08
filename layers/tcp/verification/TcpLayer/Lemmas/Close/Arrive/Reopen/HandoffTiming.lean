@@ -16,7 +16,7 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
   {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
-  {cs afterDonor after : Nat → List (Inc Msg)} {l ld lf : List (CallsEv Msg)}
+  {cs after : Nat → List (Inc Msg)} {l lf : List (CallsEv Msg)}
 
 private theorem changedTiming_closed_slot
     {config : memory.Config} {key : Array U8 32#usize} {inc : Inc Msg}
@@ -55,12 +55,10 @@ theorem AcceptedHandoff.timing_after
     {config : memory.Config} {key : Array U8 32#usize}
     (closedSlot : TcpLayerTopTimersTickSlot.SlotInv laws config key after lf
       final.clock final.reports_owed final.advice_owed donor closed)
-    {donorCalls listenerCalls : List (CallsEv Msg)} {close receive : Tagged Msg}
-    (donorAppend : ld = l ++ donorCalls) (listenerAppend : lf = ld ++ listenerCalls)
-    (donorLog : toHostLog ld = toHostLog l ++ [.conn (slotRecordId donor previous) close])
-    (listenerLog : toHostLog lf = toHostLog ld ++ [.conn (slotRecordId listener next) receive])
-    (donorRecords : ∀ n, n ≠ slotRecordId donor previous → afterDonor n = cs n)
-    (listenerRecords : ∀ n, n ≠ slotRecordId listener next → after n = afterDonor n)
+    {events : List (CallsEv Msg)} {close receive report : Tagged Msg}
+    (append : lf = l ++ events)
+    (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
+      cs after l lf close receive report)
     {inc : Inc Msg} (last : (after (slotRecordId listener next)).getLast? = some inc)
     (recipient : ChangedNotBefore mem laws final after lf listener accepted inc ∧
       ChangedDue mem laws final after lf listener accepted inc) :
@@ -71,8 +69,8 @@ theorem AcceptedHandoff.timing_after
     rw [run.host_frame]
   have logSubset : ∀ e, e ∈ l → e ∈ lf := by
     intro e member
-    rw [listenerAppend, donorAppend]
-    exact List.mem_append_left _ (List.mem_append_left _ member)
+    rw [append]
+    exact List.mem_append_left _ member
   have active : ∀ i row record, ActiveRowInc mem laws final after lf i row record →
       (i = listener ∧ row = accepted ∧ record = inc) ∨
         ActiveRowInc mem laws host cs l i row record := by
@@ -85,8 +83,7 @@ theorem AcceptedHandoff.timing_after
       subst row
       rw [AcceptedHandoff.listener_record_id mem run] at latest
       exact Or.inl ⟨rfl, rfl, Option.some.inj (latest.symm.trans last)⟩
-    · exact Or.inr (AcceptedHandoff.active_other_before mem run donorLog listenerLog donorRecords
-        listenerRecords isOtherDonor isOtherListener active)
+    · exact Or.inr (AcceptedHandoff.active_other_before mem run frame isOtherDonor isOtherListener active)
   constructor
   · refine notBefore_after_slots clockLe before ?_ ?_
     · intro i row record hit

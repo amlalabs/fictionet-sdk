@@ -6,12 +6,14 @@ import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.HostReadsSnocListenSyn
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
+import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable TcpLayerTopHandshakeReclaim
+open TcpLayerTopTimersTickReads (extendMany current_key_extendMany)
 open TcpLayerTopHandshakeHostLog (subLog_snoc_eq subLog_snoc_ne awaitsAt_snoc_ne
   current_snoc_own_extend_le current_append_left current_append_right current_end incAt_append_left
-  stateOf_snoc_own_extend_le totalOwn
+  totalOwn
   totalOwn_append totalOwn_cons totalOwn_nil)
 
 set_option autoImplicit false
@@ -208,15 +210,15 @@ listener and TCB at each earlier index. -/
 theorem handoff_prefix_record {log : List (HostEv Message)}
     {cs final : Nat → List (Inc Message)} {donor listener : Nat}
     {donorPre listenerPre : List (Inc Message)} {previous waiting : Inc Message}
-    {close receive : Ev Message} {agreed : Agreed} {bound : fictionet_layer_tcp.conn.Bound}
+    {donorEvents : List (Ev Message)} {receive : Ev Message} {agreed : Agreed} {bound : fictionet_layer_tcp.conn.Bound}
     (reads : HostReads cfgOf secret tolPpm cfg log cs)
     (donorNamed : donor ∈ names log) (listenerNamed : listener ∈ names log)
     (donorRecord : cs donor = donorPre ++ [previous])
     (listenerRecord : cs listener = listenerPre ++ [waiting])
-    (different : donor ≠ listener)
     (listenerAfter : final listener = listenerPre ++
       [{ waiting with pair := previous.pair, agreed := agreed, own := waiting.own ++ [receive] }])
-    (otherAfter : ∀ n, n ≠ listener → final n = csSnoc cs donor donorPre previous close n)
+    (donorAfter : final donor = donorPre ++ [extendMany previous donorEvents])
+    (otherAfter : ∀ n, n ≠ donor → n ≠ listener → final n = cs n)
     (quiet : waiting.proto = [])
     (listenEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (i n : Nat) : recordAt final (log.take i) n = recordAt cs (log.take i) n := by
@@ -228,17 +230,18 @@ theorem handoff_prefix_record {log : List (HostEv Message)}
     exact (subLog_take_length_le nm log i).trans (subLog_length_last reads named records).le
   by_cases isDonor : n = donor
   · subst n
-    rw [otherAfter donor different, donorRecord]
-    simpa only [csSnoc, ↓reduceIte, extendLast] using
-      stateOf_snoc_own_extend_le donorPre previous close (boundAt donor donorPre previous donorNamed donorRecord)
-        (awaitsAt donor (log.take i))
+    rw [donorAfter, donorRecord]
+    apply stateOf_congr
+    apply current_key_extendMany
+    rw [← subLog_length_last reads donorNamed donorRecord]
+    exact subLog_take_length_le donor log i
   · by_cases isListener : n = listener
     · subst n
       rw [listenerAfter, listenerRecord]
       exact TcpLayerTopHandshakeListenSynTrace.stateOf_snoc_listen_le
         listenerPre waiting previous.pair agreed receive quiet listenEntries
         (boundAt listener listenerPre waiting listenerNamed listenerRecord) _
-    · rw [otherAfter n isListener, show csSnoc cs donor donorPre previous close n = cs n from ite_eq_right isDonor]
+    · rw [otherAfter n isDonor isListener]
 
 /-- The two record updates preserve the listener selection on the original
 prefix and expose the exact positions read by the paired host receipt. -/
@@ -283,9 +286,9 @@ theorem handoff_pair_receipt
     rw [firstMatchingListener_congr (cs₂ := cs)]
     · exact selection
     · intro n _
-      have same := handoff_prefix_record (close := close.ev) (receive := received.ev)
-        reads donorNamed listenerNamed donorRecord listenerRecord different atListener
-        (fun k different => ite_eq_right different) quiet listenEntries log.length n
+      have same := handoff_prefix_record (donorEvents := [close.ev]) (receive := received.ev)
+        reads donorNamed listenerNamed donorRecord listenerRecord atListener atDonor
+        (fun k _ different => ite_eq_right different) quiet listenEntries log.length n
       simpa only [List.take_length] using congrArg (·.listening) same
   have donorCurrent : current (final donor) (subLog donor log).length =
       some (extendLast previous close.ev, previous.log) := by
@@ -386,13 +389,14 @@ earlier donor event. The listener's current incarnation contains no close. -/
 theorem handoff_prior_donor_current {log : List (HostEv Message)}
     {cs final : Nat → List (Inc Message)} {donor listener : Nat}
     {donorPre listenerPre : List (Inc Message)} {previous waiting opened : Inc Message}
-    {close : Ev Message} {bound : fictionet_layer_tcp.conn.Bound}
+    {donorEvents : List (Ev Message)} {bound : fictionet_layer_tcp.conn.Bound}
     (reads : HostReads cfgOf secret tolPpm cfg log cs)
     (donorNamed : donor ∈ names log) (listenerNamed : listener ∈ names log)
     (donorRecord : cs donor = donorPre ++ [previous])
     (listenerRecord : cs listener = listenerPre ++ [waiting])
     (listenerAfter : final listener = listenerPre ++ [opened])
-    (otherAfter : ∀ n, n ≠ listener → final n = csSnoc cs donor donorPre previous close n)
+    (donorAfter : final donor = donorPre ++ [extendMany previous donorEvents])
+    (otherAfter : ∀ n, n ≠ donor → n ≠ listener → final n = cs n)
     (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     {i n : Nat} {tag : Tagged Message} {t : Nat}
     (atTag : log[i]? = some (.conn n tag)) (closes : tag.ev = .entry (.wire (.closed t .handOff))) :
@@ -406,8 +410,13 @@ theorem handoff_prior_donor_current {log : List (HostEv Message)}
       events listenerEntries atTag closes id
     rw [listenerAfter, listenerRecord, current_append_left listenerPre [opened] before,
       current_append_left listenerPre [waiting] before]
-  · rw [otherAfter _ selected]
-    exact current_key_csSnoc_prefix donorRecord (subLog_length_last reads donorNamed donorRecord) close i n
+  · by_cases isDonor : n = donor
+    · subst n
+      rw [donorAfter, donorRecord]
+      apply current_key_extendMany
+      rw [← subLog_length_last reads donorNamed donorRecord]
+      exact subLog_take_length_le donor log i
+    · rw [otherAfter n isDonor selected]
 
 /-- A completed handoff in the prefix cannot have used the incarnation
 currently waiting for a SYN on the selected listener. -/
