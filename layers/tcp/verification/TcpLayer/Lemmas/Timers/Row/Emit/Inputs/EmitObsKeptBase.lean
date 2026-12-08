@@ -44,7 +44,7 @@ open TcpLayerTopFrame (Part Fld Obs Inc.appendOwn appendOwn_entries appendOwn_pr
   hostQuiet_kept)
 open TcpLayerTopFrameHost (SlotStep)
 open TcpLayerTopFrameHostRows (ChangedRows)
-open TcpLayerTopRowsInvPlus (ReopenKept RecordsInv recordsInv_after)
+open TcpLayerTopRowsInvPlus (RecordsInv recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -403,7 +403,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Full `RecordsInv` preservation across a single-slot `Layer.emit` `SlotStep`, combining
 `rowPathCong_after_emit` and `rowSackCong_after_emit` with the changed row's `RowRecovery`,
-`RowReads`, and `ReopenKept` preservation. -/
+`RowReads` preservation. -/
 theorem recordsInv_after_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -423,7 +423,6 @@ theorem recordsInv_after_emit
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hrd_new : RowReads row inc →
       RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hkept : ReopenKept row row')
     (hfirst : row'.resend = .First →
       row.resend = .First ∧ row'.send_cold.rxt = row.send_cold.rxt ∧
       row'.congestion.recovery = row.congestion.recovery ∧
@@ -438,7 +437,6 @@ theorem recordsInv_after_emit
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore hmax hfirst⟩
-    hkept
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
