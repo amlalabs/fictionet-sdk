@@ -60,6 +60,29 @@ theorem time_wait_handoff_eq {M B E R O : Type}
       cases selected <;> rfl
   · rfl
 
+/-- After the fresh SYN selects a listener, its send-room check decides
+whether the donor may hand off. -/
+theorem time_wait_handoff_listener_check {M B E R O : Type}
+    (mem : memory.Memory M B E R O) {host : Tcp M B E R O} {donor listener : Usize}
+    {net : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {previous next : conn.Conn B E} {blocked : Bool}
+    (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
+    (donorState : previous.incarnation.state = .TimeWait)
+    (findListener : Tcp.find_for_with true mem host net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some listener))
+    (listenerRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows listener = ok (some next))
+    (fresh : arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg next.settings.offer_timestamps = ok true)
+    (sendRoom : Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 =
+      ok blocked) :
+    Tcp.time_wait_handoff mem host donor net decoded.fields.source_port decoded.fields.destination_port
+      seg decoded.options.mss 0#u32 =
+      ok (if blocked then .Err () else .Ok (next.settings.offer_timestamps, some listener)) := by
+  rw [time_wait_handoff_eq]
+  simp only [syn, ↓reduceIte, donorRead, bind_ok, donorState, findListener, listenerRead, fresh, sendRoom]
+
 end TcpEffect
 
 namespace TcpLayerTakeGeneral

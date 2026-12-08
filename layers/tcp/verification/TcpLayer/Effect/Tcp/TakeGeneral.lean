@@ -699,6 +699,22 @@ theorem take_general_effect (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_t
       Run mem s network bytes syns ce now r s' :=
   ⟨to_run mem, of_run mem⟩
 
+/-- Reassemble a live row's decision with the packet's earlier reads. -/
+theorem take_general_of_live_row {s clocked ticked final : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {now clock : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {at_ : Usize} {answer : Arrived}
+    (clockRead : Tcp.step_clock mem s now = ok (clock, clocked))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (keep : syn_ignored seg.flags syns net = ok false)
+    (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some at_))
+    (tick : Tcp.tick_row_for_take mem clocked at_ clock = ok (false, ticked))
+    (atRow : AtRow mem ticked at_ net bytes decoded seg ce clock answer final) :
+    Tcp.take_general mem s net bytes syns ce now = ok (answer, final) :=
+  of_run mem (.kept clockRead decode segment keep (.row find tick atRow))
+
 /-- `take_general` reads `now` only through its first `step_clock`: a call at `now` is the call
 at the clock that step answers, on the host that step leaves. -/
 theorem take_general_step (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)

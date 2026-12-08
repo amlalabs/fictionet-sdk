@@ -61,10 +61,8 @@ theorem time_wait_handoff_accepts {host : Tcp M B E R O} {donor listener : Usize
     (sendRoom : Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 =
       ok false) :
     Tcp.time_wait_handoff mem host donor net decoded.fields.source_port decoded.fields.destination_port
-      seg decoded.options.mss 0#u32 = ok (.Ok (next.settings.offer_timestamps, some listener)) := by
-  rw [TcpEffect.time_wait_handoff_eq]
-  simp only [syn, ↓reduceIte, donorRead, bind_ok, donorState, findListener, listenerRead, fresh,
-    sendRoom, Bool.false_eq_true]
+      seg decoded.options.mss 0#u32 = ok (.Ok (next.settings.offer_timestamps, some listener)) :=
+  TcpEffect.time_wait_handoff_listener_check mem syn donorRead donorState findListener listenerRead fresh sendRoom
 
 /-- The listener clock advances before the SYN is taken. Its wake is disarmed,
 so the packet runs the ordinary native listener arrival. -/
@@ -220,6 +218,6 @@ theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R 
     (acceptedRun : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
       previous next closed accepted) :
     Tcp.take_general mem host net bytes syns ce now = ok (.Row listener, final) :=
-  TcpLayerTakeGeneral.of_run mem (.kept clockRead decode segment keep (.row findDonor tick acceptedRun.native))
+  TcpLayerTakeGeneral.take_general_of_live_row mem clockRead decode segment keep findDonor tick acceptedRun.native
 
 end TcpLayerTopCloseArriveReopen
