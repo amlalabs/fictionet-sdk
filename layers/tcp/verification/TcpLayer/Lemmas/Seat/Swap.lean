@@ -183,7 +183,8 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
               · rw [hf.no_reports] at hr; cases hr⟩ }
   · -- RowsInv
     exact
-      (hRows.keep (fun _ _ hg => hg)
+      (hRows.keep_same_history
+        (activeBack := fun i r c ha => ⟨r, active_back cs i r c ha, rfl, rfl⟩)
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, by rw [← count] at hn; exact hn, hle⟩
         rows := fun i r hs => by
           rcases back i r hs with hs0 | hf
