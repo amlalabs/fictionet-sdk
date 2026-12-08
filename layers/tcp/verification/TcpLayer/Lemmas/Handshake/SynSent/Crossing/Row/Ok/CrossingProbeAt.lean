@@ -532,7 +532,7 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
   simp only [crossingKept, List.mem_cons, List.not_mem_nil, or_false] at hf
   intro Bf Rn bR bM eR eM lwB lwE row h
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl
   · -- in_names
     simp only [Fld.holds] at h ⊢
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
@@ -611,14 +611,9 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
   · -- invalid_ack_sync
     simp only [Fld.holds] at h ⊢
     intro hft rb k
-    have hps_none : peerSyn inc.proto = none := by
-      unfold peerSyn; rw [List.find?_eq_none]
-      intro r hr; simp [hnp r hr]
-    have h0 := h hft rb k
-    rw [TcpLayerTopInv.invalidAckAt_of_peerSyn_none _ _ _ hps_none] at h0
-    rw [crossingInc_proto, hagreed,
-      TcpLayerTopInv.invalidAckAt_snoc_of_peerSyn_none _ _ _ _ hps_none]
-    exact h0
+    rw [crossingInc_proto, hagreed, TcpLayerTopInv.invalidAckAt_snoc_agreed_of_peerSyn_none _ inc.agreed _ _ _
+      (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp)]
+    exact h hft rb k
 
 #print axioms crossing_fieldKept
 

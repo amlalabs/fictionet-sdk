@@ -246,10 +246,8 @@ theorem synSent_drop_step_rel_of_tcb
   · rw [eceOn_snoc_rx hce hne]
     exact (hmatch0.ecn_sync hft).2.2.2.1
   · intro rb k
-    rw [TcpLayerTopInv.invalidAckAt_snoc_of_peerSyn_none _ _ _ _ hps]
-    have h0 := hmatch0.invalid_ack_sync hft rb k
-    rw [TcpLayerTopInv.invalidAckAt_of_peerSyn_none _ _ _ hps] at h0
-    exact h0
+    rw [TcpLayerTopInv.invalidAckAt_snoc_agreed_of_peerSyn_none _ inc.agreed _ _ _ hps]
+    exact hmatch0.invalid_ack_sync hft rb k
 
 /-- A quiet drop after the local SYN has been sent. -/
 theorem synSent_drop_step_rel

@@ -916,6 +916,13 @@ theorem invalidAckAt_snoc_of_peerSyn_none (cfg : LocalConfig) (a : Agreed) (p : 
       simp [h1]
     | _ => rfl
 
+/-- Before processing a peer SYN, an arrival and a change of agreement both leave the pacing timestamp empty. -/
+theorem invalidAckAt_snoc_agreed_of_peerSyn_none (cfg : LocalConfig) (a a' : Agreed)
+    (p : List Event) (e : Event) (h : TcpProtoSpec.peerSyn p = none) :
+    TcpProtoSpec.invalidAckAt cfg a' (p ++ [e]) = TcpProtoSpec.invalidAckAt cfg a p :=
+  (invalidAckAt_snoc_of_peerSyn_none cfg a' p e h).trans
+    (invalidAckAt_of_peerSyn_none cfg a p h).symm
+
 /-- `invalidAckAt` of a single received segment (before any peer SYN was
 processed) is `none`. -/
 theorem invalidAckAt_singleton_received (cfg : LocalConfig) (a : Agreed) (x : Rx) :

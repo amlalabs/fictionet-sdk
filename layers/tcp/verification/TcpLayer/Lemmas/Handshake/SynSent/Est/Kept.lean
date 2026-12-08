@@ -343,12 +343,9 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
   · -- invalid_ack_sync
     simp only [Fld.holds] at h ⊢
     intro hft rb k
-    have hps_none := TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp
-    have h0 := h hft rb k
-    rw [TcpLayerTopInv.invalidAckAt_of_peerSyn_none _ _ _ hps_none] at h0
-    rw [synAckInc_proto, synAckInc_agreed,
-      TcpLayerTopInv.invalidAckAt_snoc_of_peerSyn_none _ _ _ _ hps_none]
-    exact h0
+    rw [synAckInc_proto, synAckInc_agreed, TcpLayerTopInv.invalidAckAt_snoc_agreed_of_peerSyn_none _ inc.agreed _ _ _
+      (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp)]
+    exact h hft rb k
 
 end TcpLayerTopHandshakeSynSentEstKept
 
