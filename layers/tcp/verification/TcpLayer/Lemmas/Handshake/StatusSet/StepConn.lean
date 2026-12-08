@@ -616,9 +616,94 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         exact hrows.listen_start_clean nm hn inc hinc_mem (hstart ▸ hns)
     · simp only [cs', hnn, ↓reduceIte] at hc0
       exact hrows.listen_start_clean n hn c0 hc0 hns
+  have ordinary : ∀ u, tg.ev ≠ .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
+  have noHandoff : ∀ n x u, HostEv.conn n x ∈ [he] → x.ev ≠ .entry (.wire (.closed u .handOff)) := by
+    intro n x u member
+    obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
+    exact ordinary u
+  have length : (subLog nm (toHostLog l)).length = TcpLayerTopRecoverable.total init + inc.own.length := by
+    change (subLog nm (toHostLog l)).length = totalOwn init + inc.own.length
+    rw [htot, totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero]
+  have currentFrame := TcpLayerTopRecoverable.current_key_csSnoc_prefix hcs_nm length tg.ev
+  have recordFrame (i n : Nat) :
+      recordAt cs' ((toHostLog l).take i) n = recordAt cs ((toHostLog l).take i) n :=
+    TcpLayerTopRecoverable.stateOf_congr (awaitsAt n ((toHostLog l).take i)) (currentFrame i n)
+  have records : cs' nm = init ++ [inc'] := by simp [cs']
+  have others {n : Nat} (different : n ≠ nm) : cs' n = cs n := by simp [cs', different]
+  have priorEnded : ∀ c0 ∈ init, ended c0.proto = true :=
+    Uniq.ended_of_mem_init_linked init inc (by rw [← hcs_nm]; exact hrec_nm.2.1)
+  have oldLast : inc ∉ init := fun member =>
+    Bool.false_ne_true (hrm.not_ended.symm.trans (priorEnded inc member))
+  have newLast : inc' ∉ init := fun member =>
+    Bool.false_ne_true (hrm'.not_ended.symm.trans (priorEnded inc' member))
+  have complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ [ev])) := by
+    rw [hthl]
+    exact TcpLayerTopFrameToListen.handOffsComplete_append_safe hrows.handOffs_complete noHandoff
+  have recipient : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ [ev]) j rj c0 →
+      rj.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ [ev])) cs' (slotRecordId j rj) c0 = true := by
+    intro j rj c0 active reopened
+    rw [hthl]
+    rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨different, oldActive⟩
+    · rw [hslot_id_eq]
+      apply TcpLayerTopRecoverable.hostHandedOff_append_extend_last
+        hcs_nm records oldLast newLast rfl rfl rfl (tail := [tg.ev]) rfl currentFrame recordFrame
+      exact hrows.handoff_recipient i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.reopen ▸ reopened)
+    · have same := others (hslot_ne_nm j rj different oldActive.1)
+      rw [hostHandedOff_append_same same hrows.handOffs_complete noHandoff
+        (fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n))
+        (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
+        c0 (same.symm ▸ List.mem_of_getLast? oldActive.2.2.1)]
+      exact hrows.handoff_recipient j rj c0 oldActive reopened
+  have floor : HandoffIsnFloor mem laws s' cs' (l ++ [ev]) := by
+    intro i0 donor x time j rj c0 y active close closed _ paired chosen unsent
+    have before : i0 < (toHostLog l).length := by
+      by_contra outside
+      rw [hthl, List.getElem?_append_right (Nat.le_of_not_lt outside)] at close
+      exact noHandoff donor x time (List.mem_of_getElem? close) closed
+    rw [hthl, List.getElem?_append_left before] at close
+    have nextBefore := hrows.handOffs_complete i0 donor x time close closed
+    rw [hthl, List.getElem?_append_left nextBefore] at paired
+    rw [hthl, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at chosen
+    have restore (oldRow : conn.Conn Bf Rn)
+        (same : rj.reopen = oldRow.reopen)
+        (oldFloor : ∃ d log,
+          current (cs donor) (subLog donor ((toHostLog l).take i0)).length = some (d, log) ∧
+          oldRow.reopen.from_tw = true ∧
+          UInt32.ofNat ((oldRow.reopen.prev_max.val - 1) % 4294967296) =
+            (sndState d.agreed (proj (entries log))).nxt - 1) : _ := by
+      obtain ⟨d, log, read, flag, bound⟩ := oldFloor
+      obtain ⟨d', log', read', _, agreed, entriesEq⟩ :=
+        TcpLayerTopRecoverable.handoffCurrent_of_current_key (currentFrame i0 donor) read
+      refine ⟨d', log', ?_, by rw [same]; exact flag, by rw [same, agreed, entriesEq]; exact bound⟩
+      rw [hthl, List.take_append_of_le_length (Nat.le_of_lt before)]
+      exact read'
+    rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨different, oldActive⟩
+    · rw [hslot_id_eq] at paired chosen
+      let count := (subLog nm ((toHostLog l).take (i0 + 1))).length
+      have countBound : count < TcpLayerTopRecoverable.total init + inc.own.length := by
+        rw [← length]
+        exact TcpLayerTopRecoverable.subLog_take_length_lt_of_conn paired
+      have newRead := TcpLayerTopRecoverable.incAt_snoc_of_lt init inc' count
+        (by dsimp only [inc']; simp only [List.length_append, List.length_singleton]; omega)
+      change incAt (cs' nm) count = some inc' at chosen
+      rw [records, newRead] at chosen
+      have lastOffset : ¬ count < TcpLayerTopRecoverable.total init := by
+        intro early
+        rw [ite_eq_left early] at chosen
+        exact newLast (incAt_mem chosen)
+      have oldRead : incAt (cs nm) count = some inc := by
+        rw [hcs_nm, TcpLayerTopRecoverable.incAt_snoc_of_lt init inc count countBound,
+          ite_eq_right lastOffset]
+      apply restore row hpres.reopen
+      exact hrows.handoff_isn_floor i0 donor x time i row inc y
+        ⟨hslot, hne_cl, hinc_last, hrm⟩ close closed nextBefore paired oldRead
+        (by rwa [hinc'_proto] at unsent)
+    · rw [others (hslot_ne_nm j rj different oldActive.1)] at chosen
+      exact restore rj rfl (hrows.handoff_isn_floor i0 donor x time j rj c0 y oldActive
+        close closed nextBefore paired chosen unsent)
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by as_aux_lemma =>
     refine
-      (hrows.keep (gen := hs'_gen) (fun j g hmem => by
+      (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
           rw [hnames_iff] at hmem
           exact hmem)
       { count_ok := by

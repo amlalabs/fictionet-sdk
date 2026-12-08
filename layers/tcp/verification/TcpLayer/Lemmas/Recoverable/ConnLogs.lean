@@ -152,6 +152,21 @@ theorem handoffRead_eq_of_current_key {before after : Option (Inc Message × Lis
     (fun v : Agreed × Pair Address × List (Ev Message) => (v.2.1, v.1, entries v.2.2))) same
   simpa only [Option.map_map, Function.comp_def, key] using read
 
+theorem handoffCurrent_of_current_key {before after : Option (Inc Message × List (Ev Message))}
+    {old : Inc Message} {history : List (Ev Message)}
+    (same : after.map key = before.map key) (read : before = some (old, history)) :
+    ∃ c log, after = some (c, log) ∧
+      c.pair = old.pair ∧ c.agreed = old.agreed ∧ entries log = entries history := by
+  have mapped := handoffRead_eq_of_current_key same
+  rw [read] at mapped
+  cases new : after with
+  | none => rw [new] at mapped; cases mapped
+  | some value =>
+    obtain ⟨c, log⟩ := value
+    rw [new] at mapped
+    simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at mapped
+    exact ⟨c, log, rfl, mapped⟩
+
 theorem current_cons_ne {a : Inc Message} {l : List (Inc Message)} (hl : l ≠ []) (k : Nat) :
     current (a :: l) k =
       if k < a.own.length then some (a, a.carried ++ a.own.take k) else current l (k - a.own.length) := by

@@ -199,15 +199,7 @@ theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
   refine TcpLayerTopFrameToListen.handOffsOk_append_non_handoff handoffs complete ordinary ?_
     (fun i _ => held_eq_of_recordAt (fun n _ => recordFrame i n)) ?_
   · intro i n _ _ previous previousLog _ _ _ before
-    have read := handoffRead_eq_of_current_key (currentFrame i n)
-    rw [before] at read
-    cases after : current (cs' n) (subLog n (log.take i)).length with
-    | none => rw [after] at read; cases read
-    | some result =>
-      obtain ⟨c, history⟩ := result
-      rw [after] at read
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at read
-      exact ⟨c, history, rfl, read⟩
+    exact handoffCurrent_of_current_key (currentFrame i n) before
   · intro i donor x t n y _ _ previous previousLog within atClose closes donorRead atRecipient _ inc read iss hiss
     obtain ⟨_, _, readOld, -, next⟩ := handoffs i donor x t atClose closes
     rw [donorRead] at readOld
