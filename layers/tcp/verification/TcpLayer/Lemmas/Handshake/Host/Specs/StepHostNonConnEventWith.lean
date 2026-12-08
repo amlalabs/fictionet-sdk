@@ -227,6 +227,25 @@ theorem hostReads_insert_non_conn {Secret : Type} {cfgOf : Secret → LocalConfi
         exact hpost_ge b hb tb htb
   · exact (handOffsOk_insert_non_conn_iff _ post cs' he hnc complete).mpr hho
 
+/-- Append a non-connection event that cannot be a port collision refusal. -/
+theorem hostReads_snoc_non_conn {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {pre : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {he : HostEv Msg} {t : Nat}
+    (reads : HostReads cfgOf secret tolPpm cfg pre cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete pre)
+    (nonConn : ∀ nm x, he ≠ .conn nm x)
+    (time : he.time = some t)
+    (preTime : ∀ a ∈ pre, ∀ ta, a.time = some ta → ta ≤ t)
+    (eventOk : EvOk cs pre he (cfgOf secret).dropListenSynFin)
+    (noPortInUse : ∀ t aw la, he ≠ .refused t aw la .portInUse) :
+    HostReads cfgOf secret tolPpm cfg (pre ++ [he]) cs := by
+  have source : HostReads cfgOf secret tolPpm cfg (pre ++ []) cs := by
+    simpa only [List.append_nil] using reads
+  simpa only [List.append_nil] using
+    hostReads_insert_non_conn source complete nonConn time preTime
+      (fun _ member => False.elim (List.not_mem_nil member)) eventOk
+      (fun t aw la same => (noPortInUse t aw la same).elim)
+
 /-- Step `TcpTopRel`, `At`, and `OnTime` across any single `.host he` event
 where `he` is NOT `.conn` and carries no deferred reply (`.discarded`,
 `.ignored`, `.refused`, or reply-free `.closed`/`.listen`), while advancing

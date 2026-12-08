@@ -158,6 +158,18 @@ theorem validFinishedTrace_nil (receiveBytes : Usize) (key : Std.Array U8 32#usi
 
 /-! ## `EndpointTraceUntimed` and `EndpointFinished` for fresh OPEN logs -/
 
+private theorem r2Ok_user_singleton {M : Type} (cfg : EndpointConfig) (a : Agreed)
+    (t : Nat) (call : UserCall) : R2Ok cfg a ([Entry.user t call] : List (Entry M)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro j x m atSend
+    cases j <;> simp at atSend
+  · intro i t' atTimer
+    cases i <;> simp at atTimer
+  · intro pair member
+    simp only [prefixes, prefixesAux, List.mem_singleton] at member
+    subst pair
+    trivial
+
 /-- Fresh passive OPEN `[.user t (.openPassive la)]` is immediately
 `EndpointFinished` (and hence `EndpointTraceUntimed` and `AckDeadlinesOk`). -/
 theorem endpointFinished_openPassive_singleton {M : Type}
@@ -186,7 +198,7 @@ theorem endpointFinished_openPassive_singleton {M : Type}
     · intro k t' r hk; cases k <;> simp at hk
     · intro i j s n x m _ _ hi; cases i <;> simp at hi
     · intro i j x m z n y _ hi; cases i <;> simp at hi
-    · refine ⟨fun j z n hj => by cases j <;> simp at hj, fun i t' hi => by cases i <;> simp at hi⟩
+    · exact r2Ok_user_singleton tcpEndpointConfig a _ _
     · intro i t' c _ hi; cases i <;> simp at hi
     · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
     · refine ⟨fun pe hpe => by simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial,
@@ -312,7 +324,7 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
   · intro k t' r hk; cases k <;> simp at hk
   · intro i j s n x m _ _ hi; cases i <;> simp at hi
   · intro i j x m z n y _ hi; cases i <;> simp at hi
-  · refine ⟨fun j z n hj => by cases j <;> simp at hj, fun i t' hi => by cases i <;> simp at hi⟩
+  · exact r2Ok_user_singleton tcpEndpointConfig a _ _
   · intro i t' c _ hi; cases i <;> simp at hi
   · intro pe hpe; simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial
   · refine ⟨fun pe hpe => by simp only [prefixes, prefixesAux, List.mem_singleton] at hpe; subst hpe; trivial,
