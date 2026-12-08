@@ -160,9 +160,7 @@ theorem idleRestartReceipt_plus
       have hOldLast := hPlus.2 i row hslot
       change TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (cs nm) at hOldLast
       rw [hcs_eq] at hOldLast
-      have hkept : TcpLayerTopRowsInvPlus.ReopenKept row restarted :=
-        TcpLayerTopRowsInvPlus.ReopenKept.of_same hframe.state hframe.reopen (by rw [hframe.now])
-      refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc (inc' := inc') hOldLast hkept
+      refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc (inc' := inc') hOldLast
         (fun hOldRec => ?_) ?_
       swap
       · intro _ _ waiting
@@ -241,7 +239,7 @@ theorem idleRestartReceipt_plus
           case fw1_syn_cong =>
               exact TcpLayerTopRowReads.fw1SynCong_of_cut hOldRec.2.1.fw1_syn_cong hframe.state (by rw [hframe.send])
                 (by rw [hframe.send]) hframe.mss (by rw [hframe.agreed]) hframe.recovery
-                (by rw [hframe.send_cold]) (by rw [hframe.send]) (Nat.le_of_lt hframe.cwnd_lt)
+                (by rw [hframe.send_cold]) (Nat.le_of_lt hframe.cwnd_lt)
                 (fun h => Nat.le_trans (Nat.le_of_lt hframe.cwnd_lt)
                   (Nat.le_trans h (Nat.le_of_eq (congrArg UScalar.val hframe.mss.symm))))
                 (by rw [hproto']) (by rw [hproto'])

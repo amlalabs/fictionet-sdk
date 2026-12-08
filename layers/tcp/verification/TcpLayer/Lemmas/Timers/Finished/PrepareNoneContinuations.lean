@@ -338,8 +338,10 @@ theorem prepare_none_finished_of_rel
       (fun hab => by rw [hmatch.no_abort_call] at hab; cases hab), hretx_exp, hact_open⟩
   · -- Closed/superseded incarnation: directly from `RowsInv.closed_inc_ended`!
     obtain ⟨net, hnet, _, het⟩ := (hR'.1 nm hnm).incOk inc hinc
-    obtain ⟨_, ⟨_, _, how, hpa, htw, hno, hcc, hab, hre, hao⟩, hrec_ack⟩ :=
+    obtain ⟨_, ⟨net0, hnet0, how, hpa, htw, hno, hcc, hab, hre, hao⟩, hrec_ack⟩ :=
       hRows'.closed_inc_ended nm hnm inc hinc hact_owns
+    have netEq : net0 = net := Option.some.inj (hnet0.symm.trans hnet)
+    subst net0
     obtain ⟨hack_c, hfin_c⟩ := hrec_ack hrec
     exact ⟨net, hnet, het, hack_c, how, hpa, hfin_c, htw, hno, hcc, hab, hre, hao⟩
 
