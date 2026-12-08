@@ -32,12 +32,13 @@ variable {Message : Type}
 theorem inc_ok_snoc_entry {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {last : Inc Message} {e : Entry Message}
-    (hok : last.Ok cfgOf secret tolPpm cfg)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hok : last.Ok cfgOf secret tolPpm cfg offer handed)
     (hev_ok : ∀ net, network last.pair = some net → (Ev.entry e).Ok net)
     (htr' : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened) :
-    ({ last with own := last.own ++ [.entry e] } : Inc Message).Ok cfgOf secret tolPpm cfg := by
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened offer handed) :
+    ({ last with own := last.own ++ [.entry e] } : Inc Message).Ok cfgOf secret tolPpm cfg offer handed := by
   rcases hok with ⟨net, hnet, hown, _⟩
   refine ⟨net, hnet, ?_, ?_⟩
   · intro ev hev

@@ -77,19 +77,22 @@ theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened)
-    (hno_listen : nextStart last.toConn ≠ .listen) :
+        (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
+    (hno_listen : nextStart last.toConn ≠ .listen)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
     HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
   have hrec := hhr.1 nm hmem
   rw [hcs_nm] at hrec
-  have hok_last : last.Ok cfgOf secret tolPpm cfg := hrec.2.2.2.2.2.2.2.2 last (by simp)
+  have hok_last : last.Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last) := hrec.2.2.2.2.2.2.2.2 last (by simp)
   have hev_ok : ∀ net, network last.pair = some net → (Ev.entry e).Ok net := fun _ _ => by
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> trivial
   exact hostReads_snoc_conn_nonWireReact he hhr hmem hcs_nm htime
-    (inc_ok_snoc_entry hok_last hev_ok hlast_ok) hno_listen
+    (inc_ok_snoc_entry hok_last hev_ok hlast_ok) hno_listen complete
 
 private theorem reopens_get_last_reopened {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
@@ -150,7 +153,9 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg last.agreed
-        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened) :
+        (entries (last.carried ++ last.own) ++ [.wire (.cwndReduced t)]) last.start.isReopened
+        (hostStaleOffer log cs nm last) (hostHandedOff log cs nm last))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let ev : HostEv Message := .conn nm ⟨none, none, .entry (.wire (.cwndReduced t))⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]
@@ -159,7 +164,7 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
   have hrec := hhr.1 nm hmem
   rw [hcs_nm] at hrec
   refine hostReads_snoc_conn_cwndReduced hhr hmem hcs_nm hend htime ?_
-    (fun _ _ _ _ hres => by rw [hnot_resumed] at hres; cases hres) hlast_ok
+    (fun _ _ _ _ hres => by rw [hnot_resumed] at hres; cases hres) hlast_ok complete
   intro prev hprev hstart net hnet
   have hro := reopens_get_last_reopened hrec.2.2.2.1 hprev hstart hnet
   have hpair_eq := pairsLinked_get_last_reopened hrec.2.2.1 hprev hstart
