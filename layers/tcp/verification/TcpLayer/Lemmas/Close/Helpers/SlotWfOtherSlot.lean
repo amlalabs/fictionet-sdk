@@ -221,13 +221,7 @@ theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
           | fresh => simp only [hst] at hcm; rw [hcm] at hcar; cases hcar
           | listen =>
             simp only [hst] at hcm; rw [hcm] at hcar
-            have hsub : ev ∈ p.log := by
-              unfold listenCarried at hcar
-              rw [List.mem_append] at hcar
-              rcases hcar with h1 | h2
-              · unfold startPrefix at h1; exact List.mem_of_mem_take h1
-              · exact List.mem_of_mem_drop (List.mem_filter.mp h2).1
-            exact ih m (by omega) p hpm ev hsub ta hta
+            exact ih m (by omega) p hpm ev (Uniq.mem_of_mem_listenCarried hcar) ta hta
           | reopened =>
             simp only [hst] at hcm
             obtain ⟨x, y, m0, hplast, _, hby⟩ := hcm

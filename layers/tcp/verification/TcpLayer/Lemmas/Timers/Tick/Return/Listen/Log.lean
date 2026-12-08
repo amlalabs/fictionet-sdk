@@ -202,9 +202,8 @@ theorem incFacts_listenAfter
       simp [entries]
     exact (hall _ hmem).elim
   · show proj (entries (startPrefix inc.agreed (listenCarried inc.agreed inc.log ++ []))) = []
-    rw [List.append_nil]
-    unfold startPrefix
-    exact proj_take_nil _ _ hproj
+    rw [List.append_nil, Uniq.startPrefix_proj_eq_takeWhile, hproj]
+    rfl
   · rw [hproto]
     exact ⟨fun s1 hs1 => by simp [ourSyns, txs] at hs1,
       fun s1 hs1 => by simp [peerSyns, rxs, withPrefix, withPrefixAux] at hs1⟩

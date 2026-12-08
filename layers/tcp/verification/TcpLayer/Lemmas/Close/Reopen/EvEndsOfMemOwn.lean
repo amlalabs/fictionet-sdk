@@ -240,15 +240,6 @@ theorem ev_ends_of_mem_own {Secret M : Type}
       rw [hflat_i] at hxe
       exact ⟨x, by rwa [← Nat.add_assoc] at hx, hxe, c0, hinc1, htok⟩
 
-theorem mem_of_mem_listenCarried {M : Type} {a : Agreed} {l : List (Ev M)} {e : Ev M}
-    (h : e ∈ listenCarried a l) : e ∈ l := by
-  unfold listenCarried at h
-  rw [List.mem_append] at h
-  rcases h with h1 | h2
-  · unfold startPrefix at h1
-    exact mem_of_mem_take h1
-  · exact List.mem_of_mem_drop (List.mem_filter.mp h2).1
-
 theorem phase_start_of_peerSyn_none_ourSyns_nil (a : Agreed) (p : List Event)
     (hps : peerSyn p = none) (hos : ourSyns p = []) :
     phase a p = .start := by

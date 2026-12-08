@@ -981,6 +981,18 @@ theorem startPrefix_length_le {M : Type} (a : Agreed) (l : List (Ev M)) :
   simp
 
 /-- A log still in the start phase is its own listener prefix. -/
+theorem mem_of_mem_listenCarried {M : Type} {a : Agreed} {l : List (Ev M)} {e : Ev M}
+    (member : e ∈ listenCarried a l) : e ∈ l := by
+  unfold listenCarried at member
+  rcases List.mem_append.mp member with prefix | settings
+  · unfold startPrefix at prefix
+    exact List.mem_of_mem_take prefix
+  · exact List.mem_of_mem_drop (List.mem_filter.mp settings).1
+
+theorem mem_entries_listenCarried {M : Type} {a : Agreed} {l : List (Ev M)} {e : Entry M}
+    (member : e ∈ entries (listenCarried a l)) : e ∈ entries l :=
+  entries_subset (fun _ => mem_of_mem_listenCarried) member
+
 theorem startPrefix_of_phase_start {M : Type} (a : Agreed) (l : List (Ev M))
     (starting : phase a (proj (entries l)) = .start) : startPrefix a l = l := by
   unfold startPrefix

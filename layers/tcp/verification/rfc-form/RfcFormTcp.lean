@@ -70,6 +70,19 @@ theorem HostCalls.Uniq.entries_append {Message : Type} (a b : List (Ev Message))
   | nil => rfl
   | cons e rest ih => cases e <;> simp [entries, ih]
 
+theorem HostCalls.Uniq.entries_subset {before after : List (Ev Message)}
+    (included : before ⊆ after) : entries before ⊆ entries after := by
+  induction before with
+  | nil => exact fun _ member => nomatch member
+  | cons e rest ih =>
+    intro x hx
+    rw [show e :: rest = [e] ++ rest from rfl, entries_append] at hx
+    rcases List.mem_append.mp hx with here | later
+    · obtain ⟨pre, post, split⟩ := List.mem_iff_append.mp (included List.mem_cons_self)
+      rw [split, show e :: post = [e] ++ post from rfl, entries_append, entries_append]
+      exact List.mem_append_right _ (List.mem_append_left _ here)
+    · exact ih (fun _ h => included (List.mem_cons_of_mem e h)) later
+
 theorem HostCalls.Uniq.proj_append {Message : Type} (a b : List (Entry Message)) :
     proj (a ++ b) = proj a ++ proj b := by
   simp [proj, List.filterMap_append]

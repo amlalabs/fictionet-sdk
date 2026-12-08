@@ -440,7 +440,7 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
             | fresh => simp only [hst] at hcm; rw [hcm] at hcar; cases hcar
             | listen =>
               simp only [hst] at hcm; rw [hcm] at hcar
-              exact ih m (by omega) p hpm ev (mem_of_mem_listenCarried hcar) ta hta
+              exact ih m (by omega) p hpm ev (Uniq.mem_of_mem_listenCarried hcar) ta hta
             | reopened =>
               simp only [hst] at hcm
               obtain ⟨x, y, m0, hplast, ⟨_, hby⟩⟩ := hcm
