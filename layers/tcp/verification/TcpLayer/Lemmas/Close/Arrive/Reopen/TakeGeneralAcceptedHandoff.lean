@@ -9,7 +9,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -54,6 +54,7 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
     mem.coreconvertAsMutSelf_RunsSliceRunInst next host.key decoded seg bytes net
     decoded.fields.source_port decoded.fields.destination_port ce next.settings.offer_timestamps clock =
       ok (.None, prepared)
+  prepared_state : prepared.incarnation.state = .SynReceived
   listener_state : accepted.incarnation.state = .SynReceived
   listener_generation : accepted.generation = next.generation
   listener_inherits : accepted.reopen = { from_tw := true, prev_max := previous.incarnation.send.max }
@@ -217,6 +218,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     donor_generation := closedGeneration
     listener_read := ?_
     listener_arrives := arrival
+    prepared_state := acceptedState
     listener_state := receiverState
     listener_generation := acceptedGeneration
     listener_inherits := rfl
@@ -395,8 +397,9 @@ theorem AcceptedHandoff.records_after
     (before : TcpLayerTopRowsInvPlus.RecordsInv laws host cs)
     (otherRecords : ∀ n, n ≠ slotRecordId donor previous → n ≠ slotRecordId listener next →
       after n = cs n)
-    (receiver : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) accepted
-      (after (slotRecordId listener next))) :
+    (ordinary : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) prepared
+      (after (slotRecordId listener next)))
+    (unsent : prepared.send.max = prepared.send.iss) :
     TcpLayerTopRowsInvPlus.RecordsInv laws final after := by
   intro i row slot
   by_cases isDonor : i = donor
@@ -413,7 +416,8 @@ theorem AcceptedHandoff.records_after
       have sameRecord : slotRecordId listener accepted = slotRecordId listener next := by
         simp only [slotRecordId, run.listener_generation]
       rw [sameRecord]
-      exact receiver
+      exact TcpLayerTopRowsInvPlusArrive.lastRecords_finish_listener_handoff
+        ordinary run.prepared_state unsent run.listener_refresh
     · rw [otherRecords _ (TcpLayerTopFrameHost.other_id_ne i row isDonor)
         (TcpLayerTopFrameHost.other_id_ne i row isListener)]
       exact before i row (AcceptedHandoff.slot_other_before mem run isDonor isListener slot)
