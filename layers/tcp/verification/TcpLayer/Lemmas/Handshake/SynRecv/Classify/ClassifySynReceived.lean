@@ -445,24 +445,24 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       cases arv.segment.data <;> cases arv.segment.header.flags.syn <;> cases arv.segment.header.flags.fin <;> simp
     obtain ⟨peer, recorded, peerSeq⟩ := env.peer_irs
     rcases result with ⟨hrep, rejected, handled⟩ | ordinary
-    · obtain ⟨clear, mask, empty, atIrs, _, passive⟩ := TcpEffect.retry_passive_syn_guard iR iM eR eM handled
+    · have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM handled
       have sent := TcpLayerArrive.ok_inj (checks.synAckUnsent.symm.trans hunsent)
       rw [sent] at handled
       have frame := TcpEffect.retry_passive_syn_sent iR iM eR eM handled
-      have miss := (checks_paws_hit checks hunsent).symm.trans clear
+      have miss := (checks_paws_hit checks hunsent).symm.trans retryInput.clear
       have outside : rxInWin c arv.segment = false :=
-        hacc_eq.symm.trans (checks_outside checks rejected clear).1
+        hacc_eq.symm.trans (checks_outside checks rejected retryInput.clear).1
       have verdict : rxVerd c arv.segment = .outsideWindow := by
         simp [rxVerd, ← hprej, miss, outside]
       have listener := TcpLayerArrive.ok_inj
-        ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans passive)
+        ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans retryInput.listener)
       obtain ⟨listens, original⟩ := env.retry_listener.mp listener
-      obtain ⟨syn, _, _, _, noAck, _⟩ := passive_retry_flags sg.flags mask
+      obtain ⟨syn, _, _, _, noAck, _⟩ := passive_retry_flags sg.flags retryInput.flags
       have outSyn : arv.segment.header.flags.syn = true := by rw [hfl]; exact syn
       let act : RxAction := if TcpEffect.invalidAckWithinPace c then .dropSilent else .replyAck
       let x := openRxWithThrottle c t bts arv act false rs.queued none false
       have retry : passiveSynRetry a p x = true := passiveSynRetry_of_native a p x sg hseg hB hB2
-        (atIrs ▸ checks.liftSeq) recorded peerSeq listens original verdict mask empty
+        (retryInput.atIrs ▸ checks.liftSeq) recorded peerSeq listens original verdict retryInput.flags retryInput.empty
       have noCross : crossingSynAck p x = false := by
         apply Bool.eq_false_iff.mpr
         intro crossed

@@ -784,11 +784,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     match run with
     | .reset (readRst := readRst) .. => rw [rstSet readRst] at hr; cases hr
     | .passiveRetry (r := r) (checks := checks) (retry := retry) .. =>
-      obtain ⟨noPaws, _, _, _, state, _⟩ := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
-      rw [noPaws, readUnsent checks] at retry
+      have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
+      rw [retryInput.clear, readUnsent checks] at retry
       refine ⟨rfl, ?_, fun _ => Or.inr ⟨r.lifted, checks.liftSeq, retry⟩⟩
       intro again
-      exact nomatch state.symm.trans again.1
+      exact nomatch retryInput.state.symm.trans again.1
     | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
         (pacing := pacing) (answer := answer) (after := after) .. =>
       have hlen : r.length = L := ok_inj (checks.segmentLength.symm.trans hL)
@@ -1252,10 +1252,10 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       refine ⟨r1, fun _ => ?_, fun hv' => absurd hv' hv⟩
       rcases r3 noRestart with rejected | ⟨_, _, retry⟩
       · exact rejected
-      · obtain ⟨_, _, _, _, state, back⟩ := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
+      · have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
         have returns : TcpLayerReturnsToListen.returnsToListen c = true :=
-          Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans back)
-        exact (hn ⟨state, (TcpLayerReturnsToListen.returnsToListen_iff c).mp returns⟩).elim
+          Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans retryInput.listener)
+        exact (hn ⟨retryInput.state, (TcpLayerReturnsToListen.returnsToListen_iff c).mp returns⟩).elim
   · obtain ⟨r1, -⟩ := syn_acc hv hr hs
     exact r1 ⟨hst, hop⟩
 

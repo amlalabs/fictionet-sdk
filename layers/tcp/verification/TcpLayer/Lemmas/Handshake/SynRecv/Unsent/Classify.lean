@@ -293,9 +293,8 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           rw [hel]; simp
   | passiveRetry reads checks rejected retry replyNone same =>
     subst c'
-    obtain ⟨clear, mask, empty, atIrs, _, passive⟩ :=
-      TcpEffect.retry_passive_syn_guard iR iM eR eM retry
-    obtain ⟨notAcceptable, _⟩ := checks_outside checks rejected clear
+    have retryInput := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
+    obtain ⟨notAcceptable, _⟩ := checks_outside checks rejected retryInput.clear
     obtain ⟨_, windowRead, windowValue⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
     have window : reads.window.val = rxRcvWnd c := by
       have sameWindow := TcpLayerArrive.ok_inj (checks.receiveWindow.symm.trans windowRead)
@@ -309,16 +308,16 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       change rxVerd (offRow c) arv.segment = _
       simp [rxVerd_off, outside]
     have returns := TcpLayerArrive.ok_inj
-      ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans passive)
+      ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans retryInput.listener)
     obtain ⟨listens, original⟩ := env.retry_listener.mp returns
     obtain ⟨peer, recorded, peerSeq⟩ := env.peer_irs
     have lifted : seq.lift_seq c.recv.next sg.seq = ok c.recv.irs := by
-      rw [← atIrs]
+      rw [← retryInput.atIrs]
       exact checks.liftSeq
     have reader : passiveSynRetry a p x = true :=
       passiveSynRetry_of_native a p x sg hseg hB hB2 lifted recorded peerSeq listens
-        original verdict mask empty
-    obtain ⟨syn, _, rst, _, _, _⟩ := passive_retry_flags sg.flags mask
+        original verdict retryInput.flags retryInput.empty
+    obtain ⟨syn, _, rst, _, _, _⟩ := passive_retry_flags sg.flags retryInput.flags
     have synOn : x.seg.header.flags.syn = true := by
       change arv.segment.header.flags.syn = true
       rw [hfl]
