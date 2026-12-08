@@ -33,20 +33,19 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntrie
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
-import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocReincarnate
 import TcpLayer.Effect.Arrive.PassiveBackToListen
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnListenLog`): the LISTEN log after an R2 return
 
 RFC 9293 section 3.10.7.4: a passively opened SYN-RECEIVED connection returns to LISTEN. After
-the R2 timeout the record's log ends (`endInc inc (retEntries t fresh) t`) and its next log is
-`listenAfter inc`: in LISTEN, carrying the log as it was in LISTEN with the listener settings
+the R2 timeout ends the current log (`endIncListen`). The next log is
+`listenAfter inc`, carrying the log as it was in LISTEN with the listener settings
 made since (`listenCarried`), no own events yet.
 
 * `listenCarried_append_entries`: entries that are no user call and send or receive nothing,
   appended past `Phase.start`, leave `listenCarried` as it was.
-* `listenCarried_endInc`: so the ended log carries back what the SYN-RECEIVED log did.
-* `follows_listenAfter`, `incOk_listenAfter`, `startClean_endInc`, `incFacts_listenAfter`:
+* `listenCarried_endIncListen`: the ended log carries back the listener history.
+* `follows_listenAfter_listen`, `incOk_listenAfter`, `startClean_endIncListen`, `incFacts_listenAfter`:
   the next log follows the ended one, is correct for its pair, and the per-log facts.
 * `listenRow_r1_match`: the row `listen_again` makes from the row with the R1 marks matches
   `listenAfter inc` (`RowMatchesInc`).
@@ -56,10 +55,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersTickReads (extendMany extendMany_log)
-open TcpLayerTopTimersTickReturnReads (endInc closedTL endInc_eq)
-open TcpLayerTopTimersTickReturnEnded (retEntries retAll retAll_close proj_retEntries
-  proto_endInc)
+open TcpLayerTopTimersTickReads (extendMany_log)
 open TcpLayerTopTimersTickFrameRe (IncFacts)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow listenRow_match_of)
 
@@ -103,71 +99,6 @@ theorem listenCarried_append_entries {M : Type} (a : Agreed) (es : List (Entry M
     rw [List.map_cons, show lg ++ Ev.entry e :: rest.map Ev.entry =
       (lg ++ [.entry e]) ++ rest.map Ev.entry by simp, h2, h1]
 
-/-- Every entry an R2 return logs is no user call and sends or receives nothing. -/
-theorem retAll_quiet (t : Nat) (fresh : Bool) :
-    (∀ e ∈ retAll t fresh, ∀ t' c, e ≠ .user t' c) ∧
-    (∀ e ∈ retAll t fresh, ∀ ev, e.event? = some ev →
-      (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r)) := by
-  constructor
-  · intro e he t' c h
-    subst h
-    rcases retAll_close t fresh _ he with h | ⟨_, h⟩ | ⟨_, h⟩ | h | h <;> cases h
-  · intro e he ev hev
-    rcases retAll_close t fresh e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;>
-      simp [Entry.event?] at hev
-    subst hev
-    exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩
-
-/-- A prefix of a log that sends and receives nothing sends and receives nothing. -/
-theorem proj_take_nil {M : Type} (L : List (Ev M)) (k : Nat) (h : proj (entries L) = []) :
-    proj (entries (L.take k)) = [] := by
-  have h2 : proj (entries (L.take k ++ L.drop k)) = [] := by rw [List.take_append_drop]; exact h
-  rw [Uniq.entries_append, Uniq.proj_append] at h2
-  exact (List.append_eq_nil_iff.mp h2).1
-
-theorem endInc_log (c : Inc Msg) (E : List (Entry Msg)) (t : Nat) :
-    (endInc c E t).log = c.log ++ (E ++ [closedTL t]).map Ev.entry := by
-  unfold endInc; exact extendMany_log _ _
-
-/-- The ended log carries back to LISTEN what the SYN-RECEIVED log did. -/
-theorem listenCarried_endInc (c : Inc Msg) (t : Nat) (fresh : Bool)
-    (hph : phase c.agreed c.proto ≠ .start) :
-    listenCarried c.agreed (endInc c (retEntries t fresh) t).log = listenCarried c.agreed c.log := by
-  rw [endInc_log]
-  exact listenCarried_append_entries c.agreed (retAll t fresh) c.log hph
-    (retAll_quiet t fresh).1 (retAll_quiet t fresh).2
-
-/-- The ended log's LISTEN prefix sends and receives nothing, when what the SYN-RECEIVED log
-carries back to LISTEN does not. -/
-theorem startClean_endInc (c : Inc Msg) (t : Nat) (fresh : Bool)
-    (hph : phase c.agreed c.proto ≠ .start)
-    (hlc : proj (entries (listenCarried c.agreed c.log)) = []) :
-    proj (entries (startPrefix (endInc c (retEntries t fresh) t).agreed
-      (endInc c (retEntries t fresh) t).log)) = [] := by
-  have hlc' := hlc
-  rw [← listenCarried_endInc c t fresh hph] at hlc'
-  unfold listenCarried at hlc'
-  dsimp only at hlc'
-  rw [Uniq.entries_append, Uniq.proj_append] at hlc'
-  exact (List.append_eq_nil_iff.mp hlc').1
-
-/-- The LISTEN log follows the ended log. -/
-theorem follows_listenAfter (before : Option (Conn Msg)) (c : Inc Msg) (t : Nat) (fresh : Bool)
-    (hreop : c.start ≠ .reopened) (hph : phase c.agreed c.proto ≠ .start) :
-    Follows before (endInc c (retEntries t fresh) t).toConn (listenAfter c).toConn := by
-  have hproto := proto_endInc c t (proj_retEntries t fresh)
-  refine ⟨?_, ?_, ?_⟩
-  · show ended (endInc c (retEntries t fresh) t).proto = true
-    rw [hproto]; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
-  · left
-    show Start.listen = _
-    rw [endInc_eq]
-    exact (TcpLayerTopTimersTickShared.nextStart_toListenTimeout_listen
-      (c := extendMany c ((retEntries t fresh).map Ev.entry)) (t := t) (before := before) hreop).symm
-  · show (listenAfter c).carried = listenCarried c.agreed (endInc c (retEntries t fresh) t).log
-    rw [listenCarried_endInc c t fresh hph]
-    rfl
-
 theorem retListenAll_quiet (t : Nat) (fresh : Bool) (abandoned : Option Nat) :
     (∀ e ∈ TcpLayerTopTimersTickReturnEnded.retListenAll t fresh abandoned, ∀ t' c, e ≠ .user t' c) ∧
     (∀ e ∈ TcpLayerTopTimersTickReturnEnded.retListenAll t fresh abandoned, ∀ ev, e.event? = some ev →
@@ -206,7 +137,7 @@ theorem startClean_endIncListen (c : Inc Msg) (t : Nat) (fresh : Bool) (abandone
 
 theorem follows_listenAfter_listen (before : Option (Conn Msg)) (c : Inc Msg)
     (t : Nat) (fresh : Bool) (abandoned : Option Nat)
-    (hreop : c.start ≠ .reopened) (hph : phase c.agreed c.proto ≠ .start) :
+    (hph : phase c.agreed c.proto ≠ .start) :
     Follows before (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).toConn
       (listenAfter c).toConn := by
   have hproto := TcpLayerTopTimersTickReturnEnded.proto_endIncListen c t fresh abandoned
@@ -215,11 +146,10 @@ theorem follows_listenAfter_listen (before : Option (Conn Msg)) (c : Inc Msg)
     rw [hproto]; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
   · left
     show Start.listen = _
-    have toProto : (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).toConn.proto =
-        c.proto ++ [.closed t .toListenTimeout] := hproto
-    have toStart : (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).toConn.start =
-        c.start := rfl
-    simp [nextStart, toProto, toStart, hreop]
+    symm
+    apply nextStart_of_listen_timeout
+    change (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).proto.getLast? = _
+    rw [hproto, List.getLast?_concat]
   · show (listenAfter c).carried =
         listenCarried c.agreed (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).log
     rw [listenCarried_endIncListen c t fresh abandoned hph]

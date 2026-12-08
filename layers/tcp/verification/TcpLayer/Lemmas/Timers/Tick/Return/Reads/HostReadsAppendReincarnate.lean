@@ -16,15 +16,12 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
-import TcpLayer.Lemmas.Timers.Tick.Shared.HostReadsSnocReincarnate
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopRecoverable (extendLast total total_cons names_append subLog_append
   subLog_take_length_le mem_subLog subLog_of_mem incAt_append key current_cons_ne current_last
   stateOf_congr evOk_congr)
-open TcpLayerTopTimersTickShared (nextStart_toListenTimeout_reopened
-  nextStart_toListenTimeout_listen)
 open TcpLayerTopTimersTickReads
 
 set_option autoImplicit false
@@ -120,18 +117,14 @@ theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List 
     hfol ?_ ?_ htcb hokEnd hok_new hre
   · intro e he
     exact nonTxRx_of_quiet hokEnd quiet e (List.mem_append_left _ he)
-  · intro hns
-    rw [endIncWith_eq] at hns
-    have hnreop : c.start ≠ .reopened := by
-      intro h
-      rw [nextStart_toListenTimeout_reopened (c := extendMany c (E.map Ev.entry)) h] at hns
-      cases hns
-    have next := hfol.2.1
-    rw [endInc_eq, nextStart_toListenTimeout_listen
-      (c := extendMany c (E.map Ev.entry)) hnreop] at next
-    rcases next with h | ⟨_, h⟩
-    · exact h
-    · exact absurd h hnew_fresh
+  · intro _
+    have choose : nextStart (endInc c E t).toConn (pre.getLast?.map Inc.toConn) = .listen := by
+      apply nextStart_of_listen_timeout
+      rw [endInc_eq, TcpLayerTopRecoverable.proto_extendLast_eq]
+      change (_ ++ [Event.closed t .toListenTimeout]).getLast? = _
+      exact List.getLast?_concat
+    have next := hfol.2.1.resolve_right (fun ready => hnew_fresh ready.2)
+    exact next.trans choose
   · intro j x atTag
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_of_getElem? atTag)
     exact evOk_tickTag (quiet e he) nm _ _

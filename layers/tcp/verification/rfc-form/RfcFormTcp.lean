@@ -441,6 +441,12 @@ def nextStart (c : Conn Message) (_before : Option (Conn Message) := none) : Sta
     if passive then .listen else .fresh
   | _ => .fresh
 
+/-- A listener timeout starts the next log in LISTEN. -/
+theorem nextStart_of_listen_timeout {c : Conn Message} {before : Option (Conn Message)}
+    {t : Nat} (last : c.proto.getLast? = some (.closed t .toListenTimeout)) :
+    nextStart c before = .listen := by
+  simp only [nextStart, last]
+
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
 starts where `c` ended, or afresh where `c` ended toward LISTEN (a host
 returns it to LISTEN: `HostForm.ToListenOk`). -/

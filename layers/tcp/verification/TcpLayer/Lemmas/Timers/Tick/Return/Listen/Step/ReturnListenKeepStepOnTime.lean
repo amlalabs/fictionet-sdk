@@ -514,7 +514,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       (c_new := listenAfter inc) hR hnm hcs (hm.pair_eq hft) Esplit lastEntry hhost_t timeAll
       quietAll rfl rfl (by rw [hprotoN]; rfl)
       (endSplitEq.symm ▸ TcpLayerTopTimersTickReturnListenLog.follows_listenAfter_listen _ inc t fresh
-        (passiveReturnAbandon row) hnreop hph)
+        (passiveReturnAbandon row) hph)
       (fun _ => rfl) htcb (endSplitEq.symm ▸ hokE) hokN (endSplitEq.symm ▸ hre)
     simpa only [splitEq, endSplitEq] using built
   -- the LISTEN row matches the LISTEN log
