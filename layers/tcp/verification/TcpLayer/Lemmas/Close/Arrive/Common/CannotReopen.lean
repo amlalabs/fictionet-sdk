@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.EndsAndIss
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
@@ -26,7 +27,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv
 open TcpLayerTopCloseSpec
 open TcpLayerTopCloseArriveUntaken
 
