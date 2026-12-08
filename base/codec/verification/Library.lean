@@ -46,6 +46,19 @@ theorem ok_pair_inj {α β : Type _} {a a' : α} {b b' : β}
     (h : (ok (a, b) : Result (α × β)) = ok (a', b')) : a = a' ∧ b = b' :=
   Prod.mk.inj (ok_inj h)
 
+/-- Read the fields of equal successful triples. -/
+theorem ok_triple_inj {α β γ : Type _} {a a' : α} {b b' : β} {c c' : γ}
+    (h : (ok (a, b, c) : Result (α × β × γ)) = ok (a', b', c')) :
+    a = a' ∧ b = b' ∧ c = c' := by
+  simpa only [Prod.mk.injEq] using Result.ok_injective h
+
+/-- Compose a known first result with the rest of a two-step bind. -/
+theorem bind_bind_eq_of_ok {α β γ : Type _}
+    {m : Result α} {f : α → Result β} {g : β → Result γ} {a : α} {res : Result γ}
+    (hm : m = ok a) (hf : Std.bind (f a) g = res) :
+    Std.bind (Std.bind m f) g = res := by
+  rw [hm, bind_ok, hf]
+
 /-- A bind of a pair that answered `ok`: the pair, and the rest from it. -/
 theorem bind_pair_ok_inv {α β γ : Type _} {m : Result (α × β)} {f : α → β → Result γ} {y : γ}
     (h : (do let (a, b) ← m; f a b) = ok y) : ∃ a b, m = ok (a, b) ∧ f a b = ok y := by

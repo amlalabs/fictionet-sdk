@@ -1,6 +1,7 @@
 import Library
 import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Row.StateRead
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,3 +61,99 @@ theorem time_wait_handoff_eq {M B E R O : Type}
   · rfl
 
 end TcpEffect
+
+namespace TcpLayerTakeGeneral
+
+variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+
+/-- Recording the inherited `send.max` floor on the new `SYN-RECEIVED` row
+when handing off from TIME-WAIT (`refresh_cold_mask`). -/
+inductive FinishHandoff (prevMax : Option U64) (row1 : conn.Conn Bf Rn) :
+    conn.Conn Bf Rn → Prop
+  | none (isNone : prevMax = none) :
+      FinishHandoff prevMax row1 row1
+  | other (pm : U64) (isSome : prevMax = some pm)
+      (notSynRecv : row1.incarnation.state ≠ .SynReceived) :
+      FinishHandoff prevMax row1 row1
+  | synRecv (pm : U64) {row2 : conn.Conn Bf Rn} (isSome : prevMax = some pm)
+      (synRecv : row1.incarnation.state = .SynReceived)
+      (refresh : conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        { row1 with reopen := { from_tw := true, prev_max := pm } } = ok row2) :
+      FinishHandoff prevMax row1 row2
+
+private def recordHandoff (row1 : conn.Conn Bf Rn) (pm : U64) :
+    Result (conn.Conn Bf Rn) := do
+  let (s1, b5) ← match row1.incarnation.state with
+    | .Closed => ok (conn.State.Closed, false)
+    | .Listen => ok (conn.State.Listen, false)
+    | .SynSent => ok (conn.State.SynSent, false)
+    | .SynReceived => ok (conn.State.SynReceived, true)
+    | .Established => ok (conn.State.Established, false)
+    | .FinWait1 => ok (conn.State.FinWait1, false)
+    | .FinWait2 => ok (conn.State.FinWait2, false)
+    | .CloseWait => ok (conn.State.CloseWait, false)
+    | .Closing => ok (conn.State.Closing, false)
+    | .LastAck => ok (conn.State.LastAck, false)
+    | .TimeWait => ok (conn.State.TimeWait, false)
+  if b5 then
+    conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      ({ row1 with
+          incarnation := { row1.incarnation with state := s1 },
+          reopen := { from_tw := true, prev_max := pm } } : conn.Conn Bf Rn)
+  else ok ({ row1 with incarnation := { row1.incarnation with state := s1 } } : conn.Conn Bf Rn)
+
+private theorem recordHandoff_eq (row : conn.Conn Bf Rn) (previousMax : U64) :
+    recordHandoff mem row previousMax =
+      if row.incarnation.state = .SynReceived then
+        conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst
+          { row with reopen := { from_tw := true, prev_max := previousMax } }
+      else ok row := by
+  unfold recordHandoff
+  rw [TcpLayerStateRead.state_read, bind_ok]
+  simp only [uncurry_apply_pair]
+  cases row.incarnation.state <;> rfl
+
+/-- Only a row that accepted the SYN records the inherited sequence floor. -/
+theorem handoff_step_synRecv (row : conn.Conn Bf Rn)
+    (state : row.incarnation.state = .SynReceived) (previousMax : U64) :
+    recordHandoff mem row previousMax =
+      conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        { row with reopen := { from_tw := true, prev_max := previousMax } } := by
+  rw [recordHandoff_eq, if_pos state]
+
+theorem handoff_step_other (row : conn.Conn Bf Rn)
+    (state : row.incarnation.state ≠ .SynReceived) (previousMax : U64) :
+    recordHandoff mem row previousMax = ok row := by
+  rw [recordHandoff_eq, if_neg state]
+
+theorem finish_handoff_of_run {α : Type} (prevMax : Option U64) (row1 : conn.Conn Bf Rn)
+    (k : conn.Conn Bf Rn → Result α) (y : α)
+    (h : Std.bind (match prevMax with
+         | none => ok row1
+         | some pm => recordHandoff mem row1 pm) k = ok y) :
+    ∃ row2, FinishHandoff mem prevMax row1 row2 ∧ k row2 = ok y := by
+  cases prevMax with
+  | none =>
+    dsimp only at h
+    rw [bind_ok] at h
+    exact ⟨row1, .none rfl, h⟩
+  | some pm =>
+    dsimp only at h
+    by_cases hst1 : row1.incarnation.state = .SynReceived
+    · have step := handoff_step_synRecv mem row1 hst1 pm
+      simp only [step] at h
+      obtain ⟨row2, refresh, rest⟩ := Library.bind_ok_inv h
+      exact ⟨row2, .synRecv pm rfl hst1 refresh, rest⟩
+    · have step := handoff_step_other mem row1 hst1 pm
+      simp only [step, bind_ok] at h
+      exact ⟨row1, .other pm rfl hst1, h⟩
+
+end TcpLayerTakeGeneral

@@ -1,6 +1,7 @@
 import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TimeWaitHandoff
 
 /-! # `Tcp::take_general`, the one place proofs read it
 
@@ -76,23 +77,6 @@ inductive HandOff (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (handed : Option Usize) 
         mem.coreconvertAsMutSelf_RunsSliceRunInst twRow = ok twRow1) :
       HandOff s at_ handed { s with rows := back (some twRow1), reports_owed := true }
         (some twRow.incarnation.send.max)
-
-/-- Recording the inherited `send.max` floor on the new `SYN-RECEIVED` row
-when handing off from TIME-WAIT (`refresh_cold_mask`). -/
-inductive FinishHandoff (prevMax : Option U64) (row1 : conn.Conn Bf Rn) :
-    conn.Conn Bf Rn → Prop
-  | none (isNone : prevMax = none) :
-      FinishHandoff prevMax row1 row1
-  | other (pm : U64) (isSome : prevMax = some pm)
-      (notSynRecv : row1.incarnation.state ≠ .SynReceived) :
-      FinishHandoff prevMax row1 row1
-  | synRecv (pm : U64) {row2 : conn.Conn Bf Rn} (isSome : prevMax = some pm)
-      (synRecv : row1.incarnation.state = .SynReceived)
-      (refresh : conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { row1 with reopen := { from_tw := true, prev_max := pm } } = ok row2) :
-      FinishHandoff prevMax row1 row2
 
 /-- The reply the row gave is owed: nothing for no reply, else the reset is
 pushed with `owe_with_ts`. -/
@@ -279,108 +263,6 @@ private theorem tuple4 {A B C D : Type} {a a' : A} {b b' : B} {c c' : C} {d d' :
   simp only [Prod.mk.injEq] at this
   exact this
 
-private theorem tuple3 {A B C : Type} {a a' : A} {b b' : B} {c c' : C}
-    (h : (ok (a, b, c) : Result _) = ok (a', b', c')) : a = a' ∧ b = b' ∧ c = c' := by
-  have := Result.ok_injective h
-  simp only [Prod.mk.injEq] at this
-  exact this
-
-private theorem pair_ok {α β : Type} {a c : α} {b d : β} (h : (ok (a, b) : Result (α × β)) = ok (c, d)) :
-    a = c ∧ b = d := Prod.mk.inj (Result.ok_injective h)
-
-private theorem state_eta (row : conn.Conn Bf Rn) :
-    ({ row with incarnation := { row.incarnation with state := row.incarnation.state } } :
-      conn.Conn Bf Rn) = row := rfl
-
-private theorem state_synRecv_eta (row : conn.Conn Bf Rn) (h : row.incarnation.state = .SynReceived)
-    (r : conn.ReopenState) :
-    ({ row with incarnation := { row.incarnation with state := .SynReceived }, reopen := r } :
-      conn.Conn Bf Rn) = { row with reopen := r } :=
-  congrArg (fun st => ({ row with incarnation := { row.incarnation with state := st }, reopen := r } :
-    conn.Conn Bf Rn)) h.symm
-
-private theorem state_other_eta (row : conn.Conn Bf Rn) (s : conn.State)
-    (h : row.incarnation.state = s) :
-    ({ row with incarnation := { row.incarnation with state := s } } : conn.Conn Bf Rn) = row :=
-  congrArg (fun st => ({ row with incarnation := { row.incarnation with state := st } } :
-    conn.Conn Bf Rn)) h.symm
-
-private theorem handoff_step_synRecv (row1 : conn.Conn Bf Rn)
-    (h : row1.incarnation.state = .SynReceived) (pm : U64) :
-    (do
-      let (s1, b5) ← match row1.incarnation.state with
-        | .Closed => ok (conn.State.Closed, false)
-        | .Listen => ok (conn.State.Listen, false)
-        | .SynSent => ok (conn.State.SynSent, false)
-        | .SynReceived => ok (conn.State.SynReceived, true)
-        | .Established => ok (conn.State.Established, false)
-        | .FinWait1 => ok (conn.State.FinWait1, false)
-        | .FinWait2 => ok (conn.State.FinWait2, false)
-        | .CloseWait => ok (conn.State.CloseWait, false)
-        | .Closing => ok (conn.State.Closing, false)
-        | .LastAck => ok (conn.State.LastAck, false)
-        | .TimeWait => ok (conn.State.TimeWait, false)
-      if b5 then
-        conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst
-          ({ row1 with
-              incarnation := { row1.incarnation with state := s1 },
-              reopen := { from_tw := true, prev_max := pm } } : conn.Conn Bf Rn)
-      else ok ({ row1 with incarnation := { row1.incarnation with state := s1 } } : conn.Conn Bf Rn)) =
-    conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row1 with reopen := { from_tw := true, prev_max := pm } } := by
-  have hr :
-      ({ row1 with
-          incarnation := { row1.incarnation with state := conn.State.SynReceived },
-          reopen := { from_tw := true, prev_max := pm } } : conn.Conn Bf Rn) =
-        { row1 with reopen := { from_tw := true, prev_max := pm } } :=
-    state_synRecv_eta row1 h _
-  rw [h]
-  simp only [bind_ok]
-  exact congrArg
-    (conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst) hr
-
-private theorem handoff_step_other (row1 : conn.Conn Bf Rn)
-    (h : row1.incarnation.state ≠ .SynReceived) (pm : U64) :
-    (do
-      let (s1, b5) ← match row1.incarnation.state with
-        | .Closed => ok (conn.State.Closed, false)
-        | .Listen => ok (conn.State.Listen, false)
-        | .SynSent => ok (conn.State.SynSent, false)
-        | .SynReceived => ok (conn.State.SynReceived, true)
-        | .Established => ok (conn.State.Established, false)
-        | .FinWait1 => ok (conn.State.FinWait1, false)
-        | .FinWait2 => ok (conn.State.FinWait2, false)
-        | .CloseWait => ok (conn.State.CloseWait, false)
-        | .Closing => ok (conn.State.Closing, false)
-        | .LastAck => ok (conn.State.LastAck, false)
-        | .TimeWait => ok (conn.State.TimeWait, false)
-      if b5 then
-        conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst
-          ({ row1 with
-              incarnation := { row1.incarnation with state := s1 },
-              reopen := { from_tw := true, prev_max := pm } } : conn.Conn Bf Rn)
-      else ok ({ row1 with incarnation := { row1.incarnation with state := s1 } } : conn.Conn Bf Rn)) =
-    ok row1 := by
-  cases hs : row1.incarnation.state with
-  | SynReceived => exact absurd hs h
-  | Closed | Listen | SynSent | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
-    simp only [bind_ok]
-    exact congrArg ok (state_other_eta row1 _ hs)
-
-private theorem bind_bind_eq_of_ok {α β γ : Type}
-    {m : Result α} {f : α → Result β} {g : β → Result γ} {a : α} {res : Result γ}
-    (hm : m = ok a) (hf : Std.bind (f a) g = res) :
-    Std.bind (Std.bind m f) g = res := by
-  rw [hm, bind_ok, hf]
-
 private theorem tcp_reports_owed_eta (h : Tcp M Bf Rn Rw Ow) (r : Rw) :
     ({ h with rows := r, reports_owed := h.reports_owed } : Tcp M Bf Rn Rw Ow) =
       { h with rows := r } := by
@@ -445,31 +327,15 @@ local macro "arrive_mpr" : tactic => `(tactic| (
         first
           | (have hn : (none : Option U64) = some pm := isSome; cases hn)
           | (rw [Option.some.inj isSome]
-             refine bind_bind_eq_of_ok (a := row1) ?_ ?_
-             · cases hs1 : row1.incarnation.state with
-               | SynReceived => exact absurd hs1 notSynRecv
-               | Closed | Listen | SynSent | Established | FinWait1 | FinWait2
-               | CloseWait | Closing | LastAck | TimeWait =>
-                 simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-                 have h := state_other_eta row1 _ hs1
-                 dsimp only at h
-                 exact congrArg ok h
-             · arrive_fields_tail row1)
+             refine Library.bind_bind_eq_of_ok (a := row1) (handoff_step_other mem row1 notSynRecv pm) ?_
+             arrive_fields_tail row1)
       | synRecv pm isSome synRecv refresh =>
         first
           | (have hn : (none : Option U64) = some pm := isSome; cases hn)
           | (rw [Option.some.inj isSome]
-             refine bind_bind_eq_of_ok (a := row2) ?_ ?_
-             · rw [synRecv]
-               simp only [bind_ok]
-               try simp only [uncurry_apply_pair]
-               try dsimp only
-               try simp only [↓reduceIte]
-               have h := state_synRecv_eta row1 synRecv { from_tw := true, prev_max := pm }
-               dsimp only at h
-               rw [h]
-               exact refresh
-             · arrive_fields_tail row2)))
+             refine Library.bind_bind_eq_of_ok (a := row2)
+               ((handoff_step_synRecv mem row1 synRecv pm).trans refresh) ?_
+             arrive_fields_tail row2)))
 
 set_option hygiene false in
 /-- From `HandOff`, when `handed = none`. -/
@@ -601,63 +467,21 @@ local macro "hand_off_mp" targetSlot:ident : tactic => `(tactic| (
             { h1 with rows := r, reports_owed := rep }) := by
       cases handed with
       | none =>
-        obtain ⟨rfl, rfl, rfl⟩ := tuple3 handInner
+        obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
         exact ⟨s2, rfl, rfl, rfl, .none rfl, fun _ _ => rfl⟩
       | some listener =>
         obtain ⟨⟨o3, back0⟩, slotH, handInner⟩ := Library.bind_ok_inv handInner
         try simp only [uncurry_apply_pair] at handInner
         cases o3 with
         | none =>
-          obtain ⟨rfl, rfl, rfl⟩ := tuple3 handInner
+          obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
           exact ⟨{ s2 with rows := back0 none }, rfl, rfl, rfl, .vacant rfl slotH, fun _ _ => rfl⟩
         | some twRow =>
           obtain ⟨twRow1, ended, handInner⟩ := Library.bind_ok_inv handInner
-          obtain ⟨rfl, rfl, rfl⟩ := tuple3 handInner
+          obtain ⟨rfl, rfl, rfl⟩ := Library.ok_triple_inj handInner
           exact ⟨{ s2 with rows := back0 (some twRow1), reports_owed := true }, rfl, rfl, rfl,
             .live rfl slotH ended, fun _ _ => rfl⟩
     obtain ⟨h1, rfl, rfl, h1_key, handProof, h1_upd⟩ := handRes))
-
-private theorem finish_handoff_of_run {α : Type} (prevMax : Option U64) (row1 : conn.Conn Bf Rn)
-    (k : conn.Conn Bf Rn → Result α) (y : α)
-    (h : Std.bind (match prevMax with
-         | none => ok row1
-         | some pm => do
-           let (s1, b5) ← match row1.incarnation.state with
-             | .Closed => ok (conn.State.Closed, false)
-             | .Listen => ok (conn.State.Listen, false)
-             | .SynSent => ok (conn.State.SynSent, false)
-             | .SynReceived => ok (conn.State.SynReceived, true)
-             | .Established => ok (conn.State.Established, false)
-             | .FinWait1 => ok (conn.State.FinWait1, false)
-             | .FinWait2 => ok (conn.State.FinWait2, false)
-             | .CloseWait => ok (conn.State.CloseWait, false)
-             | .Closing => ok (conn.State.Closing, false)
-             | .LastAck => ok (conn.State.LastAck, false)
-             | .TimeWait => ok (conn.State.TimeWait, false)
-           if b5 then
-             conn.Conn.refresh_cold_mask mem.coreconvertAsRefSelf_BufferSliceU8Inst
-               mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-               mem.coreconvertAsMutSelf_RunsSliceRunInst
-               ({ row1 with
-                   incarnation := { row1.incarnation with state := s1 },
-                   reopen := { from_tw := true, prev_max := pm } } : conn.Conn Bf Rn)
-           else ok ({ row1 with incarnation := { row1.incarnation with state := s1 } } : conn.Conn Bf Rn)) k = ok y) :
-    ∃ row2, FinishHandoff mem prevMax row1 row2 ∧ k row2 = ok y := by
-  cases prevMax with
-  | none =>
-    dsimp only at h
-    rw [bind_ok] at h
-    exact ⟨row1, .none rfl, h⟩
-  | some pm =>
-    dsimp only at h
-    by_cases hst1 : row1.incarnation.state = .SynReceived
-    · have step := handoff_step_synRecv mem row1 hst1 pm
-      simp only [step] at h
-      obtain ⟨row2, refresh, rest⟩ := Library.bind_ok_inv h
-      exact ⟨row2, .synRecv pm rfl hst1 refresh, rest⟩
-    · have step := handoff_step_other mem row1 hst1 pm
-      simp only [step, bind_ok] at h
-      exact ⟨row1, .other pm rfl hst1, h⟩
 
 set_option hygiene false in
 /-- A run's `FinishHandoff` step read back into `FinishHandoff`. -/
@@ -674,7 +498,7 @@ local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
       cases r1 with
       | None =>
         try simp only [bind_ok, ↓reduceIte, h1_upd, tcp_reports_owed_eta] at h
-        obtain ⟨rfl, rfl⟩ := pair_ok h
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
         exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
           handProof (.live slot arrived finishProof fields (by
             simp only [pending, Bool.false_eq_true, ↓reduceIte]
@@ -683,7 +507,7 @@ local macro "owe_mp" targetSlot:ident : tactic => `(tactic| (
         try simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, h1_upd, tcp_reports_owed_eta] at h
         obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
         obtain ⟨owed', oweRun, h⟩ := Library.bind_ok_inv h
-        obtain ⟨rfl, rfl⟩ := pair_ok h
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
         exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
           handProof (.live slot arrived finishProof fields (by
             simp only [pending, Bool.false_eq_true, ↓reduceIte]
@@ -702,7 +526,7 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
       try simp only [] at inner
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := tuple6 inner
       simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, h1_upd] at h
-      obtain ⟨rfl, rfl⟩ := pair_ok h
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
       have := hat1_eq; subst this
       exact .taken handoff view (by first | exact fun _ => ⟨wouldRun, synRun⟩ | exact fun hf => absurd hf full)
         handProof (.vacant slot)
@@ -711,7 +535,7 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
       obtain ⟨⟨row1, r1⟩, swapped, inner⟩ := Library.bind_ok_inv inner
       obtain ⟨⟨reply, next⟩, arrived, hswap⟩ := Library.bind_ok_inv swapped
       try simp only [uncurry_apply_pair] at hswap
-      obtain ⟨sameRow, sameReply⟩ := pair_ok hswap
+      obtain ⟨sameRow, sameReply⟩ := Library.ok_pair_inj hswap
       subst next
       subst reply
       rw [← h1_key] at arrived
@@ -742,7 +566,7 @@ local macro "at_row_mp" targetSlot:ident : tactic => `(tactic| (
     cases decision with
     | Err reason =>
       cases reason
-      obtain ⟨rfl, rfl⟩ := pair_ok h
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
       exact .noSendRoom handoff
     | Ok receipt =>
       obtain ⟨twOffers, handed⟩ := receipt
@@ -757,7 +581,7 @@ local macro "at_row_mp" targetSlot:ident : tactic => `(tactic| (
         cases would with
         | true =>
           try simp only [↓reduceIte] at h
-          obtain ⟨rfl, rfl⟩ := pair_ok h
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
           rw [hat1_eq] at wouldRun
           exact .refused handoff view full wouldRun
         | false =>
@@ -766,7 +590,7 @@ local macro "at_row_mp" targetSlot:ident : tactic => `(tactic| (
           cases synWould with
           | true =>
             try simp only [↓reduceIte] at h
-            obtain ⟨rfl, rfl⟩ := pair_ok h
+            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
             rw [hat1_eq] at wouldRun synRun
             exact .refusedSyn handoff view full wouldRun synRun
           | false =>
@@ -785,13 +609,13 @@ local macro "found_mp" : tactic => `(tactic| (
       obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
       by_cases full : s1.owed_len = Slice.len owed
       · try simp only [eq_true full, ↓reduceIte] at h
-        obtain ⟨rfl, rfl⟩ := pair_ok h
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
         exact .untaken find view full
       · try simp only [eq_false full, ↓reduceIte] at h
         obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
         obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
         obtain ⟨s2, oweRun, h⟩ := Library.bind_ok_inv h
-        obtain ⟨rfl, rfl⟩ := pair_ok h
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
         exact .closed find view full readEnds resetFor (by simpa [stampEcr] using oweRun)
     | some atCur =>
       try simp only [] at h
@@ -815,7 +639,7 @@ local macro "found_mp" : tactic => `(tactic| (
             subst noRst
             try simp only [full, decide_true, decide_false, Bool.not_false, Bool.true_and,
               Bool.false_eq_true, not_false_eq_true, decide_not, ↓reduceIte] at h
-            obtain ⟨rfl, rfl⟩ := pair_ok h
+            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
             exact .gone find tick findAgain view readRst full rfl
           · have flag : (decide (s2.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
               revert refuse; cases rst <;> by_cases e : s2.owed_len = Slice.len owed <;> simp [e]
@@ -823,7 +647,7 @@ local macro "found_mp" : tactic => `(tactic| (
             obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
             obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
             obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
-            obtain ⟨rfl, rfl⟩ := pair_ok h
+            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
             exact .goneClosed find tick findAgain view readRst refuse readEnds resetFor
               (by simpa [stampEcr] using oweRun)
         | some at2 =>
@@ -844,7 +668,7 @@ theorem to_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Ne
   cases dec with
   | Err err =>
     try simp only [] at h
-    obtain ⟨rfl, rfl⟩ := pair_ok h
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
     exact .dropped clock decode
   | Ok decoded =>
     try simp only [] at h
@@ -853,7 +677,7 @@ theorem to_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Ne
     cases ignored with
     | true =>
       simp only [↓reduceIte] at h
-      obtain ⟨rfl, rfl⟩ := pair_ok h
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
       exact .ignored clock decode seg ignore
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
