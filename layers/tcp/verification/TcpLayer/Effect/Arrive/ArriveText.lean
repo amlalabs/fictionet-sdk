@@ -812,9 +812,9 @@ private theorem join_early_held_invalid_ack_at {row row' : conn.Conn B E}
     row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
     (row.incarnation.state ≠ .SynReceived → row'.incarnation.state ≠ .SynReceived) := by
   have afterFin {endPos : U64} {before after : conn.Conn B E}
+      (fin : JoinEarlyHeldFin iR iM eR eM endPos before after)
       (keptStamp : before.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at)
-      (keptState : before.incarnation.state = row.incarnation.state)
-      (fin : JoinEarlyHeldFin iR iM eR eM endPos before after) :
+      (keptState : before.incarnation.state = row.incarnation.state) :
       after.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
       (row.incarnation.state ≠ .SynReceived → after.incarnation.state ≠ .SynReceived) := by
     cases fin with
@@ -825,8 +825,8 @@ private theorem join_early_held_invalid_ack_at {row row' : conn.Conn B E}
   match (join_early_held_effect iR iM eR eM row row').mp h with
   | .advanced (refresh_ok := refresh) (fin := fin) .. =>
     have kept := refresh_cold_mask_invalid_ack_at iR iM eR eM refresh
-    exact afterFin kept.1 kept.2 fin
-  | .unchanged (fin := fin) .. => exact afterFin rfl rfl fin
+    exact afterFin fin kept.1 kept.2
+  | .unchanged (fin := fin) .. => exact afterFin fin rfl rfl
 
 private theorem text_taken_invalid_ack_at {row row' : conn.Conn B E}
     (h : arrive.Conn.text_taken iR iM eR eM row = ok row') :
@@ -834,10 +834,8 @@ private theorem text_taken_invalid_ack_at {row row' : conn.Conn B E}
     row'.incarnation.state = row.incarnation.state := by
   rw [text_taken_eq] at h
   obtain rfl := Result.ok_injective h
-  unfold textTaken
-  split
-  · exact ⟨rfl, rfl⟩
-  · split <;> exact ⟨rfl, rfl⟩
+  dsimp only [textTaken]
+  constructor <;> (split <;> first | rfl | (split <;> rfl))
 
 private theorem take_text_invalid_ack_at {row row' : conn.Conn B E} {seg : arrive.Seg}
     {bytes : Slice U8} {pos : U64} {whole : Bool}
