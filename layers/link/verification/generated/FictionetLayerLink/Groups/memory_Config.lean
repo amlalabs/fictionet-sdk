@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.MIN_DEVICE_MTU
 public import FictionetLayerLink.Groups.MAX_DEVICE_MTU
 public import FictionetLayerLink.Groups.KEEP_MS
 public import FictionetLayerLink.Groups.Neighbour_Insts_CoreCloneClone_clone
@@ -92,7 +93,8 @@ def Link.new
   let l ← memory.layout config
   let b ← memory.Arenas.fit memoryMemoryInst arenas l
   let i ← MAX_DEVICE_MTU
-  if ((¬ b) || (config.unreachable_ms = 0#u64)) || (device_mtu > i)
+  if (((¬ b) || (config.unreachable_ms = 0#u64)) || (device_mtu <
+    MIN_DEVICE_MTU)) || (device_mtu > i)
   then ok none
   else
     let b1 ←

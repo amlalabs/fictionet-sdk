@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFirstHandoffNone
 import TcpLayer.Effect.Alive.SettleIdle
+import TcpLayer.Effect.User.AcceptSyn
 
 /-! # An accepted SYN has no FIN
 
@@ -46,20 +47,13 @@ theorem accept_syn_send_fin_none {row row' : conn.Conn B E} {mss : Option U16} {
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
     (run : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok row') :
     row'.incarnation.send.fin = .None := by
-  unfold user.Conn.accept_syn at run
-  iterate 6 (obtain ⟨_, -, run⟩ := Library.bind_ok_inv run)
-  obtain ⟨started, start, run⟩ := Library.bind_ok_inv run
-  iterate 5 (obtain ⟨_, -, run⟩ := Library.bind_ok_inv run)
-  obtain ⟨agreed, agree, run⟩ := Library.bind_ok_inv run
-  iterate 5 (obtain ⟨_, -, run⟩ := Library.bind_ok_inv run)
-  obtain ⟨masked, masking, run⟩ := Library.bind_ok_inv run
-  obtain ⟨offered, offer, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj run
-  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offer
-  obtain ⟨_, mask, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
-  cases Library.ok_inj (masking.symm.trans mask)
-  obtain ⟨-, kept⟩ := agree_keeps_handoff_and_fin agree
-  have started := start_sending_send_fin_none start
-  exact kept.trans started
+  match (TcpEffect.accept_syn_effect bR bM eR eM row mss ws sack seg ends now row').mp run with
+  | .accepted (startSending := start) (agree := agree) (refreshColdMask := masking)
+      (offerSynWindow := offer) .. =>
+    obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offer
+    obtain ⟨_, mask, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
+    cases Library.ok_inj (masking.symm.trans mask)
+    have startFin := start_sending_send_fin_none start
+    exact (agree_keeps_handoff_and_fin agree).2.trans startFin
 
 end TcpLayerTopHandshakeConnOps

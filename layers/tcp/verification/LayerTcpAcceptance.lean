@@ -648,7 +648,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 17442086551452778057)
+  (pin := 7816128633278299488)
 
 /-! ## The segment out -/
 
@@ -1487,7 +1487,7 @@ private theorem syn_sent_no_unsent_echo :
     dummyDecoded, ackSegR, sl [], 0#u8, .Reset 0#u32, testLocalCfg, testAgreed, synSentLog, badAckRx,
     by decide, by decide, rfl, rfl, rfl, by decide, by decide, rfl, by decide, by decide, by decide,
     rfl, rfl, by decide, by simp [ackSegR, badAckRx, plainAckArr, emptyAck], by simp [ackSegR],
-    20#usize, ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, by decide,
+    20#usize, ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, by decide, by decide,
     (fun offered => (syn_sent_no_timestamp_offer offered).elim),
     (fun _ => syn_sent_no_unsent_echo),
     syn_sent_bad_ack, trivial⟩)
@@ -1497,7 +1497,7 @@ private theorem syn_sent_no_unsent_echo :
       dummyDecoded ackSegR (sl []) 0#u8 .None testLocalCfg testAgreed synSentLog badAckRx
       (by decide) (by decide) rfl rfl rfl (by decide) (by decide) rfl (by decide) (by decide) (by decide)
       rfl rfl (by decide) (by simp [ackSegR, badAckRx, plainAckArr, emptyAck]) (by simp [ackSegR])
-      20#usize ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment (by decide)
+      20#usize ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment (by decide) (by decide)
       (fun offered => (syn_sent_no_timestamp_offer offered).elim)
       (fun _ => syn_sent_no_unsent_echo) rfl
     have h1 : TcpProtoSpec.rstEchoAccepted testLocalCfg testAgreed synSentLog
@@ -1518,7 +1518,7 @@ private theorem syn_sent_no_unsent_echo :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 12320587750171875874)
+  (pin := 17250811999845032214)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -3206,7 +3206,7 @@ theorem pair_ring : ∀ places,
       (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
       rfl pair_reusable pair_ring
     simp [pairMem, pairRows, pairHost, listenRow80] at h)
-  (pin := 5062245151355154577)
+  (pin := 5307674016471324508)
 
 /-- Two rows listening on port 80, any local address. -/
 def twoListeners : Tcp Unit (Slice U8) (Slice assemble.Run)
@@ -3307,7 +3307,7 @@ theorem owe_challenge_throttled_wit :
       (by simp [chalThrottledRow])
     have ha := h.1
     simp [cBad, chalThrottledRow] at ha)
-  (pin := 17983832450601298249)
+  (pin := 2209541604744345116)
 
 #rfc_acceptance TcpLayerTier1.can_reopen_time_wait_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, trivial⟩)
@@ -4063,7 +4063,7 @@ theorem owe_chal_tw_ok :
     have hst := h.1
     rw [ite_eq_right twSaved_not_expired] at hst
     cases hst)
-  (pin := 11532378414652062433)
+  (pin := 4980193303828695514)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
 
@@ -5124,7 +5124,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 12106573455838763053)
+  (pin := 10701979351866377941)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

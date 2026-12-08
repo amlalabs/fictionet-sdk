@@ -65,6 +65,12 @@ def synAgreed (agreed : conn.Conn B E) (ece cwr : Bool) : conn.Agreed :=
     { agreed.incarnation.agreed with ecn := conn.Ecn.On }
   else agreed.incarnation.agreed
 
+/-- The ECN update preserves the local receive MSS. -/
+theorem synAgreed_receive_mss (agreed : conn.Conn B E) (ece cwr : Bool) :
+    (synAgreed agreed ece cwr).receive_mss = agreed.incarnation.agreed.receive_mss := by
+  unfold synAgreed
+  split <;> rfl
+
 /-- The row `refresh_cold_mask` gets: in SYN-RECEIVED with the options `a`
 and the SYN's `window` as the send window, its largest and SND.WL1 at IRS. -/
 def synReceivedRow (agreed : conn.Conn B E) (a : conn.Agreed) (window : U64) : conn.Conn B E :=

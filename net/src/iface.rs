@@ -116,9 +116,10 @@ impl Interface {
     ///
     /// # Panics
     ///
-    /// Panics if the default static stack arenas fail validation, or on
-    /// [`Medium::Ethernet`] if `config.hardware_addr` is an all-zero or
-    /// multicast Ethernet address.
+    /// Panics if the device IP MTU is below 68 octets or the default static
+    /// stack arenas fail validation. On [`Medium::Ethernet`], the device IP MTU
+    /// excludes the Ethernet header, and an all-zero or multicast Ethernet
+    /// address also causes a panic.
     #[allow(clippy::expect_used)]
     pub fn new<D: Device + ?Sized>(config: Config, device: &mut D, now: Instant) -> Self {
         let caps = device.capabilities();

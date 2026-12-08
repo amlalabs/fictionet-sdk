@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.SendMssFor
 import FictionetLayerTcp
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Ring.Clear
@@ -366,21 +367,19 @@ theorem agree_full_spec {B E : Type}
       -- the window is at least one SMSS
       c'.congestion.mss.val ≤ c'.congestion.cwnd.val := by
   unfold arrive.Conn.agree
-  let v6 : Bool := match c.ends.network with | .V4 _ _ => false | .V6 _ _ => true
-  let d : U64 := if v6 then conn.DEFAULT_MSS_V6 else conn.DEFAULT_MSS_V4
   let o : U64 := c.agreed.receive_mss
   have ho_eq : o = c.agreed.receive_mss := rfl
   have hours : arrive.Conn.receive_mss bR bM eR eM c = ok o :=
     TcpEffect.receive_mss_eq bR bM eR eM c
   rw [hours, bind_ok]
-  let peer : U64 := match mss with | none => d | some m => UScalar.cast .U64 m
+  let peer := TcpEffect.sendMssPeer c.ends.network mss
   have hpeer_le : peer.val ≤ 65535 := by
     cases mss with
     | none =>
-      dsimp only [peer, d]
-      cases hv6 : v6 <;> simp [conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
+      dsimp only [peer, TcpEffect.sendMssPeer]
+      cases c.ends.network <;> simp [conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
     | some m =>
-      dsimp only [peer]
+      dsimp only [peer, TcpEffect.sendMssPeer]
       rw [UScalar.cast_val_eq]
       have hm := m.hBounds
       simp only [UScalarTy.numBits] at hm ⊢
@@ -435,7 +434,6 @@ theorem agree_full_spec {B E : Type}
   obtain ⟨i3, hi3, hi3v⟩ := TcpEffect.min64_exists peer o
   obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i3 c.send_cold.path_mss
   let outgoingMss := core.num.U64.saturating_sub i4 options
-  have hsub : seq.sub0 i4 options = ok outgoingMss := TcpEffect.sub0_eq _ _
   have hsend : arrive.Conn.send_mss_for bR bM eR eM
       { c with
         incarnation.ts_recent := tsTuple.1,
@@ -444,19 +442,12 @@ theorem agree_full_spec {B E : Type}
           scaling := sc, sack := sk },
         incarnation.recv_cold := tsTuple.2.2 }
       mss (core.option.Option.is_some stamps) = ok outgoingMss := by
-    unfold arrive.Conn.send_mss_for
-    dsimp only
-    cases hn : c.ends.network <;> cases hm : mss <;>
-      simp only [peer, d, o, v6, hn, hm, Bool.false_eq_true, ↓reduceIte] at hi3 <;>
-      simp only [hn, hm, TcpEffect.receive_mss_eq, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
-        ↓reduceIte, hi3, hi4]
-    all_goals
-      simp only [conn.Conn.syn_timestamp_offer_eq]
-      rw [bind_eq_ok (v := tsOffer) (by unfold tsOffer; cases c.incarnation.send_cold.active_ts_offer <;> rfl)]
-      rw [show core.option.Option.is_some stamps = stamps.isSome from rfl]
-      rw [bind_eq_ok (v := options) (by unfold options; split <;> rfl)]
-      rw [hi3, bind_ok, hi4, bind_ok]
-      exact hsub
+    have hmin := TcpLayerArrive.ok_inj ((TcpEffect.min64_eq _ _).symm.trans hi3)
+    have hcap := TcpLayerArrive.ok_inj ((TcpEffect.min64_eq _ _).symm.trans hi4)
+    rw [TcpEffect.send_mss_for_eq]
+    change ok (core.num.U64.saturating_sub
+      (TcpEffect.lesser (TcpEffect.lesser peer o) c.send_cold.path_mss) options) = ok outgoingMss
+    rw [hmin, hcap]
 
   rw [hsend, bind_ok]
   rw [bind_eq_ok (v := bs1) (by dsimp only [bs1]; cases sack_perm <;> rfl)]

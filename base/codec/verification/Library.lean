@@ -224,6 +224,11 @@ theorem cast_u64_u128_val (x : U64) : (UScalar.cast .U128 x).val = x.val := by
   rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt]
   exact Nat.lt_of_lt_of_le x.bv.isLt (by decide)
 
+/-- Casting a `Usize` to `U64` preserves its value. -/
+theorem cast_usize_u64_val (x : Usize) : (UScalar.cast .U64 x).val = x.val :=
+  UScalar.cast_val_mod_pow_greater_numBits_eq .U64 x (by
+    cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *])
+
 /-- The `U128` bound as `UScalar.max`. -/
 theorem u128_max_eq : UScalar.max .U128 = U128.max := by
   rw [UScalar.max_def]

@@ -348,6 +348,19 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.open_active_with_mtu(ends, now, generation, 0)
     }
 
+    pub(crate) fn open_active_on_device(
+        &mut self,
+        ends: Ends,
+        now: u64,
+        generation: u64,
+        mtu: u32,
+    ) -> Result<(), CallError> {
+        if mtu == 0 {
+            return self.open_active(ends, now, generation);
+        }
+        self.open_active_with_mtu(ends, now, generation, mtu)
+    }
+
     /// Opens actively using the device's IP MTU for the local MSS.
     ///
     /// # Errors

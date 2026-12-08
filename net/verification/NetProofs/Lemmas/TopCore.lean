@@ -17,6 +17,8 @@ import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Top.CallForm.ReportClosed
 import TcpLayer.Top.CallForm.TcpMeetsRfc
 import TcpLayer.Lemmas.Phases.PrepareStep
+import TcpLayer.Lemmas.Handshake.DeviceMss
+import LinkLayer.Effect.Header
 import TcpLayer.Top.Phases.PhaseFourTimers
 import TcpLayer.Top.Assembly.Discharges.ArrivePhaseOnePlus
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
@@ -698,6 +700,31 @@ private theorem stack_configure6_preserves (s : Stack)
   rw [← hself1_eq]
   refine ⟨rfl, ?_, rfl⟩
   cases s.ip; rfl
+
+/-- An accepted link provides the receive-MSS room for IPv4. IPv6 also
+requires the enabled-family check before it can deliver a segment. -/
+theorem tcp_receive_mss_room_of_link_new
+    (config : fictionet_layer_link.memory.Config) (arenas : _)
+    (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
+    (sources : fictionet_layer_link.Sources) (mtu : U32) (link : ArrayLink)
+    (network : fictionet_proto_tcp.segment.Network)
+    (created : fictionet_layer_link.Link.new LinkMem config arenas medium address sources mtu =
+      ok (some link))
+    (familyEnabled : match network with
+      | .V4 _ _ => True
+      | .V6 _ _ => fictionet_layer_link.Link.ipv6_disabled LinkMem link = ok false) :
+    12 < (TcpEffect.deviceMss network mtu).val := by
+  apply TcpLayerDeviceMss.deviceMss_gt_12_of_net_mtu
+  cases network with
+  | V4 =>
+    exact LinkEffect.link_new_device_mtu_min LinkMem config arenas medium address sources mtu link created
+  | V6 =>
+    have sameMtu := (LinkEffect.link_new_device_mtu LinkMem config arenas medium address sources mtu link
+      created).1
+    rw [LinkEffect.ipv6_disabled_eq, sameMtu] at familyEnabled
+    have enough := of_decide_eq_false (Result.ok_injective familyEnabled)
+    change ¬ mtu.val < fictionet_layer_link.nd.MIN_LINK_MTU.val at enough
+    simpa [fictionet_layer_link.nd.MIN_LINK_MTU] using Nat.le_of_not_gt enough
 
 /-- **`Stack.new` ↔ `Link.new` + `Ip.build` constructor decomposition**:
 whenever `Stack.new medium address mtu sources 0#u64 = ok (some st)` and `mtu` lies

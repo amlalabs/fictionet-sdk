@@ -132,6 +132,7 @@ public import FictionetLayerLink.Groups.ndwire_nonce_octets
 public import FictionetLayerLink.Groups.discovery_Link_dad_refused
 public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.MTU
+public import FictionetLayerLink.Groups.MIN_DEVICE_MTU
 public import FictionetLayerLink.Groups.MAX_DEVICE_MTU
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP

@@ -360,9 +360,8 @@ theorem link_new_coherent (config : memory.Config) (arenas : ArrayArenas)
     (sources : Sources) (deviceMtu : U32) (s : ArrayLink)
     (h : Link.new Mem config arenas medium address sources deviceMtu = ok (some s)) :
     LinkCoherent s := by
-  cases (link_new_effect Mem config arenas medium address sources deviceMtu (some s)).mp h with
-  | @created layout ndState nbSlice nbFilled nbBack upSlice upFilled upBack _
-      _ _ _ _ _ _ nbMut nbFill _ _ fields =>
+  match (link_new_effect Mem config arenas medium address sources deviceMtu (some s)).mp h with
+  | .created (nbFilled := nbFilled) (nbMut := nbMut) (nbFill := nbFill) (fields := fields) .. =>
     rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at nbMut
     obtain ⟨rfl, rfl⟩ := nbMut
     have hfill : nbFilled.val = List.replicate 8 NO_NEIGHBOUR := by

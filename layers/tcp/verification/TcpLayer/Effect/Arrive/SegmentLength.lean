@@ -91,15 +91,6 @@ theorem finLen_val (seg : arrive.Seg) :
   unfold finLen
   cases ((seg.flags &&& arrive.FIN) != 0#u8) <;> rfl
 
-private theorem cast_usize_u64_val (x : Usize) : (UScalar.cast .U64 x).val = x.val := by
-  rw [UScalar.cast_val_eq]
-  simp only [UScalarTy.numBits]
-  have hx := x.hBounds
-  have hle : UScalarTy.Usize.numBits ≤ 64 := by
-    simp only [UScalarTy.numBits]
-    rcases System.Platform.numBits_eq with h | h <;> omega
-  exact Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hle))
-
 /-- Value of a successful `arrive.segment_length` run. -/
 theorem SegmentLengthRun.val_eq {seg : arrive.Seg} {out : U64} (h : SegmentLengthRun seg out) :
     out.val = seg.text.val +
@@ -109,7 +100,7 @@ theorem SegmentLengthRun.val_eq {seg : arrive.Seg} {out : U64} (h : SegmentLengt
   | .run (add_syn := hsyn) (add_fin := hfin) =>
     have h1 := Library.add_val hsyn
     have h2 := Library.add_val hfin
-    rw [h2, h1, cast_usize_u64_val, synLen_val, finLen_val]
+    rw [h2, h1, Library.cast_usize_u64_val, synLen_val, finLen_val]
 
 /-- Whenever `seg.text.val + 2 ≤ UScalar.max .U64`, `arrive.segment_length` succeeds with
 `seg.text + syn + fin`. -/
@@ -118,7 +109,7 @@ theorem segment_length_exists (seg : arrive.Seg) (htext : seg.text.val + 2 ≤ U
       out.val = seg.text.val +
         (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
         (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0) := by
-  have hcast := cast_usize_u64_val seg.text
+  have hcast := Library.cast_usize_u64_val seg.text
   have hsyn_le : (synLen seg).val ≤ 1 := by rw [synLen_val]; split <;> omega
   have hfin_le : (finLen seg).val ≤ 1 := by rw [finLen_val]; split <;> omega
   obtain ⟨mid, hmid, hmidv⟩ :=

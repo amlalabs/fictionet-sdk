@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.SendMssFor
 import TcpSegment
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -191,8 +192,7 @@ private theorem agree_full_spec {B E : Type}
   obtain ⟨sendMss, readMss, h⟩ := bind_ok_inv h
   rw [stampsFacts.2.2.2.1] at readMss
   have mssRead : arrive.Conn.send_mss_for bR bM eR eM c mss stamps.isSome = ok sendMss := by
-    unfold arrive.Conn.send_mss_for at readMss ⊢
-    simp only [TcpEffect.receive_mss_eq] at readMss ⊢
+    rw [TcpEffect.send_mss_for_eq] at readMss ⊢
     exact readMss
   have mssVal := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss stamps.isSome sendMss mssRead
   have rawMss : sendMss.val ≤

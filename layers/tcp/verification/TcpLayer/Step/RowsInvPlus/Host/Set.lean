@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.HostCall
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.StatusSet.SetStamp
 import RfcFormTcpReading
@@ -71,7 +72,7 @@ theorem call_set_plus
     have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
         ok ((.Refused .ConnectionDoesNotExist, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-        unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+        rw [TcpEffect.Tcp.host_call_eq, hclk, bind_ok]; simp only [uncurry_apply_pair]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1]; simp only [Tcp.host_set, s1, hmut, bind_ok, uncurry_apply_pair, hb])
     exact callOblPlus_of_refused_rowsEquiv now eff (.Set nm setting) data
@@ -85,7 +86,7 @@ theorem call_set_plus
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Refused .ConnectionDoesNotExist, []), { s1 with rows := back (some row) }) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          rw [TcpEffect.Tcp.host_call_eq, hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1, hset])
       obtain ⟨hc1, hr1⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
@@ -157,7 +158,7 @@ theorem call_set_plus
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Taken, []), { s1 with rows := back (some row2) }) :=
         TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
-          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          rw [TcpEffect.Tcp.host_call_eq, hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1, hset_res])
       obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row2

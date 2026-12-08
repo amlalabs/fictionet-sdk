@@ -163,12 +163,12 @@ theorem plan_first_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row 
         obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.sub_spec (x := he) (y := hs) (by omega))
         have hi3v' : i3.val = he.val - hs.val := by simpa using hi3v.1
         obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i3 held
-        have castVal := cast_usize_u64_val row.send_buffer.len
+        have castVal := Library.cast_usize_u64_val row.send_buffer.len
         exact ⟨hs, i4, .hole hc hi2 hheld hi3 hi4, by omega, by omega⟩
       | false =>
         obtain ⟨i1, hi1, hi1v⟩ := sub0_exists row.incarnation.send.max row.incarnation.send.una
         obtain ⟨i3, hi3, hi3v⟩ := TcpEffect.min64_exists i1 (UScalar.cast .U64 row.send_buffer.len)
-        have castVal := cast_usize_u64_val row.send_buffer.len
+        have castVal := Library.cast_usize_u64_val row.send_buffer.len
         exact ⟨row.incarnation.send.una, i3, .no_hole hc hi1 hi3, by omega, by omega⟩
     obtain ⟨st, av, hspan, hsum, avBound⟩ := hsa
     obtain ⟨room, hroom, _⟩ := sub0_exists (core.num.U64.saturating_add row.incarnation.send.una row.incarnation.send.window) st
@@ -238,7 +238,7 @@ theorem plan_lost_total_with_buffer_bound (lwE : PoolProofs.Lawful eR eM) (row :
         (.planned hfrm hedge hhole hge hi1 hheld hroom hi2 hi3 hdm hi6 htxt hblk hp),
         fun plan same => by
           obtain rfl := Option.some.inj same
-          have castVal := cast_usize_u64_val row.send_buffer.len
+          have castVal := Library.cast_usize_u64_val row.send_buffer.len
           rw [textEq]
           omega⟩
 

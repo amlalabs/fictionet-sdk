@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ReopenFromTimeWait
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -46,7 +47,7 @@ theorem reopen_unsent {B E : Type}
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (run : arrive.Conn.reopen_from_time_wait bR bM eR eM c decoded seg ends now = ok c') :
     UnsentWnd c' ∧ UnsentCrossing c' := by
-  unfold arrive.Conn.reopen_from_time_wait arrive.Conn.reopen_from_time_wait_with_mtu at run
+  rw [TcpEffect.reopen_from_time_wait_eq, TcpEffect.reopen_from_time_wait_with_mtu_eq] at run
   obtain ⟨fresh, -, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨row1, accepted, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨actual, ⟨selected, -⟩, edge, cold, -⟩ :=

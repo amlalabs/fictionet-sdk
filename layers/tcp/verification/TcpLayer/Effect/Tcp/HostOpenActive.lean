@@ -166,6 +166,8 @@ theorem Tcp.host_open_active_eq
                   let te ← tcp_error_of e
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
                     self)
-      ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
+      ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
+  simp only [fictionet_layer_tcp.Tcp.host_open_active, user.Conn.open_active_on_device, ↓reduceIte]
+  rfl
 
 end TcpEffect

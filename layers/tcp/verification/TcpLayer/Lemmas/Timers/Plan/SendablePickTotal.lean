@@ -98,16 +98,6 @@ theorem max64_exists (a b : U64) : ∃ v, seq.max64 a b = ok v ∧ v.val = max a
     refine ⟨a, by simp [h'], by omega⟩
 
 
-theorem cast_usize_u64_val (x : Usize) : (UScalar.cast .U64 x).val = x.val := by
-  rw [UScalar.cast_val_eq]
-  apply Nat.mod_eq_of_lt
-  have hx := x.hBounds
-  have hle : UScalarTy.Usize.numBits ≤ 64 := by
-    cases System.Platform.numBits_eq with
-    | inl h => simp [UScalarTy.numBits, h]
-    | inr h => simp [UScalarTy.numBits, h]
-  exact Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hle)
-
 theorem uscalar_u64_max : UScalar.max .U64 = 18446744073709551615 := by
   scalar_tac
 
@@ -169,7 +159,7 @@ theorem unsent_total (row : conn.Conn B E) :
   obtain ⟨s, hs, hsv⟩ := sub0_exists row.incarnation.send.next row.incarnation.send.una
   obtain ⟨u, hu, huv⟩ := sub0_exists (UScalar.cast .U64 row.send_buffer.len) s
   refine ⟨u, by simp [hs, lift, hu], ?_⟩
-  rw [huv, cast_usize_u64_val, hsv]
+  rw [huv, Library.cast_usize_u64_val, hsv]
 
 theorem sack_blocks_cap_total (row : conn.Conn B E) (has_text : Bool) :
     ∃ k, output.Conn.sack_blocks_cap iR iM eR eM row has_text = ok k ∧ k.val ≤ 4 :=

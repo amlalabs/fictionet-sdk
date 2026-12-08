@@ -2147,12 +2147,7 @@ impl<M: Memory> Tcp<M> {
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         };
-        let result = if mtu == 0 {
-            c.open_active(ends, now, generation)
-        } else {
-            c.open_active_with_mtu(ends, now, generation, mtu)
-        };
-        match result {
+        match c.open_active_on_device(ends, now, generation, mtu) {
             Ok(()) => {
                 self.generation = generation;
                 TcpHostAnswer::Named(TcpName { row, generation })
@@ -3124,7 +3119,12 @@ impl<M: Memory> Tcp<M> {
                         } else {
                             Syns::Taken
                         };
-                        let _ = self.take_with_mtu(&network, d.datagram(), syns, false, now, mtu);
+                        let bytes = d.datagram();
+                        if mtu == 0 {
+                            let _ = self.take(&network, bytes, syns, now);
+                        } else {
+                            let _ = self.take_with_mtu(&network, bytes, syns, false, now, mtu);
+                        }
                         return Arrival::Done;
                     }
                 }

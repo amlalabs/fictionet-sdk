@@ -46,6 +46,9 @@ pub const MIN_FRAME: usize = 60;
 /// maximum length of an IP datagram sent over an Ethernet is 1500
 /// octets").
 pub const MTU: u32 = 1500;
+/// The smallest device IP MTU accepted by the link (RFC 791 section 3.2).
+pub const MIN_DEVICE_MTU: u32 = 68;
+
 /// The largest device MTU this link accepts (the 16-bit IPv4 Total Length
 /// ceiling, RFC 791 section 3.1; keeps Ethernet frame lengths within
 /// `14 + 65535 = 65549` octets on every target).
@@ -409,8 +412,8 @@ impl<M: Memory> Link<M> {
     /// which it empties, for a device that carries IP datagrams of up to
     /// `device_mtu` octets (the link header excluded); `None` when an arena
     /// is smaller than `layout(config)` says, `config.unreachable_ms` is
-    /// zero (a failed entry is held for some time), or `device_mtu` exceeds
-    /// [`MAX_DEVICE_MTU`]. When `device_mtu` is below the IPv6 minimum link
+    /// zero (a failed entry is held for some time), or `device_mtu` is outside
+    /// [`MIN_DEVICE_MTU`] through [`MAX_DEVICE_MTU`]. Below the IPv6 minimum link
     /// MTU (1280 octets, RFC 8200 section 5), IPv4 stays active while IPv6
     /// is disabled on the link.
     #[must_use]
@@ -424,6 +427,7 @@ impl<M: Memory> Link<M> {
     ) -> Option<Self> {
         if !arenas.fit(&layout(config))
             | (config.unreachable_ms == 0)
+            | (device_mtu < MIN_DEVICE_MTU)
             | (device_mtu > MAX_DEVICE_MTU)
         {
             return None;
