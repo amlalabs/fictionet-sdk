@@ -41,66 +41,13 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 variable (full : Bool)
 
 theorem advance_una_cold_frame (x d : conn.Conn B E) (una ack acked : U64)
-    (stamps : Option (U32 × U32)) (ece_block : Bool)
-    (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps ece_block = ok d) :
-    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  unfold arrive.Conn.advance_una_cold at h
-  obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
-  have clearFrame := clear_limited_receive_frame iR iM eR eM true x cleared clearRun
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  obtain ⟨sampleRecv, sampleState, sampleSend⟩ := sample_from_ack_frame iR iM eR eM _ _ _ _ hx1
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  dsimp only at h
-  obtain ⟨ep, epRun, h⟩ := bind_ok_inv h
-  have epFrame : ep.incarnation.recv = x1.incarnation.recv ∧ ep.incarnation.state = x1.incarnation.state ∧ ep.incarnation.send = x1.incarnation.send := by
-    split at epRun
-    · obtain ⟨_, rfl⟩ := ep_round_ack_result iR iM eR eM _ ep ack epRun
-      exact ⟨rfl, rfl, rfl⟩
-    · rw [← ok_inj epRun]
-      exact ⟨rfl, rfl, rfl⟩
-  have a1 := epFrame.1.trans (sampleRecv.trans clearFrame.1)
-  have a2 := epFrame.2.1.trans (sampleState.trans clearFrame.2.1)
-  have a3 := epFrame.2.2.trans (sampleSend.trans clearFrame.2.2.1)
-  obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
-  have h2 : x2.incarnation.recv = x.incarnation.recv ∧ x2.incarnation.state = x.incarnation.state ∧ x2.incarnation.send = x.incarnation.send := by
-    split at hx2
-    · split at hx2
-      · split at hx2
-        · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
-          obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
-          rw [← ok_inj hx2]; exact ⟨a1, a2, a3⟩
-        · obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
-          obtain ⟨_, _, hx2⟩ := bind_ok_inv hx2
-          obtain ⟨p1, p2, p3⟩ := recovery_acked_frame iR iM eR eM _ _ hx2
-          exact ⟨p1.trans a1, p2.trans a2, p3.trans a3⟩
-      · rw [← ok_inj hx2]; exact ⟨a1, a2, a3⟩
-    · obtain ⟨x3, hx3, hx2⟩ := bind_ok_inv hx2
-      have h3 : x3.incarnation.recv = x.incarnation.recv ∧ x3.incarnation.state = x.incarnation.state ∧ x3.incarnation.send = x.incarnation.send := by
-        cases hca : ep.settings.algorithm <;> simp only [hca] at hx3
-        · obtain ⟨_, _, hx3⟩ := bind_ok_inv hx3
-          rw [← ok_inj hx3]; exact ⟨a1, a2, a3⟩
-        · obtain ⟨b1, b2, b3⟩ := advance_una_cubic_frame iR iM eR eM _ _ _ _ _ hx3
-          exact ⟨b1.trans a1, b2.trans a2, b3.trans a3⟩
-      split at hx2
-      · obtain ⟨p1, p2, p3⟩ := recovery_acked_frame iR iM eR eM _ _ hx2
-        exact ⟨p1.trans h3.1, p2.trans h3.2.1, p3.trans h3.2.2⟩
-      · rw [← ok_inj hx2]; exact h3
-  obtain ⟨finished, finishRun, h⟩ := bind_ok_inv h
-  have finishFrame : finished.incarnation.recv = x2.incarnation.recv ∧
-      finished.incarnation.state = x2.incarnation.state ∧
-      finished.incarnation.send = x2.incarnation.send := by
-    split at finishRun
-    · obtain ⟨_, rfl, _⟩ := finish_fast_recovery_result iR iM eR eM _ _ ack finishRun
-      exact ⟨rfl, rfl, rfl⟩
-    · obtain ⟨_, _, finishRun⟩ := bind_ok_inv finishRun
-      rw [← ok_inj finishRun]
-      exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨c1, c2, c3⟩ := refresh_cold_mask_frame iR iM eR eM _ _ h
-  exact ⟨c1.trans (finishFrame.1.trans h2.1),
-    c2.trans (finishFrame.2.1.trans h2.2.1), c3.trans (finishFrame.2.2.trans h2.2.2)⟩
+    (stamps : Option (U32 × U32)) (eceBlock : Bool)
+    (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps eceBlock = ok d) :
+    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧
+      d.incarnation.send = x.incarnation.send := by
+  obtain ⟨recv, state, send, _⟩ :=
+    advance_una_cold_receive_frame iR iM eR eM true x d una ack acked stamps eceBlock h
+  exact ⟨recv, state, send⟩
 
 theorem advance_una_inner_frame (x d : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (ece_block : Bool)
