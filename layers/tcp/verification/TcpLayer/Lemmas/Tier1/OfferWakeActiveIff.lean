@@ -1293,7 +1293,7 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
           cases hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin
         all_goals simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
           Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true,
-          not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
+          not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte, ite_self]
         -- Only remaining goal: syn = true, ack = false, rst = false, fin = false
         obtain ⟨w, hw, hwv⟩ := wire_eq c.incarnation.recv.next
         have hw1 : UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val =
@@ -1313,7 +1313,6 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
             change (w.val + 4294967295) % 4294967296 = (2 ^ 32 - 1 + w.val) % 2 ^ 32
             omega
           exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub)
-        try simp only [ite_self]
         rw [hw, bind_ok, lift, bind_ok, lt32_eq, hw1, bind_ok]
         cases offers
         · simp
