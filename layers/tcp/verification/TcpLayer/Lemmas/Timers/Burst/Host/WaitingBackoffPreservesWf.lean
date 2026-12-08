@@ -430,19 +430,9 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     BurstRowWf lwE clock after ∧ ((after.state = .Closed ∨ after.state = .Listen) → after.timers = conn.Timers.NONE) ∧
       rowMssBudget after = rowMssBudget row := by
   obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, bounded, _, floor, kaFrom, _, checksum, loss⟩ := wf.ft tuple
-  have reducedEq : TcpEffect.backoffReducedUntil row syn =
-      TcpLayerTier1.waitingFirstReducedUntil row.send syn := by
-    cases syn <;> by_cases h : row.send.max = row.send.iss <;>
-      simp [TcpEffect.backoffReducedUntil, TcpLayerTier1.waitingFirstReducedUntil, h]
   have extractRun : ∃ (rtt : fictionet_core.rtt.Tcp) (rto : U64),
       fictionet_core.rtt.Tcp.expire row.incarnation.rtt_config row.incarnation.rtt syn = ok rtt ∧
-      let pending : conn.Conn B E :=
-        { row with
-          incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
-          incarnation.timers.retransmit := core.num.U64.saturating_add now rto
-          incarnation.rtt := rtt
-          incarnation.congestion.recover := row.incarnation.send.una
-          incarnation.keep_alive_owed := conn.KeepAlive.No }
+      let pending := TcpEffect.backoffArmed row now syn rtt rto
       (do
         let active ← alive.Conn.idle_on iR iM eR eM pending
         if active then do
@@ -453,25 +443,14 @@ theorem waiting_backoff_preserves_wf {B E : Type}
             alive.Conn.arm_idle iR iM eR eM s2
           else ok s1
         else ok pending) = ok after := by
-    have armedEq (t : fictionet_core.rtt.Tcp) (rto : U64) :
-        TcpEffect.backoffArmed row now syn t rto =
-          { row with
-            incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
-            incarnation.timers.retransmit := core.num.U64.saturating_add now rto
-            incarnation.rtt := t
-            incarnation.congestion.recover := row.incarnation.send.una
-            incarnation.keep_alive_owed := conn.KeepAlive.No } := by
-      dsimp only [TcpEffect.backoffArmed]
-      rw [reducedEq]
     match (TcpEffect.backoff_waiting_first_effect iR iM eR eM row now syn after).mp run with
     | .idle_off (t := rtt) (rto := rto) (expire_ok := hexp) (idle_false := hio) .. =>
-      rw [armedEq] at hio
       refine ⟨rtt, rto, hexp, ?_⟩
       dsimp only
       rw [hio, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte]
     | .idle_quiet (t := rtt) (rto := rto) (expire_ok := hexp) (idle_true := hio)
         (arm1_ok := ha1) (ka_not_due := hka) .. =>
-      rw [armedEq] at hio ha1
       refine ⟨rtt, rto, hexp, ?_⟩
       dsimp only
       rw [hio, bind_ok]
@@ -480,7 +459,6 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       simp only [Bool.false_eq_true, ↓reduceIte]
     | .idle_keep_alive (t := rtt) (rto := rto) (expire_ok := hexp) (idle_true := hio)
         (arm1_ok := ha1) (ka_due := hka) (ka_ok := hkd) (arm2_ok := ha2) .. =>
-      rw [armedEq] at hio ha1
       refine ⟨rtt, rto, hexp, ?_⟩
       dsimp only
       rw [hio, bind_ok]
@@ -489,13 +467,7 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       simp only [↓reduceIte]
       rw [hkd, bind_ok, ha2]
   obtain ⟨rtt, rto, expiry, run⟩ := extractRun
-  let pending : conn.Conn B E :=
-    { row with
-      incarnation.rtt := rtt
-      incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send syn
-      incarnation.congestion.recover := row.incarnation.send.una
-      incarnation.timers.retransmit := core.num.U64.saturating_add now rto
-      incarnation.keep_alive_owed := conn.KeepAlive.No }
+  let pending := TcpEffect.backoffArmed row now syn rtt rto
   have selected := RttProofs.tcp_expire_spec row.rtt_config row.rtt syn cfg bounded
   rw [expiry] at selected
   have rttRead : RttProofs.tcp rtt =
