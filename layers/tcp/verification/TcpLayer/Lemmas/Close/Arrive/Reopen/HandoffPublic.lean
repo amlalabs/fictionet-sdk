@@ -56,7 +56,7 @@ theorem handoff_final_witness
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l (slotRecordId listener next) next.bound waiting)
     (passive : listens waiting.log = true)
     (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
-    (initial : rx.seg.isInitialSyn = true)
+    (initial : rx.seg.isInitialSyn = true) (verdict : rx.d.verdict = .accept)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
     (receiverAdvice : accepted.retrans.negative_advice_owed = next.retrans.negative_advice_owed)
     (receiverReports : accepted.reports = next.reports)
@@ -131,8 +131,7 @@ theorem handoff_final_witness
     TcpLayerTopHandshakeArriveListenSyn.changedTiming_finish_listener_handoff
       (s := final) (cs := after) (l := lf) (slot := listener)
       run.prepared_state preparedTimers preparedOwes preparedReset openedProto
-      (TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn opened.agreed rx
-        (by simpa only [Segment.isInitialSyn, Bool.and_eq_true] using initial) logged.1)
+      (TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn opened.agreed rx logged.1 verdict)
       preparedFlight run.listener_refresh
   obtain ⟨notBeforeFinal, dueFinal⟩ :=
     AcceptedHandoff.timing_after mem run timing due closedSlot rfl alignedFrame last changed
@@ -185,13 +184,10 @@ theorem public_handoff_of_accepted
     (tcpHostForm config.receive_bytes key).At rx.t beforeEvents →
     OnTime (tcpHostForm config.receive_bytes key) l beforeEvents rx.t rx.t →
     OnTime (tcpHostForm config.receive_bytes key) (l ++ beforeEvents) events rx.t rx.t →
-    (RecordsInv laws original cs → RecordsInv laws stepped cs) →
-    (∀ n, n ≠ slotRecordId donor previous → n ≠ slotRecordId listener next → after n = cs n) →
-    LastRecords (runsLaw laws) prepared (after (slotRecordId listener next)) →
-    prepared.send.max = prepared.send.iss →
+    (RecordsInv laws original cs → RecordsInv laws final after) →
     TimeWaitTakenRecords mem laws config key original cs l h now input := by
   dsimp only
-  intro reads afterClock queue rows notBefore due atBefore onTimeBefore onTime carryRecords otherRecords ordinary unsent
+  intro reads afterClock queue rows notBefore due atBefore onTimeBefore onTime carryRecords
   have taken := take_general_accepted_handoff mem clockRead decode segment keep findDonor tick run
   have related := tcpTopRel_after_handoff before (slotRecordId donor previous)
     (slotRecordId listener next) (endsToPair accepted.ends) rx more input below
@@ -199,8 +195,7 @@ theorem public_handoff_of_accepted
   let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
     (endsToPair accepted.ends) rx more
   have records : RecordsStep mem laws config key original cs final ((l ++ beforeEvents) ++ events) :=
-    ⟨after, reads, rows, notBefore, due, fun old =>
-      AcceptedHandoff.records_after mem run (carryRecords old) otherRecords ordinary unsent⟩
+    ⟨after, reads, rows, notBefore, due, carryRecords⟩
   have atEvents : (tcpHostForm config.receive_bytes key).At rx.t events := handoff_at rx.t rfl
   have atAll := at_append atBefore atEvents
   have onTimeAll : OnTime (tcpHostForm config.receive_bytes key) l (beforeEvents ++ events) rx.t rx.t := by
