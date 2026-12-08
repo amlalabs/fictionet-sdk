@@ -472,6 +472,8 @@ local notation "handoffTo(" mem ", " s ", " rs ", " network ", " bytes ", " now
     dispatchAt(rs, pair, arr, origin) ∧
     fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded) ∧
     arrive.seg_of decoded (Slice.len bytes) = ok segment ∧
+    Tcp.find_for mem s network decoded.fields.source_port
+      decoded.fields.destination_port = ok (some origin) ∧
     Tcp.tick_row_for_take mem s origin now = ok (false, afterTick) ∧
     Tcp.time_wait_handoff mem afterTick origin network decoded.fields.source_port
       decoded.fields.destination_port segment decoded.options.mss 0#u32 =
@@ -652,7 +654,7 @@ private theorem take_general_dispatch_core {mem : memory.Memory M Bf Rn Rw Ow}
              have := target.symm.trans row
              injection this
            subst same
-           exact ⟨idx0, afterTick, decoded, sg, offers, hdisp, decode, hsg, htick, selected⟩
+           exact ⟨idx0, afterTick, decoded, sg, offers, hdisp, decode, hsg, hfind, htick, selected⟩
        cases found with
        | untaken find => subst hs; rw [hfind'] at find; cases ok_inj find
        | closed find => subst hs; rw [hfind'] at find; cases ok_inj find
