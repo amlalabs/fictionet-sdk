@@ -142,7 +142,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       reop.from_tw = false ∧
       c.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-      reop.saved.isSome = (if c.reopen.from_tw then false else c.reopen.saved.isSome) ∧
+      reop.prev_max = c.reopen.prev_max ∧
       sc.urgent = c.incarnation.send_cold.urgent ∧
       sc.urgent_active = (if c.incarnation.send_cold.urgent_active && (ack >= c.incarnation.send_cold.urgent) then false else c.incarnation.send_cold.urgent_active) ∧
       sc.rxt = c.incarnation.send_cold.rxt ∧ sc.path_mss = c.incarnation.send_cold.path_mss ∧
@@ -200,17 +200,10 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       ok uact := by dsimp only [uact]; split <;> rfl
   obtain ⟨sk, hsk_ok, hsk_inv, hsk_cap⟩ :=
     runs_prune_below_total lwE c.sacked ack (una.val + 1) c.incarnation.send.max.val hsacked (by omega) hack_le_max
-  have hreop : ∃ (tws : Option conn.Incarnation) (ftw : Bool),
-      (if c.reopen.from_tw then ok (none, false)
-       else ok (c.reopen.saved, c.reopen.from_tw)) = ok (tws, ftw) ∧
-      ftw = false ∧ tws.isSome = (if c.reopen.from_tw then false else c.reopen.saved.isSome) := by
-    cases hftw : c.reopen.from_tw with
-    | false => exact ⟨c.reopen.saved, false, by simp [hftw], rfl, rfl⟩
-    | true => exact ⟨none, false, by simp [hftw], rfl, rfl⟩
-  obtain ⟨tws, ftw, hreop_ok, hftw_f, htws_act⟩ := hreop
+  let reopened := { c.reopen with from_tw := false }
   let c0 : conn.Conn B E := { cleared with
     incarnation.retrans := { c.incarnation.retrans with r1_advised := false, retransmissions := 0#u8 },
-    reopen := { c.reopen with saved := tws, from_tw := ftw },
+    reopen := reopened,
     incarnation.send_cold := { cold with urgent_active := uact },
     sacked := sk }
   obtain ⟨rtt', minRtt, ka1, r, hsamp, hbound', on, off, observed⟩ :=
@@ -435,8 +428,8 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       rw [coldFrame.2.2.2.2.2.2.1]
       exact run
     simpa only [ackRttSample, c0, cleared] using observed tv replay
-  refine ⟨cm, rs2, cg3, rtt', minRtt, ka2, { c.reopen with saved := tws, from_tw := ftw }, sc3, sk, cb2,
-    ?_, hwf3, hbound', hsk_inv, hsk_cap, hdef.trans clearedDeferred, hftw_f, rfl, htws_act,
+  refine ⟨cm, rs2, cg3, rtt', minRtt, ka2, reopened, sc3, sk, cb2,
+    ?_, hwf3, hbound', hsk_inv, hsk_cap, hdef.trans clearedDeferred, rfl, rfl, rfl,
     hu3.trans (hu2.trans coldFrame.1), hua3.trans hua2,
     hrxt3.trans (hrxt2.trans coldFrame.2.2.1), hpm3.trans (hpm2.trans coldFrame.2.2.2.1),
     htba3.trans (htba2.trans coldFrame.2.2.2.2.1), htb3.trans (htb2.trans coldFrame.2.2.2.2.2.1),
@@ -446,7 +439,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       (if cold.urgent_active && (ack >= cold.urgent) then ok false else ok cold.urgent_active) =
         ok uact := by simpa only [coldFrame.1, coldFrame.2.1] using huact
   dsimp only [cleared]
-  simp only [urgentRun, bind_ok, hsk_ok, hreop_ok, uncurry_apply_pair]
+  simp only [urgentRun, bind_ok, hsk_ok, uncurry_apply_pair]
   change Std.bind (arrive.Conn.sample_from_ack iR iM eR eM c0 stamps ack) _ = _
   rw [hsamp, bind_ok]
   refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok (c.incarnation.congestion.recovery, was_fast))).trans ?_
@@ -487,7 +480,7 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       reop.from_tw = false ∧
       c.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-      reop.saved.isSome = (if c.reopen.from_tw then false else c.reopen.saved.isSome) ∧
+      reop.prev_max = c.reopen.prev_max ∧
       sc.urgent = c.incarnation.send_cold.urgent ∧
       sc.urgent_active = (if c.incarnation.send_cold.urgent_active && (ack >= c.incarnation.send_cold.urgent) then false else c.incarnation.send_cold.urgent_active) ∧
       sc.rxt = c.incarnation.send_cold.rxt ∧ sc.path_mss = c.incarnation.send_cold.path_mss ∧
