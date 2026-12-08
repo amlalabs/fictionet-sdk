@@ -617,9 +617,12 @@ theorem handoff_rows_inv
     (floor := handoff_floor_after run rows reads donorNamed listenerNamed donorRecord listenerRecord
       listenerAfter listenerEntries donorLog listenerLog otherAfter receipt boundary donorFloor)
   intro i row inc active reopened
-  rcases AcceptedHandoff.slot_cases mem run active.1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨nd, nl, _⟩
-  · exact (active.2.1 run.donor_closed).elim
-  · have listenerIdEq : slotRecordId listener accepted = listenerId := AcceptedHandoff.listener_record_id mem run
+  rcases AcceptedHandoff.slot_cases mem run active.1 with ⟨_, isClosed⟩ | ⟨isListener, isAccepted⟩ | ⟨nd, nl, _⟩
+  · subst row
+    exact (active.2.1 run.donor_closed).elim
+  · subst i
+    subst row
+    have listenerIdEq : slotRecordId listener accepted = listenerId := AcceptedHandoff.listener_record_id mem run
     have finalRecord : after (slotRecordId listener accepted) = listenerPre ++ [opened] := by
       rw [listenerIdEq]
       exact listenerAfter
@@ -651,8 +654,8 @@ theorem handoff_rows_inv
         rw [position, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at paired
         exact (otherListener (HostEv.conn.inj (Option.some.inj paired)).1.symm).elim
     · intro j n tag time _ seen closes
-      exact handoff_prior_donor_current reads donorNamed listenerNamed donorRecord listenerRecord
-        listenerAfter otherAfter listenerEntries seen closes
+      exact handoffRead_eq_of_current_key (handoff_prior_donor_current reads donorNamed listenerNamed
+        donorRecord listenerRecord listenerAfter otherAfter listenerEntries seen closes)
     · intro j _ n _
       have reading := handoff_prefix_record reads donorNamed listenerNamed donorRecord listenerRecord different
         (listenerAfter.trans (congrArg (fun opened => listenerPre ++ [opened]) openedEq))
