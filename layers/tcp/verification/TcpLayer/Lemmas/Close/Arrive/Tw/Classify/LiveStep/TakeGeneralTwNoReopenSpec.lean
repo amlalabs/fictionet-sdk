@@ -311,7 +311,7 @@ theorem heard_tw_go {B E : Type}
     have hut_v : userTimeoutVal ({ c with
         incarnation.keep_alive_owed := conn.KeepAlive.No, incarnation.probes_unanswered := 0#u8,
         incarnation.last_heard := now1, incarnation.keep_alive_from := now1, incarnation.last_keep_alive := seq.FAR } : conn.Conn B E) = seq.FAR := by
-      unfold userTimeoutVal
+      unfold userTimeoutVal TcpEffect.userTimeoutAt TcpEffect.inactive
       have hs : c.incarnation.state = .TimeWait := htw
       simp [hs, conn.Conn.state, conn.Conn.user_timeout_ms]
     have hidl : tm.idle = c.timers.idle :=

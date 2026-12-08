@@ -164,7 +164,7 @@ export TcpLayerTier1 (time_wait_due_spec)
 
 /-! ## 5. `alive.Conn.user_timeout_deadline`, `arm_idle`, `keep_alive_due` -/
 
-private theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
+theorem userTimeoutAt_val_eq {B E : Type} (row : conn.Conn B E)
     (hiss : HasFourTuple row.incarnation.state → row.incarnation.send.iss.val ≤ row.incarnation.send.una.val) :
     (TcpEffect.userTimeoutAt row).val = userTimeoutDeadline row := by
   unfold TcpEffect.userTimeoutAt userTimeoutDeadline
@@ -510,3 +510,49 @@ theorem check_retrans_r1_r2_spec {B E : Type}
 #print axioms check_retrans_r1_r2_spec
 
 end TcpLayerTopTimersTickRow
+
+namespace TcpLayerTopCloseArriveSpec
+
+variable {B E : Type}
+  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-- The user timeout read by idle arming. -/
+abbrev userTimeoutVal (c : conn.Conn B E) : U64 := TcpEffect.userTimeoutAt c
+
+/-- The keep-alive deadline read by idle arming. -/
+abbrev keepAliveVal (c : conn.Conn B E) : U64 := TcpEffect.keepAliveAt c
+
+theorem user_timeout_deadline_general_spec (c : conn.Conn B E) :
+    alive.Conn.user_timeout_deadline iR iM eR eM c = ok (userTimeoutVal c) :=
+  TcpEffect.user_timeout_deadline_eq iR iM eR eM c
+
+theorem keepAliveVal_val_eq_keepAliveDeadline (c : conn.Conn B E) :
+    (keepAliveVal c).val = keepAliveDeadline c :=
+  TcpLayerTopTimersTickRow.keepAliveAt_val_eq c
+
+theorem userTimeoutVal_val_eq_userTimeoutDeadline (c : conn.Conn B E)
+    (hiss_le : c.send.iss.val ≤ c.send.una.val) :
+    (userTimeoutVal c).val = userTimeoutDeadline c :=
+  TcpLayerTopTimersTickRow.userTimeoutAt_val_eq c (fun _ => hiss_le)
+
+theorem arm_idle_general_spec (c : conn.Conn B E) :
+    ∃ idl w : U64,
+      alive.Conn.arm_idle iR iM eR eM c =
+        ok { c with
+          incarnation.timers := { c.incarnation.timers with idle := idl, wake := w },
+          incarnation.keep_alive_at := keepAliveVal c,
+          incarnation.user_timeout_at := userTimeoutVal c } ∧
+      idl.val = min (keepAliveVal c).val (userTimeoutVal c).val ∧
+      w.val = min c.incarnation.timers.retransmit.val
+        (min c.incarnation.timers.ack.val
+          (min c.incarnation.timers.time_wait.val
+            (min c.incarnation.timers.persist.val idl.val))) := by
+  refine ⟨TcpEffect.idleAt c, TcpEffect.wakeOf { c.incarnation.timers with idle := TcpEffect.idleAt c }, ?_, ?_, ?_⟩
+  · rw [TcpEffect.arm_idle_eq]
+    rfl
+  · unfold TcpEffect.idleAt
+    exact TcpEffect.lesser_val _ _
+  · exact TcpEffect.wakeOf_val { c.incarnation.timers with idle := TcpEffect.idleAt c }
+
+end TcpLayerTopCloseArriveSpec
