@@ -156,9 +156,16 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-        (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened) :
+        (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened
+        (hostStaleOffer (toHostLog (l ++ procEv nm inc.pair x m :: rest))
+          (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) nm
+          (procInc inc (Entry.received x m :: es)))
+        (hostHandedOff (toHostLog (l ++ procEv nm inc.pair x m :: rest))
+          (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) nm
+          (procInc inc (Entry.received x m :: es)))) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) := by
@@ -195,7 +202,7 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
   obtain ⟨net, hnet, hown, -⟩ := hR9 inc (List.mem_append_right _ (List.mem_singleton_self _))
   rw [hlog, hinc']
   refine hostReads_append_live hR hnm hcs (t := x.t) (List.cons_ne_nil _ _) htime ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_
+    ?_ ?_ ?_ complete ?_ ?_ ?_
   · -- times
     intro y hy
     rcases List.mem_cons.mp hy with rfl | hy
@@ -254,8 +261,13 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
         e = .received x ∨ ∃ t, e = .cwndReduced t :=
       fun e he => (mem_proj_burst (fun e' he' => hburst e' (List.mem_of_mem_take he')) e he).1
     exact ⟨ended_append_burst hact hend hq, phase_append_ne_start hph⟩
-  · -- the extended log meets the connection's rules
+  · apply TcpLayerTopRecoverable.HandoffIssChange.of_eq
     rw [← hinc']
+    show (sndState inc.agreed (proj (entries (procInc inc (Entry.received x m :: es)).log))).iss = _
+    rw [procInc_entries, Uniq.proj_append]
+    exact sndState_iss_append_burst inc.agreed inc.proto (fun e he => (hPev e he).1)
+  · -- the extended log meets the connection's rules
+    rw [← hinc', ← hlog]
     refine ⟨net, hnet, fun e he => ?_, ?_⟩
     · rcases List.mem_append.mp he with he | he
       · exact hown e he
