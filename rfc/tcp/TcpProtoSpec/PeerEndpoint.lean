@@ -453,7 +453,7 @@ theorem peerWit_valid :
    peerWit_abortClose, peerWit_refused, peerWit_closeCall,
    peerWit_lossDetected, peerWit_synRequiresOpen, peerWit_userTimeout, peerWit_reportSound,
    peerWit_timestampOffer,
-   peerWit_challengeThrottle, peerWit_isnClockDriven, fun i _ close => by peer_at i close⟩
+   peerWit_challengeThrottle, (fun _ => peerWit_isnClockDriven), fun i _ close => by peer_at i close⟩
 
 theorem peerWit_noPending : NoPendingEndpointObligations ecfg peerAgreed peerWit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by peer_at i h, ?_, fun i t h => by peer_at i h,

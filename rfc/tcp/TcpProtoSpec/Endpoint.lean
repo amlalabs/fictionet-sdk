@@ -1237,8 +1237,16 @@ def passiveSynOffer (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) :
          a connection in the SYN-RECEIVED state).
 -/
 
+/-- An arrival that silently drops a bare initial non-RST `<SYN>` in
+`TIME-WAIT`: the exact arrival whose RFC 6191 §2 decision reads the host's
+matching listener offer (falling back to the TIME-WAIT row's offer when none
+matches). -/
+def isTwSynDrop (a : Agreed) (p : List Event) (x : Rx) : Bool :=
+  timeWait a p && x.seg.isInitialSyn && !x.seg.header.flags.rst && decide (x.d.action = .dropSilent)
+
 /-- This side's Timestamps setting binds what it sends and what it decides
-with (RFC 6191 §2, RFC 7323 §3.2, RFC 9293 §3.7.1).
+with (RFC 6191 §2, RFC 7323 §3.2, RFC 9293 §3.7.1), with a host-supplied
+offer observation `staleOffer i` reserved strictly for `isTwSynDrop` arrivals.
 
 * On a connection that never sent an initial <SYN>, the first <SYN,ACK>
   carries the Timestamps option exactly when the peer's <SYN> carried it
@@ -1246,8 +1254,11 @@ with (RFC 6191 §2, RFC 7323 §3.2, RFC 9293 §3.7.1).
   the option presence of the first <SYN,ACK>.
 * An arrival in TIME-WAIT, or an initial <SYN> answered with a reset at
   `Phase.start` (`noSendRoom`), observes the current offer from the calls
-  before it. RFC 6191 and `ActionOk` read that observation. -/
-def TimestampOfferOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Prop :=
+  before it; when it is a bare initial non-RST <SYN> silently dropped in
+  TIME-WAIT (`isTwSynDrop`), `(staleOffer i).getD ...` supplies the matching
+  listener's offer (or falls back to the row's offer when `none`). -/
+def TimestampOfferOkWith (staleOffer : Nat → List (Option Bool))
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Prop :=
   (∀ j x m, tr[j]? = some (.sent x m) → x.seg.isSynAck = true →
     !(ourSyns (proj (tr.take j))).any (·.isInitialSyn) = true →
     ∀ s, peerInitialSyn (proj (tr.take j)) = some s →
@@ -1259,18 +1270,82 @@ def TimestampOfferOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) 
     (timeWait a (proj (tr.take i)) = true ∨
       (phase a (proj (tr.take i)) = .start ∧ x.seg.isInitialSyn = true ∧
         x.d.action = .replyRst)) →
-    x.d.timestampOffer = tsOfferSetting a (tr.take i) reopened)
+    if isTwSynDrop a (proj (tr.take i)) x then
+      match staleOffer i with
+      | [] => x.d.timestampOffer = tsOfferSetting a (tr.take i) reopened
+      | opts => ∀ o ∈ opts, x.d.timestampOffer = o.getD (tsOfferSetting a (tr.take i) reopened)
+    else x.d.timestampOffer = tsOfferSetting a (tr.take i) reopened)
+
+/-- Canonical `TimestampOfferOk` for standalone endpoint traces: no external
+listener offer overrides TIME-WAIT row settings. -/
+def TimestampOfferOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Prop :=
+  TimestampOfferOkWith (fun _ => []) a tr reopened
+
+/-- Agreement on `staleOffer` at every `isTwSynDrop` index preserves
+`TimestampOfferOkWith`. -/
+theorem timestampOfferOkWith_congr {s₁ s₂ : Nat → List (Option Bool)}
+    {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (hagree : ∀ i x m, tr[i]? = some (.received x m) →
+      isTwSynDrop a (proj (tr.take i)) x = true → s₁ i = s₂ i) :
+    TimestampOfferOkWith s₁ a tr reopened ↔ TimestampOfferOkWith s₂ a tr reopened := by
+  constructor <;> intro h <;> refine ⟨h.1, fun i x m hi hcond => ?_⟩
+  · have h2 := h.2 i x m hi hcond
+    by_cases hdrop : isTwSynDrop a (proj (tr.take i)) x = true
+    · simp only [hdrop, ↓reduceIte, ← hagree i x m hi hdrop] at h2 ⊢; exact h2
+    · simp only [hdrop, Bool.false_eq_true, ↓reduceIte] at h2 ⊢; exact h2
+  · have h2 := h.2 i x m hi hcond
+    by_cases hdrop : isTwSynDrop a (proj (tr.take i)) x = true
+    · simp only [hdrop, ↓reduceIte, hagree i x m hi hdrop] at h2 ⊢; exact h2
+    · simp only [hdrop, Bool.false_eq_true, ↓reduceIte] at h2 ⊢; exact h2
+
+/-- When every supplied `staleOffer` element at `isTwSynDrop` arrivals is
+`none` (e.g., no matching listener exists on the host),
+`TimestampOfferOkWith staleOffer` is equivalent to canonical
+`TimestampOfferOk`. -/
+theorem timestampOfferOkWith_iff_of_all_none {s : Nat → List (Option Bool)}
+    {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+    (hnone : ∀ i x m, tr[i]? = some (.received x m) →
+      isTwSynDrop a (proj (tr.take i)) x = true → ∀ o ∈ s i, o = none) :
+    TimestampOfferOkWith s a tr reopened ↔ TimestampOfferOk a tr reopened := by
+  constructor <;> intro h <;> refine ⟨h.1, fun i x m hi hcond => ?_⟩
+  · have h2 := h.2 i x m hi hcond
+    by_cases hdrop : isTwSynDrop a (proj (tr.take i)) x = true
+    · simp only [hdrop, ↓reduceIte] at h2 ⊢
+      cases hs : s i with
+      | nil => rw [hs] at h2; exact h2
+      | cons o os =>
+        rw [hs] at h2
+        have ho := h2 o List.mem_cons_self
+        rw [hnone i x m hi hdrop o (by simp [hs])] at ho
+        exact ho
+    · simp only [hdrop, Bool.false_eq_true, ↓reduceIte] at h2 ⊢; exact h2
+  · have h2 := h.2 i x m hi hcond
+    by_cases hdrop : isTwSynDrop a (proj (tr.take i)) x = true
+    · simp only [hdrop, ↓reduceIte] at h2 ⊢
+      cases hs : s i with
+      | nil => exact h2
+      | cons o os =>
+        intro o' ho'
+        rw [hnone i x m hi hdrop o' (by rw [hs]; exact ho')]
+        exact h2
+    · simp only [hdrop, Bool.false_eq_true, ↓reduceIte] at h2 ⊢; exact h2
 
 /-- An entry that is neither a <SYN,ACK> sent nor a segment arriving in
 TIME-WAIT or answered with a `.start` reset under another setting keeps
-`TimestampOfferOk`. -/
-theorem timestampOfferOk_snoc {a : Agreed} {tr : List (Entry Message)} {r : Bool}
+`TimestampOfferOkWith`. -/
+theorem timestampOfferOkWith_snoc {staleOffer : Nat → List (Option Bool)}
+    {a : Agreed} {tr : List (Entry Message)} {r : Bool}
     {e : Entry Message} (he : ∀ x m, e = .sent x m → x.seg.isSynAck = false)
     (hr : ∀ x m, e = .received x m →
       (timeWait a (proj tr) = true ∨
         (phase a (proj tr) = .start ∧ x.seg.isInitialSyn = true ∧ x.d.action = .replyRst)) →
-      x.d.timestampOffer = tsOfferSetting a tr r)
-    (h : TimestampOfferOk a tr r) : TimestampOfferOk a (tr ++ [e]) r := by
+      if isTwSynDrop a (proj tr) x then
+        match staleOffer tr.length with
+        | [] => x.d.timestampOffer = tsOfferSetting a tr r
+        | opts => ∀ o ∈ opts, x.d.timestampOffer = o.getD (tsOfferSetting a tr r)
+      else x.d.timestampOffer = tsOfferSetting a tr r)
+    (h : TimestampOfferOkWith staleOffer a tr r) :
+    TimestampOfferOkWith staleOffer a (tr ++ [e]) r := by
   have hidx : ∀ k (y : Entry Message), (tr ++ [e])[k]? = some y →
       (k < tr.length ∧ tr[k]? = some y ∧ (tr ++ [e]).take k = tr.take k) ∨
         (k = tr.length ∧ y = e ∧ (tr ++ [e]).take k = tr) := by
@@ -1290,25 +1365,47 @@ theorem timestampOfferOk_snoc {a : Agreed} {tr : List (Entry Message)} {r : Bool
       exact h.1 j x m hj' hsa hpass s hs
     · rw [he x m hjx.symm] at hsa
       cases hsa
-  · rcases hidx i _ hi with ⟨_, hi', htake⟩ | ⟨_, hix, htake⟩
+  · rcases hidx i _ hi with ⟨_, hi', htake⟩ | ⟨rfl, hix, htake⟩
     · rw [htake] at htw ⊢
       exact h.2 i x m hi' htw
     · rw [htake] at htw ⊢
       exact hr x m hix.symm htw
+
+/-- An entry that is neither a <SYN,ACK> sent nor a segment arriving in
+TIME-WAIT or answered with a `.start` reset under another setting keeps
+`TimestampOfferOk`. -/
+theorem timestampOfferOk_snoc {a : Agreed} {tr : List (Entry Message)} {r : Bool}
+    {e : Entry Message} (he : ∀ x m, e = .sent x m → x.seg.isSynAck = false)
+    (hr : ∀ x m, e = .received x m →
+      (timeWait a (proj tr) = true ∨
+        (phase a (proj tr) = .start ∧ x.seg.isInitialSyn = true ∧ x.d.action = .replyRst)) →
+      x.d.timestampOffer = tsOfferSetting a tr r)
+    (h : TimestampOfferOk a tr r) : TimestampOfferOk a (tr ++ [e]) r :=
+  timestampOfferOkWith_snoc he (fun x m hx htw => by simp [hr x m hx htw]) h
+
+/-- Entries none of which is a <SYN,ACK> sent or a segment received keep
+`TimestampOfferOkWith`. -/
+theorem timestampOfferOkWith_append {staleOffer : Nat → List (Option Bool)}
+    {a : Agreed} {tr : List (Entry Message)} {r : Bool}
+    {es : List (Entry Message)}
+    (hes : ∀ e ∈ es, (∀ x m, e = .sent x m → x.seg.isSynAck = false) ∧ ∀ x m, e ≠ .received x m)
+    (h : TimestampOfferOkWith staleOffer a tr r) :
+    TimestampOfferOkWith staleOffer a (tr ++ es) r := by
+  induction es generalizing tr with
+  | nil => simpa using h
+  | cons e es ih =>
+    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
+    exact ih (fun e' he' => hes e' (List.mem_cons_of_mem _ he'))
+      (timestampOfferOkWith_snoc (hes e (by simp)).1
+        (fun x m hx => absurd hx ((hes e (by simp)).2 x m)) h)
 
 /-- Entries none of which is a <SYN,ACK> sent or a segment received keep
 `TimestampOfferOk`. -/
 theorem timestampOfferOk_append {a : Agreed} {tr : List (Entry Message)} {r : Bool}
     {es : List (Entry Message)}
     (hes : ∀ e ∈ es, (∀ x m, e = .sent x m → x.seg.isSynAck = false) ∧ ∀ x m, e ≠ .received x m)
-    (h : TimestampOfferOk a tr r) : TimestampOfferOk a (tr ++ es) r := by
-  induction es generalizing tr with
-  | nil => simpa using h
-  | cons e es ih =>
-    rw [show tr ++ e :: es = (tr ++ [e]) ++ es by simp]
-    exact ih (fun e' he' => hes e' (List.mem_cons_of_mem _ he'))
-      (timestampOfferOk_snoc (hes e (by simp)).1
-        (fun x m hx => absurd hx ((hes e (by simp)).2 x m)) h)
+    (h : TimestampOfferOk a tr r) : TimestampOfferOk a (tr ++ es) r :=
+  timestampOfferOkWith_append hes h
 
 /- RFC 9293 §3.8.3, verbatim:
 
@@ -6442,14 +6539,15 @@ application MUST be informed whether it closed normally or was aborted
 (MUST-12)." A reset by the peer's <RST> is reported as an abort, or as
 "connection refused" in SYN-RECEIVED after an active OPEN (§3.10.7.4,
 `resetReport`); the deletion that ends the FIN handshake (LAST-ACK,
-TIME-WAIT) as a normal close. The report is part of the response
+TIME-WAIT, at its timeout or its hand-off) as a normal close. The report is part of the response
 (`inResponse`): the RFC gives it no place among the rest. -/
 def CloseReportOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i, i + 1 < tr.length →
     (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
       ∃ k t, inResponse tr i k = true ∧
         tr[k]? = some (.report t (resetReport a (proj (tr.take i))))) ∧
-    (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
+    (∀ t c, tr[i]? = some (.wire (.closed t c)) →
+      (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) →
       ∃ k t', inResponse tr i k = true ∧ tr[k]? = some (.report t' .closedNormally))
 
 /- RFC 9293 §3.10.8, verbatim:
@@ -8371,7 +8469,7 @@ theorem ChallengeThrottleOk.snoc_nonReceive
 /-- Reverse soundness of upward `Report` entries (RFC 9293 §§3.6 MUST-12,
 3.8.3 MUST-20, 3.8.5 MUST-32/33, 3.9.1.8 MUST-47, 3.10.4, 3.10.8):
 every `.report t r` must be backed by the corresponding qualifying event:
-* `.closedNormally`: in the response to `.wire (.closed _ .finished)` or `.timeWaitDone`;
+* `.closedNormally`: in the response to `.wire (.closed _ .finished)`, `.timeWaitDone` or `.handOff`;
 * `.aborted`: in the response to a peer `.reset`, `.wire (.closed _ .abort)`,
   `.wire (.closed _ .timeout)`, `.user _ .abort`, or `.reclaimed`;
 * `.refused`: in the response to a peer `.reset` taken in SYN-RECEIVED;
@@ -8394,7 +8492,7 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
     match r with
     | .closedNormally =>
       ∃ j tc c, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
-        (c = .finished ∨ c = .timeWaitDone)
+        (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)
     | .aborted =>
       (∃ j x m, inResponse tr j i = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset) ∨
       (∃ j tc, inResponse tr j i = true ∧ tr[j]? = some (.wire (.closed tc .abort))) ∨
@@ -8478,11 +8576,37 @@ theorem IsnClockDrivenOk.snoc_nonSend
     cases e <;> dsimp only
     exact (notSent _ _ rfl).elim
 
+/-- Host-scoped relaxation of `IsnClockDrivenOk`: the first SYN (or SYN,ACK)
+of a fresh/passive connection opened directly from a completed TIME-WAIT hand-off
+(`handedOff = true`) selects an ISS larger than the old connection's (`ReopenIsnOk`,
+RFC 9293 §3.6.1 MAY-2) rather than the un-clamped ISN formula. Standalone traces
+and un-handed connections default to `handedOff = false`, keeping `IsnClockDrivenOk`. -/
+def IsnClockDrivenOkWith (handedOff : Bool) (net : Network) (cfg : LocalConfig)
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) : Prop :=
+  handedOff = false → IsnClockDrivenOk net cfg a tr reopened
+
+theorem isnClockDrivenOkWith_false_iff (net : Network) (cfg : LocalConfig)
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) :
+    IsnClockDrivenOkWith false net cfg a tr reopened ↔
+      IsnClockDrivenOk net cfg a tr reopened :=
+  ⟨fun h => h rfl, fun h _ => h⟩
+
+/-- A non-send entry leaves all initial sequence choices unchanged under `IsnClockDrivenOkWith`. -/
+theorem IsnClockDrivenOkWith.snoc_nonSend
+    {handedOff : Bool} {net : Network} {cfg : LocalConfig} {a : Agreed}
+    {tr : List (Entry Message)} {e : Entry Message} {reopened : Bool}
+    (h : IsnClockDrivenOkWith handedOff net cfg a tr reopened)
+    (notSent : ∀ x m, e ≠ .sent x m) :
+    IsnClockDrivenOkWith handedOff net cfg a (tr ++ [e]) reopened :=
+  fun hf => (h hf).snoc_nonSend notSent
+
 /-- A correct endpoint log: its protocol log is a `TcpProtoSpec.ValidTrace`,
 and the endpoint's values and observations meet the MUST rules above. -/
 def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
-    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false)
+    (staleOffer : Nat → List (Option Bool) := fun _ => [])
+    (handedOff : Bool := false) : Prop :=
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
   (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTrace cfgOf secret net tolPpm a (proj tr) ∧
@@ -8499,8 +8623,8 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   AbortCloseOk net a tr (if (cfgOf secret).keepAliveAbortRst then some cfg else none) ∧
     RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
-  TimestampOfferOk a tr reopened ∧
-  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened ∧
+  TimestampOfferOkWith staleOffer a tr reopened ∧
+  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOkWith handedOff net (cfgOf secret) a tr reopened ∧
   OrphanCloseOk cfg a tr
 
 /- RFC 9293 §3.10.8, verbatim:
@@ -8598,7 +8722,8 @@ timeout expiry RFC 9293 §3.10.8). -/
 def NoPendingEndpointObligations (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
     (reopened : Bool := false) : Prop :=
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length) ∧
-  (∀ i t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
+  (∀ i t c, tr[i]? = some (.wire (.closed t c)) →
+    (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) →
     i + 1 < tr.length) ∧
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
     let p := proj (tr.take i)
@@ -8658,8 +8783,10 @@ application's CLOSE and ABORT carried out, every expiry of the retransmission
 timer answered, and the SYN of an active OPEN sent (`ActiveOpenSentOk`). -/
 def EndpointFinished {Secret : Type} (cfgOf : Secret → LocalConfig)
     (secret : Secret) (net : Network) (tolPpm : Nat) (cfg : EndpointConfig)
-    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
-  EndpointTrace cfgOf secret net tolPpm cfg a tr reopened ∧
+    (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false)
+    (staleOffer : Nat → List (Option Bool) := fun _ => [])
+    (handedOff : Bool := false) : Prop :=
+  EndpointTrace cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff ∧
   ValidFinishedTrace cfgOf secret net tolPpm a (proj tr) ∧
   NoPendingEndpointObligations cfg a tr reopened ∧
   (tr.any Entry.closeCall = true → (ourFinSeq (proj tr)).isSome = true ∨ ended (proj tr) = true) ∧

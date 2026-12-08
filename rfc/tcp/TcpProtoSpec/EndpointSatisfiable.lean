@@ -726,7 +726,7 @@ theorem wit_reportSound : ReportSoundOk ecfg agreed wit := by
   intro i t r h
   wit_at i h
   obtain ⟨rfl, rfl⟩ := h
-  exact ⟨19, twEnd, .timeWaitDone, by decide +kernel, rfl, Or.inr rfl⟩
+  exact ⟨19, twEnd, .timeWaitDone, by decide +kernel, rfl, Or.inr (Or.inl rfl)⟩
 
 /-- The active side sends no <SYN,ACK>. -/
 theorem wit_timestampOffer : TimestampOfferOk agreed wit false := by
@@ -764,7 +764,7 @@ theorem wit_valid :
    wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData,
    wit_abortClose, wit_refused, wit_closeCall,
    wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound, wit_timestampOffer, wit_challengeThrottle,
-   wit_isnClockDriven, fun i _ close => by wit_at i close⟩
+   (fun _ => wit_isnClockDriven), fun i _ close => by wit_at i close⟩
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,

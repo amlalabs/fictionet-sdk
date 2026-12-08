@@ -29,6 +29,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
 | 9293 §3.6 | Retain active-close state for twice the segment lifetime, restarted by the peer's retransmitted FIN | `CloseOk`, `timeWait`, `twAnchor`, `restartsTimeWait` |
 | 9293 §3.6 | Reopen from TIME-WAIT only with a larger ISN, returning to TIME-WAIT on an old duplicate SYN (MAY-2) | `ReopenOk`, `ReopenIsnOk` |
+| 9293 §3.6; 6191 §2; 1122 §4.2.2.13 | End TIME-WAIT early only to hand a SYN that may reopen it to a record in LISTEN, whose ISS is larger | `CloseCause.handOff`, `CloseOk`, `twSynMayReopen`; the host rule `HostForm.HandOffsOk` |
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
 | 9293 §3.7.1 | Use the family-specific MSS when no offer exists | `defaultSendMss`, `sendMssNow` |
 | 9293 §3.7.1 | Bound payload by peer and local transport limits | `effSndMss`, `SegmentSizeOk`, `SendOk` |
@@ -2207,6 +2208,11 @@ inductive CloseCause where
   /-- A validated hard ICMP error ends an opening connection. A passive
   record is eligible to return to LISTEN. -/
   | hardIcmp (passive : Bool)
+  /-- TIME-WAIT ends to hand a <SYN> that may reopen the connection (RFC 9293
+  §3.6.1 MAY-2, RFC 6191 §2, `twSynMayReopen`) to a record in LISTEN, which
+  takes it as a new connection with a larger ISS. The host rule that ties
+  the deletion to that SYN is `HostForm.HandOffsOk`. -/
+  | handOff
 deriving DecidableEq, Repr
 
 /-- One entry of the log. -/
@@ -5795,6 +5801,34 @@ theorem synSentUnsentEcho_guard_false {cfg : LocalConfig} {p : List Event} {x : 
   rw [echo enabled] at unsent
   cases unsent
 
+/- RFC 1122 §4.2.2.13, verbatim:
+
+            When a connection is closed actively, it MUST linger in
+            TIME-WAIT state for a time 2xMSL (Maximum Segment
+            Lifetime).  However, it MAY accept a new SYN from the
+            remote TCP to reopen the connection directly from TIME-WAIT
+            state, if it:
+
+            (1)  assigns its initial sequence number for the new
+                 connection to be larger than the largest sequence
+                 number it used on the previous connection incarnation,
+                 and
+
+            (2)  returns to TIME-WAIT state if the SYN turns out to be
+                 an old duplicate.
+-/
+
+/-- A <SYN> `s` that may reopen the connection in TIME-WAIT after `p`, for a
+new incarnation whose <SYN,ACK> carries Timestamps when `tsForNew` and `s`
+does (RFC 9293 §3.6.1 MAY-2, RFC 6191 §2): an initial <SYN> without RST
+whose sequence number is above the peer's FIN, or one RFC 6191 §2 honors
+(`rfc6191Honor`). Where it is handed to a record in LISTEN (`CloseCause.handOff`,
+`HostForm.HandOffsOk`), the new incarnation is that record's, so `tsForNew` is
+its offer. -/
+def twSynMayReopen (tsForNew : Bool) (a : Agreed) (p : List Event) (s : Segment) : Bool :=
+  timeWait a p && s.isInitialSyn && !s.header.flags.rst &&
+    ((peerFinSeq a p).any (fun fin => lt32 fin s.header.seq) || rfc6191Honor tsForNew a p s)
+
 /-- A <SYN> that may reopen a connection in TIME-WAIT (RFC 9293 §3.6.1
 MAY-2, RFC 6191 §2) reopens it (`RxAction.reopen`), or, by the named
 exception of `noSendRoom` (RFC 9293 §3.7.1), when the new incarnation's
@@ -7453,7 +7487,16 @@ def SendOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
   timer.
 * The user's CLOSE: in LISTEN or SYN-SENT (§3.10.4), the phases before
   this side processed any segment (`phase` `.start` or `.synSent`); the
-  endpoint log ties it to the CLOSE call (`CloseCallOk`). -/
+  endpoint log ties it to the CLOSE call (`CloseCallOk`).
+* The hand-off: in TIME-WAIT, before the 2 MSL of MUST-13 run out, to hand
+  a <SYN> that may reopen the connection to a record in LISTEN (RFC 9293
+  §3.6.1 MAY-2, RFC 6191 §2, RFC 1122 §4.2.2.13). Of MAY-2's two
+  conditions, (1), the larger ISS, holds of the listener's new connection;
+  (2), returning to TIME-WAIT if the SYN turns out to be an old duplicate,
+  is given up: the TIME-WAIT record has ended, and the new connection
+  returns to LISTEN (§3.10.7.4), as Linux does (`tcp_timewait_state_process`,
+  `TCP_TW_SYN`). The host rule `HostForm.HandOffsOk` ties the deletion to
+  that SYN, the listener and the ISS. -/
 def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .abort => abortMayRst a p = true → pendingAbort a p = true
   | .timeout => timeWait a p = false
@@ -7463,6 +7506,7 @@ def CloseOk (a : Agreed) (p : List Event) (t : Nat) : CloseCause → Prop
   | .userClose => phase a p = .start ∨ phase a p = .synSent
   | .toListenTimeout => relistens a p = true
   | .hardIcmp _ => phase a p = .synSent ∨ phase a p = .synReceived
+  | .handOff => timeWait a p = true
 
 /- RFC 9293 §3.10.7.4, verbatim:
 

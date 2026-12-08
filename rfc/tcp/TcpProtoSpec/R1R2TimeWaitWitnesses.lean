@@ -1122,38 +1122,69 @@ private def nextPassiveSyn (initial : Bool) : Rx :=
 private theorem passive_time_wait_reads_future_offer (initial : Bool) :
     TimestampOfferOk (futureOfferAgreed initial)
       (passiveTimeWaitTrace initial ++ [.received (nextPassiveSyn initial) rMore]) false := by
-  refine ⟨?_, ?_⟩
-  · intro j x m hj hsa _ s hs
-    have hlt : j < 11 := List.getElem?_eq_some_iff.1 hj |>.1
-    rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
-        j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 by omega) with
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp only [passiveTimeWaitTrace, listenTr, List.cons_append, List.nil_append,
-        List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
-        Entry.sent.injEq] at hj
-    all_goals
-      obtain ⟨rfl, rfl⟩ := hj
-    · have peer : peerInitialSyn
-          (proj ((passiveTimeWaitTrace initial ++ [Entry.received (nextPassiveSyn initial) rMore]).take 3)) =
-          some (lSyn true).seg := by cases initial <;> decide +kernel
-      rw [peer] at hs
-      cases hs
-      cases initial <;> decide +kernel
-    · exact absurd hsa (by cases initial <;> decide +kernel)
-    · exact absurd hsa (by cases initial <;> decide +kernel)
-  · intro i x m hi htw
-    have hlt : i < 11 := List.getElem?_eq_some_iff.1 hi |>.1
-    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
-        i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-      simp only [passiveTimeWaitTrace, listenTr, List.cons_append, List.nil_append,
-        List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
-        Entry.received.injEq] at hi
-    all_goals obtain ⟨rfl, rfl⟩ := hi
-    · exact absurd htw (by cases initial <;> decide +kernel)
-    · exact absurd htw (by cases initial <;> decide +kernel)
-    · exact absurd htw (by cases initial <;> decide +kernel)
-    · cases initial <;> decide +kernel
+  cases initial
+  · refine ⟨?_, ?_⟩
+    · intro j x m hj hsa _ s hs
+      have hlt : j < 11 := List.getElem?_eq_some_iff.1 hj |>.1
+      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
+          j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp only [passiveTimeWaitTrace, listenTr, List.cons_append, List.nil_append,
+          List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+          Entry.sent.injEq] at hj
+      all_goals obtain ⟨rfl, rfl⟩ := hj
+      · have peer : peerInitialSyn
+            (proj ((passiveTimeWaitTrace false ++ [Entry.received (nextPassiveSyn false) rMore]).take 3)) =
+            some (lSyn true).seg := by decide +kernel
+        rw [peer] at hs
+        cases hs
+        decide +kernel
+      · exact absurd hsa (by decide +kernel)
+      · exact absurd hsa (by decide +kernel)
+    · intro i x m hi htw
+      dsimp only [TimestampOfferOk, TimestampOfferOkWith] at *
+      have hlt : i < 11 := List.getElem?_eq_some_iff.1 hi |>.1
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
+          i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp only [passiveTimeWaitTrace, listenTr, List.cons_append, List.nil_append,
+          List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+          Entry.received.injEq] at hi
+      · obtain ⟨rfl, rfl⟩ := hi; exact absurd htw (by decide +kernel)
+      · obtain ⟨rfl, rfl⟩ := hi; exact absurd htw (by decide +kernel)
+      · obtain ⟨rfl, rfl⟩ := hi; exact absurd htw (by decide +kernel)
+      · obtain ⟨rfl, rfl⟩ := hi; decide +kernel
+  · refine ⟨?_, ?_⟩
+    · intro j x m hj hsa _ s hs
+      have hlt : j < 11 := List.getElem?_eq_some_iff.1 hj |>.1
+      rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨
+          j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 ∨ j = 10 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp only [passiveTimeWaitTrace, listenTr, List.cons_append, List.nil_append,
+          List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+          Entry.sent.injEq] at hj
+      all_goals obtain ⟨rfl, rfl⟩ := hj
+      · have peer : peerInitialSyn
+            (proj ((passiveTimeWaitTrace true ++ [Entry.received (nextPassiveSyn true) rMore]).take 3)) =
+            some (lSyn true).seg := by decide +kernel
+        rw [peer] at hs
+        cases hs
+        decide +kernel
+      · exact absurd hsa (by decide +kernel)
+      · exact absurd hsa (by decide +kernel)
+    · intro i x m hi htw
+      dsimp only [TimestampOfferOk, TimestampOfferOkWith] at *
+      have hlt : i < 11 := List.getElem?_eq_some_iff.1 hi |>.1
+      rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
+          i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 by omega) with
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp only [passiveTimeWaitTrace, listenTr, List.cons_append, List.nil_append,
+          List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+          Entry.received.injEq] at hi
+      · obtain ⟨rfl, rfl⟩ := hi; exact absurd htw (by decide +kernel)
+      · obtain ⟨rfl, rfl⟩ := hi; exact absurd htw (by decide +kernel)
+      · obtain ⟨rfl, rfl⟩ := hi; exact absurd htw (by decide +kernel)
+      · obtain ⟨rfl, rfl⟩ := hi; decide +kernel
 
 /-- After offering Timestamps on the first <SYN,ACK>, a subsequent request
 disables them for the later TIME-WAIT decision. -/
@@ -1299,5 +1330,34 @@ theorem passive_syn_ack_retry_cannot_change_timestamp_presence (initial : Bool) 
     (by cases initial <;> decide +kernel)
   revert retry
   cases initial <;> decide +kernel
+
+/-! ## TIME-WAIT hand-off (RFC 9293 §3.6.1 MAY-2, RFC 6191 §2, RFC 1122 §4.2.2.13) -/
+
+/-- **Positive.** In TIME-WAIT (`c4ActiveTr`, the peer's FIN at 5001) the
+connection may end by the hand-off (`CloseCause.handOff`), for a <SYN> above
+the peer's FIN whatever the listener's offer, or for one below it that RFC 6191
+§2 honors for a new incarnation with Timestamps (`twSynMayReopen`). -/
+theorem handOff_allowed_in_time_wait :
+    CloseOk agreed (proj c4ActiveTr) 60 .handOff ∧
+    twSynMayReopen false agreed (proj c4ActiveTr) (twSyn 6000 none .process).seg = true ∧
+    twSynMayReopen true agreed (proj c4ActiveTr) (twSyn 4000 (some 7) .process).seg = true := by
+  refine ⟨?_, by decide +kernel, by decide +kernel⟩
+  show timeWait agreed (proj c4ActiveTr) = true
+  decide +kernel
+
+/-- **Negative.** A connection not in TIME-WAIT (`c4PassiveTr`, in LAST-ACK)
+never ends by the hand-off, and a <SYN> below the peer's FIN that RFC 6191 §2
+does not honor (no Timestamps for the new incarnation) is not one that may
+reopen TIME-WAIT, so it is never handed off (`HostForm.HandOffsOk`). -/
+theorem handOff_refused :
+    ¬ CloseOk agreed (proj c4PassiveTr) 60 .handOff ∧
+    twSynMayReopen true agreed (proj c4ActiveTr) (twSyn 4000 none .process).seg = false ∧
+    twSynMayReopen false agreed (proj c4ActiveTr) (twSyn 4000 (some 7) .process).seg = false := by
+  refine ⟨?_, by decide +kernel, by decide +kernel⟩
+  show ¬ (timeWait agreed (proj c4PassiveTr) = true)
+  decide +kernel
+
+#print axioms handOff_allowed_in_time_wait
+#print axioms handOff_refused
 
 end TcpProtoSpec.R1R2TimeWaitWitnesses

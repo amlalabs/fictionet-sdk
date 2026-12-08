@@ -386,3 +386,21 @@ Kinds:
   to the socket (`tcp_data_queue_ofo`, `TCPOFODrop`) before it records any
   SACK block for it.
 - **Goes away:** no.
+
+## A fresh SYN in TIME-WAIT is handed to a listener without restoration
+
+- **Does:** a SYN that may reopen a connection in TIME-WAIT ends the
+  TIME-WAIT record (`CloseCause.handOff`) and is handed to a record in
+  LISTEN on the port as a new connection, whose ISS exceeds the prior
+  incarnation's largest sequence number (`ReopenIsnOk`). If that handshake
+  later receives a reset or times out at R2, the new connection returns to
+  LISTEN and the ended TIME-WAIT record is not restored.
+- **RFC 9293 3.6.1 MAY-2 condition (2) and RFC 1122 4.2.2.13:** require
+  returning to TIME-WAIT if the reopening SYN turns out to be an old
+  duplicate.
+- **Kind:** Departs (drops MAY-2 condition (2); documented on `CloseOk` and
+  `HostForm.HandOffsOk`).
+- **Why:** the closed socket the user released does not reopen; the listener
+  takes the incoming connection cleanly as a distinct incarnation, as Linux
+  `tcp_timewait_state_process` (`TCP_TW_SYN`) does.
+- **Goes away:** no.
