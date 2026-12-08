@@ -117,7 +117,7 @@ theorem handoff_donor_inc_facts {inc : Inc Msg} (t : Nat)
   apply TcpLayerTopTimersTickCloseInc.incFacts_of_close (inc := inc)
     (terminal := extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev])
     before.1 before.2.2 proto
-  unfold nextStart
+  apply nextStart_of_handoff
   rw [show (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).toConn.proto =
     inc.proto ++ [.closed t .handOff] from proto, List.getLast?_concat]
 

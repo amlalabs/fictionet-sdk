@@ -468,6 +468,12 @@ theorem nextStart_of_listen_timeout {c : Conn Message} {before : Option (Conn Me
     nextStart c before = .listen := by
   simp only [nextStart, last]
 
+/-- A TIME-WAIT donor leaves a fresh slot after handing the tuple to LISTEN. -/
+theorem nextStart_of_handoff {c : Conn Message} {before : Option (Conn Message)}
+    {t : Nat} (last : c.proto.getLast? = some (.closed t .handOff)) :
+    nextStart c before = .fresh := by
+  simp only [nextStart, last]
+
 /-- `d` follows `c` (and `before`, the log before `c`): `c` ended, and `d`
 starts where `c` ended, or afresh where `c` ended toward LISTEN (a host
 returns it to LISTEN: `HostForm.ToListenOk`). -/
