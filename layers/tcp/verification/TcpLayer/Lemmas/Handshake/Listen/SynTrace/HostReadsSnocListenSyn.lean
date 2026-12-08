@@ -563,15 +563,8 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
             · rw [incAt_append_left init [inc'] hki] at hc
               rw [incAt_append_left init [inc] hki]
               exact ⟨c, hc, hcp⟩
-            · -- Impossible: `y.ev = .entry (.user t0 (.openActive l b r))` cannot lie in `inc.own`!
-              exfalso
-              have hge : totalOwn init ≤ (subLog nm (log.take i)).length := by omega
-              have hy_log : y.ev ∈ inc.log :=
-                List.mem_append_right _ (ownAt (subLog_getElem_of_conn hi) hge)
-              have hent_m : Entry.user t0 (.openActive l b r) ∈ entries inc.log :=
-                entry_mem_entries (by rwa [hy] at hy_log)
-              have hbad := hent_ok _ hent_m
-              simp [ListenEntryOk, UserCall.isSetting] at hbad
+            · exact (hki (entry_before_last_listen hflat hent_ok hi hy
+                (by simp [ListenEntryOk, UserCall.isSetting]))).elim
           · simp only [cs', hn, ↓reduceIte] at hc
             exact ⟨c, hc, hcp⟩
       exact hact_all i n y t0 l b r p hi hy hp' nm' hne
