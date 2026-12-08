@@ -2,7 +2,6 @@ import FictionetLayerTcp.Groups.conn_MSS_V4
 import Library
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Min64
-import TcpLayer.Effect.Arrive.SegmentLength
 
 /-! # `conn::device_mss`, the one place proofs read it
 
@@ -63,11 +62,11 @@ theorem device_mss_eq (network : fictionet_proto_tcp.segment.Network) (mtu : U32
         fictionet_proto_tcp.segment.FIXED_LEN, bind_ok, min64_eq]
       have h1 : (UScalar.cast .U64 (65515#usize : Usize) : U64) = 65515#u64 := by
         apply UScalar.eq_of_val_eq
-        rw [cast_usize_u64_val]
+        rw [Library.cast_usize_u64_val]
         rfl
       have h2 : (UScalar.cast .U64 (20#usize : Usize) : U64) = 20#u64 := by
         apply UScalar.eq_of_val_eq
-        rw [cast_usize_u64_val]
+        rw [Library.cast_usize_u64_val]
         rfl
       rw [h1, h2]
       rfl
@@ -79,11 +78,11 @@ theorem device_mss_eq (network : fictionet_proto_tcp.segment.Network) (mtu : U32
         fictionet_proto_tcp.segment.FIXED_LEN, bind_ok, min64_eq]
       have h1 : (UScalar.cast .U64 (65535#usize : Usize) : U64) = 65535#u64 := by
         apply UScalar.eq_of_val_eq
-        rw [cast_usize_u64_val]
+        rw [Library.cast_usize_u64_val]
         rfl
       have h2 : (UScalar.cast .U64 (20#usize : Usize) : U64) = 20#u64 := by
         apply UScalar.eq_of_val_eq
-        rw [cast_usize_u64_val]
+        rw [Library.cast_usize_u64_val]
         rfl
       rw [h1, h2]
       rfl

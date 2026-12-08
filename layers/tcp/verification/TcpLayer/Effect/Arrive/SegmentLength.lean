@@ -91,11 +91,6 @@ theorem finLen_val (seg : arrive.Seg) :
   unfold finLen
   cases ((seg.flags &&& arrive.FIN) != 0#u8) <;> rfl
 
-/-- Widening a slice size to a TCP sequence value preserves its value. -/
-theorem cast_usize_u64_val (x : Usize) : (UScalar.cast .U64 x).val = x.val :=
-  UScalar.cast_val_mod_pow_greater_numBits_eq .U64 x (by
-    cases System.Platform.numBits_eq <;> simp [UScalarTy.numBits, *])
-
 /-- Value of a successful `arrive.segment_length` run. -/
 theorem SegmentLengthRun.val_eq {seg : arrive.Seg} {out : U64} (h : SegmentLengthRun seg out) :
     out.val = seg.text.val +
@@ -105,7 +100,7 @@ theorem SegmentLengthRun.val_eq {seg : arrive.Seg} {out : U64} (h : SegmentLengt
   | .run (add_syn := hsyn) (add_fin := hfin) =>
     have h1 := Library.add_val hsyn
     have h2 := Library.add_val hfin
-    rw [h2, h1, cast_usize_u64_val, synLen_val, finLen_val]
+    rw [h2, h1, Library.cast_usize_u64_val, synLen_val, finLen_val]
 
 /-- Whenever `seg.text.val + 2 ≤ UScalar.max .U64`, `arrive.segment_length` succeeds with
 `seg.text + syn + fin`. -/
@@ -114,7 +109,7 @@ theorem segment_length_exists (seg : arrive.Seg) (htext : seg.text.val + 2 ≤ U
       out.val = seg.text.val +
         (if ((seg.flags &&& arrive.SYN) != 0#u8) then 1 else 0) +
         (if ((seg.flags &&& arrive.FIN) != 0#u8) then 1 else 0) := by
-  have hcast := cast_usize_u64_val seg.text
+  have hcast := Library.cast_usize_u64_val seg.text
   have hsyn_le : (synLen seg).val ≤ 1 := by rw [synLen_val]; split <;> omega
   have hfin_le : (finLen seg).val ≤ 1 := by rw [finLen_val]; split <;> omega
   obtain ⟨mid, hmid, hmidv⟩ :=
