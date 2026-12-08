@@ -69,11 +69,11 @@ theorem hostReads_clean {Secret M : Type}
     rw [unchanged]
     refine recReads_replace_handedOff (fun c member cleared => ?_) stale
     have exactRead := hostHandedOff_append_same (suf := []) unchanged
-      (fun i _ _ _ _ _ _ atReceive => by
+      (fun _ _ _ _ _ _ _ atReceive => by
         rw [List.append_nil] at atReceive
         exact (List.getElem?_eq_some_iff.mp atReceive).1)
       (fun _ donor _ _ _ atClose _ => by rw [keptName donor (mem_names_of_getElem?_conn atClose)])
-      (fun i _ name named => congrArg (·.listening) (hrec_mem i name (mem_names_take named)))
+      (fun i _ recordId named => congrArg (·.listening) (hrec_mem i recordId (mem_names_take named)))
       c (unchanged.symm ▸ member)
     rw [List.append_nil] at exactRead
     exact exactRead.symm.trans cleared
