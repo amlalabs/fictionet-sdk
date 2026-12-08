@@ -796,9 +796,6 @@ theorem arrive_synSent_synAck_past
         (TcpLayerTopRowReads.finAckOwed_of_owed haoA) (by rw [hA]) hrtA
         (fun e' => nomatch e'.symm.trans (show after.state = .Established by rw [hA]; exact hf.state)),
         .of_state (by rw [show after.state = .Established by rw [hA]; exact hf.state]; exact conn.State.noConfusion)⟩)
-      (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
-        have e : after.state = .Established := by rw [hA]; exact hf.state
-        rw [e]; intro e'; cases e'))
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
 

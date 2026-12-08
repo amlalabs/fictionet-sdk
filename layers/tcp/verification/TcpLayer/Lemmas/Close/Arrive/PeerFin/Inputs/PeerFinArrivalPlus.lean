@@ -607,7 +607,7 @@ theorem peerFin_arrival_quiet_plus
           ((openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q samp).input m)) := by
       rw [hb_eq]
       exact below_of_dgArrival h proto dg haddr hnet hbytes rfl rfl hrem_a.symm hloc_a.symm
-    obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) rel1b hR
+    obtain ⟨relS, atS, onS⟩ := TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out (hss := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.2) (handoffIssued := Or.inl (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.1) rel1b hR
       hRows hNb hDue hslot1b h4t0 hcs_eq hmatch hb hout
       (by change now1.val = max (Machines.callTime now1) now1.val; exact (TcpLayerStepClock.max_callTime_self now1).symm) rfl rfl rfl rfl rfl hrep'
       hadv' rfl rfl hcnt' hother' hat'

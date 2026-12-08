@@ -764,8 +764,7 @@ theorem receive_taken
     have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row1 L := by
       intro L hL
       subst hL
-      exact old.of_snoc (row' := row1) (inc' := last') (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq])
-        (by rw [hr_now]; exact hnow_mono))
+      exact old.of_snoc (row' := row1) (inc' := last')
         (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row1) (inc' := last')
           (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun f => hr_state ▸ f)
             (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])

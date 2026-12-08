@@ -572,7 +572,6 @@ theorem arrive_nonProcess_step_records
         exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_reaction
           (deadline released waiting) hent_inc' rfl rfl (fun _ member => by cases member)
           (TcpLayerTopDataGeneralGoTakesText.finWait2_record hmatch' waiting).1 hmatch'.not_ended rfl rfl⟩)
-    (ReopenKept.of_not_synReceived hne_st.2.2.2.1)
 
 /-- **Carried accepted-`<RST>` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
 Uses `TcpLayerTopDataArriveRst.arrive_reset_step_with` + `arrive_reset_recordsStep`. -/

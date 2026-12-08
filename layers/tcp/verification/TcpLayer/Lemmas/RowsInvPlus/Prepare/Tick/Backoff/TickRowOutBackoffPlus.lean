@@ -497,7 +497,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   -- Prove `RowRecords (runsLaw laws) row after` and `RecordsInv laws installed records`.
   have hRecInstalled : RecordsInv laws installed records := by
     refine TcpLayerTopRowsInvPlus.recordsInv_after step rows.2 ?_
-      (ReopenKept.of_same state fields.reopen_eq (kept .now (by decide))) ?_
+      ?_
     swap
     · intro _ _ waiting
       have same := (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max

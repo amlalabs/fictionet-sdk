@@ -320,7 +320,6 @@ theorem offer_tail_single_pass_plus
             (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last nextRows.1 nextSlot
               (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) last).2.2.2
             (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) hSeats.2.2))
-        (ReopenKept.of_same (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact rowNowLe))
       exact ⟨0#u8, seatedNow, s.built, none, after, es, hPlanRun, Or.inl rfl,
         fun _ => ⟨rfl, rfl, rfl⟩, fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
         offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
@@ -378,7 +377,6 @@ theorem offer_tail_single_pass_plus
             (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last nextRows.1 nextSlot
               (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) last).2.2.2
             (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) hSeats.2.2))
-        (ReopenKept.of_same (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]; exact rowNowLe))
       exact ⟨1#u8, seatedNow, built, some len, after, es, hPlanRun, Or.inr rfl,
         fun h0 => ((by decide : (1#u8 : U8) ≠ 0#u8) h0).elim,
         fun _ => ⟨len, hlen, rfl, rfl⟩,
@@ -422,7 +420,6 @@ theorem offer_tail_single_pass_plus
           rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
           rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
           (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
-        (ReopenKept.of_same rfl rfl)
       have hPlanRun : plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key s.built (effNow s now) =
@@ -529,7 +526,6 @@ theorem offer_tail_single_pass_plus
           rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
           rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
           (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
-        (ReopenKept.of_same rfl rfl)
       have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
         ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.no_rtt_cleared, relP.open_first⟩
       exact ⟨0#u8, nextRow, s.built, none, after, es, hPlanRun, Or.inl rfl,
@@ -673,7 +669,6 @@ theorem offer_tail_single_pass_plus
               rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
               rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
               (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
-            (ReopenKept.of_same rfl rfl)
           obtain ⟨cntN, hCntN, hLtN, _⟩ := nextSlot
           have slotCC : SlotSome mem sCC i row2 :=
             ⟨cntN, sameCountCC.trans hCntN, hLtN, updCC.at_row⟩
@@ -905,7 +900,6 @@ theorem offer_tail_single_pass_plus
                     rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
                     rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
                     (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl (Nat.le_refl _)))
-                  (ReopenKept.of_same rfl rfl)
                 have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
                   ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.no_rtt_cleared, relP.open_first⟩
                 exact ⟨0#u8, nextRow, s.built, none, after, es, hPlanRun, Or.inl rfl,
@@ -981,7 +975,6 @@ theorem offer_tail_single_pass_plus
                       rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
                       rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
                       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
-                    (ReopenKept.of_same rfl rfl rowNowLe)
                   have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
                     ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.no_rtt_cleared, relP.open_first⟩
                   exact ⟨0#u8, nextRow, s.built, none, after, es, hPlanRun, Or.inl rfl,
@@ -1044,7 +1037,6 @@ theorem offer_tail_single_pass_plus
                       rfl rfl (fun old => TcpLayerTopRowReads.finAckOwed_of_same old rfl rfl rfl id)
                       rfl rfl rfl (fun o => o.append_quiet (es := []) rfl rfl rfl rfl rfl rfl rfl (by simp) (by simp)) (fun u => u.of_same id rfl rfl rfl rfl rfl) id rfl rfl
                       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl rowNowLe))
-                    (ReopenKept.of_same rfl rfl rowNowLe)
                   have plus' : TcpTopInvPlus mem laws config key after (l ++ es) h :=
                     ⟨relP.kept, relP.clock_inv, relP.host_queue, ⟨cs, nextReads, rowsP, nbP, dueP⟩, relP.no_wire_close, relP.no_rtt_cleared, relP.open_first⟩
                   exact ⟨1#u8, nextRow, built, some len, after, es, hPlanRun, Or.inr rfl,

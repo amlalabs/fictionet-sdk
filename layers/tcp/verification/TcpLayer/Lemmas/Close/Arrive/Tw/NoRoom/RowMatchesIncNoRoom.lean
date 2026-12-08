@@ -719,7 +719,6 @@ theorem lastRecords_tw_noRoom
     (htx_rst : tx.seg.header.flags.rst = true) (hkarn : c.karn = row.karn) :
     LastRecords lwE c (init ++ [rstInc inc x m tx more]) :=
   old.of_snoc
-    (ReopenKept.of_not_synReceived (by rw [R.state]; exact conn.State.noConfusion))
     (fun r => rowRecords_tw_noRoom r htw R hest hprobes0 hhandoff hprobe_seen hprobe_ans hece
       hlast_send hchal_win hchal_cnt huna_max hiss_max hu hnxt hx_ne hnc htx_syn htx_data htx_rst hkarn)
     (.of_state (by rw [R.state]; exact conn.State.noConfusion))

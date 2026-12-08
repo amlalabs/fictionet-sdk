@@ -138,7 +138,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     rw [heq_row]
     exact rowRecords_synRecv_nonProc eff row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask
       row.incarnation.recv_cold.invalid_ack_at
-      old hsr hle hne hnc rfl hent1 rfl hpeer (fun act => nomatch hact.symm.trans act) id (Or.inl rfl) rfl
+      old hsr hle hne hnc rfl hent1 rfl hpeer (fun act => nomatch hact.symm.trans act) id (fun _ => Or.inr ⟨Or.inr hact, id⟩) (Or.inl rfl) rfl
       (established_false_of_synReceived inc.agreed inc.proto hph0)
   let inc2 := rstInc inc x m tx more
   have htx_eq : tx = rstTx netR x.seg t stamp hold (tsval := tsval) :=
@@ -343,9 +343,6 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       exact crossingTaken_of_same hc rfl rfl (by rw [hours2]) (by rw [hpeers2]; exact id)
     case first_syn_ack =>
       exact firstSynAck_of_step hrec1.2.1.first_syn_ack rfl rfl rfl rfl rfl
-        (fun h => by
-          rw [hag2, hproto2] at h
-          exact TcpLayerTopRowSynUnacked.mem_snoc_sent h)
         (by rw [hours2])
     case crossing_awaited =>
       have hc := hrec1.2.1.crossing_awaited

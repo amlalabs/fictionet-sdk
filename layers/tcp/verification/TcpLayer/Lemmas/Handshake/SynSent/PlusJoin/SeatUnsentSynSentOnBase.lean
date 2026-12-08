@@ -437,7 +437,7 @@ theorem seat_unsent_synSent_on_base
         (fun last => by
           rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation (at_ := at_) (row := row)
             (row' := rowSeat) rfl]
-          exact last.of_kept (ReopenKept.of_same rfl rfl) (fun _ lastInc hr0 =>
+          exact last.of_kept (fun _ lastInc hr0 =>
             TcpLayerTopRowsInvPlusPrepare.seat_syn_iss_rowRecords (eff := row.now) (start := start)
               hr0 (Or.inl state) maxIss hUnaIss (noHandoff hisn) hisn (Nat.le_refl _) rfl hFinUnsent
               (TcpLayerTopRowsInvPlusPrepare.earliestOutstanding_none_of_unsent

@@ -174,7 +174,7 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
         have old := (hRows.2 at_ row H.slot).saved
         rw [H.cs_nm] at old
         rw [H.cs'_nm]
-        exact old.of_snoc (ReopenKept.of_same rfl rfl))
+        exact old.of_snoc )
       (.of_noClosingTimer (Or.inl (by
         change row.state ≠ .FinWait2
         rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion)))⟩

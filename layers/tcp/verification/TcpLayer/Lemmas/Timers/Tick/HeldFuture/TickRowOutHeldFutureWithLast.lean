@@ -72,7 +72,7 @@ open TcpLayerTopTimersTickEcnShape
 open TcpLayerTopTimersTickRelOut
 open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoOk (TickHeldDeferred DeferredDeadlineDue)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus ReopenKept
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus
   recordsInv_step)
 open TcpLayerTopRowsInvPlusSteps (SendColdKept rowRecords_of_append_finAckOwed)
 open TcpLayerTopRecoverable (extendLast csSnoc)
@@ -421,11 +421,6 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     rw [oldLast] at lastRec
     rw [hid1, newLast]
     exact lastRec.of_snoc
-      (ReopenKept.of_same g1
-        (by
-          rw [hrow1, hr2eq]
-          exact keptIdleFields.reopen)
-        hrowClock)
       (fun old => (rowRecords_of_held_future (hheld := held.1.timer_held) old hnow_le held.1.no_outstanding hk_row hr2eq
         (tick_ack_cases hack_s) hrow1
         held.2 (fun hfar => by

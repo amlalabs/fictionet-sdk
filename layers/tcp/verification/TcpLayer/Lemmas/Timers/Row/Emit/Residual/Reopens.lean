@@ -49,7 +49,7 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSend
 open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_of_no_wildcard
   emit_locAddr_of_consistent emit_isn_non_first_syn emit_isn_seated_at_clock
   reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs sentCore_four_not_tw
-  reopenKept_of_emit rowPathCong_after_emit rowSackCong_after_emit)
+  rowPathCong_after_emit rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false

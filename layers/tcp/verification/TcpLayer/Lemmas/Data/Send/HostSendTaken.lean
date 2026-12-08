@@ -604,8 +604,7 @@ theorem host_send_live_taken
     have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row0' L := by
       intro L hL
       subst hL
-      exact old.of_snoc (row' := row0') (inc' := last') (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [hrow'_eq]) (by rw [hrow'_eq])
-        (by rw [hrow'_eq]; exact hnow_mono))
+      exact old.of_snoc (row' := row0') (inc' := last')
         (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row0') (inc' := last')
           (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hrow'_eq]; exact id)
             (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun _ => Or.inl hfin_none)

@@ -55,7 +55,7 @@ open TcpLayerTopHandshakeSynRecvEndNextDefs (SlotWf)
 open TcpLayerTopTimersTickReturnRows (r1Reports)
 open TcpLayerTopTimersTickReturnRun (R1Hit R1Marked)
 open TcpLayerTopHandshakeSynRecvResumed (resumedNext)
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw restoredRow restoredRow_match)
+open TcpLayerTopHandshakeSynRecvEndNextResumed (restoredRow restoredRow_match)
 open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (restoredRow_slotWf restoredRow_timers
   restoredRow_due restoredRow_rows restoredRow_receive_shift)
 

@@ -364,7 +364,7 @@ theorem arrive_synSent_crossing_taken_plus
     hostTimes noPeer (Or.inl phaseEq) matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
     matched.no_abort_call matched.no_pending_obl flightBound rfl rfl rfl
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])
-    rfl ports dispatch challenge agreedOk receive
+    rfl ports dispatch challenge agreedOk receive rows.handOffs_complete
   have rowClauses := TcpLayerTopHandshakeSynSentPlusJoin.crossingRowOk_of_records
     (x := x) (m := m) baseRel reads rows notBefore due baseRecords slot state sent list matched
     (by rw [clockAtMax]; exact Nat.le_max_right _ _) oldClock nativeAt.symm quietAtClock decode
@@ -390,8 +390,6 @@ theorem arrive_synSent_crossing_taken_plus
       have hsr := (rows.reopen_saved_sync at_ row inc
         ⟨slot, by rw [state]; exact conn.State.noConfusion, last, matched⟩ hftw).1
       rw [state] at hsr; cases hsr
-  have hkept : ReopenKept row after := fun _ hftw => by
-    rw [hreopen_after, hreopen_false] at hftw; cases hftw
   have hrecStep : RowRecords (runsLaw laws) row inc →
       RowRecords (runsLaw laws) after (crossingInc inc a' x m) := by
     intro oldRec
@@ -428,7 +426,7 @@ theorem arrive_synSent_crossing_taken_plus
       baseRel reads rows notBefore due slot state list matched rfl specSynOn
       clock.symm reading readsAfter clockAtMax rfl rfl rfl rfl rfl rfl rfl rfl rfl count other
       atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter
-      reportsAfter adviceAfter rowClauses hrecStep hkept
+      reportsAfter adviceAfter rowClauses hrecStep
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, recStep⟩
 

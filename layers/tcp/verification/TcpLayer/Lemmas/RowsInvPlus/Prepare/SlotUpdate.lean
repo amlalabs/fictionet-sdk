@@ -449,7 +449,7 @@ theorem rel_row_now_bump_plus
   have hRec' : RecordsInv laws s' cs := by
     refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hRows.2 hup hslot (fun _ _ => rfl) ?_
     intro old
-    exact old.of_kept (ReopenKept.of_same rfl rfl hNowLe) (fun _ _ hr0 =>
+    exact old.of_kept (fun _ _ hr0 =>
       rowRecords_of_same_fields hr0 rfl hNowLe rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
         rfl rfl rfl rfl rfl rfl rfl
         (fun hss => (hr0.2.1.syn_sent hss).ack_far)

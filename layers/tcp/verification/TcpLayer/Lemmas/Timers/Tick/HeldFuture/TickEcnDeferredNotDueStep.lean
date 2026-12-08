@@ -74,7 +74,7 @@ open TcpLayerTopTimersTickFrame
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickEcnShape
 open TcpLayerTopTimersTickCloseLog (closeEv)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus ReopenKept
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus
   recordsInv_step)
 open TcpLayerTopRowsInvPlusSteps (SendColdKept rowRecords_of_append_finAckOwed)
 open TcpLayerTopRecoverable (extendLast csSnoc)

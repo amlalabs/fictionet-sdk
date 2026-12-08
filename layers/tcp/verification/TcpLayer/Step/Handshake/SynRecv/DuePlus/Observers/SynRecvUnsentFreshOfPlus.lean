@@ -51,7 +51,6 @@ open TcpLayerTopCloseArriveCommon
 
 open TcpLayerTopCloseArriveUntaken hiding netSwap
 
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 
 open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpTopRel_of_rowsEquiv)
 

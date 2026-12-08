@@ -660,7 +660,6 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
       slotRecordId at_ row := rfl
   rw [hid, hcs'_nm]; rw [hcs_nm] at old
   exact old.of_snoc (row' := { row with now := eff, owes := ow }) (inc' := inc')
-    (ReopenKept.of_same rfl rfl hle)
     (fun hr => rowRecords_synSent_connRst eff ow hr hss hpeer hle hact hq howed hag hlog)
     (fun _ _ waiting => conn.State.noConfusion (hss.symm.trans waiting))
 

@@ -1201,7 +1201,6 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
             icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
             pending := true }
           recMid rfl (Or.inr (Or.inl ⟨t, rep, rfl⟩)) rfl hlast (fun _ _ h => nomatch h))
-        (old.saved.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl))
         (fun released waiting =>
           TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_quiet
             (event := .icmp t ie) (rest := [.report t rep]) (old.orphan_deadline inc (by simp) released waiting)

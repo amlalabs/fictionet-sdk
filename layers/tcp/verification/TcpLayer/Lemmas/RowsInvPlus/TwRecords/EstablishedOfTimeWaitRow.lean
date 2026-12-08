@@ -335,7 +335,6 @@ theorem lastRecords_tw_stay
             (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val)) :
     LastRecords lwE c' (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))]) :=
   old.of_snoc
-    (ReopenKept.of_not_synReceived (by rw [stay.state]; exact conn.State.noConfusion))
     (fun r => rowRecords_tw_stay r htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal)
     (.of_state (by rw [stay.state]; exact conn.State.noConfusion))
 
@@ -683,7 +682,7 @@ theorem rowReads_tw_reopen
     exact rtoArmed_of_una_eq_max (by rw [facts.send_una, facts.send_max])
   case syn_recv_lost =>
     exact synRecvLost_of_fresh (by rw [hproto]; rfl)
-      (by rw [hproto]; exact synLost_single _) 
+      (by rw [hproto]; exact synLost_single _)
 
 /-- `RowRecords` for the reopened `SYN-RECEIVED` row. -/
 theorem rowRecords_tw_reopen

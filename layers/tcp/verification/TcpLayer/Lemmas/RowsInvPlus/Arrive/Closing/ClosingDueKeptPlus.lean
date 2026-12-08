@@ -738,7 +738,6 @@ theorem closing_due_kept_plus
             have h1 := TcpLayerArrive.has_ack sg.flags
             rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
-        (fun _ reopened => by rw [hout.ok.from_tw_clear] at reopened; cases reopened)
       exact finish (TcpTopInvPlus mem laws config key) afterP esP htake
         (TcpLayerTopDataArriveQuietInputs.tcpTopInvPlus_of_obsEq hobs'
           (TcpTopInvPlus.of_step relS'' stepS' rowsPlus1.2)) atS' onS'

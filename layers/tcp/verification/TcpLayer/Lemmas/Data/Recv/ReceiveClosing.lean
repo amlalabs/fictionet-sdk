@@ -260,7 +260,7 @@ theorem receive_closing
     have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row0 L := by
       intro L hL
       subst hL
-      exact old.of_snoc (row' := row0) (inc' := last') (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl hnow_mono) (fun rr =>
+      exact old.of_snoc (row' := row0) (inc' := last') (fun rr =>
         TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row0) (inc' := last') rr hent_du rfl rfl rfl rfl
           (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hnow_mono rfl (fun _ st => absurd st hnot_ss) rfl rfl rfl rfl rfl rfl
           hlogE rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl)

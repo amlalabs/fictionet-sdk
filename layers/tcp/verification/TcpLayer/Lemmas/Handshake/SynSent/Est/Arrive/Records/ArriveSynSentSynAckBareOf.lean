@@ -758,9 +758,6 @@ theorem arrive_synSent_synAck_bare_records_of
         maxEq una noProc hf ackVal hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hkarnIdle hfinR
         rtoEst,
         .of_state (by rw [show after.state = .Established from hf.state]; exact conn.State.noConfusion)⟩)
-      (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
-        have e : after.state = .Established := hf.state
-        rw [e]; intro e'; cases e'))
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, records⟩
 

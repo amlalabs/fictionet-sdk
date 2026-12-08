@@ -533,7 +533,6 @@ theorem synSent_crossing_step_records
       at_ row' (crossingInc inc a' x m))
     (hrecords : RowRecords (runsLaw laws) row inc →
       RowRecords (runsLaw laws) row' (crossingInc inc a' x m))
-    (hkept : ReopenKept row row')
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -571,7 +570,7 @@ theorem synSent_crossing_step_records
     hs'_cnt hs'_other hs'_at hgen hends (by rw [hst']; intro h0; cases h0)
     (by rw [hst']; intro h0; cases h0) hnow' hdef' (fun _ => ⟨hpending, hrows_rep⟩)
     (fun _ h0 => by cases h0) hadv_row hok
-    (fun old => ⟨hrecords old, .of_state (by rw [hst']; exact conn.State.noConfusion)⟩) hkept
+    (fun old => ⟨hrecords old, .of_state (by rw [hst']; exact conn.State.noConfusion)⟩)
   · rw [hproto]; exact crossing_syns hnp x hproc hsyn hmatch0.our_syns_ws
   · intro _; rw [hproto]
     exact (fun h0 => ⟨h0.1, fun idx r0 hi hn hle => Or.inl (h0.2 idx r0 hi hn hle)⟩)

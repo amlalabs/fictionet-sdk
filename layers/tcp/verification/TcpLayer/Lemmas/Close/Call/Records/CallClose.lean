@@ -368,7 +368,7 @@ private theorem release_prefix_step
     rw [oldList] at previous
     rw [sameName, newList]
     change TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) next (init ++ [extended])
-    refine previous.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl earlier) (fun record => ?_) ?_
+    refine previous.of_snoc (fun record => ?_) ?_
     · have stampStep := TcpLayerTopHandshakeStatusSet.rowStepOk_of_clock (t := t) rows nb slot earlier
       have recorded := TcpLayerTopRowsInvPlusHost.rowRecords_of_rowStepOk (inc' := extended) record stampStep
         (show TcpLayerTopRowsInvPlusHost.SettingRecordsKept row stamped from

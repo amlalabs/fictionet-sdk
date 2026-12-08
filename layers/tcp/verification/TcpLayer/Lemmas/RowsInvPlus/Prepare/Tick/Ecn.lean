@@ -328,7 +328,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       rw [rmi0.tw_retransmit_clear htw] at hfinite
       exact (Nat.lt_irrefl _ hfinite).elim
     · rw [lastNew]
-      refine old.of_snoc (ReopenKept.of_same g_st g_reop (by rw [g_now]; exact hnow_le)) (fun _ => ?_) ?_
+      refine old.of_snoc (fun _ => ?_) ?_
       rotate_left
       · exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet
           (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) rfl rfl rfl g_st

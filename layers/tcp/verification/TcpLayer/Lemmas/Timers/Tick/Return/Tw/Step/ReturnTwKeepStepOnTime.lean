@@ -89,7 +89,6 @@ open TcpLayerTopTimersTickReturnListenStep (retEvs SynRetryMatches)
 open TcpLayerTopTimersTickReturnTwSlot (twOf)
 open TcpLayerTopHandshakeSynRecvResumed (resumedNext resumedNext_entryTimes incOk_resumedNext)
 open TcpLayerTopHandshakeSynRecvEndNextRestoreSlot (incReopens_last_pair)
-open TcpLayerTopHandshakeSynRecvEndNextResumed (SavedTw)
 
 set_option autoImplicit false
 

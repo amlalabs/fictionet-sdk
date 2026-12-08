@@ -720,7 +720,7 @@ theorem arrive_synSent_unsent_crossing_taken
     (Or.inr ⟨actOpening, listensFalse, actOpen⟩)
     matchedSeat.not_ended matchedSeat.not_awaiting_rst matchedSeat.not_pending_abort
     matchedSeat.no_abort_call matchedSeat.no_pending_obl flightBound rfl rfl rfl hinit rfl ports
-    dispatch challenge agreedOk receive
+    dispatch challenge agreedOk receive rows.handOffs_complete
   have oldClockSeat : rowSeat.now.val ≤ nativeClock.val := by rw [sb.now_eq]; exact oldClock
   have hrow := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -1160,9 +1160,6 @@ theorem arrive_synSent_unsent_crossing_taken
     exact crossing_recovery_unsent sb.state_eq sb.max_iss unaSeat oldRec.1 stampsOffSeat noProc
       noSyns specAckOff hestFalse oldClockSeat noAck noRst synSet roomSeat positive shiftBound
       arrival nextSeat
-  have hkept : ReopenKept rowSeat after := fun _ hftw => by
-    have h0 : after.reopen.from_tw = false := htw.trans fromTwSeat
-    rw [h0] at hftw; cases hftw
   obtain ⟨related, atTime, onTime, recStep⟩ :=
     TcpLayerTopRowsInvPlusArriveSynSent.synSent_crossing_step_records
       (s' := afterHost) (x := x) (m := m) (hs'_gen := sb.host_generation.symm)
@@ -1187,7 +1184,7 @@ theorem arrive_synSent_unsent_crossing_taken
       (count.trans sb.count_eq.symm)
       (fun j ne => (other j ne).trans (sb.other_eq j ne).symm)
       atRow genAfter endsAfter stateAfter (by rw [nowAfter]) deferredAfter
-      reportsAfter adviceAfter rowClauses hrecStep hkept
+      reportsAfter adviceAfter rowClauses hrecStep
   rw [clock] at atTime onTime
   obtain ⟨csAfter, readsStep, rowsAfter, notBeforeAfter, dueAfter, recordsAfter⟩ := recStep
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, ⟨csAfter, readsStep, rowsAfter,

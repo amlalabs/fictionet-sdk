@@ -512,7 +512,6 @@ theorem openData_classified_step_records
       (hss := Or.inl hne0.2.2.2.2) hrel hR hRows hNB hDue
       hslot h4t0 hcs_eq hmatch hb_read hout hclk_s' rfl rfl rfl rfl rfl hrep_s'
       rfl rfl rfl ecount hother' hat' hrec_go
-      (fun _ reopened => by rw [hout.ok.from_tw_clear] at reopened; cases reopened)
     rw [hL] at hAt' hOT'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inr ⟨hout.not_closed, hout.not_listen⟩,
       hRel', hAt', hOT', hStep'⟩

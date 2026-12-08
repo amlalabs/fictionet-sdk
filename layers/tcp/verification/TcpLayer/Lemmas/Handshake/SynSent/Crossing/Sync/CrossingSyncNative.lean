@@ -126,7 +126,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
     unfold reducedThisWindow
     rw [TcpLayerTopHandshakeSynSentEstFields.lastReductionOffset_snoc_keep a' _ _
         (fun _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
-        (fun _ _ h => by cases h),
+        (fun _ _ h => by cases h) (fun _ _ h => by cases h),
       ← TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA inc.agreed a' hnp',
       TcpLayerTopHandshakePreEstRxTrace.proj_snoc_rx, hp,
       TcpLayerTopHandshakeSynSentCrossingFields.crossing_hoff hs hnp hact hackf hinit,
@@ -188,7 +188,7 @@ theorem crossing_ecn_sync (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.s
       (fun _ => Or.inr hst) (by rw [hiss])
     · rw [TcpLayerTopHandshakeSynSentEstFields.lastReductionOffset_snoc_keep a' _ _
           (fun _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
-          (fun _ _ h => by cases h),
+          (fun _ _ h => by cases h) (fun _ _ h => by cases h),
         ← TcpLayerTopHandshakeSynSentAgreedCongFns.lastReductionOffset_eqA inc.agreed a' hnp']
     · rw [TcpLayerTopHandshakePreEstRxTrace.sentNew_snoc_rx,
         ← TcpLayerTopHandshakeSynSentAgreedCongFns.sentNew_eqA inc.agreed a' hnp']
