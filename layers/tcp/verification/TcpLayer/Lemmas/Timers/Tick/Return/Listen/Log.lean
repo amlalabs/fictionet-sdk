@@ -144,7 +144,6 @@ theorem follows_listenAfter_listen (before : Option (Conn Msg)) (c : Inc Msg)
     show Start.listen = _
     symm
     apply nextStart_of_listen_timeout
-    change (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).proto.getLast? = _
     rw [hproto, List.getLast?_concat]
   · show (listenAfter c).carried =
         listenCarried c.agreed (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).log
@@ -207,7 +206,7 @@ theorem listenAfter_of_r2 {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
       (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit row)) =
       ok true := by
     rw [TcpLayerReturnsToListen.returns_to_listen_eq]
-    exact (TcpLayerReturnsToListen.returnsToListen_iff _).mpr ⟨passive, noFin⟩
+    exact congrArg Result.ok ((TcpLayerReturnsToListen.returnsToListen_iff _).mpr ⟨passive, noFin⟩)
   exact ⟨(TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM row now returned).mpr
       (.listen (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM row)
         elapsedRead reached state back returnedRead),
