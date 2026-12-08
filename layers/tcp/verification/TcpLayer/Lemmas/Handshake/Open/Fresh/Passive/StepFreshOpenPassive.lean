@@ -182,6 +182,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
           cases awaitsAt nm (toHostLog l ++ [he]) <;> rfl
         rw [hst_empty] at hp; cases hp)
       (fun _ _ _ _ _ h => by simp [tg] at h)
+      hrows.handOffs_complete (by intro t h; cases h)
   -- `Kept`, `ClockInv`, `HostQueueInv`, `RowsInv`, `NotBeforeInv`, `DueInv`
   have ht_ge : r.latest l ≤ t := Nat.le_max_right _ _
   have hnd' : NonDecreasing (l ++ [ev]) :=

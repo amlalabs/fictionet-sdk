@@ -266,6 +266,7 @@ theorem step_fresh_open_active_plus
           rcases hp with hx | rfl
           · cases hx
           · rw [hpair_eq]; exact hno_tcb_ends nm0 hne)
+        hRows.handOffs_complete (by intro t h; cases h)
     exact ⟨inc', hcs_eq, hR_comb,
       rowRecords_of_open_active (lwB := bufLaw laws) (lwE := runsLaw laws) hcl (hRows.next_rtt_default at_ row ⟨n_cnt, hcnt_s, hat_lt0, hrow_s⟩) href hoa hcar hown⟩
   exact ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hev_eq ▸ hPlus', hOT⟩

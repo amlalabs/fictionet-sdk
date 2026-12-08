@@ -227,11 +227,12 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
           cases x.ev <;> simp [entries]
         have izero : i = 0 := by omega
         subst i
-        have noDrop : isTwSynDrop c.agreed (proj ((entries c.log).take 0)) rx = false := by
+        have noDrop : isTwSynDrop c.agreed (proj ([] : List (Entry M))) rx = false := by
           unfold isTwSynDrop
           have noWait : timeWait c.agreed (proj ([] : List (Entry M))) = false := rfl
           simp [noWait]
-        simpa [noDrop] using offers.2 0 rx msg hi hcond
+        simpa only [List.take_zero, noDrop, Bool.false_eq_true, ↓reduceIte] using
+          offers.2 0 rx msg hi hcond
   -- 2. EvOk at every index i
   · intro i e hi
     by_cases hlt : i < log.length

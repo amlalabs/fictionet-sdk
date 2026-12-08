@@ -306,6 +306,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         rcases hp with hx | rfl
         · cases hx
         · exact hno_tcb_ends nm' hne)
+      hrows0.handOffs_complete (by intro t h; cases h)
   -- `Kept`, `ClockInv`, `HostQueueInv`, `RowsInv`, `NotBeforeInv`, `DueInv`
   have ht_ge : r.latest l ≤ t := Nat.le_max_right _ _
   have hnd' : NonDecreasing (l ++ [ev]) :=
