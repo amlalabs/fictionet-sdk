@@ -98,9 +98,7 @@ theorem inc_start_fresh_or_listen {Secret M : Type}
             simp [Entry.event?]
           exact (nonempty hproto).elim
         | resumed r =>
-          have impossible : False := by
-            simpa only [show inc.toConn.start = .resumed r from start] using follows
-          exact impossible.elim
+          simp only [show inc.toConn.start = .resumed r from start] at follows
       | cons b rest ih =>
         simp only [List.cons_append, List.map_cons, Linked] at chain
         exact ih b (some a.toConn) chain.2
