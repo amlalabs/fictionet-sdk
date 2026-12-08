@@ -560,10 +560,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // A SYN that may reopen TIME-WAIT reaches the row only when no
         // record in LISTEN takes it (`Tcp::take`). The old connection's
         // Timestamp requirement still applies (RFC 7323 section 3.2).
-        if let Some(fresh) = self.time_wait_syn_freshness(&seg, tw_offers)
-            && (!fresh
-                || (matches!(self.incarnation.agreed.stamps, Stamps::On) && seg.stamps.is_none()))
-        {
+        let discard = match self.time_wait_syn_freshness(&seg, tw_offers) {
+            None => false,
+            Some(fresh) => {
+                !fresh
+                    || (matches!(self.incarnation.agreed.stamps, Stamps::On)
+                        && seg.stamps.is_none())
+            }
+        };
+        if discard {
             return Reply::None;
         }
         let crossing = self.crossing_awaited();
