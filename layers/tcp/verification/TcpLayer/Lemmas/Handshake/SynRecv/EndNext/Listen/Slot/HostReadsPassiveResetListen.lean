@@ -175,8 +175,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
   have starts : nextStart after.toConn (init.getLast?.map Inc.toConn) =
       nextStart (endInc inc x m).toConn (init.getLast?.map Inc.toConn) := by
     unfold nextStart
-    rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto,
-      show after.toConn.start = (endInc inc x m).toConn.start from rfl]
+    rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto]
   have follows : Follows (init.getLast?.map Inc.toConn) after.toConn next.toConn := by
     have old := follows_listenNext (inc := inc) (init.getLast?.map Inc.toConn) x m action
     refine ⟨by rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto]; exact old.1,

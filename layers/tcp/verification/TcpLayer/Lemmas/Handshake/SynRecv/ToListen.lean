@@ -157,7 +157,7 @@ theorem handoff_listenCarried {M : Type} {log : List (HostEv M)} {cs : Nat → L
         | _ => exact setting
       cases opened : event.isOpen
       · rfl
-      · rw [not_setting_of_isOpen opened] at setting'
+      · rw [Uniq.not_setting_of_isOpen opened] at setting'
         cases setting'
   refine ⟨carriedOpen, ?_⟩
   have before : Uniq.isStartPhase (proj (entries (startPrefix c.agreed c.log))) = true := by
@@ -167,7 +167,7 @@ theorem handoff_listenCarried {M : Type} {log : List (HostEv M)} {cs : Nat → L
     !ended (proj (entries (listenCarried c.agreed c.log))) &&
     (peerSyn (proj (entries (listenCarried c.agreed c.log)))).isNone &&
     (ourSyns (proj (entries (listenCarried c.agreed c.log)))).isEmpty) = true
-  rw [carriedOpen, proj_listenCarried, live]
+  rw [carriedOpen, Uniq.proj_listenCarried, live]
   simpa only [Uniq.isStartPhase, Bool.true_and, Bool.not_false] using before
 
 theorem handoff_row_listens {M Bf Rn Rw Ow : Type}
