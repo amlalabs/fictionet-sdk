@@ -118,8 +118,8 @@ theorem open_passive_spec {B E : Type}
       (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
     rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
-    constructor <;> simp only [conn.Settings.DEFAULT_eq, conn.ChallengeLimit.DEFAULT_eq,
-      conn.RetransLimits.DEFAULT_eq, hreop_none]
+    constructor <;> simp only [TcpEffect.passiveInitialState, TcpEffect.settingsReset,
+      conn.Settings.DEFAULT_eq, conn.ChallengeLimit.DEFAULT_eq, conn.RetransLimits.DEFAULT_eq, hreop_none]
     have h1 : (m &&& ~~~conn.COLD_DEFERRED).val = (m.bv &&& ~~~conn.COLD_DEFERRED.bv).toNat := rfl
     have h2 : conn.COLD_DEFERRED.val = conn.COLD_DEFERRED.bv.toNat := rfl
     rw [h1, h2, ← BitVec.toNat_and, BitVec.and_assoc]
