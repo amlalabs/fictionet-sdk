@@ -2477,6 +2477,18 @@ private theorem mem_incPriorLens_init_mem {xs : List (Inc Message)} {c : Inc Mes
   rw [hsp]
   simp
 
+theorem incPriorLens_last_of_not_mem {pre : List (Inc Message)} {c : Inc Message}
+    (new : c ∉ pre) :
+    incPriorLens (pre ++ [c]) c = [pre.foldl (fun n d => n + d.own.length) 0] := by
+  have absent : incPriorLens pre c = [] := by
+    cases offsets : incPriorLens pre c with
+    | nil => rfl
+    | cons n rest =>
+      have member : n ∈ incPriorLens pre c := by rw [offsets]; exact List.mem_cons_self
+      exact (new (mem_incPriorLens_init_mem member)).elim
+  rw [incPriorLens_append_singleton, absent]
+  simp
+
 private theorem incPriorLens_ne_nil_of_mem {xs : List (Inc Message)} {c : Inc Message}
     (hmem : c ∈ xs) : incPriorLens xs c ≠ [] := by
   obtain ⟨before, after, hsp⟩ := List.mem_iff_append.mp hmem

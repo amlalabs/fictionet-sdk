@@ -237,6 +237,31 @@ theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
     · rw [other n changed] at read
       exact oldFloor inc read iss hiss
 
+/-- An extension keeps the handoff of the last log when both versions
+occur only at the final offset of the record. -/
+theorem hostHandedOff_append_extend_last {log suffix : List (HostEv Message)}
+    {cs cs' : Nat → List (Inc Message)} {nm : Nat} {pre : List (Inc Message)}
+    {old extended : Inc Message} {tail : List (Ev Message)}
+    (before : cs nm = pre ++ [old]) (after : cs' nm = pre ++ [extended])
+    (onlyOld : old ∉ pre) (onlyNew : extended ∉ pre)
+    (carried : extended.carried = old.carried) (agreed : extended.agreed = old.agreed)
+    (pair : extended.pair = old.pair) (own : extended.own = old.own ++ tail)
+    (currentFrame : ∀ i n, (current (cs' n) (subLog n (log.take i)).length).map key =
+      (current (cs n) (subLog n (log.take i)).length).map key)
+    (recordFrame : ∀ i n, recordAt cs' (log.take i) n = recordAt cs (log.take i) n)
+    (handed : hostHandedOff log cs nm old = true) :
+    hostHandedOff (log ++ suffix) cs' nm extended = true := by
+  have oldOffset := (hostHandedOff_eq_true_iff.mp handed).2
+  rw [before, incPriorLens_last_of_not_mem onlyOld] at oldOffset
+  apply hostHandedOff_eq_true_iff.mpr
+  rw [after, incPriorLens_last_of_not_mem onlyNew]
+  refine ⟨by simp, fun prior member => ?_⟩
+  obtain rfl := List.mem_singleton.mp member
+  exact hostHandedOffAtOffset_last_extend_imp before after carried agreed pair own
+    (fun i n _ _ _ _ _ => handoffRead_eq_of_current_key (currentFrame i n))
+    (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
+    (oldOffset _ List.mem_cons_self)
+
 theorem awaitsAt_snoc (n nm : Nat) (x : Tagged Message) (L : List (HostEv Message))
     (hx : x.ev.isOpen = false) :
     awaitsAt n (L ++ [HostEv.conn nm x]) = awaitsAt n L := by
