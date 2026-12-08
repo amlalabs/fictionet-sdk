@@ -16,7 +16,7 @@ that, none. An empty slot answers `No`.
 
 `find_for_effect` states this as `Picks` over what each slot answers
 (`Answers`). It is the only proof that unfolds `Tcp.find_for` and
-`Tcp.find_for_loop` for what the walk picks; the congruences (two hosts
+`Tcp.find_for_with_loop false` for what the walk picks; the congruences (two hosts
 whose slots answer alike pick alike) are corollaries here. A change to how
 the Rust body is written changes this file; a change to which row it picks
 changes `Picks` and the proofs that read it.
@@ -41,7 +41,7 @@ theorem Tcp.find_for_eq
       let count ←
         memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
           self.rows
-      Tcp.find_for_loop memoryMemoryInst self.rows network source_port
+      Tcp.find_for_with_loop false memoryMemoryInst self.rows network source_port
         destination_port count count 0#usize
       ) : Result (Option Std.Usize)) := rfl
 
@@ -166,7 +166,7 @@ theorem find_for_loop_iff (t : Rw) (net : fictionet_proto_tcp.segment.Network) (
       ((listener = count ∧ ∀ j : Usize, j.val < at_.val → Answers mem t net sp dp j .No) ∨
         (listener.val < at_.val ∧ Answers mem t net sp dp listener .Listener ∧
           ∀ j : Usize, j.val < listener.val → Answers mem t net sp dp j .No)) →
-      (Tcp.find_for_loop mem t net sp dp count listener at_ = ok res ↔
+      (Tcp.find_for_with_loop false mem t net sp dp count listener at_ = ok res ↔
         Picks (Answers mem t net sp dp) count res) := by
   intro fuel
   induction fuel with
@@ -185,7 +185,7 @@ theorem find_for_loop_iff (t : Rw) (net : fictionet_proto_tcp.segment.Network) (
           ∀ listener1 : Usize,
             (m = .Listener → listener1 = if listener = count then at_ else listener) →
             (m = .No → listener1 = listener) →
-            (Tcp.find_for_loop mem t net sp dp count listener1 at1 = ok res ↔
+            (Tcp.find_for_with_loop false mem t net sp dp count listener1 at1 = ok res ↔
               Picks (Answers mem t net sp dp) count res) := by
         intro m here notConn listener1 isL isN
         apply ih listener1 at1 res (by omega) (by omega)
@@ -281,7 +281,7 @@ where
       (lis : (listener = count ∧ ∀ j : Usize, j.val < at_.val → Answers mem t net sp dp j .No) ∨
         (listener.val < at_.val ∧ Answers mem t net sp dp listener .Listener ∧
           ∀ j : Usize, j.val < listener.val → Answers mem t net sp dp j .No)) :
-      Tcp.find_for_loop mem t net sp dp count listener at_ = ok res ↔
+      Tcp.find_for_with_loop false mem t net sp dp count listener at_ = ok res ↔
         Picks (Answers mem t net sp dp) count res := by
     rw [TcpEffect.Tcp.find_for_loop_eq]
     have hge : ¬ (at_ < count) := fun h => by have : at_.val < count.val := h; omega
@@ -388,7 +388,7 @@ theorem find_for_ok_of_answers
     ∃ res, Tcp.find_for mem s net sp dp = ok res := by
   -- The walk picks the first connection, else the first listener, else none.
   have walk : ∀ (fuel : Nat) (listener at_ : Usize), count.val - at_.val ≤ fuel →
-      ∃ res, Tcp.find_for_loop mem s.rows net sp dp count listener at_ = ok res := by
+      ∃ res, Tcp.find_for_with_loop false mem s.rows net sp dp count listener at_ = ok res := by
     intro fuel
     induction fuel with
     | zero =>

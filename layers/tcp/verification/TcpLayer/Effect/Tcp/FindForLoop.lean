@@ -16,7 +16,7 @@ theorem Tcp.find_for_loop_eq
   (network : fictionet_proto_tcp.segment.Network) (source_port : Std.U16)
   (destination_port : Std.U16) (count : Std.Usize) (listener : Std.Usize)
   («at» : Std.Usize) :
-    fictionet_layer_tcp.Tcp.find_for_loop memoryMemoryInst t network source_port destination_port count listener «at» =
+    fictionet_layer_tcp.Tcp.find_for_with_loop false memoryMemoryInst t network source_port destination_port count listener «at» =
       ((do
       if «at» < count
       then
@@ -26,7 +26,7 @@ theorem Tcp.find_for_loop_eq
         match o with
         | none =>
           let at1 ← «at» + 1#usize
-          Tcp.find_for_loop memoryMemoryInst t network source_port destination_port
+          Tcp.find_for_with_loop false memoryMemoryInst t network source_port destination_port
             count listener at1
         | some row =>
           let m ← matches_peer row network source_port destination_port
@@ -37,15 +37,17 @@ theorem Tcp.find_for_loop_eq
                               then ok «at»
                               else ok listener
             let at1 ← «at» + 1#usize
-            Tcp.find_for_loop memoryMemoryInst t network source_port
+            Tcp.find_for_with_loop false memoryMemoryInst t network source_port
               destination_port count listener1 at1
           | Match.No =>
             let at1 ← «at» + 1#usize
-            Tcp.find_for_loop memoryMemoryInst t network source_port
+            Tcp.find_for_with_loop false memoryMemoryInst t network source_port
               destination_port count listener at1
       else if listener < count
            then ok (some listener)
            else ok none
-      ) : Result (Option Std.Usize)) := fictionet_layer_tcp.Tcp.find_for_loop.eq_def memoryMemoryInst t network source_port destination_port count listener «at»
+      ) : Result (Option Std.Usize)) := by
+  conv_lhs => rw [fictionet_layer_tcp.Tcp.find_for_with_loop.eq_def]
+  simp only [Bool.false_eq_true, ↓reduceIte]
 
 end TcpEffect
