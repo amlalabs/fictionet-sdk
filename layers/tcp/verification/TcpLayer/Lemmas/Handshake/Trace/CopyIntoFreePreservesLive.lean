@@ -258,7 +258,7 @@ theorem endpointFinished_openPassive_singleton {M : Type}
         ⟨fun i x m hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩,
         fun i x m hi => by cases i <;> simp at hi,
         fun _ pe hpe => by simp [prefixes, prefixesAux] at hpe; subst pe; trivial,
-        fun i _ close => by cases i <;> simp at close⟩
+        fun i _ close => by cases i <;> cases close⟩
   refine ⟨htr, by rw [hproj]; exact hvft, ?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨fun i x m hi => by cases i <;> simp at hi,
       fun i t' c hi => by cases i <;> simp at hi,
@@ -376,7 +376,7 @@ theorem endpointTraceUntimed_openActive_singleton {M : Type}
       ⟨fun i x m hi => by cases i <;> simp at hi, fun i x m hi => by cases i <;> simp at hi⟩,
       fun i x m hi => by cases i <;> simp at hi,
       fun _ pe hpe => by simp [prefixes, prefixesAux] at hpe; subst pe; trivial,
-      fun i _ close => by cases i <;> simp at close⟩
+      fun i _ close => by cases i <;> cases close⟩
 
 /-! ## `ring.Ring.copy_into_free` preserves `RingWf` and buffer length -/
 

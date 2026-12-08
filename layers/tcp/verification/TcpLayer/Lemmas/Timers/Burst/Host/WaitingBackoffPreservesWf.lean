@@ -405,14 +405,18 @@ theorem stopped_burst_wf {B E : Type}
     (clock : row.now.val ≤ now.val) : BurstRowWf lwE now row := by
   have noTuple : ¬ HasFourTuple row.state := by
     rcases state with st | st <;> simp [HasFourTuple, st]
-  refine ⟨fun h _ => (noTuple h).elim, fun h _ => (noTuple h).elim, idle,
-    fun _ => ka, fun _ => ?_, fun _ => ?_, ?_, ?_, fun h => (noTuple h).elim, clock, fun h => (noTuple h).elim⟩
-  · simp [timers, conn.Timers.NONE_eq]
-  · simp [timers, conn.Timers.NONE_eq]
-  · intro _ syn _ _
-    exact (noTuple (by simp [syn, HasFourTuple])).elim
-  · refine ⟨by simp [timers, ka, ut, conn.Timers.NONE_eq], fun _ => ⟨ka, ut⟩, fun _ => ?_⟩
-    rcases state with st | st <;> simp [keepAliveDeadline, userTimeoutDeadline, st, ka, ut]
+  refine {
+    ka_ms_ok := fun h _ => (noTuple h).elim
+    ut_ms_ok := fun h _ => (noTuple h).elim
+    idle_off_iff := idle
+    idle_off_ka := fun _ => ka
+    closed_wake := fun _ => by simp [timers, conn.Timers.NONE_eq]
+    listen_wake := fun _ => by simp [timers, conn.Timers.NONE_eq]
+    idle_exact := ⟨by simp [timers, ka, ut, conn.Timers.NONE_eq], fun _ => ⟨ka, ut⟩, fun _ => ?_⟩
+    ft := fun h => (noTuple h).elim
+    now_le := clock
+    rto_cap := fun h => (noTuple h).elim }
+  rcases state with st | st <;> simp [keepAliveDeadline, userTimeoutDeadline, st, ka, ut]
 
 /-- The deferred first retry keeps the sender and reinstalls exact idle deadlines. -/
 theorem waiting_backoff_preserves_wf {B E : Type}
@@ -465,7 +469,6 @@ theorem waiting_backoff_preserves_wf {B E : Type}
       refine ⟨rtt, rto, hexp, ?_⟩
       dsimp only
       rw [hio, bind_ok]
-      simp only [Bool.false_eq_true, ↓reduceIte, armedEq]
     | .idle_quiet (t := rtt) (rto := rto) (expire_ok := hexp) (idle_true := hio)
         (arm1_ok := ha1) (ka_not_due := hka) .. =>
       rw [armedEq] at hio ha1
