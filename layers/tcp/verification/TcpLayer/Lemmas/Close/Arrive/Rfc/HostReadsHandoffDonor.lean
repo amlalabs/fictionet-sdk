@@ -288,7 +288,8 @@ theorem handoff_pair_receipt
     · intro n _
       have same := handoff_prefix_record (donorEvents := [close.ev]) (receive := received.ev)
         reads donorNamed listenerNamed donorRecord listenerRecord atListener atDonor
-        (fun k _ different => ite_eq_right different) quiet listenEntries log.length n
+        (fun _ nd nl => by simp only [final, afterDonor, csSnoc, nd, nl, ↓reduceIte])
+        quiet listenEntries log.length n
       simpa only [List.take_length] using congrArg (·.listening) same
   have donorCurrent : current (final donor) (subLog donor log).length =
       some (extendLast previous close.ev, previous.log) := by
