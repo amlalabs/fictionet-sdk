@@ -58,7 +58,7 @@ open TcpLayerTopHandshakeStatusSet
 def statusSetKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .syns, .stateFlags, .snd, .streams,
    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .ackSince,
-   .probeLatch, .newest, .closures, .cubicCa, .karnF, .congF, .ecnF]
+   .probeLatch, .newest, .closures, .cubicCa, .karnF, .congF, .ecnF, .invalidAckAt]
 
 private theorem quietUser_congestion_history {B E : Type} {row : conn.Conn B E}
     (inc : Inc Msg) (t : Nat) (uc : UserCall)
@@ -184,6 +184,12 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
       rw [show entries [Ev.entry (Entry.user t uc : Entry Msg)] = [.user t uc] from rfl,
         List.mem_singleton] at he
       subst he; rfl)
+  case invalidAckAt =>
+    intro rb key
+    change invalidAckAt (tcpLocalConfigOf rb key) inc.agreed
+      (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.user t uc)]).proto =
+        invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto
+    rw [hproto]
   all_goals first
     | exact False.elim ((by decide : _ ∉ statusSetKept) ho)
     | simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf, htr, hproto,

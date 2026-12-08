@@ -501,12 +501,6 @@ theorem rmi_snoc_status_or_setting
       have hka_val : row'.keep_alive_ms.val = row.keep_alive_ms.val :=
         congrArg UScalar.val (hstep.ka_owed_eq ho)
       omega
-  case invalid_ack_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .invalid_ack_sync
-    exact fun hft rb k => by
-      rw [show inc'.agreed = inc.agreed from rfl, hproto,
-        congrArg conn.RecvCold.invalid_ack_at hpres.recv_cold]
-      exact hrm.invalid_ack_sync (hst ▸ hft) rb k
 
 /-- `TcpTopInvPlus` twin of `TcpLayerTopHandshakeStatusSet.step_status_or_setting_conn`. -/
 theorem reopenBody_latest_settings_local {Bf Rn : Type}
