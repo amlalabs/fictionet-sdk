@@ -127,9 +127,16 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
       exact (hack nm hnm c hc i j r hij hri hna hge).imp id (fun h => (hdef_iff nm r).2 h)
     · intro nm hnm
       rw [hhost_eq] at hnm
+      rw [hhost_eq]
       have hmap : ∀ xs : List (Inc Msg),
-          IncLive (IncFinishedCalls (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig ((l ++ [ev]) ++ ext) nm) xs →
-          IncLive (IncFinishedCalls (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (l ++ ev' :: ext) nm) xs := by
+          IncLive (fun c => IncFinishedCalls (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+            ((l ++ [ev]) ++ ext) nm c
+            (hostStaleOffer (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)
+            (hostHandedOff (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)) xs →
+          IncLive (fun c => IncFinishedCalls (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+            (l ++ ev' :: ext) nm c
+            (hostStaleOffer (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)
+            (hostHandedOff (toHostLog ((l ++ [ev]) ++ ext)) cs nm c)) xs := by
         intro xs
         induction xs with
         | nil => intro _; trivial
