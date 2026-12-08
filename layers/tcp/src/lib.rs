@@ -2054,12 +2054,7 @@ impl<M: Memory> Tcp<M> {
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         };
-        let result = if mtu == 0 {
-            c.open_active(ends, now, generation)
-        } else {
-            c.open_active_with_mtu(ends, now, generation, mtu)
-        };
-        match result {
+        match c.open_active_on_device(ends, now, generation, mtu) {
             Ok(()) => {
                 self.generation = generation;
                 TcpHostAnswer::Named(TcpName { row, generation })

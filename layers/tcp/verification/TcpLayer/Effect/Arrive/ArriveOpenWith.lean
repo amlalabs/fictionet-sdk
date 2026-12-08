@@ -60,16 +60,18 @@ private theorem agreed_eta (row : conn.Conn B E) :
       sack := row.incarnation.agreed.sack, ecn := row.incarnation.agreed.ecn } } } :
       conn.Conn B E) = row := rfl
 
-theorem swap_bind {α β γ : Type} (run : Result (α × β))
-    (k : β × α → Result γ) :
+private theorem swap_bind {α : Type} (run : Result (arrive.Reply × conn.Conn B E))
+    (k : conn.Conn B E → arrive.Reply → Result α) :
     (do
-      let v ← run
-      let pair ← match v with | (first, second) => ok (second, first)
-      k pair) =
+      let (row, reply) ← (do let (reply, row) ← run; ok (row, reply))
+      k row reply) =
     (do
-      let (first, second) ← run
-      k (second, first)) := by
-  refine congrArg (fun f => Std.bind run f) (funext fun value => ?_)
+      let (reply, row) ← run
+      k row reply) := by
+  simp only [bind_tc_eq]
+  rw [Std.bind_assoc]
+  congr 1
+  funext value
   cases value
   simp only [bind_ok, uncurry_apply_pair]
 
@@ -106,13 +108,12 @@ theorem arrive_open_with_open_eq (row : conn.Conn B E)
   simp only [uncurry_apply_pair, agreed_eta]
   unfold withOptions
   split <;>
-    simpa only [bind_tc_eq, Std.bind_assoc] using (swap_bind _ (fun pair : conn.Conn B E × arrive.Reply =>
-      let (row1, reply) := pair
+    exact swap_bind _ (fun row1 reply =>
       if crossed then
         (do
           let row2 ← arrive.Conn.crossing_syn_ack iR iM eR eM row1 seg
           ok (reply, row2))
-      else ok (reply, row1)))
+      else ok (reply, row1))
 
 /-- A SYN that may reopen the TIME-WAIT row: reopened, and reset when the
 reopened row has no send MSS. -/
