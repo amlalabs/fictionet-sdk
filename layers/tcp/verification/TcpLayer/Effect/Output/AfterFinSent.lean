@@ -3,7 +3,7 @@ import FictionetLayerTcp.Groups.output_Conn_after_fin_sent
 /-! # `Conn::after_fin_sent`, the one place proofs read it
 
 `after_fin_sent` advances the connection state after a FIN is emitted:
-SYN-RECEIVED (clearing any saved TIME-WAIT reopen state) and ESTABLISHED move
+SYN-RECEIVED (clearing the TIME-WAIT reopen flag) and ESTABLISHED move
 to FIN-WAIT-1, CLOSE-WAIT moves to LAST-ACK, and every other state stays as it
 was.
 
@@ -29,9 +29,7 @@ theorem after_fin_sent_spec {B E : Type}
           | .CloseWait => conn.State.LastAck
           | s => s
         reopen := match row.incarnation.state with
-          | .SynReceived => if row.reopen.from_tw then
-              { row.reopen with saved := none, from_tw := false }
-            else row.reopen
+          | .SynReceived => { row.reopen with from_tw := false }
           | _ => row.reopen } := by
   unfold output.Conn.after_fin_sent
   have unchanged (state : conn.State) (eq : row.incarnation.state = state) :
@@ -39,7 +37,7 @@ theorem after_fin_sent_spec {B E : Type}
     rw [← eq]
   cases value : row.incarnation.state <;> simp only
   all_goals first
+    | rfl
     | exact congrArg ok (unchanged _ value).symm
-    | cases row.reopen.from_tw <;> simp
 
 end TcpEffect
