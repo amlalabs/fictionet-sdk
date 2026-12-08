@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Output.BackoffWaitingFirst
 import Pool
 import RttProofs
 import TcpProtoSpec
@@ -135,18 +136,7 @@ theorem eceDataEnd_val_of_sent {send : conn.Sending} {x : U64} (h : send.fin = c
   rw [RttProofs.saturating_sub_u64_val]
   all_goals rfl
 
-/-- A waiting retry covers the transmitted end or the pending SYN. -/
-def waitingFirstReducedUntil (send : conn.Sending) (syn : Bool) : U64 :=
-  if syn then
-    if send.max = send.iss then core.num.U64.saturating_add send.iss 1#u64 else send.max
-  else send.max
-
-theorem waiting_first_ecn_read (send : conn.Sending) (syn : Bool) :
-    (if syn then
-      if send.max = send.iss then ok (core.num.U64.saturating_add send.iss 1#u64)
-      else ok send.max
-    else ok send.max) = ok (waitingFirstReducedUntil send syn) := by
-  cases syn <;> by_cases unsent : send.max = send.iss <;> simp [waitingFirstReducedUntil, unsent]
+export TcpEffect (waitingFirstReducedUntil waiting_first_ecn_read)
 
 /-- The reduction marker can cover a pending SYN before it occupies sequence space. -/
 def ecnReductionCeiling (send : conn.Sending) : Nat :=

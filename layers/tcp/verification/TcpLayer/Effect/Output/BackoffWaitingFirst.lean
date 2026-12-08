@@ -24,11 +24,21 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- New `ecn.reduced_until` chosen by `backoff_waiting_first`. -/
-def backoffReducedUntil (self : conn.Conn B E) (syn : Bool) : U64 :=
-  if syn && decide (self.incarnation.send.max = self.incarnation.send.iss) then
-    core.num.U64.saturating_add self.incarnation.send.iss 1#u64
-  else self.incarnation.send.max
+/-- A waiting retry covers the transmitted end or the pending SYN. -/
+def waitingFirstReducedUntil (send : conn.Sending) (syn : Bool) : U64 :=
+  if syn then
+    if send.max = send.iss then core.num.U64.saturating_add send.iss 1#u64 else send.max
+  else send.max
+
+theorem waiting_first_ecn_read (send : conn.Sending) (syn : Bool) :
+    (if syn then
+      if send.max = send.iss then ok (core.num.U64.saturating_add send.iss 1#u64)
+      else ok send.max
+    else ok send.max) = ok (waitingFirstReducedUntil send syn) := by
+  cases syn <;> by_cases unsent : send.max = send.iss <;> simp [waitingFirstReducedUntil, unsent]
+
+abbrev backoffReducedUntil (self : conn.Conn B E) (syn : Bool) : U64 :=
+  waitingFirstReducedUntil self.send syn
 
 /-- Row passed to `rto_ms` inside `backoff_waiting_first`. -/
 abbrev backoffPreRto (self : conn.Conn B E) (syn : Bool) (t : fictionet_core.rtt.Tcp) :
@@ -129,24 +139,12 @@ theorem BackoffWaitingFirstRun.det {self : conn.Conn B E} {now : U64} {syn : Boo
       rw [hka1, Result.ok.injEq] at hka2; subst hka2
       rw [ha2_1, Result.ok.injEq] at ha2_2; exact ha2_2
 
-private theorem reduced_step_eq (self : conn.Conn B E) (syn : Bool) :
-    (if syn then
-      if self.incarnation.send.max = self.incarnation.send.iss then
-        ok (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
-      else ok self.incarnation.send.max
-    else ok self.incarnation.send.max) = ok (backoffReducedUntil self syn) := by
-  unfold backoffReducedUntil
-  cases syn with
-  | false => simp
-  | true =>
-    by_cases h : self.incarnation.send.max = self.incarnation.send.iss <;> simp [h]
-
 theorem backoff_waiting_first_to_run {self : conn.Conn B E} {now : U64} {syn : Bool}
     {out : conn.Conn B E}
     (h : output.Conn.backoff_waiting_first iR iM eR eM self now syn = ok out) :
     BackoffWaitingFirstRun iR iM eR eM self now syn out := by
   unfold output.Conn.backoff_waiting_first at h
-  rw [reduced_step_eq self syn, bind_ok] at h
+  rw [waiting_first_ecn_read self.send syn, bind_ok] at h
   obtain ⟨t, ht, h1⟩ := Library.bind_ok_inv h
   obtain ⟨rto, hrto, h2⟩ := Library.bind_ok_inv h1
   simp only [lift, bind_ok] at h2
@@ -175,7 +173,7 @@ theorem backoff_waiting_first_of_run {self : conn.Conn B E} {now : U64} {syn : B
     (run : BackoffWaitingFirstRun iR iM eR eM self now syn out) :
     output.Conn.backoff_waiting_first iR iM eR eM self now syn = ok out := by
   unfold output.Conn.backoff_waiting_first
-  rw [reduced_step_eq self syn, bind_ok]
+  rw [waiting_first_ecn_read self.send syn, bind_ok]
   cases run with
   | idle_off ht hrto hb =>
     rw [ht, bind_ok, hrto, bind_ok]

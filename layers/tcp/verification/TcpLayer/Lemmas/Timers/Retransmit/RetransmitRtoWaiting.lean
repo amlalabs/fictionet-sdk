@@ -299,20 +299,14 @@ theorem retransmit_rto_waiting {B E : Type}
   have sameEstimate : (RttProofs.tcp rtt).estimate = (RttProofs.tcp marked.rtt).estimate := by
     rw [exactState]
     rfl
-  have reducedEq : TcpEffect.backoffReducedUntil marked syn =
-      TcpLayerTier1.waitingFirstReducedUntil marked.send syn := by
-    cases syn <;> by_cases h : marked.send.max = marked.send.iss <;>
-      simp [TcpEffect.backoffReducedUntil, TcpLayerTier1.waitingFirstReducedUntil, h]
   have preRtoEq : TcpEffect.backoffPreRto marked syn rtt =
       { marked with
         incarnation.rtt := rtt
         incarnation.congestion.recover := marked.incarnation.send.una
         incarnation.ecn.reduced_until := TcpLayerTier1.waitingFirstReducedUntil marked.send (decide (marked.send.una = marked.send.iss)) } := by
-    dsimp only [TcpEffect.backoffPreRto]
-    rw [reducedEq]
+    rfl
   have armedEq : TcpEffect.backoffArmed marked now syn rtt rto = backed := by
-    dsimp only [TcpEffect.backoffArmed, backed]
-    rw [reducedEq]
+    rfl
   have rtoRead' : conn.Conn.rto_ms bR bM eR eM (TcpEffect.backoffPreRto marked syn rtt) = ok rto := by
     rw [preRtoEq]; exact rtoRead
   by_cases off : marked.incarnation.idle = .Off
