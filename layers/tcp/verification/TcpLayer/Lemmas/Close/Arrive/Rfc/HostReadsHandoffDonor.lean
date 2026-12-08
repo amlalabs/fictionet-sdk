@@ -632,7 +632,8 @@ theorem handoff_rows_inv
     subst inc
     have oldReads := (reads.1 _ listenerNamed).2.1
     rw [listenerRecord] at oldReads
-    refine TcpLayerTopHandshakeSynRecvToListen.handoff_listener_observation finalRecord (fun member => ?_) receipt
+    refine TcpLayerTopHandshakeSynRecvToListen.handoff_listener_observation finalRecord (fun member => ?_)
+      (by simpa only [foldl_own_length_eq, Nat.zero_add, total] using receipt)
     have endedBefore := Uniq.ended_of_mem_init_linked listenerPre waiting oldReads opened member
     exact Bool.false_ne_true (active.2.2.2.not_ended.symm.trans endedBefore)
   · have otherDonor := TcpLayerTopFrameHost.other_id_ne (row := previous) i row nd
