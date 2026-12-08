@@ -34,7 +34,7 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
     -- No unfulfilled `i + 1 < tr.length` boundary obligations sitting at the tail of `tr`:
     (hclose_tail : ∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset → False) ∧
-      (∀ t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → False))
+      (∀ t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → False))
     (hicmp_tail : ∀ i t0 ic, i + 1 = tr.length → tr[i]? = some (.icmp t0 ic) →
       ic.soft = true → ic.seqInFlight a (proj (tr.take i)) = true →
       reportsOn cfg (tr.take i) = true → False)

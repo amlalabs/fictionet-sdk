@@ -29,7 +29,7 @@ Wait: `hno_pre` is `NoPendingEndpointObligations` on the *pre-call* prefix `pre`
 for `pre.length` is being discharged!). -/
 private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) : Prop :=
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length) ∧
-  (∀ i ti cl, tr[i]? = some (.wire (.closed ti cl)) → (cl = .finished ∨ cl = .timeWaitDone) →
+  (∀ i ti cl, tr[i]? = some (.wire (.closed ti cl)) → (cl = .finished ∨ cl = .timeWaitDone ∨ cl = .handOff) →
     i + 1 < tr.length) ∧
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
     let p := proj (tr.take i)
@@ -137,8 +137,8 @@ private theorem endpoint_snoc_close_early_core
   have hne_cl_ab : ∀ t0, e ≠ .wire (.closed t0 .abort) := by rcases he_kind with rfl | rfl | rfl <;> intro _ h <;> cases h
   have hne_cl_to : ∀ t0 c, (c = .timeout ∨ c = .toListenTimeout) → e ≠ .wire (.closed t0 c) := by
     intro t0 c hc; rcases he_kind with rfl | rfl | rfl <;> rcases hc with rfl | rfl <;> intro h <;> cases h
-  have hne_cl_fin : ∀ t0 c, (c = .finished ∨ c = .timeWaitDone) → e ≠ .wire (.closed t0 c) := by
-    intro t0 c hc; rcases he_kind with rfl | rfl | rfl <;> rcases hc with rfl | rfl <;> intro h <;> cases h
+  have hne_cl_fin : ∀ t0 c, (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → e ≠ .wire (.closed t0 c) := by
+    intro t0 c hc; rcases he_kind with rfl | rfl | rfl <;> rcases hc with rfl | rfl | rfl <;> intro h <;> cases h
   obtain ⟨hShape, hTimes, hCfgV, hTsNew, _,
     hRttClr, hRetTim, hTimRes, hRttSamp, hRttPer,
     hR1, hR2, hTimCl, hKeepA,
@@ -867,7 +867,7 @@ private theorem noPending_other_snoc {M : Type}
     (hne_icmp : ∀ ti ie, e ≠ .icmp ti ie)
     (hne_loss : ∀ ti y, e ≠ .lossDetected ti y)
     (hne_cl_to : ∀ ti, e ≠ .wire (.closed ti .timeout))
-    (hne_cl_fin : ∀ ti c, (c = .finished ∨ c = .timeWaitDone) → e ≠ .wire (.closed ti c))
+    (hne_cl_fin : ∀ ti c, (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → e ≠ .wire (.closed ti c))
     (hno : NoPendingOther cfg a tr) :
     NoPendingOther cfg a (tr ++ [e]) := by
   set tr' := tr ++ [e]

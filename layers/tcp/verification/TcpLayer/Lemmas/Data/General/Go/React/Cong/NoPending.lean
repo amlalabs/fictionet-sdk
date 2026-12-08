@@ -199,7 +199,7 @@ theorem tail_obligations_of_noPending {cfg : EndpointConfig} {a : Agreed}
     (hlast : ∀ i t, i + 1 = tr.length → tr[i]? ≠ some (.wire (.closed t .timeout))) :
     (∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset → False) ∧
-      (∀ t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → False)) ∧
+      (∀ t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → False)) ∧
     (∀ i t0 ic, i + 1 = tr.length → tr[i]? = some (.icmp t0 ic) →
       ic.soft = true → ic.seqInFlight a (proj (tr.take i)) = true →
       reportsOn cfg (tr.take i) = true → False) ∧

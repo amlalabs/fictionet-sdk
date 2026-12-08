@@ -205,7 +205,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
     (hclose_tail : ∀ i, i + 1 = tr.length →
       (∀ x m, tr[i]? = some (.received x m) → x.d.action = .reset →
         ∃ t, e = .report t (resetReport a (proj (tr.take i)))) ∧
-      (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone) →
+      (∀ t c, tr[i]? = some (.wire (.closed t c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) →
         ∃ t', e = .report t' .closedNormally))
     (hicmp_tail : ∀ i t ic, i + 1 = tr.length → tr[i]? = some (.icmp t ic) →
       ic.soft = true → ic.seqInFlight a (proj (tr.take i)) = true →
@@ -281,7 +281,7 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
       match r with
       | .closedNormally =>
         ∃ j tc c, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc c)) ∧
-          (c = .finished ∨ c = .timeWaitDone)
+          (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff)
       | .aborted =>
         (∃ j x m, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.received x m) ∧ x.d.action = .reset) ∨
         (∃ j tc, inResponse (tr ++ [e]) j tr.length = true ∧ tr[j]? = some (.wire (.closed tc .abort))) ∨

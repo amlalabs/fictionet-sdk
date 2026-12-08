@@ -437,7 +437,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
     intro i x m hi hact
     have hlt := hlt1_of_ne hi (by intro h; cases h)
     rw [getElem?_snoc_lt hlt] at hi; have := h1 i x m hi hact; simp [tr1]; omega
-  have hnp1_2 : ∀ i t0 c, tr1[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → i + 1 < tr1.length := by
+  have hnp1_2 : ∀ i t0 c, tr1[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → i + 1 < tr1.length := by
     intro i t0 c hi hc
     have hlt := hlt1_of_ne hi (by intro h; cases h)
     rw [getElem?_snoc_lt hlt] at hi; have := h2 i t0 c hi hc; simp [tr1]; omega

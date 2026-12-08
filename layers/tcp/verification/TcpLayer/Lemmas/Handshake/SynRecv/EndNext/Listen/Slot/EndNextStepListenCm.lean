@@ -185,10 +185,10 @@ theorem endpointTrace_abandoned_wire_report {Secret : Type}
   · intro i hi
     refine ⟨fun x m found _ => ((lastNotInput i hi).1 x m found).elim,
       fun tc cc found hcc => ?_⟩
-    have hnot := (lastNotInput i hi).2.1 tc cc found
-    rcases hcc with rfl | rfl
-    · exact hnot.1.elim rfl
-    · exact hnot.2.1.elim rfl
+    have complete := noPending
+    obtain ⟨_, reportsComplete, _⟩ := complete
+    have beforeEnd := reportsComplete i tc cc found hcc
+    omega
   · intro i ti ie hi found
     exact ((lastNotInput i hi).2.2.1 ti ie found).elim
   · intro i te hi found

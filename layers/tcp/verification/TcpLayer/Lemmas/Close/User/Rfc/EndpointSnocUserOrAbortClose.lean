@@ -87,8 +87,8 @@ theorem endpoint_snoc_user_or_abort_close
   have hne_cl_to : ∀ t0 c, (c = .timeout ∨ c = .toListenTimeout) → e ≠ .wire (.closed t0 c) := by
     rcases he_kind with rfl | rfl | rfl <;> (intro _ _ hc; rcases hc with rfl | rfl <;> simp)
   have hne_cl_uc : ∀ t0, e ≠ .wire (.closed t0 .userClose) := by rcases he_kind with rfl | rfl | rfl <;> (intro _; simp)
-  have hne_cl_fin : ∀ t0 c, (c = .finished ∨ c = .timeWaitDone) → e ≠ .wire (.closed t0 c) := by
-    rcases he_kind with rfl | rfl | rfl <;> (intro _ _ hc; rcases hc with rfl | rfl <;> simp)
+  have hne_cl_fin : ∀ t0 c, (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → e ≠ .wire (.closed t0 c) := by
+    rcases he_kind with rfl | rfl | rfl <;> (intro _ _ hc; rcases hc with rfl | rfl | rfl <;> simp)
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, _,
      hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,

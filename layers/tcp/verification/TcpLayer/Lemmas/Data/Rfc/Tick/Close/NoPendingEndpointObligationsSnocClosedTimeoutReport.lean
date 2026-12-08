@@ -43,7 +43,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .timeout)])))
     -- Non-timerExpired pending obligations on `tr`:
     (hnp1 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length)
-    (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → i + 1 < tr.length)
+    (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → i + 1 < tr.length)
     (hnp3 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
       let p := proj (tr.take i)
       phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
@@ -815,7 +815,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report
       (∀ t0, tr[tr.length - 1]? = some (.timerExpired t0) →
         userTimeoutExpiredAt a (tr.take (tr.length - 1)) t0 = true → rep = .userTimeout))
     (hnp1 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length)
-    (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone) → i + 1 < tr.length)
+    (hnp2 : ∀ i t0 c, tr[i]? = some (.wire (.closed t0 c)) → (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → i + 1 < tr.length)
     (hnp3 : ∀ i x m, tr[i]? = some (.received x m) → x.d.action = .process →
       let p := proj (tr.take i)
       phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →

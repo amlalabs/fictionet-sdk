@@ -60,12 +60,12 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
     ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (intro h; cases h))⟩
   have hne_cwnd : ∀ ti, e1 ≠ .wire (.cwndReduced ti) ∧ e2 ≠ .wire (.cwndReduced ti) := fun ti =>
     ⟨(by dsimp only [e1]; intro h; cases h), (by rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> (intro h; cases h))⟩
-  have hne_cl_fin : ∀ ti cl, (cl = .finished ∨ cl = .timeWaitDone) →
+  have hne_cl_fin : ∀ ti cl, (cl = .finished ∨ cl = .timeWaitDone ∨ cl = .handOff) →
       e1 ≠ .wire (.closed ti cl) ∧ e2 ≠ .wire (.closed ti cl) := fun ti cl hcl =>
     ⟨(by dsimp only [e1]; intro h; cases h), (by
       rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
       · intro h; cases h
-      · rcases hcl with rfl | rfl <;> cases closeRole <;> (intro h; cases h)
+      · rcases hcl with rfl | rfl | rfl <;> cases closeRole <;> (intro h; cases h)
       · intro h; cases h
       · intro h; cases h)⟩
   have hne_cl_to : ∀ ti c, (c = .timeout ∨ c = .toListenTimeout) →

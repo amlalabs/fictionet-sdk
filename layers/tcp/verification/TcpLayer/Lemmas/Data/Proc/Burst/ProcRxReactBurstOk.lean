@@ -443,7 +443,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       let tr0 := tr ++ Entry.received x m :: rs0
       (∀ i, i + 1 = tr0.length →
         (∀ x0 m0, tr0[i]? = some (.received x0 m0) → x0.d.action = .reset → False) ∧
-        (∀ t0 c0, tr0[i]? = some (.wire (.closed t0 c0)) → (c0 = .finished ∨ c0 = .timeWaitDone) → False)) ∧
+        (∀ t0 c0, tr0[i]? = some (.wire (.closed t0 c0)) → (c0 = .finished ∨ c0 = .timeWaitDone ∨ c0 = .handOff) → False)) ∧
       (∀ i t0 ic, i + 1 = tr0.length → tr0[i]? = some (.icmp t0 ic) →
         ic.soft = true → ic.seqInFlight a (proj (tr0.take i)) = true →
         reportsOn cfg (tr0.take i) = true → False) ∧

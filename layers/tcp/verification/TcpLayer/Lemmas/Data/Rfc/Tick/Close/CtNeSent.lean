@@ -60,8 +60,8 @@ theorem ct_ne_abort (t t' : Nat) :
     (Entry.wire (.closed t .timeout) : Entry Message) ≠ .wire (.closed t' .abort) := by intro h; cases h
 theorem ct_ne_userClose (t t' : Nat) :
     (Entry.wire (.closed t .timeout) : Entry Message) ≠ .wire (.closed t' .userClose) := by intro h; cases h
-theorem ct_ne_normal (t t' : Nat) (c : CloseCause) (hc : c = .finished ∨ c = .timeWaitDone) :
+theorem ct_ne_normal (t t' : Nat) (c : CloseCause) (hc : c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) :
     (Entry.wire (.closed t .timeout) : Entry Message) ≠ .wire (.closed t' c) := by
-  rcases hc with rfl | rfl <;> intro h <;> cases h
+  rcases hc with rfl | rfl | rfl <;> intro h <;> cases h
 
 end TcpLayerTopDataRfcTickClose
