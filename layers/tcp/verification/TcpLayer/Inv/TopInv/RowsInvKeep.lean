@@ -26,8 +26,18 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     (named : ∀ i g, tcpNameId { row := i, generation := g } ∈ names (toHostLog l') →
       tcpNameId { row := i, generation := g } ∈ names (toHostLog l))
     (body : RowsBody mem laws config key s' cs' l')
-    (gen : s'.generation = s.generation := by first | rfl | assumption) :
+    (gen : s'.generation = s.generation := by first | rfl | assumption)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l') := by
+      first | exact h.handOffs_complete | assumption)
+    (recipient : ∀ i row inc, ActiveRowInc mem laws s' cs' l' i row inc →
+      row.reopen.from_tw = true → hostHandedOff (toHostLog l') cs' (slotRecordId i row) inc = true := by
+        first | exact h.handoff_recipient | assumption)
+    (floor : HandoffIsnFloor mem laws s' cs' l' := by first | exact h.handoff_isn_floor | assumption) :
     RowsInv mem laws config key s' cs' l' :=
-  { body with gen_mono := fun i g hg => by rw [gen]; exact h.gen_mono i g (named i g hg) }
+  { body with
+    gen_mono := fun i g hg => by rw [gen]; exact h.gen_mono i g (named i g hg)
+    handOffs_complete := complete
+    handoff_recipient := recipient
+    handoff_isn_floor := floor }
 
 end TcpLayerTopInv

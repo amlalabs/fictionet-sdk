@@ -129,8 +129,8 @@ structure RowsBody (mem : memory.Memory M Bf Rn Rw Ow)
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends
-  /-- The listener that took the SYN keeps the old row's sequence floor
-  until its own SYN has been seated. -/
+  /-- The listener that took the SYN uses the old row's sequence floor
+  when seating its first ISS. -/
   reopen_saved_sync : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.reopen.from_tw = true →
     row.state = .SynReceived ∧ row.opened = conn.Opened.Passive ∧ ReopenSeatIss row
@@ -211,6 +211,26 @@ theorem RowsBody.send_max_le_buf (h : RowsBody mem laws config key s cs l) :
 
 end RowClauseReads
 
+/-- Before the recipient sends its SYN, the sequence floor on its row
+is the last sequence position sent by the paired TIME-WAIT incarnation. -/
+def HandoffIsnFloor (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop :=
+  ∀ i twNm x t at_ row inc y,
+    ActiveRowInc mem laws s cs l at_ row inc →
+    (toHostLog l)[i]? = some (.conn twNm x) →
+    x.ev = .entry (.wire (.closed t .handOff)) →
+    i + 1 < (toHostLog l).length →
+    (toHostLog l)[i + 1]? = some (.conn (slotRecordId at_ row) y) →
+    incAt (cs (slotRecordId at_ row))
+      (subLog (slotRecordId at_ row) ((toHostLog l).take (i + 1))).length = some inc →
+    (sndState inc.agreed inc.proto).iss = none →
+    ∃ twC twEvs,
+      current (cs twNm) (subLog twNm ((toHostLog l).take i)).length = some (twC, twEvs) ∧
+      row.reopen.from_tw = true ∧
+      UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296) =
+        (sndState twC.agreed (proj (entries twEvs))).nxt - 1
+
 /-- Group 1 (`rows`): the rows' clauses (`RowsBody`) and the host's: names
 below the host's generation. -/
 structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
@@ -230,5 +250,6 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
   handoff_recipient : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     row.reopen.from_tw = true →
     hostHandedOff (toHostLog l) cs (slotRecordId i row) inc = true
+  handoff_isn_floor : HandoffIsnFloor mem laws s cs l
 
 end TcpLayerTopInv
