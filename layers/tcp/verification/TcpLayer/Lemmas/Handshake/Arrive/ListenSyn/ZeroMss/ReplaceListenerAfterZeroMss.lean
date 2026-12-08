@@ -138,7 +138,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     (start : clocked.owed_start.val < ((owedLaw laws).view clocked.owed).length)
     (rowTime : row.now.val ≤ eff.val) (wake : row.timers.wake = seq.FAR)
     (listening : row.incarnation.state = .Listen) (passive : row.incarnation.opened = .Passive)
-    (ordinary : row.reopen.from_tw = false)
+    (_ordinary : row.reopen.from_tw = false)
     (rejected : ¬ ListenSynMssUsable row decoded)
     (stamps : sg.stamps = decoded.options.timestamps.map (fun timestamp => (timestamp.value, timestamp.echo)))
     (flags : wire.header.flags = Flags.ofNat sg.flags.val)
@@ -186,7 +186,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
   have chosen := accept_syn_with_estimator_spec bR bM eR eM (bufLaw laws) atClock accepted
     decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening acceptedRun
   obtain ⟨initFacts, _, settings, _⟩ := chosen
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, reopen, _⟩ := initFacts
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _, _⟩ := initFacts
   have zero : accepted.agreed.send_mss = 0#u64 := by
     unfold ListenSynMssUsable at rejected
     cases mss : decoded.options.mss with
@@ -243,11 +243,11 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, empty, _⟩ := facts
     exact empty
   obtain ⟨listener, returned, state, keepSettings, keepClock, keepGen, keepBound, keepReports,
-      keepEnds, _, listenerWake, cold, _, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=
+      keepEnds, _, listenerWake, cold, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=
     listen_zero_mss_readback bR bM eR eM atClock accepted clocked.key decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg ends eff offset (.ResetAck ack)
       rstBit ackBit synBit finBit offsetRun acceptedRun acceptedState (opened.trans passive)
-      (by rw [reopen]; exact ordinary) zero acceptedEmpty resetRun
+      zero acceptedEmpty resetRun
   have step :
       arrive_row_with bR bM eR eM row clocked.key decoded sg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.ResetAck ack, listener) := by
