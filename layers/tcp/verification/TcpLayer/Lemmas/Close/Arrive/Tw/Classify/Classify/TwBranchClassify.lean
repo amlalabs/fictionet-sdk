@@ -1241,7 +1241,7 @@ theorem tw_branch_classify
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    {segSpec : TcpProtoSpec.Segment} {now1 : U64}
+    {segSpec : TcpProtoSpec.Segment} {now1 : U64} {twOffers : Bool}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
     (hNb : NotBeforeInv mem laws s cs l)
@@ -1268,7 +1268,7 @@ theorem tw_branch_classify
     (haow : arrive.Conn.arrive_open_with
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row2 decoded seg bytes row.ends (dgCeBit dg) now1 = ok (arrive.Reply.None, c'))
+      row2 decoded seg bytes (dgCeBit dg) twOffers = ok (arrive.Reply.None, c'))
     (h2g : TwPre2GHyp row inc seg segSpec) :
     ∃ x : Rx,
       x.t = now1.val ∧
@@ -1430,7 +1430,7 @@ theorem tw_branch_classify
   obtain ⟨sk', skl', ce', hred, hce_of, hce_to⟩ := tw_reduce_ce
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row2 decoded seg bytes row.ends (dgCeBit dg) now1 hno_reop2
+    row2 decoded seg bytes (dgCeBit dg) twOffers hno_reop2
     (Or.inl (by rw [hc1_st]; intro h; cases h))
     (by rw [hc1_st]; exact conn.State.noConfusion)
   rw [hred] at haow
