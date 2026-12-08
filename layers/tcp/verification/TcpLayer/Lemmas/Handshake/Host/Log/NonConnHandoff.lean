@@ -102,4 +102,69 @@ private theorem position_remove (cs : Nat → List (Inc Msg))
     exact ⟨j - 1, by simpa only [Nat.not_lt_of_ge after, ↓reduceIte, lower] using
       (position_insert cs pre post he hnc complete closeOld closes).symm⟩
 
+private abbrev HandOffPositions (cs : Nat → List (Inc Msg))
+    (source target : List (HostEv Msg)) : Prop :=
+  ∀ i nm x t, source[i]? = some (.conn nm x) → x.ev = .entry (.wire (.closed t .handOff)) →
+    ∃ j, Position cs source target i j
+
+private theorem positions_insert (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
+    (he : HostEv Msg) (hnc : ∀ nm x, he ≠ .conn nm x) (complete : HandOffsComplete pre) :
+    HandOffPositions cs (pre ++ post) (pre ++ [he] ++ post) :=
+  fun _ _ _ _ atClose closes => ⟨_, position_insert cs pre post he hnc complete atClose closes⟩
+
+private theorem positions_remove (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
+    (he : HostEv Msg) (hnc : ∀ nm x, he ≠ .conn nm x) (complete : HandOffsComplete pre) :
+    HandOffPositions cs (pre ++ [he] ++ post) (pre ++ post) :=
+  fun _ _ _ _ atClose closes => position_remove cs pre post he hnc complete atClose closes
+
+private theorem handOffsOk_of_positions {cs : Nat → List (Inc Msg)} {source target : List (HostEv Msg)}
+    (positions : HandOffPositions cs source target) (rules : HandOffsOk target cs) :
+    HandOffsOk source cs := by
+  intro i nm x t atClose closes
+  obtain ⟨j, frame⟩ := positions i nm x t atClose closes
+  have atTarget : target[j]? = some (.conn nm x) := frame.close.symm.trans atClose
+  obtain ⟨c, evs, active, listens, next⟩ := rules j nm x t atTarget closes
+  refine ⟨c, evs, by rwa [frame.sourceLog nm], by rwa [frame.heldRows], fun more => ?_⟩
+  obtain ⟨nm', y, r, m, other, atReceive, receives, pair, time, eligible, iss⟩ :=
+    next (frame.hasNext.mp more)
+  refine ⟨nm', y, r, m, other, frame.received.trans atReceive, receives, pair, time, eligible, ?_⟩
+  intro c' atInc seq chosen
+  rw [frame.recipientLog nm'] at atInc
+  exact iss c' atInc seq chosen
+
+theorem handOffsOk_insert_non_conn_iff (pre post : List (HostEv Msg)) (cs : Nat → List (Inc Msg))
+    (he : HostEv Msg) (hnc : ∀ nm x, he ≠ .conn nm x) (complete : HandOffsComplete pre) :
+    HandOffsOk (pre ++ [he] ++ post) cs ↔ HandOffsOk (pre ++ post) cs :=
+  ⟨handOffsOk_of_positions (positions_insert cs pre post he hnc complete),
+    handOffsOk_of_positions (positions_remove cs pre post he hnc complete)⟩
+
+private theorem observed_of_positions {cs : Nat → List (Inc Msg)} {source target : List (HostEv Msg)}
+    {nm prior : Nat} {c : Inc Msg} (positions : HandOffPositions cs source target)
+    (observed : hostHandedOffAtOffset source cs nm prior c = true) :
+    hostHandedOffAtOffset target cs nm prior c = true := by
+  obtain ⟨i, old, x, t, c0, evs, y, r, m, k, different, hasNext, atClose, closes, active,
+    listener, atReceive, receives, yPair, cPair, time, process, eligible, offset, ownBound,
+    ownEvent, preEvs, preActive, preEnded, prePhase, preListens⟩ := hostHandedOffAtOffset_eq_true_iff.mp observed
+  obtain ⟨j, frame⟩ := positions i old x t atClose closes
+  rw [frame.sourceLog old] at active
+  rw [frame.listener c0.pair] at listener
+  rw [frame.recipientLog nm] at offset
+  exact hostHandedOffAtOffset_eq_true_iff.mpr
+    ⟨j, old, x, t, c0, evs, y, r, m, k, different, frame.hasNext.mp hasNext,
+      frame.close.symm.trans atClose, closes, active, listener, frame.received.symm.trans atReceive,
+      receives, yPair, cPair, time, process, eligible, offset, ownBound, ownEvent, preEvs,
+      preActive, preEnded, prePhase, preListens⟩
+
+theorem hostHandedOff_insert_non_conn (pre post : List (HostEv Msg)) (cs : Nat → List (Inc Msg))
+    (he : HostEv Msg) (hnc : ∀ nm x, he ≠ .conn nm x) (complete : HandOffsComplete pre) (nm : Nat) :
+    hostHandedOff (pre ++ [he] ++ post) cs nm = hostHandedOff (pre ++ post) cs nm := by
+  funext c
+  unfold hostHandedOff
+  congr 1
+  apply List.all_congr rfl
+  intro prior _
+  exact Bool.eq_iff_iff.mpr
+    ⟨observed_of_positions (positions_remove cs pre post he hnc complete),
+      observed_of_positions (positions_insert cs pre post he hnc complete)⟩
+
 end TcpLayerTopHandshakeHostLog

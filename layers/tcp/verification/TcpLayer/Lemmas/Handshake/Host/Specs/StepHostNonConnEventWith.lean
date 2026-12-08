@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.ToListen
+import TcpLayer.Lemmas.Handshake.Host.Log.NonConnHandoff
 import TcpLayer.Lemmas.Frame.Rows.Same
 
 open Aeneas Aeneas.Std Result
@@ -30,7 +31,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeSpecs
-open TcpLayerTopHandshakeRowSpecs
+open TcpLayerTopHandshakeRowSpecs TcpLayerTopHandshakeHostLog
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -106,11 +107,12 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ [he] ++ post) cs' := by
     intro post cs' hreads_p hpost_ge
-    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw⟩ := hreads_p
+    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw, hho⟩ := hreads_p
     have hpre_len := (toHostLog l).length
-    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [names_insert_non_conn _ post he hnc] at hnm
-      rw [subLog_insert_non_conn nm _ post he hnc]
+      rw [subLog_insert_non_conn nm _ post he hnc, hostStaleOffer_insert_non_conn cs' _ post he hnc,
+        hostHandedOff_insert_non_conn _ post cs' he hnc hrows.handOffs_complete]
       exact hrec nm hnm
     · intro i e hi
       by_cases hlt : i < (toHostLog l).length
@@ -288,6 +290,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         · rw [List.mem_singleton] at ha'; subst ha'
           rw [htime] at hta; cases hta
           exact hpost_ge b hb tb htb
+    · exact (handOffsOk_insert_non_conn_iff _ post cs' he hnc hrows.handOffs_complete).mpr hho
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host he])) cs := by
     rw [hthl]
@@ -327,12 +330,13 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ post) cs' := by
     intro post cs' hreads_p
-    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw⟩ := hreads_p
+    obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw, hho⟩ := hreads_p
     have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
-    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [← names_insert_non_conn _ post he hnc] at hnm
       rw [← subLog_insert_non_conn nm _ post he hnc]
-      exact hrec nm hnm
+      simpa only [hostStaleOffer_insert_non_conn cs' _ post he hnc,
+        hostHandedOff_insert_non_conn _ post cs' he hnc hrows.handOffs_complete] using hrec nm hnm
     · intro i e hi
       by_cases hlt : i < (toHostLog l).length
       · have hlt1 : i < (toHostLog l ++ [he]).length := by simp; omega
@@ -466,6 +470,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [List.pairwise_append, List.pairwise_append] at hpw
       rw [List.pairwise_append]
       exact ⟨hpw.1.1, hpw.2.1, fun a ha b hb ta tb hta htb => hpw.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
+    · exact (handOffsOk_insert_non_conn_iff _ post cs' he hnc hrows.handOffs_complete).mp hho
   have icmpAppend : ∀ {pre : List (CallsEv Msg)},
       UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pre →
       UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -540,6 +545,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
   have hrec_back : r.Recoverable (l ++ [.host he]) (r.latest (l ++ [.host he])) → r.Recoverable l (r.latest l) := by
     rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
     rw [toHostLog_append, hthl] at hreads_t hack_t hfin_t
+    simp only [hostStaleOffer_insert_non_conn cs_t _ _ he hnc,
+      hostHandedOff_insert_non_conn _ _ cs_t he hnc hrows.handOffs_complete] at hfin_t
     have postTime : ∀ b ∈ toHostLog tail, ∀ tb, b.time = some tb → t ≤ tb := by
       intro b member tb time
       obtain ⟨ce, ownEvent, eventTime⟩ := mem_toHostLog_of_own_time hown member time
@@ -563,6 +570,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     · intro nm hnm
       rw [toHostLog_append] at hnm
       rw [← names_insert_non_conn _ _ he hnc] at hnm
+      simp only [toHostLog_append]
       refine incLive_mono (fun c hc => ?_) _ (hfin_t nm hnm)
       obtain ⟨net, hnet, het, hack, how, hpa, hfa, htw, hnp, hcl, hab, hre, hao⟩ := hc
       refine ⟨net, hnet, het, fun i j rx hij hi hna hj => ?_, how, hpa, fun i rx hi hna => ?_, htw, hnp, hcl, hab, hre, hao⟩
@@ -800,6 +808,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         exact ackDeadlinesOkCalls_mono hsub (hack_t nm hnm c hc)
       · intro nm hnm
         rw [names_insert_non_conn _ _ he hnc] at hnm
+        simp only [hostStaleOffer_insert_non_conn cs_t _ _ he hnc,
+          hostHandedOff_insert_non_conn _ _ cs_t he hnc hrows.handOffs_complete]
         exact incLive_mono (fun c => incFinishedCalls_mono hsub) _ (hfin_t nm hnm)
     · unfold owedState at hf2 ⊢
       rw [List.append_assoc, owedFrom_append]
