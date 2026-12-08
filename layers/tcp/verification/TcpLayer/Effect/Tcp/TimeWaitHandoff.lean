@@ -13,14 +13,12 @@ namespace TcpEffect
 /-- The ordinary receive path supplies a zero device MTU override. -/
 theorem listen_syn_would_owe_reset_with_zero_mtu {M B E R O : Type}
     (mem : memory.Memory M B E R O) (host : Tcp M B E R O) (slot : Usize)
-    (seg : arrive.Seg) (mss : Option U16) (net : fictionet_proto_tcp.segment.Network) :
-    Tcp.listen_syn_would_owe_reset_with_mtu mem host slot seg mss net 0#u32 =
-      Tcp.listen_syn_would_owe_reset mem host slot seg mss := by
+    (seg : arrive.Seg) (mss : Option U16) (net : fictionet_proto_tcp.segment.Network)
+    {refused : Bool} (decision : Tcp.listen_syn_would_owe_reset mem host slot seg mss = ok refused) :
+    Tcp.listen_syn_would_owe_reset_with_mtu mem host slot seg mss net 0#u32 = ok refused := by
   unfold Tcp.listen_syn_would_owe_reset_with_mtu
-  cases Tcp.listen_syn_would_owe_reset mem host slot seg mss with
-  | ok refused => cases refused <;> simp [bind_ok, lift]
-  | fail _ => rfl
-  | div => rfl
+  rw [decision, bind_ok]
+  cases refused <;> simp
 
 /-- Read the listener's timestamp offer and accept the handoff only when
 the listener can take the SYN. The refusal leaves both rows untouched. -/

@@ -362,8 +362,9 @@ theorem accepted_handoff_of_selected
   have clearFin := bne_eq_false_iff_eq.mp ((readFlag _ (TcpLayerArrive.has_fin seg.flags)).trans noFin)
   obtain ⟨_, _, _, _, _, _, _, stamps⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
   have usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded := by
-    rw [TcpEffect.listen_syn_would_owe_reset_with_zero_mtu,
-      TcpLayerTier1.listen_syn_would_owe_reset_spec mem host listener next seg decoded.options.mss nextRead state,
+    have decision := TcpLayerTier1.listen_syn_would_owe_reset_spec mem host listener next seg
+      decoded.options.mss nextRead state
+    rw [TcpEffect.listen_syn_would_owe_reset_with_zero_mtu mem host listener seg decoded.options.mss net decision,
       syn, noRst, noFin, stamps, Option.isSome_map] at room
     simpa only [Bool.not_false, Bool.true_and, Bool.and_true, Result.ok.injEq] using room
   have listenerWake := ((rows.slot_wf listener next slot).listener state).1
