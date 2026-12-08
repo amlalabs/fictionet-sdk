@@ -190,8 +190,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   · -- RowsInv
     obtain ⟨n0, hn0, hcfg⟩ := hrows.count_ok
     exact
-      (hrows.keep (fun i g hg => by
-          exact hg)
+      hrows.keep_same_history
       { count_ok := ⟨n0, by
             show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n0
             rw [hcnt', hn0], hcfg⟩
@@ -234,22 +233,11 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at hftw ⊢
           exact hrows.reopen_saved_sync i row inc hrow hftw }
-      (complete := hrows.handOffs_complete)
-      (recipient := by
-        intro i row' inc active reopened
+      (by
+        intro i row' inc active
         obtain ⟨row, old, rfl⟩ := active_back (b := b) hiff active
-        rw [walkRow_id]
         obtain ⟨o, c, eq⟩ := walkRow_eq b row
-        rw [eq] at reopened
-        exact hrows.handoff_recipient i row inc old reopened)
-      (floor := by
-        intro i twNm x t at_ row' inc y active close closed next paired recipient unsent
-        obtain ⟨row, old, rfl⟩ := active_back (b := b) hiff active
-        rw [walkRow_id] at paired recipient
-        obtain ⟨o, c, eq⟩ := walkRow_eq b row
-        rw [eq]
-        exact hrows.handoff_isn_floor i twNm x t at_ row inc y old close closed next
-          paired recipient unsent))
+        exact ⟨row, old, walkRow_id b row i, by rw [eq]⟩)
   · -- NotBeforeInv
     exact
       { rto_floor := fun i row' inc ha hne => by

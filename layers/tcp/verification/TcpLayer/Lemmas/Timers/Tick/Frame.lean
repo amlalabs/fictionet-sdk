@@ -306,8 +306,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
         (slotInv_of_invs hci hq hRows hnb hdue hslot) hstate hgen active⟩, hid, hreopen⟩
     · exact ⟨r, ⟨hs0, active⟩, rfl, rfl⟩
   have hRows' : RowsInv mem laws config key s' cs l :=
-    (hRows.keep (gen := hup.generation) (fun j g hg => by
-        exact hg)
+    hRows.keep_same_history (gen := hup.generation)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
       rows := fun j r hs => (hall j r hs).toRowClauses
       reopen_no_syn_data := hRows.reopen_no_syn_data
@@ -322,20 +321,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
         rw [he1.1 hf1, he2.1 hf2]
         exact hRows.unique_tcb i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hf1)
           (by rw [← hst2]; exact hf2)
-      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 }
-    (complete := hRows.handOffs_complete)
-    (recipient := by
-      intro j r inc active reopened
-      obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack j r inc active
-      rw [recordId]
-      exact hRows.handoff_recipient j old inc oldActive (by rw [← reopen]; exact reopened))
-    (floor := by
-      intro i twNm x t j r inc y active close closed next paired recipient unsent
-      obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack j r inc active
-      rw [recordId] at paired recipient
-      rw [reopen]
-      exact hRows.handoff_isn_floor i twNm x t j old inc y oldActive close closed next
-        paired recipient unsent))
+      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 } activeBack
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2

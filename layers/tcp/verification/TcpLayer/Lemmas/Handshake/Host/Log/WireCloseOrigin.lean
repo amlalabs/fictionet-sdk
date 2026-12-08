@@ -102,7 +102,7 @@ record. Reopen only synthesizes a received segment. -/
 theorem wire_close_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolerance : Nat} {cfg : EndpointConfig}
     {log : List (Tagged M)} {incs : List (Inc M)} {inc : Inc M} {t : Nat}
-    {staleOffer handedOff : Inc M → Bool}
+    {staleOffer : Inc M → Nat → List (Option Bool)} {handedOff : Inc M → Bool}
     (reads : RecReads cfgOf secret tolerance cfg log incs staleOffer handedOff) (present : inc ∈ incs)
     (wireClose : Entry.wire (.closeRequested t) ∈ entries inc.log) :
     ∃ event ∈ log, event.ev = .entry (.wire (.closeRequested t)) := by

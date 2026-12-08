@@ -40,4 +40,29 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
     handoff_recipient := recipient
     handoff_isn_floor := floor }
 
+/-- With unchanged histories, an active row retains its handoff facts when
+the old row matched the same incarnation, record name and reopen state. -/
+theorem RowsInv.keep_same_history {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (h : RowsInv mem laws config key s cs l) (body : RowsBody mem laws config key s' cs l)
+    (activeBack : ∀ i row inc, ActiveRowInc mem laws s' cs l i row inc →
+      ∃ old, ActiveRowInc mem laws s cs l i old inc ∧
+        slotRecordId i row = slotRecordId i old ∧ row.reopen = old.reopen)
+    (gen : s'.generation = s.generation := by first | rfl | assumption) :
+    RowsInv mem laws config key s' cs l :=
+  h.keep (fun _ _ named => named) body (gen := gen) (complete := h.handOffs_complete)
+    (recipient := by
+      intro i row inc active reopened
+      obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack i row inc active
+      rw [recordId]
+      exact h.handoff_recipient i old inc oldActive (by rw [← reopen]; exact reopened))
+    (floor := by
+      intro i twNm x t at_ row inc y active close closed next paired recipient unsent
+      obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack at_ row inc active
+      rw [recordId] at paired recipient
+      rw [reopen]
+      exact h.handoff_isn_floor i twNm x t at_ old inc y oldActive close closed next
+        paired recipient unsent)
+
 end TcpLayerTopInv
