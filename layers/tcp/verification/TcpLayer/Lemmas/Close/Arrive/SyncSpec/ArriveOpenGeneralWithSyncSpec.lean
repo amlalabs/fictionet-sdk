@@ -225,11 +225,8 @@ theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
     rw [TcpLayerTier1.time_wait_syn_freshness_rfc]
     simp only [ordinary, Bool.false_eq_true, ↓reduceIte]
   have notAwaited : arrive.Conn.crossing_awaited iR iM eR eM c = ok false := by
-    unfold arrive.Conn.crossing_awaited
-    cases state : c.incarnation.state
-    case SynReceived => exact (hns state).elim
-    all_goals
-      cases c.incarnation.send_cold.crossing <;> simp only [bind_ok, Bool.false_and]
+    rw [TcpEffect.crossing_awaited_read]
+    cases state : c.incarnation.state <;> first | rfl | exact (hns state).elim
   rw [TcpEffect.arrive_open_with_open_eq iR iM eR eM c decoded seg bytes ce twOffers fresh (by decide) notAwaited]
   simp only [Bool.false_eq_true, ↓reduceIte]
   have pairBind (run : Result (arrive.Reply × conn.Conn B E)) :

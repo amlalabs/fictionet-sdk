@@ -112,9 +112,8 @@ theorem arrive_open_with_synReceived_run {B E : Type}
           | .Settled => ok (reply, row)
           | .Arrived => ok (reply, row)) ∧
       (ce' = true → ce = true) ∧ (c.incarnation.agreed.ecn = .On → ce' = ce) := by
-  have absent : arrive.Conn.time_wait_syn_freshness bR bM eR eM c sg twOffers = ok none := by
-    rw [TcpLayerTier1.time_wait_syn_freshness_rfc]
-    simp [TcpLayerTier1.timeWaitSynScope, hsr]
+  have absent := TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne
+    bR bM eR eM c sg twOffers (by rw [hsr]; decide)
   rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded sg bytes ce twOffers absent
     (by decide) (TcpEffect.crossing_awaited_read bR bM eR eM c), hsr]
   have retail (run : Result (arrive.Reply × conn.Conn B E)) :

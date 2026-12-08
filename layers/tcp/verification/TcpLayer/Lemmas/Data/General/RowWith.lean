@@ -59,13 +59,11 @@ def OpenWithState (st : conn.State) : Prop :=
 
 theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8 32#usize)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (now : U64)
-    (ends : conn.Ends)
+    (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce twOffers : Bool) (now : U64)
     (htick : rowTick bR bM eR eM row now = ok row1)
-    (hst : OpenWithState row1.incarnation.state)
-    (hends : ends_of net sp dp = ok ends) :
-    arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce now =
-      arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ends ce now := by
+    (hst : OpenWithState row1.incarnation.state) :
+    arrive_row_with bR bM eR eM row key decoded seg bytes net sp dp ce twOffers now =
+      arrive.Conn.arrive_open_with bR bM eR eM row1 decoded seg bytes ce twOffers := by
   rw [TcpEffect.arrive_row_with_eq]
   have hi : (if now > row.now then ok now else ok row.now) =
       (ok (if now > row.now then now else row.now) : Result U64) := by
@@ -74,13 +72,13 @@ theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8
   unfold rowTick at htick
   dsimp only at htick
   rw [htick, bind_ok]
-  rcases hst with h | h | h | h | h | h | h <;> simp only [h, hends, bind_ok]
+  rcases hst with h | h | h | h | h | h | h <;> rw [h]
 
 theorem arrive_open_with_open_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (ends : conn.Ends) (ce : Bool) (now : U64) (hne : c.incarnation.state ≠ .TimeWait)
+    (ce twOffers : Bool) (hne : c.incarnation.state ≠ .TimeWait)
     (inactive : c.incarnation.state ≠ .SynReceived ∨ c.incarnation.send_cold.crossing ≠ .Awaited) :
-    arrive.Conn.arrive_open_with bR bM eR eM c decoded seg bytes ends ce now =
+    arrive.Conn.arrive_open_with bR bM eR eM c decoded seg bytes ce twOffers =
       if ((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
             decide (decoded.options.sack_len > 0#u8) &&
             ((seg.flags &&& arrive.ACK) != 0#u8)) ||
@@ -96,10 +94,10 @@ theorem arrive_open_with_open_spec (c : conn.Conn B E)
     · cases tag : c.incarnation.send_cold.crossing
       case Awaited => exact (crossing tag).elim
       all_goals cases c.incarnation.state <;> rfl
-  have fresh := TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c seg hne
+  have fresh := TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c seg twOffers hne
   have crossed : arrive.Conn.crossing_awaited bR bM eR eM c = ok false :=
     (TcpEffect.crossing_awaited_read bR bM eR eM c).trans (congrArg ok quiet)
-  rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded seg bytes ends ce now fresh crossed]
+  rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded seg bytes ce twOffers fresh (by decide) crossed]
   have options :
       TcpEffect.withOptions c decoded seg ce =
         (((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
