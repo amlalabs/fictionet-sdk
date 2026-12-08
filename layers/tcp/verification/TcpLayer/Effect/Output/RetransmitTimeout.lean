@@ -604,8 +604,9 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
   simp only [uncurry_apply_pair] at h
   split at h
   · rename_i hR2
-    obtain ⟨b5, hb5, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-    obtain rfl := Result.ok_injective (hb5.symm.trans (flag_of c.incarnation.state))
+    obtain ⟨⟨state, syn⟩, readState, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+    obtain ⟨rfl, rfl⟩ := state_read_inv ((state_read c).symm.trans readState)
+    simp only [uncurry_apply_pair] at h
     obtain ⟨back, hback, h⟩ := ReceiveBufferProofs.bind_ok_inv h
     by_cases goes : (synReceived c.incarnation.state && back) = true
     · simp only [goes, ↓reduceIte] at h
@@ -659,8 +660,8 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
     simp only [bind_ok, uncurry_apply_pair]
     split
     · have hs : synReceived c.incarnation.state = true := by rw [synRcvd]; rfl
-      refine (congrArg (Aeneas.Std.bind · _) (flag_of c.incarnation.state)).trans ?_
-      rw [bind_ok]
+      refine (congrArg (Aeneas.Std.bind · _) (state_read c)).trans ?_
+      simp only [bind_ok, uncurry_apply_pair]
       refine (congrArg (Aeneas.Std.bind · _) back).trans ?_
       simp only [bind_ok, hs, Bool.and_self, ↓reduceIte]
       exact listen

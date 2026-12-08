@@ -615,7 +615,11 @@ theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (h : RowsInv mem laws config key s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
     RowsInv mem laws config key { s with too_big := tb } cs l :=
-  { toRowsBody := h.toRowsBody.with_too_big tb, gen_mono := h.gen_mono }
+  { toRowsBody := h.toRowsBody.with_too_big tb
+    gen_mono := h.gen_mono
+    handOffs_complete := h.handOffs_complete
+    handoff_recipient := h.handoff_recipient
+    handoff_isn_floor := h.handoff_isn_floor }
 
 /-- Replacing `s.too_big` leaves `NotBeforeInv` unchanged. -/
 theorem NotBeforeInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
