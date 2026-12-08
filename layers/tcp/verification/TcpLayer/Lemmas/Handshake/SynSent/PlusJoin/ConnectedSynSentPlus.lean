@@ -698,7 +698,7 @@ private theorem arrive_synSent_unsent_due_plus
   · -- Calm tick (`¬ retry`): stays `.SynSent` with `[]` tick events.
     have hcalm : TcpLayerTopTimersTickCalm.TickCalm
         { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock :=
-      ⟨noTw, noOrphan, fun _ => ⟨noIdle.1, noIdle.2, retry⟩⟩
+      { timeWait := noTw, timers := fun _ => ⟨noIdle.1, noIdle.2, retry⟩, orphan := noOrphan }
     obtain ⟨out, kept, rowsPlusAfter, nbAfter, dueAfter⟩ :=
       TcpLayerTopRowsInvPlusPrepare.tick_row_out_calm_plus s0Rel steppedReads s0RowsPlus s0NB
         s0Due rfl hslot_s0 (Or.inl wakeS0) hcalm htick_ex
