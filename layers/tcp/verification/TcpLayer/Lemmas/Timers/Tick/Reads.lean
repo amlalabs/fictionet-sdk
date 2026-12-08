@@ -156,10 +156,9 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
       tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
     fun i _ n _ => ⟨congrArg (·.listening) (hrecAt i n), tsForNewAt_eq_of_current_key (hcurr i n)⟩
   have nextOk := recReads_extendLast_preserve_init (suf := xs.map (HostEv.conn nm)) hcs hcs'nm
-    (by rwa [hcs]) (by rwa [hcs]) hok complete
-    (fun _ n y u _ after old closed _ => by
-      rw [List.getElem?_append_right after] at old
-      exact (ordinarySuffix n y u (List.mem_of_getElem? old) closed).elim)
+    (by rwa [hcs]) (by rwa [hcs]) hok
+    (fun i n y u _ old closed _ _ =>
+      TcpLayerTopFrameToListen.handOffRecipient_in_prefix complete ordinarySuffix i n y u old closed)
     donorFrame prefixFrame
   rw [hcs'nm] at nextOk
   have htakeL : ∀ i, i ≤ L.length → (L ++ xs.map (HostEv.conn nm)).take i = L.take i :=

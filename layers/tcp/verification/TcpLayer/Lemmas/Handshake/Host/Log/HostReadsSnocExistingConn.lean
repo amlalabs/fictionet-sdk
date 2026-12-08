@@ -202,11 +202,11 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       tsForNewAt cs' (log.take i) n = tsForNewAt cs (log.take i) n :=
     fun i _ n _ => ⟨congrArg (·.listening) (hrec_pre i n), hts_pre i n⟩
   have nextOk := recReads_extendLast_preserve_init (suf := [HostEv.conn nm x]) hcs_nm records
-    (by rwa [hcs_nm]) (by rwa [hcs_nm]) hok complete
-    (fun i _ _ _ _ after _ _ next => by
+    (by rwa [hcs_nm]) (by rwa [hcs_nm]) hok
+    (handoff_init_recipient_in_prefix complete (fun i _ _ _ _ after _ _ next => by
       have bound := (List.getElem?_eq_some_iff.mp next).1
       simp only [List.length_append, List.length_singleton] at bound
-      omega)
+      omega))
     donorFrame prefixFrame
   rw [records] at nextOk
   refine ⟨?_, ?_, ?_, ?_, ?_, ⟨?_, ?_, newHandoffs⟩⟩

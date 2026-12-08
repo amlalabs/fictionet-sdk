@@ -2762,17 +2762,40 @@ theorem twCur_map_reincarnate {init : List (Inc Message)} {c c' d : Inc Message}
       rw [← ht1, ← ht2]
       exact ih (by omega)
 
+/-- A completion outside the old host log cannot belong to an earlier incarnation. -/
+theorem handoff_init_recipient_in_prefix {log suffix : List (HostEv Message)}
+    {nm : Nat} {init : List (Inc Message)}
+    (complete : ∀ i donor close t, log[i]? = some (.conn donor close) →
+      close.ev = .entry (.wire (.closed t .handOff)) → i + 1 < log.length)
+    (newOffsets : ∀ i donor close t received, log.length ≤ i →
+      (log ++ suffix)[i]? = some (.conn donor close) →
+      close.ev = .entry (.wire (.closed t .handOff)) →
+      (log ++ suffix)[i + 1]? = some (.conn nm received) →
+      init.foldl (fun a c => a + c.own.length) 0 ≤ (subLog nm ((log ++ suffix).take (i + 1))).length)
+    (i donor : Nat) (close : Tagged Message) (t : Nat) (received : Tagged Message)
+    (got : (log ++ suffix)[i]? = some (.conn donor close))
+    (closes : close.ev = .entry (.wire (.closed t .handOff)))
+    (next : (log ++ suffix)[i + 1]? = some (.conn nm received))
+    (earlier : (subLog nm ((log ++ suffix).take (i + 1))).length <
+      init.foldl (fun a c => a + c.own.length) 0) : i + 1 < log.length := by
+  have before : i < log.length := by
+    by_contra outside
+    exact (Nat.not_le_of_lt earlier) (newOffsets i donor close t received (Nat.le_of_not_lt outside)
+      got closes next)
+  rw [List.getElem?_append_left before] at got
+  exact complete i donor close t got closes
+
 theorem hostHandedOffAtOffset_init_congr {log suf : List (HostEv Message)}
     {cs cs' : Nat → List (Inc Message)} {nm prior : Nat}
     {init tail₁ tail₂ : List (Inc Message)} {u : Inc Message}
     (hcs : cs nm = init ++ tail₁) (hcs' : cs' nm = init ++ tail₂)
     (hpr : prior ∈ incPriorLens init u)
-    (hcomp : ∀ i twNm x t, log[i]? = some (.conn twNm x) →
-      x.ev = .entry (.wire (.closed t .handOff)) → i + 1 < log.length)
-    (hno_ho_init : ∀ j twNm x t y, log.length ≤ j →
-      (log ++ suf)[j]? = some (.conn twNm x) → x.ev = .entry (.wire (.closed t .handOff)) →
-      (log ++ suf)[j + 1]? = some (.conn nm y) →
-      init.foldl (fun a d => a + d.own.length) 0 ≤ (subLog nm ((log ++ suf).take (j + 1))).length)
+    (previousRecipient : ∀ i donor close t received,
+      (log ++ suf)[i]? = some (.conn donor close) →
+      close.ev = .entry (.wire (.closed t .handOff)) →
+      (log ++ suf)[i + 1]? = some (.conn nm received) →
+      (subLog nm ((log ++ suf).take (i + 1))).length <
+        init.foldl (fun a c => a + c.own.length) 0 → i + 1 < log.length)
     (htw_cur : ∀ i twNm x t, i + 1 < log.length → log[i]? = some (.conn twNm x) →
       x.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs' twNm) (subLog twNm (log.take i)).length).map
@@ -2803,14 +2826,8 @@ theorem hostHandedOffAtOffset_init_congr {log suf : List (HostEv Message)}
           List.take_append_of_le_length (Nat.le_of_lt hi0),
           List.take_append_of_le_length (Nat.le_of_lt hi2)⟩)
       (fun i twNm x t y k _ _ hi hx hi1 hsub hk => by
-        have hlt_init : before.foldl (fun a d => a + d.own.length) 0 + k <
-            init.foldl (fun a d => a + d.own.length) 0 := incPriorLens_mem_lt_total hpr hk
-        have hlt_log : i < log.length := by
-          by_contra hge
-          have hle := hno_ho_init i twNm x t y (Nat.le_of_not_lt hge) hi hx hi1
-          omega
-        rw [List.getElem?_append_left hlt_log] at hi
-        exact ⟨hcomp i twNm x t hi hx, hk⟩)
+        have hlt_init := incPriorLens_mem_lt_total hpr hk
+        exact ⟨previousRecipient i twNm x t y hi hx hi1 (by rwa [hsub]), hk⟩)
       (fun i twNm x t _ hi2 _ hi hx => htw_cur i twNm x t hi2 hi hx)
       (fun i _ _ _ _ hi2 _ _ _ m hm => hrec i (by omega) m hm) hcur_init h1
   · intro h2
@@ -2924,7 +2941,7 @@ theorem incOk_replace_handedOff_extendLast {log suf : List (HostEv Message)}
     rcases hpr' with h_init | rfl | h_tail'
     · have hmem_init : inc' ∈ init := mem_incPriorLens_init_mem h_init
       have h_eq := hostHandedOffAtOffset_init_congr (tail₁ := [inc]) (tail₂ := inc' :: tail')
-        hcs hcs' h_init hcomp newOffsets htw_cur hrec
+        hcs hcs' h_init (handoff_init_recipient_in_prefix hcomp newOffsets) htw_cur hrec
       rw [h_eq] at hp_false
       have hold_false : hostHandedOff log cs nm inc' = false := by
         cases hh : hostHandedOff log cs nm inc'
@@ -2970,12 +2987,12 @@ theorem recReads_extendLast_preserve_init {log suf : List (HostEv Message)}
     (hflat : (subLog nm log).map Tagged.ev = ((cs nm).map fun c => c.own).flatten)
     (hok_old : ∀ d ∈ cs nm, d.Ok cfgOf secret tolPpm cfg (hostStaleOffer log cs nm d) (hostHandedOff log cs nm d))
     (hok_inc' : inc'.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ suf) cs' nm inc') (hostHandedOff (log ++ suf) cs' nm inc'))
-    (hcomp : ∀ i twNm x t, log[i]? = some (.conn twNm x) →
-      x.ev = .entry (.wire (.closed t .handOff)) → i + 1 < log.length)
-    (hno_ho_init : ∀ j twNm x t y, log.length ≤ j →
-      (log ++ suf)[j]? = some (.conn twNm x) → x.ev = .entry (.wire (.closed t .handOff)) →
-      (log ++ suf)[j + 1]? = some (.conn nm y) →
-      init.foldl (fun a d => a + d.own.length) 0 ≤ (subLog nm ((log ++ suf).take (j + 1))).length)
+    (previousRecipient : ∀ i donor close t received,
+      (log ++ suf)[i]? = some (.conn donor close) →
+      close.ev = .entry (.wire (.closed t .handOff)) →
+      (log ++ suf)[i + 1]? = some (.conn nm received) →
+      (subLog nm ((log ++ suf).take (i + 1))).length <
+        init.foldl (fun a c => a + c.own.length) 0 → i + 1 < log.length)
     (htw_cur : ∀ i twNm x t, i + 1 < log.length → log[i]? = some (.conn twNm x) →
       x.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs' twNm) (subLog twNm (log.take i)).length).map
@@ -3065,7 +3082,7 @@ theorem recReads_extendLast_preserve_init {log suf : List (HostEv Message)}
             rw [hcs', incPriorLens_append_singleton] at hpr
             simp only [heq, ↓reduceIte, List.append_nil] at hpr
             have h_eq := hostHandedOffAtOffset_init_congr (tail₁ := [inc]) (tail₂ := [inc'])
-              hcs hcs' hpr hcomp hno_ho_init htw_cur (fun hIdx hlt m hm => (hrec hIdx hlt m hm).1)
+              hcs hcs' hpr previousRecipient htw_cur (fun hIdx hlt m hm => (hrec hIdx hlt m hm).1)
             rw [h_eq] at hp_f
             have hpr_old : prior ∈ incPriorLens (cs nm) d := by
               rw [hcs, incPriorLens_append_singleton]; exact List.mem_append_left _ hpr
@@ -3282,7 +3299,7 @@ theorem recReads_reincarnate_ok_sub {log suf : List (HostEv Message)}
               simp only [heq_ud, ↓reduceIte, List.append_nil, incPriorLens_append_singleton,
                 heq_uc'] at hpr
               have h_eq := hostHandedOffAtOffset_init_congr (tail₁ := [c]) (tail₂ := [c', d])
-                hcs hcs' hpr hcomp hno_init htw_cur hrec_l
+                hcs hcs' hpr (handoff_init_recipient_in_prefix hcomp hno_init) htw_cur hrec_l
               rw [h_eq] at hp_f
               have hpr_old : prior ∈ incPriorLens (cs nm) u := by
                 rw [hcs, incPriorLens_append_singleton]; exact List.mem_append_left _ hpr

@@ -69,7 +69,8 @@ theorem proj_take_nil {M : Type} {tr : List (Entry M)} (h : proj tr = []) (k : N
 theorem inc_start_fresh_or_listen {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged M)} {init : List (Inc M)} {inc : Inc M}
-    (hrec : RecReads cfgOf secret tolPpm cfg log (init ++ [inc]))
+    {staleOffer : Inc M → Nat → List (Option Bool)} {handedOff : Inc M → Bool}
+    (hrec : RecReads cfgOf secret tolPpm cfg log (init ++ [inc]) staleOffer handedOff)
     (hproto : inc.proto = []) :
     inc.start = .fresh ∨ inc.start = .listen := by
   obtain ⟨first, linked, _⟩ := hrec
