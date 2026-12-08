@@ -314,26 +314,4 @@ theorem handOffsOk_append_same {L M : List (HostEv Message)} {cs cs' : Nat → L
     subst nm1
     exact hisn c' hinc' iss hiss'
 
-theorem handOffsOk_snoc_nonConn {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    {e : HostEv Message} (hho : HandOffsOk L cs) (hcomp : HandOffsComplete L)
-    (hne : ∀ nm x, e ≠ .conn nm x) :
-    HandOffsOk (L ++ [e]) cs :=
-  handOffsOk_append_same hho hcomp (fun nm x _ hm => absurd (List.mem_singleton.mp hm).symm (hne nm x))
-    (fun _ _ => rfl) (fun _ _ => rfl)
-
-theorem handOffsOk_snoc_fresh {log : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
-    {nm : Nat} {x : Tagged Message}
-    (hho : HandOffsOk log cs) (hcomp : HandOffsComplete log)
-    (hfresh : nm ∉ names log)
-    (hother : ∀ n, n ≠ nm → cs' n = cs n)
-    (hheld : ∀ k ≤ log.length, held cs' (log.take k) = held cs (log.take k))
-    (hno_ho : ∀ t, x.ev ≠ .entry (.wire (.closed t .handOff))) :
-    HandOffsOk (log ++ [.conn nm x]) cs' :=
-  handOffsOk_append_same hho hcomp
-    (fun _ _ t hmem => by
-      obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp hmem)).2
-      exact hno_ho t)
-    (fun n hn => hother n (fun he => hfresh (he ▸ hn)))
-    (fun i hi => hheld i (Nat.le_of_lt hi))
-
 end TcpLayerTopFrameToListen

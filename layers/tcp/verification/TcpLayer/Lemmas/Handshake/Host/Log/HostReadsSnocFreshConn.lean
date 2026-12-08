@@ -14,7 +14,8 @@ record. Reopen only synthesizes a received segment. -/
 theorem rtt_cleared_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolerance : Nat} {cfg : EndpointConfig}
     {log : List (Tagged M)} {incs : List (Inc M)} {inc : Inc M} {t : Nat}
-    (reads : RecReads cfgOf secret tolerance cfg log incs) (present : inc ∈ incs)
+    {staleOffer : Inc M → Nat → List (Option Bool)} {handedOff : Inc M → Bool}
+    (reads : RecReads cfgOf secret tolerance cfg log incs staleOffer handedOff) (present : inc ∈ incs)
     (wireClose : Entry.rttCleared t ∈ entries inc.log) :
     ∃ event ∈ log, event.ev = .entry (.rttCleared t) := by
   by_contra absent
@@ -137,13 +138,24 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
       p ∉ (recordAt cs log nm').tcbs)
     (hact : ∀ t l b r p, x.ev = .entry (.user t (.openActive l b r)) →
       (x.pair = some p ∨ p = inc.pair) →
-      ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs) :
+      ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
+    (notHandoff : ∀ t, x.ev ≠ .entry (.wire (.closed t .handOff))) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x])
       (fun n => if n = nm then [inc] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, handoffs⟩ := hreads
   set cs' : Nat → List (Inc M) := fun n => if n = nm then [inc] else cs n
   have hrec_ne : ∀ pre n, n ≠ nm → recordAt cs' pre n = recordAt cs pre n := by
     intro pre n hne; simp [recordAt, cs', hne]
+  have other : ∀ n ∈ names log, cs' n = cs n := by
+    intro n hn
+    have hne : n ≠ nm := fun he => hfresh (he ▸ hn)
+    simp [cs', hne]
+  have notHandoffEvent : ∀ n y t, HostEv.conn n y ∈ [.conn nm x] →
+      y.ev ≠ .entry (.wire (.closed t .handOff)) := by
+    intro n y t member
+    obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
+    exact notHandoff t
   have hrec_nm_pre : ∀ k, recordAt cs' (log.take k) nm = ⟨[], []⟩ := by
     intro k
     have hnf : nm ∉ names (log.take k) := fun hm => hfresh (mem_names_take hm)
@@ -168,7 +180,21 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
     · have hne : n ≠ nm := fun he => hfresh (he ▸ hn_old)
       simp only [cs', hne, ↓reduceIte]
       rw [subLog_snoc_ne (Ne.symm hne)]
-      exact hrecs n hn_old
+      have old := hrecs n hn_old
+      have offers := hostStaleOffer_append_same (suf := [.conn nm x]) (other n hn_old)
+        old.2.2.2.2.2.1 (fun i _ m hm => by
+          have same := other m (mem_names_take hm)
+          exact ⟨congrArg (·.listening) (hrec_ne (log.take i) m
+            (fun he => hfresh (he ▸ mem_names_take hm))), by simp [tsForNewAt, same]⟩)
+      have recipients := hostHandedOff_append_same (other n hn_old) complete notHandoffEvent
+        (fun i donor y t _ hy _ => by rw [other donor (mem_names_of_getElem?_conn hy)])
+        (fun i _ m hm => congrArg (·.listening) (hrec_ne (log.take i) m
+          (fun he => hfresh (he ▸ mem_names_take hm))))
+      refine recReads_replace_handedOff (h₁ := hostHandedOff log cs n) ?_ ?_
+      · intro c hc hfalse
+        exact (recipients c (by rwa [other n hn_old])).symm.trans hfalse
+      · exact recReads_congr_staleOffer (fun c hc i _ _ _ _ =>
+          (offers c (by rwa [other n hn_old]) i).symm) old
     · simp only [names, List.mem_singleton] at hn_new
       subst n
       simp only [cs', ↓reduceIte]
@@ -186,7 +212,26 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
           subst hk
           exact ⟨inc, by simp [incAt, hown], htag⟩
         | _ + 1 => simp at hk
-      · intro c hc; simp at hc; subst hc; exact hok
+      · intro c hc
+        simp at hc
+        subst hc
+        obtain ⟨net, hnet, hev, htr⟩ := hok
+        have offers := htr.timestampOfferOk
+        refine ⟨net, hnet, hev, (htr.replace_timestampOfferOk ⟨offers.1, ?_⟩).replace_isnClockDrivenOk
+          (fun _ => htr.isnClockDrivenOk rfl)⟩
+        intro i rx msg hi hcond
+        have ilen := (List.getElem?_eq_some_iff.mp hi).1
+        have bound : (entries c.log).length ≤ 1 := by
+          unfold Conn.log
+          rw [hcar, hown]
+          cases x.ev <;> simp [entries]
+        have izero : i = 0 := by omega
+        subst i
+        have noDrop : isTwSynDrop c.agreed (proj ((entries c.log).take 0)) rx = false := by
+          unfold isTwSynDrop
+          have noWait : timeWait c.agreed (proj ([] : List (Entry M))) = false := rfl
+          simp [noWait]
+        simpa [noDrop] using offers.2 0 rx msg hi hcond
   -- 2. EvOk at every index i
   · intro i e hi
     by_cases hlt : i < log.length
@@ -343,8 +388,10 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
     · simp only [cs', ↓reduceIte]
       exact TcpLayerTopFrameToListen.listenNext_single
         (fun hend hns => by rw [hend_ns hend] at hns; cases hns)
-  -- 8. Pairwise timestamps
-  · rw [List.pairwise_append]
+  -- 8. Pairwise timestamps and completed handoffs
+  · refine ⟨?_, TcpLayerTopFrameToListen.handOffsOk_append_same handoffs complete
+        notHandoffEvent other (fun k _ => hheld_pre k)⟩
+    rw [List.pairwise_append]
     refine ⟨hpw, List.pairwise_singleton _ _, fun a ha b hb ta tb hta htb => ?_⟩
     rw [List.mem_singleton] at hb; subst hb
     exact htime a ha ta tb hta htb
