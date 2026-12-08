@@ -72,13 +72,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     RowSlotWf laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
   reopen_saved_sync : ∀ inc, ActiveAt laws cs l i row inc →
     row.reopen.from_tw = true →
-    row.state = .SynReceived ∧
-    inc.start = .reopened ∧
-    ∃ sv pre prev, row.reopen.saved = some sv ∧
-      cs (slotRecordId i row) = pre ++ [prev, inc] ∧
-      ReopenBody config key inc prev sv row.settings row.reopen.prev_max row.ends
-        ((bufLaw laws).view row.recv_buffer.storage).length row.now.val ∧
-      TcpLayerTopInv.ReopenSeatIss row
+    row.state = .SynReceived ∧ row.opened = conn.Opened.Passive ∧ ReopenSeatIss row
   rto_floor : ∀ inc, ActiveAt laws cs l i row inc →
     row.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
@@ -265,32 +259,6 @@ theorem slotInv_of_invs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   unsent_progress := fun inc ha => hdue.unsent_progress i row inc ⟨hs, ha⟩
   pending_reset_tracked := hdue.pending_reset_tracked i row hs
   pending_report_pullable := fun inc ha => hdue.pending_report_pullable i row inc ⟨hs, ha⟩
-
-
-/-- `ReopenBody` holds for a later row clock: the clock enters it only as an upper
-bound already passed (`ts_bytes_at`, the TS.Recent idle limit) and as the time after
-which nothing more is sent on the saved connection. -/
-theorem reopenBody_now_mono {inc prev : Inc Msg} {sv : conn.Incarnation} {settings : conn.Settings} {prevMax : U64}
-    {ends : conn.Ends} {storLen n n' : Nat}
-    (h : ReopenBody config key inc prev sv settings prevMax ends storLen n) (hle : n ≤ n') :
-    ReopenBody config key inc prev sv settings prevMax ends storLen n' := by
-  unfold ReopenBody at h ⊢
-  dsimp only at h ⊢
-  repeat (refine ⟨h.1, ?_⟩; replace h := h.2)
-  refine ⟨fun hs => ?_, ?_⟩
-  · obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := h.1 hs
-    refine ⟨a1, a2, by omega, a4, a5, a6, fun tc htc => ?_⟩
-    obtain ⟨b1, b2, b3, b4, b5, b6⟩ := a7 tc htc
-    exact ⟨b1, b2, b3, fun hv => by have := b4 hv; omega, b5, b6⟩
-  · replace h := h.2
-    repeat (refine ⟨h.1, ?_⟩; replace h := h.2)
-    refine ⟨fun t ht => ?_, ?_⟩
-    · rw [h.1 t (by omega), h.1 n' hle]
-    · replace h := h.2
-      repeat (refine ⟨h.1, ?_⟩; replace h := h.2)
-      exact ⟨⟨h.1.rtt_config, h.1.r2_syn_ms, h.1.tx_checksum_mtu,
-        h.1.una_since.trans hle, h.1.outstanding_since.trans hle,
-        h.1.probe_since.imp_right (fun ht => ht.trans hle), h.1.probe_clear, h.1.repair_sack_sync⟩, h.2⟩
 
 end
 
