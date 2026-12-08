@@ -418,6 +418,37 @@ theorem AcceptedHandoff.records_after
         (TcpLayerTopFrameHost.other_id_ne i row isListener)]
       exact before i row (AcceptedHandoff.slot_other_before mem run isDonor isListener slot)
 
+/-- The fresh two-event suffix supplies the inherited floor at its one
+possible handoff index. The earlier indices keep their existing proof. -/
+theorem AcceptedHandoff.floor_at_new_pair
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    {prior : Nat} {connection : Inc Msg}
+    (receipt : HostHandoffAtOffset (toHostLog lf) after (slotRecordId listener accepted) prior connection)
+    (boundary : receipt.index = (toHostLog l).length)
+    (length : (toHostLog lf).length = (toHostLog l).length + 2)
+    (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
+      (TcpProtoSpec.sndState receipt.previous.agreed
+        (TcpProtoSpec.proj (TcpProtoSpec.entries receipt.previousLog))).nxt - 1)
+    (i : Nat) (new : (toHostLog l).length ≤ i) :
+    HandoffIsnFloorAt mem laws final after lf i := by
+  intro donorName tag t j row inc received active close _ hasNext paired _ _
+  have atBoundary : i = receipt.index := by omega
+  subst i
+  have sameDonor := (HostEv.conn.inj (Option.some.inj (receipt.atClose.symm.trans close))).1
+  subst donorName
+  have sameListener := (HostEv.conn.inj (Option.some.inj (paired.symm.trans receipt.atRecipient))).1
+  have atListener : j = listener := by
+    by_contra other
+    exact TcpLayerTopFrameHost.other_id_ne j row other sameListener
+  subst j
+  obtain ⟨slot, _, _, _⟩ := active
+  obtain ⟨_, _, _, read⟩ := slot
+  have sameRow := Option.some.inj (Result.ok_injective (read.symm.trans run.listener_read))
+  subst row
+  exact ⟨receipt.previous, receipt.previousLog, receipt.previousCurrent,
+    congrArg conn.ReopenState.from_tw run.listener_inherits, donorFloor⟩
+
 end Rows
 
 end TcpLayerTopCloseArriveReopen
