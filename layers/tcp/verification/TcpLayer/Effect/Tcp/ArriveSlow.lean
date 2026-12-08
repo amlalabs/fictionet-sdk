@@ -86,7 +86,8 @@ theorem Tcp.arrive_slow_eq
         let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
         ok (fictionet_core.layer.Arrival.Done, self1)
       ) : Result ((fictionet_core.layer.Arrival (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError) (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
-  simp only [Tcp.arrive_slow, Tcp.take_with_mtu, ↓reduceIte] <;> rfl
+  simp only [Tcp.arrive_slow, Tcp.take_with_mtu, ↓reduceIte]
+  rfl
 
 
 end TcpEffect

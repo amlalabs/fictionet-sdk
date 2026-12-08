@@ -108,7 +108,8 @@ theorem arrive_open_with_open_eq (row : conn.Conn B E)
   simp only [uncurry_apply_pair, agreed_eta]
   unfold withOptions
   split <;>
-    exact swap_bind _ (fun (row1, reply) =>
+    exact swap_bind _ (fun pair : conn.Conn B E × arrive.Reply =>
+      let (row1, reply) := pair
       if crossed then
         (do
           let row2 ← arrive.Conn.crossing_syn_ack iR iM eR eM row1 seg
