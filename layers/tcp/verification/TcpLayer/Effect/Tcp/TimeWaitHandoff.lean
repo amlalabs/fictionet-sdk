@@ -54,6 +54,9 @@ theorem time_wait_handoff_eq {M B E R O : Type}
       cases state : previous.incarnation.state <;> simp only [state, bind_ok] <;> try rfl
       have same : { previous with incarnation.state := .TimeWait } = previous := by rw [← state]
       simp only [uncurry_apply_pair, ↓reduceIte, same]
+      apply congrArg (fun next => Std.bind _ next)
+      funext selected
+      cases selected <;> rfl
   · rfl
 
 end TcpEffect

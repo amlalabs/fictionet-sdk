@@ -2650,27 +2650,33 @@ theorem tw_noSendRoom_non_handoff_branch :
 /-! ## Host-scoped TIME-WAIT hand-off ISN witnesses -/
 
 private def wrapTwPreEntries : List (Entry Unit) :=
-  [ .sent (TcpAuditR3Witnesses.mkTx 10 (0xFFFFFFFE : UInt32) 0 TcpAuditR3Witnesses.fSyn) sendMore1
-  , .received (TcpAuditR3Witnesses.mkRx 20 5000 (0xFFFFFFFF : UInt32) TcpAuditR3Witnesses.fSynAck 0) recvMore1
-  , .sent (TcpAuditR3Witnesses.mkTx 25 (0xFFFFFFFF : UInt32) 5001 TcpAuditR3Witnesses.fAck) sendMore1
-  , .user 30 .close
-  , .received (TcpAuditR3Witnesses.mkRx 35 5001 (0xFFFFFFFF : UInt32) TcpAuditR3Witnesses.fAckFin 5002) recvMore1
-  , .sent (TcpAuditR3Witnesses.mkTx 40 (0xFFFFFFFF : UInt32) 5002 TcpAuditR3Witnesses.fAckFin) sendMore1
-  , .received (TcpAuditR3Witnesses.mkRx 45 5002 (0x00000000 : UInt32) TcpAuditR3Witnesses.fAck 5002) recvMore1 ]
+  let oldSyn := R1R2TimeWaitWitnesses.tsSyn
+  let oldSynAck := R1R2TimeWaitWitnesses.tsSynAck
+  let oldAck := R1R2TimeWaitWitnesses.tsAck
+  let peerFin := R1R2TimeWaitWitnesses.tsPeerFin
+  let oldFin := R1R2TimeWaitWitnesses.tsOurFin
+  let peerAck := R1R2TimeWaitWitnesses.tsPeerAck
+  [ .sent { oldSyn with seg.header.seq := 0xFFFFFFFE } sendMore1
+  , .received { oldSynAck with arrival.segment.header.ack := 0xFFFFFFFF } recvMore1
+  , .sent { oldAck with seg.header.seq := 0xFFFFFFFF } sendMore1
+  , .user 15 .close
+  , .received { peerFin with arrival.segment.header.ack := 0xFFFFFFFF } recvMore1
+  , .sent { oldFin with seg.header.seq := 0xFFFFFFFF } sendMore1
+  , .received { peerAck with arrival.segment.header.ack := 0 } recvMore1 ]
 
 private def wrapTwInc : Inc Unit :=
   ⟨⟨.fresh, TcpAuditR3Witnesses.agreedTs, [],
-    (wrapTwPreEntries ++ [.wire (.closed 60 .handOff)]).map Ev.entry⟩, p1⟩
+    (wrapTwPreEntries ++ [Entry.wire (.closed 60 .handOff)]).map Ev.entry⟩, p1⟩
 
 private def hoSynAt (t : Nat) : Rx :=
-  { R1R2TimeWaitWitnesses.twSyn 6000 (some 200) .process with t := t }
+  { R1R2TimeWaitWitnesses.twSyn 6000 (some 200) .process with t := t, d.timestampOffer := true }
 
 private def hoSynAckAt (t : Nat) (iss : UInt32) : Tx :=
   let base := R1R2TimeWaitWitnesses.twSynAck true
   { base with
     t := t
     seg := { base.seg with
-      header := { base.seg.header with seq := iss, srcPort := 12345, dstPort := 80 } } }
+      header := { base.seg.header with seq := iss, ack := 6001, srcPort := 12345, dstPort := 80 } } }
 
 private def hoListenerEvs (rx : Rx) (iss : UInt32) : List (Ev Unit) :=
   [ (evOpenPassiveTag (some addr1) 0).ev
@@ -2694,7 +2700,9 @@ private def hoClampCs (rx : Rx) (iss : UInt32) : Nat → List (Inc Unit)
   | _ => []
 
 private def cfgWrapClamp : LocalConfig :=
-  { exWireConfig with isnOffset := fun _ _ _ => 4294929795 }
+  { exWireConfig with
+    isnClock := fun t => t * 250
+    isnOffset := fun _ _ _ => 2 ^ 32 - 1 - 60 * 250 }
 
 private theorem hostHandedOff_singleton_iff {M : Type} (log : List (HostEv M))
     (cs : Nat → List (Inc M)) (nm : Nat) (c : Inc M) (hcs : cs nm = [c]) :
@@ -2704,34 +2712,6 @@ private theorem hostHandedOff_singleton_iff {M : Type} (log : List (HostEv M))
   unfold hostHandedOff
   rw [hpr]
   simp
-
-private theorem hostHandedOffAtOffset_iff {M : Type} (log : List (HostEv M))
-    (cs : Nat → List (Inc M)) (nm prior : Nat) (c : Inc M) :
-    hostHandedOffAtOffset log cs nm prior c = true ↔
-      ∃ i twNm x t twC twEvs y r m k,
-        twNm ≠ nm ∧
-        i + 1 < log.length ∧
-        log[i]? = some (.conn twNm x) ∧
-        x.ev = .entry (.wire (.closed t .handOff)) ∧
-        current (cs twNm) (subLog twNm (log.take i)).length = some (twC, twEvs) ∧
-        firstMatchingListener cs (log.take i) twC.pair = some nm ∧
-        log[i + 1]? = some (.conn nm y) ∧
-        y.ev = .entry (.received r m) ∧
-        y.pair = some twC.pair ∧
-        c.pair = twC.pair ∧
-        r.t = t ∧
-        r.d.action = .process ∧
-        twSynMayReopen r.d.timestampOffer twC.agreed (proj (entries twEvs)) r.seg = true ∧
-        (subLog nm (log.take (i + 1))).length = prior + k ∧
-        k < c.own.length ∧
-        c.own[k]? = some y.ev ∧
-        ∃ preEvs,
-          current (cs nm) (prior + k) = some (c, preEvs) ∧
-          ended (proj (entries preEvs)) = false ∧
-          phase c.agreed (proj (entries preEvs)) = .start ∧
-          listens preEvs = true := by
-  unfold hostHandedOffAtOffset
-  exact decide_eq_true_iff
 
 private theorem hoClamp_recAt_0 (rx : Rx) (iss : UInt32) :
     (recordAt (hoClampCs rx iss) ((hoClampLog rx iss).take 9) 0).listening =
@@ -2780,8 +2760,8 @@ private theorem wrapTw_handoff_pre_facts :
     ReopenIsnOk TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) (1 : UInt32) ∧
     timeWait TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) = true ∧
     twSynMayReopen true TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) (hoSynAt 60).seg = true := by
-  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel⟩
+  unfold ReopenIsnOk
+  decide +kernel
 
 /-- **Witness 1 (Hand-off ISN clamp necessary and allowed, including wraparound).**
 An active TIME-WAIT connection (`wrapTwInc`, `nxt = (0 : UInt32)`, `nxt - 1 = (0xFFFFFFFF : UInt32)`)
@@ -2849,7 +2829,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
       some (inc, [(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))]) := by
     simpa [hpre0] using hcur_new
   have hho_true : hostHandedOff log cs 0 inc = true := by
-    rw [hostHandedOff_singleton_iff log cs 0 inc rfl, hostHandedOffAtOffset_iff]
+    rw [hostHandedOff_singleton_iff log cs 0 inc rfl, hostHandedOffAtOffset_eq_true_iff]
     refine ⟨9, 1, ⟨some p1, none, .entry (.wire (.closed 60 .handOff))⟩, 60, wrapTwInc,
       wrapTwPreEntries.map Ev.entry, ⟨some p1, none, .entry (.received rx recvMore1)⟩,
       rx, recvMore1, 2, by decide, ?_, ?_, rfl, hcur_tw, hml, ?_, rfl, rfl, rfl, rfl, rfl, ?_,
@@ -2919,7 +2899,7 @@ private theorem ord_hostHandedOff_false (rx : Rx) (iss : UInt32) :
   apply Bool.eq_false_iff.mpr
   intro h
   rw [hostHandedOff_singleton_iff (ordLog rx iss) (ordCs rx iss) 0 (hoNewInc rx iss) rfl,
-    hostHandedOffAtOffset_iff] at h
+    hostHandedOffAtOffset_eq_true_iff] at h
   obtain ⟨i, _, x, t, _, _, _, _, _, _, _, _, _, hx, -⟩ := h
   match i with
   | 0 | 1 | 2 | 3 => simp [ordLog, hoNewInc, hoListenerEvs, evOpenPassiveTag] at hx
@@ -3043,7 +3023,7 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
   have h1 : hostHandedOff incompLog incompCs 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false := by
     apply Bool.eq_false_iff.mpr
     intro h
-    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_iff] at h
+    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_eq_true_iff] at h
     obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, -⟩ := h
     match i with
     | 0 | 1 =>
@@ -3059,7 +3039,7 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
   have h2 : hostHandedOff misPairLog (hoClampCs (hoSynAt 60) (1 : UInt32)) 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false := by
     apply Bool.eq_false_iff.mpr
     intro h
-    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_iff] at h
+    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_eq_true_iff] at h
     obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, htwc, _, hi1, _, hy_p, hc_p, -⟩ := h
     match i with
     | 0 | 1 =>
@@ -3080,7 +3060,7 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
       (hoNewInc (hoSynAt 61) (1 : UInt32)) = false := by
     apply Bool.eq_false_iff.mpr
     intro h
-    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_iff] at h
+    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_eq_true_iff] at h
     obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, _, _, hi1, hy, -, -, hrt, -⟩ := h
     match i with
     | 0 | 1 =>
@@ -3112,8 +3092,8 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
     intro h
     unfold hostHandedOff at h
     rw [hpr_later] at h
-    simp only [List.bne_nil, Bool.true_and, List.all_cons, List.all_nil, Bool.and_true] at h
-    rw [hostHandedOffAtOffset_iff] at h
+    simp at h
+    rw [hostHandedOffAtOffset_eq_true_iff] at h
     obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, _, _, hi1, hy, _, _, _, _, _, hlen, hk, hget, -⟩ := h
     match i with
     | 0 | 1 =>
@@ -3147,7 +3127,7 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
   have h6 : hostHandedOff nextRecvLog nextRecvCs 0 nextRecvInc = false := by
     apply Bool.eq_false_iff.mpr
     intro h
-    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_iff] at h
+    rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_eq_true_iff] at h
     obtain ⟨i, twNm, x, t, twC, twEvs, y, r, m, k, hne, hilt, hi, hx, _, _, hi1, hy, _, _, _, _, _, hlen, hk, hget, preEvs, hcur, _, hph, -⟩ := h
     match i with
     | 0 | 1 | 2 | 3 =>
