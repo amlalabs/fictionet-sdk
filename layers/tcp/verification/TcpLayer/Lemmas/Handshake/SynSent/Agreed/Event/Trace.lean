@@ -88,7 +88,7 @@ theorem invalidAckAt_none_of_noProc (cfg : LocalConfig) (a : Agreed) {p : List E
     calc
       _ = (withPrefix p).foldl (fun (stamp : Option Nat) _ => stamp) none := by
         refine foldl_withPrefix_congr h ?_ _
-        intro stamp ⟨prefix, event⟩ noProcess
+        intro stamp ⟨prior, event⟩ noProcess
         cases event with
         | received x =>
           simp [invalidAckAtStep, invalidAckPaceEligible_false_of_noProc cfg a (noProc_append_left noProcess)]
