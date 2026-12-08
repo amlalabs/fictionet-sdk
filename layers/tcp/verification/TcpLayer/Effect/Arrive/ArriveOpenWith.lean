@@ -72,6 +72,16 @@ private theorem swap_bind {α : Type} (run : Result (arrive.Reply × conn.Conn B
   cases value
   simp only [bind_ok, uncurry_apply_pair]
 
+/-- The post-receive option application is armed only for a row awaiting a crossed SYN,ACK. -/
+theorem crossing_awaited_read (c : conn.Conn B E) :
+    arrive.Conn.crossing_awaited iR iM eR eM c =
+      ok (match c.incarnation.state, c.incarnation.send_cold.crossing with
+        | .SynReceived, .Awaited => true
+        | _, _ => false) := by
+  unfold arrive.Conn.crossing_awaited
+  cases state : c.incarnation.state <;> cases cross : c.incarnation.send_cold.crossing <;>
+    simp [state, cross]
+
 /-- A segment that is not a stale SYN in TIME-WAIT: the open-row arrival, then
 the crossed SYN,ACK when one is awaited. -/
 theorem arrive_open_with_open_eq (row : conn.Conn B E)

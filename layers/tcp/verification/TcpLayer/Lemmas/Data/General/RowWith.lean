@@ -76,16 +76,6 @@ theorem arrive_row_with_open_spec (row row1 : conn.Conn B E) (key : Std.Array U8
   rw [htick, bind_ok]
   rcases hst with h | h | h | h | h | h | h <;> simp only [h, hends, bind_ok]
 
-/-- The post-receive option application is armed only for a row awaiting a crossed SYN,ACK. -/
-theorem crossing_awaited_read (c : conn.Conn B E) :
-    arrive.Conn.crossing_awaited bR bM eR eM c =
-      ok (match c.incarnation.state, c.incarnation.send_cold.crossing with
-        | .SynReceived, .Awaited => true
-        | _, _ => false) := by
-  unfold arrive.Conn.crossing_awaited
-  cases state : c.incarnation.state <;> cases cross : c.incarnation.send_cold.crossing <;>
-    simp [state, cross]
-
 theorem arrive_open_with_open_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (ends : conn.Ends) (ce : Bool) (now : U64) (hne : c.incarnation.state ≠ .TimeWait)
@@ -108,7 +98,7 @@ theorem arrive_open_with_open_spec (c : conn.Conn B E)
       all_goals cases c.incarnation.state <;> rfl
   have fresh := TcpLayerTopDataArriveAck.arrive_time_wait_syn_freshness_ne bR bM eR eM c seg hne
   have crossed : arrive.Conn.crossing_awaited bR bM eR eM c = ok false :=
-    (crossing_awaited_read bR bM eR eM c).trans (congrArg ok quiet)
+    (TcpEffect.crossing_awaited_read bR bM eR eM c).trans (congrArg ok quiet)
   rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded seg bytes ends ce now fresh crossed]
   have options :
       TcpEffect.withOptions c decoded seg ce =

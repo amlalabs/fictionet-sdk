@@ -24,7 +24,6 @@ import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
 import TcpLayer.Lemmas.Close.Arrive.Walk
 import TcpLayer.Lemmas.Data.Arrive.Ack.ArriveResetCheckSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveTextReturnsWithHeldFin
-import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -40,7 +39,6 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Conn.ReceiveWindow
-import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Effect.Arrive.ArriveOpenSyn
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
@@ -51,7 +49,6 @@ Per-function `*_spec` lemmas taking a `SYN-RECEIVED` row's arrival from
 `arrive_open_with` down to `arrive_open_general_with` (RFC 9293 §3.10.7.4):
 
 * `wire_ok`: `seq.wire` is total.
-* `can_reopen_time_wait_not_tw_spec`: only a `TIME-WAIT` row reopens.
 * `arrive_open_synReceived_spec`: `arrive_open` on a `SYN-RECEIVED` row never
   takes the header-predicted path (it needs `ESTABLISHED`): `arrive_open_general`.
 * `arrive_open_with_synReceived_spec`: `arrive_open_with` on a `SYN-RECEIVED`
@@ -69,14 +66,6 @@ namespace TcpLayerTopHandshakeSynRecvOpen
 
 theorem wire_ok (x : U64) : ∃ w, seq.wire x = ok w := by
   exact ⟨_, TcpEffect.wire_eq _⟩
-
-theorem can_reopen_time_wait_not_tw_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (sg : arrive.Seg) (h : c.incarnation.state ≠ .TimeWait) :
-    arrive.Conn.can_reopen_time_wait bR bM eR eM c sg = ok false := by
-  unfold arrive.Conn.can_reopen_time_wait arrive.Conn.time_wait_syn_freshness
-  cases hs : c.incarnation.state <;> first | exact absurd hs h | simp [hs]
 
 private theorem rebind_self {B E : Type} (c : conn.Conn B E) (S : conn.State) (I : conn.Idle)
     (T : conn.Stamps) (F : conn.Fin)
@@ -110,10 +99,10 @@ theorem arrive_open_with_synReceived_run {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (ce twOffers : Bool)
     (hsr : c.incarnation.state = .SynReceived) :
     ∃ (sack : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce' : Bool),
-      arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ends ce now =
+      arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ce twOffers =
         (do
           let (reply, row) ← arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes sack sackLen ce'
           match c.incarnation.send_cold.crossing with
@@ -123,10 +112,11 @@ theorem arrive_open_with_synReceived_run {B E : Type}
           | .Settled => ok (reply, row)
           | .Arrived => ok (reply, row)) ∧
       (ce' = true → ce = true) ∧ (c.incarnation.agreed.ecn = .On → ce' = ce) := by
-  have absent : arrive.Conn.time_wait_syn_freshness bR bM eR eM c sg = ok none := by
-    simp [arrive.Conn.time_wait_syn_freshness, hsr]
-  rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded sg bytes ends ce now absent
-    (TcpLayerTopDataGeneralRowWith.crossing_awaited_read bR bM eR eM c), hsr]
+  have absent : arrive.Conn.time_wait_syn_freshness bR bM eR eM c sg twOffers = ok none := by
+    rw [TcpLayerTier1.time_wait_syn_freshness_rfc]
+    simp [TcpLayerTier1.timeWaitSynScope, hsr]
+  rw [TcpEffect.arrive_open_with_open_eq bR bM eR eM c decoded sg bytes ce twOffers absent
+    (by decide) (TcpEffect.crossing_awaited_read bR bM eR eM c), hsr]
   have retail (run : Result (arrive.Reply × conn.Conn B E)) :
       (do
         let (reply, row) ← run
@@ -164,15 +154,15 @@ theorem arrive_open_with_synReceived_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (bytes : Slice U8) (ce twOffers : Bool)
     (hsr : c.incarnation.state = .SynReceived)
     (inactive : c.incarnation.send_cold.crossing ≠ .Awaited) :
     ∃ (sack : Std.Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce' : Bool),
-      arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ends ce now =
+      arrive.Conn.arrive_open_with bR bM eR eM c decoded sg bytes ce twOffers =
         arrive.Conn.arrive_open_general_with bR bM eR eM c sg bytes sack sackLen ce' ∧
       (ce' = true → ce = true) ∧ (c.incarnation.agreed.ecn = .On → ce' = ce) := by
   obtain ⟨sack, len, mark, run, readMark⟩ :=
-    arrive_open_with_synReceived_run bR bM eR eM c decoded sg bytes ends ce now hsr
+    arrive_open_with_synReceived_run bR bM eR eM c decoded sg bytes ce twOffers hsr
   refine ⟨sack, len, mark, ?_, readMark⟩
   rw [run]
   cases tag : c.incarnation.send_cold.crossing
@@ -214,102 +204,57 @@ private theorem crossing_options_total (lw : PoolProofs.Lawful bR bM)
       exact refreshed _
   · exact ⟨c, TcpLayerArrive.crossing_syn_ack_inactive bR bM eR eM c sg marked⟩
 
-private theorem has_saved_readback (state : conn.ReopenState) :
-    conn.ReopenState.has_saved state = ok state.saved.isSome := by
-  cases h : state.saved <;> simp [conn.ReopenState.has_saved_eq, h]
-
-private theorem rebind_state (c : conn.Conn B E) (state : c.incarnation.state = .SynReceived) :
-    ({ c with incarnation.state := .SynReceived } : conn.Conn B E) = c := by
-  rw [← state]
-
-private theorem rebind_opened (c : conn.Conn B E) (state : c.incarnation.state = .SynReceived)
-    (opened : conn.Opened) (same : c.incarnation.opened = opened) :
-    ({ c with incarnation.state := .SynReceived, incarnation.opened := opened } : conn.Conn B E) = c := by
-  rw [← state, ← same]
-
-/-- The SYN control transition returns after restoring a saved connection,
-returning a passive connection to LISTEN, or applying its challenge bucket. -/
+/-- A SYN on a SYN-RECEIVED row returns to LISTEN or applies the challenge bucket. -/
 theorem arrive_open_syn_received_total (c : conn.Conn B E) (seg : arrive.Seg)
     (state : c.incarnation.state = .SynReceived) (issBound : c.incarnation.send.iss.val < 2 ^ 62) :
     ∃ row, arrive.Conn.arrive_open_syn bR bM eR eM c seg = ok row := by
-  by_cases restore : (c.reopen.from_tw && c.reopen.saved.isSome) = true
-  · obtain ⟨fromTw, present⟩ : c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true := by
-      simpa using restore
-    have hasSaved : conn.ReopenState.has_saved c.reopen = ok true := by
-      rw [has_saved_readback, present]
-    cases saved : c.reopen.saved with
-    | none => simp [saved] at present
-    | some prev =>
-      obtain ⟨_, run, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec bR bM eR eM c prev saved
-      obtain ⟨_, checked, _⟩ :=
-        TcpLayerTopTimersTickRto.restore_time_wait_at_spec bR bM eR eM c _ c.now prev saved run
-      exact ⟨_, (TcpLayerArriveOpenSyn.arrive_open_syn_effect bR bM eR eM c seg _).mpr
-        (.timeWait state fromTw hasSaved checked)⟩
-  · have notRestored : (c.reopen.from_tw && c.reopen.saved.isSome) = false := by simpa using restore
-    cases back : TcpLayerReturnsToListen.returnsToListen c
-    · have stays : arrive.Conn.returns_to_listen bR bM eR eM c = ok false := by
-        rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
-      obtain ⟨row1, run1, frame, _⟩ := TcpLayerTopDataArriveAck.conn_owe_challenge_ack_spec bR bM eR eM c
-      have challenge : ∃ r, TcpLayerArriveOpenSyn.Challenge bR bM eR eM c seg r := by
-        cases owed : row1.incarnation.ack_owed
-        · exact ⟨_, .withheld run1 owed⟩
-        · cases ack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack
-          · exact ⟨_, .bare run1 owed (by rw [TcpLayerArrive.has_ack, ack])⟩
-          · have bound : row1.incarnation.send.iss.val < 2 ^ 62 := by rw [frame]; exact issBound
-            obtain ⟨_, crossing, _⟩ := TcpLayerArrive.crossing_arrived_run bR bM eR eM row1 seg bound
-            exact ⟨_, .acked run1 owed (by rw [TcpLayerArrive.has_ack, ack]) crossing⟩
-      obtain ⟨r, challenge⟩ := challenge
-      exact ⟨r, (TcpLayerArriveOpenSyn.arrive_open_syn_effect bR bM eR eM c seg r).mpr
-        (.synRcvdChallenge state (has_saved_readback _) notRestored stays challenge)⟩
-    · have returns : arrive.Conn.returns_to_listen bR bM eR eM c = ok true := by
-        rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
-      obtain ⟨_, row, _, run, _⟩ :=
-        TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM c
-      exact ⟨row, (TcpLayerArriveOpenSyn.arrive_open_syn_effect bR bM eR eM c seg row).mpr
-        (.listen state (has_saved_readback _) notRestored returns run)⟩
+  cases back : TcpLayerReturnsToListen.returnsToListen c
+  · have stays : arrive.Conn.returns_to_listen bR bM eR eM c = ok false := by
+      rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
+    obtain ⟨row1, run1, frame, _⟩ := TcpLayerTopDataArriveAck.conn_owe_challenge_ack_spec bR bM eR eM c
+    have challenge : ∃ r, TcpLayerArriveOpenSyn.Challenge bR bM eR eM c seg r := by
+      cases owed : row1.incarnation.ack_owed
+      · exact ⟨_, .withheld run1 owed⟩
+      · cases ack : (TcpProtoSpec.Flags.ofNat seg.flags.val).ack
+        · exact ⟨_, .bare run1 owed (by rw [TcpLayerArrive.has_ack, ack])⟩
+        · have bound : row1.incarnation.send.iss.val < 2 ^ 62 := by rw [frame]; exact issBound
+          obtain ⟨_, crossing, _⟩ := TcpLayerArrive.crossing_arrived_run bR bM eR eM row1 seg bound
+          exact ⟨_, .acked run1 owed (by rw [TcpLayerArrive.has_ack, ack]) crossing⟩
+    obtain ⟨r, challenge⟩ := challenge
+    exact ⟨r, (TcpLayerArriveOpenSyn.arrive_open_syn_effect bR bM eR eM c seg r).mpr
+      (.synRcvdChallenge state stays challenge)⟩
+  · have returns : arrive.Conn.returns_to_listen bR bM eR eM c = ok true := by
+      rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
+    obtain ⟨_, row, _, run, _⟩ :=
+      TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM c
+    exact ⟨row, (TcpLayerArriveOpenSyn.arrive_open_syn_effect bR bM eR eM c seg row).mpr
+      (.listen state returns run)⟩
 
 private theorem reset_syn_received_total (c : conn.Conn B E)
     (state : c.incarnation.state = .SynReceived) :
     ∃ row, arrive.Conn.reset bR bM eR eM c = ok row := by
-  by_cases restore : (c.reopen.from_tw && c.reopen.saved.isSome) = true
-  · obtain ⟨fromTw, present⟩ : c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true := by
-      simpa using restore
-    have hasSaved : conn.ReopenState.has_saved c.reopen = ok true := by
-      rw [has_saved_readback, present]
-    cases saved : c.reopen.saved with
-    | none => simp [saved] at present
-    | some prev =>
-      obtain ⟨_, run, _⟩ := TcpLayerTopTimersTickRto.restore_time_wait_spec bR bM eR eM c prev saved
-      obtain ⟨_, checked, _⟩ :=
-        TcpLayerTopTimersTickRto.restore_time_wait_at_spec bR bM eR eM c _ c.now prev saved run
-      exact ⟨_, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr
-        (.timeWait state fromTw hasSaved checked)⟩
-  · have notRestored : (c.reopen.from_tw && c.reopen.saved.isSome) = false := by simpa using restore
-    cases back : TcpLayerReturnsToListen.returnsToListen c
-    · have stays : arrive.Conn.returns_to_listen bR bM eR eM c = ok false := by
-        rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
-      have notRestored' : ((TcpLayerStateRead.synReceived c.incarnation.state && c.reopen.from_tw) &&
-          c.reopen.saved.isSome) = false := by
-        simpa [state, TcpLayerStateRead.synReceived] using notRestored
-      have notBack : (TcpLayerStateRead.synReceived c.incarnation.state && false) = false := by simp
-      let closed := TcpLayerTopCloseSpec.closedRow (TcpLayerReset.reported c)
-      obtain ⟨sb, sendClear⟩ : ∃ sb, ring.Ring.clear bR bM closed.send_buffer = ok sb := ⟨_, rfl⟩
-      obtain ⟨rb, recvClear⟩ : ∃ rb, ring.Ring.clear bR bM closed.recv_buffer = ok rb := ⟨_, rfl⟩
-      obtain ⟨ea, earlyClear⟩ : ∃ ea, assemble.Runs.clear eR eM closed.early = ok ea := ⟨_, rfl⟩
-      obtain ⟨sa, sackedClear⟩ : ∃ sa, assemble.Runs.clear eR eM closed.sacked = ok sa := ⟨_, rfl⟩
-      obtain ⟨_, refreshed, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
-        { closed with sacked := sa, send_buffer := sb, recv_buffer := rb, early := ea }
-      exact ⟨_, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr
-        (.close (has_saved_readback _) notRestored' stays notBack
-          (TcpLayerTopCloseSpec.close_row_spec bR bM eR eM _) sendClear recvClear earlyClear
-          sackedClear refreshed)⟩
-    · have returns : arrive.Conn.returns_to_listen bR bM eR eM c = ok true := by
-        rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
-      obtain ⟨_, row, _, run, _⟩ :=
-        TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM c
-      obtain ⟨_, refreshed, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM row
-      exact ⟨_, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr
-        (.listen state (has_saved_readback _) notRestored returns run refreshed)⟩
+  cases back : TcpLayerReturnsToListen.returnsToListen c
+  · have stays : arrive.Conn.returns_to_listen bR bM eR eM c = ok false := by
+      rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
+    have notBack : (TcpLayerStateRead.synReceived c.incarnation.state && false) = false := by simp
+    let closed := TcpLayerTopCloseSpec.closedRow (TcpLayerReset.reported c)
+    obtain ⟨sb, sendClear⟩ : ∃ sb, ring.Ring.clear bR bM closed.send_buffer = ok sb := ⟨_, rfl⟩
+    obtain ⟨rb, recvClear⟩ : ∃ rb, ring.Ring.clear bR bM closed.recv_buffer = ok rb := ⟨_, rfl⟩
+    obtain ⟨ea, earlyClear⟩ : ∃ ea, assemble.Runs.clear eR eM closed.early = ok ea := ⟨_, rfl⟩
+    obtain ⟨sa, sackedClear⟩ : ∃ sa, assemble.Runs.clear eR eM closed.sacked = ok sa := ⟨_, rfl⟩
+    obtain ⟨_, refreshed, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
+      { closed with sacked := sa, send_buffer := sb, recv_buffer := rb, early := ea }
+    exact ⟨_, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr
+      (.close stays notBack
+        (TcpLayerTopCloseSpec.close_row_spec bR bM eR eM _) sendClear recvClear earlyClear
+        sackedClear refreshed)⟩
+  · have returns : arrive.Conn.returns_to_listen bR bM eR eM c = ok true := by
+      rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]
+    obtain ⟨_, row, _, run, _⟩ :=
+      TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM c
+    obtain ⟨_, refreshed, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM row
+    exact ⟨_, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr
+      (.listen state returns run refreshed)⟩
 
 /-- A SYN-RECEIVED row returns when it receives a reset at, outside,
 or elsewhere inside its receive window. -/
@@ -475,7 +420,7 @@ ACK handler. Its successful text continuation is total for the real row. -/
 theorem arrive_open_syn_received_returns_of_accept_ack
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (seg : arrive.Seg) (bytes : Slice U8) (ce twOffers : Bool)
     (state : c.incarnation.state = .SynReceived)
     (rcvLow : 4294967296 ≤ c.incarnation.recv.next.val)
     (rcvHi : c.incarnation.recv.next.val < seq.LIMIT.val)
@@ -500,9 +445,9 @@ theorem arrive_open_syn_received_returns_of_accept_ack
             ok (step, next) ∧
           (step = .Go → TcpLayerTopInv.ColdMaskSound next ∧
             next.incarnation.recv = c.incarnation.recv ∧ next.incarnation.state ≠ .SynReceived)) :
-    ∃ reply next, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now = ok (reply, next) := by
+    ∃ reply next, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ce twOffers = ok (reply, next) := by
   obtain ⟨sack, len, mark, select, _⟩ :=
-    arrive_open_with_synReceived_run iR iM eR eM c decoded seg bytes ends ce now state
+    arrive_open_with_synReceived_run iR iM eR eM c decoded seg bytes ce twOffers state
   have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have rcv : c.incarnation.recv.next.val < 2 ^ 62 := by rwa [← limit]
   have una : c.incarnation.send.una.val < 2 ^ 62 := by rwa [← limit]
