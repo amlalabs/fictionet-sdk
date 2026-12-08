@@ -1092,7 +1092,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     intro hsr'
     obtain ⟨hsr, hre⟩ := hsr_imp hsr'
     dsimp only [conn.Conn.opened]
-    rw [hproto', hcore.opened_eq, hre]
+    rw [hproto', hcore.opened_eq]
     have hpo : passiveOpen (inc.proto ++ [.sent tx]) = passiveOpen inc.proto := by
       unfold passiveOpen
       rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
@@ -1107,7 +1107,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     have hro : reopenedLog (inc.proto ++ [.sent tx]) = reopenedLog inc.proto := by
       unfold reopenedLog
       rw [TcpLayerTopTimersSendRfc.peerSyn_snoc_sent]
-    rw [hproto', hre, hro]; exact hrm0.syn_recv_reopen_log hsr
+    rw [hproto', hro]; exact hrm0.syn_recv_reopen_log hsr
   case syn_recv_not_resumed =>
     intro hsr'
     exact hrm0.syn_recv_not_resumed (hsr_imp hsr').1

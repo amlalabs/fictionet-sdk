@@ -509,7 +509,7 @@ theorem close_sync_transition
         have hsr0 : r.state = .SynReceived := by
           rw [hr1_eq'] at hsr1
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
-        rw [hinc1_proto, reopenedLog_snoc_closeRequested, hr1_eq']
+        rw [hinc1_proto, reopenedLog_snoc_closeRequested]
         exact hm.syn_recv_reopen_log hsr0
     case syn_recv_not_resumed =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_not_resumed
