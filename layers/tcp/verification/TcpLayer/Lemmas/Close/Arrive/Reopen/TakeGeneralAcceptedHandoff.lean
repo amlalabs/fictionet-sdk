@@ -400,6 +400,22 @@ theorem AcceptedHandoff.slot_cases
   exact Or.inr (Or.inr ⟨isDonor, isListener,
     AcceptedHandoff.slot_other_before mem run isDonor isListener slot⟩)
 
+/-- A previously occupied slot keeps its index through the two writes. -/
+theorem AcceptedHandoff.slot_after
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted) {i : Usize} {row : conn.Conn B E}
+    (slot : SlotSome mem host i row) :
+    SlotSome mem final i (if i = donor then closed else if i = listener then accepted else row) := by
+  obtain ⟨count, readCount, bound, readRow⟩ := slot
+  refine ⟨count, run.count.trans readCount, bound, ?_⟩
+  by_cases isDonor : i = donor
+  · subst i
+    simpa only [↓reduceIte] using run.donor_read
+  · by_cases isListener : i = listener
+    · subst i
+      simpa only [isDonor, ↓reduceIte] using run.listener_read
+    · simpa only [isDonor, isListener, ↓reduceIte] using (run.unchanged i isDonor isListener).trans readRow
+
 /-- The accepted listener still owns its original host record. -/
 theorem AcceptedHandoff.listener_record_id
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
