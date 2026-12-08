@@ -71,32 +71,6 @@ lemmas), `TcpTopRel` holds of the new host and the log grown by the tick's event
 all at the host clock and all the host's own.
 -/
 
-/-- The entries a closing tick logs at `t`: the R1 negative advice (`adv`), the R1
-report (`fresh`), the expiry (`expired`), the deletion and the close report `r`. -/
-def closeEntries (t : Nat) (adv fresh expired : Bool) (cause : CloseCause) (r : Report) :
-    List (Entry Msg) :=
-  (if adv then [.negativeAdvice t] else []) ++
-  (if fresh then [.report t .excessiveRetransmission] else []) ++
-  (if expired then [.timerExpired t] else []) ++
-  [.wire (.closed t cause), .report t r]
-
-theorem closeEntries_close (t : Nat) (adv fresh expired : Bool) (cause : CloseCause)
-    (r : Report) : ∀ e ∈ closeEntries t adv fresh expired cause r, CloseEntry t e := by
-  intro e he
-  unfold closeEntries at he
-  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
-  rcases he with ((h | h) | h) | (rfl | rfl)
-  · cases adv <;> simp at h; subst h; exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-  · cases fresh <;> simp at h; subst h; exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
-  · cases expired <;> simp at h; subst h; exact Or.inl rfl
-  · exact Or.inr (Or.inl ⟨_, rfl⟩)
-  · exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
-
-theorem proj_closeEntries (t : Nat) (adv fresh expired : Bool) (cause : CloseCause)
-    (r : Report) : proj (closeEntries t adv fresh expired cause r) = [.closed t cause] := by
-  unfold closeEntries
-  cases adv <;> cases fresh <;> cases expired <;> rfl
-
 theorem pendingReportsFrom_closeEntries (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address)
     (t : Nat) (adv fresh expired : Bool) (cause : CloseCause) (r : Report)
     (prs : List (Nat × Report)) :
