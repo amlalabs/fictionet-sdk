@@ -37,7 +37,6 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.StatusObservers
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
@@ -191,7 +190,7 @@ theorem step_status_or_setting_conn_plus
     intro old
     have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]
     rw [hid_eq]; rw [hcs_nm] at old; simp only [cs', ↓reduceIte]
-    refine old.of_snoc (ReopenKept.of_same hpres.state hpres.reopen hnow_ge)
+    refine old.of_snoc
       (fun hrr => rowRecords_of_rowStepOk hrr hstep hkept hnow_ge (Or.inl huc) rfl hinc'_entries) ?_
     intro deadline released waiting
     have armed := deadline (hpres.orphaned ▸ released) (hpres.state ▸ waiting)
@@ -222,8 +221,8 @@ theorem step_status_or_setting_conn_plus
   have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun _ _ _ hne hm =>
     TcpLayerTopCloseHelpers.rmi_other_slot_back hne hostAppend hm
-  have hslot_ne_nm : ∀ j rj, j ≠ i → slotRecordId j rj ≠ nm := fun j rj hji heq =>
-    hji (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff heq)
+  have hslot_ne_nm : ∀ j rj, j ≠ i → slotRecordId j rj ≠ nm :=
+    TcpLayerTopFrameHost.other_id_ne (at_ := i) (row := row)
   have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]
   have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ [ev]) j rj c0 →
       (i = j ∧ row' = rj ∧ inc' = c0) ∨ (j ≠ i ∧ ActiveRowInc mem laws s cs l j rj c0) := by
@@ -372,7 +371,7 @@ theorem step_status_or_setting_conn_plus
             simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0'
             rcases hc0' with hci | rfl
             · have hlink := hrec_nm.2.1; rw [hcs_nm] at hlink
-              have hend0 := TcpLayerTopTimersTickFrameLog.ended_of_dropLast none (init ++ [inc]) hlink c0 (by simpa using hci)
+              have hend0 := Uniq.ended_of_mem_init_linked init inc hlink c0 hci
               rw [hrm_j.not_ended] at hend0; cases hend0
             · exact hnot_own ⟨j, row', (hslot_cases j row').mpr (Or.inl ⟨rfl, rfl⟩),
                 by rw [hpres.state]; exact hne_cl, hid_eq, hrm'⟩

@@ -54,8 +54,8 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 /-! # Kits for the row records of a changed row
 
-Producers of `RowRecords` and `LastRecords` for a row a step rewrites: the
-saved TIME-WAIT estimator at the reopen, a step that keeps every field the
+Producers of `RowRecords` and `LastRecords` for a row a step rewrites: a
+step that keeps every field the
 records read and grows the log by quiet entries (`rowRecords_of_append`), a
 SEND or RECEIVE call (`rowRecords_of_snoc_dataUser`), and a step that moves
 only the rows' clocks (`recordsInv_of_closeStep`).
@@ -74,27 +74,6 @@ namespace TcpLayerTopRowsInvPlusSteps
 
 section
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-
-/-! ## The saved estimator at the reopen
-
-A TIME-WAIT row that a new SYN reopens (RFC 9293 section 3.6.1, RFC 6191) saves
-its incarnation; its record gains the new log after the TIME-WAIT log
-`prev`. The saved estimator is the TIME-WAIT row's, and `prev` without its
-last entry reads as the TIME-WAIT row's last log, so its `RtoEst` is the
-saved clause. -/
-
-/-- **The saved estimator and pre-reopen `TIME-WAIT` records at the reopen.** -/
-theorem savedEst_of_reopen {row tw : conn.Conn Bf Rn} {L : List (Inc Msg)} {twInc : Inc Msg}
-    (hrto : TcpLayerTopRowRecovery.RtoEst tw twInc) (four : HasFourTuple tw.state)
-    (hsv : ∀ sv, row.reopen.saved = some sv → sv.rtt = tw.rtt)
-    (hprev : ∀ pre prev inc, L = pre ++ [prev, inc] →
-      prev.agreed = twInc.agreed ∧ entries prev.log.dropLast = entries twInc.log)
-    (htwRec : ∀ pre prev inc, L = pre ++ [prev, inc] → ∀ sv, row.reopen.saved = some sv →
-      SavedTwRecords sv prev row.now.val) :
-    SavedEst row L := by
-  intro _ _ sv pre prev inc hs hL
-  obtain ⟨ha, he⟩ := hprev pre prev inc hL
-  exact ⟨by rw [hsv sv hs, ha, he]; exact hrto four, htwRec pre prev inc hL sv hs⟩
 
 /-- The TIME-WAIT log with one more event, without it, is the TIME-WAIT log. -/
 theorem extendLast_log_dropLast (c : Inc Msg) (e : Ev Msg) :
@@ -175,23 +154,6 @@ theorem savedTwRecords_of_reopen {Bf Rn : Type}
       fast_gate := ⟨(old.1.fast_gate four).1,
         (old.1.fast_gate four).2.1 (by rw [htw]; exact conn.State.noConfusion),
         (old.1.fast_gate four).2.2.1⟩ }
-
-/-- `savedEst_of_reopen` for the record `pre ++ [extendLast twInc e, inc']`: the
-TIME-WAIT log took the reopening event `e`, then the new log `inc'` started. -/
-theorem savedEst_of_reopen_extendLast {row tw : conn.Conn Bf Rn} {pre : List (Inc Msg)}
-    {twInc inc' : Inc Msg} {e : Ev Msg}
-    (hrto : TcpLayerTopRowRecovery.RtoEst tw twInc) (four : HasFourTuple tw.state)
-    (hsv : ∀ sv, row.reopen.saved = some sv → sv.rtt = tw.rtt)
-    (htwRec : ∀ sv, row.reopen.saved = some sv →
-      SavedTwRecords sv (TcpLayerTopRecoverable.extendLast twInc e) row.now.val) :
-    SavedEst row (pre ++ [TcpLayerTopRecoverable.extendLast twInc e, inc']) := by
-  refine savedEst_of_reopen hrto four hsv (fun pre0 prev inc0 hL => ?_) (fun pre0 prev inc0 hL sv hs => ?_)
-  · obtain ⟨-, h2⟩ := List.append_inj' hL rfl
-    obtain rfl := (List.cons.inj h2).1
-    exact ⟨rfl, by rw [extendLast_log_dropLast]⟩
-  · obtain ⟨-, h2⟩ := List.append_inj' hL rfl
-    obtain rfl := (List.cons.inj h2).1
-    exact htwRec sv hs
 
 /-! ## The row records over a step that keeps the fields they read
 
@@ -786,8 +748,7 @@ theorem lastRecords_of_bump {Bf Rn : Type}
     (idle : U64 := row.timers.idle) (wake : U64 := row.timers.wake)
     (keepAlive : U64 := row.keep_alive_at) (userTimeout : U64 := row.user_timeout_at) :
     LastRecords lwE (rowWithIdleSettings row x interval probes idle wake keepAlive userTimeout) L :=
-  h.of_kept (ReopenKept.of_same rfl rfl hx)
-    (fun _ _ r => rowRecords_of_bump x hx r interval probes idle wake keepAlive userTimeout)
+  h.of_kept (fun _ _ r => rowRecords_of_bump x hx r interval probes idle wake keepAlive userTimeout)
 
 /-- **The records over a step that moves only clocks** (`TcpLayerTopCloseFrame.Step`):
 every row of the new host is a row of the old one with a later clock, under the same logs. -/
@@ -805,8 +766,6 @@ end
 #print axioms rowRecords_of_append_finAckOwed
 #print axioms rowRecords_of_append
 #print axioms rowRecords_of_snoc_dataUser
-#print axioms savedEst_of_reopen
-#print axioms savedEst_of_reopen_extendLast
 #print axioms rowRecords_of_bump
 #print axioms recordsInv_of_closeStep
 

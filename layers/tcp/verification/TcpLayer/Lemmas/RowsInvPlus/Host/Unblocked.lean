@@ -89,7 +89,7 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
         TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
         TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) (by reads_rest),
       { h3 with }, { h4 with }⟩,
-   SavedEst.of_kept h.saved (ReopenKept.of_same rfl rfl), h.orphan_deadline.of_frame rfl rfl rfl rfl⟩
+   h.orphan_deadline.of_frame rfl rfl rfl rfl⟩
 
 private theorem lastRecords_walkRow {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
