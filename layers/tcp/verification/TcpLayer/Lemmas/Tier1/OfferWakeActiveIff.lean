@@ -1252,7 +1252,7 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
     · have hok : (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) = true := by
         cases h1 : c.incarnation.ack_owed <;> by_cases h2 : c.incarnation.timers.ack = seq.FAR <;>
           simp_all [bne_iff_ne]
-      simp only [bind_ok, hack_ow, hok, Bool.false_eq_true, ↓reduceIte, Bool.true_and]
+      simp only [hack_ow, hok, Bool.false_eq_true, ↓reduceIte, Bool.true_and]
       by_cases hrecv : c.recv_buffer.len = 0#usize
       swap
       · simp [hrecv, bne_iff_ne]
@@ -1297,7 +1297,7 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
           cases hfin : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin
         all_goals simp only [Bool.not_true, Bool.not_false, Bool.or_true, Bool.or_false,
           Bool.true_and, Bool.false_and, Bool.and_false, Bool.false_eq_true,
-          not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte, ite_self]
+          not_true_eq_false, not_false_eq_true, decide_true, decide_false, ↓reduceIte]
         -- Only remaining goal: syn = true, ack = false, rst = false, fin = false
         obtain ⟨w, hw, hwv⟩ := wire_eq c.incarnation.recv.next
         have hw1 : UInt32.ofNat (core.num.U32.wrapping_sub w 1#u32).val =
