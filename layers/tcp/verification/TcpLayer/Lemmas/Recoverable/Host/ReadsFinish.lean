@@ -101,12 +101,12 @@ theorem hostReads_snoc_reclaimed {Secret : Type} {cfgOf : Secret → LocalConfig
         rw [hsp, Uniq.ended_snoc]; simp
       rw [hne] at hend; cases hend
     · intro _ _ _ _ ev hev; simp [proj_entries_reclaimed] at hev
-  have ordinary : ∀ u, (reclaimTag (Message := Msg) t).ev ≠ .entry (.wire (.closed u .handOff)) :=
+  have ordinary : ∀ u, (reclaimTag t).ev ≠ .entry (.wire (.closed u .handOff)) :=
     fun _ same => nomatch same
   have hok' := incOk_snoc_no_receive hR hnm hcs (reclaimTag t)
     (by simp [reclaimTag, entries]) complete ordinary oldRead
-  have issChange := HandoffIssChange.of_eq (log := L) (cs := cs) (nm := nm)
-    (congrArg (fun p => (sndState c.agreed p).iss) hproto_eq)
+  have issChange : HandoffIssChange L cs nm c (extendLast c (.entry (.reclaimed t))) :=
+    HandoffIssChange.of_eq (congrArg (fun p => (sndState c.agreed p).iss) hproto_eq)
   refine ⟨hostReads_snoc hR hnm hcs (reclaimTag t) ht rfl (tagOk_reclaim _ t) rfl rfl
     (fun _ _ => by simp [EvOk, reclaimTag]) ?_ ?_ complete ordinary issChange hok' hre', ?_⟩
   · intro hend
@@ -339,7 +339,7 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
     unfold nextStart
     rw [show c2.toConn.proto = c0.proto ++ [.closed t cause] from hproto2.trans (proto_extend c0 t cause)]
     rcases hc with rfl | rfl <;> simp
-  have ordinary : ∀ u, (reportTag (Message := Msg) t .closedNormally).ev ≠
+  have ordinary : ∀ u, (reportTag t .closedNormally).ev ≠
       .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
   have hok2 := incOk_snoc_no_receive hR hnm hcs (reportTag t .closedNormally)
     (by simp [reportTag, entries]) complete ordinary oldRead
