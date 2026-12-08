@@ -1586,7 +1586,7 @@ private theorem syn_of_actionOk_process_start_or_synSent {cfg : LocalConfig} {a 
   unfold ActionOk at hok
   rcases hp with hph | hph <;> rw [hph] at hok <;> dsimp only at hok
   all_goals
-    simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hok
+    try simp only [bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hok
     split_ifs at hok <;> first
       | exact ‹x.seg.header.flags.syn = true›
       | rw [hok] at hproc; contradiction
