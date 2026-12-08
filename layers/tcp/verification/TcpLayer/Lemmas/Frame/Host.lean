@@ -432,10 +432,16 @@ theorem rowsInv_after
     have start := H.start_eq
     have agreed := H.agreed_eq
     have carried := H.carried_eq
-    cases inc
-    cases inc2
-    simp only [TcpLayerTopTimersTickReads.extendMany, Inc.mk.injEq, Conn.mk.injEq]
-    exact ⟨⟨start, agreed, carried, ownAppend⟩, pair⟩
+    cases inc with
+    | mk old oldPair =>
+      cases inc2 with
+      | mk next nextPair =>
+        have toConn : next = { old with own := old.own ++ tail } := by
+          cases next
+          cases old
+          exact Conn.mk.injEq.mpr ⟨start, agreed, carried, ownAppend⟩
+        change Inc.mk next nextPair = Inc.mk { old with own := old.own ++ tail } oldPair
+        exact congrArg₂ Inc.mk toConn pair
   have protoAppend : inc2.proto = inc.proto ++ proj (entries tail) := by
     rw [extendEq]
     change proj (entries (TcpLayerTopTimersTickReads.extendMany inc tail).log) = _
@@ -469,8 +475,11 @@ theorem rowsInv_after
       r.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ evs)) cs' (slotRecordId j r) c = true := by
     intro j r c active reopen
     rw [toHostLog_append]
-    rcases active_after H hRows j r c active with ⟨rfl, rfl, rfl⟩ | ⟨different, old⟩
-    · rw [recordId_eq H]
+    rcases active_after H hRows j r c active with ⟨sameIndex, sameRow, sameInc⟩ | ⟨different, old⟩
+    · subst j
+      subst r
+      subst c
+      rw [recordId_eq H]
       obtain ⟨_, rowLive, _, matchNew⟩ := active
       have newLast : inc2 ∉ init := fun member =>
         Bool.false_ne_true (matchNew.not_ended.symm.trans (priorEnded inc2 member))
@@ -487,8 +496,11 @@ theorem rowsInv_after
     apply TcpLayerTopRecoverable.handoffIsnFloor_append hRows.handoff_isn_floor
       hRows.handOffs_complete (toHostLog_append l evs) ordinary currentFrame
     intro j r c active k bound chosen
-    rcases active_after H hRows j r c active with ⟨rfl, rfl, rfl⟩ | ⟨different, old⟩
-    · obtain ⟨_, rowLive, _, matchNew⟩ := active
+    rcases active_after H hRows j r c active with ⟨sameIndex, sameRow, sameInc⟩ | ⟨different, old⟩
+    · subst j
+      subst r
+      subst c
+      obtain ⟨_, rowLive, _, matchNew⟩ := active
       have newLast : inc2 ∉ init := fun member =>
         Bool.false_ne_true (matchNew.not_ended.symm.trans (priorEnded inc2 member))
       rw [recordId_eq H, length] at bound
