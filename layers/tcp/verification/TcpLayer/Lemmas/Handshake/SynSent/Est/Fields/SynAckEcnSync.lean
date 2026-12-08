@@ -184,7 +184,8 @@ theorem synAck_smss_le {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
     {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
-      irs nxt ours smss cg' rtt' kact row) :
+      irs nxt ours smss cg' rtt' kact row)
+    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network 0#u32) :
     smss.val ≤
       min (synAckSpecAgreed c mss ws shift seg).sendMss
         (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
@@ -200,8 +201,8 @@ theorem synAck_smss_le {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
     min (TcpLayerTier1.peerSendMss c.incarnation.ends.network mss)
       (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
     (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
-  rw [hstp, hends, hv]
-  unfold TcpLayerTopHandshakeSynSentEstFacts.stampedBy TcpLayerTier1.ownMss
+  rw [hstp, hends, hv, hrm, TcpEffect.deviceMss_zero]
+  unfold TcpLayerTopHandshakeSynSentEstFacts.stampedBy
   cases hn : c.incarnation.ends.network <;>
     cases hb : (TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome) <;>
     simp only [hb, h4, h6, ↓reduceIte, Bool.false_eq_true] <;>
@@ -220,6 +221,7 @@ theorem synAck_agreed_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact row)
+    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network 0#u32)
     (ha : a' = synAckSpecAgreed c mss ws shift seg)
     (hnp : NoProc inc.proto) (hackf : x.seg.header.flags.ack = true) :
     Fld.agreed_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
@@ -241,7 +243,7 @@ theorem synAck_agreed_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
         (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
       (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [hsm]
-    exact synAck_smss_le h
+    exact synAck_smss_le h hrm
   · show (TcpLayerTopHandshakeSynSentEstFacts.agreeWs ws shift).2.1.val =
       row.incarnation.agreed.receive_shift.val
     rw [hrs]
@@ -416,6 +418,7 @@ theorem synAck_cong_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact row)
+    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network 0#u32)
     (ha : a' = synAckSpecAgreed c mss ws shift seg)
     (hs : SynSentSnd c inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
@@ -470,7 +473,7 @@ theorem synAck_cong_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
         (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
       (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [hcong.2.2]
-    exact synAck_smss_le h
+    exact synAck_smss_le h hrm
   · show row.incarnation.congestion.duplicate_acks.val ≥ 3 ↔ _
     rw [hcong.1, TcpLayerTopHandshakeEstRxTrace.dupAcks_estBurst _ _ x m rtt cg urg hacks]
     simp

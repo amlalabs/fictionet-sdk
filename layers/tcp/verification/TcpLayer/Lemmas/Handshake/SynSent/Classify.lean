@@ -113,7 +113,12 @@ theorem classify_synSent {Bf Rn : Type}
     (TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp rb key _ _ _) hst hearly hfin0
     (by omega) (by omega) huna (by omega) hiss_w hnxt_w hseq hack hf htext hlt
     len ⟨hoptions.mss, hoptions.ws, hoptions.ts, hoptions.sp, hoptions.len, hoptions.sack⟩
-    hseg hpath
+    hseg
+    (by
+      rw [show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.ends.network 0#u32 from
+        hm.receive_mss_ok hft]
+      exact TcpEffect.deviceMss_zero_gt_12 _)
+    hpath
     (fun offered => htimestamps (by
       rw [TcpLayerUser.syn_timestamp_offer_readback] at offered
       exact TcpLayerArrive.ok_inj offered))

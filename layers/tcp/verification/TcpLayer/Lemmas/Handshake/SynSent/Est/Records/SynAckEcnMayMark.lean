@@ -334,11 +334,10 @@ theorem synAck_recovery_none
     {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {after : conn.Conn Bf Rn}
     (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg' rtt' kact after)
-    (hsmss : smss.val ≤ 1460) : after.congestion.recovery = .None := by
-  have hsm : smss.val ≤ 65535 := by omega
+    (hsmss : smss.val ≤ 65535) : after.congestion.recovery = .None := by
   obtain ⟨c0, hc0, -, -, -, -, hc0rec, -, -, -⟩ :=
     TcpLayerTopHandshakeConnOps.congestion_opened_spec smss
-      c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) hsm
+      c.incarnation.send.iss (TcpLayerTopHandshakeSynSentEstFacts.repairOf sack) hsmss
   obtain rfl := TcpLayerArrive.ok_inj (h.opened.symm.trans hc0)
   show after.incarnation.congestion.recovery = .None
   rw [h.congestion]

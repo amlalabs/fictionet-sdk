@@ -265,7 +265,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hhas : row'.has_rx_ack_window = row.has_rx_ack_window)
     (hlast : row'.last_rx_ack_window = row.last_rx_ack_window)
     (hrt : row'.timers.retransmit = row.timers.retransmit) (hrtt : row'.rtt = row.rtt)
-    (hmss : row'.agreed.receive_mss = conn.MSS_V4 ∨ row'.agreed.receive_mss = conn.MSS_V6)
+    (hmss : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network 0#u32)
     (hopen : row'.opened = conn.Opened.Active) (htw : row'.reopen.from_tw = false)
     (hecn : row'.agreed.ecn = .On → x.seg.isEcnSetupSyn = true)
     (hscale : row'.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false)

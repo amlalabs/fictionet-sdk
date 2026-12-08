@@ -484,7 +484,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     case owed_sync =>
       exact fun _ r hr => by rw [hinc_proto] at hr; cases hr
     case receive_mss_ok =>
-      exact fun _ => hr'_rmss_ok
+      exact fun _ => by rw [hr'_ends]; exact hr'_rmss_ok
     case path_room =>
       exact fun _ he => by rw [hinc_proto] at he; cases he
     case ecn_setup_syn_ack =>

@@ -25,12 +25,12 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.arrive_Seg
-public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
+public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit_DEFAULT
 public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
 public import FictionetLayerTcp.Groups.conn_Receiving_EMPTY
@@ -139,25 +139,26 @@ def conn.Incarnation.EMPTY : Result conn.Incarnation := do
       isn_chosen_at := 0#u64
     }
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::reopen_from_time_wait]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::reopen_from_time_wait_with_mtu]:
     Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.reopen_from_time_wait
+def arrive.Conn.reopen_from_time_wait_with_mtu
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (ends : conn.Ends) (now : Std.U64) :
+  (ends : conn.Ends) (now : Std.U64) (mtu : Std.U32) :
   Result (conn.Conn B E)
   := do
   let i ← conn.Incarnation.EMPTY
   let self1 ←
-    user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
+    user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
       { self with incarnation := i, recovery_exit := none } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted seg ends now
+      mtu
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
@@ -172,5 +173,21 @@ def arrive.Conn.reopen_from_time_wait
             prev_max := self.incarnation.send.max
           }
     }
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::reopen_from_time_wait]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.reopen_from_time_wait
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E)
+  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+  (ends : conn.Ends) (now : Std.U64) :
+  Result (conn.Conn B E)
+  := do
+  arrive.Conn.reopen_from_time_wait_with_mtu coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst self decoded seg ends now 0#u32
 
 end fictionet_layer_tcp

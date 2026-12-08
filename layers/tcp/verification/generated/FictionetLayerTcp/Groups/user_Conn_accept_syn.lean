@@ -33,9 +33,27 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::listen]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::accept_syn]:
+    Source: 'layers/tcp/src/user.rs' -/
+def user.Conn.accept_syn
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (mss : Option Std.U16)
+  (window_scale : Option Std.U8)
+  (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
+  (ends : conn.Ends) (now : Std.U64) :
+  Result (conn.Conn B E)
+  := do
+  user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends
+    now 0#u32
+
+/-- [fictionet_layer_tcp::listen_with_mtu]:
     Source: 'layers/tcp/src/lib.rs' -/
-def listen
+def listen_with_mtu
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -43,7 +61,7 @@ def listen
   assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
   (mss : Option Std.U16) (window_scale : Option Std.U8)
   (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
-  (ends : conn.Ends) (now : Std.U64) :
+  (ends : conn.Ends) (now : Std.U64) (mtu : Std.U32) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
   let b ← arrive.has seg.flags arrive.RST
@@ -59,10 +77,17 @@ def listen
       if b2 && (¬ b3)
       then
         let row1 ←
-          user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
-            seg ends now
+          if mtu = 0#u32
+          then
+            user.Conn.accept_syn coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
+              seg ends now
+          else
+            user.Conn.accept_syn_with_mtu coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst row mss window_scale sack_permitted
+              seg ends now mtu
         let i ←
           if row1.settings.offer_timestamps
           then
@@ -86,5 +111,22 @@ def listen
           ok (r, row2)
         else ok (arrive.Reply.None, { row1 with incarnation := i })
       else ok (arrive.Reply.None, row)
+
+/-- [fictionet_layer_tcp::listen]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def listen
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
+  (mss : Option Std.U16) (window_scale : Option Std.U8)
+  (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
+  (ends : conn.Ends) (now : Std.U64) :
+  Result (arrive.Reply × (conn.Conn B E))
+  := do
+  listen_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key mss
+    window_scale sack_permitted seg ends now 0#u32
 
 end fictionet_layer_tcp

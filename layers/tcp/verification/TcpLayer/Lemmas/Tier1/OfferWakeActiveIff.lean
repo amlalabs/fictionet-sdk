@@ -21,6 +21,8 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ReceiveMss
+import TcpLayer.Effect.Arrive.SendMssFor
 import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 import TcpLayer.Effect.User.SendWrittenUrgent
 import TcpLayer.Effect.Assemble.RunsClear
@@ -1731,59 +1733,18 @@ theorem send_mss_for_val {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v : U64)
     (h : arrive.Conn.send_mss_for iR iM eR eM c mss b = ok v) :
-    v.val = min (min (peerSendMss c.incarnation.ends.network mss) (ownMss c.incarnation.ends.network))
+    v.val = min (min (peerSendMss c.incarnation.ends.network mss) c.incarnation.agreed.receive_mss.val)
         c.incarnation.send_cold.path_mss.val - (if connSynTimestampOffer c && b then 12 else 0) := by
-  unfold arrive.Conn.send_mss_for at h
-  obtain ⟨⟨n, v6⟩, hnv, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨peer, hpeer, h⟩ := bind_ok_inv h
-  have hOffer : conn.Conn.syn_timestamp_offer iR iM eR eM
-      { c with incarnation.ends := { c.incarnation.ends with network := n } } = ok (connSynTimestampOffer c) :=
-    syn_timestamp_offer_readback iR iM eR eM _
-  rw [hOffer, bind_ok] at h
-  obtain ⟨opts, hopts, h⟩ := bind_ok_inv h
-  obtain ⟨ours, hours, h⟩ := bind_ok_inv h
-  obtain ⟨i1, hi1, h⟩ := bind_ok_inv h
-  obtain ⟨i2, hi2, hsub⟩ := bind_ok_inv h
-  have hcast : ∀ m : U16, (UScalar.cast .U64 m : U64).val = m.val := by
-    intro m
-    rw [UScalar.cast_val_eq]
-    simp only [UScalarTy.numBits]
-    have hm := m.hBounds
-    simp only [UScalarTy.numBits] at hm
-    exact Nat.mod_eq_of_lt (by omega)
-  have hn : n = c.incarnation.ends.network := by
-    cases hne : c.incarnation.ends.network <;> rw [hne] at hnv <;> exact (Prod.mk.inj (ok_inj hnv)).1.symm
-  have hv6 : v6 = (match c.incarnation.ends.network with | .V4 _ _ => false | .V6 _ _ => true) := by
-    cases hne : c.incarnation.ends.network <;> rw [hne] at hnv <;> exact (Prod.mk.inj (ok_inj hnv)).2.symm
-  rw [hn] at hours
-  have hpv : peer.val = peerSendMss c.incarnation.ends.network mss := by
-    cases mss with
-    | none =>
-      simp only [peerSendMss]
-      cases hne : c.incarnation.ends.network <;> rw [hne] at hv6 <;> subst hv6 <;>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hpeer <;> obtain rfl := ok_inj hpeer <;> rfl
-    | some m => obtain rfl := ok_inj hpeer; exact hcast m
-  have hoursv : ours.val = ownMss c.incarnation.ends.network := by
-    unfold arrive.Conn.receive_mss at hours
-    simp only [ownMss]
-    cases hne : c.incarnation.ends.network <;> simp only [hne, bind_ok, Bool.false_eq_true, ↓reduceIte] at hours <;>
-      obtain rfl := ok_inj hours <;> rfl
-  have hoptsv : opts.val = (if connSynTimestampOffer c && b then 12 else 0) := by
-    split at hopts
-    · rename_i hc; obtain rfl := ok_inj hopts; simp only [hc, ↓reduceIte]; simp [arrive.TIMESTAMPS_LEN_eq]
-    · rename_i hc; obtain rfl := ok_inj hopts; simp only [hc, Bool.false_eq_true, ↓reduceIte]; rfl
-  have hi1v : i1.val = min peer.val ours.val := by
-    clear * - hi1
-    simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hi1
-    split at hi1 <;> obtain rfl := ok_inj hi1 <;> scalar_tac
-  have hi2v : i2.val = min i1.val c.incarnation.send_cold.path_mss.val := by
-    clear * - hi2
-    simp only [TcpEffect.min64_eq, TcpEffect.lesser] at hi2
-    split at hi2 <;> obtain rfl := ok_inj hi2 <;> scalar_tac
-  obtain ⟨r, hr, hrv⟩ := sub0_eq i2 opts
-  rw [hsub] at hr; obtain rfl := ok_inj hr
-  rw [hrv, hi2v, hi1v, hpv, hoursv, hoptsv]
+  have value := TcpEffect.send_mss_for_val iR iM eR eM c mss b v h
+  rw [TcpEffect.sendMssOptions_val] at value
+  have peer :
+      (TcpEffect.sendMssPeer c.incarnation.ends.network mss).val =
+        peerSendMss c.incarnation.ends.network mss := by
+    rw [TcpEffect.sendMssPeer_val]
+    cases mss <;> cases c.incarnation.ends.network <;>
+      simp [peerSendMss, conn.DEFAULT_MSS_V4_val, conn.DEFAULT_MSS_V6_val]
+  rw [peer] at value
+  exact value
 
 /-- What `Conn::agree` sets: the send MSS `send_mss_for` gives on the row it
 starts from, and the Timestamps agreement (on only when this end offers them
@@ -1804,13 +1765,12 @@ theorem agree_parts {B E : Type}
         c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧
         c'.incarnation.karn = c.incarnation.karn)) := by
   unfold arrive.Conn.agree at hagree
-  obtain ⟨ours, -, hagree⟩ := bind_ok_inv hagree
   obtain ⟨⟨i, i1, s⟩, -, hagree⟩ := bind_ok_inv hagree
   simp only [uncurry_apply_pair] at hagree
   have hOffer : conn.Conn.syn_timestamp_offer iR iM eR eM
       { c with
         incarnation.agreed := { c.incarnation.agreed with
-          receive_mss := ours
+          receive_mss := c.incarnation.agreed.receive_mss
           send_shift := i
           receive_shift := i1
           scaling := s } } = ok (connSynTimestampOffer c) :=
@@ -1874,7 +1834,7 @@ private theorem agree_timestamps_negotiation {B E : Type}
         (match mss with
           | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
           | some m => m.val)
-        (match c.incarnation.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
+        c.incarnation.agreed.receive_mss.val)
         c.incarnation.send_cold.path_mss.val) ∧
     (connSynTimestampOffer c = true →
       (stamps = none → c'.incarnation.agreed.stamps = .Off) ∧
@@ -1885,7 +1845,7 @@ private theorem agree_timestamps_negotiation {B E : Type}
           (match mss with
             | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
             | some m => m.val)
-          (match c.incarnation.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
+          c.incarnation.agreed.receive_mss.val)
           c.incarnation.send_cold.path_mss.val - 12)) := by
   obtain ⟨hmss, hoffp, honp⟩ := agree_parts iR iM eR eM c mss window_scale stamps sack_permitted
     offered_shift c' hagree
@@ -2030,7 +1990,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
         (match mss with
           | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
           | some m => m.val)
-        (match c.incarnation.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
+        c.incarnation.agreed.receive_mss.val)
         c.incarnation.send_cold.path_mss.val) ∧
     (connSynTimestampOffer c = true →
       (stamps = none → c'.incarnation.agreed.stamps = .Off) ∧
@@ -2041,7 +2001,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
           (match mss with
             | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
             | some m => m.val)
-          (match c.incarnation.ends.network with | .V4 _ _ => conn.MSS_V4.val | .V6 _ _ => conn.MSS_V6.val))
+          c.incarnation.agreed.receive_mss.val)
           c.incarnation.send_cold.path_mss.val - 12)) := by
   refine ⟨?_, ?_, ?_⟩
   · intro idle

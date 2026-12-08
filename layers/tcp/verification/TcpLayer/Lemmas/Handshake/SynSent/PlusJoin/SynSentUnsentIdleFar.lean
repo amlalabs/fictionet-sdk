@@ -175,6 +175,7 @@ theorem zeroMss_mss_head_and_noSendRoom {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (spec : Segment)
     (hpath : 12 < row.send_cold.path_mss.val)
+    (hown : 12 < row.incarnation.agreed.receive_mss.val)
     (optionsRep : TcpSegmentRfc.Rep decoded.options spec.options)
     (zero : arrive.Conn.send_mss_for bR bM eR eM row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64) :
@@ -184,8 +185,6 @@ theorem zeroMss_mss_head_and_noSendRoom {B E : Type}
   have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM row decoded.options.mss
     (core.option.Option.is_some decoded.options.timestamps) 0#u64 zero
   change (0 : Nat) = _ at hval
-  have hown : 12 < TcpLayerTier1.ownMss row.incarnation.ends.network := by
-    cases row.incarnation.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
   have hpath' : 12 < row.incarnation.send_cold.path_mss.val := hpath
   have hts_eq : core.option.Option.is_some decoded.options.timestamps = !spec.tsValues.isEmpty := by
     have hts : decoded.options.timestamps.map TcpSegmentRfc.tsPair = spec.tsValues.head? :=

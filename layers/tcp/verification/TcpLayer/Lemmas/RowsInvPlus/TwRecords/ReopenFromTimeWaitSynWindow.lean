@@ -52,12 +52,13 @@ private theorem reopen_first_handoff_and_syn_window {B E : Type}
     reopen_from_time_wait_spec iR iM eR eM lwB c decoded seg ends now
   rw [hrun] at actualRun
   obtain rfl := TcpLayerArrive.ok_inj actualRun
-  unfold arrive.Conn.reopen_from_time_wait at hrun
+  unfold arrive.Conn.reopen_from_time_wait arrive.Conn.reopen_from_time_wait_with_mtu at hrun
   obtain ⟨_, _, hrun⟩ := TcpLayerArrive.bind_ok_inv hrun
   obtain ⟨accepted, hAcc, hRest⟩ := TcpLayerArrive.bind_ok_inv hrun
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ c' hRest
+  change user.Conn.accept_syn iR iM eR eM _ _ _ _ _ _ _ = ok accepted at hAcc
   have firstHandoff := TcpLayerTopHandshakeConnOps.accept_syn_first_handoff_none hAcc
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at hAcc
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc
   simp only [lift, bind_ok] at hAcc
   obtain ⟨_, _, hAcc⟩ := TcpLayerArrive.bind_ok_inv hAcc

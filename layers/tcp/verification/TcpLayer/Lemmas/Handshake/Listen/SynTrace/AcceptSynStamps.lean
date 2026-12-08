@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ReceiveMss
+import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.User.AcceptSyn
 
@@ -72,6 +74,7 @@ private theorem agree_full_spec {B E : Type}
     (hsh : receive_shift.val ≤ 14)
     (hkarn : c.karn.active = false)
     (hurg : c.recv_cold.urgent_signaled = false)
+    (hrm : c.agreed.receive_mss = TcpEffect.deviceMss c.ends.network 0#u32)
     (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack_perm receive_shift = ok c') :
     c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt ∧
     c'.send = c.send ∧ c'.recv = c.recv ∧ c'.last_ack_sent = c.last_ack_sent ∧
@@ -109,12 +112,12 @@ private theorem agree_full_spec {B E : Type}
        | .No => conn.Sack.Off) := by
   unfold arrive.Conn.agree at h
   obtain ⟨ours, receiveMss, h⟩ := bind_ok_inv h
-  have oursVal : ours.val = netMaxMss c.ends.network := by
-    unfold arrive.Conn.receive_mss at receiveMss
-    cases network : c.incarnation.ends.network <;>
-      simp only [network, bind_ok, Bool.false_eq_true, ↓reduceIte] at receiveMss <;>
-      obtain rfl := Result.ok_injective receiveMss <;>
-      simp [netMaxMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
+  rw [TcpEffect.receive_mss_eq] at receiveMss
+  obtain rfl := Result.ok_injective receiveMss
+  have oursVal : c.incarnation.agreed.receive_mss.val = netMaxMss c.ends.network := by
+    change c.agreed.receive_mss.val = netMaxMss c.ends.network
+    rw [hrm, TcpEffect.deviceMss_zero]
+    cases c.ends.network <;> simp [netMaxMss, conn.MSS_V4_val, conn.MSS_V6_val]
   obtain ⟨⟨ss, rs, sc⟩, hws, h⟩ := bind_ok_inv h
   have hrs_le : rs.val ≤ 14 ∧ (sc = conn.Scaling.On ↔ ws.isSome = true) ∧
       rs = conn.Scaling.casesOn (motive := fun _ => U8) sc 0#u8 receive_shift := by
@@ -137,7 +140,7 @@ private theorem agree_full_spec {B E : Type}
   simp only [uncurry_apply_pair] at h
   have offer : conn.Conn.syn_timestamp_offer bR bM eR eM
       { c with incarnation.agreed := { c.incarnation.agreed with
-          receive_mss := ours
+          receive_mss := c.incarnation.agreed.receive_mss
           send_shift := ss
           receive_shift := rs
           scaling := sc } } = ok (TcpLayerUser.connSynTimestampOffer c) :=
@@ -188,7 +191,8 @@ private theorem agree_full_spec {B E : Type}
   obtain ⟨sendMss, readMss, h⟩ := bind_ok_inv h
   rw [stampsFacts.2.2.2.1] at readMss
   have mssRead : arrive.Conn.send_mss_for bR bM eR eM c mss stamps.isSome = ok sendMss := by
-    unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at readMss ⊢
+    unfold arrive.Conn.send_mss_for at readMss ⊢
+    simp only [TcpEffect.receive_mss_eq] at readMss ⊢
     exact readMss
   have mssVal := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss stamps.isSome sendMss mssRead
   have rawMss : sendMss.val ≤
@@ -198,9 +202,7 @@ private theorem agree_full_spec {B E : Type}
     have peer : TcpLayerTier1.peerSendMss c.ends.network mss = optPeerMss c.ends.network mss := by
       cases c.ends.network <;> cases mss <;>
         simp [TcpLayerTier1.peerSendMss, optPeerMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
-    have own : TcpLayerTier1.ownMss c.ends.network = netMaxMss c.ends.network := by
-      cases c.ends.network <;> simp [TcpLayerTier1.ownMss, netMaxMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
-    rw [← peer, ← own]
+    rw [← peer, ← oursVal]
     exact Nat.min_le_left _ _
   have mssBound : sendMss.val ≤ 1460 := by
     have networkBound : netMaxMss c.ends.network ≤ 1460 := by
@@ -319,7 +321,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       c'.congestion.cwnd.val = TcpProtoSpec.initialWindow c'.congestion.mss.val ∧
       c'.congestion.ssthresh.val = 65535 * 2 ^ 14) ∧
     c'.cc.cubic.epoch_active = false := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at h
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at h
   obtain ⟨pc, hpc, -⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok] at h
   simp only [lift, bind_ok] at h
@@ -362,12 +364,13 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   let s1_pre : conn.Conn B E :=
     { s1 with
       incarnation.last_ack_sent := i8,
+      incarnation.agreed := { s1.agreed with receive_mss := TcpEffect.deviceMss ends.network 0#u32 },
       incarnation.retrans := { s1.retrans with first_handoff := .None },
       incarnation.challenge := conn.ChallengeLimit.DEFAULT,
       incarnation.recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
       incarnation.recv_cold := { s1.recv_cold with consumed := i8 } }
   have hs2_facts := agree_full_spec bR bM eR eM s1_pre s2 mss ws seg.stamps sack_perm shift
-    s1_iss shiftBound s1_karn s1_urg hs2
+    s1_iss shiftBound s1_karn s1_urg (by show TcpEffect.deviceMss ends.network 0#u32 = _; rw [s1_ends]) hs2
   have hends1 : s1_pre.ends = ends := s1_ends
   have hnow1 : s1_pre.now = now := s1_now
   rw [hends1, hnow1] at hs2_facts
@@ -681,7 +684,7 @@ theorem accept_syn_retrans_and_repair {B E : Type}
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
     c'.retrans.probe_seen = false ∧ c'.retrans.probe_at = seq.FAR ∧ c'.retrans.first_handoff = .None ∧
     (c'.congestion.repair = .Sack → c'.agreed.sack = .On) := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   obtain ⟨facts, _, _, _, _, cleared, handoff, _, probeAt⟩ :=
@@ -698,12 +701,20 @@ theorem accept_syn_retrans_and_repair {B E : Type}
   let beforeAgree : conn.Conn B E :=
     { initial with
       incarnation.last_ack_sent := next,
+      incarnation.agreed := { initial.agreed with receive_mss := TcpEffect.deviceMss ends.network 0#u32 },
       incarnation.retrans := { initial.retrans with first_handoff := .None },
       incarnation.challenge := conn.ChallengeLimit.DEFAULT,
       incarnation.recv := { initial.recv with next, edge := next, irs, urgent := next },
       incarnation.recv_cold := { initial.recv_cold with consumed := next } }
   obtain ⟨_, _, _, _, _, _, retrans, _⟩ :=
-    agree_full_spec bR bM eR eM beforeAgree agreed mss ws seg.stamps sack shift iss shiftBound karn urgent agreeRun
+    agree_full_spec bR bM eR eM beforeAgree agreed mss ws seg.stamps sack shift iss shiftBound karn urgent
+      (by
+        show TcpEffect.deviceMss ends.network 0#u32 = TcpEffect.deviceMss initial.ends.network 0#u32
+        obtain ⟨initial', initialSpec, _, _, hInitEnds, _⟩ :=
+          TcpLayerTopHandshakeConnOps.start_sending_spec bR bM eR eM lw _
+        obtain rfl := ok_inj (initialSpec.symm.trans initialRun)
+        rw [hInitEnds])
+      agreeRun
   have repair := TcpLayerTopHandshakeConnOps.agree_repair_sack_sync bR bM eR eM shiftBound agreeRun
   obtain ⟨ecn, _, run⟩ := bind_ok_inv run
   obtain ⟨ece, _, run⟩ := bind_ok_inv run
@@ -742,7 +753,7 @@ theorem accept_syn_stamps {B E : Type}
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
     (match c'.agreed.stamps with | .On => true | .Off => false) =
       (c.settings.offer_timestamps && seg.stamps.isSome) := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   obtain ⟨_, settings, _, current, _, _, _⟩ := start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
@@ -756,11 +767,15 @@ theorem accept_syn_stamps {B E : Type}
   have hst : (match agreed.agreed.stamps with | .On => true | .Off => false) =
       (c.settings.offer_timestamps && seg.stamps.isSome) := by
     cases ho : c.settings.offer_timestamps
-    · have h := (hoff (by rw [← ho, ← offer]; rfl)).1
+    · have h := (hoff (by
+        change TcpLayerUser.connSynTimestampOffer initial = false
+        rw [offer, ho])).1
       change agreed.incarnation.agreed.stamps = .Off at h
       change (match agreed.incarnation.agreed.stamps with | .On => true | .Off => false) = _
       rw [h]; rfl
-    · obtain ⟨hn, hs⟩ := hon (by rw [← ho, ← offer]; rfl)
+    · obtain ⟨hn, hs⟩ := hon (by
+        change TcpLayerUser.connSynTimestampOffer initial = true
+        rw [offer, ho])
       change (match agreed.incarnation.agreed.stamps with | .On => true | .Off => false) = _
       cases hss : seg.stamps with
       | none => rw [hn hss]; rfl

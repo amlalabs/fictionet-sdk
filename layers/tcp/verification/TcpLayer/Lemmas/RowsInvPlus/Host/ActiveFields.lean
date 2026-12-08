@@ -52,7 +52,7 @@ import TcpLayer.Effect.Alive.StartIdle
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Ring.Capacity
-import TcpLayer.Effect.User.MssFor
+import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.User.StartSending
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
 import TcpLayer.Effect.Conn.EcnStateOff
@@ -156,18 +156,11 @@ theorem open_active_records_fields {B E : Type}
     -- `Congestion::new` with the default SMSS: the initial window and ssthresh at the
     -- largest window
     have hsm2 : smss.val ≤ 65535 ∧ 0 < smss.val := by
-      have hmss2 : ∃ r s : U64,
-          user.Conn.mss_for bR bM eR eM ends.network = ok (r, s) ∧ s.val ≤ 65535 ∧ 0 < s.val := by
-        simp only [TcpEffect.mss_for_eq, TcpEffect.mssFor]
-        cases ends.network with
-        | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq],
-            by simp [conn.DEFAULT_MSS_V4_eq]⟩
-        | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq],
-            by simp [conn.DEFAULT_MSS_V6_eq]⟩
-      obtain ⟨r', s', hms', hsle⟩ := hmss2
-      rw [hms'] at hmss
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hmss)
-      exact hsle
+      cases hn : ends.network <;>
+        simp only [TcpEffect.defaultMssPair, hn] at hmss <;>
+        obtain ⟨-, rfl⟩ := Prod.mk.inj hmss
+      · exact ⟨by rw [conn.DEFAULT_MSS_V4_val]; decide, by rw [conn.DEFAULT_MSS_V4_val]; decide⟩
+      · exact ⟨by rw [conn.DEFAULT_MSS_V6_val]; decide, by rw [conn.DEFAULT_MSS_V6_val]; decide⟩
     have hsm : smss.val ≤ 65535 := hsm2.1
     obtain ⟨cgo, hcgo, hcgo_mss, -, hcgo_ss, -, -, -, -, hcgo_cw⟩ :=
       TcpLayerTopHandshakeConnOps.congestion_opened_spec smss s1.incarnation.send.iss .Partial hsm

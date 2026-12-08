@@ -26,6 +26,8 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ReceiveMss
+import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.User.AcceptSyn
@@ -70,6 +72,7 @@ private def netDefMss (net : fictionet_proto_tcp.segment.Network) : U64 :=
 private theorem agree_reopen_spec (c : conn.Conn B E)
     (hrec : c.incarnation.congestion.recovery ≠ .Timeout)
     (hpath : c.incarnation.send_cold.path_mss = seq.FAR)
+    (hrmss : c.incarnation.agreed.receive_mss = netOursMss c.incarnation.ends.network)
     (hoffer : TcpLayerUser.connSynTimestampOffer c = c.settings.offer_timestamps)
     (hiss_lo : seq.CYCLE.val ≤ c.incarnation.send.iss.val) (hiss_hi : c.incarnation.send.iss.val < seq.LIMIT.val)
     (mss : Option U16) (window_scale : Option U8) (stamps : Option (U32 × U32))
@@ -147,10 +150,11 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
       ok { c_pre_cm with incarnation.cold_mask := cm2 } := by
     have hmss_run (d : conn.Conn B E)
         (hnet : d.incarnation.ends.network = c.incarnation.ends.network)
+        (hrm : d.incarnation.agreed.receive_mss = ours)
         (hoff : TcpLayerUser.connSynTimestampOffer d = c.settings.offer_timestamps)
         (hcap : d.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss) :
         arrive.Conn.send_mss_for iR iM eR eM d mss stamps.isSome = ok mssU64 := by
-      unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss
+      unfold arrive.Conn.send_mss_for
       have hGet (n : fictionet_proto_tcp.segment.Network) :
           conn.Conn.syn_timestamp_offer iR iM eR eM { d with incarnation.ends := { d.incarnation.ends with network := n } }
             = ok c.settings.offer_timestamps :=
@@ -167,12 +171,13 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
           cases h : c.settings.offer_timestamps <;> cases hst : stamps <;>
             simp [stamp, negotiatedStamp, stampBytes, h, hst]
         rw [← hbytes] at hmss_sub
-        split <;> simp_all only [bind_ok, Bool.false_eq_true, ↓reduceIte, hmss_min, hmss_path]
+        split <;> simp_all only [TcpEffect.receive_mss_eq, hrm, ours, netOursMss, hn, bind_ok,
+          Bool.false_eq_true, ↓reduceIte, hmss_min, hmss_path]
     let sh1 := optSndShift window_scale
     let sh2 := optRcvShift window_scale offered_shift
     let scale := optScaling window_scale
     have hreceive : arrive.Conn.receive_mss iR iM eR eM c = ok ours := by
-      cases hc : c.incarnation.ends.network <;> simp [arrive.Conn.receive_mss, ours, netOursMss, hc, bind_ok]
+      rw [TcpEffect.receive_mss_eq, hrmss]
     unfold arrive.Conn.agree
     rw [hreceive, bind_ok]
     rw [exactBind (a := (sh1, sh2, scale)) (by
@@ -211,7 +216,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
               receive_mss := ours, send_shift := sh1, receive_shift := sh2,
               stamps := stampMode stamp, scaling := scale, sack := sk } }
           mss (core.option.Option.is_some stamps) = ok mssU64 :=
-      hmss_run _ rfl hoffer rfl
+      hmss_run _ rfl rfl hoffer rfl
     cases hsp : sack_permitted
     all_goals
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hmss_updated]
@@ -375,6 +380,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     incarnation.cold_mask := cm1, now := now, incarnation.last_ack_sent := nxtU64,
     incarnation.ends := ends, incarnation.tx_base_sum := txSum, incarnation.tx_max_len := txMaxLen,
     incarnation.agreed := { c.incarnation.agreed with
+      receive_mss := ours,
       send_shift := 0#u8, receive_shift := shU8,
       stamps := conn.Stamps.Off, scaling := conn.Scaling.Off, sack := conn.Sack.Off, ecn := conn.Ecn.Off },
     incarnation.timers := conn.Timers.NONE,
@@ -407,7 +413,7 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨mssU64, cg, cm2, hagree_ok, hmss_eq, hcg_wf, hcg_mss, hcg_rec, hcg_repair,
     hcg_ry, hcg_da, hcg_ss, hcg_cw, hdef2⟩ :=
     agree_reopen_spec iR iM eR eM c2 (by simp [c2, hcg0_ry])
-      (by simp [c2, conn.SendCold.EMPTY_eq])
+      (by simp [c2, conn.SendCold.EMPTY_eq]) (by simp [c2, ours])
       (by simp [TcpLayerUser.connSynTimestampOffer, c2, hclosed, conn.SendCold.EMPTY_eq]) (Nat.le_refl _)
       (by change seq.CYCLE.val < seq.LIMIT.val; omega)
       mss window_scale seg.stamps sack_permitted shU8
@@ -434,7 +440,8 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
     offer_window_fresh_ok iR iM eR eM lwB c4 rfl hnxt_lt34
   let c_out : conn.Conn B E := { c4 with incarnation.recv := { c2.incarnation.recv with edge := edge }, changed := true }
   have hrun : user.Conn.accept_syn iR iM eR eM c mss window_scale sack_permitted seg ends now = ok c_out := by
-    simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow]
+    simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu,
+      TcpEffect.synReceivedRow, TcpEffect.deviceMss_zero]
     rw [hpc, bind_ok, lift, bind_ok, hi2, bind_ok, lift, bind_ok, htxSum, bind_ok, htxMaxLen, bind_ok]
     change Std.bind (user.Conn.start_sending iR iM eR eM c1) _ = _
     have hcap_ok : ring.Ring.capacity iR iM { c.recv_buffer with start := 0#usize, len := 0#usize } =
@@ -449,23 +456,8 @@ private theorem accept_syn_reopen_spec (lwB : PoolProofs.Lawful iR iM)
         UScalar.eq_of_val_eq (hsh2_eq.trans hsh_eq.symm)
       rwa [← hEq]
     rw [hss_ok, bind_ok, hcap_ok, bind_ok, hsf_ok, bind_ok, lift, bind_ok, hirs, bind_ok, hnxt, bind_ok]
-    have hss_eq : ({ c1 with
-      incarnation.ack_owed := false, incarnation.cold_mask := cm1, incarnation.keep_alive_owed := conn.KeepAlive.No,
-      incarnation.probes_unanswered := 0#u8, incarnation.probe_answered := conn.Answered.No,
-      incarnation.last_heard := now, incarnation.keep_alive_from := now, incarnation.outstanding_since := now,
-      incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
-      incarnation.agreed := c2.incarnation.agreed, incarnation.timers := conn.Timers.NONE, incarnation.send := c2.incarnation.send,
-      incarnation.recv := c2.incarnation.recv, early := c2.early, send_buffer := c2.send_buffer,
-      recv_buffer := c2.recv_buffer, incarnation.congestion := cg0, incarnation.rtt := c2.incarnation.rtt, incarnation.min_rtt_sample := c2.incarnation.min_rtt_sample, incarnation.rtt_config := c2.incarnation.rtt_config,
-      incarnation.isn := conn.Isn.Due, incarnation.soft_error := none, incarnation.idle := TcpLayerSettleIdle.idleOf c.settings, reset := c.reset, incarnation.retrans := c2.incarnation.retrans, incarnation.karn := c2.incarnation.karn,
-      incarnation.ecn := { conn.EcnState.OFF with enabled := c.settings.offer_ecn },
-      incarnation.challenge := conn.ChallengeLimit.DEFAULT,
-      incarnation.send_cold := conn.SendCold.EMPTY, incarnation.has_rx_ack_window := false, incarnation.last_rx_ack_window := 0#u16,
-      sacked := c2.sacked,
-      incarnation.recv_cold := c2.incarnation.recv_cold, incarnation.last_ack_sent := nxtU64, incarnation.cc := c2.incarnation.cc } : conn.Conn B E) = c2 := by
-      rfl
-    change Std.bind (arrive.Conn.agree iR iM eR eM _ mss window_scale seg.stamps sack_permitted shU8) _ = _
-    rw [hss_eq, hagree_ok, bind_ok]
+    change Std.bind (arrive.Conn.agree iR iM eR eM c2 mss window_scale seg.stamps sack_permitted shU8) _ = _
+    rw [hagree_ok, bind_ok]
     simp only [c2, TcpLayerHas.has_eq, lift, bind_ok]
     cases hecn : c.settings.offer_ecn <;>
       by_cases hflags : (((seg.flags &&& arrive.ECE) != 0#u8) &&
@@ -637,8 +629,12 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
   obtain ⟨cold, hRefresh, hDefCold, hSound⟩ := refresh_cold_mask_spec iR iM eR eM resumed
   let d := { resumed with incarnation.cold_mask := cold }
   have hRun : arrive.Conn.reopen_from_time_wait iR iM eR eM c decoded seg ends now = ok d := by
-    unfold arrive.Conn.reopen_from_time_wait
-    rw [hEmpty, bind_ok, hAccept, bind_ok]
+    unfold arrive.Conn.reopen_from_time_wait arrive.Conn.reopen_from_time_wait_with_mtu
+    rw [hEmpty, bind_ok]
+    have hAccept' : user.Conn.accept_syn_with_mtu iR iM eR eM base decoded.options.mss
+        decoded.options.window_scale decoded.options.sack_permitted seg ends now 0#u32 =
+        ok accepted := hAccept
+    rw [hAccept', bind_ok]
     exact hRefresh
   have hWin : (core.convert.num.FromU64U16.from seg.window).val = seg.window.val := by
     have hb := seg.window.hBounds

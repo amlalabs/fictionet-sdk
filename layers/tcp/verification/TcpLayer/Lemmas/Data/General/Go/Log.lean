@@ -159,7 +159,7 @@ theorem go_log {Bf Rn : Type}
   · unfold openedPassively; rw [hlc, hopened]; exact s10
   · rw [hent, hab]; exact hm.no_abort_call
   · rw [hent, hcl, hfin]; exact hm.fin_called_iff hft
-  · rw [hrmss]; exact hm.receive_mss_ok hft
+  · rw [hrmss, hm.receive_mss_ok hft]; exact TcpEffect.deviceMss_zero_le_1460 _
   · intro h; rw [h] at hft'; exact hft'
   · exact fun h => hss' h
   · exact fun h => hsr' h

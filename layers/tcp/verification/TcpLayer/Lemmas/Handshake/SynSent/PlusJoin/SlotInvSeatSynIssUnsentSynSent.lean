@@ -247,7 +247,11 @@ theorem synSent_unsent_zeroMss_controlOnly
   have initSyn : spec.isInitialSyn = true := by
     simp [Segment.isInitialSyn, synOn, ackOff]
   obtain ⟨⟨m, mssHead, mssSmall⟩, _⟩ :=
-    zeroMss_mss_head_and_noSendRoom row decoded spec pathRoom optionsRep zero
+    zeroMss_mss_head_and_noSendRoom row decoded spec pathRoom
+      (by
+        rw [matched.receive_mss_ok four, TcpEffect.deviceMss_zero]
+        cases row.incarnation.ends.network <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq])
+      optionsRep zero
   let nm := slotRecordId slot row
   have readers := reads.1 nm matched.in_names
   have currentRow : current (cs nm) (subLog nm (toHostLog l)).length = some (inc, inc.log) := by

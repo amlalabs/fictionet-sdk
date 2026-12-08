@@ -208,7 +208,7 @@ theorem host_open_collision_rfc
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∧
           r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧ r.incarnation.ends = ends) →
       Tcp.connect_conflicts mem s atIdx ends = ok true ∧
-      Tcp.host_open_active mem s now atIdx la ends.local_port ra ends.remote_port =
+      Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) 0#u32 =
         ok (.Refused .ConnectionAlreadyExists, s) ∧
       (TcpProtoSpec.CallError.connectionAlreadyExists =
         TcpProtoSpec.CallError.connectionAlreadyExists)) := by
@@ -227,7 +227,7 @@ theorem host_open_collision_rfc
         obtain ⟨j, hjc, hjs, r, hr, h1, h2, h3⟩ := hex
         exact ⟨j, Nat.zero_le _, hjc, hjs, r, hr, h1, h2, h3⟩
       rw [hb, hbt]
-    have hconn : Tcp.host_open_active mem s now atIdx la ends.local_port ra ends.remote_port =
+    have hconn : Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) 0#u32 =
         ok (.Refused .ConnectionAlreadyExists, s) := by
       simp only [TcpEffect.Tcp.host_open_active_eq]
       rw [hnet, bind_ok]

@@ -27,7 +27,7 @@ public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.ts_offset
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
-public import FictionetLayerTcp.Groups.listen
+public import FictionetLayerTcp.Groups.user_Conn_accept_syn
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -77,9 +77,9 @@ def seat_syn_iss
   ok
     { row1 with incarnation := { row1.incarnation with isn_chosen_at := now } }
 
-/-- [fictionet_layer_tcp::arrive_row_with]:
+/-- [fictionet_layer_tcp::arrive_row_with_mtu]:
     Source: 'layers/tcp/src/lib.rs' -/
-def arrive_row_with
+def arrive_row_with_mtu
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -88,7 +88,7 @@ def arrive_row_with
   (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
   (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
   (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
-  (now : Std.U64) :
+  (now : Std.U64) (mtu : Std.U32) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
   let i ← if now > row.now
@@ -107,10 +107,17 @@ def arrive_row_with
                          ok (reply, row1)
   | conn.State.Listen =>
     let ends ← ends_of network source_port destination_port
-    listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 key
-      decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends now
+    if mtu = 0#u32
+    then
+      listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 key
+        decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted seg ends now
+    else
+      listen_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row1 key
+        decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted seg ends now mtu
   | conn.State.SynSent =>
     let b1 ←
       user.Conn.syn_unsent coreconvertAsRefBSliceU8Inst
@@ -178,9 +185,9 @@ def arrive_row_with
     else
       let ends ← ends_of network source_port destination_port
       let (reply, row2) ←
-        arrive.Conn.arrive_open_with coreconvertAsRefBSliceU8Inst
+        arrive.Conn.arrive_open_with_mtu coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now
+          coreconvertAsMutESliceRunInst row1 decoded seg bytes ends ce now mtu
       let b1 ←
         arrive.Conn.reopened_offering_timestamps coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -201,5 +208,23 @@ def arrive_row_with
                 }
           })
       else ok (reply, row2)
+
+/-- [fictionet_layer_tcp::arrive_row_with]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def arrive_row_with
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize)
+  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+  (bytes : Slice Std.U8) (network : fictionet_proto_tcp.segment.Network)
+  (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
+  (now : Std.U64) :
+  Result (arrive.Reply × (conn.Conn B E))
+  := do
+  arrive_row_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded
+    seg bytes network source_port destination_port ce now 0#u32
 
 end fictionet_layer_tcp

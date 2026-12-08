@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_of_total
+public import FictionetProtoTcp.Groups.segment_FIXED_LEN
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_decode_received
 public import FictionetLayerTcp.Groups.seq_FAR
@@ -157,15 +158,15 @@ def Tcp.tick_row_for_take
       { self with rows := t, reports_owed := b, advice_owed := true })
   else ok (closed, { self with rows := t, reports_owed := b })
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_general]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_general_with_mtu]:
     Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.take_general
+def Tcp.take_general_with_mtu
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (ce : Bool) (now : Std.U64) :
+  (syns : Syns) (ce : Bool) (now : Std.U64) (mtu : Std.U32) :
   Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))
   := do
@@ -244,8 +245,14 @@ def Tcp.take_general
               then ok (Arrived.Untaken, self2)
               else
                 let b3 ←
-                  Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at2
-                    { seg with stamps := o } decoded.options.mss
+                  if mtu = 0#u32
+                  then
+                    Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at2
+                      { seg with stamps := o } decoded.options.mss
+                  else
+                    Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
+                      self2 at2 { seg with stamps := o } decoded.options.mss
+                      network mtu
                 if b3
                 then ok (Arrived.Untaken, self2)
                 else
@@ -259,15 +266,32 @@ def Tcp.take_general
                       ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32)
                     | some row =>
                       do
-                      let (r, row1) ←
-                        arrive_row_with
-                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                          row self2.key decoded { seg with stamps := o } bytes
-                          network decoded.fields.source_port
-                          decoded.fields.destination_port ce now1
+                      let (row1, r) ←
+                        if mtu = 0#u32
+                        then
+                          do
+                          let (r1, row2) ←
+                            arrive_row_with
+                              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                              row self2.key decoded { seg with stamps := o }
+                              bytes network decoded.fields.source_port
+                              decoded.fields.destination_port ce now1
+                          ok (row2, r1)
+                        else
+                          do
+                          let (r1, row2) ←
+                            arrive_row_with_mtu
+                              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                              row self2.key decoded { seg with stamps := o }
+                              bytes network decoded.fields.source_port
+                              decoded.fields.destination_port ce now1 mtu
+                          ok (row2, r1)
                       let b4 ←
                         match row1.incarnation.state with
                         | conn.State.Closed => ok true
@@ -338,15 +362,32 @@ def Tcp.take_general
                   ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32)
                 | some row =>
                   do
-                  let (r, row1) ←
-                    arrive_row_with
-                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      row self2.key decoded { seg with stamps := o } bytes
-                      network decoded.fields.source_port
-                      decoded.fields.destination_port ce now1
+                  let (row1, r) ←
+                    if mtu = 0#u32
+                    then
+                      do
+                      let (r1, row2) ←
+                        arrive_row_with
+                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                          row self2.key decoded { seg with stamps := o } bytes
+                          network decoded.fields.source_port
+                          decoded.fields.destination_port ce now1
+                      ok (row2, r1)
+                    else
+                      do
+                      let (r1, row2) ←
+                        arrive_row_with_mtu
+                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                          row self2.key decoded { seg with stamps := o } bytes
+                          network decoded.fields.source_port
+                          decoded.fields.destination_port ce now1 mtu
+                      ok (row2, r1)
                   let b2 ←
                     match row1.incarnation.state with
                     | conn.State.Closed => ok true
@@ -419,8 +460,14 @@ def Tcp.take_general
             then ok (Arrived.Untaken, self2)
             else
               let b3 ←
-                Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 «at»
-                  { seg with stamps := o } decoded.options.mss
+                if mtu = 0#u32
+                then
+                  Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 «at»
+                    { seg with stamps := o } decoded.options.mss
+                else
+                  Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
+                    self2 «at» { seg with stamps := o } decoded.options.mss
+                    network mtu
               if b3
               then ok (Arrived.Untaken, self2)
               else
@@ -434,15 +481,32 @@ def Tcp.take_general
                     ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32)
                   | some row =>
                     do
-                    let (r, row1) ←
-                      arrive_row_with
-                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        row self2.key decoded { seg with stamps := o } bytes
-                        network decoded.fields.source_port
-                        decoded.fields.destination_port ce now1
+                    let (row1, r) ←
+                      if mtu = 0#u32
+                      then
+                        do
+                        let (r1, row2) ←
+                          arrive_row_with
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            row self2.key decoded { seg with stamps := o }
+                            bytes network decoded.fields.source_port
+                            decoded.fields.destination_port ce now1
+                        ok (row2, r1)
+                      else
+                        do
+                        let (r1, row2) ←
+                          arrive_row_with_mtu
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            row self2.key decoded { seg with stamps := o }
+                            bytes network decoded.fields.source_port
+                            decoded.fields.destination_port ce now1 mtu
+                        ok (row2, r1)
                     let b4 ←
                       match row1.incarnation.state with
                       | conn.State.Closed => ok true
@@ -512,15 +576,32 @@ def Tcp.take_general
                 ok (t1, arrive.Reply.None, false, 0#u8, none, 0#u32)
               | some row =>
                 do
-                let (r, row1) ←
-                  arrive_row_with
-                    memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
-                    self2.key decoded { seg with stamps := o } bytes network
-                    decoded.fields.source_port decoded.fields.destination_port
-                    ce now1
+                let (row1, r) ←
+                  if mtu = 0#u32
+                  then
+                    do
+                    let (r1, row2) ←
+                      arrive_row_with
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        row self2.key decoded { seg with stamps := o } bytes
+                        network decoded.fields.source_port
+                        decoded.fields.destination_port ce now1
+                    ok (row2, r1)
+                  else
+                    do
+                    let (r1, row2) ←
+                      arrive_row_with_mtu
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        row self2.key decoded { seg with stamps := o } bytes
+                        network decoded.fields.source_port
+                        decoded.fields.destination_port ce now1 mtu
+                    ok (row2, r1)
                 let b2 ←
                   match row1.incarnation.state with
                   | conn.State.Closed => ok true
@@ -580,6 +661,21 @@ def Tcp.take_general
                   rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
               ok (Arrived.Row «at», self3)
   | core.result.Result.Err _ => ok (Arrived.Dropped, self1)
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_general]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.take_general
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
+  (syns : Syns) (ce : Bool) (now : Std.U64) :
+  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
+  := do
+  Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce now
+    0#u32
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -1289,5 +1385,34 @@ def Tcp.take_with_ce
   if ce
   then Tcp.take_general memoryMemoryInst self network bytes syns true now
   else Tcp.take memoryMemoryInst self network bytes syns now
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_with_mtu]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.take_with_mtu
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
+  (syns : Syns) (ce : Bool) (now : Std.U64) (mtu : Std.U32) :
+  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
+  := do
+  if mtu = 0#u32
+  then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+  else
+    let i := Slice.len bytes
+    if i >= fictionet_proto_tcp.segment.FIXED_LEN
+    then
+      let i1 ← Slice.index_usize bytes 13#usize
+      let i2 ← lift (i1 &&& arrive.SYN)
+      if i2 = 0#u8
+      then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+      else
+        Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce
+          now mtu
+    else
+      Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce now
+        mtu
 
 end fictionet_layer_tcp

@@ -710,7 +710,8 @@ private theorem arrive_synSent_unsent_due_plus
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s0.clock = ok cur →
         cur.state = .SynSent ∧ cur.now = s0.clock ∧
         cur.send = row.send ∧ cur.ends = row.ends ∧
-        (cur.settings = row.settings ∧ cur.send_cold = row.send_cold) ∧
+        (cur.settings = row.settings ∧ cur.send_cold = row.send_cold ∧
+          cur.incarnation.agreed = row.incarnation.agreed) ∧
         ¬ (cur.timers.retransmit.val ≤ s0.clock.val ∧
           cur.timers.retransmit.val < seq.FAR.val) ∧
         ¬ (cur.timers.ack.val ≤ s0.clock.val ∧ cur.timers.ack.val < seq.FAR.val) ∧
@@ -747,10 +748,11 @@ private theorem arrive_synSent_unsent_due_plus
       have f10 := idleFields.send
       have f14 := idleFields.now
       have f15 := idleFields.timers_retransmit
-      have idleKeep : rowI.settings = row.settings ∧ rowI.send_cold = row.send_cold := by
+      have idleKeep : rowI.settings = row.settings ∧ rowI.send_cold = row.send_cold ∧
+          rowI.incarnation.agreed = row.incarnation.agreed := by
         rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-        · exact ⟨rfl, rfl⟩
-        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl⟩
+        · exact ⟨rfl, rfl, rfl⟩
+        · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl, rfl⟩
       obtain ⟨row2, hstep, _, at', pt', _, hack_s, hpers_s, _, htail⟩ := hcf rfl
       have hnoRtoI : ¬ (rowI.timers.retransmit.val ≤ s0.clock.val ∧
           rowI.timers.retransmit.val < seq.FAR.val) := by rw [f15]; exact retry
@@ -773,9 +775,10 @@ private theorem arrive_synSent_unsent_due_plus
           rw [hpers_s]
           exact fun reached => notCond ⟨reached, Or.inr (Or.inr (Or.inl stI))⟩
     obtain ⟨hclF, hafter_clk0, current, hslot_after, hss1, hnowEq0, hsendEq, hendsEq,
-        ⟨hsetEq, hscEq⟩, hnotWake0, htwFar1⟩ :=
+        ⟨hsetEq, hscEq, hagreedEq⟩, hnotWake0, htwFar1⟩ :=
       synSent_unsent_after_quiet_native_tick
-        (extra := fun cur => cur.settings = row.settings ∧ cur.send_cold = row.send_cold)
+        (extra := fun cur => cur.settings = row.settings ∧ cur.send_cold = row.send_cold ∧
+          cur.incarnation.agreed = row.incarnation.agreed)
         (events := []) s0Rel
         (by simpa only [List.append_nil] using steppedReads)
         s0Rows s0NB s0Due hslot_s0 hss maxIss wakeS0 calmFields htick_ex out
@@ -895,7 +898,7 @@ private theorem arrive_synSent_unsent_due_plus
               TcpLayerUser.connSynTimestampOffer row := by
             unfold TcpLayerUser.connSynTimestampOffer conn.Conn.offer_timestamps
             rw [hscEq, hsetEq]
-          exact UScalar.eq_of_val_eq (by rw [valC, valR, endsC, scC, offerC])
+          exact UScalar.eq_of_val_eq (by rw [valC, valR, endsC, scC, offerC, hagreedEq])
         rw [vEq] at mssCur
         by_cases zero : v = 0#u64
         · subst zero

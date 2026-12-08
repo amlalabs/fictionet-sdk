@@ -165,7 +165,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hhas : row'.has_rx_ack_window = row.has_rx_ack_window)
     (hlast : row'.last_rx_ack_window = row.last_rx_ack_window)
     (hrt : row'.timers.retransmit = row.timers.retransmit) (hrtt : row'.rtt = row.rtt)
-    (hmss : row'.agreed.receive_mss = conn.MSS_V4 ∨ row'.agreed.receive_mss = conn.MSS_V6)
+    (hmss : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network 0#u32)
     (hopen : row'.opened = conn.Opened.Active) (htw : row'.reopen.from_tw = false)
     (hsettled : row'.send_cold.crossing = .Settled)
     (hecn : row'.agreed.ecn = .On → x.seg.isEcnSetupSyn = true)
@@ -882,9 +882,11 @@ theorem arrive_synSent_unsent_crossing_taken
         (match rowSeat.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [smssN, stampsN]
+    have hrm0 : rowSeat.incarnation.agreed.receive_mss = TcpEffect.deviceMss rowSeat.incarnation.ends.network 0#u32 :=
+      matchedSeat.receive_mss_ok fourSeat
+    rw [hrm0, TcpEffect.deviceMss_zero]
     have h4 : conn.MSS_V4.val = 1460 := conn.MSS_V4_val
     have h6 : conn.MSS_V6.val = 1220 := conn.MSS_V6_val
-    unfold TcpLayerTier1.ownMss
     cases rowSeat.incarnation.ends.network <;>
       cases (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome) <;>
       simp only [h4, h6, ↓reduceIte, Bool.false_eq_true] <;>
@@ -1068,7 +1070,12 @@ theorem arrive_synSent_unsent_crossing_taken
     (by show after.recv_buffer.len = _; rw [rbufAfter]; exact rbuf0)
     (by show after.early.len = _; rw [earlyAfter]; exact early0)
     (urgN.trans urgentClearSeat) (unackN.trans unackZeroSeat) (ackTimerAfter.trans ackFarSeat)
-    hrxAck.1 hrxAck.2 rtAfter (hrow .rtt (by decide)) rmssN (hopen.trans openedSeat)
+    hrxAck.1 hrxAck.2 rtAfter (hrow .rtt (by decide))
+    (by
+      change after.incarnation.agreed.receive_mss = TcpEffect.deviceMss after.ends.network 0#u32
+      rw [rmssN, hends]
+      exact matchedSeat.receive_mss_ok fourSeat)
+    (hopen.trans openedSeat)
     (htw.trans fromTwSeat) settledAfter hecn hscale hshiftX htsX hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn
     (hrow .offerTs (by decide))
     (by

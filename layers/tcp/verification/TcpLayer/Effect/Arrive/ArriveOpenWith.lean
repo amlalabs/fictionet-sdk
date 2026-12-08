@@ -93,7 +93,7 @@ theorem arrive_open_with_open_eq (row : conn.Conn B E)
           let row2 ← arrive.Conn.crossing_syn_ack iR iM eR eM row1 seg
           ok (reply, row2)
         else ok (reply, row1)) := by
-  unfold arrive.Conn.arrive_open_with
+  unfold arrive.Conn.arrive_open_with arrive.Conn.arrive_open_with_mtu
   rw [fresh, bind_ok]
   simp only [crossing, bind_ok, TcpLayerHas.has_eq]
   refine (congrArg (fun result => Std.bind result _)
@@ -129,8 +129,9 @@ theorem arrive_open_with_fresh_eq (row : conn.Conn B E)
           let reply ← arrive.reset_for seg
           ok (reply, cleared)
         else ok (arrive.Reply.None, reopened)) := by
-  unfold arrive.Conn.arrive_open_with
+  unfold arrive.Conn.arrive_open_with arrive.Conn.arrive_open_with_mtu
   simp only [fresh, bind_ok, ↓reduceIte]
+  rfl
 
 /-- A stale SYN in the TIME-WAIT reuse scope: nothing answered, the row kept. -/
 theorem arrive_open_with_stale_eq (row : conn.Conn B E)
@@ -139,7 +140,7 @@ theorem arrive_open_with_stale_eq (row : conn.Conn B E)
     (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg = ok (some false)) :
     arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ends ce now =
       ok (arrive.Reply.None, row) := by
-  unfold arrive.Conn.arrive_open_with
+  unfold arrive.Conn.arrive_open_with arrive.Conn.arrive_open_with_mtu
   simp only [fresh, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 /-- The open-row arrival: with the decoded SACK blocks and the CE mark, or
@@ -218,14 +219,14 @@ theorem arrive_open_with_to_run {row : conn.Conn B E}
   obtain ⟨answer, fresh⟩ :
       ∃ answer, arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg = ok answer := by
     have whole := h
-    unfold arrive.Conn.arrive_open_with at whole
+    unfold arrive.Conn.arrive_open_with arrive.Conn.arrive_open_with_mtu at whole
     obtain ⟨answer, fresh, -⟩ := Library.bind_ok_inv whole
     exact ⟨answer, fresh⟩
   rcases answer with _ | _ | _
   · obtain ⟨crossed, crossing⟩ :
         ∃ crossed, arrive.Conn.crossing_awaited iR iM eR eM row = ok crossed := by
       have whole := h
-      unfold arrive.Conn.arrive_open_with at whole
+      unfold arrive.Conn.arrive_open_with arrive.Conn.arrive_open_with_mtu at whole
       rw [fresh, bind_ok] at whole
       obtain ⟨crossed, crossing, -⟩ := Library.bind_ok_inv whole
       exact ⟨crossed, crossing⟩

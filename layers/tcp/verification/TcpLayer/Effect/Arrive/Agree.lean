@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ReceiveMss
 import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 import Library
 import TcpLayer.Effect.Conn.RefreshColdMask
@@ -7,7 +8,7 @@ import TcpLayer.Effect.Conn.RefreshColdMask
 `arrive.Conn.agree self mss window_scale stamps sack_permitted offered_shift`
 records the peer's initial option agreement on `self`:
 
-1. Computes `receive_mss` via `arrive.Conn.receive_mss`.
+1. Keeps the stored `receive_mss`.
 2. Negotiates window scaling (`0`, `0`, `Scaling.Off` when `window_scale` is
    `none`; `min shift 14`, `offered_shift`, `Scaling.On` when `some shift`).
 3. Queries `conn.Conn.syn_timestamp_offer` and, when enabled and `stamps` is
@@ -99,7 +100,7 @@ def agreeCongestion (self : conn.Conn B E) (opened_cg : congestion.Congestion)
     (send_mss : U64) : congestion.Congestion :=
   if agreeKeepSingleCwnd self then { opened_cg with cwnd := send_mss } else opened_cg
 
-/-- Row passed to `conn.Conn.syn_timestamp_offer` after setting `receive_mss`,
+/-- Row passed to `conn.Conn.syn_timestamp_offer` with the existing `receive_mss`,
 `send_shift`, `receive_shift`, and `scaling`. -/
 def agreeOfferRow (self : conn.Conn B E) (receive_mss : U64)
     (window_scale : Option U8) (offered_shift : U8) : conn.Conn B E :=
@@ -222,8 +223,8 @@ private theorem agree_body_eq (self : conn.Conn B E) (mss : Option U16)
     arrive.Conn.agree iR iM eR eM self mss window_scale stamps sack_permitted offered_shift =
       agreeBody iR iM eR eM self mss window_scale stamps sack_permitted offered_shift := by
   unfold arrive.Conn.agree agreeBody
-  refine congrArg (fun k => Std.bind (arrive.Conn.receive_mss iR iM eR eM self) k)
-    (funext fun receive_mss => ?_)
+  rw [receive_mss_eq, bind_ok]
+  let receive_mss := self.incarnation.agreed.receive_mss
   refine (congrArg (fun result => Std.bind result _)
     (?_ : _ = ok (agreeSendShift window_scale, agreeReceiveShift window_scale offered_shift,
       agreeScaling window_scale))).trans ?_

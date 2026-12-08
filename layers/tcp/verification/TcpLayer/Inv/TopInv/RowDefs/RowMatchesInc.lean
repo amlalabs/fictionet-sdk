@@ -2,6 +2,7 @@ import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Inv.TopInv.RowDefs.EndsAndIss
 import TcpLayer.Effect.Conn.InvalidAckPaced
+import TcpLayer.Effect.Conn.DeviceMss
 
 /-! # The row <-> incarnation refinement map `RowMatchesInc` and its `syn_ack_ts_*` clauses across steps -/
 
@@ -315,7 +316,8 @@ structure RowMatchesInc {Bf Rn : Type}
         row.send.una = row.send.max ∧ row.incarnation.resend = conn.Resend.No ∧
         row.send.iss.val < row.send.una.val) ∨
       (r = .synAck ∧ row.send.next = row.send.iss)
-  receive_mss_ok    : HasFourTuple row.state → row.agreed.receive_mss.val + 20 ≤ 1480
+  receive_mss_ok    : HasFourTuple row.state →
+    row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network 0#u32
   path_room         : ∀ e ∈ inc.proto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n

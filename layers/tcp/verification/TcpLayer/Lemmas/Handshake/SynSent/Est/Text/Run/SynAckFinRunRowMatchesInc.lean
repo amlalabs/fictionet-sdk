@@ -222,9 +222,9 @@ theorem synAck_nine {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR 
   · exact synAck_agreed_scaling_sync h hnp hact hsyn hws hts
   · exact synAck_agreed_sack_sync h hnp hact hsyn hsp
       (fun s hs => (hm.syn_sent_syns hst s hs).2.2.2.2.2)
-  · exact synAck_agreed_sync h ha hnp hackf
+  · exact synAck_agreed_sync h (hm.receive_mss_ok (by rw [hst]; trivial)) ha hnp hackf
   · exact synAck_ts_sync h hnp hact hsyn htsv hlas hxt hbytes htsb htsat hle hedge
-  · exact synAck_cong_sync h ha hs hnp hact hackf hack hackw hacks hno_loss hrp hcgv hprev hwin heq
+  · exact synAck_cong_sync h (hm.receive_mss_ok (by rw [hst]; trivial)) ha hs hnp hact hackf hack hackw hacks hno_loss hrp hcgv hprev hwin heq
   · exact synAck_ecn_sync hm hst h hs hnp hact hackf hsyn hmax hack hackw hcn hce hece hhold hflags
   · exact synAck_alive_sync hm hst h hnp hact huna0 hxt
   · exact (synAck_rto_sync hm hst hnp hest hdata hcfg hcont hobs).1
@@ -317,7 +317,7 @@ theorem synAck_fin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
           (offered.cold_mask.val &&& conn.COLD_LIMITED.val) ∧
         (after.cold_mask.val &&& conn.COLD_IW.val) =
           (offered.cold_mask.val &&& conn.COLD_IW.val) ∧
-        after.send_buffer = offered.send_buffer ∧ smss.val ≤ 1460 ∧
+        after.send_buffer = offered.send_buffer ∧ smss.val ≤ 65535 ∧
         offered.recv.fin = false ∧
         after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
         after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧

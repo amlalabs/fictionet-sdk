@@ -46,14 +46,18 @@ theorem reopen_unsent {B E : Type}
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (run : arrive.Conn.reopen_from_time_wait bR bM eR eM c decoded seg ends now = ok c') :
     UnsentWnd c' ∧ UnsentCrossing c' := by
-  unfold arrive.Conn.reopen_from_time_wait at run
+  unfold arrive.Conn.reopen_from_time_wait arrive.Conn.reopen_from_time_wait_with_mtu at run
   obtain ⟨fresh, -, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨row1, accepted, run⟩ := TcpLayerScoreboard.bind_ok_inv run
   obtain ⟨actual, ⟨selected, -⟩, edge, cold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec bR bM eR eM lw { c with incarnation := fresh, recovery_exit := none }
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now
-  rw [accepted] at selected
-  have same : row1 = actual := Result.ok_injective selected
+  have selected' : user.Conn.accept_syn_with_mtu bR bM eR eM
+      { c with incarnation := fresh, recovery_exit := none }
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends now
+      0#u32 = ok actual := selected
+  rw [accepted] at selected'
+  have same : row1 = actual := Result.ok_injective selected'
   rw [← same] at edge cold
   change row1.incarnation.send_cold = conn.SendCold.EMPTY at cold
   obtain ⟨mask, refreshed, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _

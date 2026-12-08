@@ -632,7 +632,7 @@ theorem RowTwFacts.of_accept_syn {B E : Type}
     · have hsr := facts.reopen_from_tw_state hftw
       rw [listen] at hsr
       cases hsr
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at h
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h

@@ -1,22 +1,17 @@
 import FictionetLayerTcp
 import Library
+import TcpLayer.Effect.Conn.DeviceMss
 
-/-! # `Conn::accept_syn`, the one place proofs read it
+/-! # `Conn::accept_syn` and `Conn::accept_syn_with_mtu`, the one place proofs read them
 
-`accept_syn` turns a listening row into SYN-RECEIVED for a SYN that arrived
-(RFC 9293 section 3.10.7.2). The row takes the connection's ends, the
-checksum base of its four-tuple (`pseudo_const` of the network plus both
-ports) and the network's largest segment, owes a segment and is at `now`;
-it starts sending (`start_sending`). IRS is one ISN cycle plus the SYN's
-sequence number and RCV.NXT one past it; the row agrees the SYN's options
-(`agree`) with the receive shift of its receive queue (`shift_for`), agrees
-ECN only for a SYN with ECE and CWR set when ECN is enabled, takes the SYN's
-window, enters SYN-RECEIVED, refreshes its cold mask (`refresh_cold_mask`),
-offers its SYN window (`offer_syn_window`) and is marked changed.
+`accept_syn_with_mtu` turns a listening row into SYN-RECEIVED for a SYN that
+arrived (RFC 9293 section 3.10.7.2), setting `agreed.receive_mss` from
+`device_mss(ends.network, mtu)` (`mtu = 0` gives the standalone defaults
+`MSS_V4` / `MSS_V6`). `accept_syn` delegates with `mtu = 0`.
 
-`accept_syn_effect` states a run as `AcceptSynRun`. It is the only proof that
-unfolds `user.Conn.accept_syn`. Read a run with
-`cases (accept_syn_effect …).mp h with | accepted pseudoConst … offerSynWindow => …`.
+`accept_syn_with_mtu_eq`, `accept_syn_eq`, `accept_syn_with_mtu_effect`, and
+`accept_syn_effect` are the only proofs that unfold `user.Conn.accept_syn_with_mtu`
+and `user.Conn.accept_syn`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -39,18 +34,24 @@ def synRow (self : conn.Conn B E) (ends : conn.Ends) (baseSum : U64) (maxLen : U
     owes := true,
     now }
 
-/-- The row `agree` gets: IRS at `irs`, RCV.NXT, the window edge, the urgent
-pointer, the last ACK sent and what the user consumed at `next`, no first
-handoff and the default challenge limit. -/
-def irsRow (started : conn.Conn B E) (irs next : U64) : conn.Conn B E :=
+/-- The row `agree` gets with explicit local receive MSS `receiveMss`:
+IRS at `irs`, RCV.NXT, the window edge, the urgent pointer, the last ACK sent
+and what the user consumed at `next`, no first handoff and the default
+challenge limit. -/
+def irsRowMtu (started : conn.Conn B E) (receiveMss irs next : U64) : conn.Conn B E :=
   { started with
     incarnation :=
       { started.incarnation with
         last_ack_sent := next,
+        agreed := { started.incarnation.agreed with receive_mss := receiveMss },
         recv := { started.incarnation.recv with next, edge := next, irs, urgent := next },
         retrans := { started.incarnation.retrans with first_handoff := conn.FirstHandoff.None },
         challenge := conn.ChallengeLimit.DEFAULT,
         recv_cold := { started.incarnation.recv_cold with consumed := next } } }
+
+/-- The standalone (`mtu = 0`) row `agree` gets on `ends.network`. -/
+def irsRow (started : conn.Conn B E) (irs next : U64) : conn.Conn B E :=
+  irsRowMtu started (deviceMss started.incarnation.ends.network 0#u32) irs next
 
 /-- Whether ECN is enabled. -/
 def synEcnEnabled : conn.Ecn → Bool
@@ -76,10 +77,10 @@ def synReceivedRow (agreed : conn.Conn B E) (a : conn.Agreed) (window : U64) : c
           { agreed.incarnation.send with
             window, wl1 := agreed.incarnation.recv.irs, max_window := window } } }
 
-/-- What a run of `accept_syn` answered: the one outcome, with the calls it made. -/
-inductive AcceptSynRun (self : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)
+/-- What a run of `accept_syn_with_mtu` answered: the one outcome, with the calls it made. -/
+inductive AcceptSynMtuRun (self : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)
     (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
-    (now : U64) : conn.Conn B E → Prop
+    (now : U64) (mtu : U32) : conn.Conn B E → Prop
   | accepted {pseudo withLocal baseSum irs next : U64} {maxLen cap : Usize} {shift : U8}
       {started agreedRow refreshed offered : conn.Conn B E} {eceBit cwrBit : Bool}
       (pseudoConst : fictionet_proto_tcp.segment.pseudo_const ends.network = ok pseudo)
@@ -91,15 +92,53 @@ inductive AcceptSynRun (self : conn.Conn B E) (mss : Option U16) (window_scale :
       (shiftFor : output.shift_for cap = ok shift)
       (addIrs : seq.CYCLE + core.convert.num.FromU64U32.from seg.seq = ok irs)
       (addNext : irs + 1#u64 = ok next)
-      (agree : arrive.Conn.agree iR iM eR eM (irsRow started irs next) mss window_scale seg.stamps
-        sack_permitted shift = ok agreedRow)
+      (agree : arrive.Conn.agree iR iM eR eM
+        (irsRowMtu started (deviceMss ends.network mtu) irs next)
+        mss window_scale seg.stamps sack_permitted shift = ok agreedRow)
       (ece : arrive.has seg.flags arrive.ECE = ok eceBit)
       (cwr : arrive.has seg.flags arrive.CWR = ok cwrBit)
       (refreshColdMask : conn.Conn.refresh_cold_mask iR iM eR eM
         (synReceivedRow agreedRow (synAgreed agreedRow eceBit cwrBit)
           (core.convert.num.FromU64U16.from seg.window)) = ok refreshed)
       (offerSynWindow : arrive.Conn.offer_syn_window iR iM eR eM refreshed = ok offered) :
-      AcceptSynRun self mss window_scale sack_permitted seg ends now { offered with changed := true }
+      AcceptSynMtuRun self mss window_scale sack_permitted seg ends now mtu
+        { offered with changed := true }
+
+theorem accept_syn_with_mtu_eq (row : conn.Conn B E) (mss : Option U16) (scaling : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) (mtu : U32) :
+    user.Conn.accept_syn_with_mtu iR iM eR eM row mss scaling sack seg ends now mtu =
+      (do
+        let pseudo ← fictionet_proto_tcp.segment.pseudo_const ends.network
+        let localPort ← lift (core.convert.num.FromU64U16.from ends.local_port)
+        let withLocal ← pseudo + localPort
+        let remote ← lift (core.convert.num.FromU64U16.from ends.remote_port)
+        let baseSum ← withLocal + remote
+        let maxLen ← fictionet_proto_tcp.segment.max_segment_len ends.network
+        let started ← user.Conn.start_sending iR iM eR eM (synRow row ends baseSum maxLen now)
+        let cap ← ring.Ring.capacity iR iM started.recv_buffer
+        let shift ← output.shift_for cap
+        let seqno ← lift (core.convert.num.FromU64U32.from seg.seq)
+        let irs ← seq.CYCLE + seqno
+        let next ← irs + 1#u64
+        let agreed ← arrive.Conn.agree iR iM eR eM
+          (irsRowMtu started (deviceMss ends.network mtu) irs next)
+          mss scaling seg.stamps sack shift
+        let ecn ← match agreed.incarnation.ecn.enabled with
+          | .Off => ok false
+          | .On => ok true
+        let ece ← arrive.has seg.flags arrive.ECE
+        let cwr ← arrive.has seg.flags arrive.CWR
+        let terms ← if (ecn && ece) && cwr then ok { agreed.incarnation.agreed with ecn := .On }
+          else ok agreed.incarnation.agreed
+        let window ← lift (core.convert.num.FromU64U16.from seg.window)
+        let refreshed ← conn.Conn.refresh_cold_mask iR iM eR eM
+          (synReceivedRow agreed terms window)
+        let offered ← arrive.Conn.offer_syn_window iR iM eR eM refreshed
+        ok { offered with changed := true }) := by
+  simp only [user.Conn.accept_syn_with_mtu, synRow, irsRowMtu, synReceivedRow, device_mss_eq,
+    lift, bind_ok]
+  rfl
 
 theorem accept_syn_eq (row : conn.Conn B E) (mss : Option U16) (scaling : Option U8)
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
@@ -117,7 +156,8 @@ theorem accept_syn_eq (row : conn.Conn B E) (mss : Option U16) (scaling : Option
         let seqno ← lift (core.convert.num.FromU64U32.from seg.seq)
         let irs ← seq.CYCLE + seqno
         let next ← irs + 1#u64
-        let agreed ← arrive.Conn.agree iR iM eR eM (irsRow started irs next)
+        let agreed ← arrive.Conn.agree iR iM eR eM
+          (irsRowMtu started (deviceMss ends.network 0#u32) irs next)
           mss scaling seg.stamps sack shift
         let ecn ← match agreed.incarnation.ecn.enabled with
           | .Off => ok false
@@ -131,13 +171,16 @@ theorem accept_syn_eq (row : conn.Conn B E) (mss : Option U16) (scaling : Option
           (synReceivedRow agreed terms window)
         let offered ← arrive.Conn.offer_syn_window iR iM eR eM refreshed
         ok { offered with changed := true }) := by
-  simp only [user.Conn.accept_syn, synRow, irsRow, synReceivedRow, lift, bind_ok]; rfl
+  unfold user.Conn.accept_syn
+  exact accept_syn_with_mtu_eq iR iM eR eM row mss scaling sack seg ends now 0#u32
 
-theorem accept_syn_to_run {self r : conn.Conn B E} {mss : Option U16} {window_scale : Option U8}
-    {sack_permitted : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
-    (h : user.Conn.accept_syn iR iM eR eM self mss window_scale sack_permitted seg ends now = ok r) :
-    AcceptSynRun iR iM eR eM self mss window_scale sack_permitted seg ends now r := by
-  rw [accept_syn_eq] at h
+theorem accept_syn_with_mtu_to_run {self r : conn.Conn B E} {mss : Option U16}
+    {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64} {mtu : U32}
+    (h : user.Conn.accept_syn_with_mtu iR iM eR eM self mss window_scale sack_permitted seg ends
+      now mtu = ok r) :
+    AcceptSynMtuRun iR iM eR eM self mss window_scale sack_permitted seg ends now mtu r := by
+  rw [accept_syn_with_mtu_eq] at h
   simp only [lift, bind_ok] at h
   obtain ⟨pseudo, pseudoConst, h⟩ := bind_ok_inv h
   obtain ⟨withLocal, addLocal, h⟩ := bind_ok_inv h
@@ -163,29 +206,47 @@ theorem accept_syn_to_run {self r : conn.Conn B E} {mss : Option U16} {window_sc
   obtain ⟨refreshed, refreshColdMask, h⟩ := bind_ok_inv h
   obtain ⟨offered, offerSynWindow, h⟩ := bind_ok_inv h
   cases Library.ok_inj h
-  exact .accepted pseudoConst addLocal addRemote maxSegmentLen startSending capacity shiftFor addIrs addNext
-    agree ece cwr refreshColdMask offerSynWindow
+  exact .accepted pseudoConst addLocal addRemote maxSegmentLen startSending capacity shiftFor addIrs
+    addNext agree ece cwr refreshColdMask offerSynWindow
 
-theorem accept_syn_of_run {self r : conn.Conn B E} {mss : Option U16} {window_scale : Option U8}
-    {sack_permitted : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
-    (run : AcceptSynRun iR iM eR eM self mss window_scale sack_permitted seg ends now r) :
-    user.Conn.accept_syn iR iM eR eM self mss window_scale sack_permitted seg ends now = ok r := by
-  rw [accept_syn_eq]
+theorem accept_syn_with_mtu_of_run {self r : conn.Conn B E} {mss : Option U16}
+    {window_scale : Option U8} {sack_permitted : fictionet_proto_tcp.segment.Permitted}
+    {seg : arrive.Seg} {ends : conn.Ends} {now : U64} {mtu : U32}
+    (run : AcceptSynMtuRun iR iM eR eM self mss window_scale sack_permitted seg ends now mtu r) :
+    user.Conn.accept_syn_with_mtu iR iM eR eM self mss window_scale sack_permitted seg ends
+      now mtu = ok r := by
+  rw [accept_syn_with_mtu_eq]
   cases run with
-  | accepted pseudoConst addLocal addRemote maxSegmentLen startSending capacity shiftFor addIrs addNext
-      agree ece cwr refreshColdMask offerSynWindow =>
+  | accepted pseudoConst addLocal addRemote maxSegmentLen startSending capacity shiftFor addIrs
+      addNext agree ece cwr refreshColdMask offerSynWindow =>
     simp only [lift, bind_ok, pseudoConst, addLocal, addRemote, maxSegmentLen, startSending, capacity,
       shiftFor, addIrs, addNext, agree, ece, cwr]
     rename_i agreedRow _ _ eceBit cwrBit
     cases hE : agreedRow.incarnation.ecn.enabled <;> cases eceBit <;> cases cwrBit <;>
       simp_all [synReceivedRow, synAgreed, synEcnEnabled]
 
-/-- `accept_syn`, stated once: a run answers `r` exactly when `AcceptSynRun` says so. -/
+/-- `accept_syn_with_mtu`, stated once: a run answers `r` iff `AcceptSynMtuRun` says so. -/
+theorem accept_syn_with_mtu_effect (self : conn.Conn B E) (mss : Option U16)
+    (window_scale : Option U8) (sack_permitted : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32) (r : conn.Conn B E) :
+    user.Conn.accept_syn_with_mtu iR iM eR eM self mss window_scale sack_permitted seg ends
+      now mtu = ok r ↔
+      AcceptSynMtuRun iR iM eR eM self mss window_scale sack_permitted seg ends now mtu r :=
+  ⟨accept_syn_with_mtu_to_run iR iM eR eM, accept_syn_with_mtu_of_run iR iM eR eM⟩
+
+/-- `accept_syn` (standalone `mtu = 0`), stated once. -/
+abbrev AcceptSynRun (self : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)
+    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) : conn.Conn B E → Prop :=
+  AcceptSynMtuRun iR iM eR eM self mss window_scale sack_permitted seg ends now 0#u32
+
 theorem accept_syn_effect (self : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)
-    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
-    (r : conn.Conn B E) :
+    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) (r : conn.Conn B E) :
     user.Conn.accept_syn iR iM eR eM self mss window_scale sack_permitted seg ends now = ok r ↔
-      AcceptSynRun iR iM eR eM self mss window_scale sack_permitted seg ends now r :=
-  ⟨accept_syn_to_run iR iM eR eM, accept_syn_of_run iR iM eR eM⟩
+      AcceptSynRun iR iM eR eM self mss window_scale sack_permitted seg ends now r := by
+  unfold user.Conn.accept_syn AcceptSynRun
+  exact accept_syn_with_mtu_effect iR iM eR eM self mss window_scale sack_permitted seg ends now
+    0#u32 r
 
 end TcpEffect

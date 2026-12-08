@@ -212,7 +212,11 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have zeroSeat0 := sb.send_mss_eq _ 0#u64 zero
   have pathSeat : 12 < rowSeat.send_cold.path_mss.val := by rw [sb.path_mss_eq]; exact hpath
   obtain ⟨_, noRoom⟩ :=
-    zeroMss_mss_head_and_noSendRoom rowSeat decoded spec pathSeat optionsRep zeroSeat0
+    zeroMss_mss_head_and_noSendRoom rowSeat decoded spec pathSeat
+      (by
+        rw [matchedSeat.receive_mss_ok fourSeat, TcpEffect.deviceMss_zero]
+        cases rowSeat.incarnation.ends.network <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq])
+      optionsRep zeroSeat0
   have fourRow : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨destEq, sourceEq, networkMatch⟩ :=
     find_for_conn_ends mem base net _ _ at_ row find slot fourRow

@@ -150,13 +150,14 @@ theorem synAck_receive_mss_ok {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     {ack irs nxt ours smss : U64} {cg : congestion.Congestion}
     {rtt : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
-      irs nxt ours smss cg rtt kact row) :
+      irs nxt ours smss cg rtt kact row)
+    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network 0#u32) :
     Fld.receive_mss_ok.holds lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _
-  show row.incarnation.agreed.receive_mss.val + 20 ≤ 1480
-  rw [h.agreed, synAckAgreed_receive_mss]
-  exact receive_mss_bound h.receive_mss
+  show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network 0#u32
+  rw [h.agreed, synAckAgreed_receive_mss, receive_mss_bound h.receive_mss, h.ends]
+  exact hrm
 
 /-- `sent_before`: no octet past SND.MAX = SND.UNA has been sent. -/
 theorem synAck_sent_before {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}

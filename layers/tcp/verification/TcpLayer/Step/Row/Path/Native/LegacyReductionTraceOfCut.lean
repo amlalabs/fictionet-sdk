@@ -55,7 +55,7 @@ theorem agree_cmss {Bf Rn : Type}
     offered_shift c' h
   have hv := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss stamps.isSome _ send
   refine ⟨min (TcpLayerTier1.peerSendMss c.incarnation.ends.network mss)
-      (TcpLayerTier1.ownMss c.incarnation.ends.network),
+      c.incarnation.agreed.receive_mss.val,
     if TcpLayerUser.connSynTimestampOffer c && stamps.isSome then 12 else 0, ?_, ?_, ?_⟩
   · rw [cmss]; exact hv
   · unfold rowOptions

@@ -146,7 +146,7 @@ theorem crossing_congestion_opened {B E : Type}
       (c.incarnation.state = .SynSent → c.incarnation.congestion.recovery = .Timeout →
         after.congestion.cwnd.val ≤ after.congestion.mss.val) ∧
       (after.congestion.repair = .Sack → after.agreed.sack = .On) ∧
-      after.congestion.ssthresh.val = 65535 * 2 ^ 14 ∧ after.congestion.mss.val ≤ 1460 ∧
+      after.congestion.ssthresh.val = 65535 * 2 ^ 14 ∧ after.congestion.mss.val ≤ 65535 ∧
       (c.incarnation.congestion.recovery ≠ .Timeout →
         after.congestion.cwnd.val = initialWindow after.congestion.mss.val) ∧
       after.congestion.mss.val ≤ after.congestion.cwnd.val := by
@@ -189,7 +189,7 @@ theorem crossing_congestion_opened {B E : Type}
         ({ c2.agreed with ecn := .On } : conn.Agreed) else c2.agreed).sack = .On
     split <;> exact repair
   · exact hss
-  · show c2.incarnation.congestion.mss.val ≤ 1460
+  · show c2.incarnation.congestion.mss.val ≤ 65535
     exact Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val hmss)) hsm1460
 
 #print axioms crossing_congestion_opened
@@ -653,9 +653,11 @@ theorem crossingRowOk_of
         (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [smssN, stampsN]
+    have hrm0 : row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network 0#u32 :=
+      matched.receive_mss_ok fourTuple
+    rw [hrm0, TcpEffect.deviceMss_zero]
     have h4 : conn.MSS_V4.val = 1460 := conn.MSS_V4_val
     have h6 : conn.MSS_V6.val = 1220 := conn.MSS_V6_val
-    unfold TcpLayerTier1.ownMss
     cases hn : row.incarnation.ends.network <;>
       cases hb : (TcpLayerUser.connSynTimestampOffer row && sg.stamps.isSome) <;>
       simp only [h4, h6, ↓reduceIte, Bool.false_eq_true] <;>
@@ -791,7 +793,12 @@ theorem crossingRowOk_of
     (by show after.recv_buffer.len = _; rw [rbufAfter]; exact rbuf0)
     (by show after.early.len = _; rw [earlyAfter]; exact early0)
     (urgN.trans fx.urgent_clear) (unackN.trans fx.unacked_zero) (ackTimerAfter.trans fx.ack_far)
-    hrxAck.1 hrxAck.2 rtAfter hrtt rmssN (hopen.trans openedActive) (htw.trans fromTw) hecn
+    hrxAck.1 hrxAck.2 rtAfter hrtt
+    (by
+      change after.incarnation.agreed.receive_mss = TcpEffect.deviceMss after.ends.network 0#u32
+      rw [rmssN, hends]
+      exact matched.receive_mss_ok fourTuple)
+    (hopen.trans openedActive) (htw.trans fromTw) hecn
     hscale hshiftX htsX hsack repair hsm rfl rfl rfl rfl hTs hEcn hAlive hKarn hRetrans hstamps
     (sameOf .offerTs (by decide)) (sameOf .probeAt (by decide))
   -- The kept log reads.

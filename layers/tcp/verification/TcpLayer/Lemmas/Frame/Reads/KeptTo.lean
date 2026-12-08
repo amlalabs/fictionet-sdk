@@ -80,7 +80,7 @@ def Fld.rowReads : Fld → List Part
   | .syn_recv_passive => [.state, .opened, .reopenFromTw]
   | .syn_recv_reopened | .syn_recv_reopen_log => [.state, .reopenFromTw]
   | .syn_recv_listen_carried => [.state, .opened, .reopenFromTw, .bound, .ends]
-  | .agreed_scaling_sync | .agreed_sack_sync | .receive_mss_ok | .crossing_offers =>
+  | .agreed_scaling_sync | .agreed_sack_sync | .crossing_offers =>
     [.state, .agreed]
   | .repair_sack_sync => [.state, .agreed, .repair]
   | .fin_called_iff | .fin_in_closing | .fin_sent_iff => [.state, .sendFin]
@@ -92,7 +92,7 @@ def Fld.rowReads : Fld → List Part
   | .invalid_ack_sync => [.state, .recvColdInvalidAck]
   | .rx_urgent_sync | .rx_urgent_floor =>
     [.state, .recvFin, .recvColdUrgent, .recvUrgent, .recvIrs]
-  | .agreed_sync => [.state, .agreed, .ends]
+  | .agreed_sync | .receive_mss_ok => [.state, .agreed, .ends]
   | .ts_sync =>
     [.state, .agreed, .sendColdTs, .now, .tsRecent, .lastAckSent, .recvColdTs, .recvNext,
       .recvEdge]

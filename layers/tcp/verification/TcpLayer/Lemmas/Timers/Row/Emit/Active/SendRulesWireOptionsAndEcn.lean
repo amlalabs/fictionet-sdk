@@ -140,8 +140,8 @@ theorem sendRules_wire_options_and_ecn {Bf Rn : Type}
       have hcast : (UScalar.cast UScalarTy.U16 row.incarnation.agreed.receive_mss).val =
           row.agreed.receive_mss.val := by
         rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simpa [UScalarTy.numBits] using hmss_le_u16)
-      rw [hcast]
-      exact hrm0.receive_mss_ok hft
+      rw [hcast, hrm0.receive_mss_ok hft]
+      exact TcpEffect.deviceMss_zero_le_1460 _
   · -- wsValues
     intro c hc
     rw [hws] at hc

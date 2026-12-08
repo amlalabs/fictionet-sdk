@@ -214,7 +214,7 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
     ∃ k tx, idx < k ∧ pProto[k]? = some (.sent tx) ∧
       TcpProtoSpec.acksRx prev.agreed (pProto.take idx) rx tx = true) ∧
   (∀ t, nowv ≤ t → bytesSent pProto t = bytesSent pProto nowv) ∧
-  sv.agreed.receive_mss.val + 20 ≤ 1480 ∧
+  sv.agreed.receive_mss = TcpEffect.deviceMss sv.ends.network 0#u32 ∧
   sv.agreed.send_shift.val ≤ 14 ∧
   sv.agreed.receive_shift.val ≤ 14 ∧
   (settings.keep_alive_ms = seq.FAR ∨

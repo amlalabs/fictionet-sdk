@@ -258,7 +258,7 @@ theorem synAck_plain_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConf
       (sendArm_of_eq (hsame .sendNext (by decide)) (hsame .sendUna (by decide))
         (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
         (synAck_send_arm h good hsent hmax1 hres0 hnext0))
-  · exact fr _ (by decide) (synAck_receive_mss_ok h)
+  · exact fr _ (by decide) (synAck_receive_mss_ok h (hm.receive_mss_ok hft))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_ack_owed_read
@@ -513,7 +513,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       (sendArm_of_eq (hsame .sendNext (by decide)) (hsame .sendUna (by decide))
         (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
         (synAck_send_arm h good hsent hmax1 hres0 hnext0))
-  · exact fr _ (by decide) (synAck_receive_mss_ok h)
+  · exact fr _ (by decide) (synAck_receive_mss_ok h (hm.receive_mss_ok hft))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_ack_owed_read

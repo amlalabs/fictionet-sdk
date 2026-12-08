@@ -26,10 +26,11 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.User.OpenActive
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ReceiveMss
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
-import TcpLayer.Effect.User.MssFor
+import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.User.OpenActiveRefusal
 import TcpLayer.Effect.User.StartSending
@@ -340,8 +341,8 @@ theorem agree_full_spec {B E : Type}
       c'.timers = c.timers ∧
       c'.reports = c.reports ∧
       c'.ecn = c.ecn ∧
-      c'.agreed.send_mss.val ≤ 1460 ∧
-      (c'.agreed.receive_mss = conn.MSS_V4 ∨ c'.agreed.receive_mss = conn.MSS_V6) ∧
+      c'.agreed.send_mss.val ≤ 65535 ∧
+      c'.agreed.receive_mss = c.agreed.receive_mss ∧
       c'.agreed.send_shift.val ≤ 14 ∧
       c'.agreed.receive_shift.val ≤ 14 ∧
       c'.congestion.mss = c'.agreed.send_mss ∧
@@ -367,15 +368,23 @@ theorem agree_full_spec {B E : Type}
   unfold arrive.Conn.agree
   let v6 : Bool := match c.ends.network with | .V4 _ _ => false | .V6 _ _ => true
   let d : U64 := if v6 then conn.DEFAULT_MSS_V6 else conn.DEFAULT_MSS_V4
-  let o : U64 := if v6 then conn.MSS_V6 else conn.MSS_V4
-  have ho_eq : o = conn.MSS_V4 ∨ o = conn.MSS_V6 := by
-    dsimp only [o]; cases hv6 : v6 <;> simp
-  have ho_le : o.val ≤ 1460 := by
-    dsimp only [o]; cases hv6 : v6 <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq]
-  have hours : arrive.Conn.receive_mss bR bM eR eM c = ok o := by
-    cases hn : c.ends.network <;> simp [arrive.Conn.receive_mss, o, v6, hn, bind_ok]
+  let o : U64 := c.agreed.receive_mss
+  have ho_eq : o = c.agreed.receive_mss := rfl
+  have hours : arrive.Conn.receive_mss bR bM eR eM c = ok o :=
+    TcpEffect.receive_mss_eq bR bM eR eM c
   rw [hours, bind_ok]
   let peer : U64 := match mss with | none => d | some m => UScalar.cast .U64 m
+  have hpeer_le : peer.val ≤ 65535 := by
+    cases mss with
+    | none =>
+      dsimp only [peer, d]
+      cases hv6 : v6 <;> simp [conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
+    | some m =>
+      dsimp only [peer]
+      rw [UScalar.cast_val_eq]
+      have hm := m.hBounds
+      simp only [UScalarTy.numBits] at hm ⊢
+      exact Nat.le_of_lt_succ (by rw [Nat.mod_eq_of_lt (by omega)]; omega)
   let ss : U8 := match ws with | none => 0#u8 | some sh => if sh > 14#u8 then 14#u8 else sh
   let rs : U8 := match ws with | none => 0#u8 | some _ => offered_shift
   let sc : conn.Scaling := match ws with | none => .Off | some _ => .On
@@ -435,23 +444,25 @@ theorem agree_full_spec {B E : Type}
           scaling := sc, sack := sk },
         incarnation.recv_cold := tsTuple.2.2 }
       mss (core.option.Option.is_some stamps) = ok outgoingMss := by
-    unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss
+    unfold arrive.Conn.send_mss_for
     dsimp only
     cases hn : c.ends.network <;> cases hm : mss <;>
       simp only [peer, d, o, v6, hn, hm, Bool.false_eq_true, ↓reduceIte] at hi3 <;>
-      simp only [hn, hm, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, hi3, hi4]
+      simp only [hn, hm, TcpEffect.receive_mss_eq, bind_ok, uncurry_apply_pair, Bool.false_eq_true,
+        ↓reduceIte, hi3, hi4]
     all_goals
       simp only [conn.Conn.syn_timestamp_offer_eq]
       rw [bind_eq_ok (v := tsOffer) (by unfold tsOffer; cases c.incarnation.send_cold.active_ts_offer <;> rfl)]
       rw [show core.option.Option.is_some stamps = stamps.isSome from rfl]
       rw [bind_eq_ok (v := options) (by unfold options; split <;> rfl)]
+      rw [hi3, bind_ok, hi4, bind_ok]
       exact hsub
 
   rw [hsend, bind_ok]
   rw [bind_eq_ok (v := bs1) (by dsimp only [bs1]; cases sack_perm <;> rfl)]
   let rep : congestion.Repair := if bs1 then .Sack else .Partial
   rw [bind_eq_ok (v := rep) (by dsimp only [rep]; cases hbs : bs1 <;> rfl)]
-  have hi5_le : outgoingMss.val ≤ 1460 := by
+  have hi5_le : outgoingMss.val ≤ 65535 := by
     dsimp only [outgoingMss]
     rw [TcpLayerScoreboard.sat_val]
     omega
@@ -685,9 +696,9 @@ theorem open_active_ecn_spec {B E : Type}
     retries, r2, r2Syn, unaSince, r1, negativeAdvice, tos, hop, challenge, ecn, cc,
     timestamps, reports⟩ := h1_set
   have hmss : ∃ r_mss s_mss : U64,
-      user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
+      (r_mss, s_mss) = TcpEffect.defaultMssPair ends.network ∧
       0 < s_mss.val ∧ s_mss.val ≤ 65535 := by
-    simp only [TcpEffect.mss_for_eq, TcpEffect.mssFor]
+    simp only [TcpEffect.defaultMssPair]
     cases ends.network with
     | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], by simp [conn.DEFAULT_MSS_V4_eq]⟩
     | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.DEFAULT_MSS_V6_eq]⟩
@@ -770,7 +781,7 @@ theorem accept_syn_full_spec {B E : Type}
       c'.send.wl2 = c'.send.iss ∧ c'.opened = c.opened ∧
       (c'.congestion.repair = .Sack ↔ c'.agreed.sack = .On) ∧
       c'.congestion.recovery = .None := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow]
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow]
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok]
   simp only [lift, bind_ok]
@@ -811,6 +822,7 @@ theorem accept_syn_full_spec {B E : Type}
     agree_full_spec bR bM eR eM
       { s1 with
         incarnation.last_ack_sent := i8,
+        incarnation.agreed := { s1.agreed with receive_mss := TcpEffect.deviceMss ends.network 0#u32 },
         incarnation.retrans := { s1.retrans with first_handoff := .None },
         incarnation.challenge := conn.ChallengeLimit.DEFAULT,
         incarnation.recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },

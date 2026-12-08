@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.ReceiveMss
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
@@ -156,13 +157,12 @@ theorem synAck_retrans_timer_ge_lastSend {lwB : PoolProofs.Lawful bR bM}
   rw [heq] at hlt
   exact absurd hlt (Nat.lt_irrefl _)
 
-/-- The MSS this side announces leaves room for the IP and TCP headers. -/
+/-- The MSS this side announces comes from its stored receive MSS. -/
 theorem receive_mss_bound {c : conn.Conn Bf Rn} {ours : U64}
-    (h : arrive.Conn.receive_mss bR bM eR eM c = ok ours) : ours.val + 20 ≤ 1480 := by
+    (h : arrive.Conn.receive_mss bR bM eR eM c = ok ours) :
+    ours = c.incarnation.agreed.receive_mss := by
   rw [TcpEffect.receive_mss_eq] at h
-  unfold TcpEffect.receiveMss at h
-  cases hn : c.incarnation.ends.network <;> simp [hn, conn.MSS_V4_eq, conn.MSS_V6_eq] at h <;>
-    subst h <;> simp
+  exact (TcpLayerArrive.ok_inj h).symm
 
 theorem synAckAgreed_receive_mss (a : conn.Agreed) (e : conn.Ecn) (f : U8) :
     (TcpLayerTopHandshakeSynSentEstRow.synAckAgreed a e f).receive_mss = a.receive_mss := by

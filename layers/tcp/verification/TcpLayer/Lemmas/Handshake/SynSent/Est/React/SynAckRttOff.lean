@@ -255,9 +255,14 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
     cases c.ends.network
     · exact ⟨by simp only [TcpLayerTier1.ownMss, conn.MSS_V4_eq]; rfl, show (20 : Nat) < 1480 by decide⟩
     · exact ⟨by simp only [TcpLayerTier1.ownMss, conn.MSS_V6_eq]; rfl, show (20 : Nat) < 1240 by decide⟩
+  have hrm : c.incarnation.agreed.receive_mss.val = TcpLayerTier1.ownMss c.ends.network := by
+    rw [hm.receive_mss_ok four, TcpEffect.deviceMss_zero]
+    cases c.incarnation.ends.network <;> simp [TcpLayerTier1.ownMss]
   have hval' : smss.val = min (min (TcpLayerTier1.peerSendMss c.ends.network mss)
       (TcpLayerTier1.ownMss c.ends.network)) c.send_cold.path_mss.val -
-      (if TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome then 12 else 0) := hval
+      (if TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome then 12 else 0) := by
+    rw [← hrm]
+    exact hval
   have hmss' : after.congestion.mss.val = smss.val := by
     show after.incarnation.congestion.mss.val = smss.val
     rw [hmssA]

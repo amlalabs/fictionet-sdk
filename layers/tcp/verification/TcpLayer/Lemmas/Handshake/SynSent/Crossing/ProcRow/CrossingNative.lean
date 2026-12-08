@@ -319,7 +319,7 @@ theorem crossing_native {B E : Type}
     after.idle = row.idle ∧ after.incarnation.isn = row.incarnation.isn ∧
     after.agreed.receive_shift = (agreeWs ws shift).2.1 ∧
     after.agreed.scaling = (agreeWs ws shift).2.2 ∧
-    after.congestion.mss.val ≤ 1460 ∧ after.congestion.recover = row.send.iss ∧
+    after.congestion.mss.val ≤ 65535 ∧ after.congestion.recover = row.send.iss ∧
     (row.idle = .Off →
       after.keep_alive_at = row.keep_alive_at ∧ after.user_timeout_at = row.user_timeout_at ∧
       after.timers.idle = row.timers.idle ∧ after.timers.wake = row.timers.wake ∧
@@ -356,9 +356,9 @@ theorem crossing_native {B E : Type}
   -- `heard` keeps the state and the send variables.
   have hframe := TcpLayerArrive.heard_frame bR bM eR eM _ _ _ hheard
   have hc1st : c1.incarnation.state = .SynSent := hframe.2.1.trans hst
-  have n_mss : after.congestion.mss.val ≤ 1460 := by
+  have n_mss : after.congestion.mss.val ≤ 65535 := by
     subst hafter
-    show c2.congestion.mss.val ≤ 1460
+    show c2.congestion.mss.val ≤ 65535
     rw [hcm]
     exact hsm
   have n_rec : after.congestion.recover = row.send.iss := by

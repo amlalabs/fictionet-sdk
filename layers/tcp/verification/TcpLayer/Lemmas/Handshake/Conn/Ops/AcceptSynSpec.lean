@@ -87,8 +87,8 @@ theorem agree_spec {B E : Type}
       c'.timers = c.timers ∧
       c'.reports = c.reports ∧
       c'.ecn = c.ecn ∧
-      c'.agreed.send_mss.val ≤ 1460 ∧
-      (c'.agreed.receive_mss = conn.MSS_V4 ∨ c'.agreed.receive_mss = conn.MSS_V6) ∧
+      c'.agreed.send_mss.val ≤ 65535 ∧
+      c'.agreed.receive_mss = c.agreed.receive_mss ∧
       c'.agreed.send_shift.val ≤ 14 ∧
       c'.agreed.receive_shift.val ≤ 14 ∧
       c'.congestion.mss = c'.agreed.send_mss ∧

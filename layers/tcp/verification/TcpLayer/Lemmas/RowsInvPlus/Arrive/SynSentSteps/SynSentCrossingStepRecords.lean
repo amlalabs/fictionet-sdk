@@ -368,15 +368,16 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
   have tsParts := (TcpLayerTier1.agree_parts _ _ _ _ _ _ _ _ _ _ _ hagree).2
   have heardParts : c1.send_cold = row.send_cold ∧ c1.sacked = row.sacked ∧ c1.reopen = row.reopen ∧
       TcpLayerUser.connSynTimestampOffer c1 = TcpLayerUser.connSynTimestampOffer row ∧
-      c1.ends.network = row.ends.network ∧ c1.settings = row.settings := by
+      c1.ends.network = row.ends.network ∧ c1.settings = row.settings ∧
+      c1.agreed.receive_mss = row.agreed.receive_mss := by
     obtain ⟨d, hd, hoff, hon⟩ := TcpLayerTopCloseArriveSyncSpec.heard_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { ({ row with now := nativeClock } : conn.Conn Bf Rn) with owes := true } nativeClock
     rw [hheard] at hd; obtain rfl := ok_inj hd
     cases hid : row.incarnation.idle
-    · rw [hoff hid]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · obtain ⟨tm, heq, -⟩ := hon hid; rw [heq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · rw [hoff hid]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · obtain ⟨tm, heq, -⟩ := hon hid; rw [heq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have agreeKeep : c2.send_cold = c1.send_cold ∧ c2.sacked = c1.sacked ∧ c2.reopen = c1.reopen ∧
       c2.congestion.mss = v := by
     have hsmss0 := (TcpLayerTier1.agree_parts _ _ _ _ _ _ _ _ _ _ _ hagree).1
@@ -385,6 +386,7 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
           c0.incarnation.send_cold = row.incarnation.send_cold →
           c0.incarnation.ends.network = row.incarnation.ends.network →
           c0.settings = row.settings →
+          c0.incarnation.agreed.receive_mss = row.incarnation.agreed.receive_mss →
           arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst c0 decoded.options.mss sg.stamps.isSome =
@@ -393,12 +395,13 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
             mem.coreconvertAsMutSelf_RunsSliceRunInst
             { row with now := nativeClock, owes := true }
             decoded.options.mss (core.option.Option.is_some sg.stamps) := by
-        intro c0 hsc hnet0 hset0
+        intro c0 hsc hnet0 hset0 hrm0
         rw [TcpEffect.send_mss_for_eq, TcpEffect.send_mss_for_eq]
         unfold TcpEffect.sendMssFor TcpEffect.sendMssOptions TcpEffect.sendMssTimestampOffer
-        rw [hsc, hnet0, hset0]
+        rw [hsc, hnet0, hset0, hrm0]
         cases sg.stamps <;> rfl
-      exact ok_inj (((hcongr _ heardParts.1 heardParts.2.2.2.2.1 heardParts.2.2.2.2.2).symm.trans
+      exact ok_inj (((hcongr _ heardParts.1 heardParts.2.2.2.2.1 heardParts.2.2.2.2.2.1
+        heardParts.2.2.2.2.2.2).symm.trans
         hsmss0).symm.trans room)
     match (TcpEffect.agree_effect mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

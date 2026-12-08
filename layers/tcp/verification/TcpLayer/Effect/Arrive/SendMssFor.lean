@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 import Library
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.ReceiveMss
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Min64
 
@@ -8,8 +9,7 @@ import TcpLayer.Effect.Seq.Min64
 
 `Conn::send_mss_for self mss stamps` computes the effective send MSS:
 the minimum of the peer's advertised MSS (or the network default `DEFAULT_MSS_V4`
-/ `DEFAULT_MSS_V6` when `mss` is `none`), our local `receive_mss` (`MSS_V4` /
-`MSS_V6`), and `send_cold.path_mss`, minus `TIMESTAMPS_LEN` (clamped at `0` via
+/ `DEFAULT_MSS_V6` when `mss` is `none`), our stored local `receive_mss`, and `send_cold.path_mss`, minus `TIMESTAMPS_LEN` (clamped at `0` via
 `seq::sub0`) when `syn_timestamp_offer` is enabled and `stamps` is `true`.
 
 `send_mss_for_eq` is the effect lemma and the only proof that unfolds
@@ -36,12 +36,6 @@ def sendMssPeer (net : fictionet_proto_tcp.segment.Network) (mss : Option U16) :
     | .V6 _ _ => conn.DEFAULT_MSS_V6
   | some m => UScalar.cast .U64 m
 
-/-- Our local receive MSS for the connection's network (`MSS_V4` or `MSS_V6`). -/
-def sendMssReceive (net : fictionet_proto_tcp.segment.Network) : U64 :=
-  match net with
-  | .V4 _ _ => conn.MSS_V4
-  | .V6 _ _ => conn.MSS_V6
-
 /-- Whether the active SYN offers the Timestamps option. -/
 def sendMssTimestampOffer (self : conn.Conn B E) : Bool :=
   match self.incarnation.send_cold.active_ts_offer with
@@ -59,7 +53,7 @@ def sendMssFor (self : conn.Conn B E) (mss : Option U16) (stamps : Bool) : U64 :
   let raw :=
     lesser
       (lesser (sendMssPeer self.incarnation.ends.network mss)
-        (sendMssReceive self.incarnation.ends.network))
+        self.incarnation.agreed.receive_mss)
       self.incarnation.send_cold.path_mss
   core.num.U64.saturating_sub raw (sendMssOptions self stamps)
 
@@ -79,22 +73,6 @@ private theorem syn_timestamp_offer_row_eq (self : conn.Conn B E)
   rw [syn_timestamp_offer_eq]
   rfl
 
-private theorem receive_mss_eq (row : conn.Conn B E) :
-    arrive.Conn.receive_mss iR iM eR eM row =
-      ok (sendMssReceive row.incarnation.ends.network) := by
-  unfold arrive.Conn.receive_mss sendMssReceive
-  cases row.incarnation.ends.network <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-
-private theorem receive_mss_row_eq (self : conn.Conn B E)
-    (n : fictionet_proto_tcp.segment.Network) :
-    arrive.Conn.receive_mss iR iM eR eM
-        { self with
-          incarnation :=
-            { self.incarnation with
-              ends := { self.incarnation.ends with network := n } } } =
-      ok (sendMssReceive n) := by
-  rw [receive_mss_eq]
-
 private theorem seq_sub0_eq (a b : U64) :
     seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := by
   unfold seq.sub0
@@ -113,7 +91,7 @@ theorem send_mss_for_eq (self : conn.Conn B E) (mss : Option U16) (stamps : Bool
   cases self.incarnation.ends.network <;>
     cases mss <;>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, sendMssPeer] <;>
-    rw [syn_timestamp_offer_row_eq, bind_ok, hopts, bind_ok, receive_mss_row_eq, bind_ok,
+    rw [syn_timestamp_offer_row_eq, bind_ok, hopts, bind_ok, receive_mss_eq, bind_ok,
       min64_eq, bind_ok, min64_eq, bind_ok, seq_sub0_eq]
 
 /-- `sendMssPeer` as a natural number. -/
@@ -135,15 +113,6 @@ theorem sendMssPeer_val (net : fictionet_proto_tcp.segment.Network) (mss : Optio
     simp only [UScalarTy.numBits] at hm
     exact Nat.mod_eq_of_lt (by omega)
 
-/-- `sendMssReceive` as a natural number. -/
-theorem sendMssReceive_val (net : fictionet_proto_tcp.segment.Network) :
-    (sendMssReceive net).val =
-      match net with | .V4 _ _ => 1460 | .V6 _ _ => 1220 := by
-  unfold sendMssReceive
-  cases net with
-  | V4 _ _ => exact conn.MSS_V4_val
-  | V6 _ _ => exact conn.MSS_V6_val
-
 /-- `sendMssOptions` as a natural number. -/
 theorem sendMssOptions_val (self : conn.Conn B E) (stamps : Bool) :
     (sendMssOptions self stamps).val =
@@ -157,7 +126,7 @@ theorem sendMssOptions_val (self : conn.Conn B E) (stamps : Bool) :
 theorem sendMssFor_val (self : conn.Conn B E) (mss : Option U16) (stamps : Bool) :
     (sendMssFor self mss stamps).val =
       min (min (sendMssPeer self.incarnation.ends.network mss).val
-          (sendMssReceive self.incarnation.ends.network).val)
+          self.incarnation.agreed.receive_mss.val)
         self.incarnation.send_cold.path_mss.val -
       (sendMssOptions self stamps).val := by
   unfold sendMssFor
@@ -169,7 +138,7 @@ theorem send_mss_for_val (self : conn.Conn B E) (mss : Option U16) (stamps : Boo
     (run : arrive.Conn.send_mss_for iR iM eR eM self mss stamps = ok out) :
     out.val =
       min (min (sendMssPeer self.incarnation.ends.network mss).val
-          (sendMssReceive self.incarnation.ends.network).val)
+          self.incarnation.agreed.receive_mss.val)
         self.incarnation.send_cold.path_mss.val -
       (sendMssOptions self stamps).val := by
   rw [send_mss_for_eq] at run
@@ -182,7 +151,7 @@ theorem send_mss_for_exists (self : conn.Conn B E) (mss : Option U16) (stamps : 
       arrive.Conn.send_mss_for iR iM eR eM self mss stamps = ok out ∧
       out.val =
         min (min (sendMssPeer self.incarnation.ends.network mss).val
-            (sendMssReceive self.incarnation.ends.network).val)
+            self.incarnation.agreed.receive_mss.val)
           self.incarnation.send_cold.path_mss.val -
         (sendMssOptions self stamps).val :=
   ⟨sendMssFor self mss stamps, send_mss_for_eq iR iM eR eM self mss stamps,

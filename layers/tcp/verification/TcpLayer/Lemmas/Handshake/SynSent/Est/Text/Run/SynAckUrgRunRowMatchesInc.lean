@@ -151,7 +151,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
             { c.reports with
               urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
           after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
-        (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 1460 ∧
+        (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 65535 ∧
         offered.recv.fin = false ∧
         after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
         after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧
@@ -397,7 +397,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
       exact hrepF (by
         simp only [Bool.not_false, Bool.true_or, Bool.and_true, decide_eq_false_iff_not]
         omega)
-  have hsmss : smss.val ≤ 1460 := by
+  have hsmss : smss.val ≤ 65535 := by
     rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
     exact o_mss
   have hnextLim : after.recv.next.val < seq.LIMIT.val := by

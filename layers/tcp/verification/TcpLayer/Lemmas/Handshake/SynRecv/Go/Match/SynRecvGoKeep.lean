@@ -511,7 +511,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
   obtain ⟨-, -, la0, -⟩ := hm.state_sync hft
   rw [hst] at la0
   refine
-    { in_names := ?_, pair_eq := ?_, receive_mss_ok := fun _ => g_mss, sent_le_now := ?_,
+    { in_names := ?_, pair_eq := ?_, receive_mss_ok := fun _ => by rw [k.agreed, k.ends]; exact hm.receive_mss_ok hft, sent_le_now := ?_,
       fin_sent_iff := ?_, no_abort_call := g_abort, fin_called_iff := fun _ => g_closecall,
       settings_sync := g_settings, path_room := ?_, our_syns_ws := ?_, not_ended := ?_,
       not_awaiting_rst := ?_, not_pending_abort := ?_, no_owed_rst := ?_, listening_eq := ?_,

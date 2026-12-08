@@ -80,8 +80,7 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_seg_of
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.arrive_reset_for
-public import FictionetLayerTcp.Groups.conn_MSS_V6
-public import FictionetLayerTcp.Groups.conn_MSS_V4
+public import FictionetLayerTcp.Groups.arrive_Conn_receive_mss
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
@@ -130,6 +129,8 @@ public import FictionetLayerTcp.Groups.conn_EcnState_OFF
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
+public import FictionetLayerTcp.Groups.conn_MSS_V6
+public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit_DEFAULT
 public import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
 public import FictionetLayerTcp.Groups.conn_Receiving_EMPTY
@@ -429,7 +430,7 @@ public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
-public import FictionetLayerTcp.Groups.listen
+public import FictionetLayerTcp.Groups.user_Conn_accept_syn
 public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
@@ -492,7 +493,6 @@ public import FictionetLayerTcp.Groups.ring_Ring_commit
 public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 public import FictionetLayerTcp.Groups.user_Conn_open_passive_refusal
 public import FictionetLayerTcp.Groups.bound_of
-public import FictionetLayerTcp.Groups.user_Conn_mss_for
 public import FictionetLayerTcp.Groups.user_unspecified_remote
 public import FictionetLayerTcp.Groups.user_invalid_remote
 public import FictionetLayerTcp.Groups.Tcp_memory

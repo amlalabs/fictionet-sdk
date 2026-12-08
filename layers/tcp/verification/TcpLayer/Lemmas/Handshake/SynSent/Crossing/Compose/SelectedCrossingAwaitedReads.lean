@@ -84,12 +84,11 @@ theorem crossing_more_native {B E : Type}
     (hst : row.incarnation.state = .SynSent) (after : conn.Conn B E)
     (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
       seg bytes shift = ok (.None, after)) :
-    (after.incarnation.agreed.receive_mss = conn.MSS_V4 ∨
-      after.incarnation.agreed.receive_mss = conn.MSS_V6) ∧
+    after.incarnation.agreed.receive_mss = row.incarnation.agreed.receive_mss ∧
     (after.incarnation.agreed.scaling = .On ↔ ws.isSome = true) ∧
     after.incarnation.agreed.send_mss.val =
       min (min (TcpLayerTier1.peerSendMss row.incarnation.ends.network mss)
-        (TcpLayerTier1.ownMss row.incarnation.ends.network))
+        row.incarnation.agreed.receive_mss.val)
         row.incarnation.send_cold.path_mss.val -
       (if TcpLayerUser.connSynTimestampOffer row && seg.stamps.isSome then 12 else 0) ∧
     after.incarnation.agreed.stamps =
@@ -163,8 +162,9 @@ theorem crossing_more_native {B E : Type}
   obtain ⟨ar, asc, asm, ast, aecn, ask⟩ := hagr
     (TcpLayerTopHandshakeSynSentCrossingRow.CrossingEcnSetup c2 seg.flags = true) c2.incarnation.agreed
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · show (if _ then _ else _ : conn.Agreed).receive_mss = _ ∨ (if _ then _ else _ : conn.Agreed).receive_mss = _
-    rw [ar]; exact hrmss
+  · show (if _ then _ else _ : conn.Agreed).receive_mss = _
+    rw [ar, hrmss]
+    exact congrArg conn.Agreed.receive_mss h1agr
   · show (if _ then _ else _ : conn.Agreed).scaling = _ ↔ _
     rw [asc, hc2]
     cases ws <;> simp [TcpLayerTopHandshakeSynSentEstFacts.agreeWs]
@@ -173,7 +173,7 @@ theorem crossing_more_native {B E : Type}
     show smss.val = _
     rw [hv]
     show min (min (TcpLayerTier1.peerSendMss c1.incarnation.ends.network mss)
-        (TcpLayerTier1.ownMss c1.incarnation.ends.network)) c1.incarnation.send_cold.path_mss.val -
+        c1.incarnation.agreed.receive_mss.val) c1.incarnation.send_cold.path_mss.val -
       (if TcpLayerUser.connSynTimestampOffer
           { c1 with
             incarnation :=
@@ -182,7 +182,7 @@ theorem crossing_more_native {B E : Type}
                 recv := { c1.incarnation.recv with next := nxt, edge := nxt, irs := irs, urgent := nxt }
                 recv_cold := { c1.incarnation.recv_cold with consumed := nxt } } } &&
           seg.stamps.isSome then 12 else 0) = _
-    rw [h1ends, hcold.2.2]
+    rw [h1ends, h1agr, hcold.2.2]
     have ho : TcpLayerUser.connSynTimestampOffer
           ({ c1 with
             incarnation :=

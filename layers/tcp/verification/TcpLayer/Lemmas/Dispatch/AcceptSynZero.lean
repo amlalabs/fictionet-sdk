@@ -308,12 +308,11 @@ option of 0, or of at most 12 when this end offers Timestamps and the segment
 carries them. -/
 theorem send_mss_for_zero (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v : U64)
     (h : arrive.Conn.send_mss_for iR iM eR eM c mss b = ok v)
+    (hrecv : 12 < c.incarnation.agreed.receive_mss.val)
     (hpath : 12 < c.incarnation.send_cold.path_mss.val) (hzero : v.val = 0) :
     ∃ m : U16, mss = some m ∧
       (m.val = 0 ∨ (m.val ≤ 12 ∧ connSynTimestampOffer c = true ∧ b = true)) := by
   have hv := TcpLayerTier1.send_mss_for_val iR iM eR eM c mss b v h
-  have hown : 12 < TcpLayerTier1.ownMss c.incarnation.ends.network := by
-    cases c.incarnation.ends.network <;> simp [TcpLayerTier1.ownMss, conn.MSS_V4_eq, conn.MSS_V6_eq]
   cases mss with
   | none =>
     exfalso
@@ -343,7 +342,7 @@ theorem accept_syn_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_sc
     (hzero : row1.agreed.send_mss = 0#u64) :
     ∃ m : U16, mss = some m ∧
       (m.val = 0 ∨ (m.val ≤ 12 ∧ row.offer_timestamps = true ∧ sg.stamps.isSome = true)) := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at h
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at h
   iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
@@ -364,6 +363,7 @@ theorem accept_syn_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_sc
   have hoff := start_sending_offer iR iM eR eM _ _ hs1
   obtain ⟨hpath, hsnap⟩ := start_sending_path_and_offer iR iM eR eM _ _ hs1
   obtain ⟨m, hm, hmv⟩ := send_mss_for_zero iR iM eR eM _ mss _ _ hmss
+    (TcpEffect.deviceMss_gt_12 ends.network 0#u32 (Or.inl rfl))
     (by show 12 < s1.send_cold.path_mss.val; rw [hpath, hfar]; omega)
     (by have hz : (0#u64 : U64).val = 0 := rfl; rw [← ha_mss, ← hz, ← hzero])
   refine ⟨m, hm, ?_⟩
@@ -405,11 +405,12 @@ theorem noSendRoom_of_send_mss_zero (c : conn.Conn B E) (d : fictionet_proto_tcp
     (s : TcpProtoSpec.Segment) (len : Usize) (sg : arrive.Seg) (ourTs : Bool) (v : U64)
     (hrep : TcpSegmentRfc.Rep d.options s.options) (hsg : arrive.seg_of d len = ok sg)
     (h : arrive.Conn.send_mss_for iR iM eR eM c d.options.mss sg.stamps.isSome = ok v)
+    (hrecv : 12 < c.incarnation.agreed.receive_mss.val)
     (hpath : 12 < c.incarnation.send_cold.path_mss.val) (hzero : v.val = 0)
     (hours : connSynTimestampOffer c = true → ourTs = true) :
     TcpProtoSpec.noSendRoom (TcpProtoSpec.tsUsedWith ourTs s) s = true := by
   obtain ⟨hmss, hts⟩ := decoded_mss_ts d s len sg hrep hsg
-  obtain ⟨m, hm, hmv⟩ := send_mss_for_zero iR iM eR eM c _ _ v h hpath hzero
+  obtain ⟨m, hm, hmv⟩ := send_mss_for_zero iR iM eR eM c _ _ v h hrecv hpath hzero
   unfold TcpProtoSpec.noSendRoom
   refine List.any_eq_true.mpr ⟨m.val, hmss m hm, decide_eq_true ?_⟩
   unfold TcpProtoSpec.synHdrSize TcpProtoSpec.tsUsedWith

@@ -127,7 +127,7 @@ theorem synAck_bare_after {lwB : PoolProofs.Lawful bR bM} (lwE : PoolProofs.Lawf
       after.early = c.early ∧ after.recv_buffer = c.recv_buffer ∧
       irs.val = seq.CYCLE.val + seg.seq.val ∧ nxt.val = irs.val + 1 ∧
       nxt.val ≤ edge.val ∧ edge.val ≤ nxt.val + 65535 * 2 ^ 14 ∧
-      keptPeerFin after = none ∧ smss.val ≤ 1460 := by
+      keptPeerFin after = none ∧ smss.val ≤ 65535 := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, markerKept, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg
@@ -145,7 +145,7 @@ theorem synAck_bare_after {lwB : PoolProofs.Lawful bR bM} (lwE : PoolProofs.Lawf
   obtain ⟨-, edge, -, -, o_recv, -, -, -, -, -, -, o_mss, -, -, -, o_early, o_rbuf, -⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.synAck_offered_facts bR bM eR eM c mss ws sack seg shift ack
       shiftOk lifted hheard hagree hmasked hack1 rfl hacked hoffered
-  have hsmss : smss.val ≤ 1460 := by
+  have hsmss : smss.val ≤ 65535 := by
     rw [hf.agreed, (TcpLayerTopHandshakeSynSentEstFields.synAckAgreed_fields _ _ _).1] at o_mss
     exact o_mss
   have hedge : after.incarnation.recv.edge = edge := by rw [o_recv]

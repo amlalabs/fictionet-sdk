@@ -102,7 +102,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     (hs : SynSentSnd c inc) (hmax : c.send.max.val = c.send.iss.val + 1)
     (huna : c.send.una = c.send.iss) (hnp : NoProc inc.proto)
     (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg' rtt' kact after)
-    (hack : ack.val = c.send.iss.val + 1) (hsmss : smss.val ≤ 1460) (hroomS : smss ≠ 0#u64)
+    (hack : ack.val = c.send.iss.val + 1) (hsmss : smss.val ≤ 65535) (hroomS : smss ≠ 0#u64)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hsyn : x.seg.isSyn = true) (hackw : x.seg.header.ack = UInt32.ofNat ack.val)
     (hacks : acksNew a' inc.proto x = true)

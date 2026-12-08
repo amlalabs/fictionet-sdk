@@ -187,7 +187,9 @@ theorem mss_of_ctx :
   | true =>
     rw [hs] at hv; simp only [↓reduceIte, List.mem_singleton] at hv; subst hv
     refine ⟨C.hsyn.trans hs, ?_⟩
-    have ok := C.hrm0.receive_mss_ok C.hft
+    have ok : row.agreed.receive_mss.val + 20 ≤ 1480 := by
+      rw [C.hrm0.receive_mss_ok C.hft]
+      exact TcpEffect.deviceMss_zero_le_1460 _
     have hlt : row.agreed.receive_mss.val < 65536 := by omega
     have hcast : (UScalar.cast UScalarTy.U16 row.incarnation.agreed.receive_mss).val =
         row.agreed.receive_mss.val := by

@@ -296,7 +296,7 @@ theorem synAck_offered_facts {B E : Type}
       offered.incarnation.last_rx_ack_window = seg.window ∧
       offered.incarnation.agreed = synAckAgreed agreedRow.incarnation.agreed
         agreedRow.incarnation.ecn.enabled seg.flags ∧
-      offered.incarnation.agreed.send_mss.val ≤ 1460 ∧
+      offered.incarnation.agreed.send_mss.val ≤ 65535 ∧
       offered.incarnation.agreed.send_shift.val ≤ 14 ∧
       offered.incarnation.agreed.receive_shift.val ≤ 14 ∧
       offered.incarnation.ends = c.incarnation.ends ∧

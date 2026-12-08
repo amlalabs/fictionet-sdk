@@ -186,7 +186,9 @@ theorem options_ecn_clauses {Bf Rn : Type}
   have hsyn_no_text : b.plan.flags.val.testBit 1 = true → b.plan.text = 0#u64 :=
     fun h => (hff.syn_at_iss h).2.1
   have hmss_le_u16 : row.agreed.receive_mss.val < 65536 := by
-    have := hrm0.receive_mss_ok hft
+    have : row.agreed.receive_mss.val + 20 ≤ 1480 := by
+      rw [hrm0.receive_mss_ok hft]
+      exact TcpEffect.deviceMss_zero_le_1460 _
     omega
   exact TcpLayerTopTimersRowEmitActive.sendRules_wire_options_and_ecn hft hrm0 hrr0 ready
     hplan_origin hspan hsyn_bit hack_bit hdlen hsyn_no_text hno_urg hno_ece hno_cwr hwr hencs

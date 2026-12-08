@@ -633,15 +633,11 @@ theorem crossing_unsent_syn_no_syns (hsent : row'.send.iss.val < row'.send.max.v
   intro _ hmx
   omega
 
-/-- Our MSS is the IPv4 or IPv6 one `agree` sets (RFC 9293 section 3.7.1). -/
+/-- Our MSS is the standalone IPv4 or IPv6 receive MSS preserved across `agree`. -/
 theorem crossing_receive_mss_ok
-    (h : row'.agreed.receive_mss = conn.MSS_V4 ∨ row'.agreed.receive_mss = conn.MSS_V6) :
-    Fld.receive_mss_ok.holds lwB lwE l nm row' inc' := by
-  simp only [Fld.holds]
-  intro _
-  have hle : row'.agreed.receive_mss.val ≤ 1460 := by
-    rcases h with h | h <;> rw [h] <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq]
-  omega
+    (h : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network 0#u32) :
+    Fld.receive_mss_ok.holds lwB lwE l nm row' inc' :=
+  fun _ => h
 
 /-- No out-of-order runs: a SYN-SENT row holds none (`pre_sync_clean`) and the
 crossing branch keeps them. -/

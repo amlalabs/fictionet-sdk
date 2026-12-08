@@ -794,8 +794,8 @@ private theorem rmi_reopen_new
         exact Or.inr (Or.inr ⟨rfl, hrf.send_next.trans hrf.send_iss.symm⟩)
   case receive_mss_ok =>
     exact fun _ => by
-        rw [hrf.agreed_recv_mss]
-        split <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq]
+        rw [hrf.agreed_recv_mss, hrf.ends_eq, TcpEffect.deviceMss_zero]
+        rfl
   case path_room =>
         intro event member time mtu kind
         rw [hproto_eq] at member
@@ -1965,7 +1965,7 @@ theorem arrive_phase3_reopen_taken
             rw [hdl_proto, hrf.now_eq]
             intro t ht
             rw [hrmi.sent_le_now t (Nat.le_trans oldClock ht), hrmi.sent_le_now now1.val oldClock],
-          by rw [agreedKept]; exact hrmi.receive_mss_ok h4t,
+          by rw [agreedKept, endsKept]; exact hrmi.receive_mss_ok h4t,
           by rw [agreedKept]; exact (by
             have shift := (connected h4t).send_shift_le
             exact shift),

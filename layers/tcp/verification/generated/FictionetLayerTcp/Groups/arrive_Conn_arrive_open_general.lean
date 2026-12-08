@@ -558,16 +558,17 @@ def arrive.Conn.arrive_open
             }
       } seg bytes
 
-/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open_with]:
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open_with_mtu]:
     Source: 'layers/tcp/src/arrive.rs' -/
-def arrive.Conn.arrive_open_with
+def arrive.Conn.arrive_open_with_mtu
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-  (bytes : Slice Std.U8) (ends : conn.Ends) (ce : Bool) (now : Std.U64) :
+  (bytes : Slice Std.U8) (ends : conn.Ends) (ce : Bool) (now : Std.U64)
+  (mtu : Std.U32) :
   Result (arrive.Reply × (conn.Conn B E))
   := do
   let o ←
@@ -639,9 +640,16 @@ def arrive.Conn.arrive_open_with
     if fresh
     then
       let self1 ←
-        arrive.Conn.reopen_from_time_wait coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self decoded seg ends now
+        if mtu = 0#u32
+        then
+          arrive.Conn.reopen_from_time_wait coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst self decoded seg ends now
+        else
+          arrive.Conn.reopen_from_time_wait_with_mtu
+            coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+            coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self
+            decoded seg ends now mtu
       if self1.incarnation.agreed.send_mss = 0#u64
       then
         let self2 ←
@@ -652,5 +660,21 @@ def arrive.Conn.arrive_open_with
         ok (reply, self2)
       else ok (arrive.Reply.None, self1)
     else ok (arrive.Reply.None, self)
+
+/-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_open_with]:
+    Source: 'layers/tcp/src/arrive.rs' -/
+def arrive.Conn.arrive_open_with
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E)
+  (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+  (bytes : Slice Std.U8) (ends : conn.Ends) (ce : Bool) (now : Std.U64) :
+  Result (arrive.Reply × (conn.Conn B E))
+  := do
+  arrive.Conn.arrive_open_with_mtu coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst self decoded seg bytes ends ce now 0#u32
 
 end fictionet_layer_tcp

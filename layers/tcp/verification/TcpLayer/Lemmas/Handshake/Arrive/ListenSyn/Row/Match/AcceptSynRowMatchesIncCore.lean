@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.DeviceMss
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -795,7 +796,9 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         obtain rfl := List.mem_singleton.mp member
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
   case receive_mss_ok =>
-    exact fun _ => h2_rmss
+    intro _
+    rw [h1_ends]
+    exact (TcpLayerDeviceMss.accept_syn_with_mtu_mss _ _ _ _ _ _ _ _ _ _ _ _ 0#u32 hacc).2.1
   case invalid_ack_sync =>
     intro _ rb k
     rw [hproto', TcpLayerTopInv.invalidAckAt_singleton_received _ _ _]

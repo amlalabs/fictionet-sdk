@@ -32,7 +32,7 @@ import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Effect.Tcp.BoundOf
 import TcpLayer.Effect.Tcp.NetworkOf
-import TcpLayer.Effect.User.MssFor
+import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Effect.User.OpenActiveRefusal
 import TcpLayer.Effect.User.OpenPassive
 import TcpLayer.Effect.User.OpenPassiveRefusal
@@ -305,7 +305,7 @@ theorem open_active_extra_spec {B E : Type}
     c'.probes_unanswered = 0#u8 ∧
     c'.probe_answered = conn.Answered.No ∧
     c'.karn.active = false ∧
-    c'.agreed.receive_mss.val + 20 ≤ 1480 ∧
+    c'.agreed.receive_mss = TcpEffect.deviceMss ends.network 0#u32 ∧
     c'.agreed.ecn = conn.Ecn.Off ∧
     c'.settings = conn.Settings.DEFAULT ∧
     c'.retrans.probe_at = seq.FAR := by
@@ -380,16 +380,16 @@ theorem open_active_extra_spec {B E : Type}
       exact ⟨rfl, htc_val, htc_eq, hrbnd, hrto_val, hrt_sst, rfl, rfl, rfl, hidle_far, hstart_eq,
         rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY_eq], rfl, rfl, rfl, rfl, rfl, (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl)⟩
     have hmss : ∃ r_mss s_mss : U64,
-        user.Conn.mss_for bR bM eR eM ends.network = ok (r_mss, s_mss) ∧
-        s_mss.val ≤ 65535 ∧ r_mss.val + 20 ≤ 1480 := by
-      simp only [TcpEffect.mss_for_eq, TcpEffect.mssFor]
+        (r_mss, s_mss) = TcpEffect.defaultMssPair ends.network ∧
+        s_mss.val ≤ 65535 ∧ r_mss = TcpEffect.deviceMss ends.network 0#u32 := by
+      simp only [TcpEffect.defaultMssPair, TcpEffect.deviceMss_zero]
       cases ends.network with
-      | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], by simp [conn.MSS_V4_eq]⟩
-      | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.MSS_V6_eq]⟩
+      | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], rfl⟩
+      | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], rfl⟩
     obtain ⟨r_mss, s_mss, hmss, hsm_le, hrm_le⟩ := hmss
-    rw [hmss] at mssFor
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj mssFor)
-    obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
+    rw [← hmss] at mssFor
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj mssFor
+    obtain ⟨cg, hcg, hcg_mss, -, -, hcg_rec, -, -, -⟩ := congestion_opened_spec _ s1.send.iss .Partial hsm_le
     rw [hcg] at congestionOpened
     obtain rfl := ok_inj congestionOpened
     obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM _

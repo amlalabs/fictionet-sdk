@@ -16,7 +16,8 @@ namespace TcpEffect
 /-- `Tcp::host_open_active` as the translation writes it. -/
 theorem Tcp.host_open_active_eq
     {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64) (row : Std.Usize) (local_address : fictionet_core.addresses.Address) (local_port : Std.U16) (remote_address : fictionet_core.addresses.Address) (remote_port : Std.U16) :
-    fictionet_layer_tcp.Tcp.host_open_active memoryMemoryInst self now row local_address local_port remote_address remote_port =
+    fictionet_layer_tcp.Tcp.host_open_active memoryMemoryInst self now row
+      (local_address, local_port) (remote_address, remote_port) 0#u32 =
       ((do
       let o ← network_of local_address remote_address
       match o with

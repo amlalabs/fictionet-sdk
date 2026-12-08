@@ -127,7 +127,7 @@ theorem synAck_plainPast_after
             UInt8.ofNat (bytes.val.getD (seg.at.val + j) 0#u8).val) ∧
         after.recv.unacknowledged.val ≤ 1 ∧
         (after.timers.ack = seq.FAR ∨ 0 < after.recv.unacknowledged.val) ∧
-        after.ack_owed = true ∧ keptPeerFin after = none ∧ smss.val ≤ 1460 := by
+        after.ack_owed = true ∧ keptPeerFin after = none ∧ smss.val ≤ 65535 := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, markerKept, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg
@@ -427,7 +427,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
             { c.reports with
               urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
           after.reports.urgent_remaining.val = seg.urgent.val - 1) ∧
-        (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 1460 ∧
+        (seg.urgent.val < 2 → after.reports = c.reports) ∧ smss.val ≤ 65535 ∧
         offered.recv.fin = false ∧
         after.send = offered.send ∧ after.send_cold = offered.send_cold ∧
         after.agreed = offered.agreed ∧ after.keep_alive_ms = offered.keep_alive_ms ∧

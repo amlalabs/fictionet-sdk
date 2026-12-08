@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.ReceiveMss
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -203,7 +204,10 @@ theorem agree_synSent_shape {B E : Type}
       simp only [Bool.and_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ok.injEq] at hcg1 <;>
       exact hcg1.symm
   refine ⟨ours, i3, cg, mask, hours, ?_, hcg, ?_, hmaskd, hmaskl⟩
-  · unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at hi3 ⊢
+  · have hoursEq : ours = x.incarnation.agreed.receive_mss :=
+      ok_inj (hours.symm.trans (TcpEffect.receive_mss_eq bR bM eR eM x))
+    subst hoursEq
+    unfold arrive.Conn.send_mss_for arrive.Conn.receive_mss at hi3 ⊢
     exact hi3
   · rw [← hts1, ← hws']
     simp only [hsack, hcg1']

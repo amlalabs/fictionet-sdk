@@ -265,7 +265,7 @@ local macro "arrive_mpr" : tactic => `(tactic| (
       rw [slot, bind_ok]
       simp only [uncurry_apply_pair]
       rw [arrived, bind_ok]
-      simp only [uncurry_apply_pair]
+      simp only [uncurry_apply_pair, bind_ok]
       cases fields with
       | quiet state =>
         rcases state with state | state <;>
@@ -344,7 +344,8 @@ theorem of_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Ne
     {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
     (run : Run mem s network bytes syns ce now r s') :
     Tcp.take_general mem s network bytes syns ce now = ok (r, s') := by
-  unfold Tcp.take_general
+  unfold Tcp.take_general Tcp.take_general_with_mtu
+  simp only [↓reduceIte]
   cases run with
   | dropped clock decode => simp only [clock, decode, bind_ok]; rfl
   | ignored clock decode seg ignore => simp only [clock, decode, seg, ignore, bind_ok, ↓reduceIte]; rfl
@@ -404,8 +405,11 @@ local macro "arrive_mp" : tactic => `(tactic| (
         (.vacant slot)
     | some row =>
       try simp only [] at inner
-      obtain ⟨⟨reply', row'⟩, arrived, inner⟩ := bind_inv inner
+      obtain ⟨⟨row1, reply1⟩, arrivedPair, inner⟩ := bind_inv inner
       try simp only [uncurry_apply_pair] at inner
+      obtain ⟨⟨reply', row'⟩, arrived, hswap⟩ := bind_inv arrivedPair
+      try simp only [uncurry_apply_pair] at hswap
+      obtain ⟨rfl, rfl⟩ := pair_ok hswap
       obtain ⟨quiet, quietRun, inner⟩ := bind_inv inner
       obtain ⟨⟨t', tos', hop', tsVal'⟩, marks, inner⟩ := bind_inv inner
       obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := tuple6 inner
@@ -512,7 +516,8 @@ theorem to_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Ne
     {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
     (h : Tcp.take_general mem s network bytes syns ce now = ok (r, s')) :
     Run mem s network bytes syns ce now r s' := by
-  unfold Tcp.take_general at h
+  unfold Tcp.take_general Tcp.take_general_with_mtu at h
+  simp only [↓reduceIte] at h
   obtain ⟨⟨eff, s1⟩, clock, h⟩ := bind_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨dec, decode, h⟩ := bind_inv h
@@ -557,7 +562,8 @@ theorem take_general_step (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp
     Tcp.take_general mem s network bytes syns ce now =
       Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now } network bytes syns ce (TcpLayerStepClock.effNow s now) := by
   rw [← TcpLayerStepClock.stepped_eq]
-  unfold Tcp.take_general
+  unfold Tcp.take_general Tcp.take_general_with_mtu
+  simp only [↓reduceIte]
   rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.step_clock_stepped_eff]
 
 /-- After the found row's tick closes it and the second lookup finds none, a
@@ -585,7 +591,8 @@ theorem take_general_after_tick_no_match_eq
     (guard : rst = false ∨ ticked.owed_len ≠ Slice.len owed) :
     Tcp.take_general mem s net bytes syns ce now =
       Tcp.take_general mem ticked net bytes syns ce eff := by
-  unfold Tcp.take_general
+  unfold Tcp.take_general Tcp.take_general_with_mtu
+  simp only [↓reduceIte]
   simp only [clock, clockTicked, bind_ok, uncurry_apply_pair, decode, segment, keep,
     Bool.false_eq_true, ↓reduceIte, selected, tick, noMatch, view, readRst]
   rcases guard with hRst | hSpace
@@ -662,7 +669,8 @@ theorem take_general_row_eq
         let h5 : Tcp M Bf Rn Rw Ow ← Tcp.owe_with_ts mem (written s2 back row')
           ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
         ok (.Row at_, h5)) := by
-  unfold Tcp.take_general
+  unfold Tcp.take_general Tcp.take_general_with_mtu
+  simp only [↓reduceIte]
   simp only [clock, decode, seg, keep, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
   obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg
   cases sst

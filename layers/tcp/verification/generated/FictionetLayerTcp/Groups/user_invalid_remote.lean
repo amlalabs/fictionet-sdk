@@ -15,10 +15,14 @@ public import FictionetLayerTcp.Groups.congestion_Repair
 public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
+public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_CYCLE
+public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
+public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
+public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_IcmpReport_NONE
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
@@ -37,7 +41,6 @@ public import FictionetLayerTcp.Groups.user_Receive
 public import FictionetLayerTcp.Groups.ring_Ring_commit
 public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 public import FictionetLayerTcp.Groups.bound_of
-public import FictionetLayerTcp.Groups.user_Conn_mss_for
 public import FictionetLayerTcp.Groups.user_unspecified_remote
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -99,15 +102,15 @@ def user.Conn.open_active_refusal
       else ok none
   else ok (some user.CallError.ConnectionAlreadyExists)
 
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_active]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_active_with_mtu]:
     Source: 'layers/tcp/src/user.rs' -/
-def user.Conn.open_active
+def user.Conn.open_active_with_mtu
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (ends : conn.Ends) (now : Std.U64)
-  (generation : Std.U64) :
+  (generation : Std.U64) (mtu : Std.U32) :
   Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
   := do
   let o ← user.Conn.open_active_refusal self ends
@@ -144,12 +147,14 @@ def user.Conn.open_active
             now,
             generation
         }
-    let (i6, i7) ←
-      user.Conn.mss_for coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst ends.network
+    let local_mss ← conn.device_mss ends.network mtu
+    let default ←
+      match ends.network with
+      | fictionet_proto_tcp.segment.Network.V4 _ _ => ok conn.DEFAULT_MSS_V4
+      | fictionet_proto_tcp.segment.Network.V6 _ _ => ok conn.DEFAULT_MSS_V6
+    let send_mss ← seq.min64 default local_mss
     let c ←
-      congestion.Congestion.opened i7 self2.incarnation.send.iss
+      congestion.Congestion.opened send_mss self2.incarnation.send.iss
         congestion.Repair.Partial
     let self3 ←
       conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -167,7 +172,7 @@ def user.Conn.open_active
                     {
                       self2.incarnation.agreed
                         with
-                        send_mss := i7, receive_mss := i6
+                        send_mss, receive_mss := local_mss
                     },
                   recv :=
                     {
@@ -197,6 +202,21 @@ def user.Conn.open_active
     ok (core.result.Result.Ok (), { self3 with changed := true })
   | some e => ok (core.result.Result.Err e, self)
 
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_active]:
+    Source: 'layers/tcp/src/user.rs' -/
+def user.Conn.open_active
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (ends : conn.Ends) (now : Std.U64)
+  (generation : Std.U64) :
+  Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
+  := do
+  user.Conn.open_active_with_mtu coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst self ends now generation 0#u32
+
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_open_active]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.host_open_active
@@ -205,11 +225,13 @@ def Tcp.host_open_active
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (now : Std.U64) (row : Std.Usize)
-  (local_address : fictionet_core.addresses.Address) (local_port : Std.U16)
-  (remote_address : fictionet_core.addresses.Address) (remote_port : Std.U16) :
+  (p : (fictionet_core.addresses.Address × Std.U16))
+  (p1 : (fictionet_core.addresses.Address × Std.U16)) (mtu : Std.U32) :
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
+  let (local_address, local_port) := p
+  let (remote_address, remote_port) := p1
   let o ← network_of local_address remote_address
   match o with
   | none =>
@@ -260,14 +282,30 @@ def Tcp.host_open_active
                   fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                   { self1 with rows := t })
               | some c =>
-                let (r, c1) ←
-                  user.Conn.open_active
-                    memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
-                    { network, local_port, remote_port } now generation
-                match r with
+                let (c1, result) ←
+                  if mtu = 0#u32
+                  then
+                    do
+                    let (result1, c2) ←
+                      user.Conn.open_active
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        c { network, local_port, remote_port } now generation
+                    ok (c2, result1)
+                  else
+                    do
+                    let (result1, c2) ←
+                      user.Conn.open_active_with_mtu
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        c { network, local_port, remote_port } now generation
+                        mtu
+                    ok (c2, result1)
+                match result with
                 | core.result.Result.Ok _ =>
                   let t := row_mut_back (some c1)
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
@@ -331,14 +369,31 @@ def Tcp.host_open_active
                       fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                       { self1 with rows := t })
                   | some c1 =>
-                    let (r, c2) ←
-                      user.Conn.open_active
-                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        c1 { network, local_port, remote_port } now generation
-                    match r with
+                    let (c2, result) ←
+                      if mtu = 0#u32
+                      then
+                        do
+                        let (result1, c3) ←
+                          user.Conn.open_active
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            c1 { network, local_port, remote_port } now
+                            generation
+                        ok (c3, result1)
+                      else
+                        do
+                        let (result1, c3) ←
+                          user.Conn.open_active_with_mtu
+                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                            c1 { network, local_port, remote_port } now
+                            generation mtu
+                        ok (c3, result1)
+                    match result with
                     | core.result.Result.Ok _ =>
                       let t := row_mut_back (some c2)
                       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
@@ -358,15 +413,16 @@ def Tcp.host_open_active
               ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
                 self)
 
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_call]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_call_with_mtu]:
     Source: 'layers/tcp/src/lib.rs'
     Visibility: public -/
-def Tcp.host_call
+def Tcp.host_call_with_mtu
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall) :
+  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
+  (mtu : Std.U32) :
   Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
@@ -374,8 +430,8 @@ def Tcp.host_call
   match call with
   | fictionet_interface_streams.tcp.TcpHostCall.OpenActive row local_address
     local_port remote_address remote_port =>
-    Tcp.host_open_active memoryMemoryInst self1 now1 row local_address
-      local_port remote_address remote_port
+    Tcp.host_open_active memoryMemoryInst self1 now1 row (local_address,
+      local_port) (remote_address, remote_port) mtu
   | fictionet_interface_streams.tcp.TcpHostCall.OpenPassive row local_port
     bound =>
     Tcp.host_open_passive memoryMemoryInst self1 row local_port bound
@@ -395,5 +451,19 @@ def Tcp.host_call
     ok (tha, self1)
   | fictionet_interface_streams.tcp.TcpHostCall.Set «name» setting =>
     Tcp.host_set memoryMemoryInst self1 now1 «name» setting
+
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_call]:
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
+def Tcp.host_call
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (now : Std.U64) (call : fictionet_interface_streams.tcp.TcpHostCall) :
+  Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
+  := do
+  Tcp.host_call_with_mtu memoryMemoryInst self now call 0#u32
 
 end fictionet_layer_tcp

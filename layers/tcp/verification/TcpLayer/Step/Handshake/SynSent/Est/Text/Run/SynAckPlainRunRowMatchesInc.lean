@@ -121,7 +121,7 @@ theorem synAck_plain_after
             UInt8.ofNat (bytes.val.getD (seg.at.val + j) 0#u8).val) ∧
         after.recv.unacknowledged.val ≤ 1 ∧
         (after.timers.ack = seq.FAR ∨ 0 < after.recv.unacknowledged.val) ∧
-        after.ack_owed = true ∧ keptPeerFin after = none ∧ smss.val ≤ 1460 := by
+        after.ack_owed = true ∧ keptPeerFin after = none ∧ smss.val ≤ 65535 := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, markerKept, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg
@@ -327,7 +327,7 @@ theorem synAck_plainOut_after
             UInt8.ofNat (bytes.val.getD (seg.at.val + j) 0#u8).val) ∧
         after.recv.unacknowledged.val ≤ 1 ∧
         (after.timers.ack = seq.FAR ∨ 0 < after.recv.unacknowledged.val) ∧
-        after.ack_owed = true ∧ keptPeerFin after = none ∧ smss.val ≤ 1460 :=
+        after.ack_owed = true ∧ keptPeerFin after = none ∧ smss.val ≤ 65535 :=
   synAck_plainPast_after lwE hst hmax1 hearly0 hrbuf0 hrfin0 far hwf hvalid hbnd ackSet lifted good
     echoOk accepts noRst synSet room shiftOk hshiftC hfit hrun urgClear finOk (Or.inl htext) htext65 hackFar
     hunack

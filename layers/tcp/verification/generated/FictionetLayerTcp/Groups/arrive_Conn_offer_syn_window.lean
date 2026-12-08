@@ -22,6 +22,7 @@ public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.congestion_Cubic_INITIAL
+public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit_DEFAULT
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -67,9 +68,9 @@ def arrive.Conn.offer_syn_window
           }
     }
 
-/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::accept_syn]:
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::accept_syn_with_mtu]:
     Source: 'layers/tcp/src/user.rs' -/
-def user.Conn.accept_syn
+def user.Conn.accept_syn_with_mtu
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -77,7 +78,7 @@ def user.Conn.accept_syn
   assemble.Run)) (self : conn.Conn B E) (mss : Option Std.U16)
   (window_scale : Option Std.U8)
   (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
-  (ends : conn.Ends) (now : Std.U64) :
+  (ends : conn.Ends) (now : Std.U64) (mtu : Std.U32) :
   Result (conn.Conn B E)
   := do
   let i ← fictionet_proto_tcp.segment.pseudo_const ends.network
@@ -98,13 +99,14 @@ def user.Conn.accept_syn
           owes := true,
           now
       }
-  let i6 ←
+  let i6 ← conn.device_mss ends.network mtu
+  let i7 ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst self1.recv_buffer
-  let shift ← output.shift_for i6
-  let i7 ← lift (core.convert.num.FromU64U32.from seg.seq)
-  let i8 ← seq.CYCLE + i7
-  let i9 ← i8 + 1#u64
+  let shift ← output.shift_for i7
+  let i8 ← lift (core.convert.num.FromU64U32.from seg.seq)
+  let i9 ← seq.CYCLE + i8
+  let i10 ← i9 + 1#u64
   let self2 ←
     arrive.Conn.agree coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
@@ -115,12 +117,13 @@ def user.Conn.accept_syn
             {
               self1.incarnation
                 with
-                last_ack_sent := i9,
+                last_ack_sent := i10,
+                agreed := { self1.incarnation.agreed with receive_mss := i6 },
                 recv :=
                   {
                     self1.incarnation.recv
                       with
-                      next := i9, edge := i9, irs := i8, urgent := i9
+                      next := i10, edge := i10, irs := i9, urgent := i10
                   },
                 retrans :=
                   {
@@ -130,7 +133,7 @@ def user.Conn.accept_syn
                   },
                 challenge := conn.ChallengeLimit.DEFAULT,
                 recv_cold :=
-                  { self1.incarnation.recv_cold with consumed := i9 }
+                  { self1.incarnation.recv_cold with consumed := i10 }
             }
       } mss window_scale seg.stamps sack_permitted shift
   let b ←
@@ -143,7 +146,7 @@ def user.Conn.accept_syn
     if (b && b1) && b2
     then ok { self2.incarnation.agreed with ecn := conn.Ecn.On }
     else ok self2.incarnation.agreed
-  let i10 ← lift (core.convert.num.FromU64U16.from seg.window)
+  let i11 ← lift (core.convert.num.FromU64U16.from seg.window)
   let self3 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -161,9 +164,9 @@ def user.Conn.accept_syn
                   {
                     self2.incarnation.send
                       with
-                      window := i10,
+                      window := i11,
                       wl1 := self2.incarnation.recv.irs,
-                      max_window := i10
+                      max_window := i11
                   }
             }
       }

@@ -431,7 +431,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
         row.send.una = row.send.max ∧ row.incarnation.resend = conn.Resend.No ∧
         row.send.iss.val < row.send.una.val) ∨
       (r = .synAck ∧ row.send.next = row.send.iss)
-  | .receive_mss_ok => HasFourTuple row.state → row.agreed.receive_mss.val + 20 ≤ 1480
+  | .receive_mss_ok => HasFourTuple row.state →
+      row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network 0#u32
   | .path_room => ∀ e ∈ inc.proto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n
