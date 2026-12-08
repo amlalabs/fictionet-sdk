@@ -36,8 +36,6 @@ theorem after_fin_sent_spec {B E : Type}
       { row with incarnation.state := state } = row := by
     rw [← eq]
   cases value : row.incarnation.state <;> simp only
-  all_goals first
-    | rfl
-    | exact congrArg ok (unchanged _ value).symm
+  all_goals exact congrArg ok (unchanged _ value).symm
 
 end TcpEffect
