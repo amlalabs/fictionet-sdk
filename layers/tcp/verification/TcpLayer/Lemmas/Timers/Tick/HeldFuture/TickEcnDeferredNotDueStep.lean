@@ -722,7 +722,10 @@ theorem rowRecords_of_held_future
         u.of_armed (hstate ▸ f) (Or.inr hdef) hret (by rw [hretrans]) f hcase hs)
       (fun o => TcpLayerTopRowReads.synAckAck_of_step o hstate
         (fun h => by rw [protoEq] at h; exact h) (by rw [hsend]) (by rw [hsend])
-        hackm (by rw [hsend]))
+        hackm (by rw [hsend]) (congrArg conn.SendCold.first_syn_ack hsendCold)
+        (fun received _ _ => by
+          have clear := hold.2.1.syn_recv_unheld received
+          rw [hheld] at clear; cases clear))
       (fun o => TcpLayerTopRowReads.seatReads_of_same o hstate (by rw [hsend]) (by rw [hsend])
         hred hisn (by rw [hretrans]) (by rw [hcong]; exact id) (fun _ _ _ _ h => ⟨by rw [hrow1, hready], by
           have h' := TcpLayerTopRowReads.lastReductionOffset_append_noRed inc.agreed _ [release] h
