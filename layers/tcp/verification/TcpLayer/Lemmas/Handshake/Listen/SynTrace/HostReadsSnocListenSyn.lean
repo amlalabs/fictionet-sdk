@@ -245,7 +245,9 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     (fun i n tag t _ => donorFrame i n tag t) prefixFrame
   rw [records] at nextOk
   have frameHandoffs : HandOffsOk log cs' := by
-    apply (show HandOffsOk (log ++ []) cs' → HandOffsOk log cs' by rw [List.append_nil])
+    apply (show HandOffsOk (log ++ []) cs' → HandOffsOk log cs' by
+      rw [List.append_nil]
+      exact id)
     refine handOffsOk_append_non_handoff (M := []) oldHandoffs
       (fun _ _ _ _ _ _ next => by simpa only [List.append_nil] using next)
       (fun _ _ _ gone => nomatch gone) ?_ (fun i _ => held_eq_of_recordAt (fun n _ => hrec_pre i n)) ?_
@@ -257,9 +259,9 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       | some reading =>
         obtain ⟨previous', history'⟩ := reading
         simp only [now, Option.map_some, Option.some.injEq, Prod.mk.injEq] at same
-        exact ⟨previous', history', now, same.1, same.2.1, same.2.2⟩
-    · intro i n tag t recipient received r m hasNext atTag closes oldCurrent atRx receives c readIss iss issued
-      obtain ⟨previous, history, reading, _, rest⟩ := oldHandoffs i n tag t atTag closes
+        exact ⟨previous', history', rfl, same.1, same.2.1, same.2.2⟩
+    · intro i n tag t recipient received r m previous history hasNext atTag closes oldCurrent atRx receives c readIss iss issued
+      obtain ⟨earlier, earlierLog, reading, _, rest⟩ := oldHandoffs i n tag t atTag closes
       rw [oldCurrent] at reading
       obtain ⟨rfl, rfl⟩ := Option.some.inj reading
       obtain ⟨other, otherTag, _, _, _, otherRead, _, _, _, _, floor⟩ := rest hasNext
