@@ -164,8 +164,11 @@ theorem rowsWitnessAt_of_same_rows_same_hostLog
     RowsWitnessAt mem laws config key s' l' cs := by
   obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
   have hact_back : ∀ i row inc, ActiveRowInc mem laws s' cs l' i row inc →
-      ActiveRowInc mem laws s cs l i row inc := fun i row inc ha =>
-    ⟨(hslot_iff i row).mp ha.1, ha.2.1, ha.2.2.1, TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame.symm ha.2.2.2⟩
+      ActiveRowInc mem laws s cs l i row inc := by
+    intro i row inc active
+    obtain ⟨slot, live, last, matched⟩ := active
+    exact ⟨(hslot_iff i row).mp slot, live, last,
+      TcpLayerTopHandshakeSpecs.rowMatchesInc_of_toHostLog_eq hsame.symm matched⟩
   refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_⟩
   · rw [hsame]; exact hR
   · refine
