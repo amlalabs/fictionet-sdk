@@ -221,6 +221,49 @@ theorem proto_extendMany (c : Inc Message) (es : List (Ev Message)) :
 theorem own_extendMany (c : Inc Message) (es : List (Ev Message)) :
     (extendMany c es).own = c.own ++ es := rfl
 
+/-- An entry batch without a receive or donor close retains its host trace readings. -/
+theorem incOk_extendMany_tickTags_no_receive
+    {L : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat}
+    {pre : List (Inc Message)} {c : Inc Message} {E : List (Entry Message)}
+    (reads : RecReads cfgOf secret tolPpm cfg (subLog nm L) (cs nm)
+      (hostStaleOffer L cs nm) (hostHandedOff L cs nm))
+    (records : cs nm = pre ++ [c])
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E)
+    (noReceive : ∀ r m, Entry.received r m ∉ entries (E.map Ev.entry))
+    (ok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
+    let after := extendMany c (E.map Ev.entry)
+    let cs' := csAppend cs nm pre c (E.map Ev.entry)
+    let log := L ++ (E.map (tickTag c.pair)).map (HostEv.conn nm)
+    after.Ok cfgOf secret tolPpm cfg (hostStaleOffer log cs' nm after)
+      (hostHandedOff log cs' nm after) := by
+  intro after cs' log
+  have count : (subLog nm L).length = total pre + c.own.length := by
+    have length := congrArg List.length reads.ownEvents
+    rw [records] at length
+    simpa [total] using length
+  have updated : cs' nm = pre ++ [after] := by simp [cs', csAppend, after]
+  have currentFrame (i n : Nat) :
+      (current (cs' n) (subLog n (L.take i)).length).map key =
+      (current (cs n) (subLog n (L.take i)).length).map key := by
+    by_cases named : n = nm
+    · subst n
+      rw [updated, records]
+      apply current_key_extendMany
+      rw [← count]
+      exact subLog_take_length_le nm L i
+    · rw [show cs' n = cs n by simp [cs', csAppend, named]]
+  refine incOk_extendOwn_no_receive records updated reads rfl rfl rfl rfl
+    rfl noReceive complete ?_ currentFrame ok
+  intro j donor x time _ outside found closes _
+  change (L ++ (E.map (tickTag c.pair)).map (HostEv.conn nm))[j]? = _ at found
+  rw [List.getElem?_append_right outside] at found
+  obtain ⟨tag, present, same⟩ := List.mem_map.mp (List.mem_of_getElem? found)
+  obtain rfl := (HostEv.conn.inj same).2
+  obtain ⟨e, member, rfl⟩ := List.mem_map.mp present
+  exact (ordinary time ((Ev.entry.inj closes) ▸ member)).elim
+
 /-- **The entries of a timer tick.** Record `nm`'s connection logs are
 `pre ++ [c]`, `c` for the pair `p`. Appending the record's events for the
 quiet entries `E`, all at a time `t` no earlier than any event of `L`,
@@ -246,35 +289,12 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
   subst hp
   -- the protocol events of `E` send and receive no segment
   have hEnt := nonTxRx_of_quiet hok hEq
-  let xs := E.map (tickTag c.pair)
   let after := extendMany c (E.map Ev.entry)
-  let cs' := csAppend cs nm pre c (E.map Ev.entry)
-  have recordReads := hR.1 nm hnm
-  have length : (subLog nm L).length = total pre + c.own.length := by
-    have count := congrArg List.length recordReads.ownEvents
-    rw [hcs] at count
-    simpa [total] using count
-  have currentFrame (i n : Nat) :
-      (current (cs' n) (subLog n (L.take i)).length).map key =
-      (current (cs n) (subLog n (L.take i)).length).map key := by
-    by_cases named : n = nm
-    · subst n
-      rw [show cs' nm = pre ++ [after] by simp [cs', csAppend, after], hcs]
-      apply current_key_extendMany
-      rw [← length]
-      exact subLog_take_length_le nm L i
-    · rw [show cs' n = cs n by simp [cs', csAppend, named]]
-  have ordinaryTag (x : Tagged Message) (mem : x ∈ xs) (u : Nat) :
+  have ordinaryTag (x : Tagged Message) (mem : x ∈ E.map (tickTag c.pair)) (u : Nat) :
       x.ev ≠ .entry (.wire (.closed u .handOff)) := by
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp mem
     intro same
     exact ordinary u (by rwa [← Ev.entry.inj same])
-  have ordinarySuffix : ∀ n x u, HostEv.conn n x ∈ xs.map (HostEv.conn nm) →
-      x.ev ≠ .entry (.wire (.closed u .handOff)) := by
-    intro n x u mem
-    obtain ⟨y, hy, same⟩ := List.mem_map.mp mem
-    obtain rfl := (HostEv.conn.inj same).2
-    exact ordinaryTag y hy u
   have noReceive : ∀ r m, Entry.received r m ∉ entries (E.map Ev.entry) := by
     intro r m mem
     rcases mem_entries mem with before | ⟨_, _, _, impossible⟩
@@ -283,12 +303,8 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
       subst e
       exact (hEq (.received r m) member : False)
     · cases impossible
-  have okAfter := incOk_extendOwn_no_receive hcs
-    (show cs' nm = pre ++ [after] by simp [cs', csAppend, after]) recordReads
-    rfl rfl rfl rfl rfl noReceive
-    complete (fun j n x t _ outside got closes _ => by
-      rw [List.getElem?_append_right outside] at got
-      exact (ordinarySuffix n x t (List.mem_of_getElem? got) closes).elim) currentFrame hok
+  have okAfter := incOk_extendMany_tickTags_no_receive
+    (hR.1 nm hnm) hcs complete ordinary noReceive hok
   have sameIss : (sndState after.agreed after.proto).iss = (sndState c.agreed c.proto).iss := by
     change (sndState c.agreed (extendMany c (E.map Ev.entry)).proto).iss = _
     rw [proto_extendMany, sndState_append_nonTxRx]
