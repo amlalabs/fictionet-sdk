@@ -413,7 +413,16 @@ macro "proc_ss" : tactic => `(tactic| first
   | exact Or.inl (by intro h0; simp only [h0, reduceCtorEq] at *)
   | exact Or.inr (by intro h0; simp only [h0, reduceCtorEq] at *))
 
-/-- `ProcOut` with no queued report gives the host step. -/
+/-- The `handoffIssued` premise of `arrive_process_step_rel_of_out`, from a state fact in
+scope (only a SYN-RECEIVED row holds an inherited sequence floor) or from the hypotheses. -/
+macro "proc_issued" : tactic => `(tactic| first
+  | (refine Or.inl ?_; intro h0; simp only [h0, reduceCtorEq] at *; done)
+  | (refine Or.inl ?_; assumption)
+  | assumption)
+
+/-- `ProcOut` with no queued report gives the host step. A SYN-RECEIVED row that still
+holds the sequence floor of a TIME-WAIT hand-off has issued its ISS before the arrival
+(`handoffIssued`): the arrival clears the floor (`ProcRowOk.from_tw_clear`). -/
 theorem arrive_process_step_rel_of_out
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -451,12 +460,21 @@ theorem arrive_process_step_rel_of_out
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss)
+    (handoffIssued : row.state ≠ .SynReceived ∨
+      (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
     TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r l es t t := by
+  have issued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none := by
+    intro inherited
+    have active : ActiveRowInc mem laws s cs l at_ row inc :=
+      ⟨hslot, fun closed => by rw [closed] at hft; exact hft, by rw [hcs_nm]; simp, hmatch0⟩
+    rcases handoffIssued with notSynReceived | earlier
+    · exact (notSynReceived (hRows.reopen_saved_sync at_ row inc active inherited).1).elim
+    · exact earlier inherited
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
@@ -475,7 +493,7 @@ theorem arrive_process_step_rel_of_out
         have h2 := TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes)
           (key := key) l now
         rw [← hrel.clock_inv.clock_eq] at h2
-        exact h2) hss) hout.ok
+        exact h2) hss) hout.ok issued
   intro hnone e he r hr
   obtain ⟨n, hn, -⟩ := hout.rest_reports e he r hr
   rw [hnone] at hn
