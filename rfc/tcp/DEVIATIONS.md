@@ -187,6 +187,16 @@ Kinds:
 - **Kind:** Chooses.
 - **Goes away:** no.
 
+## A TIME-WAIT donor checks for negotiated Timestamps before answering a SYN
+
+- **Does:** on the TIME-WAIT receive path for a bare SYN eligible for
+  handoff, a donor that negotiated Timestamps discards a SYN missing that
+  option. This applies whenever the donor keeps the connection.
+- **RFC 7323 section 3.2:** a connection that negotiated Timestamps should
+  silently discard segments missing the option, aside from RST.
+- **Kind:** Chooses.
+- **Goes away:** no.
+
 ## Octets past a kept FIN are not held and not reported
 
 - **Does:** after an out-of-order FIN is kept, text at or past the FIN's

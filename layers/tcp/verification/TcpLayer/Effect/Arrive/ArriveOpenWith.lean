@@ -95,7 +95,7 @@ theorem arrive_open_with_eq (row : conn.Conn B E)
     (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok answer)
     (crossing : arrive.Conn.crossing_awaited iR iM eR eM row = ok crossed) :
     arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers =
-      (if timeWaitSynDiscard row seg answer then ok (.None, row) else do
+      (if timeWaitSynDiscard row seg answer then ok (arrive.Reply.None, row) else do
         let (reply, row1) ←
           if withOptions row decoded seg ce then
             arrive.Conn.arrive_open_general_with iR iM eR eM row seg bytes decoded.options.sack
@@ -118,6 +118,10 @@ theorem arrive_open_with_eq (row : conn.Conn B E)
           cases timestamp : seg.stamps <;>
           simp [timeWaitSynDiscard, agreement, timestamp, bind_ok, uncurry_apply_pair,
             core.option.Option.is_none]
+        all_goals
+          have unchanged (stamp : conn.Stamps) (same : row.incarnation.agreed.stamps = stamp) :
+              { row with incarnation.agreed.stamps := stamp } = row := by rw [← same]
+          exact unchanged _ agreement
   rw [bind_ok]
   simp only [uncurry_apply_pair]
   split
@@ -253,14 +257,15 @@ theorem arrive_open_with_to_run {row : conn.Conn B E}
     obtain ⟨⟨reply1, row1⟩, path, h⟩ := Library.bind_ok_inv h
     simp only [uncurry_apply_pair] at h
     have path' := (path_eq iR iM eR eM).mp path
-    cases crossed
-    · simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .opened fresh discard crossingRead path'
-    · simp only [↓reduceIte] at h
+    by_cases awaits : crossed = true
+    · simp only [awaits, ↓reduceIte] at h
       obtain ⟨row2, synAck, h⟩ := Library.bind_ok_inv h
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .crossed fresh discard crossingRead path' synAck
+      exact .crossed fresh discard (crossingRead.trans (congrArg ok awaits)) path' synAck
+    · have quiet := Bool.eq_false_iff.mpr awaits
+      simp only [quiet, Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+      exact .opened fresh discard (crossingRead.trans (congrArg ok quiet)) path'
   · rw [arrive_open_with_eq iR iM eR eM row decoded seg bytes ce twOffers fresh crossingRead, discard] at h
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
     exact .discarded fresh discard
