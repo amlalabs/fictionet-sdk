@@ -103,10 +103,13 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     (act : RxAction) (ceHon throttled : Bool)
     (hact : act = .dropSilent ∨ act = .replyAck)
+    (ordinary : act = .replyAck → passiveSynRetry inc.agreed inc.proto
+      (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
+        act ceHon rs.queued none throttled) = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log)
       (openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -161,7 +164,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp M Bf Rn Rw Ow) with
         reports_owed := (owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
     hRel hR hRows hNB hDue hslot hft (by rw [hsr]; intro h0; cases h0)
-    (by rw [env.phase]; intro h0; cases h0) hcs_nm hm (hact.symm)
+    (by rw [env.phase]; intro h0; cases h0) hcs_nm hm hact.symm ordinary
     hnc
     (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
     hxt hb hfits hretR hdisp hchallenge
