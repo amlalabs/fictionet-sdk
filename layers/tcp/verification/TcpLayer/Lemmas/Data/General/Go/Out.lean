@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Data.General.Go.Log
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Host.ArriveProcessStepRel
+import TcpLayer.Lemmas.Data.General.Proc.Host.HandoffIssued
 import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
@@ -422,7 +423,10 @@ macro "proc_issued" : tactic => `(tactic| first
 
 /-- `ProcOut` with no queued report gives the host step. A SYN-RECEIVED row that still
 holds the sequence floor of a TIME-WAIT hand-off has issued its ISS before the arrival
-(`handoffIssued`): the arrival clears the floor (`ProcRowOk.from_tw_clear`). -/
+(`handoffIssued`): the arrival clears the floor (`ProcRowOk.from_tw_clear`). The floor is
+held from the hand-off, the ISS issued when the <SYN,ACK> is pulled, so this is a fact of
+the arrival, not of the row: a SYN-RECEIVED step gives it from the ACK it took
+(`TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack`). -/
 theorem arrive_process_step_rel_of_out
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -468,13 +472,8 @@ theorem arrive_process_step_rel_of_out
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
     TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r l es t t := by
-  have issued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none := by
-    intro inherited
-    have active : ActiveRowInc mem laws s cs l at_ row inc :=
-      ⟨hslot, fun closed => by rw [closed] at hft; exact hft, by rw [hcs_nm]; simp, hmatch0⟩
-    rcases handoffIssued with notSynReceived | earlier
-    · exact (notSynReceived (hRows.reopen_saved_sync at_ row inc active inherited).1).elim
-    · exact earlier inherited
+  have issued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none :=
+    TcpLayerTopDataGeneralProcHost.handoffIssued_of_state hRows hslot hft hcs_nm hmatch0 handoffIssued
   have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
     have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
