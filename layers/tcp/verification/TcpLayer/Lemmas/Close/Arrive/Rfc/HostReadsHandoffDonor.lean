@@ -6,11 +6,13 @@ import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.HostReadsSnocListenSyn
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
+import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable TcpLayerTopHandshakeReclaim
 open TcpLayerTopHandshakeHostLog (subLog_snoc_eq subLog_snoc_ne awaitsAt_snoc_ne
-  current_snoc_own_extend_le current_append_right current_end stateOf_snoc_own_extend_le totalOwn
+  current_snoc_own_extend_le current_append_left current_append_right current_end incAt_append_left
+  stateOf_snoc_own_extend_le totalOwn
   totalOwn_append totalOwn_cons totalOwn_nil)
 
 set_option autoImplicit false
@@ -465,5 +467,76 @@ theorem hostReads_finish_handoff {Secret : Type} {cfgOf : Secret → LocalConfig
   · exact time e old timestamp clockRead
   · obtain rfl := List.mem_singleton.mp donorClose
     exact (Option.some.inj clockRead).symm.le
+
+section Rows
+
+open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv TcpLayerTopCloseArriveReopen
+open TcpProtoSpec.HostCalls
+
+variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
+  {config : memory.Config} {tcpKey : Array U8 32#usize}
+  {host final : Tcp M B E R O} {donor listener : Usize}
+  {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+  {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+  {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
+  {cs after : Nat → List (Inc Msg)} {l ld lf : List (CallsEv Msg)}
+
+/-- The paired writes carry the earlier inherited sequence floors and install
+the selected donor's floor on the newly accepted listener. -/
+theorem handoff_floor_after
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (rows : RowsInv mem laws config tcpKey host cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    {donorPre listenerPre : List (Inc Msg)} {prevInc waiting opened : Inc Msg}
+    {close receive : Tagged Msg} {bound : conn.Bound}
+    (donorNamed : slotRecordId donor previous ∈ names (toHostLog l))
+    (listenerNamed : slotRecordId listener next ∈ names (toHostLog l))
+    (donorRecord : cs (slotRecordId donor previous) = donorPre ++ [prevInc])
+    (listenerRecord : cs (slotRecordId listener next) = listenerPre ++ [waiting])
+    (listenerAfter : after (slotRecordId listener next) = listenerPre ++ [opened])
+    (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
+    (donorLog : toHostLog ld = toHostLog l ++ [.conn (slotRecordId donor previous) close])
+    (listenerLog : toHostLog lf = toHostLog ld ++ [.conn (slotRecordId listener next) receive])
+    (otherAfter : ∀ n, n ≠ slotRecordId listener next →
+      after n = csSnoc cs (slotRecordId donor previous) donorPre prevInc close.ev n)
+    (receipt : HostHandoffAtOffset (toHostLog lf) after (slotRecordId listener accepted)
+      (total listenerPre) opened)
+    (boundary : receipt.index = (toHostLog l).length)
+    (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
+      (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) :
+    HandoffIsnFloor mem laws final after lf := by
+  have append : toHostLog lf = toHostLog l ++
+      [.conn (slotRecordId donor previous) close, .conn (slotRecordId listener next) receive] := by
+    rw [listenerLog, donorLog, List.append_assoc]
+    rfl
+  have length : (toHostLog lf).length = (toHostLog l).length + 2 := by rw [append]; simp
+  refine handoffIsnFloor_append_cases rows.handoff_isn_floor rows.handOffs_complete append
+    (fun _ _ _ _ atTag closes => handoff_prior_donor_current reads donorNamed listenerNamed donorRecord
+      listenerRecord listenerAfter otherAfter listenerEntries atTag closes)
+    ?_ (AcceptedHandoff.floor_at_new_pair mem run receipt boundary length donorFloor)
+  intro j row inc active i donorId oldClose time oldReceive atTag closes paired chosen
+  rcases AcceptedHandoff.slot_cases mem run active.1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨nd, nl, _⟩
+  · exact (active.2.1 run.donor_closed).elim
+  · rw [AcceptedHandoff.listener_record_id mem run] at paired chosen
+    have earlier := handoff_prior_listener_index reads listenerNamed listenerRecord listenerEntries
+      atTag closes paired
+    rw [listenerAfter, incAt_append_left listenerPre [opened] earlier] at chosen
+    have member := incAt_mem _ _ _ chosen
+    have oldReads := (reads.1 _ listenerNamed).2.1
+    rw [listenerRecord] at oldReads
+    have endedBefore := Uniq.ended_of_mem_init_linked listenerPre waiting oldReads inc member
+    exact (Bool.false_ne_true (active.2.2.2.not_ended.symm.trans endedBefore)).elim
+  · have otherDonor := TcpLayerTopFrameHost.other_id_ne j row nd
+    have otherListener := TcpLayerTopFrameHost.other_id_ne j row nl
+    have others (n : Nat) (ne : n ≠ slotRecordId donor previous) :
+        csSnoc cs (slotRecordId donor previous) donorPre prevInc close.ev n = cs n :=
+      ite_eq_right ne
+    have old := AcceptedHandoff.active_other_before mem run donorLog listenerLog others otherAfter nd nl active
+    rw [otherAfter _ otherListener, others _ otherDonor] at chosen
+    exact ⟨j, row, inc, old, rfl, rfl, id, chosen⟩
+
+end Rows
 
 end TcpLayerTopCloseArriveHandoff
