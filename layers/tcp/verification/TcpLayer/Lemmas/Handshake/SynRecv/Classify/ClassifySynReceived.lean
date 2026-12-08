@@ -324,7 +324,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       cases hback : TcpLayerReturnsToListen.returnsToListen c with
       | true =>
         -- Opened passively, the user has not called CLOSE: back to LISTEN.
-        have hrel : relistens a p = true := by rw [env.relistens_row, hback]; rfl
+        have hrel : relistens a p = true := env.relistens_row.trans hback
         have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
         obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hpas_c hback
         refine Outcome.toListenPassive hrep ?_ hop
@@ -336,7 +336,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         simp [hrel, openRx]
       | false =>
         -- Opened actively, or closed by the user: the connection is reset.
-        have hrel : relistens a p = false := by rw [env.relistens_row, hback]; rfl
+        have hrel : relistens a p = false := env.relistens_row.trans hback
         obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hact_c hback
         refine Outcome.reset hrep ?_ hq hrs hback
           ⟨hc1, hcold, m, rs', hc1', hm, hr1, hr2⟩ (crossRst _ rfl)
@@ -504,7 +504,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
             cases hback : TcpLayerReturnsToListen.returnsToListen c with
             | true =>
               -- Opened passively, the user has not called CLOSE: back to LISTEN.
-              have hrel : relistens a p = true := by rw [env.relistens_row, hback]; rfl
+              have hrel : relistens a p = true := env.relistens_row.trans hback
               have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
               obtain ⟨rs', hsy2, hr1, hr2⟩ := hpascase hback
               rw [hsy1] at hsy2
@@ -517,7 +517,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
             | false =>
               -- Opened actively, or closed by the user: the crossing mark, then the
               -- challenge ACK (RFC 5961 section 4.2).
-              have hrel : relistens a p = false := by rw [env.relistens_row, hback]; rfl
+              have hrel : relistens a p = false := env.relistens_row.trans hback
               obtain ⟨_, _, _, unaBound, _, _⟩ := send_bounds env
               have hI : c.incarnation.send.iss.val < 2 ^ 62 := by
                 rw [← env.una_iss]; exact unaBound

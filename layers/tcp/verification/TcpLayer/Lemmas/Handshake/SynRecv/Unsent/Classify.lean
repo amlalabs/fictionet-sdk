@@ -225,7 +225,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           (sr_rst_at rb key a p _ _ hrs hq hact)
       cases hback : TcpLayerReturnsToListen.returnsToListen c with
       | true =>
-        have hrel : relistens a p = true := by rw [env.relistens_row, hback]; rfl
+        have hrel : relistens a p = true := env.relistens_row.trans hback
         have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
         obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hpas_c hback
         refine UnsentOutcome.toListenPassive hrep ?_ hop
@@ -235,7 +235,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         refine hunproc .toListen false (by decide) (hactOk _ ?_)
         simp [hrel, openRx]
       | false =>
-        have hrel : relistens a p = false := by rw [env.relistens_row, hback]; rfl
+        have hrel : relistens a p = false := env.relistens_row.trans hback
         obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hact_c hback
         refine UnsentOutcome.reset hrep ?_ hback ⟨hc1, hcold, m, rs', hc1', hm, hr1, hr2⟩
         refine hunproc .reset false (by decide) (hactOk _ ?_)
@@ -374,7 +374,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     obtain ⟨hpascase, -⟩ := arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
     cases hback : TcpLayerReturnsToListen.returnsToListen c with
     | true =>
-      have hrel : relistens a p = true := by rw [env.relistens_row, hback]; rfl
+      have hrel : relistens a p = true := env.relistens_row.trans hback
       have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
       obtain ⟨rs', hsy2, hr1, hr2⟩ := hpascase hback
       rw [hrow] at hsy2
@@ -388,7 +388,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           (sr_syn_listen rb key a p _ _ hrel hrs hss rfl))
     | false =>
       -- The challenge ACK (RFC 5961 section 4.2); no crossing mark, SND.MAX = ISS.
-      have hrel : relistens a p = false := by rw [env.relistens_row, hback]; rfl
+      have hrel : relistens a p = false := env.relistens_row.trans hback
       obtain ⟨cc, hcc1, hmark⟩ := arrive_open_syn_active_run iR iM eR eM c sg hst hback env.iss_lt
       have hsy2 : arrive.Conn.arrive_open_syn iR iM eR eM c sg =
           ok (if cc.incarnation.ack_owed then { cc with owes := true } else cc) := by
