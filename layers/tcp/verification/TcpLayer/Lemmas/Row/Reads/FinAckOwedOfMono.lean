@@ -54,27 +54,17 @@ without touching them. So no segment of such a row carries SACK blocks (`sack_bl
 def ClosingTwEarly {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.state = .Closing ∨ row.state = .TimeWait → row.early.len = 0#usize
 
-/-- RFC 5681 section 3.1: "if the SYN or SYN/ACK is lost, the initial window
-used by a sender after a correctly transmitted SYN MUST be one segment". A
-SYN-RECEIVED row whose log shows a lost SYN or SYN,ACK (`synLost`) has a
-window of at most one SMSS, and so has a row about to send its SYN,ACK again
-(SND.NXT = ISS with a SYN,ACK already sent): a SYN,ACK goes only at SND.NXT =
-ISS (`plan_syn_received`), and after the first one only the RTO of the
-SYN,ACK pulls SND.NXT back to ISS, setting the window to one SMSS
-(`congestion.timeout`). A crossing SYN on a SYN-SENT row whose SYN was resent
-opens the window at one SMSS (`agree`, `RowRecovery.syn_resent_timeout`).
-A SYN,ACK sent has moved SND.MAX past the ISS. -/
+/-- A SYN-RECEIVED row that retransmitted a handshake segment on the wire has
+a window of at most one SMSS. A sent SYN-ACK moved SND.MAX past the ISS. -/
 def SynRecvLost {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   row.state = .SynReceived →
     ((ourSyns inc.proto).any (·.isSynAck) = true → row.send.iss.val < row.send.max.val) ∧
-    ((synLost inc.proto = true ∨
-      (row.send.next = row.send.iss ∧ (ourSyns inc.proto).any (·.isSynAck) = true)) →
+    (synLost inc.proto = true →
       row.congestion.cwnd.val ≤ row.congestion.mss.val)
 
 /-- A FIN-WAIT-1 or CLOSING row whose SYN is unacknowledged (SND.UNA = ISS, a CLOSE in
 SYN-RECEIVED, then the peer's FIN) keeps the congestion state of SYN-RECEIVED (`SynUnackedCong`) and,
-when its log shows a lost SYN or SYN,ACK or it is about to send its SYN,ACK
-again, a window of one SMSS (RFC 5681 section 3.1, as `SynRecvLost`). CLOSE
+when its log shows a lost SYN or SYN,ACK, a window of one SMSS (RFC 5681 section 3.1, as `SynRecvLost`). CLOSE
 leaves the congestion state; a duplicate ACK needs SND.UNA > ISS (`arrive.rs`,
 RFC 5681 section 2), so fast recovery does not start and no previous loss window
 opens; the RTO sets one SMSS; a Packet Too Big lowers SMSS and the window
@@ -82,22 +72,19 @@ together (`lowered_before_data` at SND.UNA = ISS, `icmp.rs`). -/
 def Fw1SynCong {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   (row.state = .FinWait1 ∨ row.state = .Closing) → row.send.una = row.send.iss →
     SynUnackedCong row ∧
-    ((synLost inc.proto = true ∨
-      (row.send.next = row.send.iss ∧ (ourSyns inc.proto).any (·.isSynAck) = true)) →
+    (synLost inc.proto = true →
       row.congestion.cwnd.val ≤ row.congestion.mss.val)
 
-/-- In SYN-RECEIVED, FIN-WAIT-1 and CLOSING with our SYN unacknowledged
-(SND.UNA = ISS), a <SYN,ACK> the log owes on a row whose SYN has gone is owed
-with an ACK. The arrivals that demand a <SYN,ACK>
-are LISTEN's SYN and the reopen SYN, which leave SND.MAX = ISS
-(`start_sending`), and SYN-SENT's crossing SYN, which sets `ack_owed` (RFC 9293
-section 3.10.7.3, fourth check). The first segment sent after the demand
-answers it (`owedStep`), and every `ack_owed := false` either sends a segment
-or leaves the four-tuple states (`to_listen`, `close_row`). -/
+/-- The first crossing SYN,ACK carries an ACK. After a wire SYN,ACK, while
+the row remains in SYN-RECEIVED, a set ACK flag
+comes from an ordinary ACK still present in the reply queue. -/
 def SynAckAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   SynUnackedState row.state → row.send.una = row.send.iss →
-    Reply.synAck ∈ owedReplies inc.agreed inc.proto →
-    row.send.max = row.send.iss ∨ row.ack_owed = true
+    (Reply.synAck ∈ owedReplies inc.agreed inc.proto → row.send_cold.first_syn_ack = .Owed →
+      row.send.max = row.send.iss ∨ row.ack_owed = true) ∧
+    (row.send.max ≠ row.send.iss → row.send_cold.first_syn_ack = .Gone →
+      row.state = .SynReceived → row.ack_owed = true →
+      ∃ n, Reply.ack n ∈ owedReplies inc.agreed inc.proto)
 
 /-- Only the first SYN,ACK after a crossing SYN is exempt from the retransmission
 limit. Once a SYN,ACK has gone, another owed SYN,ACK is an ordinary retransmission.
@@ -106,7 +93,7 @@ unacknowledged. -/
 def FirstSynAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state →
     (SynUnackedState row.state → row.send.una = row.send.iss →
-      row.send.iss.val < row.send.max.val → Reply.synAck ∈ owedReplies inc.agreed inc.proto →
+      row.send.iss.val < row.send.max.val →
       row.send_cold.first_syn_ack =
         (if (ourSyns inc.proto).any (·.isSynAck) then conn.FirstSynAck.Gone else .Owed)) ∧
     (row.send_cold.first_syn_ack = conn.FirstSynAck.Owed → row.state ≠ .SynSent ∧
@@ -210,11 +197,12 @@ theorem synAckAck_of_acked {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- A row whose SYN has not gone (`start_sending`: LISTEN's SYN, the reopen SYN). -/
 theorem synAckAck_of_max {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : row.send.max = row.send.iss) : SynAckAckOwed row inc := fun _ _ _ => Or.inl h
+    (h : row.send.max = row.send.iss) : SynAckAckOwed row inc := fun _ _ => ⟨fun _ _ => .inl h, fun past => (past h).elim⟩
 
 /-- A row that owes an ACK (the crossing SYN). -/
 theorem synAckAck_of_ack {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : row.ack_owed = true) : SynAckAckOwed row inc := fun _ _ _ => Or.inr h
+    (h : row.ack_owed = true) (first : row.send_cold.first_syn_ack = .Owed) : SynAckAckOwed row inc :=
+  fun _ _ => ⟨fun _ _ => .inr h, fun _ gone => conn.FirstSynAck.noConfusion (gone.symm.trans first)⟩
 
 theorem seatReads_of_lt {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : row.ecn.reduced_until.val < seq.CYCLE.val)

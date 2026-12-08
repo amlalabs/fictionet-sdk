@@ -59,7 +59,7 @@ Through the frame (`TcpLayerTopFrame.rowMatchesInc_frame`): the arrival is of cl
 
 /-- The row parts a non-process arrival on an open row writes: the owed ACK, the Timestamps
 echo and the ECN echo. -/
-def quietRxParts : List Part := [.ackOwed, .tsRecent, .lastAckSent, .ecnState, .recvColdInvalidAck]
+def quietRxParts : List Part := [.sendNext, .ackOwed, .tsRecent, .lastAckSent, .ecnState, .recvColdInvalidAck]
 
 theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -71,7 +71,6 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hft : HasFourTuple row.state)
     (hm : RowMatchesInc lwB lwE l nm row inc)
     (hact : IsNonProcessReply x.d.action)
-    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
@@ -80,7 +79,9 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hrwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (hrn : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next)
     (hack_mono : row.ack_owed = true → row'.ack_owed = true)
-    (hreply_ack : x.d.action = .replyAck → row'.ack_owed = true ∧ row.state ≠ .SynSent)
+    (reply : (row'.send.next = row.send.next ∧ (x.d.action = .replyAck →
+      passiveSynRetry inc.agreed inc.proto x = false ∧ row'.ack_owed = true ∧ row.state ≠ .SynSent)) ∨
+      Fld.owed_sync.holds lwB lwE l nm row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m)]))
     (hrow : ∀ p, p ∉ quietRxParts → p.Same row row')
     (hecn_kept : row'.ecn.cwr_owed = row.ecn.cwr_owed ∧
       row'.ecn.reduced_until = row.ecn.reduced_until ∧ row'.ecn.timer_hold = row.ecn.timer_hold)
@@ -320,35 +321,37 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     exact he9 hntw i x0 m0 hi hpr hece hmay hred c hc hcw
       (fun j hij hjlt e' hj => hnote j hij (by simp; omega) e' (by rw [getElem?_snoc_lt hjlt]; exact hj))
   case owed_sync =>
-    dsimp only [Fld.holds, appendOwn_agreed]
-    intro _ r hr
-    have hrN : row'.recv.next = row.recv.next := same .recvNext
-    have hrE : row'.recv.edge = row.recv.edge := same .recvEdge
-    have hsendA' (hsendA : row.send.next = row.send.max ∧ row.send.una = row.send.max ∧
-        row.incarnation.resend = conn.Resend.No ∧ row.send.iss.val < row.send.una.val) :
-        row'.send.next = row'.send.max ∧ row'.send.una = row'.send.max ∧
-          row'.incarnation.resend = conn.Resend.No ∧ row'.send.iss.val < row'.send.una.val := by
-      rw [same .sendNext, same .sendMax, same .sendUna, same .resend, same .sendIss]; exact hsendA
-    have hsyn' (hn : row.send.next = row.send.iss) : row'.send.next = row'.send.iss := by
-      rw [same .sendNext, same .sendIss]; exact hn
-    rw [hp1] at hr
-    rcases hact with hrep | hdrop
-    · rw [owedReplies_snoc_ordinaryAck _ _ _ hrep (ordinary hrep), List.mem_append, List.mem_singleton] at hr
-      rcases hr with hr0 | rfl
-      · rcases hm.owed_sync hft r hr0 with ⟨n, rfl, ha, hle⟩ | ⟨rfl, ha, hsendA⟩ | ⟨rfl, hn⟩
-        · exact Or.inl ⟨n, rfl, hack_mono ha, by rw [hrN, hrE]; exact hle⟩
-        · exact Or.inr (Or.inl ⟨rfl, hack_mono ha, hsendA' hsendA⟩)
-        · exact Or.inr (Or.inr ⟨rfl, hsyn' hn⟩)
-      · obtain ⟨ha', hne_ss0⟩ := hreply_ack hrep
-        obtain ⟨rs, hrs, hnext, -⟩ := hm.rcv_sync hft hne_ss0
-        have hrn_eq := hrn rs hrs
-        exact Or.inl ⟨x.d.rcvNxt, rfl, ha', by rw [hrn_eq, hnext, hrN]; simp [le32],
-          by rw [hrn_eq, hnext, hrN, hrE]; exact TcpLayerTopInv.owedWindow_self _ _ hrwin⟩
-    · rw [owedReplies_snoc_dropSilent _ _ _ hdrop] at hr
-      rcases hm.owed_sync hft r hr with ⟨n, rfl, ha, hle⟩ | ⟨rfl, ha, hsendA⟩ | ⟨rfl, hn⟩
-      · exact Or.inl ⟨n, rfl, hack_mono ha, by rw [hrN, hrE]; exact hle⟩
-      · exact Or.inr (Or.inl ⟨rfl, hack_mono ha, hsendA' hsendA⟩)
-      · exact Or.inr (Or.inr ⟨rfl, hsyn' hn⟩)
+    obtain ⟨cursor, ordinary⟩ | tracked := reply
+    · dsimp only [Fld.holds, appendOwn_agreed]
+      intro _ r hr
+      have hrN : row'.recv.next = row.recv.next := same .recvNext
+      have hrE : row'.recv.edge = row.recv.edge := same .recvEdge
+      have hsendA' (hsendA : row.send.next = row.send.max ∧ row.send.una = row.send.max ∧
+          row.incarnation.resend = conn.Resend.No ∧ row.send.iss.val < row.send.una.val) :
+          row'.send.next = row'.send.max ∧ row'.send.una = row'.send.max ∧
+            row'.incarnation.resend = conn.Resend.No ∧ row'.send.iss.val < row'.send.una.val := by
+        rw [cursor, same .sendMax, same .sendUna, same .resend, same .sendIss]; exact hsendA
+      have hsyn' (hn : row.send.next = row.send.iss) : row'.send.next = row'.send.iss := by
+        rw [cursor, same .sendIss]; exact hn
+      have kept : Fld.owed_sync.holds lwB lwE l nm row' inc := by
+        intro _ q member
+        rcases hm.owed_sync hft q member with ⟨n, rfl, ha, window⟩ | ⟨rfl, ha, send⟩ | ⟨rfl, syn⟩
+        · exact .inl ⟨n, rfl, hack_mono ha, by rw [hrN, hrE]; exact window⟩
+        · exact .inr (.inl ⟨rfl, hack_mono ha, hsendA' send⟩)
+        · exact .inr (.inr ⟨rfl, hsyn' syn⟩)
+      rw [hp1] at hr
+      rcases hact with hrep | hdrop
+      · rw [owedReplies_snoc_ordinaryAck _ _ _ hrep (ordinary hrep).1, List.mem_append, List.mem_singleton] at hr
+        rcases hr with previous | rfl
+        · exact kept hft' _ previous
+        · obtain ⟨ha', hne_ss0⟩ := (ordinary hrep).2
+          obtain ⟨rs, hrs, hnext, -⟩ := hm.rcv_sync hft hne_ss0
+          have hrn_eq := hrn rs hrs
+          exact .inl ⟨x.d.rcvNxt, rfl, ha', by rw [hrn_eq, hnext, hrN]; simp [le32],
+            by rw [hrn_eq, hnext, hrN, hrE]; exact TcpLayerTopInv.owedWindow_self _ _ hrwin⟩
+      · rw [owedReplies_snoc_dropSilent _ _ _ hdrop] at hr
+        exact kept hft' _ hr
+    · exact tracked
   case ack_owed_read =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _ _ _ h0

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.RetryPassiveSyn
 import TcpProtoSpec.Progress
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -15,6 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Challenge.Count
+import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
 import TcpLayer.Lemmas.Row.Reads.SynUnseenOfSame
@@ -109,8 +111,8 @@ that `RowMatchesInc` does not carry:
   `SynRecvCong`): the congestion SMSS is the send MSS, no fast recovery, no
   previous loss window, a window within the initial window, and no FIN kept
   ahead of RCV.NXT (`early_fin` is FAR).
-* a SYN-RECEIVED row whose SYN or SYN,ACK was lost, or which is about to send
-  its SYN,ACK again, has a window of one SMSS (`syn_recv_lost`, `SynRecvLost`,
+* a SYN-RECEIVED row whose SYN or SYN,ACK was retransmitted on the wire
+  has a window of at most one SMSS (`syn_recv_lost`, `SynRecvLost`,
   RFC 5681 section 3.1).
 * a FIN-WAIT-1 row whose SYN is unacknowledged keeps the four congestion facts
   of SYN-RECEIVED and the one-SMSS window after a lost SYN (`fw1_syn_cong`,
@@ -269,12 +271,76 @@ theorem synAckAck_of_synced {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (hps : (TcpProtoSpec.peerSyn inc.proto).isSome = true)
     (ordinary : x.d.action = .replyAck → TcpProtoSpec.passiveSynRetry inc.agreed inc.proto x = false)
     (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
-    (ack : row.ack_owed = true → row'.ack_owed = true) (una : row'.send.una = row.send.una) :
-    SynAckAckOwed row' inc' :=
-  synAckAck_of_step old state
-    (fun h => by
-      rw [agreed, proto] at h
-      exact TcpLayerTopRowSynUnacked.mem_snoc_received_synced hps ordinary h) max iss ack una
+    (ack : row.ack_owed = true → row'.ack_owed = true) (una : row'.send.una = row.send.una)
+    (first : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack)
+    (source : row.state = .SynReceived → row.send.max ≠ row.send.iss →
+      x.d.action = .replyAck ∨ ((x.d.action = .dropSilent ∨ x.d.action = .replyRst) ∧
+        (row'.ack_owed = true → row.ack_owed = true))) :
+    SynAckAckOwed row' inc' := by
+  apply synAckAck_of_step old state (fun h => by
+    rw [agreed, proto] at h
+    exact TcpLayerTopRowSynUnacked.mem_snoc_received_synced hps ordinary h) max iss ack una first
+  intro received past flag
+  rw [agreed, proto, ResetProgress.owedReplies_append]
+  rcases source received past with answer | ⟨action, preserved⟩
+  · left
+    exact ⟨x.d.rcvNxt, by simp [Replies.owedStep_replyAck _ answer, ordinary answer]⟩
+  · right
+    refine ⟨preserved flag, fun n member => ?_⟩
+    have stable := settleOwed_of_not_process (a := inc.agreed) (p := inc.proto) (x := x)
+      (owedReplies inc.agreed inc.proto) (by rcases action with drop | reset <;> simp_all)
+    rcases action with drop | reset
+    · simpa [TcpProtoSpec.owedStep, demandedReply, drop, stable] using member
+    · simp [TcpProtoSpec.owedStep, demandedReply, reset, stable, queueDemand, member]
+
+/-- A repeated passive SYN rewinds only the send cursor. Its queued SYN,ACK
+shares the old queue, so any standalone ACK already owed keeps its origin. -/
+theorem passiveRetryReplies {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : TcpProtoSpec.Rx}
+    (old : RowReads row inc) (received : row.state = .SynReceived)
+    (agreed : inc'.agreed = inc.agreed) (proto : inc'.proto = inc.proto ++ [.received x])
+    (answer : x.d.action = .replyAck) (retry : passiveSynRetry inc.agreed inc.proto x = true)
+    (prior : (ourSyns inc.proto).any (·.isSynAck) = true) (noFin : ourFinSeq inc.proto = none) :
+    TcpLayerTopRowSynUnacked.SynAckOwedHead inc' ∧
+      SynAckAckOwed (TcpEffect.passiveSynRetryRow row) inc' := by
+  have four : HasFourTuple row.state := by rw [received]; trivial
+  constructor
+  · unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
+    rw [agreed, proto]
+    exact TcpLayerTopRowSynUnacked.head_snoc_received
+      (fun _ _ => ⟨noFin, fun first => Bool.noConfusion (prior.symm.trans first)⟩)
+      (old.synack_head four (fun tw => nomatch received.symm.trans tw))
+  · intro state una
+    constructor
+    · intro _ marker
+      have first := ((old.first_syn_ack four).2 marker).2 state una
+      exact Bool.noConfusion (prior.symm.trans first)
+    · intro past gone sr flag
+      obtain ⟨n, member⟩ := (old.synack_ack state una).2 past gone sr flag
+      refine ⟨n, ?_⟩
+      rw [agreed, proto, ResetProgress.owedReplies_append]
+      simp [Replies.owedStep_replyAck _ answer, retry, member]
+
+/-- The cursor rewind satisfies a newly owed SYN,ACK. Earlier ordinary replies
+still refer to the same ACK flag and receive window. -/
+theorem passiveRetryOwedSync
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    {x : TcpProtoSpec.Rx} (old : RowMatchesInc lwB lwE l nm row inc) (una : row.send.una = row.send.iss)
+    (agreed : inc'.agreed = inc.agreed) (proto : inc'.proto = inc.proto ++ [.received x])
+    (answer : x.d.action = .replyAck) (retry : passiveSynRetry inc.agreed inc.proto x = true) :
+    TcpLayerTopFrame.Fld.owed_sync.holds lwB lwE l' nm (TcpEffect.passiveSynRetryRow row) inc' := by
+  intro four q member
+  rw [agreed, proto, ResetProgress.owedReplies_append] at member
+  rw [Replies.owedStep_replyAck _ answer, ite_eq_left retry] at member
+  rcases mem_queueDemand.mp member with previous | rfl
+  · rcases old.owed_sync four q previous with bare | ⟨_, _, _, _, _, past⟩ | ⟨rfl, _⟩
+    · exact .inl bare
+    · rw [una] at past
+      exact (Nat.lt_irrefl _ past).elim
+    · exact .inr (.inr ⟨rfl, rfl⟩)
+  · exact .inr (.inr ⟨rfl, rfl⟩)
 
 /-- A LISTEN row was opened passively: its log is listening, so its last OPEN was
 passive (`RowMatchesInc.listen_sync`, `settings_sync`). -/
@@ -444,6 +510,8 @@ end
 
 end TcpLayerTopRowReads
 
+#print axioms TcpLayerTopRowReads.passiveRetryOwedSync
+#print axioms TcpLayerTopRowReads.passiveRetryReplies
 #print axioms TcpLayerTopRowReads.synAckAck_of_synced
 #print axioms TcpLayerTopRowReads.finWait1_una_iss_send_shift_off_of_reads
 #print axioms TcpLayerTopRowReads.synSent_of_same
