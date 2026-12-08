@@ -49,7 +49,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopAssembly
+open TcpLayerTopInv
 open TcpLayerTopCloseUserRfc
 open TcpLayerTopCloseHelpers
 open TcpLayerTopHandshakeReclaim
@@ -472,20 +472,18 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
     intro _ _
     unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
     rw [agreed, hproto]
-    exact TcpLayerTopRowSynUnacked.head_append_noRx inc.proto [.closeRequested t]
-      (by simp [Event.rx?]) (old.synack_head four0 tw0)
+    exact TcpLayerTopRowSynUnacked.head_snoc_quiet rfl rfl (fun _ _ => nofun) (old.synack_head four0 tw0)
   case shift_off =>
     intro _ _ off
     rw [agreedRow] at off ⊢
     exact old.shift_off four0 ss0 off
   case synack_ack =>
-    intro st hu hm
-    rw [agreed, hproto] at hm
-    have hm0 := TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.closeRequested t) rfl hm
+    intro st hu
+    rw [agreed, hproto, owedReplies_snoc_closeRequested, sendCold, smax, iss, ackOwed]
     rw [una, iss] at hu
-    rw [smax, iss, ackOwed]
     rcases sync with h | h | h
-    · exact old.synack_ack (Or.inl h) hu hm0
+    · obtain ⟨pending, ordinary⟩ := old.synack_ack (Or.inl h) hu
+      exact ⟨pending, fun bound committed _ owed => ordinary bound committed h owed⟩
     · exact absurd hu (estUna h)
     · exfalso
       rw [state, h] at st
@@ -516,7 +514,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
   case syn_recv_lost =>
     intro st
     exact TcpLayerTopRowReads.synRecvLost_of_log old.syn_recv_lost (st.trans (sr' st).symm)
-      (by rw [congestion]) (by rw [congestion]) sendNext iss smax
+      (by rw [congestion]) (by rw [congestion]) iss smax
       (by rw [hproto, ourSyns_snoc_closeRequested]) (by rw [hproto, rxs_snoc_closeRequested]) st
   case fw1_syn_cong =>
     -- CLOSE in SYN-RECEIVED keeps the congestion state: the FIN-WAIT-1 row reads
@@ -524,7 +522,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
     intro st hu
     rcases sync with h | h | h
     · exact TcpLayerTopRowReads.fw1SynCong_of_synRecv old.syn_recv_fresh old.syn_recv_lost h
-        congestion (by rw [agreedRow]) (by rw [sendCold]) sendNext iss
+        congestion (by rw [agreedRow]) (by rw [sendCold])
         (by rw [hproto, ourSyns_snoc_closeRequested]) (by rw [hproto, rxs_snoc_closeRequested]) st hu
     · exact absurd (show row.send.una = row.send.iss by rw [← una, ← iss]; exact hu) (estUna h)
     · exfalso
@@ -629,14 +627,12 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
     -- CLOSE keeps the send sequence and `send_cold`, and appends a call that owes nothing
     intro _
     obtain ⟨hA, hB⟩ := old.first_syn_ack four0
-    refine ⟨fun sus hu hlt hm => ?_, fun ho => ?_⟩
+    refine ⟨fun sus hu hlt => ?_, fun ho => ?_⟩
     · rw [sendCold, hproto, ourSyns_snoc_closeRequested]
       rw [una, iss] at hu
       rw [smax, iss] at hlt
-      rw [agreed, hproto] at hm
-      have hm0 := TcpLayerTopRowSynUnacked.mem_snoc_noRx (e := Event.closeRequested t) rfl hm
       rcases sync with h | h | h
-      · exact hA (Or.inl h) hu hlt hm0
+      · exact hA (Or.inl h) hu hlt
       · exact absurd hu (estUna h)
       · exfalso
         rw [state, h] at sus
