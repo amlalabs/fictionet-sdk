@@ -217,6 +217,7 @@ theorem time_wait_public_take_general
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
       TcpTopRel mem laws config key start l h ∧
+      SameRows mem start.rows s.rows ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -248,7 +249,7 @@ theorem time_wait_public_take_general
   have startSlot : SlotSome mem start i row := by
     obtain ⟨count, counted, inside, readRow⟩ := slot
     exact ⟨count, same.1.trans counted, inside, (same.2 i).trans readRow⟩
-  refine ⟨net, bytes, sy, ce, rows, started,
+  refine ⟨net, bytes, sy, ce, rows, started, same,
     ⟨proto, dg, src, dst, decoded, input, addresses, network, datagram, decode, syns,
       keep, found, startSlot, readCe⟩,
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
@@ -540,7 +541,7 @@ theorem arrive_time_wait_due_full_queue
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
-  obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
+  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     _, find, selected, _⟩ := observed
@@ -610,7 +611,7 @@ theorem arrive_time_wait_due_rst
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
-  obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
+  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     _, _, _, _⟩ := observed

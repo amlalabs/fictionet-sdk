@@ -77,7 +77,7 @@ theorem time_wait_due_full
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
   have deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true := due
-  obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
+  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now b rel selected.target state unicast
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, find, startSlot, ceRead⟩ := observed
