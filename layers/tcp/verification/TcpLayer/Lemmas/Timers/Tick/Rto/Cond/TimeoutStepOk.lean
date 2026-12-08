@@ -150,16 +150,8 @@ variable {Bf Rn : Type}
 /-- The SYN is acknowledged in the protocol log exactly when SND.UNA moved past ISS. -/
 theorem synAcked_false_iff (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val) :
-    (sndState inc.agreed inc.proto).synAcked = false ↔ r.send.una = r.send.iss := by
-  have h := (hrm.snd_sync hft (by omega)).2.2.2.1
-  rw [h]
-  constructor
-  · intro hd
-    have : ¬ r.send.iss.val < r.send.una.val := by simpa using hd
-    exact UScalar.eq_of_val_eq (by omega)
-  · intro he
-    rw [he]
-    simp
+    (sndState inc.agreed inc.proto).synAcked = false ↔ r.send.una = r.send.iss :=
+  hrm.synAcked_false_iff hft hiss hlt
 
 /-- **The RFC conditions of the expiry** (`TimerAuxCond .timerExpired`) of an RTO
 backoff. R2: when the stall of SND.UNA reached R2 the zero-window probe was answered

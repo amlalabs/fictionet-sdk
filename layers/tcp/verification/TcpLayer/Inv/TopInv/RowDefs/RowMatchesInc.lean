@@ -595,6 +595,30 @@ structure RowMatchesInc {Bf Rn : Type}
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
 
+section
+
+variable {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
+
+/-- The SYN is acknowledged in the protocol log exactly when SND.UNA moved past ISS. -/
+theorem RowMatchesInc.synAcked_false_iff (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+    (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val) :
+    (sndState inc.agreed inc.proto).synAcked = false ↔ r.send.una = r.send.iss := by
+  have h := (hrm.snd_sync hft (by omega)).2.2.2.1
+  rw [h]
+  constructor
+  · intro hd
+    have : ¬ r.send.iss.val < r.send.una.val := by simpa using hd
+    exact UScalar.eq_of_val_eq (by omega)
+  · intro he
+    rw [he]
+    simp
+
+end
+
 /-- `syn_ack_ts_offer` for a row with the old row's state, SND.UNA, ISS and Timestamps
 agreement after a step that appends entries and keeps our SYNs and the first accepted peer SYN. -/
 theorem syn_ack_ts_offer_of_append' {Bf Rn : Type}
