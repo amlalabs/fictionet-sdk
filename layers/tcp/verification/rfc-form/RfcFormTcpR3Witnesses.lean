@@ -2687,6 +2687,11 @@ private def hoListenerEvs (rx : Rx) (iss : UInt32) : List (Ev Unit) :=
 private def hoNewInc (rx : Rx) (iss : UInt32) : Inc Unit :=
   ⟨⟨.fresh, TcpAuditR3Witnesses.agreedTs, [], hoListenerEvs rx iss⟩, p1⟩
 
+private theorem hoNewInc_entries (rx : Rx) (iss : UInt32) :
+    entries (hoNewInc rx iss).log =
+      [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
+       .received rx recvMore1, .sent (hoSynAckAt rx.t iss) sendMore1] := rfl
+
 private def hoClampLog (rx : Rx) (iss : UInt32) : List (HostEv Unit) :=
   [ HostEv.conn 0 (evOpenPassiveTag (some addr1) 0)
   , HostEv.conn 0 ⟨none, none, .entry (.user 0 (.setTimestampOffer true))⟩ ] ++
@@ -2792,33 +2797,26 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
   have hformula : formulaIss = (0xFFFFFFFF : UInt32) := by decide +kernel
   have hnot_raw : ¬ IsnClockDrivenOk net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries inc.log) false := by
     intro hraw
-    have hpe := hraw rfl (entries inc.log |>.take 3, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1) (by
-      have hpre : entries inc.log =
-          [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
-           .received rx recvMore1, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1] := by
-        simp [inc, hoNewInc, hoListenerEvs, evOpenPassiveTag, entries]
-      rw [hpre]
-      simp [prefixes, prefixesAux])
+    have hpe := hraw rfl (entries inc.log |>.take 3, .sent (hoSynAckAt 60 1) sendMore1) (by
+      change _ ∈ prefixes (entries (hoNewInc rx 1).log)
+      rw [hoNewInc_entries]
+      simp [prefixes, prefixesAux, rx, hoSynAt])
     dsimp only at hpe
     have hf := hpe (by decide +kernel) (by decide +kernel)
     have heq := hf.2
     revert heq
     decide +kernel
+  have hnames : (names (log.take 9)).eraseDups = [0, 1] := by decide
+  have hlistener : (recordAt cs (log.take 9) 0).listening = [⟨some addr1, 12345, none⟩] :=
+    hoClamp_recAt_0 rx 1
+  have holdRecord : (recordAt cs (log.take 9) 1).listening = [] :=
+    hoClamp_recAt_1 rx 1
   have hml : firstMatchingListener cs (log.take 9) p1 = some 0 := by
-    have hnames : (names (log.take 9)).eraseDups = [0, 1] := by
-      simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries, names]
-      decide +kernel
     unfold firstMatchingListener matchingListeners
     rw [hnames]
-    simp [hoClamp_recAt_0, hoClamp_recAt_1, awaits_listener_takes_p1, pickMin]
-  have hcur_tw : current (cs 1) (subLog 1 (log.take 9)).length = some (wrapTwInc, wrapTwPreEntries.map Ev.entry) := by
-    have hlen : (subLog 1 (log.take 9)).length = 7 := by
-      simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries, subLog]
-    have htake : wrapTwInc.own.take 7 = wrapTwPreEntries.map Ev.entry := by
-      unfold wrapTwInc
-      rw [List.map_append, List.take_append_of_le_length (by simp [wrapTwPreEntries])]
-      exact List.take_of_length_le (by simp [wrapTwPreEntries])
-    simp [cs, hoClampCs, hlen, current, wrapTwInc, htake]
+    simp [hlistener, holdRecord, awaits_listener_takes_p1, pickMin]
+  have hcur_tw : current (cs 1) (subLog 1 (log.take 9)).length =
+      some (wrapTwInc, wrapTwPreEntries.map Ev.entry) := rfl
   have hpre0 : (hoNewInc rx (1 : UInt32)).own.take 2 =
       [(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))] := rfl
   have hcur_new : current (cs 0) 2 =
@@ -2835,12 +2833,12 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
     · simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
     · simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
     · simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
-    · rwa [entries_map_entry]
+    · rw [entries_map_entry]; exact hmay
     · simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries, subLog]
     · decide
     · rfl
     · refine ⟨[(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))],
-        hcur_new, by simp [entries, proj, evOpenPassiveTag], by simp [entries, proj, evOpenPassiveTag, phase],
+        hcur_new, by decide, by change phase _ [] = .start; exact phase_nil _,
         by simp [listens, evOpenPassiveTag, entries, lastCall]⟩
   have hhandoffs : HandOffsOk log cs := by
     intro j nm x t hj hev
@@ -2852,16 +2850,13 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
     case inr.inr.inr.inr.inr.inr.inr.inr.inr.inl =>
       simp only [log, hoClampLog, wrapTwInc, wrapTwPreEntries] at hj hev
       obtain ⟨rfl, rfl⟩ := HostEv.conn.inj (Option.some.inj hj)
+      obtain rfl : (60 : Nat) = t := by injection hev
       refine ⟨wrapTwInc, wrapTwPreEntries.map Ev.entry, hcur_tw, ?_, fun _ => ?_⟩
-      · refine ⟨⟨some addr1, 12345, none⟩, ?_, by simp [Awaits.takes, p1]⟩
-        simp only [held, hoClamp_recAt_0, hoClamp_recAt_1]
-        have hnames : (names (log.take 9)).eraseDups = [0, 1] := by
-          simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries, names]
-          decide +kernel
-        rw [hnames]
-        simp [hoClamp_recAt_0, hoClamp_recAt_1]
+      · refine ⟨⟨some addr1, 12345, none⟩, ?_, by simp [Awaits.takes, p1, wrapTwInc]⟩
+        have allNames : names (log.take 9) = [0, 0, 1, 1, 1, 1, 1, 1, 1] := rfl
+        simp [held, allNames, hlistener, holdRecord]
       · refine ⟨0, ⟨some p1, none, .entry (.received rx recvMore1)⟩, rx, recvMore1, by decide, ?_,
-          rfl, rfl, rfl, by rwa [entries_map_entry], fun c' hc' iss hiss => ?_⟩
+          rfl, rfl, rfl, by rw [entries_map_entry]; exact hmay, fun c' hc' iss hiss => ?_⟩
         · simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries]
         · have hsub0 : (subLog 0 (log.take 10)).length = 2 := by
             simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries, subLog]
@@ -2872,13 +2867,11 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
           have hiss_eq : (sndState inc.agreed inc.proto).iss = some (1 : UInt32) := by decide +kernel
           rw [hiss_eq] at hiss
           obtain rfl := Option.some.inj hiss
-          rwa [entries_map_entry]
+          rw [entries_map_entry]; exact hreopen_1
     all_goals
       simp [log, hoClampLog, wrapTwInc, wrapTwPreEntries] at hj
-      rcases Option.some.inj hj with hj'
-      first
-      | (obtain ⟨rfl, rfl⟩ := HostEv.conn.inj hj'; simp [evOpenPassiveTag] at hev)
-      | (obtain ⟨-, rfl⟩ := HostEv.conn.inj hj'; cases hev)
+      obtain ⟨_, rfl⟩ := hj
+      cases hev
   have hisn_with : IsnClockDrivenOkWith (hostHandedOff log cs 0 inc) net12 cfgWrapClamp
       TcpAuditR3Witnesses.agreedTs (entries inc.log) false :=
     fun hf => by rw [hho_true] at hf; cases hf
