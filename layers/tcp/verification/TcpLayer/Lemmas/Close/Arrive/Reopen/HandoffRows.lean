@@ -198,7 +198,7 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
     (acceptedNow : accepted.now.val ≤ host.clock.val)
     (acceptedHold : EcnHoldClock accepted host.clock) :
     ClockInv mem laws config.receive_bytes tcpKey final lf := by
-  have closedClock : final.clock = host.clock := congrArg Tcp.clock run.host_frame
+  have closedClock : final.clock = host.clock := by rw [run.host_frame]
   have clocks : start.clock.val ≤ final.clock.val := by rwa [closedClock]
   have counts := run.count.trans sameRows.1
   have oldSlot {i : Usize} {row : conn.Conn B E}
@@ -217,7 +217,7 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
       intro i row slot
       rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, other⟩
       · exact donorFacts.row_now_le
-      · exact (show accepted.now.val ≤ final.clock.val by rwa [closedClock])
+      · rwa [closedClock]
       · exact (before.row_now_le _ _ (oldSlot other)).trans clocks
     case row_ecn_hold_clock =>
       intro i row slot
