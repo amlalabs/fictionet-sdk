@@ -281,7 +281,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l finalLog : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc' : Inc Msg}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
-    {eff : U64} {ts_off : U32} {last : Option (Inc Msg)} {name : Nat}
+    {eff : U64} {ts_off : U32} {last : Option (Inc Msg)} {recordId : Nat}
     (hrows : RowsInv mem laws config key s cs l) (hnb : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (hacc : user.Conn.accept_syn
@@ -292,8 +292,8 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     (offsetRun : ts_offset key ends = ok ts_off)
     (latest : last = some inc') :
     let finalRow := { row' with incarnation.send_cold.ts_offset := listenOffset row' ts_off }
-    RowMatchesInc (bufLaw laws) (runsLaw laws) finalLog name finalRow inc' →
-    RowClauses laws config key finalRow ∧ RowSlotWf laws config last finalLog name finalRow := by
+    RowMatchesInc (bufLaw laws) (runsLaw laws) finalLog recordId finalRow inc' →
+    RowClauses laws config key finalRow ∧ RowSlotWf laws config last finalLog recordId finalRow := by
   intro finalRow matchedFinalRow
   have rowFacts :=
     @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
