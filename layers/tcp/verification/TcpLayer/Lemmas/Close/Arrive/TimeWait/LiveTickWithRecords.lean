@@ -1,0 +1,161 @@
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
+import TcpLayer.Lemmas.Data.Arrive.Prep.TcpTopRelClockStepCore
+import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
+import TcpLayer.Lemmas.Timers.Tick.Calm.Rel
+import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
+import TcpLayer.Effect.Tcp.TickRowForTake
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopCloseArriveUntaken TcpLayerTopCloseArriveCommon TcpLayerTopRowsInvPlus
+
+set_option autoImplicit false
+
+namespace TcpLayerTopCloseArriveTimeWait
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- Before an arrival is dispatched, a live TIME-WAIT tick preserves the
+selected incarnation and frames all other slot records. -/
+theorem live_timeWait_tick_with_records
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {i : Usize} {row ticked : conn.Conn Bf Rn} {rows : Rw}
+    {back : Option (conn.Conn Bf Rn) → Rw} (now : U64)
+    (xs : List LayerEv)
+    (below : tookBelow tcpReading h xs = []) (above : tookAbove tcpReading h xs = [])
+    (up : ups xs = []) (down : downs xs = [])
+    (rel : TcpTopRel mem laws config key s l h)
+    (selected : SlotSome mem s i row) (state : row.state = .TimeWait)
+    (same : SameRows mem rows s.rows)
+    (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut rows i = ok (some row, back))
+    (notDue : isTimeWaitDue row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = false)
+    (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
+    (farRto : row.incarnation.timers.retransmit = seq.FAR)
+    (tick : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) ticked)
+    (keeps : TwPreserved row ticked (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock))
+    {cs : Nat → List (Inc Msg)}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l)
+    (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
+    (unaMax : row.send.una = row.send.max) :
+    let form := tcpHostForm config.receive_bytes key
+    let t := form.clock l now
+    let events := [CallsEv.clockTick t]
+    let final : Tcp M Bf Rn Rw Ow := { s with clock := TcpLayerStepClock.effNow s now,
+      rows := back (some ticked) }
+    TcpTopRel mem laws config key final (l ++ events) (h ++ xs) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs ∧
+    RowsInv mem laws config key final cs (l ++ events) ∧
+    NotBeforeInv mem laws final cs (l ++ events) ∧ DueInv mem laws final cs (l ++ events) ∧
+    (RecordsInv laws s cs → RecordsInv laws final cs) ∧
+    form.At t events ∧ OnTime form l events t t := by
+  dsimp only
+  let eff := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
+  let started : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows }
+  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock l now)
+  have effVal : eff.val = max s.clock.val (callTime now) :=
+    (TcpLayerStepClock.effNow_val s now).trans (Nat.max_comm _ _)
+  obtain ⟨clockRel, atTime, onTime, reads1, rows1, nb1, due1⟩ :=
+    TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now xs below above up down
+      rel hR hRows hNb hDue
+  rw [TcpLayerStepClock.stepped_eq] at clockRel rows1 nb1 due1
+  have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem started { s with clock := eff } :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl⟩
+  obtain ⟨startRel, startRows, startNb, startDue⟩ :=
+    TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv_with eqStart clockRel rows1 nb1 due1
+  have rowLe : row.now.val ≤ eff.val := by
+    have before := rel.clock_inv.row_now_le i row selected
+    rw [effVal]
+    exact Nat.le_trans before (Nat.le_max_left _ _)
+  obtain ⟨count, counted, index, read⟩ := selected
+  have startSlot : SlotSome mem started i row :=
+    ⟨count, same.1.trans counted, index, (same.2 i).trans read⟩
+  have four : HasFourTuple row.state := by rw [state]; trivial
+  have timeWaitNotDue : ¬ ((row.timers.time_wait.val ≤ eff.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
+      (eff = seq.FAR ∧ row.incarnation.tw_at_far = true)) := by
+    have n := notDue
+    unfold isTimeWaitDue at n
+    rw [state] at n
+    simp only [Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff,
+      decide_eq_false_iff_not] at n
+    rintro (before | atFar)
+    · exact n.1.elim (fun notFinite => notFinite before.2) (fun notReached => notReached before.1)
+    · exact n.2.elim (fun notFar => notFar atFar.1) (fun flag => by
+        change row.incarnation.tw_at_far = false at flag
+        rw [flag] at atFar
+        cases atFar.2)
+  have startSlotInv := TcpLayerTopTimersTickSlot.slotInv_of_invs
+    startRel.clock_inv startRel.host_queue startRows startNb startDue startSlot
+  have notKaAbort : ¬ TcpLayerTopTimersTickRow.KeepAliveAbortDue row eff := by
+    obtain ⟨e1, _, e3, e4, -⟩ := startSlotInv.idle_deadlines_exact
+    exact TcpLayerTopTimersTickRow.not_keepAliveAbortDue_of_not_eligible
+      (fun h => by rcases h with h | h | h <;> exact conn.State.noConfusion (state.symm.trans h))
+      ⟨e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
+  have calm : TcpLayerTopTimersTickCalm.TickCalm
+      { row with now := if eff > row.now then eff else row.now } eff := by
+    refine ⟨fun due => timeWaitNotDue due.2, fun _ => ⟨?_, ?_, notKaAbort, ?_⟩,
+      TcpEffect.not_fin_wait_2_due_of_state (by change row.state ≠ .FinWait2; rw [state]; exact conn.State.noConfusion)⟩
+    · exact fun due => notIdle ⟨due.2, due.1⟩
+    · intro due
+      exact due.2.2.2.1 state
+    · intro due
+      have finite : row.incarnation.timers.retransmit.val < seq.FAR.val := due.2
+      rw [farRto] at finite
+      exact (Nat.lt_irrefl _ finite).elim
+  have stepped :
+      let X := TcpLayerTickRowForTake.raiseFlags ticked { started with rows := back (some ticked) }
+      TcpTopRel mem laws config key X (l ++ [event]) (h ++ xs) ∧
+        RowsInv mem laws config key X cs (l ++ [event]) ∧
+        NotBeforeInv mem laws X cs (l ++ [event]) ∧ DueInv mem laws X cs (l ++ [event]) := by
+    intro X
+    change (if (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+        (eff = seq.FAR ∧ row.incarnation.tw_at_far = true) then
+      output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        { row with now := if eff > row.now then eff else row.now } eff = ok ticked
+      else ticked = { row with now := if eff > row.now then eff else row.now }) at tick
+    by_cases fires : (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) ∨
+        (eff = seq.FAR ∧ row.incarnation.tw_at_far = true)
+    · simp only [fires, ↓reduceIte] at tick
+      exact TcpLayerTopTimersTickCalmRel.tick_row_calm_rel startRel reads1 startRows startNb startDue
+        rfl startSlot mutate four calm tick
+    · simp only [fires, ↓reduceIte] at tick
+      subst tick
+      exact TcpLayerTopTimersTickHost.tick_row_quiet_rel_with_records startRel reads1 startRows startNb
+        startDue rfl startSlot mutate
+  have reports : (ticked.reports.pending || s.reports_owed) = s.reports_owed := by
+    rw [keeps.reports]
+    cases flag : s.reports_owed
+    · have absent := rel.host_queue.reports_owed_sound flag i row ⟨count, counted, index, read⟩
+      simp [absent]
+    · simp
+  have advice : (ticked.retrans.negative_advice_owed || s.advice_owed) = s.advice_owed := by
+    rw [keeps.retrans]
+    cases flag : s.advice_owed
+    · have absent := rel.host_queue.advice_owed_sound flag i row ⟨count, counted, index, read⟩
+      simp [absent]
+    · simp
+  have final : (TcpLayerTickRowForTake.raiseFlags (M := M) ticked
+      { started with rows := back (some ticked) } : Tcp M Bf Rn Rw Ow) =
+      { s with clock := eff, rows := back (some ticked) } := by
+    simp only [TcpLayerTickRowForTake.raiseFlags, started, reports, advice]
+  obtain ⟨steppedRel, steppedRows, steppedNb, steppedDue⟩ := stepped
+  rw [final] at steppedRel steppedRows steppedNb steppedDue
+  have write := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (s := started)
+    (row1 := ticked) mutate
+  refine ⟨steppedRel, reads1, steppedRows, steppedNb, steppedDue, ?_, atTime, onTime⟩
+  intro records
+  exact TcpLayerTopRowsInvPlusClose.recordsInv_tw_preserved records (write.count.trans same.1)
+    (fun j ne => (write.other j ne).trans (same.2 j)) ⟨count, counted, index, read⟩
+    write.at_row state keeps rowLe unaMax
+
+#print axioms live_timeWait_tick_with_records
+
+end TcpLayerTopCloseArriveTimeWait
