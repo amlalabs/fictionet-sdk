@@ -231,7 +231,7 @@ theorem handoff_prefix_record {log : List (HostEv Message)}
   by_cases isDonor : n = donor
   · subst n
     rw [otherAfter donor different, donorRecord]
-    simpa only [csSnoc, ↓reduceIte] using
+    simpa only [csSnoc, ↓reduceIte, extendLast] using
       stateOf_snoc_own_extend_le donorPre previous close (boundAt donor donorPre previous donorNamed donorRecord)
         (awaitsAt donor (log.take i))
   · by_cases isListener : n = listener
@@ -620,11 +620,13 @@ theorem handoff_rows_inv
   rcases AcceptedHandoff.slot_cases mem run active.1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨nd, nl, _⟩
   · exact (active.2.1 run.donor_closed).elim
   · have listenerIdEq : slotRecordId listener accepted = listenerId := AcceptedHandoff.listener_record_id mem run
-    have finalRecord : after (slotRecordId listener accepted) = listenerPre ++ [opened] :=
-      listenerIdEq ▸ listenerAfter
+    have finalRecord : after (slotRecordId listener accepted) = listenerPre ++ [opened] := by
+      rw [listenerIdEq]
+      exact listenerAfter
     have latest := active.2.2.1
     rw [finalRecord, List.getLast?_append_of_ne_nil _ (by simp), List.getLast?_singleton] at latest
-    obtain rfl := Option.some.inj latest
+    have sameInc := Option.some.inj latest
+    subst inc
     have oldReads := (reads.1 _ listenerNamed).2.1
     rw [listenerRecord] at oldReads
     refine TcpLayerTopHandshakeSynRecvToListen.handoff_listener_observation finalRecord (fun member => ?_) receipt
