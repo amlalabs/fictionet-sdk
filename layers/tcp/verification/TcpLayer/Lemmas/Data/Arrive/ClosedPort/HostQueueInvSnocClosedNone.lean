@@ -22,7 +22,6 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Frame.ToListen
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.OweWithTs
 
@@ -45,8 +44,6 @@ open TcpLayerAcceptable (ok_of_spec)
 Pure building blocks for the closed-port path reached in
 `Tcp.take_general` when `tick_row_for_take` closes an open data row and
 `Tcp.find_for` returns `none`:
-* `hostReads_snoc_closed`: preserves `HostReads` under appending
-  `HostEv.closed t arr reply` with `cs` unchanged.
 * `owedBaseSeg`, `owedSentSeg`, `owedBytes`, `owed_encodes`, `owed_rstFormOk`,
   `owedItemMatches_of_closed_reply`: wire encoding, RFC 9293 §3.5.2 `RstFormOk`,
   and `OwedItemMatches` for closed-port resets.
@@ -59,123 +56,6 @@ Pure building blocks for the closed-port path reached in
   `pair` (discharging `Lookup.Dispatch ... (.closed ...)` without depending on
   `slot_wf` tuple arity).
 -/
-
-/-! ## `HostReads` preservation under `HostEv.closed` -/
-
-theorem names_snoc_closed {Message : Type} (log : List (HostEv Message))
-    (t : Nat) (arr : Arriving) (reply : Option (Segment × Bytes)) :
-    names (log ++ [.closed t arr reply]) = names log := by
-  induction log with
-  | nil => rfl
-  | cons a rest ih =>
-    cases a <;> simp only [List.cons_append, names, ih]
-
-theorem subLog_snoc_closed {Message : Type} (nm : Nat) (log : List (HostEv Message))
-    (t : Nat) (arr : Arriving) (reply : Option (Segment × Bytes)) :
-    subLog nm (log ++ [.closed t arr reply]) = subLog nm log := by
-  induction log with
-  | nil => rfl
-  | cons a rest ih =>
-    cases a with
-    | conn nm' x =>
-      simp only [List.cons_append, subLog]
-      split <;> simp [ih]
-    | _ => simp only [List.cons_append, subLog, ih]
-
-theorem awaitsAt_snoc_closed {Message : Type} (nm : Nat) (log : List (HostEv Message))
-    (t : Nat) (arr : Arriving) (reply : Option (Segment × Bytes)) :
-    awaitsAt nm (log ++ [.closed t arr reply]) = awaitsAt nm log := by
-  unfold awaitsAt
-  rw [subLog_snoc_closed]
-
-private theorem recordAt_snoc_closed {Message : Type} (cs : Nat → List (Inc Message))
-    (log : List (HostEv Message)) (nm t : Nat) (arr : Arriving)
-    (reply : Option (Segment × Bytes)) :
-    recordAt cs (log ++ [.closed t arr reply]) nm = recordAt cs log nm := by
-  unfold recordAt stateOf
-  rw [subLog_snoc_closed, awaitsAt_snoc_closed]
-
-theorem hostReads_snoc_closed {Message Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    {t : Nat} {arr : Arriving} {reply : Option (Segment × Bytes)}
-    (hR : HostReads cfgOf secret tolPpm cfg log cs)
-    (htime : ∀ e ∈ log, ∀ te, e.time = some te → te ≤ t)
-    (hev : EvOk cs log (.closed t arr reply)) :
-    HostReads cfgOf secret tolPpm cfg (log ++ [.closed t arr reply]) cs := by
-  obtain ⟨hrecs, hevAll, hopenOk, huniq, hactAll, htoL, hpw⟩ := hR
-  refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [names_snoc_closed] at hnm
-    rw [subLog_snoc_closed]
-    exact hrecs nm hnm
-  · intro i e hi
-    by_cases hlt : i < log.length
-    · rw [List.getElem?_append_left hlt] at hi
-      rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
-      exact hevAll i e hi
-    · rw [List.getElem?_append_right (Nat.le_of_not_lt hlt)] at hi
-      cases hdiff : i - log.length with
-      | zero =>
-        rw [hdiff] at hi
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
-        subst hi
-        have hieq : i = log.length := by omega
-        subst hieq
-        rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-        exact hev
-      | succ k =>
-        rw [hdiff] at hi
-        simp only [List.getElem?_cons_succ, List.getElem?_nil] at hi
-        cases hi
-  · refine ⟨?_, ?_⟩
-    · intro i nm x hi hopen j hj x'
-      have hlt : i < log.length := by
-        by_contra hge
-        rw [List.getElem?_append_right (Nat.le_of_not_lt hge)] at hi
-        cases hdiff : i - log.length with
-        | zero => rw [hdiff] at hi; simp at hi
-        | succ k => rw [hdiff] at hi; simp at hi
-      rw [List.getElem?_append_left hlt] at hi
-      rw [List.getElem?_append_left (Nat.lt_trans hj hlt)]
-      exact hopenOk.1 i nm x hi hopen j hj x'
-    · intro i t0 l0 la hi
-      have hlt : i < log.length := by
-        by_contra hge
-        rw [List.getElem?_append_right (Nat.le_of_not_lt hge)] at hi
-        cases hdiff : i - log.length with
-        | zero => rw [hdiff] at hi; simp at hi
-        | succ k => rw [hdiff] at hi; simp at hi
-      rw [List.getElem?_append_left hlt] at hi
-      simpa only [List.take_append_of_le_length (Nat.le_of_lt hlt)] using
-        hopenOk.2 i t0 l0 la hi
-  · intro i nm1 nm2 p hne hp1 hp2
-    by_cases hle : i ≤ log.length
-    · rw [List.take_append_of_le_length hle] at hp1 hp2
-      exact huniq i nm1 nm2 p hne hp1 hp2
-    · have htake : (log ++ [HostEv.closed t arr reply]).take i = log ++ [HostEv.closed t arr reply] :=
-        List.take_of_length_le (by simp; omega)
-      rw [htake, recordAt_snoc_closed] at hp1
-      rw [htake, recordAt_snoc_closed] at hp2
-      have hp1' : p ∈ (recordAt cs (log.take log.length) nm1).tcbs := by rwa [List.take_length]
-      have hp2' : p ∈ (recordAt cs (log.take log.length) nm2).tcbs := by rwa [List.take_length]
-      exact huniq log.length nm1 nm2 p hne hp1' hp2'
-  · intro i nm x t0 l0 b0 r0 p hi hact hpair nm' hne
-    have hlt : i < log.length := by
-      by_contra hge
-      rw [List.getElem?_append_right (Nat.le_of_not_lt hge)] at hi
-      cases hdiff : i - log.length with
-      | zero => rw [hdiff] at hi; simp at hi
-      | succ k => rw [hdiff] at hi; simp at hi
-    rw [List.getElem?_append_left hlt] at hi
-    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hpair ⊢
-    exact hactAll i nm x t0 l0 b0 r0 p hi hact hpair nm' hne
-  · exact TcpLayerTopFrameToListen.toListenOk_append_other htoL rfl (fun _ _ => rfl)
-  · rw [List.pairwise_append]
-    refine ⟨hpw, List.pairwise_singleton _ _, ?_⟩
-    intro a ha b hb ta tb hta htb
-    rw [List.mem_singleton] at hb; subst hb
-    simp only [HostEv.time, Option.some.injEq] at htb; subst htb
-    exact htime a ha ta hta
 
 /-! ## Wire encoding, `RstFormOk`, and `OwedItemMatches` for closed-port resets -/
 
@@ -552,7 +432,6 @@ theorem current_getLast_of_recReads_local {Secret : Type} {cfgOf : Secret → Lo
   rw [hlen, hsplit]
   exact current_at_total_local pre last
 
-#print axioms hostReads_snoc_closed
 #print axioms owed_encodes
 #print axioms owed_rstFormOk
 #print axioms tcp_owe_none_exact
