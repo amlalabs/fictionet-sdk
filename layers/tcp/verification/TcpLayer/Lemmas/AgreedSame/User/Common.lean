@@ -11,7 +11,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
-import TcpLayer.Lemmas.AgreedSame.Base
+import TcpLayer.Lemmas.AgreedSame.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
 
 /-! # Values of the log the user-call, data and report rules read, under `Same`
@@ -255,23 +255,12 @@ theorem acceptedBytes_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
 /-! ## Replies and ICMP -/
 
 theorem demandedReply_same (a a' : Agreed) {p : List Event} (h : Same a a' p) (x : Rx) :
-    demandedReply a p x = demandedReply a' p x := by
-  unfold demandedReply; rw [phase_same a a' h]
+    demandedReply a p x = demandedReply a' p x :=
+  TcpLayerTopAgreedSameEventCommon.demandedReply_agreed a a' h x
 
 theorem owedReplies_same (a a' : Agreed) {p : List Event} (h : Same a a' p) :
-    owedReplies a p = owedReplies a' p := by
-  unfold owedReplies
-  refine foldl_congr_mem _ _ _ (fun pe hm acc => ?_) _
-  obtain ⟨q, e⟩ := pe
-  obtain ⟨h1, h2⟩ := same_mem_withPrefix h hm
-  cases e with
-  | received x =>
-    have hs : settleOwed a q x acc = settleOwed a' q x acc := by
-      unfold settleOwed entersEstablished
-      rw [phase_same a a' h1, established_same a a' h2]
-    unfold owedStep
-    simp only [demandedReply_same a a' h1, hs]
-  | _ => rfl
+    owedReplies a p = owedReplies a' p :=
+  TcpLayerTopAgreedSameEventCommon.owedReplies_agreed a a' h
 
 theorem seqInFlight_same (a a' : Agreed) {p : List Event} (h : Same a a' p) (e : IcmpError Message) :
     e.seqInFlight a p = e.seqInFlight a' p := by

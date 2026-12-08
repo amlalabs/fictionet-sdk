@@ -140,6 +140,16 @@ theorem passiveSynRetry_agreed_indep (a₁ a₂ : Agreed) (p : List Event) (x : 
     passiveSynRetry a₁ p x = passiveSynRetry a₂ p x := by
   simp only [passiveSynRetry, relistens_agreed_indep a₁ a₂ p]
 
+theorem demandedReply_agreed_indep (a a' : Agreed) (p : List Event) (x : Rx) :
+    demandedReply a p x = demandedReply a' p x := by
+  cases action : x.d.action with
+  | replyAck =>
+    have same := passiveSynRetry_agreed_indep a a' p x
+    cases retry : passiveSynRetry a p x with
+    | false => rw [demandedReply_ordinary action retry, demandedReply_ordinary action (same.symm.trans retry)]
+    | true => rw [demandedReply_retry action retry, demandedReply_retry action (same.symm.trans retry)]
+  | _ => simp only [demandedReply, action, phase_agreed_indep a a' p]
+
 theorem repeatsOutstandingSynAck_agreed_indep (a₁ a₂ : Agreed) (p : List Event) (s : Segment) :
     repeatsOutstandingSynAck a₁ p s = repeatsOutstandingSynAck a₂ p s := by
   obtain ⟨_, _, _, synAcked⟩ := sndState_core_agreed_indep a₁ a₂ p

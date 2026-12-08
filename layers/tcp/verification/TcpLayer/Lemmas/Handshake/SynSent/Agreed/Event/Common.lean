@@ -2,6 +2,7 @@ import RfcFormTcpReading
 import TcpProtoSpec.HandshakeDebt.RetryAck
 import TcpProtoSpec.ResetProgress
 import TcpLayer.Lemmas.Challenge.Count
+import TcpLayer.Lemmas.Data.AgreedIndep
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 
 /-! # Phase 1 (`Handshake`), SYN-SENT: the log's derived state before a segment is processed
@@ -321,14 +322,9 @@ theorem effectiveRcvWnd_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (
     effectiveRcvWnd a p x = effectiveRcvWnd a' p x := by
   unfold effectiveRcvWnd; simp only [sentAcks_agreed a a' h]
 
-theorem demandedReply_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
-    demandedReply a p x = demandedReply a' p x := by
-  cases answer : x.d.action with
-  | replyAck =>
-    have ordinary (settings : Agreed) : passiveSynRetry settings p x = false := by
-      simp [passiveSynRetry, peerSyn_none_of_noProc h]
-    rw [demandedReply_ordinary answer (ordinary a), demandedReply_ordinary answer (ordinary a')]
-  | _ => simp only [demandedReply, answer, phase_agreed a a' h]
+theorem demandedReply_agreed (a a' : Agreed) {p : List Event} (_h : NoProc p) (x : Rx) :
+    demandedReply a p x = demandedReply a' p x :=
+  TcpLayerTopDataAgreedIndep.demandedReply_agreed_indep a a' p x
 
 theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     owedReplies a p = owedReplies a' p := by
