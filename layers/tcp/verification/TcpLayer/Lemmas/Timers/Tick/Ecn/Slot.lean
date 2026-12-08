@@ -90,9 +90,6 @@ theorem slotInv_ecn_release
     (hcs : cs (slotRecordId i row) = pre ++ [inc])
     (hcs' : cs' (slotRecordId i row) = pre ++ [inc'])
     (hag : inc'.agreed = inc.agreed) (hpr : inc'.proto = inc.proto)
-    (hpair : inc'.pair = inc.pair) (hstart : inc'.start = inc.start)
-    (hsettings : ∀ {A : Type} (f : UserCall → Option A),
-      lastCall (entries inc'.log) f = lastCall (entries inc.log) f)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
       inc'.start.isReopened)
     (hrm' : ∀ mask : U8,
@@ -178,15 +175,7 @@ theorem slotInv_ecn_release
       reopen_saved_sync := fun inc0 ha htw => by
         have equal := hinc inc0 ha
         subst inc0
-        obtain ⟨b1, b2, saved, pre0, prev, hs, hc, hb, hbSeat⟩ := h.reopen_saved_sync inc hact0 htw
-        have hpre : pre = pre0 ++ [prev] := by
-          have e : pre ++ [inc] = (pre0 ++ [prev]) ++ [inc] := by rw [← hcs, hc]; simp
-          exact List.append_inj_left' e rfl
-        refine ⟨b1, hstart.trans b2, saved, pre0, prev, hs, by rw [hid, hcs', hpre]; simp, ?_, by reopen_seat hbSeat⟩
-        change ReopenBody config key inc' prev saved row.settings row.reopen.prev_max row.ends
-          ((bufLaw laws).view row.recv_buffer.storage).length row.now.val
-        simpa only [ReopenBody, hpair, nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow,
-          reportsOn, diffservNow, ttlNow, settingsNow, Settings.read, hsettings] using hb
+        exact h.reopen_saved_sync inc hact0 htw
       rto_floor := fun _ _ finite => by
         rcases deadlineSpec with disabled | armed
         · exact (finite disabled).elim
