@@ -349,6 +349,7 @@ theorem sent_synOnly_fields {B E : Type}
     rw [shape5, shape4, shape3, shape2]
   have ecn5 : self5.incarnation.ecn = c.incarnation.ecn := by
     rw [shape5, shape4, shape3, shape2, shape1]
+    simp [sentWalkAckRow, TcpEffect.sentHandshakeFields, noAck]
   have retrans5 : self5.incarnation.retrans = c.incarnation.retrans := by
     rw [shape5, shape4, shape3, shape2, shape1]
   obtain ⟨tAck, tRecv, tCold, tEcn, tProbe⟩ := sent_tup_noText_fields iR iM eR eM self5 built.plan
