@@ -490,6 +490,8 @@ private theorem tw_branch_ack_go
             have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto
                 (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actBad) = isEmpty := by
               have hinit_f : segSpec.isInitialSyn = false := env.hseg_isInitSyn_f hsyn_f
+              have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
+              simp only [twMkRx, Rx.seg, dgArrival] at hnot_oow
               unfold TcpProtoSpec.invalidAckPaceEligible
               rw [hreach_rk]
               simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hph_nsr, hact_f, hrst_s, hvm,
@@ -1218,7 +1220,9 @@ private theorem tw_branch_ack
                     (tcpLocalConfigOf rb k).rfc5961Syn
                 else _) = true
               rw [env.hph_sync, hact_f, hrst_s, hvm, hvr, hnot_oow, hsyn_s]
-              simp only [tcpLocalConfigOf, relistens, env.hph_sync, Bool.true_and, Bool.and_true, Bool.false_or, Bool.or_true,
+              have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
+              simp only [tcpLocalConfigOf, relistens, env.hph_sync, hph_nsr, Bool.true_and,
+                Bool.and_true, Bool.false_or, Bool.or_true,
                 Bool.not_true, Bool.not_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
                 beq_self_eq_true, reduceCtorEq, hkill]
             rw [hel, Bool.true_and, hc2_inv]
