@@ -185,7 +185,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
     rw [records, htot, current_snoc_own_extend_le init inc x.ev (Nat.le_refl _), current_end]
     have afterEarlier : ¬totalOwn (init ++ [inc]) < totalOwn init := by
       rw [totalOwn_append, totalOwn_cons, totalOwn_nil]; omega
-    simp [afterEarlier, inc']
+    simp [afterEarlier, inc', Conn.log_eq]
   have sameHeld : held cs' log = held cs log := by
     simpa only [List.take_length] using hheld_pre log.length
   have newHandoffs := TcpLayerTopFrameToListen.handOffsOk_append_snoc prefixHandoffs complete

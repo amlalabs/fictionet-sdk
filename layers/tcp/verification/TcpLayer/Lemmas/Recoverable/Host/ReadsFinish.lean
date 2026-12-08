@@ -104,7 +104,7 @@ theorem hostReads_snoc_reclaimed {Secret : Type} {cfgOf : Secret → LocalConfig
   have ordinary : ∀ u, (reclaimTag t).ev ≠ .entry (.wire (.closed u .handOff)) :=
     fun _ same => nomatch same
   have hok' := incOk_snoc_no_receive hR hnm hcs (reclaimTag t)
-    (by simp [reclaimTag, entries]) complete ordinary oldRead
+    (by simp [reclaimTag, entries]) complete oldRead
   have issChange : HandoffIssChange L cs nm c (extendLast c (.entry (.reclaimed t))) :=
     HandoffIssChange.of_eq (congrArg (fun p => (sndState c.agreed p).iss) hproto_eq)
   refine ⟨hostReads_snoc hR hnm hcs (reclaimTag t) ht rfl (tagOk_reclaim _ t) rfl rfl
@@ -235,7 +235,7 @@ theorem hostReads_snoc_abortRst {Secret : Type} {cfgOf : Secret → LocalConfig}
   have ordinary : ∀ u, (sentTag c.pair tx m).ev ≠ .entry (.wire (.closed u .handOff)) :=
     fun _ same => nomatch same
   have hok' := incOk_snoc_no_receive hR hnm hcs (sentTag c.pair tx m)
-    (by simp [sentTag, entries]) complete ordinary oldRead
+    (by simp [sentTag, entries]) complete oldRead
   have issChange : HandoffIssChange L cs nm c (extendLast c (.entry (.sent tx m))) :=
     HandoffIssChange.of_eq (by
       change (sndState c.agreed (extendLast c (.entry (.sent tx m))).proto).iss = _
@@ -342,7 +342,7 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
   have ordinary : ∀ u, (reportTag t .closedNormally).ev ≠
       .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
   have hok2 := incOk_snoc_no_receive hR hnm hcs (reportTag t .closedNormally)
-    (by simp [reportTag, entries]) complete ordinary oldRead
+    (by simp [reportTag, entries]) complete oldRead
   have issChange : HandoffIssChange L cs nm c1 c2 :=
     HandoffIssChange.of_eq (congrArg (fun p => (sndState c1.agreed p).iss) hproto2)
   refine ⟨hostReads_snoc hR hnm hcs (reportTag t .closedNormally) ht rfl (tagOk_report _ t _) rfl rfl

@@ -211,7 +211,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     have notHandoff : ∀ u, (closeTag (Message := Msg) t cause).ev ≠ .entry (.wire (.closed u .handOff)) :=
       fun _ same => by cases same; exact ordinary rfl
     have hok1 := incOk_snoc_no_receive hR hnm hcs (closeTag t cause)
-      (by simp [closeTag, closeEv, entries]) complete notHandoff oldRead
+      (by simp [closeTag, closeEv, entries]) complete oldRead
     have complete1 := TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
       (nm := nm) complete notHandoff
     have hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l ++ [HostEv.conn nm (closeTag t cause)])
@@ -410,7 +410,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
         have ordinary : ∀ u, (closeTag (Message := Msg) t .abort).ev ≠
             .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
         have hok3 := incOk_snoc_no_receive hR2 hnm2 hcs2 (closeTag t .abort)
-          (by simp [closeTag, closeEv, entries]) complete2 ordinary oldRead
+          (by simp [closeTag, closeEv, entries]) complete2 oldRead
         have hR3 := hostReads_close hR2 hnm2 hcs2 (by decide) (by simp) ht_h2
           complete2 (by decide) hok3 hre3
         let ext : List (CallsEv Msg) :=
@@ -546,7 +546,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
         have ordinary : ∀ u, (closeTag (Message := Msg) t .abort).ev ≠
             .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
         have hok2 := incOk_snoc_no_receive hR1 hnm1 hcs1 (closeTag t .abort)
-          (by simp [closeTag, closeEv, entries]) complete1 ordinary oldRead
+          (by simp [closeTag, closeEv, entries]) complete1 oldRead
         have hR2 := hostReads_close hR1 hnm1 hcs1 (by decide) (by simp) ht_h1
           complete1 (by decide) hok2 hre2
         let ext : List (CallsEv Msg) :=

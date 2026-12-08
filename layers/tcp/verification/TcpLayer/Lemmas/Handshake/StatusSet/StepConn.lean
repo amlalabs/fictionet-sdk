@@ -166,7 +166,7 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
     simp [hp1, hl1, ha1]
   have ordinary : ∀ u, tg.ev ≠ .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
   have hinc'_ok := TcpLayerTopRecoverable.incOk_snoc_no_receive hreads member hcs_nm tg
-    (by simp [tg, entries]) complete ordinary oldRead
+    (by simp [tg, entries]) complete oldRead
   have issChange : TcpLayerTopRecoverable.HandoffIssChange log cs nm inc inc' :=
     TcpLayerTopRecoverable.HandoffIssChange.of_eq (congrArg (fun p => (sndState inc.agreed p).iss) hinc'_proto)
   refine ⟨?_, htot, hnot_act⟩

@@ -2875,7 +2875,10 @@ theorem incOk_replace_handedOff_extendLast {log suf : List (HostEv Message)}
     (hok_inc' : inc'.Ok cfgOf secret tolPpm cfg s' (hostHandedOff log cs nm inc))
     (hcomp : ∀ i twNm x t, log[i]? = some (.conn twNm x) →
       x.ev = .entry (.wire (.closed t .handOff)) → i + 1 < log.length)
-    (hno_ho : ∀ m x t, HostEv.conn m x ∈ suf → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (newOffsets : ∀ j twNm x t y, log.length ≤ j →
+      (log ++ suf)[j]? = some (.conn twNm x) → x.ev = .entry (.wire (.closed t .handOff)) →
+      (log ++ suf)[j + 1]? = some (.conn nm y) →
+      init.foldl (fun a d => a + d.own.length) 0 ≤ (subLog nm ((log ++ suf).take (j + 1))).length)
     (htw_cur : ∀ i twNm x t, i + 1 < log.length → log[i]? = some (.conn twNm x) →
       x.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs' twNm) (subLog twNm (log.take i)).length).map
@@ -2912,16 +2915,8 @@ theorem incOk_replace_handedOff_extendLast {log suf : List (HostEv Message)}
       · exact Or.inr (Or.inr h3)
     rcases hpr' with h_init | rfl | h_tail'
     · have hmem_init : inc' ∈ init := mem_incPriorLens_init_mem h_init
-      have h_no_init : ∀ j twNm x t y, log.length ≤ j →
-          (log ++ suf)[j]? = some (.conn twNm x) → x.ev = .entry (.wire (.closed t .handOff)) →
-          (log ++ suf)[j + 1]? = some (.conn nm y) →
-          init.foldl (fun a d => a + d.own.length) 0 ≤ (subLog nm ((log ++ suf).take (j + 1))).length := by
-        intro j twNm x t _ hj hi hx _
-        exfalso
-        rw [List.getElem?_append_right hj] at hi
-        exact hno_ho twNm x t (List.mem_of_getElem? hi) hx
       have h_eq := hostHandedOffAtOffset_init_congr (tail₁ := [inc]) (tail₂ := inc' :: tail')
-        hcs hcs' h_init hcomp h_no_init htw_cur hrec
+        hcs hcs' h_init hcomp newOffsets htw_cur hrec
       rw [h_eq] at hp_false
       have hold_false : hostHandedOff log cs nm inc' = false := by
         cases hh : hostHandedOff log cs nm inc'
@@ -3246,7 +3241,11 @@ theorem recReads_reincarnate_ok_sub {log suf : List (HostEv Message)}
     have hok_c'_full : c'.Ok cfgOf secret tolPpm cfg s_old (hostHandedOff (log ++ suf) cs' nm c') :=
       incOk_replace_handedOff_extendLast (tail' := [d]) hcs hcs'
         (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hd_own)
-        hflat hcar hag hpair hown hok_old hok_c' hcomp hno_ho htw_cur hrec_l
+        hflat hcar hag hpair hown hok_old hok_c' hcomp
+        (fun j n x t _ outside got closes _ => by
+          rw [List.getElem?_append_right outside] at got
+          exact (hno_ho n x t (List.mem_of_getElem? got) closes).elim)
+        htw_cur hrec_l
     have hisn_u : IsnClockDrivenOkWith (hostHandedOff (log ++ suf) cs' nm u) net (cfgOf secret)
         u.agreed (entries u.log) u.start.isReopened := by
       intro hf
@@ -3289,7 +3288,11 @@ theorem recReads_reincarnate_ok_sub {log suf : List (HostEv Message)}
   · rcases List.mem_cons.mp hu_tail with rfl | hu_tail'
     · have hok_c'_ho := incOk_replace_handedOff_extendLast (tail' := [d]) hcs hcs'
         (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hd_own)
-        hflat hcar hag hpair hown hok_old hok_c' hcomp hno_ho htw_cur hrec_l
+        hflat hcar hag hpair hown hok_old hok_c' hcomp
+        (fun j n x t _ outside got closes _ => by
+          rw [List.getElem?_append_right outside] at got
+          exact (hno_ho n x t (List.mem_of_getElem? got) closes).elim)
+        htw_cur hrec_l
       obtain ⟨net0, hnet0, hev0, htr0⟩ := hok_c'_ho
       refine ⟨net0, hnet0, hev0, htr0.replace_timestampOfferOk ?_⟩
       refine ⟨htr0.timestampOfferOk.1, fun i x m hget hcond => ?_⟩

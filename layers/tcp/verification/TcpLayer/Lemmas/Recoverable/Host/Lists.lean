@@ -172,7 +172,10 @@ theorem incOk_extendOwn_no_receive {Secret : Type} {cfgOf : Secret → LocalConf
     (pair : after.pair = c.pair) (start : after.start = c.start) (own : after.own = c.own ++ evs)
     (noReceive : ∀ r m, Entry.received r m ∉ entries evs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
-    (ordinary : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (newOffsets : ∀ j donor x t y, log.length ≤ j →
+      (log ++ suffix)[j]? = some (.conn donor x) → x.ev = .entry (.wire (.closed t .handOff)) →
+      (log ++ suffix)[j + 1]? = some (.conn nm y) →
+      pre.foldl (fun n d => n + d.own.length) 0 ≤ (subLog nm ((log ++ suffix).take (j + 1))).length)
     (currentFrame : ∀ i n, (current (cs' n) (subLog n (log.take i)).length).map key =
       (current (cs n) (subLog n (log.take i)).length).map key)
     (before : after.Ok cfgOf secret tolPpm cfg (hostStaleOffer log cs nm c) (hostHandedOff log cs nm c)) :
@@ -183,7 +186,7 @@ theorem incOk_extendOwn_no_receive {Secret : Type} {cfgOf : Secret → LocalConf
     congrArg (·.listening) (stateOf_congr (awaitsAt n (log.take i)) (currentFrame i n))
   have handed := incOk_replace_handedOff_extendLast (suf := suffix)
     (tail' := []) records updated (by simp) reads.ownEvents carried agreed pair own
-    reads.incOk before complete ordinary
+    reads.incOk before complete newOffsets
     (fun i n _ _ _ _ _ => handoffRead_eq_of_current_key (currentFrame i n))
     (fun i _ n _ => listeningFrame i n)
   obtain ⟨net, networkRead, events, trace⟩ := handed

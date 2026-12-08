@@ -64,7 +64,6 @@ theorem incOk_snoc_no_receive {L : List (HostEv Message)} {cs : Nat → List (In
     {pre : List (Inc Message)} {c : Inc Message} (records : cs nm = pre ++ [c])
     (x : Tagged Message) (noReceive : ∀ r m, Entry.received r m ∉ entries [x.ev])
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
-    (ordinary : ∀ t, x.ev ≠ .entry (.wire (.closed t .handOff)))
     (before : (extendLast c x.ev).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
     (extendLast c x.ev).Ok cfgOf secret tolPpm cfg
@@ -78,13 +77,12 @@ theorem incOk_snoc_no_receive {L : List (HostEv Message)} {cs : Nat → List (In
     simpa [total] using flattened
   have currentFrame := current_key_csSnoc_prefix records length x.ev
   have records' : cs' nm = pre ++ [extendLast c x.ev] := by simp [cs', csSnoc]
-  have ordinarySuffix : ∀ n y t, HostEv.conn n y ∈ [HostEv.conn nm x] →
-      y.ev ≠ .entry (.wire (.closed t .handOff)) := by
-    intro n y t member
-    obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
-    exact ordinary t
-  exact incOk_extendOwn_no_receive records records' recordReads rfl rfl rfl rfl rfl
-    noReceive complete ordinarySuffix currentFrame before
+  refine incOk_extendOwn_no_receive records records' recordReads rfl rfl rfl rfl rfl
+    noReceive complete ?_ currentFrame before
+  intro i _ _ _ _ outside _ _ next
+  have bound := (List.getElem?_eq_some_iff.mp next).1
+  simp only [List.length_append, List.length_singleton] at bound
+  omega
 
 theorem tagOk_close (p : Pair Address) (t : Nat) (cause : CloseCause) :
     TagOk p (closeTag (Message := Message) t cause) := by

@@ -285,7 +285,10 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
     · cases impossible
   have okAfter := incOk_extendOwn_no_receive hcs
     (show cs' nm = pre ++ [after] by simp [cs', csAppend, after]) recordReads
-    rfl rfl rfl rfl rfl noReceive complete ordinarySuffix currentFrame hok
+    rfl rfl rfl rfl rfl noReceive
+    complete (fun j n x t _ outside got closes _ => by
+      rw [List.getElem?_append_right outside] at got
+      exact (ordinarySuffix n x t (List.mem_of_getElem? got) closes).elim) currentFrame hok
   have sameIss : (sndState after.agreed after.proto).iss = (sndState c.agreed c.proto).iss := by
     change (sndState c.agreed (extendMany c (E.map Ev.entry)).proto).iss = _
     rw [proto_extendMany, sndState_append_nonTxRx]
