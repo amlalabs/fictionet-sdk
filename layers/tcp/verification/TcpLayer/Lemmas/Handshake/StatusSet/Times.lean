@@ -13,6 +13,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 
 /-! # TcpLayerTopHandshakeStatusSet: ACK deadlines, latest times and entry times over appended calls -/
@@ -65,26 +66,6 @@ theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usi
     simp only [Rfc.latest, hte, Option.getD_some, Nat.max_zero]
   rw [hsing]
   exact Nat.max_eq_right (Nat.le_max_right (callTime now) (r.latest l))
-
-private theorem mem_entries_time {M : Type} : ∀ (xs : List (Ev M)) (e : Entry M),
-    e ∈ entries xs → ∃ x ∈ xs, x.time = some e.time
-  | [], _, h => by simp [entries] at h
-  | .entry ent :: rest, e, h => by
-    simp only [entries, List.mem_cons] at h
-    rcases h with rfl | hr
-    · exact ⟨.entry e, List.mem_cons_self, rfl⟩
-    · obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e hr
-      exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
-  | .dropped _ _ _ :: rest, e, h => by
-    simp only [entries] at h
-    obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e h
-    exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
-  | .reset t0 s0 e0 :: rest, e, h => by
-    simp only [entries, List.mem_cons] at h
-    rcases h with rfl | hr
-    · exact ⟨.reset t0 s0 e0, List.mem_cons_self, rfl⟩
-    · obtain ⟨x, hx, hxt⟩ := mem_entries_time rest e hr
-      exact ⟨x, List.mem_cons_of_mem _ hx, hxt⟩
 
 theorem mem_proj_time {M : Type} : ∀ (tr : List (Entry M)) (ev : Event),
     ev ∈ proj tr → ∃ e ∈ tr, e.time = ev.time
@@ -175,101 +156,7 @@ theorem mem_inc_entries_time_le {Secret M : Type}
     (hmem : nm ∈ names log) (hinc : inc ∈ cs nm)
     (ht : ∀ e ∈ log, ∀ ta, e.time = some ta → ta ≤ t) :
     ∀ e ∈ entries inc.log, e.time ≤ t := by
-  have hrec := hreads.1 nm hmem
-  have hflat : (cs nm |>.map fun c => c.own).flatten = (subLog nm log).map Tagged.ev :=
-    hrec.2.2.2.2.2.1.symm
-  have hown_le : ∀ c ∈ cs nm, ∀ x ∈ c.own, ∀ ta, x.time = some ta → ta ≤ t := by
-    intro c hc x hx ta hta
-    have hx_flat : x ∈ (cs nm |>.map fun c => c.own).flatten :=
-      List.mem_flatten.mpr ⟨c.own, List.mem_map.mpr ⟨c, hc, rfl⟩, hx⟩
-    rw [hflat] at hx_flat
-    obtain ⟨tg, htg, rfl⟩ := List.mem_map.mp hx_flat
-    exact ht (.conn nm tg) (mem_conn_of_mem_subLog htg) ta (by simpa [HostEv.time] using hta)
-  have hcar_le : ∀ (cs0 : List (Inc M)) (before : Option (Conn M)),
-      Linked before (cs0.map Inc.toConn) →
-      IncReopens cfgOf secret tolPpm cs0 →
-      (∀ c ∈ cs0, ∃ net, network c.pair = some net) →
-      (∀ c ∈ cs0, ∀ x ∈ c.own, ∀ ta, x.time = some ta → ta ≤ t) →
-      (∀ a rest, cs0 = a :: rest → ∀ x ∈ a.carried, ∀ ta, x.time = some ta → ta ≤ t) →
-      ∀ c ∈ cs0, ∀ x ∈ c.log, ∀ ta, x.time = some ta → ta ≤ t := by
-    intro cs0
-    induction cs0 with
-    | nil => intro _ _ _ _ _ _ _ hc; cases hc
-    | cons a rest ih =>
-      intro before hlink hreop hnetworks hown ha_car c hc x hx ta hta
-      have ha_all : ∀ y ∈ a.log, ∀ tb, y.time = some tb → tb ≤ t := by
-        intro y hy tb htb
-        rcases List.mem_append.mp hy with h1 | h2
-        · exact ha_car a rest rfl y h1 tb htb
-        · exact hown a List.mem_cons_self y h2 tb htb
-      rcases List.mem_cons.mp hc with rfl | hrest
-      · exact ha_all x hx ta hta
-      · cases rest with
-        | nil => cases hrest
-        | cons d ds =>
-          simp only [List.map_cons, Linked] at hlink
-          simp only [IncReopens] at hreop
-          have hd_car : ∀ y ∈ d.carried, ∀ tb, y.time = some tb → tb ≤ t := by
-            obtain ⟨-, -, hfol⟩ := hlink.1
-            cases hst : d.start with
-            | fresh =>
-              rw [hst] at hfol; intro y hy; rw [hfol] at hy; cases hy
-            | listen =>
-              rw [hst] at hfol; intro y hy tb htb
-              rw [hfol] at hy
-              unfold listenCarried at hy
-              rcases List.mem_append.mp hy with h1 | h2
-              · exact ha_all y (List.mem_of_mem_take h1) tb htb
-              · exact ha_all y (List.mem_of_mem_drop (List.mem_of_mem_filter h2)) tb htb
-            | resumed =>
-              rw [hst] at hfol
-              exact hfol.elim
-            | reopened =>
-              rw [hst] at hfol
-              obtain ⟨x0, y0, m0, -, _, hd_eq⟩ := hfol
-              intro y hy tb htb
-              rw [hd_eq, reopenCarried, List.mem_append] at hy
-              rcases hy with hy | hy
-              · exact ha_all y (List.mem_of_mem_filter hy) tb htb
-              rw [List.mem_singleton] at hy
-              subst hy
-              obtain ⟨net, hnet⟩ := hnetworks a List.mem_cons_self
-              have hre := hreop.1 hst net hnet
-              obtain ⟨x1, y1, tail, hx1_last, -, hd_proto, hy1_t, -, -⟩ := hre.2.2.1
-              have hy0_eq : y1 = y0 := by
-                have hdp : d.proto = .received y0 :: proj (entries d.own) := by
-                  show proj (entries (d.carried ++ d.own)) = _
-                  rw [hd_eq, Uniq.entries_append, Uniq.proj_append, reopenCarried_proj]
-                  rfl
-                rw [hdp] at hd_proto
-                exact Event.received.inj (List.cons.inj hd_proto).1.symm
-              subst hy0_eq
-              have hx1_mem : Event.received x1 ∈ a.proto := List.mem_of_getLast? hx1_last
-              obtain ⟨e1, he1, he1_t⟩ := mem_proj_time (entries a.log) (.received x1) hx1_mem
-              obtain ⟨z1, hz1, hz1_t⟩ := mem_entries_time a.log e1 he1
-              have htb_eq : tb = y1.t := by
-                simp only [Ev.time, Entry.time, Option.some.injEq] at htb; exact htb.symm
-              change e1.time = x1.t at he1_t
-              rw [htb_eq, hy1_t]
-              exact ha_all z1 hz1 x1.t (by rw [← he1_t]; exact hz1_t)
-          exact ih (some a.toConn) hlink.2 hreop.2
-            (fun u hu => hnetworks u (List.mem_cons_of_mem _ hu))
-            (fun u hu => hown u (List.mem_cons_of_mem _ hu))
-            (fun u vs huv => by cases huv; exact hd_car)
-            c hrest x hx ta hta
-  have ha_car0 : ∀ a rest, cs nm = a :: rest → ∀ x ∈ a.carried, ∀ ta, x.time = some ta → ta ≤ t := by
-    intro a rest heq x hx
-    obtain ⟨c0, r0, hc0, -, hcr⟩ := hrec.1
-    rw [heq] at hc0; cases hc0; rw [hcr] at hx; cases hx
-  have hnetworks : ∀ c ∈ cs nm, ∃ net, network c.pair = some net := by
-    intro c hc
-    obtain ⟨net, hnet, -, -⟩ := hrec.2.2.2.2.2.2.2.2 c hc
-    exact ⟨net, hnet⟩
-  have hall := hcar_le (cs nm) none hrec.2.1 hrec.2.2.2.1 hnetworks hown_le ha_car0 inc hinc
-  intro e he
-  obtain ⟨x, hx, hxt⟩ := mem_entries_time inc.log e he
-  exact hall x hx e.time hxt
-
+  exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hreads ht hmem inc hinc
 
 #print axioms mem_proj_time
 
