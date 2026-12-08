@@ -648,7 +648,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
     rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 7816128633278299488)
+  (pin := 3895051397722609124)
 
 /-! ## The segment out -/
 

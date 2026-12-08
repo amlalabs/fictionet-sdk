@@ -33,7 +33,7 @@ spec TcpWireSpec TcpProtoSpec.TcpOption.unknown 3393029884017589129
 spec TcpWireSpec TcpProtoSpec.TcpOption.windowScale 80931561279594232
 
 theorem TcpLayerArrive.arrive_rfc
-statement 3235951335
+statement 4113748811
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -113,10 +113,9 @@ own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.arrive_open_general_rfc.matc
 own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.arrive_open_general_rfc.match_3 5282252790783871677
 own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.decode_facts.match_1 10863771222097001621
 own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.resetStateAfter._sparseCasesOn_1 8276053865310025266
-own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.resetStateAfter._sparseCasesOn_4 5412303272875138810
-own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.resetStateAfter.match_1 8800320690829193938
-own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.resetStateAfter.match_4 17885209849539500901
-own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.syn_ack_unsent_spec.match_1 12522928033762771316
+own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.resetStateAfter.match_1 12522928033762771316
+own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.resetStateAfter.match_4 569366173148325247
+own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.resetStateAfter.match_6 6346253336997941091
 spec TcpWireSpec TcpProtoSpec.DecodeError.badChecksum 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.dataOffsetBeyondSegment 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.dataOffsetTooSmall 6734027980868373743
