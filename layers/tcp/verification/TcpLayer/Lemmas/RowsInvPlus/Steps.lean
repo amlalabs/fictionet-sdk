@@ -20,8 +20,6 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.Arrive.Prep.TcpTopRelClockStepCore
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
-import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
-import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Rows
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
@@ -33,8 +31,6 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 The carried forms of the theorems that keep `RowsInv` under a record witness
 the caller can name:
 
-* `endNext_rowsInvPlus`: the passive SYN-RECEIVED row at a `toListen` arrival
-  (`TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv`).
 * `lift_update_same`: one slot rewritten under the same logs
   (`TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records`,
   `rel_of_slot_update_observed_with_records`).
@@ -116,7 +112,6 @@ theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     (hgen : row'.generation = row.generation)
     (hnew : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
-    (kept : ReopenKept row row')
     (arming : OrphanDeadlineRead (cs (slotRecordId at_ row)) row →
       OrphanDeadlineRead (cs (slotRecordId at_ row)) row' := by
       intro read
@@ -127,7 +122,7 @@ theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
   refine ⟨rel, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot (fun _ _ => rfl) ?_⟩, notBefore, due⟩
   intro old
   rw [recordId_of_generation hgen]
-  exact old.of_kept kept hnew arming
+  exact old.of_kept hnew arming
 
 theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -138,14 +133,13 @@ theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row')
     (hgen : row'.generation = row.generation)
     (hnew : ∀ inc, RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
-    (kept : ReopenKept row row')
     (arming : OrphanDeadlineRead (cs (slotRecordId at_ row)) row →
       OrphanDeadlineRead (cs (slotRecordId at_ row)) row' := by
       intro read
       exact read.of_frame rfl rfl rfl rfl) :
     TcpTopRel mem laws config key s' l h ∧ RowsInvPlus mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l :=
-  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) kept arming
+  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) arming
 
 /-! ## One slot rewritten, its record's logs grown -/
 
@@ -242,50 +236,6 @@ theorem tcpTopRel_of_obsEq_with_records_plus {a b : Tcp M Bf Rn Rw Ow} {l : List
     TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records hobs hrel hR hRows.1 hNB hDue
   exact ⟨rel, ⟨rows, recordsInv_of_rows hRows.2 hobs.2.1 hobs.2.2⟩, notBefore, due⟩
 
-/-! ## The passive SYN-RECEIVED row at a `toListen` arrival -/
-
-open TcpLayerTopHandshakeSynRecvEndNextDefs in
-/-- **Carried** `endNext_rowsInv`: the record's next log `d` is the slot's
-row's; its records come from the SYN-RECEIVED row's against its last log
-(`hnew`). -/
-theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
-    (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInvPlus mem laws config key s cs l)
-    (htimed : ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
-      ∀ inc0 ∈ endCs cs (slotRecordId at_ row) init inc x m d nm0, ended inc0.proto = true →
-      ((tcpHostForm config.receive_bytes key).Recoverable
-          (l ++ [endEv (slotRecordId at_ row) inc.pair x m])
-          ((tcpHostForm config.receive_bytes key).latest
-            (l ++ [endEv (slotRecordId at_ row) inc.pair x m])) →
-        AckDeadlinesOkCalls (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) nm0
-          inc0.agreed inc0.proto ∧
-        FinishedAckOkCalls (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) nm0
-          inc0.agreed inc0.proto))
-    (hnew : LastRecords (runsLaw laws) row (init ++ [inc]) → RowRecords (runsLaw laws) row' d)
-    (saved : SavedEst row' (init ++ [endInc inc x m, d])) :
-    RowsInvPlus mem laws config key s' (endCs cs (slotRecordId at_ row) init inc x m d)
-      (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
-  refine ⟨TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv H hR hRows.1 htimed,
-    recordsInv_step hRows.2 H.count H.other (fun n hn => by unfold endCs; simp [hn])
-      H.slot H.at_row ?_⟩
-  intro old
-  rw [H.cs_nm] at old
-  rw [recordId_of_generation H.generation]
-  have hcs : endCs cs (slotRecordId at_ row) init inc x m d (slotRecordId at_ row) =
-      (init ++ [endInc inc x m]) ++ [d] := by
-    unfold endCs; simp
-  rw [hcs]
-  exact LastRecords.snoc (hnew old) (by
-    have e : (init ++ [endInc inc x m]) ++ [d] = init ++ [endInc inc x m, d] := by simp
-    rw [e]; exact saved)
-    (fun _ waiting => H.next_state.elim
-      (fun state => by rw [state] at waiting; cases waiting)
-      (fun state => by rw [state] at waiting; cases waiting))
-
-
 end
 
 variable {M Bf Rn Rw Ow : Type}
@@ -347,7 +297,6 @@ theorem clock_step_selected_path
 #print axioms rel_of_slot_update_log_plus
 #print axioms tick_row_out_calm_with_records_plus
 #print axioms tcpTopRel_of_obsEq_with_records_plus
-#print axioms endNext_rowsInvPlus
 #print axioms clock_step_selected_path
 
 end TcpLayerTopRowsInvPlusSteps
