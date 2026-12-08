@@ -748,9 +748,9 @@ pub(crate) const fn icmp_message(kind: u8, code: u8) -> IcmpMessage {
 
 impl<'a> Socket<'a> {
     /// A closed socket that receives into `rx_buffer` and sends from
-    /// `tx_buffer`. Its two run tables are made here: the early text held,
-    /// at most the default cap of runs, and the ranges the peer selectively
-    /// acknowledged, as many as the send buffer can need.
+    /// `tx_buffer`. Its run tables hold early text, selective
+    /// acknowledgments and, with allocation, sent packet boundaries for
+    /// path MTU retries.
     #[must_use]
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
         let rx = rx_buffer.into();
@@ -759,11 +759,18 @@ impl<'a> Socket<'a> {
         let tx_capacity = tx.capacity();
         let early = early_table();
         let sacked = run_table(tx_capacity);
+        #[cfg(feature = "alloc")]
+        let row = Conn::closed_with_flight(
+            rx.storage,
+            tx.storage,
+            early,
+            sacked,
+            alloc::vec![Run::EMPTY; fictionet_layer_tcp::flight_runs_for(tx_capacity)],
+        );
+        #[cfg(not(feature = "alloc"))]
+        let row = Conn::closed(rx.storage, tx.storage, early, sacked);
         Self {
-            seat: Seat::Kept(
-                Conn::closed(rx.storage, tx.storage, early, sacked),
-                Shell::new(Settings::NEW, rx_capacity, tx_capacity),
-            ),
+            seat: Seat::Kept(row, Shell::new(Settings::NEW, rx_capacity, tx_capacity)),
         }
     }
 

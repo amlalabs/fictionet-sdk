@@ -12,12 +12,13 @@ use fictionet_core::rtt::Tcp as Estimator;
 use fictionet_proto_tcp::segment::{self, Outgoing, Permitted, SackBlock, Summary, Timestamps};
 
 use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
-use crate::assemble::Run;
+use crate::assemble::{Run, Runs};
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
     Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, FirstHandoff,
     FirstSynAck, Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
 };
+use crate::flight::Flight;
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
 /// The longest the sender's SWS override timeout runs, in milliseconds (RFC
@@ -33,6 +34,33 @@ pub const fn shift_for(capacity: usize) -> u8 {
         shift += 1;
     }
     shift
+}
+
+fn next_path_retry_hole<E: AsRef<[Run]> + AsMut<[Run]>>(
+    flights: &Flight<E>,
+    sacked: &Runs<E>,
+    una: u64,
+    edge: u64,
+    mss: u64,
+) -> Option<(u64, u64)> {
+    let mut cursor = flights.retry_at();
+    let mut scanning = true;
+    let mut found = None;
+    while scanning {
+        if let Some(packet) = flights.oversized(cursor, una, mss) {
+            let (start, end) = sacked.first_hole(packet.start, min64(packet.end, edge));
+            if start < end {
+                found = Some((start, end));
+                scanning = false;
+            } else {
+                scanning = packet.end < edge;
+                cursor = packet.end;
+            }
+        } else {
+            scanning = false;
+        }
+    }
+    found
 }
 
 /// A planned segment with its header sized: what `write` writes.
@@ -284,7 +312,66 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if !matches!(self.incarnation.resend, Resend::No) {
             return self.plan_owed();
         }
+        if self.flight.has_retry()
+            && let Some(plan) = self.plan_path_retry()
+        {
+            if self.stamp_held(&plan) {
+                return match self.plan_ack() {
+                    Some(ack) => Planned::Segment(ack),
+                    None => Planned::Held,
+                };
+            }
+            return Planned::Segment(plan);
+        }
         self.plan_new()
+    }
+
+    /// The next portion of an oversized outstanding packet. Keep the
+    /// ordinary send cursor and skip octets the peer has already received.
+    #[cold]
+    fn plan_path_retry(&self) -> Option<Plan> {
+        let una = self.incarnation.send.una;
+        if self.incarnation.send.next != self.incarnation.send.max
+            || self.incarnation.ecn.timer_hold
+            || self.incarnation.retrans.retransmissions >= crate::conn::R1_RETRANSMISSIONS
+            || matches!(
+                self.incarnation.congestion.recovery,
+                congestion::Recovery::Fast
+            )
+        {
+            return None;
+        }
+        let allowed = min64(
+            self.incarnation.send.window,
+            self.incarnation.congestion.cwnd,
+        );
+        let edge = min64(una.saturating_add(allowed), self.incarnation.send.max);
+        let edge = if matches!(
+            self.incarnation.congestion.recovery,
+            congestion::Recovery::Timeout
+        ) {
+            min64(
+                edge,
+                max64(una, self.incarnation.send_cold.timer_resent_end),
+            )
+        } else {
+            edge
+        };
+        let mss = self.incarnation.agreed.send_mss;
+        let Some((start, end)) = next_path_retry_hole(&self.flight, &self.sacked, una, edge, mss)
+        else {
+            return None;
+        };
+        if una <= self.incarnation.congestion.recover && start != una {
+            return None;
+        }
+        let held = sub0(self.send_buffer.len as u64, sub0(start, una));
+        let text = min64(min64(end - start, held), self.data_mss());
+        if text != 0 {
+            Some(self.plan_again(start, text))
+        } else {
+            None
+        }
     }
 
     /// Remaining per-millisecond payload byte budget under RFC 7323 §5.4
@@ -1375,6 +1462,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub(crate) fn sent(&mut self, built: &Built, now: u64) {
         let plan = &built.plan;
         let prev_max = self.incarnation.send.max;
+        let data_end = plan.seq + plan.text;
+        if plan.seq < prev_max && plan.text > 0 {
+            if self.flight.has_retry()
+                && self.incarnation.send.next == prev_max
+                && self.incarnation.send.window > 0
+                && matches!(self.incarnation.resend, Resend::No)
+                && !matches!(
+                    self.incarnation.congestion.recovery,
+                    congestion::Recovery::Fast
+                )
+            {
+                self.flight.repaired(
+                    self.incarnation.send.una,
+                    plan.seq,
+                    data_end,
+                    self.incarnation.agreed.send_mss,
+                );
+            } else {
+                self.flight.retransmitted(
+                    plan.seq,
+                    min64(data_end, prev_max),
+                    self.incarnation.send.una,
+                );
+            }
+        }
         if !matches!(self.incarnation.resend, Resend::No)
             && ((plan.text > 0) || !self.resend_waits(plan))
         {
@@ -1387,15 +1499,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.idle_sent(plan, now);
         }
         let end = if syn_fin == 0 {
-            plan.seq + plan.text
+            data_end
         } else {
             let fin = u64::from(syn_fin & FIN != 0);
             let syn = u64::from(syn_fin & SYN != 0);
             if fin != 0 {
-                self.incarnation.send.fin = Fin::Sent(plan.seq + plan.text);
+                self.incarnation.send.fin = Fin::Sent(data_end);
                 self.after_fin_sent();
             }
-            plan.seq + plan.text + syn + fin
+            data_end + syn + fin
         };
         let occupies = end != plan.seq;
         // Karn's marker runs with or without Timestamps (own-clock RTT is
@@ -1411,6 +1523,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if end > self.incarnation.send.max {
             self.incarnation.send.max = end;
+            if plan.text > crate::flight::SMALLEST_MSS {
+                let una = self.incarnation.send.una;
+                if plan.seq >= prev_max {
+                    self.flight
+                        .record_packet(plan.seq, data_end, una, plan.text);
+                } else {
+                    self.flight.record(prev_max, data_end, una);
+                }
+            }
         }
         if plan.flags & ACK != 0 {
             self.incarnation.last_ack_sent = self.incarnation.recv.next;
@@ -1531,6 +1652,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             false
         };
         if !self.incarnation.ack_owed
+            & !self.flight.has_retry()
             & !more_text
             & matches!(self.incarnation.send.fin, Fin::None)
             & matches!(self.incarnation.resend, Resend::No)
@@ -1729,6 +1851,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "single cold RTO handler keeping R1/R2, ECN, SACK, CC, and backoff together"
     )]
     fn retransmit_timeout(&mut self, now: u64) {
+        self.flight.cancel_retry();
         self.clear_limited_transmit();
         let syn = self.incarnation.send.una == self.incarnation.send.iss;
         let zwp = !syn & (self.incarnation.send.window == 0);
@@ -1957,11 +2080,12 @@ const fn round_sent(
 
 #[cfg(test)]
 mod tests {
-    use super::{Conn, Plan};
-    use crate::arrive::ACK;
+    use super::{Built, Conn, Plan};
+    use crate::arrive::{ACK, PSH};
     use crate::assemble::Run;
     use crate::congestion::Recovery;
     use crate::conn::{Resend, Stamps, State};
+    use crate::seq::CYCLE;
 
     #[test]
     fn pure_ack_keeps_first_fast_retransmission_owed() {
@@ -1978,5 +2102,87 @@ mod tests {
             flags: ACK,
         };
         assert!(row.resend_waits(&ack));
+    }
+
+    #[test]
+    fn fast_retransmit_updates_flight_size_for_later_path_reduction() {
+        let mut row: Conn<[u8; 4096], [Run; 8]> = Conn::closed_with_flight(
+            [0; 4096],
+            [0; 4096],
+            [Run::EMPTY; 8],
+            [Run::EMPTY; 8],
+            [Run::EMPTY; 8],
+        );
+        let base = CYCLE + 100;
+        row.incarnation.state = State::Established;
+        row.incarnation.send.iss = base - 1;
+        row.incarnation.send.una = base;
+        row.incarnation.send.next = base + 2400;
+        row.incarnation.send.max = base + 2400;
+        row.incarnation.send.window = 4000;
+        row.incarnation.agreed.send_mss = 1460;
+        row.incarnation.congestion.recovery = Recovery::Fast;
+        row.incarnation.resend = Resend::First;
+        row.flight.record(base, base + 1200, base);
+        row.flight.record(base + 1200, base + 2400, base);
+
+        let fast_resend = Built {
+            plan: Plan {
+                seq: base,
+                text: 800,
+                flags: ACK | PSH,
+            },
+            window: 4000,
+            header: 20,
+        };
+        row.sent(&fast_resend, 10);
+        row.flight.begin_retry(base, base + 2400, 900);
+        assert_eq!(
+            row.flight.oversized(base, base, 900),
+            Some(Run {
+                start: base + 1200,
+                end: base + 2400,
+            })
+        );
+    }
+
+    #[test]
+    fn crossing_retransmit_replaces_only_already_sent_portion() {
+        let mut row: Conn<[u8; 4096], [Run; 8]> = Conn::closed_with_flight(
+            [0; 4096],
+            [0; 4096],
+            [Run::EMPTY; 8],
+            [Run::EMPTY; 8],
+            [Run::EMPTY; 8],
+        );
+        let base = CYCLE + 100;
+        row.incarnation.state = State::Established;
+        row.incarnation.send.iss = base - 1;
+        row.incarnation.send.una = base;
+        row.incarnation.send.next = base;
+        row.incarnation.send.max = base + 1000;
+        row.incarnation.send.window = 4000;
+        row.incarnation.agreed.send_mss = 1460;
+        row.incarnation.congestion.recovery = Recovery::Timeout;
+        row.flight.record(base, base + 1000, base);
+
+        let crossing = Built {
+            plan: Plan {
+                seq: base,
+                text: 1400,
+                flags: ACK | PSH,
+            },
+            window: 4000,
+            header: 20,
+        };
+        row.sent(&crossing, 20);
+        row.flight.begin_retry(base, base + 1400, 900);
+        assert_eq!(
+            row.flight.oversized(base, base, 900),
+            Some(Run {
+                start: base,
+                end: base + 1000,
+            })
+        );
     }
 }

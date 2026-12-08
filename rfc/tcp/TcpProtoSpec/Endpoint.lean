@@ -2756,7 +2756,8 @@ receiver"). So a position that was outstanding
 when a retransmission timer expired with data outstanding, and has not been
 sent since, may be sent again once, whenever the window lets it, even before
 its own last transmission plus RTO. -/
-def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
+    (delayedPathMtuRetry : Bool := false) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
       let q := proj pe.1
@@ -2785,8 +2786,19 @@ def RetransmitTimingOk (p : RtoProfile) (a : Agreed) (tr : List (Entry Message))
               (match e with | .timerExpired _ => True | _ => False) ∧
               ∀ j, k < j → j < pe.1.length → ∀ s m, pe.1[j]? = some (.sent s m) →
                 occupies s.seg y = false ∨ streamSend a (proj (pe.1.take j)) s.seg = false)) ∨
-        (∃ j t n, pe.1[j]? = some (.wire (.pathMtuReduced t n)) ∧ inResponse pe.1 j pe.1.length = true ∧
-          ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
+        (∃ j t n, pe.1[j]? = some (.wire (.pathMtuReduced t n)) ∧
+          (if delayedPathMtuRetry then
+             (inResponse pe.1 j pe.1.length = true ∧
+               ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∨
+             (j < pe.1.length ∧
+               (∀ k t' n', j < k → k < pe.1.length → pe.1[k]? ≠ some (.wire (.pathMtuConfirmed t' n'))) ∧
+               outstanding (sndState a (proj (pe.1.take j))) y = true ∧
+               (∃ s, lastTxOf a (pe.1.take j) y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize) ∧
+               ∀ k z m, j < k → k < pe.1.length → pe.1[k]? = some (.sent z m) →
+                 streamSend a (proj (pe.1.take k)) z.seg = true → occupies z.seg y = false)
+           else
+             inResponse pe.1 j pe.1.length = true ∧
+             ∃ s, lastTxOf a pe.1 y = some s ∧ n < s.bytes.length + s.loc.ipOptionSize)) ∨
         (x.seg.isSynAck = true ∧ (sndState a q).iss = some y ∧ (ourSyns q).any (·.isSynAck) = false) ∨
         (∃ k t, k < pe.1.length ∧ pe.1[k]? = some (.timerExpired t) ∧
           earliestOutstanding a (proj (pe.1.take k)) ≠ none ∧
@@ -8703,7 +8715,7 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   ShapeOk tr ∧ EntryTimesOk tr ∧ cfg.Valid ∧
   (cfgOf secret).timestampsForNew = cfg.timestampsForNew ∧
   ValidTrace cfgOf secret net tolPpm a (proj tr) ∧
-  RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr ∧ TimeoutResendOk a tr ∧
+  RttClearOk cfg.rto a tr ∧ RetransmitTimingOk cfg.rto a tr (cfgOf secret).delayedPathMtuRetry ∧ TimeoutResendOk a tr ∧
   RttSamplesOk a tr ∧ RttPerRttOk a tr ∧
   R1Ok cfg a tr ∧ R2Ok cfg a tr ∧ TimeoutCloseOk cfg a tr ∧ KeepAliveOk cfg a tr ∧
   CongestionRecordsOk (cfgOf secret) cfg.rto net a tr ∧ CaPerRttOk a tr ∧ CwndBoundOk a tr ∧ EceTimerOk cfg.rto a tr ∧

@@ -11,6 +11,7 @@ use crate::assemble::{Run, Runs};
 #[cfg(feature = "cubic")]
 use crate::congestion::Cubic;
 use crate::congestion::{Algorithm, Congestion};
+use crate::flight::Flight;
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, min64, sub0};
 
@@ -1073,6 +1074,7 @@ pub struct Conn<B, E> {
     /// Ranges selectively acknowledged by the peer (RFC 2018 / RFC 6675),
     /// cleared on retransmission timeout (RFC 2018 section 5.1).
     pub(crate) sacked: Runs<E>,
+    pub(crate) flight: Flight<E>,
     /// Application text waiting to be sent.
     pub(crate) send_buffer: Ring<B>,
     /// Received application text and storage for early text.
@@ -1292,9 +1294,22 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// A closed row on the buffers `rx` and `tx` and the run tables
-    /// `early` (the early text held) and `sacked` (the scoreboard).
+    /// `early` (the early text held) and `sacked` (the scoreboard). Use
+    /// [`Self::closed_with_flight`] to track packets for selective PMTU repair.
     #[must_use]
     pub const fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
+        Self::with_flight_arena(rx, tx, early, sacked, None)
+    }
+
+    /// A closed row with caller-provided storage for sent packet boundaries.
+    /// [`crate::flight_runs_for`] sizes the storage for its send buffer.
+    /// An empty flight table disables selective PMTU retransmissions.
+    #[must_use]
+    pub const fn closed_with_flight(rx: B, tx: B, early: E, sacked: E, flights: E) -> Self {
+        Self::with_flight_arena(rx, tx, early, sacked, Some(flights))
+    }
+
+    const fn with_flight_arena(rx: B, tx: B, early: E, sacked: E, flights: Option<E>) -> Self {
         Self {
             incarnation: Incarnation::EMPTY,
             recovery_exit: None,
@@ -1313,6 +1328,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             recv_buffer: Ring::new(rx),
             early: Runs::new(early),
             sacked: Runs::new(sacked),
+            flight: Flight::new(flights),
             #[cfg(feature = "trace")]
             trace: crate::trace::ConnTrace::NEW,
         }
@@ -1339,6 +1355,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.recv_buffer.clear();
         self.early.clear();
         self.sacked.clear();
+        self.flight.clear();
     }
 
     /// Whether `setting` makes this row take its timestamp offset (RFC 7323

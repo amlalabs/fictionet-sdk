@@ -23,6 +23,7 @@ mod arrive;
 mod assemble;
 mod congestion;
 mod conn;
+mod flight;
 mod icmp;
 mod memory;
 mod output;
@@ -86,6 +87,7 @@ pub(crate) use conn::{
 };
 #[cfg(any(test, feature = "trace"))]
 pub(crate) use conn::{Ecn, Nagle, Settings};
+pub use flight::flight_runs_for;
 pub(crate) use icmp::Effect;
 pub use memory::{Arenas, Config, EARLY_RUNS, Layout, MAX_HALF, Memory, layout, runs_for};
 #[cfg(test)]
