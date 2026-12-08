@@ -613,7 +613,8 @@ theorem activeOpen_of_open_not_listens_local (l : List (Ev Msg))
 theorem not_reopened_of_early_phase {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged Message)} {zs : List (Inc Message)} {k : Nat} {inc : Inc Message}
-    (reads : RecReads cfgOf secret tolPpm cfg log zs) (atInc : zs[k]? = some inc)
+    {offers : Inc Message → Nat → List (Option Bool)} {handoffs : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log zs offers handoffs) (atInc : zs[k]? = some inc)
     (early : phase inc.agreed inc.proto = .start ∨ phase inc.agreed inc.proto = .synSent) :
     inc.start.isReopened = false := by
   have noPeer : peerSyn inc.proto = none := by
