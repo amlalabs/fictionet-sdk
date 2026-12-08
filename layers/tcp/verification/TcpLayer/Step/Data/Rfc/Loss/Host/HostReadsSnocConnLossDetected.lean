@@ -123,8 +123,8 @@ theorem recReads_snoc_last_lossDetected {Secret : Type}
       obtain ⟨rfl, rfl⟩ := heq
       exact ⟨a, tail ++ [last'], rfl, hst, hcar⟩
   · rw [List.map_append, List.map_singleton] at hlink ⊢
-    exact linked_snoc_last_lh hlink rfl rfl rfl
-  · exact pairsLinked_snoc_last_lh hpl
+    exact TcpLayerTopHandshakeHostLog.linked_snoc_own_extend _ _ _ _ hlink
+  · exact TcpLayerTopHandshakeHostLog.pairsLinked_snoc_own_extend _ _ _ hpl
   · exact incReopens_snoc_last_none_ev rfl hreo
   · intro c hc hend
     rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)] at hc

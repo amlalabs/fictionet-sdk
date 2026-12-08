@@ -471,7 +471,7 @@ theorem hostReads_append_finish {Secret : Type}
           simp only [List.cons_append, List.cons.injEq] at heq
           obtain ⟨rfl, -⟩ := heq; exact ⟨a, pre' ++ [c'], rfl, hst, hca⟩
       · rw [List.map_append] at hR2 ⊢
-        exact linked_congr_last c.toConn c'.toConn rfl rfl rfl none _ hR2
+        exact linked_congr_last c.toConn c'.toConn rfl rfl none _ hR2
       · exact pairsLinked_congr_last c c' rfl rfl (by simp [c', extendOwn, hne]) pre hR3
       · intro d hd _
         rw [List.getLast?_append] at hd

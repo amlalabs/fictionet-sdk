@@ -5,6 +5,7 @@ import Pool
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Data.Rfc.Loss.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopDataRfc TcpLayerTopDataRfcRx
@@ -26,51 +27,6 @@ Completes the frozen RFC snoc library for all Phase 2 arrival reaction-burst ent
 -/
 
 /-! ## Shared local helpers -/
-
-theorem linked_snoc_last_lh {before : Option (Conn Message)} {init : List (Conn Message)}
-    {last last' : Conn Message}
-    (hlk : Linked before (init ++ [last]))
-    (hst : last'.start = last.start)
-    (hcar : last'.carried = last.carried)
-    (hag : last'.agreed = last.agreed) :
-    Linked before (init ++ [last']) := by
-  induction init generalizing before with
-  | nil => trivial
-  | cons a t ih =>
-    cases t with
-    | nil =>
-      simp only [List.cons_append, List.nil_append] at hlk ⊢
-      rcases hlk with ⟨⟨hend, hns, hmat⟩, -⟩
-      refine ⟨⟨hend, ?_, ?_⟩, trivial⟩
-      · rcases hns with hns | ⟨hl, hf⟩
-        · exact Or.inl (hst.trans hns)
-        · exact Or.inr ⟨hl, hst.trans hf⟩
-      · rw [hst]
-        cases h : last.start
-        · rw [h] at hmat; rw [hcar]; exact hmat
-        · rw [h] at hmat; rw [hcar]; exact hmat
-        · rw [h] at hmat; rw [hcar]; exact hmat
-        · rw [h] at hmat; rw [hcar, hag]; exact hmat
-    | cons b t' =>
-      simp only [List.cons_append] at hlk ⊢
-      exact ⟨hlk.1, ih hlk.2⟩
-
-theorem pairsLinked_snoc_last_lh {init : List (Inc Message)} {last : Inc Message}
-    {ev : Ev Message} (hpl : PairsLinked (init ++ [last])) :
-    PairsLinked (init ++ [{ last with own := last.own ++ [ev] }]) := by
-  induction init with
-  | nil => trivial
-  | cons a t ih =>
-    cases t with
-    | nil =>
-      simp only [List.cons_append, List.nil_append] at hpl ⊢
-      refine ⟨?_, trivial⟩
-      rcases hpl.1 with hp | ⟨hs, -⟩
-      · exact Or.inl hp
-      · exact Or.inr ⟨hs, by simp⟩
-    | cons b t' =>
-      simp only [List.cons_append] at hpl ⊢
-      exact ⟨hpl.1, ih hpl.2⟩
 
 theorem incAt_append_last_tail_lh (init : List (Inc Message)) (last : Inc Message)
     (k : Nat) (hge : ¬ k < (init.map fun c => c.own).flatten.length)
@@ -295,8 +251,8 @@ theorem recReads_snoc_last_cwndReduced {Secret : Type}
       obtain ⟨rfl, rfl⟩ := heq
       exact ⟨a, tail ++ [last'], rfl, hst, hcar⟩
   · rw [List.map_append, List.map_singleton] at hlink ⊢
-    exact linked_snoc_last_lh hlink rfl rfl rfl
-  · exact pairsLinked_snoc_last_lh hpl
+    exact TcpLayerTopHandshakeHostLog.linked_snoc_own_extend _ _ _ _ hlink
+  · exact TcpLayerTopHandshakeHostLog.pairsLinked_snoc_own_extend _ _ _ hpl
   · exact incReopens_snoc_last_cwndReduced hreo hreopen hresumed
   · intro c hc hend'
     rw [List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _)] at hc

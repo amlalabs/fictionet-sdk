@@ -165,18 +165,18 @@ theorem stateOf_congr {cs₁ cs₂ : List (Inc Message)} {k : Nat} (aw : Option 
     simp only [ha, hp, hl]
 
 theorem linked_congr_last (d d' : Conn Message) (hs : d'.start = d.start)
-    (hc : d'.carried = d.carried) (ha : d'.agreed = d.agreed) :
+    (hc : d'.carried = d.carried) :
     ∀ (b : Option (Conn Message)) (l : List (Conn Message)),
       Linked b (l ++ [d]) → Linked b (l ++ [d'])
   | _, [], _ => by simp [Linked]
   | b, [a], h => by
     simp only [List.cons_append, List.nil_append, Linked, and_true] at h ⊢
     unfold Follows at h ⊢
-    rw [hs, hc, ha]
+    rw [hs, hc]
     exact h
   | b, a :: a2 :: l, h => by
     simp only [List.cons_append, Linked] at h ⊢
-    exact ⟨h.1, by simpa using linked_congr_last d d' hs hc ha (some a) (a2 :: l) (by simpa using h.2)⟩
+    exact ⟨h.1, by simpa using linked_congr_last d d' hs hc (some a) (a2 :: l) (by simpa using h.2)⟩
 
 theorem pairsLinked_congr_last (d d' : Inc Message) (hp : d'.pair = d.pair)
     (hs : d'.start = d.start) (ho : d'.own ≠ []) :

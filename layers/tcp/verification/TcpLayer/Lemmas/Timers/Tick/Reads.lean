@@ -205,7 +205,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
           obtain ⟨rfl, -⟩ := heq
           exact ⟨a, pre' ++ [extendMany c (xs.map (·.ev))], rfl, hst, hca⟩
       · rw [List.map_append] at hR2 ⊢
-        exact linked_congr_last c.toConn (extendMany c (xs.map (·.ev))).toConn rfl rfl rfl none _ hR2
+        exact linked_congr_last c.toConn (extendMany c (xs.map (·.ev))).toConn rfl rfl none _ hR2
       · exact pairsLinked_congr_last_of_own c (extendMany c (xs.map (·.ev))) rfl rfl
           (fun h => by simp [extendMany, h]) pre hR3
       · intro d hd hdend

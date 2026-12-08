@@ -249,7 +249,7 @@ theorem incReopens_append_icmp_close {Secret M : Type}
     incReopens_append_quiet init inc (.icmp t ie) rfl hRe
   have hL1 : Linked none ((init ++ [inc1]).map Inc.toConn) := by
     rw [List.map_append] at hL ⊢
-    exact linked_congr_last inc.toConn inc1.toConn rfl rfl rfl none _ hL
+    exact linked_congr_last inc.toConn inc1.toConn rfl rfl none _ hL
   have hP1 : PairsLinked (init ++ [inc1]) :=
     pairsLinked_congr_last inc inc1 rfl rfl (by simp [inc1, extendLast]) init hP
   refine incReopens_extendLast (pre := init) (c := inc1) (e := e2) hnet hL1 hP1 hRe1
