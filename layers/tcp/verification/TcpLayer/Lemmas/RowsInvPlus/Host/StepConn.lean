@@ -412,20 +412,11 @@ theorem step_status_or_setting_conn_plus
         · exact hRows.unique_tcb j1 j2 r1 r2 hij h1 h2 hf1 hf2
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hji, ha0⟩
-        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ :=
+        · obtain ⟨state, opened, seat⟩ :=
             hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.reopen ▸ hftw)
-          have hpre_eq : init = pre ++ [prev] := by
-            have h1 : init ++ [inc] = (pre ++ [prev]) ++ [inc] := by rw [← hcs_nm, hcs_eq]; simp
-            exact (List.append_inj' h1 rfl).1
-          refine ⟨by rw [hpres.state]; exact r1, r2, sv, pre, prev, by rw [hpres.reopen]; exact hsv,
-            by rw [hid_eq]; simp [cs', hpre_eq], ?_, TcpLayerTopInv.ReopenSeatIss.of_eqs hbodySeat hpres.send hpres.reopen hpres.isn⟩
-          have hbody1 := TcpLayerTopTimersTickSlot.reopenBody_now_mono hbody hnow_ge
-          have hbody2 := reopenBody_latest_settings_local (inc' := inc') (row' := row')
-            hbody1 rfl (by rw [hinc'_entries]; exact hsettings_new (entries inc.log) hsm0)
-            hstep.keep_alive_ms hstep.user_timeout_ms
-          simpa [hpres.reopen, hpres.ends, hpres.recv_buffer] using hbody2
-        · obtain ⟨r1, r2, sv, pre, prev, hsv, hcs_eq, hbody, hbodySeat⟩ := hRows.reopen_saved_sync j rj c0 ha0 hftw
-          exact ⟨r1, r2, sv, pre, prev, hsv, by simp [cs', hslot_ne_nm j rj hji, hcs_eq], hbody, hbodySeat⟩ })
+          exact ⟨hpres.state.trans state, hpres.opened.trans opened,
+            TcpLayerTopInv.ReopenSeatIss.of_eqs seat hpres.send hpres.reopen hpres.isn⟩
+        · exact hRows.reopen_saved_sync j rj c0 ha0 hftw })
   have hNB' : NotBeforeInv mem laws s' cs' (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩

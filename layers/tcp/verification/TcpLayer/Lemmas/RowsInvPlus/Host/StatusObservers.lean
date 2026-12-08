@@ -478,31 +478,6 @@ theorem rmi_snoc_status_or_setting
         congrArg UScalar.val (hstep.ka_owed_eq ho)
       omega
 
-/-- `TcpTopInvPlus` twin of `TcpLayerTopHandshakeStatusSet.step_status_or_setting_conn`. -/
-theorem reopenBody_latest_settings_local {Bf Rn : Type}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
-    {inc inc' prev : Inc Msg} {saved : conn.Incarnation} {settings : conn.Settings}
-    {prevMax : U64} {ends : conn.Ends} {stored now : Nat} {row' : conn.Conn Bf Rn}
-    (body : TcpLayerTopTimersTickSlot.ReopenBody config key inc prev
-      saved settings prevMax ends stored now)
-    (pair : inc'.pair = inc.pair)
-    (matched : TcpLayerTopHandshakeStatusSet.SettingsMatch (entries inc'.log) row')
-    (keepAlive : row'.keep_alive_ms = seq.FAR ∨
-      (1 ≤ row'.keep_alive_ms.val ∧ row'.keep_alive_ms.val ≤ seq.FAR.val / 4))
-    (userTimeout : row'.user_timeout_ms = seq.FAR ∨
-      (1 ≤ row'.user_timeout_ms.val ∧ row'.user_timeout_ms.val ≤ seq.FAR.val / 4)) :
-    TcpLayerTopTimersTickSlot.ReopenBody config key inc' prev
-      saved row'.settings prevMax ends stored now := by
-  unfold TcpLayerTopTimersTickSlot.ReopenBody at body ⊢
-  dsimp only at body ⊢
-  rw [pair]
-  repeat (refine ⟨body.1, ?_⟩; replace body := body.2)
-  obtain ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, diffserv, ttl⟩ := matched
-  refine ⟨nagle, cubic, r2, timeout, keepOn, keepMs, reports, diffserv, ttl, ?_⟩
-  replace body := body.2.2.2.2.2.2.2.2.2
-  repeat (refine ⟨body.1, ?_⟩; replace body := body.2)
-  exact ⟨keepAlive, userTimeout, body.2.2⟩
-
 end StatusSet
 
 end TcpLayerTopRowsInvPlusHost
