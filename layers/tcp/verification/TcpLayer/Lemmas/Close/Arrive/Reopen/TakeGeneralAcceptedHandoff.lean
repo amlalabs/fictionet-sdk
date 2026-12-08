@@ -30,6 +30,7 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
     ok (some closed)
   donor_closed : closed.incarnation.state = .Closed
   donor_report : closed.reports.close = .Normal
+  donor_pending : closed.reports.pending = true
   donor_generation : closed.generation = previous.generation
   listener_read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows listener =
     ok (some accepted)
@@ -130,14 +131,14 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   obtain ⟨_, putDonor, read, editDonor⟩ := laws.read_row_mut host.rows donor
   rw [donorRead] at read
   obtain rfl := Result.ok_injective read
-  obtain ⟨closed, ended, closedState, closedReport, closedGeneration⟩ :
+  obtain ⟨closed, ended, closedState, closedReport, closedPending, closedGeneration⟩ :
       ∃ closed, conn.Conn.end_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst previous = ok closed ∧
         closed.incarnation.state = .Closed ∧ closed.reports.close = .Normal ∧
-        closed.generation = previous.generation := by
+        closed.reports.pending = true ∧ closed.generation = previous.generation := by
     rw [TcpEffect.end_time_wait_eq, TcpEffect.close_row_eq]
-    exact ⟨_, rfl, rfl, rfl, rfl⟩
+    exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
   let afterDonor : Tcp M B E R O := { host with reports_owed := true, rows := putDonor (some closed) }
   obtain ⟨donorCount, readAfterDonor⟩ := laws.write_row_mut host.rows donor previous putDonor editDonor closed
   have keptListener : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row afterDonor.rows listener =
@@ -163,8 +164,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
       mem.coreconvertAsMutSelf_RunsSliceRunInst receiver 0#u64 0#u64 arrive.RST =
       ok (receiver.settings.tos &&& 252#u8) := by
     rw [conn.Conn.tx_tos_eq]
-    have noText : ¬ (0#u64 > 0#u64) := fun h => Nat.lt_irrefl _ h
-    cases receiver.incarnation.agreed.ecn <;> simp [bind_ok, lift, noText]
+    cases receiver.incarnation.agreed.ecn <;> simp [bind_ok, lift]
   have fields : TcpLayerTakeGeneral.ResetFields mem receiver
       (receiver.settings.tos &&& 252#u8) receiver.settings.hop_limit _ :=
     .live (by rw [receiverState]; nofun) (by rw [receiverState]; nofun) tosRead
@@ -181,6 +181,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     donor_read := ?_
     donor_closed := closedState
     donor_report := closedReport
+    donor_pending := closedPending
     donor_generation := closedGeneration
     listener_read := ?_
     listener_state := receiverState
