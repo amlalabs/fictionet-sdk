@@ -126,16 +126,6 @@ theorem join_early_held_ack_owed (y d : conn.Conn B E)
 
 end text
 
-section resets
-variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-theorem restore_time_wait_state (y d : conn.Conn B E)
-    (present : y.reopen.saved.isSome = true)
-    (h : arrive.Conn.restore_time_wait iR iM eR eM y = ok d) : d.incarnation.state = .TimeWait := by
-  exact (TcpLayerTier1.restore_time_wait_fields iR iM eR eM y d h present).1
-
-end resets
-
 section keptfin
 
 /-- The receive count is capped at the stored FIN before it is written. -/

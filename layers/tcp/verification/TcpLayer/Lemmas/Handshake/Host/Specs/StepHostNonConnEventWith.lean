@@ -107,6 +107,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ [he] ++ post) cs' := by
     intro post cs' hreads_p hpost_ge
+    have original := hreads_p
     obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw, hho⟩ := hreads_p
     have hpre_len := (toHostLog l).length
     refine ⟨fun nm hnm => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -128,7 +129,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           rw [List.getElem?_append_left hlt1, List.getElem?_append_right (Nat.le_refl _)] at hi
           simp at hi; subst hi
           rw [List.take_append_of_le_length (by simp), List.take_left]
-          exact hevok post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw⟩
+          exact hevok post cs' original
         · have hgt : (toHostLog l).length + 1 ≤ i := by omega
           have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
           rw [List.getElem?_append_right (by omega)] at hi
@@ -196,7 +197,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
             rw [List.getElem?_append_left hlt1, List.getElem?_append_right (Nat.le_refl _)] at hi
             simp at hi
             rw [List.take_append_of_le_length (by simp), List.take_left]
-            exact hport_in_use t0 aw la hi post cs' ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw⟩
+            exact hport_in_use t0 aw la hi post cs' original
           · have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
             rw [List.getElem?_append_right (by omega), hlen1] at hi
             have hi' : (toHostLog l ++ post)[i - 1]? = some (.refused t0 aw la .portInUse) := by
