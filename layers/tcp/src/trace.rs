@@ -758,11 +758,14 @@ pub(crate) mod conn {
         e: &Ends,
         now: &u64,
         generation: &u64,
+        mtu: &u32,
     ) -> (ConnMark, String) {
-        (
-            conn_enter(c),
-            format!("open_active {} {now} {generation}", ends(e)),
-        )
+        let call = if *mtu == 0 {
+            format!("open_active {} {now} {generation}", ends(e))
+        } else {
+            format!("open_active_mtu {} {now} {generation} {mtu}", ends(e))
+        };
+        (conn_enter(c), call)
     }
     /// Recorder hook.
     pub fn open_active_after<B, E>(
@@ -1248,8 +1251,35 @@ pub(crate) mod host {
     }
     /// Recorder hook.
     pub fn take_with_ce_after<M: Memory>(m: Mark, t: &mut Tcp<M>, r: &mut Arrived) {
-        let general = m.line.starts_with("TG");
+        let general = m.line.starts_with("TG") || m.line.starts_with("TM");
         leave(t, m, || if general { dbg(r) } else { String::new() });
+    }
+    /// Recorder hook.
+    pub fn take_with_mtu_before<M: Memory>(
+        t: &mut Tcp<M>,
+        network: &&Network,
+        bytes: &&[u8],
+        syns: &Syns,
+        ce: &bool,
+        now: &u64,
+        mtu: &u32,
+    ) -> Mark {
+        if *mtu == 0 {
+            return take_with_ce_before(t, network, bytes, syns, ce, now);
+        }
+        begin(t, || {
+            format!(
+                "TM {now} {} {} {mtu} {} {}",
+                u8::from(*ce),
+                u8::from(matches!(syns, Syns::Taken)),
+                net(network),
+                hex(bytes)
+            )
+        })
+    }
+    /// Recorder hook.
+    pub fn take_with_mtu_after<M: Memory>(m: Mark, t: &mut Tcp<M>, r: &mut Arrived) {
+        take_with_ce_after(m, t, r);
     }
 
     /// Recorder hook.
@@ -1305,10 +1335,11 @@ pub(crate) mod host {
     }
 
     /// Recorder hook.
-    pub fn host_call_before<M: Memory>(
+    pub fn host_call_with_mtu_before<M: Memory>(
         t: &mut Tcp<M>,
         now: &u64,
         call: &TcpHostCall,
+        mtu: &u32,
     ) -> (Mark, Vec<u8>) {
         let (data, count, got) = match *call {
             TcpHostCall::SendWritten { name, count, .. } => {
@@ -1330,12 +1361,21 @@ pub(crate) mod host {
             _ => (Vec::new(), 0, Vec::new()),
         };
         let m = begin(t, || {
-            format!("C {now} {} {count} {}", hex(&data), host_call(call))
+            let head = if *mtu == 0 {
+                format!("C {now}")
+            } else {
+                format!("CM {now} {mtu}")
+            };
+            format!("{head} {} {count} {}", hex(&data), host_call(call))
         });
         (m, got)
     }
     /// Recorder hook.
-    pub fn host_call_after<M: Memory>(m: (Mark, Vec<u8>), t: &mut Tcp<M>, r: &mut TcpHostAnswer) {
+    pub fn host_call_with_mtu_after<M: Memory>(
+        m: (Mark, Vec<u8>),
+        t: &mut Tcp<M>,
+        r: &mut TcpHostAnswer,
+    ) {
         leave(t, m.0, || host_answer(r, &m.1));
     }
 
@@ -1413,5 +1453,18 @@ pub(crate) mod host {
                 t.trace.lines.insert(at, line);
             }
         }
+    }
+    /// Recorder hook.
+    pub fn arrive_with_mtu_before<M: Memory, X>(
+        t: &mut Tcp<M>,
+        now: &u64,
+        below: &X,
+        _mtu: &u32,
+    ) -> ArriveMark {
+        arrive_before(t, now, below)
+    }
+    /// Recorder hook.
+    pub fn arrive_with_mtu_after<M: Memory, X>(m: ArriveMark, t: &mut Tcp<M>, r: &mut X) {
+        arrive_after(m, t, r);
     }
 }

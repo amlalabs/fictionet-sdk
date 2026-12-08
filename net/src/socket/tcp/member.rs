@@ -263,15 +263,8 @@ impl<'a> Member<'a> {
             Open::Passive { port, bound } => {
                 let _ = self.open_passive(port, bound, listen);
             }
-            Open::Active {
-                local,
-                local_port,
-                remote,
-                remote_port,
-                now,
-                drawn,
-            } => {
-                let _ = self.open_active(local, local_port, remote, remote_port, now, drawn);
+            Open::Active { .. } => {
+                let _ = self.open_active(open);
             }
         }
     }
@@ -338,6 +331,7 @@ impl<'a> Member<'a> {
                     bound,
                 },
                 e,
+                0,
             ),
             _ => Err(TcpError::InsufficientResources),
         };
@@ -356,19 +350,23 @@ impl<'a> Member<'a> {
     /// Active OPEN on the current slot, retrying drawn ephemeral ports on
     /// four-tuple collision (RFC 6056 section 3.3.1).
     #[inline]
-    pub(crate) fn open_active(
-        &mut self,
-        local: fictionet_core::Address,
-        local_port: u16,
-        remote: fictionet_core::Address,
-        remote_port: u16,
-        now: u64,
-        drawn: bool,
-    ) -> Result<(), TcpError> {
-        let res = match self.open_active_once(local, local_port, remote, remote_port, now) {
+    pub(crate) fn open_active(&mut self, open: Open) -> Result<(), TcpError> {
+        let Open::Active {
+            local,
+            local_port,
+            remote,
+            remote_port,
+            now,
+            mtu,
+            drawn,
+        } = open
+        else {
+            return Err(TcpError::InvalidRemote);
+        };
+        let res = match self.open_active_once(local, local_port, remote, remote_port, now, mtu) {
             Ok(name) => Ok(name),
             Err(TcpError::ConnectionAlreadyExists) if drawn => {
-                self.retry_ephemeral(local, local_port, remote, remote_port, now)
+                self.retry_ephemeral(local, local_port, remote, remote_port, now, mtu)
             }
             Err(e) => Err(e),
         };
@@ -392,30 +390,18 @@ impl<'a> Member<'a> {
         remote: fictionet_core::Address,
         remote_port: u16,
         now: u64,
+        mtu: u32,
     ) -> Result<TcpName, TcpError> {
-        let row = self.at;
-        match self.host.host_call(
-            now,
-            TcpHostCall::OpenActive {
-                row,
-                local_address: local,
-                local_port,
-                remote_address: remote,
-                remote_port,
-            },
-        ) {
+        let call = TcpHostCall::OpenActive {
+            row: self.at,
+            local_address: local,
+            local_port,
+            remote_address: remote,
+            remote_port,
+        };
+        match self.host.host_call_with_mtu(now, call, mtu) {
             TcpHostAnswer::Named(name) => Ok(name),
-            TcpHostAnswer::Refused(e) => self.open_refused(
-                now,
-                TcpHostCall::OpenActive {
-                    row,
-                    local_address: local,
-                    local_port,
-                    remote_address: remote,
-                    remote_port,
-                },
-                e,
-            ),
+            TcpHostAnswer::Refused(e) => self.open_refused(now, call, e, mtu),
             _ => Err(TcpError::InsufficientResources),
         }
     }
@@ -429,12 +415,13 @@ impl<'a> Member<'a> {
         remote: fictionet_core::Address,
         remote_port: u16,
         now: u64,
+        mtu: u32,
     ) -> Result<TcpName, TcpError> {
         let mut tries = 0;
         while tries < EPHEMERAL_COUNT {
             local_port = next_ephemeral(local_port);
             tries = tries.saturating_add(1);
-            let r = self.open_active_once(local, local_port, remote, remote_port, now);
+            let r = self.open_active_once(local, local_port, remote, remote_port, now, mtu);
             if !matches!(r, Err(TcpError::ConnectionAlreadyExists)) {
                 return r;
             }
@@ -449,9 +436,10 @@ impl<'a> Member<'a> {
         now: u64,
         call: TcpHostCall,
         error: TcpError,
+        mtu: u32,
     ) -> Result<TcpName, TcpError> {
         if matches!(error, TcpError::InsufficientResources) && self.pull_reports(now) {
-            match self.host.host_call(now, call) {
+            match self.host.host_call_with_mtu(now, call, mtu) {
                 TcpHostAnswer::Named(name) => Ok(name),
                 TcpHostAnswer::Refused(e) => Err(e),
                 _ => Err(TcpError::InsufficientResources),

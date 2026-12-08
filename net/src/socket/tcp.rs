@@ -74,7 +74,7 @@
 //! - `take_icmp_error` gives the soft ICMP errors TCP reports (RFC 1122
 //!   section 4.2.3.9), with their type and code; the four octets after the
 //!   checksum are not reported, and read as zero.
-//! - The MSS offered is 1460 on IPv4 and 1220 on IPv6; window scaling is
+//! - The MSS offered comes from the device IP MTU; window scaling is
 //!   offered when the receive buffer is larger than 65535 octets, and
 //!   timestamps when enabled via `set_tsval_generator` (off by default,
 //!   matching smoltcp).
@@ -420,6 +420,7 @@ pub(crate) enum Open {
         remote: Address,
         remote_port: u16,
         now: u64,
+        mtu: u32,
         drawn: bool,
     },
 }
@@ -685,6 +686,7 @@ pub(crate) fn active_open(
         remote: address_of(remote.addr),
         remote_port: remote.port,
         now: cx.now_ms(),
+        mtu: cx.device_ip_mtu,
         drawn,
     })
 }

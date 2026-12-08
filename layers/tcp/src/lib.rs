@@ -74,6 +74,7 @@ pub(crate) use congestion::{
 pub use conn::Conn;
 #[cfg(any(test, feature = "trace"))]
 pub(crate) use conn::ReportSwitch;
+use conn::device_mss;
 #[cfg(test)]
 pub(crate) use conn::{Answered, MSL_MS, Opened, Reports, Sack, Scaling};
 pub(crate) use conn::{Bound, Ends, Fin, Idle, KeepAlive, Report, Reset, State};
@@ -998,11 +999,30 @@ impl<M: Memory> Tcp<M> {
         self.take_general(network, bytes, syns, true, now)
     }
 
+    /// As [`Tcp::take`], carrying IP's ECN bit and using the device IP MTU
+    /// for the local MSS offered by a passive open or TIME-WAIT reopen.
+    /// Zero selects the standalone defaults.
+    #[cfg_attr(feature = "trace", traced(host::take_with_mtu))]
+    pub(crate) fn take_with_mtu(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+        mtu: u32,
+    ) -> Arrived {
+        // Only a SYN uses the device MTU (passive open or TIME-WAIT reopen).
+        if mtu == 0 || (bytes.len() >= segment::FIXED_LEN && (bytes[13] & SYN) == 0) {
+            return self.take_with_ce(network, bytes, syns, ce, now);
+        }
+        self.take_general_with_mtu(network, bytes, syns, ce, now, mtu)
+    }
+
     /// General RFC 9293 segment reception path for handshake, control,
     /// out-of-order, non-standard option, and unmatched segments.
     #[cold]
     #[inline(never)]
-    #[allow(clippy::too_many_lines)]
     fn take_general(
         &mut self,
         network: &Network,
@@ -1010,6 +1030,23 @@ impl<M: Memory> Tcp<M> {
         syns: Syns,
         ce: bool,
         now: u64,
+    ) -> Arrived {
+        self.take_general_with_mtu(network, bytes, syns, ce, now, 0)
+    }
+
+    /// General RFC 9293 segment reception path using `mtu` as the device's IP
+    /// MTU for the local MSS (`0` for the standalone defaults).
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_lines)]
+    fn take_general_with_mtu(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+        mtu: u32,
     ) -> Arrived {
         let now = self.step_clock(now);
         // Borrowed where `decode_received` left it: the summary of the
@@ -1069,24 +1106,50 @@ impl<M: Memory> Tcp<M> {
         };
         if self.owed_len == self.owed.as_ref().len()
             && (self.row_would_owe_reset(at, &seg)
-                || self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss))
+                || if mtu == 0 {
+                    self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss)
+                } else {
+                    self.listen_syn_would_owe_reset_with_mtu(
+                        at,
+                        &seg,
+                        decoded.options.mss,
+                        network,
+                        mtu,
+                    )
+                })
         {
             return Arrived::Untaken;
         }
         let (reply, reported, rst_tos, rst_hop, rst_ts_val) = match self.rows.row_mut(at) {
             Some(row) => {
-                let r = arrive_row_with(
-                    row,
-                    &self.key,
-                    decoded,
-                    seg,
-                    bytes,
-                    network,
-                    source_port,
-                    destination_port,
-                    ce,
-                    now,
-                );
+                let r = if mtu == 0 {
+                    arrive_row_with(
+                        row,
+                        &self.key,
+                        decoded,
+                        seg,
+                        bytes,
+                        network,
+                        source_port,
+                        destination_port,
+                        ce,
+                        now,
+                    )
+                } else {
+                    arrive_row_with_mtu(
+                        row,
+                        &self.key,
+                        decoded,
+                        seg,
+                        bytes,
+                        network,
+                        source_port,
+                        destination_port,
+                        ce,
+                        now,
+                        mtu,
+                    )
+                };
                 let st = row.incarnation.state;
                 // A connection using Timestamps puts its clock in the reset.
                 let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
@@ -1220,6 +1283,42 @@ impl<M: Memory> Tcp<M> {
                 State::TimeWait => row.can_reopen_time_wait(seg),
                 _ => false,
             }
+    }
+
+    /// As [`Tcp::listen_syn_would_owe_reset`], also checking whether a
+    /// non-zero device IP MTU `mtu` leaves no send room after options.
+    #[cold]
+    #[inline(never)]
+    fn listen_syn_would_owe_reset_with_mtu(
+        &self,
+        at: usize,
+        seg: &Seg,
+        mss: Option<u16>,
+        network: &Network,
+        mtu: u32,
+    ) -> bool {
+        if self.listen_syn_would_owe_reset(at, seg, mss) {
+            return true;
+        }
+        if mtu == 0 || !has(seg.flags, SYN) || has(seg.flags, RST) {
+            return false;
+        }
+        let Some(row) = self.rows.row(at) else {
+            return false;
+        };
+        let overhead = if row.settings.offer_timestamps && seg.stamps.is_some() {
+            arrive::TIMESTAMPS_LEN
+        } else {
+            0
+        };
+        if device_mss(network, mtu) > overhead {
+            return false;
+        }
+        match row.incarnation.state {
+            State::Listen => !has(seg.flags, FIN),
+            State::TimeWait => row.can_reopen_time_wait(seg),
+            _ => false,
+        }
     }
 
     /// Chooses the next segment owed at `now`, recording it in `self.prepared`,
@@ -1868,8 +1967,19 @@ impl<M: Memory> Tcp<M> {
         reason = "inlined into each caller, the call's kind is known there and the match folds away"
     )]
     #[inline(always)]
-    #[cfg_attr(feature = "trace", traced(host::host_call))]
     pub fn host_call(&mut self, now: u64, call: TcpHostCall) -> TcpHostAnswer {
+        self.host_call_with_mtu(now, call, 0)
+    }
+
+    /// Makes a host call with the device IP MTU used for an active OPEN.
+    /// Zero selects the standalone MSS defaults.
+    #[allow(
+        clippy::inline_always,
+        reason = "the call's kind is known at the call site"
+    )]
+    #[inline(always)]
+    #[cfg_attr(feature = "trace", traced(host::host_call_with_mtu))]
+    pub fn host_call_with_mtu(&mut self, now: u64, call: TcpHostCall, mtu: u32) -> TcpHostAnswer {
         let now = self.step_clock(now);
         match call {
             TcpHostCall::OpenActive {
@@ -1881,10 +1991,9 @@ impl<M: Memory> Tcp<M> {
             } => self.host_open_active(
                 now,
                 row,
-                local_address,
-                local_port,
-                remote_address,
-                remote_port,
+                (local_address, local_port),
+                (remote_address, remote_port),
+                mtu,
             ),
             TcpHostCall::OpenPassive {
                 row,
@@ -1911,10 +2020,9 @@ impl<M: Memory> Tcp<M> {
         &mut self,
         now: u64,
         row: usize,
-        local_address: Address,
-        local_port: u16,
-        remote_address: Address,
-        remote_port: u16,
+        (local_address, local_port): (Address, u16),
+        (remote_address, remote_port): (Address, u16),
+        mtu: u32,
     ) -> TcpHostAnswer {
         let Some(network) = network_of(local_address, remote_address) else {
             return TcpHostAnswer::Refused(TcpError::InvalidRemote);
@@ -1946,7 +2054,12 @@ impl<M: Memory> Tcp<M> {
         let Some(c) = self.rows.row_mut(row) else {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         };
-        match c.open_active(ends, now, generation) {
+        let result = if mtu == 0 {
+            c.open_active(ends, now, generation)
+        } else {
+            c.open_active_with_mtu(ends, now, generation, mtu)
+        };
+        match result {
             Ok(()) => {
                 self.generation = generation;
                 TcpHostAnswer::Named(TcpName { row, generation })
@@ -2660,6 +2773,40 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
     ce: bool,
     now: u64,
 ) -> Reply {
+    arrive_row_with_mtu(
+        row,
+        key,
+        decoded,
+        seg,
+        bytes,
+        network,
+        source_port,
+        destination_port,
+        ce,
+        now,
+        0,
+    )
+}
+
+/// The segment for `row`, by its state, using `mtu` as the device's IP MTU for
+/// passive opens and TIME-WAIT reopens (`0` for the standalone defaults).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "cold general arrival path avoids constructing Ends until needed"
+)]
+fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
+    key: &[u8; 32],
+    decoded: &segment::Decoded,
+    seg: Seg,
+    bytes: &[u8],
+    network: &Network,
+    source_port: u16,
+    destination_port: u16,
+    ce: bool,
+    now: u64,
+    mtu: u32,
+) -> Reply {
     // The row's clock steps to `now`; its timers run only when one is due
     // (`Conn::tick` does both).
     if now > row.now {
@@ -2671,16 +2818,30 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
     match row.incarnation.state {
         State::Listen => {
             let ends = ends_of(network, source_port, destination_port);
-            listen(
-                row,
-                key,
-                decoded.options.mss,
-                decoded.options.window_scale,
-                decoded.options.sack_permitted,
-                seg,
-                ends,
-                now,
-            )
+            if mtu == 0 {
+                listen(
+                    row,
+                    key,
+                    decoded.options.mss,
+                    decoded.options.window_scale,
+                    decoded.options.sack_permitted,
+                    seg,
+                    ends,
+                    now,
+                )
+            } else {
+                listen_with_mtu(
+                    row,
+                    key,
+                    decoded.options.mss,
+                    decoded.options.window_scale,
+                    decoded.options.sack_permitted,
+                    seg,
+                    ends,
+                    now,
+                    mtu,
+                )
+            }
         }
         State::SynSent => {
             // A SYN-SENT row whose SYN has not gone yet (SND.MAX = ISS) takes
@@ -2715,7 +2876,7 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
                 return arrive::reset_for(seg);
             }
             let ends = ends_of(network, source_port, destination_port);
-            let reply = row.arrive_open_with(decoded, seg, bytes, ends, ce, now);
+            let reply = row.arrive_open_with_mtu(decoded, seg, bytes, ends, ce, now, mtu);
             // A row reopened from TIME-WAIT by a fresh SYN takes its
             // timestamp offset only when it offers Timestamps, as a SYN
             // taken in LISTEN does: the agreement read the same offer.
@@ -2746,6 +2907,32 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     ends: Ends,
     now: u64,
 ) -> Reply {
+    listen_with_mtu(
+        row,
+        key,
+        mss,
+        window_scale,
+        sack_permitted,
+        seg,
+        ends,
+        now,
+        0,
+    )
+}
+
+/// As [`listen`], using `mtu` as the device's IP MTU for the local MSS.
+#[allow(clippy::too_many_arguments)]
+fn listen_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &mut Conn<B, E>,
+    key: &[u8; 32],
+    mss: Option<u16>,
+    window_scale: Option<u8>,
+    sack_permitted: segment::Permitted,
+    seg: Seg,
+    ends: Ends,
+    now: u64,
+    mtu: u32,
+) -> Reply {
     if has(seg.flags, RST) {
         return Reply::None;
     }
@@ -2753,7 +2940,11 @@ fn listen<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
         return Reply::Reset(seg.ack);
     }
     if has(seg.flags, SYN) & !has(seg.flags, FIN) {
-        row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
+        if mtu == 0 {
+            row.accept_syn(mss, window_scale, sack_permitted, seg, ends, now);
+        } else {
+            row.accept_syn_with_mtu(mss, window_scale, sack_permitted, seg, ends, now, mtu);
+        }
         // The timestamp offset only for a row that offers Timestamps: the
         // agreement `accept_syn` made read the same offer.
         if row.settings.offer_timestamps {
@@ -2811,6 +3002,52 @@ const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run
 /// the addresses to send them with. It is the top of the chain: its user
 /// calls go to its rows.
 impl<M: Memory> Tcp<M> {
+    /// As [`Takes::arrive`], with a device IP MTU for passive opens and
+    /// TIME-WAIT reopens. Zero selects the standalone MSS defaults.
+    #[allow(
+        clippy::inline_always,
+        reason = "a transport's arrival is one body with IP's"
+    )]
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "matches Takes::arrive signature"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    #[cfg_attr(feature = "trace", traced(host::arrive_with_mtu))]
+    pub fn arrive_with_mtu<'a>(
+        &mut self,
+        now: u64,
+        below: FromIp<'a>,
+        mtu: u32,
+    ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
+        match below {
+            Up::Upward(Upward::Transport { protocol, d }) => {
+                if !d.has_ipv6_header()
+                    & !d.directed_broadcast
+                    & matches!(d.link, LinkCast::Unicast)
+                {
+                    let (source, destination) = d.ipv4_endpoints();
+                    let network = Network::V4 {
+                        source,
+                        destination,
+                    };
+                    let ok = (destination >> 28 != 14) & (destination != u32::MAX);
+                    if ok && !ce_of(&network, &d) {
+                        let syns = if d.source_directed_broadcast | d.source_anycast {
+                            Syns::Ignored
+                        } else {
+                            Syns::Taken
+                        };
+                        let _ = self.take_with_mtu(&network, d.datagram(), syns, false, now, mtu);
+                        return Arrival::Done;
+                    }
+                }
+                self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }), mtu)
+            }
+            other => self.arrive_slow(now, other, mtu),
+        }
+    }
+
     /// Out-of-line slow arrival path for IPv6, ECN CE, multicast/broadcast,
     /// ICMP errors, and probe notifications.
     #[cold]
@@ -2823,6 +3060,7 @@ impl<M: Memory> Tcp<M> {
         &mut self,
         now: u64,
         below: FromIp<'a>,
+        mtu: u32,
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => {
@@ -2855,11 +3093,8 @@ impl<M: Memory> Tcp<M> {
                     } else {
                         Syns::Taken
                     };
-                    if ce_of(&network, &d) {
-                        let _ = self.take_with_ce(&network, d.datagram(), syns, true, now);
-                    } else {
-                        let _ = self.take(&network, d.datagram(), syns, now);
-                    }
+                    let ce = ce_of(&network, &d);
+                    let _ = self.take_with_mtu(&network, d.datagram(), syns, ce, now, mtu);
                 } else {
                     let _ = self.step_clock(now);
                 }
@@ -2890,38 +3125,12 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         reason = "a transport's arrival is one body with IP's: out of line it costs a call and spills every poll"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    #[cfg_attr(feature = "trace", traced(host::arrive))]
     fn arrive(
         &mut self,
         now: u64,
         below: FromIp<'a>,
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
-        match below {
-            Up::Upward(Upward::Transport { protocol, d }) => {
-                if !d.has_ipv6_header()
-                    & !d.directed_broadcast
-                    & matches!(d.link, LinkCast::Unicast)
-                {
-                    let (source, destination) = d.ipv4_endpoints();
-                    let network = Network::V4 {
-                        source,
-                        destination,
-                    };
-                    let ok = (destination >> 28 != 14) & (destination != u32::MAX);
-                    if ok && !ce_of(&network, &d) {
-                        let syns = if d.source_directed_broadcast | d.source_anycast {
-                            Syns::Ignored
-                        } else {
-                            Syns::Taken
-                        };
-                        let _ = self.take(&network, d.datagram(), syns, now);
-                        return Arrival::Done;
-                    }
-                }
-                self.arrive_slow(now, Up::Upward(Upward::Transport { protocol, d }))
-            }
-            other => self.arrive_slow(now, other),
-        }
+        self.arrive_with_mtu(now, below, 0)
     }
 
     fn refused(&mut self, _now: u64, _why: TcpError) {}

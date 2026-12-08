@@ -428,18 +428,7 @@ impl Member<'_> {
         if matches!(state, State::TimeWait | State::Listen) {
             self.abort_before_open();
         }
-        let super::Open::Active {
-            local,
-            local_port,
-            remote,
-            remote_port,
-            now,
-            drawn,
-        } = open
-        else {
-            return Err(ConnectError::InvalidState);
-        };
-        match self.open_active(local, local_port, remote, remote_port, now, drawn) {
+        match self.open_active(open) {
             Ok(()) => Ok(()),
             Err(TcpError::ConnectionAlreadyExists | TcpError::InsufficientResources) => {
                 Err(ConnectError::InvalidState)

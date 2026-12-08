@@ -92,6 +92,14 @@ struct World {
 
 impl World {
     fn new(medium: Medium, mtu: usize) -> Self {
+        let mut w = Self::opening(medium, mtu);
+        for _ in 0..4 {
+            w.settle();
+        }
+        w
+    }
+
+    fn opening(medium: Medium, mtu: usize) -> Self {
         let x: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let y: Shared = Rc::new(RefCell::new(VecDeque::new()));
         let n = Rc::new(RefCell::new(0));
@@ -128,7 +136,7 @@ impl World {
         c.connect(a.context(), (IpAddress::v4(10, 0, 0, 2), 80), 10000)
             .unwrap();
         let client = sa.add(c);
-        let mut w = World {
+        Self {
             a,
             b,
             da,
@@ -138,11 +146,7 @@ impl World {
             client,
             server,
             now: 0,
-        };
-        for _ in 0..4 {
-            w.settle();
         }
-        w
     }
 
     fn settle(&mut self) {
@@ -201,4 +205,27 @@ fn carries_5000_octets(medium: Medium, mtu: usize) {
         }
     }
     assert_eq!(got, data);
+}
+
+/// The MSS option in a bare IPv4 TCP packet, checking the handshake flags.
+fn offered_mss(packet: &[u8], flags: u8) -> Option<u16> {
+    let ip_header = usize::from(packet[0] & 0x0f) * 4;
+    let tcp = &packet[ip_header..];
+    assert_eq!(tcp[13] & 0x12, flags);
+    let header_end = usize::from(tcp[12] >> 4) * 4;
+    fictionet_proto_tcp::segment::options(&tcp[20..header_end])
+        .unwrap()
+        .mss
+}
+
+#[test]
+fn both_ends_advertise_the_ipv4_device_mss() {
+    for (mtu, mss) in [(1000, 960), (1500, 1460), (9000, 8960)] {
+        let mut w = World::opening(Medium::Ip, mtu);
+        let now = Instant::from_millis(w.now);
+        w.a.poll(now, &mut w.da, &mut w.sa);
+        assert_eq!(offered_mss(&w.db.rx.borrow()[0], 0x02), Some(mss), "{mtu}");
+        w.b.poll(now, &mut w.db, &mut w.sb);
+        assert_eq!(offered_mss(&w.da.rx.borrow()[0], 0x12), Some(mss), "{mtu}");
+    }
 }

@@ -641,51 +641,76 @@ fn want_wake_timer_drains_via_needs_ip_drain_without_busy_poll() {
 }
 
 #[test]
-fn ipv6_tcp_bulk_transfer_exceeding_1220b_succeeds() {
-    // Item 26: IPv6 `payload_limits(1500).1 = 1240` (RFC 8201 §1 1280-byte minimum MTU
-    // minus 40-byte IPv6 header). TCP `MSS_V6 = 1220` keeps segments <= 1240 bytes so
-    // bulk transfers (> 1220 B) never stall on `SendRefusal::TooLarge`.
-    let mut w = World::new(Medium::Ethernet);
-    let mut server = tcp_socket();
-    server.listen(80).unwrap();
-    let server = w.sb.add(server);
-    let mut client = tcp_socket();
-    client.connect(w.a.context(), (v6(B), 80), 10006).unwrap();
-    let client = w.sa.add(client);
-    w.run(3000, 50);
-    assert_eq!(
-        w.sb.get::<tcp::Socket<'_>>(server).state(),
-        tcp::State::Established
-    );
+fn ipv6_tcp_bulk_transfer_can_use_the_device_mtu() {
+    for (medium, frame_mtu, ip_mtu) in [(Medium::Ethernet, 1514, 1500), (Medium::Ip, 9000, 9000)] {
+        let mut w = World::with_mtu(medium, frame_mtu);
+        let mut server = tcp_socket();
+        server.listen(80).unwrap();
+        let server = w.sb.add(server);
+        let mut client = tcp_socket();
+        client.connect(w.a.context(), (v6(B), 80), 10006).unwrap();
+        let client = w.sa.add(client);
+        w.run(3000, 50);
+        assert_eq!(
+            w.sb.get::<tcp::Socket<'_>>(server).state(),
+            tcp::State::Established
+        );
 
-    let payload: Vec<u8> = (0..10_000usize).map(|i| (i & 0xff) as u8).collect();
-    let mut sent = 0usize;
-    let mut received = Vec::with_capacity(payload.len());
-    let mut buf = [0u8; 4096];
-    for _ in 0..200 {
-        if sent < payload.len() {
-            let n =
-                w.sa.get_mut::<tcp::Socket<'_>>(client)
-                    .send_slice(&payload[sent..])
-                    .unwrap();
-            sent += n;
-        }
-        w.now += 5;
-        w.settle();
-        while let Ok(n) = w.sb.get_mut::<tcp::Socket<'_>>(server).recv_slice(&mut buf) {
-            if n == 0 {
+        let payload: Vec<u8> = (0..10_000usize).map(|i| (i & 0xff) as u8).collect();
+        let mut sent = 0usize;
+        let mut received = Vec::with_capacity(payload.len());
+        let mut buf = [0u8; 4096];
+        for _ in 0..200 {
+            if sent < payload.len() {
+                let n =
+                    w.sa.get_mut::<tcp::Socket<'_>>(client)
+                        .send_slice(&payload[sent..])
+                        .unwrap();
+                sent += n;
+            }
+            w.now += 5;
+            w.settle();
+            while let Ok(n) = w.sb.get_mut::<tcp::Socket<'_>>(server).recv_slice(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                received.extend_from_slice(&buf[..n]);
+            }
+            if received.len() == payload.len() {
                 break;
             }
-            received.extend_from_slice(&buf[..n]);
         }
-        if received.len() == payload.len() {
-            break;
+        assert_eq!(received, payload);
+
+        let frames = w.log.borrow();
+        let tcp_packets = frames.iter().filter_map(|frame| {
+            let ip = if medium == Medium::Ethernet {
+                frame.get(14..)?
+            } else {
+                frame.as_slice()
+            };
+            (ip.len() >= 60 && ip[0] >> 4 == 6 && ip[6] == 6).then_some(ip)
+        });
+        let mut handshake = 0;
+        let mut largest = 0;
+        for ip in tcp_packets {
+            let len = 40 + usize::from(u16::from_be_bytes([ip[4], ip[5]]));
+            largest = largest.max(len);
+            assert!(len <= ip_mtu);
+            let tcp = &ip[40..len];
+            if tcp[13] & 0x02 != 0 {
+                let header_end = usize::from(tcp[12] >> 4) * 4;
+                let options = fictionet_proto_tcp::segment::options(&tcp[20..header_end]).unwrap();
+                assert_eq!(options.mss.map(usize::from), Some(ip_mtu - 60));
+                handshake |= if tcp[13] & 0x10 == 0 { 1 } else { 2 };
+            }
         }
+        assert_eq!(handshake, 3, "both SYN and SYN,ACK were observed");
+        assert!(
+            largest > 1280,
+            "{medium:?} {frame_mtu}: largest was {largest}"
+        );
     }
-    assert_eq!(
-        received, payload,
-        "Item 26: 10 KB IPv6 TCP transfer must complete cleanly with MSS_V6 = 1220"
-    );
 }
 
 fn offer_router_mtu(w: &mut World, mtu: u32) {

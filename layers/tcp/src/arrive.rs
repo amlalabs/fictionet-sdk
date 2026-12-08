@@ -9,7 +9,7 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
-    Ecn, Fin, FirstSynAck, MSS_V4, MSS_V6, Opened, PartialAck, Sack, Scaling, Stamps, State,
+    Ecn, Fin, FirstSynAck, Opened, PartialAck, Sack, Scaling, Stamps, State,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 
@@ -139,17 +139,10 @@ pub const fn reset_for(seg: Seg) -> Reply {
 }
 
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
-    /// This end's MSS (`MMS_S` less twenty) for its network.
+    /// The local MSS for the current handshake.
     #[must_use]
     pub(crate) const fn receive_mss(&self) -> u64 {
-        if matches!(
-            self.incarnation.ends.network,
-            fictionet_proto_tcp::segment::Network::V6 { .. }
-        ) {
-            MSS_V6
-        } else {
-            MSS_V4
-        }
+        self.incarnation.agreed.receive_mss
     }
 
     /// Eff.snd.MSS a SYN or SYN,ACK with the MSS option `mss` (the default
@@ -202,8 +195,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         sack_permitted: Permitted,
         offered_shift: u8,
     ) {
-        let ours = self.receive_mss();
-        self.incarnation.agreed.receive_mss = ours;
         if let Some(shift) = window_scale {
             self.incarnation.agreed.send_shift = if shift > 14 { 14 } else { shift };
             self.incarnation.agreed.receive_shift = offered_shift;
@@ -627,17 +618,33 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         ends: crate::conn::Ends,
         now: u64,
     ) {
+        self.reopen_from_time_wait_with_mtu(decoded, seg, ends, now, 0);
+    }
+
+    /// Reopens a TIME-WAIT row on a fresh SYN using `mtu` as the device's IP
+    /// MTU for the local MSS.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn reopen_from_time_wait_with_mtu(
+        &mut self,
+        decoded: &Decoded,
+        seg: Seg,
+        ends: crate::conn::Ends,
+        now: u64,
+        mtu: u32,
+    ) {
         let saved = self.incarnation;
         let prev_max = saved.send.max;
         self.incarnation = crate::conn::Incarnation::EMPTY;
         self.recovery_exit = None;
-        self.accept_syn(
+        self.accept_syn_with_mtu(
             decoded.options.mss,
             decoded.options.window_scale,
             decoded.options.sack_permitted,
             seg,
             ends,
             now,
+            mtu,
         );
         self.incarnation.opened = Opened::Active;
         self.reopen.saved = Some(saved);
@@ -659,11 +666,31 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         ce: bool,
         now: u64,
     ) -> Reply {
+        self.arrive_open_with_mtu(decoded, seg, bytes, ends, ce, now, 0)
+    }
+
+    /// Processes decoded options and uses the device IP MTU for the local
+    /// MSS when reopening TIME-WAIT.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn arrive_open_with_mtu(
+        &mut self,
+        decoded: &Decoded,
+        seg: Seg,
+        bytes: &[u8],
+        ends: crate::conn::Ends,
+        ce: bool,
+        now: u64,
+        mtu: u32,
+    ) -> Reply {
         if let Some(fresh) = self.time_wait_syn_freshness(&seg) {
             if !fresh {
                 return Reply::None;
             }
-            self.reopen_from_time_wait(decoded, seg, ends, now);
+            if mtu == 0 {
+                self.reopen_from_time_wait(decoded, seg, ends, now);
+            } else {
+                self.reopen_from_time_wait_with_mtu(decoded, seg, ends, now, mtu);
+            }
             if self.incarnation.agreed.send_mss == 0 {
                 // No room for text (RFC 9293 section 3.7.1): back to
                 // TIME-WAIT, and the SYN answered with a reset.

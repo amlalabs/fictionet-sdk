@@ -405,8 +405,9 @@ where
             let row = t.rows.row_mut(at).ok_or_else(|| format!("no row {at}"))?;
             format!("U {at} {}", row_step(row, &mut w)?)
         }
-        "C" => {
+        "C" | "CM" => {
             let now: u64 = w.num()?;
+            let mtu = if kind == "CM" { w.num()? } else { 0 };
             let data = w.bytes()?;
             let out_len: usize = w.num()?;
             let call = match w.word()? {
@@ -470,9 +471,14 @@ where
                 }
                 _ => {}
             }
-            let answer = t.host_call(now, call);
+            let answer = t.host_call_with_mtu(now, call, mtu);
+            let head = if mtu == 0 {
+                format!("C {now}")
+            } else {
+                format!("CM {now} {mtu}")
+            };
             format!(
-                "C {now} {} {out_len} {} = {}",
+                "{head} {} {out_len} {} = {}",
                 hex(&data),
                 host_call(&call),
                 host_answer(&answer, &got)
@@ -509,6 +515,27 @@ where
                     dbg(&arrived)
                 )
             }
+        }
+        "TM" => {
+            let now: u64 = w.num()?;
+            let ce = w.flag()?;
+            let syns = if w.flag()? {
+                Syns::Taken
+            } else {
+                Syns::Ignored
+            };
+            let mtu: u32 = w.num()?;
+            let network = w.net()?;
+            let bytes = w.bytes()?;
+            let arrived = t.take_with_mtu(&network, &bytes, syns, ce, now, mtu);
+            format!(
+                "TM {now} {} {} {mtu} {} {} = {}",
+                u8::from(ce),
+                u8::from(matches!(syns, Syns::Taken)),
+                net(&network),
+                hex(&bytes),
+                dbg(&arrived)
+            )
         }
         "L" => {
             let now = w.num()?;
@@ -708,6 +735,18 @@ fn text_step(row: &mut Row, kind: &str, w: &mut Words<'_>) -> Result<String, Str
             let generation: u64 = w.num()?;
             let r = row.open_active(e, now, generation);
             format!("open_active {} {now} {generation} = {}", ends(&e), unit(&r))
+        }
+        "open_active_mtu" => {
+            let e = w.ends()?;
+            let now: u64 = w.num()?;
+            let generation: u64 = w.num()?;
+            let mtu: u32 = w.num()?;
+            let r = row.open_active_with_mtu(e, now, generation, mtu);
+            format!(
+                "open_active_mtu {} {now} {generation} {mtu} = {}",
+                ends(&e),
+                unit(&r)
+            )
         }
         "seat_iss" => {
             let iss: u32 = w.num()?;

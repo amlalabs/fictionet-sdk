@@ -145,6 +145,7 @@ impl Interface {
         Self {
             inner: Context {
                 now,
+                device_ip_mtu: mtu as u32,
                 addrs: IpAddrs::new(),
                 routes: Routes::default(),
                 tcp_key: config.isn_key.into_key(),
@@ -407,6 +408,7 @@ impl Interface {
         sockets.udp.source6 = v6;
         sockets.udp_addresses = self.stack.addresses();
         sockets.set_udp_sizes(s4, s6, self.stack.last_now());
+        sockets.device_ip_mtu = self.inner.device_ip_mtu;
         sockets.sync_udp_sockets();
         if !sockets.tcp.keyed() {
             sockets.tcp.key(self.inner.tcp_key);
@@ -1714,6 +1716,7 @@ pub struct SocketSet<'a> {
     /// of the UDP table after the caller's.
     kept: ServiceSockets<'a>,
     bounds: SlotBounds,
+    device_ip_mtu: u32,
     config_gen: u64,
     arrived_changed: bool,
     /// What the last ICMP error UDP took reports of a path: a Fragmentation
@@ -1767,6 +1770,7 @@ impl<'a> SocketSet<'a> {
             udp: UdpState::new(),
             udp_addresses: UdpAddresses::NONE,
             bounds,
+            device_ip_mtu: 0,
             config_gen: 0,
             arrived_changed: false,
             udp_too_big: None,
@@ -2987,7 +2991,11 @@ impl<'a> SocketSet<'a> {
             if self.bounds.tcp_count == 0 {
                 self.tcp.pending = true;
             }
-            return match self.tcp.host.arrive(now, below) {
+            return match self
+                .tcp
+                .host
+                .arrive_with_mtu(now, below, self.device_ip_mtu)
+            {
                 Arrival::Refused(why) => Some(PairRefusal::Refused(why)),
                 Arrival::Up(_) | Arrival::Held | Arrival::Done => None,
             };

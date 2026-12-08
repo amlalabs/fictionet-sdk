@@ -449,6 +449,7 @@ fn kani_const_lists_and_source_v4_no_panic() {
     }
     let cx = Context {
         now: Instant::ZERO,
+        device_ip_mtu: 0,
         addrs,
         routes: Routes::new(),
         tcp_key: [0; 32],
