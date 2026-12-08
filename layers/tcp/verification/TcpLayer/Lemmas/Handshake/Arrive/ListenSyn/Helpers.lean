@@ -155,6 +155,73 @@ theorem settings_snoc_received {M : Type} (cfg : EndpointConfig) (tr : List (Ent
     by simp only [ttlNow, settingsNow, settings, lastCall_append_received],
     by rw [openedPassively, openedPassively, lastCall_append_received]⟩
 
+/-- The current listener's own tags are unaddressed, as recorded in its host history. -/
+theorem listen_clean_of_history {M B E R O Secret : Type} {mem : memory.Memory M B E R O}
+    {laws : TcpStorageLaws mem} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {nm : Nat}
+    {row : conn.Conn B E} {inc : Inc Msg} {init : List (Inc Msg)}
+    {staleOffer : Inc Msg → Nat → List (Option Bool)} {handedOff : Inc Msg → Bool}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (state : row.state = .Listen)
+    (reads : RecReads cfgOf secret tolPpm cfg (subLog nm (toHostLog l)) (init ++ [inc])
+      staleOffer handedOff) : ListenClean l nm row.bound inc := by
+  obtain ⟨_, _, quiet, _, entriesClean, tagsClean⟩ := matched.listen_sync state
+  have hent_ok : ∀ e ∈ entries inc.log, ListenEntryOk row.bound e := by
+    intro e he
+    have known := entriesClean e he
+    cases e with
+    | user _ call =>
+      cases call with
+      | receive data => cases data <;> exact known
+      | _ => exact known
+    | refused _ call _ => cases call <;> exact known
+    | _ => exact known
+  have hno_addr : ∀ e ∈ inc.own, e.addressed = false ∧ e.ends = none := by
+    intro e member
+    let tagged := subLog nm (toHostLog l)
+    let prior := (init.map fun c => c.own).flatten
+    have events : tagged.map Tagged.ev = prior ++ inc.own := by
+      simpa [tagged, prior, List.map_append, List.flatten_append] using reads.ownEvents
+    obtain ⟨k, inOwn, indexed⟩ := List.getElem_of_mem member
+    let i := prior.length + k
+    have inLog : i < tagged.length := by
+      have lengths := congrArg List.length events
+      simp [i] at lengths ⊢
+      omega
+    have read : tagged[i]? = some tagged[i] := List.getElem?_eq_getElem inLog
+    obtain ⟨_, _, tagOk⟩ := reads.tagAt read
+    have same : tagged[i].ev = e := by
+      have mapped : (tagged.map Tagged.ev)[i]? = some tagged[i].ev := by
+        rw [List.getElem?_map, read]; rfl
+      rw [events, List.getElem?_append_right (by dsimp [i]; omega)] at mapped
+      simp only [i, Nat.add_sub_cancel_left] at mapped
+      rw [List.getElem?_eq_getElem inOwn, indexed, Option.some.injEq] at mapped
+      exact mapped.symm
+    have noPair : tagged[i].pair = none := by
+      apply tagsClean
+      have offset : tagged.length - inc.own.length = prior.length := by
+        have lengths := congrArg List.length events
+        simp at lengths
+        omega
+      change tagged[i] ∈ tagged.drop (tagged.length - inc.own.length)
+      rw [offset]
+      apply List.mem_of_getElem? (i := k)
+      rw [List.getElem?_drop]
+      exact read
+    have unaddressed : e.addressed = false := by
+      cases addressed : e.addressed with
+      | false => rfl
+      | true =>
+        have hp := tagOk.2.1 (by rwa [same])
+        rw [noPair] at hp
+        cases hp
+    refine ⟨unaddressed, ?_⟩
+    cases e with
+    | entry x => cases x <;> simp [Ev.addressed, Ev.ends] at unaddressed ⊢
+    | dropped _ _ _ => simp [Ev.addressed] at unaddressed
+    | reset _ _ _ => simp [Ev.addressed] at unaddressed
+  exact ⟨quiet, hno_addr, hent_ok, tagsClean⟩
+
 theorem sendStream_nil_of_listenClean {M : Type} {bound : conn.Bound} {tr : List (Entry M)}
     (h : ∀ e ∈ tr, ListenEntryOk bound e) : sendStream tr = [] := by
   induction tr with

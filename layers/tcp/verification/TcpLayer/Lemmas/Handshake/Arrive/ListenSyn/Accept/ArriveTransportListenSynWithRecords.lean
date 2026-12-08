@@ -172,63 +172,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     inc_start_fresh_or_listen hrec_nm (hrm_old.listen_sync hlis).2.2.1
   have hnot_reop : inc.start ≠ .reopened := by rcases hfl with h1 | h1 <;> rw [h1] <;> decide
   have hinc_ok := hrec_nm.incOk inc (List.mem_append_right init List.mem_cons_self)
-  have hls := hrm_old.listen_sync hlis
-  have hent_ok : ∀ e ∈ entries inc.log, ListenEntryOk row.bound e := by
-    intro e he
-    have known := hls.2.2.2.2.1 e he
-    cases e with
-    | user _ call =>
-      cases call with
-      | receive data => cases data <;> exact known
-      | _ => exact known
-    | refused _ call _ => cases call <;> exact known
-    | _ => exact known
-  have hno_addr : ∀ e ∈ inc.own, e.addressed = false ∧ e.ends = none := by
-    intro e member
-    let tagged := subLog (slotRecordId at_ row) (toHostLog l)
-    let prior := (init.map fun c => c.own).flatten
-    have events : tagged.map Tagged.ev = prior ++ inc.own := by
-      simpa [tagged, prior, List.map_append, List.flatten_append] using hrec_nm.2.2.2.2.2.1
-    obtain ⟨k, inOwn, indexed⟩ := List.getElem_of_mem member
-    let i := prior.length + k
-    have inLog : i < tagged.length := by
-      have lengths := congrArg List.length events
-      simp [i] at lengths ⊢
-      omega
-    have read : tagged[i]? = some tagged[i] := List.getElem?_eq_getElem inLog
-    obtain ⟨_, _, tagOk⟩ := hrec_nm.2.2.2.2.2.2.2.1 i _ read
-    have same : tagged[i].ev = e := by
-      have mapped : (tagged.map Tagged.ev)[i]? = some tagged[i].ev := by
-        rw [List.getElem?_map, read]; rfl
-      rw [events, List.getElem?_append_right (by dsimp [i]; omega)] at mapped
-      simp only [i, Nat.add_sub_cancel_left] at mapped
-      rw [List.getElem?_eq_getElem inOwn, indexed, Option.some.injEq] at mapped
-      exact mapped.symm
-    have noPair : tagged[i].pair = none := by
-      apply hls.2.2.2.2.2
-      have offset : tagged.length - inc.own.length = prior.length := by
-        have lengths := congrArg List.length events
-        simp at lengths
-        omega
-      change tagged[i] ∈ tagged.drop (tagged.length - inc.own.length)
-      rw [offset]
-      apply List.mem_of_getElem? (i := k)
-      rw [List.getElem?_drop]
-      exact read
-    have unaddressed : e.addressed = false := by
-      cases addressed : e.addressed with
-      | false => rfl
-      | true =>
-        have hp := tagOk.2.1 (by rwa [same])
-        rw [noPair] at hp
-        cases hp
-    refine ⟨unaddressed, ?_⟩
-    cases e with
-    | entry x => cases x <;> simp [Ev.addressed, Ev.ends] at unaddressed ⊢
-    | dropped _ _ _ => simp [Ev.addressed] at unaddressed
-    | reset _ _ _ => simp [Ev.addressed] at unaddressed
-  have hclean : ListenClean l (slotRecordId at_ row) row.bound inc :=
-    ⟨hls.2.2.1, hno_addr, hent_ok, hls.2.2.2.2.2⟩
+  have hclean := listen_clean_of_history hrm_old hlis hrec_nm
+  have hent_ok := hclean.2.2.1
   -- The carried listener events keep their original host times.
   have ht_le : ∀ e ∈ entries inc.log, e.time ≤ t :=
     TcpLayerTopDataRelOnTime.inc_entries_time_le_of_host_le hreads hhost_le hrm_old.in_names
@@ -630,7 +575,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨[.host he], cs', hRel2, hAt, hOnTime_of_rows hrows',
     ⟨hreads', hrows', hnb', hdue'⟩, ?_⟩
   refine ⟨row', sg, ends, eff, ts_off, init, inc, inc', rx, more, hacc, finalCount, finalOther,
-    finalSelected, hcs_nm, by simp [cs', nm], ?_, hent_ok, hls.2.2.1, ?_, hproto',
+    finalSelected, hcs_nm, by simp [cs', nm], ?_, hent_ok, hclean.1, ?_, hproto',
     ⟨Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le, rowFacts.now_eq⟩,
     accept_syn_send_mss_ne_zero _ _ _ _ _ _ _ _ _ sg ends eff hacc
       (by rw [hsg_stamps, Option.isSome_map]; exact usableMss)⟩

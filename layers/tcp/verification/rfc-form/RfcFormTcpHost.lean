@@ -419,6 +419,16 @@ theorem RecReads.ownEvents {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
   obtain ⟨_, _, _, _, _, events, _, _, _⟩ := reads
   exact events
 
+/-- Read the incarnation and its tag at an existing position in the record. -/
+theorem RecReads.tagAt {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)} {cs : List (Inc Message)}
+    {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff)
+    {i : Nat} {tag : Tagged Message} (found : log[i]? = some tag) :
+    ∃ c, incAt cs i = some c ∧ TagOk c.pair tag := by
+  obtain ⟨_, _, _, _, _, _, _, tags, _⟩ := reads
+  exact tags i tag found
+
 theorem RecReads.linked {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)} {cs : List (Inc Message)}
     {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
