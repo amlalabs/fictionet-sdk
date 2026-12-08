@@ -132,17 +132,6 @@ impl<E> Flight<E> {
         self.retry_fin
     }
 
-    pub const fn record_fin(&mut self, packet_len: u64, repaired: bool) {
-        if self.capacity != 0 {
-            self.fin_packet_len = packet_len;
-            if repaired {
-                self.cancel_retry();
-            } else {
-                self.retry_fin = false;
-            }
-        }
-    }
-
     pub const fn cancel_retry(&mut self) {
         self.retry_end = 0;
         self.pending_packet_end = 0;
@@ -228,6 +217,20 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     fn initialize_capacity(&mut self) {
         if let Some(arena) = &self.arena {
             self.capacity = arena.as_ref().len();
+        }
+    }
+
+    pub fn record_fin(&mut self, packet_len: u64, repaired: bool) {
+        if self.capacity == usize::MAX {
+            self.initialize_capacity();
+        }
+        if self.capacity != 0 {
+            self.fin_packet_len = packet_len;
+            if repaired {
+                self.cancel_retry();
+            } else {
+                self.retry_fin = false;
+            }
         }
     }
 
