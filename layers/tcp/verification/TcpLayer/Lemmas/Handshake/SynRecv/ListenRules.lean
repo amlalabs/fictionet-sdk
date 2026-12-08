@@ -193,6 +193,8 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
     let pair : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr destination, UInt16.ofNat dp.val⟩, ⟨tcpToAddr source, UInt16.ofNat sp.val⟩⟩
     ∃ row, SlotSome mem host i row ∧ row.state = .Listen ∧
+      (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
+        Lookup.Awaits AddressesRoutes.Address).takes pair ∧
       firstMatchingListener cs (toHostLog log) pair = some (slotRecordId i row) := by
   let pair : Lookup.Pair AddressesRoutes.Address :=
     ⟨⟨tcpToAddr destination, UInt16.ofNat dp.val⟩, ⟨tcpToAddr source, UInt16.ofNat sp.val⟩⟩
@@ -216,7 +218,7 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
       have slot : SlotSome mem host j row := ⟨count, counted, below, native⟩
       obtain ⟨_, _, _, matched, _⟩ := (rows.slot_wf j row slot).listener state
       have records := TcpLayerTopHandshakeArriveDispatch.recordAt_listen reads rows slot state
-      refine ⟨row, slot, state, ?_⟩
+      refine ⟨row, slot, state, takes, ?_⟩
       unfold firstMatchingListener
       apply pickMin_eq_some
       · apply List.mem_filter.mpr

@@ -158,12 +158,22 @@ theorem settings_snoc_received {M : Type} (cfg : EndpointConfig) (tr : List (Ent
 /-- The single receive appended by a listener accepting an initial SYN. -/
 abbrev listenSynRx (time : Nat) (arrival : Arrival) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (timestampOffer : Bool) : Rx :=
-  { t := time, arrival := arrival, bytes := tcpOcts bytes.val
-    d := { action := .process, verdict := .accept, inWindow := true, invalidate := false,
-      queued := [], rttSampleTicks := none,
-      tsVal := decoded.options.timestamps.map (fun ts => UInt32.ofNat ts.value.val),
-      rstEcho := none, ceHonored := false, rcvNxt := 0, rcvWnd := 0,
-      timestampOffer := timestampOffer } }
+  { t := time
+    arrival := arrival
+    bytes := tcpOcts bytes.val
+    d :=
+      { action := .process
+        verdict := .accept
+        inWindow := true
+        invalidate := false
+        queued := []
+        rttSampleTicks := none
+        tsVal := decoded.options.timestamps.map (fun ts => UInt32.ofNat ts.value.val)
+        rstEcho := none
+        ceHonored := false
+        rcvNxt := 0
+        rcvWnd := 0
+        timestampOffer := timestampOffer } }
 
 /-- The settings agreed by the ordinary native listener acceptance. -/
 abbrev listenSynAgreed {B E : Type} (row : conn.Conn B E) (network : TcpProtoSpec.Network)

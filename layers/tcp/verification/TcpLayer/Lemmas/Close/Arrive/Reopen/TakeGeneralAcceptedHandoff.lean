@@ -340,6 +340,8 @@ theorem accepted_handoff_of_selected
        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩
     ∃ next closed prepared accepted final initial ends offset,
       SlotSome mem host listener next ∧ next.state = .Listen ∧ next.settings.offer_timestamps = offers ∧
+      (⟨boundToAddr next.bound, UInt16.ofNat next.ends.local_port.val, none⟩ :
+        TcpProtoSpec.Lookup.Awaits AddressesRoutes.Address).takes pair ∧
       firstMatchingListener cs (toHostLog l) pair = some (slotRecordId listener next) ∧
       TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded ∧
       HandoffListenerPrepared mem next prepared initial host.key decoded seg net ends clock offset ∧
@@ -349,7 +351,7 @@ theorem accepted_handoff_of_selected
   obtain ⟨_, _, _, donorRead⟩ := donorSlot
   obtain ⟨next, found, nextRead, offer, fresh, room⟩ :=
     TcpEffect.time_wait_handoff_selected mem donorRead timeWait selected
-  obtain ⟨listenerRow, slot, state, ordered⟩ :=
+  obtain ⟨listenerRow, slot, state, takes, ordered⟩ :=
     TcpLayerTopHandshakeSynRecvListenRules.firstMatchingListener_of_find reads rows network found
   have same := TcpLayerTopRowsInvPlus.slotSome_eq_of_row slot nextRead
   subst listenerRow
@@ -382,7 +384,7 @@ theorem accepted_handoff_of_selected
   obtain ⟨closed, prepared, accepted, final, initial, ends, offset, receipt, run⟩ :=
     accepted_handoff_of_initial_syn mem laws ce clock segment donorRead timeWait nextRead state selected
       clearRst clearAck setSyn clearFin usable listenerWake listenerClock
-  exact ⟨next, closed, prepared, accepted, final, initial, ends, offset, slot, state, offer, ordered, usable, receipt, run⟩
+  exact ⟨next, closed, prepared, accepted, final, initial, ends, offset, slot, state, offer, takes, ordered, usable, receipt, run⟩
 
 /-- The accepted handoff is the result of the original packet's native run,
 with its clock, decode and first lookup in their original order. -/
