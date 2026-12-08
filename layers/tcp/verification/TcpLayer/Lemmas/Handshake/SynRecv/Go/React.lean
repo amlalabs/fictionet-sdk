@@ -206,7 +206,7 @@ theorem synRecv_first_window {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
   have hm : c'.congestion.mss.val = c.congestion.mss.val := congrArg UScalar.val nat.mss
   refine ⟨?_, fun hl => ?_⟩
   · rw [hm]; exact Nat.le_trans nat.cwnd_le fresh.iw_cap
-  · have h := (reads.syn_recv_lost hst).2 (Or.inl hl)
+  · have h := (reads.syn_recv_lost hst).2 hl
     rw [hm]; exact Nat.le_trans nat.cwnd_le h
 
 #print axioms synRecv_first_window

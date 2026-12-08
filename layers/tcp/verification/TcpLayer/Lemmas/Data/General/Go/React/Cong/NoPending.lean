@@ -242,7 +242,8 @@ theorem congestion_burst_ok {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {c : CongestionVars} {reduced : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ y ∈ tr, y.time ≤ t)
     (hlast : ∀ i t0, i + 1 = tr.length → tr[i]? ≠ some (.wire (.closed t0 .timeout)))
@@ -308,12 +309,12 @@ theorem congestion_burst_ok {Secret : Type}
             ecnMayMark (proj (tr1.take j)) = true ∧
             reducedThisWindow a (tr1.take j) = false))) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-        (tr ++ (Entry.congestion t c :: TcpLayerTopDataProcBurst.optCwnd reduced t)) reopened ∧
+        (tr ++ (Entry.congestion t c :: TcpLayerTopDataProcBurst.optCwnd reduced t)) reopened offer handed ∧
       NoPendingEndpointObligations cfg a
         (tr ++ (Entry.congestion t c :: TcpLayerTopDataProcBurst.optCwnd reduced t)) reopened := by
   have htail := tail_obligations_of_noPending hnp hlast
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.congestion t c])
-      reopened :=
+      reopened offer handed :=
     endpointTraceUntimed_snoc_nonWireReact (e := Entry.congestion t c)
       (Or.inr (Or.inl ⟨t, c, rfl⟩)) htr (by simpa [Entry.time] using htime)
       (fun i hi => ⟨fun x0 m0 h hr => False.elim ((htail.1 i hi).1 x0 m0 h hr),
