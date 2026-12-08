@@ -296,7 +296,8 @@ theorem listen_tick_records
     · -- A full reset ring and a reset owed: untaken, offered.
       have take := TcpLayerTopHandshakeSynRecvDue.take_general_open_listen_untaken (laws := laws)
         (ce := ce) (TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq) hdec hseg hign_seg
-        hfind_s0 htick offered.1 wouldReset opening offered.2
+        hfind_s0 htick readRow (by change current.state ≠ .TimeWait; rw [hlistens]; exact conn.State.noConfusion)
+        offered.1 wouldReset opening offered.2
       have positive : 0 < s.owed_len.val := by
         rw [← sameLen, offered.1, Slice.len_val]; exact hRel_after.clock_inv.owed_cap_pos
       have offeredRel : TcpTopRel mem laws config key after (l ++ events)
