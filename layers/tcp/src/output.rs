@@ -1421,6 +1421,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 timer_changed = true;
             }
             if syn_fin & SYN != 0 {
+                // A crossing SYN can use the original SYN sequence for its first SYN,ACK.
+                if plan.seq < prev_max && !self.first_syn_ack_owed() {
+                    self.incarnation.congestion.cwnd = min64(
+                        self.incarnation.congestion.cwnd,
+                        self.incarnation.congestion.mss,
+                    );
+                    self.incarnation.ecn.reduced_until = max64(
+                        self.incarnation.ecn.reduced_until,
+                        self.incarnation.send.data_end(),
+                    );
+                }
                 self.incarnation.send_cold.first_syn_ack = FirstSynAck::Gone;
                 self.offered_syn(built.window);
             } else {

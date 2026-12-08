@@ -237,6 +237,50 @@ fn passive_duplicate_syn_resends_the_original_syn_ack_at_the_paced_interval() {
 }
 
 #[test]
+fn passive_retry_caps_the_initial_window_when_the_second_syn_ack_is_sent() {
+    let syn = from_a(7000, 0, F_SYN, Summary::absent());
+    for send_retry in [false, true] {
+        let mut listener = passive_b();
+        let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 0);
+        let first = drain(&mut listener, 0);
+        assert_eq!(first.len(), 1);
+        let fields = first[0].0.fields;
+        let initial = listener.rows[0].incarnation.congestion;
+        assert!(initial.cwnd > initial.mss);
+
+        let _ = listener.take(&A_TO_B, &syn, Syns::Taken, 100);
+        let pending = listener.rows[0].incarnation;
+        assert_eq!(pending.send.next, pending.send.iss);
+        assert_eq!(pending.congestion, initial);
+        if send_retry {
+            let retry = drain(&mut listener, 100);
+            assert_eq!(retry.len(), 1);
+            assert_eq!(retry[0].0.fields.flags, F_SYN | F_ACK);
+            assert_eq!(retry[0].0.fields.sequence, fields.sequence);
+        }
+
+        let ack = from_a(
+            fields.acknowledgment,
+            fields.sequence.wrapping_add(1),
+            F_ACK,
+            Summary::absent(),
+        );
+        let _ = listener.take(&A_TO_B, &ack, Syns::Taken, 101);
+        let established = listener.rows[0].incarnation;
+        assert_eq!(established.state, State::Established);
+        assert_eq!(
+            established.congestion.cwnd,
+            if send_retry {
+                initial.mss
+            } else {
+                initial.cwnd
+            }
+        );
+        assert!(drain(&mut listener, 101).is_empty());
+    }
+}
+
+#[test]
 fn blocked_passive_retry_sends_only_the_owed_ack_until_the_next_timeout() {
     let mut listener = passive_b();
     let syn = from_a(7000, 0, F_SYN, Summary::absent());
@@ -1553,6 +1597,17 @@ fn crossed_with_mss(bytes: usize, mss: Option<u16>) -> (Host, u32, u32) {
     assert_eq!(row.agreed.scaling, fictionet_layer_tcp::Scaling::Off);
     assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
     (a, iss, irs)
+}
+
+#[test]
+fn first_crossing_syn_ack_keeps_the_initial_window() {
+    let (mut host, _, _) = crossed(65_536);
+    let before = host.rows[0].incarnation.congestion;
+    assert!(before.cwnd > before.mss);
+    let replies = drain(&mut host, 1);
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0].0.fields.flags, F_SYN | F_ACK);
+    assert_eq!(host.rows[0].incarnation.congestion.cwnd, before.cwnd);
 }
 
 #[test]
