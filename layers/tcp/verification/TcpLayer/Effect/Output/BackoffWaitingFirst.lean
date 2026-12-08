@@ -38,7 +38,7 @@ theorem waiting_first_ecn_read (send : conn.Sending) (syn : Bool) :
   cases syn <;> by_cases unsent : send.max = send.iss <;> simp [waitingFirstReducedUntil, unsent]
 
 abbrev backoffReducedUntil (self : conn.Conn B E) (syn : Bool) : U64 :=
-  waitingFirstReducedUntil self.send syn
+  waitingFirstReducedUntil self.incarnation.send syn
 
 /-- Row passed to `rto_ms` inside `backoff_waiting_first`. -/
 abbrev backoffPreRto (self : conn.Conn B E) (syn : Bool) (t : fictionet_core.rtt.Tcp) :
@@ -144,7 +144,7 @@ theorem backoff_waiting_first_to_run {self : conn.Conn B E} {now : U64} {syn : B
     (h : output.Conn.backoff_waiting_first iR iM eR eM self now syn = ok out) :
     BackoffWaitingFirstRun iR iM eR eM self now syn out := by
   unfold output.Conn.backoff_waiting_first at h
-  rw [waiting_first_ecn_read self.send syn, bind_ok] at h
+  rw [waiting_first_ecn_read self.incarnation.send syn, bind_ok] at h
   obtain ⟨t, ht, h1⟩ := Library.bind_ok_inv h
   obtain ⟨rto, hrto, h2⟩ := Library.bind_ok_inv h1
   simp only [lift, bind_ok] at h2
@@ -173,7 +173,7 @@ theorem backoff_waiting_first_of_run {self : conn.Conn B E} {now : U64} {syn : B
     (run : BackoffWaitingFirstRun iR iM eR eM self now syn out) :
     output.Conn.backoff_waiting_first iR iM eR eM self now syn = ok out := by
   unfold output.Conn.backoff_waiting_first
-  rw [waiting_first_ecn_read self.send syn, bind_ok]
+  rw [waiting_first_ecn_read self.incarnation.send syn, bind_ok]
   cases run with
   | idle_off ht hrto hb =>
     rw [ht, bind_ok, hrto, bind_ok]

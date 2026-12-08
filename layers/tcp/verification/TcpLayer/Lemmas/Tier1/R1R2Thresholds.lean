@@ -4,7 +4,8 @@ import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Timers.Retransmit.RtoReads
 import TcpLayer.Lemmas.Timers.Retransmit.RtoOutcomes
-import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Effect.Arrive.ListenAgain
+import TcpLayer.Effect.Arrive.PassiveBackToListen
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 
 /-! # The R1 and R2 thresholds of the retransmission timeout
@@ -154,10 +155,11 @@ theorem r1_r2_thresholds_rfc
   cases run with
   | listen clear elapsedRun r2Run synRcvd back listen =>
     obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM c))
-    obtain ⟨_, listened, -, run, shape, -⟩ :=
-      passive_back_to_listen_spec iR iM eR eM (advised (clearLimitedTransmit c))
-    obtain rfl := Library.ok_inj (listen.symm.trans run)
-    subst shape
+    obtain ⟨listened⟩ :=
+      (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM _ _).mp listen
+    rw [TcpEffect.listen_again_eq] at listened
+    obtain rfl := (Library.ok_inj listened).symm
+    rw [TcpLayerPassiveBackToListen.abandon_eq_with_reports]
     have backs : TcpLayerReturnsToListen.returnsToListen c = true := by
       rw [← backSame]
       exact Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM _).symm.trans back)
