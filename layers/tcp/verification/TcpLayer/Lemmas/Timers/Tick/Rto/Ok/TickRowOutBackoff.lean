@@ -751,6 +751,8 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
       (recordsFit := fun cs' => cs' = records)
+      (stillReopen := fun _ => fields.reopen_eq)
+      (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
         rw [state]; intro htw
         exact (Nat.ne_of_lt branch.retransmit_due.2)
@@ -775,13 +777,8 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     · intro _
       refine ⟨records, after, hostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,
         (fun impossible _ => (live (state.symm.trans impossible)).elim), (fun _ => matchAfter), rfl⟩
-      · intro c found
-        have installedLast : records (slotRecordId i r) = init ++ [after] := step.cs'_nm
-        rw [installedLast] at found
-        rw [last, List.dropLast_concat]
-        rcases List.mem_append.1 found with present | final
-        · exact Or.inl present
-        · exact Or.inr (List.mem_singleton.1 final)
+      · exact ⟨_, _, step.cs_nm, step.cs'_nm, step.start_eq, step.pair_eq,
+          step.carried_eq, step.agreed_eq⟩
       · exact rows.reopen_no_syn_data nm named inc member
       · intro listening
         have ended := TcpLayerTopTimersTickEcnShape.ended_of_nextStart_listen after.toConn listening

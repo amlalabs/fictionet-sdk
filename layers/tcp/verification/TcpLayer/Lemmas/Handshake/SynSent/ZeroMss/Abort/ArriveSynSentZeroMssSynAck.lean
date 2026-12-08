@@ -593,7 +593,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) ++ [.sent txA more] = _
     rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
     simp; rfl
-  obtain ⟨relB, atB, -, -, -, -, -, -, -, onTimeB⟩ := close_rel_of_records
+  obtain ⟨relB, atB, -, -, -, -, -, -, -, onTimeB⟩ := close_rel_of_records (notHandOff := by decide)
     (adv := false) (fresh := false) (expired := false) (cause := .abort) (r := .aborted)
     (crRow := .Aborted) (row1 := resetRow replyRow cm)
     relA readsA rowsA notBeforeA dueA midClock midSlot mutMid replyTuple rfl rfl rfl rfl rfl

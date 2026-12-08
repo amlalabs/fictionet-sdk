@@ -1169,7 +1169,16 @@ private theorem early_release_frame
     simp [records, other]
   have keepName : records n = init ++ [record] := by simp [records]
   have result := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
-    (xs := tags) (recordsFit := fun result => result = records) rel0 slot0 update
+    (xs := tags) (recordsFit := fun result => result = records)
+    (stillReopen := fun nonclosed => (nonclosed rfl).elim)
+    (ordinary := by
+      intro i tag t present impossible
+      rw [hostLog] at present
+      obtain ⟨x, member, same⟩ := List.mem_map.mp present
+      obtain rfl := (HostEv.conn.inj same).2
+      rcases tagCases x member with equal | equal | equal | equal <;>
+        rw [equal] at impossible <;> cases impossible)
+    rel0 slot0 update
     (by intro owed; rw [afterEq]; simp [owed]) (by rw [afterEq]; exact id)
     rfl rfl rfl (Or.inl rfl) notClosed (Or.inr rfl) (fun nonclosed => (nonclosed rfl).elim)
     hostLog
@@ -1227,10 +1236,7 @@ private theorem early_release_frame
       intro _
       refine ⟨records, record, reads1, keepOther, ?_, ?_, ?_, ?_, ?_, ?_,
         fun nonclosed => (nonclosed rfl).elim, rfl⟩
-      · intro c hc
-        rw [keepName, List.mem_append, List.mem_singleton] at hc
-        rw [initEq]
-        simpa using hc
+      · exact ⟨init, inc, initEq, keepName, rfl, rfl, rfl, rfl⟩
       · exact rows0.reopen_no_syn_data n matched.in_names inc member
       · intro listens
         unfold nextStart at listens

@@ -740,7 +740,16 @@ theorem tick_row_ka_abort_rel_with_timing
         simp only [es, List.mem_cons, List.not_mem_nil, or_false] at member
         rcases member with rfl | rfl <;> intro h0 <;> cases h0)
   obtain ⟨after, found, foundReads, foundRows, foundNotBefore, foundDue, other, same⟩ :=
-    rel_of_slot_update_log (hdtw := fun _ _ live _ => absurd hst live)
+    rel_of_slot_update_log
+      (stillReopen := fun live => (live hst).elim)
+      (ordinary := by
+        intro n tag u member impossible
+        rw [hes_host] at member
+        obtain ⟨x, present, same⟩ := List.mem_map.mp member
+        obtain rfl := (HostEv.conn.inj same).2
+        simp only [xs, List.mem_cons, List.not_mem_nil, or_false] at present
+        rcases present with rfl | rfl | rfl | rfl <;> cases impossible)
+      (hdtw := fun _ _ live _ => absurd hst live)
       (recordsFit := fun found => found = cs') hRel hslot hup raiseFlags_ro raiseFlags_ao
       hgen1 hends1 hbound (Or.inr postOwed) hlive (Or.inr hst)
       (fun live => (live hst).elim) hes_host hwire hwire_nrc hxopen hxtime
@@ -749,19 +758,12 @@ theorem tick_row_ka_abort_rel_with_timing
       hprs ⟨fun _ => List.ne_nil_of_mem ((hrpr .aborted).2 (Or.inl rfl)), fun _ => hpend⟩
       hR hRows oldNotBefore oldDue (by
         intro _
-        refine ⟨cs', inc', hR', hcs'_ne, ?_, hnsd, hlsc, hasw, hslot1,
+        refine ⟨cs', inc', hR', hcs'_ne, ⟨pre, inc, hcs, hcs'_nm, rfl, rfl, rfl, rfl⟩, hnsd, hlsc, hasw, hslot1,
           fun _ timed => ⟨hend', ⟨net, hnet, by rw [hent']; exact htr',
             by unfold Conn.proto; rw [hent']; exact hNoReplies,
             by unfold Conn.proto; rw [hent']; exact hNoAbort, fun _ => hend',
             by rw [hent']; exact hno', fun _ => Or.inr hend', fun _ => hend',
-            by rw [hent']; exact hret', by rw [hent']; exact hact'⟩, timed hend'⟩, fun live => (live hst).elim, rfl⟩
-        intro c member
-        rw [hcs'_nm, List.mem_append, List.mem_singleton] at member
-        rcases member with old | rfl
-        · left
-          rw [hcs, List.dropLast_concat]
-          exact old
-        · exact Or.inr rfl)
+            by rw [hent']; exact hret', by rw [hent']; exact hact'⟩, timed hend'⟩, fun live => (live hst).elim, rfl⟩)
   subst found
   exact ⟨es, after,
     TcpLayerTopTimersTickShared.at_of_time_list _ (fun e he => (htime e he).trans (congrArg Option.some (congrArg UScalar.val hnow))),

@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Timers.CloseRfc.EndpointTraceUntimedAndNoPendingAppendTimerClose
+import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpProtoSpec.SendStream
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -65,11 +67,12 @@ private theorem r2_negAdv_step {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t) :
     let tr1 := tr ++ [.negativeAdvice t]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
     NotInRxOrLossReaction tr1 ∧
     proj tr1 = proj tr ∧
@@ -92,13 +95,14 @@ private theorem r2_reportR1_step {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hbar : NotInRxOrLossReaction tr)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hr1 : TimerAuxCond net cfg a tr t .reportR1) :
     let tr1 := tr ++ [.report t .excessiveRetransmission]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) := by
@@ -120,25 +124,26 @@ private theorem r2_r1_prefix_trace {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hr1_cond : ∃ y, outstanding (sndState a (proj tr)) y = true ∧
       reached a tr y t (thresholds cfg a tr y).1 = true ∧
       probesAnswered a (proj tr) = false) :
     let tr1 := tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) := by
   let Keeps (xs : List (Entry M)) : Prop :=
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a xs reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a xs reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a xs reopened ∧
     proj xs = proj tr ∧
     (∀ y ∈ xs, y.time ≤ t)
   let advised : List (Entry M) := tr ++ [.negativeAdvice t]
   have afterAdvice := r2_negAdv_step cfgOf secret net tolPpm cfg a tr reopened t htr hno ht
-  have trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a advised reopened := afterAdvice.1
+  have trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a advised reopened staleOffer handedOff := afterAdvice.1
   have pending : NoPendingEndpointObligations cfg a advised reopened := afterAdvice.2.1
   have barrier : NotInRxOrLossReaction advised := afterAdvice.2.2.1
   have projected : proj advised = proj tr := afterAdvice.2.2.2.1
@@ -146,7 +151,7 @@ private theorem r2_r1_prefix_trace {Secret M : Type}
   have hr1 : TimerAuxCond net cfg a advised t .reportR1 :=
     reportR1_after_negativeAdvice net cfg a tr t projected hr1_cond
   have afterReport :=
-    @r2_reportR1_step Secret M cfgOf secret net tolPpm cfg a advised reopened t
+    r2_reportR1_step cfgOf secret net tolPpm cfg a advised reopened t
       trace pending barrier times hr1
   have both : tr ++ [.negativeAdvice t] ++ [.report t .excessiveRetransmission] =
       tr ++ [.negativeAdvice t, .report t .excessiveRetransmission] :=
@@ -160,7 +165,8 @@ theorem r2_r1_prefix_rfc {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hr1_cond : ∃ y, outstanding (sndState a (proj tr)) y = true ∧
@@ -169,7 +175,7 @@ theorem r2_r1_prefix_rfc {Secret M : Type}
     (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
       earliestOutstanding a (proj tr) = some y) :
     let tr1 := tr ++ [.negativeAdvice t, .report t .excessiveRetransmission]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) ∧
@@ -706,3 +712,78 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
 #print axioms rmi_ecn_hold_clear_expired
 
 end TcpLayerTopTimersTickBridges
+
+
+namespace TcpLayerTopTimersTickCloseR2
+
+open TcpLayerTopTimersTickCloseRel (closeEntries)
+open TcpLayerTopTimersCloseRfc
+
+/-- The R2 abort's entries split into the R1 prefix and `timerCloseEntries t .r2Timeout`. -/
+theorem closeEntries_r2 (t : Nat) (fresh : Bool) :
+    closeEntries t true fresh true .timeout .aborted =
+      ((Entry.negativeAdvice t :: (if fresh then [Entry.report t .excessiveRetransmission] else [])) ++
+        timerCloseEntries t .r2Timeout : List (Entry Msg)) := by
+  cases fresh <;> rfl
+
+/-- **The endpoint log of the R2 abort.** The record's log grown by the negative advice,
+the R1 report when fresh, and the R2 close entries is still a valid endpoint trace with no
+pending obligations, retransmitted on every expiry, and with its active open sent. -/
+theorem r2_close_entries_rfc {Secret : Type}
+    (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
+    (tr : List (Entry Msg)) (reopened : Bool) (t : Nat) (fresh : Bool)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (ht : ∀ y ∈ tr, y.time ≤ t)
+    (hno_abort : tr.any Entry.abortCall = false)
+    (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.closed t .timeout]))
+    (hcond : TimerCloseCond cfg a tr t .r2Timeout)
+    (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
+      earliestOutstanding a (proj tr) = some y)
+    (hr1 : fresh = true →
+      ∃ y, outstanding (sndState a (proj tr)) y = true ∧
+        reached a tr y t (thresholds cfg a tr y).1 = true ∧
+        probesAnswered a (proj tr) = false) :
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a
+      (tr ++ closeEntries t true fresh true .timeout .aborted) reopened staleOffer handedOff ∧
+    NoPendingEndpointObligations cfg a
+      (tr ++ closeEntries t true fresh true .timeout .aborted) reopened ∧
+    RetransmittedOnExpiry a (tr ++ closeEntries t true fresh true .timeout .aborted) ∧
+    ActiveOpenSentOk net a (tr ++ closeEntries t true fresh true .timeout .aborted) := by
+  let pre : List (Entry Msg) :=
+    Entry.negativeAdvice t :: (if fresh then [Entry.report t .excessiveRetransmission] else [])
+  have hsplit : tr ++ closeEntries t true fresh true .timeout .aborted =
+      (tr ++ pre) ++ timerCloseEntries t .r2Timeout := by
+    rw [closeEntries_r2, List.append_assoc]
+  have hpre : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre) reopened staleOffer handedOff ∧
+      NoPendingEndpointObligations cfg a (tr ++ pre) reopened ∧
+      proj (tr ++ pre) = proj tr ∧
+      (∀ y ∈ tr ++ pre, y.time ≤ t) ∧
+      TimerCloseCond cfg a (tr ++ pre) t .r2Timeout := by
+    cases fresh with
+    | false =>
+      obtain ⟨h1, h2, h3, h4, _, h6⟩ :=
+        TcpLayerTopTimersTickCloseR2Rfc.r2_negAdv_rfc cfgOf secret net tolPpm cfg a tr reopened t
+          htr hno ht wirePosition
+      exact ⟨h1, h2, h3, h4, h6 _ (Or.inl rfl) hcond⟩
+    | true =>
+      obtain ⟨h1, h2, h3, h4, _, h6⟩ :=
+        TcpLayerTopTimersTickBridges.r2_r1_prefix_rfc cfgOf secret net tolPpm cfg a tr reopened t
+          htr hno ht (hr1 rfl) wirePosition
+      exact ⟨h1, h2, h3, h4, h6 _ (Or.inl rfl) hcond⟩
+  obtain ⟨htr1, hno1, hproj1, ht1, hcond1⟩ := hpre
+  have hno_abort1 : (tr ++ pre).any Entry.abortCall = false := by
+    rw [List.any_append, hno_abort, Bool.false_or]
+    cases fresh <;> rfl
+  have hvalid1 : ValidTraceUntimed cfgOf secret net tolPpm a
+      (proj ((tr ++ pre) ++ timerCloseEntries t .r2Timeout)) := by
+    rw [proj_timerCloseEntries, hproj1]; exact hvalid
+  obtain ⟨a1, a2, _, _, _, a6, a7⟩ :=
+    endpointTraceUntimed_and_noPending_append_timer_close cfgOf secret net tolPpm cfg a
+      (tr ++ pre) reopened t .r2Timeout htr1 hno1 ht1 hno_abort1 hvalid1 hcond1
+  rw [hsplit]
+  exact ⟨a1, a2, a6, a7⟩
+
+end TcpLayerTopTimersTickCloseR2

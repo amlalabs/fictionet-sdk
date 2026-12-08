@@ -19,7 +19,6 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.Tick.Close.Inc
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
-import TcpLayer.Lemmas.Timers.Tick.Frame.Re.RelOfSlotReincarnateWithRecords
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
@@ -191,7 +190,7 @@ theorem ended_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1
       rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> trivial
   have hframe := closeEvs_frame (nm := nm) (p := p) hE
-  refine ⟨hok, ⟨hended, ⟨net0, hnet, by rw [hent]; exact htr,
+  refine ⟨hok, ⟨hended, ⟨net0, hnet,
       by rw [hproto]; exact owedReplies_snoc_closed _ _ _ _,
       by rw [hproto]; exact pendingAbort_snoc_closed _ _ _ _,
       fun _ => hended, by rw [hent]; exact hno, fun _ => Or.inr hended, fun _ => hended,
@@ -265,7 +264,7 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1
       rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> trivial
   have hframe := closeEvs_frame (nm := nm) (p := p) hE
-  refine ⟨hok, ⟨hended, ⟨net0, hnet, by rw [hent]; exact htr,
+  refine ⟨hok, ⟨hended, ⟨net0, hnet,
       by rw [hproto]; exact owedReplies_snoc_closed _ _ _ _,
       by rw [hproto]; exact pendingAbort_snoc_closed _ _ _ _,
       fun _ => hended, by rw [hent]; exact hno, fun _ => Or.inr hended, fun _ => hended,

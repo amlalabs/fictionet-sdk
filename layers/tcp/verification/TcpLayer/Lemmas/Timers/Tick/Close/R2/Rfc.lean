@@ -328,13 +328,14 @@ theorem r2_negAdv_rfc {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
       earliestOutstanding a (proj tr) = some y) :
     let tr1 := tr ++ [.negativeAdvice t]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a tr1 reopened ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) ∧

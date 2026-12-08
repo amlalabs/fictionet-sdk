@@ -1025,6 +1025,10 @@ theorem deferred_backoff_step_plus
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (recordsFit := fun records => records = cs')
+    (stillReopen := fun _ => hwf.reopen)
+    (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
+      rw [hentriesB]
+      exact TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff))
     (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
       hwf.tw_at_far)
     hRel hslot hup TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
@@ -1039,13 +1043,8 @@ theorem deferred_backoff_step_plus
       intro _
       refine ⟨cs', inc', hR',
         (fun n hn => by simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm]; exact ite_eq_right hn),
-        (fun c hc => by
-          simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm,
-            TcpLayerTopTimersTickReads.extendMany] at hc
-          rw [hcs, List.dropLast_concat]
-          rcases List.mem_append.1 hc with hc | hc
-          · exact Or.inl hc
-          · exact Or.inr (List.mem_singleton.1 hc)),
+        ⟨pre, inc, hcs, by simp [cs', TcpLayerTopTimersTickReads.csAppend, nm, inc'],
+          rfl, rfl, rfl, rfl⟩,
         hRows.reopen_no_syn_data nm hnm inc hmem,
         (fun hli => by
           have hended := TcpLayerTopTimersTickEcnShape.ended_of_nextStart_listen inc'.toConn hli

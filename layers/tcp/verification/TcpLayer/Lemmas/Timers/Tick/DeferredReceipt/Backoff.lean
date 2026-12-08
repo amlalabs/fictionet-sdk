@@ -916,6 +916,10 @@ theorem deferred_backoff_branch
           exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned
             hwf.timers_time_wait hwf.tw_at_far)
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+      (stillReopen := fun _ => hwf.reopen)
+      (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
+        rw [hentriesB]
+        exact TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff))
       (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
         hwf.tw_at_far)
       (recordsFit := fun records =>
@@ -936,7 +940,8 @@ theorem deferred_backoff_branch
         intro _
         refine ⟨cs', inc', hR',
           (fun n hn => by simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm]; exact ite_eq_right hn),
-          (fun c hc => ?_),
+          ⟨pre, inc, hcs, by simp [cs', TcpLayerTopTimersTickReads.csAppend, nm, inc'],
+            rfl, rfl, rfl, rfl⟩,
           hRows.reopen_no_syn_data nm hnm inc hmem,
           (fun hns => by
             have he := ended_of_nextStart_listen inc'.toConn hns
@@ -951,12 +956,7 @@ theorem deferred_backoff_branch
               (by simpa only [hnow] using hatNow) hownEs (fun e he t0 fb => by
                 obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp he
                 rcases hE e0 he0 with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> intro h0 <;> cases h0)
-            simpa only [hnow] using htimed.2.2, rfl⟩⟩
-        · simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm, ↓reduceIte, List.mem_append,
-            List.mem_singleton] at hc
-          rcases hc with hc | rfl
-          · left; rw [hcs, List.dropLast_concat]; exact hc
-          · right; rfl)
+            simpa only [hnow] using htimed.2.2, rfl⟩⟩)
     obtain ⟨hRelPost, csPost, hRPost, hRowsPost, hnbPost, hduePost, hotherPost, hfit⟩ := framed
     have hTR : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

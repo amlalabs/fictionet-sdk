@@ -581,6 +581,8 @@ theorem synRecv_due_tick_plus_branch
               (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
             (recordsFit := fun cs' => cs' = records)
+            (stillReopen := fun _ => fields.reopen_eq)
+            (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
             (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hstSr]; intro h0; cases h0))
             hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
@@ -604,13 +606,8 @@ theorem synRecv_due_tick_plus_branch
           refine ⟨records, afterInc, hhostRead, step.cs'_other, ?_, ?_, ?_, hallSynsAfter,
             goodSlot, (fun impossible _ => (hlive (hstate.symm.trans impossible)).elim),
             (fun _ => matchAfter), rfl⟩
-          · intro c found
-            have installedLast : records (slotRecordId slot row) = init ++ [afterInc] := step.cs'_nm
-            rw [installedLast] at found
-            rw [hcs_last, List.dropLast_concat]
-            rcases List.mem_append.1 found with present | final
-            · exact Or.inl present
-            · exact Or.inr (List.mem_singleton.1 final)
+          · exact ⟨_, _, step.cs_nm, step.cs'_nm, step.start_eq, step.pair_eq,
+                step.carried_eq, step.agreed_eq⟩
           · exact hRows.reopen_no_syn_data nm hnamed inc hmember
           · intro listening
             have ended := TcpLayerTopTimersTickEcnShape.ended_of_nextStart_listen

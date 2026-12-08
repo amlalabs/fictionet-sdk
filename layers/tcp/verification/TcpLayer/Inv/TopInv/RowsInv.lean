@@ -24,6 +24,34 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
+namespace TcpLayerTopTimersTickLogParts
+
+open TcpLayerTopInv
+
+/-- The terminal obligations of a record that no live row owns. The full
+endpoint trace is read from `RecReads.incOk` using the actual host context. -/
+def ClosedIncOk (config : memory.Config) (key : Std.Array U8 32#usize)
+    (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg) : Prop :=
+  ended inc.proto = true ∧
+  (∃ net, network inc.pair = some net ∧
+    owedReplies inc.agreed inc.proto = [] ∧
+    pendingAbort inc.agreed inc.proto = false ∧
+    (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
+      timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries inc.log) inc.start.isReopened ∧
+    ((entries inc.log).any Entry.closeCall = true →
+      (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true) ∧
+    ((entries inc.log).any Entry.abortCall = true → ended inc.proto = true) ∧
+    RetransmittedOnExpiry inc.agreed (entries inc.log) ∧
+    ActiveOpenSentOk net inc.agreed (entries inc.log)) ∧
+  ((tcpHostForm config.receive_bytes key).Recoverable l
+      ((tcpHostForm config.receive_bytes key).latest l) →
+    AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
+    FinishedAckOkCalls l nm inc.agreed inc.proto)
+
+end TcpLayerTopTimersTickLogParts
+
 namespace TcpLayerTopInv
 
 variable {M Bf Rn Rw Ow : Type}
@@ -107,25 +135,7 @@ structure RowsBody (mem : memory.Memory M Bf Rn Rw Ow)
     RowSlotWf laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
   closed_inc_ended : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ¬ ActiveRowOwns mem laws s l nm inc →
-      ended inc.proto = true ∧
-      (∃ net, network inc.pair = some net ∧
-        EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-          inc.agreed (entries inc.log) inc.start.isReopened ∧
-        owedReplies inc.agreed inc.proto = [] ∧
-        pendingAbort inc.agreed inc.proto = false ∧
-        (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
-          timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
-        NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-          (entries inc.log) inc.start.isReopened ∧
-        ((entries inc.log).any Entry.closeCall = true →
-          (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true) ∧
-        ((entries inc.log).any Entry.abortCall = true → ended inc.proto = true) ∧
-        RetransmittedOnExpiry inc.agreed (entries inc.log) ∧
-        ActiveOpenSentOk net inc.agreed (entries inc.log)) ∧
-      ((tcpHostForm config.receive_bytes key).Recoverable l
-          ((tcpHostForm config.receive_bytes key).latest l) →
-        AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
-        FinishedAckOkCalls l nm inc.agreed inc.proto)
+      TcpLayerTopTimersTickLogParts.ClosedIncOk config key l nm inc
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends

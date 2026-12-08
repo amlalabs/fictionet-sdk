@@ -261,6 +261,13 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           chosen, postReads, postRows, postNotBefore, postDue, otherRecords,
           pre0, inc0, lastOld, Or.inr ⟨htw, lastNew⟩⟩)
       (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := [x0]) (recordsFit := timing)
+      (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
+(ordinary := by
+  intro n tag u member impossible
+  have hm : HostEv.conn n tag ∈ [HostEv.conn nm x0] := member
+        obtain same := List.mem_singleton.mp hm
+        obtain rfl := (HostEv.conn.inj same).2
+        cases impossible)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact htw))
       hRel hslot hup
       raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5) (ne_closed_of_ft hft) (Or.inl g1)
@@ -376,12 +383,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         (tick_ack_cases hack_s) hpers hwt
       refine ⟨csSnoc cs nm pre inc (.entry (.timerExpired now.val)), inc', hR',
         fun n hn => by unfold csSnoc; exact ite_eq_right hn, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · intro c hc
-        unfold csSnoc at hc; rw [ite_eq_left rfl] at hc
-        rw [hcs, List.dropLast_concat]
-        rcases List.mem_append.1 hc with hc | hc
-        · exact Or.inl hc
-        · exact Or.inr (List.mem_singleton.1 hc)
+      · exact ⟨pre, inc, hcs, by simp [csSnoc, hinc'], rfl, rfl, rfl, rfl⟩
       · exact hRows.reopen_no_syn_data nm hnm inc hinc_mem
       · intro hns
         have he := ended_of_nextStart_listen inc'.toConn hns

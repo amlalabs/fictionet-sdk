@@ -122,6 +122,12 @@ theorem mem_backoff {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} 
   · exact Or.inl h
   · exact Or.inr (restKind_of_mem h)
 
+theorem backoff_no_handoff {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} :
+    ∀ u, Entry.wire (.closed u .handOff) ∉ (rtoBackoffEntries t cong cr na rep : List (Entry M)) := by
+  intro u present
+  rcases mem_backoff present with impossible | ⟨_, impossible⟩ | impossible |
+    impossible | impossible <;> cases impossible
+
 theorem backoff_nonTxRx {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} {e : Entry M}
     (h : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M))) : IsNonWireTxRx e := by
   rcases mem_backoff h with rfl | hk

@@ -231,6 +231,13 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (s := s) (s' := raiseFlags row1 { s with rows := back (some row1) })
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
       (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)
+      (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
+(ordinary := by
+  intro n tag u member impossible
+  have hm : HostEv.conn n tag ∈ [HostEv.conn nm tag0] := member
+        obtain same := List.mem_singleton.mp hm
+        obtain rfl := (HostEv.conn.inj same).2
+        cases impossible)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact notTimeWait))
       hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5)
       (ne_closed_of_ft hft) (Or.inl g1)
@@ -359,12 +366,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         refine ⟨newCs, inc', hR', keepOther, ?_, hRows.reopen_no_syn_data nm hnm inc hinc_mem,
           ?_, ?_, slotInv_host hT1 hup.clock raiseFlags_ro raiseFlags_ao,
           (fun hc => absurd (g1.symm.trans hc) (ne_closed_of_ft hft)), ?_, ?_⟩
-        · intro c hc
-          rw [newLast] at hc
-          rw [hcs, List.dropLast_concat]
-          rcases List.mem_append.mp hc with old | new
-          · exact Or.inl old
-          · exact Or.inr (List.mem_singleton.mp new)
+        · exact ⟨pre, inc, hcs, newLast, rfl, rfl, rfl, rfl⟩
         · intro listening
           have ended' := ended_of_nextStart_listen inc'.toConn listening
           change ended inc'.proto = true at ended'

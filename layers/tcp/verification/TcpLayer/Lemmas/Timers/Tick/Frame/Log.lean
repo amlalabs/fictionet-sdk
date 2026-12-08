@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
+import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
@@ -150,7 +151,10 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-        (∀ c ∈ cs' (slotRecordId at_ row), c ∈ (cs (slotRecordId at_ row)).dropLast ∨ c = inc') ∧
+        (∃ init inc, cs (slotRecordId at_ row) = init ++ [inc] ∧
+          cs' (slotRecordId at_ row) = init ++ [inc'] ∧
+          inc'.start = inc.start ∧ inc'.pair = inc.pair ∧
+          inc'.carried = inc.carried ∧ inc'.agreed = inc.agreed) ∧
         (∀ y m, (inc'.start = .reopened ∧
           inc'.carried.getLast? = some (.entry (.received y m))) →
           y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
@@ -173,6 +177,9 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         (row'.state ≠ .Closed →
           RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' inc') ∧
         recordsFit cs')
+    (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
+    (ordinary : ∀ n tag t, HostEv.conn n tag ∈ toHostLog es →
+      tag.ev ≠ .entry (.wire (.closed t .handOff)))
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
@@ -191,8 +198,23 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have hid : slotRecordId at_ row' = nm := hid0
   have hcases := slot_cases hup hslot
   have hold := slotInv_of_invs hci hq hRows hnb hdue hslot
-  obtain ⟨cs', inc', hR', hcs_ne, hcs_nm, hnsd, hlsc, hasw, hnw, hclosed', hrmi', hsFit⟩ :=
+  obtain ⟨cs', inc', hR', hcs_ne, history, hnsd, hlsc, hasw, hnw, hclosed', hrmi', hsFit⟩ :=
     hnew hold
+  obtain ⟨init, inc, oldRecord, newRecord, start, pair, carried, agreed⟩ := history
+  have oldLast : (cs nm).getLast? = some inc := by rw [oldRecord, List.getLast?_concat]
+  have step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l es s.clock.val at_ row row'
+      init inc inc' := {
+    slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
+    generation_eq := hgen, host_generation := hup.generation,
+    cs_nm := oldRecord, cs'_nm := newRecord, cs'_other := hcs_ne,
+    start_eq := start, pair_eq := pair, carried_eq := carried, agreed_eq := agreed,
+    match0 := rmi_last_of_slot hold hlive oldLast,
+    quiet := by
+      intro e member
+      rw [hhost] at member
+      obtain ⟨tag, found, rfl⟩ := List.mem_map.mp member
+      exact ⟨tag, rfl, hxopen tag found, hxtime tag found⟩,
+    clk_le := hup.clock.symm ▸ le_rfl, reports_owed := hro }
   have hL : toHostLog (l ++ es) = toHostLog l ++ xs.map (HostEv.conn nm) := by
     rw [toHostLog_append, hhost]
   have hnames : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l) ∨ n = nm := by
@@ -240,19 +262,6 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       exact hm.in_names
   have hended_pre : ∀ c ∈ (cs nm).dropLast, ended c.proto = true :=
     ended_of_dropLast none (cs nm) (hR.1 nm hnm_names).2.1
-  -- Owners of logs.
-  have hnot_owned_old : ∀ n c, n ≠ nm → ¬ ActiveRowOwns mem laws s' (l ++ es) n c →
-      ¬ ActiveRowOwns mem laws s l n c := by
-    rintro n c hn hno ⟨j, r0, hs0, hst0, hidr, hm⟩
-    have hj : j ≠ at_ := by
-      rintro rfl
-      rw [hrow_at r0 hs0] at hidr
-      exact hn hidr.symm
-    exact hno ⟨j, r0, hnew_slot j r0 hs0 hj, hst0, hidr,
-      rmi_append_conns hhost hxopen (fun _ => by rw [← hidr]; exact hother_slot j r0 hj hs0) hm⟩
-  have hnot_owned_ended : ∀ n c, ended c.proto = true → ¬ ActiveRowOwns mem laws s l n c := by
-    rintro n c hend ⟨j, r0, _, _, _, hm⟩
-    rw [hm.not_ended] at hend; cases hend
   -- ClockInv.
   have hnd' : NonDecreasing (l ++ es) :=
     TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
@@ -379,8 +388,12 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     intro n hn c hc
     by_cases hnn : n = nm
     · rw [hnn] at hc ⊢
-      rcases hcs_nm c hc with hpre | rfl
-      · exact Or.inl ⟨hnm_names, List.mem_of_mem_dropLast hpre, fun _ => hended_pre c hpre⟩
+      rw [newRecord, List.mem_append, List.mem_singleton] at hc
+      rcases hc with hpre | rfl
+      · have earlier : c ∈ (cs nm).dropLast := by
+          rw [oldRecord, List.dropLast_concat]
+          exact hpre
+        exact Or.inl ⟨hnm_names, List.mem_of_mem_dropLast earlier, fun _ => hended_pre c earlier⟩
       · exact Or.inr ⟨rfl, rfl⟩
     · rw [hcs_ne n hnn] at hc
       rcases hnames n hn with h1 | h1
@@ -397,54 +410,28 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩
         · exact hRows.listen_start_clean n h1 c h2
         · exact hlsc) hn hc hend
+  have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key s' cs' (l ++ es)
+      at_ row' inc' := {
+    toRowClauses := hnw.toRowClauses
+    reopen_no_syn_data := hnsd
+    listen_start_clean := hlsc
+    all_syns_ws := hasw
+    slot_wf := hnw.slot_wf
+    closed_inc_ended := by
+      rw [hid]
+      intro notOwned
+      by_cases closed : row'.state = .Closed
+      · exact hclosed' closed (timed nm
+          ((TcpLayerTopFrameHost.names_after step nm).mpr step.match0.in_names) inc'
+          (by rw [newRecord]; simp))
+      · exact (notOwned ⟨at_, row', TcpLayerTopFrameHost.slot_at step, closed, hid, hrmi' closed⟩).elim
+    reopen_saved_sync := fun active => hnw.reopen_saved_sync inc' active.2 }
+  have pairs : TcpLayerTopFrameHost.ChangedPairs mem s' at_ row' := by
+    rcases hstate with same | closed
+    · exact TcpLayerTopFrameHost.changedPairs_of_same step hRows hends same
+    · exact ⟨fun _ _ _ _ four _ => by rw [closed] at four; exact four.elim⟩
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) :=
-    hRows.keep (gen := hup.generation) (fun j g hg => by
-        rcases hnames _ hg with hg' | hg'
-        · exact hg'
-        · exact hg' ▸ hnm_names)
-    { count_ok := by rw [hup.count]; exact hRows.count_ok
-      rows := fun j r hs => (hall j r hs).toRowClauses
-      reopen_no_syn_data := fun n hn c hc => by
-        rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩
-        · exact hRows.reopen_no_syn_data n h1 c h2
-        · exact hnsd
-      listen_start_clean := fun n hn c hc => by
-        rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩
-        · exact hRows.listen_start_clean n h1 c h2
-        · exact hlsc
-      all_syns_ws := fun n hn c hc => by
-        rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩
-        · exact hRows.all_syns_ws n h1 c h2
-        · exact hasw
-      slot_wf := fun j r hs => (hall j r hs).slot_wf
-      closed_inc_ended := fun n hn c hc hno => by
-        rcases hcs_cases n hn c hc with ⟨h1, h2, h3⟩ | ⟨rfl, rfl⟩
-        · have hold_no : ¬ ActiveRowOwns mem laws s l n c := by
-            by_cases hnn : n = nm
-            · exact hnot_owned_ended n c (h3 hnn)
-            · exact hnot_owned_old n c hnn hno
-          obtain ⟨ended, facts, _⟩ := hRows.closed_inc_ended n h1 c h2 hold_no
-          refine ⟨ended, facts, ?_⟩
-          exact timed n hn c hc ended
-        · by_cases hc' : row'.state = .Closed
-          · exact hclosed' hc' (timed nm hn c hc)
-          · exact absurd ⟨at_, row', (hcases at_ row').2 (Or.inl ⟨rfl, rfl⟩), hc', hid,
-              hrmi' hc'⟩ hno
-      unique_tcb := fun i j r1 r2 hij hs1 hs2 hf1 hf2 => by
-        have hback4 : ∀ k r, SlotSome mem s' k r → HasFourTuple r.state →
-            ∃ r0, SlotSome mem s k r0 ∧ r.ends = r0.ends ∧ HasFourTuple r0.state := by
-          intro k r hs hf
-          rcases (hcases k r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
-          · refine ⟨row, hslot, hends, ?_⟩
-            rcases hstate with hst | hst
-            · rw [← hst]; exact hf
-            · rw [hst] at hf; exact absurd hf (by simp [HasFourTuple])
-          · exact ⟨r, hs0, rfl, hf⟩
-        obtain ⟨r10, hs10, he1, hf10⟩ := hback4 i r1 hs1 hf1
-        obtain ⟨r20, hs20, he2, hf20⟩ := hback4 j r2 hs2 hf2
-        rw [he1, he2]
-        exact hRows.unique_tcb i j r10 r20 hij hs10 hs20 hf10 hf20
-      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 }
+    TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR' hClk' changed pairs hlive stillReopen ordinary
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2
