@@ -288,6 +288,29 @@ theorem AcceptedHandoff.slot_wf_other
   exact TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [receive]) otherListener
     (fun _ _ => notListener) listenerRecords listenerLog notListener afterClose
 
+/-- An unrelated active row still has its original incarnation and host reads. -/
+theorem AcceptedHandoff.active_other_before
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    {close receive : Tagged Msg}
+    (donorLog : toHostLog ld = toHostLog l ++ [.conn (slotRecordId donor previous) close])
+    (listenerLog : toHostLog lf = toHostLog ld ++ [.conn (slotRecordId listener next) receive])
+    (donorRecords : ∀ n, n ≠ slotRecordId donor previous → afterDonor n = cs n)
+    (listenerRecords : ∀ n, n ≠ slotRecordId listener next → after n = afterDonor n)
+    {i : Usize} {row : conn.Conn B E} {inc : Inc Msg} (otherDonor : i ≠ donor)
+    (otherListener : i ≠ listener) (active : ActiveRowInc mem laws final after lf i row inc) :
+    ActiveRowInc mem laws host cs l i row inc := by
+  have notDonor : slotRecordId i row ≠ slotRecordId donor previous :=
+    TcpLayerTopFrameHost.other_id_ne i row otherDonor
+  have notListener : slotRecordId i row ≠ slotRecordId listener next :=
+    TcpLayerTopFrameHost.other_id_ne i row otherListener
+  obtain ⟨slot, live, latest, matched⟩ := active
+  rw [listenerRecords _ notListener, donorRecords _ notDonor] at latest
+  have beforeListener := TcpLayerTopCloseHelpers.rmi_other_slot_back (xs := [receive])
+    notListener listenerLog matched
+  exact ⟨AcceptedHandoff.slot_other_before mem run otherDonor otherListener slot, live, latest,
+    TcpLayerTopCloseHelpers.rmi_other_slot_back (xs := [close]) notDonor donorLog beforeListener⟩
+
 /-- The former donor tuple moves to the listener slot, and all other live
 tuples retain their original slots. -/
 theorem AcceptedHandoff.unique_tcb
