@@ -210,6 +210,16 @@ theorem current_last (c : Inc Message) :
     simp only [h, ↓reduceIte, h2]
     exact current_last c pre
 
+/-- Matching record pairs and the same start-phase observation give the same held state. -/
+theorem stateOf_of_same_current {cs₁ cs₂ : List (Inc Message)} {k : Nat}
+    {c₁ c₂ : Inc Message} {evs : List (Ev Message)} (aw : Option (Awaits Address))
+    (left : current cs₁ k = some (c₁, evs)) (right : current cs₂ k = some (c₂, evs))
+    (pair : c₁.pair = c₂.pair)
+    (starts : (phase c₁.agreed (proj (entries evs)) == .start) =
+      (phase c₂.agreed (proj (entries evs)) == .start)) :
+    stateOf cs₁ k aw = stateOf cs₂ k aw := by
+  simp only [stateOf, left, right, pair, starts]
+
 theorem stateOf_congr {cs₁ cs₂ : List (Inc Message)} {k : Nat} (aw : Option (Awaits Address))
     (h : (current cs₁ k).map key = (current cs₂ k).map key) :
     stateOf cs₁ k aw = stateOf cs₂ k aw := by
@@ -220,8 +230,9 @@ theorem stateOf_congr {cs₁ cs₂ : List (Inc Message)} {k : Nat} (aw : Option 
   · rw [h1, h2] at h; cases h
   · rw [h1, h2] at h
     simp only [Option.map_some, key, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨ha, hp, hl⟩ := h
-    simp only [ha, hp, hl]
+    obtain ⟨agreement, pair, events⟩ := h
+    subst l₂
+    exact stateOf_of_same_current aw h1 h2 pair (by rw [agreement])
 
 theorem linked_congr_last (d d' : Conn Message) (hs : d'.start = d.start)
     (hc : d'.carried = d.carried) :

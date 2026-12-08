@@ -499,7 +499,7 @@ theorem arrive_process_step_rel_with
       exact phase_start_of_peerSyn_none_ourSyns_nil _ _ peer ours
   have recordsBefore (i n : Nat) :
       recordAt cs' ((toHostLog l).take i) n = recordAt cs ((toHostLog l).take i) n := by
-    unfold recordAt
+    rw [recordAt_eq, recordAt_eq]
     by_cases selected : n = nm
     · subst n
       rw [hcs'_nm, hcs_nm]
@@ -507,14 +507,19 @@ theorem arrive_process_step_rel_with
       have limit : k ≤ totalOwn init + inc.own.length := by
         rw [← indexEq, ← previousLength]
         exact TcpLayerTopHandshakeHostLog.subLog_length_take_le _ _ _
-      unfold stateOf
       by_cases earlier : k < totalOwn init
-      · rw [current_append_left init [inc'] earlier, current_append_left init [inc] earlier]
-      · rw [current_append_right init [inc'] (by simp) (by omega),
-          current_append_right init [inc] (by simp) (by omega)]
-        have taken : inc'.own.take (k - totalOwn init) = inc.own.take (k - totalOwn init) := by
-          rw [ownAppend, List.take_append_of_le_length (by omega)]
-        simp only [current, taken, hcarried', samePair, startOnly inc'.agreed inc.agreed]
+      · apply TcpLayerTopRecoverable.stateOf_congr
+        rw [current_append_left init [inc'] earlier, current_append_left init [inc] earlier]
+      · let evs := inc.carried ++ inc.own.take (k - totalOwn init)
+        have before : current (init ++ [inc]) k = some (inc, evs) := by
+          rw [current_append_right init [inc] (by simp) (by omega)]
+          rfl
+        have after : current (init ++ [inc']) k = some (inc', evs) := by
+          rw [current_append_right init [inc'] (by simp) (by omega)]
+          have taken : inc'.own.take (k - totalOwn init) = inc.own.take (k - totalOwn init) := by
+            rw [ownAppend, List.take_append_of_le_length (by omega)]
+          simp only [current, taken, hcarried', evs]
+        exact TcpLayerTopRecoverable.stateOf_of_same_current _ after before samePair (startOnly _ _ _)
     · rw [hcs'_other n selected]
   have donorFrame i n tag time (atTag : (toHostLog l)[i]? = some (.conn n tag))
       (closes : tag.ev = .entry (.wire (.closed time .handOff))) :
