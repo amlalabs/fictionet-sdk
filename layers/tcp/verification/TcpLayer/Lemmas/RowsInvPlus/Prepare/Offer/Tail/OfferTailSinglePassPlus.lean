@@ -320,6 +320,7 @@ theorem offer_tail_single_pass_plus
             (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last nextRows.1 nextSlot
               (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) last).2.2.2
             (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) hSeats.2.2))
+        (by rw [hSeatNowEq])
       exact ⟨0#u8, seatedNow, s.built, none, after, es, hPlanRun, Or.inl rfl,
         fun _ => ⟨rfl, rfl, rfl⟩, fun h1 => ((by decide : (0#u8 : U8) ≠ 1#u8) h1).elim,
         offer_tail_plan_row_none_local now owes noReset hPlanRun, plus', atClock, timely⟩
@@ -377,6 +378,7 @@ theorem offer_tail_single_pass_plus
             (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last nextRows.1 nextSlot
               (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) last).2.2.2
             (by rcases hSeats.2.1 with e | e <;> rw [e] <;> trivial) hSeats.2.2))
+        (by rw [hSeatNowEq])
       exact ⟨1#u8, seatedNow, built, some len, after, es, hPlanRun, Or.inr rfl,
         fun h0 => ((by decide : (1#u8 : U8) ≠ 0#u8) h0).elim,
         fun _ => ⟨len, hlen, rfl, rfl⟩,

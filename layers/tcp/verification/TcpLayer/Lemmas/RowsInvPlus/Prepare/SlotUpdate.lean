@@ -248,6 +248,7 @@ theorem rel_of_slot_update_in_cs_plus
       RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
     (arming : OrphanDeadlineRead (cs (slotRecordId at_ row)) row →
       OrphanDeadlineRead (cs (slotRecordId at_ row)) row')
+    (hreopen : row'.reopen = row.reopen)
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
@@ -372,9 +373,17 @@ theorem rel_of_slot_update_in_cs_plus
             obtain ⟨r0, hs0, hgen', _, _, _, _, _, hpr', _⟩ := hback j r hs
             have hid' : slotRecordId j r = slotRecordId j r0 := by simp [slotRecordId, hgen']
             exact ⟨j, r0, hs0, by rw [← hid']; exact hidr, by rw [← hpr']; exact hr⟩ }
+  have activeBack : ∀ j r inc, ActiveRowInc mem laws s' cs l j r inc →
+      ∃ old, ActiveRowInc mem laws s cs l j old inc ∧
+        slotRecordId j r = slotRecordId j old ∧ r.reopen = old.reopen := by
+    rintro j r inc ⟨hs, active⟩
+    rcases (TcpLayerTopTimersTickFrame.slot_cases hup hslot j r).1 hs with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
+    · have oldInv := TcpLayerTopTimersTickSlot.slotInv_of_invs hRel.clock_inv hRel.host_queue hRows.1 hnb hdue hslot
+      have oldActive := TcpLayerTopTimersTickNow.activeAt_back oldInv hstate hgen active
+      exact ⟨row, ⟨hslot, oldActive⟩, by unfold slotRecordId; rw [hgen], hreopen⟩
+    · exact ⟨r, ⟨hs0, active⟩, rfl, rfl⟩
   have hRows' : RowsInv mem laws config key s' cs l :=
-    (hRows.1.keep (gen := hup.generation) (fun j g hg => by
-        exact hg)
+    hRows.1.keep_same_history (gen := hup.generation)
     { count_ok := by rw [hup.count]; exact hRows.1.count_ok
       rows := fun j r hs => (hall j r hs).toRowClauses
       reopen_no_syn_data := hRows.1.reopen_no_syn_data
@@ -393,7 +402,7 @@ theorem rel_of_slot_update_in_cs_plus
         rw [he1, he2]
         exact hRows.1.unique_tcb i j r10 r20 hij hs10 hs20 (by rw [← hst1]; exact hf1)
           (by rw [← hst2]; exact hf2)
-      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 })
+      reopen_saved_sync := fun j r inc ha => (hall j r ha.1).reopen_saved_sync inc ha.2 } activeBack
   have hnb' : NotBeforeInv mem laws s' cs l :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
       persist_floor := fun j r inc ha => (hall j r ha.1).persist_floor inc ha.2
