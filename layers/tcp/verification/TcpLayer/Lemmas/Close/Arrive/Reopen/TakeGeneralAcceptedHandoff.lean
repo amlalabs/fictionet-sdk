@@ -258,6 +258,7 @@ structure HandoffListenerPrepared (next prepared initial : conn.Conn B E)
     mem.coreconvertAsMutSelf_RunsSliceRunInst { next with now := clock }
     decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends clock = ok initial
   offset_read : ts_offset key ends = ok offset
+  hasSendRoom : initial.agreed.send_mss ≠ 0#u64
   prepared : prepared = { initial with incarnation.send_cold.ts_offset :=
     TcpLayerTopHandshakeConnSpecs.listenOffset initial offset }
 
@@ -315,7 +316,10 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
   obtain ⟨closed, accepted, final, run⟩ := accepted_handoff mem laws donorRead donorState listenerRead
     listenerState routed ((owedLaw laws).as_ref host.owed) (fun _ => ⟨resetFree, room⟩)
     listenerWake listenerClock readEnds listenRun state generation
-  exact ⟨closed, _, accepted, final, initial, ends, offset, ⟨readEnds, initRun, offsetRun, rfl⟩, run⟩
+  have positive := TcpLayerTopHandshakeArriveListenSyn.accept_syn_send_mss_ne_zero bR bM eR eM
+    nextNow initial decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+    seg ends clock initRun usableMss
+  exact ⟨closed, _, accepted, final, initial, ends, offset, ⟨readEnds, initRun, offsetRun, positive, rfl⟩, run⟩
 
 /-- A positive native routing result identifies the first matching listener
 in the host log and takes the ordinary accepted SYN path. -/

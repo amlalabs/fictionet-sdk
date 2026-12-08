@@ -2,6 +2,7 @@ import LayerOnTime
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffOnTime
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -67,15 +68,16 @@ theorem handoff_final_witness
     let opened : Inc Msg := { waiting with
       pair := priorDonor.pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] }
     opened.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig →
-    RowClauses laws config key prepared →
-    RowSlotWf laws config (some opened) lf (slotRecordId listener accepted) prepared →
-    LastRecords (runsLaw laws) prepared (listenerPre ++ [opened]) →
+    RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ [.host (.conn (slotRecordId listener next)
+        ⟨some priorDonor.pair, none, .entry (.received rx more)⟩)])
+      (slotRecordId listener next) initial opened →
     ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after ∧
       ClockInv mem laws config.receive_bytes key final lf ∧ HostQueueInv mem laws final lf ∧
       RowsInv mem laws config key final after lf ∧ NotBeforeInv mem laws final after lf ∧
       DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key) l events rx.t rx.t ∧
       (RecordsInv laws stepped cs → RecordsInv laws final after) := by
-  intro events lf opened openedOk clauses rowWf records
+  intro events lf opened openedOk ordinaryMatch
   obtain ⟨_, _, _, listenerMatch, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
   have listenPassive := TcpLayerTopRowReads.opened_passive_of_listen listenerMatch listenerState
   have receiptFacts := TcpLayerTopHandshakeArriveListenSyn.accept_syn_row_wf
@@ -129,6 +131,28 @@ theorem handoff_final_witness
   have wirePair : priorDonor.pair = endsToPair accepted.ends := by
     rw [endpoints]
     exact (donorActive.matched.pair_eq four).symm
+  obtain ⟨quiet, _, entriesOk, _⟩ := clean
+  have openedProto : opened.proto = [.received rx] :=
+    TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting priorDonor.pair agreed rx more quiet
+  have openedEntries : entries opened.log = entries waiting.log ++ [.received rx more] := by
+    change entries (waiting.carried ++ (waiting.own ++ [.entry (.received rx more)])) = _
+    rw [← List.append_assoc, TcpLayerTopHandshakeListenSynTrace.entries_append_ev]
+    rfl
+  have distinctIds := TcpLayerTopFrameHost.other_id_ne (row := previous) listener next run.distinct
+  have finalMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) lf
+      (slotRecordId listener accepted) prepared opened := by
+    change RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+        (endsToPair accepted.ends) rx more) (slotRecordId listener accepted) prepared opened
+    rw [← wirePair, AcceptedHandoff.listener_record_id mem run, preparedShape]
+    exact handoff_listener_match distinctIds { ordinaryMatch with }
+  have localFrame := TcpLayerTopHandshakeArriveListenSyn.accepted_syn_row_frame
+    rows timing listenerSlot listenerState listenerRun.accept listenerRun.offset_read
+    (last := some opened) (recordId := slotRecordId listener accepted) rfl
+  obtain ⟨clauses, rowWf⟩ := localFrame (preparedShape ▸ finalMatch)
+  have records := lastRecords_accept_syn_of_run (laws := laws) (ts_off := offset)
+    (init := listenerPre) listenerState listenerRun.accept listenerRun.hasSendRoom entriesOk quiet
+    openedEntries openedProto listenPassive
   obtain ⟨after, frame, donorAfter, listenerAfter, afterReads, terminal⟩ :=
     handoff_host_reads run before.clock_inv reads rows timing donorActive donorRecord listenerRecord
       timeWait notDue atTime listenerNamed selection donorHeld listenerHeld takes pair admitted logged
@@ -144,7 +168,6 @@ theorem handoff_final_witness
     rx more atTime before.clock_inv.clock_lt_far closedSlot receiverNow receiverHold
   have queueFinal := handoff_host_queue run rows before.host_queue donorActive.slot listenerSlot donorActive.live
     (by rw [listenerState]; nofun) receiverReset receiverDeferred receiverAdvice receiverReports (rx := rx) (more := more) rfl
-  obtain ⟨quiet, _, entriesOk, _⟩ := clean
   obtain ⟨receipt, boundary, agreedBefore, priorLog⟩ :=
     handoff_reported_receipt run reads rx more donorActive.in_names listenerNamed donorRecord listenerRecord
       selection quiet entriesOk passive logged.1 fresh alignedFrame donorAfter listenerAfter
@@ -160,13 +183,11 @@ theorem handoff_final_witness
     rw [listenerAfter, List.getLast?_concat]
   have finalRowWf : RowSlotWf laws config (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared := by
-    simpa only [AcceptedHandoff.listener_record_id mem run, last] using rowWf
+    simpa only [AcceptedHandoff.listener_record_id mem run, last, preparedShape] using rowWf
   obtain ⟨rowsFinal, recipient⟩ :=
     handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
-      clauses finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
+      (preparedShape.symm ▸ clauses) finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
       rfl listenerAfter quiet entriesOk rfl initialSyn logged.1 rfl alignedFrame donorAfter terminal receipt boundary floor
-  have openedProto : opened.proto = [.received rx] :=
-    TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting priorDonor.pair agreed rx more quiet
   have changed :=
     TcpLayerTopHandshakeArriveListenSyn.changedTiming_finish_listener_handoff
       (laws := laws) (s := final) (cs := after) (l := lf) (slot := listener)
@@ -190,7 +211,7 @@ theorem handoff_final_witness
     simpa only [wirePair] using onTime'
   exact ⟨after, postReads, clockFinal, queueFinal, rowsFinal, notBeforeFinal, dueFinal, onTime,
     fun existing => AcceptedHandoff.records_after mem run existing
-      (fun _ => alignedFrame.other_records) (listenerAfter.symm ▸ records) issuance.2⟩
+      (fun _ => alignedFrame.other_records) (preparedShape.symm ▸ (listenerAfter.symm ▸ records)) issuance.2⟩
 
 /-- The public arrival commits both slot writes. Its records witness carries
 the ordinary LISTEN acceptance across the native handoff marker. -/
