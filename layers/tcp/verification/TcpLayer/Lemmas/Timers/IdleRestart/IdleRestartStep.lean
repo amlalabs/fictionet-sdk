@@ -492,6 +492,7 @@ theorem idleRestart_step
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
         intro _ member
         have same := List.mem_singleton.mp member
+        dsimp only [eIdle] at same
         cases same))
       (hdtw := fun _ h _ _ => by rw [hframe.eq]; exact h) hRel hslot hup id id
       hframe.generation hframe.ends hframe.bound (Or.inl hframe.reset) hlive (Or.inl hframe.state)
