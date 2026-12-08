@@ -3,8 +3,10 @@ import FictionetLayerTcp
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Arrive.HoldEarly
+import TcpLayer.Effect.Arrive.JoinEarlyHeld
 import TcpLayer.Effect.Arrive.RecordSackRecent
 import TcpLayer.Effect.Arrive.Reset
+import TcpLayer.Effect.Arrive.TextTaken
 import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.RefreshColdMask
 
@@ -809,42 +811,33 @@ private theorem join_early_held_invalid_ack_at {row row' : conn.Conn B E}
     (h : arrive.Conn.join_early_held iR iM eR eM row = ok row') :
     row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
     (row.incarnation.state ≠ .SynReceived → row'.incarnation.state ≠ .SynReceived) := by
-  unfold arrive.Conn.join_early_held at h
-  obtain ⟨⟨end_, _⟩, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨row1, h1, h⟩ := Library.bind_ok_inv h
-  have h1p : row1.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
-      row1.incarnation.state = row.incarnation.state := by
-    split at h1
-    · obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-      obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-      obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h1
-      have hrc := refresh_cold_mask_invalid_ack_at iR iM eR eM h1
-      exact ⟨hrc.1, hrc.2⟩
-    · obtain rfl := Result.ok_injective h1; exact ⟨rfl, rfl⟩
-  split at h
-  · have hf := arrive_fin_invalid_ack_at iR iM eR eM h
-    exact ⟨hf.1.trans h1p.1, fun hns => hf.2 (by rw [h1p.2]; exact hns)⟩
-  · obtain rfl := Result.ok_injective h
-    exact ⟨h1p.1, fun hns => by rw [h1p.2]; exact hns⟩
+  have afterFin {endPos : U64} {before after : conn.Conn B E}
+      (keptStamp : before.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at)
+      (keptState : before.incarnation.state = row.incarnation.state)
+      (fin : JoinEarlyHeldFin iR iM eR eM endPos before after) :
+      after.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
+      (row.incarnation.state ≠ .SynReceived → after.incarnation.state ≠ .SynReceived) := by
+    cases fin with
+    | arrived _ _ take =>
+      have taken := arrive_fin_invalid_ack_at iR iM eR eM take
+      exact ⟨taken.1.trans keptStamp, fun active => taken.2 (by rw [keptState]; exact active)⟩
+    | kept => exact ⟨keptStamp, fun active => by rw [keptState]; exact active⟩
+  match (join_early_held_effect iR iM eR eM row row').mp h with
+  | .advanced (refresh_ok := refresh) (fin := fin) .. =>
+    have kept := refresh_cold_mask_invalid_ack_at iR iM eR eM refresh
+    exact afterFin kept.1 kept.2 fin
+  | .unchanged (fin := fin) .. => exact afterFin rfl rfl fin
 
 private theorem text_taken_invalid_ack_at {row row' : conn.Conn B E}
     (h : arrive.Conn.text_taken iR iM eR eM row = ok row') :
     row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
     row'.incarnation.state = row.incarnation.state := by
-  unfold arrive.Conn.text_taken at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  split at h
-  · obtain rfl := Result.ok_injective h; exact ⟨rfl, rfl⟩
-  · unfold arrive.Conn.text_taken_delayed at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    split at h
-    · obtain rfl := Result.ok_injective h; exact ⟨rfl, rfl⟩
-    · split at h
-      · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        unfold conn.Conn.set_ack at h
-        obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        obtain rfl := Result.ok_injective h; exact ⟨rfl, rfl⟩
-      · obtain rfl := Result.ok_injective h; exact ⟨rfl, rfl⟩
+  rw [text_taken_eq] at h
+  obtain rfl := Result.ok_injective h
+  unfold textTaken
+  split
+  · exact ⟨rfl, rfl⟩
+  · split <;> exact ⟨rfl, rfl⟩
 
 private theorem take_text_invalid_ack_at {row row' : conn.Conn B E} {seg : arrive.Seg}
     {bytes : Slice U8} {pos : U64} {whole : Bool}
