@@ -102,19 +102,21 @@ theorem Tcp.arrive_slow_eq
     | Error _ _ => rfl
     | Transport _ d =>
       simp only [Tcp.arrive_slow, Tcp.take_with_mtu, ↓reduceIte, Tcp.take_with_ce]
-      congr 1
+      apply congrArg (fun k => Std.bind _ k)
+      funext ipv6
+      apply congrArg (fun k => Std.bind _ k)
       funext network
       cases network with
       | none => rfl
       | some network =>
-        congr 1
+        apply congrArg (fun k => Std.bind _ k)
         funext link
         obtain ⟨cast, unicast⟩ := link
         simp only [uncurry_apply_pair]
         split
-        · congr 1
+        · apply congrArg (fun k => Std.bind _ k)
           funext syns
-          congr 1
+          apply congrArg (fun k => Std.bind _ k)
           funext ce
           cases ce <;> rfl
         · rfl
