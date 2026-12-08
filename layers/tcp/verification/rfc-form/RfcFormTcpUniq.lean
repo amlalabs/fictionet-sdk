@@ -984,9 +984,9 @@ theorem startPrefix_length_le {M : Type} (a : Agreed) (l : List (Ev M)) :
 theorem mem_of_mem_listenCarried {M : Type} {a : Agreed} {l : List (Ev M)} {e : Ev M}
     (member : e ∈ listenCarried a l) : e ∈ l := by
   unfold listenCarried at member
-  rcases List.mem_append.mp member with prefix | settings
-  · unfold startPrefix at prefix
-    exact List.mem_of_mem_take prefix
+  rcases List.mem_append.mp member with inPrefix | settings
+  · unfold startPrefix at inPrefix
+    exact List.mem_of_mem_take inPrefix
   · exact List.mem_of_mem_drop (List.mem_filter.mp settings).1
 
 theorem mem_entries_listenCarried {M : Type} {a : Agreed} {l : List (Ev M)} {e : Entry M}
