@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Seq.Reached
 import Pool
 import RttProofs
@@ -250,43 +251,6 @@ theorem has_fin (f : U8) : arrive.has f arrive.FIN = ok (TcpProtoSpec.Flags.ofNa
 
 theorem has_ack (f : U8) : arrive.has f arrive.ACK = ok (TcpProtoSpec.Flags.ofNat f.val).ack :=
   TcpLayerHas.has_bit f _ 4 (by simp [arrive.ACK_eq])
-
-/-- `hold_fin`'s scan over the held runs of the row `c`, from index `i` (the
-translated loop takes the row's fields one by one). -/
-abbrev holdFinLoop {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (at_ : U64) (i : Usize) : Result (conn.Conn B E) :=
-  arrive.Conn.hold_fin_loop iR iM eR eM c.incarnation.state
-      c.incarnation.ack_owed c.incarnation.idle c.incarnation.resend
-      c.incarnation.keep_alive_owed c.incarnation.ts_recent
-      c.incarnation.cold_mask c.incarnation.has_rx_ack_window
-      c.incarnation.last_rx_ack_window c.incarnation.last_ack_sent
-      c.incarnation.last_send c.incarnation.ends
-      c.incarnation.tx_base_sum c.incarnation.tx_max_len
-      c.incarnation.agreed c.incarnation.timers c.incarnation.send
-      c.incarnation.recv.next c.incarnation.recv.edge
-      c.incarnation.recv.irs c.incarnation.recv.urgent
-      c.incarnation.recv.unacknowledged c.incarnation.recv.fin
-      c.incarnation.congestion c.incarnation.rtt c.incarnation.min_rtt_sample
-      c.incarnation.rtt_config c.incarnation.opened c.incarnation.isn
-      c.incarnation.probes_unanswered c.incarnation.probe_answered c.incarnation.tw_at_far
-      c.incarnation.last_heard c.incarnation.keep_alive_from c.incarnation.last_keep_alive
-      c.incarnation.outstanding_since c.incarnation.keep_alive_at
-      c.incarnation.user_timeout_at c.incarnation.soft_error
-      c.incarnation.retrans c.incarnation.karn c.incarnation.challenge
-      c.incarnation.ecn c.incarnation.send_cold
-      c.incarnation.recv_cold.consumed
-      c.incarnation.recv_cold.urgent_signaled
-      c.incarnation.recv_cold.early_last
-      c.incarnation.recv_cold.ts_recent_at
-      c.incarnation.recv_cold.sack_recent
-      c.incarnation.recv_cold.sack_recent_len
-      c.incarnation.recv_cold.early_fin
-      c.incarnation.recv_cold.invalid_ack_at c.incarnation.cc
-      c.incarnation.isn_chosen_at c.recovery_exit c.settings c.next_rtt_config c.orphaned c.owes c.changed
-      c.now c.bound c.reset c.generation c.reports c.reopen
-      c.sacked c.send_buffer c.recv_buffer c.early at_ i
 
 theorem same_ends_iff (a b : conn.Ends) :
     ∃ r : Bool, same_ends a b = ok r ∧ (r = true ↔ a = b) := by

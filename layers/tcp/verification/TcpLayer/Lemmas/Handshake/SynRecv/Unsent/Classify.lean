@@ -321,7 +321,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     have hinw : rxInWin c arv.segment = false := by rw [← hacc_eq]; exact hna
     have hpaced : ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
         TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' k') a p t :=
-      fun rb' k' => TcpLayerTopDataGeneralClassify.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
+      fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
     have hLs := (segLen_eq hseg L hL).1
     let oowPaceable : Bool :=
       arv.segment.data.isEmpty && !arv.segment.header.flags.syn && !arv.segment.header.flags.fin

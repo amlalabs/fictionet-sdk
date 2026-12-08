@@ -166,7 +166,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
     obtain ⟨hrep, hcc⟩ := hng (by intro hh; cases hh)
     have hpaced : ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
         TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' k') a p t :=
-      fun rb' k' => invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
+      fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
     have hhasLen : TcpEffect.segHasLen sg = !(arv.segment.data.isEmpty && !arv.segment.header.flags.fin) := by
       rw [segHasLen_eq hseg.flags hseg.text.symm, hss]; simp
     let paceable : Bool := arv.segment.data.isEmpty && !arv.segment.header.flags.fin
@@ -254,7 +254,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> rfl
   have hpaced : ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
       TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' k') a p t :=
-    fun rb' k' => invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
+    fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
   have hLs := (segLen_eq hseg L hL).1
   let pl : U64 := if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
     then 0#u64 else L

@@ -466,29 +466,4 @@ theorem badAck_nonProc_row {c : conn.Conn B E} (hcl : ColdMaskSound c)
     rw [TcpEffect.dropBadAckRow_invalid_ack_at, hpl, Bool.not_not]
   exact ⟨hnp, hece, hreply, hinv⟩
 
-/-- Raw `(a, p)` version of `TcpLayerTopInv.invalidAckWithinPace_eq_paced` for
-the open-connection classifiers. -/
-theorem invalidAckWithinPace_eq_paced_raw {B E : Type} {row : conn.Conn B E}
-    {a : Agreed} {p : List Event} {t : Nat}
-    (hsync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
-      | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
-      | some u => row.incarnation.recv_cold.invalid_ack_at.val = u)
-    (hnow : row.now.val < seq.FAR.val) (rb : Usize) (k : Std.Array U8 32#usize) (ht : t = row.now.val) :
-    TcpEffect.invalidAckWithinPace row = TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb k) a p t := by
-  subst ht
-  unfold TcpEffect.invalidAckWithinPace TcpProtoSpec.invalidAckPaced
-  have h500 : conn.INVALID_RATELIMIT_MS.val = 500 := conn.INVALID_RATELIMIT_MS_val
-  have hs := hsync rb k
-  cases h : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
-  | none =>
-    rw [h] at hs
-    simp only [hs, tcpLocalConfigOf, h500]
-    have hgt : ¬ seq.FAR.val ≤ row.now.val := by omega
-    simp [hgt]
-  | some u =>
-    rw [h] at hs
-    simp only [hs, tcpLocalConfigOf, h500]
-    by_cases h1 : u ≤ row.now.val <;> by_cases h2 : row.now.val - u < 500 <;> simp [h1, h2]
-
 end TcpLayerTopDataGeneralClassify

@@ -739,6 +739,31 @@ theorem syn_ack_ts_stamps_of_synSent {Bf Rn : Type}
 section InvalidAckSyncHelpers
 variable {Bf Rn : Type}
 
+/-- The native pacing test agrees with the RFC log observer for a synchronized row. -/
+theorem invalidAckWithinPace_eq_paced_raw {row : conn.Conn Bf Rn}
+    {a : Agreed} {p : List Event} {t : Nat}
+    (hsync : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) a p with
+      | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some u => row.incarnation.recv_cold.invalid_ack_at.val = u)
+    (hnow : row.now.val < seq.FAR.val)
+    (rb : Usize) (key : Std.Array U8 32#usize) (ht : t = row.now.val) :
+    TcpEffect.invalidAckWithinPace row =
+      TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb key) a p t := by
+  have h := hsync rb key
+  unfold TcpEffect.invalidAckWithinPace TcpProtoSpec.invalidAckPaced
+  have hcfg : (tcpLocalConfigOf rb key).invalidAckPaceMs = some 500 := rfl
+  rw [hcfg, conn.INVALID_RATELIMIT_MS_val, ht]
+  cases hat : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) a p with
+  | none =>
+    rw [hat] at h
+    rw [h]
+    simp [Nat.not_le.mpr hnow]
+  | some u =>
+    rw [hat] at h
+    rw [h]
+    by_cases hle : u ≤ row.now.val <;> by_cases hlt : row.now.val - u < 500 <;> simp [hle, hlt]
+
 /-- When `invalid_ack_sync` holds and the row's clock is below `FAR`, the native
 500 ms pacing check agrees with `TcpProtoSpec.invalidAckPaced`. -/
 theorem invalidAckWithinPace_eq_paced {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -751,151 +776,7 @@ theorem invalidAckWithinPace_eq_paced {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize) {t : Nat} (ht : t = row.now.val) :
     TcpEffect.invalidAckWithinPace row =
       TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb key) inc.agreed inc.proto t := by
-  have h := hsync four rb key
-  unfold TcpEffect.invalidAckWithinPace TcpProtoSpec.invalidAckPaced
-  have hcfg : (tcpLocalConfigOf rb key).invalidAckPaceMs = some 500 := rfl
-  rw [hcfg, conn.INVALID_RATELIMIT_MS_val, ht]
-  cases hat : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
-  | none =>
-    rw [hat] at h
-    rw [h]
-    simp [Nat.not_le.mpr hnow]
-  | some u =>
-    rw [hat] at h
-    rw [h]
-    by_cases hle : u ≤ row.now.val <;> by_cases hlt : row.now.val - u < 500 <;> simp [hle, hlt]
-
-/-- `invalid_ack_sync` across an arrival that is not pacing-eligible and keeps
-`invalid_ack_at`. -/
-theorem invalidAckSync_snoc_ineligible {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {x : Rx}
-    (hsync : HasFourTuple row.state →
-      ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
-        | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
-        | some t => row.incarnation.recv_cold.invalid_ack_at.val = t)
-    (hfour : HasFourTuple row'.state → HasFourTuple row.state)
-    (hat : row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at)
-    (hag : inc'.agreed = inc.agreed) (hproto : inc'.proto = inc.proto ++ [.received x])
-    (hinelig : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb key) inc.agreed inc.proto x = false) :
-    HasFourTuple row'.state →
-      ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc'.agreed inc'.proto with
-        | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
-        | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t := by
-  intro four' rb key
-  rw [hag, hproto, hat, TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
-  simp only [TcpProtoSpec.invalidAckAtStep, hinelig rb key, Bool.false_eq_true, ↓reduceIte]
-  exact hsync (hfour four') rb key
-
-/-- `invalid_ack_sync` across a pacing-eligible arrival that updates
-`invalid_ack_at` via `invalid_ack_paced(0)`. -/
-theorem invalidAckSync_snoc_eligible {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {x : Rx}
-    (hsync : HasFourTuple row.state →
-      ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
-        | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
-        | some t => row.incarnation.recv_cold.invalid_ack_at.val = t)
-    (hfour : HasFourTuple row'.state → HasFourTuple row.state)
-    (hnow : row.now.val < seq.FAR.val) (ht : x.t = row.now.val)
-    (hat : row'.incarnation.recv_cold.invalid_ack_at =
-      if TcpEffect.invalidAckWithinPace row then row.incarnation.recv_cold.invalid_ack_at else row.now)
-    (hag : inc'.agreed = inc.agreed) (hproto : inc'.proto = inc.proto ++ [.received x])
-    (helig : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb key) inc.agreed inc.proto x = true) :
-    HasFourTuple row'.state →
-      ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc'.agreed inc'.proto with
-        | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
-        | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t := by
-  intro four' rb key
-  have four := hfour four'
-  have hprev := hsync four rb key
-  rw [hag, hproto, hat, TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
-  simp only [TcpProtoSpec.invalidAckAtStep, helig rb key, ↓reduceIte]
-  cases hpre : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
-  | none =>
-    rw [hpre] at hprev
-    have hwf : TcpEffect.invalidAckWithinPace row = false := by
-      unfold TcpEffect.invalidAckWithinPace
-      rw [hprev]; simp [Nat.not_le.mpr hnow]
-    simp [hwf, ht]
-  | some u =>
-    rw [hpre] at hprev
-    have hw_eq : TcpEffect.invalidAckWithinPace row = (decide (u ≤ x.t) && decide (x.t - u < 500)) := by
-      unfold TcpEffect.invalidAckWithinPace
-      rw [hprev, conn.INVALID_RATELIMIT_MS_val, ht]
-      by_cases h1 : u ≤ row.now.val <;> by_cases h2 : row.now.val - u < 500 <;> simp [h1, h2]
-    rw [hw_eq]
-    by_cases hcond : (decide (u ≤ x.t) && decide (x.t - u < 500)) = true
-    · simp only [hcond, ↓reduceIte]
-      exact hprev
-    · have hcondF : (decide (u ≤ x.t) && decide (x.t - u < 500)) = false := Bool.eq_false_iff.mpr hcond
-      simp only [hcondF, Bool.false_eq_true, ↓reduceIte]
-      exact ht.symm
-
-/-- `invalid_ack_sync` across any arrival whose post-step `invalid_ack_at`
-follows the pacing-eligibility rule. -/
-theorem invalidAckSync_snoc_received {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {x : Rx}
-    (hsync : HasFourTuple row.state →
-      ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
-        | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
-        | some t => row.incarnation.recv_cold.invalid_ack_at.val = t)
-    (hfour : HasFourTuple row'.state → HasFourTuple row.state)
-    (hnow : row.now.val < seq.FAR.val) (ht : x.t = row.now.val)
-    (hag : inc'.agreed = inc.agreed) (hproto : inc'.proto = inc.proto ++ [.received x])
-    (hat : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      row'.incarnation.recv_cold.invalid_ack_at =
-        if TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb key) inc.agreed inc.proto x &&
-            !TcpEffect.invalidAckWithinPace row then
-          row.now
-        else row.incarnation.recv_cold.invalid_ack_at) :
-    HasFourTuple row'.state →
-      ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc'.agreed inc'.proto with
-        | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
-        | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t := by
-  intro four' rb key
-  cases hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb key) inc.agreed inc.proto x
-  · have hat' := hat rb key
-    rw [hel, Bool.false_and] at hat'
-    simp only [Bool.false_eq_true, ↓reduceIte] at hat'
-    rw [hag, hproto, hat', TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
-    simp only [TcpProtoSpec.invalidAckAtStep, hel, Bool.false_eq_true, ↓reduceIte]
-    exact hsync (hfour four') rb key
-  · have hat' := hat rb key
-    rw [hel, Bool.true_and] at hat'
-    have hat'' : row'.incarnation.recv_cold.invalid_ack_at =
-        if TcpEffect.invalidAckWithinPace row then row.incarnation.recv_cold.invalid_ack_at else row.now := by
-      rw [hat']
-      cases TcpEffect.invalidAckWithinPace row <;> rfl
-    have hprev := hsync (hfour four') rb key
-    rw [hag, hproto, hat'', TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
-    simp only [TcpProtoSpec.invalidAckAtStep, hel, ↓reduceIte]
-    cases hpre : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
-    | none =>
-      rw [hpre] at hprev
-      have hwf : TcpEffect.invalidAckWithinPace row = false := by
-        unfold TcpEffect.invalidAckWithinPace
-        rw [hprev]; simp [Nat.not_le.mpr hnow]
-      simp [hwf, ht]
-    | some u =>
-      rw [hpre] at hprev
-      have hw_eq : TcpEffect.invalidAckWithinPace row = (decide (u ≤ x.t) && decide (x.t - u < 500)) := by
-        unfold TcpEffect.invalidAckWithinPace
-        rw [hprev, conn.INVALID_RATELIMIT_MS_val, ht]
-        by_cases h1 : u ≤ row.now.val <;> by_cases h2 : row.now.val - u < 500 <;> simp [h1, h2]
-      rw [hw_eq]
-      by_cases hcond : (decide (u ≤ x.t) && decide (x.t - u < 500)) = true
-      · simp only [hcond, ↓reduceIte]
-        exact hprev
-      · have hcondF : (decide (u ≤ x.t) && decide (x.t - u < 500)) = false := Bool.eq_false_iff.mpr hcond
-        simp only [hcondF, Bool.false_eq_true, ↓reduceIte]
-        exact ht.symm
+  exact invalidAckWithinPace_eq_paced_raw (hsync four) hnow rb key ht
 
 /-- `invalid_ack_sync` across any arrival appended directly to `inc.proto`. -/
 theorem invalidAckSync_snoc_received_proto {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -934,25 +815,22 @@ theorem invalidAckSync_snoc_received_proto {row row' : conn.Conn Bf Rn} {inc : I
       cases TcpEffect.invalidAckWithinPace row <;> rfl
     rw [hat'', TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
     simp only [TcpProtoSpec.invalidAckAtStep, hel, ↓reduceIte]
+    have hp := invalidAckWithinPace_eq_paced hsync four hnow rb key ht
+    unfold TcpProtoSpec.invalidAckPaced at hp
+    have config : (tcpLocalConfigOf rb key).invalidAckPaceMs = some 500 := rfl
+    rw [config] at hp
     cases hpre : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
     | none =>
-      rw [hpre] at hprev
-      have hwf : TcpEffect.invalidAckWithinPace row = false := by
-        unfold TcpEffect.invalidAckWithinPace
-        rw [hprev]; simp [Nat.not_le.mpr hnow]
-      simp [hwf, ht]
+      simp [hpre] at hp
+      simp [hp, ht]
     | some u =>
       rw [hpre] at hprev
-      have hw_eq : TcpEffect.invalidAckWithinPace row = (decide (u ≤ x.t) && decide (x.t - u < 500)) := by
-        unfold TcpEffect.invalidAckWithinPace
-        rw [hprev, conn.INVALID_RATELIMIT_MS_val, ht]
-        by_cases h1 : u ≤ row.now.val <;> by_cases h2 : row.now.val - u < 500 <;> simp [h1, h2]
-      rw [hw_eq]
+      simp only [hpre] at hp
+      rw [hp]
       by_cases hcond : (decide (u ≤ x.t) && decide (x.t - u < 500)) = true
       · simp only [hcond, ↓reduceIte]
         exact hprev
-      · have hcondF : (decide (u ≤ x.t) && decide (x.t - u < 500)) = false := Bool.eq_false_iff.mpr hcond
-        simp only [hcondF, Bool.false_eq_true, ↓reduceIte]
+      · simp only [Bool.eq_false_iff.mpr hcond, Bool.false_eq_true, ↓reduceIte]
         exact ht.symm
 
 /-- `invalid_ack_sync` for a non-receive event appended to `inc.proto` with
