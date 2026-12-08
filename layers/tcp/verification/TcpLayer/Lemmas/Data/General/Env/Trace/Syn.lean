@@ -470,7 +470,7 @@ theorem ourSyns_ne_nil_of_synchronized {Secret : Type}
     by_cases hps0 : (peerSyn (p.take k)).isSome = true
     · -- The owed <SYN,ACK> comes first.
       simp only [hps0, ↓reduceIte] at hinv
-      refine nonRst_send_absurd hrules hrst hsyn (Or.inl hinv) ?_
+      refine nonRst_send_absurd (ourSyns_take_nil hnil k) hrules hrst hsyn (Or.inl hinv) ?_
       intro ho; rw [ho] at hinv; simp [headNonRst] at hinv
     · -- Before the peer's SYN, a segment without SYN needs a synchronized state.
       obtain ⟨-, -, -, -, -, -, hnsyn, -⟩ := hrules

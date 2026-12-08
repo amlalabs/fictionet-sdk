@@ -216,7 +216,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
       obtain ⟨⟨k1, t1, h1a, h1b, hk1⟩, hrep⟩ := hR1 i j x m z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid'
       refine ⟨⟨k1, t1, h1a, h1b, by rwa [List.getElem?_append_left (by omega)]⟩, r1Report_of_take_eq (List.take_append_of_le_length (Nat.le_of_lt hjlt)).symm hrep⟩
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_, ?_⟩
       · have hjlt := lt_of_getElem?_append_ne hj (fun w hw => hne_sent w hw z n)
         rw [List.getElem?_append_left hjlt] at hj
         rw [List.take_append_of_le_length (by omega)] at hss hout hsa hr2 ⊢
@@ -225,7 +225,7 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
         · rw [List.getElem?_append_left hilt] at hi
           rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
           have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-          obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
+          obtain ⟨k, tk, hir, hk⟩ := hR2.2.1 i ti hi hi1 y heo r2 hr2 hreach hpa
           rcases hk with hk | ⟨hp, hk⟩
           · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
             exact ⟨k, tk, by rwa [inResponse_append_of_lt tr es hklt],
@@ -273,6 +273,10 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
             refine ⟨tr.length + 1, t, inResponse_append_next tr _ _ _,
               Or.inr ⟨hcond.2, ?_⟩⟩
             rw [List.getElem?_append_right (by omega)]; simp [es, timerCloseEntries, orphanCloseEntries]
+      · refine forall_prefixes_append hR2.2.2 (fun _ entry present => ?_)
+        cases entry with
+        | sent x m => exact (hne_sent _ present x m rfl).elim
+        | _ => trivial
     -- TimeoutCloseOk
     · intro i ti c hc hi
       by_cases hilt : i < tr.length
