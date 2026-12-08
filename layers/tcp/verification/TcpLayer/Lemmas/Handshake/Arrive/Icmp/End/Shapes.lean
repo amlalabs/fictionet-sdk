@@ -122,14 +122,14 @@ theorem hard_icmp_close_passive_shape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (back : TcpLayerReturnsToListen.returnsToListen row = true) :
-    ∃ rs mask, conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.saved = none ∧
+    ∃ rs mask, conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.prev_max = seq.CYCLE ∧
       let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow row rs with
         reports := TcpLayerPassiveBackToListen.abandonedReports row.reports
           (UScalar.cast .U64 row.send_buffer.len),
         incarnation.cold_mask := mask }
       icmp.Conn.hard_icmp_close bR bM eR eM row = ok listener ∧
       ColdMaskSound listener ∧ (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-  obtain ⟨rs, listener, noneRun, run, shape, deferred, _, fromTw, saved⟩ :=
+  obtain ⟨rs, listener, noneRun, run, shape, deferred, _, fromTw, previous⟩ :=
     TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM row
   obtain ⟨mask, refresh, kept⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM listener
@@ -138,7 +138,7 @@ theorem hard_icmp_close_passive_shape {B E : Type}
   have closed := (TcpLayerHardIcmpClose.hard_icmp_close_effect bR bM eR eM row _).mpr
     (.listen ((TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM row).trans (congrArg ok back))
       run refresh)
-  refine ⟨rs, mask, noneRun, fromTw, saved, ?_, ?_, kept.trans deferred⟩
+  refine ⟨rs, mask, noneRun, fromTw, previous, ?_, ?_, kept.trans deferred⟩
   · rw [shape] at closed
     exact closed
   · rw [shape] at sound
@@ -179,7 +179,7 @@ theorem icmp_opening_hard_passive_result {B E : Type}
     ∃ rs mask,
       icmp.Conn.icmp_error_with_quote bR bM eR eM row msg v6 quotedSeq total ihl =
         ok (.Abort, marked) ∧
-      conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.saved = none ∧
+      conn.ReopenState.NONE = rs ∧ rs.from_tw = false ∧ rs.prev_max = seq.CYCLE ∧
       let listener := { TcpLayerTopHandshakeSynRecvEndNextListen.listenRow marked rs with
         reports := TcpLayerPassiveBackToListen.abandonedReports marked.reports
           (UScalar.cast .U64 marked.send_buffer.len),
@@ -194,9 +194,9 @@ theorem icmp_opening_hard_passive_result {B E : Type}
   have disposition : TcpEffect.icmpDisposition row msg v6 .Hard = (.Abort, marked) :=
     Prod.ext abort rfl
   have markedBack : TcpLayerReturnsToListen.returnsToListen marked = true := back
-  obtain ⟨rs, mask, noneRun, empty, saved, closed, sound, deferred⟩ :=
+  obtain ⟨rs, mask, noneRun, empty, previous, closed, sound, deferred⟩ :=
     hard_icmp_close_passive_shape bR bM eR eM marked markedBack
-  exact ⟨rs, mask, received.trans (congrArg ok disposition), noneRun, empty, saved,
+  exact ⟨rs, mask, received.trans (congrArg ok disposition), noneRun, empty, previous,
     closed, sound, deferred⟩
 
 #print axioms icmp_opening_hard_passive_result
