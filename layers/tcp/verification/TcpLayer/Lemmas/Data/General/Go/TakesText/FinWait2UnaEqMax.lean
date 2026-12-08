@@ -591,7 +591,8 @@ ACK has `ack.val ≤ c.send.una.val` and `c.send.fin = .Sent at'` with `at'.val 
 and `c.send_buffer.len = 0`). -/
 theorem finWait2_una_eq_max_of_wf {l : List (CallsEv Msg)} {nm : Nat}
     {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig offer handedOff)
     {matchSlot : Prop} (slot : RowSlotWfWith laws config matchSlot c)
     (clauses : RowClauses laws config key c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
