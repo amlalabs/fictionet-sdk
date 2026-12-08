@@ -212,11 +212,11 @@ theorem RowsBody.send_max_le_buf (h : RowsBody mem laws config key s cs l) :
 end RowClauseReads
 
 /-- Before the recipient sends its SYN, the sequence floor on its row
-is the last sequence position sent by the paired TIME-WAIT incarnation. -/
-def HandoffIsnFloor (mem : memory.Memory M Bf Rn Rw Ow)
+is the last sequence position sent by the TIME-WAIT donor at this host index. -/
+def HandoffIsnFloorAt (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
-    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop :=
-  ∀ i twNm x t at_ row inc y,
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Nat) : Prop :=
+  ∀ twNm x t at_ row inc y,
     ActiveRowInc mem laws s cs l at_ row inc →
     (toHostLog l)[i]? = some (.conn twNm x) →
     x.ev = .entry (.wire (.closed t .handOff)) →
@@ -230,6 +230,12 @@ def HandoffIsnFloor (mem : memory.Memory M Bf Rn Rw Ow)
       row.reopen.from_tw = true ∧
       UInt32.ofNat ((row.reopen.prev_max.val - 1) % 4294967296) =
         (sndState twC.agreed (proj (entries twEvs))).nxt - 1
+
+/-- The inherited ISS floor matches the donor at every completed handoff. -/
+def HandoffIsnFloor (mem : memory.Memory M Bf Rn Rw Ow)
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
+    (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop :=
+  ∀ i, HandoffIsnFloorAt mem laws s cs l i
 
 /-- Group 1 (`rows`): the rows' clauses (`RowsBody`) and the host's: names
 below the host's generation. -/

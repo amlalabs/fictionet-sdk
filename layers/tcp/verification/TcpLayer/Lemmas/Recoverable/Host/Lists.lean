@@ -282,6 +282,49 @@ theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
 open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv in
 /-- An ordinary host suffix keeps the donor floor of each active recipient
 whose row and incarnation still read the same handoff. -/
+theorem handoffIsnFloor_append_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
+    {suffix : List (HostEv Msg)}
+    (floor : HandoffIsnFloor mem laws s cs l)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
+    (grown : toHostLog l' = toHostLog l ++ suffix)
+    (currentFrame : ∀ i n x t, (toHostLog l)[i]? = some (.conn n x) →
+      x.ev = .entry (.wire (.closed t .handOff)) →
+      (current (cs' n) (subLog n ((toHostLog l).take i)).length).map key =
+      (current (cs n) (subLog n ((toHostLog l).take i)).length).map key)
+    (readActive : ∀ j row inc, ActiveRowInc mem laws s' cs' l' j row inc →
+      ∀ k < (subLog (slotRecordId j row) (toHostLog l)).length,
+        incAt (cs' (slotRecordId j row)) k = some inc →
+        ∃ j₀ row₀ inc₀, ActiveRowInc mem laws s cs l j₀ row₀ inc₀ ∧
+          slotRecordId j row = slotRecordId j₀ row₀ ∧ row.reopen = row₀.reopen ∧
+          ((sndState inc.agreed inc.proto).iss = none →
+            (sndState inc₀.agreed inc₀.proto).iss = none) ∧
+          incAt (cs (slotRecordId j₀ row₀)) k = some inc₀)
+    (newFloor : ∀ i, (toHostLog l).length ≤ i → HandoffIsnFloorAt mem laws s' cs' l' i) :
+    HandoffIsnFloor mem laws s' cs' l' := by
+  intro i
+  by_cases before : i < (toHostLog l).length
+  · intro donor x t j row inc y active close closed _ paired chosen unsent
+    rw [grown, List.getElem?_append_left before] at close
+    have nextBefore := complete i donor x t close closed
+    rw [grown, List.getElem?_append_left nextBefore] at paired
+    rw [grown, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at chosen
+    obtain ⟨j₀, row₀, inc₀, oldActive, nameEq, reopenEq, unsentBefore, oldRead⟩ := readActive j row inc active _
+      (subLog_take_length_lt_of_conn paired) chosen
+    have chosenBefore : incAt (cs (slotRecordId j₀ row₀))
+        (subLog (slotRecordId j₀ row₀) ((toHostLog l).take (i + 1))).length = some inc₀ := by
+      rw [← nameEq] at oldRead ⊢
+      exact oldRead
+    rw [nameEq] at paired
+    obtain ⟨d, log, read, flag, bound⟩ :=
+      floor i donor x t j₀ row₀ inc₀ y oldActive close closed nextBefore paired chosenBefore (unsentBefore unsent)
+    obtain ⟨d', log', read', _, agreed, entriesEq⟩ :=
+      handoffCurrent_of_current_key (currentFrame i donor x t close closed) read
+    refine ⟨d', log', ?_, by rwa [reopenEq], by rwa [reopenEq, agreed, entriesEq]⟩
+    rw [grown, List.take_append_of_le_length (Nat.le_of_lt before)]
+    exact read'
+  · exact newFloor i (Nat.le_of_not_lt before)
+
 theorem handoffIsnFloor_append {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {suffix : List (HostEv Msg)}
@@ -301,28 +344,11 @@ theorem handoffIsnFloor_append {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
             (sndState inc₀.agreed inc₀.proto).iss = none) ∧
           incAt (cs (slotRecordId j₀ row₀)) k = some inc₀) :
     HandoffIsnFloor mem laws s' cs' l' := by
-  intro i donor x t j row inc y active close closed _ paired chosen unsent
-  rw [grown] at close
-  have nextBefore := TcpLayerTopFrameToListen.handOffRecipient_in_prefix
-    complete ordinary i donor x t close closed
-  have before : i < (toHostLog l).length := by omega
-  rw [List.getElem?_append_left before] at close
-  rw [grown, List.getElem?_append_left nextBefore] at paired
-  rw [grown, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at chosen
-  obtain ⟨j₀, row₀, inc₀, oldActive, nameEq, reopenEq, unsentBefore, oldRead⟩ := readActive j row inc active _
-    (subLog_take_length_lt_of_conn paired) chosen
-  have chosenBefore : incAt (cs (slotRecordId j₀ row₀))
-      (subLog (slotRecordId j₀ row₀) ((toHostLog l).take (i + 1))).length = some inc₀ := by
-    rw [← nameEq] at oldRead ⊢
-    exact oldRead
-  rw [nameEq] at paired
-  obtain ⟨d, log, read, flag, bound⟩ :=
-    floor i donor x t j₀ row₀ inc₀ y oldActive close closed nextBefore paired chosenBefore (unsentBefore unsent)
-  obtain ⟨d', log', read', _, agreed, entriesEq⟩ :=
-    handoffCurrent_of_current_key (currentFrame i donor) read
-  refine ⟨d', log', ?_, by rwa [reopenEq], by rwa [reopenEq, agreed, entriesEq]⟩
-  rw [grown, List.take_append_of_le_length (Nat.le_of_lt before)]
-  exact read'
+  refine handoffIsnFloor_append_cases floor complete grown (fun i n _ _ _ _ => currentFrame i n)
+    readActive ?_
+  intro i after donor x t _ _ _ _ _ close closed
+  rw [grown, List.getElem?_append_right after] at close
+  exact (ordinary donor x t (List.mem_of_getElem? close) closed).elim
 
 /-- An extension keeps the handoff of the last log when both versions
 occur only at the final offset of the record. -/

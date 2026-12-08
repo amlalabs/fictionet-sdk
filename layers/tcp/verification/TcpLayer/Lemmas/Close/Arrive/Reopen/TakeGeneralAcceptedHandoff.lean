@@ -147,7 +147,9 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock previous next closed accepted receiver := by
   obtain ⟨actual, selected, atListener, _, fresh, fitting⟩ :=
     TcpEffect.time_wait_handoff_selected mem donorRead donorState routed
-  obtain rfl := Option.some.inj (Result.ok_injective (atListener.symm.trans listenerRead))
+  have sameListener : actual = next :=
+    Option.some.inj (Result.ok_injective (atListener.symm.trans listenerRead))
+  subst actual
   have distinct : listener ≠ donor := by
     intro sameSlot
     rw [sameSlot, donorRead] at listenerRead
@@ -408,9 +410,9 @@ theorem AcceptedHandoff.records_after
       obtain ⟨_, _, _, read⟩ := slot
       have same := Option.some.inj (Result.ok_injective (read.symm.trans run.listener_read))
       subst row
-      have name : slotRecordId listener accepted = slotRecordId listener next := by
+      have sameRecord : slotRecordId listener accepted = slotRecordId listener next := by
         simp only [slotRecordId, run.listener_generation]
-      rw [name]
+      rw [sameRecord]
       exact receiver
     · rw [otherRecords _ (TcpLayerTopFrameHost.other_id_ne i row isDonor)
         (TcpLayerTopFrameHost.other_id_ne i row isListener)]
