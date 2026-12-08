@@ -587,18 +587,25 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
         (by rw [hag, hproto]; exact effProbeAny_snoc_connRst inc.agreed inc.proto x tx hq)
   case synack_head =>
     intro four ntw
-    exact (fun oldH hmem => by
-      have hmem0 : Reply.synAck ∈ owedReplies inc.agreed inc.proto := by
-        rw [hag, hproto, howed] at hmem; exact hmem
-      obtain ⟨hfin0, hhd, htl⟩ := oldH hmem0
-      refine ⟨?_, by rw [hag, hproto, howed]; exact hhd, by rw [hag, hproto, howed]; exact htl⟩
+    have oldH := old.synack_head four ntw
+    have member (hmem : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto) :
+        Reply.synAck ∈ owedReplies inc.agreed inc.proto := by
+      rwa [hag, hproto, howed] at hmem
+    refine ⟨fun hmem => ?_, fun prior hmem => ?_⟩
+    · have hfin0 := oldH.before_fin (member hmem)
       unfold ourFinSeq at hfin0 ⊢
       rw [Option.map_eq_none_iff] at hfin0 ⊢
       rw [htxs, List.find?_append, hfin0, Option.none_or]
-      simp [hq.fin]) (old.synack_head four ntw)
+      simp [hq.fin]
+    · have before : (ourSyns inc.proto).any (·.isSynAck) = false := by
+        rw [hproto] at prior
+        exact TcpLayerTopRowSynUnacked.noSynAck_before_append
+          (TcpLayerTopRowSynUnacked.noSynAck_before_append prior)
+      rw [hag, hproto, howed]
+      exact oldH.first_order before (member hmem)
   case seat_reads =>
     have o := old.seat_reads
-    exact TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl id rfl hag _ hlog' (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)))
+    exact TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl id rfl hag _ hlog' (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro (TcpLayerTopRowReads.noRed_cons (by simp [TcpLayerTopRowReads.NoRedEntry, Segment.isSynAck, hq.syn]) TcpLayerTopRowReads.noRed_nil)))
 
 /-- `RowRecords` preserved across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`). -/
 theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
