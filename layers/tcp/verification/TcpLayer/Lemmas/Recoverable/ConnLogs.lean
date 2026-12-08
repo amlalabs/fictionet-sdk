@@ -236,8 +236,14 @@ theorem linked_append_last (c next : Conn Message) :
     simpa [Linked] using And.intro linked.1 follows
   | prior, first :: second :: rest, linked, follows => by
     simp only [List.cons_append, Linked] at linked ⊢
-    exact ⟨linked.1, linked_append_last c next (some first) (second :: rest) linked.2
-      (by simpa only [List.getLast?_cons_cons] using follows)⟩
+    refine ⟨linked.1, linked_append_last c next (some first) (second :: rest) linked.2 ?_⟩
+    rw [List.getLast?_cons_cons] at follows
+    cases last : (second :: rest).getLast? with
+    | none =>
+      have nonempty : (second :: rest).getLast?.isSome := by simp
+      rw [last] at nonempty
+      cases nonempty
+    | some log => rwa [last] at follows
 
 theorem pairsLinked_congr_last (d d' : Inc Message) (hp : d'.pair = d.pair)
     (hs : d'.start = d.start) (ho : d'.own ≠ []) :
