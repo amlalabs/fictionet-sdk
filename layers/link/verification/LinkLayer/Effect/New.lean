@@ -313,16 +313,13 @@ theorem link_new_of_run
     simp [hlay, hfit, min_device_mtu_eq, max_device_mtu_eq]
   | .zeroHold (layoutCall := hlay) (fitCall := hfit) (zeroHold := hzero) =>
     simp [hlay, hfit, min_device_mtu_eq, max_device_mtu_eq, hzero]
-  | .mtuOutOfRange (layoutCall := hlay) (fitCall := hfit) (holdPos := hpos) (outside := outside) =>
-    have hnz : config.unreachable_ms ≠ 0#u64 := fun hz => by
-      have : config.unreachable_ms.val = 0 := congrArg UScalar.val hz
-      omega
+  | .mtuOutOfRange (layoutCall := hlay) (fitCall := hfit) (outside := outside) =>
     have out : deviceMtu < 68#u32 ∨ deviceMtu > 65535#u32 := by
       rcases outside with small | large
       · left; scalar_tac
       · right; scalar_tac
     rcases out with small | large <;>
-      simp [hlay, hfit, min_device_mtu_eq, max_device_mtu_eq, hnz, *]
+      simp [min_device_mtu_eq, max_device_mtu_eq, *]
   | .badAddress (layoutCall := hlay) (fitCall := hfit) (holdPos := hpos) (mtuMin := hlo) (mtuLe := hle)
       (invalid := hbad) =>
     have hnz : config.unreachable_ms ≠ 0#u64 := fun hz => by
