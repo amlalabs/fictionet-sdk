@@ -26,7 +26,6 @@ import TcpLayer.Effect.Alive.KeepAliveDue
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Max64
-import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Output.Tick
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Output.BackoffWaitingFirst
@@ -163,13 +162,10 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     · rfl
     · exact pending
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM c now c').mp hrun with
-  | timeWait clear _ _ synRcvd _ _ _ =>
+  | listen clear _ _ synRcvd _ _ =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     exact absurd synRcvd hne_synr
-  | listen clear _ _ synRcvd _ _ _ _ =>
-    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    exact absurd synRcvd hne_synr
-  | @close _ _ _ _ _ sb rb ea sa clear _ _ _ _ _ _ sendClear recvClear earlyClear sackedClear closeRow =>
+  | @close _ _ _ _ sb rb ea sa clear _ _ _ _ sendClear recvClear earlyClear sackedClear closeRow =>
     -- The second retry limit: the connection closes.
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨_, row', -, run, shape, -⟩ := TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM

@@ -208,6 +208,14 @@ theorem rowRecords_tick_calm
       subst rowI
       exact read.of_frame rfl rfl rfl rfl
     refine rowRecords_of_same_fields
+      (hackOrigin := fun owed => by
+        by_cases due : rowI.timers.ack.val ≤ now.val ∧ rowI.timers.ack.val < seq.FAR.val
+        · exact Or.inr (fun far => by
+            rcases i_da.timer_cases with h | h
+            · rw [h] at due; exact (Nat.lt_irrefl _ due.2)
+            · rw [h, far] at due; exact (Nat.lt_irrefl _ due.2))
+        · rw [ite_eq_right due] at hack_s
+          exact i_da.owed_origin (hack_s.1.symm.trans owed))
       (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask) (hearly := i_early)
       (hhold := fun h => by rw [i_ecn]; exact h)
       (hreports := by
@@ -339,7 +347,7 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     hsi_now hft rfl (hcalm.withNow row.now) hrun
   rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
-  exact hold.of_kept (ReopenKept.of_same hst hreop hrowNow) (fun inc _ => hrec_tr inc) (deadline _)
+  exact hold.of_kept (fun inc _ => hrec_tr inc) (deadline _)
 
 end RowTickOfferAndPreparePlus
 

@@ -123,7 +123,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       r1.incarnation.resend = r0.incarnation.resend := by intros; rfl)
     (hiw : (r1.cold_mask.val &&& conn.COLD_IW.val) =
       (r0.cold_mask.val &&& conn.COLD_IW.val) := by rfl)
-    (hearly : r1.early = r0.early := by rr_keep) :
+    (hearly : r1.early = r0.early := by rr_keep)
+    (hackOrigin : r1.ack_owed = true → r0.ack_owed = true ∨ r0.timers.ack ≠ seq.FAR := by
+      intro owed; exact Or.inl owed) :
     RowRecords (runsLaw laws) r1 inc := by
   obtain ⟨hrec0, hrd0, hpath0, hsack0⟩ := h
   have hft : HasFourTuple r1.state ↔ HasFourTuple r0.state := by rw [hstate]
@@ -270,8 +272,9 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
           limited_credit_zero := by rw [hscold]; exact sf0.limited_credit_zero }
     case fin_ack_owed => exact hfao hrd0.fin_ack_owed
     case synack_ack =>
-      exact TcpLayerTopRowReads.synAckAck_of_step hrd0.synack_ack hstate id
+      exact TcpLayerTopRowReads.synAckAck_of_timer hrd0.synack_ack hrd0.syn_timers_quiet hstate rfl
         (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hackm (congrArg (·.una) hsend)
+        (congrArg (·.first_syn_ack) hscold) hackOrigin
     case seat_reads =>
       exact TcpLayerTopRowReads.seatReads_of_same hrd0.seat_reads hstate
         (congrArg (·.max) hsend) (congrArg (·.iss) hsend) hred hisn
