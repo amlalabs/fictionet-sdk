@@ -258,7 +258,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
     (hprobe_at : row'.retrans.probe_at = seq.FAR)
-    (hproto' : inc'.proto = [.received rx])
+    (hproto' : inc'.proto = [.received rx]) :
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
@@ -483,7 +483,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
-    (hproto' : inc'.proto = [.received rx])
+    (hproto' : inc'.proto = [.received rx]) :
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
@@ -527,7 +527,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
-    (hproto' : inc'.proto = [.received rx])
+    (hproto' : inc'.proto = [.received rx]) :
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
@@ -647,7 +647,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
-    (hproto' : inc'.proto = [.received rx])
+    (hproto' : inc'.proto = [.received rx]) :
     RecordsInv laws s' cs' := by
   obtain ⟨actual, ⟨hrun, _, hgen, -⟩, -, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst

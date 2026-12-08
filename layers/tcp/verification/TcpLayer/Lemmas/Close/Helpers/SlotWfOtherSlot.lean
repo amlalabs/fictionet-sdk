@@ -68,31 +68,39 @@ section other_slots
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
+/-- A row observes its own host events and its record name. Host events for
+other slots can move without changing this observation. -/
+theorem rmi_of_subLog {l l' : List (CallsEv Msg)} {n : Nat}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (named : n ∈ names (toHostLog l'))
+    (same : subLog n (toHostLog l') = subLog n (toHostLog l))
+    (before : RowMatchesInc (bufLaw laws) (runsLaw laws) l n row inc) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l' n row inc :=
+  { before with
+    in_names := named
+    listen_sync := fun state => by
+      rw [awaitsAt_eq_of_subLog same, same]
+      exact before.listen_sync state
+    syn_recv_listen_carried := by
+      rw [awaitsAt_eq_of_subLog same]
+      exact before.syn_recv_listen_carried }
+
 theorem rmi_other_slot {l l' : List (CallsEv Msg)} {nm n : Nat}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
     (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
     (h : RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc :=
-  { h with
-    in_names := by
-      rw [hhost, TcpLayerTopRecoverable.names_append]
-      exact List.mem_append_left _ h.in_names
-    listen_sync := fun hst => by
-      obtain ⟨h1, h2, h3⟩ := h.listen_sync hst
-      refine ⟨h1, h2, ?_⟩
-      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne,
-        subLog_append_ne n nm (toHostLog l) xs hne]
-      exact h3
-    syn_recv_listen_carried := by
-      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne]; exact h.syn_recv_listen_carried }
+  rmi_of_subLog (by
+    rw [hhost, TcpLayerTopRecoverable.names_append]
+    exact List.mem_append_left _ h.in_names)
+    (by rw [hhost, subLog_append_ne n nm (toHostLog l) xs hne]) h
 
 theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
     {r : conn.Conn Bf Rn} {inc : Inc Msg} {xs : List (Tagged Msg)}
     (hne : n ≠ nm) (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
     (h : RowMatchesInc (bufLaw laws) (runsLaw laws) l' n r inc) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l n r inc :=
-  { h with
-    in_names := by
+  rmi_of_subLog (by
       have h0 := h.in_names
       rw [hhost, TcpLayerTopRecoverable.names_append] at h0
       rcases List.mem_append.mp h0 with h1 | h1
@@ -108,15 +116,8 @@ theorem rmi_other_slot_back {l l' : List (CallsEv Msg)} {nm n : Nat}
             rcases hm with rfl | hr
             · rfl
             · exact ih hr
-        exact hne (hmem xs h1)
-    listen_sync := fun hst => by
-      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h.listen_sync hst
-      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h4
-      rw [hhost, subLog_append_ne n nm (toHostLog l) xs hne] at h6
-      exact ⟨h1, h2, h3, h4, h5, h6⟩
-    syn_recv_listen_carried := by
-      have h0 := h.syn_recv_listen_carried
-      rw [hhost, awaitsAt_append_ne n nm (toHostLog l) xs hne] at h0; exact h0 }
+        exact hne (hmem xs h1))
+    (by rw [hhost, subLog_append_ne n nm (toHostLog l) xs hne]) h
 
 theorem slotWf_other_slot {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {i j : Usize} {r : conn.Conn Bf Rn}

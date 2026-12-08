@@ -472,6 +472,11 @@ def awaitsAt (nm : Nat) (pre : List (HostEv Message)) : Option (Awaits Address) 
       | _ => none
     else none).getLast?
 
+theorem awaitsAt_eq_of_subLog {nm : Nat} {before after : List (HostEv Message)}
+    (same : subLog nm before = subLog nm after) : awaitsAt nm before = awaitsAt nm after := by
+  unfold awaitsAt
+  rw [same]
+
 /-- The connection log's latest OPEN is passive (aligned with
 `TcpProtoSpec.listening`: an active OPEN on a LISTEN record transitions it
 out of listening immediately, RFC 9293 §3.10.1). -/

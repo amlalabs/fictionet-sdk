@@ -160,6 +160,24 @@ theorem handoff_host_reads
   · simp only [after, csSnoc, ↓reduceIte, retiredEq]
   · simp only [after, csSnoc, different.symm, ↓reduceIte, received]
 
+/-- The accepted SYN reads the same listener history with the donor's close
+and report in the host log. -/
+theorem handoff_listener_match
+    {rx : Rx} {more : RecvMore} {inc : Inc Msg} {pair : Lookup.Pair AddressesRoutes.Address}
+    {donorId listenerId : Nat} {row : conn.Conn B E}
+    (distinct : listenerId ≠ donorId)
+    (ordinary : RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ [.host (.conn listenerId ⟨some pair, none, .entry (.received rx more)⟩)]) listenerId row inc) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws)
+      (l ++ handoffEvents donorId listenerId pair rx more) listenerId row inc := by
+  apply TcpLayerTopCloseHelpers.rmi_of_subLog _ _ ordinary
+  · apply mem_names_of_conn_mem (x := ⟨some pair, none, .entry (.received rx more)⟩)
+    rw [toHostLog_append, handoffEvents_log]
+    simp
+  · rw [toHostLog_append, handoffEvents_log, toHostLog_append, subLog_append, subLog_append]
+    have other := Ne.symm distinct
+    simp [subLog, other]
+
 /-- The final record map reads the donor's former sender state and the
 listener's original SYN at the same host offsets after the report. -/
 theorem handoff_reported_receipt
