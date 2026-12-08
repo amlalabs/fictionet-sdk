@@ -112,11 +112,11 @@ theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → 
   refine ⟨{
     index := log.length
     previousName := donor
-    close := _
+    close := ⟨some previous.pair, none, .entry (.wire (.closed syn.t .handOff))⟩
     time := syn.t
     previous := previous
     previousLog := oldLog
-    recipient := _
+    recipient := ⟨some previous.pair, none, .entry (.received syn more)⟩
     syn := syn
     more := more
     ownIndex := k
