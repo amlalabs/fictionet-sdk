@@ -524,7 +524,7 @@ theorem close_sync_transition
         have hsr0 : r.state = .SynReceived := by
           rw [hr1_eq'] at hsr1
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
-        rw [hr1_eq'] at hop hftw ⊢
+        rw [hr1_eq'] at hop ⊢
         have hinc1_log : inc1.log = inc.log ++ [.entry (.user t .close)] := by
           show inc.carried ++ (inc.own ++ [e1]) = (inc.carried ++ inc.own) ++ [.entry (.user t .close)]
           rw [List.append_assoc]

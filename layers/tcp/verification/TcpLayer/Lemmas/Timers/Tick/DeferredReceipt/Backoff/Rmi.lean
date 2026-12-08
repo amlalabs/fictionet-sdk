@@ -134,7 +134,7 @@ theorem deferred_backoff_rmi
   frame_rest
   case listen_sync => exact listen_sync_backoff hft hwf.state
   case syn_recv_listen_carried =>
-    simp only [Fld.holds, hwf.state, hwf.opened, hwf.reopen, hwf.bound, hwf.ends,
+    simp only [Fld.holds, hwf.state, hwf.opened, hwf.bound, hwf.ends,
       appendOwn_agreed, appendOwn_start, appendOwn_log]
     intro hsr hop
     have hph : phase inc.agreed inc.proto ≠ .start := by

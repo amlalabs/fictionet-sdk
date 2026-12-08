@@ -161,7 +161,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         listenCarried inc.agreed inc.log :=
       listenCarried_snoc_nonSetting hph_snoc (fun _ _ h => by cases h)
     rw [hlog1, hlc, hawait]
-    exact (rf .syn_recv_listen_carried) hsr hop hftw
+    exact (rf .syn_recv_listen_carried) hsr hop
   case ts_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _ hs
