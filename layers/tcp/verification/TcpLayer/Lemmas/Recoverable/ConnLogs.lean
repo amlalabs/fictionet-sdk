@@ -232,7 +232,8 @@ theorem stateOf_congr {cs₁ cs₂ : List (Inc Message)} {k : Nat} (aw : Option 
     simp only [Option.map_some, key, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨agreement, pair, events⟩ := h
     subst l₂
-    exact stateOf_of_same_current aw h1 h2 pair (by rw [agreement])
+    have same := stateOf_of_same_current aw h1 h2 pair (by rw [agreement])
+    simpa only [stateOf, h1, h2] using same
 
 theorem linked_congr_last (d d' : Conn Message) (hs : d'.start = d.start)
     (hc : d'.carried = d.carried) :
