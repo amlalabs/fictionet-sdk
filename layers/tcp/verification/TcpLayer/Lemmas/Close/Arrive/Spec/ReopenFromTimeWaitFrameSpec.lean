@@ -110,11 +110,11 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
   intro ours defMss peer stamp sendMss repair
   have hours_le : ours.val ≤ 1460 := by
     dsimp only [ours, netOursMss]; cases c.incarnation.ends.network <;> simp only [conn.MSS_V4_eq, conn.MSS_V6_eq] <;> decide
-  set peerU64 : U64 := match mss with | none => defMss | some m => UScalar.cast .U64 m
+  let peerU64 := TcpEffect.sendMssPeer c.incarnation.ends.network mss
   have hpeer_v : peerU64.val = peer := by
-    dsimp only [peerU64, peer]
-    cases hm : mss with
-    | none => rfl
+    dsimp only [peerU64, peer, TcpEffect.sendMssPeer]
+    cases mss with
+    | none => cases hnet : c.incarnation.ends.network <;> simp [defMss, netDefMss, hnet]
     | some m =>
       have hb := m.hBounds; change m.val < 2 ^ 16 at hb
       rw [UScalar.cast_val_eq]; simp only [UScalarTy.numBits]
@@ -155,8 +155,6 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
         (hoff : TcpLayerUser.connSynTimestampOffer d = c.settings.offer_timestamps)
         (hcap : d.incarnation.send_cold.path_mss = c.incarnation.send_cold.path_mss) :
         arrive.Conn.send_mss_for iR iM eR eM d mss stamps.isSome = ok mssU64 := by
-      have hpeer : TcpEffect.sendMssPeer c.incarnation.ends.network mss = peerU64 := by
-        cases c.incarnation.ends.network <;> cases mss <;> rfl
       have hbytes : TcpEffect.sendMssOptions d stamps.isSome = stampBytes stamp := by
         change (if TcpLayerUser.connSynTimestampOffer d && stamps.isSome then
           arrive.TIMESTAMPS_LEN else 0#u64) = stampBytes stamp
@@ -170,7 +168,7 @@ private theorem agree_reopen_spec (c : conn.Conn B E)
         (TcpEffect.lesser (TcpEffect.lesser (TcpEffect.sendMssPeer d.incarnation.ends.network mss)
           d.incarnation.agreed.receive_mss) d.incarnation.send_cold.path_mss)
         (TcpEffect.sendMssOptions d stamps.isSome)) = ok mssU64
-      rw [hnet, hrm, hcap, hpeer, hbytes, hmin, hlimit]
+      rw [hnet, hrm, hcap, hbytes, hmin, hlimit]
     let sh1 := optSndShift window_scale
     let sh2 := optRcvShift window_scale offered_shift
     let scale := optScaling window_scale
