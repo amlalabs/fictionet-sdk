@@ -115,9 +115,8 @@ private theorem recordHandoff_eq (row : conn.Conn Bf Rn) (previousMax : U64) :
           { row with reopen := { from_tw := true, prev_max := previousMax } }
       else ok row := by
   unfold recordHandoff
-  rw [TcpLayerStateRead.state_read, bind_ok]
-  simp only [uncurry_apply_pair]
-  cases row.incarnation.state <;> rfl
+  refine (congrArg (fun read => Std.bind read _) (TcpLayerStateRead.state_read row)).trans ?_
+  simp only [bind_ok, uncurry_apply_pair]
 
 /-- Only a row that accepted the SYN records the inherited sequence floor. -/
 theorem handoff_step_synRecv (row : conn.Conn Bf Rn)
