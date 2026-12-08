@@ -133,12 +133,8 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs := by
     rw [hthl]
-    have source : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l ++ []) cs := by simpa only [List.append_nil] using hreads
-    simpa only [List.append_nil] using
-      hostReads_insert_non_conn source hrows.handOffs_complete hnc htime_he hhost_le
-        (fun _ member => False.elim (List.not_mem_nil member)) (hevok cs hreads hrows)
-        (fun time awaited localAddress same => (hnot_ref time awaited localAddress same).elim)
+    exact hostReads_snoc_non_conn hreads hrows.handOffs_complete hnc htime_he hhost_le
+      (hevok cs hreads hrows) hnot_ref
   obtain ⟨ost, host, host_len, host_get, host_nd, host_ab1, host_ab2⟩ := hRel.host_queue.owed_match
   have howed' : owedState (l ++ [ev]) = some { ost with replies := ost.replies ++ [.reply arr r_seg bs] } := by
     unfold owedState at host ⊢
@@ -414,12 +410,8 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host he])) cs := by
     rw [hthl]
-    have source : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l ++ []) cs := by simpa only [List.append_nil] using hreads
-    simpa only [List.append_nil] using
-      hostReads_insert_non_conn source hrows.handOffs_complete hnc htime hhost_le
-        (fun _ member => False.elim (List.not_mem_nil member)) (hevok cs hreads hrows)
-        (fun time awaited localAddress same => (hnot_ref time awaited localAddress same).elim)
+    exact hostReads_snoc_non_conn hreads hrows.handOffs_complete hnc htime hhost_le
+      (hevok cs hreads hrows) hnot_ref
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (l ++ [CallsEv.host he]) := by
     apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
