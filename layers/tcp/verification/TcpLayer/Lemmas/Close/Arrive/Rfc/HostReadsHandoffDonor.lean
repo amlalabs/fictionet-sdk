@@ -188,7 +188,7 @@ theorem handoff_recipient_dispatch
     exact listenerHolds
   have offers : tsForNewAt after afterClose listener = tsForNewAt cs log listener := by
     simp only [tsForNewAt, after, afterClose, csSnoc, different, ↓reduceIte, subLog_snoc_ne (Ne.symm different)]
-  refine ⟨⟨waiting, ?_, listening, fun _ _ => offers.symm ▸ logged⟩, noTuple⟩
+  refine ⟨⟨.listen waiting, ?_, listening, fun _ _ => offers.symm ▸ logged⟩, noTuple⟩
   rw [pair]
   refine ⟨admitted, ?_, ?_, takes⟩
   · intro member
@@ -402,7 +402,7 @@ theorem hostReads_finish_handoff {Secret : Type} {cfgOf : Secret → LocalConfig
   obtain ⟨quiet, unaddressed, entriesOk, noPair⟩ := clean
   obtain ⟨dispatch, unique⟩ := handoff_recipient_dispatch rx more reads donorNamed listenerNamed
     donorRecord different.symm donorPair listenerHolds takes pair admitted logged
-  have receipt := handoff_pair_receipt rx more bound reads donorNamed listenerNamed donorRecord
+  have receipt := handoff_pair_receipt (agreed := agreed) rx more bound reads donorNamed listenerNamed donorRecord
     listenerRecord different selection quiet entriesOk passive logged.1 fresh
   have proto := TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting previous.pair agreed rx more quiet
   refine hostReads_snoc_handoff_listener (donor := donor) (listener := listener) bound mid complete
