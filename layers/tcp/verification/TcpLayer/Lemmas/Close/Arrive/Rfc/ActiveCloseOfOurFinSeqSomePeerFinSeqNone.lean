@@ -306,22 +306,12 @@ theorem current_after_reopen (c cNew : Inc Message) (e : Ev Message) :
     exact current_after_reopen c cNew e pre
 
 theorem linked_append_reopen (c c' cNew : Conn Message)
-    (hs : c'.start = c.start) (hca : c'.carried = c.carried) (hag : c'.agreed = c.agreed)
-    (hfol : ∀ b, Follows b c' cNew) :
-    ∀ (b : Option (Conn Message)) (l : List (Conn Message)),
-      Linked b (l ++ [c]) → Linked b (l ++ [c', cNew])
-  | b, [], _ => by
-    simp only [List.nil_append, Linked, and_true]
-    exact hfol b
-  | b, [a], h => by
-    simp only [List.cons_append, List.nil_append, Linked, and_true] at h ⊢
-    refine ⟨?_, hfol (some a)⟩
-    unfold Follows at h ⊢
-    rw [hs, hca, hag]
-    exact h
-  | b, a :: a2 :: l, h => by
-    simp only [List.cons_append, Linked] at h ⊢
-    exact ⟨h.1, by simpa using linked_append_reopen c c' cNew hs hca hag hfol (some a) (a2 :: l) (by simpa using h.2)⟩
+    (hs : c'.start = c.start) (hca : c'.carried = c.carried) (_agreed : c'.agreed = c.agreed)
+    (hfol : ∀ b, Follows b c' cNew)
+    (b : Option (Conn Message)) (l : List (Conn Message)) (linked : Linked b (l ++ [c])) :
+    Linked b (l ++ [c', cNew]) :=
+  TcpLayerTopRecoverable.linked_append_last c' cNew b l
+    (TcpLayerTopRecoverable.linked_congr_last c c' hs hca b l linked) (hfol _)
 
 theorem pairsLinked_append_reopen (c c' cNew : Inc Message)
     (hp : c'.pair = c.pair) (hs : c'.start = c.start) (ho : c'.own ≠ [])

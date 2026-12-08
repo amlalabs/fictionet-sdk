@@ -226,6 +226,19 @@ theorem linked_congr_last (d d' : Conn Message) (hs : d'.start = d.start)
     simp only [List.cons_append, Linked] at h ⊢
     exact ⟨h.1, by simpa using linked_congr_last d d' hs hc (some a) (a2 :: l) (by simpa using h.2)⟩
 
+theorem linked_append_last (c next : Conn Message) :
+    ∀ (prior : Option (Conn Message)) (pre : List (Conn Message)),
+      Linked prior (pre ++ [c]) →
+      Follows (match pre.getLast? with | some last => some last | none => prior) c next →
+      Linked prior (pre ++ [c, next])
+  | prior, [], _, follows => by simpa [Linked] using follows
+  | prior, [first], linked, follows => by
+    simpa [Linked] using And.intro linked.1 follows
+  | prior, first :: second :: rest, linked, follows => by
+    simp only [List.cons_append, Linked] at linked ⊢
+    exact ⟨linked.1, linked_append_last c next (some first) (second :: rest) linked.2
+      (by simpa only [List.getLast?_cons_cons] using follows)⟩
+
 theorem pairsLinked_congr_last (d d' : Inc Message) (hp : d'.pair = d.pair)
     (hs : d'.start = d.start) (ho : d'.own ≠ []) :
     ∀ (l : List (Inc Message)), PairsLinked (l ++ [d]) → PairsLinked (l ++ [d'])

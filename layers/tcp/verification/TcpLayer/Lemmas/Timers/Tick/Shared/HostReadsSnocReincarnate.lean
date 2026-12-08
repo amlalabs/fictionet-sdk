@@ -38,31 +38,11 @@ set_option quotPrecheck false
 namespace TcpLayerTopTimersTickShared
 
 theorem linked_append_reincarnate (c c' c_new : Conn Msg) (hs : c'.start = c.start)
-    (hc : c'.carried = c.carried) (ha : c'.agreed = c.agreed) :
-    ∀ (b : Option (Conn Msg)) (l : List (Conn Msg)),
-      Linked b (l ++ [c]) →
-      Follows (match l.getLast? with | some x => some x | none => b) c' c_new →
-      Linked b (l ++ [c', c_new])
-  | b, [], _, hfol => by
-    simpa [Linked] using hfol
-  | b, [a], h, hfol => by
-    simp only [List.cons_append, List.nil_append, Linked, and_true] at h ⊢
-    refine ⟨?_, by simpa using hfol⟩
-    unfold Follows at h ⊢
-    rw [hs, hc, ha]
-    exact h
-  | b, a :: a2 :: l, h, hfol => by
-    simp only [List.cons_append, Linked] at h ⊢
-    refine ⟨h.1, ?_⟩
-    have hfol' : Follows (match (a2 :: l).getLast? with | some x => some x | none => some a) c' c_new := by
-      have hne : (a2 :: l).getLast?.isSome := by simp
-      cases hgl : (a2 :: l).getLast? with
-      | none => rw [hgl] at hne; cases hne
-      | some last =>
-        have hgl2 : (a :: a2 :: l).getLast? = some last := by
-          rw [List.getLast?_cons_cons]; exact hgl
-        rw [hgl2] at hfol; exact hfol
-    exact linked_append_reincarnate c c' c_new hs hc ha (some a) (a2 :: l) h.2 hfol'
+    (hc : c'.carried = c.carried) (_agreed : c'.agreed = c.agreed)
+    (b : Option (Conn Msg)) (l : List (Conn Msg)) (linked : Linked b (l ++ [c]))
+    (follows : Follows (match l.getLast? with | some x => some x | none => b) c' c_new) :
+    Linked b (l ++ [c', c_new]) :=
+  TcpLayerTopRecoverable.linked_append_last c' c_new b l (linked_congr_last c c' hs hc b l linked) follows
 
 /-- Where the log after a `toListenTimeout` ending starts (`nextStart`). -/
 theorem nextStart_toListenTimeout (c : Inc Msg) (t : Nat) (before : Option (Conn Msg)) :
