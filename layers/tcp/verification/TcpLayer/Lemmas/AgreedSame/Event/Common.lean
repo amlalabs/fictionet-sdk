@@ -97,9 +97,9 @@ theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     owedReplies a p = owedReplies a' p := by
   unfold owedReplies
   apply foldl_withPrefix_congr_base h (init := [])
-  intro owed pe prefix
+  intro owed pe throughEvent
   obtain ⟨q, event⟩ := pe
-  have prior := same_append_left prefix
+  have prior := same_append_left throughEvent
   cases event with
   | received x =>
     simp only [owedStep, TcpLayerTopDataAgreedIndep.demandedReply_agreed_indep a a',
