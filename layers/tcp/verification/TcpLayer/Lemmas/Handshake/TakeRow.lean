@@ -83,7 +83,7 @@ def TakeOut (mem : memory.Memory M Bf Rn Rw Ow)
       arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
-        decoded.fields.source_port decoded.fields.destination_port ce now1 = ok (r1, row') →
+        decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row2 sg) now1 = ok (r1, row') →
       ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
@@ -139,13 +139,14 @@ theorem takeOut_of_reach (mem : memory.Memory M Bf Rn Rw Ow)
       Tcp.take_general mem s net bytes sy ce now = ok (r, s'))
     (hmarks : StampMarks sg present ecr)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
+    (notTimeWait : row2.incarnation.state ≠ .TimeWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr :=
-  TcpLayerTopHandshakeSynRecvTake.take_of_reach mem laws reach hmarks hmut hends hrw opening
+  TcpLayerTopHandshakeSynRecvTake.take_of_reach mem laws reach hmarks hmut notTimeWait hends hrw opening
 
 /-- `takeOut_of_reach` once `find_for` named `at_` and its tick left the
 slot open. -/
@@ -166,6 +167,7 @@ theorem takeOut_of_open_tick (mem : memory.Memory M Bf Rn Rw Ow)
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem clocked at_ now1 = ok (false, s2))
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
+    (notTimeWait : row2.incarnation.state ≠ .TimeWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
@@ -175,22 +177,23 @@ theorem takeOut_of_open_tick (mem : memory.Memory M Bf Rn Rw Ow)
   takeOut_of_reach mem laws
     (fun _ _ atRow => TcpLayerTakeGeneral.of_run mem
       (.kept hclk hdec hseg hign (.row hfind htick atRow)))
-    hmarks hmut hends hrw opening
+    hmarks hmut notTimeWait hends hrw opening
 
 set_option hygiene false in
-macro "take_row_proof_with" opening:ident : tactic => `(tactic| (
+macro "take_row_proof_with" notTimeWait:ident opening:ident : tactic => `(tactic| (
   exact TcpLayerTopHandshakeTakeRow.takeOut_of_open_tick mem laws hclk hdec hseg hign hmarks
-    hfind htick hmut hends hrw
+    hfind htick hmut $notTimeWait:ident hends hrw
     $opening:ident))
 
 set_option hygiene false in
 macro "take_row_proof" hst2:ident : tactic => `(tactic| (
+  have notTimeWait : row2.state ≠ .TimeWait := by rw [$hst2:ident]; nofun
   have opening (_ : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :=
     TcpLayerTopHandshakeTakeRow.no_opening_reset mem laws s2 at_ row2 back sg decoded.options.mss hmut
       (by rw [$hst2:ident]; exact conn.State.noConfusion)
       (by rw [$hst2:ident]; exact conn.State.noConfusion)
       (by rw [$hst2:ident]; exact conn.State.noConfusion)
-  take_row_proof_with opening))
+  take_row_proof_with notTimeWait opening))
 
 /-- `Tcp.take_general` for a segment `find_for` sends to a LISTEN row. -/
 theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
@@ -210,13 +213,14 @@ theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
+    (notTimeWait : row2.incarnation.state ≠ .TimeWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
-  take_row_proof_with opening
+  take_row_proof_with notTimeWait opening
 
 /-- After a closing tick, the real receive selects the listener with a
 second lookup and uses the already computed arrival time. -/
@@ -239,6 +243,7 @@ theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw
     (next : Tcp.find_for mem s2 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
+    (notTimeWait : row2.incarnation.state ≠ .TimeWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (wr : Bool) (room : s2.owed_len ≠ Slice.len ((owedLaw laws).view s2.owed)) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
@@ -249,7 +254,7 @@ theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw
   exact takeOut_of_reach mem laws
     (fun _ _ atRow => TcpLayerTakeGeneral.of_run mem
       (.kept hclk hdec hseg hign (.moved hfind htick next atRow)))
-    hmarks hmut hends hrw opening
+    hmarks hmut notTimeWait hends hrw opening
 
 /-- A listener found after expiry checks both reset gates before mutation.
 With space available it takes the same selected listener directly. -/
@@ -272,6 +277,7 @@ theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (next : Tcp.find_for mem s2 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
+    (notTimeWait : row2.incarnation.state ≠ .TimeWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (wr opening : Bool)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
@@ -285,22 +291,24 @@ theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign (.moved hfind htick next atRow))
   cases opening
   · simp only [Bool.or_false]
-    exact takeOut_of_reach mem laws reach hmarks hmut
-      hends hrw hopening
+    exact takeOut_of_reach mem laws reach hmarks hmut notTimeWait hends hrw hopening
   · simp only [Bool.or_true]
     constructor
     · rintro ⟨full, _⟩
+      have selected := selected_row_read mem laws s2 at_ row2 back hmut
+      have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net decoded.fields.source_port
+        decoded.fields.destination_port sg decoded.options.mss 0#u32 row2 selected notTimeWait
       have view := (owedLaw laws).as_ref s2.owed
       apply reach
       cases wr
-      · exact .refusedSyn view full (hrw full) (hopening full)
-      · exact .refused view full (hrw full)
+      · exact .refusedSyn handoff view full (hrw full) (hopening full)
+      · exact .refused handoff view full (hrw full)
     · intro canTake
       have room : s2.owed_len ≠ Slice.len ((owedLaw laws).view s2.owed) :=
         fun full => canTake ⟨full, rfl⟩
       exact (take_general_after_tick_listen_room_spec mem laws s net bytes sy ce now now1 decoded sg
         initial at_ clocked s2 row2 back ends present ecr hclk hdec hseg hign hmarks hfind htick
-        next hmut hends true room).2 canTake
+        next hmut notTimeWait hends true room).2 canTake
 
 /-- The listener reached after a closing tick consumes an ignored segment
 and writes its actual clock without queuing a reset. -/
@@ -343,7 +351,7 @@ theorem take_general_after_tick_listen_ignore
   rw [readRow] at read
   obtain rfl := Result.ok_injective read
   have readyRun : arrive_row_with bR bM eR eM row ticked.key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce clock =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
       listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted seg ends clock := by
     simp only [TcpEffect.arrive_row_with_eq]
@@ -385,7 +393,7 @@ theorem take_general_after_tick_listen_ignore
   obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   obtain ⟨_, handle⟩ := take_general_after_tick_listen_spec mem laws s net bytes sy ce now clock
     decoded seg initial index clocked ticked row back ends present echo advance decode segment keep
-    stamps find tick next mutate readEnds false false (fun _ => first) (fun _ => second)
+    stamps find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; nofun) readEnds false false (fun _ => first) (fun _ => second)
   have marks : ResetMarks bR bM eR eM ready 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
   exact ⟨back, mutate, (handle (by simp) .None ready 0#u8 none (readyRun.trans silent) marks).1 rfl⟩
@@ -410,13 +418,14 @@ theorem take_general_synSent_spec (mem : memory.Memory M Bf Rn Rw Ow)
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
+    (notTimeWait : row2.incarnation.state ≠ .TimeWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
-  take_row_proof_with opening
+  take_row_proof_with notTimeWait opening
 
 /-- `Tcp.take_general` for a segment selecting a LAST-ACK row. -/
 theorem take_general_lastAck_spec (mem : memory.Memory M Bf Rn Rw Ow)
