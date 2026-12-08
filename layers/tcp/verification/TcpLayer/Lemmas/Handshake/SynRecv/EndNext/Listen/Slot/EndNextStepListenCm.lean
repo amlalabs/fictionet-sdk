@@ -336,7 +336,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,
       inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
       d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop htw x m,
-      follows := follows_listenNext _ hm hst hop htw x m hact,
+      follows := follows_listenNext _ x m hact,
       d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m rfl hv0
         hloc,
       reopens := ?_, d_clean := ?_, d_syns_ws := ?_, to_end := fun _ => rfl,

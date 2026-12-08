@@ -178,7 +178,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
     rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto,
       show after.toConn.start = (endInc inc x m).toConn.start from rfl]
   have follows : Follows (init.getLast?.map Inc.toConn) after.toConn next.toConn := by
-    have old := follows_listenNext (init.getLast?.map Inc.toConn) matched state passive notReopened x m action
+    have old := follows_listenNext (inc := inc) (init.getLast?.map Inc.toConn) x m action
     refine ⟨by rw [show after.toConn.proto = (endInc inc x m).toConn.proto from sameProto]; exact old.1,
       by rw [starts]; exact old.2.1, ?_⟩
     change next.carried = listenCarried inc.agreed after.log

@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the next connection log
 
@@ -92,7 +93,7 @@ theorem startPrefix_of_syn_arrival {M : Type} (a : Agreed) (before after : List 
     (syn : r.seg.isInitialSyn = true) (process : r.d.action = .process) :
     startPrefix a (before ++ .entry (.received r m) :: after) = before := by
   have flag : r.seg.isSyn = true := by
-    exact (Bool.and_eq_true.mp syn).1
+    exact ((Bool.and_eq_true _ _).mp syn).1
   let through := before ++ [.entry (.received r m)]
   have peer : (peerSyn (proj (entries through))).isSome = true := by
     unfold through
@@ -109,7 +110,7 @@ theorem startPrefix_of_syn_arrival {M : Type} (a : Agreed) (before after : List 
     have hs := Uniq.phase_eq_start_iff a (proj (entries through) ++ proj (entries suffix))
     rw [impossible] at hs
     have hs' := Uniq.isStartPhase_prefix (p := proj (entries through)) (q := proj (entries suffix)) hs.symm
-    have none := (Bool.and_eq_true.mp hs').1
+    have none := ((Bool.and_eq_true _ _).mp hs').1
     cases seen : peerSyn (proj (entries through)) <;> simp [seen] at none peer
   have fixed : startPrefix a before = before := by
     unfold startPrefix
@@ -125,16 +126,59 @@ theorem startPrefix_of_syn_arrival {M : Type} (a : Agreed) (before after : List 
 
 /-- A completed host handoff preserves the recipient's actual LISTEN history
 up to the accepted SYN. -/
-theorem handoff_startPrefix_listens {M : Type} {log : List (HostEv M)} {cs : Nat → List (Inc M)}
+theorem handoff_startPrefix {M : Type} {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     {nm : Nat} {c : Inc M} (handed : hostHandedOff log cs nm c = true) :
-    listens (startPrefix c.agreed c.log) = true := by
-  obtain ⟨k, r, m, got, syn, process, _, start, listening⟩ := hostHandedOff_listen_prefix handed
+    let pre := startPrefix c.agreed c.log
+    ended (proj (entries pre)) = false ∧
+      phase c.agreed (proj (entries pre)) = .start ∧ listens pre = true := by
+  obtain ⟨k, r, m, got, syn, process, active, start, listening⟩ := hostHandedOff_listen_prefix handed
   obtain ⟨within, atSyn⟩ := List.getElem?_eq_some_iff.mp got
   have logSplit : c.log = (c.carried ++ c.own.take k) ++ .entry (.received r m) :: c.own.drop (k + 1) := by
     unfold Conn.log
     rw [List.append_assoc, ← atSyn, ← List.drop_eq_getElem_cons within, List.take_append_drop]
   rw [logSplit, startPrefix_of_syn_arrival _ _ _ _ _ start syn process]
-  exact listening
+  exact ⟨active, start, listening⟩
+
+/-- The carried log keeps the recipient in LISTEN after the connection ends. -/
+theorem handoff_listenCarried {M : Type} {log : List (HostEv M)} {cs : Nat → List (Inc M)}
+    {nm : Nat} {c : Inc M} (handed : hostHandedOff log cs nm c = true) :
+    listens (listenCarried c.agreed c.log) = true ∧
+      listening (entries (listenCarried c.agreed c.log)) = true := by
+  obtain ⟨live, start, openLog⟩ := handoff_startPrefix handed
+  have carriedOpen : listens (listenCarried c.agreed c.log) = true := by
+    unfold listenCarried
+    rw [TcpLayerTopTimersTickReads.listens_append_noOpen]
+    · exact openLog
+    · intro event member
+      have setting := (List.mem_filter.mp member).2
+      have setting' : event.setting = true := by
+        cases event with
+        | entry entry => cases entry <;> exact setting
+        | _ => exact setting
+      cases opened : event.isOpen
+      · rfl
+      · rw [not_setting_of_isOpen opened] at setting'
+        cases setting'
+  refine ⟨carriedOpen, ?_⟩
+  have before : Uniq.isStartPhase (proj (entries (startPrefix c.agreed c.log))) = true := by
+    rw [← Uniq.phase_eq_start_iff, start]
+    rfl
+  change (listens (listenCarried c.agreed c.log) &&
+    !ended (proj (entries (listenCarried c.agreed c.log))) &&
+    (peerSyn (proj (entries (listenCarried c.agreed c.log)))).isNone &&
+    (ourSyns (proj (entries (listenCarried c.agreed c.log)))).isEmpty) = true
+  rw [carriedOpen, proj_listenCarried, live]
+  simpa only [Uniq.isStartPhase, Bool.true_and, Bool.not_false] using before
+
+theorem handoff_row_listens {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (active : ActiveRowInc mem laws s cs l i row inc) (floor : row.reopen.from_tw = true) :
+    listens (listenCarried inc.agreed inc.log) = true ∧
+      listening (entries (listenCarried inc.agreed inc.log)) = true :=
+  handoff_listenCarried (rows.handoff_recipient i row inc active floor)
 
 /-- An arrival after which the log is no longer in `Phase.start` does not
 change what a return to LISTEN carries. -/
@@ -216,10 +260,9 @@ theorem proto_snoc_rx {M : Type} (c : Conn M) (x : Rx) (m : RecvMore) :
   rw [← List.append_assoc, Uniq.entries_append, Uniq.proj_append]
   simp [entries, proj, Entry.event?]
 
-/-- The log after a `toListen` arrival on a log that was not reopened from
-TIME-WAIT starts in LISTEN with what the log carries back to LISTEN. -/
+/-- A `toListen` arrival starts the next log in LISTEN with its carried history. -/
 theorem follows_toListen {M : Type} (before : Option (Conn M)) (c d : Conn M) (x : Rx)
-    (m : RecvMore) (hact : x.d.action = .toListen) (hstart : c.start ≠ .reopened)
+    (m : RecvMore) (hact : x.d.action = .toListen)
     (hd_start : d.start = .listen)
     (hd_car : d.carried = listenCarried c.agreed (c.log ++ [.entry (.received x m)])) :
     Follows before { c with own := c.own ++ [.entry (.received x m)] } d := by
@@ -232,7 +275,7 @@ theorem follows_toListen {M : Type} (before : Option (Conn M)) (c d : Conn M) (x
   · rw [hd_start]
     unfold nextStart
     rw [hp]
-    simp [hact, hstart]
+    simp [hact]
   · rw [hd_start]
     dsimp only
     rw [hd_car]
@@ -334,22 +377,11 @@ theorem incOk_listenNext {Bf Rn : Type}
   rw [hlog]
   exact (hetu Secret cfgOf secret net inc.agreed timestamps hv0 hloc).1
 
-/-- The ended log and its `listenNext` follow each other, for a passive
-SYN-RECEIVED (`syn_recv_listen_carried`: not reopened from TIME-WAIT). -/
-theorem follows_listenNext {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (before : Option (Conn Msg))
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+/-- The ended log and its `listenNext` follow each other after a LISTEN return. -/
+theorem follows_listenNext {M : Type} {inc : Inc M} (before : Option (Conn M))
     (x : Rx) (m : RecvMore) (hact : x.d.action = .toListen) :
-    Follows before ({ inc with own := inc.own ++ [.entry (.received x m)] } : Inc Msg).toConn
+    Follows before ({ inc with own := inc.own ++ [.entry (.received x m)] } : Inc M).toConn
       (listenNext inc x m).toConn := by
-  have hf := hm.syn_recv_listen_carried hst hop htw
-  dsimp only at hf
-  obtain ⟨hnreop, -⟩ := hf
-  exact follows_toListen before inc.toConn (listenNext inc x m).toConn x m hact hnreop rfl rfl
+  exact follows_toListen before inc.toConn (listenNext inc x m).toConn x m hact rfl rfl
 
 end TcpLayerTopHandshakeSynRecvToListen
