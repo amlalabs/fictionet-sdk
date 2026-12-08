@@ -284,7 +284,7 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩
   obtain ⟨hreads, -⟩ := go_slice_reads_open_compatible config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (optUrg := result.urgent_offset) (rs := result.reactions)
-    hR hcs_nm env hmatch0 result.crossing_ack hla
+    hR hRows.handOffs_complete hcs_nm env hmatch0 result.crossing_ack hla
     hnet hrecvx rfl hsyn hchallenge result.urgent_valid result.urgent_report
     (connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩) htimeH
     (hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm) hret ⟨hdst, hsrc, hloc⟩

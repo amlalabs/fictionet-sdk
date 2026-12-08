@@ -173,8 +173,9 @@ theorem go_slice_trace_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened offer handed)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -206,7 +207,7 @@ theorem go_slice_trace_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
       emitCwndRed) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened ∧
+        inc.start.isReopened offer handed ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened := by
@@ -239,8 +240,9 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened offer handed)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -272,7 +274,7 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
       emitCwndRed) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened ∧
+        inc.start.isReopened offer handed ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened :=
@@ -311,8 +313,9 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened offer handed)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -344,7 +347,7 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       emitCwndRed) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened ∧
+        inc.start.isReopened offer handed ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened := by
@@ -408,6 +411,7 @@ theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (hntw : timeWait inc.agreed inc.proto = false)
     (hnstart : phase inc.agreed inc.proto ≠ .start)
@@ -495,7 +499,7 @@ theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (rest := advRest nm x.t optRtt optUrg optCong emitCwndRed rs)
     (es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs) hR
     hm.in_names hcs hm.not_ended hnstart htimeH hact
-    hes hrest hfits hdispatch
+    hes hrest hfits hdispatch complete
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact hT)
   exact ⟨h, hN⟩
 
@@ -509,6 +513,7 @@ theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
@@ -560,7 +565,7 @@ theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened :=
   go_slice_reads_proc rb key net lwB lwE (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg)
     (optCong := optCong) (emitCwndRed := emitCwndRed) (rs := rs)
-    hR hcs env.time_wait (by rw [env.phase]; intro hh; cases hh) hm hcompat hla hnet hrecv hact
+    hR complete hcs env.time_wait (by rw [env.phase]; intro hh; cases hh) hm hcompat hla hnet hrecv hact
     hsyn hchallenge hurg_ok hurg_new hports htimeH hlocal hret hfits hdispatch hreact hrs hstep
 
 #print axioms go_slice_reads_open_compatible
@@ -573,13 +578,14 @@ abbrev go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true) :=
   go_slice_reads_open_compatible rb key net lwB lwE (x := x) (m := m) (rs := rs)
     (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-    hR hcs env hm (crossingAckCompatible_of_settled hsettled)
+    hR complete hcs env hm (crossingAckCompatible_of_settled hsettled)
 
 #print axioms go_slice_reads_open
 
@@ -596,6 +602,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
@@ -654,7 +661,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hnla : lastAck inc.agreed inc.proto = false := by
     have h := (hm.state_sync hft).2.2.1
     rcases hest with he | he <;> rw [he] at h <;> exact h
-  exact go_slice_reads_open rb key net lwB lwE hR hcs env hm
+  exact go_slice_reads_open rb key net lwB lwE hR complete hcs env hm
     ((hm.agreed_sync hft hnss).2.2.2.2.2 hestL) (fun h => by rw [hnla] at h; cases h) hnet hrecv
     hact hsyn hchallenge hurg_ok hurg_new hports htimeH hlocal hret hfits hdispatch hreact hrs hstep
 

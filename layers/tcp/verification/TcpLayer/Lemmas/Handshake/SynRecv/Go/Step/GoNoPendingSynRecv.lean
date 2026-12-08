@@ -134,8 +134,9 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened offer handed)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -167,7 +168,7 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
       optUrg optCong emitCwndRed) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened ∧
+        inc.start.isReopened offer handed ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened := by
@@ -199,6 +200,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : SynRecvEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
@@ -281,7 +283,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     (rest := advRest nm x.t optRtt optUrg optCong emitCwndRed rs)
     (es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs) hR
     hm.in_names hcs hm.not_ended (by rw [env.phase]; intro hh; cases hh) htimeH hact
-    hes (toHostLog_advRest nm x.t optRtt optUrg optCong emitCwndRed rs) hfits hdispatch
+    hes (toHostLog_advRest nm x.t optRtt optUrg optCong emitCwndRed rs) hfits hdispatch complete
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact hT)
 
 #print axioms go_reads_synRecv
@@ -300,8 +302,9 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened offer handed)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -365,7 +368,7 @@ def SynRecvGoStepSyn : Prop :=
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' twOffers : Bool},
     SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
     TcpTopRel mem laws config key s l h →
@@ -396,7 +399,7 @@ def SynRecvGoStepSyn : Prop :=
     (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ends ce eff =
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce twOffers =
         ok (reply, c') →
     -- The run as the classifier read it: `arrive_open_general_with` with the decoded SACK
     -- blocks and the CE bit it honors (`arrive_open_with_synReceived_spec`).

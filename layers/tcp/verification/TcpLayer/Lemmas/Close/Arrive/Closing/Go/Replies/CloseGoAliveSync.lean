@@ -764,7 +764,7 @@ theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩
   obtain ⟨-, hN⟩ := TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open_compatible
     config.receive_bytes key net
-    (bufLaw laws) (runsLaw laws) (optUrg := none) (rs := rs) hR hcs_nm env hmatch0 hcompat hla
+    (bufLaw laws) (runsLaw laws) (optUrg := none) (rs := rs) hR hRows.handOffs_complete hcs_nm env hmatch0 hcompat hla
     hnet hrecvx rfl hsyn hchallenge (fun _ h0 => by cases h0)
     (fun _ hnone => absurd hpeer (by
       cases hp : peerFinSeq inc.agreed inc.proto with
