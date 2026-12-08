@@ -223,8 +223,7 @@ theorem tick_row_r2_rel_with_timing_cs
     (hr2 : R2Hit row now)
     (retry : R2RetryMatchesCs cs at_ row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true))) :
+      TcpLayerReturnsToListen.returnsToListen row = true)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -327,7 +326,7 @@ theorem tick_row_r2_rel_with_timing_cs
     (by rw [hIeq]; exact p8) (by rw [hIeq]; exact p9)
   have h22 : row2 = row2' := ok_inj (hrow2_spec.symm.trans hok2)
   subst h22
-  obtain ⟨_, _, habort⟩ := hR2 (by rw [hIeq]; exact hr2)
+  obtain ⟨_, habort⟩ := hR2 (by rw [hIeq]; exact hr2)
   obtain ⟨rs, hrs, hrow2⟩ := habort (by rw [hIeq]; exact hnsr)
   obtain ⟨rs0, hrs0, _, hftw0⟩ := TcpLayerTopTimersTickRow.reopenState_none_total
   have hrs_eq : rs = rs0 := hrs.symm.trans hrs0
@@ -548,8 +547,7 @@ theorem tick_row_r2_rel_with_timing
     (hr2 : R2Hit row now)
     (retry : R2RetryMatches laws l at_ row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true))) :
+      TcpLayerReturnsToListen.returnsToListen row = true)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -607,8 +605,7 @@ theorem tick_row_r2_rel_with_reads
     (hr2 : R2Hit row now)
     (retry : R2RetryMatches laws l at_ row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true))) :
+      TcpLayerReturnsToListen.returnsToListen row = true)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -649,8 +646,7 @@ theorem tick_row_r2_rel
     (hr2 : R2Hit row now)
     (retry : R2RetryMatches laws l at_ row now)
     (hnsr : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true))) :
+      TcpLayerReturnsToListen.returnsToListen row = true)) :
     ∃ es, TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -684,8 +680,7 @@ theorem tick_row_out_r2_with_timing_cs
     (reached : R2Hit row now)
     (retry : R2RetryMatchesCs cs at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true)))
+      TcpLayerReturnsToListen.returnsToListen row = true))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
@@ -745,8 +740,7 @@ theorem tick_row_out_r2_with_timing
     (reached : R2Hit row now)
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
-      ((row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∨
-        TcpLayerReturnsToListen.returnsToListen row = true)))
+      TcpLayerReturnsToListen.returnsToListen row = true))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧

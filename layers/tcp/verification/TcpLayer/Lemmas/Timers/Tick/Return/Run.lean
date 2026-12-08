@@ -34,15 +34,8 @@ SYN-ACK outstanding runs `retransmit_timeout`. When R2 is reached there (`R2Hit`
 takes the R1 marks (`R1Marked`: negative advice owed, and the first time with reports on the
 excessive-retransmission report), then
 
-* `ReturnListen`, the row returns to LISTEN (opened passively, the user has not called CLOSE)
-  and is not a TIME-WAIT reopen: `listen_again`
-  puts it back in LISTEN (`tick_return_listen_run`);
-* `ReturnTimeWait`, the row reopened a saved TIME-WAIT: `restore_time_wait` puts that back,
-  and the row is deleted (`close_row`, report `Normal`) when its 2 MSL already ran out
-  (`tick_return_tw_run`).
-
-The rest of `Conn::tick` after `retransmit_timeout` returns (the delayed-ACK, persist and wake
-steps) finds every timer of the new row stopped except the TIME-WAIT one and changes nothing.
+`ReturnListen` is the passive return to LISTEN while the user has not called
+CLOSE. The delayed-ACK, persist and wake steps leave the stopped timers alone.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -100,20 +93,6 @@ def R1Marked (row rowR1 : conn.Conn B E) (now : U64) : Prop :=
     rowR1 = { clearLimitedTransmit row with
       incarnation.retrans := { row.retrans with retransmissions := rtoExpiryCount row } })
 
-/-- Idle settlement and the R1 marks preserve the saved incarnation. -/
-theorem marked_restore_saved {row rowI rowR1 : conn.Conn B E} {now : U64}
-    (idle : IdleKept row rowI now) (marked : R1Marked rowI rowR1 now) :
-    rowR1.reopen.saved = row.reopen.saved := by
-  have idleSaved : rowI.reopen.saved = row.reopen.saved := by
-    rcases idle with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-  by_cases hit : R1Hit rowI now
-  · rw [marked.1 hit]
-    exact idleSaved
-  · rw [marked.2 hit]
-    exact idleSaved
-
 /-- The tick takes `retransmit_timeout`'s R2 branch on a SYN-RECEIVED row (conditions on the
 row `Conn::tick` runs on). -/
 structure ReturnDue (row : conn.Conn B E) (now : U64) : Prop where
@@ -124,16 +103,9 @@ structure ReturnDue (row : conn.Conn B E) (now : U64) : Prop where
   outstanding : row.send.una.val < row.send.max.val
   r2_hit : R2Hit row now
 
-/-- The R2 return to LISTEN: not a TIME-WAIT reopen, and the row returns to
-LISTEN (`returns_to_listen`: opened passively, the user has not called CLOSE). -/
+/-- The R2 return to LISTEN for an open passive socket. -/
 def ReturnListen (row : conn.Conn B E) (now : U64) : Prop :=
-  ReturnDue row now ∧
-  ¬ (row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true) ∧
-  TcpLayerReturnsToListen.returnsToListen row = true
-
-/-- The R2 return to the saved TIME-WAIT. -/
-def ReturnTimeWait (row : conn.Conn B E) (now : U64) : Prop :=
-  ReturnDue row now ∧ row.reopen.from_tw = true ∧ row.reopen.saved.isSome = true
+  ReturnDue row now ∧ TcpLayerReturnsToListen.returnsToListen row = true
 
 /-- Whether a row is TIME-WAIT with its 2 MSL run out at `now` (`time_wait_due`). -/
 def TwDue (row : conn.Conn B E) (now : U64) : Prop :=
@@ -295,17 +267,7 @@ theorem retransmit_r2_spec
     (hr2 : R2Hit row now)
     (hstep : output.Conn.retransmit_timeout bR bM eR eM rowI now = ok row2) :
     ∃ rowR1, R1Marked rowI rowR1 now ∧
-      (rowI.state = .SynReceived ∧ rowI.reopen.from_tw = true ∧ rowI.reopen.saved.isSome = true →
-        ∃ self1 b4,
-          arrive.Conn.restore_time_wait bR bM eR eM rowR1 = ok self1 ∧
-          conn.Conn.time_wait_due bR bM eR eM self1 now = ok b4 ∧
-          (b4 = true →
-            arrive.Conn.close_row bR bM eR eM
-              { self1 with
-                reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } }
-              = ok row2) ∧
-          (b4 = false → row2 = self1)) ∧
-      (rowI.state = .SynReceived ∧ ¬ (rowI.reopen.from_tw = true ∧ rowI.reopen.saved.isSome = true) ∧
+      (rowI.state = .SynReceived ∧
         TcpLayerReturnsToListen.returnsToListen rowI = true →
         arrive.Conn.passive_back_to_listen bR bM eR eM rowR1 = ok row2) := by
   have keptIdleFields := idleKept_fields hk
@@ -322,9 +284,9 @@ theorem retransmit_r2_spec
   have h2 : row2 = row' := ok_inj hrt
   subst h2
   have hr2I : R2Hit rowI now := (r2Hit_congr keptIdleFields.send keptIdleFields.retrans hprb (idleKept_settings hk)).2 hr2
-  obtain ⟨htw, hla, _⟩ := hR2 hr2I
+  have hla := (hR2 hr2I).1
   refine ⟨_, ⟨fun h => ite_eq_left_of_eq_true _ _ (eq_true h),
-    fun h => ite_eq_right_of_eq_false _ _ (eq_false h)⟩, htw, hla⟩
+    fun h => ite_eq_right_of_eq_false _ _ (eq_false h)⟩, hla⟩
 
 /-- **The R2 return to LISTEN, run.** The tick's result is `listen_again` of the row with the
 R1 marks, from the row `idle_due` kept. -/
@@ -342,19 +304,11 @@ theorem tick_return_listen_run
   obtain ⟨rowI, row2, hk, hstep, htail⟩ :=
     tick_return_core bR bM eR eM row row1 now hle hpre hdue.1 hrun
   have kept := idleKept_fields hk
-  obtain ⟨rowR1, hmark, _, hla⟩ := retransmit_r2_spec bR bM eR eM row rowI row2 now hpre hk
+  obtain ⟨rowR1, hmark, hla⟩ := retransmit_r2_spec bR bM eR eM row rowI row2 now hpre hk
     hdue.1.r2_hit hstep
-  have hreop : rowI.reopen = row.reopen := by
-    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-  have hback : TcpLayerReturnsToListen.returnsToListen rowI =
-      TcpLayerReturnsToListen.returnsToListen row := by
-    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-  have hl := hla ⟨by rw [kept.state]; exact hdue.1.syn_received, by rw [hreop]; exact hdue.2.1,
-    by rw [hback]; exact hdue.2.2⟩
+  have hback := TcpLayerReturnsToListen.returnsToListen_congr kept.opened
+    (congrArg conn.Sending.fin kept.send)
+  have hl := hla ⟨kept.state.trans hdue.1.syn_received, hback.trans hdue.2⟩
   obtain ⟨rs, row', _, hla', hrow', _, hwk, _⟩ :=
     TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM rowR1
   rw [hl] at hla'
@@ -375,88 +329,5 @@ theorem tick_return_listen_run
   refine ⟨rowI, rowR1, hk, hmark, ?_⟩
   rw [htail hta htp hwv]
   exact hl
-
-/-- **The R2 return to TIME-WAIT, run.** The tick's result is `restore_time_wait` of the row
-with the R1 marks, deleted (`close_row`, report `Normal`) when the restored 2 MSL already ran
-out at `now`. -/
-theorem tick_return_tw_run
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row row1 : conn.Conn B E) (now : U64) (hle : row.now.val ≤ now.val) (hpre : RunPre row)
-    (hdue : ReturnTimeWait row now)
-    (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
-    ∃ rowI rowR1 self1,
-      IdleKept ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E)
-        rowI now ∧
-      R1Marked rowI rowR1 now ∧
-      arrive.Conn.restore_time_wait bR bM eR eM rowR1 = ok self1 ∧
-      (TwDue self1 now →
-        arrive.Conn.close_row bR bM eR eM
-          { self1 with
-            reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } }
-          = ok row1) ∧
-      (¬ TwDue self1 now → row1 = self1) := by
-  obtain ⟨rowI, row2, hk, hstep, htail⟩ :=
-    tick_return_core bR bM eR eM row row1 now hle hpre hdue.1 hrun
-  have kept := idleKept_fields hk
-  obtain ⟨rowR1, hmark, htw, _⟩ := retransmit_r2_spec bR bM eR eM row rowI row2 now hpre hk
-    hdue.1.r2_hit hstep
-  have hreop : rowI.reopen = row.reopen := by
-    rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-  obtain ⟨self1, b4, hres, hdueb, hcl, hkeep⟩ :=
-    htw ⟨by rw [kept.state]; exact hdue.1.syn_received, by rw [hreop]; exact hdue.2.1, by rw [hreop]; exact hdue.2.2⟩
-  obtain ⟨b, hb, hbiff⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec bR bM eR eM self1 now
-  rw [hdueb] at hb
-  have hbb : b4 = b := ok_inj hb
-  subst hbb
-  have hNONE : conn.Timers.NONE.ack = seq.FAR ∧ conn.Timers.NONE.persist = seq.FAR ∧
-      conn.Timers.NONE.retransmit = seq.FAR ∧ conn.Timers.NONE.time_wait = seq.FAR ∧
-      conn.Timers.NONE.idle = seq.FAR := by
-    simp [conn.Timers.NONE_eq]
-  refine ⟨rowI, rowR1, self1, hk, hmark, hres, fun hd => ?_, fun hd => ?_⟩
-  · have hb4 : b4 = true := hbiff.2 hd
-    have hc := hcl hb4
-    obtain ⟨rs, row', _, hcl', hrow', _, _, _, hwk⟩ := TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM
-      { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } }
-    rw [hc] at hcl'
-    have h2 : row2 = row' := ok_inj hcl'
-    subst h2
-    have hta : row2.timers.ack = seq.FAR := by rw [hrow']; exact hNONE.1
-    have htp : row2.timers.persist = seq.FAR := by rw [hrow']; exact hNONE.2.1
-    have hwv : row2.timers.wake.val = min row2.timers.retransmit.val
-        (min row2.timers.ack.val (min row2.timers.time_wait.val
-          (min row2.timers.persist.val row2.timers.idle.val))) := by
-      rw [hwk, hrow']
-      simp only [conn.Conn.timers, hNONE.1, hNONE.2.1, hNONE.2.2.1, hNONE.2.2.2.1, hNONE.2.2.2.2, Nat.min_self]
-    rw [htail hta htp hwv]
-    exact hc
-  · have hb4 : b4 = false := by
-      cases h : b4
-      · rfl
-      · exact absurd (hbiff.1 h) hd
-    have h2 := hkeep hb4
-    subst h2
-    obtain ⟨saved, savedRead⟩ := Option.isSome_iff_exists.mp hdue.2.2
-    have present : rowR1.reopen.saved = some saved := by
-      rw [marked_restore_saved hk hmark]
-      exact savedRead
-    obtain ⟨mask, actual, _⟩ :=
-      TcpLayerTopTimersTickRto.restore_time_wait_spec bR bM eR eM rowR1 saved present
-    have restored := ok_inj (hres.symm.trans actual)
-    have hta : row2.timers.ack = seq.FAR := by rw [restored]; exact hNONE.1
-    have htp : row2.timers.persist = seq.FAR := by rw [restored]; exact hNONE.2.1
-    have hwv : row2.timers.wake.val = min row2.timers.retransmit.val
-        (min row2.timers.ack.val (min row2.timers.time_wait.val
-          (min row2.timers.persist.val row2.timers.idle.val))) := by
-      rw [restored]
-      change saved.timers.time_wait.val = min conn.Timers.NONE.retransmit.val
-        (min conn.Timers.NONE.ack.val (min saved.timers.time_wait.val
-          (min conn.Timers.NONE.persist.val conn.Timers.NONE.idle.val)))
-      simp only [hNONE.1, hNONE.2.1, hNONE.2.2.1, hNONE.2.2.2.2]
-      have bound := TcpLayerTopTimersTickRow.u64_val_le_far saved.timers.time_wait
-      omega
-    exact htail hta htp hwv
 
 end TcpLayerTopTimersTickReturnRun
