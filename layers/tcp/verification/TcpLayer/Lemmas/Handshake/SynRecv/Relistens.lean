@@ -74,6 +74,21 @@ theorem hard_icmp_role_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
   rw [same]
   cases row.incarnation.opened <;> cases TcpLayerReturnsToListen.noFin row <;> rfl
 
+/-- An open passive row with no FIN returns to its listener, including
+when it inherited the TIME-WAIT sequence floor. -/
+theorem relistens_of_passive_row (matched : RowMatchesInc lwB lwE l nm row inc)
+    (synRcvd : row.state = .SynReceived)
+    (wire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log)
+    (returns : TcpLayerReturnsToListen.returnsToListen row = true) :
+    relistens inc.agreed inc.proto = true := by
+  have live : HasFourTuple row.state := by rw [synRcvd]; trivial
+  have starting : phase inc.agreed inc.proto = .synReceived := by
+    rw [matched.phase_eq]; unfold rowPhase; rw [synRcvd]
+  obtain ⟨passive, fin⟩ := (TcpLayerReturnsToListen.returnsToListen_iff row).mp returns
+  have opened := (matched.syn_recv_passive synRcvd).mpr (Or.inl passive)
+  simp [relistens, starting, opened, closeRequestedIn_of_row matched live wire,
+    TcpLayerReturnsToListen.noFin, fin]
+
 /-- On a matched SYN-RECEIVED row, the spec's `relistens` is the native
 decision: reopened from TIME-WAIT, or `returns_to_listen`. -/
 theorem relistens_of_row (matched : RowMatchesInc lwB lwE l nm row inc)

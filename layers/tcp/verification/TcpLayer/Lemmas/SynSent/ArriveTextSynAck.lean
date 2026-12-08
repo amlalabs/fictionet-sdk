@@ -110,7 +110,7 @@ theorem reset_closes {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
     (hst : c.incarnation.state = .SynSent)
     (h : arrive.Conn.reset iR iM eR eM c = ok c') : c'.incarnation.state = .Closed := by
-  simpa only [TcpLayerArrive.resetStateAfter, hst] using
+  simpa only [TcpLayerArrive.resetStateAfter, hst, Bool.false_and, Bool.false_eq_true, ↓reduceIte] using
     TcpLayerArrive.reset_state iR iM eR eM c c' h
 
 theorem refresh_cold_mask_preserves {B E : Type} (iR : core.convert.AsRef B (Slice U8))

@@ -1768,6 +1768,15 @@ private theorem current_append_add : ∀ (before after : List (Inc Message)) (c 
     rw [← hcons]
     exact current_append_add before after c k hk
 
+/-- A connection's recorded offset selects its carried history and the
+prefix of its own events before that offset. -/
+theorem current_incPriorLens {xs : List (Inc Message)} {c : Inc Message} {prior k : Nat}
+    (atPrior : prior ∈ incPriorLens xs c) (within : k < c.own.length) :
+    current xs (prior + k) = some (c, c.carried ++ c.own.take k) := by
+  obtain ⟨before, after, split, offset⟩ := incPriorLens_go_split xs 0 c prior atPrior
+  rw [split, offset]
+  exact current_append_add before after c k within
+
 private theorem hostStaleOffer_one_record_agree {nm : Nat} {tl : List (Tagged Message)}
     {cs : Nat → List (Inc Message)}
     (hvalid : ∀ c ∈ cs nm, ∃ net, ValidTraceUntimed cfgOf secret net tolPpm c.agreed c.proto) :
@@ -1809,12 +1818,11 @@ private theorem hostStaleOffer_one_record_agree {nm : Nat} {tl : List (Tagged Me
               prior + ownEvIdx := by
             rw [htake_eq, subLog_conn, List.length_take]
             exact Nat.min_eq_left (Nat.le_of_lt hlt_tl)
-          obtain ⟨before, after, hcs_sp, hp_eq⟩ := incPriorLens_go_split (cs nm) 0 c prior hpr
           obtain ⟨hown_lt, hown_ent⟩ := evIdxOfEntry_spec c.own (i - (entries c.carried).length) ownEvIdx hev
           have hcur : current (cs nm) (subLog nm ((tl.map (HostEv.conn nm)).take (prior + ownEvIdx))).length =
               some (c, c.carried ++ c.own.take ownEvIdx) := by
-            rw [hsub_len, hcs_sp, hp_eq]
-            exact current_append_add before after c ownEvIdx hown_lt
+            rw [hsub_len]
+            exact current_incPriorLens hpr hown_lt
           unfold recordAt stateOf at hlist
           rw [← hlr_eq, hcur] at hlist
           have hent_eq : entries (c.carried ++ c.own.take ownEvIdx) = (entries c.log).take i := by
@@ -2454,6 +2462,23 @@ theorem hostHandedOff_eq_true_iff {log : List (HostEv Message)}
       ∀ prior ∈ incPriorLens (cs nm) c, hostHandedOffAtOffset log cs nm prior c = true := by
   unfold hostHandedOff
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, List.all_eq_true]
+
+/-- The recipient was listening immediately before the SYN that opened
+this incarnation. The prefix is taken from the recipient's own history. -/
+theorem hostHandedOff_listen_prefix {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    {nm : Nat} {c : Inc Message} (handed : hostHandedOff log cs nm c = true) :
+    ∃ k r m, c.own[k]? = some (.entry (.received r m)) ∧ r.d.action = .process ∧
+      let pre := c.carried ++ c.own.take k
+      ended (proj (entries pre)) = false ∧
+        phase c.agreed (proj (entries pre)) = .start ∧ listens pre = true := by
+  obtain ⟨nonempty, every⟩ := hostHandedOff_eq_true_iff.mp handed
+  obtain ⟨prior, member⟩ := List.exists_mem_of_ne_nil nonempty
+  obtain ⟨_, _, _, _, _, _, y, r, m, k, _, _, _, _, _, _, _, receives, _, _, _, process, _, _,
+    within, own, pre, before, active, starting, listening⟩ :=
+    hostHandedOffAtOffset_eq_true_iff.mp (every prior member)
+  rw [current_incPriorLens member within, Option.some.injEq, Prod.mk.injEq] at before
+  obtain ⟨_, rfl⟩ := before
+  exact ⟨k, r, m, own.trans (congrArg some receives), process, active, starting, listening⟩
 
 theorem hostHandedOffAtOffset_of_own_nil {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm prior : Nat} {c : Inc Message}

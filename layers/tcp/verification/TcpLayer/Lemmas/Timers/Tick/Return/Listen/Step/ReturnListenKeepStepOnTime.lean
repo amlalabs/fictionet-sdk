@@ -332,10 +332,8 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     finite oldest logicalClock preCount hr2.2.1
   have hut_false := TcpLayerTopTimersTickReturnRfc.hut_false_of_idleNoClose now hm hst huna_iss
     (Nat.le_of_lt hmax) (span_of_room b6) a12 a13 (fun hon => (hold.idle_deadlines_exact.2.2.2.1 hon).2) hno
-  have relisten : relistens inc.agreed inc.proto = true := by
-    rw [relistens_of_row hm hst
-      (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hnm hmem), htw, hback]
-    rfl
+  have relisten := relistens_of_passive_row hm hst
+    (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hnm hmem) hback
   refine ⟨pre, inc, net, hcs, hm, hnet, htr0, htw, hnreop, hlistens, hprojlc, haw_l, hph,
     fun fresh => ?_⟩
   obtain ⟨htr', hno', _, _⟩ := TcpLayerTopTimersTickReturnRfc.return_entries_rfc now fresh
