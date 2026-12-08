@@ -261,7 +261,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           chosen, postReads, postRows, postNotBefore, postDue, otherRecords,
           pre0, inc0, lastOld, Or.inr ⟨htw, lastNew⟩⟩)
       (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := [x0]) (recordsFit := timing)
-      (stillReopen := fun _ => by rw [hrow1]; change r2.reopen = row.reopen; rw [hr2eq]; exact keptIdleFields.reopen)
+      (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
 (ordinary := by
   intro n tag u member impossible
   have hm : HostEv.conn n tag ∈ [HostEv.conn nm x0] := member

@@ -230,7 +230,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (hrmi.pair_eq hft) (hRows.reopen_no_syn_data _ hnm) (hRows.listen_start_clean _ hnm)
     (hRows.all_syns_ws _ hnm inc hmem) hrmi.not_ended hlat hhost_t hE
     (proj_closeEntries now.val adv fresh expired cause r) hcause notHard hnet htr' hno' hret' hact' hRows.handOffs_complete notHandOff
-  refine ⟨_, _, hR', fun n hn => by simp [csAppend, hn], ⟨pre, inc, hcs, by simp [csAppend], rfl, rfl, rfl, rfl⟩, hcar', hls', hws',
+  refine ⟨_, extendMany inc ((closeEntries now.val adv fresh expired cause r).map Ev.entry), hR', fun n hn => by simp [csAppend, hn], ⟨pre, inc, hcs, by simp [csAppend], rfl, rfl, rfl, rfl⟩, hcar', hls', hws',
     by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hst h0, ?_⟩
   · intro hclk' hq' hrows'
     have hact0 : ActiveRowInc mem laws s cs l at_ row inc := ⟨hslot, hlive, hlast, hrmi⟩

@@ -231,7 +231,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (s := s) (s' := raiseFlags row1 { s with rows := back (some row1) })
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
       (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)
-      (stillReopen := fun _ => by rw [hrow1]; change r2.reopen = row.reopen; rw [hr2eq]; exact keptIdleFields.reopen)
+      (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
 (ordinary := by
   intro n tag u member impossible
   have hm : HostEv.conn n tag ∈ [HostEv.conn nm tag0] := member
