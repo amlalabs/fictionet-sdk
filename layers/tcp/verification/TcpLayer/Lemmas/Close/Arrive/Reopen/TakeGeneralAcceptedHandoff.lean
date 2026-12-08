@@ -1,0 +1,218 @@
+import TcpLayer.Effect.Arrive.CloseRow
+import TcpLayer.Effect.Conn.EndTimeWait
+import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerTopCloseArriveReopen
+
+variable {M B E R O : Type}
+variable (mem : memory.Memory M B E R O)
+
+/-- The selected listener read after the donor is closed, followed by the
+two observable slot writes and the floor carried into SYN-RECEIVED. -/
+structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (ce : Bool) (clock : U64) (previous next closed accepted : conn.Conn B E) : Prop where
+  native : TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock (.Row listener) final
+  distinct : listener ≠ donor
+  donor_read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows donor =
+    ok (some closed)
+  donor_closed : closed.incarnation.state = .Closed
+  donor_report : closed.reports.close = .Normal
+  donor_generation : closed.generation = previous.generation
+  listener_read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows listener =
+    ok (some accepted)
+  listener_state : accepted.incarnation.state = .SynReceived
+  listener_generation : accepted.generation = next.generation
+  listener_inherits : accepted.reopen = { from_tw := true, prev_max := previous.incarnation.send.max }
+  count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count final.rows =
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows
+  unchanged : ∀ other, other ≠ donor → other ≠ listener →
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows other =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows other
+  reports : final.reports_owed = true
+
+/-- The host selects the listener using its Timestamp offer and its send-room
+check. The two reads still refer to the rows before the donor closes. -/
+theorem time_wait_handoff_accepts {host : Tcp M B E R O} {donor listener : Usize}
+    {net : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {previous next : conn.Conn B E}
+    (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
+    (donorState : previous.incarnation.state = .TimeWait)
+    (findListener : Tcp.find_for_with true mem host net decoded.fields.source_port
+      decoded.fields.destination_port = ok (some listener))
+    (listenerRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows listener = ok (some next))
+    (fresh : arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg next.settings.offer_timestamps = ok true)
+    (sendRoom : Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 =
+      ok false) :
+    Tcp.time_wait_handoff mem host donor net decoded.fields.source_port decoded.fields.destination_port
+      seg decoded.options.mss 0#u32 = ok (.Ok (next.settings.offer_timestamps, some listener)) := by
+  rw [TcpEffect.time_wait_handoff_eq]
+  simp only [syn, ↓reduceIte, donorRead, bind_ok, donorState, findListener, listenerRead, fresh,
+    sendRoom, Bool.false_eq_true]
+
+/-- The listener clock advances before the SYN is taken. Its wake is disarmed,
+so the packet runs the ordinary native listener arrival. -/
+private theorem arrive_on_listener {next accepted : conn.Conn B E} {key : Array U8 32#usize}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ce offers : Bool}
+    {clock : U64} {ends : conn.Ends}
+    (listenerState : next.incarnation.state = .Listen)
+    (wake : next.incarnation.timers.wake = seq.FAR)
+    (clockLe : next.now.val ≤ clock.val)
+    (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (listenRun : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { next with now := clock } key decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted seg ends clock = ok (.None, accepted)) :
+    arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      next key decoded seg bytes net decoded.fields.source_port decoded.fields.destination_port
+      ce offers clock = ok (.None, accepted) := by
+  rw [TcpEffect.arrive_row_with_eq]
+  have clockRead : (if clock > next.now then (ok clock : Result U64) else ok next.now) = ok clock := by
+    split
+    · rfl
+    · congr 1
+      exact UScalar.eq_of_val_eq (Nat.le_antisymm clockLe (Nat.le_of_not_gt ‹_›))
+  rw [clockRead, bind_ok, wake, TcpLayerTier1.reached_far, bind_ok]
+  simpa only [Bool.false_eq_true, ↓reduceIte, bind_ok, listenerState, readEnds] using listenRun
+
+/-- Close the donor, then take the SYN on the listener and attach the donor's
+previous send maximum to the newly accepted row. -/
+theorem accepted_handoff (laws : TcpStorageLaws mem)
+    {host : Tcp M B E R O} {donor listener : Usize} {previous next accepted : conn.Conn B E}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {ce : Bool} {clock : U64}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {owed : Slice Owed}
+    {ends : conn.Ends}
+    (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
+    (donorState : previous.incarnation.state = .TimeWait)
+    (listenerRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows listener = ok (some next))
+    (listenerState : next.incarnation.state = .Listen)
+    (routed : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
+      decoded.fields.destination_port seg decoded.options.mss 0#u32 =
+      ok (.Ok (next.settings.offer_timestamps, some listener)))
+    (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref host.owed = ok owed)
+    (room : host.owed_len = Slice.len owed →
+      Tcp.row_would_owe_reset mem host listener seg = ok false ∧
+      Tcp.listen_syn_would_owe_reset mem host listener seg decoded.options.mss = ok false)
+    (listenerWake : next.incarnation.timers.wake = seq.FAR)
+    (listenerClock : next.now.val ≤ clock.val)
+    (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
+    (listenRun : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { next with now := clock } host.key decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted seg ends clock = ok (.None, accepted))
+    (acceptedState : accepted.incarnation.state = .SynReceived)
+    (acceptedGeneration : accepted.generation = next.generation) :
+    ∃ closed receiver final,
+      AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock previous next closed receiver := by
+  have distinct : listener ≠ donor := by
+    intro alias
+    rw [alias, donorRead] at listenerRead
+    obtain rfl := Option.some.inj (Result.ok_injective listenerRead)
+    rw [donorState] at listenerState
+    cases listenerState
+  obtain ⟨_, putDonor, read, editDonor⟩ := laws.read_row_mut host.rows donor
+  rw [donorRead] at read
+  obtain rfl := Result.ok_injective read
+  obtain ⟨closed, ended, closedState, closedReport, closedGeneration⟩ :
+      ∃ closed, conn.Conn.end_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst previous = ok closed ∧
+        closed.incarnation.state = .Closed ∧ closed.reports.close = .Normal ∧
+        closed.generation = previous.generation := by
+    rw [TcpEffect.end_time_wait_eq, TcpEffect.close_row_eq]
+    exact ⟨_, rfl, rfl, rfl, rfl⟩
+  let afterDonor := { host with reports_owed := true, rows := putDonor (some closed) }
+  obtain ⟨donorCount, readAfterDonor⟩ := laws.write_row_mut host.rows donor previous putDonor editDonor closed
+  have keptListener : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row afterDonor.rows listener =
+      ok (some next) := by
+    dsimp only [afterDonor]
+    rw [readAfterDonor, if_neg distinct]
+    exact listenerRead
+  obtain ⟨_, putListener, read, editListener⟩ := laws.read_row_mut afterDonor.rows listener
+  rw [keptListener] at read
+  obtain rfl := Result.ok_injective read
+  have arrival := arrive_on_listener mem listenerState listenerWake listenerClock readEnds listenRun
+  obtain ⟨mask, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    { accepted with reopen := { from_tw := true, prev_max := previous.incarnation.send.max } }
+  let receiver := { accepted with
+    reopen := { from_tw := true, prev_max := previous.incarnation.send.max }
+    incarnation.cold_mask := mask }
+  have receiverState : receiver.incarnation.state = .SynReceived := acceptedState
+  obtain ⟨tos, tosRead⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    receiver 0#u64 0#u64 arrive.RST
+  have fields : TcpLayerTakeGeneral.ResetFields mem receiver tos receiver.settings.hop_limit _ :=
+    .live (by rw [receiverState]; nofun) (by rw [receiverState]; nofun) tosRead
+      (TcpLayerTopCloseSpec.reset_tsval_spec _ _ _ _ receiver)
+  let final := TcpLayerTakeGeneral.written afterDonor putListener receiver
+  have finalRows : final.rows = putListener (some receiver) := by
+    simp only [final, TcpLayerTakeGeneral.written]
+    split <;> rfl
+  obtain ⟨listenerCount, readAfterListener⟩ :=
+    laws.write_row_mut afterDonor.rows listener next putListener editListener receiver
+  refine ⟨closed, receiver, final, {
+    native := ?_
+    distinct := distinct
+    donor_read := ?_
+    donor_closed := closedState
+    donor_report := closedReport
+    donor_generation := closedGeneration
+    listener_read := ?_
+    listener_state := receiverState
+    listener_generation := acceptedGeneration
+    listener_inherits := rfl
+    count := ?_
+    unchanged := ?_
+    reports := ?_ }⟩
+  · exact .taken routed view (by simpa only [TcpLayerTakeGeneral.handoffSlot] using room)
+      (.live rfl editDonor ended)
+      (.live editListener arrival (.synRecv _ rfl acceptedState refresh) fields (.none rfl))
+  · rw [finalRows, readAfterListener, if_neg (Ne.symm distinct)]
+    exact (readAfterDonor donor).trans (if_pos rfl)
+  · rw [finalRows, readAfterListener, if_pos rfl]
+  · rw [finalRows, listenerCount]
+    exact donorCount
+  · intro other otherDonor otherListener
+    rw [finalRows, readAfterListener, if_neg otherListener]
+    exact (readAfterDonor other).trans (if_neg otherDonor)
+  · simp only [final, TcpLayerTakeGeneral.written]
+    split <;> rfl
+
+/-- The accepted handoff is the result of the original packet's native run,
+with its clock, decode and first lookup in their original order. -/
+theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R O}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {now clock : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {donor listener : Usize} {previous next closed accepted : conn.Conn B E}
+    (clockRead : Tcp.step_clock mem host now = ok (clock, clocked))
+    (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (keep : syn_ignored seg.flags syns net = ok false)
+    (findDonor : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
+      ok (some donor))
+    (tick : Tcp.tick_row_for_take mem clocked donor clock = ok (false, stepped))
+    (acceptedRun : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
+      previous next closed accepted) :
+    Tcp.take_general mem host net bytes syns ce now = ok (.Row listener, final) :=
+  TcpLayerTakeGeneral.of_run mem (.kept clockRead decode segment keep (.row findDonor tick acceptedRun.native))
+
+end TcpLayerTopCloseArriveReopen
