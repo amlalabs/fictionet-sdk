@@ -282,9 +282,10 @@ theorem handoff_pair_receipt
       change total listenerPre + waiting.own.length - total listenerPre = _
       omega
     simp [position, current, listenerOpened, Conn.log_eq, List.take_append_of_le_length]
+  have empty : proj (entries waiting.log) = [] := quiet
   exact TcpLayerTopHandshakeSynRecvToListen.handoff_append_receipt rx more different close rfl
     donorCurrent selection' rfl process fresh listenerCount nextEvent listenerCurrent
-    (by rw [← Conn.proto_eq, quiet]; rfl) (by rw [← Conn.proto_eq, quiet]; rfl) passive
+    (by simpa only [empty]) (by simpa only [empty]) passive
 
 /-- Append the recipient SYN to the prefix ending in its donor close.
 The listener uses the ordinary SYN writer and completes the exact handoff. -/

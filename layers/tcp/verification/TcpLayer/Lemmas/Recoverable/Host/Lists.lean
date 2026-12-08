@@ -280,8 +280,8 @@ theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
       exact oldFloor inc read iss hiss
 
 open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv in
-/-- An ordinary host suffix keeps the donor floor of each active recipient
-whose row and incarnation still read the same handoff. -/
+/-- The prefix keeps each completed donor floor. The suffix supplies only
+the floors of the handoffs it creates. -/
 theorem handoffIsnFloor_append_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {suffix : List (HostEv Msg)}
@@ -325,6 +325,8 @@ theorem handoffIsnFloor_append_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     exact read'
   · exact newFloor i (Nat.le_of_not_lt before)
 
+open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv in
+/-- Ordinary host events carry the existing floors without introducing a donor. -/
 theorem handoffIsnFloor_append {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {suffix : List (HostEv Msg)}
