@@ -582,10 +582,7 @@ theorem synRecv_due_tick_plus_branch
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
             (recordsFit := fun cs' => cs' = records)
             (stillReopen := fun _ => fields.reopen_eq)
-            (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
-              intro _ found
-              rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
-                intro impossible <;> cases impossible))
+            (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
             (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hstSr]; intro h0; cases h0))
             hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao

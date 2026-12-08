@@ -457,10 +457,7 @@ theorem open_data_due_tick_plus
             refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
               (recordsFit := fun cs' => cs' = records)
               (stillReopen := fun _ => fields.reopen_eq)
-              (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
-                intro _ found
-                rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
-                  intro impossible <;> cases impossible))
+              (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
               (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by
                 rw [hst1]; intro htw
                 obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,

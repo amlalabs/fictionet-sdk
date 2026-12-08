@@ -1027,9 +1027,8 @@ theorem deferred_backoff_step_plus
     (recordsFit := fun records => records = cs')
     (stillReopen := fun _ => hwf.reopen)
     (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
-      intro u found
-      rw [hentriesB] at found
-      rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl))
+      rw [hentriesB]
+      exact TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff))
     (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
       hwf.tw_at_far)
     hRel hslot hup TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
