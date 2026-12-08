@@ -97,14 +97,11 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     (hnot_ended' : ended (({ inc with
       pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] } : Inc Msg).proto) = false)
     (htag : TagOk pair' (⟨some pair', none, .entry (.received rx more)⟩ : Tagged Msg))
-    (hok : let inc' : Inc Msg := { inc with pair := pair', agreed := agreed',
-        own := inc.own ++ [.entry (.received rx more)] }
-      let cs' := fun n => if n = nm then init ++ [inc'] else cs n
-      let received := HostEv.conn nm ⟨some pair', none, .entry (.received rx more)⟩
-      inc'.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ [received]) cs' nm inc')
-        (hostHandedOff (log ++ [received]) cs' nm inc'))
-    (handoffs : let inc' : Inc Msg := { inc with pair := pair', agreed := agreed',
-        own := inc.own ++ [.entry (.received rx more)] }
+    (hok : ({ inc with
+      pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] } : Inc Msg).Ok
+        cfgOf secret tolPpm cfg)
+    (handoffs : let inc' : Inc Msg := { inc with
+      pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }
       HandOffsOk (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
         (fun n => if n = nm then init ++ [inc'] else cs n))
     (hev : EvOk cs log (.conn nm ⟨some pair', none, .entry (.received rx more)⟩) (cfgOf secret).dropListenSynFin)
@@ -211,8 +208,30 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       tsForNewAt cs' (log.take i) n = tsForNewAt cs (log.take i) n :=
     fun i _ n _ => ⟨congrArg (·.listening) (hrec_pre i n), (hts_pre i n).symm⟩
   have records : cs' nm = init ++ [inc'] := ite_eq_left rfl
+  have contextual : inc'.Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer (log ++ [.conn nm x]) cs' nm inc')
+      (hostHandedOff (log ++ [.conn nm x]) cs' nm inc') := by
+    have appended : entries inc'.log = entries inc.log ++ [.received rx more] := by
+      change entries (inc.carried ++ (inc.own ++ [x.ev])) = _
+      rw [← List.append_assoc, entries_append_ev]
+      rfl
+    obtain ⟨net, pair, events, trace⟩ := hok
+    refine ⟨net, pair, events, (trace.replace_timestampOfferOk ?_).replace_isnClockDrivenOk
+      (fun _ => trace.isnClockDrivenOk rfl)⟩
+    apply (timestampOfferOkWith_congr (s₁ := fun _ => []) (fun i r more' atRx stale => ?_)).mp
+      trace.timestampOfferOk
+    rw [appended] at atRx
+    by_cases early : i < (entries inc.log).length
+    · rw [List.getElem?_append_left early] at atRx
+      exact (hent_ok _ (List.mem_of_getElem? atRx)).elim
+    · have bound := (List.getElem?_eq_some_iff.mp atRx).1
+      simp only [List.length_append, List.length_singleton] at bound
+      have boundary : i = (entries inc.log).length := by omega
+      change proj (entries inc.log) = [] at hproto
+      rw [appended, boundary, List.take_left, hproto] at stale
+      cases stale
   have nextOk := recReads_extendLast_preserve_init (suf := [HostEv.conn nm x]) hcs_nm records
-    (by rwa [hcs_nm]) (by rwa [hcs_nm]) hok
+    (by rwa [hcs_nm]) (by rwa [hcs_nm]) contextual
     (fun i _ _ _ _ _ _ next earlier => by
       by_contra outside
       have bound := (List.getElem?_eq_some_iff.mp next).1
