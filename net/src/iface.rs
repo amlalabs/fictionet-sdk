@@ -2069,7 +2069,7 @@ impl<'a> SocketSet<'a> {
             self.bounds.tcp_count = self.bounds.tcp_count.saturating_sub(1);
             self.settle_pending();
         } else {
-            drop(self.remove(handle));
+            self.remove(handle);
         }
     }
 
