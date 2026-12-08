@@ -91,9 +91,9 @@ theorem handoff_final_witness
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst inherited
   have receiverShape : accepted = { inherited with incarnation.cold_mask := mask } :=
     Result.ok_injective (run.listener_refresh.symm.trans refresh)
-  have endpoints : accepted.ends = previous.ends := by
-    have agrees := Result.ok_injective (listenerRun.route.symm.trans donorRoute)
-    simpa only [receiverShape, inherited, preparedShape, receiptFacts.ends_eq] using agrees
+  have endpoints : accepted.ends = previous.ends :=
+    (AcceptedHandoff.listener_ends mem run).trans
+      (listenerRun.endpoints.trans (Result.ok_injective (listenerRun.route.symm.trans donorRoute)))
   have receiverAdvice : accepted.retrans.negative_advice_owed = false := by
     simpa only [receiverShape, inherited, preparedShape] using receiptFacts.noAdvice
   have receiverReports : accepted.reports = next.reports := by
@@ -152,7 +152,7 @@ theorem handoff_final_witness
     exact handoff_listener_match distinctIds { ordinaryMatch with }
   have localFrame := TcpLayerTopHandshakeArriveListenSyn.accepted_syn_row_frame
     rows timing listenerSlot listenerState listenerRun.accept listenerRun.offset_read
-    (last := some opened) (recordId := slotRecordId listener accepted) rfl
+    (last := some opened) (recordId := slotRecordId listener accepted) (finalLog := lf) rfl
   obtain ⟨clauses, rowWf⟩ := localFrame (preparedShape ▸ finalMatch)
   have records := lastRecords_accept_syn_of_run (laws := laws) (ts_off := offset)
     (init := listenerPre) listenerState listenerRun.accept listenerRun.hasSendRoom entriesOk quiet

@@ -259,6 +259,7 @@ structure HandoffListenerPrepared (next prepared initial : conn.Conn B E)
     decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends clock = ok initial
   offset_read : ts_offset key ends = ok offset
   hasSendRoom : initial.agreed.send_mss ≠ 0#u64
+  endpoints : prepared.ends = ends
   prepared : prepared = { initial with incarnation.send_cold.ts_offset :=
     TcpLayerTopHandshakeConnSpecs.listenOffset initial offset }
 
@@ -294,7 +295,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
   obtain ⟨ends, readEnds, _, _, _⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨offset, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec host.key ends
-  obtain ⟨initial, initRun, state, generation, _⟩ :=
+  obtain ⟨initial, initRun, state, generation, endpoints, _⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_spec bR bM eR eM (bufLaw laws) nextNow decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted seg ends clock
   have stamps : seg.stamps = TcpEffect.segStamps decoded.options := by
@@ -319,7 +320,19 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
   have positive := TcpLayerTopHandshakeArriveListenSyn.accept_syn_send_mss_ne_zero bR bM eR eM
     nextNow initial decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
     seg ends clock initRun usableMss
-  exact ⟨closed, _, accepted, final, initial, ends, offset, ⟨readEnds, initRun, offsetRun, positive, rfl⟩, run⟩
+  exact ⟨closed, _, accepted, final, initial, ends, offset, ⟨readEnds, initRun, offsetRun, positive, endpoints, rfl⟩, run⟩
+
+/-- Installing the inherited sequence floor preserves the accepted tuple. -/
+theorem AcceptedHandoff.listener_ends
+    {host final : Tcp M B E R O} {donor listener : Usize}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {ce : Bool} {clock : U64}
+    {previous next closed prepared accepted : conn.Conn B E}
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted) :
+    accepted.ends = prepared.ends := by
+  obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ run.listener_refresh
+  rw [shape]
 
 /-- A positive native routing result identifies the first matching listener
 in the host log and takes the ordinary accepted SYN path. -/
