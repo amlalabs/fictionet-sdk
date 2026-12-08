@@ -294,6 +294,32 @@ theorem AcceptedHandoff.slot_other_before
   exact ⟨count, run.count.symm.trans readCount, bound,
     (run.unchanged i otherDonor otherListener).symm.trans readRow⟩
 
+/-- Each occupied result slot is the closed donor, the accepted listener, or
+an untouched slot with its original row. -/
+theorem AcceptedHandoff.slot_cases
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted) {i : Usize} {row : conn.Conn B E}
+    (slot : SlotSome mem final i row) :
+    (i = donor ∧ row = closed) ∨ (i = listener ∧ row = accepted) ∨
+      (i ≠ donor ∧ i ≠ listener ∧ SlotSome mem host i row) := by
+  have ⟨_, _, _, read⟩ := slot
+  by_cases isDonor : i = donor
+  · subst i
+    exact Or.inl ⟨rfl, Option.some.inj (Result.ok_injective (read.symm.trans run.donor_read))⟩
+  by_cases isListener : i = listener
+  · subst i
+    exact Or.inr (Or.inl ⟨rfl,
+      Option.some.inj (Result.ok_injective (read.symm.trans run.listener_read))⟩)
+  exact Or.inr (Or.inr ⟨isDonor, isListener,
+    AcceptedHandoff.slot_other_before mem run isDonor isListener slot⟩)
+
+/-- The accepted listener still owns its original host record. -/
+theorem AcceptedHandoff.listener_record_id
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted) :
+    slotRecordId listener accepted = slotRecordId listener next := by
+  simp only [slotRecordId, run.listener_generation]
+
 /-- The two host events reuse the ordinary untouched-slot frame at each record. -/
 theorem AcceptedHandoff.slot_wf_other
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
@@ -402,25 +428,19 @@ theorem AcceptedHandoff.records_after
     (unsent : prepared.send.max = prepared.send.iss) :
     TcpLayerTopRowsInvPlus.RecordsInv laws final after := by
   intro i row slot
-  by_cases isDonor : i = donor
+  rcases AcceptedHandoff.slot_cases mem run slot with
+    ⟨donorSlot, donorRow⟩ | ⟨listenerSlot, listenerRow⟩ | ⟨isDonor, isListener, oldSlot⟩
   · subst i
-    obtain ⟨_, _, _, read⟩ := slot
-    have same := Option.some.inj (Result.ok_injective (read.symm.trans run.donor_read))
     subst row
     exact TcpLayerTopRowsInvPlus.LastRecords.of_closed run.donor_closed
-  · by_cases isListener : i = listener
-    · subst i
-      obtain ⟨_, _, _, read⟩ := slot
-      have same := Option.some.inj (Result.ok_injective (read.symm.trans run.listener_read))
-      subst row
-      have sameRecord : slotRecordId listener accepted = slotRecordId listener next := by
-        simp only [slotRecordId, run.listener_generation]
-      rw [sameRecord]
-      exact TcpLayerTopRowsInvPlusArrive.lastRecords_finish_listener_handoff
-        ordinary run.prepared_state unsent run.listener_refresh
-    · rw [otherRecords _ (TcpLayerTopFrameHost.other_id_ne i row isDonor)
-        (TcpLayerTopFrameHost.other_id_ne i row isListener)]
-      exact before i row (AcceptedHandoff.slot_other_before mem run isDonor isListener slot)
+  · subst i
+    subst row
+    rw [AcceptedHandoff.listener_record_id mem run]
+    exact TcpLayerTopRowsInvPlusArrive.lastRecords_finish_listener_handoff
+      ordinary run.prepared_state unsent run.listener_refresh
+  · rw [otherRecords _ (TcpLayerTopFrameHost.other_id_ne i row isDonor)
+      (TcpLayerTopFrameHost.other_id_ne i row isListener)]
+    exact before i row oldSlot
 
 /-- The fresh two-event suffix supplies the inherited floor at its one
 possible handoff index. The earlier indices keep their existing proof. -/
