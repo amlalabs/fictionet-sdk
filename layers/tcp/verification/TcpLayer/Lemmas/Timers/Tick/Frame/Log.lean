@@ -416,7 +416,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     reopen_no_syn_data := hnsd
     listen_start_clean := hlsc
     all_syns_ws := hasw
-    slot_wf := by rw [hid]; exact hnw.slot_wf
+    slot_wf := hnw.slot_wf
     closed_inc_ended := by
       rw [hid]
       intro notOwned
