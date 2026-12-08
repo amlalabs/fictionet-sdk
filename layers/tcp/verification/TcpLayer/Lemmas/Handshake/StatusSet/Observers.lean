@@ -180,10 +180,6 @@ theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (
   | true => simp [his, List.append_assoc]
   | false => simp [his]
 
-theorem mem_entries_listenCarried {M : Type} (a : Agreed) (xs : List (Ev M)) (e : Entry M)
-    (he : e ∈ entries (listenCarried a xs)) : e ∈ entries xs :=
-  Uniq.mem_entries_listenCarried he
-
 theorem connectionLive_of_listening {M : Type} (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (hl : listening tr = true) :
     connectionLive a tr reopened = true := by

@@ -30,7 +30,7 @@ namespace TcpLayerTopTimersAuxRfc
 `.received`/`.lossDetected` indices is unchanged. -/
 theorem endpointTraceUntimed_and_noPending_snoc_aux
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
-    {offer : Nat → List (Option Bool) := fun _ => []} {handed : Bool := false}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (kind : TimerAuxEntry)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)

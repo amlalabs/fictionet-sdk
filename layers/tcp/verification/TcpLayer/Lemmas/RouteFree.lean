@@ -280,14 +280,13 @@ private theorem linked_routeFree {Secret : Type}
       IncReopens cfgOf secret tolPpm cs →
       (∀ c ∈ cs, c.Ok cfgOf secret tolPpm cfg (offers c) (handed c)) →
       (∀ c ∈ cs, ∀ y ∈ entries c.own, RouteFreeEntry y) →
-      (∀ pb, b = some pb → ∀ y ∈ entries pb.log, RouteFreeEntry y) →
       (∀ c0 r, cs = c0 :: r → ∀ y ∈ entries c0.carried, RouteFreeEntry y) →
       ∀ c ∈ cs, ∀ y ∈ entries c.log, RouteFreeEntry y := by
   intro cs
   induction cs with
-  | nil => intro _ _ _ _ _ _ _ _ hc; cases hc
+  | nil => intro _ _ _ _ _ _ _ hc; cases hc
   | cons c rest ih =>
-    intro b hlink hreop hok hown hb hcar
+    intro b hlink hreop hok hown hcar
     have hc_log : ∀ y ∈ entries c.log, RouteFreeEntry y := by
       intro y hy
       unfold Conn.log at hy
@@ -304,7 +303,7 @@ private theorem linked_routeFree {Secret : Type}
         refine ih (some c) hlink.2 hreop.2
           (fun x hx => hok x (List.mem_cons_of_mem _ hx))
           (fun x hx => hown x (List.mem_cons_of_mem _ hx))
-          (fun pb hpb => by cases hpb; exact hc_log) ?_ targ hr
+          ?_ targ hr
         intro c0 r0 heq y hy
         cases heq
         have hfol := hlink.1.2.2
@@ -398,7 +397,7 @@ theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig
     exact tagged_routeFree below above (TcpLayerTopRecoverable.mem_subLog hx0)
       (fun haddr => ⟨d.pair, hok_tag.2.1 haddr⟩)
   refine linked_routeFree (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
-    (cs nm) none hlink hreop hok hown (fun _ h => by cases h) ?_
+    (cs nm) none hlink hreop hok hown ?_
   intro c' r' heq
   rw [hcs] at heq
   cases heq
