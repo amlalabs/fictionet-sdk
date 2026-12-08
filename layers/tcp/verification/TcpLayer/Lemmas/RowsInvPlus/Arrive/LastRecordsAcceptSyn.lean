@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.Over
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
@@ -42,6 +43,7 @@ import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.RowsInvPlus.Accept.CrossingSynSentExtraOfFresh
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.ArriveOblRecordsOfRowsSame
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -411,6 +413,58 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact synRecvLost_of_fresh (by rw [hproto']; rfl)
       (by rw [hproto']; exact synLost_single _) 
 
+/-- `RowSackCong` for the accepted `SYN-RECEIVED` row (`sacked.len = 0`). -/
+theorem rowSackCong_accept_syn {row row' : conn.Conn Bf Rn}
+    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
+    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32} {inc' : Inc Msg} {rx : Rx}
+    (hacc : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row mss ws sack_perm sg ends eff = ok row')
+    (hproto' : inc'.proto = [.received rx]) :
+    RowSackCong (runsLaw laws)
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
+  obtain ⟨actual, ⟨hrun, _, _, _, _, _, _, _, _, _, _, _, _, _, huna0, _, hmax0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hsk_len, _⟩, _, _⟩ :=
+    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) row mss ws sack_perm sg ends eff
+  rw [hacc] at hrun; obtain rfl := ok_inj hrun
+  exact RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hmax0, huna0]))) (by change row'.sacked.len.val = 0; rw [hsk_len]; rfl)
+    (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by
+      change sackAgreed inc'.proto = false
+      rw [hproto']
+      exact TcpLayerTopRowSackMerge.sackAgreed_received rx))
+
+/-- `RowPathCong` for the accepted `SYN-RECEIVED` row (`RowPathCong.fresh`). -/
+theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
+    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
+    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
+    {rx : Rx} {inc' : Inc Msg}
+    (hacc : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row mss ws sack_perm sg ends eff = ok row')
+    (hproto' : inc'.proto = [.received rx]) :
+    RowPathCong
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
+  obtain ⟨actual, ⟨hrun, -⟩, -, hcold, -⟩ :=
+    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) row mss ws sack_perm sg ends eff
+  rw [hacc] at hrun; obtain rfl := ok_inj hrun
+  have hfar : ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } :
+      conn.Conn Bf Rn).send_cold.path_mss = seq.FAR := by
+    change row'.send_cold.path_mss = seq.FAR
+    rw [hcold]; simp [conn.SendCold.EMPTY_eq]
+  exact TcpLayerTopRowPath.RowPathCong.fresh hfar (fun cfg => by
+    rw [hproto']
+    simpa using TcpLayerTopRowPath.pathLimit_append_quiet cfg [] [.received rx]
+      (fun e he _ _ => by simp at he; subst he; exact ⟨nofun, nofun⟩))
+
 /-- `RowRecords` for the accepted `SYN-RECEIVED` row. -/
 theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
@@ -512,8 +566,13 @@ theorem lastRecords_finish_listener_handoff {accepted recipient : conn.Conn Bf R
   rw [shape]
   refine records.of_kept (fun _ _ ⟨recovery, reads, path, sack⟩ => ?_)
   refine ⟨rowRecovery_frame recovery [] (by rr_parts_by []) RFld.all
-      (fun f _ => RFld.logKept_same rfl f) (by rr_fields), ?_, path, sack⟩
+      (fun f _ => RFld.logKept_same rfl f) (by rr_fields), ?_,
+    path.of_same (RowPathCong.same_state rfl) rfl rfl rfl rfl (fun _ => rfl), sack⟩
   exact { reads with
+    syn_sent := fun synSent => by
+      change accepted.state = .SynSent at synSent
+      rw [state] at synSent
+      cases synSent
     reopened_settled := reopenedSettled_of_not_awaited (reads.unsent_crossing state unsent)
     isn_due_passive := isnDuePassive_of_reopened rfl }
 

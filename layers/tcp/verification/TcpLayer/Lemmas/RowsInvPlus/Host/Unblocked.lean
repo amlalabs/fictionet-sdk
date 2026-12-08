@@ -187,7 +187,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (fun i row' inc active => by
       obtain ⟨row, rfl, old⟩ := hact_back i row' inc active
       obtain ⟨_, _, walked⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
-      exact ⟨row, old, TcpLayerTopTimersDeferred.walkRow_id i, by rw [walked]⟩)
+      exact ⟨row, old, TcpLayerTopTimersDeferred.walkRow_id b row i, by rw [walked]⟩)
   have hNB' : NotBeforeInv mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     { rto_floor := fun i row' inc ha => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
