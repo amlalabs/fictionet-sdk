@@ -2850,7 +2850,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
     case inr.inr.inr.inr.inr.inr.inr.inr.inr.inl =>
       simp only [log, hoClampLog, wrapTwInc, wrapTwPreEntries] at hj hev
       obtain ⟨rfl, rfl⟩ := HostEv.conn.inj (Option.some.inj hj)
-      obtain rfl : (60 : Nat) = t := by injection hev
+      obtain rfl : (60 : Nat) = t := by cases hev; rfl
       refine ⟨wrapTwInc, wrapTwPreEntries.map Ev.entry, hcur_tw, ?_, fun _ => ?_⟩
       · refine ⟨⟨some addr1, 12345, none⟩, ?_, by simp [Awaits.takes, p1, wrapTwInc]⟩
         have allNames : names (log.take 9) = [0, 0, 1, 1, 1, 1, 1, 1, 1] := rfl
@@ -2891,10 +2891,9 @@ private theorem ord_hostHandedOff_false (rx : Rx) (iss : UInt32) :
   intro h
   rw [hostHandedOff_singleton_iff (ordLog rx iss) (ordCs rx iss) 0 (hoNewInc rx iss) rfl,
     hostHandedOffAtOffset_eq_true_iff] at h
-  obtain ⟨i, _, x, t, _, _, _, _, _, _, _, _, _, hx, -⟩ := h
-  match i with
-  | 0 | 1 | 2 | 3 => simp [ordLog, hoNewInc, hoListenerEvs, evOpenPassiveTag] at hx
-  | i + 4 => simp [ordLog, hoNewInc, hoListenerEvs] at hx
+  obtain ⟨i, nm, x, _, _, _, _, _, _, _, other, _, atEvent, -⟩ := h
+  obtain ⟨entry, _, tagged⟩ := List.mem_map.mp (List.mem_of_getElem? atEvent)
+  exact other (HostEv.conn.inj tagged).1.symm
 
 /-- **Witness 2 (Ordinary passive open: clock-key formula still binds).**
 Without a hand-off, `hostHandedOff = false`: the clock-formula ISS (`(0xFFFFFFFF : UInt32)`
@@ -2917,8 +2916,8 @@ theorem ordinary_passive_open_isn_formula_binds :
   · intro _ pe hpe
     have hpre : entries incGood.log =
         [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
-         .received rx recvMore1, .sent (hoSynAckAt 60 (0xFFFFFFFF : UInt32)) sendMore1] := by
-      simp [incGood, hoNewInc, hoListenerEvs, evOpenPassiveTag, entries]
+         .received rx recvMore1, .sent (hoSynAckAt 60 (0xFFFFFFFF : UInt32)) sendMore1] :=
+      hoNewInc_entries rx (0xFFFFFFFF : UInt32)
     rw [hpre] at hpe
     simp [prefixes, prefixesAux] at hpe
     rcases hpe with rfl | rfl | rfl | rfl
@@ -2929,8 +2928,8 @@ theorem ordinary_passive_open_isn_formula_binds :
   · have hb := (h hfb) rfl (entries incBad.log |>.take 3, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1) (by
       have hpre : entries incBad.log =
           [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
-           .received rx recvMore1, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1] := by
-        simp [incBad, hoNewInc, hoListenerEvs, evOpenPassiveTag, entries]
+           .received rx recvMore1, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1] :=
+        hoNewInc_entries rx 1
       rw [hpre]
       simp [prefixes, prefixesAux])
     dsimp only at hb
@@ -3042,8 +3041,8 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
     | 9 =>
       simp [misPairLog, wrapTwInc, wrapTwPreEntries] at hi1
       rcases hi1 with ⟨-, rfl⟩
-      rw [← hy_p] at hc_p
-      exact p1_ne_p2 hc_p
+      have pair := Option.some.inj hy_p
+      exact p1_ne_p2 (hc_p.trans pair.symm)
     | 10 | 11 | i + 12 =>
       simp [misPairLog, wrapTwInc, wrapTwPreEntries] at hi
       try (rcases hi with ⟨-, rfl⟩; cases hx)
@@ -3076,8 +3075,7 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
       intro h
       have := congrArg (fun z => z.own.length) h
       simp [scopedHandedInc, laterInc, hoListenerEvs] at this
-    simp [scopedCs, incPriorLens, incPriorLens.go, beq_false_of_ne hne, scopedHandedInc,
-      hoListenerEvs, laterInc]
+    simp [scopedCs, incPriorLens, incPriorLens.go, Ne.symm hne, scopedHandedInc, hoListenerEvs]
   have h4 : hostHandedOff scopedLog scopedCs 0 laterInc = false := by
     apply Bool.eq_false_iff.mpr
     intro h
@@ -3107,8 +3105,8 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
     have hb := (hisn h4) rfl (entries laterInc.log |>.take 3, .sent (hoSynAckAt 70 (1 : UInt32)) sendMore1) (by
       have hpre : entries laterInc.log =
           [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
-           .received (hoSynAt 70) recvMore1, .sent (hoSynAckAt 70 (1 : UInt32)) sendMore1] := by
-        simp [laterInc, hoListenerEvs, evOpenPassiveTag, entries]
+           .received (hoSynAt 70) recvMore1, .sent (hoSynAckAt 70 (1 : UInt32)) sendMore1] :=
+        hoNewInc_entries (hoSynAt 70) 1
       rw [hpre]
       simp [prefixes, prefixesAux])
     dsimp only at hb
