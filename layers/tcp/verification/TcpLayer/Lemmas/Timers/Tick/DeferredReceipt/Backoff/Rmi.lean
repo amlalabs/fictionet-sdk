@@ -68,8 +68,7 @@ open TcpLayerTopTimersTickRto (clearLimitedTransmit rtoExpiryCount rtoExpiryCoun
 open TcpLayerTopTimersTickRtoShape (RtoR2Hit RtoR1Due)
 open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
-open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped
-  marked_restore_saved)
+open TcpLayerTopTimersTickReturnRun (R1Hit R2Hit R1Marked TwDue tick_tail_stopped)
 open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2Hit)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
