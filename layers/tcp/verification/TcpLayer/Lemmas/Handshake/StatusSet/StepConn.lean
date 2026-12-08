@@ -663,6 +663,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       have countBound : count < TcpLayerTopRecoverable.total init + inc.own.length := length ▸ bound
       have newRead := TcpLayerTopRecoverable.incAt_snoc_of_lt init inc' count
         (by dsimp only [inc']; simp only [List.length_append, List.length_singleton]; omega)
+      change incAt (cs' nm) count = some inc' at chosen
       rw [records, newRead] at chosen
       have lastOffset : ¬ count < TcpLayerTopRecoverable.total init := by
         intro early
@@ -673,7 +674,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
           ite_eq_right lastOffset]
       exact ⟨i, row, inc, ⟨hslot, hne_cl, hinc_last, hrm⟩, hslot_id_eq, hpres.reopen,
         by rw [hinc'_proto], oldRead⟩
-    · rw [others (hslot_ne_nm j rj different oldActive.1)] at chosen
+    · change incAt (cs' (slotRecordId j rj)) count = some c0 at chosen
+      rw [others (hslot_ne_nm j rj different oldActive.1)] at chosen
       exact ⟨j, rj, c0, oldActive, rfl, rfl, rfl, chosen⟩
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by as_aux_lemma =>
     refine
