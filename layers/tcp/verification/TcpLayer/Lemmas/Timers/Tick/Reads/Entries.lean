@@ -213,7 +213,7 @@ theorem sndState_append_nonTxRx (a : Agreed) (p : List Event) :
 
 theorem proto_extendMany (c : Inc Message) (es : List (Ev Message)) :
     (extendMany c es).proto = c.proto ++ proj (entries es) := by
-  unfold Conn.proto
+  simp only [Conn.proto_eq]
   rw [show (extendMany c es).toConn.log = c.log ++ es from extendMany_log c es,
     TcpLayerTopRecoverable.entries_append]
   exact List.filterMap_append

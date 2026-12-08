@@ -1132,6 +1132,15 @@ def timeWaitSynFresh {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) (offers
         (decide (tsval = c.incarnation.ts_recent) && seqGt)
   else seqGt
 
+theorem timeWaitSynFresh_congr {B E : Type} {before after : conn.Conn B E}
+    (seg : arrive.Seg) (offers : Bool)
+    (recv : after.incarnation.recv = before.incarnation.recv)
+    (agreement : after.incarnation.agreed = before.incarnation.agreed)
+    (timestamp : after.incarnation.ts_recent = before.incarnation.ts_recent) :
+    timeWaitSynFresh after seg offers = timeWaitSynFresh before seg offers := by
+  unfold timeWaitSynFresh
+  rw [recv, agreement, timestamp]
+
 open TcpProtoSpec in
 /-- A SYN admitted by the native freshness test meets the RFC reuse test.
 The receive and timestamp projections are supplied by the row and decode relations. -/
@@ -1229,6 +1238,25 @@ def timeWaitSynScope {B E : Type} (c : conn.Conn B E) (seg : arrive.Seg) : Bool 
     !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
     !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
     !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin)
+
+theorem timeWaitSynScope_congr {B E : Type} {before after : conn.Conn B E}
+    (seg : arrive.Seg)
+    (state : after.incarnation.state = before.incarnation.state)
+    (orphaned : after.orphaned = before.orphaned)
+    (quiet : (!after.incarnation.ack_owed && decide (after.incarnation.timers.ack = seq.FAR)) =
+      (!before.incarnation.ack_owed && decide (before.incarnation.timers.ack = seq.FAR)))
+    (recv : after.recv_buffer = before.recv_buffer) (send : after.send_buffer = before.send_buffer)
+    (early : after.early = before.early) (sacked : after.sacked = before.sacked)
+    (sending : after.incarnation.send = before.incarnation.send) :
+    timeWaitSynScope after seg = timeWaitSynScope before seg := by
+  unfold timeWaitSynScope
+  rw [state, orphaned, quiet, recv, send, early, sacked, sending]
+
+theorem timeWaitSynScope_ack_inactive {B E : Type} {row : conn.Conn B E} {seg : arrive.Seg}
+    (eligible : timeWaitSynScope row seg = true) :
+    row.ack_owed = false ∧ row.timers.ack = seq.FAR := by
+  simp only [timeWaitSynScope, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at eligible
+  tauto
 
 /-- The native TIME-WAIT classifier distinguishes rows that cannot reuse the
 connection from an eligible bare SYN that is fresh or stale. -/

@@ -65,6 +65,12 @@ def dist (B s : Nat) : Nat := (s + 4294967296 - B % 4294967296) % 4294967296
 def lifted (B s : Nat) : Nat :=
   if dist B s < 2147483648 then B + dist B s else B + dist B s - 4294967296
 
+theorem lifted_le_halfspace (base wire : Nat) : lifted base wire ≤ base + 2 ^ 31 := by
+  unfold lifted dist
+  have distance : (wire + 2 ^ 32 - base % 2 ^ 32) % 2 ^ 32 < 2 ^ 32 :=
+    Nat.mod_lt _ (by decide)
+  split <;> omega
+
 theorem at_next (B s : Nat) (hB : 4294967296 ≤ B) (hs : s < 4294967296) :
     lifted B s = B ↔ s = B % 4294967296 := by
   unfold lifted dist; split <;> omega

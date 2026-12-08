@@ -654,14 +654,6 @@ theorem TwPreserved.with_clock {B E : Type} {row : conn.Conn B E}
     TwPreserved row { row with now := now, owes := owes } now := by
   constructor <;> first | exact state | exact Iff.rfl | rfl | exact id
 
-theorem reopen_ack_inactive {B E : Type} {row : conn.Conn B E}
-    (seg : arrive.Seg) (eligible : TcpLayerTier1.timeWaitSynScope row seg = true) :
-    row.ack_owed = false ∧ row.timers.ack = seq.FAR := by
-  simp only [TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true,
-    Bool.not_eq_true', decide_eq_true_eq] at eligible
-  obtain ⟨⟨⟨⟨⟨⟨⟨_, quiet⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := eligible
-  exact quiet
-
 theorem TwPreserved.reopen_scope_eq {r0 r1 : conn.Conn B E} {now1 : U64}
     (pres : TwPreserved r0 r1 now1) (tw : r0.state = .TimeWait) (seg : arrive.Seg) :
     TcpLayerTier1.timeWaitSynScope r1 seg = TcpLayerTier1.timeWaitSynScope r0 seg := by
@@ -670,19 +662,13 @@ theorem TwPreserved.reopen_scope_eq {r0 r1 : conn.Conn B E} {now1 : U64}
         (!r0.incarnation.ack_owed && decide (r0.incarnation.timers.ack = seq.FAR)) := by
     apply Bool.eq_iff_iff.mpr
     simpa only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] using pres.ack_inactive
-  have state : r1.incarnation.state = r0.incarnation.state := pres.state.trans tw.symm
-  have send : r1.incarnation.send = r0.incarnation.send := pres.send
-  unfold TcpLayerTier1.timeWaitSynScope
-  rw [state, pres.orphaned, quiet, pres.recv_buffer, pres.send_buffer, pres.early, pres.sacked, send]
+  exact TcpLayerTier1.timeWaitSynScope_congr seg (pres.state.trans tw.symm)
+    pres.orphaned quiet pres.recv_buffer pres.send_buffer pres.early pres.sacked pres.send
 
 theorem TwPreserved.reopen_freshness_eq {r0 r1 : conn.Conn B E} {now1 : U64}
     (pres : TwPreserved r0 r1 now1) (seg : arrive.Seg) (offers : Bool) :
-    TcpLayerTier1.timeWaitSynFresh r1 seg offers = TcpLayerTier1.timeWaitSynFresh r0 seg offers := by
-  have recv : r1.incarnation.recv = r0.incarnation.recv := pres.recv
-  have agreed : r1.incarnation.agreed = r0.incarnation.agreed := pres.agreed
-  have recent : r1.incarnation.ts_recent = r0.incarnation.ts_recent := pres.ts_recent
-  unfold TcpLayerTier1.timeWaitSynFresh
-  rw [recv, agreed, recent]
+    TcpLayerTier1.timeWaitSynFresh r1 seg offers = TcpLayerTier1.timeWaitSynFresh r0 seg offers :=
+  TcpLayerTier1.timeWaitSynFresh_congr seg offers pres.recv pres.agreed pres.ts_recent
 
 theorem tickAck_inactive (owed : Bool) (timer now : U64) :
     let due := decide (timer.val < seq.FAR.val ∧ timer.val ≤ now.val)

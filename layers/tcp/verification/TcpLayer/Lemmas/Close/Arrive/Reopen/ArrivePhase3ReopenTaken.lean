@@ -1979,7 +1979,7 @@ theorem arrive_phase3_reopen_taken
           by rw [sendKept, unaMax],
           by rw [sendKept, sendNext, unaMax],
           by rw [recvKept]; exact hrecv_fin,
-          (htp02.ack_inactive.mpr (reopen_ack_inactive seg hcan)).1,
+          (htp02.ack_inactive.mpr (TcpLayerTier1.timeWaitSynScope_ack_inactive hcan)).1,
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).1,
           by rw [hdl_proto, recvKept]; exact (hrmi.ack_allowance_sync h4t oldNotSynSent).2.1,
           by rw [hdl_proto]; exact htp02.probes_le.trans (hrmi.alive_sync h4t).1,

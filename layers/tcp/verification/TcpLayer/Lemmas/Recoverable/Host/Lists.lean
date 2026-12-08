@@ -291,7 +291,6 @@ theorem handoffIsnFloor_append {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
             (sndState inc₀.agreed inc₀.proto).iss = none) ∧
           incAt (cs (slotRecordId j₀ row₀)) k = some inc₀) :
     HandoffIsnFloor mem laws s' cs' l' := by
-  unfold HandoffIsnFloor at floor ⊢
   intro i donor x t j row inc y active close closed _ paired chosen unsent
   have before : i < (toHostLog l).length := by
     by_contra outside

@@ -87,7 +87,7 @@ theorem no_owed_replies_of_reopen {B E : Type}
     (sent : row.send.iss.val < row.send.next.val) :
     owedReplies inc.agreed inc.proto = [] := by
   have four : HasFourTuple row.state := by rw [tw]; trivial
-  have quiet := (reopen_ack_inactive seg can).1
+  have quiet := (TcpLayerTier1.timeWaitSynScope_ack_inactive can).1
   cases read : owedReplies inc.agreed inc.proto with
   | nil => rfl
   | cons head tail =>
@@ -117,7 +117,7 @@ theorem reopen_all_acks_sent
     cases accepted : acksRx inc.agreed (inc.proto.take idx) rx tx
     · rfl
     · exact False.elim (missing ⟨k, tx, after, sent, accepted⟩)
-  obtain ⟨quiet, unarmed⟩ := reopen_ack_inactive seg can
+  obtain ⟨quiet, unarmed⟩ := TcpLayerTier1.timeWaitSynScope_ack_inactive can
   have due := (dueInv.ack_deadline_armed i row inc idx rx active read needs noAck).2.2.2
   simp [quiet, unarmed] at due
 

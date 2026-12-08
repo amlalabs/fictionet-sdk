@@ -52,10 +52,7 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
       ok_of_spec (lift_seq_spec c.incarnation.recv.next sequence (by omega))
     have upper : position.val ≤ c.incarnation.recv.next.val + 2 ^ 31 := by
       rw [positionVal]
-      unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-      have residue : (sequence.val + 2 ^ 32 - c.incarnation.recv.next.val % 2 ^ 32) % 2 ^ 32 < 2 ^ 32 :=
-        Nat.mod_lt _ (by decide)
-      split_ifs <;> omega
+      exact TcpLayerAcceptable.lifted_le_halfspace _ _
     have textVal : (UScalar.cast .U64 text).val = text.val := by
       rw [UScalar.cast_val_eq]
       simp [UScalarTy.numBits]
@@ -85,8 +82,8 @@ theorem time_wait_again_spec (c : conn.Conn B E) (flags : U8) (sequence : U32) (
       exact next (UScalar.eq_of_val_eq (endVal.trans ends))
   · refine ⟨c, TcpEffect.time_wait_again_skip_eq iR iM eR eM c flags sequence text guard,
       fun fire => False.elim (guard ?_), fun _ => rfl⟩
-    exact ⟨fire.1, by simpa [bne_iff_ne] using fire.2.1,
-      by simpa using fire.2.2.1, fire.2.2.2.1⟩
+    obtain ⟨state, fin, syn, received, _⟩ := fire
+    exact ⟨state, by simpa [bne_iff_ne] using fin, by simpa using syn, received⟩
 
 /-! ## The cold mask -/
 
