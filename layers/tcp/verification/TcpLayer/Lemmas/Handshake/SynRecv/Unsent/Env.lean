@@ -73,19 +73,14 @@ structure UnsentEnv (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : Rece
   cold : ColdMaskSound c
   /-- `RowsInv.slot_wf`. -/
   challenge_le : c.challenge.count.val ≤ c.settings.challenge_limit.val
-  /-- A row reopened from TIME-WAIT keeps the saved incarnation. -/
-  reopen_saved : c.reopen.from_tw = true → c.reopen.saved.isSome = true
   /-- `RowMatchesInc.phase_eq`. -/
   phase : phase a p = .synReceived
   /-- `RowMatchesInc.state_sync`. -/
   time_wait : timeWait a p = false
   /-- `RowMatchesInc.syn_recv_passive`. -/
-  passive : passiveOpen p = true ↔ (c.opened = .Passive ∨ c.reopen.from_tw = true)
-  /-- `relistens_of_row`: the log goes back (`relistens`) exactly when the row
-  does: reopened from TIME-WAIT, or `returns_to_listen` (opened passively, no
-  FIN queued or sent). -/
-  relistens_row : TcpProtoSpec.relistens a p =
-    (c.reopen.from_tw || TcpLayerReturnsToListen.returnsToListen c)
+  passive : passiveOpen p = true ↔ c.opened = .Passive
+  /-- The native passive return predicate reads the same history as `relistens`. -/
+  relistens_row : TcpProtoSpec.relistens a p = TcpLayerReturnsToListen.returnsToListen c
   /-- `RowMatchesInc.agreed_sync`. -/
   paws : a.pawsEnabled = true
   /-- `RowMatchesInc.unsent_syn_no_syns`. -/
@@ -175,7 +170,6 @@ theorem unsentEnv_of_slot
   have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0
       inc.agreed inc.proto := het0.2.2.2.2.1
   have huna : row.send.una = row.send.iss := (hRows.syn_una_iss_sync i row hslot hft).1 (Or.inr hsr)
-  have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h; cases h
   have back := relistens_of_row hm hsr
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hm.in_names
       (List.mem_of_getLast? hlast))
@@ -191,11 +185,6 @@ theorem unsentEnv_of_slot
       recv_win := hW_le
       cold := hRows.cold_mask_sound i row hslot
       challenge_le := hchal
-      reopen_saved := fun hftw => by
-        obtain ⟨_, _, sv, _, _, saved, _, _⟩ :=
-          hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hlast, hm⟩ hftw
-        rw [show row.reopen.saved = some sv from saved]
-        rfl
       phase := hph
       time_wait := htw
       passive := hm.syn_recv_passive hsr

@@ -45,7 +45,7 @@ and `noWire` (`TcpTopRel.no_wire_close`), which with `relistens_of_row` gives
 `relistens_row`.
 
 Every other field comes from `RowsInv.slot_wf`, `RowMatchesInc`,
-`syn_una_iss_sync`, `reopen_saved_sync`, `receive_shift_sync` and the log's
+`syn_una_iss_sync`, `receive_shift_sync` and the log's
 `ValidTraceUntimed` (`HostReads`).
 -/
 
@@ -207,7 +207,6 @@ theorem synRecvEnv_of_slot
       have h1 := (hm.fin_sent_iff hft).1 at' hf
       rw [ourFinSeq_none_of_sr _ _ hph] at h1
       cases h1
-  have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h; cases h
   have back := relistens_of_row hm hsr
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hm.in_names
       (List.mem_of_getLast? hlast))
@@ -230,11 +229,6 @@ theorem synRecvEnv_of_slot
       challenge_le := hchal
       una_iss := huna
       fin := hfin
-      reopen_saved := fun hftw => by
-        obtain ⟨_, _, sv, _, _, saved, _, _⟩ :=
-          hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hlast, hm⟩ hftw
-        rw [show row.reopen.saved = some sv from saved]
-        rfl
       phase := hph
       time_wait := htw
       passive := hm.syn_recv_passive hsr

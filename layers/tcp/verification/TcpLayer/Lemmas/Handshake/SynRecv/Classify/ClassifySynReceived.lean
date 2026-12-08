@@ -316,43 +316,32 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           rw [hpos] at lift_ok; exact absurd ((Result.ok_injective lift_ok).symm.trans hpn) not_next
         | .out_of_window lift_ok not_next .. =>
           rw [hpos] at lift_ok; exact absurd ((Result.ok_injective lift_ok).symm.trans hpn) not_next
-      obtain ⟨hcold, htw_c, hpas_c, hact_c⟩ := reset_syn_recv_spec iR iM eR eM c c' hst hc1
+      obtain ⟨hcold, hpas_c, hact_c⟩ := reset_syn_recv_spec iR iM eR eM c c' hst hc1
       have hactOk : ∀ act, act = (if relistens a p then RxAction.toListen else RxAction.reset) →
           ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv act false rs.queued none) :=
         fun act hact => actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
           (sr_rst_at rb key a p _ _ hrs hq hact)
-      cases hftw : c.reopen.from_tw with
+      cases hback : TcpLayerReturnsToListen.returnsToListen c with
       | true =>
-        -- Reopened from TIME-WAIT: back to the saved TIME-WAIT (RFC 6191).
-        have hsa := env.reopen_saved hftw
-        have hrel : relistens a p = true := by rw [env.relistens_row, hftw]; rfl
-        refine Outcome.toListenRestore hrep ?_ hftw (htw_c hftw hsa) (crossRst _ rfl)
+        -- Opened passively, the user has not called CLOSE: back to LISTEN.
+        have hrel : relistens a p = true := by rw [env.relistens_row, hback]; rfl
+        have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
+        obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hpas_c hback
+        refine Outcome.toListenPassive hrep ?_ hop
+          ⟨rs', hr1, hr2,
+            fun (hh : arv.segment.header.flags.rst = false) => (by rw [hrs] at hh; cases hh),
+            fun (_ : arv.segment.header.flags.rst = true) => ⟨m, hc1', hm, hcold⟩⟩
+          (crossRst _ rfl)
         refine hunproc .toListen false (by decide) (fun hh => by cases hh) (crossRst _ rfl) (hactOk _ ?_)
         simp [hrel, openRx]
       | false =>
-        have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
-          rw [hftw]; intro hh; cases hh.1
-        cases hback : TcpLayerReturnsToListen.returnsToListen c with
-        | true =>
-          -- Opened passively, the user has not called CLOSE: back to LISTEN.
-          have hrel : relistens a p = true := by rw [env.relistens_row, hftw, hback]; rfl
-          have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
-          obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hpas_c hn hback
-          refine Outcome.toListenPassive hrep ?_ hop hftw
-            ⟨rs', hr1, hr2,
-              fun (hh : arv.segment.header.flags.rst = false) => (by rw [hrs] at hh; cases hh),
-              fun (_ : arv.segment.header.flags.rst = true) => ⟨m, hc1', hm, hcold⟩⟩
-            (crossRst _ rfl)
-          refine hunproc .toListen false (by decide) (fun hh => by cases hh) (crossRst _ rfl) (hactOk _ ?_)
-          simp [hrel, openRx]
-        | false =>
-          -- Opened actively, or closed by the user: the connection is reset.
-          have hrel : relistens a p = false := by rw [env.relistens_row, hftw, hback]; rfl
-          obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hact_c hn hback
-          refine Outcome.reset hrep ?_ hq hrs hback hftw
-            ⟨hc1, hcold, m, rs', hc1', hm, hr1, hr2⟩ (crossRst _ rfl)
-          refine hunproc .reset false (by decide) (fun hh => by cases hh) (crossRst _ rfl) (hactOk _ ?_)
-          simp [hrel, openRx]
+        -- Opened actively, or closed by the user: the connection is reset.
+        have hrel : relistens a p = false := by rw [env.relistens_row, hback]; rfl
+        obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hact_c hback
+        refine Outcome.reset hrep ?_ hq hrs hback
+          ⟨hc1, hcold, m, rs', hc1', hm, hr1, hr2⟩ (crossRst _ rfl)
+        refine hunproc .reset false (by decide) (fun hh => by cases hh) (crossRst _ rfl) (hactOk _ ?_)
+        simp [hrel, openRx]
     · have hq' : sg.seq.val ≠ c.recv.next.val % 4294967296 := fun e => hq (hseqeq.mpr e)
       by_cases hw : rstInCurrentWindow 0 (rxRcvWnd c)
           ((arv.segment.header.seq - rxRcvNxt c).toNat : Int)
@@ -504,7 +493,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                 rw [hss] at hsy; cases hsy
             obtain ⟨hrep, hsy1⟩ :=
               aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hpass hsyn
-            obtain ⟨htwcase, hpascase, hactcase⟩ := arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
+            obtain ⟨hpascase, hactcase⟩ := arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
             have hlistenOk : relistens a p = true →
                 RecvOk net (tcpLocalConfigOf rb key) a p
                   (openRx c t bts arv .toListen false rs.queued none) := fun hrel =>
@@ -512,153 +501,139 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                 (cross_of_act p c t bts arv .toListen false rs.queued none false (by decide) (by decide))
                 (actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec
                   (sr_syn_listen rb key a p _ _ hrel hrs hss rfl))
-            cases hftw : c.reopen.from_tw with
+            cases hback : TcpLayerReturnsToListen.returnsToListen c with
             | true =>
-              -- Reopened from TIME-WAIT: back to the saved TIME-WAIT.
-              have hsa := env.reopen_saved hftw
-              have hrel : relistens a p = true := by rw [env.relistens_row, hftw]; rfl
-              obtain ⟨c2, hrtw, hsy2⟩ := htwcase hftw hsa
+              -- Opened passively, the user has not called CLOSE: back to LISTEN.
+              have hrel : relistens a p = true := by rw [env.relistens_row, hback]; rfl
+              have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
+              obtain ⟨rs', hsy2, hr1, hr2⟩ := hpascase hback
               rw [hsy1] at hsy2
-              have e2 : c' = c2 := TcpLayerArrive.ok_inj hsy2
+              have e2 := TcpLayerArrive.ok_inj hsy2
               rw [e2]
-              exact Outcome.toListenRestore hrep (hlistenOk hrel) hftw hrtw
+              exact Outcome.toListenPassive hrep (hlistenOk hrel) hop
+                ⟨rs', hr1, hr2, fun (_ : arv.segment.header.flags.rst = false) => rfl,
+                  fun (hh : arv.segment.header.flags.rst = true) => by rw [hrs] at hh; cases hh⟩
                 (cross_of_act p c t bts arv .toListen false rs.queued none false (by decide) (by decide))
             | false =>
-              have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
-                rw [hftw]; intro hh; cases hh.1
-              cases hback : TcpLayerReturnsToListen.returnsToListen c with
-              | true =>
-                -- Opened passively, the user has not called CLOSE: back to LISTEN.
-                have hrel : relistens a p = true := by rw [env.relistens_row, hftw, hback]; rfl
-                have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
-                obtain ⟨rs', hsy2, hr1, hr2⟩ := hpascase hn hback
-                rw [hsy1] at hsy2
+              -- Opened actively, or closed by the user: the crossing mark, then the
+              -- challenge ACK (RFC 5961 section 4.2).
+              have hrel : relistens a p = false := by rw [env.relistens_row, hback]; rfl
+              obtain ⟨_, _, _, unaBound, _, _⟩ := send_bounds env
+              have hI : c.incarnation.send.iss.val < 2 ^ 62 := by
+                rw [← env.una_iss]; exact unaBound
+              obtain ⟨cc, hcc1, hmark⟩ := arrive_open_syn_active_run iR iM eR eM c sg hst hback hI
+              obtain ⟨c1', howe', sent, ch, hc1, hlim, hint, hle, hsentAv, -, -⟩ :=
+                TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM c
+              rw [hcc1] at howe'
+              have e3 : cc = c1' := TcpLayerArrive.ok_inj howe'
+              rw [e3] at hmark
+              let invAt : U64 := if TcpEffect.invalidAckWithinPace c then c.incarnation.recv_cold.invalid_ack_at else c.now
+              rcases hmark with hsy2 | ⟨owedAck, hackf, haw, hpeer, ⟨ack, hlift, hlo, hhi⟩, hsy2⟩
+              · rw [hsy1] at hsy2
                 have e2 := TcpLayerArrive.ok_inj hsy2
                 rw [e2]
-                exact Outcome.toListenPassive hrep (hlistenOk hrel) hop hftw
-                  ⟨rs', hr1, hr2, fun (_ : arv.segment.header.flags.rst = false) => rfl,
-                    fun (hh : arv.segment.header.flags.rst = true) => by rw [hrs] at hh; cases hh⟩
-                  (cross_of_act p c t bts arv .toListen false rs.queued none false (by decide) (by decide))
-              | false =>
-                -- Opened actively, or closed by the user: the crossing mark, then the
-                -- challenge ACK (RFC 5961 section 4.2).
-                have hrel : relistens a p = false := by rw [env.relistens_row, hftw, hback]; rfl
-                obtain ⟨_, _, _, unaBound, _, _⟩ := send_bounds env
-                have hI : c.incarnation.send.iss.val < 2 ^ 62 := by
-                  rw [← env.una_iss]; exact unaBound
-                obtain ⟨cc, hcc1, hmark⟩ := arrive_open_syn_active_run iR iM eR eM c sg hst hn hback hI
-                obtain ⟨c1', howe', sent, ch, hc1, hlim, hint, hle, hsentAv, -, -⟩ :=
-                  TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM c
-                rw [hcc1] at howe'
-                have e3 : cc = c1' := TcpLayerArrive.ok_inj howe'
-                rw [e3] at hmark
-                let invAt : U64 := if TcpEffect.invalidAckWithinPace c then c.incarnation.recv_cold.invalid_ack_at else c.now
-                rcases hmark with hsy2 | ⟨owedAck, hackf, haw, hpeer, ⟨ack, hlift, hlo, hhi⟩, hsy2⟩
-                · rw [hsy1] at hsy2
-                  have e2 := TcpLayerArrive.ok_inj hsy2
-                  rw [e2]
-                  obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch invAt hle
-                  rw [← hc1] at hrow hece hreply
-                  let bit := c1'.incarnation.ack_owed
-                  let act := if bit then RxAction.replyAck else .dropSilent
-                  have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
-                  -- An ACK answers the SYN only when one is owed after it: then the
-                  -- caller's `hnc`.
-                  have crossS : crossingSynAck p
-                      (openRxWithThrottle c t bts arv act false rs.queued none (!bit)) = false := by
-                    cases hb : c1'.incarnation.ack_owed with
-                    | false =>
-                      exact cross_of_act p c t bts arv act false rs.queued none (!bit)
-                        (by simp [act, bit, hb]) (by simp [act, bit, hb])
+                obtain ⟨hrow, hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch invAt hle
+                rw [← hc1] at hrow hece hreply
+                let bit := c1'.incarnation.ack_owed
+                let act := if bit then RxAction.replyAck else .dropSilent
+                have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
+                -- An ACK answers the SYN only when one is owed after it: then the
+                -- caller's `hnc`.
+                have crossS : crossingSynAck p
+                    (openRxWithThrottle c t bts arv act false rs.queued none (!bit)) = false := by
+                  cases hb : c1'.incarnation.ack_owed with
+                  | false =>
+                    exact cross_of_act p c t bts arv act false rs.queued none (!bit)
+                      (by simp [act, bit, hb]) (by simp [act, bit, hb])
+                  | true =>
+                    -- A crossing SYN,ACK meets the native tests with an ACK owed:
+                    -- `arrive_open_syn` would have marked it.
+                    cases hcs : crossingSynAck p
+                        (openRxWithThrottle c t bts arv act false rs.queued none (!bit)) with
+                    | false => rfl
                     | true =>
-                      -- A crossing SYN,ACK meets the native tests with an ACK owed:
-                      -- `arrive_open_syn` would have marked it.
-                      cases hcs : crossingSynAck p
-                          (openRxWithThrottle c t bts arv act false rs.queued none (!bit)) with
-                      | false => rfl
-                      | true =>
-                        exfalso
-                        obtain ⟨aw, peer, ⟨ack, lifted, lo, hi⟩⟩ :=
-                          hnc _ rfl rfl (by simp [openRxWithThrottle, openRx, act, bit, hb])
-                            (by rw [e2, ite_eq_left_of_eq_true _ _ (eq_true hb)]; exact hb) hcs
-                        have hackf : (Flags.ofNat sg.flags.val).ack = true := by
-                          rw [← hfl]; exact (synAck_of_crossingSynAck hcs).2
-                        have st1 : c1'.incarnation.state = .SynReceived := by rw [hc1]; exact hst
-                        have aw1 : c1'.incarnation.send_cold.crossing = .Awaited := by rw [hc1]; exact aw
-                        have peer1 : seq.wire c1'.incarnation.recv.irs = ok sg.seq := by
-                          rw [hc1]; exact peer
-                        have lifted1 : seq.lift_seq c1'.incarnation.send.iss sg.ack = ok ack := by
-                          rw [hc1]; exact lifted
-                        have cover1 : c1'.incarnation.send.iss < ack ∧ ack ≤ c1'.incarnation.send.max := by
-                          rw [hc1]; exact ⟨lo, hi⟩
-                        have marked := TcpLayerArrive.crossing_arrived_result iR iM eR eM c1' sg ack st1 aw1
-                          peer1 lifted1 cover1
-                        have hform := (hactcase hn hback _).mpr
-                          (.acked (by rw [← e3]; exact hcc1) hb
-                            ((TcpLayerArrive.has_ack sg.flags).trans (congrArg ok hackf)) marked)
-                        have e5 := TcpLayerArrive.ok_inj (hsy1.symm.trans hform)
-                        rw [e2, ite_eq_left_of_eq_true _ _ (eq_true hb)] at e5
-                        have hcr : conn.Crossing.Awaited = conn.Crossing.Arrived :=
-                          aw1.symm.trans (congrArg (fun r : conn.Conn B E => r.incarnation.send_cold.crossing) e5)
-                        cases hcr
-                  refine Outcome.nonProc act false (!bit) hrep hact_or
-                    ?_ hrow hece hreply ?_ crossS ?_
-                  · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act false
-                      (!bit) (ite_ne_process _) (by simp) crossS ?_
-                    refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
-                    exact sr_syn_challenge rb key a p _ _ hrel hrs hss (challengeOk_of rb key bit)
-                  · intro held
-                    have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
-                    exact ⟨by simp [act, bit, noAck], rfl, c1', by rw [← e3]; exact hcc1, noAck⟩
-                  · intro rb' k'
-                    have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
-                      (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
-                      (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 (Or.inl hin) hss
-                      hrel
-                    rw [hel, Bool.true_and]
-                    have hci : (if c1'.incarnation.ack_owed then { c1' with owes := true } else c1').incarnation.recv_cold.invalid_ack_at =
-                        invAt := by cases hbit : c1'.incarnation.ack_owed <;> (change c1'.incarnation.recv_cold.invalid_ack_at = _; rw [hc1])
-                    rw [hci]
-                    dsimp only [invAt]
-                    cases TcpEffect.invalidAckWithinPace c <;> rfl
-                · -- The crossing SYN,ACK, marked: not an ordinary outcome. It is answered by
-                  -- the challenge ACK or by an ACK already owed.
-                  rw [hsy1] at hsy2
-                  have e2 := TcpLayerArrive.ok_inj hsy2
-                  have hb : (if sent then true else c.incarnation.ack_owed) = true := by
-                    have h := owedAck
-                    rw [hc1] at h
-                    exact h
-                  have answer : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true ∨
-                      c.incarnation.ack_owed = true := by
-                    rw [hsentAv] at hb
-                    cases havail : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c
-                    · right
-                      simpa [havail] using hb
-                    · left
-                      rfl
-                  obtain ⟨hrow, -, -⟩ := challenge_row (c := crossingMarked c)
-                    env.cold env.challenge_le sent ch invAt hle
-                  let X : conn.Conn B E := { crossingMarked c with
-                    incarnation.ack_owed := if sent then true else (crossingMarked c).ack_owed,
-                    incarnation.challenge := ch,
-                    incarnation.recv_cold.invalid_ack_at := invAt }
-                  have hif : X.incarnation.ack_owed = true := hb
-                  have hc' : c' = { X with owes := true } := by
-                    rw [e2, hc1]
+                      exfalso
+                      obtain ⟨aw, peer, ⟨ack, lifted, lo, hi⟩⟩ :=
+                        hnc _ rfl rfl (by simp [openRxWithThrottle, openRx, act, bit, hb])
+                          (by rw [e2, ite_eq_left_of_eq_true _ _ (eq_true hb)]; exact hb) hcs
+                      have hackf : (Flags.ofNat sg.flags.val).ack = true := by
+                        rw [← hfl]; exact (synAck_of_crossingSynAck hcs).2
+                      have st1 : c1'.incarnation.state = .SynReceived := by rw [hc1]; exact hst
+                      have aw1 : c1'.incarnation.send_cold.crossing = .Awaited := by rw [hc1]; exact aw
+                      have peer1 : seq.wire c1'.incarnation.recv.irs = ok sg.seq := by
+                        rw [hc1]; exact peer
+                      have lifted1 : seq.lift_seq c1'.incarnation.send.iss sg.ack = ok ack := by
+                        rw [hc1]; exact lifted
+                      have cover1 : c1'.incarnation.send.iss < ack ∧ ack ≤ c1'.incarnation.send.max := by
+                        rw [hc1]; exact ⟨lo, hi⟩
+                      have marked := TcpLayerArrive.crossing_arrived_result iR iM eR eM c1' sg ack st1 aw1
+                        peer1 lifted1 cover1
+                      have hform := (hactcase hback _).mpr
+                        (.acked (by rw [← e3]; exact hcc1) hb
+                          ((TcpLayerArrive.has_ack sg.flags).trans (congrArg ok hackf)) marked)
+                      have e5 := TcpLayerArrive.ok_inj (hsy1.symm.trans hform)
+                      rw [e2, ite_eq_left_of_eq_true _ _ (eq_true hb)] at e5
+                      have hcr : conn.Crossing.Awaited = conn.Crossing.Arrived :=
+                        aw1.symm.trans (congrArg (fun r : conn.Conn B E => r.incarnation.send_cold.crossing) e5)
+                      cases hcr
+                refine Outcome.nonProc act false (!bit) hrep hact_or
+                  ?_ hrow hece hreply ?_ crossS ?_
+                · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act false
+                    (!bit) (ite_ne_process _) (by simp) crossS ?_
+                  refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
+                  exact sr_syn_challenge rb key a p _ _ hrel hrs hss (challengeOk_of rb key bit)
+                · intro held
+                  have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
+                  exact ⟨by simp [act, bit, noAck], rfl, c1', by rw [← e3]; exact hcc1, noAck⟩
+                · intro rb' k'
+                  have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
+                    (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
+                    (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 (Or.inl hin) hss
+                    hrel
+                  rw [hel, Bool.true_and]
+                  have hci : (if c1'.incarnation.ack_owed then { c1' with owes := true } else c1').incarnation.recv_cold.invalid_ack_at =
+                      invAt := by cases hbit : c1'.incarnation.ack_owed <;> (change c1'.incarnation.recv_cold.invalid_ack_at = _; rw [hc1])
+                  rw [hci]
+                  dsimp only [invAt]
+                  cases TcpEffect.invalidAckWithinPace c <;> rfl
+              · -- The crossing SYN,ACK, marked: not an ordinary outcome. It is answered by
+                -- the challenge ACK or by an ACK already owed.
+                rw [hsy1] at hsy2
+                have e2 := TcpLayerArrive.ok_inj hsy2
+                have hb : (if sent then true else c.incarnation.ack_owed) = true := by
+                  have h := owedAck
+                  rw [hc1] at h
+                  exact h
+                have answer : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true ∨
+                    c.incarnation.ack_owed = true := by
+                  rw [hsentAv] at hb
+                  cases havail : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c
+                  · right
+                    simpa [havail] using hb
+                  · left
                     rfl
-                  have hite : (if X.incarnation.ack_owed then { X with owes := true } else X) =
-                      { X with owes := true } := ite_eq_left_of_eq_true _ _ (eq_true hif)
-                  refine (crossing ⟨hrep, crossing_mask_of_flags sg.flags hsyn hackf, hst, haw, hpeer,
-                    ⟨ack, hlift, hlo, hhi⟩, Or.inr ⟨hin, answer⟩, ?_, ?_, hrs, ⟨hv1, hv2⟩, ?_⟩).elim
-                  · rw [hc', ← hite]
-                    exact hrow
-                  · rw [hc']
-                    exact ⟨rfl, hif⟩
-                  · rw [hc', hin, Bool.true_and]
-                    change invAt = _
-                    dsimp only [invAt]
-                    cases TcpEffect.invalidAckWithinPace c <;> rfl
+                obtain ⟨hrow, -, -⟩ := challenge_row (c := crossingMarked c)
+                  env.cold env.challenge_le sent ch invAt hle
+                let X : conn.Conn B E := { crossingMarked c with
+                  incarnation.ack_owed := if sent then true else (crossingMarked c).ack_owed,
+                  incarnation.challenge := ch,
+                  incarnation.recv_cold.invalid_ack_at := invAt }
+                have hif : X.incarnation.ack_owed = true := hb
+                have hc' : c' = { X with owes := true } := by
+                  rw [e2, hc1]
+                  rfl
+                have hite : (if X.incarnation.ack_owed then { X with owes := true } else X) =
+                    { X with owes := true } := ite_eq_left_of_eq_true _ _ (eq_true hif)
+                refine (crossing ⟨hrep, crossing_mask_of_flags sg.flags hsyn hackf, hst, haw, hpeer,
+                  ⟨ack, hlift, hlo, hhi⟩, Or.inr ⟨hin, answer⟩, ?_, ?_, hrs, ⟨hv1, hv2⟩, ?_⟩).elim
+                · rw [hc', ← hite]
+                  exact hrow
+                · rw [hc']
+                  exact ⟨rfl, hif⟩
+                · rw [hc', hin, Bool.true_and]
+                  change invAt = _
+                  dsimp only [invAt]
+                  cases TcpEffect.invalidAckWithinPace c <;> rfl
           · have hsyn' : (Flags.ofNat sg.flags.val).syn = false := Bool.eq_false_iff.mpr hsyn
             exact hstage ⟨hsyn', rfl⟩
         · -- Not acceptable, no zero-window allowance: an ACK is owed unless paced.

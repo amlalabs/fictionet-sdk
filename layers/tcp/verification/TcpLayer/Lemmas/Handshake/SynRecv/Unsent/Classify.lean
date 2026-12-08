@@ -47,7 +47,7 @@ each with the receiver's decision on the row read with Timestamps off
   SYN on an actively opened row (challenge ACK), no <ACK>, an <ACK> with
   SEG.ACK != 0 (outside SND.UNA - MAX.SND.WND =< SEG.ACK =< SND.NXT = 0);
 * `reset`: an <RST> at RCV.NXT on an actively opened row;
-* `toListenPassive`, `toListenRestore`: an <RST> at RCV.NXT or an acceptable
+* `toListenPassive`: an <RST> at RCV.NXT or an acceptable
   SYN on a passively opened row, or one reopened from TIME-WAIT;
 * `replyRst0`: an acceptable <ACK> with SEG.ACK = 0 (= SND.UNA = SND.NXT):
   `<SEQ=0><CTL=RST>`, the row as it was.
@@ -115,32 +115,25 @@ inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.conver
       (hnone : reply = .None)
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p
         (openRx (offRow c) t bts arv .reset false rs.queued none))
-      (hstays : TcpLayerReturnsToListen.returnsToListen c = false) (hnotw : c.reopen.from_tw = false)
+      (hstays : TcpLayerReturnsToListen.returnsToListen c = false)
       (hrow : arrive.Conn.reset iR iM eR eM c = ok c' ∧ ColdMaskSound c' ∧
         ∃ (m : U8) (rs' : conn.ReopenState), c' = refusedRow c m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧
-          rs'.from_tw = false ∧ rs'.saved = none)
+          rs'.from_tw = false ∧ rs'.prev_max = seq.CYCLE)
   /-- An <RST> at RCV.NXT or an acceptable SYN on a passively opened row the
   user has not closed (`returns_to_listen`): back to LISTEN. -/
   | toListenPassive
       (hnone : reply = .None)
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p
         (openRx (offRow c) t bts arv .toListen false rs.queued none))
-      (hpassive : c.opened = .Passive) (hnotw : c.reopen.from_tw = false)
+      (hpassive : c.opened = .Passive)
       (hrow : ∃ rs' : conn.ReopenState,
-        rs'.from_tw = false ∧ rs'.saved = none ∧
+        rs'.from_tw = false ∧ rs'.prev_max = seq.CYCLE ∧
         (arv.segment.header.flags.rst = false →
           c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveListenRow c rs') ∧
         (arv.segment.header.flags.rst = true →
           ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow c m rs' ∧
             (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
-  /-- The same on a row reopened from TIME-WAIT: back to the saved TIME-WAIT. -/
-  | toListenRestore
-      (hnone : reply = .None)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p
-        (openRx (offRow c) t bts arv .toListen false rs.queued none))
-      (hreopen : c.reopen.from_tw = true)
-      (hrow : arrive.Conn.restore_time_wait_at iR iM eR eM c c.now = ok c')
   /-- An acceptable <ACK> with SEG.ACK = 0: `<SEQ=0><CTL=RST>` answered, the
   row as it was. -/
   | replyRst0
@@ -225,38 +218,28 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           rw [hpos] at lift_ok; exact absurd ((Result.ok_injective lift_ok).symm.trans hpn) not_next
         | .out_of_window lift_ok not_next .. =>
           rw [hpos] at lift_ok; exact absurd ((Result.ok_injective lift_ok).symm.trans hpn) not_next
-      obtain ⟨hcold, htw_c, hpas_c, hact_c⟩ := reset_syn_recv_spec iR iM eR eM c c' hst hc1
+      obtain ⟨hcold, hpas_c, hact_c⟩ := reset_syn_recv_spec iR iM eR eM c c' hst hc1
       have hactOk : ∀ act, act = (if relistens a p then RxAction.toListen else RxAction.reset) →
           ActionOk (tcpLocalConfigOf rb key) a p (openRx (offRow c) t bts arv act false rs.queued none) :=
         fun act hact => actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
           (sr_rst_at rb key a p _ _ hrs hq hact)
-      cases hftw : c.reopen.from_tw with
+      cases hback : TcpLayerReturnsToListen.returnsToListen c with
       | true =>
-        have hsa := env.reopen_saved hftw
-        have hrel : relistens a p = true := by rw [env.relistens_row, hftw]; rfl
-        refine UnsentOutcome.toListenRestore hrep ?_ hftw (htw_c hftw hsa)
+        have hrel : relistens a p = true := by rw [env.relistens_row, hback]; rfl
+        have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
+        obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hpas_c hback
+        refine UnsentOutcome.toListenPassive hrep ?_ hop
+          ⟨rs', hr1, hr2,
+            fun (hh : arv.segment.header.flags.rst = false) => (by rw [hrs] at hh; cases hh),
+            fun (_ : arv.segment.header.flags.rst = true) => ⟨m, hc1', hm, hcold⟩⟩
         refine hunproc .toListen false (by decide) (hactOk _ ?_)
         simp [hrel, openRx]
       | false =>
-        have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
-          rw [hftw]; intro hh; cases hh.1
-        cases hback : TcpLayerReturnsToListen.returnsToListen c with
-        | true =>
-          have hrel : relistens a p = true := by rw [env.relistens_row, hftw, hback]; rfl
-          have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
-          obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hpas_c hn hback
-          refine UnsentOutcome.toListenPassive hrep ?_ hop hftw
-            ⟨rs', hr1, hr2,
-              fun (hh : arv.segment.header.flags.rst = false) => (by rw [hrs] at hh; cases hh),
-              fun (_ : arv.segment.header.flags.rst = true) => ⟨m, hc1', hm, hcold⟩⟩
-          refine hunproc .toListen false (by decide) (hactOk _ ?_)
-          simp [hrel, openRx]
-        | false =>
-          have hrel : relistens a p = false := by rw [env.relistens_row, hftw, hback]; rfl
-          obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hact_c hn hback
-          refine UnsentOutcome.reset hrep ?_ hback hftw ⟨hc1, hcold, m, rs', hc1', hm, hr1, hr2⟩
-          refine hunproc .reset false (by decide) (hactOk _ ?_)
-          simp [hrel, openRx]
+        have hrel : relistens a p = false := by rw [env.relistens_row, hback]; rfl
+        obtain ⟨m, rs', hc1', hm, hr1, hr2⟩ := hact_c hback
+        refine UnsentOutcome.reset hrep ?_ hback ⟨hc1, hcold, m, rs', hc1', hm, hr1, hr2⟩
+        refine hunproc .reset false (by decide) (hactOk _ ?_)
+        simp [hrel, openRx]
     · have hq' : sg.seq.val ≠ c.recv.next.val % 4294967296 := fun e => hq (hseqeq.mpr e)
       by_cases hw : rstInCurrentWindow 0 (rxRcvWnd c)
           ((arv.segment.header.seq - rxRcvNxt c).toNat : Int)
@@ -388,84 +371,69 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           (arv.segment.header.seq = rxRcvNxt (offRow c) ∨
             (arv.segment.header.flags.ack = true ∧ arv.segment.header.seq = rxRcvNxt (offRow c) + 1))) :=
       Or.inr (Or.inl hin)
-    obtain ⟨htwcase, hpascase, -⟩ := arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
-    cases hftw : c.reopen.from_tw with
+    obtain ⟨hpascase, -⟩ := arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
+    cases hback : TcpLayerReturnsToListen.returnsToListen c with
     | true =>
-      have hsa := env.reopen_saved hftw
-      have hrel : relistens a p = true := by rw [env.relistens_row, hftw]; rfl
-      obtain ⟨c2, hrtw, hsy2⟩ := htwcase hftw hsa
+      have hrel : relistens a p = true := by rw [env.relistens_row, hback]; rfl
+      have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
+      obtain ⟨rs', hsy2, hr1, hr2⟩ := hpascase hback
       rw [hrow] at hsy2
-      have e2 : c' = c2 := TcpLayerArrive.ok_inj hsy2
+      have e2 := TcpLayerArrive.ok_inj hsy2
       rw [e2]
-      refine UnsentOutcome.toListenRestore hrep ?_ hftw hrtw
+      refine UnsentOutcome.toListenPassive hrep ?_ hop
+        ⟨rs', hr1, hr2, fun (_ : arv.segment.header.flags.rst = false) => rfl,
+          fun (hh : arv.segment.header.flags.rst = true) => by rw [hrs] at hh; cases hh⟩
       exact hunproc .toListen false (by decide)
         (actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass
           (sr_syn_listen rb key a p _ _ hrel hrs hss rfl))
     | false =>
-      have hn : ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) := by
-        rw [hftw]; intro hh; cases hh.1
-      cases hback : TcpLayerReturnsToListen.returnsToListen c with
-      | true =>
-        have hrel : relistens a p = true := by rw [env.relistens_row, hftw, hback]; rfl
-        have hop := ((TcpLayerReturnsToListen.returnsToListen_iff c).mp hback).1
-        obtain ⟨rs', hsy2, hr1, hr2⟩ := hpascase hn hback
-        rw [hrow] at hsy2
-        have e2 := TcpLayerArrive.ok_inj hsy2
-        rw [e2]
-        refine UnsentOutcome.toListenPassive hrep ?_ hop hftw
-          ⟨rs', hr1, hr2, fun (_ : arv.segment.header.flags.rst = false) => rfl,
-            fun (hh : arv.segment.header.flags.rst = true) => by rw [hrs] at hh; cases hh⟩
-        exact hunproc .toListen false (by decide)
-          (actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass
-            (sr_syn_listen rb key a p _ _ hrel hrs hss rfl))
-      | false =>
-        -- The challenge ACK (RFC 5961 section 4.2); no crossing mark, SND.MAX = ISS.
-        have hrel : relistens a p = false := by rw [env.relistens_row, hftw, hback]; rfl
-        obtain ⟨cc, hcc1, hmark⟩ := arrive_open_syn_active_run iR iM eR eM c sg hst hn hback env.iss_lt
-        have hsy2 : arrive.Conn.arrive_open_syn iR iM eR eM c sg =
-            ok (if cc.incarnation.ack_owed then { cc with owes := true } else cc) := by
-          rcases hmark with same | ⟨_, _, _, _, ⟨ack, _, hlo, hhi⟩, _⟩
-          · exact same
-          · exfalso
-            have hl : c.incarnation.send.iss.val < ack.val := hlo
-            have hh : ack.val ≤ c.incarnation.send.max.val := hhi
-            have hm : c.incarnation.send.max = c.incarnation.send.iss := env.max_iss
-            rw [hm] at hh
-            omega
-        rw [hrow] at hsy2
-        have e2 := TcpLayerArrive.ok_inj hsy2
-        obtain ⟨c1', howe', sent, ch, hc1, hlim, hint, hle⟩ :=
-          TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c
-        rw [hcc1] at howe'
-        have e3 : cc = c1' := TcpLayerArrive.ok_inj howe'
-        rw [e3] at e2
-        rw [e2]
-        let invAt : U64 := if TcpEffect.invalidAckWithinPace c then c.incarnation.recv_cold.invalid_ack_at else c.now
-        obtain ⟨hrow', hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch invAt hle
-        rw [← hc1] at hrow' hece hreply
-        let bit := c1'.incarnation.ack_owed
-        let act := if bit then RxAction.replyAck else .dropSilent
-        have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
-        refine UnsentOutcome.nonProc act (!bit) hrep hact_or
-          ?_ hrow' hece hreply ?_ ?_
-        · refine hunproc act (!bit) (ite_ne_process _) ?_
-          refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass ?_
-          exact sr_syn_challenge rb key a p _ _ hrel hrs hss (challengeOk_of rb key bit)
-        · intro held
-          have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
-          exact ⟨by simp [act, bit, noAck], c1', by rw [← e3]; exact hcc1, noAck⟩
-        · intro rb' k'
-          have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
-            (openRxWithThrottle (offRow c) t bts arv act false rs.queued none (!bit))
-            (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 (Or.inl hin) hss
-            hrel
-          rw [hel, Bool.true_and]
-          have hci : (if c1'.incarnation.ack_owed then { c1' with owes := true } else c1').incarnation.recv_cold.invalid_ack_at =
-              invAt := by
-            cases hbit : c1'.incarnation.ack_owed <;> (change c1'.incarnation.recv_cold.invalid_ack_at = _; rw [hc1])
-          rw [hci]
-          dsimp only [invAt]
-          cases TcpEffect.invalidAckWithinPace c <;> rfl
+      -- The challenge ACK (RFC 5961 section 4.2); no crossing mark, SND.MAX = ISS.
+      have hrel : relistens a p = false := by rw [env.relistens_row, hback]; rfl
+      obtain ⟨cc, hcc1, hmark⟩ := arrive_open_syn_active_run iR iM eR eM c sg hst hback env.iss_lt
+      have hsy2 : arrive.Conn.arrive_open_syn iR iM eR eM c sg =
+          ok (if cc.incarnation.ack_owed then { cc with owes := true } else cc) := by
+        rcases hmark with same | ⟨_, _, _, _, ⟨ack, _, hlo, hhi⟩, _⟩
+        · exact same
+        · exfalso
+          have hl : c.incarnation.send.iss.val < ack.val := hlo
+          have hh : ack.val ≤ c.incarnation.send.max.val := hhi
+          have hm : c.incarnation.send.max = c.incarnation.send.iss := env.max_iss
+          rw [hm] at hh
+          omega
+      rw [hrow] at hsy2
+      have e2 := TcpLayerArrive.ok_inj hsy2
+      obtain ⟨c1', howe', sent, ch, hc1, hlim, hint, hle⟩ :=
+        TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec iR iM eR eM c
+      rw [hcc1] at howe'
+      have e3 : cc = c1' := TcpLayerArrive.ok_inj howe'
+      rw [e3] at e2
+      rw [e2]
+      let invAt : U64 := if TcpEffect.invalidAckWithinPace c then c.incarnation.recv_cold.invalid_ack_at else c.now
+      obtain ⟨hrow', hece, hreply⟩ := challenge_row env.cold env.challenge_le sent ch invAt hle
+      rw [← hc1] at hrow' hece hreply
+      let bit := c1'.incarnation.ack_owed
+      let act := if bit then RxAction.replyAck else .dropSilent
+      have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
+      refine UnsentOutcome.nonProc act (!bit) hrep hact_or
+        ?_ hrow' hece hreply ?_ ?_
+      · refine hunproc act (!bit) (ite_ne_process _) ?_
+        refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass ?_
+        exact sr_syn_challenge rb key a p _ _ hrel hrs hss (challengeOk_of rb key bit)
+      · intro held
+        have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
+        exact ⟨by simp [act, bit, noAck], c1', by rw [← e3]; exact hcc1, noAck⟩
+      · intro rb' k'
+        have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
+          (openRxWithThrottle (offRow c) t bts arv act false rs.queued none (!bit))
+          (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 (Or.inl hin) hss
+          hrel
+        rw [hel, Bool.true_and]
+        have hci : (if c1'.incarnation.ack_owed then { c1' with owes := true } else c1').incarnation.recv_cold.invalid_ack_at =
+            invAt := by
+          cases hbit : c1'.incarnation.ack_owed <;> (change c1'.incarnation.recv_cold.invalid_ack_at = _; rw [hc1])
+        rw [hci]
+        dsimp only [invAt]
+        cases TcpEffect.invalidAckWithinPace c <;> rfl
   | noAck L W isAcc ls hr hL hW' hacc hls hgo hsyn hack hrep hrow =>
     -- No <ACK>: dropped (fifth check).
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr
