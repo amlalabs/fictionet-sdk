@@ -1,0 +1,199 @@
+import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffHost
+import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsHandoffDonor
+import TcpLayer.Lemmas.Data.RelOnTime
+import TcpLayer.Lemmas.Timers.Tick.Close.Inc
+
+open TcpProtoSpec TcpProtoSpec.HostForm
+open TcpLayerTopRecoverable
+open TcpLayerTopTimersTickReads (extendMany)
+
+set_option autoImplicit false
+
+namespace TcpLayerTopCloseArriveHandoff
+
+open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv TcpLayerTopCloseArriveReopen
+open TcpProtoSpec.HostCalls
+
+variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
+  {config : memory.Config} {tcpKey : Array U8 32#usize}
+  {host final : Tcp M B E R O} {donor listener : Usize}
+  {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+  {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+  {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
+  {cs after : Nat → List (Inc Msg)} {l lf : List (CallsEv Msg)}
+
+theorem handoff_old_name
+    {donorId listenerId : Nat} {close receive report : Tagged Msg}
+    (frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report)
+    (donorNamed : donorId ∈ names (toHostLog l))
+    (listenerNamed : listenerId ∈ names (toHostLog l))
+    {n : Nat} (named : n ∈ names (toHostLog lf)) : n ∈ names (toHostLog l) := by
+  rw [frame.log_append, TcpLayerTopFrameToListen.mem_names_append] at named
+  rcases named with prior | appended
+  · exact prior
+  · simp only [names, List.mem_cons, List.not_mem_nil, or_false] at appended
+    rcases appended with rfl | rfl | rfl
+    · exact donorNamed
+    · exact listenerNamed
+    · exact donorNamed
+
+/-- The final record map reads the donor's former sender state and the
+listener's original SYN at the same host offsets after the report. -/
+theorem handoff_reported_receipt
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    {donorPre listenerPre : List (Inc Msg)} {prevInc waiting : Inc Msg}
+    {bound : conn.Bound} {agreed : Agreed} (rx : Rx) (more : RecvMore)
+    (donorNamed : slotRecordId donor previous ∈ names (toHostLog l))
+    (listenerNamed : slotRecordId listener next ∈ names (toHostLog l))
+    (donorRecord : cs (slotRecordId donor previous) = donorPre ++ [prevInc])
+    (listenerRecord : cs (slotRecordId listener next) = listenerPre ++ [waiting])
+    (selection : firstMatchingListener cs (toHostLog l) prevInc.pair = some (slotRecordId listener next))
+    (quiet : waiting.proto = [])
+    (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
+    (passive : listens waiting.log = true)
+    (process : rx.d.action = .process)
+    (fresh : twSynMayReopen rx.d.timestampOffer prevInc.agreed prevInc.proto rx.seg = true) :
+    let close := closeTag (Message := Msg) rx.t .handOff
+    let receive : Tagged Msg := ⟨some prevInc.pair, none, .entry (.received rx more)⟩
+    let report := reportTag rx.t .closedNormally
+    let opened : Inc Msg := { waiting with
+      pair := prevInc.pair, agreed := agreed, own := waiting.own ++ [receive.ev] }
+    let donorFinal := extendMany prevInc [close.ev, report.ev]
+    HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next) cs after l lf
+      close receive report →
+    after (slotRecordId donor previous) = donorPre ++ [donorFinal] →
+    after (slotRecordId listener next) = listenerPre ++ [opened] →
+    ∃ receipt : HostHandoffAtOffset (toHostLog lf) after (slotRecordId listener accepted)
+      (total listenerPre) opened,
+      receipt.index = (toHostLog l).length ∧ receipt.previous.agreed = prevInc.agreed ∧
+        receipt.previousLog = prevInc.log := by
+  dsimp only
+  intro frame donorAfter listenerAfter
+  have different : slotRecordId donor previous ≠ slotRecordId listener next :=
+    TcpLayerTopFrameHost.other_id_ne (row := next) donor previous run.distinct.symm
+  have records : after = fun n =>
+      if n = slotRecordId listener next then listenerPre ++ [{ waiting with
+        pair := prevInc.pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] }]
+      else if n = slotRecordId donor previous then donorPre ++
+        [extendMany prevInc [(closeTag rx.t .handOff).ev, (reportTag rx.t .closedNormally).ev]]
+      else cs n := by
+    funext n
+    by_cases nl : n = slotRecordId listener next
+    · subst n
+      rw [ite_eq_left rfl]
+      exact listenerAfter
+    · rw [ite_eq_right nl]
+      by_cases nd : n = slotRecordId donor previous
+      · subst n
+        rw [ite_eq_left rfl]
+        exact donorAfter
+      · rw [ite_eq_right nd]
+        exact frame.other_records nd nl
+  rw [frame.log_append, records, AcceptedHandoff.listener_record_id mem run]
+  obtain ⟨receipt, boundary, donorRead, donorLog⟩ := handoff_pair_receipt (agreed := agreed)
+    rx more bound reads donorNamed listenerNamed donorRecord listenerRecord different selection quiet listenerEntries
+    passive process fresh [(reportTag rx.t .closedNormally).ev]
+    [.conn (slotRecordId donor previous) (reportTag rx.t .closedNormally)]
+  exact ⟨receipt, boundary, congrArg (·.agreed) donorRead, donorLog⟩
+
+/-- The donor report leaves the peer-visible history at its handoff close. -/
+theorem handoff_reported_proto (inc : Inc Msg) (t : Nat) :
+    (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).proto =
+      inc.proto ++ [.closed t .handOff] := by
+  rw [TcpLayerTopTimersTickReads.proto_extendMany]
+  rfl
+
+/-- The retired donor keeps the earlier SYN options and starts afresh if its
+slot is opened again. -/
+theorem handoff_donor_inc_facts {inc : Inc Msg} (t : Nat)
+    (before : TcpLayerTopTimersTickFrameRe.IncFacts inc) :
+    TcpLayerTopTimersTickFrameRe.IncFacts
+      (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]) := by
+  have proto := handoff_reported_proto inc t
+  apply TcpLayerTopTimersTickCloseInc.incFacts_of_close (inc := inc)
+    (terminal := extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev])
+    before.1 before.2.2 proto
+  unfold nextStart
+  rw [show (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).toConn.proto =
+    inc.proto ++ [.closed t .handOff] from proto, List.getLast?_concat]
+  rfl
+
+/-- The final history adds exactly the reported donor and the accepted
+listener incarnations. Both earlier prefixes keep their record facts. -/
+theorem handoff_record_facts
+    (rows : RowsInv mem laws config tcpKey host cs l)
+    {donorId listenerId : Nat} {close receive report : Tagged Msg}
+    (frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report)
+    (donorNamed : donorId ∈ names (toHostLog l)) (listenerNamed : listenerId ∈ names (toHostLog l))
+    {donorPre listenerPre : List (Inc Msg)} {priorDonor waiting opened : Inc Msg} {t : Nat}
+    (donorBefore : cs donorId = donorPre ++ [priorDonor])
+    (listenerBefore : cs listenerId = listenerPre ++ [waiting])
+    (donorAfter : after donorId = donorPre ++
+      [extendMany priorDonor [closeEv t .handOff, (reportTag t .closedNormally).ev]])
+    (listenerAfter : after listenerId = listenerPre ++ [opened])
+    (openedFacts : TcpLayerTopTimersTickFrameRe.IncFacts opened)
+    (n : Nat) (named : n ∈ names (toHostLog lf)) (inc : Inc Msg) (member : inc ∈ after n) :
+    TcpLayerTopTimersTickFrameRe.IncFacts inc := by
+  have before : ∀ n ∈ names (toHostLog l), ∀ inc ∈ cs n,
+      TcpLayerTopTimersTickFrameRe.IncFacts inc :=
+    fun n named c member => ⟨rows.reopen_no_syn_data n named c member,
+      rows.listen_start_clean n named c member, rows.all_syns_ws n named c member⟩
+  by_cases nd : n = donorId
+  · subst n
+    rw [donorAfter] at member
+    rcases List.mem_append.mp member with prior | last
+    · apply before donorId donorNamed inc
+      rw [donorBefore]
+      exact List.mem_append_left _ prior
+    · obtain rfl := List.mem_singleton.mp last
+      apply handoff_donor_inc_facts t (before donorId donorNamed priorDonor ?_)
+      rw [donorBefore]
+      exact List.mem_append_right _ List.mem_cons_self
+  · by_cases nl : n = listenerId
+    · subst n
+      rw [listenerAfter] at member
+      rcases List.mem_append.mp member with prior | last
+      · apply before listenerId listenerNamed inc
+        rw [listenerBefore]
+        exact List.mem_append_left _ prior
+      · obtain rfl := List.mem_singleton.mp last
+        exact openedFacts
+    · rw [frame.other_records nd nl] at member
+      exact before n (handoff_old_name frame donorNamed listenerNamed named) inc member
+
+/-- The donor's report discharges its terminal obligations in the final
+host history. The timed read comes from the shared closed-record proof. -/
+theorem handoff_donor_closed_inc
+    {inc : Inc Msg} {n t : Nat}
+    (clock : ClockInv mem laws config.receive_bytes tcpKey final lf)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog lf) after)
+    (facts : ∀ n ∈ names (toHostLog lf), ∀ c ∈ after n,
+      TcpLayerTopTimersTickFrameRe.IncFacts c)
+    (named : n ∈ names (toHostLog lf))
+    (member : extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev] ∈ after n)
+    (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).log)
+      inc.start.isReopened) :
+    TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey lf n
+      (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]) := by
+  obtain ⟨net, route, _, _⟩ := (reads.1 n named).incOk _ member
+  have terminal := handoff_reported_proto inc t
+  have endedNow : ended (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).proto =
+      true := by
+    rw [terminal]
+    exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
+  refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended endedNow route ?_ ?_ done
+    (fun _ _ _ _ _ => Or.inr (Or.inr endedNow)) (fun _ _ _ _ _ _ _ => Or.inr endedNow)
+    (TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv clock reads
+      (fun n seen c inRecord => (facts n seen c inRecord).1)
+      (fun n seen c inRecord => (facts n seen c inRecord).2.1) named member endedNow)
+  · rw [terminal]
+    exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _
+  · rw [terminal]
+    exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _
+
+end TcpLayerTopCloseArriveHandoff
