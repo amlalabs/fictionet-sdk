@@ -352,9 +352,9 @@ theorem handOffsOk_append_pair {L : List (HostEv Message)} {cs : Nat → List (I
       subst t
       refine ⟨receipt.previous, receipt.previousLog, receipt.previousCurrent, ?_, fun _ => ?_⟩
       · have member := pickMin_mem _ listener receipt.selects
-        have filtered := List.mem_filter.mp member
-        obtain ⟨bound, boundMember, takes⟩ := List.any_eq_true.mp filtered.2
-        exact ⟨bound, List.mem_flatMap.mpr ⟨listener, List.mem_eraseDups.mp filtered.1, boundMember⟩, takes⟩
+        obtain ⟨named, matching⟩ := List.mem_filter.mp member
+        obtain ⟨bound, boundMember, takes⟩ := List.any_eq_true.mp matching
+        exact ⟨bound, List.mem_flatMap.mpr ⟨listener, List.mem_eraseDups.mp named, boundMember⟩, of_decide_eq_true takes⟩
       · refine ⟨listener, receipt.recipient, receipt.syn, receipt.more, receipt.different.symm,
           readPair, receipt.receives, receipt.recipientPair, receipt.sameTime, receipt.eligible, ?_⟩
         intro next atNext iss readIss
