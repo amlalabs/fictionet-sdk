@@ -177,38 +177,6 @@ theorem nextStart_resumed {Message : Type} (c : Conn Message) (b? : Option (Conn
       | _ => simp at h
     | _ => simp at h
 
-theorem proj_listenCarried {Message : Type} (a : Agreed) (l : List (Ev Message)) :
-    proj (entries (listenCarried a l)) = proj (entries (startPrefix a l)) := by
-  unfold listenCarried
-  dsimp only
-  rw [entries_append, proj_append]
-  have hfilt : ∀ (p : Ev Message → Bool) (xs : List (Ev Message)),
-      (∀ x ∈ xs, p x = true → ∀ en, x = .entry en → en.event? = none) →
-      proj (entries (xs.filter p)) = [] := by
-    intro p xs hp
-    induction xs with
-    | nil => rfl
-    | cons x xs ih =>
-      have ih' := ih (fun y hy => hp y (List.mem_cons_of_mem _ hy))
-      cases hpx : p x
-      · simp only [List.filter_cons, hpx, Bool.false_eq_true, ↓reduceIte]; exact ih'
-      · cases x with
-        | entry en =>
-          have he := hp _ List.mem_cons_self hpx en rfl
-          simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, he]
-          exact ih'
-        | dropped _ _ _ =>
-          simp only [List.filter_cons, hpx, ↓reduceIte, entries]
-          exact ih'
-        | reset _ _ _ =>
-          simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, Entry.event?]
-          exact ih'
-  rw [hfilt _ _ (fun x _ hx en hxe => by
-    subst hxe
-    cases en with
-    | user _ uc => cases uc <;> simp [isListenerSetting, UserCall.isSetting] at hx <;> rfl
-    | _ => simp at hx), List.append_nil]
-
 /-- A log of a reading that starts afresh or in LISTEN carries no protocol
 event, when the reading's LISTEN logs are clean. -/
 theorem carried_proj_nil {Secret Message : Type}

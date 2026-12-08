@@ -415,16 +415,18 @@ theorem RecReads.ownEvents {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)} {cs : List (Inc Message)}
     {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
     (reads : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff) :
-    log.map Tagged.ev = (cs.map fun c => c.own).flatten :=
-  reads.2.2.2.2.2.1
+    log.map Tagged.ev = (cs.map fun c => c.own).flatten := by
+  obtain ⟨_, _, _, _, _, events, _, _, _⟩ := reads
+  exact events
 
 theorem RecReads.incOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)} {cs : List (Inc Message)}
     {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
     (reads : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff)
     (c : Inc Message) (member : c ∈ cs) :
-    c.Ok cfgOf secret tolPpm cfg (staleOffer c) (handedOff c) :=
-  reads.2.2.2.2.2.2.2.2 c member
+    c.Ok cfgOf secret tolPpm cfg (staleOffer c) (handedOff c) := by
+  obtain ⟨_, _, _, _, _, _, _, _, allOk⟩ := reads
+  exact allOk c member
 
 /-- `P` holds of every log not superseded, as `AllLive`. -/
 def IncLive (P : Inc Message → Prop) : List (Inc Message) → Prop
@@ -522,11 +524,16 @@ def held (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : Recor
   ⟨(names pre).flatMap fun nm => (recordAt cs pre nm).tcbs,
     (names pre).flatMap fun nm => (recordAt cs pre nm).listening⟩
 
+theorem held_eq (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) :
+    held cs pre =
+      ⟨(names pre).flatMap fun nm => (recordAt cs pre nm).tcbs,
+        (names pre).flatMap fun nm => (recordAt cs pre nm).listening⟩ := rfl
+
 /-- The host holds the same connections when the reading of each named record agrees. -/
 theorem held_eq_of_recordAt {cs cs' : Nat → List (Inc Message)} {log : List (HostEv Message)}
     (same : ∀ nm ∈ names log, recordAt cs' log nm = recordAt cs log nm) :
     held cs' log = held cs log := by
-  unfold held
+  rw [held_eq, held_eq]
   congr 1
   · apply List.flatMap_congr
     intro nm named
@@ -959,8 +966,9 @@ def HostRules (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
   HandOffsOk log cs
 
 theorem HostRules.handOffsOk {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    {dropSynFin : Bool} (rules : HostRules log cs dropSynFin) : HandOffsOk log cs :=
-  rules.2.2.2.2.2.2
+    {dropSynFin : Bool} (rules : HostRules log cs dropSynFin) : HandOffsOk log cs := by
+  obtain ⟨_, _, _, _, _, _, handoffs⟩ := rules
+  exact handoffs
 
 /-- The host's events `log` read with each record's events as the
 connection logs `cs nm`, with host-supplied RFC 6191 Timestamps offer

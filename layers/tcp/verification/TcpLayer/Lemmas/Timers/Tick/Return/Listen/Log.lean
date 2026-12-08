@@ -128,12 +128,8 @@ theorem startClean_endIncListen (c : Inc Msg) (t : Nat) (fresh : Bool) (abandone
     (hlc : proj (entries (listenCarried c.agreed c.log)) = []) :
     proj (entries (startPrefix (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).agreed
       (TcpLayerTopTimersTickReturnEnded.endIncListen c t fresh abandoned).log)) = [] := by
-  have hlc' := hlc
-  rw [← listenCarried_endIncListen c t fresh abandoned hph] at hlc'
-  unfold listenCarried at hlc'
-  dsimp only at hlc'
-  rw [Uniq.entries_append, Uniq.proj_append] at hlc'
-  exact (List.append_eq_nil_iff.mp hlc').1
+  rw [← listenCarried_endIncListen c t fresh abandoned hph, Uniq.proj_listenCarried] at hlc
+  exact hlc
 
 theorem follows_listenAfter_listen (before : Option (Conn Msg)) (c : Inc Msg)
     (t : Nat) (fresh : Bool) (abandoned : Option Nat)

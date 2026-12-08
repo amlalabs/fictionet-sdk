@@ -997,12 +997,12 @@ theorem startPrefix_length_le {M : Type} (a : Agreed) (l : List (Ev M)) :
   unfold startPrefix
   simp
 
-/-- A log still in the start phase is its own listener prefix. -/
+/-- The listener carries events drawn from the preceding log. -/
 theorem mem_of_mem_listenCarried {M : Type} {a : Agreed} {l : List (Ev M)} {e : Ev M}
     (member : e ∈ listenCarried a l) : e ∈ l := by
-  unfold listenCarried at member
+  rw [listenCarried_eq] at member
   rcases List.mem_append.mp member with inPrefix | settings
-  · unfold startPrefix at inPrefix
+  · rw [List.prefix_iff_eq_take.mp (startPrefix_prefix a l)] at inPrefix
     exact List.mem_of_mem_take inPrefix
   · exact List.mem_of_mem_drop (List.mem_filter.mp settings).1
 
@@ -1010,6 +1010,7 @@ theorem mem_entries_listenCarried {M : Type} {a : Agreed} {l : List (Ev M)} {e :
     (member : e ∈ entries (listenCarried a l)) : e ∈ entries l :=
   entries_subset (fun _ => mem_of_mem_listenCarried) member
 
+/-- A log still in the start phase is its own listener prefix. -/
 theorem startPrefix_of_phase_start {M : Type} (a : Agreed) (l : List (Ev M))
     (starting : phase a (proj (entries l)) = .start) : startPrefix a l = l := by
   unfold startPrefix
@@ -1660,38 +1661,6 @@ theorem recReads_proto_align_aux {Secret Message : Type}
             (by
               intro d₁' r₁'' hdeq
               cases hdeq
-              have hlc_proj : ∀ (a : Agreed) (l : List (Ev Message)),
-                  proj (entries (listenCarried a l)) = proj (entries (startPrefix a l)) := by
-                intro a l
-                unfold listenCarried
-                dsimp only
-                rw [entries_append, proj_append]
-                have hfilt : ∀ (p : Ev Message → Bool) (xs : List (Ev Message)),
-                    (∀ x ∈ xs, p x = true → ∀ en, x = .entry en → en.event? = none) →
-                    proj (entries (xs.filter p)) = [] := by
-                  intro p xs hp
-                  induction xs with
-                  | nil => rfl
-                  | cons x xs ih =>
-                    have ih' := ih (fun y hy => hp y (List.mem_cons_of_mem _ hy))
-                    cases hpx : p x
-                    · simp only [List.filter_cons, hpx, Bool.false_eq_true, ↓reduceIte]; exact ih'
-                    · cases x with
-                      | entry en =>
-                        have he := hp _ List.mem_cons_self hpx en rfl
-                        simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, he]
-                        exact ih'
-                      | dropped _ _ _ =>
-                        simp only [List.filter_cons, hpx, ↓reduceIte, entries]
-                        exact ih'
-                      | reset _ _ _ =>
-                        simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, Entry.event?]
-                        exact ih'
-                rw [hfilt _ _ (fun x _ hx en hxe => by
-                  subst hxe
-                  cases en with
-                  | user _ uc => cases uc <;> simp [isListenerSetting, UserCall.isSetting] at hx <;> rfl
-                  | _ => simp at hx), List.append_nil]
               have hns_listen_none : nextStart c₁.toConn (b₁?.map Inc.toConn) = .listen →
                   nextStart c₁.toConn none = .listen := fun h => h
               cases r₂ with
@@ -1714,7 +1683,7 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                       exact hns.trans hns2
                     rcases hL1.1.2.1 with h | ⟨_, hd1_fr⟩
                     · have hd1_li : d₁.start = .listen := h.trans hns1_li
-                      rw [hd1_li] at hfol1; rw [hfol1, hlc_proj]
+                      rw [hd1_li] at hfol1; rw [hfol1, proj_listenCarried]
                       exact hLs1 c₁ List.mem_cons_self (hns_listen_none hns1_li)
                     · rw [hd1_fr] at hfol1; rw [hfol1]; rfl
                 have hd1_pevs : pevs d₁ = [] := by
@@ -1753,11 +1722,11 @@ theorem recReads_proto_align_aux {Secret Message : Type}
                     rw [← startPrefix_proj_protoRel hrel12]; exact hsp1
                   have hc1_nil : proj (entries d₁.carried) = [] := by
                     rcases hd1_fl with h | h <;> rw [h] at hfol1 <;> rw [hfol1]
-                    · rw [hlc_proj]; exact hsp1
+                    · rw [proj_listenCarried]; exact hsp1
                     · rfl
                   have hc2_nil : proj (entries d₂.carried) = [] := by
                     rcases hd2_fl with h | h <;> rw [h] at hfol2 <;> rw [hfol2]
-                    · rw [hlc_proj]; exact hsp2
+                    · rw [proj_listenCarried]; exact hsp2
                     · rfl
                   refine ⟨d₂, r₂', rfl, Or.inr ⟨hd1_fl, hd2_fl⟩, ?_, ?_⟩
                   · rw [hc1_nil, hc2_nil]; exact ProtoRel.refl []
@@ -2760,48 +2729,12 @@ theorem mem_subLog_time_of_proto_aux {Secret Message : Type}
           rw [hds] at hfol; rw [hfol] at hev; cases hev
         | listen =>
           rw [hds] at hfol; rw [hfol] at hev
-          have hlc_proj : ∀ (a : Agreed) (l : List (Ev Message)),
-              proj (entries (listenCarried a l)) = proj (entries (startPrefix a l)) := by
-            intro a l
-            unfold listenCarried
-            dsimp only
-            rw [entries_append, proj_append]
-            have hfilt : ∀ (p : Ev Message → Bool) (xs : List (Ev Message)),
-                (∀ x ∈ xs, p x = true → ∀ en, x = .entry en → en.event? = none) →
-                proj (entries (xs.filter p)) = [] := by
-              intro p xs hp
-              induction xs with
-              | nil => rfl
-              | cons x xs ih =>
-                have ih' := ih (fun y hy => hp y (List.mem_cons_of_mem _ hy))
-                cases hpx : p x
-                · simp only [List.filter_cons, hpx, Bool.false_eq_true, ↓reduceIte]; exact ih'
-                · cases x with
-                  | entry en =>
-                    have he := hp _ List.mem_cons_self hpx en rfl
-                    simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, he]
-                    exact ih'
-                  | dropped _ _ _ =>
-                    simp only [List.filter_cons, hpx, ↓reduceIte, entries]
-                    exact ih'
-                  | reset _ _ _ =>
-                    simp only [List.filter_cons, hpx, ↓reduceIte, entries, proj, List.filterMap_cons, Entry.event?]
-                    exact ih'
-            rw [hfilt _ _ (fun x _ hx en hxe => by
-              subst hxe
-              cases en with
-              | user _ uc => cases uc <;> simp [isListenerSetting, UserCall.isSetting] at hx <;> rfl
-              | _ => simp at hx), List.append_nil]
-          rw [hlc_proj] at hev
+          rw [proj_listenCarried] at hev
           have hsub : ev ∈ c.proto := by
-            unfold Conn.proto Conn.log
-            unfold startPrefix at hev
-            have hsp : c.log = c.log.take (((List.range (c.log.length + 1)).filter fun n =>
-                phase c.agreed (proj (entries (c.log.take n))) == .start).getLast?.getD 0) ++
-                c.log.drop (((List.range (c.log.length + 1)).filter fun n =>
-                phase c.agreed (proj (entries (c.log.take n))) == .start).getLast?.getD 0) :=
-              (List.take_append_drop _ _).symm
-            rw [show c.carried ++ c.own = c.log from rfl, hsp, entries_append, proj_append]
+            rw [Conn.proto_eq]
+            have split := List.take_append_drop (startPrefix c.agreed c.log).length c.log
+            rw [← List.prefix_iff_eq_take.mp (startPrefix_prefix c.agreed c.log)] at split
+            rw [← split, entries_append, proj_append]
             exact List.mem_append_left _ hev
           exact hc_all ev hsub
         | reopened =>

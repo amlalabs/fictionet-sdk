@@ -367,27 +367,30 @@ def listenCarried (a : Agreed) (l : List (Ev Message)) : List (Ev Message) :=
     | .entry (.user _ c) => isListenerSetting c
     | _ => false
 
+theorem startPrefix_prefix (a : Agreed) (l : List (Ev Message)) : startPrefix a l <+: l :=
+  List.take_prefix _ _
+
+theorem listenCarried_eq (a : Agreed) (l : List (Ev Message)) :
+    listenCarried a l = startPrefix a l ++ settingsCarried (l.drop (startPrefix a l).length) := by
+  unfold listenCarried settingsCarried
+  congr 1
+  apply List.filter_congr
+  intro e _
+  cases e with
+  | entry en => cases en <;> rfl
+  | _ => rfl
+
+theorem HostCalls.Uniq.proj_listenCarried (a : Agreed) (l : List (Ev Message)) :
+    proj (entries (listenCarried a l)) = proj (entries (startPrefix a l)) := by
+  rw [listenCarried_eq, HostCalls.Uniq.entries_append, HostCalls.Uniq.proj_append,
+    settingsCarried_proj, List.append_nil]
+
 theorem listenCarried_read (defaults : Settings) (a : Agreed) (l : List (Ev Message)) :
     Settings.read defaults (entries (listenCarried a l)) = Settings.read defaults (entries l) := by
-  let pre := startPrefix a l
-  have hp : pre <+: l := by
-    unfold pre startPrefix
-    exact List.take_prefix _ _
-  have hsplit := List.take_append_drop pre.length l
-  rw [← List.prefix_iff_eq_take.mp hp] at hsplit
-  have hfilter : (l.drop pre.length).filter (fun
-      | .entry (.user _ c) => isListenerSetting c
-      | _ => false) = settingsCarried (l.drop pre.length) := by
-    unfold settingsCarried
-    apply List.filter_congr
-    intro e _
-    cases e with
-    | entry en => cases en <;> rfl
-    | _ => rfl
-  unfold listenCarried
-  change Settings.read defaults (entries (pre ++ _)) = _
-  rw [hfilter, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read,
-    ← Settings.read_append, ← HostCalls.Uniq.entries_append, hsplit]
+  have split := List.take_append_drop (startPrefix a l).length l
+  rw [← List.prefix_iff_eq_take.mp (startPrefix_prefix a l)] at split
+  rw [listenCarried_eq, HostCalls.Uniq.entries_append, Settings.read_append, settingsCarried_read,
+    ← Settings.read_append, ← HostCalls.Uniq.entries_append, split]
 
 /-- A fresh incarnation starts from the incoming SYN and keeps the settings
 requested on the connection before it. -/

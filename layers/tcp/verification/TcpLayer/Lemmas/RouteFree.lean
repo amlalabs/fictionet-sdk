@@ -311,12 +311,7 @@ private theorem linked_routeFree {Secret : Type}
         | fresh => rw [hds] at hfol; rw [hfol] at hy; cases hy
         | listen =>
           rw [hds] at hfol; rw [hfol] at hy
-          have hmem_lc : ∀ e ∈ listenCarried c.agreed c.log, e ∈ c.log := by
-            intro e he; unfold listenCarried at he
-            rcases List.mem_append.mp he with h1 | h2
-            · exact List.mem_of_mem_take h1
-            · exact List.mem_of_mem_drop (List.mem_filter.mp h2).1
-          exact entries_sub hmem_lc hc_log y hy
+          exact hc_log y (Uniq.mem_entries_listenCarried hy)
         | reopened =>
           rw [hds] at hfol
           obtain ⟨x0, y0, m0, hgl, _, hcar_d⟩ := hfol
