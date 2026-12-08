@@ -466,23 +466,20 @@ fn test_established_no_ack() {
     recv_nothing(&mut s, 0);
 }
 
-/// smoltcp's `test_established_bad_seq`: each unacceptable segment is
-/// answered with an ACK (RFC 9293 section 3.10.7.4, first check: "an
-/// acknowledgment should be sent in reply"); smoltcp limits these to one a
-/// second.
+/// An empty out-of-window segment can draw an ACK each 500 ms.
 #[test]
 fn test_established_bad_seq() {
     let mut s = socket_established();
-    for time in [0, 100, 2000] {
-        s.send(
-            time,
-            &Repr {
-                seq_number: REMOTE_SEQ + 1 + 256,
-                ..ack(0, 256)
-            },
-        );
-        recv(&mut s, time, &[ours(0, 0)]);
-    }
+    let outside = Repr {
+        seq_number: REMOTE_SEQ + 1 + 256,
+        ..ack(0, 256)
+    };
+    s.send(0, &outside);
+    recv(&mut s, 0, &[ours(0, 0)]);
+    s.send(100, &outside);
+    recv_nothing(&mut s, 100);
+    s.send(2000, &outside);
+    recv(&mut s, 2000, &[ours(0, 0)]);
     // RCV.NXT stayed: the next octet in order is taken and acknowledged.
     s.send(2000, &data(0, b"a"));
     recv(
@@ -541,25 +538,23 @@ fn test_bad_seq_rst_dropped_silently() {
     }
 }
 
-/// smoltcp's `test_bad_seq_syn_with_data_rate_limited`: each is answered,
-/// as in `test_established_bad_seq`.
+/// An out-of-window SYN is paced even when it carries text.
 #[test]
 fn test_bad_seq_syn_with_data_rate_limited() {
     let mut s = socket_established();
-    for time in [0, 100] {
-        s.send(
-            time,
-            &Repr {
-                control: Control::Syn,
-                seq_number: REMOTE_SEQ + 1 + 256,
-                ack_number: Some(LOCAL_SEQ + 1),
-                payload: b"abcdef".to_vec(),
-                ..SEND_TEMPL
-            },
-        );
-        recv(&mut s, time, &[ours(0, 0)]);
-        assert_eq!(s.state(), State::Established);
-    }
+    let syn = Repr {
+        control: Control::Syn,
+        seq_number: REMOTE_SEQ + 1 + 256,
+        ack_number: Some(LOCAL_SEQ + 1),
+        payload: b"abcdef".to_vec(),
+        ..SEND_TEMPL
+    };
+    s.send(0, &syn);
+    recv(&mut s, 0, &[ours(0, 0)]);
+    assert_eq!(s.state(), State::Established);
+    s.send(100, &syn);
+    recv_nothing(&mut s, 100);
+    assert_eq!(s.state(), State::Established);
 }
 
 /// A passive open whose SYN offers timestamps (TSval 7) and `mss`.

@@ -1650,18 +1650,14 @@ fn challenge_ack_rate_limit_and_time_wait_reuse() {
     a.connect(0, ends, 0).unwrap();
     assert_eq!(settle(&mut a, &mut b, 0), 3);
 
-    // Rate-limit challenge-ACKs on `b` to 2 per second; verify budget & 1000 ms rollover.
-    b.rows[0].set_challenge_ack_limit(2);
-    b.rows[0].now = 1_000;
-    let mut acks = 0u32;
-    for _ in 0..5 {
+    // Only one challenge reply is allowed in the 1000 ms budget window.
+    b.rows[0].set_challenge_ack_limit(1);
+    for (now, answered) in [(1_000, true), (1_500, false)] {
+        b.rows[0].now = now;
         b.rows[0].incarnation.ack_owed = false;
         b.rows[0].owe_challenge_ack();
-        if b.rows[0].incarnation.ack_owed {
-            acks += 1;
-        }
+        assert_eq!(b.rows[0].incarnation.ack_owed, answered);
     }
-    assert_eq!(acks, 2, "RFC 5961 §7 must cap challenge ACKs at limit");
     b.rows[0].now = 2_000;
     b.rows[0].incarnation.ack_owed = false;
     b.rows[0].owe_challenge_ack();
@@ -1830,14 +1826,17 @@ fn listener_in_time_wait(unread: &[u8], challenge_acks: u32) -> (Host, Host) {
     }
     let in_window =
         fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next).wrapping_add(1);
-    for _ in 0..challenge_acks {
-        receive_lifecycle_segment(&mut listener, 4, in_window, fictionet_layer_tcp::RST);
-        assert_eq!(settle(&mut peer, &mut listener, 4), 1);
+    let pace = crate::conn::INVALID_RATELIMIT_MS;
+    for i in 0..u64::from(challenge_acks) {
+        let now = 4 + pace * i;
+        receive_lifecycle_segment(&mut listener, now, in_window, fictionet_layer_tcp::RST);
+        assert_eq!(settle(&mut peer, &mut listener, now), 1);
     }
+    let later = pace * u64::from(challenge_acks);
     listener.rows[0].close().unwrap();
-    settle(&mut peer, &mut listener, 10);
+    settle(&mut peer, &mut listener, 10 + later);
     peer.rows[0].close().unwrap();
-    settle(&mut peer, &mut listener, 20);
+    settle(&mut peer, &mut listener, 20 + later);
     assert_eq!(listener.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(peer.rows[0].incarnation.state, State::Closed);
     (peer, listener)
@@ -1925,11 +1924,12 @@ fn a_lower_challenge_limit_applies_to_the_restored_bucket() {
     let new_syn =
         fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next).wrapping_add(100);
 
-    receive_lifecycle_segment(&mut listener, 100, new_syn, fictionet_layer_tcp::SYN);
+    let now = listener.clock + 80;
+    receive_lifecycle_segment(&mut listener, now, new_syn, fictionet_layer_tcp::SYN);
     assert_eq!(listener.rows[0].incarnation.state, State::SynReceived);
-    set_lifecycle_setting(&mut listener, 101, TcpSetting::ChallengeAckLimit(2));
+    set_lifecycle_setting(&mut listener, now + 1, TcpSetting::ChallengeAckLimit(2));
     let reset_seq = fictionet_layer_tcp::wire(listener.rows[0].incarnation.recv.next);
-    receive_lifecycle_segment(&mut listener, 102, reset_seq, fictionet_layer_tcp::RST);
+    receive_lifecycle_segment(&mut listener, now + 2, reset_seq, fictionet_layer_tcp::RST);
 
     assert_eq!(listener.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(listener.rows[0].incarnation.timers.time_wait, deadline);

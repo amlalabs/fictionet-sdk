@@ -637,15 +637,16 @@ fn test_established_bad_ack() {
         },
     );
     recv(&mut s, 0, &[ours(0, 0)]);
-    // Past SND.NXT: an ACK in reply (RFC 9293 section 3.10.7.4).
-    s.send(
-        0,
-        &Repr {
-            ack_number: Some(LOCAL_SEQ + 10),
-            ..ack(0, 256)
-        },
-    );
-    recv(&mut s, 0, &[ours(0, 0)]);
+    let past_end = Repr {
+        ack_number: Some(LOCAL_SEQ + 10),
+        ..ack(0, 256)
+    };
+    for now in [0, 499] {
+        s.send(now, &past_end);
+        recv_nothing(&mut s, now);
+    }
+    s.send(500, &past_end);
+    recv(&mut s, 500, &[ours(0, 0)]);
     assert_eq!(s.row().incarnation.send.una, s.row().incarnation.send.next);
 }
 

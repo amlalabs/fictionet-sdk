@@ -620,6 +620,8 @@ pub struct RecvCold {
     /// held text, taken when the held text joins up to it (RFC 9293
     /// section 3.10.7.4, SHLD-31); `FAR` when none.
     pub(crate) early_fin: u64,
+    /// Time of the last unpaced invalid ACK or challenge attempt.
+    pub(crate) invalid_ack_at: u64,
 }
 
 impl RecvCold {
@@ -632,6 +634,7 @@ impl RecvCold {
         sack_recent: [0; 4],
         sack_recent_len: 0,
         early_fin: FAR,
+        invalid_ack_at: FAR,
     };
 }
 
@@ -1137,6 +1140,9 @@ pub const DEFAULT_R2_MS: u64 = 180_000;
 pub const MIN_R2_SYN_MS: u64 = 180_000;
 /// Default RFC 5961 section 7 challenge-ACK rate limit per second.
 pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
+/// Minimum time between replies to empty unacceptable segments or challenge
+/// attempts, matching Linux's default `tcp_invalid_ratelimit`.
+pub(crate) const INVALID_RATELIMIT_MS: u64 = 500;
 /// Linux's default `tcp_fin_timeout`, in milliseconds: how long FIN-WAIT-2
 /// waits for the peer (`TCP_FIN_TIMEOUT`, `include/net/tcp.h`).
 pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;
@@ -1716,6 +1722,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// Records a challenge ACK if within the RFC 5961 section 7 rate limit.
     pub(crate) const fn owe_challenge_ack(&mut self) {
+        if self.invalid_ack_paced(0) {
+            return;
+        }
         if (self.incarnation.challenge.count == 0)
             | (sub0(self.now, self.incarnation.challenge.window_ms)
                 >= self.settings.challenge_interval_ms)
@@ -1727,6 +1736,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.challenge.count += 1;
             self.incarnation.ack_owed = true;
         }
+    }
+
+    /// Whether to suppress a reply to an unacceptable segment. Only empty
+    /// segments are paced. A challenge ACK uses the same clock with length zero.
+    /// Record an unpaced attempt before the caller checks its own count limit.
+    pub(crate) const fn invalid_ack_paced(&mut self, length: u64) -> bool {
+        if length > 0 {
+            return false;
+        }
+        let at = self.incarnation.recv_cold.invalid_ack_at;
+        if at <= self.now && self.now - at < INVALID_RATELIMIT_MS {
+            return true;
+        }
+        self.incarnation.recv_cold.invalid_ack_at = self.now;
+        false
     }
 
     /// RCV.WND: the window last offered, less what came since.
