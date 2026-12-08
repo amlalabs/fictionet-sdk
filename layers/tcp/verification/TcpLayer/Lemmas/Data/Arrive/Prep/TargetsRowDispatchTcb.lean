@@ -288,18 +288,18 @@ theorem active_open_tcb_mem_held
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (hopen : IsOpenDataState row.state) :
     inc.pair ∈ (held cs (toHostLog l)).tcbs := by
-  obtain ⟨_, _, last, matches⟩ := hact
-  have hrec := hR.1 (slotRecordId i row) matches.in_names
+  obtain ⟨_, _, last, rowMatch⟩ := hact
+  have hrec := hR.1 (slotRecordId i row) rowMatch.in_names
   have hcur := TcpLayerTopRecoverable.current_of_recReads_last hrec last
   have hph_sync : phase inc.agreed inc.proto = .synchronized := by
-    rw [matches.phase_eq]
+    rw [rowMatch.phase_eq]
     unfold rowPhase
     cases hst : row.state <;> simp [IsOpenDataState, hst] at hopen ⊢
   have hrecAt : (recordAt cs (toHostLog l) (slotRecordId i row)).tcbs = [inc.pair] := by
     unfold recordAt stateOf
     rw [hcur]
     have hne : ¬ (ended (proj (entries inc.log)) = true) := by
-      change ended inc.proto ≠ true; rw [matches.not_ended]; decide
+      change ended inc.proto ≠ true; rw [rowMatch.not_ended]; decide
     have hph' : phase inc.agreed (proj (entries inc.log)) = .synchronized := hph_sync
     simp only [hne, ↓reduceIte, hph']
     rfl
