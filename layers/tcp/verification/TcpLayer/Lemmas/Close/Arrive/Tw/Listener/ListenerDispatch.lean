@@ -134,7 +134,7 @@ theorem listener_row_reads {B E : Type}
     (listens : row.state = .Listen)
     (wakeFar : row.incarnation.timers.wake = seq.FAR) (rowClock : row.now.val ≤ clock.val) :
     arrive_row_with bR bM eR eM row key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce clock =
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
       listen bR bM eR eM { row with now := clock } key decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted seg ends clock := by
   simp only [TcpEffect.arrive_row_with_eq]
