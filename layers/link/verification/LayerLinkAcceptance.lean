@@ -230,9 +230,11 @@ theorem link_starts_net_default :
     simp only [show ¬ (4#usize < 4#usize) by decide, show ¬ (8#usize < 8#usize) by decide,
       show ¬ (2#usize < 2#usize) by decide, show (32#usize ≥ 32#usize) by decide,
       ↓reduceIte, decide_false, Bool.or_self, Bool.false_eq_true, decide_true, Bool.and_self]
-  rw [hlay, Std.bind_ok, hfit, Std.bind_ok, LinkEffect.max_device_mtu_eq, Std.bind_ok]
+  rw [hlay, Std.bind_ok, hfit, Std.bind_ok, LinkEffect.min_device_mtu_eq,
+    LinkEffect.max_device_mtu_eq, Std.bind_ok]
   simp only [Std.bind_ok, lift, memory.Config.DEFAULT, UNREACHABLE_DEFAULT_MS, MTU,
-    show ¬ (3000#u64 = 0#u64) by decide, show ¬ (1500#u32 > 65535#u32) by decide,
+    show ¬ (3000#u64 = 0#u64) by decide, show ¬ (1500#u32 < 68#u32) by decide,
+    show ¬ (1500#u32 > 65535#u32) by decide,
     not_true_eq_false, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
   have hidx : ∀ k (hk : k < 6),
       Array.index_usize defaultMac (UScalar.ofNatCore k (by scalar_tac)) =
