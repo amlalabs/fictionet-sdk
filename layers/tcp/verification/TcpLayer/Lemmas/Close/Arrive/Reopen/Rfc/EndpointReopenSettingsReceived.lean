@@ -298,14 +298,21 @@ private theorem receiveState_finInv {Secret : Type}
                                         rw [hrm_proc] at hact
                                         cases hrf : rm.seg.header.flags.rst <;> simp [hrf] at hact
                                       · simp only [hc2, ↓reduceIte] at hact
-                                        by_cases hc3 : rm.seg.header.flags.rst = true
-                                        · simp only [hc3, ↓reduceIte] at hact
+                                        by_cases hc2b : ((cfgOf secret).checkSynSentTsEcho = true ∧
+                                            rm.seg.header.flags.ack = true ∧
+                                            synSentUnsentEcho (cfgOf secret) (p.take m) rm = true)
+                                        · simp only [hc2b, ↓reduceIte] at hact
                                           rw [hrm_proc] at hact
-                                          cases haf : rm.seg.header.flags.ack <;> simp [haf] at hact
-                                        · simp only [hc3, ↓reduceIte] at hact
-                                          by_cases hc4 : rm.seg.header.flags.syn = true
-                                          · exact hc4
-                                          · simp only [hc4, ↓reduceIte] at hact; rw [hrm_proc] at hact; cases hact
+                                          cases hrf : rm.seg.header.flags.rst <;> simp [hrf] at hact
+                                        · simp only [hc2b, ↓reduceIte] at hact
+                                          by_cases hc3 : rm.seg.header.flags.rst = true
+                                          · simp only [hc3, ↓reduceIte] at hact
+                                            rw [hrm_proc] at hact
+                                            cases haf : rm.seg.header.flags.ack <;> simp [haf] at hact
+                                          · simp only [hc3, ↓reduceIte] at hact
+                                            by_cases hc4 : rm.seg.header.flags.syn = true
+                                            · exact hc4
+                                            · simp only [hc4, ↓reduceIte] at hact; rw [hrm_proc] at hact; cases hact
                                 rw [htkm] at hps_m
                                 unfold peerSyn at hps_m
                                 rw [show rxs (p.take m ++ [.received rm]) = rxs (p.take m) ++ [rm] by

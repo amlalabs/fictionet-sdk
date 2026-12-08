@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_PutMessage
+public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.ndwire_IPV6_HEADER
 public import FictionetLayerLink.Groups.ndwire_ICMP6
-public import FictionetLayerLink.Groups.ndwire_LinkOption
 public import FictionetLayerLink.Groups.ndwire_sent_envelope
-public import FictionetLayerLink.Groups.ndwire_option_octets
+public import FictionetLayerLink.Groups.ndwire_six_octet_option
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,10 +29,10 @@ namespace fictionet_layer_link
     Source: 'layers/link/src/ndwire.rs'
     Visibility: public -/
 def ndwire.write
-  (out : ndwire.NdOut) (link : Array Std.U8 6#usize) (p : Slice Std.U8) :
+  (out : ndwire.NdOut) (data : Array Std.U8 6#usize) (p : Slice Std.U8) :
   Result (Slice Std.U8)
   := do
-  let (option, len) ← ndwire.option_octets out link
+  let (option, len) ← ndwire.option_octets out data
   let e ← ndwire.sent_envelope out
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice

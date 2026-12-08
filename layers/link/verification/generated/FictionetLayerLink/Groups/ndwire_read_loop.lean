@@ -16,11 +16,12 @@ public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParsePa
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_fixed_Fixed
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
+public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.ndwire_nonce_at
 public import FictionetLayerLink.Groups.ndwire_Gathered
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Router6
-public import FictionetLayerLink.Groups.When
-public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_role
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
@@ -80,7 +81,7 @@ partial_fixpoint
 def ndwire.read
   (p : Slice Std.U8) (envelope : ndwire.Envelope) (own : Slice nd.Own)
   (dests : Slice nd.Dest6) (cache : Slice nd.Neighbour6)
-  (routers : Slice nd.Router6) :
+  (routers : Slice nd.Router6) (max_mtu : Std.U32) :
   Result (Option ndwire.Read)
   := do
   let i ← envelope.start - ndwire.IPV6_HEADER
@@ -94,19 +95,26 @@ def ndwire.read
         extension_length := i,
         security_overhead := 0#usize,
         checksum_destination := none
-      } { own, dests, cache, routers }
+      } { max_mtu, own, dests, cache, routers }
   match r with
   | core.result.Result.Ok m =>
-    let s ←
+    let icmp ←
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
         Std.U8) p { start := envelope.start, «end» := envelope.end }
     let input ←
       fictionet_core.piece.Piece.new
-        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 s
+        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 icmp
     let (e, o, i1, i2, h, f, b, no, i3, i4, i5, f1, o1, b1, b2, b3, got, valid)
       ←
       ndwire.read_loop m input
-        { header := none, slla := none, tlla := none, mtu := 0#u32 } true
+        {
+          header := none,
+          slla := none,
+          tlla := none,
+          mtu := 0#u32,
+          nonce_start := 0#usize,
+          nonce_end := 0#usize
+        } true
     if valid
     then
       let (r1, parser) ←
@@ -147,6 +155,8 @@ def ndwire.read
               | fictionet_proto_link.ndp.Event.Header _ => ok none
               | fictionet_proto_link.ndp.Event.Option _ => ok none
               | fictionet_proto_link.ndp.Event.End =>
+                let nonce ←
+                  ndwire.nonce_at icmp got.nonce_start got.nonce_end
                 match got.header with
                 | none => ok none
                 | some header =>
@@ -155,7 +165,8 @@ def ndwire.read
                       header,
                       slla := got.slla,
                       tlla := got.tlla,
-                      mtu := got.mtu
+                      mtu := got.mtu,
+                      nonce
                     })
           | core.result.Result.Err _ => ok none
       | core.result.Result.Err _ => ok none

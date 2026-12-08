@@ -279,7 +279,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     config.receive_bytes key matched decoded sg bytes 0#u8 _ x state sent
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 seqSpec specAck flagSpec textEq textBound (Slice.len bytes)
-    optionsRep segment hpath hours nativeArrive
+    optionsRep segment hpath hours (fun h => by rw [ackOff] at h; cases h) nativeArrive
   have actCases := (TcpLayerTopHandshakeSynSentZeroMss.actionOk_synSent_bare _ inc.agreed inc.proto
     { x with d := { x.d with action := act } } phaseSent ackOff rstOff synOn).mp actOk
   have isRst : act = .replyRst := by
@@ -480,21 +480,22 @@ theorem same_decoded_loc {proto : U8} {dg : fictionet_interface_datagrams.Datagr
 /-! ## Section 4: Due-timer `SYN-SENT` arrival over `ArriveOblPlus` -/
 
 theorem quiet_synSent_partition {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
-    {time : Nat} {flags : U8} {wireAck : U32}
+    {time : Nat} {flags : U8} {wireAck : U32} {stamps : Option (U32 × U32)}
     (sent : row.send.iss.val < row.send.max.val)
     (quiet : ¬ (row.timers.wake.val ≤ time ∧ row.timers.wake < seq.FAR))
     (unaBound : row.send.una.val < 2 ^ 62)
     (capacity : s.owed_len.val ≤ ((owedLaw laws).view s.owed).length) :
-    QuietSynSentNonProcess laws s time row flags wireAck ∨
-      QuietSynSentFullReset laws s time row flags wireAck ∨
-      SynSentProcessGuard row flags wireAck := by
+    QuietSynSentNonProcess laws s time row flags wireAck stamps ∨
+      QuietSynSentFullReset laws s time row flags wireAck stamps ∨
+      SynSentProcessGuard row time flags wireAck stamps := by
   have withoutReset (noRst : ((flags &&& arrive.RST) != 0#u8) = false)
       (acceptable : ((flags &&& arrive.ACK) != 0#u8) = true →
         ∀ ack, seq.lift_seq row.send.una wireAck = ok ack →
-          ((ack <= row.send.iss) || (ack > row.send.max)) = false) :
-      QuietSynSentNonProcess laws s time row flags wireAck ∨
-        QuietSynSentFullReset laws s time row flags wireAck ∨
-        SynSentProcessGuard row flags wireAck := by
+          (((ack <= row.send.iss) || (ack > row.send.max)) ||
+            TcpEffect.echoesUnsentAt row time stamps) = false) :
+      QuietSynSentNonProcess laws s time row flags wireAck stamps ∨
+        QuietSynSentFullReset laws s time row flags wireAck stamps ∨
+        SynSentProcessGuard row time flags wireAck stamps := by
     by_cases syn : ((flags &&& arrive.SYN) != 0#u8) = true
     · exact Or.inr (Or.inr ⟨syn, noRst, acceptable⟩)
     · refine Or.inl ⟨sent, quiet, .dropSilent, Or.inl (Bool.eq_false_iff.mpr syn), ?_⟩
@@ -503,16 +504,19 @@ theorem quiet_synSent_partition {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
   by_cases ackSet : ((flags &&& arrive.ACK) != 0#u8) = true
   · obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una wireAck unaBound)
     have check : ∀ picked, seq.lift_seq row.send.una wireAck = ok picked →
-        ((picked <= row.send.iss) || (picked > row.send.max)) =
-        ((ack <= row.send.iss) || (ack > row.send.max)) := by
+        (((picked <= row.send.iss) || (picked > row.send.max)) ||
+          TcpEffect.echoesUnsentAt row time stamps) =
+        (((ack <= row.send.iss) || (ack > row.send.max)) ||
+          TcpEffect.echoesUnsentAt row time stamps) := by
       intro picked cameFrom
       obtain rfl := ok_inj (cameFrom.symm.trans lifted)
       rfl
-    by_cases bad : ((ack <= row.send.iss) || (ack > row.send.max)) = true
+    by_cases bad : (((ack <= row.send.iss) || (ack > row.send.max)) ||
+        TcpEffect.echoesUnsentAt row time stamps) = true
     · by_cases rstSet : ((flags &&& arrive.RST) != 0#u8) = true
       · exact Or.inl ⟨sent, quiet, .dropSilent, Or.inr rstSet,
           fun _ picked native => (check picked native).trans (bad.trans rstSet.symm)⟩
-      · have reply : SynSentReplyResetGuard row flags wireAck :=
+      · have reply : SynSentReplyResetGuard row time flags wireAck stamps :=
           ⟨ackSet, Bool.eq_false_iff.mpr rstSet, fun picked native => (check picked native).trans bad⟩
         by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
         · exact Or.inl ⟨sent, quiet, .replyRst, reply, room⟩

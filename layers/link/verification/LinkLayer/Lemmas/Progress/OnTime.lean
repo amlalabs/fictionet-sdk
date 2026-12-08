@@ -49,7 +49,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hnd := inv.own_nodup
     have hsub : ∀ l : List nd.Own, (l.map nd.Own.address).Nodup →
         ((l.filterMap fun o => match o.state with
-          | .Tentative => some (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩ : OwnAddress)
+          | .Tentative => some (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩ : OwnAddress)
           | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
           | .Duplicate => none).map (·.address)).Nodup := by
       intro l hl
@@ -200,7 +200,7 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       not_overdue := hnod
       transmits_one := by rw [inv.transmits_eq, inv.dad_one]; rfl
       bareIp_false := inv.bareIp_false
-      mtu_bounds := by rw [inv.vars_eq]; exact inv.mtu_bounds
+      mtu_bounds := by rw [inv.vars_eq, inv.device_mtu_eq]; exact inv.mtu_bounds
       own_nodup := hown_nodup
       own_valid := fun o ho => by
         rw [inv.own_eq, List.mem_filterMap] at ho
@@ -356,10 +356,19 @@ theorem stateInv_to_simInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       owedNa_inv := fun sol hsol => by
         have hlive_mem := hperm.mem_iff.mp hsol
         obtain ⟨out, -, hrel⟩ := forall₂_mem_right hnodrop hlive_mem
-        obtain ⟨hrecv, -, -, -, -, -, hass, -, -, hloop, hmcast, htype, hok, htgt⟩ := hrel
-        refine ⟨Nat.le_trans hrecv hclk, hass, hloop, hmcast, fun hu => ?_, htype, hok, htgt⟩
-        rw [hmem_dom]; right; rw [List.mem_filterMap]
-        exact ⟨sol, hlive_mem, by simp [hu]⟩
+        have hrl := hrel.reply_link_ok
+        have hmcast := hrel.src_nonmcast
+        refine ⟨Nat.le_trans hrel.received_le hclk, hrel.target_assigned, hrel.src_nonloopback,
+          hmcast, fun hu => ?_, hrel.icmp_type, hrel.icmp_valid, hrel.icmp_target, fun _ hu => ?_⟩
+        · rw [hmem_dom]; right; rw [List.mem_filterMap]
+          exact ⟨sol, hlive_mem, by simp [hu]⟩
+        · have hne : sol.ip.src ≠ unspecified := fun h => by
+            rw [(isUnspecified_iff_eq _).mpr h] at hu; cases hu
+          have hdst_eq : (ndNaReplyOf q.nd.own s.address sol).destination = sol.ip.src := by
+            simp [ndNaReplyOf, naReply, hne]
+          rw [hdst_eq, hmcast] at hrl
+          simp only [Bool.false_eq_true, ↓reduceIte] at hrl
+          simp [hrl]
       routers_dom := fun a d hr => by
         rw [inv.routers_eq] at hr
         cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with
@@ -469,8 +478,9 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∃ w : U64, linkLayer.wake s = ok w ∧
       ((_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l) →
         ∀ t, ¬ (_root_.Link.Calls.rfc c).Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
-  obtain ⟨_, w, wake_eval_post⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
-  have hw := wake_eval_post.wake_run
+  let w : U64 := if (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize) then 0#u64
+    else if s.arp_due < s.due then s.arp_due else s.due
+  have hw : linkLayer.wake s = ok w := wake_eval s
   refine ⟨w, hw, ?_⟩
   intro hrec t hnrec
   have hclk_le : s.now.val ≤ (_root_.Link.Calls.rfc c).latest l := by
@@ -506,10 +516,10 @@ theorem quiescent_finished {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max)
-    (howed0 : s.owed_len.val = 0)
     (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout)
     (hrec : (_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l)) :
     (_root_.Link.Calls.rfc c).Finished l := by
+  have howed0 : s.owed_len.val = 0 := (quiescent_owed_empty hw hw_max).1
   have hclk_le : s.now.val ≤ (_root_.Link.Calls.rfc c).latest l := by
     rw [← inv.clock_eq]; exact runs_clock_le_latest hrun
   have hnm : q.nd.missedDeadline = false := by
@@ -526,22 +536,6 @@ theorem quiescent_finished {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (by rw [hd]; exact List.mem_cons_self) _ hclk_le hrec
   rw [hdrop_nil, List.nil_append] at hperm
   exact ⟨q, hrun, quiescent_finished_state inv hw hw_max howed0 hnm hperm hlive htable_fresh⟩
-
-/-- Quiescence variant when `s.owed` has been pruned (`hpruned` implies `s.owed_len.val = 0`). -/
-theorem quiescent_finished_of_pruned {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q)
-    (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
-      (_root_.Link.Calls.Step c) l q)
-    {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max)
-    (hpruned : ∀ out, Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 →
-      out.target_link = .Resolve →
-      ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination)
-    (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout)
-    (hrec : (_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l)) :
-    (_root_.Link.Calls.rfc c).Finished l :=
-  quiescent_finished inv hrun hw hw_max
-    (quiescent_owed_empty_of_pruned inv hw hw_max hpruned).1 htable_fresh hrec
 
 /-! ## Section 5: Combined progress rank `linkRank` -/
 

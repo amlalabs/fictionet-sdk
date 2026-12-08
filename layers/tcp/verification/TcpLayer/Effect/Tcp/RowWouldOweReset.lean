@@ -1,6 +1,7 @@
 import Library
 import FictionetLayerTcp
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.EchoesUnsent
 
 /-! # `Tcp::row_would_owe_reset`, the one place proofs read it
 
@@ -14,8 +15,7 @@ the ACK it answers with a reset after the `SYN,ACK` was given up); a
 synchronized row owes none.
 
 `row_would_owe_reset_effect` states a run as `Run`, one constructor per
-outcome, and is the only proof that unfolds `Tcp.row_would_owe_reset`. A proof
-builds a run with `(row_would_owe_reset_effect mem …).mpr (.listen slot noRst
+outcome. A proof builds a run with `(row_would_owe_reset_effect mem …).mpr (.listen slot noRst
 state readAck)` and reads one with `cases (row_would_owe_reset_effect mem …).mp
 h`. `reset_eq`, `listen_eq`, `synchronized_eq`, `noRst_of_owes`, `eq_of_row` and
 `eq_of_incarnation` are the
@@ -31,10 +31,12 @@ namespace TcpLayerRowWouldOweReset
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- A `SYN-SENT` row owes a reset for an ACK at or below its ISS or beyond
-`SND.MAX` (RFC 9293 §3.10.7.3). -/
-def synSentUnacceptable (row : conn.Conn Bf Rn) (ack : U64) : Bool :=
-  (ack <= row.incarnation.send.iss) || (ack > row.incarnation.send.max)
+/-- A `SYN-SENT` row owes a reset for an ACK at or below its ISS, beyond
+`SND.MAX`, or echoing an unsent timestamp (RFC 9293 §3.10.7.3, RFC 7323 §4.1). -/
+def synSentUnacceptable (row : conn.Conn Bf Rn) (ack : U64)
+    (stamps : Option (U32 × U32)) : Bool :=
+  ((ack <= row.incarnation.send.iss) || (ack > row.incarnation.send.max)) ||
+    TcpEffect.echoesUnsent row stamps
 
 /-- A `SYN-RECEIVED` row owes a reset for an ACK from `low` (`SND.UNA` less
 the largest window it sent) up to `SND.UNA`. -/
@@ -72,14 +74,14 @@ inductive Run (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (sg : arrive.Seg) : Bool →
       (state : row.incarnation.state = .SynSent)
       (noAck : arrive.has sg.flags arrive.ACK = ok false) :
       Run s at_ sg false
-  /-- A `SYN-SENT` row and an ACK, read against `SND.UNA`. -/
+  /-- A `SYN-SENT` row and an ACK, read against `SND.UNA` and timestamp echo. -/
   | synSent {row : conn.Conn Bf Rn} {ack : U64}
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
       (noRst : arrive.has sg.flags arrive.RST = ok false)
       (state : row.incarnation.state = .SynSent)
       (hasAck : arrive.has sg.flags arrive.ACK = ok true)
       (lifted : seq.lift_seq row.incarnation.send.una sg.ack = ok ack) :
-      Run s at_ sg (synSentUnacceptable row ack)
+      Run s at_ sg (synSentUnacceptable row ack sg.stamps)
   /-- A `SYN-RECEIVED` row and a segment without ACK. -/
   | synReceivedNoAck {row : conn.Conn Bf Rn}
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
@@ -120,10 +122,16 @@ theorem of_run {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sg : arrive.Seg} {owes : B
   | synSentNoAck slot noRst state noAck =>
     rw [slot, bind_ok]
     simp only [noRst, bind_ok, Bool.false_eq_true, ↓reduceIte, state, noAck]
-  | synSent slot noRst state hasAck lifted =>
+  | @synSent row ack slot noRst state hasAck lifted =>
     rw [slot, bind_ok]
     simp only [noRst, bind_ok, Bool.false_eq_true, ↓reduceIte, state, hasAck, lifted,
       synSentUnacceptable]
+    by_cases h1 : ack <= row.incarnation.send.iss
+    · simp [h1]
+    · by_cases h2 : ack > row.incarnation.send.max
+      · simp [h1, h2]
+      · simp only [h1, h2, ↓reduceIte]
+        exact TcpEffect.echoes_unsent_eq _ _ _ _ row sg.stamps
   | synReceivedNoAck slot noRst state noAck =>
     rw [slot, bind_ok]
     simp only [noRst, bind_ok, Bool.false_eq_true, ↓reduceIte, state, noAck]
@@ -170,7 +178,21 @@ theorem to_run {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sg : arrive.Seg} {owes : B
         | true =>
           simp only [↓reduceIte] at h
           obtain ⟨lifted, liftRun, h⟩ := Library.bind_ok_inv h
-          obtain rfl := Result.ok_injective h
+          have heq : owes = synSentUnacceptable row lifted sg.stamps := by
+            unfold synSentUnacceptable
+            by_cases h1 : lifted <= row.incarnation.send.iss
+            · simp only [h1, ↓reduceIte] at h
+              rw [← Result.ok_injective h]
+              simp [h1]
+            · by_cases h2 : lifted > row.incarnation.send.max
+              · simp only [h1, h2, ↓reduceIte] at h
+                rw [← Result.ok_injective h]
+                simp [h1, h2]
+              · simp only [h1, h2, ↓reduceIte] at h
+                rw [TcpEffect.echoes_unsent_eq] at h
+                rw [← Result.ok_injective h]
+                simp [h1, h2]
+          rw [heq]
           exact .synSent slot readRst state readAck liftRun
       case SynReceived =>
         obtain ⟨ack, readAck, h⟩ := Library.bind_ok_inv h
@@ -240,19 +262,45 @@ theorem noRst_of_owes {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sg : arrive.Seg}
     ((sg.flags &&& arrive.RST) != 0#u8) = false :=
   noRst_of_run mem (to_run mem h) rfl
 
-/-- `row_would_owe_reset` reads the host only through the row at `at_`, and
-the row only through its incarnation: two hosts whose rows there agree on it
-answer the same, failures included. -/
+private theorem synReceived_eq {a b : Tcp M Bf Rn Rw Ow} {at_ : Usize} (sg : arrive.Seg)
+    {rowA rowB : conn.Conn Bf Rn}
+    (slotA : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows at_ = ok (some rowA))
+    (slotB : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows at_ = ok (some rowB))
+    (noRst : arrive.has sg.flags arrive.RST = ok false)
+    (stA : rowA.incarnation.state = .SynReceived)
+    (stB : rowB.incarnation.state = .SynReceived)
+    (sendEq : rowA.incarnation.send = rowB.incarnation.send) :
+    Tcp.row_would_owe_reset mem a at_ sg = Tcp.row_would_owe_reset mem b at_ sg := by
+  unfold Tcp.row_would_owe_reset
+  rw [slotA, slotB, bind_ok, bind_ok]
+  simp only [noRst, bind_ok, Bool.false_eq_true, ↓reduceIte, stA, stB, sendEq]
+
+/-- Outside `SYN-SENT`, `row_would_owe_reset` reads the row only through its
+incarnation: two hosts whose rows at `at_` agree on it answer the same,
+failures included. -/
 theorem eq_of_incarnation {a b : Tcp M Bf Rn Rw Ow} {at_ : Usize} (sg : arrive.Seg)
     {rowA rowB : conn.Conn Bf Rn}
     (slotA : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows at_ = ok (some rowA))
     (slotB : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows at_ = ok (some rowB))
+    (notSynSent : rowA.incarnation.state ≠ .SynSent)
     (same : rowA.incarnation = rowB.incarnation) :
     Tcp.row_would_owe_reset mem a at_ sg = Tcp.row_would_owe_reset mem b at_ sg := by
-  unfold Tcp.row_would_owe_reset
-  rw [slotA, slotB, bind_ok, bind_ok]
-  dsimp only
-  rw [same]
+  by_cases hrst : (sg.flags &&& arrive.RST) = 0#u8
+  · have noRst : arrive.has sg.flags arrive.RST = ok false := by
+      rw [TcpLayerHas.has_eq]; simp [hrst]
+    have hstEq : rowB.incarnation.state = rowA.incarnation.state := (congrArg (·.state) same).symm
+    cases hstA : rowA.incarnation.state
+    · rw [of_run mem (.closed slotA noRst hstA),
+        of_run mem (.closed slotB noRst (hstEq.trans hstA))]
+    · rw [listen_eq mem slotA hstA hrst, listen_eq mem slotB (hstEq.trans hstA) hrst]
+    · exact absurd hstA notSynSent
+    · exact synReceived_eq mem sg slotA slotB noRst hstA (hstEq.trans hstA)
+        (congrArg (·.send) same)
+    all_goals
+      have hstB : rowB.incarnation.state = _ := hstEq.trans hstA
+      rw [synchronized_eq mem slotA (by simp [hstA]) (by simp [hstA]) (by simp [hstA]) (by simp [hstA]),
+        synchronized_eq mem slotB (by simp [hstB]) (by simp [hstB]) (by simp [hstB]) (by simp [hstB])]
+  · rw [reset_eq mem slotA hrst, reset_eq mem slotB hrst]
 
 /-- Two hosts whose row reads at `at_` answer the same answer the same, failures included. -/
 theorem eq_of_row {a b : Tcp M Bf Rn Rw Ow} {at_ : Usize} (sg : arrive.Seg)

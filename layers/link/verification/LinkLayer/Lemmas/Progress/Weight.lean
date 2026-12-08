@@ -24,17 +24,6 @@ set_option autoImplicit false
 
 namespace LinkLayerProgress
 
-abbrev resolveWithoutLive (cache : List nd.Neighbour6) : Owed → Bool
-  | .Arp _ => false
-  | .Nd out =>
-      match out.target_link with
-      | .Resolve => !(cache.any (liveCacheMatches out.destination))
-      | .Known => false
-
-/-- Number of `Resolve` ND frames in `s.owed` whose destination has no live entry in `s.nd.cache`. -/
-def unresolvedNoCacheCount (s : ArrayLink) : Nat :=
-  (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).countP (resolveWithoutLive s.nd.cache.val)
-
 theorem cacheAny_set_eq {cache : List nd.Neighbour6} {slot : Nat} {before after : nd.Neighbour6}
     {p : nd.Neighbour6 → Bool} (hrow : cache[slot]? = some before) (hsame : p after = p before) :
     (cache.set slot after).any p = cache.any p := by
@@ -49,61 +38,6 @@ theorem cacheAny_set_eq {cache : List nd.Neighbour6} {slot : Nat} {before after 
     | succ slot =>
       simp only [List.getElem?_cons_succ] at hrow
       simp only [List.set_cons_succ, List.any_cons, ih hrow]
-
-theorem unresolvedNoCacheCount_expire {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
-    (hrow : s.nd.cache.val[slot]? = some row) (hfailed : row.failed = true)
-    (hcache : s'.nd.cache.val = s.nd.cache.val.set slot nd.NO_NEIGHBOUR6)
-    (hqueue : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
-      ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :
-    unresolvedNoCacheCount s' = unresolvedNoCacheCount s := by
-  unfold unresolvedNoCacheCount
-  rw [hcache, hqueue]
-  apply List.countP_congr
-  intro item _
-  cases item with
-  | Arp _ => rfl
-  | Nd out =>
-    cases htarget : out.target_link with
-    | Known => simp [resolveWithoutLive, htarget]
-    | Resolve =>
-      have hsame : liveCacheMatches out.destination nd.NO_NEIGHBOUR6 =
-          liveCacheMatches out.destination row := by simp [liveCacheMatches, nd.NO_NEIGHBOUR6, hfailed]
-      simp only [resolveWithoutLive, htarget, cacheAny_set_eq hrow hsame]
-
-theorem unresolvedNoCacheCount_fail_le {s s' : ArrayLink} {slot : Nat} {row : nd.Neighbour6}
-    {deadline : U64} (hrow : s.nd.cache.val[slot]? = some row) (hunicast : row.address ≠ nd.ALL_NODES)
-    (hcache : s'.nd.cache.val = s.nd.cache.val.set slot { row with failed := true, deadline := deadline })
-    (hqueue : ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
-      (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).filter fun
-        | .Arp _ => true
-        | .Nd out => !((out.destination == row.address) && (out.destination != nd.ALL_NODES))) :
-    unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s := by
-  unfold unresolvedNoCacheCount
-  rw [hcache, hqueue]
-  have hsub := List.filter_sublist
-    (p := fun (item : Owed) => match item with
-      | .Arp _ => true
-      | .Nd out => !((out.destination == row.address) && (out.destination != nd.ALL_NODES)))
-    (l := ringElems s.owed.val s.owed_start.val s.owed_len.val 8)
-  refine Nat.le_trans (le_of_eq ?_) (hsub.countP_le (p := resolveWithoutLive s.nd.cache.val))
-  apply List.countP_congr
-  intro item hitem
-  cases item with
-  | Arp _ => rfl
-  | Nd out =>
-    cases htarget : out.target_link with
-    | Known => simp [resolveWithoutLive, htarget]
-    | Resolve =>
-      have hkeep := (List.mem_filter.mp hitem).2
-      have hdest : row.address ≠ out.destination := by
-        intro heq
-        change (!((out.destination == row.address) && (out.destination != nd.ALL_NODES))) = true at hkeep
-        have hsame : (out.destination == row.address) = true := beq_iff_eq.mpr heq.symm
-        have hnotAll : (out.destination != nd.ALL_NODES) = true := bne_iff_ne.mpr (heq ▸ hunicast)
-        simp only [hsame, hnotAll, Bool.and_true, Bool.not_true, Bool.false_eq_true] at hkeep
-      have hsame : liveCacheMatches out.destination { row with failed := true, deadline := deadline } =
-          liveCacheMatches out.destination row := by simp [liveCacheMatches, beq_false_of_ne hdest]
-      simp only [resolveWithoutLive, htarget, cacheAny_set_eq hrow hsame]
 
 theorem cacheSlotWeight_reachable_to_stale (n : nd.Neighbour6)
     (hnz : n.address ≠ 0#u128) (hlive : n.failed = false) (hr : n.entry.reach = .Reachable) :
@@ -394,7 +328,6 @@ def linkRank (s : ArrayLink) : Nat :=
   10 * ((s.nd.own.val.take s.nd.own_len.val).countP fun o =>
     match o.state with | .Tentative => true | _ => false) +
   (s.nd.cache.val.map cacheSlotWeight).sum +
-  40 * unresolvedNoCacheCount s +
   (if s.due.val < pureNextDue s then 1 else 0) +
   (if s.arp_due.val < pureExactArpDue s ∧ s.now.val < U64.max / 2 then 1 else 0)
 
@@ -402,8 +335,7 @@ theorem linkRank_advance_le (s : ArrayLink) (now' : U64) (hle : s.now.val ≤ no
     linkRank { s with now := now' } ≤ linkRank s := by
   unfold linkRank
   have hnd : pureNextDue { s with now := now' } = pureNextDue s := rfl
-  have hunc : unresolvedNoCacheCount { s with now := now' } = unresolvedNoCacheCount s := rfl
-  rw [hnd, hunc]
+  rw [hnd]
   have hmono_ind : ∀ a b : Nat, a = b →
       (if s.arp_due.val < a ∧ now'.val < U64.max / 2 then 1 else 0) ≤
       (if s.arp_due.val < b ∧ s.now.val < U64.max / 2 then 1 else 0) := by
@@ -421,9 +353,8 @@ theorem linkRank_set_arp_due_exact (s : ArrayLink) (due' : U64)
       linkRank { s with arp_due := due' } < linkRank s) := by
   have hnd : pureNextDue { s with arp_due := due' } = pureNextDue s := rfl
   have hpa : pureExactArpDue { s with arp_due := due' } = pureExactArpDue s := rfl
-  have hunc : unresolvedNoCacheCount { s with arp_due := due' } = unresolvedNoCacheCount s := rfl
   unfold linkRank
-  rw [hnd, hpa, hunc]
+  rw [hnd, hpa]
   simp only [heq, lt_irrefl, false_and, ↓reduceIte]
   constructor
   · split <;> omega
@@ -438,9 +369,8 @@ theorem linkRank_set_due_exact (s : ArrayLink) (due' : U64)
     (s.due.val < pureNextDue s → linkRank { s with due := due' } < linkRank s) := by
   have hnd : pureNextDue { s with due := due' } = pureNextDue s := rfl
   have hpa : pureExactArpDue { s with due := due' } = pureExactArpDue s := rfl
-  have hunc : unresolvedNoCacheCount { s with due := due' } = unresolvedNoCacheCount s := rfl
   unfold linkRank
-  rw [hnd, hpa, hunc]
+  rw [hnd, hpa]
   simp only [heq, lt_irrefl, ↓reduceIte]
   constructor
   · split <;> omega
@@ -460,12 +390,11 @@ theorem linkRank_request_header_none_le {c : _root_.Link.Calls.Config} {s : Arra
   by_cases early : s.now.val < s.arp_due.val
   · rw [read.early early]
   have hnd : pureNextDue s' = pureNextDue s := by rw [read.fields]; rfl
-  have hunc : unresolvedNoCacheCount s' = unresolvedNoCacheCount s := by rw [read.fields]; rfl
   have nd : s'.nd = s.nd := by rw [read.fields]
   have clock : s'.now = s.now := by rw [read.fields]
   have due : s'.due = s.due := by rw [read.fields]
   unfold linkRank
-  rw [hnd, hunc, nd, clock, due]
+  rw [hnd, nd, clock, due]
   by_cases nonterminal : s.now.val < U64.max / 2
   · rw [read.due (by omega) nonterminal]
     simp
@@ -507,8 +436,7 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
     (hns : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.want_ns ≠ .Nothing →
       s.now.val < whenReady n.ns_spaced_from s.nd.retrans_ms.val)
     (hrouters : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.until.val)
-    (howed : ∀ out, Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 →
-      out.target_link = .Resolve) :
+    (howed : s.owed_len.val = 0) :
     ¬ q.nd.Overdue c (s.now.val + 1) := by
   have hvars := inv.vars_eq
   have hret_eq : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [hvars]
@@ -667,33 +595,11 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
             q.nd.retransChangedAt :=
         le_max_left _ _
       omega
-  · -- Case 4: ready anycast owedNa
-    obtain ⟨out, hout_mem, hrel⟩ := forall₂_mem_right hlive (hperm.mem_iff.mp hsol)
-    have htl_res := howed out (list_mem_owedNds_iff.mp hout_mem)
-    obtain ⟨-, -, -, -, htl_rel, -⟩ := hrel
-    simp only [htl_res] at htl_rel
-    obtain ⟨hnot_mcast, hall_inc⟩ := htl_rel
-    have hnot_unspec : isUnspecified sol.ip.src = false := by
-      cases hu : isUnspecified sol.ip.src
-      · rfl
-      · have heq := (isUnspecified_iff_eq _).mp hu
-        simp only [naReply, heq, ↓reduceIte, allNodes_props.2.2] at hnot_mcast
-        cases hnot_mcast
-    have hdst_eq : (naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
-        (q.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination = sol.ip.src := by
-      simp only [naReply]
-      have hne : sol.ip.src ≠ unspecified := fun h => by
-        rw [(isUnspecified_iff_eq _).mpr h] at hnot_unspec; cases hnot_unspec
-      simp [hne]
-    rw [hdst_eq] at hall_inc
-    rcases hready with hu | hres
-    · rw [hnot_unspec] at hu; cases hu
-    · cases hc : q.nd.cache sol.ip.src with
-      | none => rw [hc] at hres; cases hres
-      | some en =>
-        rw [hc] at hres hall_inc
-        simp only [Option.any_some, Option.all_some, bne_iff_ne, beq_iff_eq] at hres hall_inc
-        exact hres hall_inc
+  · -- Case 4: ready anycast owedNa (impossible: `s.owed_len = 0`)
+    obtain ⟨out, hout_mem, -⟩ := forall₂_mem_right hlive (hperm.mem_iff.mp hsol)
+    have hout_ring := list_mem_owedNds_iff.mp hout_mem
+    rw [howed] at hout_ring
+    cases hout_ring
   · -- Case 5: a default router, alive at `s.now`
     rw [inv.routers_eq] at hrt
     cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with
@@ -708,7 +614,7 @@ theorem not_overdue_next_of_quiet {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [hdl] at hal; unfold activeAt at hal
       omega
 
-/-- Corollary of `not_overdue_next_of_quiet` when `s.now < s.due` and no owed NA is `.Known`. -/
+/-- Corollary of `not_overdue_next_of_quiet` when `s.now < s.due` and `s.owed` is empty. -/
 theorem not_overdue_next_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     {live : List _root_.Link.Calls.Solicited}
@@ -716,8 +622,7 @@ theorem not_overdue_next_of_lt_due {c : _root_.Link.Calls.Config} {s : ArrayLink
     (hlive : List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     (hlt_due : s.now.val < s.due.val)
-    (howed : ∀ out, Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 →
-      out.target_link = .Resolve) :
+    (howed : s.owed_len.val = 0) :
     ¬ q.nd.Overdue c (s.now.val + 1) := by
   refine not_overdue_next_of_quiet inv hperm hlive ?_ ?_ ?_ (fun r hr hnz => by
     have := inv.due_bound.2.2.2 r hr hnz; omega) howed

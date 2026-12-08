@@ -19,6 +19,9 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp
 
+abbrev conn.Conn.send_cold {B E : Type} (c : conn.Conn B E) := c.incarnation.send_cold
+abbrev conn.Conn.offer_timestamps {B E : Type} (c : conn.Conn B E) := c.settings.offer_timestamps
+
 /-- The effect lemma of `Conn::syn_timestamp_offer`. -/
 theorem conn.Conn.syn_timestamp_offer_eq
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -34,5 +37,27 @@ theorem conn.Conn.syn_timestamp_offer_eq
   unfold conn.Conn.syn_timestamp_offer; rfl
 
 end fictionet_layer_tcp
+
+namespace TcpLayerUser
+
+open fictionet_layer_tcp
+
+/-- The Timestamp offer for the current active SYN, as read by retransmission
+and negotiation. A later user request lives in the separate future setting. -/
+def connSynTimestampOffer {B E : Type} (row : conn.Conn B E) : Bool :=
+  match row.send_cold.active_ts_offer with
+  | .Current => row.offer_timestamps
+  | .Off => false
+  | .On => true
+
+theorem syn_timestamp_offer_readback {B E : Type}
+    (br : core.convert.AsRef B (Slice U8)) (bm : core.convert.AsMut B (Slice U8))
+    (er : core.convert.AsRef E (Slice assemble.Run)) (em : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) :
+    conn.Conn.syn_timestamp_offer br bm er em row = ok (connSynTimestampOffer row) := by
+  rewrite [conn.Conn.syn_timestamp_offer_eq]; unfold connSynTimestampOffer
+  cases row.incarnation.send_cold.active_ts_offer <;> rfl
+
+end TcpLayerUser
 
 end

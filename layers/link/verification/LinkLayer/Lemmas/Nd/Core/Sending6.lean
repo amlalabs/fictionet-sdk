@@ -33,7 +33,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- Helper for the `Stale` branch of `sending6_spec`. -/
@@ -41,7 +40,7 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
     {s1 : ArrayLink} {q_d : _root_.Link.Calls.State}
     (hinv_qd : StateInv c s1 q_d) (address : U128) (nb : nd.Neighbour6) (m : Bool)
     (haddr_nz : address ≠ 0#u128) (haddr_nm : address.val / 2 ^ 120 ≠ 0xff)
-    (haddr_ne1 : address ≠ 1#u128) (hact_b : activeCount s1.nd.cache.val + 1 < 8)
+    (haddr_ne1 : address ≠ 1#u128) (_hact_b : activeCount s1.nd.cache.val + 1 < 8)
     (hrow : nb ∈ s1.nd.cache.val ∧ nb.address = address)
     (hrc : nb.entry.reach = .Stale) (hmd_qd : q_d.nd.missedDeadline = m)
     (hm_qd : _root_.Link.Calls.missedAt c q_d.nd s1.now.val m) :
@@ -54,15 +53,15 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
        (∀ e ∈ es_post, SilentAt c s1.now.val e) ∧
        StateInv c s' q') := by
   let after1 : Option nd.Entry := some { nb.entry with reach := .Delay }
-  obtain ⟨s', es_post, q', happly, _, _, hruns_post, hsil_post, hinv'⟩ :=
+  obtain ⟨s', es_post, q', happly, _, _, hruns_post, hsil_post, _, hinv'⟩ :=
     apply6_spec hinv_qd address after1 nd.NO_ACTIONS discovery.Confirmed.No m hm_qd
       haddr_nz haddr_nm
       (fun _ _ _ => haddr_ne1)
       ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
       (fun en' ha' h => by simp [after1] at ha'; subst ha'; rcases h with h | h <;> cases h)
       (by simp [LinkEffect.no_actions_eq])
-      (fun _ _ _ _ => hact_b)
       (by simp [LinkEffect.no_actions_eq])
+      (fun _ _ hall => absurd hrow.2 (hall nb hrow.1))
       (fun _ _ hall => absurd hrow.2 (hall nb hrow.1)) false
       (by
         intro _
@@ -72,6 +71,7 @@ private theorem sending6_stale_helper {c : _root_.Link.Calls.Config}
         have live := live_of_not_incomplete hinv_qd hrow.1 valid (by rw [hrc]; decide)
         intro row member same
         exact cacheRow_failure_due hinv_qd hnb valid (by simp [live]) row member (same.trans hrow.2.symm))
+  have hruns_post := hruns_post.resolve_right (fun refused => refused.fresh nb hrow.1 hrow.2)
   have hnud_rfc : _root_.Link.Nd.Host.nudStep (some (readEntry nb.entry)) (.send (readEntry nb.entry).isRouter) =
       (some (readEntry { nb.entry with reach := .Delay }), []) := by
     rcases nb with ⟨a, ⟨rc, lk, rt⟩, _, _, _, _, _, _⟩; dsimp only at hrc; subst hrc
@@ -232,8 +232,15 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
       exact hpl_ne haddr_nz j (by rw [hpl8]; exact hj8) _ (List.getElem?_eq_getElem hj)
     have hsend_exec : discovery.Link.sending6 Mem s s.now address destination = ok s1 := by
+      have hdis_f : Link.ipv6_disabled Mem s = ok false := by
+        unfold Link.ipv6_disabled
+        have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+        have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+          intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+        simp [this]
       unfold discovery.Link.sending6
-      rw [hmc_a, Std.bind_ok, hmc_d, Std.bind_ok, hs1_exec, Std.bind_ok, hpl, Std.bind_ok, cache_len_eq, Std.bind_ok,
+      rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide),
+          hmc_a, Std.bind_ok, hmc_d, Std.bind_ok, hs1_exec, Std.bind_ok, hpl, Std.bind_ok, cache_len_eq, Std.bind_ok,
           ite_eq_left_of_eq_true _ _ (eq_true hpl8)]
     refine ⟨s1, es_pre, q1, m, [], q_d, { run := hsend_exec,
                                           runs_pre := hruns_pre,
@@ -274,8 +281,15 @@ theorem sending6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         have h := List.getElem?_eq_getElem (by rw [cache_len_8]; exact hpl_lt8 : pl.val < s1.nd.cache.val.length)
         rw [hnb_get] at h; simp only [Array.val_to_slice] at hnb0v; rw [hnb0v]; exact Option.some.inj h.symm
       rw [hnb0_eq] at hnb0
+      have hdis_f : Link.ipv6_disabled Mem s = ok false := by
+        unfold Link.ipv6_disabled
+        have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+        have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+          intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+        simp [this]
       unfold discovery.Link.sending6
-      rw [hmc_a, Std.bind_ok, hmc_d, Std.bind_ok, hs1_exec, Std.bind_ok, hpl, Std.bind_ok, cache_len_eq, Std.bind_ok,
+      rw [hdis_f, Std.bind_ok, ite_eq_right_of_eq_false _ _ (by decide),
+          hmc_a, Std.bind_ok, hmc_d, Std.bind_ok, hs1_exec, Std.bind_ok, hpl, Std.bind_ok, cache_len_eq, Std.bind_ok,
           ite_eq_right_of_eq_false _ _ (eq_false hpl8), mem_cache_ref, Std.bind_ok, hnb0, Std.bind_ok]
       exact sending6_timer_step s1 nb s.now hwn_nb (sending6Tail s.now address pl)
     have hreach_reachable : (readEntry nb.entry).reach = .reachable ↔ nb.entry.reach = .Reachable := by
@@ -600,7 +614,8 @@ theorem withdraw_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         owedNa := _root_.Link.Calls.filterAssignedNa own' q.nd.owedNa
         missedDeadline := m } }
   have hstep : _root_.Link.Calls.Step c q (.request s.now.val (.withdraw (bytes16 address)) own' []) q_w := by
-    refine ⟨by rw [inv.clock_eq], m, hm, Or.inr ⟨Or.inl ⟨ip6Of address, ip6Of_toList address, rfl, rfl⟩, trivial, ?_⟩⟩
+    refine ⟨by rw [inv.clock_eq], m, hm, Or.inr ⟨Or.inl ⟨ip6Of address, ip6Of_toList address, rfl, rfl⟩, trivial,
+      none, (fun _ h => by cases h), (fun _ => rfl), ?_⟩⟩
     dsimp only [q_w]
     rw [state_at_self q s.now.val inv.clock_eq]
     by_cases hc : c.maxOwedUp.any (· ≤ q.nd.owedUp.length) <;> simp [hc]
@@ -646,7 +661,7 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
         rcases hlife with h | h <;> simp [h]
       refine ⟨s, q.nd.own, [], q_noop, { run := hreq, step := ?_, rs_fields := Or.inl hrs_self,
                                          inv := hinv_noop, capacity := id }⟩
-      exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inr (Or.inl ⟨inv.supportsLifetimes_eq, hlife'⟩), rfl, rfl, rfl⟩⟩
+      exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inr (Or.inr (Or.inl ⟨inv.supportsLifetimes_eq, hlife'⟩)), rfl, rfl, rfl⟩⟩
     · have hp : pref = none := by cases pref with | none => rfl | some _ => exfalso; exact hlife (Or.inl rfl)
       have hv : val = none := by cases val with | none => rfl | some _ => exfalso; exact hlife (Or.inr rfl)
       subst hp; subst hv
@@ -662,8 +677,16 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
           · simp
           · simp only [hm', decide_true, Bool.or_true]
         have hinst : discovery.Link.install Mem s s.now address anycast = ok s := by
+          have hdis_f : Link.ipv6_disabled Mem s = ok false := by
+            unfold Link.ipv6_disabled
+            have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+            have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+              intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+            simp [this]
           unfold discovery.Link.install
-          rw [hmc_exec, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hcond_t)]
+          rw [hdis_f, Std.bind_ok, hmc_exec, Std.bind_ok]
+          simp only [Bool.false_or]
+          rw [ite_eq_left_of_eq_true _ _ (eq_true hcond_t)]
         have hinv_a : ¬ ∃ addr : _root_.Link.Nd.Ip6, addr.toList = bytes16 address ∧
             _root_.Link.Nd.isUnspecified addr = false ∧ _root_.Link.Nd.isLoopback addr = false ∧
             _root_.Link.Nd.isMulticast addr = false := by
@@ -680,7 +703,7 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
             rw [hmc_t] at hmc; cases hmc
         refine ⟨s, q.nd.own, [], q_noop, { run := hreq_eq.trans hinst, step := ?_,
                                            rs_fields := Or.inl hrs_self, inv := hinv_noop, capacity := id }⟩
-        exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inl hinv_a, rfl, rfl, rfl⟩⟩
+        exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inr (Or.inl hinv_a), rfl, rfl, rfl⟩⟩
       · push Not at hbad
         obtain ⟨haddr_nz, haddr_ne1, haddr_nm⟩ := hbad
         by_cases hcap : (∃ i < s.nd.own_len.val, (s.nd.own.val[i]?).map nd.Own.address = some address) ∨
@@ -761,8 +784,16 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
             have hnd1 : s1.nd = s.nd := by rw [hs1_eq]
             rw [hnd1]; exact UScalar.eq_of_val_eq hlen_eq4
           have hinst : discovery.Link.install Mem s s.now address anycast = ok s1 := by
+            have hdis_f : Link.ipv6_disabled Mem s = ok false := by
+              unfold Link.ipv6_disabled
+              have h1280 : 1280 ≤ s.device_mtu.val := Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2
+              have : ¬ (s.device_mtu < nd.MIN_LINK_MTU) := by
+                intro hlt; have : s.device_mtu.val < nd.MIN_LINK_MTU.val := hlt; simp [nd.MIN_LINK_MTU] at this; omega
+              simp [this]
             unfold discovery.Link.install
-            rw [hmc_exec, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hcond_f), hprev, Std.bind_ok,
+            rw [hdis_f, Std.bind_ok, hmc_exec, Std.bind_ok]
+            simp only [Bool.false_or]
+            rw [ite_eq_right_of_eq_false _ _ (eq_false hcond_f), hprev, Std.bind_ok,
                 ite_eq_right_of_eq_false _ _ (eq_false hprev_nlt), Std.bind_ok]
             simp only [Bool.false_eq_true, ↓reduceIte, hd_exec, Std.bind_ok]
             rw [hs1_wo, Std.bind_ok, hs1_cap, Std.bind_ok,
@@ -815,7 +846,7 @@ theorem request_spec_with_capacity {c : _root_.Link.Calls.Config} {s : ArrayLink
                 Or.inl (by rw [hs1_eq])⟩
               inv := hinv1
               capacity := fun cap => cap.frame (by rw [hs1_eq]) (by rw [hs1_eq]) (by rw [hs1_eq]) }⟩
-          exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inr (Or.inr ⟨hcap_hit, by simp [hno_own], by simp [hno_dups]⟩), rfl, rfl, rfl⟩⟩
+          exact ⟨by rw [inv.clock_eq], m, hm, Or.inl ⟨Or.inr (Or.inr (Or.inr ⟨hcap_hit, by simp [hno_own], by simp [hno_dups]⟩)), rfl, rfl, rfl⟩⟩
   | Withdraw address =>
     obtain ⟨s', q', withdraw_post⟩ := withdraw_spec inv address
     exact ⟨s', _root_.Link.Nd.Host.without q.nd.own (ip6Of address), [], q',
@@ -910,11 +941,12 @@ theorem neighbour_timer_failed {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
   have hstep : _root_.Link.Calls.Step c q (.tick s.now.val)
       (apply6QBase s q n.address none nd.NO_ACTIONS discovery.Confirmed.No m) := by
     rw [hqb]; exact ⟨by rw [inv.clock_eq], m, hm, rfl⟩
-  obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
+  obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, _, hinv'⟩ :=
     apply6_spec inv n.address none nd.NO_ACTIONS discovery.Confirmed.No m hm hnz hn_nm
       (fun _ h => by cases h) ⟨by simp [LinkEffect.no_actions_eq], by simp [LinkEffect.no_actions_eq]⟩
-      (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq])
-      (fun _ h => by cases h) false (fun _ => cacheRow_failure_due inv hn hnz (fun _ => hdue))
+      (fun _ h => by cases h) (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq])
+      (fun _ h => by cases h) (fun _ h => by cases h) false (fun _ => cacheRow_failure_due inv hn hnz (fun _ => hdue))
+  have hruns := hruns.resolve_right Apply6Refusal.no_proposal
   have hnt : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
     unfold discovery.Link.neighbour_timer
     rw [ite_eq_left_of_eq_true _ _ (eq_true hfl)]

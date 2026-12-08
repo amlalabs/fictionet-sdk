@@ -82,16 +82,16 @@ structure NdNaRelFields (clock : Nat) (own : List _root_.Link.Nd.Host.OwnAddress
     out.source = target
   destination_eq : ip6Of out.destination = (ndNaReplyOf own mac sol).destination
   option_eq : out.option = if (ndNaReplyOf own mac sol).tlla.isSome then .Target else .Nothing
-  target_link_ok : match out.target_link with
-    | .Known =>
-        if _root_.Link.Nd.isMulticast (ndNaReplyOf own mac sol).destination then
-          macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf own mac sol).destination
-        else
-          ∀ en, cache (ndNaReplyOf own mac sol).destination = some en → en.reach ≠ .incomplete →
-            en.linkAddr = some (macOf out.to)
-    | .Resolve =>
-        _root_.Link.Nd.isMulticast (ndNaReplyOf own mac sol).destination = false ∧
-        (cache (ndNaReplyOf own mac sol).destination).all (·.reach == .incomplete) = true
+  reply_link_ok :
+    if _root_.Link.Nd.isMulticast (ndNaReplyOf own mac sol).destination then
+      macOf out.to = _root_.Link.Nd.multicastMac (ndNaReplyOf own mac sol).destination ∧
+      sol.replyMac = none
+    else
+      sol.replyMac = some (macOf out.to)
+  cache_agree :
+    _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
+    ∀ en link, cache (ip6Of out.destination) = some en → en.reach ≠ .incomplete →
+      en.linkAddr = some link → macOf out.to = link
   anycast_at_ok : if ndNaAnycastOf own sol then ∃ t : U64, out.anycast_at = .At t ∧ t.val = sol.received
     else out.anycast_at = .Never
   target_assigned : (own.any fun o => o.address == sol.target && match o.status with
@@ -109,6 +109,49 @@ structure NdNaRelFields (clock : Nat) (own : List _root_.Link.Nd.Host.OwnAddress
 abbrev NdNaRel (_c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) (mac : Std.Array U8 6#usize)
     (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited) : Prop :=
   NdNaRelFields q.arp.clock q.nd.own q.nd.cache mac out sol
+
+/-- During a cache update, the queued advertisements for its destination may
+still carry the previous link address. -/
+abbrev NdNaRelPending (q : _root_.Link.Calls.State) (destination : _root_.Link.Nd.Ip6)
+    (mac : Std.Array U8 6#usize) (out : ndwire.NdOut) (sol : _root_.Link.Calls.Solicited) : Prop :=
+  NdNaRelFields q.arp.clock q.nd.own (fun a => if a = destination then none else q.nd.cache a) mac out sol
+
+theorem NdNaRelFields.with_frame {clock clock' : Nat} {own own' : List _root_.Link.Nd.Host.OwnAddress}
+    {cache cache' : _root_.Link.Nd.Ip6 → Option _root_.Link.Nd.Host.Entry}
+    {mac : Std.Array U8 6#usize} {out : ndwire.NdOut} {sol : _root_.Link.Calls.Solicited}
+    (h : NdNaRelFields clock own cache mac out sol)
+    (time : clock' = clock) (addresses : own' = own) (neighbors : cache' = cache) :
+    NdNaRelFields clock' own' cache' mac out sol := by
+  subst clock' own' cache'
+  exact h
+
+theorem NdNaRelFields.with_cache {clock : Nat} {own : List _root_.Link.Nd.Host.OwnAddress}
+    {before after : _root_.Link.Nd.Ip6 → Option _root_.Link.Nd.Host.Entry}
+    {mac : Std.Array U8 6#usize} {out : ndwire.NdOut} {sol : _root_.Link.Calls.Solicited}
+    (h : NdNaRelFields clock own before mac out sol)
+    (keep : ∀ en link, after (ip6Of out.destination) = some en → en.reach ≠ .incomplete →
+      en.linkAddr = some link →
+      ∃ old, before (ip6Of out.destination) = some old ∧ old.reach ≠ .incomplete ∧ old.linkAddr = some link) :
+    NdNaRelFields clock own after mac out sol := by
+  refine { h with cache_agree := ?_ }
+  intro unicast en link found reach macEq
+  obtain ⟨old, previous, resolved, oldMac⟩ := keep en link found reach macEq
+  exact h.cache_agree unicast old link previous resolved oldMac
+
+theorem NdNaRelFields.repaired {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
+    {mac : Std.Array U8 6#usize} {out : ndwire.NdOut} {sol : _root_.Link.Calls.Solicited}
+    {destination : _root_.Link.Nd.Ip6}
+    (h : NdNaRelPending q destination mac out sol)
+    (repair : ip6Of out.destination = destination →
+      _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
+      ∀ en link, q.nd.cache destination = some en → en.reach ≠ .incomplete →
+        en.linkAddr = some link → macOf out.to = link) :
+    NdNaRel c q mac out sol := by
+  refine { h with cache_agree := ?_ }
+  intro unicast en link found reach macEq
+  by_cases same : ip6Of out.destination = destination
+  · exact repair same unicast en link (same ▸ found) reach macEq
+  · exact h.cache_agree unicast en link (by simpa [same] using found) reach macEq
 
 /-- Silent event predicate at time `t` (no below/above/up/down I/O). -/
 structure LinkSilentAt (c : _root_.Link.Calls.Config) (t : Nat) (e : _root_.Link.Calls.Ev) : Prop where
@@ -182,12 +225,6 @@ def owedArps (l : List Owed) : List ArpOut :=
 /-- Extract ND items from `owed` ring. -/
 def owedNds (l : List Owed) : List ndwire.NdOut :=
   l.filterMap fun | .Arp _ => none | .Nd m => some m
-
-/-- Number of queued ND items awaiting Neighbor Cache resolution (`TargetLink.Resolve`). -/
-def unresolvedCount (l : List Owed) : Nat :=
-  l.countP fun
-    | .Arp _ => false
-    | .Nd out => match out.target_link with | .Resolve => true | .Known => false
 
 /-- Expected deadline for a Neighbor Cache entry. -/
 def cacheDeadline (ndState : ArrayNd) (n : nd.Neighbour6) : Nat :=
@@ -446,7 +483,6 @@ clock `now`, `RetransTimer` `retrans`, and the RFC record's `started` and
 `dadTimes` at the address). -/
 structure OwnDadFacts (now : Nat) (retrans : U64) (started : Nat) (times : List Nat) (o : nd.Own) : Prop where
   sent_le : o.dad.sent.val ≤ 1
-  received_zero : o.dad.received = 0#u32
   started_le : started ≤ now
   unsent : o.dad.sent.val = 0 → times = [] ∧
     o.deadline.val = activeAt (max started (ownRetryAt o retrans))
@@ -470,6 +506,10 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   -- 1. Static configuration
   medium : s.medium = .Ethernet
   receive_limit_eq : s.receive_limit = core.num.Usize.MAX
+  device_mtu_eq : c.deviceMtu = s.device_mtu.val
+  station_device_mtu_eq : c.station.deviceMtu = s.device_mtu.val
+  device_mtu_bounds : 1280 ≤ s.device_mtu.val ∧ s.device_mtu.val ≤ 65535
+  configured_mtu_bound : c.configuredMtuBound = true
   station_hrd : c.station.st.hrd = 1
   station_hw : c.station.st.hw = s.address.val.map _root_.Link.ofWire
   station_mac : c.station.recog.station = macOf s.address
@@ -484,8 +524,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   unreachable_pos : 0 < s.unreachable_ms.val
   transmits_eq : c.transmits = s.nd.dad_transmits.val
   dad_one : s.nd.dad_transmits = 1#u8
-  loopback_c : c.loopback = false
-  loopback_s : s.nd.loopback = .No
+  enhancedDad_c : c.enhancedDad = true
   timerSlack_eq : c.timerSlack = 1000
   bareIp_false : c.bareIp = false
   maxAddrs4_eq : c.maxAddrs4 = some 4
@@ -495,6 +534,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   upward_notices_le : s.upward_notices.val ≤ 16
   maxResolutionOwedUp_eq : c.resolutionOwedUp = some 32
   supportsLifetimes_eq : c.supportsLifetimes = false
+  answerOnlyKnownNs_eq : c.answerOnlyKnownNs = true
+  allowClaimEviction_eq : c.allowClaimEviction = true
   -- 2. Clock
   clock_eq : q.arp.clock = s.now.val
   -- 3. IPv4 addresses
@@ -568,7 +609,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   own_eq : q.nd.own =
     (s.nd.own.val.take s.nd.own_len.val).filterMap fun o =>
       match o.state with
-      | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+      | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
       | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
       | .Duplicate => none
   dups_mem : ∀ a : _root_.Link.Nd.Ip6, (∃ d, (a, d) ∈ q.dups) ↔
@@ -582,8 +623,12 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       (match o.refused with | .Never => none | .At t => some t.val) ∧
     (∀ t : U64, o.refused = .At t →
       o.dad.sent.val = 0 ∧ q.nd.started (ip6Of o.address) ≤ t.val ∧ t.val ≤ s.now.val)
+  own_nonce_inv : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o →
+    o.state = .Tentative →
+    o.nonce.val < 2 ^ 48 ∧
+    q.nd.dadNonce (ip6Of o.address) = (if o.nonce = 0#u64 then none else some o.nonce.val)
   -- 8. ND Neighbor Cache & NsSpacing
-  active_count_lt : activeCount s.nd.cache.val < 8
+  active_count_le : activeCount s.nd.cache.val ≤ 8
   cache_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
       n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address
@@ -642,7 +687,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   vars_eq : q.nd.vars =
     ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val, s.nd.base_reachable_ms.val,
      s.nd.reachable_ms.val, s.nd.retrans_ms.val⟩
-  mtu_bounds : 1280 ≤ s.nd.link_mtu.val ∧ s.nd.link_mtu.val ≤ 1500
+  mtu_bounds : 1280 ≤ s.nd.link_mtu.val ∧ s.nd.link_mtu.val ≤ s.device_mtu.val
   retrans_bounds : 0 < s.nd.retrans_ms.val ∧ s.nd.retrans_ms.val ≤ U32.max
   reachable_bounds : 0 < s.nd.reachable_ms.val ∧ s.nd.base_reachable_ms.val ≤ U32.max ∧
     _root_.Link.Nd.Host.ReachableTimeOk s.nd.base_reachable_ms.val s.nd.reachable_ms.val
@@ -662,8 +707,9 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
     (∀ a ∈ q.nd.ras, ∀ t ∈ q.nd.rs, ¬ t ≤ a)
   -- 13. Due lower bound
   due_bound : dueBound s
-  -- 14. Neighbor Discovery's random stream is a well-formed ChaCha20 stream
+  -- 14. Neighbor Discovery's random and DAD nonce streams are well-formed ChaCha20 streams
   random : LinkEffect.Nd.StreamOk s.nd.random
+  nonces : LinkEffect.Nd.StreamOk s.nd.nonces
 
 /-- The raw cache and RFC state agree about a live IPv6 failure cooldown. -/
 theorem StateInv.nd_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -690,6 +736,19 @@ theorem StateInv.arp_coolingDown_iff {c : _root_.Link.Calls.Config} {s : ArrayLi
   · rintro ⟨row, member, empty, same, active⟩
     exact ⟨row.until.val, (inv.nb_arp_cooldown address _ active).mpr ⟨row, member, empty, same, rfl⟩,
       by simpa only [inv.clock_eq] using active⟩
+
+theorem StateInv.owed_cache_agree {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {out : ndwire.NdOut}
+    (queued : Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :
+    _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
+    ∀ en link, q.nd.cache (ip6Of out.destination) = some en → en.reach ≠ .incomplete →
+      en.linkAddr = some link → macOf out.to = link := by
+  obtain ⟨_, _, _, _, rows⟩ := inv.owed_nd_rel
+  have mem : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :=
+    List.mem_filterMap.mpr ⟨.Nd out, queued, rfl⟩
+  obtain ⟨index, left, found⟩ := List.getElem_of_mem mem
+  have right : index < _ := rows.length_eq ▸ left
+  simpa only [List.get_eq_getElem, found] using (rows.get left right).cache_agree
 
 /-- Replacing a row that carries no live cooldown preserves the failure lookup
 when the replacement itself carries no live cooldown. -/

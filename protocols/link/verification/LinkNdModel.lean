@@ -1,3 +1,4 @@
+import Link.Facts.Wire
 import LinkNdAddressFacts
 import LinkNdHeaderFacts
 
@@ -39,13 +40,13 @@ def optModel (rx : Receiver) (k : Kind) (src : Ip6) (b : Bytes) : Option (List O
     else if l.toNat = 0 then none
     else if 8 * l.toNat - 2 > rest.length then none
     else
-      if k.uses.contains t.toNat &&
+      if (k.usesWithNonce true).contains t.toNat &&
           unusableOnEthernet (interpret ⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩) then none
       else match optModel rx k src (rest.drop (8 * l.toNat - 2)) with
         | none => none
         | some tail => some
-            (if k.uses.contains t.toNat &&
-                !mustIgnore rx (interpret ⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩)
+            (if (k.usesWithNonce true).contains t.toNat &&
+                !mustIgnoreConfigured rx (interpret ⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩)
               then interpret ⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩ :: tail
               else tail)
 termination_by b.length
@@ -78,17 +79,17 @@ theorem interpret_type (o : RawOption) : (interpret o).type = o.type := by
 /-- What an option list's scan must show for `optModel` to accept it. -/
 def Usable (k : Kind) (src : Ip6) (raws : List RawOption) : Prop :=
   ∀ o ∈ raws, slla k src o.type = false ∧
-    (k.uses.contains o.type = true → unusableOnEthernet (interpret o) = false)
+    ((k.usesWithNonce true).contains o.type = true → unusableOnEthernet (interpret o) = false)
 
 /-- The options `optModel` delivers from the scanned options. -/
 def delivered (rx : Receiver) (k : Kind) (raws : List RawOption) : List Option' :=
-  (raws.filter fun o => k.uses.contains o.type && !mustIgnore rx (interpret o)).map interpret
+  (raws.filter fun o => (k.usesWithNonce true).contains o.type && !mustIgnoreConfigured rx (interpret o)).map interpret
 
 theorem usable_cons (k : Kind) (src : Ip6) (o : RawOption)
     (raws : List RawOption) :
     Usable k src (o :: raws) ↔
       (slla k src o.type = false ∧
-        (k.uses.contains o.type = true → unusableOnEthernet (interpret o) = false)) ∧
+        ((k.usesWithNonce true).contains o.type = true → unusableOnEthernet (interpret o) = false)) ∧
       Usable k src raws := by
   simp [Usable]
 
@@ -115,7 +116,7 @@ theorem optModel_some (rx : Receiver) (k : Kind) (src : Ip6) (b : Bytes) (os : L
     · simp [hs, hz] at h
     by_cases hshort : 8 * l.toNat - 2 > rest.length
     · simp [hs, hz, hshort] at h
-    by_cases hu : (k.uses.contains t.toNat &&
+    by_cases hu : ((k.usesWithNonce true).contains t.toNat &&
         unusableOnEthernet (interpret ⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩)) = true
     · simp only [hs, hz, hshort, hu, Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at h
     rcases hres : optModel rx k src (rest.drop (8 * l.toNat - 2)) with _ | tail
@@ -160,9 +161,9 @@ theorem optModel_of_scan (rx : Receiver) (k : Kind) (src : Ip6) (b : Bytes)
     obtain ⟨⟨hs, hu⟩, hrest⟩ := (usable_cons k src _ _).mp husable
     have hs' : slla k src t.toNat = false := hs
     have hnext := ih _ hlt _ (Prod.ext rfl herr) hrest
-    have hu' : (k.uses.contains t.toNat &&
+    have hu' : ((k.usesWithNonce true).contains t.toNat &&
         unusableOnEthernet (interpret ⟨t.toNat, l.toNat, rest.take (8 * l.toNat - 2)⟩)) = false := by
-      cases hc : k.uses.contains t.toNat
+      cases hc : (k.usesWithNonce true).contains t.toNat
       · rfl
       · simpa using hu hc
     simp only [hs', hz, hshort, hu', Bool.false_eq_true, ↓reduceIte, hnext, ← hraws, delivered,
@@ -315,27 +316,119 @@ theorem ndModel_some (rx : Receiver) (ip : IpFields) (b : Bytes) (body : Body)
   exact ⟨k, raws, rfl, hhop, by omega, hcode, hallow, haddr, hsc, hus, hsum, h.1.symm,
     by rw [← h.2, hd]⟩
 
-/-- The used options of a decoded message, filtered as `Receives` filters
-them, are the ones `optModel` delivers, when every used option is usable. -/
+private theorem interpreted_nonce_usable {o : RawOption} (nonce : o.type = optNonce) :
+    unusableOnEthernet (interpret o) = false := by
+  simp [interpret, nonce, optNonce, optSourceLinkAddr, optTargetLinkAddr, optPrefixInfo,
+    optRedirectedHeader, optMtu, unusableOnEthernet]
+
+/-- Option type 14 (`optNonce`) is always `.unrecognized`, which is never
+unusable on Ethernet; thus `unusableOnEthernet` agrees on `usedOptionsWithNonce true`
+and canonical `usedOptions`. -/
+theorem unusable_withNonce_eq (k : Kind) (o : RawOption) :
+    ((k.usesWithNonce true).contains o.type = true → unusableOnEthernet (interpret o) = false) ↔
+    (k.uses.contains o.type = true → unusableOnEthernet (interpret o) = false) := by
+  constructor
+  · intro h hc
+    apply h
+    cases k <;> simp [Kind.usesWithNonce, Kind.uses] at hc ⊢ <;> first | exact hc | exact Or.inl hc
+  · intro h hc
+    by_cases h14 : o.type = optNonce
+    · exact interpreted_nonce_usable h14
+    · apply h
+      cases k <;> simp [Kind.usesWithNonce, Kind.uses, h14] at hc ⊢ <;> exact hc
+
+theorem usedOptionsWithNonce_any_unusable (m : Message)
+    (hinter : ∀ o ∈ m.options, o.type = optNonce → unusableOnEthernet o = false) :
+    (usedOptionsWithNonce true m).any unusableOnEthernet =
+      (usedOptions m).any unusableOnEthernet := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [usedOptionsWithNonce, usedOptions, List.any_eq_true, List.mem_filter]
+  constructor
+  · rintro ⟨o, ⟨hm, huse⟩, hun⟩
+    by_cases h14 : o.type = optNonce
+    · exact absurd hun (by rw [hinter o hm h14]; decide)
+    · refine ⟨o, ⟨hm, ?_⟩, hun⟩
+      cases hk : m.body.kind <;> simp [hk, Kind.usesWithNonce, Kind.uses, h14] at huse ⊢ <;> exact huse
+  · rintro ⟨o, ⟨hm, huse⟩, hun⟩
+    refine ⟨o, ⟨hm, ?_⟩, hun⟩
+    cases hk : m.body.kind <;> simp [hk, Kind.usesWithNonce, Kind.uses] at huse ⊢ <;>
+      first | exact huse | exact Or.inl huse
+
+private theorem valid_nonce_usable {rx : Receiver} {ip : IpFields} {b : Bytes} {m : Message}
+    (hm : Valid rx ip b m) :
+    ∀ o ∈ m.options, o.type = optNonce → unusableOnEthernet o = false := by
+  obtain ⟨-, k, -, -, -, hdec⟩ := hm
+  unfold decodeFields at hdec
+  split_ifs at hdec
+  rcases hsc : scanOptions (b.drop k.fixedLen) with ⟨raws, err⟩
+  cases err with
+  | some _ => simp [parseOptions, hsc] at hdec
+  | none =>
+    simp only [parseOptions, hsc, Option.some.injEq] at hdec
+    subst hdec
+    intro o ho h14
+    obtain ⟨r, -, rfl⟩ := List.mem_map.mp ho
+    rw [interpret_type] at h14
+    exact interpreted_nonce_usable h14
+
+/-- Removing the enhanced DAD option gives the configured receiver's
+ordinary ND observation. -/
+theorem receive_without_nonce {rx : Receiver} {ip : IpFields} {b : Bytes} {out : Outcome}
+    (h : ReceivesConfiguredFor true rx ip b out) :
+    ReceivesConfigured rx ip b
+      (match out with
+      | .accept body os => .accept body (os.filter fun o => o.type != optNonce)
+      | .discard => .discard
+      | .routerRedirect => .routerRedirect) := by
+  unfold ReceivesConfiguredFor at h ⊢
+  refine ⟨h.1, ?_⟩
+  by_cases redirect : rx.role = .router ∧ byteAt b 0 = Kind.redirect.type <;>
+    simp only [redirect, ↓reduceIte] at h ⊢
+  · rcases h.2 with rfl | ⟨clean, rfl⟩
+    · exact Or.inl rfl
+    · exact Or.inr ⟨clean, rfl⟩
+  · rcases h.2 with ⟨invalid, rfl⟩ | ⟨m, valid, outcome⟩
+    · exact Or.inl ⟨invalid, rfl⟩
+    · refine Or.inr ⟨m, valid, ?_⟩
+      rcases outcome with ⟨ign, ignore, rfl⟩ | ⟨bad, rfl⟩
+      · left
+        refine ⟨ign, ignore, congrArg (Outcome.accept m.body) ?_⟩
+        simp only [usedOptionsWithNonce, List.filter_filter]
+        apply List.filter_congr
+        intro o _
+        by_cases nonce : o.type = optNonce
+        · cases m.body.kind <;>
+            simp [Kind.usesWithNonce, Kind.uses, nonce, optNonce, optSourceLinkAddr,
+              optTargetLinkAddr, optPrefixInfo, optRedirectedHeader, optMtu]
+        · have hne : (o.type != optNonce) = true := bne_iff_ne.mpr nonce
+          cases m.body.kind <;>
+            simp [Kind.usesWithNonce, Kind.uses, hne, nonce]
+      · right
+        rw [usedOptionsWithNonce_any_unusable m (valid_nonce_usable valid)] at bad
+        exact ⟨(usedOptionsWithNonce_false m).symm ▸ bad, rfl⟩
+
+/-- The used options of a decoded message, filtered as `ReceivesConfiguredFor true`
+filters them, are the ones `optModel` delivers, when every used option is
+usable. -/
 theorem delivered_eq (rx : Receiver) (k : Kind) (b : Bytes) (raws : List RawOption)
-    (hus : ∀ o ∈ raws, k.uses.contains o.type = true → unusableOnEthernet (interpret o) = false) :
-    (usedOptions ⟨bodyOf k b, raws.map interpret⟩).filter
-      (fun o => !unusableOnEthernet o && !mustIgnore rx o && !false) = delivered rx k raws := by
-  simp only [usedOptions, bodyOf_kind, delivered, List.filter_map, List.filter_filter]
+    (hus : ∀ o ∈ raws, (k.usesWithNonce true).contains o.type = true → unusableOnEthernet (interpret o) = false) :
+    (usedOptionsWithNonce true ⟨bodyOf k b, raws.map interpret⟩).filter
+      (fun o => !unusableOnEthernet o && !mustIgnoreConfigured rx o && !false) = delivered rx k raws := by
+  simp only [usedOptionsWithNonce, bodyOf_kind, delivered, List.filter_map, List.filter_filter]
   congr 1
   apply List.filter_congr
   intro o ho
   simp only [Function.comp_apply, interpret_type, Bool.not_false, Bool.and_true]
-  cases hc : k.uses.contains o.type
+  cases hc : (k.usesWithNonce true).contains o.type
   · simp
   · simp [hus o ho hc]
 
 /-- What `ndModel` accepts is a valid message (`Link.Nd.Valid`), and
-`Link.Nd.Receives` allows accepting it with the options `ndModel`
+`Link.Nd.ReceivesConfiguredFor true` allows accepting it with the options `ndModel`
 delivers. -/
 theorem model_some_receives (rx : Receiver) (hwf : rx.WellFormed) (ip : IpFields) (b : Bytes)
     (body : Body) (os : List Option') (h : ndModel rx ip b = some (body, os)) :
-    Receives rx ip b (.accept body os) := by
+    ReceivesConfiguredFor true rx ip b (.accept body os) := by
   obtain ⟨k, raws, hk, hhop, hfull, hcode, hallow, haddr, hsc, hus, hsum, hbody, hos⟩ :=
     ndModel_some rx ip b body os h
   have notShort : ¬ b.length < k.fixedLen := by omega
@@ -419,7 +512,7 @@ theorem model_complete (rx : Receiver) (ip : IpFields) (b : Bytes) (m : Message)
   have haddr := LinkNdAddressFacts.commonBroken_address_valid k ip b hfull hcommon
   have hus : Usable k ip.src raws := by
     intro o ho
-    refine ⟨hslla o ho, fun hc => ?_⟩
+    refine ⟨hslla o ho, (unusable_withNonce_eq k o).mpr fun hc => ?_⟩
     have hin : interpret o ∈ usedOptions ⟨bodyOf k b, raws.map interpret⟩ := by
       simp only [usedOptions, bodyOf_kind, List.mem_filter, List.mem_map, interpret_type]
       exact ⟨⟨o, ho, rfl⟩, hc⟩
@@ -432,11 +525,11 @@ theorem model_complete (rx : Receiver) (ip : IpFields) (b : Bytes) (m : Message)
     optModel_of_scan rx k ip.src _ raws hsc hus, hsum]
   simp
 
-/-- What `Link.Nd.Receives` allows for each verdict of `ndModel`:
+/-- What `Link.Nd.ReceivesConfiguredFor true` allows for each verdict of `ndModel`:
 accepting what it accepts, with the options it delivers, and discarding
 what it refuses. -/
 theorem model_receives (rx : Receiver) (hwf : rx.WellFormed) (ip : IpFields) (b : Bytes) :
-    Receives rx ip b (match ndModel rx ip b with
+    ReceivesConfiguredFor true rx ip b (match ndModel rx ip b with
       | some (body, os) => .accept body os
       | none => .discard) := by
   rcases h : ndModel rx ip b with _ | ⟨body, os⟩
@@ -446,8 +539,10 @@ theorem model_receives (rx : Receiver) (hwf : rx.WellFormed) (ip : IpFields) (b 
     · by_cases hv : ∃ m, Valid rx ip b m
       · obtain ⟨m, hm⟩ := hv
         refine Or.inr ⟨m, hm, Or.inr ⟨?_, rfl⟩⟩
-        by_contra hbad
-        exact model_complete rx ip b m hm (by simpa using hbad) h
+        have hbad : (usedOptions m).any unusableOnEthernet = true := by
+          by_contra hnb
+          exact model_complete rx ip b m hm (by simpa using hnb) h
+        rwa [usedOptionsWithNonce_any_unusable m (valid_nonce_usable hm)]
       · exact Or.inl ⟨hv, rfl⟩
   · exact model_some_receives rx hwf ip b body os h
 

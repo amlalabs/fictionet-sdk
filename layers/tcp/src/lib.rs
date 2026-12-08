@@ -1154,11 +1154,11 @@ impl<M: Memory> Tcp<M> {
     /// Whether processing `seg` on row `at` at `now` could push a reset onto
     /// `self.owed`.
     ///
-    /// Covers RFC 9293 §3.10.7.2 LISTEN+ACK, §3.10.7.3 SYN-SENT bad ACK,
-    /// §3.10.7.4 SYN-RECEIVED bad ACK, CLOSED non-RST, or an expired timer
-    /// that closes the row before processing. Checked only when `self.owed`
-    /// is full so no owed reset is silently dropped while open connections
-    /// continue taking segments.
+    /// Covers RFC 9293 §3.10.7.2 LISTEN+ACK, §3.10.7.3 SYN-SENT bad ACK or
+    /// unsent timestamp echo, §3.10.7.4 SYN-RECEIVED bad ACK, CLOSED non-RST,
+    /// or an expired timer that closes the row before processing. Checked only
+    /// when `self.owed` is full so no owed reset is silently dropped while open
+    /// connections continue taking segments.
     #[cold]
     #[inline(never)]
     fn row_would_owe_reset(&self, at: usize, seg: &Seg) -> bool {
@@ -1174,7 +1174,9 @@ impl<M: Memory> Tcp<M> {
             State::SynSent => {
                 has(seg.flags, ACK) && {
                     let ack = lift_seq(row.incarnation.send.una, seg.ack);
-                    (ack <= row.incarnation.send.iss) | (ack > row.incarnation.send.max)
+                    (ack <= row.incarnation.send.iss)
+                        || (ack > row.incarnation.send.max)
+                        || row.echoes_unsent(seg.stamps)
                 }
             }
             State::SynReceived => {

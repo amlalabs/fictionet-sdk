@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerLink.Groups.NeighbourHint
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,6 +39,7 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   Type _) (Clause0_OwedUp : Type _) where
   medium : Medium
   receive_limit : Std.Usize
+  device_mtu : Std.U32
   address : Array Std.U8 6#usize
   addresses : Clause0_Addresses
   addresses_len : Std.Usize
@@ -61,5 +64,22 @@ structure Link (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   now : Std.U64
   due : Std.U64
   arp_due : Std.U64
+
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::ipv6_disabled]:
+    Source: 'layers/link/src/lib.rs'
+    Visibility: public -/
+def Link.ipv6_disabled
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) :
+  Result Bool
+  := do
+  ok (self.device_mtu < nd.MIN_LINK_MTU)
 
 end fictionet_layer_link

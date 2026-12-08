@@ -218,14 +218,16 @@ const fn addresses_hash(addresses: &UdpAddresses) -> u64 {
 fn link_layer(
     medium: LinkMedium,
     address: [u8; 6],
-    nd: fictionet_core::NdSource,
+    mtu: u32,
+    sources: fictionet_layer_link::Sources,
 ) -> Option<Link<LinkArrays>> {
     Link::new(
         &LinkConfig::DEFAULT,
         LinkArenas::arrays(),
         medium,
         address,
-        nd,
+        sources,
+        mtu,
     )
 }
 
@@ -312,8 +314,9 @@ fn deliver_link_up_notice(
 }
 
 impl Stack {
-    /// Creates a new stack for `medium`, hardware `address`, IP `mtu`, Neighbor
-    /// Discovery's entropy source `nd`, and initial millisecond clock `initial_now_ms`.
+    /// Creates a new stack for `medium`, hardware `address`, IP `mtu`, the
+    /// link's entropy sources `sources`, and initial millisecond clock
+    /// `initial_now_ms`.
     ///
     /// Returns `None` if the underlying link or IP constructor rejects the
     /// parameters.
@@ -322,10 +325,17 @@ impl Stack {
         medium: LinkMedium,
         address: [u8; 6],
         mtu: usize,
-        nd: fictionet_core::NdSource,
+        sources: fictionet_layer_link::Sources,
         initial_now_ms: u64,
     ) -> Option<Self> {
-        let Some(link) = link_layer(medium, address, nd) else {
+        if mtu > fictionet_layer_link::MAX_DEVICE_MTU as usize {
+            return None;
+        }
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "checked above against MAX_DEVICE_MTU (65535)"
+        )]
+        let Some(link) = link_layer(medium, address, mtu as u32, sources) else {
             return None;
         };
         let Some(ip) = ip_layer(mtu) else {
@@ -667,7 +677,11 @@ impl Stack {
         let mtu = self.ip.host.config.mtu;
         self.sizes = (
             mtu.saturating_sub(fictionet_layer_ip::HEADER4),
-            mtu.saturating_sub(fictionet_layer_ip::HEADER6),
+            if link.ipv6_disabled() {
+                0
+            } else {
+                mtu.saturating_sub(fictionet_layer_ip::HEADER6)
+            },
         );
         let (v4, v6) = self.sources;
         let (s4, s6) = self.sizes;
@@ -1281,7 +1295,10 @@ mod tests {
             LinkMedium::Ip,
             [0; 6],
             1500,
-            fictionet_core::NdSource::new([1; 32]),
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
             0,
         )
         .unwrap();
@@ -1318,7 +1335,10 @@ mod tests {
             LinkMedium::Ip,
             [0; 6],
             1500,
-            fictionet_core::NdSource::new([1; 32]),
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
             0,
         )
         .unwrap();
@@ -1351,6 +1371,37 @@ mod tests {
         assert_eq!(
             remaining.requested.next_hop,
             fictionet_core::Address::v4(ipv4_group)
+        );
+    }
+
+    #[test]
+    fn stack_new_accepts_65535_mtu_and_rejects_65536() {
+        let mac = [2, 0, 0, 0, 0, 1];
+        assert!(
+            Stack::new(
+                LinkMedium::Ethernet,
+                mac,
+                65_535,
+                fictionet_layer_link::Sources {
+                    nd: fictionet_core::NdSource::new([1; 32]),
+                    dad: fictionet_core::DadSource::new([0x81; 32]),
+                },
+                0,
+            )
+            .is_some()
+        );
+        assert!(
+            Stack::new(
+                LinkMedium::Ethernet,
+                mac,
+                65_536,
+                fictionet_layer_link::Sources {
+                    nd: fictionet_core::NdSource::new([1; 32]),
+                    dad: fictionet_core::DadSource::new([0x81; 32]),
+                },
+                0,
+            )
+            .is_none()
         );
     }
 }

@@ -19,14 +19,14 @@
 //! - The layers count whole milliseconds, clamped monotonically inside
 //!   [`fictionet_stack::Stack`] and [`fictionet_stack::facade`].
 //! - There is no `random_seed`. Each use of randomness has its own secret
-//!   32-octet source in [`Config`]: TCP's initial sequence number key
-//!   ([`Config::isn_key`], RFC 6528), TCP's ephemeral ports
-//!   ([`Config::ports`], RFC 6056), Neighbor Discovery's random times
-//!   ([`Config::nd`], RFC 4861), the `DHCPv4` client ([`Config::dhcp`]) and
-//!   DNS ([`Config::dns`]). The stack reads nothing from the machine, its
-//!   randomness included: [`Config::new`] takes every source from the
-//!   caller, who draws each from the platform's randomness and derives none
-//!   from another. A source moves into its one user, so what
+//!   32-octet source in [`Config`]. The sources cover TCP initial sequence numbers
+//!   ([`Config::isn_key`], RFC 6528), TCP ephemeral ports ([`Config::ports`],
+//!   RFC 6056), Neighbor Discovery timers and DAD nonces
+//!   ([`Config::link_sources`], RFC 4861 and RFC 7527), the `DHCPv4` client
+//!   ([`Config::dhcp`]), and DNS ([`Config::dns`]). The stack reads nothing
+//!   from the machine, its randomness included. [`Config::new`] takes every
+//!   source from the caller, who draws each independently from the platform's
+//!   randomness. A source moves into its one user, so what
 //!   one user sends on the wire (DHCP transaction ids, ephemeral ports)
 //!   tells an observer nothing about another's secret, such as the ISN
 //!   key.
@@ -72,7 +72,8 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
 /// The entropy sources [`Config::new`] takes, one per consumer of
 /// randomness.
-pub use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+pub use fictionet_core::{DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+pub use fictionet_layer_link::Sources as LinkSources;
 pub use types::{
     Config, Context, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, PollIngressSingleResult,
     PollResult, Route, RouteList, RouteTableFull, Routes, SocketHandle, SocketStorage,
@@ -130,8 +131,15 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let mut stack = Stack::new(medium, address, mtu, config.nd, instant_to_ms(now))
-            .expect("default stack arenas fit");
+        let mtu = mtu.min(fictionet_layer_link::MAX_DEVICE_MTU as usize);
+        let mut stack = Stack::new(
+            medium,
+            address,
+            mtu,
+            config.link_sources,
+            instant_to_ms(now),
+        )
+        .expect("default stack arenas fit");
         stack.set_loopback(caps.loopback);
         stack.set_receive_limit(config.receive_limit);
         Self {

@@ -582,8 +582,8 @@ theorem ownRefused_of_step {c : _root_.Link.Calls.Config}
   | dadNs t a opts ip icmp r w0 => exact absurd rfl (hnd t a opts ip icmp r w0)
   | rs t opts ip icmp r w0 =>
     exact ⟨.rs t opts ip icmp r w0, hstep, rfl, rfl, rfl, rfl, rfl⟩
-  | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ | dropUnresolvedNa _ _
-  | expireUnresolvedAnycastNa _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _
+  | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
+  | expireUnresolvedAnycastNa _ _ | retargetNa _ _ _ | evict _ _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _
   | resolve _ _ | send6 _ _ _ _ _ | collect _ _ | collectDest _ | collectRouter _ _
   | routerExpires _ _ | age _ _ _ | address4 _ | request _ _ _ _ | confirm _ _
   | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _
@@ -667,7 +667,7 @@ below refused: the reading's refused `dadNs`, which counts nothing. -/
 theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hsol : SolicitAtInv s)
     (now : U64) (hnow : min now.val (U64.max - 1) ≤ s.now.val)
-    (hready : discovery.Link.ready_owed_offset Mem s = ok s.owed_len)
+    (hready : s.owed_len = 0#usize)
     (dad : Usize) (hdad : discovery.Link.ready_dad Mem s s.now = ok dad)
     (hlt : dad.val < s.nd.own_len.val) (f : fictionet_interface_datagrams.SendRefusal) :
     ∃ s_u es_u q_u, DadUnsentSpecPost c s q now f s_u es_u q_u := by
@@ -691,7 +691,7 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s now f = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
     have hlt' : dad < s.nd.own_len := hlt
-    rw [hadv, Std.bind_ok, hready, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true rfl), hdad, Std.bind_ok,
+    rw [hadv, Std.bind_ok, ite_eq_left hready, hdad, Std.bind_ok,
       ite_eq_left_of_eq_true _ _ (eq_true hlt')]
     exact hrun
   let ev : _root_.Link.Calls.Ev :=
@@ -727,7 +727,7 @@ theorem dad_unsent_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have := inv.dad_one; rw [this] at hsent; simp at hsent; omega
   have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
   have hrpos : 0 < s.nd.retrans_ms.val := inv.retrans_bounds.1
-  have htest_o := LinkLayerNdWire.test_of_own_at inv dad hlt o ho hst
+  have htest_o := LinkLayerNdCore.own_test_some inv dad.val hlt o ho hst
   refine ⟨hm_f, ?_, live, hperm, ?_⟩
   · rintro ⟨hen, ⟨b, d, htb, hcas⟩ | h2 | h3 | h4 | h5⟩
     · by_cases hba : b = ip6Of o.address
@@ -790,8 +790,7 @@ theorem dad_refused_burst {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hdu : LinkLayerWakeProgress.dadUnsentCount s1 = LinkLayerWakeProgress.dadUnsentCount s := by
       unfold LinkLayerWakeProgress.dadUnsentCount; exact hcnt _ rfl
     have hcore : LinkLayerWakeProgress.coreWakeRank s1 = LinkLayerWakeProgress.coreWakeRank s := by
-      unfold LinkLayerWakeProgress.coreWakeRank LinkLayerProgress.unresolvedNoCacheCount
-        LinkLayerWakeProgress.knownNdCount
+      unfold LinkLayerWakeProgress.coreWakeRank LinkLayerWakeProgress.knownNdCount
       rw [hT]; rw [hs1]
     have hrs : LinkLayerWakeProgress.rsBurst s1 = LinkLayerWakeProgress.rsBurst s := by
       unfold LinkLayerWakeProgress.rsBurst; rw [hs1]

@@ -48,10 +48,10 @@ def raHop (hop cur : U8) : U8 := if hop != 0#u8 then hop else cur
 differs from the link's `base`. -/
 def raReachableChanged (reachable base : U64) : Bool := (reachable != 0#u64) && (reachable != base)
 
-/-- LinkMTU after the advertisement: the MTU option's `mtu` when it is
-within `MIN_LINK_MTU` and `MAX_ETHERNET_MTU`, else `cur`. -/
+/-- LinkMTU after the advertisement: the MTU option's `mtu` when nonzero
+(the wire parser already enforces `MIN_LINK_MTU ≤ mtu ≤ device_mtu`), else `cur`. -/
 def raMtu (mtu cur : U32) : U32 :=
-  if (mtu >= nd.MIN_LINK_MTU) && (mtu <= nd.MAX_ETHERNET_MTU) then mtu else cur
+  if mtu != 0#u32 then mtu else cur
 
 /-- Whether a timer changed: a new BaseReachableTime, or a Retrans Timer. -/
 def raTimingChanged (reachable base : U64) (retrans : U32) : Bool :=
@@ -66,8 +66,8 @@ def raSolicited (lifetime : U16) (s : Link M A N O N6 R6 D6 Ow OU) : Link M A N 
 Reachable Time step. -/
 def raTimes (n : nd.Nd M A N O N6 R6 D6 Ow OU) :=
   (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, n.reachable_ms, n.retrans_ms,
-    n.cur_hop_limit, n.link_mtu, n.dad_transmits, n.loopback, n.solicitations, n.solicit_at,
-    n.random, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs,
+    n.cur_hop_limit, n.link_mtu, n.dad_transmits, n.solicitations, n.solicit_at,
+    n.random, n.nonces, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs,
     n.ns_unheld, n.dest_next)
 
 /-! ## The relation -/
@@ -180,8 +180,7 @@ private theorem hop_ite (hop cur : U8) :
 
 /-- The translation's LinkMTU is `raMtu`. -/
 private theorem mtu_ite (mtu cur : U32) :
-    (if (mtu >= nd.MIN_LINK_MTU) && (mtu <= nd.MAX_ETHERNET_MTU) then ok mtu else ok cur :
-      Result U32) = ok (raMtu mtu cur) := by
+    (if mtu != 0#u32 then ok mtu else ok cur : Result U32) = ok (raMtu mtu cur) := by
   unfold raMtu
   split <;> rfl
 
@@ -224,13 +223,13 @@ private theorem reachable_iff (n : nd.Nd M A N O N6 R6 D6 Ow OU) (hop : U8) (rea
           { n with base_reachable_ms := reachable, cur_hop_limit := hop } reachable
         ok (n1.own, n1.own_len, n1.cache, n1.routers, n1.base_reachable_ms, i,
           n1.retrans_ms, n1.cur_hop_limit, n1.link_mtu, n1.dad_transmits,
-          n1.loopback, n1.solicitations, n1.solicit_at, n1.random, n1.generation,
+          n1.solicitations, n1.solicit_at, n1.random, n1.nonces, n1.generation,
           n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay, n1.last_rs, n1.ns_unheld,
           n1.dest_next)
       else
         ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, n.reachable_ms,
-          n.retrans_ms, hop, n.link_mtu, n.dad_transmits, n.loopback, n.solicitations,
-          n.solicit_at, n.random, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay,
+          n.retrans_ms, hop, n.link_mtu, n.dad_transmits, n.solicitations,
+          n.solicit_at, n.random, n.nonces, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay,
           n.last_rs, n.ns_unheld, n.dest_next)) = ok t ↔
       ∃ n1, RaReachable mem n hop reachable n1 ∧ t = raTimes n1 := by
   constructor
@@ -374,7 +373,7 @@ theorem router_advertised_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
           let most ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
           discovery.clamp_ms retransTimer most
         else ok n1.retrans_ms
-      let i15 ← if (rd.mtu >= nd.MIN_LINK_MTU) && (rd.mtu <= nd.MAX_ETHERNET_MTU) then ok rd.mtu
+      let i15 ← if rd.mtu != 0#u32 then ok rd.mtu
         else ok n1.link_mtu
       let self2 ←
         if (n1.cur_hop_limit != s1.nd.cur_hop_limit) || (i15 != s1.nd.link_mtu) then do

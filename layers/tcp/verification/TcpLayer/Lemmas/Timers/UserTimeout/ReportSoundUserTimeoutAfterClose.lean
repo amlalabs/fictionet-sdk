@@ -125,25 +125,6 @@ theorem userTimeoutNow_snoc_ne {M : Type} (tr : List (Entry M)) (e : Entry M)
     | _ => rfl
   | _ => rfl
 
-theorem stalledSince_snoc {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M) (y : UInt32) :
-    stalledSince a (tr ++ [e]) y =
-      match e with
-      | .sent x _ =>
-        if streamSend a (proj tr) x.seg && occupies x.seg y
-        then (stalledSince a tr y).or (some x.t) else stalledSince a tr y
-      | .received r _ =>
-        let zeroNow :=
-          zeroWindowRegime a (proj tr) ||
-          zeroWindowRegime a (proj (tr ++ [e]))
-        if !outstanding (sndState a (proj (tr ++ [e]))) y then none
-        else if (sndState a (proj tr)).una != (sndState a (proj (tr ++ [e]))).una ||
-            (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then some r.t
-        else stalledSince a tr y
-      | _ => if outstanding (sndState a (proj (tr ++ [e]))) y then stalledSince a tr y else none := by
-  unfold stalledSince
-  rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  cases e <;> rfl
-
 /-- Any entry that is not `.sent`, not `.received`, and not `.wire (.sent/.received)`
 leaves `sndState`, `earliestOutstanding`, `probesAnswered`, and `stalledSince` unchanged. -/
 def IsNonWireTxRx {M : Type} (e : Entry M) : Prop :=
@@ -189,7 +170,7 @@ theorem stalledSince_snoc_nonTxRx {M : Type} (a : Agreed) (tr : List (Entry M)) 
     (y : UInt32) (h : IsNonWireTxRx e)
     (hout : outstanding (sndState a (proj tr)) y = true) :
     stalledSince a (tr ++ [e]) y = stalledSince a tr y := by
-  rw [stalledSince_snoc, proj_snoc_nonTxRx_sndState a tr e h, hout]
+  rw [stalledSince_append_singleton, proj_snoc_nonTxRx_sndState a tr e h, hout]
   cases e with
   | sent x m => exact absurd rfl (h.1 x m)
   | received r m => exact absurd rfl (h.2.1 r m)

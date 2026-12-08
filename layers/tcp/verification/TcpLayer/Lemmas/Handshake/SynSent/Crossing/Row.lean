@@ -28,6 +28,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveSynSent
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the native row
 
@@ -173,27 +174,43 @@ theorem arrive_syn_sent_crossing_spec {B E : Type}
         have l4 := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM x4 _ (hmk x4)
         have l3 := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_lim bR bM eR eM x3 _ (hmk x3)
         exact l4.trans l3⟩, ?_⟩
-  unfold arrive.Conn.arrive_syn_sent
-  simp only [TcpLayerHas.has_eq, bind_ok, noAck, noRst, synSet, room, positive, Bool.false_eq_true,
-    ↓reduceIte, hheard, lift, hirs, hnxt]
-  have hbind : ∀ {α β : Type} {m : Result α} {f : α → Result β} {v : α},
-      m = ok v → (do let x ← m; f x) = f v := fun h => by rw [h, bind_ok]
-  refine (hbind
-    (v := (c1.incarnation.congestion.recovery,
-      decide (c1.incarnation.congestion.recovery = congestion.Recovery.Timeout))) ?_).trans ?_
-  · cases c1.incarnation.congestion.recovery <;> rfl
-  refine (hbind hagree).trans ?_
-  refine (hbind (v := { c2 with incarnation.congestion := cg }) ?_).trans ?_
-  · cases recovery : c1.incarnation.congestion.recovery <;> simp [cg, recovery]
-  simp only [hmk, bind_ok, hwl2, x4, x3, ag, cg, wnd]
-  obtain ⟨⟨en, eo, co, ru, th⟩, hE⟩ : ∃ e, c2.incarnation.ecn = e := ⟨_, rfl⟩
-  obtain ⟨⟨sm, rm, ss, rs, st, sc, sk, ae⟩, hA⟩ : ∃ a, c2.incarnation.agreed = a := ⟨_, rfl⟩
-  rw [hE, hA]
-  cases en <;>
+  have hnoAck0 : (seg.flags &&& arrive.ACK) = 0#u8 := by simpa [bne_eq_false_iff_eq] using noAck
+  have hnoRst0 : (seg.flags &&& arrive.RST) = 0#u8 := by simpa [bne_eq_false_iff_eq] using noRst
+  have hsyn0 : (seg.flags &&& arrive.SYN) ≠ 0#u8 := bne_iff_ne.mp synSet
+  have hroom' : arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
+      seg.stamps.isSome = ok v := by rwa [Library.option_is_some] at room
+  have hrecEq : TcpEffect.synSentAfterAgree c1 c2 false =
+      { c2 with incarnation := { c2.incarnation with congestion := cg } } := by
+    unfold TcpEffect.synSentAfterAgree
+    cases recovery : c1.incarnation.congestion.recovery <;> simp [cg, recovery]
+  have hecnEq : TcpEffect.synSentEcnInput (TcpEffect.synSentAfterAgree c1 c2 false) seg.flags false =
+      x3 := by
+    rw [hrecEq]
+    unfold TcpEffect.synSentEcnInput
+    obtain ⟨⟨en, eo, co, ru, th⟩, hE⟩ : ∃ e, c2.incarnation.ecn = e := ⟨_, rfl⟩
+    obtain ⟨⟨sm, rm, ss, rs, st, sc, sk, ae⟩, hA⟩ : ∃ a, c2.incarnation.agreed = a := ⟨_, rfl⟩
+    simp only [x3, ag, cg, CrossingEcnSetup, hE, hA]
+    cases en <;>
+      by_cases hece : ((seg.flags &&& arrive.ECE) != 0#u8) = true <;>
+      by_cases hcwr : ((seg.flags &&& arrive.CWR) != 0#u8) = true <;>
+      simp [hece, hcwr]
+  have hrefresh1 : conn.Conn.refresh_cold_mask bR bM eR eM
+      (TcpEffect.synSentEcnInput (TcpEffect.synSentAfterAgree c1 c2 false) seg.flags false) =
+      ok { x3 with incarnation := { x3.incarnation with cold_mask := mk x3 } } := by
+    rw [hecnEq]; exact hmk x3
+  have hsynRecvIn : TcpEffect.synSentSynReceivedInput
+      { x3 with incarnation := { x3.incarnation with cold_mask := mk x3 } } seg.window = x4 := by
+    unfold TcpEffect.synSentSynReceivedInput
     by_cases hlt : c2.incarnation.send.iss < c2.incarnation.send.max <;>
-    by_cases hece : ((seg.flags &&& arrive.ECE) != 0#u8) = true <;>
-    by_cases hcwr : ((seg.flags &&& arrive.CWR) != 0#u8) = true <;>
-    simp [CrossingEcnSetup, hlt, hece, hcwr, hE, hA, hmk]
+      simp [x4, x3, ag, cg, wnd, hlt]
+  have hrefresh2 : conn.Conn.refresh_cold_mask bR bM eR eM
+      (TcpEffect.synSentSynReceivedInput
+        { x3 with incarnation := { x3.incarnation with cold_mask := mk x3 } } seg.window) =
+      ok { x4 with incarnation := { x4.incarnation with cold_mask := mk x4 } } := by
+    rw [hsynRecvIn]; exact hmk x4
+  exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
+    (.syn_received (.no_ack hnoAck0) hnoRst0 hsyn0 hroom' positive
+      (.intro hheard hirs hnxt hagree hrefresh1) hrefresh2 hwl2)
 
 #print axioms arrive_syn_sent_crossing_spec
 

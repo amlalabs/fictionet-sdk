@@ -538,7 +538,7 @@ theorem neighbour_timer_inactive_slot (s : ArrayLink) (hcp : CachePure s)
 /-- What `timers_loop1_quiescent_pure` gives about `s'`. -/
 structure TimersLoop1QuiescentPurePost (s : ArrayLink) (place : Usize) (s' : ArrayLink) : Prop where
   run : discovery.Link.timers_loop1 Mem s s.now place =
-      ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
+      ok (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
           s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
           s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
           s'.upward_notices,
@@ -808,7 +808,7 @@ theorem timers_loop1_quiescent_pure :
         ite_eq_left hlt, mem_cache_ref, Std.bind_ok, hn, Std.bind_ok]
       have hbind_eq : ∀ (x : Result ArrayLink), x = ok s1 →
           (do let self1 ← x; let place1 ← place + 1#usize; discovery.Link.timers_loop1 Mem self1 s.now place1) =
-            ok (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
+            ok (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
               s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
               s'.upward_notices,
@@ -939,8 +939,8 @@ theorem timers_loop2_pure :
           base_reachable_ms := nd_dr.base_reachable_ms, reachable_ms := nd_dr.reachable_ms,
           retrans_ms := nd_dr.retrans_ms, cur_hop_limit := nd_dr.cur_hop_limit,
           link_mtu := nd_dr.link_mtu, dad_transmits := nd_dr.dad_transmits,
-          loopback := nd_dr.loopback, solicitations := nd_dr.solicitations,
-          solicit_at := nd_dr.solicit_at, random := nd_dr.random,
+          solicitations := nd_dr.solicitations,
+          solicit_at := nd_dr.solicit_at, random := nd_dr.random, nonces := nd_dr.nonces,
           generation := core.num.U64.wrapping_add nd_dr.generation 1#u64,
           dests := nd_dr.dests, enabled := nd_dr.enabled, enabled_at := nd_dr.enabled_at,
           rs_delay := nd_dr.rs_delay, last_rs := nd_dr.last_rs, ns_unheld := nd_dr.ns_unheld,

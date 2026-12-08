@@ -233,15 +233,12 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
       exact ⟨s3, q3, .owed hpos (by rw [← hs2_now]; exact hpr), inv3⟩
     · exact ⟨s2, q2, .empty hpos, inv2⟩
   obtain ⟨s3, q3, hs3_exec, inv3⟩ := hs3
-  obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
-  have hready := ready_owed_offset_post.run
-  have hready_le := ready_owed_offset_post.le
-  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 ready :=
-    { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec, ready := hready }
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
+    { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec }
   suffices h : ∃ o s', LinkEffect.PrepareRun Mem s now o s' by
     obtain ⟨o, s', run⟩ := h
     exact ⟨o, s', (LinkEffect.prepare_effect Mem s now o s').mpr run⟩
-  by_cases hreq_len : ready = s3.owed_len
+  by_cases hreq_len : s3.owed_len = 0#usize
   · by_cases hge3 : s1.now >= s3.due
     · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s1.now inv3.own_len_le
       have hlen_ok := nd_ready_len_post.len_run
@@ -259,20 +256,11 @@ theorem prepare_exec_exists {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · obtain ⟨o, s', _, _, request_header_post⟩ := request_header_spec inv3
         have hreq := request_header_post.run
         exact ⟨o, s', .idle settle hreq_len hge3 (.request ha hreq)⟩
-  · have hlen8 : s3.owed.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
-    have hready_lt : ready.val < s3.owed_len.val := by
-      have : ready.val ≠ s3.owed_len.val := fun e => hreq_len (UScalar.eq_of_val_eq e)
-      omega
-    have hready8 : ready.val < 8 := by have := inv3.owed_len_le; omega
-    obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s3.owed_start ready 8#usize inv3.owed_start_lt hready8 (by decide)
-    have hidx8 : idx.val < 8 := by
-      have : idx.val = (s3.owed_start.val + ready.val) % 8 := by simpa using hidxv
-      omega
-    obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
+  · obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
+      (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
+        (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
     obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
-    exact ⟨_, _, .owed settle hreq_len (mem_owed_ref s3.owed) (by rw [hlen8]; exact hidx) ho holen⟩
+    exact ⟨_, _, .owed settle hreq_len (mem_owed_ref s3.owed) ho holen⟩
 
 /-- `pureNextDue` is unchanged when all `nd` fields that contribute to `next_due` are equal. -/
 private theorem pureNextDue_eq_of_nd_fields {s1 s2 : ArrayLink}
@@ -472,28 +460,16 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
         · intro _ _ hle
           have hdb := inv2.due_bound.1; omega
   obtain ⟨s3, q3, hs3_exec, hs3_now, hs3_up, hsol3, hs3_quiet, inv3, hc3⟩ := hs3_ex
-  -- Step A3: `ready_owed_offset` on `s3`
-  obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
-  have hready := ready_owed_offset_post.run
-  have hready_le := ready_owed_offset_post.le
-  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 ready :=
-    { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec, ready := hready }
-  have hreq_len : ready = s3.owed_len := by
+  -- Step A3: `s3.owed_len = 0`
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
+    { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec }
+  have hreq_len : s3.owed_len = 0#usize := by
     by_contra hne
-    have hlen8 : s3.owed.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
-    have hready_lt : ready.val < s3.owed_len.val := by
-      have : ready.val ≠ s3.owed_len.val := fun e => hne (UScalar.eq_of_val_eq e)
-      omega
-    have hready8 : ready.val < 8 := by have := inv3.owed_len_le; omega
-    obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s3.owed_start ready 8#usize inv3.owed_start_lt hready8 (by decide)
-    have hidx8 : idx.val < 8 := by
-      have : idx.val = (s3.owed_start.val + ready.val) % 8 := by simpa using hidxv
-      omega
     obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
+      (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
+        (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
     obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
-    cases (run.owed_of settle hne (mem_owed_ref s3.owed) (by rw [hlen8]; exact hidx) ho holen).1
+    cases (run.owed_of settle hne (mem_owed_ref s3.owed) ho holen).1
   -- Step A4: Finish `prepare Mem s now` to get `inv'`, `hsol'`, `s'.now < s'.arp_due`, `s'.now < s'.due`
   have hfin_a : ∃ qPrepared, StateInv c s' qPrepared ∧
       s' = { s3 with
@@ -580,26 +556,12 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
       exact lt_pureNextDue_of_quiet_and_zero_ready inv3 hsol3 (by rw [hs3_now]; exact hhalf1)
         (by rw [hs3_now]; exact hnd0) qo (fun n hn hnz live => qc n hn hnz quiet_s3 live) hc3 qr qrs
   -- Evaluate `wake Mem s' = ok w`
-  obtain ⟨off', w', wake_eval_post⟩ := wake_eval s' inv'.owed_start_lt inv'.owed_len_le
-  have hoff' := wake_eval_post.off_run
-  have hwake' := wake_eval_post.wake_run
-  have hw'_eq := wake_eval_post.wake_eq
+  have hwake' := wake_eval s'
   change linkLayer.wake s' = ok w at hwake
-  rw [hwake, ok.injEq] at hwake'; subst hwake'
-  have hoff'_eq : off' = s'.owed_len := by
-    have hsame : discovery.Link.ready_owed_offset Mem s' = discovery.Link.ready_owed_offset Mem s3 := by
-      unfold discovery.Link.ready_owed_offset
-      have h1 : s'.owed = s3.owed := by rw [hs'_eq3]
-      have h2 : s'.owed_start = s3.owed_start := by rw [hs'_eq3]
-      have h3 : s'.owed_len = s3.owed_len := by rw [hs'_eq3]
-      rw [h1, h2, h3]
-    rw [hsame, hready, ok.injEq] at hoff'
-    have h3 : s'.owed_len = s3.owed_len := by rw [hs'_eq3]
-    rw [h3, ← hoff', hreq_len]
+  rw [hwake, ok.injEq] at hwake'
+  have howed0' : s'.owed_len = 0#usize := by rw [show s'.owed_len = s3.owed_len by rw [hs'_eq3]]; exact hreq_len
   have hw_min : w = (if s'.arp_due < s'.due then s'.arp_due else s'.due) := by
-    rw [hw'_eq, hoff'_eq, hup0']
-    have hf1 : ¬ (s'.owed_len < s'.owed_len) := fun h => by have : s'.owed_len.val < s'.owed_len.val := h; omega
-    have hf2 : ¬ (0#usize > 0#usize) := fun h => by have : 0 < 0 := h; omega
+    rw [hwake', howed0', hup0']
     simp
   have hlt_w : max s.now.val (min now.val (U64.max - 1)) < w.val := by
     rw [← hs'_now_val, hw_min]
@@ -723,28 +685,16 @@ theorem wake_step_progress {c : _root_.Link.Calls.Config} {s : ArrayLink}
               omega, inv_t2, hc2⟩
     obtain ⟨t3, qt3, ht3_exec, ht3_now, hrk_t3, hsol_t3, ha_t3, hnb_t3, hkm_t3, had_t3, hup_t3,
       heq_t3, hq_t3, inv_t3, hc3⟩ := ht3_ex
-    -- Step B3: `ready_owed_offset` on `t3`
-    obtain ⟨rdy3, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec t3 inv_t3.owed_start_lt inv_t3.owed_len_le
-    have hrdy3 := ready_owed_offset_post.run
-    have hrdy3_le := ready_owed_offset_post.le
-    have settle_w : LinkEffect.PrepareSettle Mem s' w t1 t2 t3 rdy3 :=
-      { advance := hadv_w, timers := ht2_exec, prune := ht3_exec, ready := hrdy3 }
-    have hrdy3_eq : rdy3 = t3.owed_len := by
+    -- Step B3: `t3.owed_len = 0`
+    have settle_w : LinkEffect.PrepareSettle Mem s' w t1 t2 t3 :=
+      { advance := hadv_w, timers := ht2_exec, prune := ht3_exec }
+    have hrdy3_eq : t3.owed_len = 0#usize := by
       by_contra hne
-      have hlen8 : t3.owed.to_slice.len = 8#usize := by
-        apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
-      have hready_lt : rdy3.val < t3.owed_len.val := by
-        have : rdy3.val ≠ t3.owed_len.val := fun e => hne (UScalar.eq_of_val_eq e)
-        omega
-      have hready8 : rdy3.val < 8 := by have := inv_t3.owed_len_le; omega
-      obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec t3.owed_start rdy3 8#usize inv_t3.owed_start_lt hready8 (by decide)
-      have hidx8 : idx.val < 8 := by
-        have : idx.val = (t3.owed_start.val + rdy3.val) % 8 := by simpa using hidxv
-        omega
       obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec t3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
+        (Slice.index_usize_spec t3.owed.to_slice t3.owed_start
+          (by simp [Slice.length, Array.val_to_slice]; exact inv_t3.owed_start_lt))
       obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
-      cases (run_w.owed_of settle_w hne (mem_owed_ref t3.owed) (by rw [hlen8]; exact hidx) ho holen).1
+      cases (run_w.owed_of settle_w hne (mem_owed_ref t3.owed) ho holen).1
     -- Step B4: Finish `prepare Mem s' w` -> `t3'` (optional `next_due`) and `s_fin` (optional `request_header`)
     have hfin_b : ∃ t3' qFin,
         t3' = { t3 with due := t3'.due } ∧

@@ -19,12 +19,12 @@ public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.OwedUp
-public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.discovery_Link_report
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Nd_reachable_router_loop
+public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetStack.Groups.AUX_GEN_BIT
 public import FictionetStack.Groups.IpArena
@@ -169,9 +169,16 @@ def Stack.configure6 (self : Stack) : Result Stack := do
   let s4 ←
     lift (core.num.Usize.saturating_sub host1.config.mtu
       fictionet_layer_ip.v4.HEADER)
+  let b ←
+    fictionet_layer_link.Link.ipv6_disabled
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      link
   let s6 ←
-    lift (core.num.Usize.saturating_sub host1.config.mtu
-      fictionet_layer_ip.v6.HEADER)
+    if b
+    then ok 0#usize
+    else
+      ok (core.num.Usize.saturating_sub host1.config.mtu
+        fictionet_layer_ip.v6.HEADER)
   let (v4, v6) := p
   let base ← config_gen_hash v4 v6 s4 s6
   let gw4 ← lift (core.convert.num.FromU64U32.from host1.config.gateway4)

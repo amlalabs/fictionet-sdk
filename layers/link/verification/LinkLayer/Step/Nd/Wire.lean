@@ -77,12 +77,6 @@ theorem na_writable_dst_ok (out : ndwire.NdOut) (link : Std.Array U8 6#usize)
     rw [hhdr] at hav
     exact hav.2 hsol
 
-/-- Helper: `unresolvedCount` does not increase when removing an element. -/
-theorem unresolvedCount_remove_le (pre post : List Owed) (x : Owed) :
-    unresolvedCount (pre ++ post) ≤ unresolvedCount (pre ++ x :: post) := by
-  simp only [unresolvedCount, List.countP_append, List.countP_cons]
-  omega
-
 /-- What `owed_na_emit_spec` gives about `s'`, `outBuf'`, `sol`, `reply`, `opts`, `ip`, `icmp`, `r`, `q'`. -/
 structure OwedNaEmitSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (ready : Usize) (outBuf : Slice U8) (out : ndwire.NdOut) (s' : ArrayLink) (outBuf' : Aeneas.Std.Slice Aeneas.Std.U8) (sol : _root_.Link.Calls.Solicited) (reply : _root_.Link.Nd.Host.Reply) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (q' : _root_.Link.Calls.State) : Prop where
   pop : fictionet_layer_link.Link.pop_owed Mem s ready = ok (.Nd out, s')
@@ -109,11 +103,7 @@ theorem owed_na_emit_spec
     (hready : ready.val < s.owed_len.val)
     (out : ndwire.NdOut)
     (hitem : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[ready.val]? = some (.Nd out))
-    (hknown : out.target_link = .Known)
     (hanycast : ∀ t0 : U64, out.anycast_at = .At t0 → s.now.val ≤ t0.val + 1000)
-    (hunicast : _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
-      ∃ en, q.nd.cache (ip6Of out.destination) = some en ∧
-        en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out.to))
     (hlen : ∃ pl, ndwire.packet_len out = ok pl ∧ outBuf.val.length = 14 + pl.val) :
     ∃ s' outBuf' sol reply opts ip icmp r q', OwedNaEmitSpecPost c s q ready outBuf out s' outBuf' sol reply opts ip icmp r q' := by
   obtain ⟨item, s', pop_owed_post⟩ :=
@@ -150,8 +140,21 @@ theorem owed_na_emit_spec
   have hrel := forall₂_split_cons_post.rel
   have hlive' := forall₂_split_cons_post.forall2
   -- Unpack `NdNaRel`
-  obtain ⟨hsol_rec, ⟨target, htarget_ip6, hout_hdr, hout_src⟩, hout_dst, hout_opt,
-    hout_tl, hout_any, hsol_ass, hsol_nm, hsol_nu, hsol_nl, hsol_nsm, hsol_ty, hsol_cb, hsol_tgt⟩ := hrel
+  have hsol_rec := hrel.received_le
+  obtain ⟨target, htarget_ip6, hout_hdr, hout_src⟩ := hrel.header_source
+  have hout_dst := hrel.destination_eq
+  have hout_opt := hrel.option_eq
+  have hout_tl := hrel.reply_link_ok
+  have hcache_agree := hrel.cache_agree
+  have hout_any := hrel.anycast_at_ok
+  have hsol_ass := hrel.target_assigned
+  have hsol_nm := hrel.target_nonmcast
+  have hsol_nu := hrel.target_nonzero
+  have hsol_nl := hrel.src_nonloopback
+  have hsol_nsm := hrel.src_nonmcast
+  have hsol_ty := hrel.icmp_type
+  have hsol_cb := hrel.icmp_valid
+  have hsol_tgt := hrel.icmp_target
   let anyc := q.nd.own.any fun o => o.address == sol.target && o.anycast
   let rep := _root_.Link.Nd.Host.naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target anyc false true
   -- Destination properties from `NdNaRel`'s non-loopback / non-multicast `sol.ip.src`
@@ -197,9 +200,9 @@ theorem owed_na_emit_spec
   have hmcast_to : _root_.Link.Nd.isMulticast (ip6Of out.destination) = true →
       macOf out.to = _root_.Link.Nd.multicastMac (ip6Of out.destination) := by
     intro hm
-    rw [hknown] at hout_tl
     rw [hout_dst] at hm ⊢
-    simpa [hm] using hout_tl
+    simp only [hm, ↓reduceIte] at hout_tl
+    exact hout_tl.1
   have hk_opt : out.option = .Target →
       LinkNdEmitRfc.kindOf out.header = .neighborAdvertisement := by
     intro _; rw [hout_hdr]; rfl
@@ -221,50 +224,8 @@ theorem owed_na_emit_spec
     unfold optRawList
     rw [hout_opt']
     cases hts : rep.tlla.isSome <;> simp [_root_.Link.Nd.hasOption, _root_.Link.Nd.optTargetLinkAddr]
-  have hspec_ok :
-      let ip : _root_.Link.Nd.IpFields :=
-        ⟨ip6Of out.source, ip6Of out.destination, 255, [], 0, none⟩
-      let opts := optRawList out s.address
-      _root_.Link.Nd.isUnspecified ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.dst = false ∧
-      _root_.Link.Nd.isLoopback ip.src = false ∧
-      40 + (LinkNdEmitRfc.kindOf out.header).fixedLen + optLen out ≤ (q.nd.sender c).linkMtu ∧
-      match LinkNdEmitRfc.bodyOf out.header with
-      | .rs =>
-        ((q.nd.sender c).assigned ip.src ∨
-          (_root_.Link.Nd.isUnspecified ip.src ∧ ¬ ∃ a, (q.nd.sender c).assigned a)) ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false) ∧
-        ip.dst = _root_.Link.Nd.allRouters
-      | .ns target =>
-        ((q.nd.sender c).assigned ip.src ∨
-          (_root_.Link.Nd.isUnspecified ip.src ∧ (q.nd.sender c).dadInProgress target)) ∧
-        (ip.dst = _root_.Link.Nd.solicitedNode target ∨ ip.dst = target) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        _root_.Link.Nd.isUnspecified target = false ∧
-        _root_.Link.Nd.isLoopback target = false ∧
-        (_root_.Link.Nd.isUnspecified ip.src →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = false ∧
-          _root_.Link.Nd.isSolicitedNode ip.dst = true) ∧
-        (_root_.Link.Nd.isUnspecified ip.src = false → _root_.Link.Nd.isMulticast ip.dst →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optSourceLinkAddr = true)
-      | .na router solicited override target =>
-        (q.nd.sender c).assigned ip.src ∧
-        (router = true ↔ (q.nd.sender c).role = .router) ∧
-        _root_.Link.Nd.isMulticast target = false ∧
-        (_root_.Link.Nd.isMulticast ip.dst → solicited = false) ∧
-        _root_.Link.byteAt sol.icmp 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
-        _root_.Link.Nd.commonBroken .neighborSolicitation sol.ip sol.icmp = [] ∧
-        ip.dst = (if _root_.Link.Nd.isUnspecified sol.ip.src then _root_.Link.Nd.allNodes else sol.ip.src) ∧
-        solicited = !_root_.Link.Nd.isUnspecified sol.ip.src ∧
-        target = _root_.Link.Nd.ip6At sol.icmp 8 ∧
-        ((q.nd.sender c).assigned (_root_.Link.Nd.ip6At sol.icmp 8) ∨
-          (q.nd.sender c).proxied (_root_.Link.Nd.ip6At sol.icmp 8)) ∧
-        ¬ (q.nd.sender c).dadInProgress (_root_.Link.Nd.ip6At sol.icmp 8) ∧
-        (_root_.Link.Nd.isMulticast sol.ip.dst →
-          _root_.Link.Nd.hasOption opts _root_.Link.Nd.optTargetLinkAddr = true) ∧
-        ((q.nd.sender c).proxied target → override = false)
-      | _ => False := by
+  have hspec_ok : WritePreconditions out s.address (q.nd.sender c) (.answers sol.ip sol.icmp) := by
+    unfold WritePreconditions
     refine ⟨hdst_nu, hdst_nl, hsrc_wf.2.1, hmtu_fit, ?_⟩
     rw [hout_hdr]
     simp only [LinkNdEmitRfc.bodyOf, LinkNdEmitRfc.addr]
@@ -280,9 +241,9 @@ theorem owed_na_emit_spec
     · intro _; rw [hrep_tlla_has]; simp [rep, _root_.Link.Nd.Host.naReply]
   have hwritable : ndwire.writable out s.address = ok true :=
     ndwire_writable_spec out s.address (q.nd.sender c) (.answers sol.ip sol.icmp) hwf
-      (by rw [← macOf_toList, ← inv.station_mac]; rfl) hk_opt hspec_ok
+      (fun _ => by rw [← macOf_toList, ← inv.station_mac]; rfl) hk_opt hspec_ok
   obtain ⟨outBuf', icmp, r, hwrite, hbuf'_len, hrdst, hrsrc, hrtag, hencEth⟩ :=
-    ndwire_write_eth_spec inv out outBuf (.answers sol.ip sol.icmp) houtBuf_len hmcast_to hk_opt hspec_ok
+    ndwire_write_eth_spec inv out outBuf (.answers sol.ip sol.icmp) s.address (fun _ => rfl) houtBuf_len hmcast_to hk_opt hspec_ok
   rw [hout_hdr] at hencEth
   simp only [LinkNdEmitRfc.bodyOf, LinkNdEmitRfc.addr] at hencEth
   have ht_eq : _root_.Link.Nd.ip6At ((Wire.beBytes 16 target.val).map _root_.Link.ofWire) 0 = sol.target :=
@@ -329,8 +290,12 @@ theorem owed_na_emit_spec
         (outBuf'.val.map _root_.Link.ofWire)) q' := by
     refine LinkStep.na_iff.mpr ⟨preNa, postNa, m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, owed_split := hna_split, missed := hm, answers := hanswers, encodes := hencEth, dst_eq := hout_dst, unicast_resolved := ?_, tlla := hrep_tlla_has, next := rfl }⟩
     · intro hnm
-      obtain ⟨en, hcache, hreach, hlink⟩ := hunicast hnm
-      exact ⟨en, macOf out.to, hcache, hreach, hlink, hrdst⟩
+      simp only [inv.answerOnlyKnownNs_eq, ↓reduceIte]
+      have hrm : sol.replyMac = some (macOf out.to) := by
+        have htl := hout_tl
+        rw [← hout_dst, hnm] at htl
+        simpa using htl
+      exact ⟨hrdst ▸ hrm, fun en mac hcache hreach hlink => hrdst.trans (hcache_agree hnm en mac hcache hreach hlink)⟩
   -- Preserve `StateInv c s' q'`
   have hinv' : StateInv c s' q' := by
     have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq
@@ -401,8 +366,8 @@ theorem dad_refused_spec
   have href := inv.own_refused_inv idx.val hidx o ho hst
   have hrt : q.nd.vars.retransTimer = s.nd.retrans_ms.val := by rw [inv.vars_eq]
   have hq_at : q.at s.now.val = q := state_at_self inv.clock_eq
-  have htest_o : q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, o.dad.received.val⟩ :=
-    test_of_own_at inv idx hidx o ho hst
+  have htest_o : q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, 0⟩ :=
+    LinkLayerNdCore.own_test_some inv idx.val hidx o ho hst
   obtain ⟨dl, hdl, hdlv, -⟩ := active_at_val (core.num.U64.saturating_add s.now s.nd.retrans_ms)
   obtain ⟨⟨tested, imback⟩, him, htested_eq, hback_eq⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.nd.own.to_slice idx (by simp [Slice.length, Array.val_to_slice, hown4]; omega))
@@ -429,7 +394,7 @@ theorem dad_refused_spec
     rw [array_as_mut_eq, bind_pair_ok, him, bind_pair_ok, hdue', Std.bind_ok]
   refine ⟨s', hrun, ?_, ?_, rfl, dl, hownArr'_val⟩
   · -- the reading's refused `dadNs`
-    refine LinkStepOwn.dadNs_iff.mpr ⟨⟨o.dad.sent.val, o.dad.received.val⟩, m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, test_eq := htest_o, sent_lt := by rw [inv.transmits_eq]; exact hsent, due_le := ?_, missed := hm, next := by rw [hq_at] }⟩
+    refine LinkStepOwn.dadNs_iff.mpr ⟨⟨o.dad.sent.val, 0⟩, m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, ipv6_on := inv.ipv6_enabled, test_eq := htest_o, sent_lt := by rw [inv.transmits_eq]; exact hsent, due_le := ?_, missed := hm, next := by rw [hq_at] }⟩
     rw [hdad0.1]
     have hr1 := href.1
     cases hr : o.refused with
@@ -516,7 +481,6 @@ theorem dad_refused_spec
                   simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
                   subst hx
                   refine { sent_le := hdad_inv.sent_le
-                           received_zero := hdad_inv.received_zero
                            started_le := hdad_inv.started_le
                            unsent := fun _ => ⟨hdad0.1, ?_⟩
                            sent_once := fun h => by simp only [o'] at h; omega }
@@ -527,6 +491,17 @@ theorem dad_refused_spec
                   omega
                 · simp only [heq, ↓reduceIte] at hx
                   exact inv.own_dad_inv i hi x hx hxs
+          case ownNonceInv =>
+            exact fun i hi x hx hxs => by
+                dsimp only [s'] at hi hx ⊢
+                rw [hownArr'_val, List.getElem?_set] at hx
+                by_cases heq : idx.val = i
+                · subst heq
+                  simp only [hidx4, ↓reduceIte, Option.some.injEq] at hx
+                  subst hx
+                  exact inv.own_nonce_inv idx.val hidx o ho hst
+                · simp only [heq, ↓reduceIte] at hx
+                  exact inv.own_nonce_inv i hi x hx hxs
           case ownRefusedInv =>
             exact fun i hi x hx hxs => by
                 dsimp only [s'] at hi hx ⊢
@@ -582,12 +557,12 @@ theorem write_nd_ready_spec
   rw [hrs] at hrs'; rw [ok.injEq] at hrs'; subst hrs'
   by_cases h1 : dad < s.nd.own_len
   · have h1v : dad.val < s.nd.own_len.val := by scalar_tac
-    have h78 : len.val = 78 := hdad_l h1v
     obtain ⟨o, ho, hst, hsent, -, hrefd⟩ := hdad_found h1v
+    have hdad_len : len.val = if o.nonce = 0#u64 then 78 else 86 := hdad_l h1v o ho
     obtain ⟨s', out', opts, ip, icmp, r, q', hemit, hout'_len, hstep, hinv'⟩ :=
-      emit_dad_spec inv dad out h1v o ho hst hsent hrefd (by omega)
+      emit_dad_spec inv dad out h1v o ho hst hsent hrefd (by rw [hbuf, hdad_len])
     refine ⟨s', out', .dadNs s.now.val (ip6Of o.address) opts ip icmp r (out'.val.map _root_.Link.ofWire),
-      q', { run := ?_, out_len := by omega, step := hstep, below_out := rfl, above_out := rfl,
+      q', { run := ?_, out_len := by rw [hout'_len, ← hdad_len], step := hstep, below_out := rfl, above_out := rfl,
             up_out := rfl, down_out := rfl, time := rfl, inv := hinv' }⟩
     unfold discovery.Link.write_nd_ready
     rw [hdad, Std.bind_ok]
@@ -734,18 +709,23 @@ theorem wrap_v6_eth_spec
       subst ho
       have hmax : slot = core.num.Usize.MAX := by
         unfold Link.destination_slot at eslot
-        obtain ⟨b0, hb0, eslot⟩ := Library.bind_ok_inv eslot
-        by_cases hff : b0 = 255#u8
-        · rw [ite_eq_left hff] at eslot
-          obtain ⟨b12, _, eslot⟩ := Library.bind_ok_inv eslot
-          obtain ⟨b13, _, eslot⟩ := Library.bind_ok_inv eslot
-          obtain ⟨b14, _, eslot⟩ := Library.bind_ok_inv eslot
-          obtain ⟨b15, _, eslot⟩ := Library.bind_ok_inv eslot
+        obtain ⟨bdis, _, eslot⟩ := Library.bind_ok_inv eslot
+        by_cases hdis : bdis = true
+        · rw [ite_eq_left hdis] at eslot
           exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
-        · rw [ite_eq_right hff] at eslot
-          simp only [lift, Std.bind_ok] at eslot
-          obtain ⟨lk, _, eslot⟩ := Library.bind_ok_inv eslot
-          exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
+        · rw [ite_eq_right hdis] at eslot
+          obtain ⟨b0, hb0, eslot⟩ := Library.bind_ok_inv eslot
+          by_cases hff : b0 = 255#u8
+          · rw [ite_eq_left hff] at eslot
+            obtain ⟨b12, _, eslot⟩ := Library.bind_ok_inv eslot
+            obtain ⟨b13, _, eslot⟩ := Library.bind_ok_inv eslot
+            obtain ⟨b14, _, eslot⟩ := Library.bind_ok_inv eslot
+            obtain ⟨b15, _, eslot⟩ := Library.bind_ok_inv eslot
+            exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
+          · rw [ite_eq_right hff] at eslot
+            simp only [lift, Std.bind_ok] at eslot
+            obtain ⟨lk, _, eslot⟩ := Library.bind_ok_inv eslot
+            exact (Prod.mk.inj (Result.ok_injective eslot)).2.symm
       rw [hmax] at eslot
       exact eslot
     unfold Link.destination_for_send
@@ -781,7 +761,7 @@ theorem wrap_v6_eth_spec
   have hsa6 : s.address.val.length = 6 := s.address.property
   have hbv2 : (core.num.U16.to_be_bytes IPV6).val.length = 2 := (core.num.U16.to_be_bytes IPV6).property
   -- Prove `Eth.Encodes r wire`
-  have heth_enc : _root_.Link.Eth.Encodes r wire := by
+  have heth_enc : _root_.Link.Eth.EncodesUpTo c.deviceMtu r wire := by
     have hhdr : _root_.Link.Eth.header r =
         (toMac.val ++ s.address.val ++ (core.num.U16.to_be_bytes IPV6).val).map _root_.Link.ofWire := by
       change _root_.Link.Eth.header ⟨macOf toMac, c.station.recog.station, none,
@@ -791,15 +771,8 @@ theorem wrap_v6_eth_spec
     have hframe : wire = _root_.Link.Eth.header r ++ r.body.data ++ pad := by
       dsimp only [wire, r, _root_.Link.Eth.Client.data, pkt]
       rw [hwhv, List.map_append, hhdr]
-    have hlim : _root_.Link.Eth.FrameLimit.envelope.withoutFcs = 1996 := by
-      simp [_root_.Link.Eth.FrameLimit.withoutFcs]
-    have hmtu_le : s.nd.link_mtu.val ≤ 1500 := inv.mtu_bounds.2
-    have hhdr_data_le : (_root_.Link.Eth.header r).length + r.body.data.length ≤
-        _root_.Link.Eth.FrameLimit.envelope.withoutFcs := by
-      rw [hhdr, hlim]
-      simp only [r, List.length_map, List.length_append, hto6, hsa6, hbv2,
-        _root_.Link.Eth.Client.data, hpkt_len]
-      omega
+    have hmtu_le : s.nd.link_mtu.val ≤ c.deviceMtu := by
+      rw [inv.device_mtu_eq]; exact inv.mtu_bounds.2
     have hpad_ok : _root_.Link.Eth.padLengthOk
         (if r.tag.isSome then 18 else 14) r.body.data.length pad.length := by
       unfold _root_.Link.Eth.padLengthOk
@@ -812,11 +785,13 @@ theorem wrap_v6_eth_spec
       by_cases h60 : 60 ≤ 14 + rq.bytes.val
       · left; omega
       · right; omega
-    exact ⟨c.station.recog.station_individual, hhdr_data_le, (fun _ h => by cases h),
-      (fun _ _ h => by cases h; decide), (fun _ _ h => by cases h),
-      (fun _ h => by cases h), pad, hpad_ok, hframe⟩
+    refine ⟨c.station.recog.station_individual, (fun _ h => by cases h), ?_,
+      (fun _ _ h => by cases h), (fun _ h => by cases h), pad, hpad_ok, hframe⟩
+    intro et d hd
+    cases hd
+    exact ⟨by decide, by decide, by omega⟩
   -- Prove `EthFrameOk hop r` and destination relation
-  obtain ⟨om', hdst', hmcast_dst, hunicast_dst⟩ := destination_v6_spec s a
+  obtain ⟨om', hdst', hmcast_dst, hunicast_dst⟩ := destination_v6_spec s a (Nat.le_trans inv.mtu_bounds.1 inv.mtu_bounds.2)
   rw [hdst, ok.injEq] at hdst'; subst hdst'
   have hmcast_ok : _root_.Link.Nd.isMulticast hop = true → r.dst = _root_.Link.Nd.multicastMac hop := by
     intro hm
@@ -825,9 +800,9 @@ theorem wrap_v6_eth_spec
     obtain ⟨macArr, hsome, hmac⟩ := hmcast_dst ha0
     cases hsome
     exact hmac
-  have hipv6_enc : _root_.Link.Nd.Ipv6Encodes q.nd.vars.linkMtu hop pkt r wire := by
+  have hipv6_enc : _root_.Link.Nd.Ipv6EncodesUpTo c.deviceMtu q.nd.vars.linkMtu hop pkt r wire := by
     refine ⟨?_, ?_, rfl, ⟨⟨pkt, rfl⟩, rfl, hmcast_ok⟩, heth_enc⟩
-    · rw [inv.vars_eq]; exact inv.mtu_bounds.2
+    · rw [inv.vars_eq, inv.device_mtu_eq]; exact inv.mtu_bounds.2
     · rw [inv.vars_eq, hpkt_len]; exact hrq_mtu
   have ha0_ne_of : _root_.Link.Nd.isMulticast hop = false →
       a.val[0]'(by have h16 : a.val.length = 16 := a.property; omega) ≠ 255#u8 := by

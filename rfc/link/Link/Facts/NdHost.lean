@@ -6,6 +6,41 @@ section
 namespace Link
 namespace Nd
 namespace Host
+/-- A nonce encoded in six octets reads back at its original value. -/
+theorem nonceSixOf_raw {n : Nat} (bound : n < 2 ^ 48) :
+    nonceSixOf (nonceRawOption n).body = if n = 0 then none else some n := by
+  unfold nonceSixOf nonceRawOption
+  simp only [List.length_cons, List.length_nil, ↓reduceIte, byteAt, List.getD_cons_zero,
+    List.getD_cons_succ, UInt8.toNat_ofNat']
+  have d₀ := Nat.div_add_mod n 256
+  have d₁ := Nat.div_add_mod (n / 2 ^ 8) 256
+  have d₂ := Nat.div_add_mod (n / 2 ^ 16) 256
+  have d₃ := Nat.div_add_mod (n / 2 ^ 24) 256
+  have d₄ := Nat.div_add_mod (n / 2 ^ 32) 256
+  have high : n / 2 ^ 40 < 256 := by omega
+  simp only [Nat.div_div_eq_div_mul] at d₁ d₂ d₃ d₄
+  have digits :
+      n / 2 ^ 40 * 2 ^ 40 + n / 2 ^ 32 % 256 * 2 ^ 32 +
+        n / 2 ^ 24 % 256 * 2 ^ 24 + n / 2 ^ 16 % 256 * 2 ^ 16 +
+        n / 256 % 256 * 256 + n % 256 = n := by
+    norm_num at d₀ d₁ d₂ d₃ d₄ ⊢
+    omega
+  simp only [show (2 : Nat) ^ 8 = 256 by decide, Nat.mod_mod, Nat.mod_eq_of_lt high]
+  rw [digits]
+
+theorem dadOnNs_sent_eq (lb : Bool) (src : Ip6) (d : Dad) :
+    (dadOnNs lb src d).1.sent = d.sent := by
+  unfold dadOnNs
+  split
+  · rfl
+  · dsimp only; split <;> (split <;> rfl)
+
+theorem nonceRawOption_inj {n₁ n₂ : Nat} (bound₁ : n₁ < 2 ^ 48) (bound₂ : n₂ < 2 ^ 48)
+    (equal : nonceRawOption n₁ = nonceRawOption n₂) : n₁ = n₂ := by
+  have read := congrArg (fun o => nonceSixOf o.body) equal
+  rw [nonceSixOf_raw bound₁, nonceSixOf_raw bound₂] at read
+  by_cases left : n₁ = 0 <;> by_cases right : n₂ = 0 <;> simp_all
+
 end Host
 end Nd
 namespace Arp

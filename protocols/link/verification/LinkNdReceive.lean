@@ -81,7 +81,8 @@ theorem received_model (rx : Link.Nd.Receiver) (rcv : R)
       | .ok evs => ∃ (H : ndp.Header) (os : List ndp.NdOption),
           evs = .Header H :: os.map .Option ++ [.End] ∧
           LinkNdModel.ndModel rx ip (icmp.map Link.ofWire) =
-            some (LinkNdValidate.bodyView H, os.map (LinkNdOptionRead.meaning icmp))
+            some (LinkNdValidate.bodyView H, os.map (LinkNdOptionRead.meaning icmp)) ∧
+          ∀ o ∈ os, LinkNdOptionRead.UnknownSpansOk icmp o
       | .error _ => LinkNdModel.ndModel rx ip (icmp.map Link.ofWire) = none := by
   have hans : LinkNdOptionRead.Answers inst rcv rx := ⟨hcalls.role, hmtu⟩
   obtain ⟨sum0, hsum0, hrecv⟩ := LinkNdDriveHeader.receiving_spec inst env rcv
@@ -111,9 +112,9 @@ theorem received_model (rx : Link.Nd.Receiver) (rcv : R)
   rw [← List.map_drop] at hmod
   cases r with
   | ok evs =>
-    obtain ⟨os, hevs, hopt, hcs⟩ := hout
+    obtain ⟨os, hevs, hopt, hcs, hsp⟩ := hout
     rw [hkind] at hopt
-    refine ⟨H, os, by rw [hevs]; simp, ?_⟩
+    refine ⟨H, os, by rw [hevs]; simp, ?_, hsp⟩
     rw [hmod, hopt]
     simp [hcs, hview]
   | error e =>
@@ -136,6 +137,37 @@ theorem valid_no_rejects (rx : Link.Nd.Receiver) (ip : Link.Nd.IpFields) (D : Li
   rw [hb] at he
   cases he
 
+theorem received_receives_spans (rx : Link.Nd.Receiver) (hwf : rx.WellFormed) (rcv : R)
+    (hcalls : LinkNdHeader.ReceiverCalls inst rcv rx)
+    (hmtu : ∃ m, inst.configured_mtu rcv = ok m ∧ m.map (fun x => x.val) = rx.configuredMtu)
+    (env : ndp.Envelope) (ip : Link.Nd.IpFields)
+    (hsrc : ip.src = LinkWire.ip6 env.source.val) (hdst : ip.dst = LinkWire.ip6 env.destination.val)
+    (hhop : ip.hopLimit = env.hop_limit.val)
+    (hsource : beBytes 16 env.source.val = ip.src.toList.map Link.toWire)
+    (hdestination : beBytes 16 (LinkNdChecksum.destination env).val =
+      ip.pseudoDestination.toList.map Link.toWire)
+    (icmp : List U8) (hlen : icmp.length ≤ LinkNdRun.MAX) :
+    ∃ r, LinkNdDrive.received inst env rcv icmp = ok r ∧
+      match r with
+      | .ok evs => ∃ (H : ndp.Header) (os : List ndp.NdOption),
+          evs = .Header H :: os.map .Option ++ [.End] ∧
+          Link.Nd.ReceivesConfiguredFor true rx ip (icmp.map Link.ofWire)
+            (.accept (LinkNdValidate.bodyView H) (os.map (LinkNdOptionRead.meaning icmp))) ∧
+          ∀ o ∈ os, LinkNdOptionRead.UnknownSpansOk icmp o
+      | .error _ => Link.Nd.ReceivesConfiguredFor true rx ip (icmp.map Link.ofWire) .discard := by
+  obtain ⟨r, hr, hm⟩ := received_model inst rx rcv hcalls hmtu env ip hsrc hdst hhop hsource
+    hdestination icmp hlen
+  refine ⟨r, hr, ?_⟩
+  have hrec := LinkNdModel.model_receives rx hwf ip (icmp.map Link.ofWire)
+  cases r with
+  | ok evs =>
+    obtain ⟨H, os, he, hn, hsp⟩ := hm
+    rw [hn] at hrec
+    exact ⟨H, os, he, hrec, hsp⟩
+  | error e =>
+    rw [hm] at hrec
+    exact hrec
+
 /-- Every outcome of a whole message, as a caller receives it, is one
 `Link.Nd.Receives` allows: the header and the options it delivers, each
 meaning what `Link.Nd.interpret` reads, or a discard. -/
@@ -153,21 +185,15 @@ theorem received_receives (rx : Link.Nd.Receiver) (hwf : rx.WellFormed) (rcv : R
       match r with
       | .ok evs => ∃ (H : ndp.Header) (os : List ndp.NdOption),
           evs = .Header H :: os.map .Option ++ [.End] ∧
-          Link.Nd.Receives rx ip (icmp.map Link.ofWire)
+          Link.Nd.ReceivesConfiguredFor true rx ip (icmp.map Link.ofWire)
             (.accept (LinkNdValidate.bodyView H) (os.map (LinkNdOptionRead.meaning icmp)))
-      | .error _ => Link.Nd.Receives rx ip (icmp.map Link.ofWire) .discard := by
-  obtain ⟨r, hr, hm⟩ := received_model inst rx rcv hcalls hmtu env ip hsrc hdst hhop hsource
-    hdestination icmp hlen
+      | .error _ => Link.Nd.ReceivesConfiguredFor true rx ip (icmp.map Link.ofWire) .discard := by
+  obtain ⟨r, hr, hm⟩ := received_receives_spans inst rx hwf rcv hcalls hmtu env ip hsrc hdst hhop
+    hsource hdestination icmp hlen
   refine ⟨r, hr, ?_⟩
-  have hrec := LinkNdModel.model_receives rx hwf ip (icmp.map Link.ofWire)
   cases r with
-  | ok evs =>
-    obtain ⟨H, os, he, hn⟩ := hm
-    rw [hn] at hrec
-    exact ⟨H, os, he, hrec⟩
-  | error e =>
-    rw [hm] at hrec
-    exact hrec
+  | ok evs => obtain ⟨H, os, he, hrec, -⟩ := hm; exact ⟨H, os, he, hrec⟩
+  | error e => exact hm
 
 /-- The parser refuses exactly the messages of an ND type that break a
 rule of RFC 4861 (`Link.Nd.Rejects`), and valid ones with a used option
@@ -197,7 +223,7 @@ theorem received_rejects (rx : Link.Nd.Receiver) (hwf : rx.WellFormed) (rcv : R)
   refine ⟨r, hr, ?_⟩
   cases r with
   | ok evs =>
-    obtain ⟨H, os, -, hn⟩ := hm
+    obtain ⟨H, os, -, hn, -⟩ := hm
     have hrec := LinkNdModel.model_some_receives rx hwf ip _ _ _ hn
     obtain ⟨-, h⟩ := hrec
     split at h

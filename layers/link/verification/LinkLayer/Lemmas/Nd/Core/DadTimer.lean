@@ -32,7 +32,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
@@ -48,7 +47,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']
   | arpResolutionFailed _ =>
     replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep; have hq' := hstep.next; rw [hq']; simp
-  | nd _ _ _ _ _ _ _ =>
+  | nd _ _ _ _ _ _ _ _ =>
     have h := hsil.below_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | na _ _ _ _ _ _ _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
@@ -89,6 +88,24 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     obtain ⟨_, _, hstep⟩ := hstep
     have hq' := hstep.next
     rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
+  | retargetNa _ _ _ =>
+    replace hstep := LinkStep.retargetNa_iff.mp hstep
+    obtain ⟨_, _, _, hstep⟩ := hstep
+    have hq' := hstep.next
+    rw [hq']
+  | evict _ cl _ =>
+    replace hstep := LinkStep.evict_iff.mp hstep
+    obtain ⟨_, hstep⟩ := hstep
+    cases cl with
+    | peer => obtain ⟨_, _, _, _, _, hq'⟩ := hstep.body; rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
+    | send =>
+      rcases hstep.body with ⟨_, _, _, _, _, hq'⟩ | ⟨_, _, _, _, hq'⟩ <;>
+        (rw [hq']; simp [_root_.Link.Calls.NdState.setEntry])
+    | router =>
+      rcases hstep.body with ⟨_, _, _, _, hq'⟩ | ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩
+      · rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
+      · rw [hq']; simp [_root_.Link.Calls.NdState.setEntry]
+      · rw [hq']
   | collectDest _ =>
     rw [hstep]
   | collectRouter _ _ =>
@@ -100,7 +117,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
   | address4 rq =>
     cases rq <;> rw [hstep]; split_ifs <;> exact le_refl _
   | request _ _ _ _ =>
-    obtain ⟨_, _, _, ⟨_, _, _, hq'⟩ | ⟨_, _, hq'⟩⟩ := hstep
+    obtain ⟨_, _, _, ⟨_, _, _, hq'⟩ | ⟨_, _, _, _, _, hq'⟩⟩ := hstep
     · rw [hq']
     · rw [hq']; dsimp only; split_ifs <;> simp
   | confirm _ _ =>

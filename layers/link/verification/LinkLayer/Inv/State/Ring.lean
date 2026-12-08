@@ -901,14 +901,15 @@ def linkApi : Machines.Calls.Api ArrayLink fictionet_interface_packets.LinkCall
 milliseconds. -/
 def linkCfg (address : Std.Array U8 6#usize)
     (individual : _root_.Link.Eth.isGroup (macOf address) = false)
-    (reachable unreachable upwardNotices : Nat) :
+    (reachable unreachable upwardNotices deviceMtu : Nat) :
     _root_.Link.Calls.Config where
   station :=
     { st := ⟨_root_.Link.Arp.hrdEthernet, address.val.map _root_.Link.ofWire, []⟩
       recog := ⟨macOf address, individual, _root_.Link.Eth.isGroup, fun _ g => g, false⟩
       timeout := KEEP_MS.val
-      flushes := ⟨by simp, by simp [KEEP_MS]⟩ }
-  vars₀ := ⟨1500, 0, 30000, reachable, 1000⟩
+      flushes := ⟨by simp, by simp [KEEP_MS]⟩
+      deviceMtu := deviceMtu }
+  vars₀ := ⟨deviceMtu, 0, 30000, reachable, 1000⟩
   transmits := 1
   loopback := false
   maxRtrAdvInterval := 600
@@ -922,6 +923,11 @@ def linkCfg (address : Std.Array U8 6#usize)
   maxResolutionOwedUp := some 32
   supportsLifetimes := false
   unreachableMs := unreachable
+  answerOnlyKnownNs := true
+  allowClaimEviction := true
+  deviceMtu := deviceMtu
+  configuredMtuBound := true
+  enhancedDad := true
 
 /-- `linkCfg` agrees with the shared `linkLayerConfig` when the MAC is
 individual and the first `sample_from` on the source's stream returns `rm`. -/
@@ -929,12 +935,12 @@ theorem linkCfg_eq_linkLayerConfig (address : Std.Array U8 6#usize)
     (source : fictionet_core.entropy.NdSource)
     (individual : _root_.Link.Eth.isGroup (macOf address) = false)
     (rm unreachable : U64) (upwardNotices : Usize) (routerPlaces : Nat)
-    (hrouters : max 2 routerPlaces = 2)
+    (hrouters : max 2 routerPlaces = 2) (deviceMtu : U32)
     (st' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (hsam : (do let r ← source.into_stream; nd.sample_from r nd.REACHABLE_TIME_MS) = ok (rm, st')) :
-    linkCfg address individual rm.val unreachable.val upwardNotices.val =
+    linkCfg address individual rm.val unreachable.val upwardNotices.val deviceMtu.val =
       _root_.Link.Calls.linkLayerConfig address source false nd.sample_from KEEP_MS unreachable
-        upwardNotices nd.REACHABLE_TIME_MS routerPlaces := by
+        upwardNotices nd.REACHABLE_TIME_MS routerPlaces deviceMtu := by
   have hmac : _root_.Link.Calls.linkMacOrDefault address = macOf address :=
     _root_.Link.Calls.linkMacOrDefault_eq_of_individual address individual
   have hkeep : max 1 KEEP_MS.val = KEEP_MS.val := by simp [KEEP_MS]

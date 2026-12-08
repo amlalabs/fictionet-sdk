@@ -54,12 +54,10 @@ structure Na (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solic
     Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)]
   encodes :
-    EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
+    EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w
   dst_eq : ip.dst = reply.destination
-  unicast_resolved :
-    (isMulticast ip.dst = false → ∃ en m, q.nd.cache ip.dst = some en ∧
-        en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧ r.dst = m)
+  unicast_resolved : NaUnicastDstOk c q.nd s ip r
   tlla : hasOption opts optTargetLinkAddr = reply.tlla.isSome
   next : q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
 
@@ -79,7 +77,7 @@ structure Ns (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (target : 
   owed : (target, act) ∈ q.nd.owedNs
   addressed : NsAddressed q.nd target act ip r
   spacing : NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t])
-  encodes : EncodesInEthernet (q.nd.sender c) .none (.ns target) opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns target) opts ip icmp r w
   missed : missedAt c q.nd t m
   next :
     q' = { q.at t with nd := { q.nd with
@@ -131,7 +129,7 @@ structure Rs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (opts : Li
     (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras)
   dst_eq : ip.dst = allRouters
-  encodes : EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none .rs opts ip icmp r w
   missed : missedAt c q.nd t m
   next : q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 

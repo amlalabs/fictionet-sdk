@@ -3,13 +3,11 @@ module
 public import Aeneas
 public import FictionetProtoLink.Groups.ndp_Header
 public import FictionetLayerLink.Groups.discovery_Confirmed
-public import FictionetLayerLink.Groups.nd_MAX_ETHERNET_MTU
-public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
-public import FictionetLayerLink.Groups.nd_Solicit
-public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_OwnState
 public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Solicit
+public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.ndwire_Read
 public import FictionetLayerLink.Groups.ndwire_Envelope
 public import FictionetLayerLink.Groups.OwedUp
@@ -234,7 +232,7 @@ def discovery.Link.router_advertised
       else ok self1.nd.cur_hop_limit
     let reachable ←
       discovery.clamp_ms reachable_time nd.MAX_REACHABLE_TIME_MS
-    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, l, i8, i9, s, i10, t3, e, i11,
+    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, s, s1, i10, t3, e, i11,
       i12, w, w1, i13) ←
       if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
       then
@@ -245,15 +243,15 @@ def discovery.Link.router_advertised
             } reachable
         ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i14,
           n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
-          n.loopback, n.solicitations, n.solicit_at, n.random, n.generation,
+          n.solicitations, n.solicit_at, n.random, n.nonces, n.generation,
           n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs, n.ns_unheld,
           n.dest_next)
       else
         ok (self1.nd.own, self1.nd.own_len, self1.nd.cache, self1.nd.routers,
           self1.nd.base_reachable_ms, self1.nd.reachable_ms,
           self1.nd.retrans_ms, i, self1.nd.link_mtu, self1.nd.dad_transmits,
-          self1.nd.loopback, self1.nd.solicitations, self1.nd.solicit_at,
-          self1.nd.random, self1.nd.generation, self1.nd.dests,
+          self1.nd.solicitations, self1.nd.solicit_at, self1.nd.random,
+          self1.nd.nonces, self1.nd.generation, self1.nd.dests,
           self1.nd.enabled, self1.nd.enabled_at, self1.nd.rs_delay,
           self1.nd.last_rs, self1.nd.ns_unheld, self1.nd.dest_next)
     let i14 ←
@@ -263,10 +261,9 @@ def discovery.Link.router_advertised
         let i15 ← lift (core.convert.num.FromU64U32.from core.num.U32.MAX)
         discovery.clamp_ms retrans_timer i15
       else ok i4
-    let i15 ←
-      if (read.mtu >= nd.MIN_LINK_MTU) && (read.mtu <= nd.MAX_ETHERNET_MTU)
-      then ok read.mtu
-      else ok i6
+    let i15 ← if read.mtu != 0#u32
+                then ok read.mtu
+                else ok i6
     let self2 ←
       if (i5 != self1.nd.cur_hop_limit) || (i15 != self1.nd.link_mtu)
       then
@@ -288,10 +285,10 @@ def discovery.Link.router_advertised
                     cur_hop_limit := i5,
                     link_mtu := i15,
                     dad_transmits := i7,
-                    loopback := l,
                     solicitations := i8,
                     solicit_at := i9,
                     random := s,
+                    nonces := s1,
                     generation := i10,
                     dests := t3,
                     enabled := e,
@@ -319,10 +316,10 @@ def discovery.Link.router_advertised
                     cur_hop_limit := i5,
                     link_mtu := i15,
                     dad_transmits := i7,
-                    loopback := l,
                     solicitations := i8,
                     solicit_at := i9,
                     random := s,
+                    nonces := s1,
                     generation := i10,
                     dests := t3,
                     enabled := e,
@@ -351,10 +348,10 @@ def discovery.Link.router_advertised
                   cur_hop_limit := i5,
                   link_mtu := i15,
                   dad_transmits := i7,
-                  loopback := l,
                   solicitations := i8,
                   solicit_at := i9,
                   random := s,
+                  nonces := s1,
                   generation := i10,
                   dests := t3,
                   enabled := e,

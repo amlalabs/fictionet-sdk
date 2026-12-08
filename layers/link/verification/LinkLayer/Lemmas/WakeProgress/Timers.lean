@@ -65,19 +65,19 @@ private theorem timers_loop2_pure :
             let i15 ← lift (core.num.U64.wrapping_add n1_.generation 1#u64)
             ok (n1_.own, n1_.own_len, n1_.cache, n1_.routers, n1_.base_reachable_ms,
               n1_.reachable_ms, n1_.retrans_ms, n1_.cur_hop_limit, n1_.link_mtu,
-              n1_.dad_transmits, n1_.loopback, n1_.solicitations, n1_.solicit_at,
-              n1_.random, i15, n1_.dests, n1_.enabled, n1_.enabled_at, n1_.rs_delay,
+              n1_.dad_transmits, n1_.solicitations, n1_.solicit_at,
+              n1_.random, n1_.nonces, i15, n1_.dests, n1_.enabled, n1_.enabled_at, n1_.rs_delay,
               n1_.last_rs, n1_.ns_unheld, n1_.dest_next)
           else
             ok (nd0.own, nd0.own_len, nd0.cache, nd0.routers, nd0.base_reachable_ms,
               nd0.reachable_ms, nd0.retrans_ms, nd0.cur_hop_limit, nd0.link_mtu,
-              nd0.dad_transmits, nd0.loopback, nd0.solicitations, nd0.solicit_at,
-              nd0.random, nd0.generation, nd0.dests, nd0.enabled, nd0.enabled_at, nd0.rs_delay,
+              nd0.dad_transmits, nd0.solicitations, nd0.solicit_at,
+              nd0.random, nd0.nonces, nd0.generation, nd0.dests, nd0.enabled, nd0.enabled_at, nd0.rs_delay,
               nd0.last_rs, nd0.ns_unheld, nd0.dest_next)) = ok
           (n1.own, n1.own_len, n1.cache, n1.routers, n1.base_reachable_ms,
            n1.reachable_ms, n1.retrans_ms, n1.cur_hop_limit, n1.link_mtu,
-           n1.dad_transmits, n1.loopback, n1.solicitations, n1.solicit_at,
-           n1.random, n1.generation, n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay,
+           n1.dad_transmits, n1.solicitations, n1.solicit_at,
+           n1.random, n1.nonces, n1.generation, n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay,
            n1.last_rs, n1.ns_unheld, n1.dest_next) ∧
         n1.routers.val = nd0.routers.val.set r.val
           (if (rt.address != 0#u128) && decide (rt.since.val + rt.lifetime_ms.val ≤ now.val)
@@ -100,8 +100,8 @@ private theorem timers_loop2_pure :
           let n1_ ← nd.Nd.drop_router Mem { nd0 with routers := r_arr } rt.address
           ok (n1_.own, n1_.own_len, n1_.cache, n1_.routers, n1_.base_reachable_ms,
             n1_.reachable_ms, n1_.retrans_ms, n1_.cur_hop_limit, n1_.link_mtu,
-            n1_.dad_transmits, n1_.loopback, n1_.solicitations, n1_.solicit_at,
-            n1_.random, core.num.U64.wrapping_add n1_.generation 1#u64, n1_.dests,
+            n1_.dad_transmits, n1_.solicitations, n1_.solicit_at,
+            n1_.random, n1_.nonces, core.num.U64.wrapping_add n1_.generation 1#u64, n1_.dests,
             n1_.enabled, n1_.enabled_at, n1_.rs_delay, n1_.last_rs, n1_.ns_unheld,
             n1_.dest_next)) = _
         rw [hdrop, bind_tc_ok]
@@ -210,8 +210,8 @@ theorem timers_loop2_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink} {q
         10 * (n'.routers.val.countP fun r => r.address != 0#u128) +
         10 * ((s.nd.own.val.take s.nd.own_len.val).countP isTentative) +
         (s.nd.cache.val.map cacheSlotWeight).sum +
-        40 * unresolvedNoCacheCount s + 100 * knownNdCount s := by
-      unfold coreWakeRank unresolvedNoCacheCount knownNdCount
+        100 * knownNdCount s := by
+      unfold coreWakeRank knownNdCount
       conv_lhs => rw [hn'_eq]
     rw [hcore_n', ha]; unfold coreWakeRank; rw [hb]; omega
   have hstr_rtr : (∃ r ∈ s.nd.routers.val, r.address ≠ 0#u128 ∧ r.since.val + r.lifetime_ms.val ≤ s.now.val) →
@@ -401,9 +401,8 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         10 * (n3.routers.val.countP fun r => r.address != 0#u128) +
         10 * ((n3.own.val.take n3.own_len.val).countP isTentative) +
         (n3.cache.val.map cacheSlotWeight).sum +
-        40 * unresolvedNoCacheCount { s2 with nd := n3 } +
         100 * knownNdCount { s2 with nd := n3 } := by
-      unfold coreWakeRank unresolvedNoCacheCount knownNdCount; rfl
+      unfold coreWakeRank knownNdCount; rfl
     rw [h1]; unfold coreWakeRank
     dsimp only [sol3]
     by_cases hc : (((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)) = true
@@ -539,9 +538,8 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             10 * (n3.routers.val.countP fun r => r.address != 0#u128) +
             10 * ((n3.own.val.take n3.own_len.val).countP isTentative) +
             (n3.cache.val.map cacheSlotWeight).sum +
-            40 * unresolvedNoCacheCount { s2 with nd := n3 } +
             100 * knownNdCount { s2 with nd := n3 } := by
-          unfold coreWakeRank unresolvedNoCacheCount knownNdCount; rfl
+          unfold coreWakeRank knownNdCount; rfl
         rw [h1]; unfold coreWakeRank
         have hsol3_max : sol3 = core.num.U64.MAX := by dsimp only [sol3]; rw [ite_eq_left_of_eq_true _ _ (eq_true hcond)]
         have hbn : (n3.solicit_at == core.num.U64.MAX) = false := beq_false_of_ne (hn3_rs.1 ▸ hne)
@@ -565,9 +563,8 @@ theorem timers_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               10 * (n3.routers.val.countP fun r => r.address != 0#u128) +
               10 * ((n3.own.val.take n3.own_len.val).countP isTentative) +
               (n3.cache.val.map cacheSlotWeight).sum +
-              40 * unresolvedNoCacheCount { s2 with nd := n3 } +
               100 * knownNdCount { s2 with nd := n3 } := by
-            unfold coreWakeRank unresolvedNoCacheCount knownNdCount; rfl
+            unfold coreWakeRank knownNdCount; rfl
           have hsol3_m : sol3 = core.num.U64.MAX := by dsimp only [sol3]; rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
           have hbn : (n3.solicit_at == core.num.U64.MAX) = false := beq_false_of_ne hm
           rw [hsol3_m] at h1
@@ -617,177 +614,13 @@ theorem timers_rank_le {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-! ## Section 3: `midRank`, `expire_anycast_owed`, `resolve6_now`, and `prune_owed_rank_le` -/
 
-def isResolvedReach : nd.Reach → Bool
-  | .Incomplete => false
-  | _ => true
-
-theorem isResolvedReach_iff (r : nd.Reach) : isResolvedReach r = true ↔ r ≠ .Incomplete := by
-  cases r <;> simp [isResolvedReach]
-
-def isGoodKnown (cache : List nd.Neighbour6) : Owed → Bool
-  | .Arp _ => false
-  | .Nd out => match out.target_link with
-    | .Resolve => false
-    | .Known => (out.destination == nd.ALL_NODES) ||
-        (cache.any fun n => liveCacheMatches out.destination n && isResolvedReach n.entry.reach)
-
-def isBadKnownNoCache (cache : List nd.Neighbour6) : Owed → Bool
-  | .Arp _ => false
-  | .Nd out => match out.target_link with
-    | .Resolve => false
-    | .Known => (out.destination != nd.ALL_NODES) &&
-        !(cache.any (liveCacheMatches out.destination))
-
-abbrev isUnresNoCache := resolveWithoutLive
-
-private def isKnownOwed : Owed → Bool
-  | .Arp _ => false
-  | .Nd out => match out.target_link with | .Known => true | .Resolve => false
-
-def owedMidWeight (cache : List nd.Neighbour6) (x : Owed) : Nat :=
-  (if isUnresNoCache cache x then 40 else 0) +
-  (if isGoodKnown cache x then 100 else 0) +
-  (if isBadKnownNoCache cache x then 40 else 0)
-
-def goodKnownCount (s : ArrayLink) : Nat :=
-  (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).countP (isGoodKnown s.nd.cache.val)
-
-def badKnownNoCacheCount (s : ArrayLink) : Nat :=
-  (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).countP (isBadKnownNoCache s.nd.cache.val)
-
-def midRank (s : ArrayLink) : Nat :=
-  (if s.nd.solicit_at == core.num.U64.MAX then 0 else 10) +
-  10 * (s.nd.routers.val.countP fun r => r.address != 0#u128) +
-  10 * ((s.nd.own.val.take s.nd.own_len.val).countP isTentative) +
-  (s.nd.cache.val.map cacheSlotWeight).sum +
-  40 * unresolvedNoCacheCount s +
-  100 * goodKnownCount s +
-  40 * badKnownNoCacheCount s
-
-theorem sum_owedMidWeight_eq (cache : List nd.Neighbour6) (l : List Owed) :
-    (l.map (owedMidWeight cache)).sum =
-      40 * l.countP (isUnresNoCache cache) +
-      100 * l.countP (isGoodKnown cache) +
-      40 * l.countP (isBadKnownNoCache cache) := by
-  induction l with
-  | nil => simp
-  | cons x xs ih =>
-    simp only [List.map_cons, List.sum_cons, List.countP_cons, owedMidWeight]
-    cases isUnresNoCache cache x <;> cases isGoodKnown cache x <;> cases isBadKnownNoCache cache x <;>
-      simp <;> omega
-
-theorem unresolvedNoCacheCount_eq_countP (s : ArrayLink) :
-    unresolvedNoCacheCount s =
-      (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).countP (isUnresNoCache s.nd.cache.val) := by
-  unfold unresolvedNoCacheCount
-  apply List.countP_congr
-  intro x _; cases x with
-  | Arp _ => rfl
-  | Nd out => cases out.target_link <;> rfl
-
-private theorem knownNdCount_eq_countP (s : ArrayLink) :
-    knownNdCount s =
-      (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).countP isKnownOwed := by
-  unfold knownNdCount
-  apply List.countP_congr
-  intro x _; cases x with
-  | Arp _ => rfl
-  | Nd out => cases out.target_link <;> rfl
-
-theorem midRank_le_coreWakeRank (s : ArrayLink) : midRank s ≤ coreWakeRank s := by
-  have hpart : ∀ l : List Owed,
-      100 * l.countP (isGoodKnown s.nd.cache.val) + 40 * l.countP (isBadKnownNoCache s.nd.cache.val) ≤
-      100 * l.countP isKnownOwed := by
-    intro l; induction l with
-    | nil => simp
-    | cons x xs ih =>
-      simp only [List.countP_cons]
-      cases x with
-      | Arp _ => simp [isGoodKnown, isBadKnownNoCache, isKnownOwed]; exact ih
-      | Nd out =>
-        cases htl : out.target_link with
-        | Resolve => simp [isGoodKnown, isBadKnownNoCache, isKnownOwed, htl]; exact ih
-        | Known =>
-          simp only [isGoodKnown, isBadKnownNoCache, isKnownOwed, htl, ↓reduceIte]
-          by_cases hall : out.destination = nd.ALL_NODES
-          · simp [hall]; omega
-          · have hne_b : (out.destination == nd.ALL_NODES) = false := beq_false_of_ne hall
-            have hne_b2 : (out.destination != nd.ALL_NODES) = true := bne_iff_ne.mpr hall
-            simp only [hne_b, Bool.false_or, hne_b2, Bool.true_and]
-            by_cases hany : (s.nd.cache.val.any (liveCacheMatches out.destination)) = true
-            · simp only [hany, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-              cases (s.nd.cache.val.any fun n => liveCacheMatches out.destination n && isResolvedReach n.entry.reach) <;>
-                simp <;> omega
-            · have hany_f : (s.nd.cache.val.any (liveCacheMatches out.destination)) = false :=
-                Bool.eq_false_iff.mpr hany
-              have hgood_f : (s.nd.cache.val.any fun n => liveCacheMatches out.destination n && isResolvedReach n.entry.reach) = false := by
-                cases h : s.nd.cache.val.any fun n => liveCacheMatches out.destination n && isResolvedReach n.entry.reach
-                · rfl
-                · exfalso; apply hany
-                  rw [List.any_eq_true] at h ⊢
-                  obtain ⟨nb, hnb, hp⟩ := h
-                  simp only [Bool.and_eq_true] at hp
-                  exact ⟨nb, hnb, by simp [hp.1]⟩
-              simp only [hany_f, hgood_f, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-              omega
-  unfold midRank coreWakeRank goodKnownCount badKnownNoCacheCount
-  rw [knownNdCount_eq_countP]
-  have := hpart (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)
-  omega
-
-theorem midRank_eq_coreWakeRank_of_clean (s : ArrayLink)
-    (hclean : ∀ out, Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 →
-      out.target_link = .Known → out.destination ≠ nd.ALL_NODES →
-      ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.failed = false ∧
-        n.address = out.destination ∧ n.entry.reach ≠ .Incomplete) :
-    midRank s = coreWakeRank s := by
-  have hgood : goodKnownCount s = knownNdCount s := by
-    unfold goodKnownCount; rw [knownNdCount_eq_countP]
-    apply List.countP_congr
-    intro x hx
-    cases x with
-    | Arp _ => rfl
-    | Nd out =>
-      cases htl : out.target_link with
-      | Resolve => simp [isGoodKnown, isKnownOwed, htl]
-      | Known =>
-        simp only [isGoodKnown, isKnownOwed, htl, iff_true, Bool.or_eq_true, beq_iff_eq]
-        by_cases hall : out.destination = nd.ALL_NODES
-        · exact Or.inl hall
-        · right
-          obtain ⟨n, hn, hnz, hlive, hna, hrc⟩ := hclean out hx htl hall
-          rw [List.any_eq_true]
-          refine ⟨n, hn, ?_⟩
-          simp only [liveCacheMatches, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, Bool.not_eq_true',
-            hlive, isResolvedReach_iff]
-          exact ⟨⟨⟨hnz, trivial⟩, hna⟩, hrc⟩
-  have hbad : badKnownNoCacheCount s = 0 := by
-    unfold badKnownNoCacheCount
-    rw [List.countP_eq_zero]
-    intro x hx
-    cases x with
-    | Arp _ => simp [isBadKnownNoCache]
-    | Nd out =>
-      cases htl : out.target_link with
-      | Resolve => simp [isBadKnownNoCache, htl]
-      | Known =>
-        simp only [isBadKnownNoCache, htl, Bool.and_eq_true, bne_iff_ne, Bool.not_eq_true', Bool.eq_false_iff, not_and, not_not]
-        intro hne
-        obtain ⟨n, hn, hnz, hlive, hna, -⟩ := hclean out hx htl hne
-        rw [List.any_eq_true]
-        refine ⟨n, hn, ?_⟩
-        simp only [liveCacheMatches, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, Bool.not_eq_true', hlive]
-        exact ⟨⟨hnz, trivial⟩, hna⟩
-  unfold midRank coreWakeRank
-  rw [hgood, hbad]; omega
-
 private theorem expire_anycast_owed_loop_rank :
     ∀ (m : Nat) (s : ArrayLink) (k : Usize),
       s.owed_start.val < 8 → s.owed_len.val ≤ 8 →
       k.val ≤ s.owed_len.val → s.owed_len.val - k.val ≤ m →
       ∃ s',
         discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k = ok
-          (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len,
+          (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len,
            s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
@@ -795,14 +628,13 @@ private theorem expire_anycast_owed_loop_rank :
            s'.now, s'.due, s'.arp_due) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
-        unresolvedNoCacheCount s' ≤ unresolvedNoCacheCount s ∧
         knownNdCount s' ≤ knownNdCount s := by
   intro m; induction m with
   | zero =>
     intro s k hst hlen hk hm
     have hk_eq : k.val = s.owed_len.val := by omega
     have hge : ¬ (k < s.owed_len) := fun h => by have : k.val < s.owed_len.val := h; omega
-    refine ⟨s, ?_, rfl, hst, le_refl _, le_refl _, le_refl _⟩
+    refine ⟨s, ?_, rfl, hst, le_refl _, le_refl _⟩
     rw [discovery.Link.expire_anycast_owed_loop, ite_eq_right hge]
   | succ m ih =>
     intro s k hst hlen hk hm
@@ -820,9 +652,9 @@ private theorem expire_anycast_owed_loop_rank :
         obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
           (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
         have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
-        obtain ⟨s', hloop, hs'_eq, hst', hlen', hunr', hkn'⟩ :=
+        obtain ⟨s', hloop, hs'_eq, hst', hlen', hkn'⟩ :=
           ih s k1 hst hlen (by omega) (by omega)
-        refine ⟨s', ?_, hs'_eq, hst', hlen', hunr', hkn'⟩
+        refine ⟨s', ?_, hs'_eq, hst', hlen', hkn'⟩
         rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
         simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c, Bool.false_eq_true, ↓reduceIte, hk1]
         exact hloop
@@ -854,20 +686,14 @@ private theorem expire_anycast_owed_loop_rank :
           have hpop_split := pop_owed_post.split
           have hpop_ring := pop_owed_post.ring
           have hs1_now : s1.now = s.now := by rw [hs1_eq]
-          have hs1_nd : s1.nd = s.nd := by rw [hs1_eq]
-          have hunr1 : unresolvedNoCacheCount s1 ≤ unresolvedNoCacheCount s := by
-            unfold unresolvedNoCacheCount
-            rw [hs1_nd, hpop_ring, List.countP_append]
-            conv_rhs => rw [hpop_split, List.countP_append, List.countP_cons]
-            omega
           have hkn1 : knownNdCount s1 ≤ knownNdCount s := by
             unfold knownNdCount
             rw [hpop_ring, List.countP_append]
             conv_rhs => rw [hpop_split, List.countP_append, List.countP_cons]
             omega
-          obtain ⟨s', hloop, hs'_eq, hst', hlen', hunr', hkn'⟩ :=
+          obtain ⟨s', hloop, hs'_eq, hst', hlen', hkn'⟩ :=
             ih s1 k hs1_st (by omega) (by omega) (by omega)
-          refine ⟨s', ?_, by rw [hs'_eq, hs1_eq], hst', by omega, by omega, by omega⟩
+          refine ⟨s', ?_, by rw [hs'_eq, hs1_eq], hst', by omega, by omega⟩
           rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
           simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c]
           have hstep_b : (do
@@ -883,9 +709,9 @@ private theorem expire_anycast_owed_loop_rank :
           obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec
             (Usize.add_spec (x := k) (y := 1#usize) (usize_add1_bound (by omega)))
           have hk1_val : k1.val = k.val + 1 := by simpa using hk1v
-          obtain ⟨s', hloop, hs'_eq, hst', hlen', hunr', hkn'⟩ :=
+          obtain ⟨s', hloop, hs'_eq, hst', hlen', hkn'⟩ :=
             ih s k1 hst hlen (by omega) (by omega)
-          refine ⟨s', ?_, hs'_eq, hst', hlen', hunr', hkn'⟩
+          refine ⟨s', ?_, hs'_eq, hst', hlen', hkn'⟩
           rw [discovery.Link.expire_anycast_owed_loop, ite_eq_left hlt]
           simp only [hidx, Std.bind_ok, array_as_ref_eq, hitem, hitem_c]
           have hstep_b : (do
@@ -898,7 +724,7 @@ private theorem expire_anycast_owed_loop_rank :
             rw [hexp_exec, Std.bind_ok, hexp_f]; simp only [Bool.false_eq_true, ↓reduceIte, hk1, Std.bind_ok]
           exact hstep_b.trans hloop
     · have hge : ¬ (k < s.owed_len) := hlt
-      refine ⟨s, ?_, rfl, hst, le_refl _, le_refl _, le_refl _⟩
+      refine ⟨s, ?_, rfl, hst, le_refl _, le_refl _⟩
       rw [discovery.Link.expire_anycast_owed_loop, ite_eq_right hge]
 
 theorem expire_anycast_owed_rank_post (s : ArrayLink) (hst : s.owed_start.val < 8)
@@ -910,7 +736,7 @@ theorem expire_anycast_owed_rank_post (s : ArrayLink) (hst : s.owed_start.val < 
   have hlen8 : s.owed.to_slice.len = 8#usize := by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Array.val_to_slice]
-  obtain ⟨s_out, hloop, hs'_eq, -, -, hunr', hkn'⟩ :=
+  obtain ⟨s_out, hloop, hs'_eq, -, -, hkn'⟩ :=
     expire_anycast_owed_loop_rank s.owed_len.val s 0#usize hst hlen (Nat.zero_le _) (by simp)
   have h_exec : discovery.Link.expire_anycast_owed Mem s s.now = ok s_out := by
     unfold discovery.Link.expire_anycast_owed

@@ -23,7 +23,7 @@ set_option autoImplicit false
 
 namespace LinkLayerProgress
 
-theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .host)
+theorem build_na_encodes {maxMtu : Nat} {s : Sender} (hwf : s.WellFormedUpTo maxMtu) (hrole : s.role = .host)
     (hprox : ∀ a, ¬ s.proxied a)
     (sol : _root_.Link.Calls.Solicited) (anyc : Bool) (dstMac : Mac)
     (hass : s.assigned sol.target)
@@ -38,7 +38,7 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
     ∃ opts ip icmp r w,
       ip.dst = rep.destination ∧ r.dst = dstMac ∧
       hasOption opts optTargetLinkAddr = rep.tlla.isSome ∧
-      EncodesInEthernet s (.answers sol.ip sol.icmp)
+      EncodesInEthernetUpTo maxMtu s (.answers sol.ip sol.icmp)
         (.na rep.router rep.solicited rep.override rep.target) opts ip icmp r w := by
   dsimp only
   set rep := naReply false s.mac sol.ip.src sol.ip.dst sol.target anyc false true
@@ -68,8 +68,8 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
   let icmp := build ip (.na rep.router rep.solicited rep.override rep.target) [opt]
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ :=
     build_common_na ip rep.router rep.solicited rep.override rep.target [opt]
-  have htgt_ok := hwf.addresses_ok sol.target (Or.inl hass)
-  have hnot_dad : ¬ s.dadInProgress sol.target := fun hd => hwf.dad_unassigned sol.target hd hass
+  have htgt_ok := hwf.2.2.2.1 sol.target (Or.inl hass)
+  have hnot_dad : ¬ s.dadInProgress sol.target := fun hd => hwf.2.2.2.2 sol.target hd hass
   have hdst_unspec : isUnspecified rep.destination = false := by
     rw [hdst_eq]
     cases hu : isUnspecified sol.ip.src
@@ -90,10 +90,15 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
     · rfl
   have hlen32 : icmp.length = 32 := by
     simpa [icmp, opt, RawOption.bytes] using hlen
-  have henc : _root_.Link.Nd.Encodes s (.answers sol.ip sol.icmp)
+  let s' : Sender := { s with linkMtu := max minLinkMtu (min s.linkMtu maxEthernetMtu) }
+  have hwf' : s'.WellFormed := ⟨le_max_left _ _, by dsimp only [s', minLinkMtu, maxEthernetMtu]; omega, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2⟩
+  have henc : _root_.Link.Nd.EncodesUpTo maxMtu s (.answers sol.ip sol.icmp)
       (.na rep.router rep.solicited rep.override rep.target) [opt] ip icmp := by
-    refine ⟨hwf, by simp [Body.kind, Kind.fixedLen, hlen32], h0, h1, hbody, hdrop, hres, hcs,
+    refine ⟨hwf, ?_, hwf', by simp [Body.kind, Kind.fixedLen, hlen32], h0, h1, hbody, hdrop, hres, hcs,
       ?_, rfl, hdst_unspec, hdst_loop, htgt_ok.2.1, ?_, ?_⟩
+    · have := hwf.1
+      simp only [IpFields.packetSize, ip, hlen32, List.length_nil, minLinkMtu] at this ⊢
+      omega
     · intro o ho
       simp only [List.mem_singleton] at ho; subst ho
       refine ⟨?_, ?_⟩
@@ -103,7 +108,7 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
           fun h => by simp [opt, optTargetLinkAddr, optRedirectedHeader] at h,
           fun h => by simp [opt, optTargetLinkAddr, optMtu] at h⟩
       · exact ⟨fun h => by simp [opt, optTargetLinkAddr, optSourceLinkAddr] at h, fun _ => rfl⟩
-    · have := hwf.1
+    · have := hwf'.1
       simp only [IpFields.packetSize, ip, hlen32, List.length_nil, minLinkMtu] at this ⊢
       omega
     · refine ⟨hass, ?_, htgt_ok.2.2, hmcast_sol, ?_⟩
@@ -119,152 +124,13 @@ theorem build_na_encodes {s : Sender} (hwf : s.WellFormed) (hrole : s.role = .ho
       exact hdst_mac hm)
   exact ⟨[opt], ip, icmp, r, w, rfl, hrdst, by simp [hasOption, opt, htlla_some], heie⟩
 
-/-! ## Section 4: `ready_owed_offset`, `wake`, and quiescence -/
+/-! ## Section 4: `wake` and quiescence -/
 
-/-- What `ready_owed_offset_loop_spec` gives about `off`. -/
-structure ReadyOwedOffsetLoopSpecPost (start : Usize) (len : Usize) (places : Slice Owed) (k : Usize) (off : Usize) : Prop where
-  run : discovery.Link.ready_owed_offset_loop start len places 8#usize k = ok off
-  ge : k.val ≤ off.val
-  le : off.val ≤ len.val
-  resolved : (∀ j, k.val ≤ j → j < off.val →
-      ∃ out, (ringElems places.val start.val len.val 8)[j]? = some (.Nd out) ∧
-        out.target_link = .Resolve)
-  at_off : (off.val < len.val →
-      match (ringElems places.val start.val len.val 8)[off.val]? with
-      | some (.Arp _) => True
-      | some (.Nd out) => out.target_link = .Known
-      | none => False)
-
-theorem ready_owed_offset_loop_spec (start len : Usize) (places : Slice Owed)
-    (hs : start.val < 8) (hlen : len.val ≤ 8) (hpl : places.val.length = 8) :
-    ∀ (m : Nat) (k : Usize),
-      k.val ≤ len.val → len.val - k.val = m →
-      ∃ off : Usize, ReadyOwedOffsetLoopSpecPost start len places k off := by
-  intro m
-  induction m with
-  | zero =>
-    intro k hk hm
-    have hnot : ¬ (k < len) := by scalar_tac
-    refine ⟨len,
-        { run := ?_, ge := hk, le := le_refl _, resolved := fun j hj1 hj2 => by omega,
-          at_off := fun h => by omega }⟩
-    rw [discovery.Link.ready_owed_offset_loop.eq_1]
-    rw [ite_eq_right_of_eq_false _ _ (eq_false hnot)]
-  | succ m ih =>
-    intro k hk hm
-    have hlt : k < len := by scalar_tac
-    have hk8 : k.val < 8 := by omega
-    obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec start k 8#usize hs hk8 (by decide)
-    have h8v : (8#usize).val = 8 := rfl
-    rw [h8v] at hidxv
-    have hidx8 : idx.val < 8 := by rw [hidxv]; omega
-    obtain ⟨item, hitem, hitemv⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec places idx (by simp [Slice.length, hpl]; exact hidx8))
-    have hring_k : (ringElems places.val start.val len.val 8)[k.val]? = some item := by
-      rw [List.getElem?_eq_getElem (by simp [ringElems]; omega)]
-      simp only [ringElems, List.getElem_map, List.getElem_range]
-      have hltp : (start.val + k.val) % 8 < places.val.length := by rw [hpl]; omega
-      rw [LinkStationSend.getD_eq _ _ _ hltp]
-      congr 1
-      rw [hitemv]; congr 1; exact hidxv.symm
-    cases item with
-    | Arp a =>
-      refine ⟨k,
-          { run := ?_, ge := le_refl _, le := hk,
-            resolved := fun j hj1 hj2 => by omega, at_off := fun _ => ?_ }⟩
-      · rw [discovery.Link.ready_owed_offset_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
-          Std.bind_ok, hitem, Std.bind_ok]
-      · rw [hring_k]; trivial
-    | Nd out =>
-      cases htl : out.target_link with
-      | Known =>
-        refine ⟨k,
-            { run := ?_, ge := le_refl _, le := hk,
-              resolved := fun j hj1 hj2 => by omega, at_off := fun _ => ?_ }⟩
-        · rw [discovery.Link.ready_owed_offset_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
-            Std.bind_ok, hitem, Std.bind_ok]
-          simp [htl]
-        · rw [hring_k]; exact htl
-      | Resolve =>
-        obtain ⟨k2, hk2, hk2v⟩ := LinkStationSend.ok_of_spec
-          (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
-        obtain ⟨off, ih_post⟩ := ih k2 (by scalar_tac) (by scalar_tac)
-        have hoff1 := ih_post.ge
-        have hall := ih_post.resolved
-        refine ⟨off,
-            { run := ?_, ge := by scalar_tac, le := ih_post.le, resolved := ?_,
-              at_off := ih_post.at_off }⟩
-        · rw [discovery.Link.ready_owed_offset_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
-            Std.bind_ok, hitem, Std.bind_ok]
-          simp only [htl, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
-          rw [hk2, Std.bind_ok]
-          exact ih_post.run
-        intro j hj1 hj2
-        by_cases hjk : j = k.val
-        · subst hjk; exact ⟨out, hring_k, htl⟩
-        · exact hall j (by scalar_tac) hj2
-
-/-- What `ready_owed_offset_spec` gives about `off`. -/
-structure ReadyOwedOffsetSpecPost (s : ArrayLink) (off : Usize) : Prop where
-  off_run : discovery.Link.ready_owed_offset Mem s = ok off
-  le : off.val ≤ s.owed_len.val
-  ready_all : (∀ j < off.val,
-      ∃ out, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[j]? = some (.Nd out) ∧
-        out.target_link = .Resolve)
-  at_off : (off.val < s.owed_len.val →
-      match (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[off.val]? with
-      | some (.Arp _) => True
-      | some (.Nd out) => out.target_link = .Known
-      | none => False)
-
-theorem ready_owed_offset_spec (s : ArrayLink)
-    (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
-    ∃ off : Usize, ReadyOwedOffsetSpecPost s off := by
-  have hs8 : s.owed.val.length = 8 := s.owed.property
-  have hlen8 : s.owed.to_slice.len = 8#usize := by
-    apply UScalar.eq_of_val_eq
-    simp [Slice.len, Array.val_to_slice, hs8]
-  obtain ⟨off, loop_post⟩ :=
-    ready_owed_offset_loop_spec s.owed_start s.owed_len s.owed.to_slice hs hlen
-      (by simp [hs8]) s.owed_len.val 0#usize (by scalar_tac) (by scalar_tac)
-  have hall := loop_post.resolved
-  have hhit := loop_post.at_off
-  simp only [Array.val_to_slice] at hall hhit
-  refine ⟨off,
-      { off_run := ?_, le := loop_post.le, ready_all := fun j hj => hall j (by scalar_tac) hj,
-        at_off := hhit }⟩
-  unfold discovery.Link.ready_owed_offset
-  simp only [array_as_ref_eq, Std.bind_ok]
-  rw [hlen8]
-  exact loop_post.run
-
-/-- What `wake_eval` gives about `off`, `w`. -/
-structure WakeEvalPost (s : ArrayLink) (off : Aeneas.Std.Usize) (w : Aeneas.Std.U64) : Prop where
-  off_run : discovery.Link.ready_owed_offset Mem s = ok off
-  wake_run : linkLayer.wake s = ok w
-  le : off.val ≤ s.owed_len.val
-  wake_eq : w = (if (off < s.owed_len) || (s.owed_up_len > 0#usize) then 0#u64
-      else if s.arp_due < s.due then s.arp_due else s.due)
-  ready_all : (∀ j < off.val,
-      ∃ out, (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)[j]? = some (.Nd out) ∧
-        out.target_link = .Resolve)
-
-theorem wake_eval (s : ArrayLink)
-    (hs : s.owed_start.val < 8) (hlen : s.owed_len.val ≤ 8) :
-    ∃ off w, WakeEvalPost s off w := by
-  obtain ⟨off, ready_owed_offset_post⟩ := ready_owed_offset_spec s hs hlen
-  have hoff := ready_owed_offset_post.off_run
-  have hoff_le := ready_owed_offset_post.le
-  have hall := ready_owed_offset_post.ready_all
-  refine ⟨off, if (off < s.owed_len) || (s.owed_up_len > 0#usize) then 0#u64
-    else if s.arp_due < s.due then s.arp_due else s.due, { off_run := hoff,
-                                                                                                                                        wake_run := ?_,
-                                                                                                                                        le := hoff_le,
-                                                                                                                                        wake_eq := rfl,
-                                                                                                                                        ready_all := hall }⟩
+theorem wake_eval (s : ArrayLink) :
+    linkLayer.wake s = ok (if (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize) then 0#u64
+      else if s.arp_due < s.due then s.arp_due else s.due) := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = _
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-  rw [hoff, Std.bind_ok]
   split <;> [rfl; (split <;> rfl)]
 
 theorem list_mem_owedNds_iff {l : List Owed} {out : ndwire.NdOut} :
@@ -320,25 +186,22 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {w : U64} (hw : linkLayer.wake s = ok w)
     {t : Nat} (hnow_lt : s.now.val < t) (ht : w.val = U64.max ∨ t ≤ w.val) :
     ¬ q.nd.Overdue c t := by
-  obtain ⟨off, w', wake_eval_post⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
-  have hw' := wake_eval_post.wake_run
-  have hoff_le := wake_eval_post.le
-  have hw_eq := wake_eval_post.wake_eq
-  have hall := wake_eval_post.ready_all
-  rw [hw'] at hw; rw [ok.injEq] at hw; subst hw
-  have hready_eq : off.val = s.owed_len.val ∧ s.owed_up_len.val = 0 := by
-    by_cases hc : (off < s.owed_len) || (s.owed_up_len > 0#usize)
+  have hw_eval := wake_eval s
+  rw [hw_eval] at hw; rw [ok.injEq] at hw
+  have hw_eq := hw.symm
+  have hready_eq : s.owed_len.val = 0 ∧ s.owed_up_len.val = 0 := by
+    by_cases hc : (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at hw_eq
       subst hw_eq
       have h0 : (0#u64).val = 0 := rfl
       have hmax := u64_max_nat
       omega
     · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc
-      have h1 : ¬ (off.val < s.owed_len.val) := fun h => hc.1 (by scalar_tac)
+      have h1 : ¬ (0 < s.owed_len.val) := fun h => hc.1 (by scalar_tac)
       have h2 : ¬ (0 < s.owed_up_len.val) := fun h => hc.2 (by scalar_tac)
       omega
-  have hw_le_due : w'.val ≤ s.due.val := by
-    have hc : ((off < s.owed_len) || (s.owed_up_len > 0#usize)) = false := by
+  have hw_le_due : w.val ≤ s.due.val := by
+    have hc : ((s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)) = false := by
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
       exact ⟨by scalar_tac, by scalar_tac⟩
     simp only [hc, Bool.false_eq_true, ↓reduceIte] at hw_eq
@@ -500,42 +363,12 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
             q.nd.retransChangedAt :=
         le_max_left _ _
       omega
-  · -- Case 4: ready anycast owedNa
-    obtain ⟨out, hout_mem, hrel⟩ := forall₂_mem_right hnodrop (hperm.mem_iff.mp hsol)
+  · -- Case 4: ready anycast owedNa (impossible: `s.owed_len = 0`)
+    obtain ⟨out, hout_mem, -⟩ := forall₂_mem_right hnodrop (hperm.mem_iff.mp hsol)
     have hout_ring : Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 :=
       list_mem_owedNds_iff.mp hout_mem
-    obtain ⟨j, hj, hget_j⟩ := List.getElem_of_mem hout_ring
-    have hj_len : j < s.owed_len.val := by simpa [ringElems] using hj
-    obtain ⟨out', hout'_get, htl_res⟩ := hall j (by omega)
-    have hout_eq : out' = out := by
-      rw [List.getElem?_eq_getElem hj] at hout'_get
-      rw [hget_j] at hout'_get
-      cases hout'_get; rfl
-    subst hout_eq
-    obtain ⟨-, -, -, -, htl_rel, -⟩ := hrel
-    simp only [htl_res] at htl_rel
-    obtain ⟨hnot_mcast, hall_inc⟩ := htl_rel
-    have hnot_unspec : isUnspecified sol.ip.src = false := by
-      cases hu : isUnspecified sol.ip.src
-      · rfl
-      · have heq := (isUnspecified_iff_eq _).mp hu
-        simp only [naReply, heq, ↓reduceIte, allNodes_props.2.2] at hnot_mcast
-        cases hnot_mcast
-    have hdst_eq : (naReply false (macOf s.address) sol.ip.src sol.ip.dst sol.target
-        (q.nd.own.any fun o => o.address == sol.target && o.anycast) false true).destination = sol.ip.src := by
-      simp only [naReply]
-      have hne : sol.ip.src ≠ unspecified := fun h => by
-        rw [(isUnspecified_iff_eq _).mpr h] at hnot_unspec; cases hnot_unspec
-      simp [hne]
-    rw [hdst_eq] at hall_inc
-    rcases hready with hu | hres
-    · rw [hnot_unspec] at hu; cases hu
-    · cases hc : q.nd.cache sol.ip.src with
-      | none => rw [hc] at hres; cases hres
-      | some en =>
-        rw [hc] at hres hall_inc
-        simp only [Option.any_some, Option.all_some, bne_iff_ne, beq_iff_eq] at hres hall_inc
-        exact hres hall_inc
+    rw [hready_eq.1] at hout_ring
+    cases hout_ring
   · -- Case 5: a default router, whose deadline bounds `due`
     rw [inv.routers_eq] at hrt
     cases hf : s.nd.routers.val.find? (fun r => r.address != 0#u128 && decide (ip6Of r.address = a)) with
@@ -551,71 +384,19 @@ theorem wake_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have := hdue_bound _ hdb
       omega
 
-theorem quiescent_owed_empty_of_pruned {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max)
-    (hpruned : ∀ out, Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 →
-      out.target_link = .Resolve →
-      ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination) :
+theorem quiescent_owed_empty {s : ArrayLink}
+    {w : U64} (hw : linkLayer.wake s = ok w) (hw_max : w.val = U64.max) :
     s.owed_len.val = 0 ∧ s.owed_up_len.val = 0 := by
-  obtain ⟨off, w', wake_eval_post⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
-  have hw' := wake_eval_post.wake_run
-  have hoff_le := wake_eval_post.le
-  have hw_eq := wake_eval_post.wake_eq
-  have hall := wake_eval_post.ready_all
-  rw [hw'] at hw; rw [ok.injEq] at hw; subst hw
+  have hw_eval := wake_eval s
+  rw [hw_eval] at hw; rw [ok.injEq] at hw
+  have hw_eq := hw.symm
   have hmax := u64_max_nat
-  have hready_eq : off.val = s.owed_len.val ∧ s.owed_up_len.val = 0 := by
-    by_cases hc : (off < s.owed_len) || (s.owed_up_len > 0#usize)
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at hw_eq
-      subst hw_eq; simp at hw_max; omega
-    · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc
-      have h1 : ¬ (off.val < s.owed_len.val) := fun h => hc.1 (by scalar_tac)
-      have h2 : ¬ (0 < s.owed_up_len.val) := fun h => hc.2 (by scalar_tac)
-      omega
-  have hdue_max : s.due.val = U64.max := by
-    have hc : ((off < s.owed_len) || (s.owed_up_len > 0#usize)) = false := by
-      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
-      exact ⟨by scalar_tac, by scalar_tac⟩
-    simp only [hc, Bool.false_eq_true, ↓reduceIte] at hw_eq
-    rw [hw_eq] at hw_max
-    split at hw_max <;> rename_i h
-    · have : s.arp_due.val < s.due.val := by scalar_tac
-      have := s.due.hBounds; simp [UScalarTy.numBits] at this; omega
-    · exact hw_max
-  refine ⟨?_, hready_eq.2⟩
-  by_contra hpos
-  have h0lt : 0 < off.val := by omega
-  obtain ⟨out, hget, htl⟩ := hall 0 h0lt
-  have hmem : Owed.Nd out ∈ ringElems s.owed.val s.owed_start.val s.owed_len.val 8 :=
-    List.mem_of_getElem? hget
-  obtain ⟨n, hn_mem, hnz, hne⟩ := hpruned out hmem htl
-  obtain ⟨dropped, live, -, -, hlive⟩ := inv.owed_nd_rel
-  have hmem_nd : out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8) :=
-    list_mem_owedNds_iff.mpr hmem
-  obtain ⟨sol, -, hrel⟩ := forall₂_mem_left hlive hmem_nd
-  obtain ⟨-, -, hdest_eq, -, htl_rel, -⟩ := hrel
-  simp only [htl] at htl_rel
-  obtain ⟨hdb1, hdb2⟩ := inv.due_bound.2.2.1 n hn_mem hnz
-  cases hfl : n.failed
-  · have hcq' := LinkLayerNdCore.cache_of_live inv hn_mem hnz hfl
-    rw [hne] at hcq'
-    have hall_inc := htl_rel.2
-    rw [← hdest_eq, hcq'] at hall_inc
-    simp only [Option.all_some, beq_iff_eq] at hall_inc
-    have hreach_inc : n.entry.reach = .Incomplete := by
-      cases hr : n.entry.reach <;> simp [readEntry, readReach, hr] at hall_inc
-      rfl
-    have hdl := (inv.cache_fields n hn_mem hnz).deadline_eq hfl
-    cases hwn : n.want_ns with
-    | Nothing =>
-      simp only [cacheDeadline, hreach_inc, hwn, activeAt] at hdl
-      omega
-    | Multicast | Unicast =>
-      have hdb2' := hdb2 (by rw [hwn]; intro h; cases h)
-      unfold activeAt at hdb2'
-      omega
-  · have hdl := (inv.cache_failed n hn_mem hnz hfl).2.2
+  by_cases hc : (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at hw_eq
+    subst hw_eq; simp at hw_max; omega
+  · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc
+    have h1 : ¬ (0 < s.owed_len.val) := fun h => hc.1 (by scalar_tac)
+    have h2 : ¬ (0 < s.owed_up_len.val) := fun h => hc.2 (by scalar_tac)
     omega
 
 theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -629,21 +410,13 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
     (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
     _root_.Link.Calls.Done c q := by
-  obtain ⟨off, w', wake_eval_post⟩ := wake_eval s inv.owed_start_lt inv.owed_len_le
-  have hw' := wake_eval_post.wake_run
-  have hoff_le := wake_eval_post.le
-  have hw_eq := wake_eval_post.wake_eq
-  rw [hw'] at hw; rw [ok.injEq] at hw; subst hw
+  have hup0 : s.owed_up_len.val = 0 := (quiescent_owed_empty hw hw_max).2
+  have hw_eval := wake_eval s
+  rw [hw_eval] at hw; rw [ok.injEq] at hw
+  have hw_eq := hw.symm
   have hmax := u64_max_nat
-  have hup0 : s.owed_up_len.val = 0 := by
-    by_cases hc : (off < s.owed_len) || (s.owed_up_len > 0#usize)
-    · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)] at hw_eq
-      subst hw_eq; simp at hw_max; omega
-    · simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hc
-      have h2 : ¬ (0 < s.owed_up_len.val) := fun h => hc.2 (by scalar_tac)
-      omega
   have hdue_max : s.due.val = U64.max := by
-    have hc : ((off < s.owed_len) || (s.owed_up_len > 0#usize)) = false := by
+    have hc : ((s.owed_len > 0#usize) || (s.owed_up_len > 0#usize)) = false := by
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
       exact ⟨by scalar_tac, by scalar_tac⟩
     simp only [hc, Bool.false_eq_true, ↓reduceIte] at hw_eq

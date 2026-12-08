@@ -184,23 +184,11 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
           have hdl := (inv2.routers_fields r hr hnz).2
           rw [hdl] at hdb; unfold activeAt at hdb; omega
   obtain ⟨s3, q3, hs3_exec, hs3_now, hs3_up, hs3_quiet, inv3⟩ := hs3_ex
-  -- Step 3: `ready_owed_offset` on `s3`
-  obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerNdCore.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
-  have hready := ready_owed_offset_post.run
-  have hready_le := ready_owed_offset_post.le
-  have hready_res := ready_owed_offset_post.ready_all
-  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 ready :=
-    { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec, ready := hready }
-  by_cases hreq_len : ready = s3.owed_len
-  · have howed_s3 : ∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
-        out.target_link = .Resolve := by
-      intro out hout
-      obtain ⟨i, hi, hget⟩ := List.getElem_of_mem hout
-      have hlen_r : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).length = s3.owed_len.val := by simp [ringElems]
-      obtain ⟨out', hout', htl'⟩ := hready_res i (by rw [hreq_len]; omega)
-      rw [List.getElem?_eq_getElem hi, hget, Option.some.injEq, Owed.Nd.injEq] at hout'
-      rw [hout']; exact htl'
-    -- The ARP scan keeps the ND state and the already classified replies.
+  -- Step 3: `s3.owed_len = 0`
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
+    { advance := advance_spec s now, timers := hs2_exec, prune := hs3_exec }
+  by_cases hreq_len : s3.owed_len = 0#usize
+  · -- The ARP scan keeps the ND state and the already classified replies.
     have hfin : s' = { s3 with
         neighbours := s'.neighbours, owed_up := s'.owed_up, owed_up_len := s'.owed_up_len,
         due := s'.due, arp_due := s'.arp_due } ∧
@@ -242,9 +230,7 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have hs'_ow : s'.owed = s3.owed ∧ s'.owed_start = s3.owed_start ∧ s'.owed_len = s3.owed_len := by
       rw [hs'_eq3]; exact ⟨rfl, rfl, rfl⟩
     obtain ⟨live, hperm, hlive⟩ := clean_owedNa_of_not_overdue inv' hnm hno
-    have howed' : ∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
-        out.target_link = .Resolve := by
-      rw [hs'_ow.1, hs'_ow.2.1, hs'_ow.2.2]; exact howed_s3
+    have howed' : s'.owed_len.val = 0 := by rw [hs'_ow.2.2, hreq_len]; rfl
     by_cases hlt_d : s3.now.val < s3.due.val
     · have hlt_d' : s'.now.val < s'.due.val := by rw [hs'_due_lt hlt_d, hs'_now, ← hs3_now]; exact hlt_d
       exact LinkLayerProgress.not_overdue_next_of_lt_due inv' hperm hlive hlt_d' howed'
@@ -319,22 +305,13 @@ theorem prepare_none_not_overdue {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · intro r hr hnz
         rw [hs'_nd] at hr; rw [hs'_now, ← hs3_now]
         exact qr r hr hnz
-  · -- `ready ≠ s3.owed_len`: `prepare` returns `some _`, contradicting `none`!
+  · -- `s3.owed_len ≠ 0`: `prepare` returns `some _`, contradicting `none`!
     exfalso
-    have hlen8 : s3.owed.to_slice.len = 8#usize := by
-      apply UScalar.eq_of_val_eq; simp [Slice.len, Array.val_to_slice]
-    have hready_lt : ready.val < s3.owed_len.val := by
-      have : ready.val ≠ s3.owed_len.val := fun e => hreq_len (UScalar.eq_of_val_eq e)
-      omega
-    have hready8 : ready.val < 8 := by have := inv3.owed_len_le; omega
-    obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s3.owed_start ready 8#usize inv3.owed_start_lt hready8 (by decide)
-    have hidx8 : idx.val < 8 := by
-      have : idx.val = (s3.owed_start.val + ready.val) % 8 := by simpa using hidxv
-      omega
     obtain ⟨o, ho, -⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice]; exact hidx8))
+      (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
+        (by simp [Slice.length, Array.val_to_slice]; exact inv3.owed_start_lt))
     obtain ⟨olen, holen, -⟩ := LinkLayerNdWire.owed_len_of_spec o
-    cases (run.owed_of settle hreq_len (mem_owed_ref s3.owed) (by rw [hlen8]; exact hidx) ho holen).1
+    cases (run.owed_of settle hreq_len (mem_owed_ref s3.owed) ho holen).1
 
 end LinkLayerWakeProgress
 
@@ -431,7 +408,7 @@ def topDeps (c : _root_.Link.Calls.Config) : LinkLayerTop.TopDeps c where
     have h15 := prune_owed_top_post.owed_up_len_le
     have hpost := prune_owed_top_post.owed_post
     exact ⟨s', es, q', hpr, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h13, h14, h15,
-      fun _ => LinkLayerWakeProgress.prune_owed_rank_le inv hpr, hpost⟩
+      LinkLayerWakeProgress.prune_owed_rank_le inv hpr, hpost⟩
   resolve6_spec := fun inv addr => resolve6_top_spec inv addr
   arrive_dispatch_spec := fun inv now below => arrive_dispatch_top_spec inv now below
 
@@ -443,14 +420,15 @@ theorem link_meets_rfc
     (arenas : arrayArenas!)
     (medium : fictionet_layer_link.Medium)
     (address : Std.Array Std.U8 6#usize)
-    (source : fictionet_core.entropy.NdSource)
+    (sources : fictionet_layer_link.Sources)
+    (deviceMtu : Std.U32)
     (s₀ : arrayLink!)
-    (start : fictionet_layer_link.Link.new memInst! config arenas medium address source = ok (some s₀)) :
+    (start : fictionet_layer_link.Link.new memInst! config arenas medium address sources deviceMtu = ok (some s₀)) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc linkTakes! linkApi!
         (_root_.Link.Calls.rfc
-          (_root_.Link.Calls.linkLayerConfig address source
+          (_root_.Link.Calls.linkLayerConfig address sources.nd
             (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
             fictionet_layer_link.nd.sample_from
             fictionet_layer_link.KEEP_MS
@@ -458,11 +436,80 @@ theorem link_meets_rfc
             config.upward_notices
             fictionet_layer_link.nd.REACHABLE_TIME_MS
             (_root_.Link.Calls.linkRouterPlaces
-              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)))
+              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+            deviceMtu))
         _root_.Link.Calls.linkReading
-        _root_.Link.Calls.linkMaxFrame
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
         (fun _ _ => True) (fun _ _ => True) Rel
-        _root_.Link.Calls.linkSized _root_.Link.Calls.linkSizedDown :=
-  LinkLayerTop.link_meets_rfc_of_deps config arenas medium address source s₀ start (fun _ => topDeps _)
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) :=
+  LinkLayerTop.link_meets_rfc_of_deps config arenas medium address sources deviceMtu s₀ start (fun _ => topDeps _)
+
+/-- Bounded finite progress through the exhausted DAD nonce path: when the
+separate DAD entropy stream `s.nd.nonces` is exhausted,
+1. `new_own` succeeds in one bounded step with absent nonce (`0`) and leaves
+   `nonces` unchanged,
+2. `emit_dad` on an absent-nonce tentative entry succeeds on a 78-octet buffer
+   with empty option list `[]`, preserving `StateInv`, and
+3. once sent (`sent = 1`), `dad_done` reaches `.Unique` after `retrans_ms` while
+   any unspecified-source NS conservatively yields `.Duplicate`. -/
+theorem exhausted_dad_source_progress
+    {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q)
+    (hexh : ¬ LinkEffect.Nd.CanDraw s.nd.nonces)
+    (address : U128) :
+    (∃ own s1,
+      discovery.Link.new_own Mem s s.now address false = ok (own, s1) ∧
+      own.state = .Tentative ∧
+      own.nonce = 0#u64 ∧
+      s1.nd.nonces = s.nd.nonces) ∧
+    (∀ (idx : Usize) (out : Slice U8), idx.val < s.nd.own_len.val →
+        ∀ (o : nd.Own), s.nd.own.val[idx.val]? = some o →
+        o.state = .Tentative → o.dad.sent.val < s.nd.dad_transmits.val →
+        LinkLayerNdWire.dadRefusedPassed s.nd.retrans_ms s.now o →
+        o.nonce = 0#u64 → out.val.length = 78 →
+      ∃ s' out' ip icmp r q',
+        discovery.Link.emit_dad Mem s s.now idx out = ok (s', out') ∧
+        out'.val.length = 78 ∧
+        _root_.Link.Calls.Step c q
+          (.dadNs s.now.val (ip6Of o.address) [] ip icmp r (out'.val.map _root_.Link.ofWire)) q' ∧
+        StateInv c s' q') ∧
+    (∀ (retrans last now : U64) (d : nd.Dad),
+      d.sent = 1#u32 → last.val + retrans.val ≤ now.val →
+      nd.dad_done 1#u32 retrans last now d = ok .Unique) ∧
+    (∀ (peerNonce : U64) (d : nd.Dad),
+      nd.dad_on_ns 0#u128 peerNonce 0#u64 d = ok .Duplicate) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · obtain ⟨own, s1, hnew, hspec⟩ :=
+      LinkLayerNdCore.new_own_spec s inv.medium inv.nonces address false
+    have hnd : _root_.Link.Nd.Host.NeedsDad s.nd.dad_transmits.val false = true := by
+      rw [inv.dad_one]; decide
+    simp only [hnd, ↓reduceIte] at hspec
+    obtain ⟨dl, nonce, nonces', -, hrun, hown, hs1⟩ := hspec
+    obtain ⟨h0, hnc⟩ := hrun.exhausted hexh
+    exact ⟨own, s1, hnew, by rw [hown], by rw [hown, h0], by rw [hs1, hnc]⟩
+  · intro idx out hidx o ho hst hsent href hzero hlen
+    obtain ⟨s', out', opts, ip, icmp, r, q', post⟩ :=
+      LinkLayerNdWire.emit_dad_spec inv idx out hidx o ho hst hsent href (by simpa [hzero] using hlen)
+    have hopts : opts = [] := by
+      obtain ⟨_, _, hstep⟩ := LinkStep.dadNs_iff.mp post.step
+      have he := hstep.enhanced_opts inv.enhancedDad_c
+      have hdn := (inv.own_nonce_inv idx.val hidx o ho hst).2
+      rw [hzero] at hdn; simp only [↓reduceIte] at hdn
+      rw [hdn] at he; exact he
+    subst hopts
+    exact ⟨s', out', ip, icmp, r, q', post.run, by simpa [hzero] using post.out_len, post.step, post.inv⟩
+  · intro retrans last now d hsent hle
+    obtain ⟨v, hv, ready⟩ := LinkNdHostRfc.dad_done_once retrans last now d
+    have hs1 : d.sent.val = 1 := by rw [hsent]; rfl
+    rwa [ready.mpr ⟨hs1, hle⟩] at hv
+  · intro peerNonce d
+    obtain ⟨v, hv, hrfc⟩ := LinkStationSend.ok_of_spec (LinkNdHostRfc.dad_on_ns_rfc 0#u128 peerNonce 0#u64 d)
+    have hsrc : _root_.Link.Nd.ip6At (List.map _root_.Link.ofWire (Wire.beBytes 16 (0#u128).val)) 0 =
+        _root_.Link.Nd.unspecified := by
+      rw [show (0#u128).val = 0 from rfl]; decide
+    unfold _root_.Link.Nd.Host.dadOnNsNonce at hrfc
+    simp only [hsrc, ne_eq, not_true_eq_false, ↓reduceIte] at hrfc
+    by_cases absent : peerNonce = 0#u64 <;> simp only [absent, ↓reduceIte] at hrfc <;>
+      cases v <;> simp at hrfc <;> exact hv
 
 end LinkLayerNdBridge

@@ -432,11 +432,21 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   rfc5961Ack := true
   maxSndWndCap := none
   boundAckByAcknowledged := true
+  checkSynSentTsEcho := true
   ackThrottle := true
   rfc6191 := true
   dropListenSynFin := true
   acceptWindowOverlap := true
   acceptRightEdgeEmpty := true
+
+/-- The configured timestamp agrees with the wire clock and its per-pair offset. -/
+theorem tcpLocalConfigOf_tsValue (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+    (net : Network) (src dst : UInt16) (time : Nat) :
+    UInt32.ofNat time + UInt32.ofNat (tcpTsOffset key net src dst % 2 ^ 32) =
+      (tcpLocalConfigOf receiveBytes key).tsValue net src dst time := by
+  rw [UInt32.ofNat_mod_size]
+  simp only [LocalConfig.tsValue, tcpLocalConfigOf, Nat.zero_add, id_eq, UInt32.ofNat_add]
+  exact UInt32.add_comm _ _
 
 theorem tcpLocalConfigOf_path_limits (receiveBytes : Usize) (key : Std.Array U8 32#usize) :
     pathLimit ((tcpLocalConfigOf receiveBytes key).pathVersion .v4) [] = 1480 ∧

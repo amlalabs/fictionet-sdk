@@ -434,6 +434,8 @@ theorem active_step {i : Nat} (hnp : NoProcessed r i) (hloc : net.localGroup = f
     (y : Rx) (hy : r i = .received y) (hfacts : y.arrival.broadcastDestination = false ∧
       y.arrival.sourceValid = true ∧ y.arrival.sourceUnspecified = false)
     (hroom : noSendRoom (tsUsedWith (ourTsOffered (pre r i)) y.seg) y.seg = false)
+    (hecho : (cfgOf secret).checkSynSentTsEcho = true →
+      synSentUnsentEcho (cfgOf secret) (pre r i) y = false)
     (hsyn : y.seg.header.flags.syn = true) (hack : y.seg.header.flags.ack = true)
     (hrst : y.seg.header.flags.rst = false) (sA : UInt32)
     (hiss : ∀ m x, r m = .sent x → x.seg.header.flags.syn = true → x.seg.header.seq = sA)
@@ -461,10 +463,13 @@ theorem active_step {i : Nat} (hnp : NoProcessed r i) (hloc : net.localGroup = f
     subst hsA
     obtain ⟨n1, n2, n3, n4⟩ := near_iss s L hL1 hL2
     have hproc : y.d.action = .process := by
+      have hnotUnsent : ¬ ((cfgOf secret).checkSynSentTsEcho = true ∧ True ∧
+          synSentUnsentEcho (cfgOf secret) (pre r i) y = true) :=
+        synSentUnsentEcho_guard_false hecho
       simp only [hsyns, Bool.false_eq_true, ↓reduceIte, hrst, Bool.and_false] at hact
       rw [hiss', hnxt, hak, hack] at hact
       simp only [Option.getD_some, n2, n3, Bool.false_eq_true, or_self, and_false, ↓reduceIte,
-        hsyn, hroom, false_and, or_false] at hact
+        hnotUnsent, hsyn, hroom, false_and, or_false] at hact
       exact hact
     refine ⟨hproc, ?_⟩
     unfold established
@@ -756,6 +761,8 @@ theorem active_established
     (hroomB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true → noSendRoom true z.seg = false)
     (hackB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true →
       ∀ ps, peerSyn (pre rb m) = some ps → z.seg.header.ack = ps.seg.header.seq + 1)
+    (hechoA : ∀ i y, ra i = .received y → (cfgOfA secA).checkSynSentTsEcho = true →
+      synSentUnsentEcho (cfgOfA secA) (pre ra i) y = false)
     (i0 : Nat) (x0 : Tx) (hx0 : ra i0 = .sent x0) (hsyn0 : x0.seg.isInitialSyn = true) :
     ∃ n, established aA (pre ra n) = true := by
   have hsyn0' : x0.seg.header.flags.syn = true := by
@@ -863,7 +870,7 @@ theorem active_established
                       simp only [hemp, Bool.false_eq_true, ↓reduceIte] at hact
                       split at hact
                       · rcases hact_rst with h1 | h1 <;> (rw [h1] at hact; cases hact)
-                      · simp only [hack_y, Bool.false_eq_true, false_and, ↓reduceIte] at hact
+                      · simp only [hack_y, Bool.false_eq_true, false_and, and_false, ↓reduceIte] at hact
                         -- A <SYN> without ACK never reaches `ra`: every SYN of `rb` carries an ACK.
                         split_ifs at hact <;> first
                           | (obtain ⟨m', z', hz', _, hseg', _⟩ := hba.taken n y hr
@@ -1009,7 +1016,7 @@ theorem active_established
     obtain ⟨hack, hrst, hak, _⟩ := hsynB k z hz hzsyn
     have hroom1 := noSendRoom_false_of_true (tsUsedWith (ourTsOffered (pre ra i1)) z.seg) _ (hroomB k z hz hzsyn)
     rw [← hy1seg] at hzsyn hack hrst hak hroom1
-    exact hno ⟨i1, y1, hi1, (active_step hva (hnp_all i1) hlocA hsyns1 y1 hi1 ⟨hf1, hf2, hf3⟩ hroom1 hzsyn hack hrst _ hissA hak).1⟩
+    exact hno ⟨i1, y1, hi1, (active_step hva (hnp_all i1) hlocA hsyns1 y1 hi1 ⟨hf1, hf2, hf3⟩ hroom1 (hechoA i1 y1 hi1) hzsyn hack hrst _ hissA hak).1⟩
   -- The first segment `ra` processes establishes the connection.
   classical
   let istar := Nat.find hex
@@ -1022,6 +1029,6 @@ theorem active_established
   obtain ⟨hack, hrst, hak, _⟩ := hsynB m zs hzs hsyn'
   have hroom := noSendRoom_false_of_true (tsUsedWith (ourTsOffered (pre ra istar)) zs.seg) _ (hroomB m zs hzs hsyn')
   rw [← hseg] at hack hrst hak hroom
-  exact ⟨istar + 1, (active_step hva hnp hlocA hsyns_star ys hys ⟨hs1, hs2, hs3⟩ hroom hsyn hack hrst _ hissA hak).2⟩
+  exact ⟨istar + 1, (active_step hva hnp hlocA hsyns_star ys hys ⟨hs1, hs2, hs3⟩ hroom (hechoA istar ys hys) hsyn hack hrst _ hissA hak).2⟩
 
 end TcpProtoSpec.Handshake

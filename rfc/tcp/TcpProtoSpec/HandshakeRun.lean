@@ -432,7 +432,7 @@ theorem witness :
     established agreed (pre activeRun 3) = true ∧ established peerAgreed (pre passiveRun 3) = true := by
   have hest := active_established activeRun_valid passiveRun_valid passiveRun_passive (by decide) (by decide)
     carries_ab carries_ba (extend_time passiveLog) passiveRun_repliesSent activeRun_room passiveRun_room
-    passiveRun_synAck_ack 0 openSyn rfl
+    passiveRun_synAck_ack (fun _ _ _ h => by cases h) 0 openSyn rfl
     (by decide +kernel)
   refine ⟨activeRun_valid, passiveRun_valid, passiveRun_passive, by decide, by decide, carries_ab, carries_ba,
     extend_time passiveLog, passiveRun_repliesSent, rfl, by decide +kernel, hest, ?_, ?_⟩

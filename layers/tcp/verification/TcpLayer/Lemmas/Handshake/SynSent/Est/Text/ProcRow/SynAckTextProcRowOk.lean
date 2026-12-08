@@ -96,6 +96,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq row.send.una seg.ack = ok ack)
     (good : ((ack <= row.send.iss) || (ack > row.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent { row with now := clock } seg.stamps = false)
     (accepts : ((row.send.una < ack) && (ack <= row.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -174,7 +175,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, sound, marker, lower, upper, stage, aft⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts _ _ _ _ (bufLaw laws) (runsLaw laws)
-      { row with now := clock } mss ws sack seg bytes shift ack ackSet lifted good accepts noRst
+      { row with now := clock } mss ws sack seg bytes shift ack ackSet lifted good echoOk accepts noRst
       synSet room shiftOk o_rfin o_elen far o_rwf hlt hfit hrun
   have htext : arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

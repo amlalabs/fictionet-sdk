@@ -340,7 +340,7 @@ def arpRetryAt (n : Neighbour) : Nat := whenReady n.asked 1000
 
 /-- What `next_arp_loop_spec` gives about `res`. -/
 structure NextArpLoopSpecPost (s : ArrayLink) (due : U64) (at' : Usize) (res : Aeneas.Std.U64) : Prop where
-  run : fictionet_layer_link.Link.next_arp_loop Mem s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts
+  run : fictionet_layer_link.Link.next_arp_loop Mem s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts
       s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
       s.owed_up_len s.upward_notices s.now s.due s.arp_due 8#usize due at' = ok res
   le : res.val ≤ due.val
@@ -372,7 +372,7 @@ theorem next_arp_loop_spec (s : ArrayLink) :
       rw [List.getElem?_eq_getElem hat8]; simp only [Array.val_to_slice] at hnv; rw [hnv]
     cases hk' : n.kept <;> cases hw' : n.want
     case Unresolved.Yes =>
-      have hs_eta : (Link.mk s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts
+      have hs_eta : (Link.mk s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts
           s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint
           s.keep_ms s.unreachable_ms s.nd s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start
           s.owed_up_len s.upward_notices s.now s.due s.arp_due : ArrayLink) = s := rfl

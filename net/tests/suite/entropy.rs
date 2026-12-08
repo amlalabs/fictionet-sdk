@@ -246,7 +246,10 @@ fn sources(ports: [u8; 32], isn_key: [u8; 32]) -> Config {
         HardwareAddress::Ethernet(CLIENT_MAC),
         fictionet_core::IsnKey::new(isn_key),
         fictionet_core::PortSource::new(ports),
-        fictionet_core::NdSource::new([3; 32]),
+        fictionet_net::iface::LinkSources {
+            nd: fictionet_core::NdSource::new([3; 32]),
+            dad: fictionet_core::DadSource::new([6; 32]),
+        },
         fictionet_core::DhcpSource::new([4; 32]),
         fictionet_core::DnsSource::new([5; 32]),
     )

@@ -108,6 +108,7 @@ theorem synAck_bare_after {lwB : PoolProofs.Lawful bR bM} (lwE : PoolProofs.Lawf
     (ackSet : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (good : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (echoOk : TcpEffect.echoesUnsent c seg.stamps = false)
     (accepts : ((c.send.una < ack) && (ack <= c.send.max)) = true)
     (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
@@ -130,7 +131,7 @@ theorem synAck_bare_after {lwB : PoolProofs.Lawful bR bM} (lwE : PoolProofs.Lawf
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, markerKept, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg
-      bytes shift ack ackSet lifted good accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
+      bytes shift ack ackSet lifted good echoOk accepts noRst synSet room shiftOk hrfin0 hearly0 far hwf
       hlt hfit hrun
   have hafter : after = offered := by
     unfold TcpLayerTopHandshakeSynSentEstText.SynAckTextStage at stage
@@ -353,7 +354,8 @@ theorem recvOk_synAck_rttm (net : Network) (cfg : LocalConfig) (a : Agreed) (p :
     (hack : x.seg.header.flags.ack = true)
     (hrec : Received net x.bytes (.accept x.seg))
     (hadmit : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false)
-    (hts : OptionChoice (x.seg.tsValues.map Prod.fst) x.d.tsVal) :
+    (hts : OptionChoice (x.seg.tsValues.map Prod.fst) x.d.tsVal)
+    (hnoUnsent : cfg.checkSynSentTsEcho = true → synSentUnsentEcho cfg p x = false) :
     RecvOk net cfg a p x := by
   have hps := TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp
   have hsy := TcpLayerTopHandshakeSynSentRecv.synced_false_of_peerSyn_none (a := a) hps
@@ -385,8 +387,11 @@ theorem recvOk_synAck_rttm (net : Network) (cfg : LocalConfig) (a : Agreed) (p :
     unfold ActionOk
     rw [hph]
     dsimp only
-    rw [ite_eq_right (by simp [hrst]), ite_eq_right hgood, ite_eq_right (by simp [hrst]),
-      ite_eq_left hsyn]
+    have hnotUnsent : ¬ (cfg.checkSynSentTsEcho = true ∧ x.seg.header.flags.ack = true ∧
+        synSentUnsentEcho cfg p x = true) :=
+      synSentUnsentEcho_guard_false hnoUnsent
+    rw [ite_eq_right (by simp [hrst]), ite_eq_right hgood, ite_eq_right hnotUnsent,
+      ite_eq_right (by simp [hrst]), ite_eq_left hsyn]
     exact Or.inl hact
 
 variable {M Bf Rn Rw Ow : Type}
@@ -510,14 +515,16 @@ def SynAckReactOk : Prop :=
 set and acceptable (`SND.UNA < SEG.ACK =< SND.NXT`), no RST, a SYN, a
 nonzero effective send MSS, and no URG, text or FIN (RFC 9293 section
 3.10.7.3). -/
-def SynSentSynAckBareGuard (mem : memory.Memory M Bf Rn Rw Ow)
+def SynSentSynAckBareGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
     (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) (bytes : Slice U8) :
     Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true ∧
   (∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
-    ((ack <= row.send.iss) || (ack > row.send.max)) = false) ∧
+    (((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row time
+        (decoded.options.timestamps.map fun ts => (ts.value, ts.echo))) = false) ∧
   (∃ v : U64, arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss

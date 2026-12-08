@@ -97,8 +97,7 @@ theorem emit_ns_spec
       destination := dst,
       «to» := toMac,
       option := .Source,
-      anycast_at := .Never,
-      target_link := .Known }
+      anycast_at := .Never }
   have hdst_ok : _root_.Link.Nd.isUnspecified (ip6Of dst) = false ∧
       _root_.Link.Nd.isLoopback (ip6Of dst) = false ∧
       (ip6Of dst = _root_.Link.Nd.solicitedNode (ip6Of n.address) ∨ ip6Of dst = ip6Of n.address) ∧
@@ -124,7 +123,7 @@ theorem emit_ns_spec
         fun hm => by rw [isMulticast_ip6Of, decide_eq_true_eq] at hm; exact False.elim (hnm hm)⟩
     | _ => exact False.elim hact_props
   obtain ⟨out1, sl, back, sl1, icmp, r, hout1, hidx_sl, hsl1, hout'_len, hrdst, hrsrc, hrtag, hencEth⟩ :=
-    ndwire_write_eth_parts inv msg out .none
+    ndwire_write_eth_parts inv msg out .none s.address (fun _ => rfl)
       (by simp [msg, LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen, hlen])
       hdst_ok.2.2.2
       (fun h => by simp [msg] at h)
@@ -289,7 +288,7 @@ theorem emit_ns_spec
           case activeCountLt =>
             have hac : activeCount s'.nd.cache.val = activeCount s.nd.cache.val := by
               rw [hc'split, hcsplit]; simp only [activeCount, List.countP_append, List.countP_cons, n']
-            rw [hac]; exact inv.active_count_lt
+            rw [hac]; exact inv.active_count_le
           case cacheNodup =>
             intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
             dsimp only [s'] at hn1 hn2
@@ -466,8 +465,7 @@ theorem emit_rs_spec
       destination := nd.ALL_ROUTERS,
       «to» := macArr,
       option := opt,
-      anycast_at := .Never,
-      target_link := .Known }
+      anycast_at := .Never }
   have hwf := sender_wellFormed inv
   have hsrc_ok : (q.nd.sender c).assigned (ip6Of src) ∨
       (_root_.Link.Nd.isUnspecified (ip6Of src) = true ∧ ¬ ∃ a, (q.nd.sender c).assigned a) := by
@@ -489,7 +487,7 @@ theorem emit_rs_spec
     by_cases h0 : src = 0#u128 <;>
       simp [h0, LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen, optLen]
   obtain ⟨out1, sl, back, sl1, icmp, r, hout1, hidx_sl, hsl1, hout'_len, hrdst, hrsrc, hrtag, hencEth⟩ :=
-    ndwire_write_eth_parts inv msg out .none hlen_msg
+    ndwire_write_eth_parts inv msg out .none s.address (fun _ => rfl) hlen_msg
       (fun _ => hmacArr_eq)
       (fun h => by dsimp only [msg, opt] at h; split at h <;> cases h)
       (by

@@ -43,9 +43,13 @@ def discovery.Link.confirm6
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp)
   := do
-  let before ← nd.Nd.entry memoryMemoryInst self.nd confirm.neighbor
-  let (after1, actions) ← nd.nud_step before nd.Event.UpperConfirm
-  discovery.Link.apply6 memoryMemoryInst self now confirm.neighbor after1
-    actions discovery.Confirmed.Yes
+  let b ← Link.ipv6_disabled memoryMemoryInst self
+  if b
+  then ok self
+  else
+    let before ← nd.Nd.entry memoryMemoryInst self.nd confirm.neighbor
+    let (after1, actions) ← nd.nud_step before nd.Event.UpperConfirm
+    discovery.Link.apply6 memoryMemoryInst self now confirm.neighbor after1
+      actions discovery.Confirmed.Yes
 
 end fictionet_layer_link

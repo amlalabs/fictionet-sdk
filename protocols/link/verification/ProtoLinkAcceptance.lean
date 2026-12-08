@@ -308,7 +308,7 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     subst hr
     obtain ⟨H, os, he, -⟩ := hm
     simp at he)
-  (pin := 17231703771528480486)
+  (pin := 828647045330424799)
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
@@ -503,7 +503,9 @@ codec):
   Link.Eth.padLengthOk => LinkRfc.eth_encode_rfc
   Link.Eth.ZeroPadded => LinkRfc.eth_encode_rfc
   Link.Eth.EncodesFor => LinkRfc.eth_encode_rfc
+  Link.Eth.EncodesUpTo => not covered
   Link.Eth.Ipv4Encodes => LinkRfc.eth_encode_rfc
+  Link.Eth.Ipv4EncodesUpTo => not covered
   Link.Nd.maskPrefix => LinkRfc.nd_receive_rfc
   Link.Nd.bodyOf => LinkRfc.nd_receive_rfc
   Link.Nd.kindOf => LinkRfc.nd_receive_rfc
@@ -518,8 +520,10 @@ codec):
   Link.Eth.crcBits => LinkRfc.eth_decode_with_fcs_rfc
   Link.Eth.fcsOctets => LinkRfc.eth_fcs_rfc
   Link.Nd.Encodes => LinkRfc.nd_put_message_rfc
+  Link.Nd.EncodesUpTo => not covered
   Link.Nd.NoLinkLocalPrefix => LinkRows.nd_option_no_link_local_prefix_rfc
   Link.Nd.Receives => LinkRfc.nd_receive_rfc
+  Link.Nd.ReceivesConfiguredFor => LinkRfc.nd_receive_rfc
   Link.Nd.RedirectQuote => LinkRows.nd_option_redirect_quote_rfc
   Link.Nd.Rejects => LinkRfc.nd_rejects_rfc
   Link.Nd.Valid => LinkRfc.nd_rejects_rfc

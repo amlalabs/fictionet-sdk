@@ -202,7 +202,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     ∃ o s' es, linkLayer.prepare s now = ok (o, s') ∧
       TopRel c s' (l ++ es) h ∧
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
-      (∀ hd, o = some hd → hd.len.val ≤ 1514 ∧ hd.len.val ≤ 1514 ∧
+      (∀ hd, o = some hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) ∧
         (∀ out : Slice U8, out.length = hd.len.val →
@@ -300,11 +300,9 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         s3.now = now1 ∧
         (∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
           (∀ t0 : U64, out.anycast_at = .At t0 → s3.now.val ≤ t0.val + 1000) ∧
-          (out.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
-            ∃ en, q3.nd.cache (ip6Of out.destination) = some en ∧
-              en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out.to)) ∧
-          (s3.due = core.num.U64.MAX → s3.owed_up_len = 0#usize → out.target_link = .Resolve →
-            ∃ n ∈ s3.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination)) ∧
+          (_root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
+            ∀ en mac, q3.nd.cache (ip6Of out.destination) = some en →
+              en.reach ≠ .incomplete → en.linkAddr = some mac → macOf out.to = mac)) ∧
         (s3.due.val ≤ s3.now.val → discovery.Link.next_due Mem s3 = ok core.num.U64.MAX →
           s3.owed_len.val = 0 ∨ s3.due = core.num.U64.MAX) := by
     by_cases hpos_o : s2.owed_len > 0#usize
@@ -400,7 +398,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       ∃ o s_out es_out, linkLayer.prepare s now = ok (o, s_out) ∧
         TopRel c s_out (l ++ es_out) h ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_out ∧
-        (∀ hd, o = some hd → hd.len.val ≤ 1514 ∧ hd.len.val ≤ 1514 ∧
+        (∀ hd, o = some hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es_out
             ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) ∧
           (∀ out : Slice U8, out.length = hd.len.val →
@@ -460,55 +458,19 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       rw [← hnow1_val, ← hs'_now] at hcl_now ⊢
       exact deps.prepare_none_not_overdue now inv hcap invf hprep_eq hcl_now
     · intro w hw hw_max hrec
-      have hs'_due_up : s'.due = core.num.U64.MAX ∧ s'.owed_up_len = 0#usize := by
-        obtain ⟨off, w', wake_eval_post⟩ :=
-          LinkLayerProgress.wake_eval s' invf.owed_start_lt invf.owed_len_le
-        have hw' := wake_eval_post.wake_run
-        have hw'_eq := wake_eval_post.wake_eq
-        rw [hw, ok.injEq] at hw'; subst hw'
-        have hnat := u64_max_nat; have hmax := u64_max_val
-        rw [hw'_eq] at hw_max
-        split at hw_max
-        · change (0 : Nat) = U64.max at hw_max; omega
-        · rename_i hnot_or
-          have hup0 : s'.owed_up_len = 0#usize := by
-            simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hnot_or
-            apply UScalar.eq_of_val_eq
-            have h0v : (0#usize).val = 0 := rfl
-            have : ¬ (0 < s'.owed_up_len.val) := fun h => hnot_or.2 (by scalar_tac)
-            omega
-          refine ⟨?_, hup0⟩
-          split at hw_max
-          · rename_i hlt_a
-            have hlt_v : s'.arp_due.val < s'.due.val := hlt_a
-            have hbd : s'.due.val ≤ U64.max := by have := s'.due.hBounds; simp [UScalarTy.numBits] at *; omega
-            omega
-          · exact UScalar.eq_of_val_eq (by rw [hw_max, hmax])
-      have hs3_up0 : s3.owed_up_len = 0#usize := by
-        apply UScalar.eq_of_val_eq
-        have hle := hs'_owed.2.2.2.2.1
-        have h0 : s'.owed_up_len.val = 0 := by rw [hs'_due_up.2]; rfl
-        have h0v : (0#usize).val = 0 := rfl
-        omega
-      apply LinkLayerProgress.quiescent_finished_of_pruned invf (runs_append hrun hrun_all) hw hw_max _ hfreshf hrec
-      intro out hm hres
-      rw [hs'_owed.1, hs'_owed.2.1, hs'_owed.2.2.1] at hm
-      rw [hs'_owed.2.2.2.1]
-      rcases hs'_owed.2.2.2.2.2 hs'_due_up.1 with how0 | hs3_max
-      · rw [how0, ringElems_zero] at hm; cases hm
-      · exact (hpruned3 out hm).2.2 hs3_max hs3_up0 hres
+      exact LinkLayerProgress.quiescent_finished invf (runs_append hrun hrun_all) hw hw_max hfreshf hrec
   let arpParts {emission : ArrayLink} {state : _root_.Link.Calls.State}
       {events : List _root_.Link.Calls.Ev}
       (rel : TopRel c emission (l ++ events) h)
       (valid : StateInv c emission state) (clock : emission.now = now1)
-      (ready : discovery.Link.ready_owed_offset Mem emission = ok emission.owed_len)
+      (ready : emission.owed_len = 0#usize)
       (noNd : discovery.Link.nd_ready_len Mem emission emission.now = ok 0#usize)
       (recheck : Link.request_header Mem emission = ok (some ⟨MIN_FRAME, (), 0#usize⟩, emission))
       (index : Usize) (wanted : Link.wanted Mem emission emission.now = ok index)
       (within : index.val < 8) := by
     have heldClock : min now.val (U64.max - 1) ≤ emission.now.val := by rw [clock]; exact hnow_le_now1
     have frameLength : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
-    have output := arp_output_at valid now heldClock ready noNd recheck
+    have output := arp_output_at valid.own_len_le now heldClock ready noNd recheck
     exact hbuild_emit_unsent ⟨MIN_FRAME, (), 0#usize⟩ rel (by dsimp only; omega)
       (fun refusal scratch back scratchRead final out emitted => by
         rw [output.2 refusal scratch back scratchRead, emitted, Std.bind_ok]
@@ -545,15 +507,9 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         exact ⟨final, data, log, post, emitted, by rwa [frameLength], run, below, above, up, down,
           fun ev has => (times ev has).imp id (fun atEv => by rwa [atNow]),
           postValid, sol, clock', by rwa [atNow], noDadFrames⟩)
-  -- Step 4: `ready_owed_offset`
-  obtain ⟨ready, ready_owed_offset_post⟩ :=
-    LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
-  have hready := ready_owed_offset_post.off_run
-  have hready_le := ready_owed_offset_post.le
-  have hready_prev := ready_owed_offset_post.ready_all
-  have hready_at := ready_owed_offset_post.at_off
-  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 ready :=
-    { advance := advance_spec s now, timers := htm, prune := hpr, ready := hready }
+  -- Step 4: settle and branch on `s3.owed_len = 0#usize`
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
+    { advance := advance_spec s now, timers := htm, prune := hpr }
   have hadv3 : fictionet_layer_link.Link.advance Mem s3 now = ok s3 := by
     rw [advance_spec]
     have hnot : ¬ (callNow now > s3.now) := by
@@ -561,7 +517,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hlt : s3.now.val < (callNow now).val := h
       rw [hs3_now, callNow_val] at hlt; omega
     simp only [hnot, ↓reduceIte]
-  by_cases hreq_eq : ready = s3.owed_len
+  by_cases hreq_eq : s3.owed_len = 0#usize
   · -- Branch A: no owed frame ready; check `nd_ready_len` then `request_header`
     by_cases hge_due : s1.now >= s3.due
     · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
@@ -595,10 +551,11 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len := by
           rw [hs3_now]; exact hlen_ok
         have hnow_le3 : min now.val (U64.max - 1) ≤ s3.now.val := by rw [hs3_now]; exact hnow_le_now1
+        have h1280 : 1280 ≤ c.station.deviceMtu := by rw [inv3.station_device_mtu_eq]; exact inv3.device_mtu_bounds.1
         by_cases hdr : ∃ dad, discovery.Link.ready_dad Mem s3 s3.now = ok dad ∧ dad.val < s3.nd.own_len.val
         · obtain ⟨dad, hdad, hdlt⟩ := hdr
           obtain ⟨hemit_part, hunsent_part⟩ :=
-            a1_dad_parts hrel_h hadv3 hready hreq_eq hlen_s3 hlen_pos hnow_le3 hdad hdlt
+            a1_dad_parts hrel_h hadv3 hreq_eq hlen_s3 hlen_pos hnow_le3 hdad hdlt
           exact ⟨by dsimp only [hd_nd]; omega, by dsimp only [hd_nd]; omega, hon, hemit_part, hunsent_part,
             hdef_of hrel_h⟩
         obtain ⟨hemit_part, hunsent_part⟩ := hbuild_emit_unsent hd_nd hrel_h (by dsimp only [hd_nd]; omega)
@@ -609,10 +566,10 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               intro h; exact hdr ⟨dad, hdad, h⟩
             change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = _
             unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
-            rw [hadv3, Std.bind_ok, hready, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hreq_eq),
+            rw [hadv3, Std.bind_ok, ite_eq_left hreq_eq,
               hdad, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hnlt)]
             unfold fictionet_layer_link.Link.drop_unsent
-            rw [ite_eq_left_of_eq_true _ _ (eq_true hreq_eq),
+            rw [ite_eq_left hreq_eq,
               hlen_s3, Std.bind_ok, ite_eq_left_of_eq_true _ _ (eq_true hlen_pos)]
             have hle_scr : len ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
               have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
@@ -627,7 +584,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             rw [hemit_now, Std.bind_ok]; rfl)
           (fun q_r _ inv_r hsol_r _ out hout_len => by
             obtain ⟨s'', out', es_w, q'', a1_emit_core_post⟩ :=
-              a1_emit_core inv_r hsol_r hadv3 hready hreq_eq hlen_s3 hlen_pos
+              a1_emit_core inv_r hsol_r hadv3 hreq_eq hlen_s3 hlen_pos
                 (Nat.max_eq_left hnow_le3) out hout_len
             have h1 := a1_emit_core_post.run
             have h2 := a1_emit_core_post.out_len
@@ -717,12 +674,9 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 omega
               rw [stateClock, ← hs3_now]
               exact nd_ready_len_zero_of_nd s3 s4 s3.now (by rw [fields]) inv3.own_len_le original
-            have owedRead : discovery.Link.ready_owed_offset Mem s4 = ok s4.owed_len := by
-              unfold discovery.Link.ready_owed_offset at hready ⊢
-              rw [fields]
-              simpa only [hreq_eq] using hready
+            have owedRead : s4.owed_len = 0#usize := by rw [fields]; exact hreq_eq
             obtain ⟨emit, unsent⟩ := arpParts link inv4 stateClock owedRead noNd repeated index wanted within
-            have fits : MIN_FRAME.val ≤ 1514 := by simp [MIN_FRAME]
+            have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [MIN_FRAME]
             exact ⟨fits, fits, onTime, emit, unsent, hdef_of link⟩
     · -- Branch A3: `s1.now < s3.due`, check `arp_due` / `request_header`
       by_cases hlt_arp : s1.now < s3.arp_due
@@ -789,45 +743,36 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               exact nd_ready_len_zero_of_lt_due inv3 hsol3 future length output
             rw [stateClock, ← hs3_now]
             exact nd_ready_len_zero_of_nd s3 s4 s3.now (by rw [fields]) inv3.own_len_le original
-          have owedRead : discovery.Link.ready_owed_offset Mem s4 = ok s4.owed_len := by
-            unfold discovery.Link.ready_owed_offset at hready ⊢
-            rw [fields]
-            simpa only [hreq_eq] using hready
+          have owedRead : s4.owed_len = 0#usize := by rw [fields]; exact hreq_eq
           obtain ⟨emit, unsent⟩ := arpParts link inv4 stateClock owedRead noNd repeated index wanted within
-          have fits : MIN_FRAME.val ≤ 1514 := by simp [MIN_FRAME]
+          have fits : MIN_FRAME.val ≤ max 60 (14 + c.station.deviceMtu) := by simp [MIN_FRAME]
           exact ⟨fits, fits, onTime, emit, unsent, hdef_of link⟩
-  · -- Branch B: `ready < s3.owed_len`, emit queued ARP reply or queued ND NA!
-    have hready_lt : ready.val < s3.owed_len.val := by
-      have : ready.val ≠ s3.owed_len.val := fun e => hreq_eq (UScalar.eq_of_val_eq e); omega
-    have h8 : s3.owed.to_slice.len = 8#usize :=
-      UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s3.owed.property])
-    have hidx_spec : ∃ idx : Usize, ring_at s3.owed_start ready 8#usize = ok idx ∧
-        idx.val = (s3.owed_start.val + ready.val) % 8 ∧ idx.val < 8 := by
-      have h8v : (8#usize).val = 8 := rfl
-      obtain ⟨idx, hidx, hidxv⟩ := ring_at_spec s3.owed_start ready 8#usize
-        (by rw [h8v]; exact inv3.owed_start_lt)
-        (by rw [h8v]; have := inv3.owed_len_le; omega) (by decide)
-      rw [h8v] at hidxv
-      exact ⟨idx, hidx, hidxv, by rw [hidxv]; exact Nat.mod_lt _ (show 0 < 8 by decide)⟩
-    obtain ⟨idx, hidx, hidx_mod, hidx_lt⟩ := hidx_spec
-    have hidx_len : idx.val < s3.owed.to_slice.length := by
+  · -- Branch B: `s3.owed_len ≠ 0#usize`, emit queued ARP reply or queued ND NA!
+    have hready_lt : (0#usize).val < s3.owed_len.val := by
+      have : s3.owed_len.val ≠ 0 := fun e => hreq_eq (UScalar.eq_of_val_eq e); change 0 < s3.owed_len.val; omega
+    have hidx_lt : s3.owed_start.val < 8 := inv3.owed_start_lt
+    have hidx_len : s3.owed_start.val < s3.owed.to_slice.length := by
       rw [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt
     obtain ⟨item, hitem_ok, hitem_v⟩ := LinkStationSend.ok_of_spec
-      (Slice.index_usize_spec s3.owed.to_slice idx hidx_len)
+      (Slice.index_usize_spec s3.owed.to_slice s3.owed_start hidx_len)
     obtain ⟨n_len, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
     have hn_ok := owed_len_of_post.run
-    have hn_le1514 := owed_len_of_post.len_le
+    have hn_le : n_len.val ≤ max 60 (14 + c.station.deviceMtu) := by
+      have h102 := owed_len_of_post.len_le
+      have h1280 : 1280 ≤ c.station.deviceMtu := by rw [inv.station_device_mtu_eq]; exact inv.device_mtu_bounds.1
+      omega
     have hn_arp := owed_len_of_post.arp_len
     have hn_nd := owed_len_of_post.nd_len
     have hprep_ow : linkLayer.prepare s now =
         ok (some { len := n_len, requested := (), least := 0#usize }, s3) :=
       (LinkEffect.prepare_effect Mem s now _ _).mpr
-        (.owed settle hreq_eq (mem_owed_ref s3.owed) (by rw [h8]; exact hidx) hitem_ok hn_ok)
-    have hring_get : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8)[ready.val]? = some item := by
+        (.owed settle hreq_eq (mem_owed_ref s3.owed) hitem_ok hn_ok)
+    have hring_get : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8)[0]? = some item := by
       unfold ringElems
-      rw [List.getElem?_map, List.getElem?_range hready_lt, Option.map_some]
+      rw [List.getElem?_map, List.getElem?_range (by simpa using hready_lt), Option.map_some]
       congr 1
-      rw [← hidx_mod, LinkStationSend.getD_eq _ _ _ (by rw [s3.owed.property]; exact hidx_lt)]
+      rw [Nat.add_zero, Nat.mod_eq_of_lt hidx_lt,
+        LinkStationSend.getD_eq _ _ _ (by rw [s3.owed.property]; exact hidx_lt)]
       simpa [Array.val_to_slice] using hitem_v.symm
     obtain ⟨es_all, qf, finish_topRel_post⟩ :=
       finish_topRel hrun hkept inv hrun13 (now := now) (xs := [])
@@ -862,11 +807,11 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (fun f s_scr back hscr s'' out' hemit => by
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = _
         unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent
-        rw [hadv3, Std.bind_ok, hready, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hreq_eq)]
+        rw [hadv3, Std.bind_ok, ite_eq_right hreq_eq]
         unfold fictionet_layer_link.Link.drop_unsent
-        rw [ite_eq_right_of_eq_false _ _ (eq_false hreq_eq), mem_owed_ref, Std.bind_ok]
+        rw [ite_eq_right hreq_eq, mem_owed_ref, Std.bind_ok]
         dsimp only
-        rw [h8, hidx, Std.bind_ok, hitem_ok, Std.bind_ok, hn_ok, Std.bind_ok]
+        rw [hitem_ok, Std.bind_ok, hn_ok, Std.bind_ok]
         have hle_scr : n_len ≤ Slice.len (Array.repeat 96#usize 0#u8).to_slice := by
           have : (Slice.len (Array.repeat 96#usize 0#u8).to_slice).val = 96 := by
             simp [Slice.len, Array.val_to_slice, Array.repeat_val]
@@ -887,49 +832,31 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
           have hout60 : out.val.length = 60 := by rw [← h60, ← hn60]; exact hout_len
           obtain ⟨item', s'', pop_owed_post⟩ :=
-            pop_owed_spec s3 ready inv_r.owed_start_lt inv_r.owed_len_le hready_lt
+            pop_owed_spec s3 0#usize inv_r.owed_start_lt inv_r.owed_len_le hready_lt
           have hpop := pop_owed_post.run
           have hs''_st := pop_owed_post.owed_start_lt
           have hs''_len := pop_owed_post.owed_len_dec
           have hs''_eq := pop_owed_post.frame
           have hsplit := pop_owed_post.split
           have hring'' := pop_owed_post.ring
+          have h0v : (0#usize).val = 0 := rfl
+          rw [h0v] at hsplit hring''
           have hitem'_eq : item' = .Arp arp := by
-            have hrl : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).length = s3.owed_len.val := by
-              simp [ringElems]
-            have h1 := congrArg (fun l => l[ready.val]?) hsplit
-            rw [List.getElem?_append_right (by rw [List.length_take]; omega),
-              List.length_take, Nat.min_eq_left (by omega), Nat.sub_self] at h1
-            simp only [List.getElem?_cons_zero] at h1
+            have h1 := congrArg (fun l => l[0]?) hsplit
+            simp only [List.take_zero, List.nil_append, List.getElem?_cons_zero] at h1
             rw [hring_get, hitem_case] at h1; exact Option.some.inj h1.symm
           subst hitem'_eq
-          have htake_no_arp : owedArps ((ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).take ready.val) = [] := by
-            unfold owedArps
-            rw [List.filterMap_eq_nil_iff]
-            intro x hx
-            obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-            have hj_lt : j < ready.val := by rw [List.length_take] at hj; omega
-            obtain ⟨out_j, hj_get, -⟩ := hready_prev j hj_lt
-            have hget_take : ((ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).take ready.val)[j]? = some (.Nd out_j) := by
-              rw [List.getElem?_take_of_lt hj_lt]; exact hj_get
-            rw [List.getElem?_eq_getElem hj] at hget_take
-            have heq_j : ((ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).take ready.val)[j] = .Nd out_j :=
-              Option.some.inj hget_take
-            rw [heq_j]
           have howed_arps_split : owedArps (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8) =
-              arp :: owedArps ((ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).drop (ready.val + 1)) := by
+              arp :: owedArps ((ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).drop 1) := by
             conv_lhs => rw [hsplit]
-            unfold owedArps at htake_no_arp ⊢
-            rw [List.filterMap_append, htake_no_arp, List.nil_append, List.filterMap_cons]
+            simp [owedArps]
           have howed_arps'' : owedArps (ringElems s''.owed.val s''.owed_start.val s''.owed_len.val 8) =
-              owedArps ((ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).drop (ready.val + 1)) := by
-            rw [hring'']
-            unfold owedArps at htake_no_arp ⊢
-            rw [List.filterMap_append, htake_no_arp, List.nil_append]
+              owedArps ((ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8).drop 1) := by
+            rw [hring'']; simp [owedArps]
           have howed_nds'' : owedNds (ringElems s''.owed.val s''.owed_start.val s''.owed_len.val 8) =
               owedNds (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8) := by
             rw [hring'']; conv_rhs => rw [hsplit]
-            simp [owedNds, List.filterMap_append]
+            simp [owedNds]
           have hrel_arp := inv_r.owed_arp_rel
           rw [howed_arps_split] at hrel_arp
           cases hq_ow : q_r.arp.owed with
@@ -977,8 +904,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
               have hemit : linkLayer.emit s3 now out = ok (s'', out') := by
                 change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s3 now out = _
                 unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-                rw [hadv3, Std.bind_ok, hready, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hreq_eq),
-                  hpop, Std.bind_ok]
+                rw [hadv3, Std.bind_ok, ite_eq_right hreq_eq, hpop, Std.bind_ok]
                 change (do let out1 ← Link.write_arp Mem s'' arp out; ok (s'', out1)) = ok (s'', out')
                 have hwa'' : Link.write_arp Mem s'' arp out = ok out' := by
                   unfold Link.write_arp at hwa ⊢; rw [hs''_addr]; exact hwa
@@ -999,23 +925,14 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 fun e he _ t a opts ip icmp r w heq => by
                   simp only [List.mem_singleton] at he; subst he; simp [ev] at heq⟩
         | Nd out_nd =>
-          have hring_nd : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8)[ready.val]? = some (.Nd out_nd) := by
+          have hring_nd : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8)[0]? = some (.Nd out_nd) := by
             rwa [hitem_case] at hring_get
-          have hknown : out_nd.target_link = .Known := by
-            have h := hready_at hready_lt
-            rw [hring_nd] at h; exact h
           have hmem_nd : Owed.Nd out_nd ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 :=
             List.mem_of_getElem? hring_nd
-          obtain ⟨hany, hunic, -⟩ := hpruned3 out_nd hmem_nd
-          have hcache_eq : ∀ a, q_r.nd.cache a = q3.nd.cache a := fun a => by
-            rw [inv_r.cache_eq, inv3.cache_eq]
-          have hunic_r : _root_.Link.Nd.isMulticast (ip6Of out_nd.destination) = false →
-              ∃ en, q_r.nd.cache (ip6Of out_nd.destination) = some en ∧
-                en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out_nd.to) := by
-            intro hnmc; rw [hcache_eq]; exact hunic hknown hnmc
+          have hany := (hpruned3 out_nd hmem_nd).1
           obtain ⟨pl, hpl, hn_val⟩ := hn_nd out_nd hitem_case
           obtain ⟨s'', out', sol, reply, opts, ip, icmp, r, q'', owed_na_emit_post⟩ :=
-            LinkLayerNdWire.owed_na_emit_spec inv_r ready out hready_lt out_nd hring_nd hknown hany hunic_r
+            LinkLayerNdWire.owed_na_emit_spec inv_r 0#usize out hready_lt out_nd hring_nd hany
               ⟨pl, hpl, by rw [← hn_val]; exact hout_len⟩
           have hpop := owed_na_emit_post.pop
           have hwrite := owed_na_emit_post.write
@@ -1023,7 +940,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           have hstep_na := owed_na_emit_post.step
           have inv'' := owed_na_emit_post.inv
           obtain ⟨_, s''_p, pop_owed_post⟩ :=
-            pop_owed_spec s3 ready inv_r.owed_start_lt inv_r.owed_len_le hready_lt
+            pop_owed_spec s3 0#usize inv_r.owed_start_lt inv_r.owed_len_le hready_lt
           have hpop_p := pop_owed_post.run
           have hs''_eq := pop_owed_post.frame
           rw [hpop, ok.injEq, Prod.mk.injEq] at hpop_p
@@ -1032,8 +949,7 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           have hemit : linkLayer.emit s3 now out = ok (s'', out') := by
             change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit Mem s3 now out = _
             unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit
-            rw [hadv3, Std.bind_ok, hready, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hreq_eq),
-              hpop, Std.bind_ok]
+            rw [hadv3, Std.bind_ok, ite_eq_right hreq_eq, hpop, Std.bind_ok]
             have haddr_eq : s''.address = s3.address := by rw [hs''_eq]
             change (do let out1 ← write_header out out_nd.to s''.address IPV6; let (s_sl, index_mut_back) ← core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice U8) out1 { start := HEADER }; let s1 ← ndwire.write out_nd s''.address s_sl; ok (s'', index_mut_back s1)) = ok (s'', out')
             rw [haddr_eq]
@@ -1074,6 +990,6 @@ theorem link_prepare_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             by rw [hmax_s3]; exact hclean_na,
             fun e he _ t a opts ip icmp r w heq => by
               simp only [List.mem_singleton] at he; subst he; simp [ev] at heq⟩)
-    exact ⟨hn_le1514, hn_le1514, hon, hemit_part, hunsent_part, hdef_of hrel_h⟩
+    exact ⟨hn_le, hn_le, hon, hemit_part, hunsent_part, hdef_of hrel_h⟩
 
 end LinkLayerTop

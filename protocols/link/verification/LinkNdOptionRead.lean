@@ -91,11 +91,11 @@ theorem option_sized_spec (h : ndp.Header) (o : ndp.NdOption) (start : Usize) (k
     ∃ r, ndp.option_sized false h o start k u = ok r ∧
       (u.val = 0 → r = .Err .OptionLength) ∧
       (u.val ≠ 0 → ¬ LinkNdFacts.LengthForm k.val u.val →
-        (LinkNdOptions.headerKind h).uses.contains k.val = true → r = .Err .OptionLength) ∧
+        ((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val = true → r = .Err .OptionLength) ∧
       (u.val ≠ 0 → LinkNdFacts.LengthForm k.val u.val →
         ∃ sized size, r = .Ok (sized, size) ∧ size.val = 8 * u.val ∧ Spanned start size.val o sized) ∧
       (u.val ≠ 0 → ¬ LinkNdFacts.LengthForm k.val u.val →
-        (LinkNdOptions.headerKind h).uses.contains k.val = false →
+        ((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val = false →
         ∃ sized size, r = .Ok (sized, size) ∧ size.val = 8 * u.val ∧
           Spanned start size.val (.Unknown k parse.Span.EMPTY) sized) := by
   obtain ⟨m, hm, hmv⟩ := checked_mul8 u
@@ -116,10 +116,10 @@ theorem option_sized_spec (h : ndp.Header) (o : ndp.NdOption) (start : Usize) (k
   · cases o <;>
       simp [hz, hs, Library.result_branch_ok, lift, hm, core.option.Option.ok_or, he, hs8, hs2,
         Spanned, hmv, hev, hs8v, hs2v, v8, v2]
-  · by_cases hus : (LinkNdOptions.headerKind h).uses.contains k.val = true
-    · have hus2 : k.val ∈ (LinkNdOptions.headerKind h).uses := by simpa using hus
+  · by_cases hus : ((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val = true
+    · have hus2 : k.val ∈ (LinkNdOptions.headerKind h).usesWithNonce true := by simpa using hus
       simp [hz, hs, hus2, Library.result_branch_err, Library.result_residual_same]
-    · have hus' : k.val ∉ (LinkNdOptions.headerKind h).uses := by simpa using hus
+    · have hus' : k.val ∉ (LinkNdOptions.headerKind h).usesWithNonce true := by simpa using hus
       simp [hz, hs, hus', Library.result_branch_ok, lift, hm, core.option.Option.ok_or, he, hs2,
         Spanned, hmv, hev, hs2v, v2]
 
@@ -162,7 +162,7 @@ theorem option_sized_size (h : ndp.Header) (o : ndp.NdOption) (start : Usize) (k
       simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at he
       rw [← he.2] at hsz
       exact ⟨hsz, hz⟩
-    · cases hus : (LinkNdOptions.headerKind h).uses.contains k.val
+    · cases hus : ((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val
       · obtain ⟨sized', size', he, hsz, -⟩ := h3 hz hs hus
         simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at he
         rw [← he.2] at hsz
@@ -322,24 +322,23 @@ theorem roleEq_host (r : Link.Nd.Role) :
   cases r <;> rfl
 
 /-- `deliver_option` delivers exactly the options the message uses that
-the receiver must not ignore (RFC 4861 section 6.3.4, RFC 4862 section
-5.5.3 b, RFC 2464 section 2: `Link.Nd.mustIgnore`). -/
+the receiver must not ignore (`Link.Nd.mustIgnoreConfigured`). -/
 theorem deliver_spec (rx : Link.Nd.Receiver) (h : ndp.Header) (o : ndp.NdOption)
     (mtu : Option U32) (hmtu : mtu.map (fun x => x.val) = rx.configuredMtu) (D : List U8) :
     ndp.deliver_option h o (LinkNdHeader.roleView rx.role) mtu =
-      ok ((LinkNdOptions.headerKind h).uses.contains (LinkNdOptions.optionNumber o) &&
-        !Link.Nd.mustIgnore rx (meaning D o)) := by
+      ok (((LinkNdOptions.headerKind h).usesWithNonce true).contains (LinkNdOptions.optionNumber o) &&
+        !Link.Nd.mustIgnoreConfigured rx (meaning D o)) := by
   obtain ⟨t, ht, htv⟩ := LinkNdOptions.option_type_spec o
   unfold ndp.deliver_option
   rw [ht, bind_ok, LinkNdOptions.uses_option_spec, bind_ok, htv]
-  cases huse : (LinkNdOptions.headerKind h).uses.contains (LinkNdOptions.optionNumber o)
+  cases huse : ((LinkNdOptions.headerKind h).usesWithNonce true).contains (LinkNdOptions.optionNumber o)
   · simp
   · simp only [↓reduceIte, Bool.true_and]
     cases o with
-    | SourceLinkLayer _ => simp [meaning, Link.Nd.mustIgnore]
-    | TargetLinkLayer _ => simp [meaning, Link.Nd.mustIgnore]
-    | RedirectedHeader _ => simp [meaning, Link.Nd.mustIgnore]
-    | Unknown _ _ => simp [meaning, Link.Nd.mustIgnore]
+    | SourceLinkLayer _ => simp [meaning, Link.Nd.mustIgnoreConfigured]
+    | TargetLinkLayer _ => simp [meaning, Link.Nd.mustIgnoreConfigured]
+    | RedirectedHeader _ => simp [meaning, Link.Nd.mustIgnoreConfigured]
+    | Unknown _ _ => simp [meaning, Link.Nd.mustIgnoreConfigured]
     | PrefixInformation p =>
       obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (U128.ShiftRight_IScalar_spec p.prefix
         (118#i32 : I32) (by decide) (by decide))
@@ -362,7 +361,8 @@ theorem deliver_spec (rx : Link.Nd.Receiver) (h : ndp.Header) (o : ndp.NdOption)
       have hll' : Link.Nd.isLinkLocal (LinkNdOptionRfc.addr p.prefix) = decide (v = 1018#u128) := by
         rw [hll]
         exact decide_eq_decide.mpr hv1018.symm
-      simp only [meaning, Link.Nd.mustIgnore, Link.Nd.PrefixInfo.isLinkLocal, hll', ite_ok_false]
+      simp only [meaning, Link.Nd.mustIgnoreConfigured, Link.Nd.PrefixInfo.isLinkLocal, hll',
+        ite_ok_false]
       by_cases ha : p.prefix_len ≥ 10#u8
       · have ha' : p.prefix_len.val ≥ 10 := h10.mp ha
         cases hr : rx.role <;> cases hon : p.on_link <;> cases hau : p.autonomous <;>
@@ -374,21 +374,22 @@ theorem deliver_spec (rx : Link.Nd.Receiver) (h : ndp.Header) (o : ndp.NdOption)
       simp only [LinkNdHeader.role_eq_value, bind_ok, roleEq_host]
       have h1 : (m < 1280#u32) ↔ m.val < 1280 := by constructor <;> intro hh <;> scalar_tac
       have h2 : (m > 1500#u32) ↔ m.val > 1500 := by constructor <;> intro hh <;> scalar_tac
-      simp only [meaning, Link.Nd.mustIgnore, Link.Nd.minLinkMtu, Link.Nd.maxEthernetMtu]
+      simp only [meaning, Link.Nd.mustIgnoreConfigured, Link.Nd.minLinkMtu, Link.Nd.maxEthernetMtu]
       have c1 : (m < 1280#u32 ∧ m.val < 1280) ∨ (¬ m < 1280#u32 ∧ ¬ m.val < 1280) := by
         by_cases ha : m < 1280#u32
         · exact Or.inl ⟨ha, h1.mp ha⟩
         · exact Or.inr ⟨ha, fun x => ha (h1.mpr x)⟩
-      have c2 : (m > 1500#u32 ∧ m.val > 1500) ∨ (¬ m > 1500#u32 ∧ ¬ m.val > 1500) := by
-        by_cases ha : m > 1500#u32
-        · exact Or.inl ⟨ha, h2.mp ha⟩
-        · exact Or.inr ⟨ha, fun x => ha (h2.mpr x)⟩
       cases mtu with
       | none =>
         simp only [Option.map_none] at hmtu
         rw [← hmtu]
-        rcases c1 with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;> rcases c2 with ⟨b1, b2⟩ | ⟨b1, b2⟩ <;>
-          cases hr : rx.role <;> simp [a1, a2, b1, b2]
+        have c2 : (m > 1500#u32 ∧ m.val > 1500) ∨ (¬ m > 1500#u32 ∧ ¬ m.val > 1500) := by
+          by_cases ha : m > 1500#u32
+          · exact Or.inl ⟨ha, h2.mp ha⟩
+          · exact Or.inr ⟨ha, fun x => ha (h2.mpr x)⟩
+        rcases c1 with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;> rcases c2 with ⟨_, b2⟩ | ⟨_, b2⟩ <;>
+          cases hr : rx.role <;>
+          simp [core.option.Option.unwrap_or, lift, a1, a2, b2]
       | some l =>
         simp only [Option.map_some] at hmtu
         rw [← hmtu]
@@ -397,9 +398,14 @@ theorem deliver_spec (rx : Link.Nd.Receiver) (h : ndp.Header) (o : ndp.NdOption)
           by_cases ha : m > l
           · exact Or.inl ⟨ha, h3.mp ha⟩
           · exact Or.inr ⟨ha, fun x => ha (h3.mpr x)⟩
-        rcases c1 with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;> rcases c2 with ⟨b1, b2⟩ | ⟨b1, b2⟩ <;>
-          rcases c3 with ⟨d1, d2⟩ | ⟨d1, d2⟩ <;>
-          cases hr : rx.role <;> simp [a1, a2, b1, b2, d1, d2]
+        rcases c1 with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;> rcases c3 with ⟨_, d2⟩ | ⟨_, d2⟩ <;>
+          cases hr : rx.role <;>
+          simp [core.option.Option.unwrap_or, lift, a1, a2, d2]
+
+/-- Every unknown option carried in a delivered event has a non-zero, in-bounds
+span inside the message `D`. -/
+def UnknownSpansOk (D : List U8) (o : ndp.NdOption) : Prop :=
+  ∀ k sp, o = .Unknown k sp → 0 < sp.start.val ∧ sp.start.val ≤ sp.end.val ∧ sp.end.val ≤ D.length
 
 /-- The option a body's fixed fields give on receipt, by the option's
 type, when its Length is the type's: the address, the Prefix Information
@@ -415,7 +421,8 @@ def FoundOf (D : List U8) (k : U8) (body : List U8) (found : ndp.NdOption) : Pro
     ∃ sp, found = .RedirectedHeader sp ∧ spanBytes D sp = (body.drop 6).map Link.ofWire
   else if k.val = 5 then
     found = .Mtu (num32 (ndp.option_fixed.MtuBody.ofBytes (LinkNdFixed.pad 6#usize body)).mtu)
-  else ∃ sp, found = .Unknown k sp
+  else ∃ sp, found = .Unknown k sp ∧ spanBytes D sp = body.map Link.ofWire ∧
+    0 < sp.start.val ∧ sp.start.val ≤ sp.end.val ∧ sp.end.val ≤ D.length
 
 /-- The receiver's answers `delivered` reads: its role and configured MTU. -/
 structure Answers {R : Type} (inst : ndp.ReceiverView R) (rcv : R) (rx : Link.Nd.Receiver) :
@@ -456,8 +463,8 @@ theorem delivered_kept {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
     (rx : Link.Nd.Receiver) (hans : Answers inst rcv rx) (h : ndp.Header) (D : List U8)
     (found o2 : ndp.NdOption) (hrec : ndp.received_option h found = ok (.Ok o2)) :
     ndp.delivered inst (some rcv) h found =
-      ok (.Ok (o2, (LinkNdOptions.headerKind h).uses.contains (LinkNdOptions.optionNumber o2) &&
-        !Link.Nd.mustIgnore rx (meaning D o2))) := by
+      ok (.Ok (o2, ((LinkNdOptions.headerKind h).usesWithNonce true).contains (LinkNdOptions.optionNumber o2) &&
+        !Link.Nd.mustIgnoreConfigured rx (meaning D o2))) := by
   obtain ⟨m, hmv, hdel⟩ := delivered_some inst rcv rx hans h found
   rw [hdel, hrec, bind_ok]
   simp only [deliver_spec rx h o2 m hmv D, bind_ok]
@@ -474,13 +481,14 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
     (hf : FoundOf D k body found) :
     ∃ r, ndp.delivered inst (some rcv) h found = ok r ∧
       ((∃ e, r = .Err e) ↔
-        ((LinkNdOptions.headerKind h).uses.contains k.val = true ∧
+        (((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val = true ∧
           Link.Nd.unusableOnEthernet
             (Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩) = true)) ∧
       ∀ o2 d, r = .Ok (o2, d) →
-        d = ((LinkNdOptions.headerKind h).uses.contains k.val &&
-          !Link.Nd.mustIgnore rx (Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩)) ∧
-        (d = true → meaning D o2 = Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩) := by
+        d = (((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val &&
+          !Link.Nd.mustIgnoreConfigured rx (Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩)) ∧
+        (d = true → meaning D o2 = Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩) ∧
+        UnknownSpansOk D o2 := by
   obtain ⟨hlink, hpre⟩ := hshape
   unfold FoundOf at hf
   simp only [Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr, Link.Nd.optMtu,
@@ -490,23 +498,25 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
       ndp.received_option h found = ok (.Ok found) →
       meaning D found = Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩ →
       Link.Nd.unusableOnEthernet (Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩) = false →
+      UnknownSpansOk D found →
       ∃ r, ndp.delivered inst (some rcv) h found = ok r ∧
         ((∃ e, r = .Err e) ↔
-          ((LinkNdOptions.headerKind h).uses.contains k.val = true ∧
+          (((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val = true ∧
             Link.Nd.unusableOnEthernet
               (Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩) = true)) ∧
         ∀ o2 d, r = .Ok (o2, d) →
-          d = ((LinkNdOptions.headerKind h).uses.contains k.val &&
-            !Link.Nd.mustIgnore rx (Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩)) ∧
-          (d = true → meaning D o2 = Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩) := by
-    intro t ht hn hrec hm hus
+          d = (((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val &&
+            !Link.Nd.mustIgnoreConfigured rx (Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩)) ∧
+          (d = true → meaning D o2 = Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩) ∧
+          UnknownSpansOk D o2 := by
+    intro t ht hn hrec hm hus hsp_ok
     refine ⟨_, delivered_kept inst rcv rx hans h D found found hrec, ?_, ?_⟩
     · simp [hus]
     · intro o2 d hr
       simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at hr
       obtain ⟨rfl, rfl⟩ := hr
       rw [hn, ht, hm]
-      exact ⟨rfl, fun _ => rfl⟩
+      exact ⟨rfl, fun _ => rfl, hsp_ok⟩
   by_cases k1 : k.val = 1
   · simp only [k1, ↓reduceIte] at hf
     obtain ⟨mac, rfl, hmac⟩ := hf
@@ -515,7 +525,7 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
         .sourceLinkAddr (body.map Link.ofWire) := by
       simp [Link.Nd.interpret, k1, Link.Nd.optSourceLinkAddr]
     exact kept 1 k1.symm rfl rfl (by rw [hi]; simp [meaning, hmac])
-      (by simp [hi, Link.Nd.unusableOnEthernet, Link.Nd.ethLinkAddr, hl])
+      (by simp [hi, Link.Nd.unusableOnEthernet, Link.Nd.ethLinkAddr, hl]) (by intro _ _ h; cases h)
   by_cases k2 : k.val = 2
   · simp only [k2, ↓reduceIte] at hf
     obtain ⟨mac, rfl, hmac⟩ := hf
@@ -524,7 +534,7 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
         .targetLinkAddr (body.map Link.ofWire) := by
       simp [Link.Nd.interpret, k2, Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr]
     exact kept 2 k2.symm rfl rfl (by rw [hi]; simp [meaning, hmac])
-      (by simp [hi, Link.Nd.unusableOnEthernet, Link.Nd.ethLinkAddr, hl])
+      (by simp [hi, Link.Nd.unusableOnEthernet, Link.Nd.ethLinkAddr, hl]) (by intro _ _ h; cases h)
   by_cases k3 : k.val = 3
   · simp only [k3, ↓reduceIte] at hf
     subst hf
@@ -538,8 +548,8 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
         simp [Link.Nd.interpret, k3, Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr,
           Link.Nd.optPrefixInfo, ← f0, big]
       have hlarge : P.prefix_len > 128#u8 := by scalar_tac
-      cases huse : (LinkNdOptions.headerKind h).uses.contains k.val
-      · have hk : (3 : Nat) ∉ (LinkNdOptions.headerKind h).uses := by rw [← k3]; simpa using huse
+      cases huse : ((LinkNdOptions.headerKind h).usesWithNonce true).contains k.val
+      · have hk : (3 : Nat) ∉ (LinkNdOptions.headerKind h).usesWithNonce true := by rw [← k3]; simpa using huse
         have hrec : ndp.received_option h (.PrefixInformation P) = ok (.Ok (.PrefixInformation P)) := by
           simp [ndp.received_option, hlarge, LinkNdOptions.uses_option_spec,
             ndp.option.PREFIX_INFORMATION, hk]
@@ -547,8 +557,10 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
         intro o2 d hr
         simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at hr
         obtain ⟨rfl, rfl⟩ := hr
-        simp [LinkNdOptions.optionNumber, Link.Nd.optPrefixInfo, hk]
-      · have hk : (3 : Nat) ∈ (LinkNdOptions.headerKind h).uses := by rw [← k3]; simpa using huse
+        exact ⟨by simp [LinkNdOptions.optionNumber, Link.Nd.optPrefixInfo, hk],
+          fun h => by simp [LinkNdOptions.optionNumber, Link.Nd.optPrefixInfo, hk] at h,
+          by intro _ _ h; cases h⟩
+      · have hk : (3 : Nat) ∈ (LinkNdOptions.headerKind h).usesWithNonce true := by rw [← k3]; simpa using huse
         obtain ⟨m, hmv, hdel⟩ := delivered_some inst rcv rx hans h (.PrefixInformation P)
         refine ⟨.Err .OptionLength, by rw [hdel]; simp [ndp.received_option, hlarge,
           LinkNdOptions.uses_option_spec, ndp.option.PREFIX_INFORMATION, hk], ?_, ?_⟩
@@ -572,7 +584,7 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
       · intro o2 d hr
         simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at hr
         obtain ⟨rfl, rfl⟩ := hr
-        refine ⟨?_, fun _ => hi.symm⟩
+        refine ⟨?_, fun _ => hi.symm, by intro _ _ h; cases h⟩
         rw [← hi]
         simp [LinkNdOptions.optionNumber, Link.Nd.optPrefixInfo, ← k3]
   by_cases k4 : k.val = 4
@@ -583,7 +595,7 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
       simp [Link.Nd.interpret, k4, Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr,
         Link.Nd.optPrefixInfo, Link.Nd.optRedirectedHeader, List.map_drop]
     exact kept 4 k4.symm rfl rfl (by rw [hi]; simp [meaning, hsp])
-      (by simp [hi, Link.Nd.unusableOnEthernet])
+      (by simp [hi, Link.Nd.unusableOnEthernet]) (by intro _ _ h; cases h)
   by_cases k5 : k.val = 5
   · simp only [k5, ↓reduceIte] at hf
     subst hf
@@ -594,24 +606,15 @@ theorem option_delivered {R : Type} (inst : ndp.ReceiverView R) (rcv : R)
       simp [Link.Nd.interpret, k5, hu, Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr,
         Link.Nd.optPrefixInfo, Link.Nd.optRedirectedHeader, Link.Nd.optMtu]
     exact kept 5 k5.symm rfl rfl (by rw [hi]; simp [meaning, mtu_value body hl])
-      (by simp [hi, Link.Nd.unusableOnEthernet])
+      (by simp [hi, Link.Nd.unusableOnEthernet]) (by intro _ _ h; cases h)
   · simp only [k1, k2, k3, k4, k5, ↓reduceIte] at hf
-    obtain ⟨sp, rfl⟩ := hf
-    have hnot : (LinkNdOptions.headerKind h).uses.contains k.val = false := by
-      cases hc : (LinkNdOptions.headerKind h).uses.contains k.val
-      · rfl
-      · have := uses_small _ _ hc; omega
+    obtain ⟨sp, rfl, hsp, hbounds⟩ := hf
     have hi : Link.Nd.interpret ⟨k.val, u.val, body.map Link.ofWire⟩ =
         .unrecognized k.val (body.map Link.ofWire) := by
       simp [Link.Nd.interpret, k1, k2, k3, k4, k5, Link.Nd.optSourceLinkAddr,
         Link.Nd.optTargetLinkAddr, Link.Nd.optPrefixInfo, Link.Nd.optRedirectedHeader,
         Link.Nd.optMtu]
-    refine ⟨_, delivered_kept inst rcv rx hans h D _ _ rfl, by simp [hi, Link.Nd.unusableOnEthernet],
-      ?_⟩
-    intro o2 d hr
-    simp only [core.result.Result.Ok.injEq, Prod.mk.injEq] at hr
-    obtain ⟨rfl, rfl⟩ := hr
-    have hnot' : k.val ∉ (LinkNdOptions.headerKind h).uses := by simpa using hnot
-    simp [LinkNdOptions.optionNumber, hnot']
+    exact kept k.val rfl rfl rfl (by rw [hi]; simp [meaning, hsp])
+      (by simp [hi, Link.Nd.unusableOnEthernet]) (by intro _ _ h; cases h; exact hbounds)
 
 end LinkNdOptionRead

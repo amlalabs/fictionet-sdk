@@ -189,38 +189,15 @@ theorem nd_na_len_le_96 (out_nd : ndwire.NdOut) (n_len : Usize)
     (hn : fictionet_layer_link.Link.owed_len_of Mem (.Nd out_nd) = ok n_len) :
     n_len.val ≤ 96 := by
   obtain ⟨r, s, o, target, hhdr⟩ := hhdr
-  unfold fictionet_layer_link.Link.owed_len_of at hn
-  dsimp only at hn
-  unfold ndwire.packet_len ndwire.fixed_len at hn
-  rw [hhdr] at hn
-  have h40 : ndwire.IPV6_HEADER.val = 40 := by simp [ndwire.IPV6_HEADER]
-  have h14 : HEADER.val = 14 := by simp [HEADER]
-  have h0 : (0#usize).val = 0 := rfl
-  have h8 : (8#usize).val = 8 := rfl
-  have h24 : (24#usize).val = 24 := rfl
-  cases hopt : out_nd.option with
-  | Nothing =>
-    rw [hopt] at hn; dsimp only at hn; simp only [Std.bind_ok] at hn
-    obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := ndwire.IPV6_HEADER) (y := 24#usize) (by scalar_tac))
-    rw [hi1, Std.bind_ok] at hn
-    obtain ⟨pl, hpl, hplv⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := i1) (y := 0#usize) (by scalar_tac))
-    rw [hpl, Std.bind_ok] at hn
-    obtain ⟨n', hn', hn'v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := HEADER) (y := pl) (by scalar_tac))
-    rw [hn', ok.injEq] at hn; subst hn; omega
-  | Source | Target =>
-    rw [hopt] at hn; dsimp only at hn; simp only [Std.bind_ok] at hn
-    obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := ndwire.IPV6_HEADER) (y := 24#usize) (by scalar_tac))
-    rw [hi1, Std.bind_ok] at hn
-    obtain ⟨pl, hpl, hplv⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := i1) (y := 8#usize) (by scalar_tac))
-    rw [hpl, Std.bind_ok] at hn
-    obtain ⟨n', hn', hn'v⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := HEADER) (y := pl) (by scalar_tac))
-    rw [hn', ok.injEq] at hn; subst hn; omega
+  obtain ⟨len, owed⟩ := LinkLayerNdWire.owed_len_of_spec (.Nd out_nd)
+  have lenEq := Result.ok_injective (hn.symm.trans owed.run)
+  rw [lenEq]
+  obtain ⟨packet, packetRun, frameSize⟩ := owed.nd_len out_nd rfl
+  obtain ⟨pl, lengths⟩ := LinkLayerNdWire.ndwire_packet_len_spec out_nd
+  have packetEq := Result.ok_injective (packetRun.symm.trans lengths.run)
+  rw [frameSize, packetEq, lengths.len_val, hhdr]
+  cases tag : out_nd.option <;>
+    simp [LinkLayerNdWire.optLen, tag, LinkNdEmitRfc.kindOf, _root_.Link.Nd.Kind.fixedLen]
 
 theorem countP_set_local {α : Type*} (p : α → Bool) :
     ∀ (l : List α) (i : Nat) (v : α) (hi : i < l.length),

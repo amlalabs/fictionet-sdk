@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import FictionetStack
 import TcpLayer.Effect.Conn.Constants
 import Link.Facts.Core
@@ -52,11 +53,11 @@ differential-testing failures:
    Whenever `link_due = min(link.due, link.arp_due)` and `owed_up_len = 0`,
    any `Link.wake ≤ last_now` (including ARP timers via `arp_due`) causes
    `tx.Stack.needs_link_drain` to return `ok true`.
-3. **Ready-only owed probe (`has_link_owed_iff_ready_rfc`)**:
-   `tx.Stack.has_link_owed` agrees strictly with `ready_owed_offset < owed_len`
-   and with `Link.wake = ok 0` when no timers or up-notices are pending, so
-   unresolved `Owed::Nd { target_link: Resolve }` entries never trigger a
-   spurious egress pass.
+3. **Ready owed probe (`has_link_owed_iff_ready_rfc`)**:
+   `tx.Stack.has_link_owed` agrees strictly with positive owed-ring occupancy
+   (`Link.Nd.Host.QueueCapacity owed_len`) and with `Link.wake = ok 0` when no
+   timers or up-notices are pending; every queued reply carries its link
+   destination and is immediately selectable by `Link.prepare`.
 4. **Virtual-NIC short-frame padding boundary (`short_eth_pad_sound_and_runt_rejected_rfc`)**:
    `is_complete_short_eth` accepts only frames in `[14, Link.Eth.minFrameNoFcs)`
    whose inner payload is self-delimited and complete: for ARP (`0x0806`),
@@ -731,28 +732,6 @@ private theorem drain_link_up_loop_spec :
         nextDue.trans due, nextArp.trans arp, nextNd.trans nd, nextReasm.trans reasm, nextEmpty, nextWake.trans wake⟩
       rw [drain_link_up_loop_step_up_to l next ip mid failed _ now _ pull (queued_unreachable item) accept, tail]
 
-private theorem ready_owed_offset_zero
-    (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
-      (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
-      (Std.Array fictionet_layer_link.nd.Own 4#usize)
-      (Std.Array fictionet_layer_link.nd.Neighbour6 8#usize)
-      (Std.Array fictionet_layer_link.nd.Router6 2#usize)
-      (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
-      (Std.Array fictionet_layer_link.Owed 8#usize)
-      (Std.Array fictionet_layer_link.OwedUp 32#usize))
-    (hzero : l.owed_len = 0#usize) :
-    fictionet_layer_link.discovery.Link.ready_owed_offset
-      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-      l = ok 0#usize := by
-  unfold fictionet_layer_link.discovery.Link.ready_owed_offset
-  change (do
-    let places ← ok l.owed.to_slice
-    let size := Slice.len places
-    fictionet_layer_link.discovery.Link.ready_owed_offset_loop l.owed_start l.owed_len places size 0#usize) = ok 0#usize
-  simp only [Std.bind_ok, hzero]
-  rw [fictionet_layer_link.discovery.Link.ready_owed_offset_loop]
-  simp
-
 private theorem u64_le_max (x : U64) : x.val ≤ core.num.U64.MAX.val := by
   have hmax : core.num.U64.MAX = 18446744073709551615#u64 := rfl
   rw [hmax]
@@ -811,9 +790,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
     have hlo0 : s'.link.owed_len = 0#usize := by dsimp [s']; rw [holen]; exact howed
     have hup0' : s'.link.owed_up_len = 0#usize := hup0
-    rw [ready_owed_offset_zero s'.link hlo0]
-    simp only [Std.bind_ok, hup0', hlo0,
-      show ¬ (0#usize < 0#usize) by decide,
+    simp only [hup0', hlo0, show ¬ (0#usize > 0#usize) by decide,
       decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
     by_cases hlt : s'.link.arp_due < s'.link.due <;> simp [hlt]
   have hiw : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
@@ -889,22 +866,19 @@ theorem needs_link_drain_complete_rfc (s : Stack)
   constructor
   · intro w hwake hdue
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake at hwake
-    rw [do_eq_ok_iff] at hwake
-    obtain ⟨off, _, hbranch⟩ := hwake
-    rw [hup] at hbranch
+    rw [hup] at hwake
     unfold tx.Stack.needs_link_drain
-    by_cases hlt : off < s.link.owed_len
-    · have hpos : s.link.owed_len > 0#usize := by scalar_tac
-      simp [hpos]
-    · simp only [hlt, decide_false, Bool.false_or, show ¬ (0#usize > 0#usize) by decide] at hbranch
+    by_cases hpos : s.link.owed_len > 0#usize
+    · simp [hpos]
+    · simp only [hpos, decide_false, Bool.false_or, show ¬ (0#usize > 0#usize) by decide] at hwake
       have hw_min : w.val = min s.link.due.val s.link.arp_due.val := by
         by_cases ha : s.link.arp_due < s.link.due
-        · simp only [ha, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hbranch
+        · simp only [ha, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hwake
           have : s.link.arp_due.val < s.link.due.val := ha
-          rw [← hbranch]; omega
-        · simp only [ha, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hbranch
+          rw [← hwake]; omega
+        · simp only [ha, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hwake
           have : ¬ (s.link.arp_due.val < s.link.due.val) := ha
-          rw [← hbranch]; omega
+          rw [← hwake]; omega
       have hge : s.last_now >= s.link_due := by
         show s.link_due.val ≤ s.last_now.val
         omega
@@ -919,65 +893,88 @@ theorem needs_link_drain_complete_rfc (s : Stack)
     unfold tx.Stack.needs_link_drain
     simp [hge]
 
-/-- `tx.Stack.has_link_owed` returns `ok true` iff `ready_owed_offset` finds
-    a ready entry (`off < owed_len`, implying RFC 4861 §7.2.2
-    `Link.Nd.Host.QueueCapacity owed_len`), and agrees strictly with
+/-- `tx.Stack.has_link_owed` returns `ok true` iff the owed ring has positive
+    occupancy (`Link.Nd.Host.QueueCapacity owed_len`), and agrees strictly with
     `Link.wake = ok 0` when no timers or up-notices are pending — over every
-    host config. Unresolved `Owed::Nd { Resolve }` entries never cause a false
-    positive. -/
+    host config. Every queued entry carries its link address and is ready to
+    prepare directly. -/
 theorem has_link_owed_iff_ready_rfc (s : Stack)
     (hup : s.link.owed_up_len = 0#usize)
     (hdue : s.link.due = core.num.U64.MAX)
     (harp : s.link.arp_due = core.num.U64.MAX) :
     (tx.Stack.has_link_owed s = ok true ↔
-      ∃ off,
-        fictionet_layer_link.discovery.Link.ready_owed_offset
-          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-          s.link = ok off ∧
-        off.val < s.link.owed_len.val ∧
-        Link.Nd.Host.QueueCapacity s.link.owed_len.val) ∧
+      Link.Nd.Host.QueueCapacity s.link.owed_len.val) ∧
     (tx.Stack.has_link_owed s = ok true ↔
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         s.link = ok 0#u64) := by
   constructor
-  · unfold tx.Stack.has_link_owed
-    by_cases hpos : s.link.owed_len > 0#usize
-    · simp only [hpos, ↓reduceIte]
-      rw [do_eq_ok_iff]
-      constructor
-      · rintro ⟨off, hoff, hlt⟩
-        simp only [ok.injEq, decide_eq_true_eq] at hlt
-        exact ⟨off, hoff, hlt, by unfold Link.Nd.Host.QueueCapacity; scalar_tac⟩
-      · rintro ⟨off, hoff, hlt, _⟩
-        refine ⟨off, hoff, ?_⟩
-        simp only [ok.injEq, decide_eq_true_eq]
-        exact hlt
-    · simp only [hpos, ↓reduceIte, ok.injEq, Bool.false_eq_true, false_iff, not_exists, not_and]
-      intro off _ hlt _
-      scalar_tac
+  · unfold tx.Stack.has_link_owed Link.Nd.Host.QueueCapacity
+    simp only [Result.ok.injEq, decide_eq_true_eq]
+    constructor <;> intro h <;> scalar_tac
   · unfold tx.Stack.has_link_owed
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
     by_cases hpos : s.link.owed_len > 0#usize
-    · simp only [hpos, ↓reduceIte]
-      rw [do_eq_ok_iff, do_eq_ok_iff]
-      constructor
-      · rintro ⟨off, hoff, hlt⟩
-        simp only [ok.injEq, decide_eq_true_eq] at hlt
-        refine ⟨off, hoff, ?_⟩
-        simp [hlt]
-      · rintro ⟨off, hoff, hw⟩
-        simp only [hup, hdue, harp, show ¬ (0#usize > 0#usize) by decide,
-          show ¬ (core.num.U64.MAX < core.num.U64.MAX) by decide] at hw
-        by_cases hlt : off < s.link.owed_len
-        · exact ⟨off, hoff, by simp [hlt]⟩
-        · simp only [hlt, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
-            Result.ok.injEq] at hw
-          exact absurd hw (by decide)
-    · have hzero : s.link.owed_len = 0#usize := by scalar_tac
-      rw [ready_owed_offset_zero s.link hzero]
-      have hne : core.num.U64.MAX ≠ 0#u64 := by decide
-      simp [hzero, hup, hdue, harp, hne]
+    · simp [hpos]
+    · have hne : core.num.U64.MAX ≠ 0#u64 := by decide
+      simp [hpos, hup, hdue, harp, hne]
+
+/-- Any reachable stack whose owed ring holds a non-expired pending frame
+    (`tx.Stack.has_link_owed s = ok true`) prepares a ready outbound frame
+    header through `Link.prepare`. -/
+theorem has_link_owed_prepares_frame {c : _root_.Link.Calls.Config}
+    (s : Stack) (q : _root_.Link.Calls.State)
+    (inv : LinkLayerState.StateInv c s.link q)
+    (hnow_lt : s.link.now.val < U64.max)
+    (hdue : s.link.due = core.num.U64.MAX)
+    (howed : tx.Stack.has_link_owed s = ok true)
+    (hfresh : ∀ out ∈ LinkLayerState.owedNds
+      (LinkLayerState.ringElems s.link.owed.val s.link.owed_start.val s.link.owed_len.val 8),
+      ∀ t0 : U64, out.anycast_at = .At t0 →
+        max s.link.now.val (min s.last_now.val (U64.max - 1)) ≤ t0.val + 1000) :
+    ∃ header next,
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        s.link s.last_now = ok (some header, next) := by
+  have hpos : s.link.owed_len > 0#usize := by
+    unfold tx.Stack.has_link_owed at howed
+    simpa only [Result.ok.injEq, decide_eq_true_eq] using howed
+  have hnow1_lt : max s.link.now.val (min s.last_now.val (U64.max - 1)) < s.link.due.val := by
+    rw [hdue, LinkLayerState.u64_max_val]
+    have hmax := LinkLayerState.u64_max_nat
+    omega
+  have hadv := LinkLayerState.advance_spec s.link s.last_now
+  let s1 := { s.link with now := if LinkLayerState.callNow s.last_now > s.link.now then LinkLayerState.callNow s.last_now else s.link.now }
+  have hs1_now : s1.now.val = max s.link.now.val (min s.last_now.val (U64.max - 1)) :=
+    LinkLayerState.advance_now_val s.link s.last_now
+  have hnot_due : ¬ (s1.now ≥ s1.due) := by
+    intro h; have : s1.due.val ≤ s1.now.val := h
+    change s.link.due.val ≤ s1.now.val at this; omega
+  have inv1 : LinkLayerState.StateInv c s1 (q.at s1.now.val) :=
+    inv.tick s1.now (by rw [hs1_now]; exact le_max_left _ _)
+  obtain ⟨s3, _, q3, hpr_post⟩ := LinkLayerNdCore.prune_owed_spec inv1
+  have hs3_pos : s3.owed_len ≠ 0#usize := by
+    intro hzero
+    have hpr := hpr_post.run
+    rw [LinkEffect.prune_owed_eq] at hpr
+    rw [ite_eq_right hnot_due, Std.bind_ok] at hpr
+    obtain ⟨s2, _, _, hexp_post⟩ := LinkLayerNdCore.expire_anycast_owed_spec inv1
+    rw [hexp_post.run, Result.ok.injEq] at hpr
+    have hs2_len : s2.owed_len.val = 0 := by rw [hpr, hzero]; rfl
+    have fresh : LinkLayerNdCore.AnycastOwedFresh s1 := by
+      intro out hout t0 hat
+      have := hfresh out hout t0 hat
+      omega
+    rw [hexp_post.kept (Or.inl fresh)] at hs2_len
+    have : 0 < s1.owed_len.val := hpos
+    omega
+  obtain ⟨item, hitem, -⟩ := ok_of_spec
+    (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
+      (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact hpr_post.inv.owed_start_lt))
+  obtain ⟨n_len, hn_post⟩ := LinkLayerNdWire.owed_len_of_spec item
+  refine ⟨⟨n_len, (), 0#usize⟩, s3, ?_⟩
+  exact (LinkEffect.prepare_effect _ s.link s.last_now _ _).mpr
+    (.owed ⟨hadv, .early hnot_due, .owed hpos hpr_post.run⟩ hs3_pos (LinkLayerState.mem_owed_ref s3.owed) hitem hn_post.run)
 
 private theorem ofWire_toNat (b : U8) : (Link.ofWire b).toNat = b.val := by
   unfold Link.ofWire
@@ -2023,7 +2020,7 @@ theorem configure6_install_frame (s s' : Stack)
       rfl
   obtain ⟨⟨v4, v6⟩, haddresses, run⟩ := (do_eq_ok_iff _ _ _).mp run
   simp only [Std.uncurry_apply_pair] at run
-  iterate 19
+  iterate 20
     obtain ⟨value, hvalue, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain ⟨_, _, run⟩ := (do_eq_ok_iff _ _ _).mp run
   simp only [Std.lift, Std.bind_ok] at run
@@ -2912,12 +2909,11 @@ theorem quiet_link_ip_reentry_guards {c : _root_.Link.Calls.Config}
     next.ip = s.ip ∧ next.last_now = s.last_now ∧
       tx.Stack.has_link_owed next = ok false ∧ tx.Stack.needs_ip_drain next = ok true := by
   obtain ⟨prepared, ip, clock⟩ := native_link_quiet_source s next q inv early empty quiet
-  have readyNext := LinkLayerNdCore.prepare_none_ready_offset_before_due inv s.last_now
+  have readyNext := LinkLayerNdCore.prepare_none_owed_len_before_due inv s.last_now
     (callTime_max_lt (Nat.lt_min.mp early).1) (callTime_max_lt (Nat.lt_min.mp early).2) prepared
   have positive : next.ip.host.icmp.len > 0#usize := by rw [ip]; exact owed
   refine ⟨ip, clock, ?_, ?_⟩
-  · unfold tx.Stack.has_link_owed
-    split <;> simp [readyNext, Std.bind_ok]
+  · simp [tx.Stack.has_link_owed, readyNext]
   · simp [tx.Stack.needs_ip_drain, fictionet_layer_ip.reasm.Reassembly.wake, positive]
 
 /-- Native IPv6 synchronization changes IP configuration but not Link. -/

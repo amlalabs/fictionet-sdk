@@ -265,7 +265,11 @@ mod direct {
             LinkArenas::arrays(),
             medium,
             mac,
-            fictionet_core::NdSource::new([last; 32]),
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([last; 32]),
+                dad: fictionet_core::DadSource::new([last ^ 0x80; 32]),
+            },
+            fictionet_layer_link::MTU,
         )
         .expect("default link arenas");
         link.addresses[0] = v4_bits(last);

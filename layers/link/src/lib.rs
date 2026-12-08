@@ -32,7 +32,7 @@ use fictionet_interface_packets::{
 
 pub use memory::{Arenas, Arrays, Config, Layout, Memory, layout, owed_up_places};
 pub use nd::{Nd, OwnState};
-pub use ndwire::{LinkOption, NdOut, TargetLink};
+pub use ndwire::{LinkOption, NdOut};
 
 /// Ethernet's header: two addresses and the type.
 pub const HEADER: usize = 14;
@@ -42,10 +42,14 @@ pub const HEADER: usize = 14;
 /// the Ethernet minimum frame size"; 64 octets with the four of the FCS
 /// (IEEE 802.3 clause 4.4.2).
 pub const MIN_FRAME: usize = 60;
-/// The longest IP datagram an Ethernet frame carries (RFC 894: "the
+/// The default Ethernet IP MTU (RFC 894: "the
 /// maximum length of an IP datagram sent over an Ethernet is 1500
 /// octets").
 pub const MTU: u32 = 1500;
+/// The largest device MTU this link accepts (the 16-bit IPv4 Total Length
+/// ceiling, RFC 791 section 3.1; keeps Ethernet frame lengths within
+/// `14 + 65535 = 65549` octets on every target).
+pub const MAX_DEVICE_MTU: u32 = u16::MAX as u32;
 /// IPv4's `EtherType`.
 const IPV4: u16 = 0x0800;
 /// ARP's `EtherType`.
@@ -245,6 +249,16 @@ pub const NOTHING_UP: OwedUp = OwedUp::Unreachable(0);
 /// queued packet (waiting packets stay in IP).
 const EMPTY_PACKET: [u8; 0] = [];
 
+/// The link's entropy sources, each moved into its one consumer.
+#[derive(Debug)]
+pub struct Sources {
+    /// Neighbor Discovery's random times: the Router Solicitation delay and
+    /// `ReachableTime` (RFC 4861 sections 6.3.2 and 6.3.7).
+    pub nd: fictionet_core::NdSource,
+    /// Duplicate address detection's nonces (RFC 7527 section 4.1).
+    pub dad: fictionet_core::DadSource,
+}
+
 /// The link layer, its tables in the arenas `M` names.
 pub struct Link<M: Memory> {
     /// What it carries.
@@ -252,6 +266,9 @@ pub struct Link<M: Memory> {
     /// The longest frame it takes, link header included and the Ethernet
     /// FCS left out; longer frames are dropped (IEEE 802.3 clause 4.2.4.2.1).
     receive_limit: usize,
+    /// The longest IP datagram the device carries, the link header
+    /// excluded.
+    device_mtu: u32,
     /// This interface's Ethernet address.
     pub address: [u8; 6],
     /// The IPv4 addresses it answers ARP for, first `addresses_len`.
@@ -388,19 +405,27 @@ pub(crate) const fn ring_at(start: usize, offset: usize, size: usize) -> usize {
 impl<M: Memory> Link<M> {
     /// A link for `config` of `medium` with the Ethernet address
     /// `address`, its random draws (Neighbor Discovery's delays and
-    /// `ReachableTime`) from `source`, on the arenas `arenas`, every place of
-    /// which it empties; `None` when an arena is smaller than
-    /// `layout(config)` says or `config.unreachable_ms` is zero (a failed
-    /// entry is held for some time).
+    /// `ReachableTime`) and DAD nonces from `sources`, on the arenas `arenas`, every place of
+    /// which it empties, for a device that carries IP datagrams of up to
+    /// `device_mtu` octets (the link header excluded); `None` when an arena
+    /// is smaller than `layout(config)` says, `config.unreachable_ms` is
+    /// zero (a failed entry is held for some time), or `device_mtu` exceeds
+    /// [`MAX_DEVICE_MTU`]. When `device_mtu` is below the IPv6 minimum link
+    /// MTU (1280 octets, RFC 8200 section 5), IPv4 stays active while IPv6
+    /// is disabled on the link.
     #[must_use]
     pub fn new(
         config: &Config,
         arenas: Arenas<M>,
         medium: Medium,
         address: [u8; 6],
-        source: fictionet_core::NdSource,
+        sources: Sources,
+        device_mtu: u32,
     ) -> Option<Self> {
-        if !arenas.fit(&layout(config)) | (config.unreachable_ms == 0) {
+        if !arenas.fit(&layout(config))
+            | (config.unreachable_ms == 0)
+            | (device_mtu > MAX_DEVICE_MTU)
+        {
             return None;
         }
         if matches!(medium, Medium::Ethernet)
@@ -421,9 +446,11 @@ impl<M: Memory> Link<M> {
             owed,
             owed_up,
         } = arenas;
+        let Sources { nd, dad } = sources;
         let mut link = Self {
             medium,
             receive_limit: usize::MAX,
+            device_mtu,
             address,
             addresses,
             addresses_len: 0,
@@ -435,7 +462,15 @@ impl<M: Memory> Link<M> {
             neighbour_hint: NeighbourHint::EMPTY,
             keep_ms: KEEP_MS,
             unreachable_ms: config.unreachable_ms,
-            nd: Nd::new(source, own, neighbours6, routers6, destinations6),
+            nd: Nd::new(
+                nd,
+                dad,
+                own,
+                neighbours6,
+                routers6,
+                destinations6,
+                device_mtu,
+            ),
             owed,
             owed_start: 0,
             owed_len: 0,
@@ -463,6 +498,41 @@ impl<M: Memory> Link<M> {
     /// Sets the longest frame the link takes, apart from the transmit MTU.
     pub const fn set_receive_limit(&mut self, limit: usize) {
         self.receive_limit = limit;
+    }
+
+    /// The link MTU for the address family of the next hop.
+    #[must_use]
+    #[inline]
+    pub const fn mtu_for(&self, next_hop: &Address) -> u32 {
+        match next_hop {
+            Address::V4(_) => self.device_mtu,
+            Address::V6(_) => self.nd.link_mtu,
+        }
+    }
+
+    /// Whether IPv6 is disabled on this link because `device_mtu` is below
+    /// the IPv6 minimum link MTU of 1280 octets (RFC 8200 section 5).
+    #[must_use]
+    #[inline]
+    pub const fn ipv6_disabled(&self) -> bool {
+        self.device_mtu < nd::MIN_LINK_MTU
+    }
+
+    /// Whether the link supports datagrams of this address family.
+    #[must_use]
+    #[inline]
+    pub const fn supports_family(&self, address: &Address) -> bool {
+        match address {
+            Address::V4(_) => true,
+            Address::V6(_) => !self.ipv6_disabled(),
+        }
+    }
+
+    /// Whether a datagram fits the link MTU for its next hop.
+    #[must_use]
+    #[inline]
+    pub const fn fits_mtu(&self, request: &Frame<u32>) -> bool {
+        request.bytes <= self.mtu_for(&request.next_hop)
     }
 
     /// Sets the IPv4 addresses the link answers ARP for to the first of
@@ -1281,6 +1351,9 @@ impl<M: Memory> Link<M> {
                 (None, usize::MAX)
             }
             Address::V6(a) => {
+                if self.ipv6_disabled() {
+                    return (None, usize::MAX);
+                }
                 let link = if a[0] == 0xff {
                     Some([0x33, 0x33, a[12], a[13], a[14], a[15]])
                 } else {
@@ -1472,6 +1545,9 @@ impl<M: Memory> Link<M> {
             return Arrival::Done;
         };
         if kind == IPV6 {
+            if self.ipv6_disabled() {
+                return Arrival::Done;
+            }
             let now = self.now;
             if self.discovery(now, from, data) {
                 return Arrival::Done;
@@ -1509,22 +1585,18 @@ impl<M: Memory> Link<M> {
     }
 
     /// An ARP packet from a frame, read at the link's time. While the queue
-    /// of frames owed is full with a ready frame, the packet is not read: the
-    /// link owes the layer below a frame and has no room for a reply, and the
-    /// packet is lost as one lost on the wire. If every queued frame is an
-    /// unresolved Neighbor Advertisement awaiting resolution, the oldest one
-    /// is reclaimed so ARP admission never stalls behind unready replies.
+    /// of frames owed is full, the packet is not read: the link owes the
+    /// layer below a frame and has no room for a reply, and the packet is
+    /// lost as one lost on the wire.
     fn arp_frame(&mut self, p: &[u8]) {
         let now = self.now;
         if self.owed_len == self.owed.as_ref().len() {
             if now >= self.due {
                 self.timers(now);
             }
-            if self.owed_len > 0 {
-                self.prune_owed(now);
-            }
+            self.prune_owed(now);
         }
-        if !self.reclaim_unready_owed(now) {
+        if self.owed_len == self.owed.as_ref().len() {
             return;
         }
         self.arp(now, p);
@@ -1599,11 +1671,10 @@ impl<M: Memory> Link<M> {
         }
     }
 
-    /// Drops the frame `prepare` offered, `ready` the offset of the first
-    /// owed frame ready to go: it is written to a scratch buffer as `emit`
-    /// writes it, so its state moves on as if it went.
-    fn drop_unsent(&mut self, now: u64, ready: usize) {
-        let len = if ready == self.owed_len {
+    /// Drops the frame `prepare` offered: it is written to a scratch buffer
+    /// as `emit` writes it, so its state moves on as if it went.
+    fn drop_unsent(&mut self, now: u64) {
+        let len = if self.owed_len == 0 {
             let nd_len = self.nd_ready_len(now);
             if nd_len > 0 {
                 nd_len
@@ -1613,8 +1684,7 @@ impl<M: Memory> Link<M> {
                 return;
             }
         } else {
-            let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
-            Self::owed_len_of(&self.owed.as_ref()[idx])
+            Self::owed_len_of(&self.owed.as_ref()[self.owed_start])
         };
         let mut scratch = [0u8; 96];
         if len <= scratch.len() {
@@ -1736,7 +1806,7 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
             if over {
                 return Arrival::Done;
             }
-            return arrive_ip(octets);
+            return arrive_ip(octets, self.ipv6_disabled());
         }
         self.advance(now);
         if over {
@@ -1803,11 +1873,10 @@ impl<M: Memory> Layer for Link<M> {
     /// cannot resolve (RFC 4291 section 2.5.2, RFC 4861 section 7.2.2).
     #[inline]
     fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
-        let mtu = match request.next_hop {
-            Address::V4(_) => MTU,
-            Address::V6(_) => self.nd.link_mtu,
-        };
-        if request.bytes > mtu {
+        if !self.supports_family(&request.next_hop) {
+            return Sending::Never(SendRefusal::LocalNetwork);
+        }
+        if !self.fits_mtu(request) {
             return Sending::Never(SendRefusal::TooLarge);
         }
         if matches!(self.medium, Medium::Ip) {
@@ -1877,8 +1946,7 @@ impl<M: Memory> Layer for Link<M> {
         if self.owed_len > 0 {
             self.prune_owed(now);
         }
-        let ready = self.ready_owed_offset();
-        if ready == self.owed_len {
+        if self.owed_len == 0 {
             if now >= self.due {
                 let len = self.nd_ready_len(now);
                 if len > 0 {
@@ -1895,9 +1963,8 @@ impl<M: Memory> Layer for Link<M> {
             }
             return self.request_header();
         }
-        let idx = ring_at(self.owed_start, ready, self.owed.as_ref().len());
         Some(Header {
-            len: Self::owed_len_of(&self.owed.as_ref()[idx]),
+            len: Self::owed_len_of(&self.owed.as_ref()[self.owed_start]),
             requested: Device,
             least: 0,
         })
@@ -1908,15 +1975,14 @@ impl<M: Memory> Layer for Link<M> {
     fn emit(&mut self, now: u64, out: &mut [u8]) {
         self.advance(now);
         let now = self.now;
-        let ready = self.ready_owed_offset();
-        if ready == self.owed_len {
+        if self.owed_len == 0 {
             if self.write_nd_ready(now, out) {
                 return;
             }
             self.write_request(out);
             return;
         }
-        let owed = self.pop_owed(ready);
+        let owed = self.pop_owed(0);
         match owed {
             Owed::Arp(arp) => self.write_arp(&arp, out),
             Owed::Nd(message) => {
@@ -1935,15 +2001,14 @@ impl<M: Memory> Layer for Link<M> {
     fn unsent(&mut self, now: u64, _why: SendRefusal) {
         self.advance(now);
         let now = self.now;
-        let ready = self.ready_owed_offset();
-        if ready == self.owed_len {
+        if self.owed_len == 0 {
             let dad = self.ready_dad(now);
             if dad < self.nd.own_len {
                 self.dad_refused(now, dad);
                 return;
             }
         }
-        self.drop_unsent(now, ready);
+        self.drop_unsent(now);
     }
 
     #[allow(
@@ -1963,7 +2028,7 @@ impl<M: Memory> Layer for Link<M> {
 
     #[inline]
     fn wake(&self) -> u64 {
-        if (self.ready_owed_offset() < self.owed_len) | (self.owed_up_len > 0) {
+        if (self.owed_len > 0) | (self.owed_up_len > 0) {
             0
         } else if self.arp_due < self.due {
             self.arp_due
@@ -1981,14 +2046,20 @@ impl<M: Memory> Holds for Link<M> {
 }
 
 /// A packet on a bare IP link: IP's input by the version in its first
-/// octet, addressed to this host alone.
-const fn arrive_ip(octets: &[u8]) -> Arrival<ToIp<&[u8]>, Device> {
+/// octet, addressed to this host alone. IPv6 packets are dropped when IPv6
+/// is disabled on the link (RFC 8200 section 5).
+const fn arrive_ip(octets: &[u8], ipv6_disabled: bool) -> Arrival<ToIp<&[u8]>, Device> {
     if octets.is_empty() {
         return Arrival::Done;
     }
     let kind = match octets[0] >> 4 {
         4 => IPV4,
-        6 => IPV6,
+        6 => {
+            if ipv6_disabled {
+                return Arrival::Done;
+            }
+            IPV6
+        }
         _ => return Arrival::Done,
     };
     match input_of(kind, LinkCast::Unicast, octets) {

@@ -81,7 +81,7 @@ theorem arpResolutionFailed_iff {c : Link.Calls.Config} {q q' : Link.Calls.State
     exact ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8⟩
 
 /-- The facts of `Link.Calls.Step` at `.nd`, by name. -/
-structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Frame) (t : Nat) (ip : IpFields) (icmp : Bytes) (out : Outcome) (disableIpv6 : Bool) (m : Bool) (q' : Link.Calls.State) : Prop where
+structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Frame) (t : Nat) (ip : IpFields) (icmp : Bytes) (out : Outcome) (disableIpv6 declined : Bool) (m : Bool) (q' : Link.Calls.State) : Prop where
   clock_le : q.arp.clock ≤ t
   ethernet : c.bareIp = false
   carries : CarriesNd b f ip icmp
@@ -89,13 +89,17 @@ structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Fra
   receives :
     (if q.nd.ipv6Disabled = false ∧ Identifies q.nd.own (fun _ => false) ip.dst ∧
           isLoopback ip.src = false ∧ isMulticast ip.src = false then
-          Nd.Receives (q.nd.rx t) ip icmp out
+          if c.configuredMtuBound || c.enhancedDad then
+            Nd.ReceivesConfiguredFor c.enhancedDad (q.nd.rx c t) ip icmp out
+          else
+            Nd.Receives (q.nd.rx c t) ip icmp out
         else out = .discard)
   missed : missedAt c q.nd t m
   outcome :
     match (generalizing := false) out with
-      | .discard => disableIpv6 = false ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }
-      | .accept body os => ∃ n', Accepts c q.nd t ip icmp body os n' ∧
+      | .discard => if declined then False else
+          disableIpv6 = false ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }
+      | .accept body os => ∃ n', Accepts c q.nd t ip icmp body os n' declined ∧
           n'.ipv6Disabled = (q.nd.ipv6Disabled || disableIpv6) ∧
           let newDups := match (generalizing := false) body with
             | .ns target | .na _ _ _ target =>
@@ -107,13 +111,21 @@ structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Fra
           q' = { q.at t with nd := { n' with missedDeadline := n'.missedDeadline || m }, dups := newDups }
       | .routerRedirect => False
 
-theorem nd_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {b : Bytes} {f : Frame} {t : Nat} {ip : IpFields} {icmp : Bytes} {out : Outcome} {disableIpv6 : Bool} :
-    Link.Calls.Step c q (.nd b f t ip icmp out disableIpv6) q' ↔ ∃ m, Nd c q b f t ip icmp out disableIpv6 m q' := by
+theorem nd_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {b : Bytes} {f : Frame} {t : Nat} {ip : IpFields} {icmp : Bytes} {out : Outcome} {disableIpv6 declined : Bool} :
+    Link.Calls.Step c q (.nd b f t ip icmp out disableIpv6 declined) q' ↔ ∃ m, Nd c q b f t ip icmp out disableIpv6 declined m q' := by
   constructor
   · rintro ⟨h0, h1, h2, h3, h4, m, h5, h6⟩
     exact ⟨m, ⟨h0, h1, h2, h3, h4, h5, h6⟩⟩
   · rintro ⟨m, ⟨h0, h1, h2, h3, h4, h5, h6⟩⟩
     exact ⟨h0, h1, h2, h3, h4, m, h5, h6⟩
+
+theorem Nd.discard_next {c : Link.Calls.Config} {q q' : Link.Calls.State}
+    {b : Bytes} {f : Frame} {t : Nat} {ip : IpFields} {icmp : Bytes}
+    {disableIpv6 declined m : Bool} (step : Nd c q b f t ip icmp .discard disableIpv6 declined m q') :
+    q' = { q.at t with nd := { q.nd with missedDeadline := m } } := by
+  cases declined
+  · exact step.outcome.2
+  · exact False.elim step.outcome
 
 /-- The facts of `Link.Calls.Step` at `.na`, by name. -/
 structure Na (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solicited) (reply : Reply) (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Request) (w : Bytes) (pre : List Solicited) (post : List Solicited) (m : Bool) (q' : Link.Calls.State) : Prop where
@@ -126,12 +138,10 @@ structure Na (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solic
     Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
         (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)]
   encodes :
-    EncodesInEthernet (q.nd.sender c) (.answers s.ip s.icmp)
+    EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w
   dst_eq : ip.dst = reply.destination
-  unicast_resolved :
-    (isMulticast ip.dst = false → ∃ en m, q.nd.cache ip.dst = some en ∧
-        en.reach ≠ .incomplete ∧ en.linkAddr = some m ∧ r.dst = m)
+  unicast_resolved : NaUnicastDstOk c q.nd s ip r
   tlla : hasOption opts optTargetLinkAddr = reply.tlla.isSome
   next : q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
 
@@ -192,7 +202,7 @@ structure Ns (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (target : 
   owed : (target, act) ∈ q.nd.owedNs
   addressed : NsAddressed q.nd target act ip r
   spacing : NsSpacing q.nd.vars.retransTimer ((q.nd.nsTimes target).getLast?.toList ++ [t])
-  encodes : EncodesInEthernet (q.nd.sender c) .none (.ns target) opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns target) opts ip icmp r w
   missed : missedAt c q.nd t m
   next :
     q' = { q.at t with nd := { q.nd with
@@ -245,7 +255,9 @@ structure DadNs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip
     | some prev => prev + q.nd.vars.retransTimer) (q.nd.dadRetryAt a); due ≤ t
   src_eq : ip.src = unspecified
   dst_eq : ip.dst = solicitedNode a
-  encodes : EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w
+  enhanced_opts :
+    c.enhancedDad = true → opts = dadNonceOptions (q.nd.dadNonce a)
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w
   missed : missedAt c q.nd t m
   next :
     q' = { q.at t with nd := { q.nd.setTest a { d with sent := d.sent + 1 } with
@@ -256,10 +268,10 @@ structure DadNs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip
 theorem dadNs_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} {opts : List RawOption} {ip : IpFields} {icmp : Bytes} {r : Request} {w : Bytes} :
     Link.Calls.Step c q (.dadNs t a opts ip icmp r w) q' ↔ ∃ d m, DadNs c q t a opts ip icmp r w d m q' := by
   constructor
-  · rintro ⟨h0, h1, h2, d, h3, h4, h5, h6, h7, h8, m, h9, h10⟩
-    exact ⟨d, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩⟩
-  · rintro ⟨d, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩⟩
-    exact ⟨h0, h1, h2, d, h3, h4, h5, h6, h7, h8, m, h9, h10⟩
+  · rintro ⟨h0, h1, h2, d, h3, h4, h5, h6, h7, hopt, h8, m, h9, h10⟩
+    exact ⟨d, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, hopt, h8, h9, h10⟩⟩
+  · rintro ⟨d, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7, hopt, h8, h9, h10⟩⟩
+    exact ⟨h0, h1, h2, d, h3, h4, h5, h6, h7, hopt, h8, m, h9, h10⟩
 
 /-- The facts of `Link.Calls.Step` at `.dadEnd`, by name. -/
 structure DadEnd (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (d : Dad) (n' : NdState) (m : Bool) (q' : Link.Calls.State) : Prop where
@@ -290,7 +302,7 @@ structure Rs (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (opts : Li
     (∃ e, (q.nd.enabled = some e ∨ e ∈ q.nd.dadFinished) ∧
         RsTimes e (q.nd.rs ++ [t]) q.nd.ras)
   dst_eq : ip.dst = allRouters
-  encodes : EncodesInEthernet (q.nd.sender c) .none .rs opts ip icmp r w
+  encodes : EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none .rs opts ip icmp r w
   missed : missedAt c q.nd t m
   next : q' = { q.at t with nd := { q.nd with rs := q.nd.rs ++ [t], missedDeadline := m } }
 
@@ -356,7 +368,7 @@ structure Send6 (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (f : St
         t < q.nd.since hop + q.nd.vars.reachableTime)
   src_eq : r.src = c.station.recog.station
   untagged : r.tag = none
-  encodes : Ipv6Encodes q.nd.vars.linkMtu hop f.bytes r w
+  encodes : Ipv6EncodesUpTo c.deviceMtu q.nd.vars.linkMtu hop f.bytes r w
   missed : missedAt c q.nd t m
   next :
     let dst := ip6At f.bytes 24
@@ -380,6 +392,7 @@ theorem send6_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {f
 /-- The facts of `Link.Calls.Step` at `.collect`, by name. -/
 structure Collect (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (en : Entry) (m : Bool) (q' : Link.Calls.State) : Prop where
   clock_le : q.arp.clock ≤ t
+  not_router : (q.nd.routers a).isNone = true
   cache_eq : q.nd.cache a = some en
   collectable : (en.reach = .stale ∨ en.reach = .reachable)
   missed : missedAt c q.nd t m
@@ -388,10 +401,61 @@ structure Collect (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : 
 theorem collect_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} :
     Link.Calls.Step c q (.collect t a) q' ↔ ∃ en m, Collect c q t a en m q' := by
   constructor
-  · rintro ⟨h0, en, m, h1, h2, h3, h4⟩
-    exact ⟨en, m, ⟨h0, h1, h2, h3, h4⟩⟩
-  · rintro ⟨en, m, ⟨h0, h1, h2, h3, h4⟩⟩
-    exact ⟨h0, en, m, h1, h2, h3, h4⟩
+  · rintro ⟨h0, hRouter, en, m, h1, h2, h3, h4⟩
+    exact ⟨en, m, ⟨h0, hRouter, h1, h2, h3, h4⟩⟩
+  · rintro ⟨en, m, ⟨h0, hRouter, h1, h2, h3, h4⟩⟩
+    exact ⟨h0, hRouter, en, m, h1, h2, h3, h4⟩
+
+/-- The facts of `Link.Calls.Step` at `.retargetNa`, by name. -/
+structure RetargetNa (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solicited) (mac : Mac)
+    (pre post : List Solicited) (m : Bool) (q' : Link.Calls.State) : Prop where
+  clock_le : q.arp.clock ≤ t
+  known_only : c.answerOnlyKnownNs = true
+  ipv6_on : q.nd.ipv6Disabled = false
+  owed_split : q.nd.owedNa = pre ++ s :: post
+  missed : missedAt c q.nd t m
+  specified : isUnspecified s.ip.src = false
+  resolved : ∃ en, q.nd.cache s.ip.src = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some mac
+  next : q' = { q.at t with nd := { q.nd with
+      owedNa := pre ++ { s with replyMac := some mac } :: post
+      missedDeadline := m } }
+
+theorem retargetNa_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {s : Solicited} {mac : Mac} :
+    Link.Calls.Step c q (.retargetNa t s mac) q' ↔ ∃ pre post m, RetargetNa c q t s mac pre post m q' := by
+  constructor
+  · rintro ⟨h0, h1, h2, pre, post, m, h3, h4, h5, h6, h7⟩
+    exact ⟨pre, post, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩⟩
+  · rintro ⟨pre, post, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩⟩
+    exact ⟨h0, h1, h2, pre, post, m, h3, h4, h5, h6, h7⟩
+
+/-- The facts of `Link.Calls.Step` at `.evict`, by name. -/
+structure Evict (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (claim : EvictClaim) (a : Ip6)
+    (m : Bool) (q' : Link.Calls.State) : Prop where
+  clock_le : q.arp.clock ≤ t
+  enabled : c.allowClaimEviction = true
+  not_router : (q.nd.routers a).isNone = true
+  claim_allowed : claim.Allowed q.nd a
+  missed : missedAt c q.nd t m
+  body : claim.Removes c q t a m q'
+
+theorem evict_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {claim : EvictClaim} {a : Ip6} :
+    Link.Calls.Step c q (.evict t claim a) q' ↔ ∃ m, Evict c q t claim a m q' := by
+  constructor
+  · rintro ⟨clock, enabled, unlisted, claimAllowed, m, missed, body⟩
+    exact ⟨m, ⟨clock, enabled, unlisted, claimAllowed, missed, body⟩⟩
+  · rintro ⟨m, ⟨clock, enabled, unlisted, claimAllowed, missed, body⟩⟩
+    exact ⟨clock, enabled, unlisted, claimAllowed, m, missed, body⟩
+
+/-- Eviction advances the clock and preserves IPv4 failures and DAD nonces. -/
+theorem Evict.frame {c : Config} {q q' : State} {t : Nat} {claim : EvictClaim}
+    {a : Ip6} {m : Bool} (h : Evict c q t claim a m q') :
+    q'.arp.clock = t ∧ q'.failed4 = q.failed4 ∧ q'.nd.dadNonce = q.nd.dadNonce := by
+  have body := h.body
+  cases claim with
+  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := body; exact ⟨rfl, rfl, rfl⟩
+  | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+  | router =>
+    rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- The facts of `Link.Calls.Step` at `.collectRouter`, by name. -/
 structure CollectRouter (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where

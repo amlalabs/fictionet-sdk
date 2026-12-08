@@ -849,7 +849,9 @@ theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x :
       · split at h <;> (rw [ht] at h; cases h)
       · split at h
         · split at h <;> (rw [ht] at h; cases h)
-        · split at h <;> (rw [ht] at h; rcases h with h | ⟨-, h⟩ <;> cases h)
+        · split at h
+          · split at h <;> (rw [ht] at h; cases h)
+          · split at h <;> (rw [ht] at h; rcases h with h | ⟨-, h⟩ <;> cases h)
     | synReceived | synchronized =>
       rw [hph] at h; dsimp only at h
       rcases h with ⟨-, -, -, hrest⟩ | hrest

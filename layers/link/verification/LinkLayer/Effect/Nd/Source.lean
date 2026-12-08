@@ -22,6 +22,14 @@ theorem into_stream_spec (source : fictionet_core.entropy.NdSource) :
   exact ⟨r, by unfold fictionet_core.entropy.NdSource.into_stream; rw [EntropyProofs.new_spec]; exact hr,
     hinv⟩
 
+/-- `DadSource::into_stream` returns a well-formed stream. -/
+theorem dad_into_stream_spec (source : fictionet_core.entropy.DadSource) :
+    ∃ nonces, source.into_stream = ok nonces ∧ StreamOk nonces := by
+  obtain ⟨r, hr, hinv, -⟩ := EntropyProofs.with_generator_spec _ EntropySpec.Generator.chacha20 ()
+    EntropyProofs.chacha20_computes source.seed
+  exact ⟨r, by unfold fictionet_core.entropy.DadSource.into_stream; rw [EntropyProofs.new_spec]; exact hr,
+    hinv⟩
+
 /-- The first `ReachableTime` drawn from a source returns, is in range for
 the default `REACHABLE_TIME`, and leaves a well-formed stream. -/
 theorem first_sample_spec (source : fictionet_core.entropy.NdSource) :

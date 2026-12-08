@@ -1,7 +1,9 @@
+import CodecMeaning.Checksum.Folding
 import LinkLayer.Effect.SetIpv4Broadcasts
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Receive.Envelope
 import LinkLayer.Lemmas.StationSend
 
@@ -144,26 +146,26 @@ theorem cache_is_router_in_spec (cache : Slice nd.Neighbour6) (address : U128) :
     simp only [hz, ↓reduceIte, hnz, Bool.true_and]
     simpa using cache_is_router_in_loop_spec cache address cache.val.length 0#usize rfl (Nat.zero_le _)
 
-/-- `ndwire.View` for a `StateInv` state satisfies `LinkNdHeader.ReceiverCalls` with `q.nd.rx`. -/
+/-- `ndwire.View` for a `StateInv` state satisfies `LinkNdHeader.ReceiverCalls` with `q.nd.rx c`. -/
 theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (ownSl : Slice nd.Own) (hownSl : ownSl.val = s.nd.own.val.take s.nd.own_len.val)
     (hlive : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) :
     let v : ndwire.View :=
-      { own := ownSl, dests := s.nd.dests.to_slice, cache := s.nd.cache.to_slice,
-        routers := s.nd.routers.to_slice }
-    LinkNdHeader.ReceiverCalls ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView v (q.nd.rx s.now.val) ∧
-    ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu v = ok none ∧
-    (q.nd.rx s.now.val).configuredMtu = none ∧
-    (q.nd.rx s.now.val).WellFormed := by
+      { max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
+        cache := s.nd.cache.to_slice, routers := s.nd.routers.to_slice }
+    LinkNdHeader.ReceiverCalls ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView v (q.nd.rx c s.now.val) ∧
+    ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.configured_mtu v = ok (some s.device_mtu) ∧
+    (q.nd.rx c s.now.val).configuredMtu = some s.device_mtu.val ∧
+    (q.nd.rx c s.now.val).WellFormed := by
   have hip : ∀ x : U128, LinkWire.ip6 x.val = ip6Of x := fun x => by
     rw [← LinkRfc.ip6At_beBytes]; rfl
   let v : ndwire.View :=
-    { own := ownSl, dests := s.nd.dests.to_slice, cache := s.nd.cache.to_slice,
-      routers := s.nd.routers.to_slice }
+    { max_mtu := s.device_mtu, own := ownSl, dests := s.nd.dests.to_slice,
+      cache := s.nd.cache.to_slice, routers := s.nd.routers.to_slice }
   have hvalid_eq : ∀ a : U128,
       ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.valid v a =
-        ok ((q.nd.rx s.now.val).valid (LinkWire.ip6 a.val)) := by
+        ok ((q.nd.rx c s.now.val).valid (LinkWire.ip6 a.val)) := by
     intro a
     unfold ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.valid
     rw [own_in_spec ownSl a .Assigned (by rw [hownSl]; exact inv.own_nodup), hownSl, hip]
@@ -184,7 +186,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
     | Duplicate => simp
   have htent_eq : ∀ a : U128,
       ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.tentative v a =
-        ok ((q.nd.rx s.now.val).tentative (LinkWire.ip6 a.val)) := by
+        ok ((q.nd.rx c s.now.val).tentative (LinkWire.ip6 a.val)) := by
     intro a
     unfold ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView.tentative
     rw [own_in_spec ownSl a .Tentative (by rw [hownSl]; exact inv.own_nodup), hownSl, hip]
@@ -197,13 +199,13 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
     constructor
     · rintro ⟨o, ho, haddr, hst⟩
       have ho_t : o.state = .Tentative := by cases hs : o.state <;> simp [hs] at hst; rfl
-      refine ⟨⟨o.dad.sent.val, o.dad.received.val⟩, ?_⟩
-      -- Show `findSome?` finds `some ⟨o.dad.sent.val, o.dad.received.val⟩`
-      have hmem : (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩,
+      refine ⟨⟨o.dad.sent.val, 0⟩, ?_⟩
+      -- Show `findSome?` finds `some ⟨o.dad.sent.val, 0⟩`
+      have hmem : (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩,
           none, none⟩ : _root_.Link.Nd.Host.OwnAddress) ∈
           (s.nd.own.val.take s.nd.own_len.val).filterMap fun o =>
             match o.state with
-            | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+            | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
             | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
             | .Duplicate => none := by
         rw [List.mem_filterMap]; exact ⟨o, ho, by simp [ho_t]⟩
@@ -214,7 +216,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
         intro x hx
         by_cases hxa : x.address = ip6Of a
         · exfalso
-          have hxmem : x ∈ l1 ++ (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩,
+          have hxmem : x ∈ l1 ++ (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩,
               none, none⟩ : _root_.Link.Nd.Host.OwnAddress) :: l2 := by simp [hx]
           rw [← hsplit, List.mem_filterMap] at hxmem
           obtain ⟨ox, hox, hox_eq⟩ := hxmem
@@ -225,14 +227,14 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
           -- By `own_nodup`, `x` cannot appear before `o` in the mapped list!
           have hnodup_map : (((s.nd.own.val.take s.nd.own_len.val).filterMap (fun o =>
               match o.state with
-              | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+              | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
               | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
               | .Duplicate => none : nd.Own → Option _root_.Link.Nd.Host.OwnAddress)).map (·.address)).Nodup := by
             have h1 := inv.own_nodup
             have hsub : ∀ (l : List nd.Own), (l.map nd.Own.address).Nodup →
                 ((l.filterMap (fun o =>
                   match o.state with
-                  | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+                  | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
                   | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
                   | .Duplicate => none : nd.Own → Option _root_.Link.Nd.Host.OwnAddress)).map (·.address)).Nodup := by
               intro l hl
@@ -265,7 +267,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · rintro ⟨d, l1, x, l2, hsplit, hx_res, -⟩
       have hxmem : x ∈ (s.nd.own.val.take s.nd.own_len.val).filterMap fun o =>
           match o.state with
-          | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+          | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
           | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
           | .Duplicate => none := hsplit ▸ List.mem_append_right l1 List.mem_cons_self
       rw [List.mem_filterMap] at hxmem
@@ -280,7 +282,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
       · subst ho_eq
         simp only at hx_res
         split at hx_res <;> cases hx_res
-  refine ⟨?_, rfl, rfl, ?_⟩
+  refine ⟨?_, rfl, by simp [_root_.Link.Calls.NdState.rx, inv.device_mtu_eq, inv.configured_mtu_bound], ?_⟩
   · exact
       { role := rfl
         valid := hvalid_eq
@@ -463,7 +465,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
         obtain ⟨l1, x, l2, hsplit, hx_eq, -⟩ := hd
         have hxmem : x ∈ (s.nd.own.val.take s.nd.own_len.val).filterMap fun o =>
             match o.state with
-            | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+            | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
             | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
             | .Duplicate => none := hsplit ▸ List.mem_append_right l1 List.mem_cons_self
         rw [List.mem_filterMap] at hxmem
@@ -513,7 +515,7 @@ theorem view_receiver_calls {c : _root_.Link.Calls.Config} {s : ArrayLink}
       obtain ⟨l1, x, l2, hsplit, hx_eq, -⟩ := hd
       have hxmem : x ∈ (s.nd.own.val.take s.nd.own_len.val).filterMap fun o =>
           match o.state with
-          | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩
+          | .Tentative => some ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩
           | .Assigned => some ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩
           | .Duplicate => none := hsplit ▸ List.mem_append_right l1 List.mem_cons_self
       rw [List.mem_filterMap] at hxmem
@@ -553,7 +555,11 @@ def gatherOne (got : ndwire.Gathered) (ev : fictionet_proto_link.ndp.Event) : nd
     match opt with
     | .SourceLinkLayer link => if got.slla.isNone then { got with slla := some link } else got
     | .TargetLinkLayer link => if got.tlla.isNone then { got with tlla := some link } else got
-    | .Mtu mtu => if mtu.val ≥ 1280 ∧ mtu.val ≤ 1500 then { got with mtu := mtu } else got
+    | .Mtu mtu => { got with mtu := mtu }
+    | .Unknown kind data =>
+      if kind = fictionet_proto_link.ndp.option.NONCE ∧ got.nonce_start = 0#usize then
+        { got with nonce_start := data.start, nonce_end := data.end }
+      else got
     | _ => got
   | .End => got
 
@@ -572,28 +578,137 @@ theorem gather_eq (got : ndwire.Gathered) (ev : fictionet_proto_link.ndp.Event) 
       cases got.tlla <;> rfl
     | PrefixInformation _ => rfl
     | RedirectedHeader _ => rfl
-    | Mtu mtu =>
+    | Mtu _ => rfl
+    | Unknown kind data =>
       unfold ndwire.gather gatherOne
       dsimp only
-      have hmin : nd.MIN_LINK_MTU.val = 1280 := by simp [nd.MIN_LINK_MTU]
-      have hmax : nd.MAX_ETHERNET_MTU.val = 1500 := by simp [nd.MAX_ETHERNET_MTU]
-      by_cases h1 : 1280 ≤ mtu.val ∧ mtu.val ≤ 1500
-      · have hc : ((mtu >= nd.MIN_LINK_MTU) && (mtu <= nd.MAX_ETHERNET_MTU)) = true := by
-          have : mtu ≥ nd.MIN_LINK_MTU := by scalar_tac
-          have : mtu ≤ nd.MAX_ETHERNET_MTU := by scalar_tac
-          simp [*]
-        rw [ite_eq_left_of_eq_true _ _ (eq_true hc), ite_eq_left_of_eq_true _ _ (eq_true h1)]
-      · have hc : ((mtu >= nd.MIN_LINK_MTU) && (mtu <= nd.MAX_ETHERNET_MTU)) = false := by
-          by_cases ha : mtu ≥ nd.MIN_LINK_MTU
-          · have : ¬ mtu ≤ nd.MAX_ETHERNET_MTU := by intro hb; apply h1; constructor <;> scalar_tac
-            simp [ha, this]
-          · simp [ha]
-        rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [hc]; decide)),
-          ite_eq_right_of_eq_false _ _ (eq_false h1)]
-    | Unknown _ _ => rfl
+      by_cases hk : kind = fictionet_proto_link.ndp.option.NONCE
+      · by_cases hs : got.nonce_start = 0#usize
+        · simp [hk, hs]
+        · simp [hk, hs]
+      · simp [hk]
 
-/-- Folding `gatherOne` over `Header H :: os.map Option` extracts `H`, `slla`, `tlla`, and `mtu`. -/
-theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (icmp : List U8) :
+/-- First Nonce option (type 14) span among delivered `ndp.NdOption`s. -/
+def firstNonceSpan : List fictionet_proto_link.ndp.NdOption → Option fictionet_codec.parse.Span
+  | [] => none
+  | .Unknown kind data :: rest =>
+    if kind = fictionet_proto_link.ndp.option.NONCE then some data else firstNonceSpan rest
+  | _ :: rest => firstNonceSpan rest
+
+theorem firstNonceSpan_mem {os : List fictionet_proto_link.ndp.NdOption}
+    {sp : fictionet_codec.parse.Span} (h : firstNonceSpan os = some sp) :
+    fictionet_proto_link.ndp.NdOption.Unknown fictionet_proto_link.ndp.option.NONCE sp ∈ os := by
+  induction os with
+  | nil => simp [firstNonceSpan] at h
+  | cons o rest ih =>
+    cases o with
+    | Unknown kind data =>
+      simp only [firstNonceSpan] at h
+      split at h
+      · rename_i hk; cases h; subst hk; simp
+      · exact List.mem_cons_of_mem _ (ih h)
+    | SourceLinkLayer _ | TargetLinkLayer _ | PrefixInformation _ | RedirectedHeader _ | Mtu _ =>
+      exact List.mem_cons_of_mem _ (ih h)
+
+theorem firstNonceSpan_meaning (icmp : List U8) (os : List fictionet_proto_link.ndp.NdOption) :
+    (os.map (LinkNdOptionRead.meaning icmp)).find? (fun o => o.type == _root_.Link.Nd.optNonce) =
+      (firstNonceSpan os).map fun sp =>
+        .unrecognized _root_.Link.Nd.optNonce (LinkNdOptionRead.spanBytes icmp sp) := by
+  have hnonce : fictionet_proto_link.ndp.option.NONCE.val = _root_.Link.Nd.optNonce := by
+    simp [fictionet_proto_link.ndp.option.NONCE, _root_.Link.Nd.optNonce]
+  induction os with
+  | nil => rfl
+  | cons o rest ih =>
+    cases o with
+    | SourceLinkLayer _ | TargetLinkLayer _ | PrefixInformation _ | RedirectedHeader _ | Mtu _ =>
+      simp only [List.map_cons, List.find?_cons, LinkNdOptionRead.meaning, _root_.Link.Nd.Option'.type,
+        _root_.Link.Nd.optSourceLinkAddr, _root_.Link.Nd.optTargetLinkAddr, _root_.Link.Nd.optPrefixInfo,
+        _root_.Link.Nd.optRedirectedHeader, _root_.Link.Nd.optMtu, _root_.Link.Nd.optNonce, firstNonceSpan]
+      exact ih
+    | Unknown kind data =>
+      simp only [List.map_cons, List.find?_cons, LinkNdOptionRead.meaning, _root_.Link.Nd.Option'.type,
+        firstNonceSpan]
+      by_cases hk : kind = fictionet_proto_link.ndp.option.NONCE
+      · subst hk
+        simp [hnonce]
+      · have hne : kind.val ≠ _root_.Link.Nd.optNonce := by
+          intro heq; apply hk; exact UScalar.eq_of_val_eq (heq.trans hnonce.symm)
+        have hbeq : (kind.val == _root_.Link.Nd.optNonce) = false := beq_false_of_ne hne
+        simp only [hk, ↓reduceIte, hbeq]
+        exact ih
+
+theorem nonce_at_zero (message : Slice U8) (e : Usize) :
+    ndwire.nonce_at message 0#usize e = ok 0#u64 := by
+  unfold ndwire.nonce_at
+  simp
+
+theorem nonce_at_spec (message : Slice U8) (start e : Usize)
+    (hpos : 0 < start.val) (hle : start.val ≤ e.val) (hend : e.val ≤ message.val.length) :
+    ∃ n : U64, ndwire.nonce_at message start e = ok n ∧
+      (if n = 0#u64 then none else some n.val) =
+        _root_.Link.Nd.Host.nonceSixOf (LinkNdOptionRead.spanBytes message.val ⟨start, e⟩) := by
+  unfold _root_.Link.Nd.Host.nonceSixOf
+  have hbody_len : (LinkNdOptionRead.spanBytes message.val ⟨start, e⟩).length = e.val - start.val := by
+    simp [LinkNdOptionRead.spanBytes]; omega
+  have hcond : (((start = 0#usize) || (e < start)) || (e > Slice.len message)) = false := by
+    have h1 : ¬ (start = 0#usize) := fun h => by rw [h] at hpos; simp at hpos
+    have h2 : ¬ (e < start) := by intro h; scalar_tac
+    have h3 : ¬ (e > Slice.len message) := by intro h; scalar_tac
+    simp [h1, h2, h3]
+  obtain ⟨diff, hdiff, hdiff_v⟩ := LinkStationSend.ok_of_spec
+    (Usize.sub_spec (x := e) (y := start) (by omega))
+  by_cases h6 : e.val - start.val = 6
+  · have hbyte : ∀ j (hj : j < 6),
+        _root_.Link.byteAt (LinkNdOptionRead.spanBytes message.val ⟨start, e⟩) j =
+          (message.val[start.val + j]'(by omega)).val := by
+      intro j hj
+      unfold _root_.Link.byteAt LinkNdOptionRead.spanBytes
+      have hlen : (((message.val.drop start.val).take (e.val - start.val)).map _root_.Link.ofWire).length = 6 := by
+        simp; omega
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hlen]; exact hj)]
+      simp only [Option.getD_some, List.getElem_map, List.getElem_take, List.getElem_drop]
+      simp [_root_.Link.ofWire]
+    have hne6 : (diff != 6#usize) = false := by
+      have : diff = 6#usize := UScalar.eq_of_val_eq (by rw [hdiff_v.1, h6]; rfl)
+      simp [this]
+    have sp : ndwire.nonce_at message start e ⦃ v => v.val =
+        (message.val[start.val]'(by omega)).val * 2 ^ 40 +
+        (message.val[start.val + 1]'(by omega)).val * 2 ^ 32 +
+        (message.val[start.val + 2]'(by omega)).val * 2 ^ 24 +
+        (message.val[start.val + 3]'(by omega)).val * 2 ^ 16 +
+        (message.val[start.val + 4]'(by omega)).val * 2 ^ 8 +
+        (message.val[start.val + 5]'(by omega)).val ⦄ := by
+      unfold ndwire.nonce_at
+      simp only [hcond, Bool.false_eq_true, ↓reduceIte, hdiff, Std.bind_ok, hne6]
+      have hlt : start.val + 5 < message.length := by simp [Slice.length]; omega
+      step*
+      rw [CodecMeaning.u64_from_be_bytes]
+      simp only [Wire.beNat, Array.make_val, List.foldl_cons, List.foldl_nil, i2_post, i4_post, i6_post, i8_post,
+        i10_post, i12_post, i3_post, i5_post, i7_post, i9_post, i11_post]
+      scalar_tac
+    obtain ⟨n, hn, hnv⟩ := LinkStationSend.ok_of_spec sp
+    refine ⟨n, hn, ?_⟩
+    simp only [hbody_len, h6, ↓reduceIte, hbyte 0 (by omega), hbyte 1 (by omega),
+      hbyte 2 (by omega), hbyte 3 (by omega), hbyte 4 (by omega), hbyte 5 (by omega), Nat.add_zero]
+    rw [← hnv]
+    by_cases hz : n = 0#u64
+    · subst hz; simp
+    · have hnz : n.val ≠ 0 := fun h => hz (UScalar.eq_of_val_eq h)
+      simp [hz, hnz]
+  · have hne6 : (diff != 6#usize) = true := by
+      have : diff ≠ 6#usize := fun h => h6 (by rw [← hdiff_v.1, h]; rfl)
+      simp [this]
+    refine ⟨0#u64, ?_, ?_⟩
+    · unfold ndwire.nonce_at
+      simp only [hcond, Bool.false_eq_true, ↓reduceIte, hdiff, Std.bind_ok, hne6, ↓reduceIte]
+    · simp [hbody_len, h6]
+
+/-- Folding `gatherOne` over `Header H :: os.map Option` extracts `H`, `slla`, `tlla`, `mtu`,
+and the first Nonce option span. -/
+theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (icmp : List U8)
+    (bound : Nat)
+    (hmtus : ∀ o ∈ os, ∀ m, o = .Mtu m → 1280 ≤ m.val ∧ m.val ≤ bound)
+    (hsp : ∀ o ∈ os, LinkNdOptionRead.UnknownSpansOk icmp o) :
     ∀ (got : ndwire.Gathered),
       let res := (os.map .Option).foldl gatherOne got
       res.header = got.header ∧
@@ -603,16 +718,26 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
         _root_.Link.Calls.tlla (os.map (LinkNdOptionRead.meaning icmp))) ∧
       (if res.mtu = 0#u32 then none else some res.mtu.val) =
         (_root_.Link.Calls.mtus (os.map (LinkNdOptionRead.meaning icmp))).foldl
-          (fun m x => if 1280 ≤ x ∧ x ≤ 1500 then some x else m)
-          (if got.mtu = 0#u32 then none else some got.mtu.val) := by
+          (fun m x => if 1280 ≤ x ∧ x ≤ bound then some x else m)
+          (if got.mtu = 0#u32 then none else some got.mtu.val) ∧
+      (match if got.nonce_start = 0#usize then firstNonceSpan os else some ⟨got.nonce_start, got.nonce_end⟩ with
+       | none => res.nonce_start = 0#usize ∧ res.nonce_end = got.nonce_end
+       | some sp => res.nonce_start = sp.start ∧ res.nonce_end = sp.end) := by
   induction os with
   | nil =>
     intro got
-    simp [_root_.Link.Calls.slla, _root_.Link.Calls.tlla, _root_.Link.Calls.mtus]
+    refine ⟨rfl, ?_, ?_, rfl, ?_⟩
+    · simp [_root_.Link.Calls.slla]
+    · simp [_root_.Link.Calls.tlla]
+    · by_cases hs : got.nonce_start = 0#usize
+      · simp [hs, firstNonceSpan]
+      · simp [hs]
   | cons o os ih =>
     intro got
     simp only [List.map_cons, List.foldl_cons]
-    obtain ⟨hh, hs, ht, hm⟩ := ih (gatherOne got (.Option o))
+    have hsp_tail : ∀ o' ∈ os, LinkNdOptionRead.UnknownSpansOk icmp o' :=
+      fun o' ho' => hsp o' (List.mem_cons_of_mem o ho')
+    obtain ⟨hh, hs, ht, hm, hn⟩ := ih (fun t ht => hmtus t (List.mem_cons_of_mem o ht)) hsp_tail (gatherOne got (.Option o))
     have hgh : (gatherOne got (.Option o)).header = got.header := by
       cases o <;> simp only [gatherOne] <;> split <;> rfl
     have hh' : ((os.map .Option).foldl gatherOne (gatherOne got (.Option o))).header = got.header :=
@@ -631,7 +756,10 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
       rfl
     cases o with
     | SourceLinkLayer link =>
-      refine ⟨hh', ?_, ?_, ?_⟩
+      have hgn : (gatherOne got (.Option (.SourceLinkLayer link))).nonce_start = got.nonce_start ∧
+          (gatherOne got (.Option (.SourceLinkLayer link))).nonce_end = got.nonce_end := by
+        unfold gatherOne; dsimp only; split <;> exact ⟨rfl, rfl⟩
+      refine ⟨hh', ?_, ?_, ?_, ?_⟩
       · rw [hs]
         cases hgs : got.slla <;>
           simp [gatherOne, hgs, _root_.Link.Calls.slla, LinkNdOptionRead.meaning, hmac_eth,
@@ -642,8 +770,12 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
       · rw [hm]
         cases hgs : got.slla <;>
           simp [gatherOne, hgs, _root_.Link.Calls.mtus, LinkNdOptionRead.meaning]
+      · simpa [firstNonceSpan, hgn.1, hgn.2] using hn
     | TargetLinkLayer link =>
-      refine ⟨hh', ?_, ?_, ?_⟩
+      have hgn : (gatherOne got (.Option (.TargetLinkLayer link))).nonce_start = got.nonce_start ∧
+          (gatherOne got (.Option (.TargetLinkLayer link))).nonce_end = got.nonce_end := by
+        unfold gatherOne; dsimp only; split <;> exact ⟨rfl, rfl⟩
+      refine ⟨hh', ?_, ?_, ?_, ?_⟩
       · rw [hs]
         cases hgt : got.tlla <;>
           simp [gatherOne, hgt, _root_.Link.Calls.slla, LinkNdOptionRead.meaning]
@@ -654,36 +786,66 @@ theorem gatherOne_fold_options (os : List fictionet_proto_link.ndp.NdOption) (ic
       · rw [hm]
         cases hgt : got.tlla <;>
           simp [gatherOne, hgt, _root_.Link.Calls.mtus, LinkNdOptionRead.meaning]
+      · simpa [firstNonceSpan, hgn.1, hgn.2] using hn
     | PrefixInformation _ =>
-      refine ⟨hh', ?_, ?_, ?_⟩
+      have hgn : gatherOne got (.Option (.PrefixInformation ‹_›)) = got := rfl
+      refine ⟨hh', ?_, ?_, ?_, ?_⟩
       · simpa [gatherOne, _root_.Link.Calls.slla, LinkNdOptionRead.meaning] using hs
       · simpa [gatherOne, _root_.Link.Calls.tlla, LinkNdOptionRead.meaning] using ht
       · exact hm
+      · rw [hgn] at hn ⊢; simpa [firstNonceSpan] using hn
     | RedirectedHeader _ =>
-      refine ⟨hh', ?_, ?_, ?_⟩
+      have hgn : gatherOne got (.Option (.RedirectedHeader ‹_›)) = got := rfl
+      refine ⟨hh', ?_, ?_, ?_, ?_⟩
       · simpa [gatherOne, _root_.Link.Calls.slla, LinkNdOptionRead.meaning] using hs
       · simpa [gatherOne, _root_.Link.Calls.tlla, LinkNdOptionRead.meaning] using ht
       · exact hm
+      · rw [hgn] at hn ⊢; simpa [firstNonceSpan] using hn
     | Mtu m =>
-      refine ⟨hh', ?_, ?_, ?_⟩
-      · have : (gatherOne got (.Option (.Mtu m))).slla = got.slla := by
-          unfold gatherOne; dsimp only; split <;> rfl
-        rw [hs, this]; simp [_root_.Link.Calls.slla, LinkNdOptionRead.meaning]
-      · have : (gatherOne got (.Option (.Mtu m))).tlla = got.tlla := by
-          unfold gatherOne; dsimp only; split <;> rfl
-        rw [ht, this]; simp [_root_.Link.Calls.tlla, LinkNdOptionRead.meaning]
+      have hok : 1280 ≤ m.val ∧ m.val ≤ bound := hmtus (.Mtu m) List.mem_cons_self m rfl
+      refine ⟨hh', ?_, ?_, ?_, ?_⟩
+      · rw [hs]; simp [gatherOne, _root_.Link.Calls.slla, LinkNdOptionRead.meaning]
+      · rw [ht]; simp [gatherOne, _root_.Link.Calls.tlla, LinkNdOptionRead.meaning]
       · rw [hm]
         unfold _root_.Link.Calls.mtus
-        simp only [List.filterMap_cons, LinkNdOptionRead.meaning, List.foldl_cons, gatherOne]
-        split <;> rename_i hok
-        · have hnz : m ≠ 0#u32 := fun e => by rw [e] at hok; exact absurd hok.1 (by decide)
-          simp [hnz]
-        · simp
-    | Unknown _ _ =>
-      refine ⟨hh', ?_, ?_, ?_⟩
-      · simpa [gatherOne, _root_.Link.Calls.slla, LinkNdOptionRead.meaning] using hs
-      · simpa [gatherOne, _root_.Link.Calls.tlla, LinkNdOptionRead.meaning] using ht
-      · exact hm
+        simp only [List.filterMap_cons, LinkNdOptionRead.meaning, List.foldl_cons, gatherOne, hok, and_self, ↓reduceIte]
+        have hnz : m ≠ 0#u32 := fun e => by rw [e] at hok; exact absurd hok.1 (by decide)
+        simp [hnz]
+      · by_cases empty : got.nonce_start = 0#usize
+        · cases span : firstNonceSpan os <;> simpa [gatherOne, firstNonceSpan, empty, span] using hn
+        · simpa [gatherOne, firstNonceSpan, empty] using hn
+    | Unknown kind data =>
+      have hgs_eq : (gatherOne got (.Option (.Unknown kind data))).slla = got.slla := by
+        unfold gatherOne; dsimp only; split <;> rfl
+      have hgt_eq : (gatherOne got (.Option (.Unknown kind data))).tlla = got.tlla := by
+        unfold gatherOne; dsimp only; split <;> rfl
+      have hgm_eq : (gatherOne got (.Option (.Unknown kind data))).mtu = got.mtu := by
+        unfold gatherOne; dsimp only; split <;> rfl
+      refine ⟨hh', ?_, ?_, ?_, ?_⟩
+      · rw [hs, hgs_eq]; simp [_root_.Link.Calls.slla, LinkNdOptionRead.meaning]
+      · rw [ht, hgt_eq]; simp [_root_.Link.Calls.tlla, LinkNdOptionRead.meaning]
+      · rw [hm, hgm_eq]; simp [_root_.Link.Calls.mtus, LinkNdOptionRead.meaning]
+      · by_cases hzero : got.nonce_start = 0#usize
+        · by_cases hk : kind = fictionet_proto_link.ndp.option.NONCE
+          · have hpos := (hsp (.Unknown kind data) List.mem_cons_self kind data rfl).1
+            have hdata_nz : data.start ≠ 0#usize := fun h => by rw [h] at hpos; simp at hpos
+            have hg : gatherOne got (.Option (.Unknown kind data)) =
+                { got with nonce_start := data.start, nonce_end := data.end } := by
+              simp [gatherOne, hk, hzero]
+            rw [hg] at hn ⊢
+            simp only [hdata_nz, ↓reduceIte] at hn
+            simp only [hzero, ↓reduceIte, firstNonceSpan, hk]
+            exact hn
+          · have hg : gatherOne got (.Option (.Unknown kind data)) = got := by
+              simp [gatherOne, hk]
+            rw [hg] at hn ⊢
+            simp only [hzero, ↓reduceIte, firstNonceSpan, hk] at hn ⊢
+            exact hn
+        · have hg : gatherOne got (.Option (.Unknown kind data)) = got := by
+            simp [gatherOne, hzero]
+          rw [hg] at hn ⊢
+          simp only [hzero, ↓reduceIte] at hn ⊢
+          exact hn
 
 /-- Helper: `bind` on `Result` returning `ok`. -/
 theorem bind_eq_ok_iff {α β : Type} {x : Result α} {f : α → Result β} {y : β}

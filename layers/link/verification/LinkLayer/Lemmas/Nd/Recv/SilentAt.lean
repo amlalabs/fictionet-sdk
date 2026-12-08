@@ -205,10 +205,6 @@ theorem state_at_eq {q : _root_.Link.Calls.State} {t : Nat} (h : q.arp.clock = t
   rcases q with ⟨⟨tbl, ask, ow, clk⟩, a4, dups, nd⟩
   simp only at h; subst h; rfl
 
-theorem nd_step_silent_of_collect {c : _root_.Link.Calls.Config} {t : Nat} {a : _root_.Link.Nd.Ip6} :
-    SilentAt c t (.collect t a) :=
-  ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
-
 theorem nd_step_silent_of_nsUnsendable {c : _root_.Link.Calls.Config} {t : Nat}
     {a : _root_.Link.Nd.Ip6} {act : _root_.Link.Nd.Host.Action} :
     SilentAt c t (.nsUnsendable t a act) :=
@@ -221,6 +217,16 @@ theorem nd_step_silent_of_resolve {c : _root_.Link.Calls.Config} {t : Nat} {a : 
 theorem nd_step_silent_of_dropUnresolvedNa {c : _root_.Link.Calls.Config} {t : Nat}
     {sol : _root_.Link.Calls.Solicited} :
     SilentAt c t (.dropUnresolvedNa t sol) :=
+  ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
+
+theorem nd_step_silent_of_evict {c : _root_.Link.Calls.Config} {t : Nat}
+    {cl : _root_.Link.Calls.EvictClaim} {a : _root_.Link.Nd.Ip6} :
+    SilentAt c t (.evict t cl a) :=
+  ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
+
+theorem nd_step_silent_of_retargetNa {c : _root_.Link.Calls.Config} {t : Nat}
+    {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac} :
+    SilentAt c t (.retargetNa t sol mac) :=
   ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
 
 /-! ### `nd.redirect_learn` vs `Link.Nd.Host.redirectLearn` (RFC 4861 §8.3) -/
@@ -377,12 +383,12 @@ structure ReceivesAcceptValidPost (rx : _root_.Link.Nd.Receiver) (ip : _root_.Li
   not_short : ¬ icmp.length < k.fixedLen
   body : _root_.Link.Nd.bodyOf k icmp = body
 
-theorem receives_accept_valid {rx : _root_.Link.Nd.Receiver} {ip : _root_.Link.Nd.IpFields}
+theorem receives_accept_valid {useNonce : Bool} {rx : _root_.Link.Nd.Receiver} {ip : _root_.Link.Nd.IpFields}
     {icmp : _root_.Link.Bytes} {body : _root_.Link.Nd.Body} {os : List _root_.Link.Nd.Option'}
     (hrole : rx.role = .host)
-    (hrec : _root_.Link.Nd.Receives rx ip icmp (.accept body os)) :
+    (hrec : _root_.Link.Nd.ReceivesConfiguredFor useNonce rx ip icmp (.accept body os)) :
     ∃ k, ReceivesAcceptValidPost rx ip icmp body k := by
-  unfold _root_.Link.Nd.Receives at hrec
+  unfold _root_.Link.Nd.ReceivesConfiguredFor at hrec
   rw [hrole] at hrec
   simp only [reduceCtorEq, false_and, ↓reduceIte] at hrec
   rcases hrec.2 with ⟨-, hdis⟩ | ⟨m, ⟨-, k, hk, hbr, -, hdec⟩, hcase⟩
@@ -416,10 +422,10 @@ theorem kindOf_eq_iff {b : Nat} {k : _root_.Link.Nd.Kind} :
   unfold _root_.Link.Nd.kindOf _root_.Link.Nd.Kind.type
   split <;> intro h <;> cases h <;> rfl
 
-theorem receives_accept_ns {n : _root_.Link.Calls.NdState} {t : Nat}
+theorem receives_accept_ns {useNonce : Bool} {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     {ip : _root_.Link.Nd.IpFields} {icmp : _root_.Link.Bytes}
     {target : _root_.Link.Nd.Ip6} {os : List _root_.Link.Nd.Option'}
-    (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp (.accept (.ns target) os)) :
+    (hrec : _root_.Link.Nd.ReceivesConfiguredFor useNonce (n.rx c t) ip icmp (.accept (.ns target) os)) :
     _root_.Link.byteAt icmp 0 = _root_.Link.Nd.Kind.neighborSolicitation.type ∧
     _root_.Link.Nd.commonBroken .neighborSolicitation ip icmp = [] ∧
     _root_.Link.Nd.ip6At icmp 8 = target ∧
@@ -443,11 +449,11 @@ theorem receives_accept_ns {n : _root_.Link.Calls.NdState} {t : Nat}
     exact brokenIf_eq_nil_iff.mp hcb.2.1.1
   exact ⟨htyp, hcb, htar, hnm⟩
 
-theorem receives_accept_na {n : _root_.Link.Calls.NdState} {t : Nat}
+theorem receives_accept_na {useNonce : Bool} {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     {ip : _root_.Link.Nd.IpFields} {icmp : _root_.Link.Bytes}
     {router solicited override : Bool} {target : _root_.Link.Nd.Ip6}
     {os : List _root_.Link.Nd.Option'}
-    (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp (.accept (.na router solicited override target) os)) :
+    (hrec : _root_.Link.Nd.ReceivesConfiguredFor useNonce (n.rx c t) ip icmp (.accept (.na router solicited override target) os)) :
     _root_.Link.Nd.isMulticast target = false := by
   obtain ⟨k, receives_accept_valid_post⟩ := receives_accept_valid rfl hrec
   have hcb := receives_accept_valid_post.common_nil
@@ -462,11 +468,11 @@ theorem receives_accept_na {n : _root_.Link.Calls.NdState} {t : Nat}
   repeat rw [List.append_eq_nil_iff] at hcb
   exact brokenIf_eq_nil_iff.mp hcb.2.1
 
-theorem receives_accept_ra {n : _root_.Link.Calls.NdState} {t : Nat}
+theorem receives_accept_ra {useNonce : Bool} {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     {ip : _root_.Link.Nd.IpFields} {icmp : _root_.Link.Bytes}
     {hop : Option Nat} {managed other : Bool} {lifetime : Nat}
     {reachable retrans : Option Nat} {os : List _root_.Link.Nd.Option'}
-    (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp
+    (hrec : _root_.Link.Nd.ReceivesConfiguredFor useNonce (n.rx c t) ip icmp
       (.accept (.ra hop managed other lifetime reachable retrans) os)) :
     _root_.Link.Nd.isLinkLocal ip.src = true := by
   obtain ⟨k, receives_accept_valid_post⟩ := receives_accept_valid rfl hrec
@@ -483,10 +489,10 @@ theorem receives_accept_ra {n : _root_.Link.Calls.NdState} {t : Nat}
   have hll := brokenIf_eq_nil_iff.mp hcb.2
   simpa using hll
 
-theorem receives_accept_redirect {n : _root_.Link.Calls.NdState} {t : Nat}
+theorem receives_accept_redirect {useNonce : Bool} {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState} {t : Nat}
     {ip : _root_.Link.Nd.IpFields} {icmp : _root_.Link.Bytes}
     {target dest : _root_.Link.Nd.Ip6} {os : List _root_.Link.Nd.Option'}
-    (hrec : _root_.Link.Nd.Receives (n.rx t) ip icmp (.accept (.redirect target dest) os)) :
+    (hrec : _root_.Link.Nd.ReceivesConfiguredFor useNonce (n.rx c t) ip icmp (.accept (.redirect target dest) os)) :
     _root_.Link.Nd.isLinkLocal ip.src = true ∧
     _root_.Link.Nd.isMulticast dest = false ∧
     (_root_.Link.Nd.isLinkLocal target = true ∨ target = dest) ∧
@@ -562,7 +568,7 @@ theorem own_mem_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.address = addr → o.state = .Duplicate) ∧
     (∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.address = addr →
       (o.state = .Tentative →
-        q.nd.test (ip6Of addr) = some ⟨o.dad.sent.val, o.dad.received.val⟩ ∧
+        q.nd.test (ip6Of addr) = some ⟨o.dad.sent.val, 0⟩ ∧
         q.nd.assigned (ip6Of addr) = false) ∧
       (o.state = .Assigned →
         q.nd.test (ip6Of addr) = none ∧
@@ -575,7 +581,7 @@ theorem own_mem_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have htake_len : (s.nd.own.val.take s.nd.own_len.val).length = s.nd.own_len.val := by
     rw [List.length_take]; omega
   have hmem_iff : ∀ o' ∈ q.nd.own, ∃ i < s.nd.own_len.val, ∃ o, s.nd.own.val[i]? = some o ∧
-      ((o.state = .Tentative ∧ o' = ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩) ∨
+      ((o.state = .Tentative ∧ o' = ⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩) ∨
        (o.state = .Assigned ∧ o' = ⟨ip6Of o.address, o.anycast, .assigned false, none, none⟩)) := by
     intro o' ho'
     rw [inv.own_eq, List.mem_filterMap] at ho'
@@ -615,7 +621,7 @@ theorem own_mem_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
       exact hno i hi o hg (ip6Of_inj haddr) hst
   have hpart2 : ∀ i < s.nd.own_len.val, ∀ o, s.nd.own.val[i]? = some o → o.address = addr →
       (o.state = .Tentative →
-        q.nd.test (ip6Of addr) = some ⟨o.dad.sent.val, o.dad.received.val⟩ ∧
+        q.nd.test (ip6Of addr) = some ⟨o.dad.sent.val, 0⟩ ∧
         q.nd.assigned (ip6Of addr) = false) ∧
       (o.state = .Assigned →
         q.nd.test (ip6Of addr) = none ∧
@@ -632,7 +638,7 @@ theorem own_mem_iff_of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · intro hst
       refine ⟨?_, hass_false (fun j hj o2 hg2 ha2 h => by rw [huniq j hj o2 hg2 ha2, hst] at h; cases h)⟩
       unfold _root_.Link.Calls.NdState.test
-      have hmem_q : (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, o.dad.received.val⟩, none, none⟩ :
+      have hmem_q : (⟨ip6Of o.address, o.anycast, .tentative ⟨o.dad.sent.val, 0⟩, none, none⟩ :
           _root_.Link.Nd.Host.OwnAddress) ∈ q.nd.own := by
         rw [inv.own_eq, List.mem_filterMap]
         obtain ⟨o', hg', hmem'⟩ := own_take_getElem_of_lt hi hlen

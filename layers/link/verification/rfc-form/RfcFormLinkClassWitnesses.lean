@@ -133,10 +133,10 @@ theorem nd_exhaustion_starts_cooldown :
     change 3000 < 6000
     decide
 
-private theorem nd_refusal_requires_cooldown (q : State) (source : q.nd.assigned xLl = true)
+private theorem nd_refusal_requires_cooldown (c : Config) (q : State) (source : q.nd.assigned xLl = true)
     (enabled : q.nd.ipv6Disabled = false)
     (notCooling : ¬ q.nd.CoolingDown yLl q.arp.clock) :
-    ¬ SendRefusable q yLl.toList 64 .localNetwork := by
+    ¬ SendRefusable c q yLl.toList 64 .localNetwork := by
   rintro (⟨impossible, _⟩ | ⟨_, length, _⟩ | ⟨_, _, disabled⟩ | ⟨_, hop, eq, _, noSend⟩)
   · cases impossible
   · have size : yLl.toList.length = 16 := by simp
@@ -155,10 +155,10 @@ private theorem nd_refusal_requires_cooldown (q : State) (source : q.nd.assigned
 admitted while the deadline is live. -/
 theorem nd_cooldown_expires (missed : Bool) :
     (∀ q', ¬ Step Checks.x (ndAfterExhaustion missed) (.resolve 5999 yLl) q') ∧
-    ¬ SendRefusable ((ndAfterExhaustion missed).at 6000)
+    ¬ SendRefusable Checks.x ((ndAfterExhaustion missed).at 6000)
       yLl.toList 64 .localNetwork := by
   obtain ⟨-, deadline, -, assigned⟩ := nd_exhaustion_facts missed
-  refine ⟨?_, nd_refusal_requires_cooldown _ assigned rfl ?_⟩
+  refine ⟨?_, nd_refusal_requires_cooldown Checks.x _ assigned rfl ?_⟩
   · intro q' step
     exact step.2.2.2.2.1 ⟨6000, deadline, by decide⟩
   · rintro ⟨expiry, date, later⟩
@@ -180,7 +180,7 @@ neighbor and ends the refusal even before the deadline. -/
 theorem nd_confirmation_clears_cooldown (missed : Bool) :
     ∃ q', Step Checks.x (ndAfterExhaustion missed) (.confirm 3001 ⟨yLl.toList⟩) q' ∧
       q'.nd.failedUntil yLl = none ∧
-      ¬ SendRefusable q' yLl.toList 64 .localNetwork := by
+      ¬ SendRefusable Checks.x q' yLl.toList 64 .localNetwork := by
   let q := ndAfterExhaustion missed
   obtain ⟨cache, _, _, assigned⟩ := nd_exhaustion_facts missed
   obtain ⟨m, hm⟩ := exists_missedAt Checks.x q.nd 3001
@@ -190,7 +190,7 @@ theorem nd_confirmation_clears_cooldown (missed : Bool) :
     simp [q', NdState.setObservedEntry, NdState.act]
   refine ⟨q', ⟨by change 3000 ≤ 3001; decide, m, hm, Or.inl ⟨yLl, rfl, ?_⟩⟩, cleared, ?_⟩
   · simp [q', q, cache, Confirm.event, nudStep]
-  · apply nd_refusal_requires_cooldown q' assigned rfl
+  · apply nd_refusal_requires_cooldown Checks.x q' assigned rfl
     rintro ⟨expiry, date, -⟩
     rw [cleared] at date
     cases date
@@ -277,7 +277,7 @@ theorem ra_anchor {c : Config} {n n' : NdState} {t : Nat} {ip : IpFields} {icmp 
       if (if advertisedTime (retrans.getD 0) maxRetransTimer = 0 then n.vars.retransTimer
           else advertisedTime (retrans.getD 0) maxRetransTimer) ≠ n.vars.retransTimer
       then t else n.retransChangedAt := by
-  obtain ⟨sample, vars', -, hv, ⟨-, -, -, rfl⟩ | ⟨-, rfl⟩⟩ := h <;> (subst hv; rfl)
+  obtain ⟨sample, vars', -, hv, -, ⟨-, -, -, rfl⟩ | ⟨-, rfl⟩⟩ := h <;> (subst hv; rfl)
 
 /-- Positive: an RA that changes RetransTimer from 1000 to 500 moves the
 anchor to its arrival. -/
@@ -665,7 +665,7 @@ theorem arp_failure_before_retry_deadline (q' : State) :
 open Link.Examples in
 /-- The failure stops justifying send refusal when the cooldown ends. -/
 theorem arp_failure_refusal_expires :
-    ¬ SendRefusable (arpCooling.at 6000) xIp 64 .localNetwork := by
+    ¬ SendRefusable Checks.y (arpCooling.at 6000) xIp 64 .localNetwork := by
   have expired : ¬ (arpCooling.at 6000).ArpCoolingDown xIp := by
     rintro ⟨expiry, stored, active⟩
     change (xIp, expiry) ∈ [(xIp, 6000)] at stored
@@ -694,7 +694,7 @@ open Link.Examples in
 /-- A next hop whose pair the table holds is never refused, its resolution
 cooling down or not (call 6: the pair can be dropped first). -/
 theorem arp_present_pair_cannot_refuse :
-    ¬ SendRefusable (arpEntryDuringCooldown 3000 6000) xIp 64 .localNetwork := by
+    ¬ SendRefusable Checks.y (arpEntryDuringCooldown 3000 6000) xIp 64 .localNetwork := by
   have present : ∃ ea ∈ (arpEntryDuringCooldown 3000 6000).arp.table,
       ea.1.pro = etherTypeIPv4 ∧ ea.1.spa = xIp := by
     exact ⟨_, List.mem_singleton_self _, rfl, rfl⟩
@@ -772,9 +772,9 @@ theorem ra_full_two_omits_and_keeps_redirect :
       n'.routers r3Ll = none ∧ n'.routers xLl = some 5000 ∧ n'.routers yLl = some 6000 ∧
       n'.dest destD = some r3Ll ∧ n'.cache r3Ll = some ⟨.stale, some r3Mac, true⟩ ∧
       n'.vars.curHopLimit = 64 ∧ n'.ras = [1000] := by
-  refine ⟨_, ⟨30000, _, rok30000, rfl, Or.inl ⟨by simp [twoLiveRouters, raIp, show r3Ll ≠ xLl by decide,
-    show r3Ll ≠ yLl by decide], by decide, twoLiveRouters_full2, rfl⟩⟩, ?_⟩
-  simp [twoLiveRouters, raIp, State.initial, NdState.setObservedEntry, NdState.setEntry,
+  refine ⟨_, ⟨30000, _, rok30000, rfl, ⟨by simp, Or.inl ⟨by simp [twoLiveRouters, raIp, show r3Ll ≠ xLl by decide,
+    show r3Ll ≠ yLl by decide], by decide, twoLiveRouters_full2, rfl⟩⟩⟩, ?_⟩
+  simp [NdState.observe, twoLiveRouters, raIp, State.initial, NdState.setObservedEntry, NdState.setEntry,
     raLearn, slla, ethLinkAddr, raVariables, r3Mac, show r3Ll ≠ xLl by decide,
     show r3Ll ≠ yLl by decide, show yLl ≠ xLl by decide]
   decide
@@ -785,9 +785,9 @@ theorem ra_three_places_adds_and_cannot_omit :
       (.ra none false false 1800 none none) [] n' ∧ n'.routers r3Ll = some (1000 + 1000 * 1800)) ∧
     (∀ n', Accepts xRouters3 twoLiveRouters 1000 (raIp r3Ll) []
       (.ra none false false 1800 none none) [] n' → n'.routers r3Ll ≠ none) := by
-  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, Or.inr ⟨fun ⟨_, _, hf⟩ => twoLiveRouters_not_full3 hf, rfl⟩⟩,
+  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, ⟨by simp, Or.inr ⟨fun ⟨_, _, hf⟩ => twoLiveRouters_not_full3 hf, rfl⟩⟩⟩,
     by simp [twoLiveRouters, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]⟩, ?_⟩
-  rintro n' ⟨_, _, -, rfl, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
+  rintro n' ⟨_, _, -, rfl, -, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
   · exact (twoLiveRouters_not_full3 hf).elim
   · simp [twoLiveRouters, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]
 
@@ -795,7 +795,7 @@ theorem ra_three_places_adds_and_cannot_omit :
 theorem ra_full_two_refreshes_listed :
     ∀ n', Accepts xRouters2 twoLiveRouters 1000 (raIp xLl) []
       (.ra none false false 9 none none) [] n' → n'.routers xLl = some (1000 + 1000 * 9) := by
-  rintro n' ⟨_, _, -, rfl, ⟨hnone, -⟩ | ⟨-, rfl⟩⟩
+  rintro n' ⟨_, _, -, rfl, -, ⟨hnone, -⟩ | ⟨-, rfl⟩⟩
   · simp [twoLiveRouters, raIp] at hnone
   · simp [twoLiveRouters, raIp, routerUpdate]
 
@@ -806,7 +806,7 @@ theorem ra_expired_slot_adds_and_expiry_drops_dest :
     (∃ q', Step xRouters2 { State.initial xRouters2 with nd := oneExpiredRouter }
       (.routerExpires 1000 yLl) q' ∧ q'.nd.routers yLl = none ∧ q'.nd.dest destD = none) := by
   refine ⟨?_, ?_⟩
-  · rintro n' ⟨_, _, -, rfl, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
+  · rintro n' ⟨_, _, -, rfl, -, ⟨-, -, hf, -⟩ | ⟨-, rfl⟩⟩
     · exact (oneExpiredRouter_not_full2 hf).elim
     · simp [oneExpiredRouter, raIp, routerUpdate, show r3Ll ≠ xLl by decide, show r3Ll ≠ yLl by decide]
   · obtain ⟨m, hm⟩ := exists_missedAt xRouters2 oneExpiredRouter 1000
@@ -821,7 +821,7 @@ theorem genuine_router_removal_drops_dest :
       (.na false true true yLl) [] n' ∧ n'.routers yLl = none ∧ n'.dest destD = none) := by
   let r := naUpdate false true true (tlla []) (oneExpiredRouter.cache yLl)
   let nNa := (oneExpiredRouter.setObservedEntry 1000 yLl r.1 (r.1.any (·.reach == .reachable))).act yLl r.2
-  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, Or.inr ⟨fun ⟨_, hpos, _⟩ => Nat.lt_irrefl 0 hpos, rfl⟩⟩,
+  refine ⟨⟨_, ⟨30000, _, rok30000, rfl, ⟨by simp, Or.inr ⟨fun ⟨_, hpos, _⟩ => Nat.lt_irrefl 0 hpos, rfl⟩⟩⟩,
     by simp [oneExpiredRouter, raIp, routerUpdate, show yLl ≠ xLl by decide],
     by simp [oneExpiredRouter, raIp, routerUpdate, DestinationCache.dropRouter, show yLl ≠ xLl by decide]⟩,
     ⟨nNa, ?_, ?_, ?_⟩⟩
@@ -829,6 +829,295 @@ theorem genuine_router_removal_drops_dest :
   · simp [nNa, r, oneExpiredRouter, NdState.act, NdState.setObservedEntry, NdState.setEntry, naUpdate, tlla]
   · simp [nNa, r, oneExpiredRouter, NdState.act, NdState.setObservedEntry, NdState.setEntry, naUpdate, tlla,
       DestinationCache.dropRouter]
+
+/-! ## Known-only solicited replies and claim-governed cache eviction -/
+
+private def knownOnlyConfig : Config :=
+  { Checks.x with answerOnlyKnownNs := true, allowClaimEviction := true }
+
+private def otherMac : Mac := #v[0x02, 0x00, 0x00, 0x00, 0x00, 0x09]
+
+private def assignedWithCache (cache : Ip6 → Option Entry) : NdState :=
+  { (State.initial knownOnlyConfig).nd with
+    own := [⟨xLl, false, .assigned true, none, none⟩]
+    cache := cache }
+
+/-- Positive: under `answerOnlyKnownNs`, a unicast NS without SLLA from an
+uncached source queues no Neighbor Advertisement. -/
+theorem ns_unknown_without_slla_owes_nothing {n' : NdState} {icmp : Bytes}
+    (h : Accepts knownOnlyConfig (assignedWithCache fun _ => none) 10
+      ⟨yLl, xLl, 255, [], 0, none⟩ icmp (.ns xLl) [] n') :
+    n'.owedNa = [] := by
+  have hunspec : isUnspecified yLl = false := by decide
+  simp [Accepts, NdState.WithObservation, NdState.observe, knownOnlyConfig, hunspec, nsReplyMac, slla, assignedWithCache, NdState.test,
+    NdState.assigned] at h
+  subst h
+  rfl
+
+/-- Positive: when the received SLLA differs from the cached MAC, the SLLA
+takes precedence as the queued reply MAC. -/
+theorem ns_known_slla_overrides_cached_mac {n' : NdState} {icmp : Bytes}
+    (h : Accepts knownOnlyConfig
+      (assignedWithCache fun a => if a = yLl then some ⟨.stale, some Link.HostModel.yMac, false⟩ else none)
+      10 ⟨yLl, xLl, 255, [], 0, none⟩ icmp (.ns xLl) [.sourceLinkAddr otherMac.toList] n') :
+    n'.owedNa = [⟨10, ⟨yLl, xLl, 255, [], 0, none⟩, icmp, xLl, some otherMac⟩] := by
+  have hunspec : isUnspecified yLl = false := by decide
+  have hslla : slla [.sourceLinkAddr otherMac.toList] = some otherMac := by decide
+  simp [Accepts, NdState.WithObservation, NdState.observe, knownOnlyConfig, hunspec, nsReplyMac, hslla, assignedWithCache, NdState.test,
+    NdState.assigned, State.initial] at h
+  subst h
+  rfl
+
+/-- Positive & negative: a cache-only unicast solicitation retains its stored
+reply MAC even after the peer's cache entry is evicted, accepting emission to
+that MAC and refusing any other MAC. -/
+theorem pending_reply_mac_survives_cache_eviction {n1 : NdState} {icmp : Bytes}
+    (hacc : Accepts knownOnlyConfig
+      (assignedWithCache fun a => if a = yLl then some ⟨.stale, some Link.HostModel.yMac, false⟩ else none)
+      10 ⟨yLl, xLl, 255, [], 0, none⟩ icmp (.ns xLl) [] n1) :
+    ∃ s ∈ n1.owedNa,
+      let nEvicted := n1.setEntry 20 yLl none false
+      nEvicted.cache yLl = none ∧
+      NaUnicastDstOk knownOnlyConfig nEvicted s ⟨xLl, yLl, 255, [], 0, none⟩
+        ⟨Link.HostModel.yMac, Link.HostModel.xMac, none, .typed etherTypeIPv6 []⟩ ∧
+      ¬ NaUnicastDstOk knownOnlyConfig nEvicted s ⟨xLl, yLl, 255, [], 0, none⟩
+        ⟨otherMac, Link.HostModel.xMac, none, .typed etherTypeIPv6 []⟩ := by
+  have hunspec : isUnspecified yLl = false := by decide
+  simp [Accepts, NdState.WithObservation, NdState.observe, knownOnlyConfig, hunspec, nsReplyMac, slla, assignedWithCache, NdState.test,
+    NdState.assigned, State.initial] at hacc
+  subst hacc
+  refine ⟨⟨10, ⟨yLl, xLl, 255, [], 0, none⟩, icmp, xLl, some Link.HostModel.yMac⟩,
+    by simp, by simp [NdState.setEntry], ?_, ?_⟩
+  · intro _
+    simp [knownOnlyConfig, NdState.setEntry]
+  · intro hbad
+    have hnmc : isMulticast yLl = false := by decide
+    have h := hbad hnmc
+    simp [knownOnlyConfig] at h
+    exact (by decide : Link.HostModel.yMac ≠ otherMac) h.1
+
+/-- Negative: no claim may evict an address on the Default Router List. -/
+theorem evict_protects_listed_router (claim : EvictClaim) (q q' : State) (t : Nat)
+    (hlisted : (q.nd.routers yLl).isSome = true) :
+    ¬ Step knownOnlyConfig q (.evict t claim yLl) q' := by
+  rintro ⟨-, -, hnone, -⟩
+  cases hr : q.nd.routers yLl <;> simp [hr] at hlisted hnone
+
+/-- Positive & negative: only the router claim may evict a cooling-down failed
+entry (`cache = none`, `failedUntil = some _`); peer and send claims cannot. -/
+theorem evict_cooldown_router_only (q' : State) :
+    let qCool : State :=
+      { State.initial knownOnlyConfig with
+        nd := { (State.initial knownOnlyConfig).nd with
+          failedUntil := fun a => if a = yLl then some 5000 else none
+          routers := fun a => if a = xLl then some 5000 else none } }
+    (∃ q1, Step knownOnlyConfig qCool (.evict 100 (.router xLl) yLl) q1 ∧ q1.nd.failedUntil yLl = none) ∧
+    ¬ Step knownOnlyConfig qCool (.evict 100 (.send xLl) yLl) q' ∧
+    ¬ Step knownOnlyConfig qCool (.evict 100 (.peer xLl) yLl) q' := by
+  intro qCool
+  refine ⟨?_, ?_, ?_⟩
+  · refine ⟨{ qCool.at 100 with nd := { qCool.nd with
+        failedUntil := fun x => if x = yLl then none else qCool.nd.failedUntil x
+        missedDeadline := false } }, ?_, by simp⟩
+    refine ⟨by simp [qCool, State.initial], rfl,
+      by simp [qCool, show yLl ≠ xLl by decide],
+      ⟨by decide, by simp [qCool]⟩, false, ?_, Or.inr (Or.inr ⟨by simp [qCool, State.initial],
+        by simp [qCool], rfl⟩)⟩
+    simp [missedAt, qCool, State.initial, NdState.Overdue, NdState.test]; omega
+  · rintro ⟨-, -, -, -, -, -, ⟨en, hca, -⟩ | ⟨en, hca, -⟩⟩ <;>
+      simp [qCool, State.initial] at hca
+  · rintro ⟨-, -, -, -, -, -, ⟨en, hca, -⟩⟩
+    simp [qCool, State.initial] at hca
+
+/-- A claim naming an unlisted router cannot evict a cache entry. -/
+theorem evict_refuses_unlisted_requester (q q' : State) (t : Nat) (requester victim : Ip6)
+    (unlisted : q.nd.routers requester = none) :
+    ¬ Step knownOnlyConfig q (.evict t (.router requester) victim) q' := by
+  rintro ⟨-, -, -, ⟨-, listed⟩, -⟩
+  simp [unlisted] at listed
+
+/-! ## Enhanced Duplicate Address Detection with six-octet nonces -/
+
+private def xEnhanced : Config := { Checks.x with enhancedDad := true }
+
+private def enhancedDadIp : IpFields :=
+  ⟨unspecified, solicitedNode xLl, 255, [], 0, none⟩
+
+private def tentativeEnhanced (sent : Nat) (nonce : Option Nat) : NdState :=
+  { (State.initial xEnhanced).nd with
+    own := [⟨xLl, false, .tentative ⟨sent, 0⟩, none, none⟩]
+    dadNonce := fun a => if a = xLl then nonce else none }
+
+private def twoTentativeEnhanced : NdState :=
+  { (State.initial xEnhanced).nd with
+    own := [⟨xLl, false, .tentative ⟨1, 0⟩, none, none⟩,
+            ⟨yLl, false, .tentative ⟨1, 0⟩, none, none⟩]
+    dadNonce := fun a => if a = xLl then some 0x112233445566 else if a = yLl then some 0x665544332211 else none }
+
+private def nonceOpt (n : Nat) : Option' :=
+  .unrecognized optNonce (nonceRawOption n).body
+
+private theorem ends_duplicate_ne_self {c : Config} {n : NdState} {a : Ip6}
+    (h : n.Ends c a .duplicate n) (hin : ∃ o ∈ n.own, o.address = a) : False := by
+  obtain ⟨own', reports, ⟨_, _, _, hrem⟩, hst⟩ := h
+  obtain ⟨o, ho, hoa⟩ := hin
+  have hown := congrArg NdState.own hst
+  dsimp only at hown
+  rw [hown] at ho
+  have ho' : o ∈ own' := by
+    split at ho
+    · exact List.mem_of_mem_filter ho
+    · exact ho
+  rw [hrem] at ho'
+  simp only [without, List.mem_filter, bne_iff_ne, ne_eq] at ho'
+  exact ho'.2 hoa
+
+/-- Negative: with enhanced DAD enabled and a nonce drawn, a DAD solicitation
+cannot omit the six-octet Nonce option. -/
+theorem enhanced_dad_send_refuses_missing_nonce (ip : IpFields) (icmp : Bytes) (r : Request)
+    (w : Bytes) (q' : State) :
+    ¬ Step xEnhanced { State.initial xEnhanced with nd := tentativeEnhanced 0 (some 0x112233445566) }
+      (.dadNs 0 xLl [] ip icmp r w) q' := by
+  rintro ⟨-, -, -, -, -, -, -, -, -, hopt, -⟩
+  have h := hopt rfl
+  simp [tentativeEnhanced, dadNonceOptions] at h
+
+/-- Negative: when the nonce stream is exhausted (`dadNonce = none`), a DAD
+solicitation cannot invent a wire nonce. -/
+theorem enhanced_dad_send_refuses_invented_nonce (n : Nat) (ip : IpFields) (icmp : Bytes)
+    (r : Request) (w : Bytes) (q' : State) :
+    ¬ Step xEnhanced { State.initial xEnhanced with nd := tentativeEnhanced 0 none }
+      (.dadNs 0 xLl [nonceRawOption n] ip icmp r w) q' := by
+  rintro ⟨-, -, -, -, -, -, -, -, -, hopt, -⟩
+  have h := hopt rfl
+  simp [tentativeEnhanced, dadNonceOptions] at h
+
+/-- Positive: after a probe has been sent, an incoming solicitation carrying
+the matching six-octet nonce is treated as loopback and leaves the state pending. -/
+theorem enhanced_dad_loopback_after_send_pending :
+    Accepts xEnhanced (tentativeEnhanced 1 (some 0x112233445566)) 10 enhancedDadIp []
+      (.ns xLl) [nonceOpt 0x112233445566] (tentativeEnhanced 1 (some 0x112233445566)) := by
+  have ht : (tentativeEnhanced 1 (some 0x112233445566)).test xLl = some ⟨1, 0⟩ := by
+    simp [tentativeEnhanced, NdState.test]
+  have hf : firstNonceSix [nonceOpt 0x112233445566] = some 0x112233445566 := by
+    decide +kernel
+  have hdn : (tentativeEnhanced 1 (some 0x112233445566)).dadNonce xLl = some 0x112233445566 := by
+    simp [tentativeEnhanced]
+  have hns : dadOnNsNonce enhancedDadIp.src (some 0x112233445566) (some 0x112233445566) 1 = .pending := by
+    decide +kernel
+  unfold Accepts
+  dsimp only
+  rw [ht]
+  simp only [xEnhanced, Bool.false_eq_true, ↓reduceIte, hf, hdn, hns]
+
+/-- Negative: a matching nonce before any probe was sent cannot justify loopback. -/
+theorem enhanced_dad_presend_match_not_pending :
+    ¬ Accepts xEnhanced (tentativeEnhanced 0 (some 0x112233445566)) 10 enhancedDadIp []
+      (.ns xLl) [nonceOpt 0x112233445566] (tentativeEnhanced 0 (some 0x112233445566)) := by
+  intro h
+  have ht : (tentativeEnhanced 0 (some 0x112233445566)).test xLl = some ⟨0, 0⟩ := by
+    simp [tentativeEnhanced, NdState.test]
+  have hf : firstNonceSix [nonceOpt 0x112233445566] = some 0x112233445566 := by
+    decide +kernel
+  have hdn : (tentativeEnhanced 0 (some 0x112233445566)).dadNonce xLl = some 0x112233445566 := by
+    simp [tentativeEnhanced]
+  have hns : dadOnNsNonce enhancedDadIp.src (some 0x112233445566) (some 0x112233445566) 0 = .duplicate := by
+    decide +kernel
+  unfold Accepts at h
+  dsimp only at h
+  rw [ht] at h
+  simp only [xEnhanced, Bool.false_eq_true, ↓reduceIte, hf, hdn, hns] at h
+  exact ends_duplicate_ne_self h ⟨⟨xLl, false, .tentative ⟨0, 0⟩, none, none⟩, by simp [tentativeEnhanced], rfl⟩
+
+/-- Negative: a different nonce after sending cannot justify loopback. -/
+theorem enhanced_dad_different_nonce_not_pending :
+    ¬ Accepts xEnhanced (tentativeEnhanced 1 (some 0x112233445566)) 10 enhancedDadIp []
+      (.ns xLl) [nonceOpt 0x112233445567] (tentativeEnhanced 1 (some 0x112233445566)) := by
+  intro h
+  have ht : (tentativeEnhanced 1 (some 0x112233445566)).test xLl = some ⟨1, 0⟩ := by
+    simp [tentativeEnhanced, NdState.test]
+  have hf : firstNonceSix [nonceOpt 0x112233445567] = some 0x112233445567 := by
+    decide +kernel
+  have hdn : (tentativeEnhanced 1 (some 0x112233445566)).dadNonce xLl = some 0x112233445566 := by
+    simp [tentativeEnhanced]
+  have hns : dadOnNsNonce enhancedDadIp.src (some 0x112233445567) (some 0x112233445566) 1 = .duplicate := by
+    decide +kernel
+  unfold Accepts at h
+  dsimp only at h
+  rw [ht] at h
+  simp only [xEnhanced, Bool.false_eq_true, ↓reduceIte, hf, hdn, hns] at h
+  exact ends_duplicate_ne_self h ⟨⟨xLl, false, .tentative ⟨1, 0⟩, none, none⟩, by simp [tentativeEnhanced], rfl⟩
+
+/-- Negative: an absent Nonce option after sending cannot justify loopback. -/
+theorem enhanced_dad_absent_nonce_not_pending :
+    ¬ Accepts xEnhanced (tentativeEnhanced 1 (some 0x112233445566)) 10 enhancedDadIp []
+      (.ns xLl) [] (tentativeEnhanced 1 (some 0x112233445566)) := by
+  intro h
+  have ht : (tentativeEnhanced 1 (some 0x112233445566)).test xLl = some ⟨1, 0⟩ := by
+    simp [tentativeEnhanced, NdState.test]
+  have hdn : (tentativeEnhanced 1 (some 0x112233445566)).dadNonce xLl = some 0x112233445566 := by
+    simp [tentativeEnhanced]
+  have hns : dadOnNsNonce enhancedDadIp.src none (some 0x112233445566) 1 = .duplicate := by
+    decide +kernel
+  unfold Accepts at h
+  dsimp only at h
+  rw [ht] at h
+  simp only [xEnhanced, ↓reduceIte, firstNonceSix, List.find?, hdn, hns] at h
+  exact ends_duplicate_ne_self h ⟨⟨xLl, false, .tentative ⟨1, 0⟩, none, none⟩, by simp [tentativeEnhanced], rfl⟩
+
+/-- Negative: an absent (exhausted) local nonce cannot justify loopback even when
+the received probe carries a nonzero nonce. -/
+theorem enhanced_dad_exhausted_local_nonce_not_pending :
+    ¬ Accepts xEnhanced (tentativeEnhanced 1 none) 10 enhancedDadIp []
+      (.ns xLl) [nonceOpt 0x112233445566] (tentativeEnhanced 1 none) := by
+  intro h
+  have ht : (tentativeEnhanced 1 none).test xLl = some ⟨1, 0⟩ := by
+    simp [tentativeEnhanced, NdState.test]
+  have hf : firstNonceSix [nonceOpt 0x112233445566] = some 0x112233445566 := by
+    decide +kernel
+  have hdn : (tentativeEnhanced 1 none).dadNonce xLl = none := by
+    simp [tentativeEnhanced]
+  have hns : dadOnNsNonce enhancedDadIp.src (some 0x112233445566) none 1 = .duplicate := by
+    decide +kernel
+  unfold Accepts at h
+  dsimp only at h
+  rw [ht] at h
+  simp only [xEnhanced, Bool.false_eq_true, ↓reduceIte, hf, hdn, hns] at h
+  exact ends_duplicate_ne_self h ⟨⟨xLl, false, .tentative ⟨1, 0⟩, none, none⟩, by simp [tentativeEnhanced], rfl⟩
+
+/-- Negative: another tentative address's nonce cannot justify loopback for `xLl`. -/
+theorem enhanced_dad_other_address_nonce_not_pending :
+    ¬ Accepts xEnhanced twoTentativeEnhanced 10 enhancedDadIp []
+      (.ns xLl) [nonceOpt 0x665544332211] twoTentativeEnhanced := by
+  intro h
+  have ht : twoTentativeEnhanced.test xLl = some ⟨1, 0⟩ := by
+    simp [twoTentativeEnhanced, NdState.test]
+  have hf : firstNonceSix [nonceOpt 0x665544332211] = some 0x665544332211 := by
+    decide +kernel
+  have hdn : twoTentativeEnhanced.dadNonce xLl = some 0x112233445566 := by
+    simp [twoTentativeEnhanced]
+  have hns : dadOnNsNonce enhancedDadIp.src (some 0x665544332211) (some 0x112233445566) 1 = .duplicate := by
+    decide +kernel
+  unfold Accepts at h
+  dsimp only at h
+  rw [ht] at h
+  simp only [xEnhanced, Bool.false_eq_true, ↓reduceIte, hf, hdn, hns] at h
+  exact ends_duplicate_ne_self h ⟨⟨xLl, false, .tentative ⟨1, 0⟩, none, none⟩, by simp [twoTentativeEnhanced], rfl⟩
+
+/-- Negative: a Neighbor Advertisement for a tentative address still marks it
+duplicate even when enhanced DAD is enabled and a matching nonce is present. -/
+theorem enhanced_dad_na_still_not_pending :
+    ¬ Accepts xEnhanced (tentativeEnhanced 1 (some 0x112233445566)) 10 enhancedDadIp []
+      (.na false false false xLl) [nonceOpt 0x112233445566]
+      (tentativeEnhanced 1 (some 0x112233445566)) := by
+  intro h
+  have ht : (tentativeEnhanced 1 (some 0x112233445566)).test xLl = some ⟨1, 0⟩ := by
+    simp [tentativeEnhanced, NdState.test]
+  unfold Accepts at h
+  dsimp only at h
+  rw [ht] at h
+  simp only [dadOnNa] at h
+  exact ends_duplicate_ne_self h ⟨⟨xLl, false, .tentative ⟨1, 0⟩, none, none⟩, by simp [tentativeEnhanced], rfl⟩
 
 end ClassWitnesses
 end Calls
@@ -890,7 +1179,8 @@ private def broadcastWire : Bytes :=
   header broadcastRequest ++ broadcastDatagram ++ List.replicate 26 0
 
 private theorem broadcast_encodes :
-    Ipv4Encodes broadcast yMac none broadcastDatagram broadcastWire := by
+    Ipv4EncodesUpTo maxClientData broadcast yMac none broadcastDatagram broadcastWire := by
+  rw [Link.Eth.ipv4EncodesUpTo_maxClientData_iff]
   refine ⟨by decide, ⟨by decide, by decide, ?_, ?_, ?_, ?_,
     List.replicate 26 0, Or.inr (Or.inl ⟨by decide, rfl⟩), rfl⟩, ?_⟩
   · intro _ impossible

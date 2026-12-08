@@ -38,15 +38,15 @@ def Link.next_arp_loop
   {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
   Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (m : Medium) (i : Std.Usize) (a : Array Std.U8 6#usize)
-  (t : Clause0_Addresses) (i1 : Std.Usize) (t1 : Clause0_Addresses)
-  (i2 : Std.Usize) (i3 : Std.Usize) (t2 : Clause0_Neighbours) (i4 : Std.Usize)
-  (nh : NeighbourHint) (i5 : Std.U64) (i6 : Std.U64)
+  (m : Medium) (i : Std.Usize) (i1 : Std.U32) (a : Array Std.U8 6#usize)
+  (t : Clause0_Addresses) (i2 : Std.Usize) (t1 : Clause0_Addresses)
+  (i3 : Std.Usize) (i4 : Std.Usize) (t2 : Clause0_Neighbours) (i5 : Std.Usize)
+  (nh : NeighbourHint) (i6 : Std.U64) (i7 : Std.U64)
   (n : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (t3 : Clause0_Owed) (i7 : Std.Usize) (i8 : Std.Usize)
-  (t4 : Clause0_OwedUp) (i9 : Std.Usize) (i10 : Std.Usize) (i11 : Std.Usize)
-  (i12 : Std.U64) (i13 : Std.U64) (i14 : Std.U64) (count : Std.Usize)
+  Clause0_OwedUp) (t3 : Clause0_Owed) (i8 : Std.Usize) (i9 : Std.Usize)
+  (t4 : Clause0_OwedUp) (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize)
+  (i13 : Std.U64) (i14 : Std.U64) (i15 : Std.U64) (count : Std.Usize)
   (due : Std.U64) («at» : Std.Usize) :
   Result Std.U64
   := do
@@ -76,28 +76,29 @@ def Link.next_arp_loop
               {
                 medium := m,
                 receive_limit := i,
+                device_mtu := i1,
                 address := a,
                 addresses := t,
-                addresses_len := i1,
+                addresses_len := i2,
                 ipv4_broadcasts := t1,
-                broadcasts_capacity := i2,
-                broadcasts_len := i3,
+                broadcasts_capacity := i3,
+                broadcasts_len := i4,
                 neighbours := t2,
-                neighbours_used := i4,
+                neighbours_used := i5,
                 neighbour_hint := nh,
-                keep_ms := i5,
-                unreachable_ms := i6,
+                keep_ms := i6,
+                unreachable_ms := i7,
                 nd := n,
                 owed := t3,
-                owed_start := i7,
-                owed_len := i8,
+                owed_start := i8,
+                owed_len := i9,
                 owed_up := t4,
-                owed_up_start := i9,
-                owed_up_len := i10,
-                upward_notices := i11,
-                now := i12,
-                due := i13,
-                arp_due := i14
+                owed_up_start := i10,
+                owed_up_len := i11,
+                upward_notices := i12,
+                now := i13,
+                due := i14,
+                arp_due := i15
               } «at»
         let ready1 ←
           if ready = core.num.U64.MAX
@@ -108,8 +109,8 @@ def Link.next_arp_loop
         else ok due
       else ok due
     let at1 ← «at» + 1#usize
-    Link.next_arp_loop memoryMemoryInst m i a t i1 t1 i2 i3 t2 i4 nh i5 i6 n t3
-      i7 i8 t4 i9 i10 i11 i12 i13 i14 count due1 at1
+    Link.next_arp_loop memoryMemoryInst m i i1 a t i2 t1 i3 i4 t2 i5 nh i6 i7 n
+      t3 i8 i9 t4 i10 i11 i12 i13 i14 i15 count due1 at1
   else ok due
 partial_fixpoint
 
@@ -133,11 +134,11 @@ def Link.next_arp
   else
     let count ← Link.neighbours_len memoryMemoryInst self
     Link.next_arp_loop memoryMemoryInst self.medium self.receive_limit
-      self.address self.addresses self.addresses_len self.ipv4_broadcasts
-      self.broadcasts_capacity self.broadcasts_len self.neighbours
-      self.neighbours_used self.neighbour_hint self.keep_ms self.unreachable_ms
-      self.nd self.owed self.owed_start self.owed_len self.owed_up
-      self.owed_up_start self.owed_up_len self.upward_notices self.now 
-      self.due self.arp_due count core.num.U64.MAX 0#usize
+      self.device_mtu self.address self.addresses self.addresses_len
+      self.ipv4_broadcasts self.broadcasts_capacity self.broadcasts_len
+      self.neighbours self.neighbours_used self.neighbour_hint self.keep_ms
+      self.unreachable_ms self.nd self.owed self.owed_start self.owed_len
+      self.owed_up self.owed_up_start self.owed_up_len self.upward_notices
+      self.now self.due self.arp_due count core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

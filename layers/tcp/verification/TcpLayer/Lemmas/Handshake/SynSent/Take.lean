@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.ArriveSynSent
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.EchoesUnsent
 import TcpLayer.Effect.Arrive.ResetFor
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.ArriveRowWith
@@ -59,7 +60,8 @@ theorem row_would_owe_reset_synSent_spec
       Tcp.row_would_owe_reset mem s i seg =
         ok (if ((seg.flags &&& arrive.RST) != 0#u8) = true then false
             else if ((seg.flags &&& arrive.ACK) != 0#u8) = true then
-              ((ack <= row.send.iss) || (ack > row.send.max))
+              (((ack <= row.send.iss) || (ack > row.send.max)) ||
+                TcpEffect.echoesUnsent row seg.stamps)
             else false) := by
   obtain ⟨ack, hack, -⟩ := ok_of_spec (lift_seq_spec row.send.una seg.ack huna)
   refine ⟨ack, hack, ?_⟩
@@ -166,22 +168,38 @@ theorem arrive_syn_sent_badAck_spec {B E : Type}
     arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
       ok ((if ((seg.flags &&& arrive.RST) != 0#u8) = true then arrive.Reply.None
            else arrive.Reply.Reset seg.ack), { c with owes := true }) := by
-  have his : (seg.flags &&& arrive.ACK) ≠ 0#u8 := bne_iff_ne.mp hackf
+  have isAck := bne_iff_ne.mp hackf
+  have hreset := TcpEffect.reset_for_with_ack isAck
   have hout : ack ≤ c.incarnation.send.iss ∨ c.incarnation.send.max < ack := by
     simp only [Bool.or_eq_true, decide_eq_true_eq, gt_iff_lt] at hbad
     exact hbad
-  have hrf : arrive.reset_for seg =
-      ok (if ((seg.flags &&& arrive.RST) != 0#u8) = true then arrive.Reply.None
-          else arrive.Reply.Reset seg.ack) := by
-    by_cases hr : ((seg.flags &&& arrive.RST) != 0#u8) = true
-    · simp only [hr, ↓reduceIte]
-      exact TcpEffect.reset_for_rst (bne_iff_ne.mp hr)
-    · simp only [hr, Bool.false_eq_true, ↓reduceIte]
-      exact TcpEffect.reset_for_ack (by by_contra hne; exact hr (bne_iff_ne.mpr hne)) his
   exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
-    (.unacceptable_ack his hlift hout hrf)
+    (.unacceptable_ack (bne_iff_ne.mp hackf) hlift hout hreset)
 
-/-- Second check with an acceptable `ACK`: a `RST` closes the connection (`reset`). -/
+/-- Unsent timestamp echo with an in-range `ACK`: a reset `<SEQ=SEG.ACK><CTL=RST>`
+unless the segment is itself a reset; the row stays in `SYN-SENT` with `owes := true`. -/
+theorem arrive_syn_sent_unsentEcho_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (ack : U64)
+    (hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
+    (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
+    (hgood : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (hunsent : TcpEffect.echoesUnsent c seg.stamps = true) :
+    arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
+      ok ((if ((seg.flags &&& arrive.RST) != 0#u8) = true then arrive.Reply.None
+           else arrive.Reply.Reset seg.ack), { c with owes := true }) := by
+  have hbounds : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max := by
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt] at hgood
+    exact ⟨Nat.lt_of_not_le hgood.1, Nat.le_of_not_lt hgood.2⟩
+  have isAck := bne_iff_ne.mp hackf
+  exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
+    (.unsent_echo isAck hlift hbounds.1 hbounds.2 hunsent (TcpEffect.reset_for_with_ack isAck))
+
+/-- Second check with an acceptable `ACK` and valid timestamp echo: a `RST` closes
+the connection (`reset`). -/
 theorem arrive_syn_sent_rstAck_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -191,19 +209,24 @@ theorem arrive_syn_sent_rstAck_spec {B E : Type}
     (hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (hlift : seq.lift_seq c.send.una seg.ack = ok ack)
     (hgood : ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (hecho : TcpEffect.echoesUnsent c seg.stamps = false)
     (hrst : ((seg.flags &&& arrive.RST) != 0#u8) = true)
-    (hacc : ((c.send.una < ack) && (ack <= c.send.max)) = true) :
+    (hacc : ((c.send.una < ack) && (ack <= c.send.max)) = true)
+    {c' : conn.Conn B E}
+    (hreset : arrive.Conn.reset bR bM eR eM { c with owes := true } = ok c') :
     arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
-      (do
-        let c' ← arrive.Conn.reset bR bM eR eM { c with owes := true }
-        ok (arrive.Reply.None, c')) := by
-  simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt, not_le, not_lt] at hgood
-  have hst := TcpEffect.SynSentAckStatus.ack (bne_iff_ne.mp hackf) hlift hgood.1 hgood.2
+      ok (arrive.Reply.None, c') := by
+  have hbounds : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max := by
+    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt] at hgood
+    exact ⟨Nat.lt_of_not_le hgood.1, Nat.le_of_not_lt hgood.2⟩
   have huna : decide (c.incarnation.send.una < ack) = true := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hacc
-    exact decide_eq_true hacc.1
-  rw [huna] at hst
-  exact TcpEffect.arrive_syn_sent_rstAck_eq bR bM eR eM hst (bne_iff_ne.mp hrst)
+    simp only [Bool.and_eq_true] at hacc
+    exact hacc.1
+  have hstatus : TcpEffect.SynSentAckStatus c seg.flags seg.ack seg.stamps true := by
+    rw [← huna]
+    exact .ack (bne_iff_ne.mp hackf) hlift hbounds.1 hbounds.2 hecho
+  exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
+    (.rst_reset hstatus (bne_iff_ne.mp hrst) hreset)
 
 /-- Second check: a `RST` without an acceptable `ACK` is dropped; the row only owes a pull. -/
 theorem arrive_syn_sent_rstDrop_spec {B E : Type}
@@ -219,30 +242,35 @@ theorem arrive_syn_sent_rstDrop_spec {B E : Type}
         ((c.send.una < ack) && (ack <= c.send.max)) = false)) :
     arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
       ok (arrive.Reply.None, { c with owes := true }) := by
-  have his_rst : (seg.flags &&& arrive.RST) ≠ 0#u8 := bne_iff_ne.mp hrst
   rcases hnot with hna | ⟨hgood, hnacc⟩
-  · exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
-      (.rst_ignored (.no_ack (by
-        by_contra hne
-        have heq : ((seg.flags &&& arrive.ACK) != 0#u8) = true := bne_iff_ne.mpr hne
-        rw [heq] at hna
-        cases hna)) his_rst)
+  · have hna0 : (seg.flags &&& arrive.ACK) = 0#u8 := by simpa [bne_eq_false_iff_eq] using hna
+    exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
+      (.rst_ignored (.no_ack hna0) (bne_iff_ne.mp hrst))
   · by_cases hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true
-    · simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt, not_le, not_lt] at hgood
-      have hst := TcpEffect.SynSentAckStatus.ack (bne_iff_ne.mp hackf) hlift hgood.1 hgood.2
-      have huna : decide (c.incarnation.send.una < ack) = false := by
-        simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hnacc
-        rcases hnacc with hlt | hle
-        · exact decide_eq_false hlt
-        · exact absurd hgood.2 hle
-      rw [huna] at hst
+    · have hbounds : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max := by
+        simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt] at hgood
+        exact ⟨Nat.lt_of_not_le hgood.1, Nat.le_of_not_lt hgood.2⟩
+      cases hecho : TcpEffect.echoesUnsent c seg.stamps with
+      | true =>
+        exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
+          (.unsent_echo (bne_iff_ne.mp hackf) hlift hbounds.1 hbounds.2 hecho
+            (TcpEffect.reset_for_rst (bne_iff_ne.mp hrst)))
+      | false =>
+        have huna_f : decide (c.incarnation.send.una < ack) = false := by
+          simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not] at hnacc
+          exact decide_eq_false (hnacc.resolve_right (not_not.mpr hbounds.2))
+        have hstatus : TcpEffect.SynSentAckStatus c seg.flags seg.ack seg.stamps false := by
+          rw [← huna_f]
+          exact .ack (bne_iff_ne.mp hackf) hlift hbounds.1 hbounds.2 hecho
+        exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
+          (.rst_ignored hstatus (bne_iff_ne.mp hrst))
+    · have hna0 : (seg.flags &&& arrive.ACK) = 0#u8 := by
+        simpa [bne_eq_false_iff_eq] using Bool.eq_false_iff.mpr hackf
       exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
-        (.rst_ignored hst his_rst)
-    · exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
-        (.rst_ignored (.no_ack (by by_contra hne; exact hackf (bne_iff_ne.mpr hne))) his_rst)
+        (.rst_ignored (.no_ack hna0) (bne_iff_ne.mp hrst))
 
-/-- Fourth/fifth check: neither `SYN` nor `RST` (and no unacceptable `ACK`): dropped; the
-row only owes a pull. -/
+/-- Fourth/fifth check: neither `SYN` nor `RST` (and no unacceptable `ACK` or unsent
+timestamp echo): dropped; the row only owes a pull. -/
 theorem arrive_syn_sent_noSyn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -253,26 +281,23 @@ theorem arrive_syn_sent_noSyn_spec {B E : Type}
     (hnrst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (hgood : ((seg.flags &&& arrive.ACK) != 0#u8) = true →
-      ((ack <= c.send.iss) || (ack > c.send.max)) = false) :
+      ((ack <= c.send.iss) || (ack > c.send.max)) = false)
+    (hecho : ((seg.flags &&& arrive.ACK) != 0#u8) = true →
+      TcpEffect.echoesUnsent c seg.stamps = false) :
     arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
       ok (arrive.Reply.None, { c with owes := true }) := by
-  have hnr : (seg.flags &&& arrive.RST) = 0#u8 := by
-    by_contra hne
-    have heq : ((seg.flags &&& arrive.RST) != 0#u8) = true := bne_iff_ne.mpr hne
-    rw [heq] at hnrst
-    cases hnrst
-  have hns : (seg.flags &&& arrive.SYN) = 0#u8 := by
-    by_contra hne
-    have heq : ((seg.flags &&& arrive.SYN) != 0#u8) = true := bne_iff_ne.mpr hne
-    rw [heq] at hnsyn
-    cases hnsyn
+  have hnrst0 : (seg.flags &&& arrive.RST) = 0#u8 := by simpa [bne_eq_false_iff_eq] using hnrst
+  have hnsyn0 : (seg.flags &&& arrive.SYN) = 0#u8 := by simpa [bne_eq_false_iff_eq] using hnsyn
   by_cases hackf : ((seg.flags &&& arrive.ACK) != 0#u8) = true
-  · have hg := hgood hackf
-    simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt, not_le, not_lt] at hg
-    have hst := TcpEffect.SynSentAckStatus.ack (bne_iff_ne.mp hackf) hlift hg.1 hg.2
+  · have hgood' := hgood hackf
+    have hbounds : c.incarnation.send.iss < ack ∧ ack ≤ c.incarnation.send.max := by
+      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not, gt_iff_lt] at hgood'
+      exact ⟨Nat.lt_of_not_le hgood'.1, Nat.le_of_not_lt hgood'.2⟩
     exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
-      (.no_syn hst hnr hns)
-  · exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
-      (.no_syn (.no_ack (by by_contra hne; exact hackf (bne_iff_ne.mpr hne))) hnr hns)
+      (.no_syn (.ack (bne_iff_ne.mp hackf) hlift hbounds.1 hbounds.2 (hecho hackf)) hnrst0 hnsyn0)
+  · have hna0 : (seg.flags &&& arrive.ACK) = 0#u8 := by
+      simpa [bne_eq_false_iff_eq] using Bool.eq_false_iff.mpr hackf
+    exact (TcpEffect.arrive_syn_sent_effect bR bM eR eM c mss ws sack_perm seg bytes shift _).mpr
+      (.no_syn (.no_ack hna0) hnrst0 hnsyn0)
 
 end TcpLayerTopHandshakeSynSentTake

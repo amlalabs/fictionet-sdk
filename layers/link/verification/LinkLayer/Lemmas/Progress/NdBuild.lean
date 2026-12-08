@@ -45,21 +45,25 @@ theorem ip6At_of_toList (v : Ip6) (rest : _root_.Link.Bytes) :
   rw [List.getElem?_append_left hlt, List.getElem?_eq_getElem hlt]
   simp
 
-theorem encodes_in_eth_of_encodes {s : Sender} {cause : Cause} {body : Body}
+theorem encodes_in_eth_of_encodes {maxMtu : Nat} {s : Sender} {cause : Cause} {body : Body}
     {opts : List RawOption} {ip : IpFields} {icmp : _root_.Link.Bytes} {dstMac : Mac}
-    (henc : _root_.Link.Nd.Encodes s cause body opts ip icmp)
+    (henc : _root_.Link.Nd.EncodesUpTo maxMtu s cause body opts ip icmp)
     (hext : ip.extensionHeaders = []) (hsec : ip.securityOverhead = 0)
     (hcdst : ip.checksumDestination = none)
     (hmcast : isMulticast ip.dst = true → dstMac = multicastMac ip.dst) :
-    ∃ r w, r.dst = dstMac ∧ EncodesInEthernet s cause body opts ip icmp r w := by
-  have hwf : s.WellFormed := henc.1
-  have hhop : ip.hopLimit = 255 := henc.hop_limit
-  have hmtu_le : ip.packetSize icmp.length ≤ s.linkMtu := henc.size_le_mtu
-  have hmtu_max : s.linkMtu ≤ maxEthernetMtu := hwf.2.1
+    ∃ r w, r.dst = dstMac ∧ EncodesInEthernetUpTo maxMtu s cause body opts ip icmp r w := by
+  have hwf : s.WellFormedUpTo maxMtu := henc.1
+  have hcanon := henc.2.2
+  have hhop : ip.hopLimit = 255 := hcanon.hop_limit
+  have hmtu_le : ip.packetSize icmp.length ≤ s.linkMtu := henc.2.1
+  have hmtu_max : s.linkMtu ≤ maxMtu := hwf.2.1
   have hpsize : ip.packetSize icmp.length = 40 + icmp.length := by
     simp [IpFields.packetSize, hext, hsec]
   have hicmp_le : icmp.length ≤ 1460 := by
+    have hcanon_sz := hcanon.size_le_mtu
     have : maxEthernetMtu = 1500 := rfl
+    have : minLinkMtu = 1280 := rfl
+    dsimp only at hcanon_sz
     omega
   let hdr : _root_.Link.Bytes :=
     [0x60, 0, 0, 0] ++ _root_.Link.u16 icmp.length ++ [58, 255] ++ ip.src.toList ++ ip.dst.toList
@@ -77,8 +81,15 @@ theorem encodes_in_eth_of_encodes {s : Sender} {cause : Cause} {body : Body}
     refine ⟨⟨⟨hwf.2.2.1, ?_⟩, ?_⟩, trivial⟩
     · rw [hhl]; simp only [Client.data, hpkt_len, FrameLimit.withoutFcs]; omega
     · exact ⟨⟨by decide, by decide⟩, by decide⟩
-  have heth : _root_.Link.Eth.Encodes r (_root_.Link.Model.frame r) :=
+  have heth0 : _root_.Link.Eth.Encodes r (_root_.Link.Model.frame r) :=
     (_root_.Link.Model.encodes_frame hsend).1
+  have heth : _root_.Link.Eth.EncodesUpTo maxMtu r (_root_.Link.Model.frame r) := by
+    refine ⟨heth0.1, heth0.2.2.1, ?_, heth0.2.2.2.2.1, heth0.2.2.2.2.2.1, heth0.2.2.2.2.2.2⟩
+    intro et d hd
+    have ⟨h1, h2⟩ := heth0.2.2.2.1 et d hd
+    simp only [r, Client.typed.injEq] at hd
+    obtain ⟨-, rfl⟩ := hd
+    exact ⟨h1, h2, by omega⟩
   have hmatch : Ipv6PacketMatches {} true ip icmp pkt := by
     refine ⟨hdr, icmp, none, rfl, hhdr_len, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hcdst⟩
     · simp [hdr, _root_.Link.byteAt]
@@ -295,58 +306,87 @@ theorem build_common_na (ip : IpFields) (r so o : Bool) (target : Ip6) (opts : L
       all_goals simp [_root_.Link.byteAt]
 
 /-- What `build_dadNs_encodes` gives about `opts`, `ip`, `icmp`, `r`, `w`. -/
-structure BuildDadNsEncodesPost (s : Sender) (target : Ip6) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
+structure BuildDadNsEncodesPost (maxMtu : Nat) (s : Sender) (target : Ip6) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
   src_eq : ip.src = unspecified
   dst_eq : ip.dst = solicitedNode target
-  encodes : EncodesInEthernet s .none (.ns target) opts ip icmp r w
+  encodes : EncodesInEthernetUpTo maxMtu s .none (.ns target) opts ip icmp r w
 
-theorem build_dadNs_encodes {s : Sender} (hwf : s.WellFormed)
-    {target : Ip6} (htent : s.dadInProgress target) :
-    ∃ opts ip icmp r w, BuildDadNsEncodesPost s target opts ip icmp r w := by
+theorem build_dadNs_encodes {maxMtu : Nat} {s : Sender} (hwf : s.WellFormedUpTo maxMtu)
+    {target : Ip6} (htent : s.dadInProgress target)
+    (nonce : Option Nat := none) :
+    let opts := Host.dadNonceOptions nonce
+    ∃ ip icmp r w, BuildDadNsEncodesPost maxMtu s target opts ip icmp r w := by
+  let opts : List RawOption := Host.dadNonceOptions nonce
   let ip : IpFields := ⟨unspecified, solicitedNode target, 255, [], 0, none⟩
-  let icmp := build ip (.ns target) []
-  obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target []
-  have htarget_ok := hwf.addresses_ok target (Or.inr (Or.inr htent))
-  have hlen24 : icmp.length = 24 := by simpa [icmp] using hlen
-  have henc : _root_.Link.Nd.Encodes s .none (.ns target) [] ip icmp := by
-    refine ⟨hwf, by simp [Body.kind, Kind.fixedLen, hlen24], h0, h1, hbody, hdrop, hres, hcs,
-      (by simp), rfl, solicitedNode_not_unspecified target, solicitedNode_not_loopback target,
+  let icmp := build ip (.ns target) opts
+  obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target opts
+  have htarget_ok := hwf.2.2.2.1 target (Or.inr (Or.inr htent))
+  have hopts_len : (opts.flatMap RawOption.bytes).length ≤ 8 := by
+    cases nonce <;> simp [opts, Host.dadNonceOptions, Host.nonceRawOption, RawOption.bytes]
+  have hlen_ge : icmp.length ≥ 24 := by dsimp only [icmp]; omega
+  have hlen_le : icmp.length ≤ 32 := by dsimp only [icmp]; omega
+  have hopts_ok : ∀ o ∈ opts, optionSenderOk o ∧ linkAddrOk s .none .neighborSolicitation o := by
+    intro o ho
+    cases nonce with
+    | none => simp [opts, Host.dadNonceOptions] at ho
+    | some n =>
+      simp only [opts, Host.dadNonceOptions, List.mem_singleton] at ho
+      subst ho
+      simp [optionSenderOk, linkAddrOk, Host.nonceRawOption, optNonce, optSourceLinkAddr,
+        optTargetLinkAddr, optPrefixInfo, optRedirectedHeader, optMtu]
+  have hno_slla : hasOption opts optSourceLinkAddr = false := by
+    cases nonce <;> simp [opts, Host.dadNonceOptions, hasOption, Host.nonceRawOption, optNonce, optSourceLinkAddr]
+  let bounded : Sender := { s with linkMtu := max minLinkMtu (min s.linkMtu maxEthernetMtu) }
+  have boundedWf : bounded.WellFormed :=
+    ⟨le_max_left _ _, by dsimp only [bounded, minLinkMtu, maxEthernetMtu]; omega,
+      hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2⟩
+  have henc : _root_.Link.Nd.EncodesUpTo maxMtu s .none (.ns target) opts ip icmp := by
+    refine ⟨hwf, ?_, boundedWf, by simp [Body.kind, Kind.fixedLen, hlen_ge], h0, h1, hbody, hdrop, hres, hcs,
+      hopts_ok, rfl, solicitedNode_not_unspecified target, solicitedNode_not_loopback target,
       (by simp only [ip]; decide), ?_, ?_⟩
     · have := hwf.1
-      simp only [IpFields.packetSize, ip, hlen24, List.length_nil, minLinkMtu] at this ⊢
+      simp only [IpFields.packetSize, ip, List.length_nil, minLinkMtu] at this ⊢
+      omega
+    · have := boundedWf.1
+      simp only [IpFields.packetSize, ip, List.length_nil, minLinkMtu] at this ⊢
       omega
     · refine ⟨Or.inr ⟨by simp only [ip]; decide, htent⟩, Or.inl rfl, htarget_ok.2.2, htarget_ok.1, htarget_ok.2.1,
-        fun _ => ⟨by simp [hasOption], solicitedNode_is_solicitedNode target⟩,
+        fun _ => ⟨hno_slla, solicitedNode_is_solicitedNode target⟩,
         fun h => by
           have hu : isUnspecified unspecified = true := by decide
           simp [ip, hu] at h⟩
   obtain ⟨r, w, -, heie⟩ := encodes_in_eth_of_encodes (dstMac := multicastMac (solicitedNode target))
     henc rfl rfl rfl (fun _ => rfl)
-  exact ⟨[], ip, icmp, r, w, { src_eq := rfl, dst_eq := rfl, encodes := heie }⟩
+  exact ⟨ip, icmp, r, w, { src_eq := rfl, dst_eq := rfl, encodes := heie }⟩
 
 /-- What `build_ns_multicast_encodes` gives about `opts`, `ip`, `icmp`, `r`, `w`. -/
-structure BuildNsMulticastEncodesPost (s : Sender) (src : Ip6) (target : Ip6) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
+structure BuildNsMulticastEncodesPost (maxMtu : Nat) (s : Sender) (src : Ip6) (target : Ip6) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
   src_eq : ip.src = src
   dst_eq : ip.dst = solicitedNode target
-  encodes : EncodesInEthernet s .none (.ns target) opts ip icmp r w
+  encodes : EncodesInEthernetUpTo maxMtu s .none (.ns target) opts ip icmp r w
 
-theorem build_ns_multicast_encodes {s : Sender} (hwf : s.WellFormed)
+theorem build_ns_multicast_encodes {maxMtu : Nat} {s : Sender} (hwf : s.WellFormedUpTo maxMtu)
     {src target : Ip6} (hsrc : s.assigned src)
     (ht_unspec : isUnspecified target = false)
     (ht_loop : isLoopback target = false)
     (ht_mcast : isMulticast target = false) :
-    ∃ opts ip icmp r w, BuildNsMulticastEncodesPost s src target opts ip icmp r w := by
+    ∃ opts ip icmp r w, BuildNsMulticastEncodesPost maxMtu s src target opts ip icmp r w := by
   let opt : RawOption := ⟨optSourceLinkAddr, 1, s.mac.toList⟩
   let ip : IpFields := ⟨src, solicitedNode target, 255, [], 0, none⟩
   let icmp := build ip (.ns target) [opt]
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target [opt]
-  have hsrc_ok := hwf.addresses_ok src (Or.inl hsrc)
+  have hsrc_ok := hwf.2.2.2.1 src (Or.inl hsrc)
   have hlen32 : icmp.length = 32 := by
     simpa [icmp, opt, RawOption.bytes] using hlen
-  have henc : _root_.Link.Nd.Encodes s .none (.ns target) [opt] ip icmp := by
-    refine ⟨hwf, by simp [Body.kind, Kind.fixedLen, hlen32], h0, h1, hbody, hdrop, hres, hcs,
+  let s' : Sender := { s with linkMtu := max minLinkMtu (min s.linkMtu maxEthernetMtu) }
+  have hwf' : s'.WellFormed := ⟨le_max_left _ _, by dsimp only [s', minLinkMtu, maxEthernetMtu]; omega, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2⟩
+  have henc : _root_.Link.Nd.EncodesUpTo maxMtu s .none (.ns target) [opt] ip icmp := by
+    refine ⟨hwf, ?_, hwf', by simp [Body.kind, Kind.fixedLen, hlen32], h0, h1, hbody, hdrop, hres, hcs,
       ?_, rfl, solicitedNode_not_unspecified target, solicitedNode_not_loopback target,
       hsrc_ok.2.1, ?_, ?_⟩
+    · have := hwf.1
+      simp only [IpFields.packetSize, ip, hlen32, List.length_nil, minLinkMtu] at this ⊢
+      omega
     · intro o ho
       simp only [List.mem_singleton] at ho; subst ho
       refine ⟨?_, ?_⟩
@@ -356,7 +396,7 @@ theorem build_ns_multicast_encodes {s : Sender} (hwf : s.WellFormed)
           fun h => by simp [opt, optSourceLinkAddr, optRedirectedHeader] at h,
           fun h => by simp [opt, optSourceLinkAddr, optMtu] at h⟩
       · exact ⟨fun _ => rfl, fun h => by simp [opt, optSourceLinkAddr, optTargetLinkAddr] at h⟩
-    · have := hwf.1
+    · have := hwf'.1
       simp only [IpFields.packetSize, ip, hlen32, List.length_nil, minLinkMtu] at this ⊢
       omega
     · refine ⟨Or.inl hsrc, Or.inl rfl, ht_mcast, ht_unspec, ht_loop,
@@ -367,27 +407,32 @@ theorem build_ns_multicast_encodes {s : Sender} (hwf : s.WellFormed)
   exact ⟨[opt], ip, icmp, r, w, { src_eq := rfl, dst_eq := rfl, encodes := heie }⟩
 
 /-- What `build_ns_unicast_encodes` gives about `opts`, `ip`, `icmp`, `r`, `w`. -/
-structure BuildNsUnicastEncodesPost (s : Sender) (src : Ip6) (target : Ip6) (dstMac : Mac) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
+structure BuildNsUnicastEncodesPost (maxMtu : Nat) (s : Sender) (src : Ip6) (target : Ip6) (dstMac : Mac) (opts : List _root_.Link.Nd.RawOption) (ip : _root_.Link.Nd.IpFields) (icmp : _root_.Link.Bytes) (r : _root_.Link.Eth.Request) (w : _root_.Link.Bytes) : Prop where
   src_eq : ip.src = src
   dst_eq : ip.dst = target
   mac_eq : r.dst = dstMac
-  encodes : EncodesInEthernet s .none (.ns target) opts ip icmp r w
+  encodes : EncodesInEthernetUpTo maxMtu s .none (.ns target) opts ip icmp r w
 
-theorem build_ns_unicast_encodes {s : Sender} (hwf : s.WellFormed)
+theorem build_ns_unicast_encodes {maxMtu : Nat} {s : Sender} (hwf : s.WellFormedUpTo maxMtu)
     {src target : Ip6} {dstMac : Mac} (hsrc : s.assigned src)
     (ht_unspec : isUnspecified target = false)
     (ht_loop : isLoopback target = false)
     (ht_mcast : isMulticast target = false) :
-    ∃ opts ip icmp r w, BuildNsUnicastEncodesPost s src target dstMac opts ip icmp r w := by
+    ∃ opts ip icmp r w, BuildNsUnicastEncodesPost maxMtu s src target dstMac opts ip icmp r w := by
   let ip : IpFields := ⟨src, target, 255, [], 0, none⟩
   let icmp := build ip (.ns target) []
   obtain ⟨hlen, h0, h1, hbody, hdrop, hres, hcs⟩ := build_common_ns ip target []
-  have hsrc_ok := hwf.addresses_ok src (Or.inl hsrc)
+  have hsrc_ok := hwf.2.2.2.1 src (Or.inl hsrc)
   have hlen24 : icmp.length = 24 := by simpa [icmp] using hlen
-  have henc : _root_.Link.Nd.Encodes s .none (.ns target) [] ip icmp := by
-    refine ⟨hwf, by simp [Body.kind, Kind.fixedLen, hlen24], h0, h1, hbody, hdrop, hres, hcs,
+  let s' : Sender := { s with linkMtu := max minLinkMtu (min s.linkMtu maxEthernetMtu) }
+  have hwf' : s'.WellFormed := ⟨le_max_left _ _, by dsimp only [s', minLinkMtu, maxEthernetMtu]; omega, hwf.2.2.1, hwf.2.2.2.1, hwf.2.2.2.2⟩
+  have henc : _root_.Link.Nd.EncodesUpTo maxMtu s .none (.ns target) [] ip icmp := by
+    refine ⟨hwf, ?_, hwf', by simp [Body.kind, Kind.fixedLen, hlen24], h0, h1, hbody, hdrop, hres, hcs,
       (by simp), rfl, ht_unspec, ht_loop, hsrc_ok.2.1, ?_, ?_⟩
     · have := hwf.1
+      simp only [IpFields.packetSize, ip, hlen24, List.length_nil, minLinkMtu] at this ⊢
+      omega
+    · have := hwf'.1
       simp only [IpFields.packetSize, ip, hlen24, List.length_nil, minLinkMtu] at this ⊢
       omega
     · refine ⟨Or.inl hsrc, Or.inr rfl, ht_mcast, ht_unspec, ht_loop,

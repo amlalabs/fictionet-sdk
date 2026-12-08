@@ -63,6 +63,34 @@ example : (dadOnNs false unspecified ⟨0, 0⟩).2 = .duplicate := by decide
 example : (dadOnNs true unspecified ⟨1, 0⟩).2 = .pending := by decide
 example : (dadOnNs true unspecified ⟨1, 1⟩).2 = .duplicate := by decide
 
+/-- Sibling RFC 7527 / Linux enhanced-DAD witnesses: matching loopback after
+a probe was sent is `.pending`; different nonce, absent nonce, pre-send match,
+zero nonce, and absent/exhausted local nonce are `.duplicate`; unicast source
+is `.pending`; NA remains `.duplicate`. -/
+example : dadOnNsNonce unspecified (some 0x112233445566) (some 0x112233445566) 1 = .pending := by decide
+example : dadOnNsNonce unspecified (some 0x112233445567) (some 0x112233445566) 1 = .duplicate := by decide
+example : dadOnNsNonce unspecified none (some 0x112233445566) 1 = .duplicate := by decide
+example : dadOnNsNonce unspecified (some 0x112233445566) (some 0x112233445566) 0 = .duplicate := by decide
+example : dadOnNsNonce unspecified (some 0) (some 0) 1 = .duplicate := by decide
+example : dadOnNsNonce unspecified (some 0x112233445566) none 1 = .duplicate := by decide
+example : dadOnNsNonce #v[0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2] none none 0 = .pending := by decide
+example : dadOnNa ⟨1, 0⟩ = .duplicate := by decide
+
+/-- Typed six-octet Nonce observation: recognizes a six-octet Nonce option,
+takes the first Nonce option when repeated, and returns `none` for zero or
+longer bodies (RFC 3971 section 5.3.2) without marking them malformed. -/
+example : firstNonceSix [.unrecognized optNonce [0x11, 0x22, 0x33, 0x44, 0x55, 0x66]] =
+    some 0x112233445566 := by decide
+example : firstNonceSix
+    [.unrecognized optNonce [0x11, 0x22, 0x33, 0x44, 0x55, 0x66],
+     .unrecognized optNonce [0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff]] =
+    some 0x112233445566 := by decide
+example : firstNonceSix [.unrecognized optNonce [0, 0, 0, 0, 0, 0]] = none := by decide
+example : firstNonceSix [.unrecognized optNonce (List.replicate 14 0x42)] = none := by decide
+example : firstNonceSix [] = none := by decide
+example : firstNonceSix [.unrecognized optNonce (nonceRawOption 0x112233445566).body] =
+    some 0x112233445566 := by decide
+
 /-- RFC 4862 5.5.3 e): an unauthenticated short lifetime cannot cut a long
 remaining one below two hours. -/
 example : updatedValid 0 (some 10000000) (.seconds 0) false = some twoHours := by decide

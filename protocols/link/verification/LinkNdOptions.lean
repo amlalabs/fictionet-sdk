@@ -38,13 +38,13 @@ theorem receive_option_spec (h : ndp.Header) (kind units : U8) :
     ndp.receive_option h kind units = ok
       (if units.val = 0 then .Err .OptionLength
        else if LinkNdFacts.LengthForm kind.val units.val then .Ok true
-       else if (headerKind h).uses.contains kind.val then .Err .OptionLength
+       else if ((headerKind h).usesWithNonce true).contains kind.val then .Err .OptionLength
        else .Ok false) := by
   simp [ndp.receive_option, option_shape_spec, uses_option_spec, UScalar.eq_equiv]
   split_ifs <;> simp_all
 
 theorem unused_option_retained (h : ndp.Header) (kind units : U8)
-    (hn : units.val ≠ 0) (hu : kind.val ∉ (headerKind h).uses) :
+    (hn : units.val ≠ 0) (hu : kind.val ∉ (headerKind h).usesWithNonce true) :
     ∃ keep, ndp.receive_option h kind units = ok (.Ok keep) := by
   rw [receive_option_spec]
   by_cases hs : LinkNdFacts.LengthForm kind.val units.val
@@ -56,13 +56,13 @@ the spec permits discarding: it is used and unusable on Ethernet. -/
 theorem rejected_length_unusable (h : ndp.Header) (kind units : U8)
     (body : Link.Bytes) (hn : units.val ≠ 0) (hb : body.length = 8 * units.val - 2)
     (hr : ndp.receive_option h kind units = ok (.Err .OptionLength)) :
-    kind.val ∈ (headerKind h).uses ∧
+    kind.val ∈ (headerKind h).usesWithNonce true ∧
       Link.Nd.unusableOnEthernet (Link.Nd.interpret ⟨kind.val, units.val, body⟩) = true := by
   rw [receive_option_spec] at hr
   have hs : ¬ LinkNdFacts.LengthForm kind.val units.val := by
     intro hs
     simp [hn, hs] at hr
-  have hu : kind.val ∈ (headerKind h).uses := by
+  have hu : kind.val ∈ (headerKind h).usesWithNonce true := by
     by_contra hu
     simp [hn, hs, hu] at hr
   exact ⟨hu, LinkNdFacts.incompatible_length_unusable ⟨kind.val, units.val, body⟩

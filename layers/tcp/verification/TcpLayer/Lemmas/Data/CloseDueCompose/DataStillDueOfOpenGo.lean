@@ -561,7 +561,7 @@ theorem dataStillDue_of_open_go
       go (m := m) relP hR hRows hNb hDue hslot
         openRow hcs_eq hmatch env hco hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
         hloc_port hrem_port (fun hr => absurd hr (by simp [arv, dgArrival]))
-        hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd hact
+        hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd (by rw [hnow_eq]; exact hact)
         hgo hrun hclk' rfl rfl rfl rfl rfl hrep' hadvice rfl rfl ecount' hother' hat'
     have hb : tcpReading.below (downs h) (.record b) =
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address

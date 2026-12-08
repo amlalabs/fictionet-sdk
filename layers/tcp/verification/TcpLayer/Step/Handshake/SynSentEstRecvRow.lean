@@ -54,12 +54,13 @@ theorem recvOk_synAck_snd {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     (hackf : x.seg.header.flags.ack = true)
     (hrec : Received net x.bytes (.accept x.seg))
     (hadmit : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false)
-    (hts : OptionChoice (x.seg.tsValues.map Prod.fst) x.d.tsVal) :
+    (hts : OptionChoice (x.seg.tsValues.map Prod.fst) x.d.tsVal)
+    (hnoUnsent : cfg.checkSynSentTsEcho = true → synSentUnsentEcho cfg inc.proto x = false) :
     RecvOk net cfg a' inc.proto x := by
   have hsnd := sndState_agreed_noProc inc.agreed a' inc.proto hnp
   refine TcpLayerTopHandshakeSynSentEstRecv.recvOk_synAck net cfg a' inc.proto x hnp
     (by rw [← TcpLayerTopHandshakeSynSentAgreedEventCommon.phase_agreed inc.agreed a' hnp]; exact hph)
-    ?_ ?_ ?_ hact hver hinv hq hrtt hre hce hiw hsyn hrst hackf hrec hadmit hts
+    ?_ ?_ ?_ hact hver hinv hq hrtt hre hce hiw hsyn hrst hackf hrec hadmit hts hnoUnsent
   · rw [← hsnd, hs.iss, hs.una]
   · rw [← hsnd, hs.nxt, hs.una]
   · rw [← hsnd, hs.una, hackw, hack, ofNat_succ]

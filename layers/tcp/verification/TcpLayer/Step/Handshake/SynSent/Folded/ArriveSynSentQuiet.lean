@@ -59,7 +59,8 @@ theorem arrive_synSent_quiet
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentQuietOutcome laws s row decoded.fields.flags decoded.fields.acknowledgment outcome)
+      SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now) row
+        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : SynSentStampsOff mem laws config key) :
     ArriveObl mem laws config key s l h now b :=
   let ⟨_, hR, hRows, _, _⟩ := rel.witness

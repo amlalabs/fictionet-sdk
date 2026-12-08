@@ -63,7 +63,7 @@ def CacheFld.Touched (f : CacheFld) (changed : List Part) (specChanged : List Sp
 /-- Each field's exact statement in `StateInv`. -/
 def CacheFld.holds (f : CacheFld) (_c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop :=
   match f with
-  | .activeCountLt => activeCount s.nd.cache.val < 8
+  | .activeCountLt => activeCount s.nd.cache.val ≤ 8
   | .cacheNodup => ∀ i j, i < 8 → j < 8 → i ≠ j →
         ∀ n1 n2, s.nd.cache.val[i]? = some n1 → s.nd.cache.val[j]? = some n2 →
           n1.address ≠ 0#u128 → n2.address ≠ 0#u128 → n1.address ≠ n2.address
@@ -97,7 +97,7 @@ theorem CacheFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∀ f : CacheFld, f.holds c s q := by
   intro f
   cases f with
-  | activeCountLt => exact h.active_count_lt
+  | activeCountLt => exact h.active_count_le
   | cacheNodup => exact h.cache_nodup
   | cacheNonmcast => exact h.cache_nonmcast
   | cacheEq => exact h.cache_eq

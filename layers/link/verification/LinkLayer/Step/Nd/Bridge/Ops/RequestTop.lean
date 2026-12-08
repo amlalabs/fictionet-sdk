@@ -38,7 +38,7 @@ theorem request_top_spec {c : _root_.Link.Calls.Config}
   have inv' := request_post.inv
   have hs'_now : s'.now.val = s.now.val := by
     have hclk : q'.arp.clock = s.now.val := by
-      rcases hstep with ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩⟩ <;> rfl
+      rcases hstep with ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩⟩ <;> rfl
     rw [← inv'.clock_eq, hclk]
   refine ⟨s', [.request s.now.val (readAddressRequest rq) own' reports], q', { run := hreq,
                                                                                runs := runs_single hstep,
@@ -210,14 +210,12 @@ structure PruneOwedTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   owed_post : (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
       (∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val ≤ t0.val + 1000) ∧
-      (out.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
-        ∃ en, q'.nd.cache (ip6Of out.destination) = some en ∧
-          en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out.to)) ∧
-      (s'.due = core.num.U64.MAX → s'.owed_up_len = 0#usize → out.target_link = .Resolve →
-        ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination))
+      (_root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
+        ∀ en mac, q'.nd.cache (ip6Of out.destination) = some en →
+          en.reach ≠ .incomplete → en.linkAddr = some mac → macOf out.to = mac))
 
 /-- Bridge for `LinkLayerTop.TopDeps.prune_owed_spec` (all non-rank conjuncts, including
-all 3 post-prune invariants). -/
+post-prune invariants). -/
 theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
     ∃ s' es q', PruneOwedTopSpecPost c s q s' es q' := by
@@ -227,8 +225,7 @@ theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
   have hsil := prune_owed_post.silent
   have hnow' := prune_owed_post.now_eq
   have hnoexp := prune_owed_post.anycast_fresh
-  have hknown := prune_owed_post.known
-  have hmax_res := prune_owed_post.max_resolved
+  have hcache := prune_owed_post.cache_agree
   obtain ⟨halen, hnb, hkm, had, hup_mono, _, _, _⟩ := prune_owed_post.fields_kept
   have inv' := prune_owed_post.inv
   refine ⟨s', es, q', { run := hpr,
@@ -251,9 +248,8 @@ theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
     obtain ⟨hnm', hnod'⟩ := runs_silent_preserves_not_overdue hruns hsil hclean.1 hclean.2.1 (owedNsMatched_of_stateInv inv)
     exact hnow' ▸ cleanAt_of_not_overdue inv' hnm' (hnow'.symm ▸ hnod')
   · intro out hout
-    refine ⟨fun t0 ht0 => by
+    exact ⟨fun t0 ht0 => by
         have := hnoexp out (list_mem_owedNds_iff.mpr hout) t0 ht0; omega,
-      fun hk hnm => hknown out hout hk hnm,
-      fun hmax hup0 hres => hmax_res hmax hup0 out hout hres⟩
+      fun hnm en mac hc hne hm => hcache out hout hnm en mac hc hne hm⟩
 
 end LinkLayerNdBridge

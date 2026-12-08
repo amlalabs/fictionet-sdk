@@ -71,7 +71,60 @@ structure InstalledOwn (transmits now : Nat) (address : U128) (anycast : Bool) (
   tentative_or_assigned : o.state = .Tentative ∨ o.state = .Assigned
   tentative_iff : o.state = .Tentative ↔ _root_.Link.Nd.Host.NeedsDad transmits anycast = true
   assigned_iff : o.state = .Assigned ↔ _root_.Link.Nd.Host.NeedsDad transmits anycast = false
-  fresh : o.state = .Tentative → o.dad = ⟨0#u32, 0#u32⟩ ∧ o.deadline.val = activeAt now ∧
+  fresh : o.state = .Tentative → o.dad = ⟨0#u32⟩ ∧ o.deadline.val = activeAt now ∧
     o.refused = .Never
+
+/-- A refused fresh observation leaves its input state intact. The receive
+uses this witness to avoid proposing an entry in the first place. -/
+structure Apply6Refusal (c : _root_.Link.Calls.Config) (s : ArrayLink)
+    (q : _root_.Link.Calls.State) (address : U128) (after : Option nd.Entry) (m : Bool)
+    (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
+  fresh : ∀ nb ∈ s.nd.cache.val, nb.address ≠ address
+  canDecline : q.nd.CanDecline c (ip6Of address) (after.map readEntry)
+  nativeEq : s' = s
+  eventsEq : es = []
+  modelEq : q' = { q with nd := { q.nd with missedDeadline := m } }
+
+theorem Apply6Refusal.no_proposal {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q q' : _root_.Link.Calls.State} {address : U128} {m : Bool}
+    {es : List _root_.Link.Calls.Ev}
+    (refusal : Apply6Refusal c s q address none m s' es q') : False := by
+  obtain ⟨_, notEmpty, _⟩ := refusal.canDecline.2.2.1
+  cases notEmpty
+
+/-- The reading observes the test of a tentative address in the native array. -/
+theorem own_test_some {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (at' : Nat) (hat : at' < s.nd.own_len.val)
+    (o : nd.Own) (ho : s.nd.own.val[at']? = some o) (hst : o.state = .Tentative) :
+    q.nd.test (ip6Of o.address) = some ⟨o.dad.sent.val, 0⟩ := by
+  unfold _root_.Link.Calls.NdState.test
+  rw [inv.own_eq]
+  have hmem : o ∈ s.nd.own.val.take s.nd.own_len.val := by
+    have h1 : (s.nd.own.val.take s.nd.own_len.val)[at']? = some o := by
+      rw [List.getElem?_take_of_lt hat]; exact ho
+    exact List.mem_of_getElem? h1
+  have hnodup := inv.own_nodup
+  let f : nd.Own → Option _root_.Link.Nd.Host.OwnAddress := fun x =>
+    match x.state with
+    | .Tentative => some ⟨ip6Of x.address, x.anycast, .tentative ⟨x.dad.sent.val, 0⟩, none, none⟩
+    | .Assigned => some ⟨ip6Of x.address, x.anycast, .assigned false, none, none⟩
+    | .Duplicate => none
+  suffices h : ∀ l : List nd.Own, (l.map nd.Own.address).Nodup → o ∈ l →
+      ((l.filterMap f).findSome? fun (x : _root_.Link.Nd.Host.OwnAddress) =>
+          if x.address = ip6Of o.address then
+            match x.status with | .tentative d => some d | .assigned _ => none
+          else none) = some ⟨o.dad.sent.val, 0⟩ by
+    exact h _ hnodup hmem
+  intro l
+  induction l with
+  | nil => intro _ hm; cases hm
+  | cons x xs ih =>
+    intro hnd hm
+    rw [List.map_cons, List.nodup_cons] at hnd
+    rcases List.mem_cons.mp hm with rfl | htail
+    · simp [f, hst]
+    · have hne : x.address ≠ o.address := fun e => hnd.1 (e ▸ List.mem_map_of_mem htail)
+      have hne_ip : ip6Of x.address ≠ ip6Of o.address := fun e => hne (ip6Of_inj e)
+      cases hx : x.state <;> simp [f, hx, hne_ip, ih hnd.2 htail]
 
 end LinkLayerNdCore

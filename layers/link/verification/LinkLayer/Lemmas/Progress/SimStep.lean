@@ -584,7 +584,7 @@ theorem sim_step_ns {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
   have hwf := si.sender_wf
   have henc_ex : ∃ opts ip icmp r w,
       _root_.Link.Calls.NsAddressed q.nd a act ip r ∧
-      EncodesInEthernet (q.nd.sender c) .none (.ns a) opts ip icmp r w := by
+      EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) .none (.ns a) opts ip icmp r w := by
     rcases hact_cas with ⟨rfl, en, hc, hr⟩ | ⟨rfl, en, hc, hr⟩
     · obtain ⟨opts, ip, icmp, r, w, build_ns_multicast_encodes_post⟩ :=
         build_ns_multicast_encodes hwf hsrc ha_unspec ha_loop ha_mcast

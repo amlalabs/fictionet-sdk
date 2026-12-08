@@ -261,16 +261,13 @@ structure TopDeps (c : _root_.Link.Calls.Config) : Type where
       s'.now = s.now ∧ s'.addresses_len = s.addresses_len ∧
       s'.neighbours = s.neighbours ∧ s'.keep_ms = s.keep_ms ∧ s'.arp_due = s.arp_due ∧
       s.owed_up_len.val ≤ s'.owed_up_len.val ∧
-      ((∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
-        out.target_link = .Resolve) → rank s' ≤ rank s) ∧
+      rank s' ≤ rank s ∧
       -- Post-prune invariants on surviving `owed` entries:
       (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
         (∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val ≤ t0.val + 1000) ∧
-        (out.target_link = .Known → _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
-          ∃ en, q'.nd.cache (ip6Of out.destination) = some en ∧
-            en.reach ≠ .incomplete ∧ en.linkAddr = some (macOf out.to)) ∧
-        (s'.due = core.num.U64.MAX → s'.owed_up_len = 0#usize → out.target_link = .Resolve →
-          ∃ n ∈ s'.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = out.destination))
+        (_root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
+          ∀ en mac, q'.nd.cache (ip6Of out.destination) = some en →
+            en.reach ≠ .incomplete → en.linkAddr = some mac → macOf out.to = mac))
   resolve6_spec : ∀ {s : ArrayLink} {q : _root_.Link.Calls.State},
     StateInv c s q → ∀ (addr : U128),
     ∃ s' es q', LinkLayerNdBridge.Resolve6TopSpecPost c s q addr s' es q'

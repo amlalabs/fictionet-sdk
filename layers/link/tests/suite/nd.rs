@@ -14,7 +14,9 @@ use fictionet_interface_packets::{
 use fictionet_layer_link::nd::{
     ALL_NODES, ALL_ROUTERS, DELAY_FIRST_PROBE_TIME_MS, IsRouter, Reach, solicited_node,
 };
-use fictionet_layer_link::{Arenas, Arrays, Config, HEADER, Link, Medium, Memory, Owed, OwnState};
+use fictionet_layer_link::{
+    Arenas, Arrays, Config, HEADER, Link, Medium, Memory, Owed, OwedUp, OwnState,
+};
 
 /// A link on arrays of the default sizes.
 fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
@@ -23,7 +25,8 @@ fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
         Arenas::arrays(),
         medium,
         address,
-        super::nd_source(seed),
+        super::link_sources(seed),
+        fictionet_layer_link::MTU,
     )
     .expect("the default layout")
 }
@@ -241,12 +244,47 @@ fn assigned() -> Link<Arrays> {
 }
 
 #[test]
+fn learning_a_new_link_retargets_an_already_queued_advertisement() {
+    let destination = 0x2001_0db8_0000_0000_0000_0000_0000_0009;
+    let solicitation = icmp6(OURS, PEER, YOU, ME, 255, &ns(ME, Some(PEER)));
+    for (source, link, update) in [
+        (YOU, OTHER, ns(ME, Some(OTHER))),
+        (YOU, OTHER, na(false, true, true, YOU, Some(OTHER))),
+        (YOU, OTHER, ra(64, 1800, 0, 0, Some(OTHER), None)),
+        (ROUTER, PEER, redirect(YOU, destination, Some(OTHER))),
+    ] {
+        let mut l = assigned();
+        send_through_router(&mut l, destination);
+        l.arrive(
+            2101,
+            Wire {
+                bytes: &solicitation,
+            },
+        );
+        let Owed::Nd(before) = l.owed[l.owed_start] else {
+            panic!("expected the queued neighbor advertisement");
+        };
+        assert_eq!((before.destination, before.to), (YOU, PEER));
+
+        let frame = icmp6(OURS, link, source, ME, 255, &update);
+        l.arrive(2102, Wire { bytes: &frame });
+        assert_eq!(l.nd.resolved(YOU), Some(OTHER), "message {}", update[0]);
+        let Owed::Nd(after) = l.owed[l.owed_start] else {
+            panic!("expected the queued neighbor advertisement");
+        };
+        assert_eq!((after.destination, after.to), (YOU, OTHER));
+    }
+}
+
+#[test]
 fn a_new_address_is_tested_then_assigned() {
     let mut l = made(Medium::Ethernet, OURS, 7);
     let generation = l.nd.generation;
     install(&mut l, ME);
     assert!(l.nd.own_in(ME, OwnState::Tentative));
     let sent = not_rs(drain(&mut l, 0));
+    assert_eq!(sent.len(), 1);
+    let nonce = sent[0].option.map(|(kind, _)| kind);
     assert_eq!(
         sent,
         vec![Sent {
@@ -256,10 +294,11 @@ fn a_new_address_is_tested_then_assigned() {
             kind: 135,
             flags: 0,
             target: Some(ME),
-            option: None,
+            option: sent[0].option,
         }],
         "RFC 4862 5.4.2: from the unspecified address to the solicited-node group, no SLLA"
     );
+    assert_eq!(nonce, Some(14), "RFC 7527 4.1: with a nonce");
     assert!(not_rs(drain(&mut l, 999)).is_empty());
     assert!(l.nd.own_in(ME, OwnState::Tentative));
     drain(&mut l, 1000);
@@ -334,6 +373,135 @@ fn a_solicitation_from_the_unspecified_address_for_a_tentative_address_makes_it_
     l.arrive(10, Wire { bytes: &f });
     assert!(l.nd.own_in(ME, OwnState::Duplicate));
     assert!(not_rs(drain(&mut l, 10)).is_empty(), "never answered");
+}
+
+/// A duplicate address detection probe for `target` carrying a Nonce option
+/// with six-octet body `nonce` (RFC 7527 section 4.1).
+fn probe(target: u128, nonce: [u8; 6]) -> Vec<u8> {
+    let mut m = ns(target, None);
+    m.extend_from_slice(&[14, 1]);
+    m.extend_from_slice(&nonce);
+    m
+}
+
+/// A duplicate address detection probe carries a six-octet Nonce option; a
+/// looped-back probe carrying our nonce after a probe was sent is ignored,
+/// while a probe with another nonce, a longer nonce body, no nonce, or a
+/// match before any probe was sent marks the address duplicate.
+#[test]
+fn a_probe_with_our_nonce_is_our_own_and_another_is_a_duplicate() {
+    let g = solicited_node(ME);
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.nd.dad_transmits = 2;
+    install(&mut l, ME);
+    let sent = drain(&mut l, 0);
+    let ours = sent
+        .iter()
+        .find(|f| read(f).kind == 135)
+        .expect("the probe")
+        .clone();
+    let (kind, nonce) = read(&ours)
+        .option
+        .expect("RFC 7527 4.1: the probe carries a nonce");
+    assert_eq!(kind, 14);
+    assert_ne!(nonce, [0; 6]);
+    l.arrive(10, Wire { bytes: &ours });
+    assert!(
+        l.nd.own_in(ME, OwnState::Tentative),
+        "our own probe looped back"
+    );
+    let sent = not_rs(drain(&mut l, 1000));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].option, Some((kind, nonce)));
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    assert!(not_rs(drain(&mut l, 2000)).is_empty());
+    assert!(l.nd.own_in(ME, OwnState::Assigned));
+
+    // Another node's nonce makes the address duplicate.
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    drain(&mut l, 0);
+    let mut other = nonce;
+    other[5] ^= 1;
+    let f = icmp6(group_mac(g), PEER, 0, g, 255, &probe(ME, other));
+    l.arrive(10, Wire { bytes: &f });
+    assert!(l.nd.own_in(ME, OwnState::Duplicate), "another node's probe");
+
+    // A matching nonce arriving before we have sent any probe is not loopback.
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    l.arrive(0, Wire { bytes: &ours });
+    assert!(
+        l.nd.own_in(ME, OwnState::Duplicate),
+        "pre-send match is not loopback"
+    );
+
+    // A longer Nonce option (14 octets, length unit 2, RFC 3971 section 5.3.2)
+    // is accepted by the parser and treated as non-matching for loopback.
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    drain(&mut l, 0);
+    let mut long_ns = ns(ME, None);
+    long_ns.extend_from_slice(&[14, 2]);
+    long_ns.extend_from_slice(&nonce);
+    long_ns.extend_from_slice(&[0; 8]);
+    let f = icmp6(group_mac(g), PEER, 0, g, 255, &long_ns);
+    l.arrive(10, Wire { bytes: &f });
+    assert!(
+        l.nd.own_in(ME, OwnState::Duplicate),
+        "longer Nonce option is not silently discarded as malformed"
+    );
+}
+
+/// Without a nonce (as when the nonce stream is exhausted), the DAD probe
+/// omits the Nonce option, any unspecified-source probe marks the address
+/// duplicate (conservative DAD without nonce-based suppression), and an
+/// uncontested address still finishes DAD and becomes assigned.
+#[test]
+fn absent_nonce_runs_conservative_dad_without_loopback_suppression() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    let place = l.nd.own_place(ME);
+    l.nd.own[place].nonce = 0;
+
+    let sent = drain(&mut l, 0);
+    let probe_frame = sent
+        .iter()
+        .find(|f| read(f).kind == 135)
+        .expect("the probe")
+        .clone();
+    assert_eq!(
+        read(&probe_frame).option,
+        None,
+        "absent nonce omits the Nonce option on the wire"
+    );
+
+    // Without interference, the conservative DAD test finishes and assigns.
+    drain(&mut l, 1000);
+    assert!(l.nd.own_in(ME, OwnState::Assigned));
+
+    // Looping back an un-nonced probe marks the address duplicate (no
+    // constant-nonce suppression).
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    let place = l.nd.own_place(ME);
+    l.nd.own[place].nonce = 0;
+    let sent = drain(&mut l, 0);
+    let probe_frame = sent
+        .iter()
+        .find(|f| read(f).kind == 135)
+        .expect("the probe")
+        .clone();
+    l.arrive(
+        10,
+        Wire {
+            bytes: &probe_frame,
+        },
+    );
+    assert!(
+        l.nd.own_in(ME, OwnState::Duplicate),
+        "absent nonce never suppresses loopback"
+    );
 }
 
 #[test]
@@ -525,61 +693,18 @@ fn an_unresolved_neighbour_is_solicited_then_reached() {
     assert_eq!(&out[12..14], &[0x86, 0xdd]);
 }
 
+/// A solicitation from a source the Neighbor Cache does not hold, without
+/// its Source Link-Layer Address, starts no address resolution and is not
+/// answered (Linux `ndisc_recv_ns` answers through a neighbour entry); one
+/// with the option is answered at that address.
 #[test]
-fn each_resolving_neighbor_keeps_its_pending_advertisement() {
-    struct LargerCache;
-
-    impl Memory for LargerCache {
-        type Addresses = <Arrays as Memory>::Addresses;
-        type Neighbours = <Arrays as Memory>::Neighbours;
-        type Own = <Arrays as Memory>::Own;
-        type Neighbours6 = [fictionet_layer_link::nd::Neighbour6; 9];
-        type Routers6 = <Arrays as Memory>::Routers6;
-        type Destinations6 = <Arrays as Memory>::Destinations6;
-        type Owed = <Arrays as Memory>::Owed;
-        type OwedUp = Vec<fictionet_layer_link::OwedUp>;
-    }
-
-    let defaults = Arenas::arrays();
-    let mut link = Link::<LargerCache>::new(
-        &Config {
-            neighbours6: 9,
-            ..Config::DEFAULT
-        },
-        Arenas {
-            addresses: defaults.addresses,
-            broadcasts: defaults.broadcasts,
-            neighbours: defaults.neighbours,
-            own: defaults.own,
-            neighbours6: [fictionet_layer_link::nd::NO_NEIGHBOUR6; 9],
-            routers6: defaults.routers6,
-            destinations6: defaults.destinations6,
-            owed: defaults.owed,
-            owed_up: vec![
-                fictionet_layer_link::NOTHING_UP;
-                fictionet_layer_link::owed_up_places(
-                    Config::DEFAULT.upward_notices,
-                    Config::DEFAULT.neighbours,
-                    9,
-                )
-            ],
-        },
-        Medium::Ethernet,
-        OURS,
-        super::nd_source(7),
-    )
-    .expect("the configured layout");
-    install(&mut link, ME);
-    for now in [0, 1000, 2000] {
-        drain(&mut link, now);
-    }
-    assert!(link.nd.own_in(ME, OwnState::Assigned));
-    let peers = link.owed.len();
-    for offset in 0..peers {
-        let address = YOU + offset as u128;
+fn a_solicitation_without_a_link_address_starts_no_resolution() {
+    let mut l = assigned();
+    for offset in 0..32u128 {
+        let address = YOU + offset;
         let solicitation = icmp6(OURS, PEER, address, ME, 255, &ns(ME, None));
         assert!(matches!(
-            link.arrive(
+            l.arrive(
                 3000,
                 Wire {
                     bytes: &solicitation
@@ -587,56 +712,102 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
             ),
             Arrival::Done
         ));
+        assert_eq!(l.nd.entry(address), None, "no entry for {address:x}");
     }
-    let queued_destinations = |link: &Link<LargerCache>| {
-        (0..link.owed_len)
-            .map(
-                |index| match link.owed[(link.owed_start + index) % link.owed.len()] {
-                    Owed::Nd(out) => out.destination,
-                    Owed::Arp(_) => panic!("expected a neighbor advertisement"),
-                },
-            )
-            .collect::<Vec<_>>()
-    };
-    let pending: Vec<_> = (0..peers).map(|offset| YOU + offset as u128).collect();
-    assert_eq!(queued_destinations(&link), pending);
-    for source in [ROUTER, YOU] {
-        let before = link.nd.entry(source).map(|entry| (entry.reach, entry.link));
-        let solicitation = icmp6(OURS, OTHER, source, ME, 255, &ns(ME, Some(OTHER)));
-        assert!(matches!(
-            link.arrive(
-                3000,
-                Wire {
-                    bytes: &solicitation
-                }
-            ),
-            Arrival::Done
-        ));
-        assert_eq!(
-            link.nd.entry(source).map(|entry| (entry.reach, entry.link)),
-            before,
-            "a solicitation cannot teach a link address when its reply has no room"
-        );
-        assert_eq!(queued_destinations(&link), pending);
-    }
-
-    let repeat = icmp6(OURS, PEER, YOU, ME, 255, &ns(ME, None));
-    assert!(matches!(
-        link.arrive(3000, Wire { bytes: &repeat }),
-        Arrival::Done
-    ));
-    let mut replaced = pending;
-    replaced.rotate_left(1);
-    assert_eq!(queued_destinations(&link), replaced);
-    let requests = not_rs(drain(&mut link, 3000));
-    assert_eq!(
-        requests.iter().filter(|frame| frame.kind == 135).count(),
-        peers
+    assert_eq!(l.owed_len, 0, "no answer owed");
+    assert!(not_rs(drain(&mut l, 3000)).is_empty(), "nothing sent");
+    let solicitation = icmp6(OURS, OTHER, YOU, ME, 255, &ns(ME, Some(OTHER)));
+    l.arrive(
+        3100,
+        Wire {
+            bytes: &solicitation,
+        },
     );
-    assert_eq!(link.owed_len, peers);
-    for offset in 0..peers {
-        let address = YOU + offset as u128;
-        let advertisement = icmp6(
+    let sent = not_rs(drain(&mut l, 3100));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        (sent[0].kind, sent[0].to, sent[0].destination),
+        (136, OTHER, YOU)
+    );
+}
+
+/// Solicitations from ever new sources with their link addresses, as many
+/// as the cache holds and more, take only empty or STALE places, never the
+/// entry of a router on the Default Router List.
+#[test]
+fn spoofed_solicitations_keep_the_routers_entry() {
+    let mut l = assigned();
+    let f = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), None),
+    );
+    l.arrive(2500, Wire { bytes: &f });
+    assert_eq!(l.nd.entry(ROUTER).map(|e| e.reach), Some(Reach::Stale));
+    for offset in 0..32u128 {
+        let source = 0xfe80_0000_0000_0000_0000_0000_0001_0000 | offset;
+        let f = icmp6(OURS, OTHER, source, ME, 255, &ns(ME, Some(OTHER)));
+        l.arrive(3000 + offset as u64, Wire { bytes: &f });
+        drain(&mut l, 3000 + offset as u64);
+        assert_eq!(
+            l.nd.entry(ROUTER).map(|e| (e.reach, e.link)),
+            Some((Reach::Stale, PEER)),
+            "the router's entry is kept"
+        );
+    }
+}
+
+/// An ordinary send leaves one place available for a router.
+#[test]
+fn the_router_uses_the_place_reserved_by_unresolved_neighbours() {
+    let mut l = assigned();
+    let f = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, None, None),
+    );
+    l.arrive(2500, Wire { bytes: &f });
+    assert!(l.nd.is_router(ROUTER));
+    for offset in 0..16u128 {
+        l.want(3000, &hop(YOU + offset));
+    }
+    assert_eq!(l.nd.active_count() + 1, l.nd.cache_len());
+    drain(&mut l, 3000);
+    l.want(3010, &hop(ROUTER));
+    assert_eq!(l.nd.entry(ROUTER).map(|e| e.reach), Some(Reach::Incomplete));
+    assert!(solicited(drain(&mut l, 3010)).contains(&ROUTER));
+}
+
+#[test]
+fn a_router_in_a_full_cache_evicts_the_oldest_incomplete_neighbour() {
+    let mut l = assigned();
+    let advertisement = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, None, None),
+    );
+    l.arrive(
+        2500,
+        Wire {
+            bytes: &advertisement,
+        },
+    );
+    assert!(l.nd.is_router(ROUTER));
+    pull_all(&mut l, 2500);
+
+    for address in [YOU + 16, YOU + 17] {
+        l.want(2700, &hop(address));
+        drain(&mut l, 2700);
+        let reply = icmp6(
             OURS,
             PEER,
             address,
@@ -644,20 +815,112 @@ fn each_resolving_neighbor_keeps_its_pending_advertisement() {
             255,
             &na(false, true, true, address, Some(PEER)),
         );
-        let _ = link.arrive(
-            3100,
-            Wire {
-                bytes: &advertisement,
-            },
+        l.arrive(2800, Wire { bytes: &reply });
+        assert_eq!(l.nd.entry(address).map(|e| e.reach), Some(Reach::Reachable));
+    }
+    for offset in 0..6 {
+        l.want(3000 + offset, &hop(YOU + u128::from(offset)));
+    }
+    assert_eq!(l.nd.first_empty(), l.nd.cache_len());
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Incomplete));
+
+    l.owed_up.fill(OwedUp::Address(AddressReport::Assigned(ME)));
+    l.owed_up_len = l.owed_up.len();
+    let refresh = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), None),
+    );
+    l.arrive(3009, Wire { bytes: &refresh });
+    let router =
+        l.nd.routers
+            .iter()
+            .find(|router| router.address == ROUTER)
+            .unwrap();
+    assert_eq!(router.since, 3009);
+    assert_eq!(l.nd.entry(ROUTER), None);
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Incomplete));
+    assert_eq!(
+        pull_all(&mut l, 3009),
+        vec![format!("assigned:{ME:x}"); l.owed_up.len()]
+    );
+
+    l.want(3010, &hop(ROUTER));
+    assert_eq!(l.nd.entry(YOU), None);
+    assert_eq!(
+        l.nd.entry(YOU + 16).map(|e| e.reach),
+        Some(Reach::Reachable)
+    );
+    assert_eq!(l.nd.entry(ROUTER).map(|e| e.reach), Some(Reach::Incomplete));
+    assert!(matches!(
+        l.pull(3010),
+        Pulled::Up(ToIp::Unreachable(report)) if report.next_hop == Address::v6(YOU)
+    ));
+    assert!(matches!(l.pull(3010), Pulled::Nothing));
+    assert!(solicited(drain(&mut l, 3010)).contains(&ROUTER));
+}
+
+#[test]
+fn a_send_preserves_reachable_neighbours_when_the_cache_is_full() {
+    let mut l = assigned();
+    for offset in 0..l.nd.cache_len() {
+        let address = YOU + offset as u128;
+        l.want(3000, &hop(address));
+        assert!(solicited(drain(&mut l, 3000)).contains(&address));
+        let reply = icmp6(
+            OURS,
+            PEER,
+            address,
+            ME,
+            255,
+            &na(false, true, true, address, Some(PEER)),
         );
-        let replies = not_rs(drain(&mut link, 3100));
-        assert!(
-            replies
-                .iter()
-                .any(|frame| frame.kind == 136 && frame.destination == address),
-            "pending reply to {address:x} was displaced by another neighbor"
+        l.arrive(3000, Wire { bytes: &reply });
+        assert_eq!(l.nd.entry(address).map(|e| e.reach), Some(Reach::Reachable));
+    }
+
+    let next = YOU + l.nd.cache_len() as u128;
+    l.want(3001, &hop(next));
+    assert_eq!(l.nd.entry(next), None);
+    assert!(not_rs(drain(&mut l, 3001)).is_empty());
+    for offset in 0..l.nd.cache_len() {
+        assert_eq!(
+            l.nd.entry(YOU + offset as u128).map(|e| e.reach),
+            Some(Reach::Reachable)
         );
     }
+}
+
+#[test]
+fn a_solicitation_with_no_link_address_does_not_join_an_incomplete_resolution() {
+    let mut l = assigned();
+    l.want(3000, &hop(YOU));
+    assert!(solicited(drain(&mut l, 3000)).contains(&YOU));
+
+    let solicitation = icmp6(OURS, PEER, YOU, ME, 255, &ns(ME, None));
+    l.arrive(
+        3100,
+        Wire {
+            bytes: &solicitation,
+        },
+    );
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Incomplete));
+    assert!(not_rs(drain(&mut l, 3100)).is_empty());
+
+    let reply = icmp6(
+        OURS,
+        PEER,
+        YOU,
+        ME,
+        255,
+        &na(false, true, true, YOU, Some(PEER)),
+    );
+    l.arrive(3200, Wire { bytes: &reply });
+    assert_eq!(l.nd.entry(YOU).map(|e| e.reach), Some(Reach::Reachable));
+    assert!(not_rs(drain(&mut l, 3200)).is_empty());
 }
 
 #[test]
@@ -1491,6 +1754,252 @@ fn a_trailing_invalid_mtu_option_does_not_overwrite_a_valid_one() {
 }
 
 #[test]
+fn ipv6_advertised_mtu_is_bounded_by_the_device() {
+    let mut link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        9000,
+    )
+    .expect("the default layout");
+    assert_eq!(link.nd.link_mtu, 9000);
+
+    let mut message = ra(64, 1800, 0, 0, Some(PEER), Some(8000));
+    message.extend_from_slice(&[5, 1, 0, 0]);
+    message.extend_from_slice(&9001u32.to_be_bytes());
+    let frame = icmp6(group_mac(ALL_NODES), PEER, ROUTER, ALL_NODES, 255, &message);
+    link.arrive(0, Wire { bytes: &frame });
+    assert_eq!(link.nd.link_mtu, 8000);
+
+    let mut request = hop(ALL_NODES);
+    request.bytes = 8000;
+    assert!(matches!(link.header(&request), Sending::Now(_)));
+    request.bytes += 1;
+    assert!(matches!(
+        link.header(&request),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+}
+
+#[test]
+fn ra_mtu_above_smaller_device_is_ignored_without_clamping() {
+    let mut link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        1400,
+    )
+    .expect("1400-octet Ethernet link");
+    assert_eq!(link.nd.link_mtu, 1400);
+
+    let lower = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1300)),
+    );
+    link.arrive(100, Wire { bytes: &lower });
+    assert_eq!(link.nd.link_mtu, 1300);
+
+    // An RA advertising 1500 exceeds the 1400-octet device MTU and must be
+    // ignored, leaving the active LinkMTU at 1300 instead of clamping to 1400.
+    let over_device = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1500)),
+    );
+    link.arrive(
+        200,
+        Wire {
+            bytes: &over_device,
+        },
+    );
+    assert_eq!(link.nd.link_mtu, 1300);
+}
+
+#[test]
+fn device_mtu_below_1280_disables_ipv6_and_preserves_ipv4() {
+    // Witness 1279: IPv4 works up to 1279, while IPv6 is disabled across
+    // ingress, egress, address installation, and ND scheduling.
+    let mut link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        1279,
+    )
+    .expect("1279-octet IPv4 link succeeds");
+
+    // IPv4 still installs, resolves, and sends up to 1279 octets.
+    link.call(0, LinkCall::Address4(Address4Request::Install(0xc000_0201)));
+    let v4_bcast = Frame {
+        next_hop: Address::v4(0xffff_ffff),
+        bytes: 1279,
+        tos: 0,
+    };
+    assert!(matches!(link.header(&v4_bcast), Sending::Now(_)));
+    let v4_over = Frame {
+        bytes: 1280,
+        ..v4_bcast
+    };
+    assert!(matches!(
+        link.header(&v4_over),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+
+    // IPv6 address installation is a no-op and schedules no DAD or RS timers.
+    install(&mut link, ME);
+    assert_eq!(link.nd.own_len, 0);
+    assert_eq!(link.due, u64::MAX);
+    assert_eq!(link.wake(), u64::MAX);
+    assert!(link.prepare(0).is_none());
+    assert!(matches!(link.pull(0), Pulled::Nothing));
+
+    // IPv6 egress (both unicast and multicast) is refused as LocalNetwork.
+    let mut v6_mc = hop(ALL_NODES);
+    v6_mc.bytes = 64;
+    assert!(matches!(
+        link.header(&v6_mc),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
+    let mut v6_uc = hop(YOU);
+    v6_uc.bytes = 64;
+    assert!(matches!(
+        link.header(&v6_uc),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
+
+    // ND resolution does not populate the cache or schedule solicitations.
+    link.want(100, &v6_uc);
+    assert!(link.nd.entry(YOU).is_none());
+    assert_eq!(link.due, u64::MAX);
+    assert!(link.prepare(100).is_none());
+
+    // IPv6 ingress (both ND and ordinary IPv6 packets) is silently dropped.
+    let adv = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(64, 1800, 0, 0, Some(PEER), Some(1280)),
+    );
+    assert!(matches!(
+        link.arrive(200, Wire { bytes: &adv }),
+        Arrival::Done
+    ));
+    assert!(link.nd.entry(ROUTER).is_none());
+    assert_eq!(link.nd.cur_hop_limit, 0);
+
+    let mut plain_v6 = vec![0u8; 60];
+    plain_v6[0..6].copy_from_slice(&OURS);
+    plain_v6[6..12].copy_from_slice(&PEER);
+    plain_v6[12..14].copy_from_slice(&0x86ddu16.to_be_bytes());
+    plain_v6[14] = 0x60;
+    assert!(matches!(
+        link.arrive(300, Wire { bytes: &plain_v6 }),
+        Arrival::Done
+    ));
+
+    // Bare IP medium at 1279 also drops IPv6 ingress and refuses IPv6 egress
+    // while preserving IPv4.
+    let mut bare = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ip,
+        [0; 6],
+        super::link_sources(7),
+        1279,
+    )
+    .expect("1279-octet bare IP link succeeds");
+    assert!(matches!(bare.header(&v4_bcast), Sending::Now(_)));
+    assert!(matches!(
+        bare.header(&v6_uc),
+        Sending::Never(SendRefusal::LocalNetwork)
+    ));
+    let mut bare_v6 = vec![0u8; 40];
+    bare_v6[0] = 0x60;
+    assert!(matches!(
+        bare.arrive(0, Wire { bytes: &bare_v6 }),
+        Arrival::Done
+    ));
+    let mut bare_v4 = vec![0u8; 20];
+    bare_v4[0] = 0x45;
+    assert!(matches!(
+        bare.arrive(0, Wire { bytes: &bare_v4 }),
+        Arrival::Up(ToIp::Packet(IpInput::Ipv4 { .. }))
+    ));
+
+    // Witness 1280: IPv6 is enabled, address installs, DAD/RS schedule,
+    // egress fits 1280 and refuses 1281.
+    let mut min_v6 = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        1280,
+    )
+    .expect("1280-octet Ethernet link succeeds");
+    install(&mut min_v6, ME);
+    assert_eq!(min_v6.nd.own_len, 1);
+    assert!(min_v6.due < u64::MAX);
+    let mut req1280 = hop(ALL_NODES);
+    req1280.bytes = 1280;
+    assert!(matches!(min_v6.header(&req1280), Sending::Now(_)));
+    req1280.bytes = 1281;
+    assert!(matches!(
+        min_v6.header(&req1280),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+}
+
+#[test]
+fn device_mtu_ceiling_accepts_65535_and_rejects_65536() {
+    let max_link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        65_535,
+    )
+    .expect("65535-octet device MTU is accepted");
+    assert_eq!(max_link.nd.link_mtu, 65_535);
+    let mut req = hop(ALL_NODES);
+    req.bytes = 65_535;
+    assert!(matches!(max_link.header(&req), Sending::Now(_)));
+    req.bytes = 65_536;
+    assert!(matches!(
+        max_link.header(&req),
+        Sending::Never(SendRefusal::TooLarge)
+    ));
+
+    assert!(
+        Link::new(
+            &Config::DEFAULT,
+            Arenas::arrays(),
+            Medium::Ethernet,
+            OURS,
+            super::link_sources(7),
+            65_536,
+        )
+        .is_none(),
+        "65536-octet device MTU must be rejected"
+    );
+}
+
+#[test]
 fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
     let mut l = assigned();
     let adv = icmp6(
@@ -1766,7 +2275,7 @@ impl<const ARP: usize, const ND: usize> Memory for NeighbourTables<ARP, ND> {
     type Routers6 = <Arrays as Memory>::Routers6;
     type Destinations6 = <Arrays as Memory>::Destinations6;
     type Owed = <Arrays as Memory>::Owed;
-    type OwedUp = Vec<fictionet_layer_link::OwedUp>;
+    type OwedUp = Vec<OwedUp>;
 }
 
 fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<NeighbourTables<ARP, ND>> {
@@ -1797,7 +2306,8 @@ fn assigned_with_neighbours<const ARP: usize, const ND: usize>() -> Link<Neighbo
         },
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
+        fictionet_layer_link::MTU,
     )
     .expect("the configured layout");
     install(&mut link, ME);
@@ -1933,7 +2443,8 @@ fn zero_upward_notices_suppresses_ordinary_reports_but_keeps_resolution_failures
         Arenas::arrays(),
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
+        fictionet_layer_link::MTU,
     )
     .expect("zero upward_notices fits the default array layout");
 
@@ -1975,63 +2486,82 @@ fn arp_request_frame(sender_link: [u8; 6], sender: u32, target: u32) -> Vec<u8> 
     frame
 }
 
+/// Solicitations without a link address from sources the cache does not
+/// hold queue no answers, so the link still reads and answers an ARP
+/// request.
 #[test]
-fn unresolved_na_queue_reclaims_oldest_slot_for_arp() {
+fn unanswered_solicitations_leave_room_for_arp() {
     let mut l = assigned();
     l.call(
         2000,
         LinkCall::Address4(Address4Request::Install(0xc000_0201)),
     );
-    // Queue 8 unresolved unicast NAs (NS without SLLA from 8 distinct uncached peers).
     for i in 0x10u128..0x18 {
         let source = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
         let f = icmp6(OURS, PEER, source, ME, 255, &ns(ME, None));
         l.arrive(3000, Wire { bytes: &f });
     }
-    // Emit the initial NS probes at 3000; all 8 queued NAs remain unresolved.
-    let _ = drain(&mut l, 3000);
-    assert_eq!(l.owed_len, 8);
-    assert_eq!(l.ready_owed_offset(), 8);
-    assert!(l.prepare(3100).is_none());
-
-    // With prepare(3100) == None, an incoming ARP request must reclaim the oldest
-    // unresolved NA slot and answer rather than silently dropping the request.
+    assert_eq!(l.owed_len, 0);
+    assert!(not_rs(drain(&mut l, 3000)).is_empty());
     let req = arp_request_frame(PEER, 0xc000_0202, 0xc000_0201);
     l.arrive(3100, Wire { bytes: &req });
     let replies = drain(&mut l, 3100);
     assert!(
         replies.iter().any(|f| f[12..14] == [0x08, 0x06]),
-        "expected ARP reply after reclaiming unresolved NA slot, got {replies:?}"
+        "expected an ARP reply, got {replies:?}"
     );
 }
 
+/// After solicitations without a link address from sources the cache does
+/// not hold, one with its address is learned and answered.
 #[test]
-fn unresolved_na_queue_reclaims_oldest_slot_for_assigned_ns() {
+fn unanswered_solicitations_leave_room_for_an_assigned_ns() {
     let mut l = assigned();
-    // Queue 8 unresolved unicast NAs (NS without SLLA from 8 distinct uncached peers).
     for i in 0x10u128..0x18 {
         let source = 0xfe80_0000_0000_0000_0000_0000_0000_0000 | i;
         let f = icmp6(OURS, PEER, source, ME, 255, &ns(ME, None));
         l.arrive(3000, Wire { bytes: &f });
     }
     let _ = drain(&mut l, 3000);
-    assert_eq!(l.owed_len, 8);
-    assert_eq!(l.ready_owed_offset(), 8);
-    assert!(l.prepare(3100).is_none());
-
-    // A 9th assigned NS with SLLA must reclaim the oldest unresolved NA slot,
-    // learn the peer, and prepare a ready NA reply.
+    assert_eq!(l.owed_len, 0);
     let ninth = 0xfe80_0000_0000_0000_0000_0000_0000_0018u128;
     let f = icmp6(OURS, OTHER, ninth, ME, 255, &ns(ME, Some(OTHER)));
     l.arrive(3100, Wire { bytes: &f });
-    assert!(
-        l.nd.entry(ninth).is_some(),
-        "9th NS must be admitted and learned"
-    );
+    assert!(l.nd.entry(ninth).is_some(), "learned");
     let replies = drain(&mut l, 3100);
+    assert!(not_rs(replies).iter().any(|s| s.kind == 136), "answered");
+}
+
+#[test]
+fn a_solicitation_cannot_teach_a_link_address_when_the_reply_queue_is_full() {
+    let mut l = assigned();
+    for offset in 0..l.owed.len() {
+        let source = YOU + offset as u128;
+        let solicitation = icmp6(OURS, PEER, source, ME, 255, &ns(ME, Some(PEER)));
+        l.arrive(
+            3000,
+            Wire {
+                bytes: &solicitation,
+            },
+        );
+    }
+    assert_eq!(l.owed_len, l.owed.len());
+
+    let source = YOU + l.owed.len() as u128;
+    let solicitation = icmp6(OURS, OTHER, source, ME, 255, &ns(ME, Some(OTHER)));
+    l.arrive(
+        3000,
+        Wire {
+            bytes: &solicitation,
+        },
+    );
+    assert_eq!(l.nd.entry(source), None);
+    let replies = not_rs(drain(&mut l, 3000));
+    assert_eq!(replies.len(), l.owed.len());
     assert!(
-        not_rs(replies).iter().any(|s| s.kind == 136),
-        "expected NA reply after reclaiming unresolved NA slot"
+        replies
+            .iter()
+            .all(|reply| reply.kind == 136 && reply.to == PEER)
     );
 }
 
@@ -2086,7 +2616,8 @@ fn assigned_with_destinations(capacity: usize) -> Link<super::link::Heap> {
         super::link::heap(&config, None),
         Medium::Ethernet,
         OURS,
-        super::nd_source(7),
+        super::link_sources(7),
+        fictionet_layer_link::MTU,
     )
     .expect("configured arenas");
     install(&mut l, ME);

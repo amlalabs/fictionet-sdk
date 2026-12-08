@@ -1442,20 +1442,14 @@ theorem syn_sent_bad_ack :
     arrive.Conn.arrive_syn_sent asRef asMut asRefRuns asMutRuns synSentRow dummyDecoded.options.mss
       dummyDecoded.options.window_scale dummyDecoded.options.sack_permitted ackSegR (sl []) 0#u8 =
       ok (.Reset 0#u32, { synSentRow with owes := true }) := by
-  unfold arrive.Conn.arrive_syn_sent
-  rw [TcpLayerArrive.has_ack, bind_ok]
-  have h1 : (TcpProtoSpec.Flags.ofNat ackSegR.flags.val).ack = true := by decide
-  rw [h1]
-  simp only [↓reduceIte]
   obtain ⟨p, hp, hpv⟩ := TcpLayerAcceptable.ok_of_spec
     (TcpLayerAcceptable.lift_seq_spec synSentRow.incarnation.send.una ackSegR.ack (by decide))
-  rw [hp, bind_ok]
   have hp_eq : p = 4294967296#u64 := UScalar.eq_of_val_eq (by rw [hpv]; decide)
-  rw [hp_eq]
-  have hle : ((4294967296#u64 <= synSentRow.incarnation.send.iss) || (4294967296#u64 > synSentRow.incarnation.send.max)) = true := by
-    decide
-  rw [hle]
-  simp only [↓reduceIte, ack_reset_for, bind_ok]
+  subst hp_eq
+  exact (TcpEffect.arrive_syn_sent_effect asRef asMut asRefRuns asMutRuns synSentRow
+    dummyDecoded.options.mss dummyDecoded.options.window_scale dummyDecoded.options.sack_permitted
+    ackSegR (sl []) 0#u8 (.Reset 0#u32, { synSentRow with owes := true })).mpr
+    (.unacceptable_ack (by decide +kernel) hp (Or.inl (by decide)) ack_reset_for)
 
 private theorem syn_sent_no_timestamp_offer :
     conn.Conn.syn_timestamp_offer asRef asMut asRefRuns asMutRuns synSentRow ≠ ok true := by
@@ -1465,6 +1459,15 @@ private theorem syn_sent_no_timestamp_offer :
   revert equal
   decide +kernel
 
+private theorem syn_sent_no_unsent_echo :
+    arrive.Conn.echoes_unsent asRef asMut asRefRuns asMutRuns synSentRow ackSegR.stamps =
+      ok (testLocalCfg.checkSynSentTsEcho &&
+        TcpProtoSpec.synSentUnsentEcho testLocalCfg synSentLog badAckRx) := by
+  rw [TcpEffect.echoes_unsent_eq]
+  change ok (TcpEffect.echoesUnsent synSentRow ackSegR.stamps) = ok false
+  congr 1
+  simp [TcpEffect.echoesUnsent, TcpEffect.echoesUnsentAt, ackSegR]
+
 #rfc_acceptance TcpLayerSynSent.arrive_syn_sent_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, synSentRow,
     { synSentRow with owes := true },
@@ -1472,7 +1475,9 @@ private theorem syn_sent_no_timestamp_offer :
     by decide, by decide, rfl, rfl, rfl, by decide, by decide, rfl, by decide, by decide, by decide,
     rfl, rfl, by decide, by simp [ackSegR, badAckRx, plainAckArr, emptyAck], by simp [ackSegR],
     20#usize, ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, by decide,
-    (fun offered => (syn_sent_no_timestamp_offer offered).elim), syn_sent_bad_ack, trivial⟩)
+    (fun offered => (syn_sent_no_timestamp_offer offered).elim),
+    (fun _ => syn_sent_no_unsent_echo),
+    syn_sent_bad_ack, trivial⟩)
   (mutant arrive.Conn.arrive_syn_sent := fun _ _ _ _ c _ _ _ _ _ _ => ok (.None, { c with owes := true }))
   (refutes := fun claim => by
     obtain ⟨act, hact, _, hrst, _, _⟩ := claim asRef asMut asRefRuns asMutRuns synSentRow { synSentRow with owes := true }
@@ -1480,7 +1485,8 @@ private theorem syn_sent_no_timestamp_offer :
       (by decide) (by decide) rfl rfl rfl (by decide) (by decide) rfl (by decide) (by decide) (by decide)
       rfl rfl (by decide) (by simp [ackSegR, badAckRx, plainAckArr, emptyAck]) (by simp [ackSegR])
       20#usize ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment (by decide)
-      (fun offered => (syn_sent_no_timestamp_offer offered).elim) rfl
+      (fun offered => (syn_sent_no_timestamp_offer offered).elim)
+      (fun _ => syn_sent_no_unsent_echo) rfl
     have h1 : TcpProtoSpec.rstEchoAccepted testLocalCfg testAgreed synSentLog
         { badAckRx with d := { badAckRx.d with action := act } } = true := by
       cases act <;> decide
@@ -1499,7 +1505,7 @@ private theorem syn_sent_no_timestamp_offer :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 3824251367391985081)
+  (pin := 1531023016061182828)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -3271,7 +3277,7 @@ theorem owe_challenge_throttled_wit :
     have h := (claim asRef asMut asRefRuns asMutRuns chalThrottledRow cBad rfl).2.2.1 (by simp [chalThrottledRow])
     have ha := h.1
     simp [cBad, chalThrottledRow] at ha)
-  (pin := 9558829108661028498)
+  (pin := 13479919993055126475)
 
 #rfc_acceptance TcpLayerTier1.can_reopen_time_wait_rfc
   (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, rowT, ackSegR, trivial⟩)
@@ -5087,7 +5093,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               TcpProtoSpec.HostForm.HostEv.below, TcpProtoSpec.HostCalls.hostBelowToCalls,
               TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below, TcpProtoSpec.HostForm.Holds,
               hrec_empty] at hfe hevok)
-  (pin := 8560518133053152354)
+  (pin := 9342791517338272229)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

@@ -130,6 +130,19 @@ theorem Recognition.not_recognizes (r : Recognition) {dst : Mac} (hp : r.promisc
   · exact hb h
   · rw [ha] at h; exact Bool.noConfusion h
 
+/-- At `maxMtu = maxClientData` (1500), `Eth.SendsIpv4UpTo` agrees with
+canonical `Eth.SendsIpv4`. -/
+theorem sendsIpv4UpTo_maxClientData_iff (st : Arp.Station) (tbl : Arp.Table)
+    (f : StackBoundary.Frame) (out : Ipv4Sent) (isBroadcast : Bytes → Prop) :
+    SendsIpv4UpTo maxClientData st tbl f out isBroadcast ↔
+      SendsIpv4 st tbl f out isBroadcast := by
+  cases out with
+  | frame wire =>
+    unfold SendsIpv4UpTo SendsIpv4
+    simp only [Eth.ipv4EncodesUpTo_maxClientData_iff]
+  | request wire =>
+    rfl
+
 theorem isGroup_broadcast : isGroup broadcast = true := by decide
 
 /-- Out of promiscuous mode, the one individual address recognized is the

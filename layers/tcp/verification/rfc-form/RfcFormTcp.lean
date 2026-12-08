@@ -546,12 +546,6 @@ theorem EventOk.received_action {net : Network} {cfg : LocalConfig} {a : Agreed}
   obtain ⟨_, _, _, _, _, _, _, action, _⟩ := receive
   exact action
 
-theorem EventOk.sent_rules {net : Network} {cfg : LocalConfig} {a : Agreed}
-    {p : List Event} {tx : Tx} (event : EventOk net cfg a (p, .sent tx)) :
-    SendRules net cfg a p tx := by
-  obtain ⟨_, _, _, _, _, _, send⟩ := event
-  exact send.2.1
-
 structure SynchronizedSendForm (a : Agreed) (p : List Event) (seg : Segment) : Prop where
   synchronized : synced a p = true
   ack : seg.header.flags.ack = true

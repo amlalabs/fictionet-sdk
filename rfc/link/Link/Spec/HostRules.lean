@@ -729,6 +729,23 @@ def SendsIpv4 (st : Arp.Station) (tbl : Arp.Table) (f : StackBoundary.Frame) (ou
       ¬ (∃ a b c d : UInt8, f.nextHop = [a, b, c, d] ∧ a.toNat / 16 = 14) ∧
       ∃ p r, Arp.EthRequestEncodes st tbl etherTypeIPv4 f.nextHop p r wire
 
+/-- Profile clause for `SendsIpv4` on a device carrying datagrams up to
+`maxMtu` octets (`rfc/link/DEVIATIONS.md`, Departs from RFC 894's 1500-octet
+ceiling). At `maxMtu = maxClientData` (1500), equivalent to canonical
+`SendsIpv4`. -/
+def SendsIpv4UpTo (maxMtu : Nat) (st : Arp.Station) (tbl : Arp.Table) (f : StackBoundary.Frame)
+    (out : Ipv4Sent) (isBroadcast : Bytes → Prop := fun p => p = [255, 255, 255, 255]) : Prop :=
+  match out with
+  | .frame wire => st.hrd = Arp.hrdEthernet ∧ ∃ dst src : Mac, src.toList = st.hw ∧
+      (Arp.Resolves st tbl etherTypeIPv4 f.nextHop (.inl dst.toList) ∨
+        (isBroadcast f.nextHop ∧ dst = broadcast) ∨
+        (∃ a b c d : UInt8, f.nextHop = [a, b, c, d] ∧ a.toNat / 16 = 14 ∧
+          dst = #v[0x01, 0x00, 0x5E, b % 128, c, d])) ∧
+      Ipv4EncodesUpTo maxMtu dst src none f.bytes wire
+  | .request wire => ¬ isBroadcast f.nextHop ∧
+      ¬ (∃ a b c d : UInt8, f.nextHop = [a, b, c, d] ∧ a.toNat / 16 = 14) ∧
+      ∃ p r, Arp.EthRequestEncodes st tbl etherTypeIPv4 f.nextHop p r wire
+
 end Eth
 
 /-! ## RFC 4861 reception effects on on-link and routing state -/

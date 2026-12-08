@@ -17,12 +17,17 @@ impl Fixed<smoltcp::wire::HardwareAddress> for smoltcp::iface::Config {
 /// Fictionet with each source its own fixed 32 octets.
 impl Fixed<fictionet_net::wire::HardwareAddress> for fictionet_net::iface::Config {
     fn fixed(hardware: fictionet_net::wire::HardwareAddress) -> Self {
-        use fictionet_net::iface::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+        use fictionet_net::iface::{
+            DadSource, DhcpSource, DnsSource, IsnKey, LinkSources, NdSource, PortSource,
+        };
         Self::new(
             hardware,
             IsnKey::new([1; 32]),
             PortSource::new([2; 32]),
-            NdSource::new([3; 32]),
+            LinkSources {
+                nd: NdSource::new([3; 32]),
+                dad: DadSource::new([6; 32]),
+            },
             DhcpSource::new([4; 32]),
             DnsSource::new([5; 32]),
         )

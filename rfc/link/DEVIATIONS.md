@@ -96,3 +96,115 @@ is, why, and whether it is meant to go away. Kinds are as in
   Lets jumbo Ethernet links (such as a 9000-octet link) accept Router
   Advertisement MTU options up to the configured device MTU at no extra cost.
 - **Goes away:** no.
+
+## Solicited Neighbor Advertisements answered only with a known link address
+
+- **Does:** a Neighbor Solicitation for an assigned address is answered at the
+  all-nodes multicast address when the source is unspecified, else at its Source
+  Link-Layer Address option when present (taking precedence over any cached link
+  address), else at the link-layer address already held in the Neighbor Cache.
+  With neither option nor resolved Neighbor Cache entry, the advertisement is
+  dropped and no address resolution starts (`answerOnlyKnownNs`). A queued
+  unicast advertisement retains the chosen link address if the cache entry is
+  later evicted, and refreshes it when the cache later holds a resolved link
+  address.
+- **RFC 4861 section 7.2.4:** when a unicast Neighbor Solicitation carries no
+  Source Link-Layer Address and the Neighbor Cache has no entry for the source,
+  a node starts multicast address resolution to determine the neighbor's link
+  address before sending the solicited Neighbor Advertisement.
+- **Kind:** Departs.
+- **Why:** Linux `ndisc_recv_ns` (`net/ipv6/ndisc.c`) answers only through a
+  neighbor entry it holds and does not let an uncached peer solicitation trigger
+  outbound address resolution or fill the reply queue with unresolved frames.
+- **Goes away:** no.
+
+## Bounded Neighbor Cache eviction by claim and router protection
+
+- **Does:** when the Neighbor Cache is full, a new entry takes a place according
+  to its claim (`nd::Claim`, `allowClaimEviction`): a peer's message takes only
+  an empty or idle `STALE` place; a send of this host's also takes an
+  `INCOMPLETE` place (oldest first); a send or message for a router on the
+  Default Router List may take any non-router place (including `REACHABLE`,
+  `DELAY`, `PROBE`, or a cooling-down failed entry). Entries of routers on the
+  Default Router List are never evicted by another neighbor. Evicting an
+  unresolved `INCOMPLETE` entry fails its resolution and queues one
+  `AddressUnreachable` notice from the resolution reserve (refusing eviction if
+  the reserve has no room).
+  Ordinary sends preserve REACHABLE entries. When all cache places are
+  REACHABLE, a send that needs a new entry waits for a place to age to STALE.
+  An eligible INCOMPLETE entry ranks ahead of a REACHABLE one for a router's
+  claim, so granting that claim can terminate an unfinished resolution.
+- **RFC 4861 sections 5.3 and 7.2.2:** section 5.3 leaves Neighbor Cache
+  replacement policy to the implementation; section 7.2.2 specifies failure after
+  `MAX_MULTICAST_SOLICIT` unanswered solicitations without describing early
+  eviction of an `INCOMPLETE` entry under cache pressure.
+- **Kind:** Adds a limit.
+- **Why:** keeps default router reachability intact under spoofed peer churn and
+  matches Linux neighbor garbage collection freeing a destroyed neighbor's
+  unresolved queue.
+- **Goes away:** no.
+
+## Jumbo Ethernet frames up to the device MTU
+
+- **Does:** Ethernet typed frames, IPv4 datagrams, IPv6 packets, and Neighbor
+  Discovery senders are bounded by the configured device MTU rather than
+  stopping at 1500 octets (or the 1996-octet IEEE 802.3 envelope frame limit):
+  `Eth.EncodesUpTo`, `Eth.Ipv4EncodesUpTo`, `Eth.SendsIpv4UpTo`,
+  `Nd.Sender.WellFormedUpTo`, `Nd.EncodesUpTo`, `Nd.EncodesInEthernetUpTo`, and
+  `Nd.Ipv6EncodesUpTo`. IEEE 802.3 length (LLC) frames still stop at 1500
+  octets, and the canonical 1500-octet predicates stay unchanged.
+- **IEEE 802.3 clause 3.2.7, RFC 894, RFC 2464 section 2:** specify 1500 octets
+  of MAC client data for standard IPv4 and IPv6 frames over Ethernet and a
+  2000-octet maximum envelope frame size including FCS.
+- **Kind:** Departs.
+- **Why:** supports jumbo Ethernet links (such as 9000-octet links) when the
+  device advertises a larger MTU while agreeing with the canonical 1500-octet
+  rules whenever the configured device MTU is 1500.
+- **Goes away:** no.
+
+## Device MTU ceiling
+
+- **Does:** `Link::new` rejects a device MTU above 65535 octets
+  (`MAX_DEVICE_MTU`), and when the device MTU is below the IPv6 minimum link
+  MTU of 1280 octets (RFC 8200 section 5), keeps IPv4 active while disabling
+  IPv6 across ingress, egress, address installation, and Neighbor Discovery
+  scheduling.
+- **RFC 791 section 3.1, RFC 8200 section 5:** IPv4 Total Length is a 16-bit
+  field (65535 octets maximum), and IPv6 requires every link to have an MTU of
+  at least 1280 octets.
+- **Kind:** Adds a limit.
+- **Why:** matches the IP layer's 16-bit datagram length ceiling, guarantees
+  emitted Ethernet frame sizes stay within `14 + 65535 = 65549` octets without
+  32-bit `usize` overflow, and prevents IPv6 Neighbor Discovery from running on
+  links unable to carry the minimum IPv6 packet size.
+- **Goes away:** no.
+
+## Enhanced duplicate address detection nonce reuse
+
+- **Does.** The link draws one nonzero six-octet nonce when it installs a
+  tentative IPv6 address and includes it in each Neighbor Solicitation for
+  that test. An unspecified-source solicitation for the tentative address
+  counts as loopback only after a probe was sent and its first Nonce option
+  carries the matching value. This replaces the looped-back probe count
+  in RFC 4862 section 5.4.3. Loopback does not schedule additional probes.
+  If the dedicated entropy stream is exhausted, the link omits the option
+  and applies the ordinary duplicate detection rules without loopback
+  suppression.
+- **RFC 7527 section 4.1.** Calls for a distinct random nonce per probe
+  and additional probes with new nonces after loopback.
+- **Kind.** Departs.
+- **Why.** Matches Linux enhanced duplicate address detection. A bounded
+  draw avoids an unbounded retry and the exhaustion fallback avoids
+  publishing a constant that another exhausted node could match.
+- **Goes away.** No.
+
+## Duplicate address detection nonce length
+
+- **Does.** The parser accepts valid option framing at any Nonce length.
+  Loopback suppression recognizes only a nonzero six-octet body in the
+  first Nonce option.
+- **RFC 3971 section 5.3.2.** Allows a Nonce body of 6 + 8k octets.
+- **Kind.** Adds a limit.
+- **Why.** Matches the six-octet check in Linux while preserving recognition
+  of valid option framing.
+- **Goes away.** No.

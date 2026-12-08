@@ -18,12 +18,10 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_link
-/-- [fictionet_layer_link::ndwire::TargetLink]
-    Source: 'layers/link/src/ndwire.rs'
+/-- [fictionet_layer_link::MAX_DEVICE_MTU]
+    Source: 'layers/link/src/lib.rs'
     Visibility: public -/
-@[discriminant isize]
-inductive ndwire.TargetLink where
-| Known : ndwire.TargetLink
-| Resolve : ndwire.TargetLink
+@[global_simps, irreducible]
+def MAX_DEVICE_MTU : Result Std.U32 := ok (UScalar.cast .U32 core.num.U16.MAX)
 
 end fictionet_layer_link

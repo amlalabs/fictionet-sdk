@@ -472,7 +472,7 @@ theorem openData_classified_step_records
           change segSpec.header.flags.fin = false; rw [hfl]; exact flags_fin_false_of_u8 sg.flags hfin_u8
         exact quietGo (m := m) hrel hR hRows hNB hDue hslot hopen hcs_eq hmatch hrec0 env hnow0
           hrecv hdec hseg rfl rfl hrep hdisc hce' hce_back' hnet_pair hloc_a.symm hloc_port hrem_port
-          rfl hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hnd hact hgo hrun
+          rfl hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hnd (by rw [hnow_row]; exact hact) hgo hrun
           (TcpLayerTopDataArriveQuietInputs.runSack_arg_of_take _ _ hdec hseg hflags.2.2)
           hclk_eq' rfl rfl rfl rfl rfl hrep_s' rfl rfl rfl ecount hother' hat'
       | true =>
@@ -483,7 +483,7 @@ theorem openData_classified_step_records
         exact peerFinGo (m := m) hrel hR hRows hNB hDue hslot hopen hcs_eq hmatch hrec0 env hco hnow0
           hrecv hdec hseg rfl rfl hrep hdisc hnc hnet_pair hloc_a.symm hloc_port hrem_port
           (by simp [arv, dgArrival])
-          hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd hact hgo hrun
+          hverd.1 hverd.2 hflags.1 hflags.2.1 hflags.2.2 hfin_arv hchecks hnd (by rw [hnow_row]; exact hact) hgo hrun
           hclk_eq' rfl rfl rfl rfl rfl hrep_s' rfl rfl rfl ecount hother' hat'
     have hb_read : tcpReading.below (downs h) (.record b) =
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address
@@ -494,7 +494,7 @@ theorem openData_classified_step_records
       fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net)
         (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch oldRec
         (fun hn _ => hrto_far (hnow_row.symm.trans hn)) env hgo hrun
-        hsr hflags hverd hact hbytes hrep
+        hsr hflags hverd (by rw [hnow_row]; exact hact) hbytes hrep
         (TcpLayerTopCloseArriveClosingGo.runSack_arg row0 decoded sg (dgCeBit dg) (by
           have h1 := TcpLayerArrive.has_ack sg.flags
           rw [TcpLayerHas.has_eq] at h1

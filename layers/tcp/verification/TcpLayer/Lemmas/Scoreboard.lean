@@ -6,6 +6,7 @@ public import Pool
 import all Aeneas.Std.Scalar.SaturatingOps
 public import TcpLayer.Effect.Seq.Min64
 public import TcpLayer.Effect.Seq.Max64
+public import TcpLayer.Effect.Conn.SynTimestampOffer
 import TcpLayer.Effect.Assemble.HolePipe
 import TcpLayer.Effect.Assemble.LostEdge
 import TcpLayer.Effect.Assemble.Pipe
@@ -97,7 +98,6 @@ abbrev retrans (c : Conn B E) := c.incarnation.retrans
 abbrev karn (c : Conn B E) := c.incarnation.karn
 abbrev challenge (c : Conn B E) := c.incarnation.challenge
 abbrev ecn (c : Conn B E) := c.incarnation.ecn
-abbrev send_cold (c : Conn B E) := c.incarnation.send_cold
 abbrev recv_cold (c : Conn B E) := c.incarnation.recv_cold
 abbrev cc (c : Conn B E) := c.incarnation.cc
 abbrev tw_at_far (c : Conn B E) := c.incarnation.tw_at_far
@@ -107,7 +107,6 @@ abbrev user_timeout_ms (c : Conn B E) := c.settings.user_timeout_ms
 abbrev keep_alive_ms (c : Conn B E) := c.settings.keep_alive_ms
 abbrev tos (c : Conn B E) := c.settings.tos
 abbrev hop_limit (c : Conn B E) := c.settings.hop_limit
-abbrev offer_timestamps (c : Conn B E) := c.settings.offer_timestamps
 abbrev ack_delay_ms (c : Conn B E) := c.settings.ack_delay_ms
 
 end fictionet_layer_tcp.conn.Conn

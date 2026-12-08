@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Header
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -37,7 +38,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What `resolve6_now_spec` gives about `s'`, `es`, `q'`. -/
@@ -61,8 +61,10 @@ structure Resolve6NowSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
            address ≠ 0#u128 → address ≠ 1#u128 → address.val / 2 ^ 120 ≠ 0xff →
            (∃ o ∈ s.nd.own.val.take s.nd.own_len.val, o.state = .Assigned) →
            ∃ n ∈ s.nd.cache.val, n.address ≠ 0#u128 ∧ n.address = address)) ∧
-       s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
-       ((∃ a, q.nd.assigned a = true) → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨ e = .resolve s.now.val (ip6Of address)))
+       s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld },
+                     owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
+       ((∃ a, q.nd.assigned a = true) → ∀ e ∈ es, (∃ a, e = .collect s.now.val a) ∨
+         (∃ cl a, e = .evict s.now.val cl a) ∨ e = .resolve s.now.val (ip6Of address)))
   inv : StateInv c s' q'
 
 theorem resolve6_now_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
@@ -86,7 +88,8 @@ or was newly inserted with `since = s.now`. -/
 theorem resolve6_now_cache_fresh {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (address : U128)
     (hrun : discovery.Link.resolve6_now Mem s s.now address = ok s') :
-    s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld }, due := s'.due } ∧
+    s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld },
+                  owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
     ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb ∈ s.nd.cache.val ∨ nb.since = s.now := by
   obtain ⟨s'', _, _, resolve6_now_spec_full_post⟩ := resolve6_now_spec_full inv address
   have hrun' := resolve6_now_spec_full_post.run
@@ -109,6 +112,7 @@ structure Resolve6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _
 theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (address : U128) :
     ∃ s' es q', Resolve6SpecPost c s q address s' es q' := by
+  have hdis_f := LinkEffect.ipv6_disabled_false Mem s inv.device_mtu_bounds.1
   have hmcast := (is_multicast_spec address).1
   by_cases hskip : address = 0#u128 ∨ address = 1#u128 ∨ address.val / 2 ^ 120 = 0xff
   · have hcond : (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff))) = true := by
@@ -118,7 +122,7 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       · have hd : decide (address.val / 2 ^ 120 = 0xff) = true := decide_eq_true h
         simp only [hd, Bool.or_true]
     refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, rsFieldsUnchangedOrCleared_refl s, inv⟩
-    unfold discovery.Link.resolve6; rw [hmcast, Std.bind_ok]; simp only [hcond, ↓reduceIte]
+    unfold discovery.Link.resolve6; rw [hdis_f, Std.bind_ok, hmcast, Std.bind_ok]; simp only [Bool.false_or, hcond, ↓reduceIte]
   · push Not at hskip
     obtain ⟨haddr_nz, haddr_ne1, haddr_nm⟩ := hskip
     have hcond_f : (((decide (address = 0#u128) || decide (address = 1#u128)) || decide (address.val / 2 ^ 120 = 0xff))) = false := by
@@ -153,7 +157,8 @@ theorem resolve6_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
       fun e he => (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_now ▸ hsil2 e h),
       hs'_now.trans hs1_now, rsFieldsUnchangedOrCleared_trans hrs1 keptRs, hinv'⟩
     unfold discovery.Link.resolve6
-    rw [hmcast, Std.bind_ok]; simp only [hcond_f, Bool.false_eq_true, ↓reduceIte, hs1_exec, Std.bind_ok]
+    rw [hdis_f, Std.bind_ok, hmcast, Std.bind_ok]
+    simp only [Bool.false_or, hcond_f, Bool.false_eq_true, ↓reduceIte, hs1_exec, Std.bind_ok]
     rw [← hs1_now]; exact hrn
 
 end LinkLayerNdCore

@@ -70,7 +70,8 @@ theorem arrive_synSent_synAck_text
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckTextGuard mem row decoded bytes)
+      SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row
+        decoded bytes)
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckTextProcRowOk) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b :=

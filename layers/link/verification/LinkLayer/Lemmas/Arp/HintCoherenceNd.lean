@@ -1,5 +1,10 @@
+import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.ArpFrame
 import LinkLayer.Lemmas.Arp.HintCoherence
 import LinkLayer.Top.Deps.Now
+import LinkLayer.Effect.Discovery.GiveUpPlace
+import LinkLayer.Effect.Discovery.AdmitSolicited
+import LinkLayer.Effect.Discovery.Apply6
 
 /-! # Reachable-State Hint Coherence Across ND and Composite `Link` Entry Points
 
@@ -29,12 +34,12 @@ private def arpTriple (s : ArrayLink) :
 
 private def tuple22Arp (r : LinkLayerNdCore.LinkStateFields) :
     Std.Array Neighbour 8#usize × Usize × NeighbourHint :=
-  let (_, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
   (nb, used, hint)
 
 private def tuple43Arp (r : LinkLayerTop.LinkTuple38) :
     Std.Array Neighbour 8#usize × Usize × NeighbourHint :=
-  let (_, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, nb, used, hint, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) := r
   (nb, used, hint)
 
 private theorem arpUnchanged_of_triple {s s' : ArrayLink} (h : arpTriple s' = arpTriple s) :
@@ -149,7 +154,7 @@ private theorem drop_owed_na_arp_unchanged {s s' : ArrayLink} {address : U128}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have ht := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   rw [← ok.injEq.mp h]
   exact arpUnchanged_of_triple ht
 
@@ -184,7 +189,7 @@ private theorem drop_owed_na_to_arp_unchanged {s s' : ArrayLink} {destination : 
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have ht := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   rw [← ok.injEq.mp h]
   exact arpUnchanged_of_triple ht
 
@@ -260,7 +265,7 @@ private theorem resolve_owed_na_arp_unchanged {s s' : ArrayLink} {now : U64}
   · obtain ⟨sl, -, h⟩ := bind_ok_elim h
     obtain ⟨res, hlp, h⟩ := bind_ok_elim h
     have ht := hloop en.link (Slice.len sl) s 0#usize res hlp
-    rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+    rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
     rw [← ok.injEq.mp h]
     exact arpUnchanged_of_triple ht
 
@@ -288,71 +293,42 @@ private theorem finish_apply6_arp_unchanged {s s' : ArrayLink} {now : U64}
 
 /-! ## Public ND mutators (`discovery.Link.*`) -/
 
+private theorem give_up_place_arp_unchanged {s s' : ArrayLink} {ev : nd.Neighbour6} {b : Bool}
+    (h : discovery.Link.give_up_place Mem s ev = ok (b, s')) : ArpCacheUnchanged s s' := by
+  cases (LinkEffect.give_up_place_effect Mem s ev b s').mp h with
+  | resolving _ _ _ queue => exact queue_up_arp_unchanged' queue
+  | idle => exact ⟨rfl, rfl, rfl⟩
+
 theorem apply6_arp_unchanged {s s' : ArrayLink} {now : U64} {address : U128}
     {after1 : Option nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
     (h : discovery.Link.apply6 Mem s now address after1 actions confirmed = ok s') :
     ArpCacheUnchanged s s' := by
-  unfold discovery.Link.apply6 at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have h1 : ArpCacheUnchanged s s1 := by
-    split at hs1
-    · exact remove_router_arp_unchanged hs1
-    · rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · exact h1.trans (fail_resolution6_arp_unchanged h)
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    cases after1 with
-    | none =>
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-        have h2 := h1.trans (note_ns_evicted_arp_unchanged hs2)
-        obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        rw [ok.injEq] at h; rw [← h]; exact h2
-      · rw [ok.injEq] at h; rw [← h]; exact h1
-    | some en =>
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · rw [ok.injEq] at h; rw [← h]; exact h1
-        · obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-          have h2 : ArpCacheUnchanged s1 s2 := by
-            split at hs2
-            · exact note_ns_evicted_arp_unchanged hs2
-            · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, _, _, -, h⟩ := bind_triple_ok_elim h
-          exact (h1.trans h2).trans (finish_apply6_arp_unchanged h)
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-        have h2 : ArpCacheUnchanged s1 s2 := by
-          split at hs2
-          · exact note_ns_evicted_arp_unchanged hs2
-          · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        obtain ⟨_, _, _, -, h⟩ := bind_triple_ok_elim h
-        exact (h1.trans h2).trans (finish_apply6_arp_unchanged h)
+  have routersKeepArp {s1 : ArrayLink}
+      (routers : LinkEffect.Apply6Routers Mem s address actions.routers s1) :
+      ArpCacheUnchanged s s1 := by
+    cases routers with
+    | keep => exact ArpCacheUnchanged.refl s
+    | remove _ run => exact remove_router_arp_unchanged run
+  have evictionKeepsArp {before after : ArrayLink} {fresh : Bool} {row : nd.Neighbour6}
+      (eviction : LinkEffect.Apply6Evict Mem before fresh row after) :
+      ArpCacheUnchanged before after := by
+    cases eviction with
+    | keep => exact ArpCacheUnchanged.refl before
+    | note _ _ giveUp note =>
+      exact (give_up_place_arp_unchanged giveUp).trans (note_ns_evicted_arp_unchanged note)
+  cases (LinkEffect.apply6_effect Mem s now address after1 actions confirmed s').mp h with
+  | unreachable routers _ fail =>
+    exact (routersKeepArp routers).trans (fail_resolution6_arp_unchanged fail)
+  | kept settle rest =>
+    have routerStep := routersKeepArp settle.routers
+    cases rest with
+    | absent _ | full _ _ _ => exact routerStep
+    | forget _ _ _ note _ _ =>
+      have resetKeepsArp := note_ns_evicted_arp_unchanged note
+      exact routerStep.trans resetKeepsArp
+    | evictRefused _ _ _ _ _ _ _ giveUp => exact routerStep.trans (give_up_place_arp_unchanged giveUp)
+    | fresh _ _ _ _ place | update _ place =>
+      exact (routerStep.trans (evictionKeepsArp place.evict)).trans (finish_apply6_arp_unchanged place.finish)
 
 theorem apply6_preserves_coherent {s s' : ArrayLink} {now : U64} {address : U128}
     {after1 : Option nd.Entry} {actions : nd.Actions} {confirmed : discovery.Confirmed}
@@ -394,8 +370,11 @@ theorem confirm6_arp_unchanged {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.confirm6 Mem s now confirm = ok s') : ArpCacheUnchanged s s' := by
   unfold discovery.Link.confirm6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  exact apply6_arp_unchanged h
+  split at h
+  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
+  · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+    exact apply6_arp_unchanged h
 
 theorem confirm6_preserves_coherent {s s' : ArrayLink} {now : U64}
     {confirm : fictionet_interface_packets.Confirm}
@@ -408,33 +387,36 @@ theorem sending6_arp_unchanged {s s' : ArrayLink} {now : U64} {address destinati
     ArpCacheUnchanged s s' := by
   unfold discovery.Link.sending6 at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have h1 : ArpCacheUnchanged s s1 := by
-    split at hs1
-    · obtain ⟨_, -, hs1⟩ := bind_ok_elim hs1
-      rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl, rfl⟩
-    · rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
-  · rw [ok.injEq] at h; rw [← h]; exact h1
+  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-    obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-    have h2 : ArpCacheUnchanged s1 s2 := by
-      split at hs2
-      · exact neighbour_timer_arp_unchanged hs2
-      · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
+    obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
+    have h1 : ArpCacheUnchanged s s1 := by
+      split at hs1
+      · obtain ⟨_, -, hs1⟩ := bind_ok_elim hs1
+        rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl, rfl⟩
+      · rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl, rfl⟩
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     split at h
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      exact (h1.trans h2).trans (apply6_arp_unchanged h)
-    · rw [ok.injEq] at h; rw [← h]; exact h1.trans h2
+    · rw [ok.injEq] at h; rw [← h]; exact h1
+    · obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+      obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
+      have h2 : ArpCacheUnchanged s1 s2 := by
+        split at hs2
+        · exact neighbour_timer_arp_unchanged hs2
+        · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+      split at h
+      · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+        exact (h1.trans h2).trans (apply6_arp_unchanged h)
+      · rw [ok.injEq] at h; rw [← h]; exact h1.trans h2
 
 theorem sending6_preserves_coherent {s s' : ArrayLink} {now : U64} {address destination : U128}
     (coh : LinkCoherent s) (h : discovery.Link.sending6 Mem s now address destination = ok s') :
@@ -525,10 +507,10 @@ theorem timers_arp_unchanged {s s' : ArrayLink} {now : U64}
   unfold discovery.Link.timers at h
   obtain ⟨r0, hr0, h⟩ := bind_ok_elim h
   have ht0 := hloop0 s 0#usize r0 hr0
-  rcases r0 with ⟨_, _, _, _, _, _, _, _, nb0, used0, hint0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases r0 with ⟨_, _, _, _, _, _, _, _, _, nb0, used0, hint0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   obtain ⟨r1, hr1, h⟩ := bind_ok_elim h
   have ht1 := hloop1 _ 0#usize r1 hr1
-  rcases r1 with ⟨_, _, _, _, _, _, _, _, nb1, used1, hint1, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases r1 with ⟨_, _, _, _, _, _, _, _, _, nb1, used1, hint1, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -567,13 +549,14 @@ private theorem resolve6_now_arp_unchanged {s s' : ArrayLink} {now : U64} {addre
           obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
           split at h
           · rw [ok.injEq] at h; rw [← h]; exact h1
           · obtain ⟨_, -, h⟩ := bind_ok_elim h
+            obtain ⟨_, -, h⟩ := bind_ok_elim h
             split at h
             · rw [ok.injEq] at h; rw [← h]; exact h1
             · obtain ⟨_, -, h⟩ := bind_ok_elim h
-              obtain ⟨_, -, h⟩ := bind_ok_elim h
               obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
               exact h1.trans (arp_of_eq (apply6_arp_unchanged h))
         · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
@@ -585,13 +568,14 @@ private theorem resolve6_now_arp_unchanged {s s' : ArrayLink} {now : U64} {addre
         split at h
         · obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
           split at h
           · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
           · obtain ⟨_, -, h⟩ := bind_ok_elim h
+            obtain ⟨_, -, h⟩ := bind_ok_elim h
             split at h
             · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
             · obtain ⟨_, -, h⟩ := bind_ok_elim h
-              obtain ⟨_, -, h⟩ := bind_ok_elim h
               obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
               exact apply6_arp_unchanged h
         · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
@@ -599,6 +583,7 @@ private theorem resolve6_now_arp_unchanged {s s' : ArrayLink} {now : U64} {addre
 theorem resolve6_arp_unchanged {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6 Mem s now address = ok s') : ArpCacheUnchanged s s' := by
   unfold discovery.Link.resolve6 at h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
@@ -645,56 +630,19 @@ private theorem expire_anycast_owed_arp_unchanged {s s' : ArrayLink} {now : U64}
   obtain ⟨sl, -, h⟩ := bind_ok_elim h
   obtain ⟨res, hlp, h⟩ := bind_ok_elim h
   have ht := hloop (Slice.len sl) s 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
   rw [← ok.injEq.mp h]
   exact arpUnchanged_of_triple ht
 
 theorem prune_owed_arp_unchanged {s s' : ArrayLink} {now : U64}
     (h : discovery.Link.prune_owed Mem s now = ok s') : ArpCacheUnchanged s s' := by
-  have hloop0 : ∀ (size : Usize) (st : ArrayLink) (k : Usize) (res : LinkLayerNdCore.LinkStateFields),
-      discovery.Link.prune_owed_loop0 Mem st now size k = ok res →
-      tuple22Arp res = arpTriple st := by
-    intro size
-    delta discovery.Link.prune_owed_loop0
-    unfold discovery.Link.prune_owed_loop0.mutual
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
-        ∀ st k res, f st k = ok res → tuple22Arp res = arpTriple st)
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple22Arp res = arpTriple st))
-      ?_
-    intro f ih st k res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨st1, hst1, hres⟩ := bind_ok_elim hres
-      have h1 : ArpCacheUnchanged st st1 := by
-        split at hst1
-        · rw [ok.injEq] at hst1; rw [← hst1]; exact ⟨rfl, rfl, rfl⟩
-        · obtain ⟨_, -, hst1⟩ := bind_ok_elim hst1
-          split at hst1
-          · exact resolve6_now_arp_unchanged hst1
-          · rw [ok.injEq] at hst1; rw [← hst1]; exact ⟨rfl, rfl, rfl⟩
-      obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-      exact (ih st1 k1 res hres).trans (triple_of_arpUnchanged h1)
-    · rw [ok.injEq] at hres; rw [← hres]; rfl
-  unfold discovery.Link.prune_owed at h
+  rw [LinkEffect.prune_owed_eq] at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
   have h1 : ArpCacheUnchanged s s1 := by
     split at hs1
     · exact timers_arp_unchanged hs1
     · rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-  have h2 := h1.trans (expire_anycast_owed_arp_unchanged hs2)
-  obtain ⟨sl, -, h⟩ := bind_ok_elim h
-  obtain ⟨res, hlp, h⟩ := bind_ok_elim h
-  have ht := hloop0 (Slice.len sl) s2 0#usize res hlp
-  rcases res with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq] at h; rw [← h]
-  exact h2.trans (arpUnchanged_of_triple ht)
+  exact h1.trans (expire_anycast_owed_arp_unchanged h)
 
 theorem prune_owed_preserves_coherent {s s' : ArrayLink} {now : U64}
     (coh : LinkCoherent s) (h : discovery.Link.prune_owed Mem s now = ok s') :
@@ -730,6 +678,7 @@ private theorem new_own_arp_unchanged {s s' : ArrayLink} {now : U64} {address : 
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
     rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
     exact arp_of_eq (schedule_arp_unchanged hs1)
@@ -740,6 +689,7 @@ private theorem install_arp_unchanged {s s' : ArrayLink} {now : U64} {address : 
     (h : discovery.Link.install Mem s now address anycast = ok s') :
     ArpCacheUnchanged s s' := by
   unfold discovery.Link.install at h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
@@ -835,21 +785,9 @@ private theorem emit_ns_arp_unchanged {s s' : ArrayLink} {now : U64} {place : Us
 private theorem emit_dad_arp_unchanged {s s' : ArrayLink} {now : U64} {at_ : Usize}
     {out out' : Slice U8}
     (h : discovery.Link.emit_dad Mem s now at_ out = ok (s', out')) : ArpCacheUnchanged s s' := by
-  unfold discovery.Link.emit_dad at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, _, _, _, _, frame⟩ := LinkLayerNdWire.emit_dad_own_update h
+  rw [← frame]
+  exact ⟨rfl, rfl, rfl⟩
 
 theorem write_nd_ready_arp_unchanged {s s' : ArrayLink} {now : U64} {out out' : Slice U8} {b : Bool}
     (h : discovery.Link.write_nd_ready Mem s now out = ok (b, s', out')) :
@@ -1012,125 +950,18 @@ private theorem redirected_arp_unchanged {s s' : ArrayLink} {now : U64} {target 
   rw [ok.injEq] at h; rw [← h]
   exact arp_eq_of (apply6_arp_unchanged hs1)
 
-private theorem drop_oldest_unresolved_arp_unchanged {s s' : ArrayLink} {destination : U128}
-    (h : discovery.Link.drop_oldest_unresolved Mem s destination = ok s') :
+private theorem admit_solicited_arp_unchanged {s s' : ArrayLink} {now : U64} {b : Bool}
+    (h : discovery.Link.admit_solicited Mem s now = ok (b, s')) :
     ArpCacheUnchanged s s' := by
-  have hloop : ∀ (m : Medium) (i : Usize) (a : Std.Array U8 6#usize) (t : Std.Array U32 4#usize)
-      (i1 : Usize) (a1 : Std.Array U32 4#usize) (bc bl : Usize) (t1 : Std.Array Neighbour 8#usize)
-      (i2 : Usize) (nh : NeighbourHint) (i3 i4 : U64) (n : ArrayNd) (t2 : Std.Array Owed 8#usize)
-      (i5 i6 : Usize) (t3 : Std.Array OwedUp 32#usize) (i7 i8 i9 : Usize) (i10 i11 i12 : U64)
-      (size k : Usize) (res : ArrayLink),
-      discovery.Link.drop_oldest_unresolved_loop Mem m i a t i1 a1 bc bl t1 i2 nh i3 i4 n t2 i5 i6
-        t3 i7 i8 i9 i10 i11 i12 destination size k = ok res →
-      arpTriple res = (t1, i2, nh) := by
-    intro m i a t i1 a1 bc bl t1 i2 nh i3 i4 n t2 i5 i6 t3 i7 i8 i9 i10 i11 i12 size
-    delta discovery.Link.drop_oldest_unresolved_loop
-    refine Lean.Order.fix_induct _
-      (motive := fun (f : Usize → Result ArrayLink) =>
-        ∀ k res, f k = ok res → arpTriple res = (t1, i2, nh))
-      (Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : ArrayLink => arpTriple res = (t1, i2, nh)))
-      ?_
-    intro f ih k res hres
-    dsimp only at hres
-    split at hres
-    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      split at hres
-      · obtain ⟨_, st1, hpop, hres⟩ := bind_pair_ok_elim hres
-        rw [ok.injEq] at hres; rw [← hres]
-        exact triple_of_arpUnchanged (pop_owed_arp_unchanged hpop)
-      · obtain ⟨k1, -, hres⟩ := bind_ok_elim hres
-        exact ih k1 res hres
-    · rw [ok.injEq] at hres; rw [← hres]; rfl
-  unfold discovery.Link.drop_oldest_unresolved at h
-  obtain ⟨sl, -, h⟩ := bind_ok_elim h
-  exact arpUnchanged_of_triple (hloop _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ (Slice.len sl) 0#usize s' h)
-
-private theorem replace_pending_reply_arp_unchanged {s s' : ArrayLink} {source : U128}
-    {learned : Option nd.Entry} {b : Bool}
-    (h : discovery.Link.replace_pending_reply Mem s source learned = ok (b, s')) :
-    ArpCacheUnchanged s s' := by
-  unfold discovery.Link.replace_pending_reply at h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-  · cases learned with
-    | none =>
-      obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-      exact drop_oldest_unresolved_arp_unchanged hs1
-    | some entry =>
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      split at h
-      · obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-        exact drop_oldest_unresolved_arp_unchanged hs1
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-        · obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-          · obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-            obtain ⟨_, -, h⟩ := bind_ok_elim h
-            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-            exact drop_oldest_unresolved_arp_unchanged hs1
-
-private theorem reclaim_unready_owed_arp_unchanged {s s' : ArrayLink} {now : U64} {b : Bool}
-    (h : discovery.Link.reclaim_unready_owed Mem s now = ok (b, s')) :
-    ArpCacheUnchanged s s' := by
-  unfold discovery.Link.reclaim_unready_owed at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  dsimp only at h
-  split at h
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-    · split at h
-      · obtain ⟨_, -, h⟩ := bind_ok_elim h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-        · obtain ⟨_, s1, hpop, h⟩ := bind_pair_ok_elim h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact pop_owed_arp_unchanged hpop
-      · obtain ⟨_, s1, hpop, h⟩ := bind_pair_ok_elim h
-        rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-        exact pop_owed_arp_unchanged hpop
-
-private theorem admit_solicited_arp_unchanged {s s' : ArrayLink} {now : U64} {source : U128}
-    {slla : Option (Std.Array U8 6#usize)} {o : Option (Bool × Option nd.Entry)}
-    (h : discovery.Link.admit_solicited Mem s now source slla = ok (o, s')) :
-    ArpCacheUnchanged s s' := by
-  unfold discovery.Link.admit_solicited at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  dsimp only at h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have h1 : ArpCacheUnchanged s s1 := by
-    split at hs1
-    · exact prune_owed_arp_unchanged hs1
-    · rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  split at h
-  · obtain ⟨_, s2, hs2, h⟩ := bind_pair_ok_elim h
-    have h2 := h1.trans (replace_pending_reply_arp_unchanged hs2)
-    split at h
-    · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact h2
-    · obtain ⟨_, s3, hs3, h⟩ := bind_pair_ok_elim h
-      have h3 := h2.trans (reclaim_unready_owed_arp_unchanged hs3)
-      split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact h3)
-  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact h1
+  cases (LinkEffect.admit_solicited_effect Mem s now b s').mp h with
+  | run _ prune _ =>
+    cases prune with
+    | pruned _ run => exact prune_owed_arp_unchanged run
+    | spare => exact ⟨rfl, rfl, rfl⟩
 
 private theorem solicited_arp_unchanged {s s' : ArrayLink} {now : U64} {env : ndwire.Envelope}
-    {target : U128} {slla : Option (Std.Array U8 6#usize)}
-    (h : discovery.Link.solicited Mem s now env target slla = ok s') :
+    {target : U128} {read : ndwire.Read}
+    (h : discovery.Link.solicited Mem s now env target read = ok s') :
     ArpCacheUnchanged s s' := by
   unfold discovery.Link.solicited at h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -1140,95 +971,88 @@ private theorem solicited_arp_unchanged {s s' : ArrayLink} {now : U64} {env : nd
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
     split at h
-    · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+    · obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       split at h
       · exact arp_of_eq (found_duplicate_arp_unchanged h)
       · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
     · obtain ⟨_, -, h⟩ := bind_ok_elim h
       split at h
-      · obtain ⟨o, s1, hs1, h⟩ := bind_pair_ok_elim h
+      · obtain ⟨b2, s1, hs1, h⟩ := bind_pair_ok_elim h
         have h1 := admit_solicited_arp_unchanged hs1
-        cases o with
-        | none => rw [ok.injEq] at h; rw [← h]; exact h1
-        | some p =>
+        cases b2 with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
+          rw [← h]; exact h1
+        | true =>
+          simp only [↓reduceIte] at h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
+          obtain ⟨_, -, h⟩ := bind_ok_elim h
           obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
           have h2 := h1.trans (apply6_arp_unchanged hs2)
           obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨s3, _, _, hs3, h⟩ := bind_triple_ok_elim h
-          have h3 : ArpCacheUnchanged s2 s3 := by
-            split at hs3
-            · obtain ⟨_, -, hs3⟩ := bind_ok_elim hs3
-              rw [ok.injEq, Prod.mk.injEq] at hs3; rw [← hs3.1]; exact ⟨rfl, rfl, rfl⟩
-            · obtain ⟨o1, -, hs3⟩ := bind_ok_elim hs3
-              cases o1 with
-              | none =>
-                obtain ⟨s4, hs4, hs3⟩ := bind_ok_elim hs3
-                have h4 : ArpCacheUnchanged s2 s4 := by
-                  split at hs4
-                  · rw [ok.injEq] at hs4; rw [← hs4]; exact ⟨rfl, rfl, rfl⟩
-                  · exact drop_oldest_unresolved_arp_unchanged hs4
-                obtain ⟨s5, hs5, hs3⟩ := bind_ok_elim hs3
-                rw [ok.injEq, Prod.mk.injEq] at hs3; rw [← hs3.1]
-                exact h4.trans (resolve6_arp_unchanged hs5)
-              | some _ =>
-                rw [ok.injEq, Prod.mk.injEq] at hs3; rw [← hs3.1]; exact ⟨rfl, rfl, rfl⟩
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · obtain ⟨_, s4, hs4, h⟩ := bind_pair_ok_elim h
-            rw [ok.injEq] at h; rw [← h]
-            exact (h2.trans h3).trans (owe_nd_arp_unchanged hs4)
-          · obtain ⟨_, s4, hs4, h⟩ := bind_pair_ok_elim h
-            rw [ok.injEq] at h; rw [← h]
-            exact (h2.trans h3).trans (owe_nd_arp_unchanged hs4)
+          obtain ⟨o1, -, h⟩ := bind_ok_elim h
+          cases o1 with
+          | none => rw [ok.injEq] at h; rw [← h]; exact h2
+          | some _ =>
+            dsimp only at h
+            obtain ⟨_, -, h⟩ := bind_ok_elim h
+            split at h
+            · obtain ⟨_, s4, hs4, h⟩ := bind_pair_ok_elim h
+              rw [ok.injEq] at h; rw [← h]
+              exact h2.trans (owe_nd_arp_unchanged hs4)
+            · obtain ⟨_, s4, hs4, h⟩ := bind_pair_ok_elim h
+              rw [ok.injEq] at h; rw [← h]
+              exact h2.trans (owe_nd_arp_unchanged hs4)
       · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
 
 theorem discovery_arp_unchanged {s s' : ArrayLink} {now : U64} {from_ : Std.Array U8 6#usize}
     {p : Slice U8} {b : Bool}
     (h : discovery.Link.discovery Mem s now from_ p = ok (b, s')) : ArpCacheUnchanged s s' := by
   unfold discovery.Link.discovery at h
-  obtain ⟨o, -, h⟩ := bind_ok_elim h
-  cases o with
-  | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
-  | some env =>
-    obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-    have h1 : ArpCacheUnchanged s s1 := by
-      split at hs1
-      · exact timers_arp_unchanged hs1
-      · rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    split at h
-    · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact h1
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  split at h
+  · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
+  · obtain ⟨o, -, h⟩ := bind_ok_elim h
+    cases o with
+    | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact ⟨rfl, rfl, rfl⟩
+    | some env =>
+      obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
+      have h1 : ArpCacheUnchanged s s1 := by
+        split at hs1
+        · exact timers_arp_unchanged hs1
+        · rw [ok.injEq] at hs1; rw [← hs1]; exact ⟨rfl, rfl, rfl⟩
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨o1, -, h⟩ := bind_ok_elim h
-      cases o1 with
-      | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact h1
-      | some rd =>
-        obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-        have h2 : ArpCacheUnchanged s1 s2 := by
-          split at hs2
-          · exact expire_anycast_owed_arp_unchanged hs2
-          · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
-        cases hh : rd.header <;> rw [hh] at h
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact h1.trans h2
-        · obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact (h1.trans h2).trans (router_advertised_arp_unchanged hs3)
-        · obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact (h1.trans h2).trans (solicited_arp_unchanged hs3)
-        · obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact (h1.trans h2).trans (advertised_arp_unchanged hs3)
-        · obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-          rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-          exact (h1.trans h2).trans (redirected_arp_unchanged hs3)
+      split at h
+      · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact h1
+      · obtain ⟨_, -, h⟩ := bind_ok_elim h
+        obtain ⟨_, -, h⟩ := bind_ok_elim h
+        obtain ⟨_, -, h⟩ := bind_ok_elim h
+        obtain ⟨_, -, h⟩ := bind_ok_elim h
+        obtain ⟨o1, -, h⟩ := bind_ok_elim h
+        cases o1 with
+        | none => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact h1
+        | some rd =>
+          obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
+          have h2 : ArpCacheUnchanged s1 s2 := by
+            split at hs2
+            · exact expire_anycast_owed_arp_unchanged hs2
+            · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
+          cases hh : rd.header <;> rw [hh] at h
+          · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact h1.trans h2
+          · obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
+            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+            exact (h1.trans h2).trans (router_advertised_arp_unchanged hs3)
+          · obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
+            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+            exact (h1.trans h2).trans (solicited_arp_unchanged hs3)
+          · obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
+            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+            exact (h1.trans h2).trans (advertised_arp_unchanged hs3)
+          · obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
+            rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
+            exact (h1.trans h2).trans (redirected_arp_unchanged hs3)
 
 theorem discovery_preserves_coherent {s s' : ArrayLink} {now : U64} {from_ : Std.Array U8 6#usize}
     {p : Slice U8} {b : Bool} (coh : LinkCoherent s)
@@ -1346,7 +1170,6 @@ theorem prepare_preserves_coherent {s s' : ArrayLink} {now : U64}
     split at hs3
     · exact prune_owed_preserves_coherent coh2 hs3
     · rw [ok.injEq] at hs3; rw [← hs3]; exact coh2
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · split at h
     · obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -1363,7 +1186,6 @@ theorem prepare_preserves_coherent {s s' : ArrayLink} {now : U64}
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
     rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh3
 
 theorem emit_preserves_coherent {s s' : ArrayLink} {now : U64} {out out' : Slice U8}
@@ -1373,7 +1195,6 @@ theorem emit_preserves_coherent {s s' : ArrayLink} {now : U64} {out out' : Slice
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
   have coh1 := advance_preserves_coherent coh hs1
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · obtain ⟨b, s2, _, hs2, h⟩ := bind_triple_ok_elim h
     have coh2 := write_nd_ready_preserves_coherent coh1 hs2
@@ -1392,8 +1213,8 @@ theorem emit_preserves_coherent {s s' : ArrayLink} {now : U64} {out out' : Slice
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.1]; exact coh2
 
-private theorem drop_unsent_preserves_coherent {s s' : ArrayLink} {now : U64} {ready : Usize}
-    (coh : LinkCoherent s) (h : Link.drop_unsent Mem s now ready = ok s') : LinkCoherent s' := by
+private theorem drop_unsent_preserves_coherent {s s' : ArrayLink} {now : U64}
+    (coh : LinkCoherent s) (h : Link.drop_unsent Mem s now = ok s') : LinkCoherent s' := by
   unfold Link.drop_unsent at h
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -1422,7 +1243,6 @@ private theorem drop_unsent_preserves_coherent {s s' : ArrayLink} {now : U64} {r
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
     dsimp only at h
     split at h
     · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
@@ -1438,7 +1258,6 @@ theorem unsent_preserves_coherent {s s' : ArrayLink} {now : U64}
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at h
   obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
   have coh1 := advance_preserves_coherent coh hs1
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
   split at h
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     split at h
@@ -1489,25 +1308,8 @@ theorem pull_preserves_coherent {s s' : ArrayLink} {now : U64}
 
 private theorem arp_frame_preserves_coherent {s s' : ArrayLink} {p : Slice U8}
     (coh : LinkCoherent s) (h : Link.arp_frame Mem s p = ok s') : LinkCoherent s' := by
-  unfold Link.arp_frame at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-  have coh1 : LinkCoherent s1 := by
-    split at hs1
-    · obtain ⟨s2, hs2, hs1⟩ := bind_ok_elim hs1
-      have coh2 : LinkCoherent s2 := by
-        split at hs2
-        · exact timers_preserves_coherent coh hs2
-        · rw [ok.injEq] at hs2; rw [← hs2]; exact coh
-      split at hs1
-      · exact prune_owed_preserves_coherent coh2 hs1
-      · rw [ok.injEq] at hs1; rw [← hs1]; exact coh2
-    · rw [ok.injEq] at hs1; rw [← hs1]; exact coh
-  obtain ⟨_, s2, hs2, h⟩ := bind_pair_ok_elim h
-  have coh2 := coh1.of_unchanged (reclaim_unready_owed_arp_unchanged hs2)
-  split at h
-  · exact arp_preserves_coherent coh2 h
-  · rw [ok.injEq] at h; rw [← h]; exact coh2
+  exact LinkEffect.arp_frame_preserves coh timers_preserves_coherent
+    prune_owed_preserves_coherent arp_preserves_coherent h
 
 private theorem client_preserves_coherent {s s' : ArrayLink} {from_ : Std.Array U8 6#usize}
     {kind : U16} {cast : fictionet_interface_packets.LinkCast} {data : Slice U8}
@@ -1531,9 +1333,12 @@ private theorem client_preserves_coherent {s s' : ArrayLink} {from_ : Std.Array 
     | some _ =>
       dsimp only at h
       split at h
-      · obtain ⟨_, s1, hs1, h⟩ := bind_pair_ok_elim h
-        have coh1 := discovery_preserves_coherent coh hs1
-        split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1)
+      · obtain ⟨_, -, h⟩ := bind_ok_elim h
+        split at h
+        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh
+        · obtain ⟨_, s1, hs1, h⟩ := bind_pair_ok_elim h
+          have coh1 := discovery_preserves_coherent coh hs1
+          split at h <;> (rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1)
       · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh
 
 theorem arrive_preserves_coherent {s s' : ArrayLink} {now : U64}
@@ -1550,6 +1355,7 @@ theorem arrive_preserves_coherent {s s' : ArrayLink} {now : U64}
   · split at h
     · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh.of_unchanged ⟨rfl, rfl, rfl⟩
     · obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨_, -, h⟩ := bind_ok_elim h
       rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh.of_unchanged ⟨rfl, rfl, rfl⟩
   · obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
     have coh1 := coh_of_upd coh (fun c => advance_preserves_coherent c hs1)

@@ -3055,6 +3055,24 @@ def stalledSince (a : Agreed) (tr : List (Entry Message)) (y : UInt32) : Option 
       else acc
     | _ => if outstanding stAfter y then acc else none) none
 
+theorem stalledSince_append_singleton {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M) (y : UInt32) :
+    stalledSince a (tr ++ [e]) y =
+      match e with
+      | .sent x _ =>
+        if streamSend a (proj tr) x.seg && occupies x.seg y
+        then (stalledSince a tr y).or (some x.t) else stalledSince a tr y
+      | .received r _ =>
+        let zeroNow :=
+          zeroWindowRegime a (proj tr) ||
+          zeroWindowRegime a (proj (tr ++ [e]))
+        if !outstanding (sndState a (proj (tr ++ [e]))) y then none
+        else if (sndState a (proj tr)).una != (sndState a (proj (tr ++ [e]))).una ||
+            (r.seg.header.flags.ack && r.d.action == .process && zeroNow) then some r.t
+        else stalledSince a tr y
+      | _ => if outstanding (sndState a (proj (tr ++ [e]))) y then stalledSince a tr y else none := by
+  unfold stalledSince
+  rw [prefixes_append_singleton, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
 theorem acksNew_false_of_duplicate {a : Agreed} {p : List Event} {x : Rx}
     (duplicate : isDuplicateAck a p x = true) : acksNew a p x = false := by
   simp only [isDuplicateAck, Bool.and_eq_true, beq_iff_eq] at duplicate

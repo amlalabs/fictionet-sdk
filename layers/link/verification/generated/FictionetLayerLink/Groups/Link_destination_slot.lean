@@ -77,19 +77,23 @@ def Link.destination_slot
                       ok (some link, «at»)
     | some _ => ok (o, core.num.Usize.MAX)
   | fictionet_core.addresses.Address.V6 a =>
-    let i ← Array.index_usize a 0#usize
-    if i = 255#u8
-    then
-      let i1 ← Array.index_usize a 12#usize
-      let i2 ← Array.index_usize a 13#usize
-      let i3 ← Array.index_usize a 14#usize
-      let i4 ← Array.index_usize a 15#usize
-      ok (some (Array.make 6#usize [ 51#u8, 51#u8, i1, i2, i3, i4 ]),
-        core.num.Usize.MAX)
+    let b ← Link.ipv6_disabled memoryMemoryInst self
+    if b
+    then ok (none, core.num.Usize.MAX)
     else
-      let i1 ← lift (core.num.U128.from_be_bytes a)
-      let link ← nd.Nd.resolved memoryMemoryInst self.nd i1
-      ok (link, core.num.Usize.MAX)
+      let i ← Array.index_usize a 0#usize
+      if i = 255#u8
+      then
+        let i1 ← Array.index_usize a 12#usize
+        let i2 ← Array.index_usize a 13#usize
+        let i3 ← Array.index_usize a 14#usize
+        let i4 ← Array.index_usize a 15#usize
+        ok (some (Array.make 6#usize [ 51#u8, 51#u8, i1, i2, i3, i4 ]),
+          core.num.Usize.MAX)
+      else
+        let i1 ← lift (core.num.U128.from_be_bytes a)
+        let link ← nd.Nd.resolved memoryMemoryInst self.nd i1
+        ok (link, core.num.Usize.MAX)
 
 /-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::destination]:
     Source: 'layers/link/src/lib.rs'

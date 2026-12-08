@@ -29,7 +29,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-! ## Part 3: ND state transitions and API calls -/
@@ -117,11 +116,11 @@ theorem ns_ready_at_spec (s : ArrayLink) (ns_spaced_from : When) :
 /-- What `next_due_loop1_spec` gives about `d`. -/
 structure NextDueLoop1SpecPost (s : ArrayLink) (due : U64) (place : Usize) (d : Aeneas.Std.U64) : Prop where
   run : discovery.Link.next_due_loop1 Mem
-      s.medium s.receive_limit s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms
+      s.medium s.receive_limit s.device_mtu s.address s.addresses s.addresses_len s.ipv4_broadcasts s.broadcasts_capacity s.broadcasts_len s.neighbours s.neighbours_used s.neighbour_hint s.keep_ms s.unreachable_ms
       s.nd.own s.nd.own_len s.nd.cache s.nd.routers
       s.nd.base_reachable_ms s.nd.reachable_ms s.nd.retrans_ms
       s.nd.cur_hop_limit s.nd.link_mtu s.nd.dad_transmits
-      s.nd.loopback s.nd.solicitations s.nd.solicit_at s.nd.random
+      s.nd.solicitations s.nd.solicit_at s.nd.random s.nd.nonces
       s.nd.generation s.nd.dests s.nd.enabled s.nd.enabled_at
       s.nd.rs_delay s.nd.last_rs s.nd.ns_unheld s.nd.dest_next
       s.owed s.owed_start s.owed_len s.owed_up s.owed_up_start

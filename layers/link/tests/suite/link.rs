@@ -21,7 +21,8 @@ fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<Arrays> {
         Arenas::arrays(),
         medium,
         address,
-        super::nd_source(seed),
+        super::link_sources(seed),
+        fictionet_layer_link::MTU,
     )
     .expect("the default layout")
 }
@@ -688,7 +689,8 @@ fn directed_broadcasts_follow_the_configured_address_count() {
         heap(&zero, None),
         Medium::Ethernet,
         OURS,
-        super::nd_source(1),
+        super::link_sources(1),
+        fictionet_layer_link::MTU,
     )
     .expect("zero-address layout");
     l.set_ipv4_broadcasts(&[0x0a00_00ff]);
@@ -704,7 +706,8 @@ fn directed_broadcasts_follow_the_configured_address_count() {
         heap(&config, None),
         Medium::Ethernet,
         OURS,
-        super::nd_source(1),
+        super::link_sources(1),
+        fictionet_layer_link::MTU,
     )
     .expect("configured layout");
     let broadcasts = [0x0a00_00ff, 0x0a00_01ff, 0x0a00_02ff, 0, 0];
@@ -727,7 +730,8 @@ fn directed_broadcasts_follow_the_configured_address_count() {
         oversized,
         Medium::Ethernet,
         OURS,
-        super::nd_source(1),
+        super::link_sources(1),
+        fictionet_layer_link::MTU,
     )
     .expect("oversized broadcasts arena");
     l.set_ipv4_broadcasts(&broadcasts);
@@ -744,7 +748,8 @@ fn directed_broadcasts_follow_the_configured_address_count() {
         heap(&config, None),
         Medium::Ethernet,
         OURS,
-        super::nd_source(1),
+        super::link_sources(1),
+        fictionet_layer_link::MTU,
     )
     .expect("configured layout");
     let broadcasts = core::array::from_fn::<_, 6, _>(|at| 0x0a00_00ff + (at as u32) * 256);
@@ -772,7 +777,15 @@ fn arenas_smaller_than_the_layout_are_refused() {
         ..Config::DEFAULT
     };
     let make = |a: Arenas<Heap>| {
-        Link::new(&config, a, Medium::Ethernet, OURS, super::nd_source(1)).is_some()
+        Link::new(
+            &config,
+            a,
+            Medium::Ethernet,
+            OURS,
+            super::link_sources(1),
+            fictionet_layer_link::MTU,
+        )
+        .is_some()
     };
     assert!(make(heap(&config, None)));
     for arena in 0..9 {
@@ -802,7 +815,15 @@ fn arenas_smaller_than_the_layout_are_refused() {
     let mut arenas = heap(&config, None);
     arenas.routers6.truncate(1);
     assert!(
-        Link::new(&one, arenas, Medium::Ethernet, OURS, super::nd_source(1)).is_none(),
+        Link::new(
+            &one,
+            arenas,
+            Medium::Ethernet,
+            OURS,
+            super::link_sources(1),
+            fictionet_layer_link::MTU,
+        )
+        .is_none(),
         "a one-place router list is refused"
     );
 }
@@ -829,7 +850,8 @@ fn the_cache_and_the_ring_are_the_arenas_sizes() {
         heap(&config, None),
         Medium::Ethernet,
         OURS,
-        super::nd_source(1),
+        super::link_sources(1),
+        fictionet_layer_link::MTU,
     )
     .unwrap();
     assert_eq!(l.set_addresses(&[ME, 0x0a00_0009]), 1);
@@ -1090,7 +1112,8 @@ fn a_zero_hold_time_is_refused() {
             heap(&config, None),
             Medium::Ethernet,
             OURS,
-            super::nd_source(1),
+            super::link_sources(1),
+            fictionet_layer_link::MTU,
         )
         .is_none()
     );
@@ -1108,7 +1131,8 @@ fn a_failed_arp_entry_honors_the_configured_hold_time() {
         heap(&config, None),
         Medium::Ethernet,
         OURS,
-        super::nd_source(1),
+        super::link_sources(1),
+        fictionet_layer_link::MTU,
     )
     .unwrap();
     assert_eq!(link.set_addresses(&[ME]), 1);
@@ -1138,7 +1162,8 @@ fn the_ipv6_destination_cache_uses_its_configured_capacity() {
             heap(&config, None),
             Medium::Ethernet,
             OURS,
-            super::nd_source(1),
+            super::link_sources(1),
+            fictionet_layer_link::MTU,
         )
         .unwrap();
         let destination = 0x2001_0db8_0000_0000_0000_0000_0000_0001;

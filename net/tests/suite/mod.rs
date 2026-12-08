@@ -18,6 +18,7 @@ mod dns_server_transport;
 mod dns_tcp_link;
 #[cfg(feature = "socket-dhcpv4")]
 mod entropy;
+mod ethernet_jumbo;
 mod host_calls;
 #[cfg(feature = "socket-tcp-cubic")]
 mod http1_byte_stream;
@@ -44,7 +45,8 @@ pub fn config_of(
     hardware: fictionet_net::wire::HardwareAddress,
     seed: u64,
 ) -> fictionet_net::iface::Config {
-    use fictionet_core::{DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+    use fictionet_core::{DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+    use fictionet_net::iface::LinkSources;
     let of = |place: u8| {
         let mut bytes = [place; 32];
         bytes[..8].copy_from_slice(&seed.to_le_bytes());
@@ -54,7 +56,10 @@ pub fn config_of(
         hardware,
         IsnKey::new(of(1)),
         PortSource::new(of(2)),
-        NdSource::new(of(3)),
+        LinkSources {
+            nd: NdSource::new(of(3)),
+            dad: DadSource::new(of(6)),
+        },
         DhcpSource::new(of(4)),
         DnsSource::new(of(5)),
     )

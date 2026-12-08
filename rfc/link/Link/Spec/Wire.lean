@@ -1566,6 +1566,23 @@ octets, so a station that sends plain untagged frames is held to `.basic`.
 def EncodesFor (limit : FrameLimit) (r : Request) (b : Bytes) : Prop :=
   (header r).length + r.body.data.length ≤ limit.withoutFcs ∧ Encodes r b
 
+/-- Profile clause for jumbo Ethernet frames (`rfc/link/DEVIATIONS.md`, Departs
+from IEEE 802.3 clause 3.2.7): typed frames may carry client data up to
+`maxData` octets rather than stopping at `FrameLimit.envelope.withoutFcs`
+(1996 octets). IEEE 802.3 length (LLC) frames still stop at `maxClientData`
+(1500 octets), and outer C-tag headers keep their 18-octet width and VID
+checks. At `maxData = maxClientData` (1500), this agrees with `EncodesFor .basic`
+on untagged frames and `EncodesFor .qTagged` on C-tagged frames. -/
+def EncodesUpTo (maxData : Nat) (r : Request) (b : Bytes) : Prop :=
+  isGroup r.src = false
+  ∧ (∀ d, r.body = .llc d → d.length ≤ maxClientData)
+  ∧ (∀ et d, r.body = .typed et d → minType ≤ et ∧ et < 65536 ∧ d.length ≤ maxData)
+  ∧ (r.tag = none → ∀ d, r.body ≠ .typed tpidCTag d)
+  ∧ (∀ t, r.tag = some t → t.vid.val ≠ reservedVid)
+  ∧ ∃ pad : Bytes,
+      padLengthOk (if r.tag.isSome then 18 else 14) r.body.data.length pad.length
+      ∧ b = header r ++ r.body.data ++ pad
+
 /-- Every pad octet of the frame `b` for `r` is zero. IEEE 802.3 clause
 3.2.8 leaves pad contents open; RFC 894 fixes them for IP datagrams. -/
 def ZeroPadded (r : Request) (b : Bytes) : Prop :=
@@ -1644,6 +1661,15 @@ frame, or a Q-tagged one when it carries a C-tag. -/
 def Ipv4Encodes (dst src : Mac) (tag : Option Tci) (datagram : Bytes) (b : Bytes) : Prop :=
   let r : Request := ⟨dst, src, tag, .typed etherTypeIPv4 datagram⟩
   datagram.length ≤ maxClientData ∧ Encodes r b ∧ ZeroPadded r b
+
+/-- Profile clause for `Ipv4Encodes` on a device carrying datagrams up to
+`maxMtu` octets (`rfc/link/DEVIATIONS.md`, Departs from RFC 894's 1500-octet
+ceiling). At `maxMtu = maxClientData` (1500), equivalent to canonical
+`Ipv4Encodes`. -/
+def Ipv4EncodesUpTo (maxMtu : Nat) (dst src : Mac) (tag : Option Tci) (datagram : Bytes)
+    (b : Bytes) : Prop :=
+  let r : Request := ⟨dst, src, tag, .typed etherTypeIPv4 datagram⟩
+  datagram.length ≤ maxMtu ∧ EncodesUpTo maxMtu r b ∧ ZeroPadded r b
 
 /-- The frames with FCS a sender may emit for `r`. -/
 def EncodesWithFcs (r : Request) (b : Bytes) : Prop :=
@@ -2445,6 +2471,9 @@ def optPrefixInfo : Nat := 3
 def optRedirectedHeader : Nat := 4
 def optMtu : Nat := 5
 
+/-- Nonce option type (RFC 3971 section 5.3.2; RFC 7527 section 4.1). -/
+def optNonce : Nat := 14
+
 /-- A lifetime of the Prefix Information option: "A value of all one bits
 (0xffffffff) represents infinity" (4.6.2). -/
 inductive Lifetime where
@@ -2538,6 +2567,16 @@ def Kind.uses : Kind → List Nat
   | .neighborSolicitation => [optSourceLinkAddr]
   | .neighborAdvertisement => [optTargetLinkAddr]
   | .redirect => [optTargetLinkAddr, optRedirectedHeader]
+
+/-- Option types used under the narrow RFC 7527 Nonce delivery profile:
+when `deliverNonce` is `true`, Neighbor Solicitation additionally delivers
+option type 14 (`optNonce`) through the existing `.unrecognized 14 body`
+option shape; every other kind matches `Kind.uses`. When `deliverNonce` is
+`false`, this equals `Kind.uses`. -/
+def Kind.usesWithNonce (deliverNonce : Bool) : Kind → List Nat
+  | .neighborSolicitation =>
+    if deliverNonce then [optSourceLinkAddr, optNonce] else [optSourceLinkAddr]
+  | k => k.uses
 
 -- RFC 4861 sections 4 to 4.5, verbatim:
 --
@@ -4134,6 +4173,11 @@ any order (9). -/
 def usedOptions (m : Message) : List Option' :=
   m.options.filter fun o => m.body.kind.uses.contains o.type
 
+/-- Used options under `Kind.usesWithNonce deliverNonce`. When `deliverNonce`
+is `false`, equals `usedOptions m`. -/
+def usedOptionsWithNonce (deliverNonce : Bool) (m : Message) : List Option' :=
+  m.options.filter fun o => (m.body.kind.usesWithNonce deliverNonce).contains o.type
+
 /-- What a receiver does with a valid message. A used option that is
 malformed (see `Option'.malformed`) has no defined meaning, and RFC 4861 does
 not determine whether the message is then discarded or the option alone
@@ -4221,6 +4265,26 @@ def Receives (rx : Receiver) (ip : IpFields) (icmp : Bytes) (out : Outcome) : Pr
         ∧ out = .accept m.body
             (used.filter fun o => !unusableOnEthernet o && !mustIgnore rx o && !ign o))
       ∨ (bad ∧ out = .discard)
+
+/-- ND receive with the configured MTU bound and optional delivery of the
+raw DAD Nonce option on Neighbor Solicitations. -/
+def ReceivesConfiguredFor (deliverNonce : Bool) (rx : Receiver) (ip : IpFields)
+    (icmp : Bytes) (out : Outcome) : Prop :=
+  rx.WellFormed ∧
+  if rx.role = .router ∧ byteAt icmp 0 = Kind.redirect.type then
+    out = .discard ∨ (broken rx .redirect ip icmp = [] ∧ out = .routerRedirect)
+  else
+  (¬ ∃ m, Valid rx ip icmp m) ∧ out = .discard
+  ∨ ∃ m, Valid rx ip icmp m ∧
+      let used := usedOptionsWithNonce deliverNonce m
+      let bad := used.any unusableOnEthernet
+      (∃ ign : Option' → Bool, (∀ o, ign o = true → mayIgnore rx o = true)
+        ∧ out = .accept m.body
+            (used.filter fun o => !unusableOnEthernet o && !mustIgnoreConfigured rx o && !ign o))
+      ∨ (bad ∧ out = .discard)
+
+/-- ND receive under the configured MTU profile. -/
+abbrev ReceivesConfigured := ReceivesConfiguredFor false
 
 -- RFC 4861 sections 6.2.1 to 6.2.8, verbatim:
 --
@@ -5432,6 +5496,18 @@ def Encodes (s : Sender) (cause : Cause) (body : Body) (opts : List RawOption)
                       + 8 * ((8 + n + 1 + 7) / 8) > minLinkMtu)
         -- A Redirect is sent only for a packet the router forwards (8.2).
         | _ => False
+
+/-- Profile clause for `Nd.Encodes` on a device carrying datagrams up to
+`maxMtu` octets (`rfc/link/DEVIATIONS.md`, Departs from RFC 2464 section 2):
+raises the sender's `linkMtu` ceiling from 1500 to `maxMtu` while keeping every
+RFC 4861 and RFC 4862 message, address, option and length rule unchanged. At
+`maxMtu = maxEthernetMtu` (1500), equivalent to canonical `Encodes`. -/
+def EncodesUpTo (maxMtu : Nat) (s : Sender) (cause : Cause) (body : Body)
+    (opts : List RawOption) (ip : IpFields) (icmp : Bytes) : Prop :=
+  s.WellFormedUpTo maxMtu
+  ∧ ip.packetSize icmp.length ≤ s.linkMtu
+  ∧ Encodes { s with linkMtu := max minLinkMtu (min s.linkMtu maxEthernetMtu) }
+      cause body opts ip icmp
 
 /-- A router SHOULD NOT send a prefix option for the
 link-local prefix (4.6.2). -/

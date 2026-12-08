@@ -105,7 +105,7 @@ theorem bare_done_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
     _root_.Link.Calls.Done c q ↔ q.nd.owedUp = [] := by
   unfold _root_.Link.Calls.Done _root_.Link.Station.Done
-  rw [inv.arp_owed_nil, inv.arp_table_nil, inv.nd_ipv6_enabled, inv.nd_not_missed,
+  rw [inv.arp_owed_nil, inv.arp_table_nil, inv.nd_not_missed,
     inv.nd_owedNa_nil, inv.nd_owedNs_nil]
   constructor
   · intro h; exact h.2.1
@@ -228,13 +228,13 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     cases se <;> exact hc
   | ipv6DisabledDrop _ _ => replace hs := LinkStep.ipv6DisabledDrop_iff.mp hs; obtain rfl := hs.next; rfl
   | tick t => obtain ⟨hle, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
-  | nd _ _ t _ _ out _ =>
+  | nd _ _ t _ _ out _ _ =>
     replace hs := LinkStep.nd_iff.mp hs
     obtain ⟨_, hs⟩ := hs
     have hle := hs.clock_le
     have hrest := hs.outcome
     cases out with
-    | discard => obtain ⟨-, rfl⟩ := hrest; exact ⟨hle, rfl⟩
+    | discard => obtain rfl := hs.discard_next; exact ⟨hle, rfl⟩
     | accept _ _ => obtain ⟨_, -, -, rfl⟩ := hrest; exact ⟨hle, rfl⟩
     | routerRedirect => cases hrest
   | na t _ _ _ _ _ _ _ => replace hs := LinkStep.na_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
@@ -260,6 +260,13 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
       obtain ⟨_, _, -, -, -, -, rfl⟩ := hrest
       refine ⟨hle, ?_⟩; dsimp only [_root_.Link.Calls.State.at]; split <;> rfl
   | collect t _ => replace hs := LinkStep.collect_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+  | evict t cl _ =>
+    replace hs := LinkStep.evict_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; have hb := hs.body
+    cases cl with
+    | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; exact ⟨hle, rfl⟩
+    | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨hle, rfl⟩
+    | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨hle, rfl⟩
+  | retargetNa t _ _ => replace hs := LinkStep.retargetNa_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | collectDest _ => subst hs; rfl
   | collectRouter t _ => replace hs := LinkStep.collectRouter_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | routerExpires t _ => replace hs := LinkStep.routerExpires_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
@@ -272,7 +279,7 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     | withdraw _ => subst hs; rfl
   | request t _ _ _ =>
     obtain ⟨hle, _, -, hrest⟩ := hs
-    rcases hrest with ⟨-, -, -, rfl⟩ | ⟨-, -, rfl⟩ <;> exact ⟨hle, rfl⟩
+    rcases hrest with ⟨-, -, -, rfl⟩ | ⟨-, -, -, -, -, rfl⟩ <;> exact ⟨hle, rfl⟩
   | confirm t _ =>
     obtain ⟨hle, _, -, hrest⟩ := hs
     rcases hrest with ⟨_, -, rfl⟩ | ⟨-, rfl⟩ <;> exact ⟨hle, rfl⟩
@@ -382,19 +389,6 @@ theorem bare_tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Lin
 
 /-! ## Section 3: Pure execution specs on bare IP states -/
 
-private theorem bare_ready_owed_zero {c : _root_.Link.Calls.Config} {s : ArrayLink}
-    {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
-    discovery.Link.ready_owed_offset Mem s = ok 0#usize := by
-  obtain ⟨r, ready_owed_offset_post⟩ :=
-    LinkLayerProgress.ready_owed_offset_spec s inv.owed_start_lt (by rw [inv.owed_len_zero]; decide)
-  have hr := ready_owed_offset_post.off_run
-  have hle := ready_owed_offset_post.le
-  have h0 : r = 0#usize := UScalar.eq_of_val_eq (by
-    rw [inv.owed_len_zero] at hle
-    have h0v : (0#usize).val = 0 := rfl
-    rw [h0v] at hle; omega)
-  rwa [h0] at hr
-
 theorem bare_next_due_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
     discovery.Link.next_due Mem s = ok core.num.U64.MAX := by
@@ -412,11 +406,11 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     discovery.Link.timers Mem s s.now = ok s := by
   have hl0 : ∀ (k : Nat) (i : Usize), i.val ≤ s.nd.own_len.val → s.nd.own_len.val - i.val = k →
       discovery.Link.timers_loop0 Mem s s.now i = ok
-        (s.medium, s.receive_limit, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
+        (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
          s.unreachable_ms, s.nd.own, s.nd.own_len, s.nd.cache, s.nd.routers, s.nd.base_reachable_ms,
          s.nd.reachable_ms, s.nd.retrans_ms, s.nd.cur_hop_limit, s.nd.link_mtu,
-         s.nd.dad_transmits, s.nd.loopback, s.nd.solicitations, s.nd.solicit_at,
-         s.nd.random, s.nd.generation, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
+         s.nd.dad_transmits, s.nd.solicitations, s.nd.solicit_at,
+         s.nd.random, s.nd.nonces, s.nd.generation, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
          s.nd.rs_delay, s.nd.last_rs, s.nd.ns_unheld, s.nd.dest_next,
          s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
          s.upward_notices,
@@ -441,7 +435,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
       exact ih i1 (by omega) (by omega)
   have hl1 : ∀ (k : Nat) (i : Usize), i.val ≤ 8 → 8 - i.val = k →
       discovery.Link.timers_loop1 Mem s s.now i = ok
-        (s.medium, s.receive_limit, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
+        (s.medium, s.receive_limit, s.device_mtu, s.address, s.addresses, s.addresses_len, s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours, s.neighbours_used, s.neighbour_hint, s.keep_ms,
          s.unreachable_ms, s.nd, s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
          s.upward_notices,
          s.now, s.due, s.arp_due) := by
@@ -496,15 +490,15 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
     rwa [this] at hr
   have hs_re : ({
-    medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
+    medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
     ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms,
     nd := {
       own := s.nd.own, own_len := s.nd.own_len, cache := s.nd.cache, routers := s.nd.routers,
       base_reachable_ms := s.nd.base_reachable_ms, reachable_ms := s.nd.reachable_ms,
       retrans_ms := s.nd.retrans_ms, cur_hop_limit := s.nd.cur_hop_limit,
       link_mtu := s.nd.link_mtu, dad_transmits := s.nd.dad_transmits,
-      loopback := s.nd.loopback, solicitations := s.nd.solicitations,
-      solicit_at := s.nd.solicit_at, random := s.nd.random, generation := s.nd.generation,
+      solicitations := s.nd.solicitations,
+      solicit_at := s.nd.solicit_at, random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation,
       dests := s.nd.dests, enabled := s.nd.enabled, enabled_at := s.nd.enabled_at,
       rs_delay := s.nd.rs_delay, last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld,
       dest_next := s.nd.dest_next },
@@ -512,10 +506,10 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
     upward_notices := s.upward_notices,
     now := s.now, due := s.due, arp_due := s.arp_due } : ArrayLink) = s := by
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
   have hsol_max : s.nd.solicit_at = core.num.U64.MAX := inv.solicit_at_max
   have hnd_re : { s.nd with solicit_at := core.num.U64.MAX } = s.nd := by
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
       cases nd0; simp only at hsol_max; subst hsol_max; rfl
   have hs_due_re : { s with due := core.num.U64.MAX } = s := by
     have hd := inv.due_max; cases s; simp only at hd; subst hd; rfl
@@ -532,7 +526,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hsol_max]; split_ifs <;> rfl
   rw [hsol_ite, Std.bind_ok, hnd_re]
   have hre2 : ({
-    medium := s.medium, receive_limit := s.receive_limit, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
+    medium := s.medium, receive_limit := s.receive_limit, device_mtu := s.device_mtu, address := s.address, addresses := s.addresses, addresses_len := s.addresses_len,
     ipv4_broadcasts := s.ipv4_broadcasts, broadcasts_capacity := s.broadcasts_capacity, broadcasts_len := s.broadcasts_len, neighbours := s.neighbours, neighbours_used := s.neighbours_used, neighbour_hint := s.neighbour_hint, keep_ms := s.keep_ms, unreachable_ms := s.unreachable_ms, nd := s.nd, owed := s.owed, owed_start := s.owed_start,
     owed_len := s.owed_len, owed_up := s.owed_up, owed_up_start := s.owed_up_start, owed_up_len := s.owed_up_len,
     upward_notices := s.upward_notices,
@@ -661,8 +655,8 @@ theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · exact .due hge (bare_timers_noop inv1)
     · exact .early hge
   have hpr : LinkEffect.PreparePrune Mem s1 s1.now s1 := .empty (by rw [inv1.owed_len_zero]; decide)
-  have settle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 0#usize :=
-    { advance := hadv, timers := htm, prune := hpr, ready := bare_ready_owed_zero inv1 }
+  have settle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 :=
+    { advance := hadv, timers := htm, prune := hpr }
   apply (LinkEffect.prepare_effect Mem s now none s1).mpr
   have tail : LinkEffect.PrepareArp Mem s1.now s1 none s1 := by
     by_cases ha : s1.now < s1.arp_due
@@ -675,17 +669,17 @@ theorem bare_prepare_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
       cases s; simp only at hd; subst hd; rfl
     have tail' : LinkEffect.PrepareArp Mem s1.now { s1 with due := core.num.U64.MAX } none s1 := by
       rw [hs1_due]; exact tail
-    exact .due settle inv1.owed_len_zero.symm hge (bare_nd_ready_len_zero inv1) (by decide)
+    exact .due settle inv1.owed_len_zero hge (bare_nd_ready_len_zero inv1) (by decide)
       (bare_next_due_max inv1) tail'
-  · exact .idle settle inv1.owed_len_zero.symm hge tail
+  · exact .idle settle inv1.owed_len_zero hge tail
 
 theorem bare_wake_eq {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : BareIpInv c s q) :
     linkLayer.wake s = ok (if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX) := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake Mem s = _
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
-  rw [bare_ready_owed_zero inv, Std.bind_ok, inv.owed_len_zero, inv.arp_due_max, inv.due_max]
-  simp only [show ¬ (0#usize < 0#usize) by decide, decide_false, Bool.false_or,
+  rw [inv.owed_len_zero, inv.arp_due_max, inv.due_max]
+  simp only [show ¬ (0#usize > 0#usize) by decide, decide_false, Bool.false_or,
     show ¬ (core.num.U64.MAX < core.num.U64.MAX) by decide, ↓reduceIte]
   by_cases h : s.owed_up_len > 0#usize <;> simp [h]
 

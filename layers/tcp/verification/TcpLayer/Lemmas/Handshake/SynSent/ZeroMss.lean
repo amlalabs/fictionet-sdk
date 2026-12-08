@@ -500,7 +500,7 @@ theorem arrive_synSent_zeroMss_bare
     config.receive_bytes key matched decoded sg bytes 0#u8 (.ResetAck reply) x state sent
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 hseqX hackX hflagX textEq textBound (Slice.len bytes) optionsRep segment
-    hpath hours nativeArrive
+    hpath hours (fun h => by rw [ackOff] at h; cases h) nativeArrive
   have noRoom : noSendRoom (tsUsedWith (ourTsOffered inc.proto) x.seg) x.seg = true := by
     rcases (actionOk_synSent_bare _ inc.agreed inc.proto { x with d := { x.d with action := act } }
       phaseSent ackOff rstOff synOn).mp actOk with

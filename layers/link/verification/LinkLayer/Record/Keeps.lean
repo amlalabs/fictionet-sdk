@@ -45,6 +45,9 @@ theorem Keeps.medium (h : Keeps cs s s') (hp : Part.medium ∉ cs := by decide) 
 theorem Keeps.receive_limit (h : Keeps cs s s') (hp : Part.receiveLimit ∉ cs := by decide) :
     s'.receive_limit = s.receive_limit := h _ hp
 
+theorem Keeps.device_mtu (h : Keeps cs s s') (hp : Part.deviceMtu ∉ cs := by decide) :
+    s'.device_mtu = s.device_mtu := h _ hp
+
 theorem Keeps.address (h : Keeps cs s s') (hp : Part.address ∉ cs := by decide) :
     s'.address = s.address := h _ hp
 
@@ -138,9 +141,6 @@ theorem Keeps.nd_link_mtu (h : Keeps cs s s') (hp : Part.ndLinkMtu ∉ cs := by 
 theorem Keeps.nd_dad_transmits (h : Keeps cs s s') (hp : Part.ndDadTransmits ∉ cs := by decide) :
     s'.nd.dad_transmits = s.nd.dad_transmits := h _ hp
 
-theorem Keeps.nd_loopback (h : Keeps cs s s') (hp : Part.ndLoopback ∉ cs := by decide) :
-    s'.nd.loopback = s.nd.loopback := h _ hp
-
 theorem Keeps.nd_solicitations (h : Keeps cs s s') (hp : Part.ndSolicitations ∉ cs := by decide) :
     s'.nd.solicitations = s.nd.solicitations := h _ hp
 
@@ -149,6 +149,9 @@ theorem Keeps.nd_solicit_at (h : Keeps cs s s') (hp : Part.ndSolicitAt ∉ cs :=
 
 theorem Keeps.nd_random (h : Keeps cs s s') (hp : Part.ndRandom ∉ cs := by decide) :
     s'.nd.random = s.nd.random := h _ hp
+
+theorem Keeps.nd_nonces (h : Keeps cs s s') (hp : Part.ndNonces ∉ cs := by decide) :
+    s'.nd.nonces = s.nd.nonces := h _ hp
 
 theorem Keeps.nd_generation (h : Keeps cs s s') (hp : Part.ndGeneration ∉ cs := by decide) :
     s'.nd.generation = s.nd.generation := h _ hp
@@ -177,7 +180,7 @@ theorem Keeps.nd_dest_next (h : Keeps cs s s') (hp : Part.ndDestNext ∉ cs := b
 /-- The parts of the `nd` record. -/
 def ndParts : List Part :=
   [.ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu,
-    .ndDadTransmits, .ndLoopback, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndGeneration, .ndDests, .ndEnabled,
+    .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndNonces, .ndGeneration, .ndDests, .ndEnabled,
     .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext]
 
 /-- A step that keeps every `nd` part keeps `nd` whole. -/
@@ -192,10 +195,10 @@ theorem Keeps.nd (h : Keeps cs s s') (hp : ∀ p ∈ ndParts, p ∉ cs := by dec
   have cur_hop_limit := h.nd_cur_hop_limit (hp _ (by decide))
   have link_mtu := h.nd_link_mtu (hp _ (by decide))
   have dad_transmits := h.nd_dad_transmits (hp _ (by decide))
-  have loopback := h.nd_loopback (hp _ (by decide))
   have solicitations := h.nd_solicitations (hp _ (by decide))
   have solicit_at := h.nd_solicit_at (hp _ (by decide))
   have random := h.nd_random (hp _ (by decide))
+  have nonces := h.nd_nonces (hp _ (by decide))
   have generation := h.nd_generation (hp _ (by decide))
   have dests := h.nd_dests (hp _ (by decide))
   have enabled := h.nd_enabled (hp _ (by decide))

@@ -107,14 +107,16 @@ theorem arrive_synSent_unsent_quiet_taken_of_room
   by_cases rst : ((decoded.fields.flags &&& arrive.RST) != 0#u8) = true
   · exact TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
       (Or.inr (Or.inr rfl)) quiet (sameDecoded (P := fun dec =>
-        SynSentQuietOutcome laws s row dec.fields.flags dec.fields.acknowledgment .dropSilent)
-        ⟨.inr rst, fun _ ack _ => (invalidAck ack).trans rst.symm⟩)
+        SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now) row
+          dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
+        ⟨.inr rst, fun _ ack _ => by rw [invalidAck ack, Bool.true_or, rst]⟩)
   have noRst := Bool.eq_false_iff.mpr rst
   by_cases ack : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
   · exact TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
       (Or.inr (Or.inl rfl)) quiet (sameDecoded (P := fun dec =>
-        SynSentQuietOutcome laws s row dec.fields.flags dec.fields.acknowledgment .replyRst)
-        ⟨⟨ack, noRst, fun n _ => invalidAck n⟩, room⟩)
+        SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now) row
+          dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .replyRst)
+        ⟨⟨ack, noRst, fun n _ => by rw [invalidAck n, Bool.true_or]⟩, room⟩)
   have noAck := Bool.eq_false_iff.mpr ack
   by_cases syn : ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true
   · obtain ⟨v, mssRead⟩ := TcpLayerTopHandshakeSynSentProcess.send_mss_for_total
@@ -129,7 +131,8 @@ theorem arrive_synSent_unsent_quiet_taken_of_room
         (sameDecoded ⟨noAck, noRst, syn, v, mssRead, zero⟩)
   · exact TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
       (Or.inr (Or.inr rfl)) quiet (sameDecoded (P := fun dec =>
-        SynSentQuietOutcome laws s row dec.fields.flags dec.fields.acknowledgment .dropSilent)
+        SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now) row
+          dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
         ⟨.inl (Bool.eq_false_iff.mpr syn), fun ackSet => absurd ackSet ack⟩)
 
 end TcpLayerTopHandshakeSynSentPlusJoin

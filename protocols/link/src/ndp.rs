@@ -48,6 +48,9 @@ pub mod option {
     pub const PREFIX_INFORMATION: u8 = 3;
     pub const REDIRECTED_HEADER: u8 = 4;
     pub const MTU: u8 = 5;
+    /// The Nonce option (RFC 3971 section 5.3.2), carried by duplicate
+    /// address detection probes (RFC 7527 section 4.1).
+    pub const NONCE: u8 = 14;
 }
 
 /// IPv6 fields needed to check a neighbor discovery message.
@@ -231,11 +234,13 @@ fn checksum_value(
     Ok(sum.value())
 }
 
-/// The option types used by each message, from RFC 4861 sections 4 and 9.
+/// The option types used by each message, from RFC 4861 sections 4 and 9
+/// and RFC 7527 section 4.1 (Nonce on Neighbor Solicitation).
 #[inline]
 fn uses_option(header: Header, kind: u8) -> bool {
     match header {
-        Header::RouterSolicitation | Header::NeighborSolicitation { .. } => kind == 1,
+        Header::RouterSolicitation => kind == 1,
+        Header::NeighborSolicitation { .. } => matches!(kind, 1 | 14),
         Header::RouterAdvertisement { .. } => matches!(kind, 1 | 3 | 5),
         Header::NeighborAdvertisement { .. } => kind == 2,
         Header::Redirect { .. } => matches!(kind, 2 | 4),
@@ -302,13 +307,8 @@ fn deliver_option(
         }
     }
     if let NdOption::Mtu(mtu) = option {
-        if ((role == Role::Host) & (mtu < 1280)) | (mtu > 1500) {
+        if ((role == Role::Host) & (mtu < 1280)) | (mtu > configured_mtu.unwrap_or(1500)) {
             return false;
-        }
-        if let Some(limit) = configured_mtu {
-            if mtu > limit {
-                return false;
-            }
         }
     }
     true
@@ -1894,9 +1894,8 @@ mod tests {
                         _ => false,
                     };
                     let used = match header {
-                        Header::RouterSolicitation | Header::NeighborSolicitation { .. } => {
-                            kind == 1
-                        }
+                        Header::RouterSolicitation => kind == 1,
+                        Header::NeighborSolicitation { .. } => matches!(kind, 1 | 14),
                         Header::RouterAdvertisement { .. } => matches!(kind, 1 | 3 | 5),
                         Header::NeighborAdvertisement { .. } => kind == 2,
                         Header::Redirect { .. } => matches!(kind, 2 | 4),

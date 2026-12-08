@@ -203,37 +203,26 @@ theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     exact UScalar.eq_of_val_eq (by omega)
   have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
   have hidx4 : idx.val < 4 := by have := inv.own_len_le; omega
-  unfold discovery.Link.emit_dad at hemit
-  simp only [array_as_ref_eq, Std.bind_ok] at hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨⟨_, _⟩, -, hemit⟩ := bind_ok_elim hemit
-  simp only [uncurry_apply_pair] at hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
-  obtain ⟨dl, -, hemit⟩ := bind_ok_elim hemit
-  simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at hemit
-  obtain ⟨⟨tested, back1⟩, hmut, htv, hbv⟩ := LinkStationSend.ok_of_spec
+  obtain ⟨tested, back1, i1, dl, _, selected, incremented, hs'_eq⟩ :=
+    LinkLayerNdWire.emit_dad_own_update hemit
+  obtain ⟨⟨entry, back⟩, indexRun, value, writeback⟩ := LinkStationSend.ok_of_spec
     (Slice.index_mut_usize_spec s.nd.own.to_slice idx (by simp [Slice.length, Array.val_to_slice, hown4]; exact hidx4))
-  rw [hmut, Std.bind_ok] at hemit
-  simp only [uncurry_apply_pair] at hemit
+  obtain ⟨sameEntry, sameBack⟩ := Prod.mk.inj (Result.ok_injective (indexRun.symm.trans selected))
+  rw [sameEntry] at value
+  rw [sameBack] at writeback
   have hteq : tested = o := by
     have h1 := List.getElem?_eq_getElem (l := s.nd.own.val) (i := idx.val) (by omega)
-    rw [ho] at h1; simp only [Array.val_to_slice] at htv; rw [htv]; exact (Option.some.inj h1).symm
-  obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec
+    rw [ho] at h1; simp only [Array.val_to_slice] at value; rw [value]; exact (Option.some.inj h1).symm
+  obtain ⟨sent, added, hi1v⟩ := LinkStationSend.ok_of_spec
     (U32.add_spec (x := tested.dad.sent) (y := 1#u32) (by rw [hteq, hsent0]; scalar_tac))
-  rw [hi1, Std.bind_ok] at hemit
-  obtain ⟨due', -, hemit⟩ := bind_ok_elim hemit
-  rw [ok.injEq, Prod.mk.injEq] at hemit
-  obtain ⟨hs'_eq, -⟩ := hemit
+  have same := Result.ok_injective (added.symm.trans incremented)
+  subst sent
   let o' : nd.Own :=
     { tested with dad := { tested.dad with sent := i1 }, deadline := dl, last := s.now, refused := .Never }
   have hown'_val : s'.nd.own.val = s.nd.own.val.set idx.val o' := by
     rw [← hs'_eq]; dsimp only
     have hb : (back1 o').val = s.nd.own.val.set idx.val o' := by
-      rw [show back1 o' = s.nd.own.to_slice.set idx o' from congrFun hbv o', slice_set_val, Array.val_to_slice]
+      rw [show back1 o' = s.nd.own.to_slice.set idx o' from congrFun writeback o', slice_set_val, Array.val_to_slice]
     exact (arrayMutBack_val s.nd.own _ (by rw [hb, List.length_set, hown4]; rfl)).trans hb
   have htake'_eq : s'.nd.own.val.take s.nd.own_len.val =
       (s.nd.own.val.take s.nd.own_len.val).set idx.val o' := by
@@ -275,7 +264,7 @@ theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     simp only [Bool.false_eq_true, ↓reduceIte] at hc
     omega
   have hcore_eq : LinkLayerWakeProgress.coreWakeRank s' = LinkLayerWakeProgress.coreWakeRank s := by
-    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerProgress.unresolvedNoCacheCount LinkLayerWakeProgress.knownNdCount
+    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerWakeProgress.knownNdCount
     have hf : s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.routers = s.nd.routers ∧
         s'.nd.cache = s.nd.cache ∧ s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧
         s'.owed_len = s.owed_len := by rw [← hs'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -364,33 +353,14 @@ theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
         | Nothing => exact absurd hwn hn_want
         | Multicast | Unicast => dsimp only [n']; simp only [hi1_val]; omega
     omega
-  have hunres_eq : LinkLayerProgress.unresolvedNoCacheCount s' = LinkLayerProgress.unresolvedNoCacheCount s := by
-    unfold LinkLayerProgress.unresolvedNoCacheCount
-    have how_eq : s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
-      rw [← hs'_eq]; exact ⟨rfl, rfl, rfl⟩
-    rw [how_eq.1, how_eq.2.1, how_eq.2.2]
-    apply List.countP_congr
-    intro x _
-    cases x with
-    | Arp _ => rfl
-    | Nd frame =>
-      cases htarget : frame.target_link with
-      | Known => simp only [LinkLayerProgress.resolveWithoutLive, htarget]
-      | Resolve =>
-        simp only [LinkLayerProgress.resolveWithoutLive, htarget, hcache'_val]
-        have hsame :
-            LinkLayerProgress.liveCacheMatches frame.destination n' =
-              LinkLayerProgress.liveCacheMatches frame.destination n := by
-          dsimp only [LinkLayerProgress.liveCacheMatches, n']
-          rw [heneq]
-        rw [LinkLayerProgress.cacheAny_set_eq hn hsame]
   have hcore_lt : LinkLayerWakeProgress.coreWakeRank s' < LinkLayerWakeProgress.coreWakeRank s := by
     unfold LinkLayerWakeProgress.coreWakeRank LinkLayerWakeProgress.knownNdCount
     have hf : s'.nd.solicit_at = s.nd.solicit_at ∧ s'.nd.routers = s.nd.routers ∧
         s'.nd.own = s.nd.own ∧ s'.nd.own_len = s.nd.own_len ∧
         s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len := by
       rw [← hs'_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    rw [hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hunres_eq, hf.2.2.2.2.1, hf.2.2.2.2.2.1, hf.2.2.2.2.2.2]
+    obtain ⟨solicitAt, routers, own, ownLen, owed, owedStart, owedLen⟩ := hf
+    rw [solicitAt, routers, own, ownLen, owed, owedStart, owedLen]
     omega
   have hrest_eq : s'.owed_len = s.owed_len ∧
       LinkLayerWakeProgress.dadUnsentCount s' = LinkLayerWakeProgress.dadUnsentCount s ∧
@@ -424,7 +394,7 @@ theorem emit_rs_burst_lt {s s' : ArrayLink} (out out' : Slice U8)
   obtain ⟨hs'_eq, -⟩ := hemit
   have hsol_b : (s.nd.solicit_at == core.num.U64.MAX) = false := beq_false_of_ne hsol_ne
   have hcore_le : LinkLayerWakeProgress.coreWakeRank s' ≤ LinkLayerWakeProgress.coreWakeRank s := by
-    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerProgress.unresolvedNoCacheCount LinkLayerWakeProgress.knownNdCount
+    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerWakeProgress.knownNdCount
     rw [← hs'_eq]; dsimp only; rw [hsol_b]
     cases (i1 == core.num.U64.MAX) <;> simp
   have hrs_lt : LinkLayerWakeProgress.rsBurst s' < LinkLayerWakeProgress.rsBurst s := by
@@ -499,7 +469,7 @@ theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out' : Slic
       s'.owed_len = s.owed_len ∧
       LinkLayerWakeProgress.dadUnsentCount s' = LinkLayerWakeProgress.dadUnsentCount s ∧
       LinkLayerWakeProgress.rsBurst s' = LinkLayerWakeProgress.rsBurst s := by
-    unfold LinkLayerWakeProgress.coreWakeRank LinkLayerProgress.unresolvedNoCacheCount
+    unfold LinkLayerWakeProgress.coreWakeRank
       LinkLayerWakeProgress.knownNdCount LinkLayerWakeProgress.dadUnsentCount
       LinkLayerWakeProgress.rsBurst
     rw [← hs'_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
@@ -534,25 +504,24 @@ theorem header_now_device_refused_spec {c : _root_.Link.Calls.Config} {s : Array
     HeaderNowDeviceRefusedPost c s q rq f :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, inv⟩
 
-/-- `header` returning `.Now hd` for IPv4 implies `rq.bytes.val ≤ 1500`. -/
+/-- `header` returning `.Now hd` for IPv4 implies `rq.bytes.val ≤ s.device_mtu.val`. -/
 theorem header_v4_now_le_mtu {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize)
     (hhop : rq.next_hop = .V4 a)
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (hhdr : linkLayer.header s rq = ok (.Now hd)) :
-    rq.bytes.val ≤ 1500 := by
+    rq.bytes.val ≤ s.device_mtu.val := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = _ at hhdr
   cases (LinkEffect.header_effect Mem s rq _).mp hhdr with
-  | bare _ ip => rw [inv.medium] at ip; cases ip
+  | bare _ _ ip => rw [inv.medium] at ip; cases ip
   | v4 fits _ _ _ =>
     rw [hhop] at fits
     by_contra hgt
     apply fits
-    have hmtu : MTU.val = 1500 := by simp [MTU]
-    show rq.bytes > MTU
+    show rq.bytes > s.device_mtu
     scalar_tac
-  | v6 _ _ hop' _ => rw [hhop] at hop'; cases hop'
+  | v6 _ _ _ hop' _ => rw [hhop] at hop'; cases hop'
 
 /-- `pad` commutes with `List.map Link.ofWire`. -/
 theorem pad_map_ofWire (n : Nat) (l : List U8) :
@@ -619,19 +588,20 @@ theorem request_header_busy_of_resolve4 {c : _root_.Link.Calls.Config} {s : Arra
 /-! ### Unconditional `now`, `rsFields`, and `SolicitAtInv` preservation across all `Link` operations -/
 
 abbrev LinkTuple38 :=
-  Medium × Usize × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
+  Medium × Usize × U32 × Std.Array U8 6#usize × Std.Array U32 4#usize × Usize ×
     Std.Array U32 4#usize × Usize × Usize × Std.Array Neighbour 8#usize × Usize × NeighbourHint × U64 × U64 × Std.Array nd.Own 4#usize × Usize ×
     Std.Array nd.Neighbour6 8#usize × Std.Array nd.Router6 2#usize × U64 × U64 × U64 ×
-    U8 × U32 × U8 × nd.Loopback × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × Std.Array nd.Dest6 8#usize ×
+    U8 × U32 × U8 × U8 × U64 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 ×
+    fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 × U64 × Std.Array nd.Dest6 8#usize ×
     nd.Enabled × U64 × U64 × When × When × Usize × Std.Array Owed 8#usize × Usize ×
     Usize × Std.Array OwedUp 32#usize × Usize × Usize × Usize × U64 × U64 × U64
 
 def tuple17NowRs (r : LinkLayerNdCore.LinkStateFields) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, _, _, _, _, n, _, _, _, _, _, _, _, now_v, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, n, _, _, _, _, _, _, _, now_v, _, _) := r
   (now_v, rsFields n)
 
 def tuple38NowRs (r : LinkTuple38) : U64 × (U8 × U64 × U64 × U64 × When) :=
-  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, i20, _, _) := r
+  let (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, i20, _, _) := r
   (i20, (i9, i10, i13, i14, w))
 
 private theorem result_le_ok {α : Type} {t : Result α} {y : α}

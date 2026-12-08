@@ -80,6 +80,10 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
     exact
       { medium := h (.conf .medium)
         receive_limit_eq := h (.conf .receiveLimitEq)
+        device_mtu_eq := h (.conf .deviceMtuEq)
+        station_device_mtu_eq := h (.conf .stationDeviceMtuEq)
+        device_mtu_bounds := h (.conf .deviceMtuBounds)
+        configured_mtu_bound := h (.conf .configuredMtuBound)
         station_hrd := h (.conf .stationHrd)
         station_hw := h (.conf .stationHw)
         station_mac := h (.conf .stationMac)
@@ -92,8 +96,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         unreachable_pos := h (.conf .unreachablePos)
         transmits_eq := h (.conf .transmitsEq)
         dad_one := h (.conf .dadOne)
-        loopback_c := h (.conf .loopbackC)
-        loopback_s := h (.conf .loopbackS)
+        enhancedDad_c := h (.conf .enhancedDadC)
         timerSlack_eq := h (.conf .timerSlackEq)
         bareIp_false := h (.conf .bareIpFalse)
         maxAddrs4_eq := h (.conf .maxAddrs4Eq)
@@ -103,6 +106,8 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         upward_notices_le := h (.conf .upwardNoticesLe)
         maxResolutionOwedUp_eq := h (.conf .maxResolutionOwedUpEq)
         supportsLifetimes_eq := h (.conf .supportsLifetimesEq)
+        answerOnlyKnownNs_eq := h (.conf .answerOnlyKnownNsEq)
+        allowClaimEviction_eq := h (.conf .allowClaimEvictionEq)
         clock_eq := h (.arp .clockEq)
         addrs4_len := h (.arp .addrs4Len)
         addrs4_nodup := h (.arp .addrs4Nodup)
@@ -138,7 +143,8 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         dups_false := h (.own .dupsFalse)
         own_dad_inv := h (.own .ownDadInv)
         own_refused_inv := h (.own .ownRefusedInv)
-        active_count_lt := h (.cache .activeCountLt)
+        own_nonce_inv := h (.own .ownNonceInv)
+        active_count_le := h (.cache .activeCountLt)
         cache_nodup := h (.cache .cacheNodup)
         cache_nonmcast := h (.cache .cacheNonmcast)
         cache_eq := h (.cache .cacheEq)
@@ -167,7 +173,8 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         rs_last := h (.nd .rsLast)
         rs_solicit_at := h (.nd .rsSolicitAt)
         due_bound := h (.nd .dueBoundFld)
-        random := h (.nd .random) }
+        random := h (.nd .random)
+        nonces := h (.nd .nonces) }
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem Fld.frame (f : Fld) {c : _root_.Link.Calls.Config} {s s' : ArrayLink}

@@ -133,6 +133,7 @@ theorem take_general_synSent_no_controls
     row decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
     sg bytes row.agreed.receive_shift ack hlift hnrst hnsyn
     (by intro ht; rw [hnack] at ht; cases ht)
+    (by intro ht; rw [hnack] at ht; cases ht)
   rw [hleaf] at harr
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port

@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
@@ -12,7 +13,6 @@ import LinkLayer.Lemmas.Progress.OnTime
 import LinkLayer.Lemmas.Progress.Weight
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Lemmas.WakeProgress.Apply6
-import LinkLayer.Lemmas.WakeProgress.MidRank
 import LinkLayer.Lemmas.WakeProgress.NeighbourTimer
 import LinkLayer.Lemmas.WakeProgress.PruneOwed
 import LinkLayer.Lemmas.WakeProgress.Rank
@@ -119,7 +119,7 @@ private theorem dadUnsent_dad_timer_le {c : _root_.Link.Calls.Config}
       rw [ho_take] at hcnt
       simp [isTentative, hst, ht] at hcnt
       apply hceq
-      unfold coreWakeRank unresolvedNoCacheCount knownNdCount
+      unfold coreWakeRank knownNdCount
       conv_lhs => rw [hs1_eq]
       rw [htake_set, hcnt]
     have hcnt_u := countP_set (fun x : nd.Own => match x.state with | .Tentative => x.dad.sent == 0#u32 | _ => false)
@@ -135,12 +135,12 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
     ∀ (k : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State} (_inv : StateInv c s q) (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       discovery.Link.timers_loop0 Mem s s.now at' = ok
-        (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
+        (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
          s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
          s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
-         s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
-         s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random,
+         s'.nd.link_mtu, s'.nd.dad_transmits,
+         s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
@@ -151,10 +151,10 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
+    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
-    rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
+    rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
     unfold dadUnsentCount; rw [hown, hownl]
   | succ k ih =>
     intro s s' q inv at' hle hdiff hlp
@@ -300,7 +300,7 @@ private theorem dadRetry_dad_timer_le {c : _root_.Link.Calls.Config}
       rw [ho_take] at hcnt
       simp [isTentative, hst, ht] at hcnt
       apply hceq
-      unfold coreWakeRank unresolvedNoCacheCount knownNdCount
+      unfold coreWakeRank knownNdCount
       conv_lhs => rw [hs1_eq]
       rw [htake_set, hcnt]
     have hsum := sum_map_set_add dadRetryWeight
@@ -317,12 +317,12 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
     ∀ (k : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State} (_inv : StateInv c s q) (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       discovery.Link.timers_loop0 Mem s s.now at' = ok
-        (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
+        (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
          s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd.own, s'.nd.own_len,
          s'.nd.cache, s'.nd.routers, s'.nd.base_reachable_ms,
          s'.nd.reachable_ms, s'.nd.retrans_ms, s'.nd.cur_hop_limit,
-         s'.nd.link_mtu, s'.nd.dad_transmits, s'.nd.loopback,
-         s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random,
+         s'.nd.link_mtu, s'.nd.dad_transmits,
+         s'.nd.solicitations, s'.nd.solicit_at, s'.nd.random, s'.nd.nonces,
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
@@ -333,10 +333,10 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
+    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
-    rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
+    rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
     unfold dadRetryRank; rw [hown, hownl]
   | succ k ih =>
     intro s s' q inv at' hle hdiff hlp
@@ -419,7 +419,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   let s_out : ArrayLink := { s4_pre with due := d4 }
   have ht_exec : discovery.Link.timers Mem s s.now = ok s_out := by
     have hs1_re : ({
-      medium := s1.medium, receive_limit := s1.receive_limit, address := s1.address, addresses := s1.addresses,
+      medium := s1.medium, receive_limit := s1.receive_limit, device_mtu := s1.device_mtu, address := s1.address, addresses := s1.addresses,
       addresses_len := s1.addresses_len, ipv4_broadcasts := s1.ipv4_broadcasts, broadcasts_capacity := s1.broadcasts_capacity, broadcasts_len := s1.broadcasts_len,
       neighbours := s1.neighbours, neighbours_used := s1.neighbours_used, neighbour_hint := s1.neighbour_hint, keep_ms := s1.keep_ms, unreachable_ms := s1.unreachable_ms,
       nd := {
@@ -427,8 +427,9 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
         base_reachable_ms := s1.nd.base_reachable_ms, reachable_ms := s1.nd.reachable_ms,
         retrans_ms := s1.nd.retrans_ms, cur_hop_limit := s1.nd.cur_hop_limit,
         link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
-        loopback := s1.nd.loopback, solicitations := s1.nd.solicitations,
-        solicit_at := s1.nd.solicit_at, random := s1.nd.random, generation := s1.nd.generation,
+        solicitations := s1.nd.solicitations,
+        solicit_at := s1.nd.solicit_at, random := s1.nd.random, nonces := s1.nd.nonces,
+        generation := s1.nd.generation,
         dests := s1.nd.dests, enabled := s1.nd.enabled, enabled_at := s1.nd.enabled_at,
         rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
         dest_next := s1.nd.dest_next },
@@ -436,7 +437,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
       upward_notices := s1.upward_notices,
       now := s1.now, due := s1.due, arp_due := s1.arp_due } : ArrayLink) = s1 := by
-      cases s1 with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
+      cases s1 with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
     unfold discovery.Link.timers
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
     rw [hs1_re, ← hs1_now, hl1, Std.bind_ok]; simp only [uncurry_apply_pair]
@@ -446,7 +447,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       dsimp only [sol3]; split_ifs <;> rfl
     rw [hsol_bind, Std.bind_ok, ← hs2_now]
     have hs4_re : ({
-      medium := s2.medium, receive_limit := s2.receive_limit, address := s2.address, addresses := s2.addresses,
+      medium := s2.medium, receive_limit := s2.receive_limit, device_mtu := s2.device_mtu, address := s2.address, addresses := s2.addresses,
       addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
       neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
       nd := { n3 with solicit_at := sol3 }, owed := s2.owed, owed_start := s2.owed_start,
@@ -462,9 +463,8 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
         10 * (n3.routers.val.countP fun r => r.address != 0#u128) +
         10 * ((n3.own.val.take n3.own_len.val).countP isTentative) +
         (n3.cache.val.map cacheSlotWeight).sum +
-        40 * unresolvedNoCacheCount { s2 with nd := n3 } +
         100 * knownNdCount { s2 with nd := n3 } := by
-      unfold coreWakeRank unresolvedNoCacheCount knownNdCount; rfl
+      unfold coreWakeRank knownNdCount; rfl
     rw [h1]; unfold coreWakeRank; dsimp only [sol3]
     by_cases hcond : (((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)) = true
     · simp only [hcond, ↓reduceIte, beq_self_eq_true]; omega
@@ -516,97 +516,18 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
   obtain ⟨s2, _, q2, expire_anycast_owed_post⟩ := expire_anycast_owed_spec inv1
   have hexp := expire_anycast_owed_post.run
   have hs2_eq := expire_anycast_owed_post.frame
-  have hs2_ol := expire_anycast_owed_post.owed_len_le
-  have inv2 := expire_anycast_owed_post.inv
   obtain ⟨-, hcore2_le, -⟩ := expire_anycast_owed_rank_post s1 inv1.owed_start_lt inv1.owed_len_le hexp
   have hb2 : linkBurst s2 ≤ linkBurst s1 := by
+    have olen := expire_anycast_owed_post.owed_len_le
     have hdu : dadUnsentCount s2 = dadUnsentCount s1 := by unfold dadUnsentCount; rw [hs2_eq]
     have hrs : rsBurst s2 = rsBurst s1 := by unfold rsBurst; rw [hs2_eq]
     have harp : arpBurst s2 = arpBurst s1 := by unfold arpBurst; rw [hs2_eq]
     unfold linkBurst; omega
-  have hs2_now : s2.now = s1.now := by rw [hs2_eq]
-  obtain ⟨s3, q3, prune_owed_loop0_midRank_post_post⟩ :=
-    prune_owed_loop0_midRank_post s2.owed_len.val inv2 0#usize (Nat.zero_le _) (by simp)
-  have hloop0 := prune_owed_loop0_midRank_post_post.run
-  have hmr3 := prune_owed_loop0_midRank_post_post.rank
-  have hnow3 := prune_owed_loop0_midRank_post_post.now_eq
-  have holen3 := prune_owed_loop0_midRank_post_post.owed_len_eq
-  have hnb3 := prune_owed_loop0_midRank_post_post.neighbours_eq
-  have hown3 := prune_owed_loop0_midRank_post_post.nd_own_eq
-  have hownl3 := prune_owed_loop0_midRank_post_post.own_len_eq
-  have hsa3 := prune_owed_loop0_midRank_post_post.solicit_at_eq
-  have hsols3 := prune_owed_loop0_midRank_post_post.solicitations_eq
-  have inv3 := prune_owed_loop0_midRank_post_post.inv
-  have hnores3 : ∀ out, Owed.Nd out ∈ ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8 →
-      out.target_link = .Resolve →
-      ∀ n ∈ s3.nd.cache.val, n.address ≠ 0#u128 → n.address = out.destination →
-        n.failed = true ∨ n.entry.reach = .Incomplete := by
-    intro out hout htl n hn hnz hna
-    right
-    by_contra hne
-    have hkn := resolved_not_resolve_of_stateInv inv3 hout hn hnz hna hne
-    rw [htl] at hkn; cases hkn
-  obtain ⟨s4, hloop1, hs4_eq, hmid4_le⟩ :=
-    prune_owed_loop1_midRank_post (2 * s3.owed_len.val) s3 0#usize inv3.owed_start_lt inv3.owed_len_le
-      (Nat.zero_le _) (by simp) hnores3 inv3.cache_nodup
-  have hol4 : s4.owed_len.val ≤ s3.owed_len.val := by rw [hs4_eq]
-  have hlen8 : s2.owed.to_slice.len = 8#usize :=
-    UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice])
-  have hpr_exec : discovery.Link.prune_owed Mem s s.now = ok s4 := by
-    unfold discovery.Link.prune_owed
-    rw [hs1_exec, Std.bind_ok, ← hnow1, hexp, Std.bind_ok, ← hs2_now]
-    simp only [array_as_ref_eq, Std.bind_ok, hlen8]
-    rw [hloop0, Std.bind_ok]
-    simp only [uncurry_apply_pair]
-    rw [hloop1, Std.bind_ok]
-    congr 1
-    exact hs4_eq.symm
-  rw [hpr_exec, ok.injEq] at hpr; subst hpr
-  obtain ⟨s4', _, q4', prune_owed_post⟩ := prune_owed_spec inv
-  have hpr_sp := prune_owed_post.run
-  have hknown4 := prune_owed_post.known
-  have inv4 := prune_owed_post.inv
-  rw [hpr_exec, ok.injEq] at hpr_sp; subst hpr_sp
-  have hcore4_eq_mid4 : midRank s4 = coreWakeRank s4 := by
-    apply midRank_eq_coreWakeRank_of_clean
-    intro out hout hkn hne_all
-    obtain ⟨_, lv, -, -, hlive⟩ := inv4.owed_nd_rel
-    have hout_nd : out ∈ owedNds (ringElems s4.owed.val s4.owed_start.val s4.owed_len.val 8) :=
-      List.mem_filterMap.mpr ⟨Owed.Nd out, hout, rfl⟩
-    obtain ⟨sol, -, hrel⟩ := list_forall2_mem_left hlive hout_nd
-    have hsrc := ndNaRel_non_allNodes_src hrel hne_all
-    have hnm : _root_.Link.Nd.isMulticast (ip6Of out.destination) = false := by
-      rw [hsrc.2]; exact hrel.src_nonmcast
-    obtain ⟨en, hq_en, hrc_ne, -⟩ := hknown4 out hout hkn hnm
-    rw [inv4.cache_eq] at hq_en
-    cases hfd : s4.nd.cache.val.find? (fun n => n.address != 0#u128 && decide (ip6Of n.address = ip6Of out.destination)) with
-    | none => rw [hfd] at hq_en; simp at hq_en
-    | some nb =>
-      rw [hfd] at hq_en
-      have hlive_c : nb.failed = false := by
-        cases hfl : nb.failed
-        · rfl
-        · simp [hfl] at hq_en
-      simp only [Option.bind_some, hlive_c, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hq_en
-      have hp := List.find?_some hfd
-      simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
-      refine ⟨nb, List.mem_of_find?_eq_some hfd, hp.1, hlive_c, ip6Of_inj hp.2, ?_⟩
-      intro hinc; rw [← hq_en, readEntry, hinc] at hrc_ne; exact hrc_ne rfl
-  have hcore4_le2 : coreWakeRank s4 ≤ coreWakeRank s2 := by
-    have hmid2_le := midRank_le_coreWakeRank s2
-    rcases hmr3 with hs3_s2 | hdrop3
-    · rw [← hcore4_eq_mid4]; rw [hs3_s2] at hmid4_le; omega
-    · rw [← hcore4_eq_mid4]; omega
-  have hdu4 : dadUnsentCount s4 = dadUnsentCount s2 := by
-    unfold dadUnsentCount; rw [hs4_eq, hown3, hownl3]
-  have hrs4 : rsBurst s4 = rsBurst s2 := by
-    unfold rsBurst; rw [hs4_eq, hsa3, hsols3]
-  have harp4 : arpBurst s4 = arpBurst s2 := by
-    unfold arpBurst; rw [hs4_eq, hnb3]
-  have holen3_val : s3.owed_len.val = s2.owed_len.val := congrArg UScalar.val holen3
-  have hb42 : linkBurst s4 ≤ linkBurst s2 := by unfold linkBurst; omega
-  have hdr42 : dadRetryRank s4 = dadRetryRank s2 := by
-    unfold dadRetryRank; rw [hs4_eq, hown3, hownl3]
+  have hpr_exec : discovery.Link.prune_owed Mem s s.now = ok s2 := by
+    rw [LinkEffect.prune_owed_eq]
+    rw [hs1_exec, Std.bind_ok, ← hnow1, hexp]
+  rw [hpr_exec, ok.injEq] at hpr
+  subst hpr
   have hdr21 : dadRetryRank s2 = dadRetryRank s1 := by
     unfold dadRetryRank; rw [hs2_eq]
   exact ⟨by omega, by omega⟩

@@ -7,7 +7,7 @@ public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.discovery_Link_replace_pending_reply
+public import FictionetLayerLink.Groups.nd_Nd_resolved
 public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.ARP
@@ -92,13 +92,18 @@ def Link.client
     | some input =>
       if kind = IPV6
       then
-        let (b1, self1) ←
-          discovery.Link.discovery memoryMemoryInst self self.now «from» data
+        let b1 ← Link.ipv6_disabled memoryMemoryInst self
         if b1
-        then ok (fictionet_core.layer.Arrival.Done, self1)
+        then ok (fictionet_core.layer.Arrival.Done, self)
         else
-          ok (fictionet_core.layer.Arrival.Up
-            (fictionet_interface_packets.ToIp.Packet input), self1)
+          let (b2, self1) ←
+            discovery.Link.discovery memoryMemoryInst self self.now «from»
+              data
+          if b2
+          then ok (fictionet_core.layer.Arrival.Done, self1)
+          else
+            ok (fictionet_core.layer.Arrival.Up
+              (fictionet_interface_packets.ToIp.Packet input), self1)
       else
         ok (fictionet_core.layer.Arrival.Up
           (fictionet_interface_packets.ToIp.Packet input), self)

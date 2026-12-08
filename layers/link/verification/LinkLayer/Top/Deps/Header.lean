@@ -198,13 +198,13 @@ local macro "validCfg!" config:term:max : term =>
 theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     {s l h} (rq : fictionet_interface_packets.Frame U32) (hrel : TopRel c s l h) :
     ∃ o, linkLayer.header s rq = ok o ∧
-      (∀ hd, o = .Now hd → hd.len.val ≤ 1514 ∧ hd.least.val ≤ 1514 ∧
+      (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c.station.deviceMtu) ∧
         (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
           out.length - hd.len.val = rq.bytes.val →
           ∃ s' out' es, linkLayer.wrap s now rq out = ok (s', out') ∧
             out'.length = out.length ∧
             out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
-            (Machines.Calls.pad hd.least.val out'.val).length ≤ 1514 ∧
+            (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) ∧
             TopRel c s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
               .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -270,9 +270,10 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       intro now out hout_ge hout_eq
       obtain ⟨s', out', q_step, hwr, hs'_f, inv', hlen', hdrop, hstep, hq_eq⟩ := hwrap now out hout_ge hout_eq
       rw [hq_eq] at hstep inv'
-      have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ 1514 := by
-        rw [Machines.Calls.pad_length, h60]
-        change max 60 out'.length ≤ 1514
+      have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) := by
+        rw [Machines.Calls.pad_length, h60, inv.station_device_mtu_eq]
+        change max 60 out'.length ≤ max 60 (14 + s.device_mtu.val)
+        have := inv.mtu_bounds.2
         rw [hlen']; rw [h14] at hout_ge hout_eq; omega
       let ev := _root_.Link.Calls.Ev.station (.send
         ⟨a.val.map _root_.Link.ofWire, (out.val.drop 14).map _root_.Link.ofWire, rq.tos.val⟩
@@ -359,12 +360,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have progress := scheduled hcond1 unicast fresh hnot1
         have hwake_of_arp : ∀ (st : ArrayLink), st.owed_start.val < 8 → st.owed_len.val ≤ 8 →
             (st.arp_due.val < U64.max ∨ 0 < st.owed_up_len.val) → ∃ w, linkLayer.wake st = ok w ∧ w.val ≠ U64.max := by
-          intro st hst hln hlt
-          obtain ⟨off, w, wake_eval_post⟩ := LinkLayerProgress.wake_eval st hst hln
-          have hw := wake_eval_post.wake_run
-          have hw_eq := wake_eval_post.wake_eq
-          refine ⟨w, hw, ?_⟩
-          rw [hw_eq]
+          intro st _ _ hlt
+          have hw := LinkLayerProgress.wake_eval st
+          refine ⟨_, hw, ?_⟩
           split
           · have := u64_max_nat; intro h0; change (0 : Nat) = _ at h0; omega
           · rename_i noOutput
@@ -419,16 +417,14 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             exact ⟨s3, q3, .owed hpos_o hpr, inv3, ⟨h1, h2.trans addresses2,
               h3.trans neighbours2, h5.trans keep2, h6.trans arpDue2⟩, h2_up.trans up⟩
           · exact ⟨s2, q2, .empty hpos_o, inv2, ⟨now2, addresses2, neighbours2, keep2, arpDue2⟩, h2_up⟩
-        obtain ⟨ready, ready_owed_offset_post⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
-        have hready := ready_owed_offset_post.off_run
-        have settle : LinkEffect.PrepareSettle Mem s' s'.now s' s2 s3 ready :=
-          { advance := hadv', timers := htm, prune := hpr, ready := hready }
+        have settle : LinkEffect.PrepareSettle Mem s' s'.now s' s2 s3 :=
+          { advance := hadv', timers := htm, prune := hpr }
         obtain ⟨s3d, inv3d, ⟨now3d, addresses3d, neighbours3d, -, arpDue3d⟩, h3d_up, hreq_or_lt⟩ : ∃ s3d, StateInv c s3d q3 ∧
             (s3d.now = s'.now ∧ s3d.addresses_len = s'.addresses_len ∧
               s3d.neighbours = s'.neighbours ∧ s3d.keep_ms = s'.keep_ms ∧ s3d.arp_due = s'.arp_due) ∧
             s'.owed_up_len.val ≤ s3d.owed_up_len.val ∧
             LinkEffect.PrepareArp Mem s'.now s3d none s'' := by
-          by_cases hreq_eq : ready = s3.owed_len
+          by_cases hreq_eq : s3.owed_len = 0#usize
           · by_cases hgd : s'.now >= s3.due
             · obtain ⟨len, _, _, _, _, nd_ready_len_post⟩ :=
                 LinkLayerNdWire.nd_ready_len_spec s3 s'.now inv3.own_len_le
@@ -440,39 +436,12 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                   run.due_of settle hreq_eq hgd hrl hlpos hd_ok⟩
             · exact ⟨s3, inv3, h3_arp, h3_up, run.idle_of settle hreq_eq hgd⟩
           · exfalso
-            have hlt_r : ready.val < s3.owed_len.val := by
-              obtain ⟨r', ready_owed_offset_post⟩ := LinkLayerProgress.ready_owed_offset_spec s3 inv3.owed_start_lt inv3.owed_len_le
-              have hr' := ready_owed_offset_post.off_run
-              have hr'_le := ready_owed_offset_post.le
-              rw [hready, ok.injEq] at hr'; subst hr'
-              have : ready.val ≠ s3.owed_len.val := fun e => hreq_eq (UScalar.eq_of_val_eq e); omega
-            have h8 : s3.owed.to_slice.len = 8#usize :=
-              UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s3.owed.property])
-            obtain ⟨idx, hidx, hidx_lt⟩ : ∃ idx : Usize, ring_at s3.owed_start ready s3.owed.to_slice.len = ok idx ∧ idx.val < 8 := by
-              unfold ring_at
-              have hlen_le := inv3.owed_len_le; have hst_lt := inv3.owed_start_lt
-              have h8v : (8#usize).val = 8 := rfl
-              rw [h8]
-              have hadd_le : s3.owed_start.val + ready.val ≤ Usize.max := by
-                clear * - hlen_le hst_lt hlt_r; scalar_tac
-              obtain ⟨s_add, hs_add, hs_addv⟩ := LinkStationSend.ok_of_spec
-                (Usize.add_spec (x := s3.owed_start) (y := ready) hadd_le)
-              rw [hs_add, Std.bind_ok]
-              by_cases hc : s_add >= 8#usize
-              · rw [ite_eq_left_of_eq_true _ _ (eq_true hc)]
-                have hge8 : 8 ≤ s_add.val := hc
-                obtain ⟨d, hd, hdv⟩ := LinkStationSend.ok_of_spec (Usize.sub_spec (x := s_add) (y := 8#usize) (by omega))
-                exact ⟨d, hd, by omega⟩
-              · rw [ite_eq_right_of_eq_false _ _ (eq_false hc)]
-                have hlt8 : s_add.val < 8 := by
-                  have : ¬ (8 ≤ s_add.val) := fun h => hc h
-                  omega
-                exact ⟨s_add, rfl, hlt8⟩
             obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
-              (Slice.index_usize_spec s3.owed.to_slice idx (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact hidx_lt))
+              (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
+                (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact inv3.owed_start_lt))
             obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
             have hn := owed_len_of_post.run
-            cases (run.owed_of settle hreq_eq (mem_owed_ref s3.owed) hidx hitem hn).1
+            cases (run.owed_of settle hreq_eq (mem_owed_ref s3.owed) hitem hn).1
         by_cases hlt_a : s'.now < s3d.arp_due
         · obtain ⟨-, rfl⟩ := hreq_or_lt.quiet_of hlt_a
           apply hwake_of_arp s3d inv3d.owed_start_lt inv3d.owed_len_le
@@ -552,15 +521,17 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           _root_.Link.Calls.Step c qF
             (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) qF := by
         cases (LinkEffect.header_effect Mem s rq _).mp ho with
-        | tooLarge big =>
+        | disabledV6 dis =>
+          obtain ⟨⟨_, h⟩, -⟩ := dis; rw [hhop] at h; cases h
+        | tooLarge _ big =>
           rw [hhop] at big
-          have hgt : rq.bytes.val > 1500 := by
-            have hmtu : MTU.val = 1500 := by simp [MTU]
-            change rq.bytes > MTU at big
+          have hgt : c.deviceMtu < rq.bytes.val := by
+            rw [inv.device_mtu_eq]
+            change rq.bytes > s.device_mtu at big
             scalar_tac
           exact ⟨[], q, .nil rfl, by simp, rfl, rfl, inv, hfresh,
             ⟨Or.inl ⟨rfl, Or.inl ⟨by simp [a.property], hgt⟩⟩, rfl⟩⟩
-        | v6 _ _ hop' _ => rw [hhop] at hop'; cases hop'
+        | v6 _ _ _ hop' _ => rw [hhop] at hop'; cases hop'
         | v4 _ _ hop' send =>
           rw [hhop] at hop'
           cases hop'
@@ -636,7 +607,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     · intro hd heq
       subst heq
       obtain ⟨rfl, hle_mtu, -, -, -, -⟩ := hnow _ rfl
-      have hmtu_le : s.nd.link_mtu.val ≤ 1500 := inv.mtu_bounds.2
+      have hmtu_le : s.nd.link_mtu.val ≤ c.station.deviceMtu := by
+        rw [inv.station_device_mtu_eq]; exact inv.mtu_bounds.2
       refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, hnow_devref _⟩
       intro now out hout_ge hout_eq
       obtain ⟨s1, out', es, q1, wrap_v6_full_post⟩ :=
@@ -692,9 +664,10 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             have h2 : s_d.nd = s.nd := by rw [hsd_eq]
             simpa [rsFields, h2] using h1
         exact solicitAtInv_of_rsFields hw_rs hsol
-      have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ 1514 := by
-        rw [Machines.Calls.pad_length, h60]
-        change max 60 out'.length ≤ 1514
+      have hpad_len : (Machines.Calls.pad MIN_FRAME.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) := by
+        rw [Machines.Calls.pad_length, h60, inv.station_device_mtu_eq]
+        change max 60 out'.length ≤ max 60 (14 + s.device_mtu.val)
+        have := inv.mtu_bounds.2
         rw [hlen']; rw [h14] at hout_ge hout_eq; omega
       obtain ⟨es_all, _, finish_topRel_post⟩ :=
         finish_topRel hrun hkept inv hrun_es (now := now)
@@ -743,7 +716,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok .Later at ho_u
         cases (LinkEffect.header_effect Mem s rq _).mp ho_u with
         | v4 _ _ hop' _ => rw [hhop] at hop'; cases hop'
-        | v6 _ _ hop' send =>
+        | v6 _ _ _ hop' send =>
           rw [hhop] at hop'
           cases hop'
           cases send with

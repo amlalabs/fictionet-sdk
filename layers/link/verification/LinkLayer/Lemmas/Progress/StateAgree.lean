@@ -1,3 +1,4 @@
+import Link.Facts.NdHost
 import LinkLayer.Lemmas.Progress.Deadline
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Station
@@ -47,14 +48,52 @@ structure StateAgree (q₁ q₂ : _root_.Link.Calls.State) : Prop where
   dadFinished_eq : q₁.nd.dadFinished = q₂.nd.dadFinished
   missedDeadline_eq : q₁.nd.missedDeadline = q₂.nd.missedDeadline
   dadRefused_eq : q₁.nd.dadRefused = q₂.nd.dadRefused
+  dadNonce_sent_eq : ∀ o ∈ q₁.nd.own, ∀ d, o.status = .tentative d → d.sent ≠ 0 →
+    q₁.nd.dadNonce o.address = q₂.nd.dadNonce o.address
 
 theorem StateAgree.refl (q : _root_.Link.Calls.State) : StateAgree q q :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    .refl _, .refl _, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl⟩
+    .refl _, .refl _, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl,
+    fun _ _ _ _ _ => rfl⟩
 
 theorem StateAgree.test_eq {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) :
     q₁.nd.test = q₂.nd.test := by
   funext a; simp [_root_.Link.Calls.NdState.test, h.own_eq]
+
+theorem StateAgree.nonce_eq_of_test {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂)
+    {a : Ip6} {d : Dad} (test : q₂.nd.test a = some d) (sent : d.sent ≠ 0) :
+    q₁.nd.dadNonce a = q₂.nd.dadNonce a := by
+  rw [← h.test_eq] at test
+  obtain ⟨o, found, read⟩ := List.exists_of_findSome?_eq_some test
+  split at read
+  · rename_i address
+    cases status : o.status with
+    | assigned _ => rw [status] at read; cases read
+    | tentative d' =>
+      rw [status] at read
+      cases read
+      rw [← address]
+      exact h.dadNonce_sent_eq o found d status sent
+  · cases read
+
+theorem StateAgree.setTest_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂)
+    (a : Ip6) (d : Dad) (nonce : d.sent ≠ 0 → q₁.nd.dadNonce a = q₂.nd.dadNonce a) :
+    StateAgree { q₁ with nd := q₁.nd.setTest a d } { q₂ with nd := q₂.nd.setTest a d } := by
+  refine { h with
+    own_eq := by simp [_root_.Link.Calls.NdState.setTest, h.own_eq]
+    dadNonce_sent_eq := ?_ }
+  intro o member d' status sent
+  simp only [_root_.Link.Calls.NdState.setTest, List.mem_map] at member
+  obtain ⟨old, found, rfl⟩ := member
+  by_cases address : old.address = a
+  · simp only [address, ↓reduceIte] at status ⊢
+    cases oldStatus : old.status with
+    | assigned _ => simp [oldStatus] at status
+    | tentative _ =>
+      simp only [oldStatus, OwnStatus.tentative.injEq] at status
+      exact nonce (by rwa [status])
+  · simp only [address, ↓reduceIte] at status ⊢
+    exact h.dadNonce_sent_eq old found d' status sent
 
 theorem StateAgree.tentative_eq {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) :
     q₁.nd.tentative = q₂.nd.tentative := by
@@ -140,7 +179,8 @@ theorem StateAgree.setEntry_agree {q₁ q₂ : _root_.Link.Calls.State} (h : Sta
       enabled_eq := h.enabled_eq, owedUp_perm := h.owedUp_perm
       ipv6Disabled_eq := h.ipv6Disabled_eq, retransChangedAt_eq := h.retransChangedAt_eq
       dadFinished_eq := h.dadFinished_eq
-      missedDeadline_eq := h.missedDeadline_eq }
+      missedDeadline_eq := h.missedDeadline_eq
+      dadNonce_sent_eq := h.dadNonce_sent_eq }
 
 /-- A retained failure row is outside the agreement, so an observed entry
 agrees exactly as `setEntry` does. -/
@@ -181,7 +221,8 @@ theorem StateAgree.act_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgr
       exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
     ipv6Disabled_eq := h.ipv6Disabled_eq, retransChangedAt_eq := h.retransChangedAt_eq
     dadFinished_eq := h.dadFinished_eq
-    missedDeadline_eq := h.missedDeadline_eq }
+    missedDeadline_eq := h.missedDeadline_eq
+    dadNonce_sent_eq := h.dadNonce_sent_eq }
 
 /-- A neighbor timer's result agrees whichever of two agreeing states it is
 applied to: the terminal-completion guard reads the cache entry and the
@@ -263,15 +304,33 @@ theorem ends_agree {c : _root_.Link.Calls.Config}
       owedUp_perm := by dsimp only; rw [hrep_eq]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
       ipv6Disabled_eq := hdis_val
       retransChangedAt_eq := h.retransChangedAt_eq
-      dadFinished_eq := h.dadFinished_eq, missedDeadline_eq := h.missedDeadline_eq }
+      dadFinished_eq := h.dadFinished_eq, missedDeadline_eq := h.missedDeadline_eq
+      dadNonce_sent_eq := by
+        intro o ho dx hst hsent
+        dsimp only at ho
+        split at ho
+        · have hf := (List.mem_filter.mp ho).2
+          rw [hst] at hf; cases hf
+        · cases v with
+          | pending => rw [hown₁] at ho; exact h.dadNonce_sent_eq o ho dx hst hsent
+          | unique =>
+            rw [hown₁, List.mem_map] at ho
+            obtain ⟨o0, ho0, rfl⟩ := ho
+            by_cases haddr : o0.address = a
+            · simp only [haddr, ↓reduceIte] at hst; cases hst
+            · simp only [haddr, ↓reduceIte] at hst ⊢
+              exact h.dadNonce_sent_eq o0 ho0 dx hst hsent
+          | duplicate =>
+            rw [hown₁, without, List.mem_filter] at ho
+            exact h.dadNonce_sent_eq o ho.1 dx hst hsent }
 
 theorem step_agree_nd {c : _root_.Link.Calls.Config}
     {q₁ q₂ q₁' q₂' : _root_.Link.Calls.State}
     {b : _root_.Link.Bytes} {f : Frame} {t : Nat} {ip : IpFields} {icmp : _root_.Link.Bytes}
-    {out : Outcome} {disableIpv6 : Bool}
+    {out : Outcome} {disableIpv6 declined : Bool}
     (h : StateAgree q₁ q₂)
-    (h1 : _root_.Link.Calls.Step c q₁ (.nd b f t ip icmp out disableIpv6) q₁')
-    (h2 : _root_.Link.Calls.Step c q₂ (.nd b f t ip icmp out disableIpv6) q₂') :
+    (h1 : _root_.Link.Calls.Step c q₁ (.nd b f t ip icmp out disableIpv6 declined) q₁')
+    (h2 : _root_.Link.Calls.Step c q₂ (.nd b f t ip icmp out disableIpv6 declined) q₂') :
     StateAgree q₁' q₂' := by
   replace h1 := LinkStep.nd_iff.mp h1
   obtain ⟨m₁, h1⟩ := h1
@@ -286,7 +345,8 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
   have hm := h.missedAt_eq t hm1 hm2
   cases out with
   | discard =>
-    obtain ⟨-, rfl⟩ := hrest1; obtain ⟨-, rfl⟩ := hrest2
+    obtain rfl := h1.discard_next
+    obtain rfl := h2.discard_next
     exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
                    missedDeadline_eq := hm }
   | routerRedirect => cases hrest1
@@ -299,6 +359,12 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
     obtain ⟨n₂', hacc2, hdis2, rfl⟩ := hrest2
     have hdis_eq : n₁'.ipv6Disabled = n₂'.ipv6Disabled := by
       rw [hdis1, hdis2, h.ipv6Disabled_eq]
+    have observeAgree (addr : _root_.Link.Nd.Ip6) (entry : Option Entry) :
+        StateAgree { q₁ with nd := q₁.nd.observe t addr entry declined }
+          { q₂ with nd := q₂.nd.observe t addr entry declined } := by
+      cases declined
+      · exact h.setObservedEntry_agree t addr entry false
+      · exact h
     have hnd_agree : StateAgree { q₁ with nd := n₁' } { q₂ with nd := n₂' } := by
       cases body with
       | ns target =>
@@ -306,37 +372,80 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
         rw [h.test_eq] at hacc1
         cases ht : q₂.nd.test target with
         | some d =>
-          rw [ht] at hacc1 hacc2; dsimp only at hacc1 hacc2
-          cases hv : (dadOnNs c.loopback ip.src d).2 with
-          | pending =>
-            simp only [hv] at hacc1 hacc2
-            rw [hacc1, hacc2]
-            exact { h with own_eq := by simp [_root_.Link.Calls.NdState.setTest, h.own_eq] }
-          | duplicate =>
-            simp only [hv] at hacc1 hacc2
-            have hset : StateAgree { q₁ with nd := q₁.nd.setTest target (dadOnNs c.loopback ip.src d).1 }
-                                   { q₂ with nd := q₂.nd.setTest target (dadOnNs c.loopback ip.src d).1 } :=
-              { h with own_eq := by simp [_root_.Link.Calls.NdState.setTest, h.own_eq] }
-            exact ends_agree hset hacc1 hacc2 hdis_eq (fun _ => hbf)
-          | unique =>
-            simp only [hv] at hacc1 hacc2
-            have hset : StateAgree { q₁ with nd := q₁.nd.setTest target (dadOnNs c.loopback ip.src d).1 }
-                                   { q₂ with nd := q₂.nd.setTest target (dadOnNs c.loopback ip.src d).1 } :=
-              { h with own_eq := by simp [_root_.Link.Calls.NdState.setTest, h.own_eq] }
-            exact ends_agree hset hacc1 hacc2 hdis_eq (fun hc => by cases hc)
+          rw [ht] at hacc1 hacc2
+          have hd : declined = false := by cases declined <;> simp_all
+          simp only [hd, Bool.false_eq_true, ↓reduceIte] at hacc1 hacc2
+          by_cases hed : c.enhancedDad = true
+          · simp only [hed, ↓reduceIte] at hacc1 hacc2
+            have hnonce_verdict :
+                dadOnNsNonce ip.src (firstNonceSix os) (q₁.nd.dadNonce target) d.sent =
+                dadOnNsNonce ip.src (firstNonceSix os) (q₂.nd.dadNonce target) d.sent := by
+              by_cases hs0 : d.sent = 0
+              · rw [hs0]
+                unfold dadOnNsNonce
+                split
+                · rfl
+                · cases firstNonceSix os <;> cases q₁.nd.dadNonce target <;> cases q₂.nd.dadNonce target <;> simp
+              · rw [h.nonce_eq_of_test ht hs0]
+            rw [hnonce_verdict] at hacc1
+            cases hv : dadOnNsNonce ip.src (firstNonceSix os) (q₂.nd.dadNonce target) d.sent with
+            | pending =>
+              simp only [hv] at hacc1 hacc2
+              rw [hacc1, hacc2]; exact h
+            | duplicate =>
+              simp only [hv] at hacc1 hacc2
+              exact ends_agree h hacc1 hacc2 hdis_eq (fun _ => hbf)
+            | unique =>
+              simp only [hv] at hacc1 hacc2
+              exact ends_agree h hacc1 hacc2 hdis_eq (fun hc => by cases hc)
+          · simp only [hed] at hacc1 hacc2
+            have hset_agree := h.setTest_agree target (dadOnNs c.loopback ip.src d).1 (fun sent =>
+              h.nonce_eq_of_test ht (dadOnNs_sent_eq c.loopback ip.src d ▸ sent))
+            cases hv : (dadOnNs c.loopback ip.src d).2 with
+            | pending =>
+              simp only [hv] at hacc1 hacc2
+              rw [hacc1, hacc2]
+              exact hset_agree
+            | duplicate =>
+              simp only [hv] at hacc1 hacc2
+              exact ends_agree hset_agree hacc1 hacc2 hdis_eq (fun _ => hbf)
+            | unique =>
+              simp only [hv] at hacc1 hacc2
+              exact ends_agree hset_agree hacc1 hacc2 hdis_eq (fun hc => by cases hc)
         | none =>
           rw [ht] at hacc1 hacc2; dsimp only at hacc1 hacc2
           rw [h.assigned_eq] at hacc1
           by_cases ha : q₂.nd.assigned target = true
           · simp only [ha, ↓reduceIte] at hacc1 hacc2
-            rw [hacc1, hacc2]
-            have hse := h.setEntry_agree t ip.src (nsLearn ip.src (_root_.Link.Calls.slla os) (q₂.nd.cache ip.src)) false
-            rw [h.cache_eq]
-            exact { hse with owedNa_perm := hse.owedNa_perm.append_right _ }
-          · simp only [ha] at hacc1 hacc2
+            rw [h.cache_eq, _root_.Link.Calls.NdState.WithObservation] at hacc1
+            rw [_root_.Link.Calls.NdState.WithObservation] at hacc2
+            obtain ⟨_, hacc1⟩ := hacc1
+            obtain ⟨_, hacc2⟩ := hacc2
+            have hse := observeAgree ip.src (nsLearn ip.src (_root_.Link.Calls.slla os) (q₂.nd.cache ip.src))
+            by_cases hkn : c.answerOnlyKnownNs = true
+            · simp only [hkn, ↓reduceIte] at hacc1 hacc2
+              by_cases hu : isUnspecified ip.src = true
+              · simp only [hu, ↓reduceIte] at hacc1 hacc2
+                rw [hacc1, hacc2]
+                exact { hse with owedNa_perm := h.owedNa_perm.append_right _ }
+              · simp only [hu, Bool.false_eq_true, ↓reduceIte] at hacc1 hacc2
+                cases hm : _root_.Link.Calls.nsReplyMac os (q₂.nd.cache ip.src) with
+                | none =>
+                  simp only [hm] at hacc1 hacc2
+                  rw [hacc1, hacc2]
+                  exact hse
+                | some mac =>
+                  simp only [hm] at hacc1 hacc2
+                  rw [hacc1, hacc2]
+                  exact { hse with owedNa_perm := h.owedNa_perm.append_right _ }
+            · simp only [hkn, Bool.false_eq_true, ↓reduceIte] at hacc1 hacc2
+              rw [hacc1, hacc2]
+              exact { hse with owedNa_perm := h.owedNa_perm.append_right _ }
+          · cases declined <;> simp only [ha, Bool.false_eq_true, ↓reduceIte] at hacc1 hacc2
             rw [hacc1, hacc2]; exact h
       | na router sol ov target =>
-        simp only [_root_.Link.Calls.Accepts] at hacc1 hacc2
+        have hd : declined = false := by cases declined <;> simp_all [_root_.Link.Calls.Accepts]
+        simp only [_root_.Link.Calls.Accepts, hd, Bool.false_eq_true, ↓reduceIte] at hacc1 hacc2
         rw [h.test_eq] at hacc1
         cases ht : q₂.nd.test target with
         | some d =>
@@ -356,7 +465,10 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
       | ra hop _ _ lifetime reachable retrans =>
         obtain ⟨s₁, v₁, -, hv1, hbr1⟩ := hacc1
         obtain ⟨s₂, v₂, -, hv2, hbr2⟩ := hacc2
-        have hse := h.setEntry_agree t ip.src (raLearn (_root_.Link.Calls.slla os) (q₂.nd.cache ip.src)) false
+        rw [_root_.Link.Calls.NdState.WithObservation] at hbr1 hbr2
+        obtain ⟨_, hbr1⟩ := hbr1
+        obtain ⟨_, hbr2⟩ := hbr2
+        have hse := observeAgree ip.src (raLearn (_root_.Link.Calls.slla os) (q₂.nd.cache ip.src))
         have hdl : routerUpdate t lifetime (q₁.nd.routers ip.src) =
                    routerUpdate t lifetime (q₂.nd.routers ip.src) := by rw [h.routers_eq]
         have hfull_iff : _root_.Link.Calls.routersFull c q₁.nd t ↔ _root_.Link.Calls.routersFull c q₂.nd t := by
@@ -370,57 +482,35 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
           simp [Variables.parameters, h.linkMtu_eq, h.curHopLimit_eq]
         rcases hbr1 with ⟨hnone1, hpos1, hfull1, hn1'⟩ | ⟨hnot1, hn1'⟩ <;>
         rcases hbr2 with ⟨hnone2, hpos2, hfull2, hn2'⟩ | ⟨hnot2, hn2'⟩
-        · rw [hn1', hn2']
+        · rw [hn1', hn2', h.cache_eq]
           refine
-            { arp_eq := h.arp_eq, addrs4_eq := h.addrs4_eq, dups_eq := h.dups_eq
-              cache_eq := by dsimp only; rw [h.cache_eq]; exact hse.cache_eq
-              since_eq := by dsimp only; rw [h.cache_eq]; exact hse.since_eq
-              sent_eq := by dsimp only; rw [h.cache_eq]; exact hse.sent_eq
-              own_eq := h.own_eq, started_eq := h.started_eq, dadTimes_eq := h.dadTimes_eq, dadRefused_eq := h.dadRefused_eq
+            { hse with
               routers_eq := h.routers_eq
               dest_eq := h.dest_eq
               linkMtu_eq := hmtu, curHopLimit_eq := hhop
               baseReachable_eq := hbase, retransTimer_eq := hret
-              owedNa_perm := h.owedNa_perm
-              owedNs_perm := by dsimp only; rw [h.cache_eq]; exact hse.owedNs_perm
-              nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq
               ras_eq := by dsimp only; rw [h.ras_eq]
-              enabled_eq := h.enabled_eq
               owedUp_perm := by dsimp only; rw [hpar1, hpar0]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
-              ipv6Disabled_eq := h.ipv6Disabled_eq
-              retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq, hret, h.retransTimer_eq]
-              dadFinished_eq := h.dadFinished_eq
-              missedDeadline_eq := h.missedDeadline_eq }
+              retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq, hret, h.retransTimer_eq] }
         · exact (hnot2 ⟨h.routers_eq ▸ hnone1, hpos1, hfull_iff.mp hfull1⟩).elim
         · exact (hnot1 ⟨h.routers_eq.symm ▸ hnone2, hpos2, hfull_iff.mpr hfull2⟩).elim
-        · rw [hn1', hn2']
+        · rw [hn1', hn2', h.cache_eq]
           refine
-            { arp_eq := h.arp_eq, addrs4_eq := h.addrs4_eq, dups_eq := h.dups_eq
-              cache_eq := by dsimp only; rw [h.cache_eq]; exact hse.cache_eq
-              since_eq := by dsimp only; rw [h.cache_eq]; exact hse.since_eq
-              sent_eq := by dsimp only; rw [h.cache_eq]; exact hse.sent_eq
-              own_eq := h.own_eq, started_eq := h.started_eq, dadTimes_eq := h.dadTimes_eq, dadRefused_eq := h.dadRefused_eq
+            { hse with
               routers_eq := by funext x; dsimp only; rw [hdl, h.routers_eq]
               dest_eq := by dsimp only; rw [h.routers_eq, h.dest_eq]
               linkMtu_eq := hmtu, curHopLimit_eq := hhop
               baseReachable_eq := hbase, retransTimer_eq := hret
-              owedNa_perm := h.owedNa_perm
-              owedNs_perm := by dsimp only; rw [h.cache_eq]; exact hse.owedNs_perm
-              nsTimes_eq := h.nsTimes_eq, rs_eq := h.rs_eq
               ras_eq := by dsimp only; rw [h.ras_eq]
-              enabled_eq := h.enabled_eq
               owedUp_perm := by dsimp only; rw [hpar1, hpar0]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
-              ipv6Disabled_eq := h.ipv6Disabled_eq
-              retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq, hret, h.retransTimer_eq]
-              dadFinished_eq := h.dadFinished_eq
-              missedDeadline_eq := h.missedDeadline_eq }
+              retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq, hret, h.retransTimer_eq] }
       | redirect target dest =>
-        simp only [_root_.Link.Calls.Accepts] at hacc1 hacc2
-        rw [hacc1, hacc2, h.cache_eq]
-        have hse := h.setEntry_agree t target (redirectLearn target dest (_root_.Link.Calls.tlla os) (q₂.nd.cache target)) false
+        simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at hacc1 hacc2
+        rw [hacc1.2, hacc2.2, h.cache_eq]
+        have hse := observeAgree target (redirectLearn target dest (_root_.Link.Calls.tlla os) (q₂.nd.cache target))
         exact { hse with dest_eq := by dsimp only; rw [h.dest_eq] }
       | rs =>
-        simp only [_root_.Link.Calls.Accepts] at hacc1 hacc2
+        cases declined <;> simp only [_root_.Link.Calls.Accepts, Bool.false_eq_true, ↓reduceIte] at hacc1 hacc2
         rw [hacc1, hacc2]; exact h
     exact { hnd_agree with
             arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
@@ -434,5 +524,198 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
                     hnd_agree.ipv6Disabled_eq, h.dups_eq]
               · exact h.dups_eq
             missedDeadline_eq := by dsimp only; rw [hnd_agree.missedDeadline_eq, hm] }
+
+/-- Every recorded per-address DAD nonce is a valid 48-bit value and only present
+when enhanced DAD is enabled. -/
+def DadNonceBound (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) : Prop :=
+  ∀ a v, q.nd.dadNonce a = some v → c.enhancedDad = true ∧ v < 2 ^ 48
+
+private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
+    {q q' : _root_.Link.Calls.State} {e : _root_.Link.Calls.Ev}
+    (hb : DadNonceBound c q) (hstep : _root_.Link.Calls.Step c q e q') :
+    DadNonceBound c q' := by
+  cases e with
+  | station _ =>
+    obtain ⟨_, _, _, _, rfl, _, _⟩ := hstep; exact hb
+  | ipv6DisabledDrop _ _ =>
+    replace hstep := LinkStep.ipv6DisabledDrop_iff.mp hstep; obtain rfl := hstep.next; exact hb
+  | tick _ =>
+    obtain ⟨_, _, _, rfl⟩ := hstep; exact hb
+  | arpResolutionFailed _ =>
+    replace hstep := LinkStep.arpResolutionFailed_iff.mp hstep; obtain rfl := hstep.next; exact hb
+  | address4 rq =>
+    cases rq with
+    | install _ => subst hstep; split <;> exact hb
+    | withdraw _ => subst hstep; exact hb
+  | nd _ _ _ _ _ out _ declined =>
+    replace hstep := LinkStep.nd_iff.mp hstep
+    obtain ⟨_, hstep⟩ := hstep
+    have hrest := hstep.outcome
+    cases out with
+    | discard => obtain rfl := hstep.discard_next; exact hb
+    | routerRedirect => cases hrest
+    | accept body os =>
+      obtain ⟨n', hacc, -, rfl⟩ := hrest
+      have observeNonce (t : Nat) (a : Ip6) (e : Option Entry) :
+          (q.nd.observe t a e declined).dadNonce = q.nd.dadNonce := by
+        cases declined <;> rfl
+      have hsame : n'.dadNonce = q.nd.dadNonce := by
+        cases body <;> simp only [_root_.Link.Calls.Accepts] at hacc
+        case rs =>
+          cases declined <;> simp only [Bool.false_eq_true, ↓reduceIte] at hacc
+          rw [hacc]
+        case redirect target destination =>
+          obtain ⟨_, rfl⟩ := hacc
+          exact observeNonce _ _ _
+        case ra hop managed other lifetime reachable retrans =>
+          obtain ⟨_, _, _, _, _, hbranch⟩ := hacc
+          rcases hbranch with ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ <;> exact observeNonce _ _ _
+        case ns target =>
+          cases ht : q.nd.test target with
+          | none =>
+            rw [ht] at hacc
+            by_cases assigned : q.nd.assigned target = true
+            · simp only [assigned, ↓reduceIte, _root_.Link.Calls.NdState.WithObservation] at hacc
+              obtain ⟨_, next⟩ := hacc
+              split at next
+              · split at next
+                · rw [next]; exact observeNonce _ _ _
+                · split at next <;> rw [next] <;> exact observeNonce _ _ _
+              · rw [next]; exact observeNonce _ _ _
+            · cases declined <;> simp [assigned] at hacc
+              rw [hacc]
+          | some d =>
+            rw [ht] at hacc
+            cases dropped : declined
+            · simp only [dropped, Bool.false_eq_true, ↓reduceIte] at hacc
+              split at hacc
+              · cases hv : dadOnNsNonce _ _ _ _ <;> rw [hv] at hacc
+                · rw [hacc]
+                · obtain ⟨_, _, -, rfl⟩ := hacc; rfl
+                · obtain ⟨_, _, -, rfl⟩ := hacc; rfl
+              · cases hv : (dadOnNs _ _ _).2 <;> rw [hv] at hacc
+                · rw [hacc]; rfl
+                · obtain ⟨_, _, -, rfl⟩ := hacc; rfl
+                · obtain ⟨_, _, -, rfl⟩ := hacc; rfl
+            · simp [dropped] at hacc
+        case na router solicited override target =>
+          cases declined <;> simp only [Bool.false_eq_true, ↓reduceIte] at hacc
+          cases ht : q.nd.test target with
+          | none =>
+            rw [ht] at hacc
+            dsimp only at hacc
+            by_cases assigned : q.nd.assigned target = true
+            · rw [ite_eq_left assigned] at hacc
+              rw [hacc]
+            · rw [ite_eq_right assigned] at hacc
+              rw [hacc]
+              rfl
+          | some d =>
+            rw [ht] at hacc; obtain ⟨_, _, -, rfl⟩ := hacc; rfl
+      intro a v hv; exact hb a v (hsame ▸ hv)
+  | na _ _ _ _ _ _ _ _ =>
+    replace hstep := LinkStep.na_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | dropUnresolvedNa _ _ =>
+    replace hstep := LinkStep.dropUnresolvedNa_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | expireUnresolvedAnycastNa _ _ =>
+    replace hstep := LinkStep.expireUnresolvedAnycastNa_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | ns _ _ _ _ _ _ _ _ =>
+    replace hstep := LinkStep.ns_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | nsUnsendable _ _ _ =>
+    replace hstep := LinkStep.nsUnsendable_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | dadNs _ _ _ _ _ _ _ =>
+    replace hstep := LinkStep.dadNs_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | dadEnd _ _ =>
+    replace hstep := LinkStep.dadEnd_iff.mp hstep
+    obtain ⟨_, _, _, hstep⟩ := hstep
+    obtain ⟨_, _, -, hn'⟩ := hstep.ends
+    obtain rfl := hstep.next
+    intro a v hv; exact hb a v (by rw [hn'] at hv; exact hv)
+  | rs _ _ _ _ _ _ =>
+    replace hstep := LinkStep.rs_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | nud _ _ ev =>
+    replace hstep := LinkStep.nud_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next
+    intro a v hv
+    apply hb a v
+    simp only [_root_.Link.Calls.NdState.applyNud] at hv
+    split_ifs at hv
+    · exact hv
+    · cases ev <;> simpa [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act] using hv
+    · cases ev <;> simpa [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act] using hv
+  | resolve _ _ =>
+    replace hstep := LinkStep.resolve_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next
+    intro a v hv; exact hb a v (by simpa [_root_.Link.Calls.NdState.setEntry, _root_.Link.Calls.NdState.act] using hv)
+  | send6 _ _ hop _ _ =>
+    replace hstep := LinkStep.send6_iff.mp hstep
+    obtain ⟨_, hstep⟩ := hstep
+    have hrest := hstep.next
+    dsimp only at hrest
+    by_cases hmc : isMulticast hop = true
+    · simp only [hmc, ↓reduceIte] at hrest; subst hrest; split <;> exact hb
+    · simp only [hmc, Bool.false_eq_true, ↓reduceIte] at hrest
+      obtain ⟨_, _, -, -, -, -, rfl⟩ := hrest; split <;> exact hb
+  | collect _ _ =>
+    replace hstep := LinkStep.collect_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | evict _ _ _ =>
+    obtain ⟨_, read⟩ := LinkStep.evict_iff.mp hstep
+    intro a v hv; exact hb a v (read.frame.2.2 ▸ hv)
+  | retargetNa _ _ _ =>
+    obtain ⟨_, _, _, read⟩ := LinkStep.retargetNa_iff.mp hstep
+    obtain rfl := read.next; exact hb
+  | collectDest _ =>
+    subst hstep; exact hb
+  | collectRouter _ _ =>
+    replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | routerExpires _ _ =>
+    replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | age _ _ _ =>
+    replace hstep := LinkStep.age_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+  | request _ rq _ _ =>
+    obtain ⟨_, _, _, hdisj⟩ := hstep
+    rcases hdisj with ⟨_, _, _, rfl⟩ | ⟨_, _, nonce, hlt, hed, rfl⟩
+    · exact hb
+    · intro a v hv
+      cases rq with
+      | install addr _ _ _ =>
+        dsimp only at hv
+        split at hv
+        · have hne : c.enhancedDad = true := by
+            cases hce : c.enhancedDad
+            · rw [hed hce] at hv; cases hv
+            · rfl
+          exact ⟨hne, (hlt v hv).2⟩
+        · exact hb a v hv
+      | withdraw _ => exact hb a v hv
+  | confirm _ _ =>
+    obtain ⟨_, _, _, hdisj⟩ := hstep
+    rcases hdisj with ⟨_, _, rfl⟩ | ⟨_, rfl⟩ <;> exact hb
+  | queryReport _ _ | queryParameters _ | sendRefused _ _ _ =>
+    obtain ⟨_, rfl⟩ := hstep; exact hb
+  | deviceRefusedSend _ _ _ =>
+    subst hstep; exact hb
+  | deviceRefusedOwn _ dropped =>
+    change _root_.Link.Calls.StepOwn c q dropped q' at hstep
+    cases dropped with
+    | dadNs _ _ =>
+      replace hstep := LinkStepOwn.dadNs_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+    | keep =>
+      rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at hstep
+      subst hstep; exact hb
+    | reply _ _ | request _ _ _ _ _ | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
+      rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at hstep
+      exact step_dadNonce_bound hb hstep
+  | up _ =>
+    obtain ⟨_, _, _, rfl⟩ := hstep; exact hb
+  | bareIpIn _ _ | bareIpOut _ =>
+    obtain ⟨_, rfl, _⟩ := hstep; exact hb
+termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
+
+theorem runs_dadNonce_bound {c : _root_.Link.Calls.Config} {l : List _root_.Link.Calls.Ev}
+    {q : _root_.Link.Calls.State}
+    (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c) (_root_.Link.Calls.Step c) l q) :
+    DadNonceBound c q := by
+  induction hrun with
+  | nil h0 => subst h0; intro a v hv; simp [_root_.Link.Calls.State.initial] at hv
+  | snoc _ hstep ih => exact step_dadNonce_bound ih hstep
 
 end LinkLayerProgress

@@ -35,6 +35,8 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   supportsLifetimes_eq : c.supportsLifetimes = false
   medium : s.medium = .Ip
   receive_limit_eq : s.receive_limit = core.num.Usize.MAX
+  device_mtu_eq : c.deviceMtu = s.device_mtu.val ∧ c.station.deviceMtu = s.device_mtu.val
+  device_mtu_le : s.device_mtu.val ≤ 65535
   clock_eq : q.arp.clock = s.now.val
   arp_table_nil : q.arp.table = []
   arp_owed_nil : q.arp.owed = []
@@ -53,12 +55,12 @@ structure BareIpInv (c : _root_.Link.Calls.Config) (s : ArrayLink)
   nd_owedNs_nil : q.nd.owedNs = []
   nd_enabled_none : q.nd.enabled = none
   nd_rs_nil : q.nd.rs = []
-  nd_ipv6_enabled : q.nd.ipv6Disabled = false
+  nd_ipv6_disabled : q.nd.ipv6Disabled = decide (s.device_mtu.val < 1280)
   nd_not_missed : q.nd.missedDeadline = false
   dups_nil : q.dups = []
-  vars_mtu : q.nd.vars.linkMtu = 1500
+  vars_mtu : q.nd.vars.linkMtu = s.device_mtu.val
   vars_hop : q.nd.vars.curHopLimit = 0
-  s_mtu : s.nd.link_mtu = 1500#u32
+  s_mtu : s.nd.link_mtu = s.device_mtu
   s_hop : s.nd.cur_hop_limit = 0#u8
   s_retrans_pos : 0 < s.nd.retrans_ms.val
   own_len_le : s.nd.own_len.val ≤ 4

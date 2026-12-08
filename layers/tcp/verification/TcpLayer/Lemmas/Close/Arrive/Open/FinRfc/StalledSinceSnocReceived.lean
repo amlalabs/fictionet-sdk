@@ -295,7 +295,7 @@ theorem stalledSince_snoc_received {M : Type} (a : Agreed) (tr : List (Entry M))
       else if stBefore.una != stAfter.una || (x.seg.header.flags.ack && x.d.action == .process && zeroNow) then
         some x.t
       else stalledSince a tr y := by
-  rw [TcpLayerTopTimersUserTimeout.stalledSince_snoc]
+  rw [TcpProtoSpec.stalledSince_append_singleton]
   simp only [proj_snoc_received]
 
 #print axioms TcpLayerTopCloseArriveOpenFinRfc.isDuplicateAck_fin_false

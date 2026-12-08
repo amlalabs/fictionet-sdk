@@ -97,7 +97,7 @@ theorem take_general_syn_sent_unsent_ack_full
     · exact Or.inl (decide_eq_true below)
     · exact Or.inr (decide_eq_true (show row.send.max.val < ack.val by omega))
   have owesReset : Tcp.row_would_owe_reset mem stepped slot sg = ok true := by
-    simpa only [noRst, ackSet, Bool.false_eq_true, ↓reduceIte, outside] using reset
+    simpa only [noRst, ackSet, Bool.false_eq_true, ↓reduceIte, outside, Bool.true_or] using reset
   exact TcpLayerTier1.take_general_reset_queue_full mem tcp start stepped net bytes sy ce
     now effective slot d sg ring clock decode segment admitted find tick readRing full true owesReset
     (fun impossible => by cases impossible)

@@ -14,11 +14,11 @@ def headerKind : ndp.Header → Link.Nd.Kind
   | .Redirect .. => .redirect
 
 theorem uses_option_spec (h : ndp.Header) (kind : U8) :
-    ndp.uses_option h kind = ok ((headerKind h).uses.contains kind.val) := by
+    ndp.uses_option h kind = ok ((headerKind h).usesWithNonce true |>.contains kind.val) := by
   cases h <;>
-    simp [ndp.uses_option, headerKind, Link.Nd.Kind.uses,
+    simp [ndp.uses_option, headerKind, Link.Nd.Kind.usesWithNonce, Link.Nd.Kind.uses,
       Link.Nd.optSourceLinkAddr, Link.Nd.optTargetLinkAddr, Link.Nd.optPrefixInfo,
-      Link.Nd.optRedirectedHeader, Link.Nd.optMtu, UScalar.eq_equiv] <;>
+      Link.Nd.optRedirectedHeader, Link.Nd.optMtu, Link.Nd.optNonce, UScalar.eq_equiv] <;>
     split <;> simp_all [UScalar.eq_equiv, uscalar_mk_val]
 
 end LinkNdOptions

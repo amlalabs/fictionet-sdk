@@ -42,7 +42,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqIsRouter_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqRouters_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
-attribute [local instance] LinkLayerNdCore.instDecidableEqTargetLink_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
 /-- What `neighbour_timer_spec` gives about `s'`, `es`, `q'`. -/
@@ -169,19 +168,18 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             simp [acts, LinkEffect.no_actions_eq, readActions, _root_.Link.Calls.NdState.act]
           rw [hact_eq]; simp only [hsince_eq]
       have hne1 : n.address ≠ 1#u128 := hn_cf.not_loopback (Or.inr (Or.inl hrc))
-      obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
+      obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, _, hinv'⟩ :=
         apply6_spec inv n.address after1 acts discovery.Confirmed.No m hm
           hnz hn_nm
           (fun _ _ _ => hne1)
           ⟨by simp [acts], fun _ => ⟨{ n.entry with reach := .Probe }, rfl, rfl⟩⟩
           (fun _ _ _ _ => by simp [acts])
           (by simp [acts, LinkEffect.no_actions_eq])
-          (fun _ _ _ hall => by
-            have h := hall n hn_mem rfl; rw [hrc] at h
-            rcases h with h | h | h <;> first | (rw [hlive] at h; cases h) | cases h)
           (fun _ nb hnb hna hsame => by rw [huniq nb hnb hna] at hsame; simp [after1, hrc] at hsame)
+          (fun _ _ hall => absurd rfl (hall n hn_mem))
           (fun _ _ hall => absurd rfl (hall n hn_mem)) false
           (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
+      have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
       have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
         unfold discovery.Link.neighbour_timer
         rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
@@ -251,7 +249,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             rw [hact_eq]
         have hne1 : n.address ≠ 1#u128 := by
           apply hn_cf.not_loopback; rw [hrc]; simp
-        obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
+        obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, _, hinv'⟩ :=
           apply6_spec inv n.address (some n.entry) acts discovery.Confirmed.No m hm
             hnz hn_nm
             (fun _ _ _ => hne1)
@@ -259,12 +257,11 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
              fun h => ⟨n.entry, rfl, by simp [acts, sol, hrc] at h ⊢⟩⟩
             (fun _ _ _ _ => hsol_ne)
             (by simp [acts, LinkEffect.no_actions_eq])
-            (fun _ _ _ hall => by
-            have h := hall n hn_mem rfl; rw [hrc] at h
-            rcases h with h | h | h <;> first | (rw [hlive] at h; cases h) | cases h)
             (fun _ nb hnb hna _ => by rw [huniq nb hnb hna]; exact ⟨hwn, hlt3⟩)
+            (fun _ _ hall => absurd rfl (hall n hn_mem))
             (fun _ _ hall => absurd rfl (hall n hn_mem)) false
             (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
+        have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
         have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
           unfold discovery.Link.neighbour_timer
           rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp [hlive])), hrc, hel_t, Std.bind_ok]; simp only [↓reduceIte, hnud, Std.bind_ok, uncurry_apply_pair]
@@ -396,16 +393,17 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
                 frame := rfl,
                 due_le := le_refl _,
                 inv := inv }⟩
-        obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, hinv'⟩ :=
+        obtain ⟨s', es, q', happly, hs'_eq, hpost, hruns, hsil, _, hinv'⟩ :=
           apply6_spec inv n.address none acts discovery.Confirmed.No m hm
             hnz hn_nm
             (fun _ ha => by cases ha)
             ⟨by simp [acts], by simp [acts]⟩
             (fun _ ha => by cases ha)
             (by simp [acts])
-            (fun _ ha => by cases ha)
             (by simp [acts])
+            (fun _ ha => by cases ha)
             (fun _ ha => by cases ha) false (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
+        have hruns := hruns.resolve_right Apply6Refusal.no_proposal
         exact ⟨s', .nud s.now.val (ip6Of n.address) (.retransTimeout 3) :: es, q',
           { run := hnt_of s' happly,
             runs := runs_append (runs_single_step (by
@@ -495,12 +493,12 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
         state_frame_rest
         case owedNdRel => exact hinv_m.owed_nd_rel
         case activeCountLt =>
-          change activeCount c_arr.val < 8; rw [hc_val]
+          change activeCount c_arr.val ≤ 8; rw [hc_val]
           have h1 := activeCount_set s.nd.cache.val place.val n1 (by rw [cache_len_8]; exact hpl)
           rw [hn_el] at h1
           have : activeCount (s.nd.cache.val.set place.val n1) = activeCount s.nd.cache.val :=
             Nat.add_right_cancel h1
-          rw [this]; exact inv.active_count_lt
+          rw [this]; exact inv.active_count_le
         case cacheNodup =>
           intro i j hi hj hij x y hx hy h1nz h2nz
           change c_arr.val[i]? = some x at hx; change c_arr.val[j]? = some y at hy; rw [hc_val] at hx hy
@@ -639,7 +637,7 @@ theorem timers_loop1_ns_unsendable {c : _root_.Link.Calls.Config} {s : ArrayLink
 /-- What `timers_loop1_spec` gives about `s'`, `es`, `q'`. -/
 structure TimersLoop1SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (place : Usize) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
   run : discovery.Link.timers_loop1 Mem s s.now place = ok
-      (s'.medium, s'.receive_limit, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
+      (s'.medium, s'.receive_limit, s'.device_mtu, s'.address, s'.addresses, s'.addresses_len, s'.ipv4_broadcasts, s'.broadcasts_capacity, s'.broadcasts_len,
        s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
        s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
        s'.upward_notices,

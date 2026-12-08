@@ -566,7 +566,7 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
 }
 
 #[test]
-fn unresolved_unicast_na_in_owed_does_not_block_egress() {
+fn a_solicitation_from_an_unresolved_peer_does_not_block_egress() {
     let mut w = World::new(Medium::Ethernet);
     // Complete DAD on both A and B and resolve B's MAC on A via NA.
     w.a.poll(Instant::from_millis(0), &mut w.da, &mut w.sa);
@@ -588,8 +588,8 @@ fn unresolved_unicast_na_in_owed_does_not_block_egress() {
     w.a.poll(Instant::from_millis(1100), &mut w.da, &mut w.sa);
 
     // Now inject a unicast NS from unknown peer C (fe80::99) with NO SLLA option.
-    // Link queues a unicast NA to C with target_link=Resolve (owed_len=1,
-    // ready_owed_offset()=1) and sends an NS for C.
+    // The link starts no resolution for a peer's solicitation and owes C no
+    // answer.
     let c_ip: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0099;
     let mut ns_c = vec![135, 0, 0, 0, 0, 0, 0, 0];
     ns_c.extend_from_slice(&A.to_be_bytes());
@@ -598,8 +598,7 @@ fn unresolved_unicast_na_in_owed_does_not_block_egress() {
     w.a.poll(Instant::from_millis(1200), &mut w.da, &mut w.sa);
     w.log.borrow_mut().clear();
 
-    // While the unresolved NA to C sits in link.owed, send a UDP datagram to
-    // resolved peer B: egress must NOT break early on has_link_owed().
+    // Send a UDP datagram to resolved peer B: egress goes.
     w.sa.get_mut::<udp::Socket<'_>>(uh)
         .send_slice(b"live", (v6(B), 5001))
         .unwrap();
@@ -612,7 +611,7 @@ fn unresolved_unicast_na_in_owed_does_not_block_egress() {
     });
     assert!(
         sent_udp_to_b,
-        "an unresolved unicast NA in link.owed must not block UDP/TCP egress to resolved peers"
+        "a solicitation from an unresolved peer must not block UDP/TCP egress to resolved peers"
     );
 }
 
@@ -716,15 +715,18 @@ fn offer_router_mtu(w: &mut World, mtu: u32) {
 }
 
 #[test]
-fn router_advertisement_mtu_is_capped_by_the_interface() {
+fn router_advertisement_mtu_above_interface_is_ignored() {
     let mut w = World::with_mtu(Medium::Ethernet, 1414);
     w.run(2000, 100);
     let configured = w.a.udp_max_sizes(v6(A), v6(B), 0);
     assert_eq!(configured.1, 1360);
 
     offer_router_mtu(&mut w, 1280);
-    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0).1, 1240);
+    let reduced = w.a.udp_max_sizes(v6(A), v6(B), 0);
+    assert_eq!(reduced.1, 1240);
     offer_router_mtu(&mut w, 1500);
+    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0), reduced);
+    offer_router_mtu(&mut w, 1400);
     assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0), configured);
 }
 
@@ -774,6 +776,36 @@ fn a_router_advertisement_s_mtu_is_used() {
         }
     }
     assert_eq!(small, 1, "the small datagram went");
+}
+
+#[test]
+fn ethernet_refuses_queued_ipv6_datagrams_when_the_link_mtu_disables_ipv6() {
+    for bind_address in [None, Some(v6(A))] {
+        let mut w = World::with_mtu(Medium::Ethernet, 1279 + 14);
+        w.a.set_any_ip(bind_address.is_some());
+        let buffer = || udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 1], vec![0; 1024]);
+        let mut socket = udp::Socket::new(buffer(), buffer());
+        match bind_address {
+            Some(address) => socket.bind((address, 5000)).unwrap(),
+            None => socket.bind(5000).unwrap(),
+        }
+        let handle = w.sa.add(socket);
+        let socket = w.sa.get_mut::<udp::Socket<'_>>(handle);
+        socket.send_slice(b"small", (v6(B), 5001)).unwrap();
+        assert!(!socket.can_send());
+
+        w.settle();
+        assert!(w.sa.get::<udp::Socket<'_>>(handle).can_send());
+        assert!(w.log.borrow().is_empty());
+    }
+}
+
+#[test]
+fn device_mtu_above_the_stack_ceiling_still_constructs_an_interface() {
+    for (medium, mtu) in [(Medium::Ip, 65_536), (Medium::Ethernet, 65_550)] {
+        let mut w = World::with_mtu(medium, mtu);
+        w.settle();
+    }
 }
 
 #[test]

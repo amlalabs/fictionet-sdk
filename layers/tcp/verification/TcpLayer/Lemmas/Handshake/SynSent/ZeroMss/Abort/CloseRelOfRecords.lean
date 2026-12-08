@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Arrive.EchoesUnsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -328,9 +329,13 @@ theorem action_of_actionOk_synSent_synAck (cfg : LocalConfig) (a : Agreed) (p : 
   · rw [ite_eq_left hbad] at h
     exact Or.inr h
   · rw [ite_eq_right hbad] at h
-    rcases h with h | ⟨_, h⟩
-    · exact Or.inl h
-    · exact Or.inr h
+    by_cases hunsent : cfg.checkSynSentTsEcho = true ∧ synSentUnsentEcho cfg p x = true
+    · rw [ite_eq_left hunsent] at h
+      exact Or.inr h
+    · rw [ite_eq_right hunsent] at h
+      rcases h with h | ⟨_, h⟩
+      · exact Or.inl h
+      · exact Or.inr h
 
 /-- The reset `take_general` queues after the row was reset: the closed row's
 marks (`ResetMarks`: TOS 0, no hop limit), `<SEQ=SEG.ACK><CTL=RST>`, matched by
@@ -402,13 +407,15 @@ variable {M Bf Rn Rw Ow : Type}
 set and acceptable (`SND.UNA < SEG.ACK =< SND.NXT`), no RST, a SYN, an effective
 send MSS of zero, and room in the reset ring. -/
 def SynSentZeroSynAckGuard {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
+    (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (time : Nat) (row : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true ∧
   ((decoded.fields.flags &&& arrive.RST) != 0#u8) = false ∧
   ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true ∧
   (∀ ack, seq.lift_seq row.send.una decoded.fields.acknowledgment = ok ack →
-    ((ack <= row.send.iss) || (ack > row.send.max)) = false) ∧
+    (((ack <= row.send.iss) || (ack > row.send.max)) ||
+      TcpEffect.echoesUnsentAt row time
+        (decoded.options.timestamps.map fun ts => (ts.value, ts.echo))) = false) ∧
   arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
