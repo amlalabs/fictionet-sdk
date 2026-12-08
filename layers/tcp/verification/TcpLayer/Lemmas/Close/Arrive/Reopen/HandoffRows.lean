@@ -61,7 +61,7 @@ theorem handoff_floor_after
     (fun _ _ _ _ atTag closes => handoff_prior_donor_current reads donorNamed listenerNamed donorRecord
       listenerRecord listenerAfter otherAfter listenerEntries atTag closes)
     ?_ (AcceptedHandoff.floor_at_new_pair mem run receipt boundary length donorFloor)
-  intro j row inc active i donorId oldClose time oldReceive atTag closes paired chosen
+  intro j row inc active i donorId oldClose time oldReceive atTag closes paired chosen _
   rcases AcceptedHandoff.slot_cases mem run active.1 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨nd, nl, _⟩
   · exact (active.2.1 run.donor_closed).elim
   · rw [AcceptedHandoff.listener_record_id mem run] at paired chosen
