@@ -1256,7 +1256,7 @@ theorem timeWaitSynScope_flags {B E : Type} {row : conn.Conn B E} {seg : arrive.
     (eligible : timeWaitSynScope row seg = true) :
     let flags := TcpProtoSpec.Flags.ofNat seg.flags.val
     flags.syn = true ∧ flags.ack = false ∧ flags.rst = false ∧ flags.fin = false := by
-  have wire := (Bool.and_eq_true.mp eligible).2
+  have wire := (Bool.and_eq_true_iff.mp eligible).2
   simpa only [Bool.and_eq_true, Bool.not_eq_true', and_assoc] using wire
 
 theorem timeWaitSynScope_ack_inactive {B E : Type} {row : conn.Conn B E} {seg : arrive.Seg}

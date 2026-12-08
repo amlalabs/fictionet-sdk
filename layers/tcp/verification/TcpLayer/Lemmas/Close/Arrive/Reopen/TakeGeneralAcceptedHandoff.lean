@@ -350,7 +350,7 @@ theorem accepted_handoff_of_selected
   subst listenerRow
   rw [← offer] at fresh selected
   rw [TcpLayerTier1.may_hand_off_time_wait_eq] at fresh
-  have inScope := (Bool.and_eq_true.mp (Result.ok_injective fresh)).1
+  have inScope := (Bool.and_eq_true_iff.mp (Result.ok_injective fresh)).1
   obtain ⟨syn, noAck, noRst, noFin⟩ := TcpLayerTier1.timeWaitSynScope_flags inScope
   have readFlag (mask : U8) {value : Bool} (read : arrive.has seg.flags mask = ok value) :
       ((seg.flags &&& mask) != 0#u8) = value := by
