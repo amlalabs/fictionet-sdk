@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
 import TcpLayer.Effect.Conn.TimersNone
 
@@ -219,11 +220,11 @@ theorem call_abort_tw_expired
     · rw [hn, hcs'_nm]
       show (if nmId = nmId then pre ++ [TcpLayerTopTimersTickReads.extendMany inc [e1, e2]]
         else cs nmId) = _
-      rw [if_pos rfl, hinc2_eq]
+      simp only [↓reduceIte, hinc2_eq]
     · rw [hcs'_ne n hn]
       show (if n = nmId then pre ++ [TcpLayerTopTimersTickReads.extendMany inc [e1, e2]]
         else cs n) = _
-      rw [if_neg hn]
+      simp only [hn, ↓reduceIte]
   have hinc2_ok : inc2.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) :=
     ⟨net, hnet, hev2, by rw [hinc2_ent]; exact htr2⟩
