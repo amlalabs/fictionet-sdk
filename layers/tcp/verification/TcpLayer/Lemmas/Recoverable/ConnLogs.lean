@@ -119,6 +119,29 @@ theorem incAt_new (pre : List (Inc Message)) (c : Inc Message) (e : Ev Message) 
 def key (p : Inc Message × List (Ev Message)) : Agreed × Pair Address × List (Ev Message) :=
   (p.1.agreed, p.1.pair, p.2)
 
+theorem tsForNewAt_eq_of_current_key {cs cs' : Nat → List (Inc Message)}
+    {L : List (HostEv Message)} {n : Nat}
+    (h : (current (cs' n) (subLog n L).length).map key =
+      (current (cs n) (subLog n L).length).map key) :
+    tsForNewAt cs' L n = tsForNewAt cs L n := by
+  have read (cs₀ : Nat → List (Inc Message)) :
+      tsForNewAt cs₀ L n =
+        (((current (cs₀ n) (subLog n L).length).map key).map
+          (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
+    unfold tsForNewAt
+    generalize current (cs₀ n) (subLog n L).length = cur
+    cases cur <;> rfl
+  rw [read cs', read cs, h]
+
+/-- The handoff donor is read through the same current log key as the record state. -/
+theorem handoffRead_eq_of_current_key {before after : Option (Inc Message × List (Ev Message))}
+    (same : after.map key = before.map key) :
+    after.map (fun p => (p.1.pair, p.1.agreed, entries p.2)) =
+      before.map (fun p => (p.1.pair, p.1.agreed, entries p.2)) := by
+  have read := congrArg (Option.map
+    (fun v : Agreed × Pair Address × List (Ev Message) => (v.2.1, v.1, entries v.2.2))) same
+  simpa only [Option.map_map, Function.comp_def, key] using read
+
 theorem current_cons_ne {a : Inc Message} {l : List (Inc Message)} (hl : l ≠ []) (k : Nat) :
     current (a :: l) k =
       if k < a.own.length then some (a, a.carried ++ a.own.take k) else current l (k - a.own.length) := by

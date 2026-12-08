@@ -118,16 +118,8 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
       have := subLog_take_length_le n L i
       omega
     · rw [hcs'ne n hn]
-  have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n := by
-    intro i n
-    have read (cs₀ : Nat → List (Inc Message)) :
-        tsForNewAt cs₀ (L.take i) n =
-          (((current (cs₀ n) (subLog n (L.take i)).length).map key).map
-            (fun k => timestampOfferNow k.1 (entries k.2.2))).getD false := by
-      unfold tsForNewAt
-      generalize current (cs₀ n) (subLog n (L.take i)).length = cur
-      cases cur <;> rfl
-    rw [read cs', read cs, hcurr i n]
+  have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
+    fun i n => tsForNewAt_eq_of_current_key (hcurr i n)
   have ordinarySuffix : ∀ n y u, HostEv.conn n y ∈ [HostEv.conn nm x] →
       y.ev ≠ .entry (.wire (.closed u .handOff)) := by
     intro n y u member
@@ -140,17 +132,14 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
       (current (cs n) (subLog n (L.take i)).length).map
         (fun p => (p.1.pair, p.1.agreed, entries p.2)) := by
     intro i n _ _ _ _ _
-    have read := congrArg (Option.map
-      (fun v : Agreed × Pair Address × List (Ev Message) => (v.2.1, v.1, entries v.2.2)))
-      (hcurr i n)
-    simpa only [Option.map_map, Function.comp_def, key] using read
+    exact handoffRead_eq_of_current_key (hcurr i n)
   have prefixFrame : ∀ i < L.length, ∀ n ∈ names (L.take i),
       (recordAt cs' (L.take i) n).listening = (recordAt cs (L.take i) n).listening ∧
       tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
     fun i _ n _ => ⟨congrArg (·.listening) (hrecAt i n), htsAt i n⟩
   have nextOk := recReads_extendLast_preserve_init (suf := [HostEv.conn nm x]) hcs hcs'nm
     (by rwa [hcs]) (by rwa [hcs]) hok complete
-    (fun j n y u after old closed _ => by
+    (fun _ n y u _ after old closed _ => by
       rw [List.getElem?_append_right after] at old
       exact (ordinarySuffix n y u (List.mem_of_getElem? old) closed).elim)
     donorFrame prefixFrame

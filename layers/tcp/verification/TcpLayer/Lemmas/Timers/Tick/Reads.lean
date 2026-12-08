@@ -41,7 +41,7 @@ asking the connection's rules only of the final log.
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopRecoverable (total names_append subLog_take_length_le mem_subLog subLog_of_mem
-  current_last linked_congr_last evOk_congr key stateOf_congr)
+  current_last linked_congr_last evOk_congr key stateOf_congr handoffRead_eq_of_current_key)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -85,7 +85,14 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
       p ∈ (stateOf (pre ++ [extendMany c (ys.map (·.ev))]) (total pre + c.own.length + ys.length)
         (awaitsAt nm L)).tcbs →
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
-    (hok : (extendMany c (xs.map (·.ev))).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ x ∈ xs, ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)))
+    (handoffs : HandOffsOk (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))))
+    (hok : (extendMany c (xs.map (·.ev))).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
+        (extendMany c (xs.map (·.ev))))
+      (hostHandedOff (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
+        (extendMany c (xs.map (·.ev)))))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))])) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (csAppend cs nm pre c (xs.map (·.ev))) := by
@@ -128,6 +135,30 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
       have := subLog_take_length_le n L i
       omega
     · rw [hcs'ne n hn]
+  have ordinarySuffix : ∀ n y u, HostEv.conn n y ∈ xs.map (HostEv.conn nm) →
+      y.ev ≠ .entry (.wire (.closed u .handOff)) := by
+    intro n y u member
+    obtain ⟨x, inSuffix, same⟩ := List.mem_map.mp member
+    obtain rfl := (HostEv.conn.inj same).2
+    exact ordinary x inSuffix u
+  have donorFrame : ∀ i n y u, i + 1 < L.length → L[i]? = some (.conn n y) →
+      y.ev = .entry (.wire (.closed u .handOff)) →
+      (current (cs' n) (subLog n (L.take i)).length).map
+        (fun p => (p.1.pair, p.1.agreed, entries p.2)) =
+      (current (cs n) (subLog n (L.take i)).length).map
+        (fun p => (p.1.pair, p.1.agreed, entries p.2)) :=
+    fun i n _ _ _ _ _ => handoffRead_eq_of_current_key (hcurr i n)
+  have prefixFrame : ∀ i < L.length, ∀ n ∈ names (L.take i),
+      (recordAt cs' (L.take i) n).listening = (recordAt cs (L.take i) n).listening ∧
+      tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
+    fun i _ n _ => ⟨congrArg (·.listening) (hrecAt i n), tsForNewAt_eq_of_current_key (hcurr i n)⟩
+  have nextOk := recReads_extendLast_preserve_init (suf := xs.map (HostEv.conn nm)) hcs hcs'nm
+    (by rwa [hcs]) (by rwa [hcs]) hok complete
+    (fun _ n y u _ after old closed _ => by
+      rw [List.getElem?_append_right after] at old
+      exact (ordinarySuffix n y u (List.mem_of_getElem? old) closed).elim)
+    donorFrame prefixFrame
+  rw [hcs'nm] at nextOk
   have htakeL : ∀ i, i ≤ L.length → (L ++ xs.map (HostEv.conn nm)).take i = L.take i :=
     fun i hi => List.take_append_of_le_length hi
   have hgetL : ∀ i, i < L.length → (L ++ xs.map (HostEv.conn nm))[i]? = L[i]? :=
@@ -244,23 +275,18 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
           have hk' : k = total pre + c.own.length + (k - (subLog nm L).length) := by omega
           rw [hk']
           exact incAt_extendMany_new pre c _ _ (by rw [List.length_map]; exact hj)
-      · intro d hd
-        rw [List.mem_append] at hd
-        rcases hd with hd | hd
-        · exact hR9 d (List.mem_append_left _ hd)
-        · simp only [List.mem_singleton] at hd
-          subst hd
-          exact hok
+      · exact nextOk
     · have hnL : n ∈ names L := by
         rcases mem_names_append_map_conn hn with h | h
         · exact h
         · exact absurd h hnn
-      rw [hsub, hcs'ne n hnn]
-      have hne : ¬ nm = n := fun h => hnn h.symm
-      simp only [hne, ↓reduceIte, List.append_nil]
-      exact hrec n hnL
-  · obtain ⟨hev, hopen, huniq, hact, htoListen, htime⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+      have keepLog : subLog n (L ++ xs.map (HostEv.conn nm)) = subLog n L := by
+        rw [hsub]
+        simp [Ne.symm hnn]
+      exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) keepLog
+        (hcs'ne n hnn) complete ordinarySuffix donorFrame prefixFrame
+  · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs⟩
     · -- `EvOk` of every event after the events before it
       intro i e he
       by_cases hi : i < L.length
@@ -399,12 +425,19 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
       p ∈ (stateOf (pre ++ [extendMany c (ys.map (·.ev))]) (total pre + c.own.length + ys.length)
         (awaitsAt nm L)).tcbs →
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
-    (hok : (extendMany c (xs.map (·.ev))).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ x ∈ xs, ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)))
+    (handoffs : HandOffsOk (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))))
+    (hok : (extendMany c (xs.map (·.ev))).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
+        (extendMany c (xs.map (·.ev))))
+      (hostHandedOff (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
+        (extendMany c (xs.map (·.ev)))))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))])) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (csAppend cs nm pre c (xs.map (·.ev))) :=
   hostReads_append_entries_checked hR hnm hcs xs ht hxt hpair hcall
-    (fun _ x h => hevok x (List.mem_of_getElem? h) _ _) hnext htcb hok hre
+    (fun _ x h => hevok x (List.mem_of_getElem? h) _ _) hnext htcb complete ordinary handoffs hok hre
 
 end Step
 
