@@ -82,7 +82,7 @@ theorem arrive_toListen_listen_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (n' : U64) (hn : row.now.val ≤ n'.val) (hn' : n'.val ≤ s'.clock.val)
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some (listenRow { row with now := n' } rs)))
-    (hrs : rs.from_tw = false ∧ rs.saved = none)
+    (hrs : rs.from_tw = false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -95,7 +95,7 @@ theorem arrive_toListen_listen_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     hfits hretRoute hdispatch hchallenge hrecv hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
     n' hn hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
     (listenRow_deferred _ rs)
-    (listenRow_cold { row with now := n' } rs hrs.1 (hRows.cold_mask_sound at_ row hslot)) hat hrs
+    (listenRow_cold { row with now := n' } rs hrs (hRows.cold_mask_sound at_ row hslot)) hat hrs
 
 #print axioms arrive_toListen_listen_step_rel
 

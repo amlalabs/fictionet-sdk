@@ -66,7 +66,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     {rs : conn.ReopenState} {d : Inc Msg} (mask : U8)
     (h0 : SlotInv laws config key cs l clk ro ao i row)
     (hst : row.state = .SynReceived)
-    (hrs : rs.from_tw = false ∧ rs.saved = none)
+    (hrs : rs.from_tw = false)
     (hgen : X.generation = row.generation)
     (hreset : X.reset = row.reset)
     (hclose : X.reports.close = row.reports.close)
@@ -143,7 +143,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       send_max_le_buf := fun h => absurd h hnft
       slot_wf := ?_
       reopen_saved_sync := fun _ _ h => by
-        exact False.elim (Bool.noConfusion (hrs.1.symm.trans h))
+        exact False.elim (Bool.noConfusion (hrs.symm.trans h))
       rto_floor := fun _ _ h => absurd htr h
       persist_floor := fun _ _ h => absurd htp h
       persist_at_una := fun _ _ h => absurd htp h
@@ -229,7 +229,7 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     {rs : conn.ReopenState} {d : Inc Msg}
     (h0 : SlotInv laws config key cs l clk ro ao i row)
     (hst : row.state = .SynReceived)
-    (hrs : rs.from_tw = false ∧ rs.saved = none)
+    (hrs : rs.from_tw = false)
     (hgen : X.generation = row.generation)
     (hreset : X.reset = row.reset)
     (hclose : X.reports.close = row.reports.close)

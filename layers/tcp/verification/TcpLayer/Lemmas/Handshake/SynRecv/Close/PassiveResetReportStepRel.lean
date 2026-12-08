@@ -35,7 +35,6 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Rows
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
-import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
@@ -111,6 +110,10 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (endedRecord : endedInc = TcpLayerTopTimersTickReturnReads.endIncWith inc [.received x m]
       (.report x.t (.abandoned after.reports.abandoned.val)))
     (closedRecord : after.state = .Closed → nextInc = endedInc)
+    (history : TcpLayerTopTimersTickFrameRe.ReincarnationHistory (toHostLog l)
+      (toHostLog [endEv (slotRecordId slot row) inc.pair x m,
+        .queueReport (slotRecordId slot row) x.t (.abandoned after.reports.abandoned.val)])
+      cs cs' (slotRecordId slot row))
     (histories :
       let nm := slotRecordId slot row
       let report := Report.abandoned after.reports.abandoned.val
@@ -231,7 +234,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
       obtain rfl := Option.some.inj reader
       exact TcpLayerTopHandshakeSynRecvEndNextListenSlot.pendingReports_passive_reset nm inc x m row after _
         positive reported prs before nodup (TcpLayerTopCloseReports.noDupSlot_of_pending_match nodup membership) own)
-    pend histories olderEnded unmatched keep
+    pend history histories olderEnded unmatched keep
   have atClock : t = s'.clock.val := by
     change max (callTime now) (form.latest l) = s'.clock.val
     rw [arrivalClock, ← rel.clock_inv.clock_eq]
@@ -322,7 +325,7 @@ theorem passive_reset_listen_slot {M B E W O : Type} {mem : memory.Memory M B E 
     (mask : U8) (changed : Bool) (rs : conn.ReopenState) (reports : conn.Reports)
     (old : SlotInv laws config key cs l clock ro ao i row)
     (state : row.state = .SynReceived)
-    (clean : rs.from_tw = false ∧ rs.saved = none)
+    (clean : rs.from_tw = false)
     (closeReport : reports.close = row.reports.close)
     (advice : newAdvice = false → row.retrans.negative_advice_owed = false) :
     let altered := { row with now := eff, reports := reports, changed := changed }
@@ -345,8 +348,6 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} (octets : Nat)
     (action : x.d.action = .toListen)
-    (endedOk : (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok
-      (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
     (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.received x m, .report x.t (.abandoned octets)]) inc.start.isReopened)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -369,8 +370,8 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
   have ended : TcpProtoSpec.ended after.proto = true := by
     rw [afterProto]
     exact TcpLayerTopHandshakeSynRecvToListen.ended_snoc_toListen _ _ action
-  obtain ⟨net, network, _, trace⟩ := endedOk
-  refine ⟨ended, ⟨net, network, trace, ?_, ?_, fun _ => ended, ?_,
+  obtain ⟨net, network, _, _⟩ := (reads.1 nm named).incOk after member
+  refine ⟨ended, ⟨net, network, ?_, ?_, fun _ => ended, ?_,
     fun _ => Or.inr ended, fun _ => ended, fun _ _ _ _ _ => Or.inr (Or.inr ended),
     fun _ _ _ _ _ _ _ => Or.inr ended⟩, ?_⟩
   · change owedReplies inc.agreed after.proto = []
@@ -425,21 +426,28 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hnew : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
-      TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' d)
-    (saved : TcpLayerTopRowsInvPlus.SavedEst row' (init ++ [endInc inc x m, d])) :
+      TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' d) :
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s'
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) :=
-  have hR' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_hostReads H hR hrel.clock_inv
+  have hR' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_hostReads H hR hRows.handOffs_complete hrel.clock_inv
   have hclk' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_clock H hrel.clock_inv
   have hreop' := TcpLayerTopHandshakeSynRecvEndNextRows.endNext_reopClean H hRows
   ⟨_, hR', TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv H hR hRows (fun _ hnm0 _ hinc0 hend =>
       TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
         (TcpLayerTopHandshakeSynRecvEndNextRows.endNext_listenClean H hRows) hnm0 hinc0 hend),
     TcpLayerTopHandshakeSynRecvEndNextRows.endNext_notBefore H hRows hNB, TcpLayerTopHandshakeSynRecvEndNextRows.endNext_due H hRows hDue,
-    fun hold => (TcpLayerTopRowsInvPlusSteps.endNext_rowsInvPlus H hR ⟨hRows, hold⟩
-      (fun _ hnm0 _ hinc0 hend =>
-        TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
-          (TcpLayerTopHandshakeSynRecvEndNextRows.endNext_listenClean H hRows) hnm0 hinc0 hend) hnew saved).2⟩
+    fun hold => by
+      refine TcpLayerTopRowsInvPlus.recordsInv_step hold H.count H.other
+        (fun n different => by simp [endCs, different]) H.slot H.at_row ?_
+      intro old
+      rw [H.cs_nm] at old
+      rw [TcpLayerTopHandshakeSynRecvEndNextHost.endNext_recId H]
+      rw [show endCs cs (slotRecordId at_ row) init inc x m d (slotRecordId at_ row) =
+        (init ++ [endInc inc x m]) ++ [d] by simp [endCs]]
+      exact TcpLayerTopRowsInvPlus.LastRecords.snoc (hnew old)
+        (fun _ waiting => H.next_state.elim
+          (fun state => by rw [state] at waiting; cases waiting)
+          (fun state => by rw [state] at waiting; cases waiting))⟩
 
 #print axioms endNextStep_recordsStep
 end TcpLayerTopHandshakeSynRecvEndNextCases
