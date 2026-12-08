@@ -67,7 +67,7 @@ theorem tick_preserves_ft_wf {B E : Type}
       c1.idle = row.idle → c1.now.val ≤ now.val →
       BurstRowWf lwE now c2 ∧ rowMssBudget c2 ≤ rowMssBudget row := by
     intro c1 c2 hcl hka1 hut1 hid1 hnow1
-    obtain ⟨_, closed, _, run, shape, _, noneSaved, _, _⟩ :=
+    obtain ⟨_, closed, _, run, shape, _, _, _, _⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM c1
     rw [run] at hcl
     obtain rfl := ok_inj hcl
@@ -76,14 +76,14 @@ theorem tick_preserves_ft_wf {B E : Type}
     · change c1.idle = .Off ↔ c1.keep_alive_ms = seq.FAR ∧ c1.user_timeout_ms = seq.FAR
       rw [hid1, hka1, hut1]
       exact hwf_now.idle_off_iff
-    · simp [rowMssBudget, noneSaved]
+    · simp [rowMssBudget]
   have hi_le : (TcpEffect.tickClock row now).val ≤ now.val := by
     unfold TcpEffect.tickClock
     split <;> first | exact le_refl _ | exact hwf_now.now_le
   match TcpEffect.tick_to_run iR iM eR eM h with
   | .quiet .. =>
     exact ⟨⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
-      hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.reopen_tw, hwf_now.idle_exact, hwf_now.ft,
+      hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.idle_exact, hwf_now.ft,
       hi_le, hwf_now.rto_cap⟩, le_refl _⟩
   | .time_wait_close (close_ok := hcl) .. =>
     exact hclose_wf hcl rfl rfl rfl hi_le
@@ -94,7 +94,7 @@ theorem tick_preserves_ft_wf {B E : Type}
   | .idle_closed (idle_due_ok := hidle_due) .. =>
     have hwf_row0 : BurstRowWf lwE now (TcpEffect.tickOwedRow row now) :=
       ⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
-        hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.reopen_tw, hwf_now.idle_exact, hwf_now.ft,
+        hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.idle_exact, hwf_now.ft,
         hi_le, hwf_now.rto_cap⟩
     obtain ⟨hwf1, _, mss1⟩ :=
       idle_due_preserves_wf iR iM eR eM lwE now _ row' true hwf_row0 hft hidle_due
@@ -103,7 +103,7 @@ theorem tick_preserves_ft_wf {B E : Type}
       (retrans_run := hretrans) (tail_run := htail) .. =>
     have hwf_row0 : BurstRowWf lwE now (TcpEffect.tickOwedRow row now) :=
       ⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
-        hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.reopen_tw, hwf_now.idle_exact, hwf_now.ft,
+        hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.idle_exact, hwf_now.ft,
         hi_le, hwf_now.rto_cap⟩
     obtain ⟨hwf1, hft1, mss1⟩ :=
       idle_due_preserves_wf iR iM eR eM lwE now _ self1 false hwf_row0 hft hidle_due
@@ -123,9 +123,6 @@ theorem tick_preserves_ft_wf {B E : Type}
         fun hi => by rw [hm_eq]; exact hwf1.idle_off_ka (by rw [hm_eq] at hi; exact hi),
         fun hcl => by rw [hm_eq] at hcl; change self1.state = .Closed at hcl; simp [HasFourTuple, hcl] at hft1',
         fun hli => by rw [hm_eq] at hli; change self1.state = .Listen at hli; simp [HasFourTuple, hli] at hft1',
-        fun hsr hftw hact => by
-          rw [hm_eq] at hsr hftw hact
-          exact hwf1.reopen_tw hsr hftw hact,
         ⟨by rw [hm_eq]; exact hwf1.idle_exact.1,
          fun hi => by rw [hm_eq] at hi ⊢; exact hwf1.idle_exact.2.1 hi,
          fun hi => by
@@ -196,7 +193,6 @@ theorem tick_preserves_ft_wf {B E : Type}
         apply UScalar.eq_of_val_eq; simp [conn.Timers.NONE_eq] at wake ⊢; omega
       refine ⟨⟨hwf2.ka_ms_ok, hwf2.ut_ms_ok, hwf2.idle_off_iff, hwf2.idle_off_ka,
         fun hcl => hcl_wake (Or.inl hcl), fun hli => hcl_wake (Or.inr hli),
-        hwf2.reopen_tw,
         ⟨by rw [ht_id]; exact hwf2.idle_exact.1, hwf2.idle_exact.2.1,
         fun hi => by
           have h1 := hwf2.idle_exact.2.2 hi
@@ -216,7 +212,7 @@ theorem tick_preserves_ft_wf {B E : Type}
             a12, a13⟩,
         hwf2.now_le, hwf2.rto_cap⟩, ?_⟩
       have same := rowMssBudget_eq (before := self2)
-        (after := TcpEffect.tickTailRow self2 ackDue settled) rfl rfl rfl
+        (after := TcpEffect.tickTailRow self2 ackDue settled) rfl rfl
       rw [same]
       exact mss2.trans mss1
 

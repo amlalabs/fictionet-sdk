@@ -88,7 +88,7 @@ theorem burstRowWf_mono {Bf Rn : Type}
     (hwf : BurstRowWf lwE c1 row) (hle : c1.val ≤ c2.val) :
     BurstRowWf lwE c2 row :=
   ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-   hwf.reopen_tw, hwf.idle_exact, fun hft => by
+   hwf.idle_exact, fun hft => by
      obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
      exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
    le_trans hwf.now_le hle, hwf.rto_cap⟩
@@ -233,7 +233,6 @@ theorem idle_due_preserves_wf {B E : Type}
     have htw_r : r'.incarnation.tw_at_far = false := by rw [hr'_eq]
     have hnow_r : r'.now = row.now := by rw [hr'_eq]
     have hrto_r : r'.rtt = row.rtt := by rw [hr'_eq]
-    have hreo_r : r'.reopen = rs := by rw [hr'_eq]
     refine ⟨⟨fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
       fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc),
       by rw [show r'.idle = row.idle from hidle_r,
@@ -242,7 +241,6 @@ theorem idle_due_preserves_wf {B E : Type}
       fun _ => by change r'.incarnation.keep_alive_at = _; rw [hka_at_r],
       fun _ => by change r'.incarnation.timers.wake = _; rw [htim_r, conn.Timers.NONE_eq],
       fun hc => (by change r'.incarnation.state = _ at hc; rw [hst] at hc; cases hc),
-      fun hsr _ _ => (by change r'.incarnation.state = _ at hsr; rw [hst] at hsr; cases hsr),
       ⟨by change r'.incarnation.timers.idle.val = min r'.incarnation.keep_alive_at.val r'.incarnation.user_timeout_at.val
           rw [htim_r, hka_at_r, hut_at_r, conn.Timers.NONE_eq]; simp,
        fun _ => ⟨by change r'.incarnation.keep_alive_at = _; exact hka_at_r,
@@ -253,8 +251,7 @@ theorem idle_due_preserves_wf {B E : Type}
       by rw [hnow_r]; exact hwf.now_le,
       fun hc => (by change HasFourTuple r'.incarnation.state at hc; rw [hst] at hc; cases hc)⟩,
       fun hc => (by cases hc), ?_⟩
-    have absent : rs.saved = none := by rw [← rsNone]; rewrite [conn.ReopenState.NONE_eq]; rfl
-    simp [rowMssBudget, hst, hreo_r, absent]
+    simp [rowMssBudget, hst]
   | false =>
     obtain ⟨_, hbranch⟩ := hcl_f rfl
     rcases hbranch with ⟨_, rfl⟩ | ⟨row1, ⟨ka, ut, idle_t, wake_t⟩, hr'_eq, rearmed⟩
@@ -286,7 +283,7 @@ theorem idle_due_preserves_wf {B E : Type}
             rfl, rfl, rfl, rfl, le_refl _⟩
       obtain ⟨stateSame, sendSame, rttSame, cfgSame, settingsSame, idleSame, sackedSame, resendSame,
         endsSame, sumSame, lengthSame, ecnSame, agreedSame, coldSame, earlySame, maskSame,
-        congestionSame, reopenSame, clockSame, kaClock⟩ := frames
+        congestionSame, _, clockSame, kaClock⟩ := frames
       have idleOn : updated.idle = .On := idleSame.trans rearmed.idle_on
       have kaSetting : updated.keep_alive_ms = row.keep_alive_ms :=
         congrArg conn.Settings.keep_alive_ms settingsSame
@@ -318,7 +315,6 @@ theorem idle_due_preserves_wf {B E : Type}
         idle_off_ka := ?_
         closed_wake := ?_
         listen_wake := ?_
-        reopen_tw := ?_
         idle_exact := ?_
         ft := ?_
         now_le := ?_
@@ -338,8 +334,6 @@ theorem idle_due_preserves_wf {B E : Type}
       · intro listen
         rw [stateSame] at listen
         simp [HasFourTuple, listen] at hft
-      · rw [stateSame, reopenSame]
-        exact hwf.reopen_tw
       · exact ⟨rearmed.idle_val, (fun off => by rw [idleOn] at off; cases off), fun _ => ⟨rearmed.keep_alive_val, rearmed.user_timeout_val⟩⟩
       · intro _
         refine ⟨cold, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, kaClock, ?_, checksum, ?_⟩
@@ -364,7 +358,6 @@ theorem idle_due_preserves_wf {B E : Type}
         exact hft
       · apply le_of_eq
         exact rowMssBudget_eq stateSame (congrArg conn.Agreed.send_mss agreedSame)
-          (congrArg conn.ReopenState.saved reopenSame)
 
 theorem retransmit_timeout_idle_ok {B E : Type}
     (row c_res : conn.Conn B E)
@@ -623,7 +616,6 @@ theorem waiting_backoff_preserves_wf {B E : Type}
     idle_off_ka := fun h => (disabled h).1
     closed_wake := fun h => (active (Or.inl h)).elim
     listen_wake := fun h => (active (Or.inr h)).elim
-    reopen_tw := wf.reopen_tw
     idle_exact := ⟨idleRead, fun h => ⟨(disabled h).1, (disabled h).2.1⟩, fun _ => ⟨kaRead, utRead⟩⟩
     ft := fun _ => ⟨cold, iss, start, una, next, sendMax, limit, cfg, boundedNext, floorNext,
       floor, kaFrom, idleOk, checksum, loss⟩
@@ -644,7 +636,7 @@ theorem retransmission_allowed_preserves_wf {B E : Type}
   cases allow
   · rw [(blocked rfl).2]
     refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake,
-      hwf.listen_wake, hwf.reopen_tw, hwf.idle_exact, ?_, hwf.now_le, hwf.rto_cap⟩
+      hwf.listen_wake, hwf.idle_exact, ?_, hwf.now_le, hwf.rto_cap⟩
     intro tuple
     obtain ⟨cold, iss, start, una, next, sendMax, limit, cfg, rtt, floor, minRto, clock, idle, tx, _⟩ := hwf.ft tuple
     exact ⟨cold, iss, start, una, next, sendMax, limit, cfg, rtt, floor, minRto, clock, idle, tx,

@@ -26,7 +26,6 @@ import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Effect.Conn.Constants
-import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Output.RetransmitTimeout
 
@@ -46,106 +45,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstHost
 
-private theorem restored_burst_wf {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    {lwE : PoolProofs.Lawful eR eM} {now : U64}
-    (row : conn.Conn B E) (saved : conn.Incarnation) (mask : U8)
-    (wf : SavedBurstRowWf saved) (clock : row.now.val ≤ now.val)
-    (refresh : conn.Conn.refresh_cold_mask iR iM eR eM
-      (TcpLayerTopTimersTickRto.timeWaitRestoreRow row saved) =
-        ok { TcpLayerTopTimersTickRto.timeWaitRestoreRow row saved with incarnation.cold_mask := mask }) :
-    let restored : conn.Conn B E :=
-      { TcpLayerTopTimersTickRto.timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true }
-    BurstRowWf lwE now restored := by
-  dsimp only
-  let restored : conn.Conn B E :=
-    { TcpLayerTopTimersTickRto.timeWaitRestoreRow row saved with incarnation.cold_mask := mask, changed := true }
-  change BurstRowWf lwE now restored
-  obtain ⟨_, native⟩ := wf.restore
-  have state : restored.state = .TimeWait := rfl
-  have sends : restored.send = saved.send := rfl
-  have sameRtt : restored.rtt = saved.rtt := rfl
-  have cfg : (RttProofs.config restored.rtt_config).Valid := by
-    change (RttProofs.config saved.rtt_config).Valid
-    obtain ⟨tc, run, readback⟩ := ok_of_spec RttProofs.config_default_spec
-    have same : tc = saved.rtt_config := by
-      unfold fictionet_core.rtt.TcpConfig.Insts.CoreDefaultDefault.default fictionet_core.rtt.TcpConfig.DEFAULT at run
-      exact (ok_inj run).symm.trans native.rtt_config.symm
-    rw [← same, readback]
-    simp [RttSpec.Tcp.Config.Valid]
-  have cfgMin : 1000 ≤ restored.rtt_config.minimum.val := by
-    change 1000 ≤ saved.rtt_config.minimum.val
-    rw [native.rtt_config]
-    decide
-  have idleOff : restored.idle = .Off ↔ restored.keep_alive_ms = seq.FAR ∧ restored.user_timeout_ms = seq.FAR := by
-    change (if (row.settings.keep_alive_ms &&& row.settings.user_timeout_ms) = seq.FAR
-      then conn.Idle.Off else .On) = .Off ↔
-      row.settings.keep_alive_ms = seq.FAR ∧ row.settings.user_timeout_ms = seq.FAR
-    by_cases far : (row.settings.keep_alive_ms &&& row.settings.user_timeout_ms) = seq.FAR
-    · simp only [far, ↓reduceIte, true_iff]
-      exact (and_eq_far_iff _ _).mp far
-    · simp only [far, ↓reduceIte, reduceCtorEq, false_iff]
-      exact fun both => far ((and_eq_far_iff _ _).mpr both)
-  have ka : restored.keep_alive_at = seq.FAR := rfl
-  have ut : restored.user_timeout_at = seq.FAR := rfl
-  have idleVal : restored.timers.idle.val = min restored.keep_alive_at.val restored.user_timeout_at.val := by
-    simp [restored, TcpLayerTopTimersTickRto.timeWaitRestoreRow, conn.Conn.timers, ka, ut,
-      conn.Timers.NONE_eq]
-  have nativeKa : keepAliveDeadline restored = seq.FAR.val := by simp [keepAliveDeadline, state]
-  have nativeUt : userTimeoutDeadline restored = seq.FAR.val := by simp [userTimeoutDeadline, state]
-  have cold : ColdTxSound restored := (refresh_cold_mask_coldTx iR iM eR eM _ _ refresh).2
-  have checksum : TxChecksumAndMtuOk restored := native.tx_checksum_mtu
-  have issUna : restored.send.iss.val ≤ restored.send.una.val := by
-    rw [sends, wf.una_max]
-    exact wf.iss_le_max
-  refine {
-    ka_ms_ok := fun _ neq => (neq state).elim
-    ut_ms_ok := fun _ neq => (neq state).elim
-    idle_off_iff := idleOff
-    idle_off_ka := fun _ => ka
-    closed_wake := ?_
-    listen_wake := ?_
-    reopen_tw := ?_
-    idle_exact := ?_
-    ft := ?_
-    now_le := clock
-    rto_cap := fun _ => rto_le_standard_cap saved.rtt_config saved.rtt.rto.val
-      native.rtt_config wf.rto_ceiling }
-  · intro closed
-    rw [state] at closed
-    cases closed
-  · intro listen
-    rw [state] at listen
-    cases listen
-  · intro _ syn _ _
-    rw [state] at syn
-    cases syn
-  · refine ⟨idleVal, fun _ => ⟨ka, ut⟩, fun _ => ?_⟩
-    rw [ka, ut, nativeKa, nativeUt]
-    exact ⟨rfl, rfl⟩
-  · intro _
-    refine ⟨cold, issUna, ?_, ?_, ?_, ?_, ?_, cfg, ?_, ?_, cfgMin, clock, ?_, checksum, ?_⟩
-    · rw [sends, wf.next_max]
-      exact wf.iss_le_max
-    · intro _
-      rw [sends, wf.una_max, wf.next_max]
-    · rw [sends, wf.next_max]
-    · rw [sends, wf.una_max]
-    · rw [sends]
-      exact wf.max_lt
-    · rw [sameRtt]
-      exact wf.rtt_bounded
-    · rw [sameRtt]
-      exact wf.rto_floor
-    · refine ⟨idleVal, ?_, ?_, fun active _ => (active state).elim⟩
-      · change restored.keep_alive_at.val ≤ kaDeadline restored
-        rw [ka, kaDeadline_eq_keepAliveDeadline, nativeKa]
-      · change restored.user_timeout_at.val ≤ utDeadline restored
-        rw [ut, utDeadline_eq_userTimeoutDeadline restored (fun _ => issUna), nativeUt]
-    · intro active _
-      exact (active.2.2 state).elim
-
 theorem retransmit_timeout_preserves_wf {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -161,38 +60,9 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
   have cleared : conn.Conn.clear_limited_transmit iR iM eR eM row = ok before :=
     TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM row
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now row').mp h with
-  | timeWait clear _ _ synRcvd fromTw hasSaved restore =>
+  | listen clear _ _ _ _ listen =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    have savedSome : row.reopen.saved.isSome = true :=
-      Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
-    obtain ⟨sv, saved⟩ := Option.isSome_iff_exists.mp savedSome
-    obtain ⟨mask, run, _, refresh⟩ := TcpLayerTopTimersTickRto.restore_time_wait_refresh_spec
-      iR iM eR eM (TcpLayerRetransmitTimeout.advised before) sv saved
-    unfold arrive.Conn.restore_time_wait_at at restore
-    erw [run, bind_ok] at restore
-    obtain ⟨due, _, restore⟩ := bind_ok_inv restore
-    have savedWf := hwf.reopen_tw synRcvd fromTw saved
-    have restored := restored_burst_wf iR iM eR eM (lwE := lwE) (now := now)
-      (TcpLayerRetransmitTimeout.advised before) sv mask savedWf hwf.now_le refresh
-    cases due
-    · simp only [Bool.false_eq_true, ↓reduceIte] at restore
-      obtain rfl := ok_inj restore
-      refine ⟨restored, (by rintro (finished | finished) <;> cases finished), ?_⟩
-      change sv.agreed.send_mss.val + 0 ≤ rowMssBudget row
-      simp only [rowMssBudget, saved, Option.map_some, Option.getD_some]
-      omega
-    · simp only [↓reduceIte] at restore
-      obtain ⟨_, closed, _, closeRun, closeShape, _, noneSaved, _, _⟩ :=
-        TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
-      rw [closeRun] at restore
-      obtain rfl := ok_inj restore
-      rw [closeShape]
-      refine ⟨stopped_burst_wf (Or.inl rfl) rfl rfl rfl restored.idle_off_iff hwf.now_le,
-        (fun _ => rfl), ?_⟩
-      simp [rowMssBudget, noneSaved]
-  | listen clear _ _ _ _ _ _ listen =>
-    obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    obtain ⟨_, listener, _, run, shape, _, _, _, noneSaved⟩ :=
+    obtain ⟨_, listener, _, run, shape, _, _, _, _⟩ :=
       TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM
         (TcpLayerRetransmitTimeout.advised before)
     rw [run] at listen
@@ -200,17 +70,17 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
     rw [shape]
     refine ⟨stopped_burst_wf (Or.inr rfl) rfl rfl rfl hwf.idle_off_iff hwf.now_le,
       (fun _ => rfl), ?_⟩
-    simp [rowMssBudget, noneSaved]
-  | close clear _ _ _ _ _ _ _ _ _ _ closeRow =>
+    simp [rowMssBudget]
+  | close clear _ _ _ _ _ _ _ _ closeRow =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
-    obtain ⟨_, closed, _, run, shape, _, noneSaved, _, _⟩ :=
+    obtain ⟨_, closed, _, run, shape, _, _, _, _⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
     rw [run] at closeRow
     obtain rfl := ok_inj closeRow
     rw [shape]
     refine ⟨stopped_burst_wf (Or.inl rfl) rfl rfl rfl hwf.idle_off_iff hwf.now_le,
       (fun _ => rfl), ?_⟩
-    simp [rowMssBudget, noneSaved]
+    simp [rowMssBudget]
   | waitingFirst clear _ _ emptyFlight backoff =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     have limited : (before.incarnation.cold_mask.val &&& conn.COLD_TX.val) =
@@ -336,7 +206,6 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
     have settingsRead : updated.settings = row.settings := by change self1.settings = _; rw [hm_eq]
     have idleRead : updated.idle = row.idle := by change self1.idle = _; rw [hm_eq]
     have nowRead : updated.now = row.now := by change self1.now = _; rw [hm_eq]
-    have reopenRead : updated.reopen = row.reopen := by change self1.reopen = _; rw [hm_eq]
     have kaRead : updated.keep_alive_at = row.keep_alive_at := by change self1.keep_alive_at = _; rw [hm_eq]
     have utRead : updated.user_timeout_at = row.user_timeout_at := by change self1.user_timeout_at = _; rw [hm_eq]
     have kaFrom : updated.keep_alive_from = row.keep_alive_from := by change self1.keep_alive_from = _; rw [hm_eq]
@@ -377,7 +246,6 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       idle_off_ka := ?_
       closed_wake := fun hc => (noStop (Or.inl hc)).elim
       listen_wake := fun hl => (noStop (Or.inr hl)).elim
-      reopen_tw := ?_
       idle_exact := ?_
       ft := ?_
       now_le := ?_
@@ -390,8 +258,6 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       exact hwf.idle_off_iff
     · rw [idleRead, kaRead]
       exact hwf.idle_off_ka
-    · rw [hst_out, reopenRead]
-      exact hwf.reopen_tw
     · rw [idleRead, idleTimerRead, kaRead, utRead, hka_d_eq, hut_d_eq]
       exact hwf.idle_exact
     · intro _
@@ -434,7 +300,6 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       rw [cfgCap]
       exact min_le_of_right_le (min_le_left _ _)
     · apply le_of_eq
-      apply rowMssBudget_eq hst_out _ (congrArg conn.ReopenState.saved reopenRead)
-      exact mssFrame
+      exact rowMssBudget_eq hst_out mssFrame
 
 end TcpLayerTopTimersBurstHost

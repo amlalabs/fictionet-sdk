@@ -415,7 +415,6 @@ private theorem plan_row_ready_or_retry {B E : Type}
           rcases hsyn_st.1 with h1 | h1 <;>
             change row.incarnation.state = _ at h1 <;> simp [h1, hnot_lt_old, hiss_eq]
       refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-        hwf.reopen_tw,
         ⟨hwf.idle_exact.1, hwf.idle_exact.2.1, fun hi => by rw [hka_ex, hut_ex]; exact hwf.idle_exact.2.2 hi⟩,
         fun _ => ⟨a1, le_refl _, le_refl _, fun _ => le_refl _, le_refl _, le_refl _, hstart_lt,
           a6, a7, a8, a9, a10, ⟨a11.1, by rw [hka_eq]; exact a11.2.1, by rw [hut_eq]; exact a11.2.2.1, a11.2.2.2⟩,
@@ -427,7 +426,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
       BurstRowWf lwE clk
         { row1 with incarnation.congestion.cwnd := cwnd, incarnation.cc := cc } :=
     ⟨hwf1.ka_ms_ok, hwf1.ut_ms_ok, hwf1.idle_off_iff, hwf1.idle_off_ka,
-      hwf1.closed_wake, hwf1.listen_wake, hwf1.reopen_tw, hwf1.idle_exact, hwf1.ft,
+      hwf1.closed_wake, hwf1.listen_wake, hwf1.idle_exact, hwf1.ft,
       hwf1.now_le, hwf1.rto_cap⟩
   have hbuild_ready : ∀ (r_in : conn.Conn B E) (pl : output.Plan) (i_now : U64),
       BurstRowWf lwE clk r_in →

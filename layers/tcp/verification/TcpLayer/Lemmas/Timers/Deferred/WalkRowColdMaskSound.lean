@@ -598,17 +598,6 @@ theorem rto_le_standard_cap (cfg : fictionet_core.rtt.TcpConfig) (value : Nat)
   rw [← Option.some.inj maximum]
   exact bounded
 
-/-- The saved sequence, RTT, and transmit readbacks used after restoring TIME-WAIT. -/
-structure SavedBurstRowWf (saved : conn.Incarnation) : Prop where
-  iss_le_max : saved.send.iss.val ≤ saved.send.max.val
-  max_lt : saved.send.max.val < seq.LIMIT.val
-  rtt_bounded : (RttProofs.tcp saved.rtt).Bounded
-  rto_floor : 1000 ≤ saved.rtt.rto.val
-  rto_ceiling : saved.rtt.rto.val ≤ 60000
-  una_max : saved.send.una = saved.send.max
-  next_max : saved.send.next = saved.send.max
-  restore : ∃ clock, TcpLayerTopTimersTickSlot.SavedRestoreWf saved clock
-
 theorem kaDeadline_eq_keepAliveDeadline {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     kaDeadline row = keepAliveDeadline row := rfl
 

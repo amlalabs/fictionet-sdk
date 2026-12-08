@@ -402,9 +402,6 @@ structure BurstRowWf {Bf Rn : Type}
   idle_off_ka : row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR
   closed_wake : row.state = .Closed → row.timers.wake = seq.FAR
   listen_wake : row.state = .Listen → row.timers.wake = seq.FAR
-  reopen_tw : ∀ {saved : conn.Incarnation},
-    row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved = some saved →
-    SavedBurstRowWf saved
   idle_exact : row.timers.idle.val = min row.keep_alive_at.val row.user_timeout_at.val ∧
     (row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR ∧ row.user_timeout_at = seq.FAR) ∧
     (row.idle = conn.Idle.On →
@@ -476,32 +473,10 @@ theorem burstRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
       | Off =>
         have impossible := (hde.2.2.1 hi).2.2.symm.trans ho
         cases impossible
-  have hreopen_tw : ∀ {saved : conn.Incarnation},
-      row.state = .SynReceived → row.reopen.from_tw = true → row.reopen.saved = some saved →
-      SavedBurstRowWf saved := by
-    intro saved hsr hftw hsaved
-    have hft_sr : HasFourTuple row.state := by rw [hsr]; trivial
-    obtain ⟨inc, hlast, hmatch, _⟩ := (hft_all hft_sr).matched
-    have hact_inc : ActiveRowInc mem laws s cs l i row inc :=
-      ⟨hslot, (by rw [hsr]; intro hc; cases hc), hlast, hmatch⟩
-    obtain ⟨_, _, old, _, _, hold, _, hbody, -⟩ :=
-      hRows.reopen_saved_sync i row inc hact_inc hftw
-    have equal : saved = old := Option.some.inj (hsaved.symm.trans hold)
-    subst old
-    unfold TcpLayerTopTimersTickSlot.ReopenBody at hbody
-    rcases hbody with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, hiss, hmax, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, hbnd, hrto, hceil, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      huna, hnext, _, _, _, _, _, _, _, native, _⟩
-    exact ⟨Nat.le_of_lt hiss, by omega,
-      hbnd, hrto, hceil, huna, hnext, ⟨_, native⟩⟩
   refine ⟨fun _ _ => ?_, fun _ _ => ?_, hidle_iff, fun hi => (hde.2.2.1 hi).1,
     fun hcl => (hwf.closed hcl).2.1,
     fun hli => (hwf.listener hli).1,
-    hreopen_tw, ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2.1⟩, fun hft => ?_, hnow_le, ?_⟩
+    ⟨hde.1, fun hi => ⟨(hde.2.2.1 hi).1, (hde.2.2.1 hi).2.1⟩, hde.2.2.2.1⟩, fun hft => ?_, hnow_le, ?_⟩
   · rcases hwf.keep_alive_ms_ok with h1 | ⟨h1, _⟩
     · exact Or.inl h1
     · exact Or.inr h1
@@ -534,7 +509,7 @@ theorem walkRow_preserves_wf {Bf Rn : Type}
   · unfold TcpLayerTopTimersDeferred.clrRow
     split
     · refine ⟨hwf.ka_ms_ok, hwf.ut_ms_ok, hwf.idle_off_iff, hwf.idle_off_ka, hwf.closed_wake, hwf.listen_wake,
-        hwf.reopen_tw, hwf.idle_exact, fun hft => ?_, hwf.now_le, hwf.rto_cap⟩
+        hwf.idle_exact, fun hft => ?_, hwf.now_le, hwf.rto_cap⟩
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.ft hft
       refine ⟨fun hct => ?_, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩
       change ((r.cold_mask &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_TX.val) ≠ 0
