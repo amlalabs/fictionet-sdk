@@ -157,14 +157,14 @@ theorem arrive_row_advancing_ack_keeps_pending_fin {B E : Type}
     {original c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends} {now : U64}
     {net : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
-    {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
+    {ce twOffers : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
     (established : c.state = .Established)
     (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
-    (endpoints : ends_of net sourcePort destPort = ok ends)
+    (_endpoints : ends_of net sourcePort destPort = ok ends)
     (run : arrive_row_with iR iM eR eM original key decoded sg bytes net
-      sourcePort destPort ce now = ok (reply, final))
+      sourcePort destPort ce twOffers now = ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -203,8 +203,7 @@ theorem arrive_row_advancing_ack_keeps_pending_fin {B E : Type}
       final.ack_owed = true ∧ final.owes = true ∧ ColdMaskSound final ∧
       final.recv.unacknowledged = core.num.U8.saturating_add c.recv.unacknowledged 1#u8 := by
   rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec iR iM eR eM original c key
-    decoded sg bytes net sourcePort destPort ce now ends ready (Or.inr (Or.inl established))
-    endpoints] at run
+    decoded sg bytes net sourcePort destPort ce twOffers now ready (Or.inr (Or.inl established))] at run
   obtain ⟨sacks, sackLen, marked, afterAck, general, go, _, _, _, ceForward, ceBack⟩ :=
     TcpLayerTopDataGeneralClassifyRun.arrive_open_options_advancing_ack_with_backed_fin
       lwB lwE env established backed liftAck advancing sent run
@@ -229,14 +228,14 @@ theorem arrive_row_advancing_ack_joins_retained_fin {B E : Type}
     {original c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends} {now : U64}
     {net : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
-    {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
+    {ce twOffers : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
     (established : c.state = .Established)
     (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
-    (endpoints : ends_of net sourcePort destPort = ok ends)
+    (_endpoints : ends_of net sourcePort destPort = ok ends)
     (run : arrive_row_with iR iM eR eM original key decoded sg bytes net
-      sourcePort destPort ce now = ok (reply, final))
+      sourcePort destPort ce twOffers now = ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
@@ -276,8 +275,7 @@ theorem arrive_row_advancing_ack_joins_retained_fin {B E : Type}
         TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition ∧
         final.recv_buffer = beforeFin.recv_buffer := by
   rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec iR iM eR eM original c key
-    decoded sg bytes net sourcePort destPort ce now ends ready (Or.inr (Or.inl established))
-    endpoints] at run
+    decoded sg bytes net sourcePort destPort ce twOffers now ready (Or.inr (Or.inl established))] at run
   have backed : ∃ held ∈ boardOf (lwE.view c.early.rows) c.early.len,
       held.2 = c.recv_cold.early_fin.val := by
     obtain ⟨held, member, marker, _⟩ := reaches
@@ -304,14 +302,14 @@ theorem arrive_row_advancing_ack_backed_fin_cases {B E : Type}
     {original c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {ends : conn.Ends} {now : U64}
     {net : fictionet_proto_tcp.segment.Network} {sourcePort destPort : U16}
-    {ce : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
+    {ce twOffers : Bool} {reply : arrive.Reply} {ack position textPosition : U64}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
     (established : c.state = .Established)
     (ready : TcpLayerTopDataGeneralRowWith.rowTick iR iM eR eM original now = ok c)
     (endpoints : ends_of net sourcePort destPort = ok ends)
     (arrival : arrive_row_with iR iM eR eM original key decoded sg bytes net
-      sourcePort destPort ce now = ok (reply, final))
+      sourcePort destPort ce twOffers now = ok (reply, final))
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
     (noSyn : (Flags.ofNat sg.flags.val).syn = false) (hasAck : (Flags.ofNat sg.flags.val).ack = true)
