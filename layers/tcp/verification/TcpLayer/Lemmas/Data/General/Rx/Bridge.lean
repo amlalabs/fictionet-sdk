@@ -173,13 +173,10 @@ theorem passiveSynRetry_of_declined
     have noText : sg.text = 0#usize := UScalar.eq_of_val_eq (by rw [seg.text, empty]; rfl)
     have atIrs := lifted_eq_irs_of_wire nextLow nextHigh irsLe irsNear lifted
       (seg.seq.symm.trans (wire.symm.trans peerSeq))
-    have synState : TcpLayerStateRead.synReceived c.incarnation.state = true := by rw [state]; rfl
-    rw [TcpEffect.retry_passive_syn_eq, ite_eq_left ⟨rfl, mask, noText, atIrs, synState⟩,
-      TcpLayerReturnsToListen.returns_to_listen_eq, bind_ok, listener ⟨listens, original⟩] at declined
-    cases unsent <;> simp only [Bool.false_eq_true, ↓reduceIte] at declined
-    · obtain ⟨⟨paced, checked⟩, _, run⟩ := Library.bind_ok_inv declined
-      exact Bool.noConfusion (Library.ok_pair_inj run).1
-    · exact Bool.noConfusion (Library.ok_pair_inj declined).1
+    cases (TcpEffect.retry_passive_syn_effect iR iM eR eM _ _ _ _ _ _).mp declined with
+    | declined miss =>
+      exact (miss ⟨rfl, mask, noText, atIrs, state,
+        by rw [TcpLayerReturnsToListen.returns_to_listen_eq, listener ⟨listens, original⟩]⟩).elim
 
 theorem SegRel.seq_toNat {sg : arrive.Seg} {s : Segment} (h : SegRel sg s) :
     s.header.seq.toNat = sg.seq.val := by

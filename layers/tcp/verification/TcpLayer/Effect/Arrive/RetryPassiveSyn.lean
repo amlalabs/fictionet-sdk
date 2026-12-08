@@ -17,7 +17,7 @@ variable {B E : Type}
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- The passive retry's guards and the row left by the shared pacing step. -/
-theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
+private theorem retry_passive_syn_eq (row : conn.Conn B E) (seg : arrive.Seg)
     (lifted : U64) (paws unsent : Bool) :
     arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws unsent =
       (if paws = false ∧ seg.flags &&& ~~~(arrive.ECE ||| arrive.CWR) = arrive.SYN ∧
