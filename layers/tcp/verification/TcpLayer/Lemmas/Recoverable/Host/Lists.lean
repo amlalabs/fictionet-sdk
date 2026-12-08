@@ -160,6 +160,42 @@ theorem subLog_take_length_lt_of_conn {L : List (HostEv Message)} {i nm : Nat} {
   conv_rhs => rw [← split, subLog_append]
   simp [subLog]
 
+/-- A quiet extension keeps both host-supplied readings of the connection. -/
+theorem incOk_extendOwn_no_receive {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log suffix : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
+    {nm : Nat} {pre : List (Inc Message)} {c after : Inc Message} {evs : List (Ev Message)}
+    (records : cs nm = pre ++ [c]) (updated : cs' nm = pre ++ [after])
+    (reads : RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)
+      (hostStaleOffer log cs nm) (hostHandedOff log cs nm))
+    (carried : after.carried = c.carried) (agreed : after.agreed = c.agreed)
+    (pair : after.pair = c.pair) (start : after.start = c.start) (own : after.own = c.own ++ evs)
+    (noReceive : ∀ r m, Entry.received r m ∉ entries evs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
+    (ordinary : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (currentFrame : ∀ i n, (current (cs' n) (subLog n (log.take i)).length).map key =
+      (current (cs n) (subLog n (log.take i)).length).map key)
+    (before : after.Ok cfgOf secret tolPpm cfg (hostStaleOffer log cs nm c) (hostHandedOff log cs nm c)) :
+    after.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ suffix) cs' nm after)
+      (hostHandedOff (log ++ suffix) cs' nm after) := by
+  have listeningFrame (i n : Nat) :
+      (recordAt cs' (log.take i) n).listening = (recordAt cs (log.take i) n).listening :=
+    congrArg (·.listening) (stateOf_congr (awaitsAt n (log.take i)) (currentFrame i n))
+  have handed := incOk_replace_handedOff_extendLast (suf := suffix)
+    (tail' := []) records updated (by simp) reads.ownEvents carried agreed pair own
+    reads.incOk before complete ordinary
+    (fun i n _ _ _ _ _ => handoffRead_eq_of_current_key (currentFrame i n))
+    (fun i _ n _ => listeningFrame i n)
+  obtain ⟨net, networkRead, events, trace⟩ := handed
+  have timestamp := timestampOfferOkWith_extendLast_no_recv (suf := suffix)
+    records updated reads.ownEvents carried agreed pair start own noReceive
+    (fun d member => by
+      obtain ⟨_, _, _, oldTrace⟩ := reads.incOk d member
+      exact oldTrace.timestampOfferOk)
+    (fun i _ n _ => ⟨listeningFrame i n, tsForNewAt_eq_of_current_key (currentFrame i n)⟩)
+    trace.timestampOfferOk
+  exact ⟨net, networkRead, events, trace.replace_timestampOfferOk timestamp⟩
+
 /-- If an append installs a different ISS in an existing handoff recipient,
 the new ISS must clear the original donor's sequence floor. -/
 def HandoffIssChange (log : List (HostEv Message)) (cs : Nat → List (Inc Message))

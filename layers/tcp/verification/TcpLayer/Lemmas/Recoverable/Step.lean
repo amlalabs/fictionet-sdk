@@ -77,29 +77,14 @@ theorem incOk_snoc_no_receive {L : List (HostEv Message)} {cs : Nat → List (In
     rw [records] at flattened
     simpa [total] using flattened
   have currentFrame := current_key_csSnoc_prefix records length x.ev
-  have recordFrame (i n : Nat) : recordAt cs' (L.take i) n = recordAt cs (L.take i) n :=
-    stateOf_congr (awaitsAt n (L.take i)) (currentFrame i n)
   have records' : cs' nm = pre ++ [extendLast c x.ev] := by simp [cs', csSnoc]
   have ordinarySuffix : ∀ n y t, HostEv.conn n y ∈ [HostEv.conn nm x] →
       y.ev ≠ .entry (.wire (.closed t .handOff)) := by
     intro n y t member
     obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
     exact ordinary t
-  have handed := incOk_replace_handedOff_extendLast (suf := [HostEv.conn nm x])
-    (tail := [x.ev]) (tail' := []) records records' (by simp) recordReads.ownEvents
-    rfl rfl rfl rfl recordReads.incOk before complete ordinarySuffix
-    (fun i n _ _ _ _ _ => handoffRead_eq_of_current_key (currentFrame i n))
-    (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
-  obtain ⟨net, networkRead, events, trace⟩ := handed
-  have timestamp := timestampOfferOkWith_extendLast_no_recv (suf := [HostEv.conn nm x])
-    records records' recordReads.ownEvents rfl rfl rfl rfl rfl noReceive
-    (fun d member => by
-      obtain ⟨_, _, _, oldTrace⟩ := recordReads.incOk d member
-      exact oldTrace.timestampOfferOk)
-    (fun i _ n _ => ⟨congrArg (·.listening) (recordFrame i n),
-      tsForNewAt_eq_of_current_key (currentFrame i n)⟩)
-    trace.timestampOfferOk
-  exact ⟨net, networkRead, events, trace.replace_timestampOfferOk timestamp⟩
+  exact incOk_extendOwn_no_receive records records' recordReads rfl rfl rfl rfl rfl
+    noReceive complete ordinarySuffix currentFrame before
 
 theorem tagOk_close (p : Pair Address) (t : Nat) (cause : CloseCause) :
     TagOk p (closeTag (Message := Message) t cause) := by
