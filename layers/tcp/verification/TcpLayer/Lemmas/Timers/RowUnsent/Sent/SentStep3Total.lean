@@ -564,15 +564,9 @@ theorem sent_step3_total {Bf Rn : Type}
         · intro h
           unfold coldRx at h ⊢
           have hreo : (match self2.incarnation.state with
-              | .SynReceived => if self2.reopen.from_tw then
-                  { self2.reopen with saved := none, from_tw := false } else self2.reopen
+              | .SynReceived => { self2.reopen with from_tw := false }
               | _ => self2.reopen).from_tw = true → self2.reopen.from_tw = true := by
-            cases self2.incarnation.state <;> dsimp only
-            · exact id
-            · exact id
-            · exact id
-            · by_cases htw : self2.reopen.from_tw <;> simp [htw]
-            all_goals exact id
+            cases self2.incarnation.state <;> simp
           simpa [Bool.or_eq_true] using by
             rcases by simpa [Bool.or_eq_true] using h with
               ((((((((h0 | h1) | h2) | h3) | h4) | h5) | h6) | h7) | h8) | h9
