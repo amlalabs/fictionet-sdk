@@ -2467,18 +2467,23 @@ theorem hostHandedOff_eq_true_iff {log : List (HostEv Message)}
 this incarnation. The prefix is taken from the recipient's own history. -/
 theorem hostHandedOff_listen_prefix {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {c : Inc Message} (handed : hostHandedOff log cs nm c = true) :
-    ∃ k r m, c.own[k]? = some (.entry (.received r m)) ∧ r.d.action = .process ∧
+    ∃ k r m, c.own[k]? = some (.entry (.received r m)) ∧
+      r.seg.isInitialSyn = true ∧ r.d.action = .process ∧
       let pre := c.carried ++ c.own.take k
       ended (proj (entries pre)) = false ∧
         phase c.agreed (proj (entries pre)) = .start ∧ listens pre = true := by
   obtain ⟨nonempty, every⟩ := hostHandedOff_eq_true_iff.mp handed
   obtain ⟨prior, member⟩ := List.exists_mem_of_ne_nil (incPriorLens (cs nm) c) nonempty
-  obtain ⟨_, _, _, _, _, _, y, r, m, k, _, _, _, _, _, _, _, receives, _, _, _, process, _, _,
+  obtain ⟨_, _, _, _, _, _, y, r, m, k, _, _, _, _, _, _, _, receives, _, _, _, process, eligible, _,
     within, own, pre, before, active, starting, listening⟩ :=
     hostHandedOffAtOffset_eq_true_iff.mp (every prior member)
   rw [current_incPriorLens member within, Option.some.injEq, Prod.mk.injEq] at before
   obtain ⟨_, rfl⟩ := before
-  exact ⟨k, r, m, own.trans (congrArg some receives), process, active, starting, listening⟩
+  have syn : r.seg.isInitialSyn = true := by
+    unfold twSynMayReopen at eligible
+    simp only [Bool.and_eq_true] at eligible
+    exact eligible.1.1.2
+  exact ⟨k, r, m, own.trans (congrArg some receives), syn, process, active, starting, listening⟩
 
 theorem hostHandedOffAtOffset_of_own_nil {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm prior : Nat} {c : Inc Message}

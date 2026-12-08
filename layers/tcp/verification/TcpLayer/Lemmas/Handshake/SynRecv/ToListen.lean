@@ -85,6 +85,57 @@ theorem startPrefix_snoc {M : Type} (a : Agreed) (l : List (Ev M)) (e : Ev M)
   rw [hfilt]
   exact List.take_append_of_le_length (getLast_getD_le _ _)
 
+/-- A processed initial SYN ends the LISTEN prefix. Later events cannot
+move the prefix past that SYN. -/
+theorem startPrefix_of_syn_arrival {M : Type} (a : Agreed) (before after : List (Ev M))
+    (r : Rx) (m : RecvMore) (start : phase a (proj (entries before)) = .start)
+    (syn : r.seg.isInitialSyn = true) (process : r.d.action = .process) :
+    startPrefix a (before ++ .entry (.received r m) :: after) = before := by
+  have flag : r.seg.isSyn = true := by
+    exact (Bool.and_eq_true.mp syn).1
+  let through := before ++ [.entry (.received r m)]
+  have peer : (peerSyn (proj (entries through))).isSome = true := by
+    unfold through
+    rw [Uniq.entries_append, Uniq.proj_append]
+    rw [show proj (entries [.entry (.received r m)]) = [.received r] from rfl]
+    unfold peerSyn rxs
+    rw [List.filterMap_append, List.find?_append]
+    cases (List.filterMap Event.rx? (proj (entries before))).find? (fun x => x.seg.isSyn && x.d.action == .process) <;>
+      simp [Event.rx?, flag, process]
+  have pastStart (suffix : List (Ev M)) :
+      phase a (proj (entries (through ++ suffix))) ≠ .start := by
+    rw [Uniq.entries_append, Uniq.proj_append]
+    intro impossible
+    have hs := Uniq.phase_eq_start_iff a (proj (entries through) ++ proj (entries suffix))
+    rw [impossible] at hs
+    have hs' := Uniq.isStartPhase_prefix (p := proj (entries through)) (q := proj (entries suffix)) hs.symm
+    have none := (Bool.and_eq_true.mp hs').1
+    cases seen : peerSyn (proj (entries through)) <;> simp [seen] at none peer
+  have fixed : startPrefix a before = before := by
+    unfold startPrefix
+    rw [List.range_succ, List.filter_append]
+    simp [start]
+  have throughFixed := startPrefix_snoc a before (.entry (.received r m)) (by simpa only [List.append_nil, through] using pastStart [])
+  rw [show before ++ .entry (.received r m) :: after = through ++ after by simp [through, List.append_assoc]]
+  induction after using List.reverseRecOn with
+  | nil => simpa [through, fixed] using throughFixed.trans fixed
+  | append_singleton tail event ih =>
+    rw [← List.append_assoc, startPrefix_snoc _ _ _ (by
+      simpa only [List.append_assoc] using pastStart (tail ++ [event])), ih]
+
+/-- A completed host handoff preserves the recipient's actual LISTEN history
+up to the accepted SYN. -/
+theorem handoff_startPrefix_listens {M : Type} {log : List (HostEv M)} {cs : Nat → List (Inc M)}
+    {nm : Nat} {c : Inc M} (handed : hostHandedOff log cs nm c = true) :
+    listens (startPrefix c.agreed c.log) = true := by
+  obtain ⟨k, r, m, got, syn, process, _, start, listening⟩ := hostHandedOff_listen_prefix handed
+  obtain ⟨within, atSyn⟩ := List.getElem?_eq_some_iff.mp got
+  have logSplit : c.log = (c.carried ++ c.own.take k) ++ .entry (.received r m) :: c.own.drop (k + 1) := by
+    unfold Conn.log
+    rw [List.append_assoc, ← atSyn, ← List.drop_eq_getElem_cons within, List.take_append_drop]
+  rw [logSplit, startPrefix_of_syn_arrival _ _ _ _ _ start syn process]
+  exact listening
+
 /-- An arrival after which the log is no longer in `Phase.start` does not
 change what a return to LISTEN carries. -/
 theorem listenCarried_snoc_rx {M : Type} (a : Agreed) (l : List (Ev M)) (x : Rx) (m : RecvMore)
