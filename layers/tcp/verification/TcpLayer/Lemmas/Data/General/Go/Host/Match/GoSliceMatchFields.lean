@@ -276,7 +276,7 @@ theorem go_slice_match_fields
   have hle := (hwf.connected hft).next_le_edge
   have hedge := (hwf.connected hft).edge_lt_limit
   have hroom := (hwf.connected hft).window_storage
-  obtain ⟨_, _, _, _, _, _, _, _, _, retransTail, _, _, _, _, _, _, _, ackTail, _, storageFrame, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, retransTail, _, _, _, _, _, _, _, ackTail, _, _, storageFrame, _⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
       hkf1 hrfin hgeometry hfin hverd hbytes

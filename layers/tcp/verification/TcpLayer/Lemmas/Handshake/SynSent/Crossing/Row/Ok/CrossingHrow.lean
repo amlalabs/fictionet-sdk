@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.Agree
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -36,39 +37,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingRowOk
 
-private theorem agree_invalid_ack_at {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
-    (stamps : Option (U32 × U32)) (sack : fictionet_proto_tcp.segment.Permitted) (shift : U8)
-    (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack shift = ok c') :
-    c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at := by
-  unfold arrive.Conn.agree at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨b0, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _, _, rc, _⟩, hts, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  iterate 5 (obtain ⟨_, -, h⟩ := bind_ok_inv h)
-  obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  iterate 3 (obtain ⟨_, -, h⟩ := bind_ok_inv h)
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' h
-  cases b0
-  · simp only [Bool.false_eq_true, ↓reduceIte] at hts
-    obtain ⟨-, -, -, e4, -⟩ := by simpa only [Prod.mk.injEq] using ok_inj hts
-    subst e4; rfl
-  · simp only [↓reduceIte] at hts
-    cases stamps with
-    | none =>
-      obtain ⟨-, -, -, e4, -⟩ := by simpa only [Prod.mk.injEq] using ok_inj hts
-      subst e4; rfl
-    | some p =>
-      obtain ⟨_, _⟩ := p
-      obtain ⟨-, -, -, e4, -⟩ := by simpa only [Prod.mk.injEq] using ok_inj hts
-      subst e4; rfl
-
 /-- The native crossing run keeps every part of the SYN-SENT row outside
 `crossingChanged` (the run is on the row at the arrival clock, no earlier
 than the row's). -/
@@ -95,7 +63,7 @@ theorem crossing_hrow {B E : Type}
   rw [harr] at harr'
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have fr := agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree
-  have finv := agree_invalid_ack_at bR bM eR eM _ _ _ _ _ _ _ hagree
+  have finv := TcpEffect.agree_invalid_ack_at bR bM eR eM hagree
   obtain ⟨c2', ha, -, -, hends2, hbnd2, hop2, hre2, hnow2, -, -, -, -, -, -, hsnd2, hrcv2, -,
       htm2, -, hecn2, -, -, -, -, -, -, -, -, hsb2, hrb2, hearly2⟩ :=
     TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM

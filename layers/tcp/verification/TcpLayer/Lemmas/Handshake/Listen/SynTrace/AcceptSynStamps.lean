@@ -789,8 +789,9 @@ theorem accept_syn_invalid_ack_at {B E : Type}
       (offerSynWindow := offer) .. =>
     obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offer
     obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ refresh
-    exact (TcpEffect.agree_invalid_ack_at bR bM eR eM agree).trans
-      (TcpEffect.start_sending_invalid_ack_at bR bM eR eM sending)
+    have initial := TcpEffect.start_sending_invalid_ack_at bR bM eR eM sending
+    have kept := TcpEffect.agree_invalid_ack_at bR bM eR eM agree
+    exact kept.trans initial
 
 #print axioms accept_syn_with_estimator_spec
 #print axioms accept_syn_retrans_and_repair

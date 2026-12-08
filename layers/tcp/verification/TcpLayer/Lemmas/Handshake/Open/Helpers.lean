@@ -461,7 +461,8 @@ theorem open_active_invalid_ack_at {B E : Type}
   match (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
   | .opened (startSending := sending) (refreshColdMask := refresh) .. =>
     obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ refresh
-    exact TcpEffect.start_sending_invalid_ack_at bR bM eR eM sending
+    have initial := TcpEffect.start_sending_invalid_ack_at bR bM eR eM sending
+    exact initial
 
 theorem open_passive_refusal_spec {B E : Type} (c : conn.Conn B E) :
     ∃ o, user.Conn.open_passive_refusal c = ok o ∧

@@ -254,49 +254,35 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
       cases hv : x.d.verdict <;> simp_all [F.checks.2.1]
     have hact_f : (x.d.action == .process || x.d.action == .reopen || x.d.action == .replyRst) = false := by
       rw [L.act]; rfl
-    have helig : invalidAckPaceEligible (tcpLocalConfigOf rb' k') a' inc.proto x = x.d.inWindow := by
-      unfold invalidAckPaceEligible
+    have eligible (rb : Usize) (key : Std.Array U8 32#usize) :
+        invalidAckPaceEligible (tcpLocalConfigOf rb key) a' inc.proto x = x.d.inWindow := by
       have hzw : zeroWindowAllowed x = false := by unfold zeroWindowAllowed; simp [hsyn]
       have hrst := F.checks.2.2
-      have h5961 : (tcpLocalConfigOf rb' k').rfc5961Syn = true := rfl
+      have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
+      unfold invalidAckPaceEligible
       cases hinw : x.d.inWindow <;>
-        simp [hph', htw', hact_f, hrst, hvr, hvm, hzw, hsyn, hpass, h5961, hinw]
-    have hsync0 := hm.invalid_ack_sync hft rb' k'
-    rw [TcpLayerTopAgreedSameEventTrace.invalidAckAt_agreed (tcpLocalConfigOf rb' k') inc.agreed a' L.same] at hsync0
+        simp [hph', htw', hact_f, hrst, hvr, hvm, hzw, hsyn, relistens, hpass, h5961, hinw]
     rw [crossingInc_proto]
     change match invalidAckAt (tcpLocalConfigOf rb' k') a' (inc.proto ++ [.received x]) with
       | none => (finalRow row eff k).incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => (finalRow row eff k).incarnation.recv_cold.invalid_ack_at.val = t
-    dsimp only [finalRow]
-    rw [TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
-    simp only [TcpProtoSpec.invalidAckAtStep, helig]
-    have hwp : TcpEffect.invalidAckWithinPace ({ row with now := eff } : conn.Conn Bf Rn) =
-        TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb' k') a' inc.proto eff.val := by
-      have h1 := TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff }) (inc := inc)
-        hm.invalid_ack_sync hft F.eff_lt_far rb' k' rfl
-      rw [h1]
-      unfold TcpProtoSpec.invalidAckPaced
-      rw [TcpLayerTopAgreedSameEventTrace.invalidAckAt_agreed (tcpLocalConfigOf rb' k') inc.agreed a' L.same]
-    rw [F.inv_at_eq]
-    cases hinw : x.d.inWindow
-    · simp only [Bool.false_eq_true, Bool.false_and, ↓reduceIte]
-      exact hsync0
-    · simp only [Bool.true_and, ↓reduceIte, hwp]
-      cases hprev : invalidAckAt (tcpLocalConfigOf rb' k') a' inc.proto with
-      | none =>
-        have hnp : TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb' k') a' inc.proto eff.val = false := by
-          unfold TcpProtoSpec.invalidAckPaced; rw [hprev]; rfl
-        rw [hnp, F.xt]; rfl
-      | some at_ =>
-        rw [hprev] at hsync0
-        have hprev' : TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb' k') a' inc.proto eff.val =
-            (decide (at_ ≤ eff.val) && decide (eff.val - at_ < 500)) := by
-          unfold TcpProtoSpec.invalidAckPaced; rw [hprev]; rfl
-        rw [F.xt, hprev']
-        cases hc : (decide (at_ ≤ eff.val) && decide (eff.val - at_ < 500))
-        · simp only [hc, Bool.not_false, ↓reduceIte, Bool.false_eq_true]
-        · simp only [hc, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          exact hsync0
+    exact TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
+      (row' := finalRow row eff k) (inc := { inc with agreed := a' })
+      (fun four rb key => by
+        change match invalidAckAt (tcpLocalConfigOf rb key) a' inc.proto with
+          | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
+          | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
+        rw [← TcpLayerTopAgreedSameEventTrace.invalidAckAt_agreed (tcpLocalConfigOf rb key) inc.agreed a' L.same]
+        exact hm.invalid_ack_sync four rb key)
+      hft F.eff_lt_far F.xt
+      (fun rb key => by
+        change (finalRow row eff k).incarnation.recv_cold.invalid_ack_at =
+          if invalidAckPaceEligible (tcpLocalConfigOf rb key) a' inc.proto x &&
+              !TcpEffect.invalidAckWithinPace ({ row with now := eff } : conn.Conn Bf Rn) then eff
+          else row.incarnation.recv_cold.invalid_ack_at
+        rw [eligible rb key]
+        exact F.inv_at_eq)
+      rb' k'
 
 end
 

@@ -35,7 +35,7 @@ entries (`estBurst`: an RTT sample, the congestion values, an urgent
 report), and from then on the log is read under the `Agreed` the peer's
 `<SYN,ACK>` fixes (`synAckInc`).
 
-`synAck_fieldKept`: each of the 16 fields `synAckKept` lists holds of the
+`synAck_fieldKept`: each field `synAckKept` lists holds of the
 new record for every row it held of before (`FieldKept`), given the facts
 of the SYN-SENT log the old row's match and the trace give: no segment
 processed yet (`NoProc`), no passive OPEN in force, no FIN of ours sent, the
@@ -222,7 +222,7 @@ theorem ackedStreamOffset_synAck {a a' : Agreed} {p : List Event} {x : Rx}
   rw [hafter]
   simp [hs, hak, hnxt, hsa, hiss, lt32_succ, le32, sub_succ_toNat]
 
-/-! ## The 16 kept fields -/
+/-! ## Kept fields -/
 
 /-- The fields `synAckKept` lists hold of the record after the `<SYN,ACK>`
 for every row they held of before. -/
@@ -269,7 +269,7 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
     or_false] at hf
   intro Bf Rn bR bM eR eM lwB lwE row h
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl
   · -- in_names
     simp only [Fld.holds] at h ⊢
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
@@ -343,14 +343,9 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
   · -- invalid_ack_sync
     simp only [Fld.holds] at h ⊢
     intro hft rb k
-    have hps_none : peerSyn inc.proto = none := by
-      unfold peerSyn; rw [List.find?_eq_none]
-      intro r hr; simp [hnp r hr]
-    have h0 := h hft rb k
-    rw [TcpLayerTopInv.invalidAckAt_of_peerSyn_none _ _ _ hps_none] at h0
-    rw [synAckInc_proto, synAckInc_agreed,
-      TcpLayerTopInv.invalidAckAt_snoc_of_peerSyn_none _ _ _ _ hps_none]
-    exact h0
+    rw [synAckInc_proto, synAckInc_agreed, TcpLayerTopInv.invalidAckAt_snoc_agreed_of_peerSyn_none _ inc.agreed _ _ _
+      (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp)]
+    exact h hft rb k
 
 end TcpLayerTopHandshakeSynSentEstKept
 

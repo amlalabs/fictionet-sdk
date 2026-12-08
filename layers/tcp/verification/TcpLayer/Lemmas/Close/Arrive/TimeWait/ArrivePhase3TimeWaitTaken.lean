@@ -1901,7 +1901,7 @@ theorem arrive_phase3_timeWait_stale_taken
               ↓reduceIte, Bool.true_and, Bool.not_true, reduceCtorEq, false_and, true_and,
               hh, twReopenOk, or_self, or_false, false_or] at hactOk
             split_ifs at hactOk <;>
-              simp_all [SyncedActionOk, ChallengeOk, phase', xSyn, xRst, quietRead.2.2.1, silent]
+              simp_all [SyncedActionOk, ChallengeOk, relistens, phase', xSyn, xRst, quietRead.2.2.1, silent]
         simp [hhonor]
     intro rb k
     rw [congrArg (·.invalid_ack_at) step.pres.recv_cold,
