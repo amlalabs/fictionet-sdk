@@ -368,9 +368,9 @@ private theorem hostIdxOfSub_insert_non_conn (nm : Nat) (pre post : List (HostEv
       (hostIdxOfSub nm (pre ++ post) k).map (fun i => if i < pre.length then i else i + 1) := by
   induction pre generalizing k with
   | nil =>
-    cases he with
-    | conn n x => exact absurd rfl (hnc n x)
-    | closed .. | listen .. | ignored .. | discarded .. | refused .. =>
+    match he with
+    | .conn n x => exact absurd rfl (hnc n x)
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. =>
       simp only [List.nil_append, List.singleton_append, List.length_nil, Nat.not_lt_zero,
         ↓reduceIte, hostIdxOfSub]
   | cons a rest ih =>
@@ -386,12 +386,12 @@ private theorem hostIdxOfSub_insert_non_conn (nm : Nat) (pre post : List (HostEv
         · simp [lt, Nat.succ_lt_succ lt]
         · have shifted : ¬ i + 1 < rest.length + 1 := by omega
           simp [lt, shifted]
-    cases a with
-    | conn n x =>
+    match a with
+    | .conn n _ =>
       cases k <;> by_cases same : n = nm <;>
         simp only [List.cons_append, List.length_cons, hostIdxOfSub, same, ↓reduceIte,
           Option.map_some, Nat.zero_lt_succ] <;> first | rfl | apply next
-    | closed .. | listen .. | ignored .. | discarded .. | refused .. =>
+    | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. =>
       simpa only [List.cons_append, List.length_cons, hostIdxOfSub] using next k
 
 /-- A host-only event keeps the offer read at each original connection arrival. -/
@@ -409,6 +409,7 @@ theorem hostStaleOffer_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post :
   · cases evIdxOfEntry c.own (entryIdx - (entries c.carried).length) with
     | none => rfl
     | some ownIndex =>
+      dsimp only
       rw [hostIdxOfSub_insert_non_conn nm pre post he hnc]
       cases hostIdxOfSub nm (pre ++ post) (prior + ownIndex) with
       | none => rfl
