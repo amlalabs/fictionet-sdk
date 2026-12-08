@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable TcpLayerTopHandshakeReclaim
+open TcpLayerTopHandshakeHostLog (subLog_snoc_eq subLog_snoc_ne awaitsAt_snoc_ne)
 
 set_option autoImplicit false
 
@@ -118,10 +119,7 @@ theorem hostReads_snoc_handoff_donor
         timeWaitNow beforeDeadline
   have ok := incOk_snoc_no_receive reads named record x
     (by simp [x, closeTag, closeEv, entries]) complete oldRead
-  have count : (subLog donor log).length = total pre + inc.own.length := by
-    have lengths := congrArg List.length history.ownEvents
-    rw [record] at lengths
-    simpa [total] using lengths
+  have count := subLog_length_last reads named record
   have iss : HandoffIssChange log cs donor inc closed :=
     HandoffIssChange.of_eq (by rw [proto, sndState_snoc_closed]; rfl)
   refine TcpLayerTopHandshakeHostLog.hostReads_snoc_existing_conn reads donor x pre inc named record
@@ -137,6 +135,69 @@ theorem hostReads_snoc_handoff_donor
       (awaitsAt donor (log ++ [.conn donor x]))).tcbs at held
     rw [count, TcpLayerTopCloseHelpers.stateOf_end_tcbs_empty pre inc x.ev _ ended] at held
     cases held
+
+/-- Closing the donor frees the matched tuple. The selected listener keeps
+its held socket and Timestamp offer until the SYN is logged. -/
+theorem handoff_recipient_dispatch
+    {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    {donor listener : Nat} {pre : List (Inc Message)} {inc : Inc Message}
+    {waiting : Lookup.Awaits AddressesRoutes.Address} (rx : Rx) (more : RecvMore)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (donorNamed : donor ∈ names log) (listenerNamed : listener ∈ names log)
+    (record : cs donor = pre ++ [inc]) (different : listener ≠ donor)
+    (donorPair : inc.pair ∈ (recordAt cs log donor).tcbs)
+    (listenerHolds : Holds cs log listener (.listen waiting))
+    (takes : waiting.takes inc.pair) (pair : pairOf inc.pair rx = inc.pair)
+    (admitted : Lookup.discardsIngress rx.arrival = false)
+    (logged : ListenLogged (tsForNewAt cs log listener) rx (cfgOf secret).dropListenSynFin) :
+    let x := closeTag (Message := Message) rx.t .handOff
+    let after := csSnoc cs donor pre inc x.ev
+    let prefix := log ++ [HostEv.conn donor x]
+    EvOk after prefix (.conn listener ⟨some inc.pair, none, .entry (.received rx more)⟩)
+      (cfgOf secret).dropListenSynFin ∧
+    ∀ nm, inc.pair ∉ (recordAt after prefix nm).tcbs := by
+  let x := closeTag (Message := Message) rx.t .handOff
+  let after := csSnoc cs donor pre inc x.ev
+  let prefix := log ++ [HostEv.conn donor x]
+  have other (nm : Nat) (ne : nm ≠ donor) : recordAt after prefix nm = recordAt cs log nm := by
+    simp only [recordAt, after, prefix, csSnoc, ne, ↓reduceIte, subLog_snoc_ne (Ne.symm ne),
+      awaitsAt_snoc_ne (Ne.symm ne)]
+  have noDonor : (recordAt after prefix donor).tcbs = [] := by
+    have layout : (recordAt after prefix donor).tcbs =
+        (stateOf (pre ++ [extendLast inc x.ev]) ((subLog donor log).length + 1)
+          (awaitsAt donor prefix)).tcbs := by
+      simp only [recordAt, after, prefix, csSnoc, ↓reduceIte, subLog_snoc_eq,
+        List.length_append, List.length_singleton]
+    rw [layout, subLog_length_last reads donorNamed record]
+    apply TcpLayerTopCloseHelpers.stateOf_end_tcbs_empty
+    exact ended_extend inc rx.t .handOff
+  have noTuple (nm : Nat) : inc.pair ∉ (recordAt after prefix nm).tcbs := by
+    by_cases same : nm = donor
+    · subst nm
+      simp [noDonor]
+    · rw [other nm same]
+      obtain ⟨_, _, unique, _⟩ := reads.2
+      have excluded := unique log.length donor nm inc.pair (Ne.symm same)
+      simpa only [List.take_length] using excluded (by simpa only [List.take_length] using donorPair)
+  have listening : Holds after prefix listener (.listen waiting) := by
+    change (recordAt after prefix listener).listening = [waiting]
+    rw [other listener different]
+    exact listenerHolds
+  have offers : tsForNewAt after prefix listener = tsForNewAt cs log listener := by
+    simp only [tsForNewAt, after, prefix, csSnoc, different, ↓reduceIte, subLog_snoc_ne (Ne.symm different)]
+  refine ⟨⟨waiting, ?_, listening, fun _ _ => offers.symm ▸ logged⟩, noTuple⟩
+  rw [pair]
+  refine ⟨admitted, ?_, ?_, takes⟩
+  · intro member
+    obtain ⟨nm, _, active⟩ := List.mem_flatMap.mp member
+    exact noTuple nm active
+  · apply List.mem_flatMap.mpr
+    refine ⟨listener, ?_, ?_⟩
+    · rw [TcpLayerTopRecoverable.names_append]
+      exact List.mem_append_left _ listenerNamed
+    · change (recordAt after prefix listener).listening = [waiting] at listening
+      rw [listening]
+      exact List.mem_singleton_self _
 
 /-- Append the recipient SYN to the prefix ending in its donor close.
 The listener uses the ordinary SYN writer and completes the exact handoff. -/

@@ -34,6 +34,17 @@ theorem entries_append (a b : List (Ev Message)) : entries (a ++ b) = entries a 
   | nil => rfl
   | cons e rest ih => cases e <;> simp [entries, ih]
 
+/-- A record's next own event is after its earlier incarnations and last log. -/
+theorem subLog_length_last {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}
+    {cs : Nat → List (Inc Message)} {nm : Nat} {pre : List (Inc Message)} {inc : Inc Message}
+    (reads : HostReads cfgOf secret tolPpm cfg log cs) (named : nm ∈ names log)
+    (last : cs nm = pre ++ [inc]) :
+    (subLog nm log).length = total pre + inc.own.length := by
+  have events := congrArg List.length (reads.1 nm named).ownEvents
+  rw [last] at events
+  simpa [total] using events
+
 theorem entries_mem_mono {left right : List (Ev Message)} {x : Entry Message}
     (subset : ∀ e ∈ left, e ∈ right) (hx : x ∈ entries left) : x ∈ entries right := by
   induction left with
