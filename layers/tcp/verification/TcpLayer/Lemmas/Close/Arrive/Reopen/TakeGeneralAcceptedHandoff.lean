@@ -320,7 +320,11 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
   have positive := TcpLayerTopHandshakeArriveListenSyn.accept_syn_send_mss_ne_zero bR bM eR eM
     nextNow initial decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
     seg ends clock initRun usableMss
-  exact ⟨closed, _, accepted, final, initial, ends, offset, ⟨readEnds, initRun, offsetRun, positive, endpoints, rfl⟩, run⟩
+  let stamped := { initial with incarnation.send_cold.ts_offset :=
+    TcpLayerTopHandshakeConnSpecs.listenOffset initial offset }
+  have endpointFrame : stamped.ends = ends := endpoints
+  exact ⟨closed, stamped, accepted, final, initial, ends, offset,
+    ⟨readEnds, initRun, offsetRun, positive, endpointFrame, rfl⟩, run⟩
 
 /-- Installing the inherited sequence floor preserves the accepted tuple. -/
 theorem AcceptedHandoff.listener_ends
