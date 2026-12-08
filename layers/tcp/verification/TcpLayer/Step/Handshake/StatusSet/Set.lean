@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Effect.Alive.FinWait2
 import RfcFormTcpUniq
@@ -141,7 +142,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
       have hcall : (tcpHostApi mem).call s now (.Set nm setting, data) =
           ok ((.Taken, []), { s1 with rows := back (some row2) }) :=
         tcpHostApi_call_eq (by
-          unfold Tcp.host_call; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+          rw [TcpEffect.Tcp.host_call_eq, hclk, bind_ok]; simp only [uncurry_apply_pair]
           have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
           rw [hs1, hset_res])
       obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s.rows nm.row row back hmut row2
