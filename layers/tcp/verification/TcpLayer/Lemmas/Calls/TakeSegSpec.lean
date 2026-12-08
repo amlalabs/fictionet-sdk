@@ -460,7 +460,7 @@ private theorem syn_ignored_clean (dgram : fictionet_interface_datagrams.Datagra
   | V6 ns nd => exact TcpLayerHost.syn_ignored_rfc dgram (.V6 ns nd) f seg hf
 
 local notation "dispatchAt(" rs ", " pair ", " arr ", " idx ")" =>
-  ((idx : Usize).val < List.length rs ∧ ∃ row, rs[idx.val]? = some (some row) ∧
+  ((idx : Usize).val < List.length rs ∧ ∃ row, rs[(idx : Usize).val]? = some (some row) ∧
     ((row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen ∧
         TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.tcb pair)) ∨
      (row.incarnation.state = .Listen ∧
