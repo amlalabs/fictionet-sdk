@@ -436,6 +436,11 @@ theorem rowsInv_after
     cases inc2
     simp only [TcpLayerTopTimersTickReads.extendMany, Inc.mk.injEq, Conn.mk.injEq]
     exact ⟨⟨start, agreed, carried, ownAppend⟩, pair⟩
+  have protoAppend : inc2.proto = inc.proto ++ proj (entries tail) := by
+    rw [extendEq]
+    change proj (entries (TcpLayerTopTimersTickReads.extendMany inc tail).log) = _
+    rw [TcpLayerTopTimersTickReads.extendMany_log, Uniq.entries_append, Uniq.proj_append]
+    rfl
   have length : (subLog nm (toHostLog l)).length = TcpLayerTopRecoverable.total init + inc.own.length := by
     have flattened := congrArg List.length hread.ownEvents
     rw [H.cs_nm] at flattened
@@ -497,8 +502,7 @@ theorem rowsInv_after
         rw [H.cs_nm, TcpLayerTopRecoverable.incAt_snoc_of_lt init inc k bound, ite_eq_right beyond]
       refine ⟨at_, row, inc, active_before H live, recordId_eq H, stillReopen rowLive, ?_, oldRead⟩
       intro missing
-      rw [extendEq, H.agreed_eq] at missing
-      change (sndState inc.agreed (inc.proto ++ proj (entries tail))).iss = none at missing
+      rw [H.agreed_eq, protoAppend] at missing
       revert missing
       induction proj (entries tail) using List.reverseRecOn with
       | nil => simpa only [List.append_nil]
