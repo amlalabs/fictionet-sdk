@@ -331,12 +331,13 @@ theorem accepted_handoff_of_selected
     (timeWait : previous.state = .TimeWait)
     (selected : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
       decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (.Ok (offers, some listener))) :
-    let pair : Lookup.Pair AddressesRoutes.Address :=
+    let pair : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩
     ∃ next closed prepared accepted final initial ends offset,
       SlotSome mem host listener next ∧ next.state = .Listen ∧ next.settings.offer_timestamps = offers ∧
       firstMatchingListener cs (toHostLog l) pair = some (slotRecordId listener next) ∧
+      TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded ∧
       HandoffListenerPrepared mem next prepared initial host.key decoded seg ends clock offset ∧
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
         previous next closed prepared accepted := by
@@ -366,7 +367,8 @@ theorem accepted_handoff_of_selected
       decoded.options.mss nextRead state
     rw [TcpEffect.listen_syn_would_owe_reset_with_zero_mtu mem host listener seg decoded.options.mss net decision,
       syn, noRst, noFin, stamps, Option.isSome_map] at room
-    simpa only [Bool.not_false, Bool.true_and, Bool.and_true, Result.ok.injEq] using room
+    simpa only [TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable,
+      Bool.not_false, Bool.true_and, Bool.and_true, Result.ok.injEq] using room
   have listenerWake := ((rows.slot_wf listener next slot).listener state).1
   have listenerClock : next.now.val ≤ clock.val := by
     rw [← atClock]
@@ -374,7 +376,7 @@ theorem accepted_handoff_of_selected
   obtain ⟨closed, prepared, accepted, final, initial, ends, offset, receipt, run⟩ :=
     accepted_handoff_of_initial_syn mem laws ce clock segment donorRead timeWait nextRead state selected
       clearRst clearAck setSyn clearFin usable listenerWake listenerClock
-  exact ⟨next, closed, prepared, accepted, final, initial, ends, offset, slot, state, offer, ordered, receipt, run⟩
+  exact ⟨next, closed, prepared, accepted, final, initial, ends, offset, slot, state, offer, ordered, usable, receipt, run⟩
 
 /-- The accepted handoff is the result of the original packet's native run,
 with its clock, decode and first lookup in their original order. -/
