@@ -439,7 +439,11 @@ theorem rowsInv_after
         have toConn : next = { old with own := old.own ++ tail } := by
           cases next
           cases old
-          exact Conn.mk.injEq.mpr ⟨start, agreed, carried, ownAppend⟩
+          cases start
+          cases agreed
+          cases carried
+          cases ownAppend
+          rfl
         change Inc.mk next nextPair = Inc.mk { old with own := old.own ++ tail } oldPair
         exact congrArg₂ Inc.mk toConn pair
   have protoAppend : inc2.proto = inc.proto ++ proj (entries tail) := by
@@ -517,7 +521,9 @@ theorem rowsInv_after
       rw [H.agreed_eq, protoAppend] at missing
       revert missing
       induction proj (entries tail) using List.reverseRecOn with
-      | nil => simpa only [List.append_nil]
+      | nil =>
+        intro missing
+        simpa only [List.append_nil] using missing
       | append_singleton rest event ih =>
         intro missing
         rw [← List.append_assoc] at missing
