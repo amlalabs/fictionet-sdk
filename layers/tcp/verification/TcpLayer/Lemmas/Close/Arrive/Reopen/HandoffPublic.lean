@@ -149,7 +149,7 @@ theorem handoff_final_witness
     simpa only [wirePair] using onTime'
   exact ⟨after, postReads, clockFinal, queueFinal, rowsFinal, notBeforeFinal, dueFinal, onTime,
     fun existing => AcceptedHandoff.records_after mem run existing
-      alignedFrame.other_records (listenerAfter.symm ▸ records) issuance.2⟩
+      (fun _ => alignedFrame.other_records) (listenerAfter.symm ▸ records) issuance.2⟩
 
 /-- The public arrival commits both slot writes. Its records witness carries
 the ordinary LISTEN acceptance across the native handoff marker. -/
