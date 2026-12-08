@@ -1,4 +1,5 @@
 import RfcFormTcpReading
+import TcpProtoSpec.HandshakeDebt.RetryAck
 import TcpProtoSpec.ResetProgress
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
@@ -345,9 +346,7 @@ theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     cases o with
     | nil => rfl
     | cons head rest =>
-      have noRead (b : Agreed) : retryAckForm b q tx.seg (head :: rest) = false := by
-        cases head <;> simp [retryAckForm, receiveState_none_of_noProc b q prior]
-      simp only [owedStep, noRead]
+      simp only [owedStep, Replies.retryAckForm_of_no_received (receiveState_none_of_noProc _ q prior)]
   | _ => rfl
 
 theorem pendingAbort_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :

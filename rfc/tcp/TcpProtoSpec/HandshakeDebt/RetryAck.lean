@@ -63,6 +63,16 @@ theorem retryAckForm_of_no_syn {a p s} (none : ourSyns p = []) (o : List Reply) 
     obtain ⟨_, _, prior, _, _, _⟩ := retryAckForm_cons.mp form
     simp [none] at prior
 
+theorem retryAckForm_of_no_received {a p s} (none : receiveState a p = .none) (owed : List Reply) :
+    retryAckForm a p s owed = false := by
+  cases owed with
+  | nil => rfl
+  | cons head rest =>
+    apply Bool.eq_false_iff.mpr
+    intro form
+    obtain ⟨_, _, _, _, received, _⟩ := retryAckForm_cons.mp form
+    simp [none] at received
+
 theorem retryAckForm_fin_false {a p s head rest}
     (form : retryAckForm a p s (head :: rest) = true) : s.header.flags.fin = false := by
   obtain ⟨_, bare, _, _, _, _⟩ := retryAckForm_cons.mp form

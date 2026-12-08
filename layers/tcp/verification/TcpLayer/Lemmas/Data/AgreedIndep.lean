@@ -140,6 +140,11 @@ theorem passiveSynRetry_agreed_indep (a₁ a₂ : Agreed) (p : List Event) (x : 
     passiveSynRetry a₁ p x = passiveSynRetry a₂ p x := by
   simp only [passiveSynRetry, relistens_agreed_indep a₁ a₂ p]
 
+theorem repeatsOutstandingSynAck_agreed_indep (a₁ a₂ : Agreed) (p : List Event) (s : Segment) :
+    repeatsOutstandingSynAck a₁ p s = repeatsOutstandingSynAck a₂ p s := by
+  obtain ⟨_, _, _, synAcked⟩ := sndState_core_agreed_indep a₁ a₂ p
+  simp only [repeatsOutstandingSynAck, synAcked]
+
 theorem synced_agreed_indep (a₁ a₂ : Agreed) (p : List Event) :
     synced a₁ p = synced a₂ p := by
   unfold synced

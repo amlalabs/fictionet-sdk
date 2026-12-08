@@ -1,4 +1,3 @@
-import TcpProtoSpec.HandshakeDebt.RetryAck
 import RfcFormTcpReading
 import TcpProtoSpec.ResetProgress
 import TcpLayer.Lemmas.Data.AgreedIndep
@@ -173,14 +172,9 @@ theorem offeredEdgeOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s 
 
 theorem sendRules_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : NoProc p) (x : Tx) : SendRules net cfg a p x = SendRules net cfg a' p x := by
-  have noRetry (ag : Agreed) (q : Reply) (qs : List Reply) :
-      retryAckForm ag p x.seg (q :: qs) = false := by
-    apply Bool.eq_false_iff.mpr
-    intro retry
-    obtain ⟨_, _, _, _, received, _⟩ := Replies.retryAckForm_cons.mp retry
-    simp [receiveState_none_of_noProc ag p h] at received
   unfold SendRules
-  simp only [noRetry, sndState_agreed_noProc a a' p h, isProbe_agreed a a' h,
+  simp only [Replies.retryAckForm_of_no_received (receiveState_none_of_noProc _ p h),
+    sndState_agreed_noProc a a' p h, isProbe_agreed a a' h,
     sendSequenceOk_agreed a a' h, owedReplies_agreed a a' h, replyOk_agreed a a' h,
     abortMayRst_false a h, abortMayRst_false a' h, phase_agreed a a' h,
     synced_false a h, synced_false a' h, rcvNxtOk_true a h, rcvNxtOk_true a' h,
