@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Effect.Arrive.PassiveBackToListen
+import TcpLayer.Effect.Output.RetransmitTimeout
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnListenLog`): the LISTEN log after an R2 return
 
@@ -177,6 +178,40 @@ theorem incOk_listenAfter {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
     (entries (listenCarried inc.agreed inc.log ++ [])) false
   rw [List.append_nil]
   exact (hetu Secret cfgOf secret net inc.agreed timestamps hv0 hloc).1
+
+/-- The native R2 LISTEN return carries the existing passive listener log.
+The timeout checks R2 and the actual no-FIN return predicate before writing
+the listener. -/
+theorem listenAfter_of_r2 {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (net : Network)
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (state : row.state = .SynReceived)
+    (passive : row.opened = conn.Opened.Passive)
+    (noFin : row.incarnation.send.fin = conn.Fin.None)
+    {now elapsed : U64} {returned : conn.Conn Bf Rn}
+    (elapsedRead : seq.sub0 now
+      (TcpLayerRetransmitTimeout.since (TcpLayerTopTimersTickRto.clearLimitedTransmit row)) =
+      ok elapsed)
+    (reached : TcpLayerRetransmitTimeout.r2Due
+      (TcpLayerTopTimersTickRto.clearLimitedTransmit row) elapsed = true)
+    (returnedRead : arrive.Conn.passive_back_to_listen bR bM eR eM
+      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit row)) =
+      ok returned)
+    (networkRead : network inc.pair = some net)
+    (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
+    (valid : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
+    (localAddress : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
+    output.Conn.retransmit_timeout bR bM eR eM row now = ok returned ∧
+      (listenAfter inc).Ok cfgOf secret 0 tcpEndpointConfig := by
+  have back : arrive.Conn.returns_to_listen bR bM eR eM
+      (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit row)) =
+      ok true := by
+    rw [TcpLayerReturnsToListen.returns_to_listen_eq]
+    exact (TcpLayerReturnsToListen.returnsToListen_iff _).mpr ⟨passive, noFin⟩
+  exact ⟨(TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM row now returned).mpr
+      (.listen (TcpLayerTopTimersTickRto.clearLimitedTransmit_run bR bM eR eM row)
+        elapsedRead reached state back returnedRead),
+    incOk_listenAfter cfgOf secret net matched state passive networkRead timestamps valid localAddress⟩
 
 /-- The per-log facts `RowsInv` asks of the LISTEN log. -/
 theorem incFacts_listenAfter
