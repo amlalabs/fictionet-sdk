@@ -550,7 +550,6 @@ theorem arm_idle_general_spec (c : conn.Conn B E) :
             (min c.incarnation.timers.persist.val idl.val))) := by
   refine ⟨TcpEffect.idleAt c, TcpEffect.wakeOf { c.incarnation.timers with idle := TcpEffect.idleAt c }, ?_, ?_, ?_⟩
   · rw [TcpEffect.arm_idle_eq]
-    rfl
   · unfold TcpEffect.idleAt
     exact TcpEffect.lesser_val _ _
   · exact TcpEffect.wakeOf_val { c.incarnation.timers with idle := TcpEffect.idleAt c }
