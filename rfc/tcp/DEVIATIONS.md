@@ -179,7 +179,9 @@ Kinds:
 
 - **Does:** if the peer's MSS leaves no room for any data, the connection is
   reset instead of using a floor (no 48-octet send MSS floor, no 552-octet path
-  MTU floor).
+  MTU floor). A TIME-WAIT connection keeps its tuple when the selected
+  listener has no send room. The donor applies its usual receive checks
+  and sends the ordinary TIME-WAIT ACK when those checks allow it.
 - **RFC 9293 MUST-16 / RFC 1191:** set the limits on MSS and path MTU; neither
   says what to do when nothing fits.
 - **Kind:** Chooses.

@@ -5829,15 +5829,11 @@ def twSynMayReopen (tsForNew : Bool) (a : Agreed) (p : List Event) (s : Segment)
   timeWait a p && s.isInitialSyn && !s.header.flags.rst &&
     ((peerFinSeq a p).any (fun fin => lt32 fin s.header.seq) || rfc6191Honor tsForNew a p s)
 
-/-- A <SYN> that may reopen a connection in TIME-WAIT (RFC 9293 §3.6.1
-MAY-2, RFC 6191 §2) reopens it (`RxAction.reopen`), or, by the named
-exception of `noSendRoom` (RFC 9293 §3.7.1), when the new incarnation's
-effective send MSS would be zero (Timestamps counted when this side's SYN,ACK
-would carry them at this arrival, and the SYN carries them), is answered
-with a reset (`RxAction.replyRst`), the connection left in TIME-WAIT. -/
+/-- Reopening is permitted for an eligible TIME-WAIT SYN (RFC 9293 §3.6.1
+MAY-2, RFC 6191 §2). If no listener can accept it, the ordinary synchronized
+receive rules apply on the TIME-WAIT connection. -/
 def twReopenOk (x : Rx) : Prop :=
-  x.d.action = .reopen ∨
-    (noSendRoom (tsUsedWith x.d.timestampOffer x.seg) x.seg = true ∧ x.d.action = .replyRst)
+  x.d.action = .reopen
 
 /- RFC 9293 §3.10.7.3 (SYN-SENT STATE), verbatim:
 
