@@ -45,6 +45,32 @@ private theorem changedTiming_closed_slot
      unsent_progress := fun active => slot.unsent_progress inc active.2
      pending_reset_tracked := slot.pending_reset_tracked }⟩
 
+/-- The active incarnation after a handoff is the accepted listener or an
+unchanged active incarnation from a different slot. -/
+theorem AcceptedHandoff.active_source
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    {close receive report : Tagged Msg}
+    (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
+      cs after l lf close receive report)
+    {inc : Inc Msg} (last : (after (slotRecordId listener next)).getLast? = some inc)
+    (i : Usize) (row : conn.Conn B E) (record : Inc Msg)
+    (active : ActiveRowInc mem laws final after lf i row record) :
+    (i = listener ∧ row = accepted ∧ record = inc) ∨
+      (ActiveRowInc mem laws host cs l i row record ∧
+        after (slotRecordId i row) = cs (slotRecordId i row)) := by
+  have ⟨slot, live, latest, _⟩ := active
+  rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, rowEq⟩ | ⟨isListener, rowEq⟩ | ⟨isOtherDonor, isOtherListener, _⟩
+  · subst row
+    exact (live run.donor_closed).elim
+  · subst i
+    subst row
+    rw [AcceptedHandoff.listener_record_id mem run] at latest
+    exact Or.inl ⟨rfl, rfl, Option.some.inj (latest.symm.trans last)⟩
+  · exact Or.inr ⟨AcceptedHandoff.active_other_before mem run frame isOtherDonor isOtherListener active,
+      frame.other_records (TcpLayerTopFrameHost.other_id_ne (row := previous) i row isOtherDonor)
+        (TcpLayerTopFrameHost.other_id_ne (row := next) i row isOtherListener)⟩
+
 /-- The paired handoff preserves timer and output obligations. The donor is
 closed, the recipient contributes the accepted-SYN clauses, and other slots
 retain their original active reads across both appends. -/
@@ -71,23 +97,10 @@ theorem AcceptedHandoff.timing_after
     intro e member
     rw [append]
     exact List.mem_append_left _ member
-  have active : ∀ i row record, ActiveRowInc mem laws final after lf i row record →
-      (i = listener ∧ row = accepted ∧ record = inc) ∨
-        ActiveRowInc mem laws host cs l i row record := by
-    intro i row record active
-    have ⟨slot, live, latest, _⟩ := active
-    rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, rowEq⟩ | ⟨isListener, rowEq⟩ | ⟨isOtherDonor, isOtherListener, _⟩
-    · subst row
-      exact (live run.donor_closed).elim
-    · subst i
-      subst row
-      rw [AcceptedHandoff.listener_record_id mem run] at latest
-      exact Or.inl ⟨rfl, rfl, Option.some.inj (latest.symm.trans last)⟩
-    · exact Or.inr (AcceptedHandoff.active_other_before mem run frame isOtherDonor isOtherListener active)
   constructor
   · refine notBefore_after_slots clockLe before ?_ ?_
     · intro i row record hit
-      rcases active i row record hit with ⟨rfl, rfl, rfl⟩ | old
+      rcases AcceptedHandoff.active_source run frame last i row record hit with ⟨rfl, rfl, rfl⟩ | ⟨old, _⟩
       · exact Or.inl recipientNB
       · exact Or.inr old
     · intro i row hit
@@ -97,7 +110,7 @@ theorem AcceptedHandoff.timing_after
       · exact Or.inr old
   · refine due_after_slots clockLe logSubset due ?_ ?_
     · intro i row record hit
-      rcases active i row record hit with ⟨rfl, rfl, rfl⟩ | old
+      rcases AcceptedHandoff.active_source run frame last i row record hit with ⟨rfl, rfl, rfl⟩ | ⟨old, _⟩
       · exact Or.inl recipientDue
       · exact Or.inr old
     · intro i row hit

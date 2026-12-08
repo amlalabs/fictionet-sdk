@@ -208,6 +208,80 @@ theorem handoff_donor_closed_inc
   · rw [terminal]
     exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _
 
+/-- A closed final record was closed before the handoff or is the retired donor. -/
+theorem handoff_closed_source
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
+    {close receive report : Tagged Msg}
+    (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
+      cs after l lf close receive report)
+    (donorNamed : slotRecordId donor previous ∈ names (toHostLog l))
+    (listenerNamed : slotRecordId listener next ∈ names (toHostLog l))
+    {donorPre listenerPre : List (Inc Msg)} {priorDonor waiting retired opened : Inc Msg}
+    (donorBefore : cs (slotRecordId donor previous) = donorPre ++ [priorDonor])
+    (listenerBefore : cs (slotRecordId listener next) = listenerPre ++ [waiting])
+    (donorAfter : after (slotRecordId donor previous) = donorPre ++ [retired])
+    (listenerAfter : after (slotRecordId listener next) = listenerPre ++ [opened])
+    (recipient : ActiveRowOwns mem laws final lf (slotRecordId listener next) opened)
+    (n : Nat) (named : n ∈ names (toHostLog lf)) (inc : Inc Msg) (member : inc ∈ after n)
+    (unowned : ¬ ActiveRowOwns mem laws final lf n inc) :
+    (n ∈ names (toHostLog l) ∧ inc ∈ cs n ∧ ¬ ActiveRowOwns mem laws host l n inc) ∨
+      (n = slotRecordId donor previous ∧ inc = retired) := by
+
+  have beforeNamed := handoff_old_name frame donorNamed listenerNamed named
+  have carry (prior : inc ∈ cs n) (unownedBefore : ¬ ActiveRowOwns mem laws host l n inc) :
+      (n ∈ names (toHostLog l) ∧ inc ∈ cs n ∧ ¬ ActiveRowOwns mem laws host l n inc) ∨
+        (n = slotRecordId donor previous ∧ inc = retired) :=
+    Or.inl ⟨beforeNamed, prior, unownedBefore⟩
+  have carryEarlier {pre : List (Inc Msg)} {latest : Inc Msg} (record : cs n = pre ++ [latest])
+      (prior : inc ∈ pre) : ¬ ActiveRowOwns mem laws host l n inc := by
+    rintro ⟨_, _, _, _, _, matched⟩
+    have linked := (reads.1 n beforeNamed).linked
+    rw [record] at linked
+    exact Bool.false_ne_true (matched.not_ended.symm.trans
+      (TcpLayerTopDataRelOnTime.linked_init_ended linked inc prior))
+  by_cases nd : n = slotRecordId donor previous
+  · subst n
+    rw [donorAfter] at member
+    rcases List.mem_append.mp member with prior | last
+    · exact carry (donorBefore.symm ▸ List.mem_append_left _ prior)
+        (carryEarlier donorBefore prior)
+    · obtain rfl := List.mem_singleton.mp last
+      exact Or.inr ⟨rfl, rfl⟩
+  · by_cases nl : n = slotRecordId listener next
+    · subst n
+      rw [listenerAfter] at member
+      rcases List.mem_append.mp member with prior | last
+      · exact carry (listenerBefore.symm ▸ List.mem_append_left _ prior)
+          (carryEarlier listenerBefore prior)
+      · obtain rfl := List.mem_singleton.mp last
+        exact (unowned recipient).elim
+    · refine carry (frame.other_records nd nl ▸ member) ?_
+      rintro ⟨i, row, slot, live, recordId, matched⟩
+      have notDonor : i ≠ donor := by
+        intro eq
+        subst i
+        obtain ⟨_, _, _, readDonor⟩ := donorSlot
+        have same := TcpLayerTopRowsInvPlus.slotSome_eq_of_row slot readDonor
+        subst row
+        exact nd recordId.symm
+      have notListener : i ≠ listener := by
+        intro eq
+        subst i
+        obtain ⟨_, _, _, readListener⟩ := listenerSlot
+        have same := TcpLayerTopRowsInvPlus.slotSome_eq_of_row slot readListener
+        subst row
+        exact nl recordId.symm
+      have afterSlot := AcceptedHandoff.slot_after mem run slot
+      rw [ite_eq_right notDonor, ite_eq_right notListener] at afterSlot
+      have afterClose := TcpLayerTopCloseHelpers.rmi_other_slot (xs := [close]) nd frame.close_log matched
+      have afterReceive := TcpLayerTopCloseHelpers.rmi_other_slot (xs := [receive]) nl frame.receive_log afterClose
+      have afterReport := TcpLayerTopCloseHelpers.rmi_other_slot (xs := [report]) nd frame.report_log afterReceive
+      exact unowned ⟨i, row, afterSlot, live, recordId, afterReport⟩
+
 /-- The two changed histories have exact last incarnations. Other closed
 records keep their terminal facts and read their timed clauses in the final log. -/
 theorem handoff_closed_inc_facts
@@ -237,56 +311,14 @@ theorem handoff_closed_inc_facts
     (n : Nat) (named : n ∈ names (toHostLog lf)) (inc : Inc Msg) (member : inc ∈ after n)
     (unowned : ¬ ActiveRowOwns mem laws final lf n inc) :
     TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey lf n inc := by
-  have beforeNamed := handoff_old_name frame donorNamed listenerNamed named
-  have carry (prior : inc ∈ cs n) (unownedBefore : ¬ ActiveRowOwns mem laws host l n inc) :
-      TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey lf n inc := by
-    obtain ⟨endedNow, untimed, _⟩ := rows.closed_inc_ended n beforeNamed inc prior unownedBefore
+
+  rcases handoff_closed_source run reads donorSlot listenerSlot frame donorNamed listenerNamed
+      donorBefore listenerBefore donorAfter listenerAfter recipient n named inc member unowned with
+    ⟨beforeNamed, prior, unownedBefore⟩ | ⟨rfl, rfl⟩
+  · obtain ⟨endedNow, untimed, _⟩ := rows.closed_inc_ended n beforeNamed inc prior unownedBefore
     exact ⟨endedNow, untimed, TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv afterClock afterReads
       (fun id seen c inRecord => (facts id seen c inRecord).1)
       (fun id seen c inRecord => (facts id seen c inRecord).2.1) named member endedNow⟩
-  have carryEarlier {pre : List (Inc Msg)} {latest : Inc Msg} (record : cs n = pre ++ [latest])
-      (prior : inc ∈ pre) : TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey lf n inc := by
-    refine carry (record.symm ▸ List.mem_append_left _ prior) ?_
-    rintro ⟨_, _, _, _, _, matched⟩
-    have linked := (reads.1 n beforeNamed).linked
-    rw [record] at linked
-    exact Bool.false_ne_true (matched.not_ended.symm.trans
-      (TcpLayerTopDataRelOnTime.linked_init_ended linked inc prior))
-  by_cases nd : n = slotRecordId donor previous
-  · subst n
-    rw [donorAfter] at member
-    rcases List.mem_append.mp member with prior | last
-    · exact carryEarlier donorBefore prior
-    · obtain rfl := List.mem_singleton.mp last
-      exact retiredOk
-  · by_cases nl : n = slotRecordId listener next
-    · subst n
-      rw [listenerAfter] at member
-      rcases List.mem_append.mp member with prior | last
-      · exact carryEarlier listenerBefore prior
-      · obtain rfl := List.mem_singleton.mp last
-        exact (unowned recipient).elim
-    · refine carry (frame.other_records nd nl ▸ member) ?_
-      rintro ⟨i, row, slot, live, recordId, matched⟩
-      have notDonor : i ≠ donor := by
-        intro eq
-        subst i
-        obtain ⟨_, _, _, readDonor⟩ := donorSlot
-        have same := TcpLayerTopRowsInvPlus.slotSome_eq_of_row slot readDonor
-        subst row
-        exact nd recordId.symm
-      have notListener : i ≠ listener := by
-        intro eq
-        subst i
-        obtain ⟨_, _, _, readListener⟩ := listenerSlot
-        have same := TcpLayerTopRowsInvPlus.slotSome_eq_of_row slot readListener
-        subst row
-        exact nl recordId.symm
-      have afterSlot := AcceptedHandoff.slot_after mem run slot
-      rw [ite_eq_right notDonor, ite_eq_right notListener] at afterSlot
-      have afterClose := TcpLayerTopCloseHelpers.rmi_other_slot (xs := [close]) nd frame.close_log matched
-      have afterReceive := TcpLayerTopCloseHelpers.rmi_other_slot (xs := [receive]) nl frame.receive_log afterClose
-      have afterReport := TcpLayerTopCloseHelpers.rmi_other_slot (xs := [report]) nd frame.report_log afterReceive
-      exact unowned ⟨i, row, afterSlot, live, recordId, afterReport⟩
+  · exact retiredOk
 
 end TcpLayerTopCloseArriveHandoff
