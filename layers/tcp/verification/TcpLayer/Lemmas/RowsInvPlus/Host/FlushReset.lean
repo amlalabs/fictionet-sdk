@@ -123,7 +123,7 @@ theorem step_flush_row_reset_owed_plus
     hRel_fl.no_wire_close, hRel_fl.no_rtt_cleared, hRel_fl.open_first⟩
   · rw [hsame]; exact hR
   · refine
-      (hRows.keep (fun j g hnm => by
+      (hRows.keep_of_host_append (suffix := []) (fun j hnm => by
           rw [hsame] at hnm
           exact hnm)
       { count_ok := by obtain ⟨n, hn, hle⟩ := hRows.count_ok; exact ⟨n, hcnt_fl.trans hn, hle⟩
@@ -188,7 +188,9 @@ theorem step_flush_row_reset_owed_plus
             · exact False.elim hf2
             · exact hRows.unique_tcb j1 j2 r1 r2 hij h1 h2 hf1 hf2
         reopen_saved_sync := fun j rj c0 ha =>
-          hRows.reopen_saved_sync j rj c0 (hact_back j rj c0 ha).2 })
+          hRows.reopen_saved_sync j rj c0 (hact_back j rj c0 ha).2 }
+      (fun j rj c0 ha => ⟨rj, (hact_back j rj c0 ha).2, rfl, rfl⟩)
+      (by rw [List.append_nil]; exact hsame) (fun _ _ _ gone => nomatch gone))
   · exact
       { rto_floor := fun j rj c0 ha => hNB.rto_floor j rj c0 (hact_back j rj c0 ha).2
         persist_floor := fun j rj c0 ha => hNB.persist_floor j rj c0 (hact_back j rj c0 ha).2
