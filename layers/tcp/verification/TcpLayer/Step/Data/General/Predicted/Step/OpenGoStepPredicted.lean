@@ -83,7 +83,7 @@ theorem route_plain
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     (c x : conn.Conn B E) (r : arrive.Reply) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (bytes : Slice U8) (ce : Bool) (now : U64)
+    (seg : arrive.Seg) (bytes : Slice U8) (ce twOffers : Bool)
     (henv : OpenEnv lwB lwE c a p rs)
     (hsyn : c.state = .Established → c.send.una ≠ c.send.iss) (htxt : seg.text.val ≤ 65535)
     (hsel : (((match c.agreed.sack with | .On => true | .Off => false) &&
@@ -91,13 +91,13 @@ theorem route_plain
             ((seg.flags &&& arrive.ACK) != 0#u8)) ||
           (ce && (match c.agreed.ecn with | .On => true | .Off => false))) = false)
     (h : arrive.Conn.arrive_open iR iM eR eM c seg bytes = ok (r, x)) :
-    ∀ ends, arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ends ce now =
+    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ce twOffers =
       arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes
-        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false := fun ends => by
+        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 false := by
   have hstw : c.state ≠ .TimeWait := by
     rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> intro h0 <;> cases h0
-  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec iR iM eR eM c decoded seg bytes ends
-    ce now hstw (.inl (by
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec iR iM eR eM c decoded seg bytes
+    ce twOffers hstw (.inl (by
       change c.state ≠ .SynReceived
       rcases henv.state with e | e | e | e | e | e <;> rw [e] <;> exact conn.State.noConfusion))]
   have hif {α : Type} {q : Prop} [Decidable q] (u v : α) (hq : ¬ q) : (if q then u else v) = v := by
