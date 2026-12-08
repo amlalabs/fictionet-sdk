@@ -83,6 +83,52 @@ theorem time_wait_handoff_listener_check {M B E R O : Type}
   rw [time_wait_handoff_eq]
   simp only [syn, ↓reduceIte, donorRead, bind_ok, donorState, findListener, listenerRead, fresh, sendRoom]
 
+/-- A successful handoff reads the actual listener, its Timestamp offer,
+the donor's freshness decision, and the accepting send-room check. -/
+theorem time_wait_handoff_selected {M B E R O : Type}
+    (mem : memory.Memory M B E R O) {host : Tcp M B E R O} {donor listener : Usize}
+    {net : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
+    {seg : arrive.Seg} {previous : conn.Conn B E} {offers : Bool}
+    (donorRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor = ok (some previous))
+    (donorState : previous.incarnation.state = .TimeWait)
+    (accepted : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
+      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (.Ok (offers, some listener))) :
+    ∃ next,
+      Tcp.find_for_with true mem host net decoded.fields.source_port
+        decoded.fields.destination_port = ok (some listener) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows listener = ok (some next) ∧
+      next.settings.offer_timestamps = offers ∧
+      arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg offers = ok true ∧
+      Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 = ok false := by
+  rw [time_wait_handoff_eq] at accepted
+  split at accepted
+  · simp only [donorRead, bind_ok, donorState] at accepted
+    obtain ⟨selected, lookup, branch⟩ := bind_ok_inv accepted
+    cases selected with
+    | none => simp at branch
+    | some selected =>
+      obtain ⟨slot, read, branch⟩ := bind_ok_inv branch
+      cases slot with
+      | none => simp at branch
+      | some next =>
+        obtain ⟨isFresh, fresh, branch⟩ := bind_ok_inv branch
+        cases isFresh with
+        | false => simp at branch
+        | true =>
+          simp only [↓reduceIte] at branch
+          obtain ⟨blocked, room, branch⟩ := bind_ok_inv branch
+          cases blocked with
+          | true => simp at branch
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at branch
+            have chosen := core.result.Result.Ok.inj (Result.ok_injective branch)
+            obtain ⟨offer, same⟩ := Prod.mk.inj chosen
+            obtain rfl := Option.some.inj same
+            exact ⟨next, lookup, read, offer, offer ▸ fresh, room⟩
+  · simp at accepted
+
 end TcpEffect
 
 namespace TcpLayerTakeGeneral
