@@ -70,7 +70,7 @@ theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
     (gen : s'.generation = s.generation := by first | rfl | assumption)
     (suffix : List (HostEv Msg) := [])
     (appended : toHostLog l' = toHostLog l ++ suffix := by
-      first | rfl | simpa only [List.append_nil])
+      first | rfl | (simp only [List.append_nil] <;> assumption))
     (noHandoff : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)) := by
       intro _ _ _ absent; cases absent) :
     RowsInv mem laws config key s' cs l' :=
