@@ -43,7 +43,9 @@ theorem handoff_final_witness
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue previous stepped.clock = false)
     (listenerState : next.state = .Listen)
     (atTime : stepped.clock.val = rx.t)
-    (endpoints : accepted.ends = previous.ends)
+    {initial : conn.Conn B E} {ends : conn.Ends} {offset : U32}
+    (donorRoute : ends_of net decoded.fields.source_port decoded.fields.destination_port =
+      ok previous.ends)
     {address : Lookup.Awaits AddressesRoutes.Address}
     (listenerNamed : slotRecordId listener next ∈ names (toHostLog l))
     (selection : firstMatchingListener cs (toHostLog l) priorDonor.pair = some (slotRecordId listener next))
@@ -59,7 +61,6 @@ theorem handoff_final_witness
     (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
     (initialSyn : rx.seg.isInitialSyn = true) (verdict : rx.d.verdict = .accept)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
-    {initial : conn.Conn B E} {ends : conn.Ends} {offset : U32}
     (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset)
     (actualClock : stepped.clock = clock) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
@@ -90,6 +91,9 @@ theorem handoff_final_witness
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst inherited
   have receiverShape : accepted = { inherited with incarnation.cold_mask := mask } :=
     Result.ok_injective (run.listener_refresh.symm.trans refresh)
+  have endpoints : accepted.ends = previous.ends := by
+    have agrees := Result.ok_injective (listenerRun.route.symm.trans donorRoute)
+    simpa only [receiverShape, inherited, preparedShape, receiptFacts.ends_eq] using agrees
   have receiverAdvice : accepted.retrans.negative_advice_owed = false := by
     simpa only [receiverShape, inherited, preparedShape] using receiptFacts.noAdvice
   have receiverReports : accepted.reports = next.reports := by
