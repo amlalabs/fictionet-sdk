@@ -580,6 +580,47 @@ theorem lastRecords_finish_listener_handoff {accepted recipient : conn.Conn Bf R
   case isn_due_passive =>
     exact isnDuePassive_of_reopened rfl
 
+/-- Read the listener's stored SYN facts from the same native acceptance
+used to install the row. -/
+theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
+    {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
+    {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
+    {init : List (Inc Msg)} {inc inc' : Inc Msg} {rx : Rx} {more : RecvMore}
+    (listens : row.state = .Listen)
+    (run : user.Conn.accept_syn
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := eff } mss ws sack_perm sg ends eff = ok accepted)
+    (usable : accepted.agreed.send_mss ≠ 0#u64)
+    (clean : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
+    (protoOld : inc.proto = [])
+    (logNew : entries inc'.log = entries inc.log ++ [.received rx more])
+    (protoNew : inc'.proto = [.received rx])
+    (opened : row.opened = .Passive) :
+    LastRecords (runsLaw laws)
+      { accepted with incarnation.send_cold.ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted ts_off }
+      (init ++ [inc']) := by
+  have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) { row with now := eff } accepted mss ws
+    sack_perm sg ends eff listens run).1
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    challenge, _, ece, _⟩ := runFields
+  obtain ⟨probe, probeAt, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    (bufLaw laws) { row with now := eff } accepted mss ws
+    sack_perm sg ends eff listens run
+  have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
+    rw [challenge]
+    simp [conn.ChallengeLimit.DEFAULT_eq]
+  have challengeZero : accepted.challenge.count = 0#u32 := by
+    rw [challenge]
+    rewrite [conn.ChallengeLimit.DEFAULT_eq]; rfl
+  exact lastRecords_accept_syn listens run usable marker probe probeAt clean protoOld logNew protoNew
+    (fun _ => ece) window challengeZero opened
+
 /-- `RecordsInv` preserved across passive-SYN accept (`LISTEN + SYN -> SYN-RECEIVED`). -/
 theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -603,16 +644,10 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } mss ws sack_perm sg ends eff = ok row')
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
-    (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
-    (hprobe_seen : row'.retrans.probe_seen = false)
-    (hprobe_at : row'.retrans.probe_at = seq.FAR)
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
     (hproto' : inc'.proto = [.received rx])
-    (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
-    (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
-    (hchal_cnt : row'.challenge.count = 0#u32) :
     RecordsInv laws s' cs' := by
   obtain ⟨actual, ⟨hrun, _, hgen, -⟩, -, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -631,9 +666,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
     show row.opened = conn.Opened.Passive
     exact TcpLayerTopRowReads.opened_passive_of_listen hrm0 hlis
-  exact lastRecords_accept_syn hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto'
-    hece_off hchal_win hchal_cnt hopened
-
+  exact lastRecords_accept_syn_of_run hlis hacc hmss0 hent_ok hproto0 hlog' hproto' hopened
 
 end
 

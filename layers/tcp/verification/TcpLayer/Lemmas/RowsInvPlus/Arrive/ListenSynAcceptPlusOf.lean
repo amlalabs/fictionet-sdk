@@ -46,27 +46,8 @@ theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨accepted, sg, ends, eff, tsOff, init, inc, inc', rx, more, run, count, other,
     installed, _, newCS, otherCS, clean, protoOld, logNew, protoNew, _, nzMss⟩ :=
     facts
-  have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
-    decoded.options.sack_permitted sg ends eff listens run).1
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    challenge, _, ece, _⟩ := runFields
-  obtain ⟨probe, probeAt, marker, -⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_retrans_and_repair
-    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale
-    decoded.options.sack_permitted sg ends eff listens run
-  have window : accepted.challenge.window_ms.val ≤ accepted.now.val := by
-    rw [challenge]
-    simp [conn.ChallengeLimit.DEFAULT_eq]
-  have challengeZero : accepted.challenge.count = 0#u32 := by
-    rw [challenge]
-    rewrite [conn.ChallengeLimit.DEFAULT_eq]; rfl
   exact recordsInv_accept_syn records rows count other selected listens installed newCS
-    otherCS run nzMss marker probe probeAt clean protoOld logNew protoNew (fun _ => ece) window
-    challengeZero
+    otherCS run nzMss clean protoOld logNew protoNew
 
 /-- A passive-SYN accept at a listener keeps the carried relation. -/
 theorem tcpTopInvPlus_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
