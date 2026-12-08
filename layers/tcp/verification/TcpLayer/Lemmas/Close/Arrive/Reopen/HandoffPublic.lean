@@ -56,7 +56,7 @@ theorem handoff_final_witness
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l (slotRecordId listener next) next.bound waiting)
     (passive : listens waiting.log = true)
     (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
-    (initial : rx.seg.isInitialSyn = true) (verdict : rx.d.verdict = .accept)
+    (initialSyn : rx.seg.isInitialSyn = true) (verdict : rx.d.verdict = .accept)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
     {initial : conn.Conn B E} {ends : conn.Ends} {offset : U32}
     (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset)
@@ -89,27 +89,24 @@ theorem handoff_final_witness
   have receiverShape : accepted = { inherited with incarnation.cold_mask := mask } :=
     Result.ok_injective (run.listener_refresh.symm.trans refresh)
   have receiverAdvice : accepted.retrans.negative_advice_owed = false := by
-    rw [receiverShape, preparedShape]
-    exact receiptFacts.noAdvice
+    simpa only [receiverShape, inherited, preparedShape] using receiptFacts.noAdvice
   have receiverReports : accepted.reports = next.reports := by
-    rw [receiverShape, preparedShape]
-    exact receiptFacts.reports
+    simpa only [receiverShape, inherited, preparedShape] using receiptFacts.reports
   have receiverDeferred : (accepted.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
     rw [receiverShape]
     change (mask.val &&& conn.COLD_DEFERRED.val) = 0
-    rw [deferred, preparedShape]
-    exact receiptFacts.notDeferred
+    rw [deferred]
+    simpa only [inherited, preparedShape] using receiptFacts.notDeferred
   have receiverReset : accepted.reset = .None := by
-    rw [receiverShape, preparedShape]
-    exact receiptFacts.reset
+    simpa only [receiverShape, inherited, preparedShape] using receiptFacts.reset
   have receiverNow : accepted.now.val ≤ stepped.clock.val := by
-    rw [receiverShape, preparedShape, actualClock]
-    change initial.now.val ≤ clock.val
-    rw [receiptFacts.now_eq]
+    simpa only [receiverShape, inherited, preparedShape, actualClock, receiptFacts.now_eq] using
+      (le_refl clock.val)
   have receiverHold : EcnHoldClock accepted stepped.clock := by
     intro _ _ held _
-    rw [receiverShape, preparedShape] at held
-    exact Bool.noConfusion (receiptFacts.ecnHoldOff.symm.trans held)
+    have inactive : accepted.ecn.timer_hold = false := by
+      simpa only [receiverShape, inherited, preparedShape] using receiptFacts.ecnHoldOff
+    exact Bool.noConfusion (inactive.symm.trans held)
   have preparedPassive : prepared.opened = .Passive := by
     rw [preparedShape]
     exact receiptFacts.opened_eq.trans listenPassive
@@ -167,7 +164,7 @@ theorem handoff_final_witness
   obtain ⟨rowsFinal, recipient⟩ :=
     handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
       clauses finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
-      rfl listenerAfter quiet entriesOk rfl initial logged.1 rfl alignedFrame donorAfter terminal receipt boundary floor
+      rfl listenerAfter quiet entriesOk rfl initialSyn logged.1 rfl alignedFrame donorAfter terminal receipt boundary floor
   have openedProto : opened.proto = [.received rx] :=
     TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting priorDonor.pair agreed rx more quiet
   have changed :=
