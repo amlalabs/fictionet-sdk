@@ -514,8 +514,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     · subst n
       have limit : (subLog nm ((toHostLog l).take i)).length ≤ totalOwn (init ++ [inc]) := by
         have length := TcpLayerTopRecoverable.subLog_length_last hreads hrm_old.in_names hcs_nm
-        exact (TcpLayerTopRecoverable.subLog_take_length_le nm (toHostLog l) i).trans
-          (by simpa only [totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero, totalOwn] using length.le)
+        rw [totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero]
+        exact (TcpLayerTopRecoverable.subLog_take_length_le nm (toHostLog l) i).trans length.le
       rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl, hcs_nm]
       exact stateOf_snoc_listen_le init inc pair' agreed' (.entry (.received rx more)) hclean.1 hent_ok limit _
     · rw [priorRecord n same (mem_names_take named)]
@@ -545,8 +545,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         have earlier := TcpLayerTopCloseArriveHandoff.handoff_prior_listener_index
           hreads hrm_old.in_names hcs_nm hent_ok atClose closes paired
         rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl, incAt_append_left init [inc'] earlier] at chosen
-        exact Bool.false_ne_true (active.matched.not_ended.symm.trans
-          (Uniq.ended_of_mem_init_linked init inc hrec_nm.linked inc' (incAt_mem _ _ _ chosen)))
+        exact (Bool.false_ne_true (active.matched.not_ended.symm.trans
+          (Uniq.ended_of_mem_init_linked init inc hrec_nm.linked inc' (incAt_mem _ _ _ chosen)))).elim
       · have same := priorRecord (slotRecordId j r) (hslot_ne_nm j r different old.slot) old.in_names
         rw [same] at chosen
         exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
