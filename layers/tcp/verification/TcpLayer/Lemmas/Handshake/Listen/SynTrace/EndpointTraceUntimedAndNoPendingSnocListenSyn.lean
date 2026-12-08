@@ -381,7 +381,9 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn
     (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net_old net' : TcpProtoSpec.Network) (a_old a' : Agreed)
     (bound : conn.Bound) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
-    (htr_old : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net_old 0 tcpEndpointConfig a_old tr false)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr_old : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net_old 0 tcpEndpointConfig a_old tr false
+      staleOffer handedOff)
     (hproj : proj tr = [])
     (hlisten : listening tr = true)
     (hent_ok : ∀ e ∈ tr, ListenEntryOk bound e)

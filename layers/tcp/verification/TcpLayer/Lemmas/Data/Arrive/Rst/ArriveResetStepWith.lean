@@ -243,9 +243,9 @@ theorem arrive_reset_step_with
   have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
   have hrec_nm := hR.1 nm hmatch0.in_names
   have hinc_ok0 := hrec_nm.incOk inc hinc_mem
-  have stateSync := hmatch0.state_sync hft
+  obtain ⟨timeWaitSync, _, lastAckSync, finAckSync⟩ := hmatch0.state_sync hft
   have hntw_p : timeWait inc.agreed inc.proto = false := by
-    rw [stateSync.1]; cases hs : row.state <;> first | exact absurd hs hnot_tw | rfl
+    rw [timeWaitSync]; cases hs : row.state <;> first | exact absurd hs hnot_tw | rfl
   obtain ⟨net, hnet, hown_ok, htr0⟩ := hinc_ok0
   have htime_tr0 : ∀ y ∈ entries inc.log, y.time ≤ x.t := by
     intro y hy
@@ -294,7 +294,7 @@ theorem arrive_reset_step_with
           rw [← hfe, hfits.1, hfits.2.1]
       intro a ha b hb; rw [hall a ha, hall b hb]
     have hnla_p : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false := by
-      rw [stateSync.2.2.1, stateSync.2.2.2]; cases hs : row.state <;> simp
+      rw [lastAckSync, finAckSync]; cases hs : row.state <;> simp
     have hvalid' := validTraceUntimed_snoc_nonProcess_open hvalid0 hmatch0.not_ended
       hmatch0.not_awaiting_rst hmatch0.not_pending_abort hnla_p hntw_p
       hports' rfl htime_p hne hnc (hrecv net hnet)

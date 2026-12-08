@@ -93,7 +93,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff = ok row')
-    (hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig staleOffer handedOff)
     (hnot_reop : inc.start ≠ .reopened)
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
     (ht_le : ∀ e ∈ entries inc.log, e.time ≤ t)

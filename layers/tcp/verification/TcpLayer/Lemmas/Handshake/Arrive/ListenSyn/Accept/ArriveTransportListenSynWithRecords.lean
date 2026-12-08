@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
+import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsHandoffDonor
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
@@ -170,8 +171,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hfl : inc.start = .fresh ∨ inc.start = .listen :=
     inc_start_fresh_or_listen hrec_nm (hrm_old.listen_sync hlis).2.2.1
   have hnot_reop : inc.start ≠ .reopened := by rcases hfl with h1 | h1 <;> rw [h1] <;> decide
-  have hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-    hrec_nm.2.2.2.2.2.2.2.2 inc (by simp)
+  have hinc_ok := hrec_nm.incOk inc (List.mem_append_right init List.mem_cons_self)
   have hls := hrm_old.listen_sync hlis
   have hent_ok : ∀ e ∈ entries inc.log, ListenEntryOk row.bound e := by
     intro e he
@@ -488,6 +488,71 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       · exact acceptedFacts.2.2 hnc
     · simp only [cs', hnn, hn_l, ↓reduceIte] at hc0
       exact hrows.all_syns_ws n hn_l c0 hc0 hnc
+  have noHandoff : ∀ n tag t, HostEv.conn n tag ∈ [he] →
+      tag.ev ≠ .entry (.wire (.closed t .handOff)) := by
+    intro n tag time present closes
+    have same := (HostEv.conn.inj (List.mem_singleton.mp present)).2
+    subst tag
+    cases closes
+  have priorRecord (n : Nat) (different : n ≠ nm) (named : n ∈ names (toHostLog l)) :
+      cs' n = cs n := by simp only [cs', different, named, ↓reduceIte]
+  have currentFrame (i n : Nat) (tag : Tagged Msg) (time : Nat)
+      (atClose : (toHostLog l)[i]? = some (.conn n tag))
+      (closes : tag.ev = .entry (.wire (.closed time .handOff))) :
+      (current (cs' n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
+        (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key := by
+    by_cases same : n = nm
+    · subst n
+      have before := entry_before_last_listen hrec_nm.ownEvents hent_ok atClose closes id
+      rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl, hcs_nm,
+        current_append_left init [inc'] before, current_append_left init [inc] before]
+    · rw [priorRecord n same (mem_names_of_getElem?_conn atClose)]
+  have recordFrame (i n : Nat) (named : n ∈ names ((toHostLog l).take i)) :
+      recordAt cs' ((toHostLog l).take i) n = recordAt cs ((toHostLog l).take i) n := by
+    rw [recordAt_eq, recordAt_eq]
+    by_cases same : n = nm
+    · subst n
+      have limit : (subLog nm ((toHostLog l).take i)).length ≤ totalOwn (init ++ [inc]) := by
+        have length := TcpLayerTopRecoverable.subLog_length_last hreads hrm_old.in_names hcs_nm
+        exact (TcpLayerTopRecoverable.subLog_take_length_le nm (toHostLog l) i).trans
+          (by simpa only [totalOwn_append, totalOwn_cons, totalOwn_nil, Nat.add_zero, totalOwn] using length.le)
+      rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl, hcs_nm]
+      exact stateOf_snoc_listen_le init inc pair' agreed' (.entry (.received rx more)) hclean.1 hent_ok limit _
+    · rw [priorRecord n same (mem_names_take named)]
+  have freshListener : finalRow.reopen.from_tw = false := hnb_row'.2.2.2.2.2.2.2.2.2.1
+  have handoffRecipient : ∀ j r c, ActiveRowInc mem laws s2 cs' (l ++ [.host he]) j r c →
+      r.reopen.from_tw = true →
+      hostHandedOff (toHostLog (l ++ [.host he])) cs' (slotRecordId j r) c = true := by
+    intro j r c active inherited
+    rcases hact_cases j r c active with ⟨rfl, rfl, rfl⟩ | ⟨different, old⟩
+    · rw [freshListener] at inherited
+      cases inherited
+    · have same := priorRecord (slotRecordId j r) (hslot_ne_nm j r different old.slot) old.in_names
+      rw [hthl, hostHandedOff_append_same same
+        (fun i donor close t _ atClose closes _ => TcpLayerTopFrameToListen.handOffRecipient_in_prefix
+          hrows.handOffs_complete noHandoff i donor close t atClose closes)
+        (fun i n tag time _ atClose closes =>
+          TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n tag time atClose closes))
+        (fun i _ n named => congrArg (·.listening) (recordFrame i n named))
+        c (same.symm ▸ List.mem_of_getLast? old.latest)]
+      exact hrows.handoff_recipient j r c old inherited
+  have handoffFloor : HandoffIsnFloor mem laws s2 cs' (l ++ [.host he]) := by
+    refine TcpLayerTopRecoverable.handoffIsnFloor_append_cases hrows.handoff_isn_floor
+      hrows.handOffs_complete hthl currentFrame ?_ ?_
+    · intro j r c active i donor close t receive atClose closes paired chosen _
+      rcases hact_cases j r c active with ⟨rfl, rfl, rfl⟩ | ⟨different, old⟩
+      · rw [hrid] at paired chosen
+        have earlier := TcpLayerTopCloseArriveHandoff.handoff_prior_listener_index
+          hreads hrm_old.in_names hcs_nm hent_ok atClose closes paired
+        rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl, incAt_append_left init [inc'] earlier] at chosen
+        exact Bool.false_ne_true (active.matched.not_ended.symm.trans
+          (Uniq.ended_of_mem_init_linked init inc hrec_nm.linked inc' (incAt_mem _ _ _ chosen)))
+      · have same := priorRecord (slotRecordId j r) (hslot_ne_nm j r different old.slot) old.in_names
+        rw [same] at chosen
+        exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
+    · intro i fresh donor close t _ _ _ _ _ atClose closes
+      rw [hthl, List.getElem?_append_right fresh] at atClose
+      exact (noHandoff donor close t (List.mem_of_getElem? atClose) closes).elim
   have hrows' : RowsInv mem laws config key s2 cs' (l ++ [.host he]) :=
     (hrows.keep (fun j g hmem => by
         have hmem_l := (hnames' _).mp hmem
@@ -664,11 +729,14 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         · exact hrows.unique_tcb i j r1 r2 hij hs1' hs2' hft1 hft2
       reopen_saved_sync := fun j rj c0 ha hftw => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨hja, ha0⟩
-        · rw [hnb_row'.2.2.2.2.2.2.2.2.2.1] at hftw; cases hftw
+        · rw [freshListener] at hftw
+          cases hftw
         · have h0 := hrows.reopen_saved_sync j rj c0 ha0 hftw
           have hnm_ne := hslot_ne_nm j rj hja ha0.1
           have hnm_l := (hnames' _).mp (hrm_other _ _ _ hnm_ne ha0.2.2.2).in_names
-          simpa [cs', hnm_ne, hnm_l] using h0 })
+          simpa [cs', hnm_ne, hnm_l] using h0 }
+      (complete := hthl.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe hrows.handOffs_complete noHandoff)
+      (recipient := handoffRecipient) (floor := handoffFloor))
   have hnb' := listen_syn_not_before hnb (by rw [finalClock]; exact hclk_le)
     hact_cases hslot2_cases hr'_st hnb_row'
   have hdue' : DueInv mem laws s2 cs' (l ++ [.host he]) :=

@@ -234,7 +234,7 @@ theorem handoff_rows_inv
     exact handoff_opened_inc_facts _ agreed rx more waitingFacts quiet initial process
   let retired := extendMany prevInc [closeEv reportTime .handOff, (reportTag reportTime .closedNormally).ev]
   have donorRecordFinal : after donorId = donorPre ++ [retired] := by
-    simpa only [retired, endsDonor] using donorAfter
+    rwa [endsDonor] at donorAfter
   have facts := handoff_record_facts rows frame donorNamed listenerNamed donorRecord listenerRecord
     donorRecordFinal listenerAfter openedFacts
   have donorNamedAfter : donorId ∈ names (toHostLog lf) := by
@@ -253,8 +253,9 @@ theorem handoff_rows_inv
   have lastOpened : (after (slotRecordId listener accepted)).getLast? = some opened := by
     rw [afterRecipient]
     exact List.getLast?_concat
-  have live : accepted.state ≠ .Closed := by rw [run.listener_state]; nofun
-  have connected : HasFourTuple accepted.state := by rw [run.listener_state]; trivial
+  have acceptedState : accepted.state = .SynReceived := run.listener_state
+  have live : accepted.state ≠ .Closed := by rw [acceptedState]; nofun
+  have connected : HasFourTuple accepted.state := by rw [acceptedState]; trivial
   obtain ⟨openedInc, records, matched, _⟩ :=
     ((AcceptedHandoff.listener_slot_wf mem run recipientWf).connected connected).matched
   have sameOpened := Option.some.inj (lastOpened.symm.trans records)
