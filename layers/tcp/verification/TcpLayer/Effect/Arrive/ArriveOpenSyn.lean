@@ -7,10 +7,9 @@ import TcpLayer.Lemmas.Row.StateRead
 /-! # `Conn::arrive_open_syn`, the one place proofs read it
 
 `arrive_open_syn` handles a SYN that reached the fourth check on an open
-connection (RFC 9293 section 3.10.7.4). In SYN-RECEIVED, a row reopened from
-TIME-WAIT with the old incarnation saved goes back to it
-(`restore_time_wait_at`), and a row that `returns_to_listen` (opened
-passively, the user has not called CLOSE) goes back to LISTEN
+connection (RFC 9293 section 3.10.7.4). In SYN-RECEIVED, a row that
+`returns_to_listen` (opened passively, the user has not called CLOSE)
+goes back to LISTEN
 (`passive_back_to_listen`). Any other row owes the RFC 5961 challenge ACK
 (`owe_challenge_ack`, rate limited); when the ACK is owed the row owes a
 segment, and a SYN,ACK that crosses this end's SYN is marked
@@ -58,27 +57,15 @@ inductive Challenge (row : conn.Conn B E) (seg : arrive.Seg) : conn.Conn B E →
 
 /-- What a run of `arrive_open_syn` does. -/
 inductive ArriveOpenSynRun (row : conn.Conn B E) (seg : arrive.Seg) : conn.Conn B E → Prop
-  /-- SYN-RECEIVED reopened from TIME-WAIT with the old incarnation saved:
-  back to it. -/
-  | timeWait {r : conn.Conn B E}
-      (synRcvd : row.incarnation.state = .SynReceived)
-      (fromTw : row.reopen.from_tw = true)
-      (hasSaved : conn.ReopenState.has_saved row.reopen = ok true)
-      (restore : arrive.Conn.restore_time_wait_at iR iM eR eM row row.now = ok r) :
-      ArriveOpenSynRun row seg r
   /-- A passive SYN-RECEIVED row the user has not closed: back to LISTEN. -/
-  | listen {saved : Bool} {r : conn.Conn B E}
+  | listen {r : conn.Conn B E}
       (synRcvd : row.incarnation.state = .SynReceived)
-      (hasSaved : conn.ReopenState.has_saved row.reopen = ok saved)
-      (notRestored : (row.reopen.from_tw && saved) = false)
       (back : arrive.Conn.returns_to_listen iR iM eR eM row = ok true)
       (listen : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok r) :
       ArriveOpenSynRun row seg r
   /-- Any other SYN-RECEIVED row: the challenge ACK. -/
-  | synRcvdChallenge {saved : Bool} {r : conn.Conn B E}
+  | synRcvdChallenge {r : conn.Conn B E}
       (synRcvd : row.incarnation.state = .SynReceived)
-      (hasSaved : conn.ReopenState.has_saved row.reopen = ok saved)
-      (notRestored : (row.reopen.from_tw && saved) = false)
       (stays : arrive.Conn.returns_to_listen iR iM eR eM row = ok false)
       (challenge : Challenge iR iM eR eM row seg r) :
       ArriveOpenSynRun row seg r
@@ -143,34 +130,23 @@ theorem arrive_open_syn_to_run {row r : conn.Conn B E} {seg : arrive.Seg}
     (h : arrive.Conn.arrive_open_syn iR iM eR eM row seg = ok r) :
     ArriveOpenSynRun iR iM eR eM row seg r := by
   unfold arrive.Conn.arrive_open_syn at h
-  obtain ⟨⟨s, b⟩, hsb, h1⟩ := ReceiveBufferProofs.bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := state_read_inv ((state_read row).symm.trans hsb)
-  cases hs : synReceived row.incarnation.state with
+  obtain ⟨⟨s, b⟩, read, next⟩ := Library.bind_ok_inv h
+  obtain ⟨rfl, rfl⟩ := state_read_inv ((state_read row).symm.trans read)
+  obtain ⟨back, backRead, next⟩ := Library.bind_ok_inv next
+  cases state : synReceived row.incarnation.state with
   | false =>
-    simp only [hs] at h1
-    refine .openChallenge (fun e => ?_) ((challenge_iff iR iM eR eM row seg r).mp h1)
-    simp [e, synReceived] at hs
+    simp only [state, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at next
+    refine .openChallenge (fun received => ?_) ((challenge_iff iR iM eR eM row seg r).mp next)
+    simp [received, synReceived] at state
   | true =>
-    have synRcvd := synReceived_of hs
-    simp only [hs] at h1
-    obtain ⟨saved, hasSaved, h2⟩ := ReceiveBufferProofs.bind_ok_inv h1
-    cases restored : (row.reopen.from_tw && saved) with
+    cases back with
     | true =>
-      simp only [restored, ↓reduceIte] at h2
-      simp only [Bool.and_eq_true] at restored
-      obtain ⟨fromTw, rfl⟩ := restored
-      exact .timeWait synRcvd fromTw hasSaved h2
+      simp only [state, Bool.and_self, ↓reduceIte] at next
+      exact .listen (synReceived_of state) backRead next
     | false =>
-      simp only [restored, Bool.false_eq_true, ↓reduceIte] at h2
-      obtain ⟨back, hback, h3⟩ := ReceiveBufferProofs.bind_ok_inv h2
-      cases back with
-      | true =>
-        simp only [↓reduceIte] at h3
-        exact .listen synRcvd hasSaved restored hback h3
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h3
-        exact .synRcvdChallenge synRcvd hasSaved restored hback
-          ((challenge_iff iR iM eR eM row seg r).mp h3)
+      simp only [state, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at next
+      exact .synRcvdChallenge (synReceived_of state) backRead
+        ((challenge_iff iR iM eR eM row seg r).mp next)
 
 theorem arrive_open_syn_of_run {row r : conn.Conn B E} {seg : arrive.Seg}
     (run : ArriveOpenSynRun iR iM eR eM row seg r) :
@@ -179,33 +155,19 @@ theorem arrive_open_syn_of_run {row r : conn.Conn B E} {seg : arrive.Seg}
   refine Library.bind_eq_ok.mpr ⟨_, state_read row, ?_⟩
   dsimp only
   cases run with
-  | timeWait synRcvd fromTw hasSaved restore =>
-    have hs : synReceived row.incarnation.state = true := by simp [synRcvd, synReceived]
-    simp only [hs]
-    refine Library.bind_eq_ok.mpr ⟨_, hasSaved, ?_⟩
-    simp only [fromTw, Bool.and_self, ↓reduceIte]
-    exact restore
-  | listen synRcvd hasSaved notRestored back listen =>
-    have hs : synReceived row.incarnation.state = true := by simp [synRcvd, synReceived]
-    simp only [hs]
-    refine Library.bind_eq_ok.mpr ⟨_, hasSaved, ?_⟩
-    simp only [notRestored, Bool.false_eq_true, ↓reduceIte]
+  | listen received back listen =>
     refine Library.bind_eq_ok.mpr ⟨_, back, ?_⟩
-    simp only [↓reduceIte]
-    exact listen
-  | synRcvdChallenge synRcvd hasSaved notRestored stays challenge =>
-    have hs : synReceived row.incarnation.state = true := by simp [synRcvd, synReceived]
-    simp only [hs]
-    refine Library.bind_eq_ok.mpr ⟨_, hasSaved, ?_⟩
-    simp only [notRestored, Bool.false_eq_true, ↓reduceIte]
+    simpa [received, synReceived] using listen
+  | synRcvdChallenge _ stays challenge =>
     refine Library.bind_eq_ok.mpr ⟨_, stays, ?_⟩
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact (challenge_iff iR iM eR eM row seg r).mpr challenge
-  | openChallenge notSynRcvd challenge =>
-    have hs : synReceived row.incarnation.state = false := by
-      cases hst : row.incarnation.state <;> simp_all [synReceived]
-    simp only [hs]
-    exact (challenge_iff iR iM eR eM row seg r).mpr challenge
+    simpa only [Bool.and_false, Bool.false_eq_true, ↓reduceIte] using
+      (challenge_iff iR iM eR eM row seg r).mpr challenge
+  | openChallenge notReceived challenge =>
+    refine Library.bind_eq_ok.mpr ⟨_, TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM row, ?_⟩
+    have state : synReceived row.incarnation.state = false := by
+      cases actual : row.incarnation.state <;> simp_all [synReceived]
+    simpa only [state, Bool.false_and, Bool.false_eq_true, ↓reduceIte] using
+      (challenge_iff iR iM eR eM row seg r).mpr challenge
 
 theorem arrive_open_syn_effect (row : conn.Conn B E) (seg : arrive.Seg) (r : conn.Conn B E) :
     arrive.Conn.arrive_open_syn iR iM eR eM row seg = ok r ↔ ArriveOpenSynRun iR iM eR eM row seg r :=
