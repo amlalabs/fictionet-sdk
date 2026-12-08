@@ -116,7 +116,7 @@ theorem find_for_listener_effect (host : Tcp M Bf Rn Rw Ow)
       simp only [show ¬ (i < count) from past, ↓reduceIte, Result.ok.injEq, eq_comm]
     · intro i next res below advance
       dsimp only [scan]
-      rw [TcpEffect.Tcp.find_for_listener_loop_eq, if_pos (show i < count from below)]
+      rw [TcpEffect.Tcp.find_for_listener_loop_eq, ite_eq_left (show i < count from below)]
       constructor
       · intro run
         obtain ⟨row, read, step⟩ := Library.bind_ok_inv run

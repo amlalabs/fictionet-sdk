@@ -661,7 +661,7 @@ theorem recordAt_tcb {mem : memory.Memory M Bf Rn Rw Ow}
     simp [hph, hnl, hao, hpair]
   · simp [hph, hpair]
 
-private theorem recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recordAt_of_mem_names {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)

@@ -19,6 +19,8 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Effect.Tcp.FindFor
 
 /-! # A record's listening entries read off the rows
 
@@ -83,23 +85,91 @@ theorem stateOf_next_listening_nil {M : Type} (init : List (Inc M)) (inc1 d : In
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Every listening entry of a record is the binding of a LISTEN row. -/
+/-- The listening entry comes from the live slot of this particular record. -/
 theorem listening_row {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRows : RowsInv mem laws config key s cs l)
-    {nm' : Nat} {aw' : Lookup.Awaits AddressesRoutes.Address}
-    (h : aw' ∈ (recordAt cs (toHostLog l) nm').listening) :
-    ∃ j r2, SlotSome mem s j r2 ∧ r2.state = .Listen ∧
-      (⟨boundToAddr r2.bound, UInt16.ofNat r2.ends.local_port.val, none⟩ :
-        Lookup.Awaits AddressesRoutes.Address) = aw' := by
-  have haw : awaitsAt nm' (toHostLog l) = some aw' := stateOf_listening_some _ _ _ _ h
-  have hnm : nm' ∈ names (toHostLog l) :=
-    TcpLayerTopHandshakeHostLog.mem_names_of_awaitsAt_some haw
-  have hheld : aw' ∈ (held cs (toHostLog l)).listening := by
-    simp only [held, List.mem_flatMap]
-    exact ⟨nm', hnm, h⟩
-  exact (TcpLayerTopHandshakeArriveDispatch.mem_held_listening_iff hR hRows aw').mp hheld
+    {nm : Nat} {aw : Lookup.Awaits AddressesRoutes.Address}
+    (h : aw ∈ (recordAt cs (toHostLog l) nm).listening) :
+    ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ row.state = .Listen ∧
+      (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
+        Lookup.Awaits AddressesRoutes.Address) = aw := by
+  have read := TcpLayerTopHandshakeHostLog.mem_names_of_awaitsAt_some
+    (stateOf_listening_some _ _ _ _ h)
+  rcases TcpLayerTopHandshakeArriveDispatch.recordAt_of_mem_names hR hRows read with
+    empty | ⟨i, row, slot, name, state, listening⟩ | ⟨_, _, _, _, _, connected⟩
+  · rw [empty] at h; cases h
+  · rw [listening] at h
+    exact ⟨i, row, slot, name, state, (List.mem_singleton.mp h).symm⟩
+  · rw [connected] at h; cases h
+
+/-- Native listener-only selection and the host's minimum record name agree.
+The address conversion supplies the same matching predicate on each side. -/
+theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {i : Usize}
+    {pair : Lookup.Pair AddressesRoutes.Address}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs)
+    (rows : RowsInv mem laws config key host cs log)
+    (addresses : ∀ row : conn.Conn Bf Rn, TcpLayerTopHandshakeSpecs.MatchesPeerListen row net dp ↔
+      row.state = .Listen ∧
+      (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
+        Lookup.Awaits AddressesRoutes.Address).takes pair)
+    (find : Tcp.find_for_with true mem host net sp dp = ok (some i)) :
+    ∃ row, SlotSome mem host i row ∧ row.state = .Listen ∧
+      firstMatchingListener cs (toHostLog log) pair = some (slotRecordId i row) := by
+  have matching (row : conn.Conn Bf Rn) :
+      matches_peer row net sp dp = ok Match.Listener ↔ row.state = .Listen ∧
+        (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
+          Lookup.Awaits AddressesRoutes.Address).takes pair := by
+    obtain ⟨result, native, _, listener⟩ := TcpLayerTopHandshakeSpecs.matches_peer_spec row net sp dp
+    rw [native, Result.ok.injEq, listener]
+    exact addresses row
+  obtain ⟨count, counted, run⟩ := (TcpLayerFindFor.find_for_listener_effect host net sp dp _).mp find
+  cases run with
+  | @hit j _ below before found =>
+    obtain ⟨answer, index⟩ := found
+    have sameIndex : i = j := Option.some.inj index
+    subst i
+    rcases answer with ⟨_, impossible⟩ | ⟨row, native, readMatch⟩
+    · cases impossible
+    · obtain ⟨state, takes⟩ := (matching row).mp readMatch
+      have slot : SlotSome mem host j row := ⟨count, counted, below, native⟩
+      obtain ⟨_, _, _, matched, _⟩ := (rows.slot_wf j row slot).listener state
+      have records := TcpLayerTopHandshakeArriveDispatch.recordAt_listen reads rows slot state
+      refine ⟨row, slot, state, ?_⟩
+      unfold firstMatchingListener
+      apply pickMin_eq_some
+      · apply List.mem_filter.mpr
+        refine ⟨List.mem_eraseDups.mpr matched.in_names, ?_⟩
+        rw [records]
+        simpa only [List.any_cons, List.any_nil, Bool.or_false] using decide_eq_true takes
+      · intro nm member
+        obtain ⟨_, accepts⟩ := List.mem_filter.mp member
+        obtain ⟨binding, inRecord, accepts⟩ := List.any_eq_true.mp accepts
+        obtain ⟨k, other, otherSlot, name, stateOther, bindingEq⟩ :=
+          listening_row reads rows inRecord
+        have otherMatches : matches_peer other net sp dp = ok Match.Listener :=
+          (matching other).mpr ⟨stateOther, bindingEq ▸ of_decide_eq_true accepts⟩
+        rcases Nat.lt_trichotomy k.val j.val with earlier | same | later
+        · obtain ⟨_, _, _, otherRead⟩ := otherSlot
+          rcases before k (Nat.zero_le _) earlier with connection | noMatch
+          · have result := TcpLayerFindFor.answers_row otherRead connection
+            rw [otherMatches] at result
+            cases Result.ok_injective result
+          · have result := TcpLayerFindFor.answers_row otherRead noMatch
+            rw [otherMatches] at result
+            cases Result.ok_injective result
+        · have sameSlot : k = j := UScalar.eq_of_val_eq same
+          subst k
+          obtain ⟨_, _, _, otherRead⟩ := otherSlot
+          rw [native] at otherRead
+          obtain rfl := Option.some.inj (Result.ok_injective otherRead)
+          exact name ▸ Nat.le_refl _
+        · rw [← name]
+          exact Nat.le_of_lt (tcpNameId_lt_of_row_lt later)
 
 end TcpLayerTopHandshakeSynRecvListenRules

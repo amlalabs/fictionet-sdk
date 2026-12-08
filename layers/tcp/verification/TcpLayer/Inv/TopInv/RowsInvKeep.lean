@@ -72,7 +72,8 @@ theorem RowsInv.keep_of_host_append {mem : memory.Memory M Bf Rn Rw Ow}
       rw [appended] at close paired recipient ⊢
       have nextBefore := TcpLayerTopFrameToListen.handOffRecipient_in_prefix
         h.handOffs_complete noHandoff i twNm x t close closed
-      rw [List.getElem?_append_left (by omega)] at close
+      have before : i < (toHostLog l).length := by omega
+      rw [List.getElem?_append_left before] at close
       rw [recordId, List.getElem?_append_left nextBefore] at paired
       rw [recordId, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at recipient
       rw [reopen, List.take_append_of_le_length (Nat.le_of_lt before)]
