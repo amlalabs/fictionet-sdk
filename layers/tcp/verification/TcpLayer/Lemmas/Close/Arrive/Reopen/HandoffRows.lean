@@ -136,9 +136,9 @@ theorem handoff_rows_body
       exact AcceptedHandoff.listener_slot_wf mem run recipientWf
     · exact AcceptedHandoff.slot_wf_other mem run rows donorLog listenerLog donorRecords listenerRecords nd nl slot
   · intro i row inc active inherited
-    rcases AcceptedHandoff.slot_cases mem run active.1 with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨nd, nl, _⟩
+    rcases AcceptedHandoff.slot_cases mem run active.slot with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨nd, nl, _⟩
     · subst row
-      exact (active.2.1 run.donor_closed).elim
+      exact (active.live run.donor_closed).elim
     · subst row
       obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ accepted run.listener_refresh
       exact ⟨run.listener_state, by rw [shape]; exact recipientPassive,
@@ -200,25 +200,25 @@ theorem handoff_rows_inv
     (floor := handoff_floor_after run rows reads donorNamed listenerNamed donorRecord listenerRecord
       listenerAfter listenerEntries donorLog listenerLog otherAfter receipt boundary donorFloor)
   intro i row inc active reopened
-  rcases AcceptedHandoff.slot_cases mem run active.1 with ⟨_, isClosed⟩ | ⟨isListener, isAccepted⟩ | ⟨nd, nl, _⟩
+  rcases AcceptedHandoff.slot_cases mem run active.slot with ⟨_, isClosed⟩ | ⟨isListener, isAccepted⟩ | ⟨nd, nl, _⟩
   · subst row
-    exact (active.2.1 run.donor_closed).elim
+    exact (active.live run.donor_closed).elim
   · subst i
     subst row
     have listenerIdEq : slotRecordId listener accepted = listenerId := AcceptedHandoff.listener_record_id mem run
     have finalRecord : after (slotRecordId listener accepted) = listenerPre ++ [opened] := by
       rw [listenerIdEq]
       exact listenerAfter
-    have latest := active.2.2.1
+    have latest := active.latest
     rw [finalRecord, List.getLast?_append_of_ne_nil _ (by simp), List.getLast?_singleton] at latest
     have sameInc := Option.some.inj latest
     subst inc
-    have oldReads := (reads.1 _ listenerNamed).2.1
+    have oldReads := (reads.1 _ listenerNamed).linked
     rw [listenerRecord] at oldReads
     refine TcpLayerTopHandshakeSynRecvToListen.handoff_listener_observation finalRecord (fun member => ?_)
       (by simpa only [foldl_own_length_eq, Nat.zero_add, total] using receipt)
     have endedBefore := Uniq.ended_of_mem_init_linked listenerPre waiting oldReads opened member
-    exact Bool.false_ne_true (active.2.2.2.not_ended.symm.trans endedBefore)
+    exact Bool.false_ne_true (active.matched.not_ended.symm.trans endedBefore)
   · have otherDonor := TcpLayerTopFrameHost.other_id_ne (row := previous) i row nd
     have otherListener := TcpLayerTopFrameHost.other_id_ne (row := next) i row nl
     have others (n : Nat) (ne : n ≠ donorId) :
@@ -226,7 +226,7 @@ theorem handoff_rows_inv
       ite_eq_right ne
     have old := AcceptedHandoff.active_other_before mem run donorLog listenerLog others otherAfter nd nl active
     have same := (otherAfter _ otherListener).trans (others _ otherDonor)
-    rw [append, hostHandedOff_append_same same ?_ ?_ ?_ inc (List.mem_of_getLast? active.2.2.1)]
+    rw [append, hostHandedOff_append_same same ?_ ?_ ?_ inc (List.mem_of_getLast? active.latest)]
     · exact rows.handoff_recipient i row inc old reopened
     · intro j n tag time recipient seen closes paired
       by_cases earlier : j < log.length

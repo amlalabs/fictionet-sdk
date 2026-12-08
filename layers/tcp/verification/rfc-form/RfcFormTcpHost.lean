@@ -419,6 +419,13 @@ theorem RecReads.ownEvents {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
   obtain ⟨_, _, _, _, _, events, _, _, _⟩ := reads
   exact events
 
+theorem RecReads.linked {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)} {cs : List (Inc Message)}
+    {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff) :
+    Linked none (cs.map Inc.toConn) :=
+  reads.2.1
+
 theorem RecReads.incOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)} {cs : List (Inc Message)}
     {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
