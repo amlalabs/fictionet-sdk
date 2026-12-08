@@ -299,7 +299,9 @@ theorem AcceptedHandoff.donor_slot_inv
       final.clock final.reports_owed final.advice_owed donor closed := by
   have hEnd := run.donor_end
   rw [TcpEffect.end_time_wait_eq, TcpEffect.close_row_eq] at hEnd
-  have shape := Result.ok_injective hEnd
+  let terminal := TcpLayerTopCloseSpec.closedRow
+    { previous with reports := { previous.reports with close := .Normal, pending := true } }
+  have shape : terminal = closed := Result.ok_injective hEnd
   rw [run.host_frame, ← shape]
   have four : HasFourTuple previous.state := by rw [timeWait]; trivial
   have oldWf := before.slot_wf
@@ -317,7 +319,8 @@ theorem AcceptedHandoff.donor_slot_inv
         (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])
         (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape]) (by rw [← shape])))
   rw [← shape] at cold
-  exact TcpLayerTopTimersTickCloseSlot.slotInv_closed before four rfl before.row_now_le
+  exact TcpLayerTopTimersTickCloseSlot.slotInv_closed (cs' := after) (l' := lf)
+    (ro' := true) (row1 := terminal) before four rfl before.row_now_le
     (fun impossible => by cases impossible) before.advice_owed_sound cold
     rfl rfl rfl rfl oldWf.recv_ring oldWf.send_ring oldWf.sack_board oldWf.early_runs
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl closeOwes rfl
