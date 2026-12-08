@@ -138,7 +138,7 @@ theorem tick_syn_spec {B E : Type}
        | .noTimerDue _ => c' = { c with now := now }
        | .idleClosed _ _ =>
            ∃ rs : conn.ReopenState,
-             rs.from_tw = false ∧ rs.saved = none ∧
+             rs.from_tw = false ∧ rs.prev_max = seq.CYCLE ∧
              c' = { c with
                incarnation.state := .Closed, owes := false, incarnation.ack_owed := false, changed := true,
                incarnation.keep_alive_owed := conn.KeepAlive.No,
@@ -158,21 +158,7 @@ theorem tick_syn_spec {B E : Type}
                reopen := rs,
                sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }
        | .r2Expired _ _ _ =>
-           (c.state = .SynReceived → c.reopen.from_tw = true → c.reopen.saved.isSome = true →
-             ∃ s1 : conn.Conn B E,
-               s1.now = now ∧ s1.owes = true ∧ s1.reopen = c.reopen ∧
-               s1.cold_mask = (synR1Row c).cold_mask ∧
-               s1.send = c.send ∧ s1.recv = c.recv ∧ s1.retrans = (synR1Row c).retrans ∧
-               s1.reports = synR1Reports c ∧
-               ∃ c_tw : conn.Conn B E,
-                 arrive.Conn.restore_time_wait bR bM eR eM s1 = ok c_tw ∧
-                 (do
-                   let b4 ← conn.Conn.time_wait_due bR bM eR eM c_tw now
-                   if b4 then
-                     arrive.Conn.close_row bR bM eR eM
-                       { c_tw with reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true } }
-                   else ok c_tw) = ok c') ∧
-           (c.state = .SynReceived → ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) →
+           (c.state = .SynReceived →
              c.opened = .Passive ∧ c.send.fin = .None →
              c'.state = .Listen ∧ c'.owes = true ∧ c'.ack_owed = false ∧
              c'.reset = .None ∧ c'.timers = conn.Timers.NONE ∧
@@ -180,7 +166,7 @@ theorem tick_syn_spec {B E : Type}
              c'.now = now ∧ c'.generation = c.generation ∧ c'.ends = c.ends ∧ c'.bound = c.bound ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧
-             c'.reopen.from_tw = false ∧ c'.tw_at_far = false ∧ c'.reopen.saved = none ∧
+             c'.reopen.from_tw = false ∧ c'.tw_at_far = false ∧ c'.reopen.prev_max = seq.CYCLE ∧
              c'.reports = TcpLayerPassiveBackToListen.abandonedReports (synR1Reports c)
                (UScalar.cast .U64 c.send_buffer.len) ∧
              c'.send.fin = .None ∧ c'.send_buffer.storage = c.send_buffer.storage ∧ c'.send_buffer.len = 0#usize ∧
@@ -189,16 +175,14 @@ theorem tick_syn_spec {B E : Type}
              c'.ack_delay_ms = c.ack_delay_ms ∧ c'.challenge = { c.challenge with count := 0#u32 } ∧
              c'.keep_alive_ms = c.keep_alive_ms ∧ c'.user_timeout_ms = c.user_timeout_ms ∧
              c'.idle = c.idle ∧ c'.rtt_config = c.rtt_config) ∧
-           (c.state = .SynSent ∨
-             (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∧
-               ¬ (c.opened = .Passive ∧ c.send.fin = .None)) →
+           (c.state = .SynSent ∨ ¬ (c.opened = .Passive ∧ c.send.fin = .None) →
              c'.state = .Closed ∧ c'.owes = false ∧ c'.ack_owed = false ∧
              c'.reset = .None ∧ c'.timers = conn.Timers.NONE ∧
              (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
              c'.now = now ∧ c'.generation = c.generation ∧
              c'.keep_alive_at = seq.FAR ∧ c'.user_timeout_at = seq.FAR ∧
              c'.keep_alive_owed = conn.KeepAlive.No ∧
-             c'.reopen.from_tw = false ∧ c'.tw_at_far = false ∧ c'.reopen.saved = none ∧
+             c'.reopen.from_tw = false ∧ c'.tw_at_far = false ∧ c'.reopen.prev_max = seq.CYCLE ∧
              c'.reports = { synR1Reports c with close := conn.CloseReport.Aborted, pending := true } ∧
              c'.send.fin = .None ∧ c'.send_buffer.storage = c.send_buffer.storage ∧ c'.send_buffer.len = 0#usize ∧
              c'.recv_buffer.storage = c.recv_buffer.storage ∧ c'.recv_buffer.len = 0#usize ∧
@@ -465,7 +449,7 @@ theorem tick_syn_spec {B E : Type}
           exact .mk hack_r hper_r hu hw0
         by_cases hr2 : SynR2Due c now
         · have hr2s : SynR2Due s1 now := hR2iff.mpr hr2
-          obtain ⟨hr2_tw, hr2_lis, hr2_cl⟩ := hs2_r2 hr2s
+          obtain ⟨hr2_lis, hr2_cl⟩ := hs2_r2 hr2s
           have hnone_tail : ∀ (x : conn.Conn B E), x.incarnation.timers = conn.Timers.NONE →
               x.incarnation.timers.wake.val = min x.incarnation.timers.retransmit.val
                 (min x.incarnation.timers.persist.val
@@ -481,7 +465,6 @@ theorem tick_syn_spec {B E : Type}
               (by rw [hs2t]; exact htimers_none.2.1) (hnone_tail s2 hs2t)
             refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2,
               (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail),
-              (fun hc => by have h := hss.symm.trans hc; cases h),
               (fun hc => by have h := hss.symm.trans hc; cases h), fun _ => ?_⟩
             rw [hs2_eq]
             obtain ⟨mS, lsS, lcS, hLS, -, -, -⟩ := limitedCleared_facts s1
@@ -493,87 +476,53 @@ theorem tick_syn_spec {B E : Type}
               congrArg conn.Receiving.next hs1_recv, congrArg conn.Settings.ack_delay_ms hs1_set, hs1_ch,
               congrArg conn.Settings.keep_alive_ms hs1_set, congrArg conn.Settings.user_timeout_ms hs1_set,
               hs1_idl, hs1_rcfg⟩
-          · by_cases htw_re : c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true
-            · have htw_s1 : s1.reopen.from_tw = true ∧ s1.reopen.saved.isSome = true := by
-                rw [hs1_reop]; exact htw_re
-              obtain ⟨c_tw, hrtw, hpost_tw⟩ := hr2_tw (hs1_st.trans hsr) htw_s1.1 htw_s1.2
-              obtain ⟨saved, hsaved⟩ := Option.isSome_iff_exists.mp htw_s1.2
-              have hsaved' : (synR1Row s1).reopen.saved = some saved := by
-                obtain ⟨mS, lsS, lcS, hLS, -, -, -⟩ := limitedCleared_facts s1
-                unfold synR1Row; rw [hLS]; exact hsaved
-              have hs2_timers := post_restore_tw_timers bR bM eR eM (synR1Row s1) c_tw s2 now saved
-                hsaved' hrtw hpost_tw
-              have htail := htail_noop s2 hs2_timers.1 hs2_timers.2.1 hs2_timers.2.2
+          · by_cases hop : c.incarnation.opened = .Passive ∧ c.incarnation.send.fin = .None
+            · have hla : arrive.Conn.passive_back_to_listen bR bM eR eM (synR1Row s1) = ok s2 :=
+                hr2_lis (hs1_st.trans hsr)
+                  ⟨hs1_op.trans hop.1, (congrArg conn.Sending.fin hs1_send).trans hop.2⟩
+              obtain ⟨rs0, row', -, hla_spec, hrow', hm0_z, -, hrs0_ft, hrs0_act⟩ :=
+                TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM (synR1Row s1)
+              subst hrow'
+              have hs2_eq := ok_inj (hla.symm.trans hla_spec)
+              have hs2t : s2.incarnation.timers = conn.Timers.NONE := by rw [hs2_eq]
+              have htail := htail_noop s2 (by rw [hs2t]; exact htimers_none.1)
+                (by rw [hs2t]; exact htimers_none.2.1) (hnone_tail s2 hs2t)
               obtain ⟨mS, lsS, lcS, hLS, -, -, -⟩ := limitedCleared_facts s1
               refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2,
                 (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail),
-                (fun _ _ _ => ⟨synR1Row s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, c_tw, hrtw, hpost_tw⟩),
-                (fun _ h _ => absurd htw_re h),
+                (fun _ _ => ?_),
                 (fun h => h.elim (fun hc => by have h := hsr.symm.trans hc; cases h)
-                  (fun h1 => absurd htw_re h1.1))⟩
-              · show (synR1Row s1).now = now
-                unfold synR1Row; rw [hLS]; exact hs1_now
-              · show (synR1Row s1).owes = true
-                unfold synR1Row; rw [hLS]; exact hs1_owes
-              · show (synR1Row s1).reopen = c.reopen
-                unfold synR1Row; rw [hLS]; exact hs1_reop
-              · exact hR1cm
-              · show (synR1Row s1).incarnation.send = c.incarnation.send
-                unfold synR1Row; rw [hLS]; exact hs1_send
-              · show (synR1Row s1).incarnation.recv = c.incarnation.recv
-                unfold synR1Row; rw [hLS]; exact hs1_recv
-              · exact hR1rt
-              · exact hR1rep
-            · have htw_s1 : ¬ (s1.reopen.from_tw = true ∧ s1.reopen.saved.isSome = true) := by
-                rw [hs1_reop]; exact htw_re
-              by_cases hop : c.incarnation.opened = .Passive ∧ c.incarnation.send.fin = .None
-              · have hla : arrive.Conn.passive_back_to_listen bR bM eR eM (synR1Row s1) = ok s2 :=
-                  hr2_lis (hs1_st.trans hsr) htw_s1
-                    ⟨hs1_op.trans hop.1, (congrArg conn.Sending.fin hs1_send).trans hop.2⟩
-                obtain ⟨rs0, row', -, hla_spec, hrow', hm0_z, -, hrs0_ft, hrs0_act⟩ :=
-                  TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM (synR1Row s1)
-                subst hrow'
-                have hs2_eq := ok_inj (hla.symm.trans hla_spec)
-                have hs2t : s2.incarnation.timers = conn.Timers.NONE := by rw [hs2_eq]
-                have htail := htail_noop s2 (by rw [hs2t]; exact htimers_none.1)
-                  (by rw [hs2t]; exact htimers_none.2.1) (hnone_tail s2 hs2t)
-                obtain ⟨mS, lsS, lcS, hLS, -, -, -⟩ := limitedCleared_facts s1
-                refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2,
-                  (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail),
-                  (fun _ h1 h2 => absurd ⟨h1, h2⟩ htw_re), (fun _ _ _ => ?_),
-                  (fun h => h.elim (fun hc => by have h := hsr.symm.trans hc; cases h)
-                    (fun h1 => absurd hop h1.2))⟩
-                rw [hs2_eq]
-                unfold synR1Row at hm0_z ⊢
-                rw [hLS] at hm0_z ⊢
-                exact ⟨rfl, hs1_owes, rfl, hrst1, rfl, hm0_z, hs1_now, hs1_gen, hs1_ends, hs1_bnd,
-                  rfl, rfl, rfl, hrs0_ft, rfl, hrs0_act,
-                  by rw [hR1rep, ← hs1_sb], rfl,
-                  by rw [← hs1_sb], rfl, by rw [← hs1_rb], rfl, rfl,
-                  by rw [← hs1_ear], rfl,
-                  congrArg conn.Settings.ack_delay_ms hs1_set, by rw [hs1_ch],
-                  congrArg conn.Settings.keep_alive_ms hs1_set,
-                  congrArg conn.Settings.user_timeout_ms hs1_set, hs1_idl, hs1_rcfg⟩
-              · obtain ⟨rs, hrs_ft, hrs_act, hs2_eq⟩ :=
-                  hr2_cl (Or.inr ⟨htw_s1, fun h => hop
-                    ⟨hs1_op.symm.trans h.1, (congrArg conn.Sending.fin hs1_send).symm.trans h.2⟩⟩)
-                have hs2t : s2.incarnation.timers = conn.Timers.NONE := by rw [hs2_eq]
-                have htail := htail_noop s2 (by rw [hs2t]; exact htimers_none.1)
-                  (by rw [hs2t]; exact htimers_none.2.1) (hnone_tail s2 hs2t)
-                refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2,
-                  (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail),
-                  (fun _ h1 h2 => absurd ⟨h1, h2⟩ htw_re),
-                  (fun _ _ hc => absurd hc hop), fun _ => ?_⟩
-                rw [hs2_eq]
-                obtain ⟨mS, lsS, lcS, hLS, -, -, -⟩ := limitedCleared_facts s1
-                unfold synR1Row; rw [hLS]
-                exact ⟨rfl, rfl, rfl, hrst1, rfl, clear_deferred_iw_zero _, hs1_now, hs1_gen, rfl, rfl, rfl,
-                  hrs_ft, rfl, hrs_act, by rw [hR1rep], rfl, by rw [← hs1_sb], rfl,
-                  by rw [← hs1_rb], rfl, by rw [← hs1_ear], rfl,
-                  by rw [← hs1_sack], rfl, congrArg conn.Receiving.edge hs1_recv,
-                  congrArg conn.Receiving.next hs1_recv, congrArg conn.Settings.ack_delay_ms hs1_set, hs1_ch,
-                  congrArg conn.Settings.keep_alive_ms hs1_set, congrArg conn.Settings.user_timeout_ms hs1_set,
-                  hs1_idl, hs1_rcfg⟩
+                  (fun h1 => absurd hop h1))⟩
+              rw [hs2_eq]
+              unfold synR1Row at hm0_z ⊢
+              rw [hLS] at hm0_z ⊢
+              exact ⟨rfl, hs1_owes, rfl, hrst1, rfl, hm0_z, hs1_now, hs1_gen, hs1_ends, hs1_bnd,
+                rfl, rfl, rfl, hrs0_ft, rfl, hrs0_act,
+                by rw [hR1rep, ← hs1_sb], rfl,
+                by rw [← hs1_sb], rfl, by rw [← hs1_rb], rfl, rfl,
+                by rw [← hs1_ear], rfl,
+                congrArg conn.Settings.ack_delay_ms hs1_set, by rw [hs1_ch],
+                congrArg conn.Settings.keep_alive_ms hs1_set,
+                congrArg conn.Settings.user_timeout_ms hs1_set, hs1_idl, hs1_rcfg⟩
+            · obtain ⟨rs, hrs_ft, hrs_act, hs2_eq⟩ :=
+                hr2_cl (Or.inr (fun h => hop
+                  ⟨hs1_op.symm.trans h.1, (congrArg conn.Sending.fin hs1_send).symm.trans h.2⟩))
+              have hs2t : s2.incarnation.timers = conn.Timers.NONE := by rw [hs2_eq]
+              have htail := htail_noop s2 (by rw [hs2t]; exact htimers_none.1)
+                (by rw [hs2t]; exact htimers_none.2.1) (hnone_tail s2 hs2t)
+              refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2,
+                (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail),
+                (fun _ hc => absurd hc hop), fun _ => ?_⟩
+              rw [hs2_eq]
+              obtain ⟨mS, lsS, lcS, hLS, -, -, -⟩ := limitedCleared_facts s1
+              unfold synR1Row; rw [hLS]
+              exact ⟨rfl, rfl, rfl, hrst1, rfl, clear_deferred_iw_zero _, hs1_now, hs1_gen, rfl, rfl, rfl,
+                hrs_ft, rfl, hrs_act, by rw [hR1rep], rfl, by rw [← hs1_sb], rfl,
+                by rw [← hs1_rb], rfl, by rw [← hs1_ear], rfl,
+                by rw [← hs1_sack], rfl, congrArg conn.Receiving.edge hs1_recv,
+                congrArg conn.Receiving.next hs1_recv, congrArg conn.Settings.ack_delay_ms hs1_set, hs1_ch,
+                congrArg conn.Settings.keep_alive_ms hs1_set, congrArg conn.Settings.user_timeout_ms hs1_set,
+                hs1_idl, hs1_rcfg⟩
         · have hr2s : ¬ SynR2Due s1 now := fun h => hr2 (hR2iff.mp h)
           by_cases hfl : c.incarnation.send.max = c.incarnation.send.una
           · have hfl1 : s1.send.max = s1.send.una := by
