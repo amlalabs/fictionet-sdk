@@ -38,8 +38,9 @@ theorem acked_of_match {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handedOff)
     (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (huna_max : row.send.una.val ≤ row.send.max.val)

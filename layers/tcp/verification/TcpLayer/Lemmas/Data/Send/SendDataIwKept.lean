@@ -324,8 +324,9 @@ theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {last : Inc Msg} {net : Network}
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      last.agreed (entries last.log) last.start.isReopened)
+      last.agreed (entries last.log) last.start.isReopened offer handedOff)
     (hm : RowMatchesInc lwB lwE l nm row last)
     (hft : HasFourTuple row.state)
     (hfin : row.send.fin = .None ∨ row.send.fin = .Queued)
@@ -425,8 +426,9 @@ theorem ackedStreamOffset_eq_of_finSent {B E : Type}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {last : Inc Msg} {net : Network}
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      last.agreed (entries last.log) last.start.isReopened)
+      last.agreed (entries last.log) last.start.isReopened offer handedOff)
     (hm : RowMatchesInc lwB lwE l nm row last)
     (hft : HasFourTuple row.state) {at' : U64} (hfin : row.send.fin = .Sent at')
     (hsa : row.send.iss.val < row.send.una.val)
