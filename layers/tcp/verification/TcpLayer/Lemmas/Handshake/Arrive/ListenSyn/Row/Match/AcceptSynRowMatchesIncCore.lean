@@ -126,7 +126,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (hack : seg.header.flags.ack = false)
     (hsyn : seg.header.flags.syn = true)
     (ht_eff : t = eff.val)
-    (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT) :
+    (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
+    (timestampOffer : Bool := false) :
     let rx : Rx :=
       { t := t
         arrival := arr.arrival
@@ -142,7 +143,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
             rstEcho := none
             ceHonored := false
             rcvNxt := 0
-            rcvWnd := 0 } }
+            rcvWnd := 0
+            timestampOffer := timestampOffer } }
     let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
     let net' : TcpProtoSpec.Network := netSwap (netOf net)
     let agreed' : Agreed :=

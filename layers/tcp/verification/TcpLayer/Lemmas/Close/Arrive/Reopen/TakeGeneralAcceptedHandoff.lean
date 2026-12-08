@@ -245,6 +245,19 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   · simp only [final, TcpLayerTakeGeneral.written]
     split <;> rfl
 
+/-- The accepted native row is the ordinary accept result with its
+endpoint-derived Timestamp offset installed. -/
+structure HandoffListenerPrepared (next prepared initial : conn.Conn B E)
+    (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (ends : conn.Ends) (clock : U64) (offset : U32) : Prop where
+  accept : user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst { next with now := clock }
+    decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends clock = ok initial
+  offset_read : ts_offset key ends = ok offset
+  prepared : prepared = { initial with incarnation.send_cold.ts_offset :=
+    TcpLayerTopHandshakeConnSpecs.listenOffset initial offset }
+
 /-- The native positive-room route uses the ordinary listener SYN receipt
 before installing the donor's sequence floor. -/
 theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
@@ -265,8 +278,10 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded)
     (listenerWake : next.timers.wake = seq.FAR) (listenerClock : next.now.val ≤ clock.val) :
-    ∃ closed prepared accepted final, AcceptedHandoff mem host final donor listener net bytes decoded seg
-      ce clock previous next closed prepared accepted := by
+    ∃ closed prepared accepted final initial ends offset,
+      HandoffListenerPrepared mem next prepared initial host.key decoded seg ends clock offset ∧
+      AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+        previous next closed prepared accepted := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -295,7 +310,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
   obtain ⟨closed, accepted, final, run⟩ := accepted_handoff mem laws donorRead donorState listenerRead
     listenerState routed ((owedLaw laws).as_ref host.owed) (fun _ => ⟨resetFree, room⟩)
     listenerWake listenerClock readEnds listenRun state generation
-  exact ⟨closed, _, accepted, final, run⟩
+  exact ⟨closed, _, accepted, final, initial, ends, offset, ⟨initRun, offsetRun, rfl⟩, run⟩
 
 /-- The accepted handoff is the result of the original packet's native run,
 with its clock, decode and first lookup in their original order. -/
