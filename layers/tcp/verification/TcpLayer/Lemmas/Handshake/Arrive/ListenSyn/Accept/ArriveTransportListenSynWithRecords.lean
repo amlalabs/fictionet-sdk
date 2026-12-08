@@ -275,36 +275,16 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
-  have hcms' := rowFacts.1
   have hr'_st := rowFacts.2.1
   have hr'_gen := rowFacts.2.2.1
   have hr'_rst := rowFacts.2.2.2.1
   have hr'_rep := rowFacts.2.2.2.2.1
-  have hr'_rep_cl := rowFacts.2.2.2.2.2.1
   have hr'_owes := rowFacts.2.2.2.2.2.2.1
   have hr'_cm_def := rowFacts.2.2.2.2.2.2.2.1
   have hr'_nega := rowFacts.2.2.2.2.2.2.2.2.1
   have bufferFacts := rowFacts.2.2.2.2.2.2.2.2.2
-  have hr'_rxsh := bufferFacts.1
-  have hr'_smax := bufferFacts.2.1
-  have hring_r' := bufferFacts.2.2.1
-  have hring_s' := bufferFacts.2.2.2.1
-  have hrb_len' := bufferFacts.2.2.2.2.1
-  have hsb_len' := bufferFacts.2.2.2.2.2.1
-  have her_len' := bufferFacts.2.2.2.2.2.2.1
-  have hsk_len' := bufferFacts.2.2.2.2.2.2.2.1
-  have hsk_inv' := bufferFacts.2.2.2.2.2.2.2.2.1
-  have her_inv' := bufferFacts.2.2.2.2.2.2.2.2.2.1
   have timerFacts := bufferFacts.2.2.2.2.2.2.2.2.2.2
-  have had' := timerFacts.1
-  have hch' := timerFacts.2.1
-  have hka_b' := timerFacts.2.2.1
-  have hut_b' := timerFacts.2.2.2.1
-  have hidle_iff' := timerFacts.2.2.2.2.1
-  have hft_wf' := timerFacts.2.2.2.2.2.1
   have hnb_row' := timerFacts.2.2.2.2.2.2.1
-  have retransLimits := timerFacts.2.2.2.2.2.2.2.1
-  have receiveShift := timerFacts.2.2.2.2.2.2.2.2
   let rx : Rx :=
     { t := t, arrival := arr.arrival, bytes := tcpOcts bytes.val,
       d := { action := .process, verdict := .accept, inWindow := true, invalidate := false,
@@ -357,19 +337,6 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
   have matchedFinalRow : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm finalRow inc' := by
     exact { hrm_new with }
-  have offsetValue : ts_off.val = (tcpTsOffset key
-      (match ends.network with
-        | .V4 source destination => TcpProtoSpec.Network.ipv4 source.bv destination.bv
-        | .V6 source destination => TcpProtoSpec.Network.ipv6 source.bv destination.bv)
-      (UInt16.ofNat ends.local_port.val) (UInt16.ofNat ends.remote_port.val)) % 4294967296 := by
-    obtain ⟨computed, evaluated, value⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec s.key ends
-    rw [htsOffset] at evaluated
-    have equal := ok_inj evaluated
-    rw [equal, ← hRel.clock_inv.key_eq]
-    calc
-      computed.val = computed.val % 4294967296 :=
-        (Nat.mod_eq_of_lt (show computed.val < 4294967296 from computed.hBounds)).symm
-      _ = _ := congrArg (fun n => n % 4294967296) value
   obtain ⟨hkept', hclk_inv', hqueue', hreads', hAt, hOnTime_of_rows⟩ :=
     arrive_listen_syn_host_and_ontime (s2 := s2) (row' := finalRow) now eff proto dg srcA dstA net bytes segIn decoded seg rx more agreed'
       hRel hreads hrows hslot hlis hcs_nm hclean htakes hnet_of heff hhost_le rfl rfl hsegIn_bytes.symm rfl rfl
@@ -553,6 +520,10 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     · intro i fresh donor close t _ _ _ _ _ atClose closes
       rw [hthl, List.getElem?_append_right fresh] at atClose
       exact (noHandoff donor close t (List.mem_of_getElem? atClose) closes).elim
+  have acceptedFrame := accepted_syn_row_frame hrows hnb hslot hlis hacc
+    (by rw [← hRel.clock_inv.key_eq]; exact htsOffset)
+    (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
+    (by simpa only [hrid] using matchedFinalRow)
   have hrows' : RowsInv mem laws config key s2 cs' (l ++ [.host he]) :=
     (hrows.keep (fun j g hmem => by
         have hmem_l := (hnames' _).mp hmem
@@ -560,97 +531,14 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     { count_ok := by obtain ⟨n0, h1, h2⟩ := hrows.count_ok; exact ⟨n0, finalCount.trans h1, h2⟩
       rows := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hs_old⟩
-        · have sameNextRtt : finalRow.next_rtt_config = row.next_rtt_config := by
-            change row'.next_rtt_config = ({ row with now := eff }).next_rtt_config
-            exact TcpLayerTopHandshakeListenSynTrace.accept_syn_next_rtt_config _ _ _ _ hacc
-          exact
-            (hrows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
-                .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin,
-                .recvNext, .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset,
-                .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
-                (by row_same)
-                (by
-                  row_rest
-                  case coldMaskSound =>
-                    exact hcms'
-                  case liveNoReset =>
-                    exact fun hne => by
-                      exact hr'_rst
-                  case liveNoCloseReport =>
-                    exact fun hne => by
-                      exact hr'_rep_cl
-                  case estFinNone =>
-                    exact fun established => by
-                      rw [hr'_st] at established; cases established
-                  case estRecvFin =>
-                    exact fun established => by
-                      rw [hr'_st] at established; cases established
-                  case rxShiftEq =>
-                    exact hr'_rxsh
-                  case retransLimitsWf =>
-                    exact retransLimits
-                  case synUnaIssSync =>
-                    exact fun hft => by
-                      have seated : finalRow.send.una = finalRow.send.iss := by
-                        obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, iss, una, -⟩ :=
-                          accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
-                            mem.coreconvertAsMutSelf_BufferSliceU8Inst
-                            mem.coreconvertAsRefSelf_RunsSliceRunInst
-                            mem.coreconvertAsMutSelf_RunsSliceRunInst
-                            (bufLaw laws) { row with now := eff } decoded.options.mss
-                            decoded.options.window_scale decoded.options.sack_permitted sg ends eff
-                        rw [hacc] at accepted
-                        have same : row' = actual := ok_inj accepted
-                        change row'.send.una = row'.send.iss
-                        rw [same]
-                        exact una.trans iss.symm
-                      exact ⟨fun _ => seated, fun _ => Or.inr (Or.inl hr'_st)⟩
-                  case tsOffsetSync =>
-                    exact fun hft hmay => by
-                      have hon : row'.incarnation.agreed.stamps = .On := hmay.stamps (by
-                        show row'.incarnation.state ≠ .SynSent
-                        rw [show row'.incarnation.state = .SynReceived from hr'_st]; nofun)
-                      have hoffer := TcpLayerTopHandshakeConnOps.accept_syn_offer_of_stamps _ _ _ _ (bufLaw laws) hlis hacc hon
-                      dsimp only [finalRow]
-                      rw [hr'_ends, show TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off = ts_off by
-                        simp [TcpLayerTopHandshakeConnSpecs.listenOffset, hoffer]]
-                      exact offsetValue
-                  case receiveShiftSync =>
-                    exact fun hft => by
-                      dsimp only [finalRow]
-                      rw [hr'_st]
-                      cases scaling : row'.agreed.scaling <;>
-                        simpa only [scaling] using receiveShift
-                  case preSyncClean =>
-                    refine ⟨?_, ?_, ?_⟩ <;> intro h <;> rw [hr'_st] at h <;> cases h
-                  case sendMaxLeBuf =>
-                    exact fun hft => by
-                      exact hr'_smax)
+        · exact acceptedFrame.1
         · exact hrows.rows j rj hs_old
       reopen_no_syn_data := reopenNoSynData
       listen_start_clean := listenStartClean
       all_syns_ws := allSynsWindowScale
       slot_wf := fun j rj hsj => by
         rcases (hslot2_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hs_old⟩
-        · have noClosed : finalRow.state ≠ .Closed := fun closed => by rw [hr'_st] at closed; cases closed
-          have noListen : finalRow.state ≠ .Listen := fun listen => by rw [hr'_st] at listen; cases listen
-          have hr'_set : row'.settings = row.settings :=
-            (accept_syn_with_estimator_spec
-              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
-              decoded.options.sack_permitted sg ends eff hlis hacc).2.2.1
-          refine ⟨hring_r', hring_s', hrb_len', hsb_len', her_len', hsk_len', hsk_inv', her_inv',
-            had', hch', hka_b', hut_b',
-            by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_intvl_ms_ok,
-            by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_probes_ok,
-            hidle_iff',
-            fun hcl => (noClosed hcl).elim, fun hl => (noListen hl).elim, fun _ => ?_⟩
-          obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-              a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29⟩ := hft_wf'
-          exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
-            a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-            inc', by rw [hrid]; simp [cs'], (by simpa only [hrid] using matchedFinalRow), by rw [hr'_gen]; exact hgen_pos⟩
+        · exact acceptedFrame.2
         · have hw := hrows.slot_wf j rj hs_old
           have hnm_ne := hslot_ne_nm j rj hja hs_old
           refine { hw with
