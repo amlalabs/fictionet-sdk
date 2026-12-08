@@ -980,6 +980,28 @@ fn an_empty_flight_arena_keeps_fin_on_ordinary_retransmission_timing() {
 }
 
 #[test]
+fn an_empty_flight_arena_discards_fin_history_on_the_first_payload_send() {
+    let (mut a, _b) = open_pair(
+        false,
+        made_with_flight(16384, 1000, 0),
+        made(16384, 900_000),
+        false,
+    );
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    a.rows[0].close().unwrap();
+    let mut out = [0; 1600];
+    let (len, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (1480, 0x19));
+
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+    assert!(crate::common::pull(&mut a, &mut out, 3).is_none());
+}
+
+#[test]
 fn a_second_path_reduction_leaves_already_fitting_fragments_in_flight() {
     let (mut a, _b) = pair(false, 16384);
     crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
