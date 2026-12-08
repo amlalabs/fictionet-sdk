@@ -224,17 +224,41 @@ def HandOffsComplete (log : List (HostEv Message)) : Prop :=
 theorem handOffsComplete_nil : HandOffsComplete ([] : List (HostEv Message)) := by
   intro _ _ _ _ hi; simp at hi
 
-theorem handOffsComplete_append_safe {L M : List (HostEv Message)}
-    (hL : HandOffsComplete L)
-    (hM : ∀ nm x t, HostEv.conn nm x ∈ M → x.ev ≠ .entry (.wire (.closed t .handOff))) :
-    HandOffsComplete (L ++ M) := by
+theorem handOffsComplete_append {L M : List (HostEv Message)}
+    (hL : HandOffsComplete L) (hM : HandOffsComplete M) : HandOffsComplete (L ++ M) := by
   intro i nm x t hi hev
   by_cases hlt : i < L.length
   · rw [List.getElem?_append_left hlt] at hi
     exact Nat.lt_of_lt_of_le (hL i nm x t hi hev) (by simp)
   · have hge : L.length ≤ i := Nat.le_of_not_lt hlt
     rw [List.getElem?_append_right hge] at hi
-    exact absurd hev (hM nm x t (List.mem_of_getElem? hi))
+    have suffixBound := hM (i - L.length) nm x t hi hev
+    rw [List.length_append]
+    omega
+
+theorem handOffsComplete_append_safe {L M : List (HostEv Message)}
+    (hL : HandOffsComplete L)
+    (hM : ∀ nm x t, HostEv.conn nm x ∈ M → x.ev ≠ .entry (.wire (.closed t .handOff))) :
+    HandOffsComplete (L ++ M) :=
+  handOffsComplete_append hL (fun _ nm x t got closes =>
+    (hM nm x t (List.mem_of_getElem? got) closes).elim)
+
+/-- The accepted SYN completes the preceding donor close. -/
+theorem handOffsComplete_append_pair {L : List (HostEv Message)}
+    (complete : HandOffsComplete L) (donor recipient : Nat) (close accept : Tagged Message)
+    (rx : Rx) (more : RecvMore) (receives : accept.ev = .entry (.received rx more)) :
+    HandOffsComplete (L ++ [.conn donor close, .conn recipient accept]) := by
+  apply handOffsComplete_append complete
+  intro i nm x t got closes
+  have bound := (List.getElem?_eq_some_iff.mp got).1
+  simp only [List.length_cons, List.length_nil] at bound ⊢
+  by_cases first : i = 0
+  · omega
+  · have second : i = 1 := by omega
+    subst i
+    have rfl := (HostEv.conn.inj (Option.some.inj got)).2.symm
+    rw [receives] at closes
+    cases closes
 
 theorem handOffsComplete_snoc_nonConn {L : List (HostEv Message)} {e : HostEv Message}
     (hL : HandOffsComplete L) (hne : ∀ nm x, e ≠ .conn nm x) :
