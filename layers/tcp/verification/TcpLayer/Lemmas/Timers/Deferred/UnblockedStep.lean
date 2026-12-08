@@ -234,6 +234,7 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           obtain ⟨o, c, heq⟩ := walkRow_eq b row
           rw [heq] at hftw ⊢
           exact hrows.reopen_saved_sync i row inc hrow hftw }
+      (complete := hrows.handOffs_complete)
       (recipient := by
         intro i row' inc active reopened
         obtain ⟨row, old, rfl⟩ := active_back (b := b) hiff active
