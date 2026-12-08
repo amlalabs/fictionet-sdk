@@ -80,15 +80,8 @@ theorem current_key_extendMany (c : Inc Message) (es : List (Ev Message)) :
 
 theorem incAt_pair_extendMany (pre : List (Inc Message)) (c : Inc Message) (es : List (Ev Message))
     (k : Nat) (hk : k < total pre + c.own.length) :
-    (incAt (pre ++ [extendMany c es]) k).map Inc.pair = (incAt (pre ++ [c]) k).map Inc.pair := by
-  rw [incAt_append, incAt_append]
-  split
-  · rfl
-  · have h1 : k - total pre < c.own.length := by omega
-    have h2 : k - total pre < (extendMany c es).own.length := by
-      rw [extendMany_own_length]; omega
-    simp only [incAt, h1, h2, ↓reduceIte, Option.map_some]
-    rfl
+    (incAt (pre ++ [extendMany c es]) k).map Inc.pair = (incAt (pre ++ [c]) k).map Inc.pair :=
+  TcpLayerTopRecoverable.incAt_pair_extend_own pre c es k hk
 
 theorem incAt_extendMany_new (pre : List (Inc Message)) (c : Inc Message) (es : List (Ev Message))
     (j : Nat) (hj : j < es.length) :

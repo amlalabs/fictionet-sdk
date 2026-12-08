@@ -41,7 +41,8 @@ asking the connection's rules only of the final log.
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopRecoverable (total names_append subLog_take_length_le mem_subLog subLog_of_mem
-  current_last linked_congr_last evOk_congr key stateOf_congr handoffRead_eq_of_current_key)
+  current_last linked_congr_last evOk_congr key stateOf_congr handoffRead_eq_of_current_key
+  HandoffIssChange handOffsOk_append_extend_own)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -87,7 +88,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ x ∈ xs, ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)))
-    (handoffs : HandOffsOk (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))))
+    (issChange : HandoffIssChange L cs nm c (extendMany c (xs.map (·.ev))))
     (hok : (extendMany c (xs.map (·.ev))).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
         (extendMany c (xs.map (·.ev))))
@@ -141,6 +142,8 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
     obtain ⟨x, inSuffix, same⟩ := List.mem_map.mp member
     obtain rfl := (HostEv.conn.inj same).2
     exact ordinary x inSuffix u
+  have handoffs := handOffsOk_append_extend_own hrules.2.2.2.2.2.2 complete ordinarySuffix
+    hcs hcs'nm hcs'ne hlen (by rw [extendMany_own_length]; omega) hcurr hrecAt issChange
   have donorFrame : ∀ i n y u, i + 1 < L.length → L[i]? = some (.conn n y) →
       y.ev = .entry (.wire (.closed u .handOff)) →
       (current (cs' n) (subLog n (L.take i)).length).map
@@ -427,7 +430,7 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ x ∈ xs, ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)))
-    (handoffs : HandOffsOk (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))))
+    (issChange : HandoffIssChange L cs nm c (extendMany c (xs.map (·.ev))))
     (hok : (extendMany c (xs.map (·.ev))).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer (L ++ xs.map (HostEv.conn nm)) (csAppend cs nm pre c (xs.map (·.ev))) nm
         (extendMany c (xs.map (·.ev))))
@@ -437,7 +440,7 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
       (csAppend cs nm pre c (xs.map (·.ev))) :=
   hostReads_append_entries_checked hR hnm hcs xs ht hxt hpair hcall
-    (fun _ x h => hevok x (List.mem_of_getElem? h) _ _) hnext htcb complete ordinary handoffs hok hre
+    (fun _ x h => hevok x (List.mem_of_getElem? h) _ _) hnext htcb complete ordinary issChange hok hre
 
 end Step
 

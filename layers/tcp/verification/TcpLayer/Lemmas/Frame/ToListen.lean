@@ -314,6 +314,19 @@ theorem handOffsOk_append_same {L M : List (HostEv Message)} {cs cs' : Nat → L
     subst nm1
     exact hisn c' hinc' iss hiss'
 
+/-- The host holds the same connections when the reading of each named record agrees. -/
+theorem held_eq_of_recordAt {cs cs' : Nat → List (Inc Message)} {log : List (HostEv Message)}
+    (same : ∀ nm ∈ names log, recordAt cs' log nm = recordAt cs log nm) :
+    held cs' log = held cs log := by
+  unfold held
+  congr 1
+  · apply List.flatMap_congr
+    intro nm named
+    rw [same nm named]
+  · apply List.flatMap_congr
+    intro nm named
+    rw [same nm named]
+
 /-- Appending ordinary host events preserves the reading of an untouched record
 when earlier handoff and Timestamp observations are preserved. -/
 theorem recReads_append_same {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}

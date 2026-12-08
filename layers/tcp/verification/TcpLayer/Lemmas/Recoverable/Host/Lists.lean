@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Scoreboard
 
 /-! # TcpLayerTopRecoverable: lists of host events: names, subLog and the close origin -/
@@ -148,6 +149,93 @@ theorem subLog_take_length_le (n : Nat) (L : List (HostEv Message)) (i : Nat) :
     (subLog n (L.take i)).length ≤ (subLog n L).length := by
   conv_rhs => rw [← List.take_append_drop i L, subLog_append]
   simp
+
+/-- A record's prefix omits the connection event at its next host index. -/
+theorem subLog_take_length_lt_of_conn {L : List (HostEv Message)} {i nm : Nat} {x : Tagged Message}
+    (atNext : L[i]? = some (.conn nm x)) :
+    (subLog nm (L.take i)).length < (subLog nm L).length := by
+  obtain ⟨bound, event⟩ := List.getElem?_eq_some_iff.mp atNext
+  have split : L.take i ++ .conn nm x :: L.drop (i + 1) = L := by
+    rw [← event, ← List.drop_eq_getElem_cons bound, List.take_append_drop]
+  conv_rhs => rw [← split, subLog_append]
+  simp [subLog]
+
+/-- If an append installs a different ISS in an existing handoff recipient,
+the new ISS must clear the original donor's sequence floor. -/
+def HandoffIssChange (log : List (HostEv Message)) (cs : Nat → List (Inc Message))
+    (nm : Nat) (old extended : Inc Message) : Prop :=
+  ∀ i donor x t previous previousLog y,
+    log[i]? = some (.conn donor x) → x.ev = .entry (.wire (.closed t .handOff)) →
+    current (cs donor) (subLog donor (log.take i)).length = some (previous, previousLog) →
+    log[i + 1]? = some (.conn nm y) →
+    incAt (cs nm) (subLog nm (log.take (i + 1))).length = some old →
+    ∀ iss, (sndState extended.agreed extended.proto).iss = some iss →
+      (sndState old.agreed old.proto).iss ≠ some iss →
+      ReopenIsnOk previous.agreed (proj (entries previousLog)) iss
+
+theorem HandoffIssChange.of_eq {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    {nm : Nat} {old extended : Inc Message}
+    (same : (sndState extended.agreed extended.proto).iss = (sndState old.agreed old.proto).iss) :
+    HandoffIssChange log cs nm old extended := by
+  intro _ _ _ _ _ _ _ _ _ _ _ _ iss after different
+  exact (different (same.symm.trans after)).elim
+
+/-- Appending ordinary events preserves each completed handoff. Only a
+changed ISS in the last incarnation needs a new floor proof. -/
+theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
+    {cs cs' : Nat → List (Inc Message)} {nm : Nat} {pre : List (Inc Message)}
+    {old extended : Inc Message}
+    (handoffs : HandOffsOk log cs) (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
+    (ordinary : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (oldRecords : cs nm = pre ++ [old]) (newRecords : cs' nm = pre ++ [extended])
+    (other : ∀ n, n ≠ nm → cs' n = cs n)
+    (length : (subLog nm log).length = total pre + old.own.length)
+    (grows : old.own.length ≤ extended.own.length)
+    (currentFrame : ∀ i n, (current (cs' n) (subLog n (log.take i)).length).map key =
+      (current (cs n) (subLog n (log.take i)).length).map key)
+    (recordFrame : ∀ i n, recordAt cs' (log.take i) n = recordAt cs (log.take i) n)
+    (issChange : HandoffIssChange log cs nm old extended) :
+    HandOffsOk (log ++ suffix) cs' := by
+  refine TcpLayerTopFrameToListen.handOffsOk_append_non_handoff handoffs complete ordinary ?_
+    (fun i _ => TcpLayerTopFrameToListen.held_eq_of_recordAt (fun n _ => recordFrame i n)) ?_
+  · intro i n _ _ previous previousLog _ _ _ before
+    have read := handoffRead_eq_of_current_key (currentFrame i n)
+    rw [before] at read
+    cases after : current (cs' n) (subLog n (log.take i)).length with
+    | none => rw [after] at read; cases read
+    | some result =>
+      obtain ⟨c, history⟩ := result
+      rw [after] at read
+      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at read
+      exact ⟨c, history, after, read⟩
+  · intro i donor x t n y r m within atClose closes donorRead atRecipient receives inc read iss hiss
+    obtain ⟨previous, previousLog, readOld, -, next⟩ := handoffs i donor x t atClose closes
+    rw [donorRead] at readOld
+    obtain ⟨rfl, rfl⟩ := Option.some.inj readOld
+    obtain ⟨recipient, _, _, _, _, oldRecipient, _, _, _, _, oldFloor⟩ := next within
+    have sameName := (HostEv.conn.inj (Option.some.inj (oldRecipient.symm.trans atRecipient))).1
+    subst recipient
+    by_cases changed : n = nm
+    · subst n
+      let k := (subLog nm (log.take (i + 1))).length
+      have bound : k < total pre + old.own.length := by
+        rw [← length]
+        exact subLog_take_length_lt_of_conn atRecipient
+      have before := incAt_snoc_of_lt pre old k bound
+      have after := incAt_snoc_of_lt pre extended k (by omega)
+      change incAt (cs' nm) k = some inc at read
+      rw [newRecords, after] at read
+      by_cases earlier : k < total pre
+      · rw [if_pos earlier] at read
+        exact oldFloor inc (by rw [oldRecords, before, if_pos earlier]; exact read) iss hiss
+      · simp only [earlier, ↓reduceIte, Option.some.injEq] at read
+        subst inc
+        have oldRead : incAt (cs nm) k = some old := by rw [oldRecords, before, if_neg earlier]
+        by_cases unchanged : (sndState old.agreed old.proto).iss = some iss
+        · exact oldFloor old oldRead iss unchanged
+        · exact issChange i donor x t _ _ y atClose closes donorRead atRecipient oldRead iss hiss unchanged
+    · rw [other n changed] at read
+      exact oldFloor inc read iss hiss
 
 theorem awaitsAt_snoc (n nm : Nat) (x : Tagged Message) (L : List (HostEv Message))
     (hx : x.ev.isOpen = false) :

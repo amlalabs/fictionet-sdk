@@ -16,6 +16,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Recoverable.ConnLogs
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Frame.ToListen
@@ -71,7 +72,7 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
       p ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ u, x.ev ≠ .entry (.wire (.closed u .handOff)))
-    (handoffs : HandOffsOk (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev))
+    (issChange : HandoffIssChange L cs nm c (extendLast c x.ev))
     (hok : (extendLast c x.ev).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev))
       (hostHandedOff (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev)))
@@ -125,6 +126,8 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
     intro n y u member
     obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
     exact ordinary u
+  have handoffs := handOffsOk_append_extend_own hrules.2.2.2.2.2.2 complete ordinarySuffix
+    hcs hcs'nm hcs'ne hlen (by simp [c', extendLast]) hcurr hrecAt issChange
   have donorFrame : ∀ i n y u, i + 1 < L.length → L[i]? = some (.conn n y) →
       y.ev = .entry (.wire (.closed u .handOff)) →
       (current (cs' n) (subLog n (L.take i)).length).map
@@ -384,8 +387,6 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : cause ≠ .handOff)
-    (handoffs : HandOffsOk (L ++ [HostEv.conn nm (closeTag t cause)])
-      (csSnoc cs nm pre c (closeEv t cause)))
     (hok : (extendLast c (closeEv t cause)).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer (L ++ [HostEv.conn nm (closeTag t cause)])
         (csSnoc cs nm pre c (closeEv t cause)) nm (extendLast c (closeEv t cause)))
@@ -399,7 +400,9 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
       cases cause with
       | hardIcmp passive => exact False.elim (hni passive rfl)
       | _ => trivial) ?_ ?_ complete (fun _ same => by cases same; exact ordinary rfl)
-    handoffs hok hre
+    (HandoffIssChange.of_eq (by
+      rw [show (extendLast c (closeEv t cause)).agreed = c.agreed from rfl, proto_extend,
+        TcpLayerTopHandshakeReclaim.sndState_snoc_closed])) hok hre
   · intro _
     show nextStart (extendLast c (closeEv t cause)).toConn = .fresh
     unfold nextStart

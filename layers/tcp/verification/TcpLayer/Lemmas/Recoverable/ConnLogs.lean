@@ -97,17 +97,27 @@ theorem incAt_append :
         have h5 : k - a.own.length - total pre = k - (a.own.length + total pre) := by omega
         simp [h3, h4, h5]
 
+/-- An event in a connection log belongs to its incarnation at the last slot. -/
+theorem incAt_snoc_of_lt (pre : List (Inc Message)) (c : Inc Message) (k : Nat)
+    (bound : k < total pre + c.own.length) :
+    incAt (pre ++ [c]) k = if k < total pre then incAt pre k else some c := by
+  rw [incAt_append]
+  by_cases before : k < total pre
+  · simp only [before, ↓reduceIte]
+  · have within : k - total pre < c.own.length := by omega
+    simp only [before, ↓reduceIte, incAt, within]
+
+theorem incAt_pair_extend_own (pre : List (Inc Message)) (c : Inc Message) (es : List (Ev Message))
+    (k : Nat) (bound : k < total pre + c.own.length) :
+    (incAt (pre ++ [{ c with own := c.own ++ es }]) k).map Inc.pair =
+      (incAt (pre ++ [c]) k).map Inc.pair := by
+  rw [incAt_snoc_of_lt _ _ _ (by simp; omega), incAt_snoc_of_lt _ _ _ bound]
+  split <;> rfl
+
 theorem incAt_pair_extend (pre : List (Inc Message)) (c : Inc Message) (e : Ev Message)
     (k : Nat) (hk : k < total pre + c.own.length) :
-    (incAt (pre ++ [extendLast c e]) k).map Inc.pair = (incAt (pre ++ [c]) k).map Inc.pair := by
-  rw [incAt_append, incAt_append]
-  split
-  · rfl
-  · have h1 : k - total pre < c.own.length := by omega
-    have h2 : k - total pre < (extendLast c e).own.length := by
-      simp [extendLast]; omega
-    simp [incAt, h1, h2, extendLast]
-    try omega
+    (incAt (pre ++ [extendLast c e]) k).map Inc.pair = (incAt (pre ++ [c]) k).map Inc.pair :=
+  incAt_pair_extend_own pre c [e] k hk
 
 theorem incAt_new (pre : List (Inc Message)) (c : Inc Message) (e : Ev Message) :
     incAt (pre ++ [extendLast c e]) (total pre + c.own.length) = some (extendLast c e) := by
