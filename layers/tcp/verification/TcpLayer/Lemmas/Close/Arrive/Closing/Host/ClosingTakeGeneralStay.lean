@@ -70,7 +70,7 @@ theorem closing_arrive_row_timeWait
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) row a p rs)
     (hcl : row.state = .Closing) (hrfin : row.recv.fin = true)
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (hends : ends_of net sp dp = ok ends)
+    (_hends : ends_of net sp dp = ok ends)
     (hsr : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
@@ -100,7 +100,7 @@ theorem closing_arrive_row_timeWait
         reply = .None ∧
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce row.now =
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now =
             ok (.None, final) ∧
         TwEntered final row.now := by
   intro useWith sack sack_len ce' reply final run
@@ -177,14 +177,15 @@ theorem closing_arrive_row_timeWait
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row row key decoded sg bytes net sp dp ce row.now ends htick
-    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hcl)))))) hends
+    row row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now htick
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hcl))))))
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row decoded sg bytes ends ce row.now
-    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
-      (by rw [hcl]; exact conn.State.noConfusion))
+    row decoded sg bytes ce (TcpEffect.rowSynOffer row sg)
+    (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (TcpEffect.rowSynOffer row sg)
+      (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
+        (by rw [hcl]; exact conn.State.noConfusion)))
     (Or.inl (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion))
     (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion)
   change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
@@ -301,7 +302,7 @@ theorem closing_arrive_row_stay
     (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) row a p rs)
     (hcl : row.state = .Closing) (hrfin : row.recv.fin = true)
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
-    (hends : ends_of net sp dp = ok ends)
+    (_hends : ends_of net sp dp = ok ends)
     (hsr : TcpLayerTopDataGeneralRxBridge.SegRel sg seg)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
@@ -331,7 +332,7 @@ theorem closing_arrive_row_stay
         reply = .None ∧
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce row.now =
+          mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now =
             ok (.None, final) ∧
         final.state = .Closing := by
   intro useWith sack sack_len ce' reply final run
@@ -409,14 +410,15 @@ theorem closing_arrive_row_stay
   have hrow := TcpLayerTopDataGeneralRowWith.arrive_row_with_open_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row row key decoded sg bytes net sp dp ce row.now ends htick
-    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hcl)))))) hends
+    row row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now htick
+    (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl hcl))))))
   have hroute := TcpLayerTopCloseArriveSyncSpec.arrive_open_with_reduce_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row decoded sg bytes ends ce row.now
-    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
-      (by rw [hcl]; exact conn.State.noConfusion))
+    row decoded sg bytes ce (TcpEffect.rowSynOffer row sg)
+    (TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (TcpEffect.rowSynOffer row sg)
+      (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state row sg
+        (by rw [hcl]; exact conn.State.noConfusion)))
     (Or.inl (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion))
     (by rw [show row.incarnation.state = .Closing from hcl]; exact conn.State.noConfusion)
   change _ = arrive.Conn.arrive_open_general_with _ _ _ _ row sg bytes sack sack_len ce' at hroute
