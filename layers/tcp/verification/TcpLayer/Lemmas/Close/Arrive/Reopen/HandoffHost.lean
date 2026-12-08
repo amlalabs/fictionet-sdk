@@ -83,7 +83,7 @@ def handoff_slot_frame (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg))
       report_records := fun _ nd => ite_eq_right nd }
   have append : l ++ handoffEvents donor listener previous.pair rx more =
       lm ++ [.queueReport donor rx.t .closedNormally] := by
-    simp only [lm, ld, close, receive, handoffEvents, List.append_assoc, List.singleton_append]
+    simp only [lm, ld, close, receive, handoffEvents, List.append_assoc, List.singleton_append] <;> rfl
   rw [append, toHostLog_append]
   rfl
 

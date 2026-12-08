@@ -74,6 +74,24 @@ theorem crossingSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
   unfold crossingSyns
   rw [ourSyns_snoc_closed, rxs_snoc_closed]
 
+/-- A terminal close preserves the recorded SYN options and makes the next
+incarnation fresh. -/
+theorem incFacts_of_close {inc terminal : Inc Msg} {t : Nat} {cause : CloseCause}
+    (reopenClean : ∀ y m, (terminal.start = .reopened ∧
+      terminal.carried.getLast? = some (.entry (.received y m))) →
+      y.d.queued = [] ∧ y.seg.header.flags.fin = false)
+    (syns : Uniq.SynsWsConsistent inc.proto)
+    (proto : terminal.proto = inc.proto ++ [.closed t cause])
+    (fresh : nextStart terminal.toConn = .fresh) :
+    TcpLayerTopTimersTickFrameRe.IncFacts terminal := by
+  refine ⟨reopenClean, fun h => ?_, ?_⟩
+  · rw [fresh] at h
+    cases h
+  · intro noCrossing
+    rw [proto, crossingSyns_snoc_closed] at noCrossing
+    rw [proto, ourSyns_snoc_closed, peerSyns_snoc_closed]
+    exact syns noCrossing
+
 section
 
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -173,8 +191,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
       by rw [hproto]; exact pendingAbort_snoc_closed _ _ _ _,
       fun _ => hended, by rw [hent]; exact hno, fun _ => Or.inr hended, fun _ => hended,
       by rw [hent]; exact hret, by rw [hent]; exact hact⟩, ?_⟩,
-    fun y m h => hcl inc hinc_mem y m h,
-    fun h => (by rw [hfresh] at h; cases h), ?_⟩
+    incFacts_of_close (fun y m h => hcl inc hinc_mem y m h) hws hproto hfresh⟩
   · intro hrec
     have hown_es : ∀ e ∈ E.map (closeEv nm p), (tcpHostForm config.receive_bytes key).Own e :=
       fun e he => ⟨(hframe.2.2.2.1 e he).1, (hframe.2.2.2.1 e he).2.1⟩
@@ -190,10 +207,6 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     rw [hproto]
     exact ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right h1,
       TcpLayerTopRecoverable.finishedAckOkCalls_append_right h2⟩
-  · intro hc
-    rw [hproto, crossingSyns_snoc_closed] at hc
-    rw [hproto, ourSyns_snoc_closed, peerSyns_snoc_closed]
-    exact hws hc
 
 end
 

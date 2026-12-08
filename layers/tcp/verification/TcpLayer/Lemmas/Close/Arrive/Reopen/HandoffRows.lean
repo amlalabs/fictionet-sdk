@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffHost
 import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsHandoffDonor
-import TcpLayer.Lemmas.Timers.Tick.LogParts
+import TcpLayer.Lemmas.Timers.Tick.Close.Inc
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable
@@ -168,6 +168,26 @@ theorem handoff_floor_after
     have old := AcceptedHandoff.active_other_before mem run frame nd nl active
     rw [frame.other_records otherDonor otherListener] at chosen
     exact ⟨j, row, inc, old, rfl, rfl, id, chosen⟩
+
+/-- The donor report leaves the peer-visible history at its handoff close. -/
+theorem handoff_reported_proto (inc : Inc Msg) (t : Nat) :
+    (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).proto =
+      inc.proto ++ [.closed t .handOff] := by
+  rw [TcpLayerTopTimersTickReads.proto_extendMany]
+  rfl
+
+/-- The retired donor keeps the earlier SYN options and starts afresh if its
+slot is opened again. -/
+theorem handoff_donor_inc_facts {inc : Inc Msg} (t : Nat)
+    (before : TcpLayerTopTimersTickFrameRe.IncFacts inc) :
+    TcpLayerTopTimersTickFrameRe.IncFacts
+      (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]) := by
+  have proto := handoff_reported_proto inc t
+  apply TcpLayerTopTimersTickCloseInc.incFacts_of_close before.1 before.2.2 proto
+  unfold nextStart
+  rw [show (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).toConn.proto =
+    inc.proto ++ [.closed t .handOff] from proto, List.getLast?_concat]
+  rfl
 
 /-- The paired row writes reuse the native terminal and passive-open slot
 facts. The records supply only the history clauses they own. -/
