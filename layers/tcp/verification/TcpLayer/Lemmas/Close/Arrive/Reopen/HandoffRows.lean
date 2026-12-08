@@ -356,12 +356,12 @@ theorem handoff_host_queue
   obtain ⟨reports, reportHistory, reportNodup, reportSound, findReport⟩ := before.pending_reports_match
   have freshReport : (donorId, Report.closedNormally) ∉ reports := by
     intro member
-    obtain ⟨i, row, slot, name, pending⟩ := (findReport _ _).mp member
+    obtain ⟨i, row, slot, owner, pending⟩ := (findReport _ _).mp member
     by_cases selected : i = donor
     · subst i
       rw [oldRow slot donorSlot] at pending
       simp [rowPendingReports, noClose] at pending
-    · exact TcpLayerTopFrameHost.other_id_ne i row selected name
+    · exact TcpLayerTopFrameHost.other_id_ne i row selected owner
   have deferredBack (i : Usize) (row : conn.Conn B E)
       (slot : SlotSome mem final i row) (live : row.state ≠ .Closed)
       (marked : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) :
