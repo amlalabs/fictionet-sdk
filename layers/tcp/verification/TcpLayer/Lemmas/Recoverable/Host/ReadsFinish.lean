@@ -286,7 +286,7 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c0 : Inc Msg} {t : Nat} {cause : CloseCause}
-    (hc : cause = .finished ∨ cause = .timeWaitDone)
+    (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
     (hcs : cs nm = pre ++ [extendLast c0 (closeEv t cause)])
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hno0 : NoPendingEndpointObligations cfg c0.agreed (entries c0.log) c0.start.isReopened)
@@ -317,7 +317,7 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
     rw [← hent1]; exact htr1
   have hstep := endpointTraceUntimed_and_noPending_snoc_report_closedNormally
     (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
-    net c0.agreed (entries c0.log) c0.start.isReopened t cause (hc.elim Or.inl (Or.inr ∘ Or.inl)) htr1' hno0 ht0
+    net c0.agreed (entries c0.log) c0.start.isReopened t cause hc htr1' hno0 ht0
   have oldRead : c2.Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c1) (hostHandedOff L cs nm c1) := by
     refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
@@ -333,12 +333,12 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
       simp at hz
     · intro t0 ht0
       rw [hproto2, show c1.proto = c0.proto ++ [.closed t cause] from proto_extend c0 t cause] at ht0
-      rcases hc with rfl | rfl <;> simp at ht0
+      rcases hc with rfl | rfl | rfl <;> simp at ht0
     · intro _ _ _ _ ev hev; simp [proj_entries_report] at hev
   have hnext2 : nextStart c2.toConn = .fresh := by
     unfold nextStart
     rw [show c2.toConn.proto = c0.proto ++ [.closed t cause] from hproto2.trans (proto_extend c0 t cause)]
-    rcases hc with rfl | rfl <;> simp
+    rcases hc with rfl | rfl | rfl <;> simp
   have ordinary : ∀ u, (reportTag t .closedNormally).ev ≠
       .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
   have hok2 := incOk_snoc_no_receive hR hnm hcs (reportTag t .closedNormally)

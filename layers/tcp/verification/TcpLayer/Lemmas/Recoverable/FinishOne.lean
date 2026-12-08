@@ -228,7 +228,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       rw [names_append]; exact List.mem_append_left _ hnm
     have hcs1 : csSnoc cs nm pre c (closeEv t cause) nm = pre ++ [c1] := by
       unfold csSnoc; simp [c1]
-    have ⟨hR2, hno2⟩ := hostReads_snoc_report_closedNormally hR1 hnm1 hc hcs1 ht_h1 hno_obl ht_tr complete1
+    have ⟨hR2, hno2⟩ := hostReads_snoc_report_closedNormally hR1 hnm1 (hc.elim Or.inl (Or.inr ∘ Or.inl)) hcs1 ht_h1 hno_obl ht_tr complete1
     have hhost_ext : toHostLog (l ++ ext) =
         (toHostLog l ++ [HostEv.conn nm (closeTag t cause)]) ++
           [HostEv.conn nm (reportTag t .closedNormally)] := by

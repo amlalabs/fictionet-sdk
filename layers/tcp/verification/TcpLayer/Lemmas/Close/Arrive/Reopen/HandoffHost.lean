@@ -16,13 +16,15 @@ listener's incarnation. -/
 def handoffEvents (donor listener : Nat) (pair : Lookup.Pair AddressesRoutes.Address)
     (rx : Rx) (more : RecvMore) : List (CallsEv Msg) :=
   [.host (.conn donor (closeTag rx.t .handOff)),
-    .queueReport donor rx.t .closedNormally,
-    .host (.conn listener ⟨some pair, none, .entry (.received rx more)⟩)]
+    .host (.conn listener ⟨some pair, none, .entry (.received rx more)⟩),
+    .queueReport donor rx.t .closedNormally]
 
 theorem handoffEvents_log (donor listener : Nat) (pair : Lookup.Pair AddressesRoutes.Address)
     (rx : Rx) (more : RecvMore) :
     toHostLog (handoffEvents donor listener pair rx more) =
-      [.conn donor (closeTag rx.t .handOff), .conn listener ⟨some pair, none, .entry (.received rx more)⟩] := rfl
+      [.conn donor (closeTag rx.t .handOff),
+        .conn listener ⟨some pair, none, .entry (.received rx more)⟩,
+        .conn donor (reportTag rx.t .closedNormally)] := rfl
 
 theorem handoffEvents_time {donor listener : Nat} {pair : Lookup.Pair AddressesRoutes.Address}
     {rx : Rx} {more : RecvMore} {e : CallsEv Msg}
@@ -70,12 +72,21 @@ theorem handoff_host_queue
     (recipientDeferred : (accepted.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (recipientAdvice : accepted.retrans.negative_advice_owed = next.retrans.negative_advice_owed)
     (recipientReports : accepted.reports = next.reports)
-    (keepsLog : ∀ e, e ∈ l → e ∈ lf)
-    (keepsOwed : owedState lf = owedState l)
-    (queued : ∀ prs, pendingReports l = some prs →
-      pendingReports lf = some (prs ++ [(slotRecordId donor previous, .closedNormally)])) :
+    {rx : Rx} {more : RecvMore}
+    (events : lf = l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+      (endsToPair accepted.ends) rx more) :
     HostQueueInv mem laws final lf := by
   let donorId := slotRecordId donor previous
+  have keepsLog (e : CallsEv Msg) (member : e ∈ l) : e ∈ lf := by
+    rw [events]
+    exact List.mem_append_left _ member
+  have keepsOwed : owedState lf = owedState l := by
+    rw [events]
+    exact handoffEvents_owed l _ _ _ rx more
+  have queued (prs : List (Nat × Report)) (history : pendingReports l = some prs) :
+      pendingReports lf = some (prs ++ [(donorId, .closedNormally)]) := by
+    rw [events]
+    exact handoffEvents_reports _ _ _ rx more history
   have donorIdEq : slotRecordId donor closed = donorId := by
     simp only [slotRecordId, run.donor_generation, donorId]
   have listenerIdEq := AcceptedHandoff.listener_record_id mem run
