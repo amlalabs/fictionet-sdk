@@ -41,6 +41,7 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeListenSynTrace
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
+open TcpLayerTopFrameToListen (handOffsOk_append_non_handoff)
 open TcpLayerTopRecoverable (subLog_getElem_of_conn)
 open TcpLayerTopTimersTickReads (entry_mem_entries)
 
@@ -102,15 +103,16 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
         cfgOf secret tolPpm cfg)
     (handoffs : let inc' : Inc Msg := { inc with
       pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }
-      HandOffsOk (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
-        (fun n => if n = nm then init ++ [inc'] else cs n))
+      let records := fun n => if n = nm then init ++ [inc'] else cs n
+      HandOffsOk log records →
+        HandOffsOk (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩]) records)
     (hev : EvOk cs log (.conn nm ⟨some pair', none, .entry (.received rx more)⟩) (cfgOf secret).dropListenSynFin)
     (htime : ∀ a ∈ log, ∀ ta, a.time = some ta → ta ≤ rx.t)
     (huniq_tcb : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs log nm').tcbs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
       (fun n => if n = nm then init ++ [{ inc with
         pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }] else cs n) := by
-  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, _⟩ := hreads
+  obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs⟩ := hreads
   let x : Tagged Msg := ⟨some pair', none, .entry (.received rx more)⟩
   let inc' : Inc Msg := { inc with pair := pair', agreed := agreed', own := inc.own ++ [x.ev] }
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc'] else cs n
@@ -185,13 +187,13 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
   have hEv_pre (k : Nat) {e : HostEv Msg} {d : Bool} :
       EvOk cs (log.take k) e d → EvOk cs' (log.take k) e d :=
     evOk_congr_listen (fun n => (hrec_pre k n).symm) (hts_pre k) (hhard_pre k)
-  have donorFrame : ∀ i n tag t, i + 1 < log.length → log[i]? = some (.conn n tag) →
+  have donorFrame : ∀ i n tag t, log[i]? = some (.conn n tag) →
       tag.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs' n) (subLog n (log.take i)).length).map
         (fun p => (p.1.pair, p.1.agreed, entries p.2)) =
       (current (cs n) (subLog n (log.take i)).length).map
         (fun p => (p.1.pair, p.1.agreed, entries p.2)) := by
-    intro i n tag t _ atTag closes
+    intro i n tag t atTag closes
     by_cases same : n = nm
     · subst n
       have before : (subLog nm (log.take i)).length < totalOwn init := by
@@ -238,10 +240,42 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       simp only [List.length_append, List.length_singleton] at bound
       have boundary : i + 1 = log.length := by omega
       rw [boundary, List.take_left, htot, totalOwn_append, foldl_own_length_eq, Nat.zero_add] at earlier
+      change totalOwn init + totalOwn [inc] < totalOwn init at earlier
       omega)
-    donorFrame prefixFrame
+    (fun i n tag t _ => donorFrame i n tag t) prefixFrame
   rw [records] at nextOk
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, handoffs⟩
+  have frameHandoffs : HandOffsOk log cs' := by
+    apply (show HandOffsOk (log ++ []) cs' → HandOffsOk log cs' by rw [List.append_nil])
+    refine handOffsOk_append_non_handoff (M := []) oldHandoffs
+      (fun _ _ _ _ _ _ next => by simpa only [List.append_nil] using next)
+      (fun _ _ _ gone => nomatch gone) ?_ (fun i _ => held_eq_of_recordAt (fun n _ => hrec_pre i n)) ?_
+    · intro i n tag t previous history _ atTag closes oldCurrent
+      have same := donorFrame i n tag t atTag closes
+      rw [oldCurrent] at same
+      cases now : current (cs' n) (subLog n (log.take i)).length with
+      | none => simp [now] at same
+      | some reading =>
+        obtain ⟨previous', history'⟩ := reading
+        simp only [now, Option.map_some, Option.some.injEq, Prod.mk.injEq] at same
+        exact ⟨previous', history', now, same.1, same.2.1, same.2.2⟩
+    · intro i n tag t recipient received r m hasNext atTag closes oldCurrent atRx receives c readIss iss issued
+      obtain ⟨previous, history, reading, _, rest⟩ := oldHandoffs i n tag t atTag closes
+      rw [oldCurrent] at reading
+      obtain ⟨rfl, rfl⟩ := Option.some.inj reading
+      obtain ⟨other, otherTag, _, _, _, otherRead, _, _, _, _, floor⟩ := rest hasNext
+      obtain ⟨rfl, rfl⟩ := HostEv.conn.inj (Option.some.inj (atRx.symm.trans otherRead))
+      apply floor c _ iss issued
+      by_cases equal : recipient = nm
+      · subst recipient
+        have before : (subLog nm (log.take (i + 1))).length < totalOwn init := by
+          by_contra late
+          have member := ownAt (subLog_getElem_of_conn atRx) (Nat.le_of_not_lt late)
+          have entry := entry_mem_entries (List.mem_append_right inc.carried (receives ▸ member))
+          exact hent_ok _ entry
+        rw [records, incAt_append_left init [inc'] before] at readIss
+        rwa [hcs_nm, incAt_append_left init [inc] before]
+      · simpa [cs', equal] using readIss
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, handoffs frameHandoffs⟩
   -- 1. RecReads
   · intro n hn
     rw [TcpLayerTopHandshakeHostSpecs.names_append] at hn
@@ -361,7 +395,8 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
         · simp only [names, List.mem_singleton] at added
           exact (hne added).elim
       exact TcpLayerTopFrameToListen.recReads_append_same (hrecs n named)
-        (subLog_snoc_ne (Ne.symm hne) log x) (ite_eq_right hne) donorFrame prefixFrame
+        (subLog_snoc_ne (Ne.symm hne) log x) (ite_eq_right hne)
+        (fun i n tag t _ => donorFrame i n tag t) prefixFrame
   -- 2. EvOk
   · intro i e hi
     by_cases hlt : i < log.length

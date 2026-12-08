@@ -265,7 +265,13 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hthl]
     exact hostReads_snoc_listen_syn hreads0 nm row.bound pair' agreed' rx more init inc
       hrm_old.in_names hcs0_nm hclean.1 hclean.2.1 hclean.2.2.1 hclean.2.2.2
-      (by rw [hproto_inc']; simp [ended, withPrefix, withPrefixAux, hrx_act]) htag hinc'_ok hevok0
+      (by rw [hproto_inc']; simp [ended, withPrefix, withPrefixAux, hrx_act]) htag hinc'_ok
+      (fun before => TcpLayerTopFrameToListen.handOffsOk_append_same before hrows.handOffs_complete
+        (by
+          intro n x t member closes
+          obtain ⟨rfl, rfl⟩ := HostEv.conn.inj (List.mem_singleton.mp member)
+          cases closes)
+        (fun _ _ => rfl) (fun _ _ => rfl)) hevok0
       (fun a ha ta hta => by rw [hrx_t]; exact hhost_le a ha ta hta)
       huniq_tcb0
   have howed_eq : owedState (l ++ [.host he]) = owedState l := by

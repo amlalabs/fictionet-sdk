@@ -241,7 +241,8 @@ theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
     (recordFrame : ∀ i n, recordAt cs' (log.take i) n = recordAt cs (log.take i) n)
     (issChange : HandoffIssChange log cs nm old extended) :
     HandOffsOk (log ++ suffix) cs' := by
-  refine TcpLayerTopFrameToListen.handOffsOk_append_non_handoff handoffs complete ordinary ?_
+  refine TcpLayerTopFrameToListen.handOffsOk_append_non_handoff handoffs
+    (fun i n tag t got closes _ => complete i n tag t got closes) ordinary ?_
     (fun i _ => held_eq_of_recordAt (fun n _ => recordFrame i n)) ?_
   · intro i n _ _ previous previousLog _ _ _ before
     exact handoffCurrent_of_current_key (currentFrame i n) before
