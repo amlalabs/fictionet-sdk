@@ -339,13 +339,13 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       exact slotWf_now laws config h0 hl.host hx
     · intro nm hnm inc hinc hnot
       have before : nm ∈ names (toHostLog l) := hl.host ▸ hnm
-      obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, _⟩ :=
+      obtain ⟨hend, terminal, _⟩ :=
         hrows.closed_inc_ended nm before inc hinc (by
           rintro ⟨i, r, hsl, hst, hid, hm⟩
           obtain ⟨r', hsl', hb⟩ := slot_fwd hs hsl
           obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
           exact hnot ⟨i, _, hsl', hst, hid, rmi_now hm hl.host x hx⟩)
-      refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, ?_⟩
+      refine ⟨hend, terminal, ?_⟩
       exact TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv postClock postReads
         (by rw [hl.host]; exact hrows.reopen_no_syn_data)
         (fun n member inc memberInc => hrows.listen_start_clean n (hl.host ▸ member) inc memberInc)
