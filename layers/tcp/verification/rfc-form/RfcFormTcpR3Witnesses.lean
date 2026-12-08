@@ -572,7 +572,7 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
             fun i _ hi => by match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
   · -- ReportSoundOk
     intro i _ _ hi; match i with | 0 | 1 | i + 2 => simp [tr] at hi
-  · refine ⟨?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_⟩
     · refine ⟨fun j x m hj hsa => ?_, fun i _ _ hi => by
         match i with | 0 | 1 | i + 2 => simp [tr] at hi⟩
       match j with
@@ -590,6 +590,9 @@ private theorem endpointTrace_openActive_syn (tOpen : Nat) (tx : Tx)
       rcases hp with rfl | rfl
       · trivial
       · rw [exWireCfgOf_zero]; exact hisn
+    · intro i at_ expiry
+      have member := List.mem_of_getElem? expiry
+      simp [tr] at member
 
 /-- Full `EndpointTrace` proof for a validly ended passive-open + close + `.userClose`
 incarnation `[.user t (.openPassive (some addr1)), .user t .close, .wire (.closed t .userClose)]`. -/
@@ -756,7 +759,7 @@ private theorem endpointTrace_passive_closed (t : Nat) :
   · refine ⟨fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi,
             fun i _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
   · intro i _ _ hi; match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
-  · refine ⟨?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_⟩
     · exact ⟨fun j _ _ hj => by match j with | 0 | 1 | 2 | j + 3 => simp [tr] at hj,
         fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi⟩
     · exact fun i _ _ hi => by match i with | 0 | 1 | 2 | i + 3 => simp [tr] at hi
@@ -764,6 +767,9 @@ private theorem endpointTrace_passive_closed (t : Nat) :
       rw [hpref] at hp
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
       rcases hp with rfl | rfl | rfl <;> trivial
+    · intro i at_ expiry
+      have member := List.mem_of_getElem? expiry
+      simp [tr] at member
 
 /-- Full `EndpointTrace` proof for a 1-entry passive-open incarnation
 `[.user t (.openPassive (some addr1))]`. -/
@@ -856,7 +862,7 @@ private theorem endpointTrace_passive_only (t : Nat) :
   · refine ⟨fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi,
             fun i _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
   · intro i _ _ hi; match i with | 0 | i + 1 => simp [tr] at hi
-  · refine ⟨?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_⟩
     · exact ⟨fun j _ _ hj => by match j with | 0 | j + 1 => simp [tr] at hj,
         fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi⟩
     · exact fun i _ _ hi => by match i with | 0 | i + 1 => simp [tr] at hi
@@ -865,6 +871,9 @@ private theorem endpointTrace_passive_only (t : Nat) :
       simp only [List.mem_singleton] at hp
       subst hp
       trivial
+    · intro i at_ expiry
+      have member := List.mem_of_getElem? expiry
+      simp [tr] at member
 
 /-! ## `RecReads` inversion helpers (quantifying over ALL `cs`) -/
 
