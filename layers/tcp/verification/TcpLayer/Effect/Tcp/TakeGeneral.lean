@@ -711,7 +711,9 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
       obtain ⟨⟨row1, r1⟩, swapped, inner⟩ := Library.bind_ok_inv inner
       obtain ⟨⟨reply, next⟩, arrived, hswap⟩ := Library.bind_ok_inv swapped
       try simp only [uncurry_apply_pair] at hswap
-      obtain ⟨rfl, rfl⟩ := pair_ok hswap
+      obtain ⟨sameRow, sameReply⟩ := pair_ok hswap
+      subst next
+      subst reply
       rw [← h1_key] at arrived
       try simp only [uncurry_apply_pair] at inner
       finish_mp
