@@ -181,7 +181,8 @@ theorem incReopens_walk {Secret M : Type}
 theorem ev_ends_of_mem_own {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (Tagged M)} {cs : List (Inc M)}
-    (hrec : RecReads cfgOf secret tolPpm cfg log cs) :
+    {staleOffer : Inc M → Nat → List (Option Bool)} {handedOff : Inc M → Bool}
+    (hrec : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff) :
     ∀ c ∈ cs, ∀ e ∈ c.own, ∀ lp rp la, e.ends = some (lp, rp, la) →
       lp = c.pair.localSocket.port ∧ rp = c.pair.remoteSocket.port ∧ la = c.pair.localSocket.address := by
   obtain ⟨-, -, -, -, -, hflat, -, htag, -⟩ := hrec
