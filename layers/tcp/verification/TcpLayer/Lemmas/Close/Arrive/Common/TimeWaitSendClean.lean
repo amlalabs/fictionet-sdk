@@ -121,14 +121,15 @@ theorem TimeWaitTakenRecords.toArriveOblRecords
 private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff)
     (hne : ended (proj tr) = false)
     (hwr0 : written tr = 0)
     (hofa : ourFinAcked a (proj tr) = true)
     {iss0 : UInt32} (hiss : (sndState a (proj tr)).iss = some iss0) :
     (sndState a (proj tr)).una ≠ iss0 := by
   have hShape := het.1
-  have hValid := het.2.2.2.2.1
+  have hValid := het.valid_trace
   have hSendData := het.send_data
   have hEvs := hValid.2.2.2.2.2.2.2.2.2.2
   have hstream_nil : sendStream tr = [] := List.eq_nil_of_length_eq_zero hwr0
@@ -570,9 +571,9 @@ theorem timeWait_send_facts
   rw [htw] at hstate
   have hofa : ourFinAcked inc.agreed inc.proto = true := hstate.2.2.2
   have htw_proto : timeWait inc.agreed inc.proto = true := hstate.1
-  have hinc_mem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? hact.2.2.1
-  obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId i row) hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-  have hvalid0 := het0.2.2.2.2.1
+  have hinc_mem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? hact.latest
+  obtain ⟨_, _, _, het0⟩ := (hR.1 (slotRecordId i row) hact.in_names).incOk inc hinc_mem
+  have hvalid0 := het0.valid_trace
   have hsyns_ne : ourSyns inc.proto ≠ [] := ourFinAcked_implies_ourSyns_ne_nil hvalid0 hofa
   have hiss_lt_max : row.send.iss.val < row.send.max.val := by
     by_contra hge

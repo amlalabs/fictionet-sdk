@@ -412,12 +412,13 @@ private theorem written_eq_of_no_send {M : Type} (tr : List (Entry M)) (k : Nat)
 theorem written_le_sentNew_of_endpoint {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolPpm : Nat}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
-    {offer : Nat → List (Option Bool)} {handedOff : Nat → Bool}
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
     (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handedOff)
     {fs : UInt32} (hof : ourFinSeq (proj tr) = some fs) :
     written tr ≤ sentNew a tr := by
   have hSendAfter := het.send_after_close
   have hFinAfter := het.fin_after_close
+  obtain ⟨shape, _⟩ := het
   unfold ourFinSeq at hof
   obtain ⟨tx, hfind, _⟩ := Option.map_eq_some_iff.mp hof
   have hmem_tx := List.mem_of_find?_eq_some hfind
@@ -464,7 +465,7 @@ theorem written_le_sentNew_of_endpoint {Secret M : Type}
       omega
     | wire w =>
       simp [Entry.event?] at hpr_en; subst hpr_en
-      exact False.elim (het.shape _ hen)
+      exact False.elim (shape _ hen)
     | user _ uc => cases uc <;> simp [Entry.event?] at hpr_en
     | _ => simp [Entry.event?] at hpr_en
   | _ => simp [Event.tx?] at heq
