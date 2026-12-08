@@ -13,16 +13,6 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-private theorem read_before_branch {α β γ : Type}
-    (read : Result α) (on off : α → Result β) (finish : β → Result γ) (branch : Bool) :
-    (do
-      let value ← read
-      let outcome ← if branch then on value else off value
-      finish outcome) =
-    (if branch then (do let value ← read; let outcome ← on value; finish outcome)
-      else (do let value ← read; let outcome ← off value; finish outcome)) := by
-  cases branch <;> rfl
-
 /-- `Tcp::arrive_slow` as the translation writes it. -/
 theorem Tcp.arrive_slow_eq
     {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64) (below : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice Std.U8)) (fictionet_interface_datagrams.Errored (Slice Std.U8))) :
@@ -78,22 +68,13 @@ theorem Tcp.arrive_slow_eq
                 if d.source_directed_broadcast || d.source_anycast
                 then ok Syns.Ignored
                 else ok Syns.Taken
-              let b2 ← ce_of network1 { d with link := lc }
-              if b2
-              then
-                let s ←
-                  fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-                    { d with link := lc }
-                let (_, self1) ←
-                  Tcp.take_with_ce memoryMemoryInst self network1 s syns true now
-                ok (fictionet_core.layer.Arrival.Done, self1)
-              else
-                let s ←
-                  fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-                    { d with link := lc }
-                let (_, self1) ←
-                  Tcp.take memoryMemoryInst self network1 s syns now
-                ok (fictionet_core.layer.Arrival.Done, self1)
+              let ce ← ce_of network1 { d with link := lc }
+              let s ←
+                fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
+                  { d with link := lc }
+              let (_, self1) ←
+                Tcp.take_with_ce memoryMemoryInst self network1 s syns ce now
+              ok (fictionet_core.layer.Arrival.Done, self1)
             else
               let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
               ok (fictionet_core.layer.Arrival.Done, self1)
@@ -105,8 +86,7 @@ theorem Tcp.arrive_slow_eq
         let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
         ok (fictionet_core.layer.Arrival.Done, self1)
       ) : Result ((fictionet_core.layer.Arrival (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError) (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
-  simp only [Tcp.arrive_slow, Tcp.take_with_mtu, ↓reduceIte, Tcp.take_with_ce,
-    Bool.false_eq_true, read_before_branch]
+  simp only [Tcp.arrive_slow, Tcp.take_with_mtu, ↓reduceIte]
 
 
 end TcpEffect

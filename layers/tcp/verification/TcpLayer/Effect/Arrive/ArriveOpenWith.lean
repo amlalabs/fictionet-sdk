@@ -60,8 +60,8 @@ private theorem agreed_eta (row : conn.Conn B E) :
       sack := row.incarnation.agreed.sack, ecn := row.incarnation.agreed.ecn } } } :
       conn.Conn B E) = row := rfl
 
-private theorem swap_bind {α : Type} (run : Result (arrive.Reply × conn.Conn B E))
-    (k : conn.Conn B E → arrive.Reply → Result α) :
+theorem swap_bind {α β γ : Type} (run : Result (α × β))
+    (k : β → α → Result γ) :
     (do
       let (row, reply) ← (do let (reply, row) ← run; ok (row, reply))
       k row reply) =
