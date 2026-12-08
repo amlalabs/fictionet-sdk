@@ -122,6 +122,8 @@ impl<E> Flight<E> {
         self.retry_at
     }
 
+    /// Compares the last FIN packet against the path MTU less the IP header
+    /// and fixed TCP header. TCP options count against the remaining room.
     pub const fn fin_needs_repair(&self, path_mss: u64) -> bool {
         self.fin_packet_len
             .saturating_sub(fictionet_proto_tcp::segment::FIXED_LEN as u64)
