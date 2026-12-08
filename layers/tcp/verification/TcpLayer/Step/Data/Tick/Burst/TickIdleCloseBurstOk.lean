@@ -591,7 +591,7 @@ theorem tick_r2_close_burst_ok {Secret : Type}
           subst this; simp [tr2] at h,
         fun t0 c h hc => by
           have : i = tr1.length := by simp [tr2] at hi; omega
-          subst this; simp [tr2] at h; rcases hc with rfl | rfl <;> cases h.2⟩)
+          subst this; simp [tr2] at h; rcases hc with rfl | rfl | rfl <;> cases h.2⟩)
       (fun i t0 ic hi h _ _ _ => by
         have : i = tr1.length := by simp [tr2] at hi; omega
         subst this; simp [tr2] at h)
@@ -714,7 +714,7 @@ theorem tick_idle_close_burst_ok {Secret : Type}
           subst this; simp [tr1] at h,
         fun t0 c h hc => by
           have : i = tr.length := by simp [tr1] at hi; omega
-          subst this; simp [tr1] at h; rcases hc with rfl | rfl <;> cases h.2⟩)
+          subst this; simp [tr1] at h; rcases hc with rfl | rfl | rfl <;> cases h.2⟩)
       (fun i t0 ic hi h _ _ _ => by
         have : i = tr.length := by simp [tr1] at hi; omega
         subst this; simp [tr1] at h)
