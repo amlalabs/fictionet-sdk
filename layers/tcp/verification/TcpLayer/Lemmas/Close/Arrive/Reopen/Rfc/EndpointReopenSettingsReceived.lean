@@ -618,7 +618,7 @@ theorem endpoint_reopen_settings_prefix {Secret M : Type}
         PushOk, IcmpOk, IcmpPathMtuOk, IpFieldsOk, LossRecoveryOk, RecoveryRoundOk, LocalAddressOk,
         ReturnRouteFromOptionOk, SendDataOk, SendAfterCloseOk, FinAfterCloseOk, AbortCallOk,
         ReceiveDataOk, AbortCloseOk, RefusedOk, CloseCallOk, LossDetectedOk, SynRequiresOpenOk,
-        UserTimeoutOk, ReportSoundOk, TimestampOfferOk, ChallengeThrottleOk, IsnClockDrivenOk,
+        UserTimeoutOk, ReportSoundOk, TimestampOfferOk, TimestampOfferOkWith, ChallengeThrottleOk, IsnClockDrivenOk, IsnClockDrivenOkWith,
         OrphanCloseOk, prefixes, prefixesAux]
     · simp [NoPendingEndpointObligations, PendingRttSamplesOk]
   | append_singleton tr e ih =>

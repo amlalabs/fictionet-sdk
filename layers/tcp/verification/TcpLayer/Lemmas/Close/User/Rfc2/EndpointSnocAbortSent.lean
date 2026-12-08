@@ -888,7 +888,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     obtain ⟨rfl, _⟩ := Entry.sent.inj h
     simp [Segment.isSynAck, hsyn]
   · exact hChallenge.snoc_nonReceive hne_recv
-  · refine ⟨fun fresh => forall_prefixes_snoc (hIsn.1 fresh) ?_,
+  · refine ⟨fun context fresh => forall_prefixes_snoc (hIsn.1 context fresh) ?_,
       hIsn.2.snoc (fun _ same => nomatch same)⟩
     intro syn
     rw [hsyn] at syn
