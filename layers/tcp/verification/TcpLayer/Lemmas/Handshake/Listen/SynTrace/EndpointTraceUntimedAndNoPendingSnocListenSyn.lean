@@ -122,7 +122,8 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (oldNet net : TcpProtoSpec.Network) (oldAgreed a : Agreed)
     (cfg : EndpointConfig) (bound : conn.Bound) (tr : List (Entry M))
-    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (checked : EndpointTraceUntimed oldCfgOf oldSecret oldNet 0 cfg oldAgreed tr false staleOffer handedOff)
     (emptyProto : proj tr = [])
     (clean : ∀ e ∈ tr, ListenEntryOk bound e)
     (valid : ValidTraceUntimed cfgOf secret net 0 a [])
