@@ -31,7 +31,7 @@ open TcpLayerTopRecoverable (extendLast total total_cons total_append csSnoc
   names_append subLog_append subLog_take_length_le awaitsAt_snoc
   mem_subLog subLog_of_mem incAt_append incAt_pair_extend incAt_new
   key current_cons_ne current_key_extend current_last stateOf_congr
-  linked_congr_last pairsLinked_congr_last evOk_congr hostReads_snoc)
+  linked_congr_last pairsLinked_congr_last evOk_congr hostReads_snoc proto_extendLast_eq HandoffIssChange)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
@@ -62,7 +62,13 @@ theorem hostReads_snoc_timer_entry {Secret : Type} {cfgOf : Secret → LocalConf
       (∀ t0 passive, e ≠ .wire (.closed t0 (.hardIcmp passive))))
     (hnext : ended (extendLast c (.entry e)).toConn.proto = true →
       nextStart (extendLast c (.entry e)).toConn = .fresh)
-    (hok : (extendLast c (.entry e)).Ok cfgOf secret tolPpm cfg) :
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ u, e ≠ .wire (.closed u .handOff))
+    (hok : (extendLast c (.entry e)).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer (L ++ [.conn nm ⟨optPair, none, .entry e⟩])
+        (csSnoc cs nm pre c (.entry e)) nm (extendLast c (.entry e)))
+      (hostHandedOff (L ++ [.conn nm ⟨optPair, none, .entry e⟩])
+        (csSnoc cs nm pre c (.entry e)) nm (extendLast c (.entry e)))) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ [HostEv.conn nm ⟨optPair, none, .entry e⟩])
       (csSnoc cs nm pre c (.entry e)) := by
@@ -176,8 +182,17 @@ theorem hostReads_snoc_timer_entry {Secret : Type} {cfgOf : Secret → LocalConf
       else ⟨[c.pair], []⟩ : Lookup.Records AddressesRoutes.Address).tcbs
     rw [hno_end0]
     exact hp
+  have keepsSender : sndState c.agreed (extendLast c (.entry e)).proto = sndState c.agreed c.proto := by
+    rw [show (extendLast c (.entry e)).proto = c.proto ++ proj [e] from proto_extendLast_eq c (.entry e)]
+    cases read : e.event? with
+    | none => simp [proj, read]
+    | some ev =>
+      rw [show proj [e] = [ev] by simp [proj, read]]
+      exact sndState_snoc_nonTxRx c.agreed c.proto ev (he_nt ev read)
   exact hostReads_snoc hR hnm hcs ⟨optPair, none, .entry e⟩ ht (by simp [Ev.time, he_t])
-    htag he_nopen he_ncall hevok hnext htcb hok hre'
+    htag he_nopen he_ncall hevok hnext htcb complete
+    (fun u same => ordinary u (Ev.entry.inj same))
+    (HandoffIssChange.of_eq (congrArg SndState.iss keepsSender)) hok hre'
 
 #print axioms hostReads_snoc_timer_entry
 end TcpLayerTopTimersTickShared

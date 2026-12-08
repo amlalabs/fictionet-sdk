@@ -207,9 +207,9 @@ theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
       obtain ⟨c, history⟩ := result
       rw [after] at read
       simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at read
-      exact ⟨c, history, after, read⟩
-  · intro i donor x t n y r m within atClose closes donorRead atRecipient receives inc read iss hiss
-    obtain ⟨previous, previousLog, readOld, -, next⟩ := handoffs i donor x t atClose closes
+      exact ⟨c, history, rfl, read⟩
+  · intro i donor x t n y _ _ previous previousLog within atClose closes donorRead atRecipient _ inc read iss hiss
+    obtain ⟨_, _, readOld, -, next⟩ := handoffs i donor x t atClose closes
     rw [donorRead] at readOld
     obtain ⟨rfl, rfl⟩ := Option.some.inj readOld
     obtain ⟨recipient, _, _, _, _, oldRecipient, _, _, _, _, oldFloor⟩ := next within
