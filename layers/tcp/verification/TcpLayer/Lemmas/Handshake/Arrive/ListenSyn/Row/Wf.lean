@@ -53,7 +53,8 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Part 2: Per-row well-formedness & `NotBeforeInv` for `row'` -/
 
-abbrev AcceptedSynTimers {Bf Rn : Type} (row' : conn.Conn Bf Rn) : Prop :=
+abbrev AcceptedSynTimers {Bf Rn : Type} (row' : conn.Conn Bf Rn)
+    (fromTimeWait : Bool := false) : Prop :=
   row'.timers.retransmit = seq.FAR ∧
   row'.timers.persist = seq.FAR ∧
   row'.timers.time_wait = seq.FAR ∧
@@ -63,7 +64,7 @@ abbrev AcceptedSynTimers {Bf Rn : Type} (row' : conn.Conn Bf Rn) : Prop :=
   row'.user_timeout_at = seq.FAR ∧
   row'.keep_alive_owed = conn.KeepAlive.No ∧
   row'.incarnation.tw_at_far = false ∧
-  row'.reopen.from_tw = false ∧
+  row'.reopen.from_tw = fromTimeWait ∧
   keepAliveDeadline row' = seq.FAR.val ∧
   userTimeoutDeadline row' = seq.FAR.val ∧
   1000 ≤ row'.rtt_config.minimum.val ∧
