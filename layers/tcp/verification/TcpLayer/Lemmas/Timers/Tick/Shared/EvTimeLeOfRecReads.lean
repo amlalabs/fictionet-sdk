@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -264,41 +265,7 @@ theorem listenCarried_snoc_nonUser_nonStart {M : Type} (a : Agreed) (lg : List (
     cases he : e.event? with
     | none => simp
     | some ev => exact phase_snoc_nonTxRx a (proj (entries lg)) ev (hnt ev he)
-  have hsp : startPrefix a (lg ++ [Ev.entry e]) = startPrefix a lg := by
-    unfold startPrefix
-    have hlen : (lg ++ [Ev.entry e]).length = lg.length + 1 := by simp
-    rw [hlen, List.range_succ, List.filter_append]
-    have hlast_f :
-        ([lg.length + 1].filter fun n =>
-          phase a (proj (entries ((lg ++ [Ev.entry e]).take n))) == .start) = [] := by
-      have htk : (lg ++ [Ev.entry e]).take (lg.length + 1) = lg ++ [Ev.entry e] :=
-        List.take_of_length_le (by simp)
-      simp only [List.filter_cons, List.filter_nil, htk, hph_last]
-      have : (phase a (proj (entries lg)) == .start) = false := by
-        cases hp : phase a (proj (entries lg)) <;> simp [hp] at hns ⊢
-      simp [this]
-    have hpref :
-        ((List.range (lg.length + 1)).filter fun n =>
-          phase a (proj (entries ((lg ++ [Ev.entry e]).take n))) == .start) =
-        ((List.range (lg.length + 1)).filter fun n =>
-          phase a (proj (entries (lg.take n))) == .start) := by
-      apply List.filter_congr
-      intro n hn
-      rw [List.mem_range] at hn
-      rw [List.take_append_of_le_length (by omega)]
-    rw [hlast_f, List.append_nil, hpref]
-    set k := ((List.range (lg.length + 1)).filter fun n =>
-      phase a (proj (entries (lg.take n))) == .start).getLast?.getD 0
-    have hkle : k ≤ lg.length := by
-      dsimp only [k]
-      cases hgl : ((List.range (lg.length + 1)).filter fun n =>
-          phase a (proj (entries (lg.take n))) == .start).getLast? with
-      | none => simp
-      | some m =>
-        have hm := List.mem_of_getLast? hgl
-        rw [List.mem_filter, List.mem_range] at hm
-        simp; omega
-    exact List.take_append_of_le_length hkle
+  have hsp := Uniq.startPrefix_snoc a lg (.entry e) (by rwa [hph_last])
   unfold listenCarried
   dsimp only
   rw [hsp]

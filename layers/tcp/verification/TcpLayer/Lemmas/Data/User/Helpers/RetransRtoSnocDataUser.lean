@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import TcpProtoSpec.SendStream
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -277,36 +278,7 @@ theorem listenCarried_snoc_nonSetting {Message : Type} {a : Agreed}
     (hph_snoc : phase a (proj (entries (l ++ [Ev.entry e]))) ≠ .start)
     (hns : ∀ t c, e = .user t c → isListenerSetting c = false) :
     listenCarried a (l ++ [Ev.entry e]) = listenCarried a l := by
-  have hpre : startPrefix a (l ++ [Ev.entry e]) = startPrefix a l := by
-    unfold startPrefix
-    have hlen : (l ++ [Ev.entry e]).length + 1 = (l.length + 1) + 1 := by simp
-    rw [hlen, List.range_succ, List.filter_append]
-    have hlast_f : (phase a (proj (entries ((l ++ [Ev.entry e]).take (l.length + 1)))) == .start) = false := by
-      rw [show (l ++ [Ev.entry e]).take (l.length + 1) = l ++ [Ev.entry e] from
-        List.take_of_length_le (by simp)]
-      exact beq_false_of_ne hph_snoc
-    simp only [List.filter_cons, List.filter_nil, hlast_f, Bool.false_eq_true, ↓reduceIte, List.append_nil]
-    have hflt : (List.range (l.length + 1)).filter
-        (fun n => phase a (proj (entries ((l ++ [Ev.entry e]).take n))) == .start) =
-        (List.range (l.length + 1)).filter
-        (fun n => phase a (proj (entries (l.take n))) == .start) := by
-      apply List.filter_congr
-      intro n hn
-      rw [List.mem_range] at hn
-      rw [List.take_append_of_le_length (by omega)]
-    rw [hflt]
-    set idx := ((List.range (l.length + 1)).filter
-      (fun n => phase a (proj (entries (l.take n))) == .start)).getLast?.getD 0
-    have hidx_le : idx ≤ l.length := by
-      dsimp only [idx]
-      cases hgl : ((List.range (l.length + 1)).filter
-          (fun n => phase a (proj (entries (l.take n))) == .start)).getLast? with
-      | none => exact Nat.zero_le _
-      | some k =>
-        have hmem := List.mem_filter.mp (List.mem_of_getLast? hgl)
-        have hlt := List.mem_range.mp hmem.1
-        exact Nat.le_of_lt_succ hlt
-    exact List.take_append_of_le_length hidx_le
+  have hpre := Uniq.startPrefix_snoc a l (.entry e) hph_snoc
   unfold listenCarried
   dsimp only
   rw [hpre]

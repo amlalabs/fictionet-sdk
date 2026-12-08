@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -375,7 +376,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
           rw [Uniq.entries_append, Uniq.proj_append]
           exact phase_ne_start_of_synReceived _ _ _ hph
         show proj (entries (startPrefix inc.agreed (endInc inc x m).log)) = []
-        rw [hlog, startPrefix_snoc _ _ _ hne]
+        rw [hlog, Uniq.startPrefix_snoc _ _ _ hne]
         have hlc := hprojlc
         unfold listenCarried at hlc
         dsimp only at hlc

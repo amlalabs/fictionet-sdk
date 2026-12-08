@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -110,38 +111,13 @@ private theorem snoc_status_or_setting_observers (a : Agreed) (tr : List (Entry 
     TcpLayerTopHandshakeStatusSet.openedPassively_snoc_status_or_setting tr t uc huc,
     TcpLayerTopHandshakeStatusSet.listening_snoc_status_or_setting tr t uc huc⟩
 
-private theorem startPrefix_snoc_user_of_ne_start_local {M : Type} (a : Agreed) (xs : List (Ev M))
-    (t : Nat) (c : UserCall)
-    (hph_snoc : phase a (proj (entries (xs ++ [Ev.entry (Entry.user t c)]))) ≠ .start) :
-    startPrefix a (xs ++ [Ev.entry (Entry.user t c)]) = startPrefix a xs := by
-  unfold startPrefix
-  have hlen : (xs ++ [Ev.entry (Entry.user t c)]).length + 1 = (xs.length + 1) + 1 := by simp
-  rw [hlen, List.range_succ, List.filter_append]
-  have hlast_f : (phase a (proj (entries ((xs ++ [Ev.entry (Entry.user t c)]).take (xs.length + 1)))) == .start) = false := by
-    rw [List.take_of_length_le (by simp)]
-    exact beq_eq_false_iff_ne.mpr hph_snoc
-  have hfc : (List.range (xs.length + 1)).filter
-      (fun n => phase a (proj (entries ((xs ++ [Ev.entry (Entry.user t c)]).take n))) == .start) =
-      (List.range (xs.length + 1)).filter
-      (fun n => phase a (proj (entries (xs.take n))) == .start) := by
-    apply List.filter_congr; intro n hn
-    rw [List.take_append_of_le_length (Nat.lt_succ_iff.mp (List.mem_range.mp hn))]
-  rw [hfc]
-  simp only [List.filter_cons, hlast_f, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.append_nil]
-  set flt := (List.range (xs.length + 1)).filter (fun n => phase a (proj (entries (xs.take n))) == .start)
-  have hk_le : flt.getLast?.getD 0 ≤ xs.length := by
-    cases hgl : flt.getLast? with
-    | none => simp
-    | some k => exact Nat.lt_succ_iff.mp (List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1)
-  rw [List.take_append_of_le_length hk_le]
-
 theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (Ev M))
     (t : Nat) (c : UserCall)
     (hph_snoc : phase a (proj (entries (xs ++ [Ev.entry (Entry.user t c)]))) ≠ .start) :
     listenCarried a (xs ++ [Ev.entry (Entry.user t c)]) =
       if isListenerSetting c then listenCarried a xs ++ [Ev.entry (Entry.user t c)] else listenCarried a xs := by
   unfold listenCarried; dsimp only
-  rw [startPrefix_snoc_user_of_ne_start_local a xs t c hph_snoc,
+  rw [Uniq.startPrefix_snoc a xs _ hph_snoc,
       List.drop_append_of_le_length (by unfold startPrefix; simp), List.filter_append]
   cases his : isListenerSetting c with
   | true => simp [his, List.append_assoc]

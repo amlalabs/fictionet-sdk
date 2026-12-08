@@ -967,6 +967,39 @@ theorem ended_prefix_false {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     rw [htk] at hev
     exact hev.2.1
 
+private theorem getLast_getD_le (n : Nat) (p : Nat → Bool) :
+    ((List.range (n + 1)).filter p).getLast?.getD 0 ≤ n := by
+  rcases hgl : ((List.range (n + 1)).filter p).getLast? with _ | k
+  · simp
+  · have hk := List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1
+    simp only [Option.getD_some]
+    omega
+
+/-- An event after which the log is no longer in `Phase.start` does not move
+the LISTEN prefix. -/
+theorem startPrefix_snoc {M : Type} (a : Agreed) (l : List (Ev M)) (e : Ev M)
+    (hph : phase a (proj (entries (l ++ [e]))) ≠ .start) :
+    startPrefix a (l ++ [e]) = startPrefix a l := by
+  unfold startPrefix
+  have hlen : (l ++ [e]).length + 1 = (l.length + 1) + 1 := by simp
+  have hfilt : (List.range ((l ++ [e]).length + 1)).filter
+        (fun n => phase a (proj (entries ((l ++ [e]).take n))) == .start) =
+      (List.range (l.length + 1)).filter
+        (fun n => phase a (proj (entries (l.take n))) == .start) := by
+    rw [hlen, List.range_succ, List.filter_append]
+    have htk : (l ++ [e]).take (l.length + 1) = l ++ [e] :=
+      List.take_of_length_le (by simp)
+    have hlast : [l.length + 1].filter
+        (fun n => phase a (proj (entries ((l ++ [e]).take n))) == .start) = [] := by
+      simp [List.filter_cons, htk, beq_iff_eq, hph]
+    rw [hlast, List.append_nil]
+    apply List.filter_congr
+    intro n hn
+    have hle : n ≤ l.length := Nat.lt_succ_iff.mp (List.mem_range.mp hn)
+    rw [List.take_append_of_le_length hle]
+  rw [hfilt]
+  exact List.take_append_of_le_length (getLast_getD_le _ _)
+
 /-- `startPrefix` projected to protocol events depends only on `proj (entries l)` (and
 in fact on `ProtoRel`), because `phase _ p == .start` is prefix-closed and
 independent of `Agreed`. -/

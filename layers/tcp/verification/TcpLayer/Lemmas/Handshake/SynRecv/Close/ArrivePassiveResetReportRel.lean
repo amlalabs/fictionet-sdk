@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -182,7 +183,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
         exact phaseReceived
       have fromReceive : phase inc.agreed (proj (entries (inc.log ++ [.entry (.received x m)]))) ≠ .start := by
         rwa [← oldLog]
-      rw [endLog, startPrefix_snoc _ _ _ phaseEnd, oldLog, startPrefix_snoc _ _ _ fromReceive]
+      rw [endLog, Uniq.startPrefix_snoc _ _ _ phaseEnd, oldLog, Uniq.startPrefix_snoc _ _ _ fromReceive]
       unfold listenCarried at listenerProto
       dsimp only at listenerProto
       rw [Uniq.entries_append, Uniq.proj_append] at listenerProto

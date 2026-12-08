@@ -53,39 +53,6 @@ namespace TcpLayerTopHandshakeSynRecvToListen
 
 /-! ## What the next log carries -/
 
-private theorem getLast_getD_le (n : Nat) (p : Nat → Bool) :
-    ((List.range (n + 1)).filter p).getLast?.getD 0 ≤ n := by
-  rcases hgl : ((List.range (n + 1)).filter p).getLast? with _ | k
-  · simp
-  · have hk := List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1
-    simp only [Option.getD_some]
-    omega
-
-/-- An event after which the log is no longer in `Phase.start` does not move
-the LISTEN prefix. -/
-theorem startPrefix_snoc {M : Type} (a : Agreed) (l : List (Ev M)) (e : Ev M)
-    (hph : phase a (proj (entries (l ++ [e]))) ≠ .start) :
-    startPrefix a (l ++ [e]) = startPrefix a l := by
-  unfold startPrefix
-  have hlen : (l ++ [e]).length + 1 = (l.length + 1) + 1 := by simp
-  have hfilt : (List.range ((l ++ [e]).length + 1)).filter
-        (fun n => phase a (proj (entries ((l ++ [e]).take n))) == .start) =
-      (List.range (l.length + 1)).filter
-        (fun n => phase a (proj (entries (l.take n))) == .start) := by
-    rw [hlen, List.range_succ, List.filter_append]
-    have htk : (l ++ [e]).take (l.length + 1) = l ++ [e] :=
-      List.take_of_length_le (by simp)
-    have hlast : [l.length + 1].filter
-        (fun n => phase a (proj (entries ((l ++ [e]).take n))) == .start) = [] := by
-      simp [List.filter_cons, htk, beq_iff_eq, hph]
-    rw [hlast, List.append_nil]
-    apply List.filter_congr
-    intro n hn
-    have hle : n ≤ l.length := Nat.lt_succ_iff.mp (List.mem_range.mp hn)
-    rw [List.take_append_of_le_length hle]
-  rw [hfilt]
-  exact List.take_append_of_le_length (getLast_getD_le _ _)
-
 /-- A processed initial SYN ends the LISTEN prefix. Later events cannot
 move the prefix past that SYN. -/
 theorem startPrefix_of_syn_arrival {M : Type} (a : Agreed) (before after : List (Ev M))
@@ -116,12 +83,12 @@ theorem startPrefix_of_syn_arrival {M : Type} (a : Agreed) (before after : List 
     unfold startPrefix
     rw [List.range_succ, List.filter_append]
     simp [start]
-  have throughFixed := startPrefix_snoc a before (.entry (.received r m)) (by simpa only [List.append_nil, through] using pastStart [])
+  have throughFixed := Uniq.startPrefix_snoc a before (.entry (.received r m)) (by simpa only [List.append_nil, through] using pastStart [])
   rw [show before ++ .entry (.received r m) :: after = through ++ after by simp [through, List.append_assoc]]
   induction after using List.reverseRecOn with
   | nil => simpa [through, fixed] using throughFixed.trans fixed
   | append_singleton tail event ih =>
-    rw [← List.append_assoc, startPrefix_snoc _ _ _ (by
+    rw [← List.append_assoc, Uniq.startPrefix_snoc _ _ _ (by
       simpa only [List.append_assoc] using pastStart (tail ++ [event])), ih]
 
 /-- A completed host handoff preserves the recipient's actual LISTEN history
@@ -187,7 +154,7 @@ theorem listenCarried_snoc_rx {M : Type} (a : Agreed) (l : List (Ev M)) (x : Rx)
     listenCarried a (l ++ [.entry (.received x m)]) = listenCarried a l := by
   unfold listenCarried
   dsimp only
-  rw [startPrefix_snoc a l _ hph]
+  rw [Uniq.startPrefix_snoc a l _ hph]
   have hle : (startPrefix a l).length ≤ l.length := by
     unfold startPrefix; rw [List.length_take]; exact Nat.min_le_right _ _
   rw [List.drop_append_of_le_length hle, List.filter_append]
