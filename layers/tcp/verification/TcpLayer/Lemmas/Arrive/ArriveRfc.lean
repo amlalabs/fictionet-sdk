@@ -1255,7 +1255,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       · obtain ⟨_, _, _, _, state, back⟩ := TcpEffect.retry_passive_syn_guard iR iM eR eM retry
         have returns : TcpLayerReturnsToListen.returnsToListen c = true :=
           Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans back)
-        exact (hn ⟨state, Or.inl ((TcpLayerReturnsToListen.returnsToListen_iff c).mp returns)⟩).elim
+        exact (hn ⟨state, (TcpLayerReturnsToListen.returnsToListen_iff c).mp returns⟩).elim
   · obtain ⟨r1, -⟩ := syn_acc hv hr hs
     exact r1 ⟨hst, hop⟩
 
