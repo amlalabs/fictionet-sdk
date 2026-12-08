@@ -63,6 +63,21 @@ end TcpLayerTopTimersTickFrameRe
 
 namespace TcpLayerTopTimersTickLogParts
 
+theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usize}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
+    (endedNow : ended inc.proto = true) (route : network inc.pair = some net)
+    (replies : owedReplies inc.agreed inc.proto = [])
+    (aborts : pendingAbort inc.agreed inc.proto = false)
+    (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened)
+    (resends : RetransmittedOnExpiry inc.agreed (entries inc.log))
+    (opened : ActiveOpenSentOk net inc.agreed (entries inc.log))
+    (timed : (tcpHostForm config.receive_bytes key).Recoverable l
+      ((tcpHostForm config.receive_bytes key).latest l) →
+      AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧ FinishedAckOkCalls l nm inc.agreed inc.proto) :
+    ClosedIncOk config key l nm inc :=
+  ⟨endedNow, ⟨net, route, replies, aborts, fun _ => endedNow, done,
+    fun _ => Or.inr endedNow, fun _ => endedNow, resends, opened⟩, timed⟩
+
 theorem awaitsAt_append_conns (n nm : Nat) (L : List (HostEv Msg)) :
     ∀ (xs : List (Tagged Msg)), (∀ x ∈ xs, x.ev.isOpen = false) →
       awaitsAt n (L ++ xs.map (HostEv.conn nm)) = awaitsAt n L

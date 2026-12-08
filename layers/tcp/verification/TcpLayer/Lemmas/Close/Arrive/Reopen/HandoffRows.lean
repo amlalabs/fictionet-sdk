@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffHost
 import TcpLayer.Lemmas.Close.Log
+import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsHandoffDonor
 import TcpLayer.Lemmas.Timers.Tick.Close.Inc
 
@@ -188,6 +189,38 @@ theorem handoff_donor_inc_facts {inc : Inc Msg} (t : Nat)
   rw [show (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).toConn.proto =
     inc.proto ++ [.closed t .handOff] from proto, List.getLast?_concat]
   rfl
+
+/-- The donor's report discharges its terminal obligations in the final
+host history. The timed read comes from the shared closed-record proof. -/
+theorem handoff_donor_closed_inc
+    {inc : Inc Msg} {n t : Nat}
+    (clock : ClockInv mem laws config.receive_bytes tcpKey final lf)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog lf) after)
+    (facts : ∀ n ∈ names (toHostLog lf), ∀ c ∈ after n,
+      TcpLayerTopTimersTickFrameRe.IncFacts c)
+    (named : n ∈ names (toHostLog lf))
+    (member : extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev] ∈ after n)
+    (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).log)
+      inc.start.isReopened) :
+    TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey lf n
+      (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]) := by
+  obtain ⟨net, route, _, _⟩ := (reads.1 n named).incOk _ member
+  have terminal := handoff_reported_proto inc t
+  have endedNow : ended (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).proto =
+      true := by
+    rw [terminal]
+    exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
+  refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended endedNow route ?_ ?_ done
+    (fun _ _ _ _ _ => Or.inr (Or.inr endedNow)) (fun _ _ _ _ _ _ _ => Or.inr endedNow)
+    (TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv clock reads
+      (fun n seen c inRecord => (facts n seen c inRecord).1)
+      (fun n seen c inRecord => (facts n seen c inRecord).2.1) named member endedNow)
+  · rw [terminal]
+    exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _
+  · rw [terminal]
+    exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _
 
 /-- The paired row writes reuse the native terminal and passive-open slot
 facts. The records supply only the history clauses they own. -/

@@ -186,12 +186,18 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   have hended : ended (extendMany inc (E.map Ev.entry)).proto = true := by
     rw [hproto]; exact ended_snoc_closed _ _ _
   have hframe := closeEvs_frame (nm := nm) (p := p) hE
-  refine ⟨hL ▸ hR', ⟨hended, ⟨net0, hnet,
-      by rw [hproto]; exact owedReplies_snoc_closed _ _ _ _,
-      by rw [hproto]; exact pendingAbort_snoc_closed _ _ _ _,
-      fun _ => hended, by rw [hent]; exact hno, fun _ => Or.inr hended, fun _ => hended,
-      by rw [hent]; exact hret, by rw [hent]; exact hact⟩, ?_⟩,
+  refine ⟨hL ▸ hR', ClosedIncOk.of_ended hended hnet ?_ ?_ ?_ ?_ ?_ ?_,
     incFacts_of_close (fun y m h => hcl inc hinc_mem y m h) hws hproto hfresh⟩
+  · rw [hproto]
+    exact owedReplies_snoc_closed _ _ _ _
+  · rw [hproto]
+    exact pendingAbort_snoc_closed _ _ _ _
+  · rw [hent]
+    exact hno
+  · rw [hent]
+    exact hret
+  · rw [hent]
+    exact hact
   · intro hrec
     have hown_es : ∀ e ∈ E.map (closeEv nm p), (tcpHostForm config.receive_bytes key).Own e :=
       fun e he => ⟨(hframe.2.2.2.1 e he).1, (hframe.2.2.2.1 e he).2.1⟩
