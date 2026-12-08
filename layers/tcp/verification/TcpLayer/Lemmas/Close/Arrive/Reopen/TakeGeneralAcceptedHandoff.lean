@@ -121,8 +121,8 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     ∃ closed receiver final,
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock previous next closed receiver := by
   have distinct : listener ≠ donor := by
-    intro alias
-    rw [alias, donorRead] at listenerRead
+    intro sameSlot
+    rw [sameSlot, donorRead] at listenerRead
     obtain rfl := Option.some.inj (Result.ok_injective listenerRead)
     rw [donorState] at listenerState
     cases listenerState
