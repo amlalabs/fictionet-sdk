@@ -134,11 +134,10 @@ fn may_use(offer: bool, i: &crate::conn::Incarnation) -> bool {
 struct Seen {
     reopened: u64,
     reopened_with_timestamps: u64,
-    restored: u64,
+    returned_to_listen: u64,
 }
 
-/// A row with both ends that may use Timestamps has its timestamp offset,
-/// and so has the TIME-WAIT incarnation a reopened row keeps to go back to.
+/// A row with both ends that may use Timestamps has its timestamp offset.
 fn check(h: &crate::common::Host, step: usize) {
     for (at, row) in h.rows.iter().enumerate() {
         let i = &row.incarnation;
@@ -155,36 +154,30 @@ fn check(h: &crate::common::Host, step: usize) {
                 i.state
             );
         }
-        if let Some(saved) = &row.reopen.saved
-            && row.reopen.from_tw
-            && may_use(offer, saved)
-        {
-            assert_eq!(
-                saved.send_cold.ts_offset,
-                ts_offset(&h.key, &saved.ends),
-                "step {step}, row {at}: the kept TIME-WAIT incarnation"
-            );
-        }
     }
 }
 
-/// Counts the reopens from TIME-WAIT and the returns to it among the rows'
-/// state changes since `before`.
-fn note(h: &crate::common::Host, before: &mut [fictionet_layer_tcp::State; 2], seen: &mut Seen) {
+/// Counts the hand-offs from TIME-WAIT and the recipients that listen again.
+fn note(
+    h: &crate::common::Host,
+    before: &mut [(fictionet_layer_tcp::State, bool); 2],
+    seen: &mut Seen,
+) {
     use fictionet_layer_tcp::State;
     for (at, row) in h.rows.iter().enumerate() {
         let now = row.incarnation.state;
+        let handed = row.reopen.from_tw;
         match (before[at], now) {
-            (State::TimeWait, State::SynReceived) => {
+            ((State::Listen, _), State::SynReceived) if handed => {
                 seen.reopened += 1;
                 if matches!(row.incarnation.agreed.stamps, crate::conn::Stamps::On) {
                     seen.reopened_with_timestamps += 1;
                 }
             }
-            (State::SynReceived, State::TimeWait) => seen.restored += 1,
+            ((State::SynReceived, true), State::Listen) => seen.returned_to_listen += 1,
             _ => {}
         }
-        before[at] = now;
+        before[at] = (now, handed);
     }
 }
 
@@ -192,8 +185,7 @@ fn note(h: &crate::common::Host, before: &mut [fictionet_layer_tcp::State; 2], s
 /// passed between them, time going on; the offset checked after each call
 /// and each segment taken. Each host listens on ports 80 and 81 and opens
 /// from ports 10000 and 10001, so a row in TIME-WAIT on one host can be
-/// reopened by the other's next OPEN, and a reopened row can go back to
-/// TIME-WAIT on a reset.
+/// handed to a listener on the same port when the peer opens again.
 fn run_random(runs: u64) -> Seen {
     let mut seed: u64 = 0x2545_f491_4f6c_dd1d;
     let mut draw = |n: u64| {
@@ -205,7 +197,7 @@ fn run_random(runs: u64) -> Seen {
     let mut seen = Seen::default();
     for _ in 0..runs {
         let mut hosts = [made2(1), made2(2)];
-        let mut states = [[fictionet_layer_tcp::State::Closed; 2]; 2];
+        let mut states = [[(fictionet_layer_tcp::State::Closed, false); 2]; 2];
         let mut names: [[Option<TcpName>; 2]; 2] = [[None; 2]; 2];
         let mut now = 1;
         let mut out = vec![0u8; 1600];
@@ -223,7 +215,7 @@ fn run_random(runs: u64) -> Seen {
                 }),
                 1 => Some(TcpHostCall::OpenPassive {
                     row: r,
-                    local_port: 80 + r as u16,
+                    local_port: 80 + draw(2) as u16,
                     bound: TcpBound::Any,
                 }),
                 2 | 3 => names[h][r].map(|name| TcpHostCall::Set {
@@ -281,7 +273,10 @@ fn rows_that_may_use_timestamps_have_their_offset() {
         seen.reopened_with_timestamps > 0,
         "no reopen from TIME-WAIT agreeing Timestamps reached"
     );
-    assert!(seen.restored > 0, "no return to TIME-WAIT reached");
+    assert!(
+        seen.returned_to_listen > 0,
+        "no hand-off recipient returned to LISTEN"
+    );
 }
 
 /// Runs of the random checker in the test suite.

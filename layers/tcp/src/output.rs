@@ -1540,10 +1540,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             State::Established => self.incarnation.state = State::FinWait1,
             State::SynReceived => {
                 self.incarnation.state = State::FinWait1;
-                if self.reopen.from_tw {
-                    self.reopen.from_tw = false;
-                    self.reopen.saved = None;
-                }
+                self.reopen.from_tw = false;
             }
             State::CloseWait => self.incarnation.state = State::LastAck,
             _ => {}
@@ -1653,9 +1650,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         self.owes = true;
         if tw_due {
-            self.reports.close = CloseReport::Normal;
-            self.reports.pending = true;
-            self.close_row();
+            self.end_time_wait();
             return;
         }
         if self.orphaned
@@ -1765,13 +1760,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // owed at R1 always precedes it, however short the R2 time.
         let r2_count = self.incarnation.retrans.retransmissions > crate::conn::R1_RETRANSMISSIONS;
         if has_since & r2_count & (r2 < FAR) & (elapsed >= r2) & !zwp_answered {
-            if matches!(self.incarnation.state, State::SynReceived)
-                & self.reopen.from_tw
-                & self.reopen.has_saved()
-            {
-                self.restore_time_wait_at(now);
-                return;
-            }
             if matches!(self.incarnation.state, State::SynReceived) & self.returns_to_listen() {
                 self.passive_back_to_listen();
                 return;

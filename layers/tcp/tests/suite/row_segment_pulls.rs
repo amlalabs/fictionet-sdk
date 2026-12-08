@@ -33,13 +33,21 @@ struct Pre {
     tsval: u32,
 }
 
-fn pre_of(h: &Host) -> Pre {
-    let r = &h.rows[0].send_buffer;
+fn pre_of_row(h: &Host, row: usize) -> Pre {
+    let r = &h.rows[row].send_buffer;
     let cap = r.storage.len();
     Pre {
-        s: snap(h),
+        s: snap_row(&h.rows[row]),
         send_bytes: (0..r.len).map(|i| r.storage[(r.start + i) % cap]).collect(),
-        tsval: h.rows[0].tx_tsval(),
+        tsval: h.rows[row].tx_tsval(),
+    }
+}
+
+fn active_row(h: &Host) -> usize {
+    if h.rows.len() > 1 && !matches!(h.rows[1].incarnation.state, State::Closed | State::Listen) {
+        1
+    } else {
+        0
     }
 }
 
@@ -61,14 +69,22 @@ impl Memo {
     }
 }
 
-fn check(pre: &Pre, h: &Host, net: &Network, seg: &[u8], now: u64, memo: &mut Memo, tag: &str) {
+fn check(
+    pre: &Pre,
+    c: &fictionet_layer_tcp::Conn<Vec<u8>, Vec<fictionet_layer_tcp::Run>>,
+    net: &Network,
+    seg: &[u8],
+    now: u64,
+    memo: &mut Memo,
+    tag: &str,
+) {
     let d = segment::decode(net, seg).expect("own segment decodes");
     let flags = d.fields.flags;
     if flags & F_RST != 0 {
         return; // a reset, not a row emit
     }
     memo.emits += 1;
-    let post = snap(h);
+    let post = snap_row(c);
     let q = &post.inc;
     // The prepare step seats the ISS of a row that has sent nothing yet
     // (SND.MAX = ISS) before the emit; the lemmas' pre-emit row is the
@@ -191,7 +207,7 @@ fn check(pre: &Pre, h: &Host, net: &Network, seg: &[u8], now: u64, memo: &mut Me
         assert!(o.mss.is_some(), "{l}: syn_sent_syns mss");
         assert_eq!(
             o.timestamps.is_some(),
-            h.rows[0].settings.offer_timestamps,
+            c.settings.offer_timestamps,
             "{l}: syn_sent_syns ts"
         );
         let ecn_setup = flags & (F_ECE | F_CWR) == (F_ECE | F_CWR);
@@ -367,7 +383,7 @@ fn check(pre: &Pre, h: &Host, net: &Network, seg: &[u8], now: u64, memo: &mut Me
     }
     if let Some(ts) = o.timestamps {
         // The pull steps the clock first; TSval is the stepped clock's.
-        assert_eq!(ts.value, h.rows[0].tx_tsval(), "{l}: ts_sync TSval");
+        assert_eq!(ts.value, c.tx_tsval(), "{l}: ts_sync TSval");
         let _ = pre.tsval;
         if ack {
             assert_eq!(ts.echo, p.ts_recent, "{l}: ts_sync TSecr");
@@ -539,8 +555,8 @@ struct Wire {
 /// delivered peer SYN offering Window Scale, the send shift being that offer
 /// clamped to 14, and Timestamps on only with a delivered peer SYN carrying
 /// them.
-fn check_agreed(h: &Host, syns: &[(Option<u8>, bool)], tag: &str) {
-    let r = &h.rows[0].incarnation;
+fn check_agreed(h: &Host, row: usize, syns: &[(Option<u8>, bool)], tag: &str) {
+    let r = &h.rows[row].incarnation;
     if matches!(r.state, State::Closed | State::Listen | State::SynSent) {
         return;
     }
@@ -570,12 +586,13 @@ fn run(a: &mut Host, b: &mut Host, now: u64, w: &mut Wire) {
                 } else {
                     (&mut *b, &mut *a, B_TO_A, 1)
                 };
-                let pre = pre_of(x);
+                let x_row = active_row(x);
+                let pre = pre_of_row(x, x_row);
                 let Some((len, _)) = pull(x, &mut out, now) else {
                     break;
                 };
                 let mut s = out[..len].to_vec();
-                check(&pre, x, &net, &s, now, &mut w.memo[k], &w.tag);
+                check(&pre, &x.rows[x_row], &net, &s, now, &mut w.memo[k], &w.tag);
                 if !w.sack && flags_of(&s) & F_SYN != 0 {
                     s = strip_sack_permitted(&net, &s);
                 }
@@ -586,7 +603,8 @@ fn run(a: &mut Host, b: &mut Host, now: u64, w: &mut Wire) {
                         w.peer_syns[1 - k].push((o.window_scale, o.timestamps.is_some()));
                     }
                     let _ = y.take(&net, &s, Syns::Taken, now);
-                    check_agreed(y, &w.peer_syns[1 - k], &w.tag);
+                    let y_row = active_row(y);
+                    check_agreed(y, y_row, &w.peer_syns[1 - k], &w.tag);
                 }
                 moved = true;
             }
@@ -606,14 +624,18 @@ fn hosts(o: &Opts, bytes: usize) -> (Host, Host) {
     (a, b)
 }
 
-/// The option set on a row that holds its connection's settings (after
+/// The option set on row `at` that holds its connection's settings (after
 /// LISTEN or an active OPEN, which start from the defaults).
-fn options(o: &Opts, h: &mut Host) {
-    h.rows[0].set_timestamps(o.ts);
-    h.rows[0].set_ecn(o.ecn);
+fn options_at(o: &Opts, h: &mut Host, at: usize) {
+    h.rows[at].set_timestamps(o.ts);
+    h.rows[at].set_ecn(o.ecn);
     if o.cubic_a {
-        h.rows[0].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
+        h.rows[at].set_congestion_control(fictionet_layer_tcp::Algorithm::Cubic);
     }
+}
+
+fn options(o: &Opts, h: &mut Host) {
+    options_at(o, h, 0);
 }
 
 /// An active OPEN from A with the option set.
@@ -741,14 +763,14 @@ fn simultaneous_close_and_simultaneous_open() {
         let _ = b;
         // Both SYNs leave before either arrives.
         let mut out = vec![0u8; 1600];
-        let pa = pre_of(a);
+        let pa = pre_of_row(a, 0);
         let (na, _) = pull(a, &mut out, 1).unwrap();
         let sa = out[..na].to_vec();
-        check(&pa, a, &A_TO_B, &sa, 1, &mut w.memo[0], &w.tag);
-        let pb = pre_of(&b2);
+        check(&pa, &a.rows[0], &A_TO_B, &sa, 1, &mut w.memo[0], &w.tag);
+        let pb = pre_of_row(&b2, 0);
         let (nb, _) = pull(&mut b2, &mut out, 1).unwrap();
         let sb = out[..nb].to_vec();
-        check(&pb, &b2, &B_TO_A, &sb, 1, &mut w.memo[1], &w.tag);
+        check(&pb, &b2.rows[0], &B_TO_A, &sb, 1, &mut w.memo[1], &w.tag);
         let (sa, sb) = if o.sack {
             (sa, sb)
         } else {
@@ -850,13 +872,17 @@ fn zero_window_probes_keep_alives_urgent() {
     has(&n, &["urg"]);
 }
 
-/// `hreop_first_syn`: a TIME-WAIT row that takes a new SYN for the same
-/// pair (RFC 6191) answers from a new ISS above the old sequence space.
+/// `hreop_first_syn`: a fresh SYN handed from a TIME-WAIT row to a listener
+/// on the port (RFC 6191) answers from a new ISS above the old sequence
+/// space.
 #[test]
 fn time_wait_takes_a_new_syn() {
     let mut reopened = 0;
     for o in row_opts() {
-        let (mut a, mut b) = hosts(&o, 65536);
+        let mut a = made(65536, 11);
+        let mut b = made_rows(2, 65536, 22);
+        b.listen(0, 80, Bound::Any).unwrap();
+        options(&o, &mut b);
         let mut w = Wire {
             memo: [Memo::default(), Memo::default()],
             drop: Box::new(|_, _| false),
@@ -874,13 +900,16 @@ fn time_wait_takes_a_new_syn() {
         run(&mut a, &mut b, 3, &mut w);
         assert_eq!(b.rows[0].incarnation.state, State::TimeWait, "{}", w.tag);
         let old_max = b.rows[0].incarnation.send.max;
+        b.listen(1, 80, Bound::Any).unwrap();
+        options_at(&o, &mut b, 1);
         drain_reports(&mut a);
         a.connect(0, ends(), 10).unwrap();
         options(&o, &mut a);
         w.memo = [Memo::default(), Memo::default()];
         run(&mut a, &mut b, 10, &mut w);
-        if b.rows[0].incarnation.state != State::TimeWait {
-            let iss = b.rows[0].incarnation.send.iss;
+        if b.rows[1].incarnation.state != State::Listen {
+            assert_eq!(b.rows[0].incarnation.state, State::Closed, "{}", w.tag);
+            let iss = b.rows[1].incarnation.send.iss;
             assert!(
                 (iss.wrapping_sub(old_max) & 0xffff_ffff) < 1 << 31,
                 "{}: the new ISS is above the old sequence space",
@@ -889,5 +918,5 @@ fn time_wait_takes_a_new_syn() {
             reopened += 1;
         }
     }
-    assert!(reopened > 0, "a TIME-WAIT row took a new SYN");
+    assert!(reopened > 0, "a listener took a new SYN from TIME-WAIT");
 }

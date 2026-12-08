@@ -635,14 +635,33 @@ impl<M: Memory> Tcp<M> {
         source_port: u16,
         destination_port: u16,
     ) -> Option<usize> {
+        self.find_for_with::<false>(network, source_port, destination_port)
+    }
+
+    /// Finds a matching connection or the first matching listener. A TIME-WAIT
+    /// hand-off uses the same scan and stops at the first listener.
+    #[inline]
+    fn find_for_with<const LISTENER_ONLY: bool>(
+        &self,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+    ) -> Option<usize> {
         let count = self.rows.count();
         let mut listener = count;
         let mut at = 0;
         while at < count {
             if let Some(row) = self.rows.row(at) {
                 match matches_peer(row, network, source_port, destination_port) {
-                    Match::Connection => return Some(at),
+                    Match::Connection => {
+                        if !LISTENER_ONLY {
+                            return Some(at);
+                        }
+                    }
                     Match::Listener => {
+                        if LISTENER_ONLY {
+                            return Some(at);
+                        }
                         if listener == count {
                             listener = at;
                         }
@@ -1104,6 +1123,30 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
+        // A SYN that may reopen a TIME-WAIT row (RFC 9293 3.6.1 MAY-2, RFC
+        // 6191) goes to a record in LISTEN on the port, as a new connection:
+        // the TIME-WAIT record ends, and the row the user closed never
+        // reopens. With no listener the TIME-WAIT row answers it.
+        // RFC 6191 reads "TCP Timestamps would be enabled for the new
+        // incarnation" from the listener's offer, or with none from the
+        // row's own. A listener that would answer the SYN with a reset (no
+        // room for text, section 3.7.1) does not take it.
+        let Ok((tw_offers, handed)) = self.time_wait_handoff(
+            at,
+            network,
+            source_port,
+            destination_port,
+            &seg,
+            decoded.options.mss,
+            mtu,
+        ) else {
+            return Arrived::Row(at);
+        };
+        let tw = at;
+        let at = match handed {
+            Some(listener) => listener,
+            None => at,
+        };
         if self.owed_len == self.owed.as_ref().len()
             && (self.row_would_owe_reset(at, &seg)
                 || if mtu == 0 {
@@ -1120,6 +1163,18 @@ impl<M: Memory> Tcp<M> {
         {
             return Arrived::Untaken;
         }
+        let prev_max = match handed {
+            Some(_) => match self.rows.row_mut(tw) {
+                Some(row) => {
+                    let prev_max = row.incarnation.send.max;
+                    row.end_time_wait();
+                    self.reports_owed = true;
+                    Some(prev_max)
+                }
+                None => None,
+            },
+            None => None,
+        };
         let (reply, reported, rst_tos, rst_hop, rst_ts_val) = match self.rows.row_mut(at) {
             Some(row) => {
                 let r = if mtu == 0 {
@@ -1133,6 +1188,7 @@ impl<M: Memory> Tcp<M> {
                         source_port,
                         destination_port,
                         ce,
+                        tw_offers,
                         now,
                     )
                 } else {
@@ -1146,10 +1202,18 @@ impl<M: Memory> Tcp<M> {
                         source_port,
                         destination_port,
                         ce,
+                        tw_offers,
                         now,
                         mtu,
                     )
                 };
+                if let Some(prev_max) = prev_max
+                    && matches!(row.incarnation.state, State::SynReceived)
+                {
+                    row.reopen.from_tw = true;
+                    row.reopen.prev_max = prev_max;
+                    row.refresh_cold_mask();
+                }
                 let st = row.incarnation.state;
                 // A connection using Timestamps puts its clock in the reset.
                 let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
@@ -1253,7 +1317,45 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// A SYN opening a listener or reopening TIME-WAIT owes a reset when it
+    #[allow(clippy::too_many_arguments)]
+    fn time_wait_handoff(
+        &self,
+        at: usize,
+        network: &Network,
+        source_port: u16,
+        destination_port: u16,
+        seg: &Seg,
+        mss: Option<u16>,
+        mtu: u32,
+    ) -> Result<(bool, Option<usize>), ()> {
+        if !has(seg.flags, SYN) {
+            return Ok((false, None));
+        }
+        let Some(previous) = self.rows.row(at) else {
+            return Ok((false, None));
+        };
+        let current_offer = previous.settings.offer_timestamps;
+        if !matches!(previous.incarnation.state, State::TimeWait) {
+            return Ok((current_offer, None));
+        }
+        let Some(listener) = self.find_for_with::<true>(network, source_port, destination_port)
+        else {
+            return Ok((current_offer, None));
+        };
+        let Some(next) = self.rows.row(listener) else {
+            return Ok((current_offer, None));
+        };
+        let offers = next.settings.offer_timestamps;
+        if !previous.may_hand_off_time_wait(seg, offers) {
+            return Ok((offers, None));
+        }
+        if self.listen_syn_would_owe_reset_with_mtu(listener, seg, mss, network, mtu) {
+            return Err(());
+        }
+        Ok((offers, Some(listener)))
+    }
+
+    /// A SYN opening a listener owes a reset when it
     /// leaves no send room. A fresh connection starts with a path allowance
     /// and default MSS larger than the Timestamps option. In SYN-SENT a SYN
     /// or SYN,ACK owes one when it leaves an effective send MSS of 0, the
@@ -1277,12 +1379,7 @@ impl<M: Memory> Tcp<M> {
             || (u64::from(mss) <= arrive::TIMESTAMPS_LEN
                 && row.settings.offer_timestamps
                 && seg.stamps.is_some());
-        no_room
-            && match row.incarnation.state {
-                State::Listen => !has(seg.flags, FIN),
-                State::TimeWait => row.can_reopen_time_wait(seg),
-                _ => false,
-            }
+        no_room && matches!(row.incarnation.state, State::Listen) && !has(seg.flags, FIN)
     }
 
     /// As [`Tcp::listen_syn_would_owe_reset`], also checking whether a
@@ -1314,11 +1411,7 @@ impl<M: Memory> Tcp<M> {
         if device_mss(network, mtu) > overhead {
             return false;
         }
-        match row.incarnation.state {
-            State::Listen => !has(seg.flags, FIN),
-            State::TimeWait => row.can_reopen_time_wait(seg),
-            _ => false,
-        }
+        matches!(row.incarnation.state, State::Listen) && !has(seg.flags, FIN)
     }
 
     /// Chooses the next segment owed at `now`, recording it in `self.prepared`,
@@ -2655,8 +2748,7 @@ fn tick_if_not_deferred<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[R
 /// Seats the initial sequence number on the first SYN (RFC 9293 §3.4.1 and
 /// RFC 6191 TIME-WAIT reuse), outlined off the steady-state `plan_row` path.
 /// The timestamp offset (`send_cold.ts_offset`) is already seated when the
-/// row may use Timestamps (`listen`, `host_set`, or the TIME-WAIT reopen in
-/// `arrive_row_with`).
+/// row may use Timestamps (`listen` or `host_set`).
 fn seat_syn_iss<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     row: &mut Conn<B, E>,
     key: &[u8; 32],
@@ -2756,7 +2848,9 @@ fn plan_row<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
     1
 }
 
-/// The segment for `row`, by its state, with decoded options and IP's CE flag.
+/// The segment for `row`, by its state, with decoded options and IP's CE
+/// flag; in TIME-WAIT, whether the new incarnation a SYN may open would
+/// offer Timestamps (`tw_offers`, RFC 6191).
 #[allow(
     clippy::too_many_arguments,
     reason = "cold general arrival path avoids constructing Ends until needed"
@@ -2771,6 +2865,7 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
     source_port: u16,
     destination_port: u16,
     ce: bool,
+    tw_offers: bool,
     now: u64,
 ) -> Reply {
     arrive_row_with_mtu(
@@ -2783,13 +2878,14 @@ fn arrive_row_with<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>
         source_port,
         destination_port,
         ce,
+        tw_offers,
         now,
         0,
     )
 }
 
 /// The segment for `row`, by its state, using `mtu` as the device's IP MTU for
-/// passive opens and TIME-WAIT reopens (`0` for the standalone defaults).
+/// passive opens (`0` for the standalone defaults).
 #[allow(
     clippy::too_many_arguments,
     reason = "cold general arrival path avoids constructing Ends until needed"
@@ -2804,6 +2900,7 @@ fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Ru
     source_port: u16,
     destination_port: u16,
     ce: bool,
+    tw_offers: bool,
     now: u64,
     mtu: u32,
 ) -> Reply {
@@ -2875,20 +2972,9 @@ fn arrive_row_with_mtu<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Ru
                 row.tick(now);
                 return arrive::reset_for(seg);
             }
-            let ends = ends_of(network, source_port, destination_port);
-            let reply = row.arrive_open_with_mtu(decoded, seg, bytes, ends, ce, now, mtu);
-            // A row reopened from TIME-WAIT by a fresh SYN takes its
-            // timestamp offset only when it offers Timestamps, as a SYN
-            // taken in LISTEN does: the agreement read the same offer.
-            if row.reopened_offering_timestamps() {
-                row.incarnation.send_cold.ts_offset = ts_offset(key, &row.incarnation.ends);
-            }
-            reply
+            row.arrive_open_with(decoded, seg, bytes, ce, tw_offers)
         }
-        _ => {
-            let ends = ends_of(network, source_port, destination_port);
-            row.arrive_open_with(decoded, seg, bytes, ends, ce, now)
-        }
+        _ => row.arrive_open_with(decoded, seg, bytes, ce, tw_offers),
     }
 }
 
@@ -3002,8 +3088,8 @@ const fn tx_ip_fields<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run
 /// the addresses to send them with. It is the top of the chain: its user
 /// calls go to its rows.
 impl<M: Memory> Tcp<M> {
-    /// As [`Takes::arrive`], with a device IP MTU for passive opens and
-    /// TIME-WAIT reopens. Zero selects the standalone MSS defaults.
+    /// As [`Takes::arrive`], with a device IP MTU for passive opens,
+    /// including a SYN handed from TIME-WAIT. Zero selects the standalone MSS defaults.
     #[allow(
         clippy::inline_always,
         reason = "a transport's arrival is one body with IP's"

@@ -400,7 +400,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.recv.edge = CYCLE;
         self.incarnation.recv.next = CYCLE;
         self.incarnation.recv_cold.consumed = CYCLE;
-        self.reopen.saved = None;
         self.reopen.from_tw = false;
         self.reopen.prev_max = CYCLE;
         self.incarnation.tw_at_far = false;

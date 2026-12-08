@@ -45,8 +45,12 @@ pub const F_ECE: u8 = 0x40;
 pub const F_CWR: u8 = 0x80;
 
 pub fn made(bytes: usize, seed: u32) -> Host {
+    made_rows(1, bytes, seed)
+}
+
+pub fn made_rows(connections: usize, bytes: usize, seed: u32) -> Host {
     let config = Config {
-        connections: 1,
+        connections,
         receive_bytes: bytes,
         send_bytes: bytes,
         runs: runs_for(bytes),
@@ -364,7 +368,10 @@ pub struct Snap {
 }
 
 pub fn snap(h: &Host) -> Snap {
-    let c = &h.rows[0];
+    snap_row(&h.rows[0])
+}
+
+pub fn snap_row(c: &Conn<Vec<u8>, Vec<Run>>) -> Snap {
     Snap {
         inc: c.incarnation,
         reports: c.reports,
