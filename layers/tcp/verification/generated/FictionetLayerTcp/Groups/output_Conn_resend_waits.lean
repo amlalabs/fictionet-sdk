@@ -15,6 +15,7 @@ public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
+public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
@@ -26,8 +27,10 @@ public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.conn_Sending_data_end
 public import FictionetLayerTcp.Groups.arrive_Conn_offered_syn
 public import FictionetLayerTcp.Groups.arrive_Conn_offered
+public import FictionetLayerTcp.Groups.arrive_Conn_first_syn_ack_owed
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.ISS_PER_MS
@@ -304,6 +307,53 @@ def output.Conn.sent
       let c ←
         if i5 != 0#u8
         then
+          do
+          let (c1, es) ←
+            if plan.seq < self.incarnation.send.max
+            then
+              do
+              let b1 ←
+                arrive.Conn.first_syn_ack_owed coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self4
+                      with
+                      incarnation :=
+                        {
+                          self4.incarnation
+                            with
+                            ack_owed := false,
+                            last_ack_sent := self4.incarnation.recv.next,
+                            timers :=
+                              { self4.incarnation.timers with ack := i4 },
+                            send :=
+                              {
+                                self4.incarnation.send
+                                  with
+                                  next := i1, max := i2
+                              },
+                            recv :=
+                              {
+                                self4.incarnation.recv
+                                  with
+                                  unacknowledged := 0#u8
+                              }
+                        }
+                  }
+              if b1
+              then ok (self4.incarnation.congestion, self4.incarnation.ecn)
+              else
+                let i6 ←
+                  seq.min64 self4.incarnation.congestion.cwnd
+                    self4.incarnation.congestion.mss
+                let i7 ←
+                  conn.Sending.data_end
+                    { self4.incarnation.send with next := i1, max := i2 }
+                let i8 ← seq.max64 self4.incarnation.ecn.reduced_until i7
+                ok ({ self4.incarnation.congestion with cwnd := i6 },
+                  { self4.incarnation.ecn with reduced_until := i8 })
+            else ok (self4.incarnation.congestion, self4.incarnation.ecn)
           arrive.Conn.offered_syn coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
@@ -321,6 +371,8 @@ def output.Conn.sent
                         { self4.incarnation.send with next := i1, max := i2 },
                       recv :=
                         { self4.incarnation.recv with unacknowledged := 0#u8 },
+                      congestion := c1,
+                      ecn := es,
                       send_cold :=
                         {
                           self4.incarnation.send_cold
