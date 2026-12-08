@@ -316,6 +316,56 @@ theorem handOffsOk_append_non_handoff {L M : List (HostEv Message)} {cs cs' : Na
     rw [List.getElem?_append_right hge] at hi
     exact absurd hev (hM nm0 x0 t (List.mem_of_getElem? hi))
 
+/-- The two new events extend the already checked handoffs in the old prefix.
+The selected listener supplies the held-listener witness, and the recipient
+ISS is checked against the exact donor history. -/
+theorem handOffsOk_append_pair {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    {donor listener prior : Nat} {close receive : Tagged Message} {c : Inc Message}
+    (before : HandOffsOk L cs) (complete : HandOffsComplete L)
+    (receipt : HostHandoffAtOffset (L ++ [.conn donor close, .conn listener receive]) cs listener prior c)
+    (atBoundary : receipt.index = L.length)
+    (floor : ∀ next, incAt (cs listener) (prior + receipt.ownIndex) = some next →
+      ∀ iss, (sndState next.agreed next.proto).iss = some iss →
+        ReopenIsnOk receipt.previous.agreed (proj (entries receipt.previousLog)) iss) :
+    HandOffsOk (L ++ [.conn donor close, .conn listener receive]) cs := by
+  intro i nm event t got closes
+  by_cases old : i < L.length
+  · rw [List.getElem?_append_left old] at got
+    have paired := complete i nm event t got closes
+    obtain ⟨previous, history, reading, listening, next⟩ := before i nm event t got closes
+    rw [List.take_append_of_le_length (Nat.le_of_lt old)]
+    refine ⟨previous, history, reading, listening, fun _ => ?_⟩
+    obtain ⟨recipient, tag, rx, more, distinct, received, event, pair, time, eligible, iss⟩ := next paired
+    rw [List.getElem?_append_left paired, List.take_append_of_le_length (Nat.le_of_lt paired)]
+    exact ⟨recipient, tag, rx, more, distinct, received, event, pair, time, eligible, iss⟩
+  · have indexBound := (List.getElem?_eq_some_iff.mp got).1
+    have last : i < L.length + 2 := by simpa using indexBound
+    rw [← atBoundary] at old last
+    have readPair := receipt.atRecipient
+    by_cases first : i = receipt.index
+    · subst i
+      obtain ⟨sameName, sameEvent⟩ := HostEv.conn.inj (Option.some.inj (receipt.atClose.symm.trans got))
+      subst nm
+      subst event
+      have sameTime : receipt.time = t := Event.closed.inj
+        (Entry.wire.inj (Ev.entry.inj (receipt.closes.symm.trans closes))) |>.1
+      subst t
+      refine ⟨receipt.previous, receipt.previousLog, receipt.previousCurrent, ?_, fun _ => ?_⟩
+      · have member := pickMin_mem _ listener receipt.selects
+        have filtered := List.mem_filter.mp member
+        obtain ⟨bound, boundMember, takes⟩ := List.any_eq_true.mp filtered.2
+        exact ⟨bound, List.mem_flatMap.mpr ⟨listener, List.mem_eraseDups.mp filtered.1, boundMember⟩, takes⟩
+      · refine ⟨listener, receipt.recipient, receipt.syn, receipt.more, receipt.different.symm,
+          readPair, receipt.receives, receipt.recipientPair, receipt.sameTime, receipt.eligible, ?_⟩
+        intro next atNext iss readIss
+        rw [receipt.offset] at atNext
+        exact floor next atNext iss readIss
+    · have second : i = receipt.index + 1 := by omega
+      subst i
+      have eq : event = receipt.recipient := (HostEv.conn.inj (Option.some.inj (got.symm.trans readPair))).2
+      rw [eq, receipt.receives] at closes
+      cases closes
+
 theorem handOffsOk_append_same {L M : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
     (hho : HandOffsOk L cs) (hcomp : HandOffsComplete L)
     (hM : ∀ nm x t, HostEv.conn nm x ∈ M → x.ev ≠ .entry (.wire (.closed t .handOff)))

@@ -1256,7 +1256,8 @@ theorem timeWaitSynScope_ack_inactive {B E : Type} {row : conn.Conn B E} {seg : 
     (eligible : timeWaitSynScope row seg = true) :
     row.ack_owed = false ∧ row.timers.ack = seq.FAR := by
   simp only [timeWaitSynScope, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at eligible
-  tauto
+  obtain ⟨⟨⟨⟨⟨⟨⟨_, quiet⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩ := eligible
+  exact quiet
 
 /-- The native TIME-WAIT classifier distinguishes rows that cannot reuse the
 connection from an eligible bare SYN that is fresh or stale. -/
