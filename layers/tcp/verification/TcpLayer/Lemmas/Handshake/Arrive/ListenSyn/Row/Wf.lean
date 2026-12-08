@@ -178,6 +178,11 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
   now_eq : row'.now = clock
   una_iss : row'.send.una = row'.send.iss
   receiveWindow : row'.recv.edge.val - row'.recv.next.val ≤ 1073741824
+  issued : row'.incarnation.isn = .Due
+  max_iss : row'.send.max = row'.send.iss
+  una_max : row'.send.una = row'.send.max
+  opened_eq : row'.opened = row.opened
+  ecnHoldOff : row'.ecn.timer_hold = false
 
 theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -194,7 +199,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } mss ws sack_perm sg ends eff = ok row') :
     AcceptedSynRowFacts laws config row row' ends eff := by
-  obtain ⟨r1, hacc1, h1_st, h1_gen, h1_ends, -, h1_now, h1_owes, -, h1_tx, -, -, h1_rst, h1_rep,
+  obtain ⟨r1, hacc1, h1_st, h1_gen, h1_ends, -, h1_now, h1_owes, -, h1_tx, -, h1_isn, h1_rst, h1_rep,
       h1_iss, h1_una, h1_nxt, h1_max, -, h1_fin, h1_sbs, h1_sbst, h1_sbl,
       h1_irs, h1_rnxt, h1_red, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, -, h1_sr, h1_sl, h1_ss, h1_rs,
       h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, h1_cd⟩ :=
@@ -208,8 +213,8 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     (bufLaw laws) { row with now := eff } row' mss ws sack_perm sg ends eff hlis hacc
   obtain ⟨hcms, hrtt_v, hrtt_b, hrto_lo, hrto_hi, hcg_wf, hmw, hwnd, hed_diff, hed_lim,
       hka_fr, huna_s, hout_s, hlh, hidle_f, hka_at, hut_at, hka_ow, hprb,
-      -, hro_eq, -, hid_eq, had_eq, hka_eq, hut_eq, _, -, -, hch_eq, -,
-      -, -, -, -, -, -, -, -, -, hrtt_min,
+      hopened, hro_eq, -, hid_eq, had_eq, hka_eq, hut_eq, _, -, -, hch_eq, -,
+      -, -, hhold, -, -, -, -, -, -, hrtt_min,
       hed_sh, hed_room, hps_far, hnega_f, -, -, -, hrcfg_eq,
       -, -, -, -, -, -, -, _, -, -, synR2Eq, receivedShift, -⟩ := acceptedFacts
   have hwf := hrows.slot_wf at_ row hslot
@@ -277,7 +282,8 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       hkad, hutd,
       hrtt_min (hrows.next_rtt_default at_ row hslot),
       hrcfg_eq (hrows.next_rtt_default at_ row hslot),
-      by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩, ?_, ?_, h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff⟩
+      by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩, ?_, ?_, h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff, h1_isn,
+    h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold⟩
   · rw [synR2Eq]
     exact hrows.retrans_limits_wf at_ row hslot
   · rw [receivedShift, h1_rbs]

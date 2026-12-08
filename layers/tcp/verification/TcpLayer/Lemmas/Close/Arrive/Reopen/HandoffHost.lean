@@ -147,7 +147,7 @@ theorem handoff_host_queue
     (listenerLive : next.state ≠ .Closed)
     (recipientReset : accepted.reset = .None)
     (recipientDeferred : (accepted.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (recipientAdvice : accepted.retrans.negative_advice_owed = next.retrans.negative_advice_owed)
+    (recipientAdvice : accepted.retrans.negative_advice_owed = false)
     (recipientReports : accepted.reports = next.reports)
     {rx : Rx} {more : RecvMore}
     (events : lf = l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
@@ -263,8 +263,7 @@ theorem handoff_host_queue
       rw [donorAdvice]
       exact before.advice_owed_sound oldNoAdvice donor previous donorSlot
     · subst row
-      rw [recipientAdvice]
-      exact before.advice_owed_sound oldNoAdvice listener next listenerSlot
+      exact recipientAdvice
     · exact before.advice_owed_sound oldNoAdvice i row other
   · refine List.nodup_append.mpr ⟨reportNodup, List.nodup_singleton _, ?_⟩
     intro earlier member later singleton equal

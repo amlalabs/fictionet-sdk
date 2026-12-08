@@ -58,17 +58,9 @@ theorem handoff_final_witness
     (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
     (initial : rx.seg.isInitialSyn = true) (verdict : rx.d.verdict = .accept)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
-    (receiverAdvice : accepted.retrans.negative_advice_owed = next.retrans.negative_advice_owed)
-    (receiverReports : accepted.reports = next.reports)
-    (receiverDeferred : (accepted.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (receiverReset : accepted.reset = .None)
-    (receiverNow : accepted.now.val ≤ stepped.clock.val)
-    (receiverHold : EcnHoldClock accepted stepped.clock)
-    (preparedPassive : prepared.opened = .Passive)
-    (issuance : prepared.incarnation.isn = .Due ∧ prepared.send.max = prepared.send.iss)
-    (preparedTimers : TcpLayerTopHandshakeArriveListenSyn.AcceptedSynTimers prepared)
-    (preparedOwes : prepared.owes = true) (preparedReset : prepared.reset = .None)
-    (preparedFlight : prepared.send.una = prepared.send.max) :
+    {initial : conn.Conn B E} {ends : conn.Ends} {offset : U32}
+    (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset)
+    (actualClock : stepped.clock = clock) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := l ++ events
@@ -84,6 +76,58 @@ theorem handoff_final_witness
       DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key) l events rx.t rx.t ∧
       (RecordsInv laws stepped cs → RecordsInv laws final after) := by
   intro events lf opened openedOk clauses rowWf records
+  obtain ⟨_, _, _, listenerMatch, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
+  have listenPassive := TcpLayerTopRowReads.opened_passive_of_listen listenerMatch listenerState
+  have receiptFacts := TcpLayerTopHandshakeArriveListenSyn.accept_syn_row_wf
+    rows timing listenerSlot listenerState listenerRun.accept
+  have preparedShape := listenerRun.prepared
+  let inherited : conn.Conn B E := { prepared with
+    reopen := { from_tw := true, prev_max := previous.send.max } }
+  obtain ⟨mask, refresh, deferred⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst inherited
+  have receiverShape : accepted = { inherited with incarnation.cold_mask := mask } :=
+    Result.ok_injective (run.listener_refresh.symm.trans refresh)
+  have receiverAdvice : accepted.retrans.negative_advice_owed = false := by
+    rw [receiverShape, preparedShape]
+    exact receiptFacts.noAdvice
+  have receiverReports : accepted.reports = next.reports := by
+    rw [receiverShape, preparedShape]
+    exact receiptFacts.reports
+  have receiverDeferred : (accepted.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+    rw [receiverShape]
+    change (mask.val &&& conn.COLD_DEFERRED.val) = 0
+    rw [deferred, preparedShape]
+    exact receiptFacts.notDeferred
+  have receiverReset : accepted.reset = .None := by
+    rw [receiverShape, preparedShape]
+    exact receiptFacts.reset
+  have receiverNow : accepted.now.val ≤ stepped.clock.val := by
+    rw [receiverShape, preparedShape, actualClock]
+    change initial.now.val ≤ clock.val
+    rw [receiptFacts.now_eq]
+  have receiverHold : EcnHoldClock accepted stepped.clock := by
+    intro _ _ held _
+    rw [receiverShape, preparedShape] at held
+    exact Bool.noConfusion (receiptFacts.ecnHoldOff.symm.trans held)
+  have preparedPassive : prepared.opened = .Passive := by
+    rw [preparedShape]
+    exact receiptFacts.opened_eq.trans listenPassive
+  have issuance : prepared.incarnation.isn = .Due ∧ prepared.send.max = prepared.send.iss := by
+    rw [preparedShape]
+    exact ⟨receiptFacts.issued, receiptFacts.max_iss⟩
+  have preparedTimers : TcpLayerTopHandshakeArriveListenSyn.AcceptedSynTimers prepared := by
+    rw [preparedShape]
+    exact receiptFacts.timers
+  have preparedOwes : prepared.owes = true := by
+    rw [preparedShape]
+    exact receiptFacts.owes
+  have preparedReset : prepared.reset = .None := by
+    rw [preparedShape]
+    exact receiptFacts.reset
+  have preparedFlight : prepared.send.una = prepared.send.max := by
+    rw [preparedShape]
+    exact receiptFacts.una_max
   have four : HasFourTuple previous.state := by rw [timeWait]; trivial
   have wirePair : priorDonor.pair = endsToPair accepted.ends := by
     rw [endpoints]
