@@ -46,12 +46,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (c : UserCall)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ e ∈ tr, e.time ≤ t)
     (hc : IsStatusOrSetting c ∨ c = .release)
     (hlive : c = .status → connectionLive a tr reopened = true) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.user t c]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.user t c]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [Entry.user t c]) reopened := by
   let e : Entry M := .user t c
   let tr' : List (Entry M) := tr ++ [e]
@@ -670,7 +671,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
             by rwa [take_snoc_le tr e (by omega)],
             by rwa [take_snoc_le tr e (by omega)]⟩
     -- TimestampOfferOk
-    · exact timestampOfferOk_snoc (fun _ _ h => absurd h (by simp [e]))
+    · exact timestampOfferOkWith_snoc (fun _ _ h => absurd h (by simp [e]))
         (fun _ _ h => absurd h (by simp [e])) hTsOffer
     · exact hChallenge.snoc_nonReceive (fun _ _ h => nomatch h)
     · exact hIsn.snoc_nonSend (fun _ _ h => nomatch h)
