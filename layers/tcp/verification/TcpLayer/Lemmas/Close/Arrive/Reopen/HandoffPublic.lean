@@ -102,7 +102,7 @@ theorem handoff_final_witness
   have clockFinal := handoff_call_clock_inv run before.clock_inv rfl ⟨rfl, fun _ => rfl⟩ (le_refl _)
     rx more atTime before.clock_inv.clock_lt_far closedSlot receiverNow receiverHold
   have queueFinal := handoff_host_queue run rows before.host_queue donorActive.slot listenerSlot donorActive.live
-    (by rw [listenerState]; nofun) receiverReset receiverDeferred receiverAdvice receiverReports rfl
+    (by rw [listenerState]; nofun) receiverReset receiverDeferred receiverAdvice receiverReports (rx := rx) (more := more) rfl
   obtain ⟨quiet, _, entriesOk, _⟩ := clean
   obtain ⟨receipt, boundary, agreedBefore, priorLog⟩ :=
     handoff_reported_receipt run reads rx more donorActive.in_names listenerNamed donorRecord listenerRecord
