@@ -183,11 +183,11 @@ theorem HandoffIssChange.of_eq {log : List (HostEv Message)} {cs : Nat → List 
 /-- Appending ordinary events preserves each completed handoff. Only a
 changed ISS in the last incarnation needs a new floor proof. -/
 theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
-    {cs cs' : Nat → List (Inc Message)} {nm : Nat} {pre : List (Inc Message)}
+    {cs cs' : Nat → List (Inc Message)} {nm : Nat} {pre post : List (Inc Message)}
     {old extended : Inc Message}
     (handoffs : HandOffsOk log cs) (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
-    (oldRecords : cs nm = pre ++ [old]) (newRecords : cs' nm = pre ++ [extended])
+    (oldRecords : cs nm = pre ++ [old]) (newRecords : cs' nm = pre ++ extended :: post)
     (other : ∀ n, n ≠ nm → cs' n = cs n)
     (length : (subLog nm log).length = total pre + old.own.length)
     (grows : old.own.length ≤ extended.own.length)
@@ -216,7 +216,11 @@ theorem handOffsOk_append_extend_own {log suffix : List (HostEv Message)}
       have before := incAt_snoc_of_lt pre old k bound
       have after := incAt_snoc_of_lt pre extended k (by omega)
       change incAt (cs' nm) k = some inc at read
-      rw [newRecords, after] at read
+      have inOldRecord : k < total (pre ++ [extended]) := by
+        rw [total_append, total_cons, total_nil, Nat.add_zero]
+        omega
+      rw [newRecords, show pre ++ extended :: post = (pre ++ [extended]) ++ post by simp,
+        incAt_append, ite_eq_left inOldRecord, after] at read
       by_cases earlier : k < total pre
       · rw [ite_eq_left earlier] at read
         exact oldFloor inc (by rw [oldRecords, before, ite_eq_left earlier]; exact read) iss hiss
