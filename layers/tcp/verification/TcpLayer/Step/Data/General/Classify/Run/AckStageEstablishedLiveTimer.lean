@@ -329,7 +329,6 @@ theorem ack_stage_established_live_timer
     (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
     (increased : c.send.una.val < ack.val) (notFull : ack.val < c.send.max.val)
     (fits : sg.at.val + sg.text.val ≤ bytes.length)
-    (_noReopen : afterAck.reopen.from_tw = false)
     (live : final.state ≠ .Closed) (notTimeWait : final.state ≠ .TimeWait) :
     AckRtoArmed c final := by
   rcases ack_stage_established_timer rows slot env established fresh run notReset passed

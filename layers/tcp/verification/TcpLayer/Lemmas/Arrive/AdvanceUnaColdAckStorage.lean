@@ -310,7 +310,7 @@ theorem advance_una_cold_receive_frame (x d : conn.Conn B E) (una ack acked : U6
   | .ece_not_fast (self2 := sampled) (clear_ok := clear) (sample_ok := sample)
       (refresh_ok := refresh) .. =>
     have beforeClear : view (TcpEffect.advanceUnaColdEceNotFast sampled) = view x :=
-      sampleFrame clear sample
+      show view sampled = view x from sampleFrame clear sample
     exact (refreshFrame refresh).trans
       ((clearLossFrame (TcpEffect.advanceUnaColdEceNotFast sampled)).trans beforeClear)
   | .plain_fast (self4 := recovered) (self5 := afterTail) (clear_ok := clear) (sample_ok := sample)
