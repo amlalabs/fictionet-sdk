@@ -99,7 +99,8 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
     (hnet : network inc.pair = some net)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig inc.agreed (entries inc.log ++ E) inc.start.isReopened)
+      tcpEndpointConfig inc.agreed (entries inc.log ++ E) inc.start.isReopened
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc))
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ E)
       inc.start.isReopened)
     (hret : RetransmittedOnExpiry inc.agreed (entries inc.log ++ E))
@@ -148,21 +149,14 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     cases cause <;> first | rfl | exact (hcause rfl).elim | exact (notHard _ rfl).elim
   have hinc_mem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ List.mem_cons_self
   have hlast : (cs nm).getLast? = some inc := by rw [hcs]; exact List.getLast?_concat
-  obtain ⟨net0, hnet0, hown0, before⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc_mem
+  obtain ⟨net0, hnet0, hown0, _⟩ := (hR.1 nm hnm).incOk inc hinc_mem
   have hnn : net0 = net := Option.some.inj (hnet0.symm.trans hnet)
   subst hnn
   have ordinary := no_handoff_of_close_projection hproj notHandOff
-  have stamps := timestampOfferOkWith_append
-    (fun e member => by
-      rcases hE e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
-        constructor <;> intro _ _ impossible <;> cases impossible)
-    before.timestampOfferOk
-  have actual := (htr.replace_timestampOfferOk stamps).replace_isnClockDrivenOk
-    (h₂ := hostHandedOff (toHostLog l) cs nm inc) (fun _ => htr.isnClockDrivenOk rfl)
   have hok : (extendMany inc (E.map Ev.entry)).Ok (tcpLocalConfigOf config.receive_bytes) key 0
       tcpEndpointConfig (hostStaleOffer (toHostLog l) cs nm inc)
         (hostHandedOff (toHostLog l) cs nm inc) := by
-    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact actual⟩
+    refine ⟨net0, hnet, fun e he => ?_, by rw [hent]; exact htr⟩
     rcases List.mem_append.1 he with h1 | h1
     · exact hown0 e h1
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1
@@ -174,7 +168,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   have hended : ended (extendMany inc (E.map Ev.entry)).proto = true := by
     rw [hproto]; exact ended_snoc_closed _ _ _
   have hframe := closeEvs_frame (nm := nm) (p := p) hE
-  refine ⟨hL ▸ hR', ⟨hended, ⟨net0, hnet, by rw [hent]; exact htr,
+  refine ⟨hL ▸ hR', ⟨hended, ⟨net0, hnet,
       by rw [hproto]; exact owedReplies_snoc_closed _ _ _ _,
       by rw [hproto]; exact pendingAbort_snoc_closed _ _ _ _,
       fun _ => hended, by rw [hent]; exact hno, fun _ => Or.inr hended, fun _ => hended,

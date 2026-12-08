@@ -277,7 +277,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       nm ∈ names (toHostLog l') → c ∈ cs' nm → finishedOn l' cs' nm c := by
     intro l' cs' nm hnm c hc hna hack' hdef_mono reads named member
     have hcl := hRows.closed_inc_ended nm hnm c hc hna
-    obtain ⟨net, hnet, _, how_c, hpab_c, htw_c, hno_c, hcl_c, hab_c, hret_c, hact_c⟩ := hcl.2.1
+    obtain ⟨net, hnet, how_c, hpab_c, htw_c, hno_c, hcl_c, hab_c, hret_c, hact_c⟩ := hcl.2.1
     obtain ⟨net', hnet', _, trace⟩ := (reads.1 nm named).incOk c member
     have same := Option.some.inj (hnet'.symm.trans hnet)
     subst net'

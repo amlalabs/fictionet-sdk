@@ -167,11 +167,15 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries inc.log) inc.start.isReopened →
+        inc.agreed (entries inc.log) inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) →
       (∀ x ∈ entries inc.log, x.time ≤ now.val) →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ events)
-        inc.start.isReopened ∧
+        inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ events)
         inc.start.isReopened ∧
@@ -328,11 +332,15 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries inc.log) inc.start.isReopened →
+        inc.agreed (entries inc.log) inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) →
       (∀ x ∈ entries inc.log, x.time ≤ now.val) →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ closeEntries now.val adv fresh expired cause r)
-        inc.start.isReopened ∧
+        inc.start.isReopened
+        (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r)
         inc.start.isReopened ∧

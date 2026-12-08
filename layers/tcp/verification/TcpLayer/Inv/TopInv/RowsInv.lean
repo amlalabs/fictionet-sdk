@@ -28,13 +28,12 @@ namespace TcpLayerTopTimersTickLogParts
 
 open TcpLayerTopInv
 
-/-- What `RowsInv.closed_inc_ended` asks of a log no live row owns. -/
+/-- The terminal obligations of a record that no live row owns. The full
+endpoint trace is read from `RecReads.incOk` using the actual host context. -/
 def ClosedIncOk (config : memory.Config) (key : Std.Array U8 32#usize)
     (l : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg) : Prop :=
   ended inc.proto = true ∧
   (∃ net, network inc.pair = some net ∧
-    EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened ∧
     owedReplies inc.agreed inc.proto = [] ∧
     pendingAbort inc.agreed inc.proto = false ∧
     (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
