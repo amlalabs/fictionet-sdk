@@ -407,17 +407,6 @@ theorem tick_row_ka_abort_rel_with_timing
     have hrec_nm := hR.1 nm hnm
     rw [hcs] at hrec_nm
     apply TcpLayerTopTimersTickReads.incReopens_extendMany hrec_nm.2.2.2.1 hrec_nm.2.1 hrec_nm.2.2.1
-      (t := now.val)
-    · intro d hd ev hev
-      have hd_mem : d ∈ cs nm := by rw [hcs]; exact List.mem_append_left _ hd
-      exact TcpLayerTopTimersTickShared.proto_time_le_of_ev_time_le
-        (TcpLayerTopTimersTickShared.ev_time_le_of_recReads (hR.1 nm hnm)
-          (fun x hx => hhost_t _ (TcpLayerTopRecoverable.mem_subLog hx)) d hd_mem) ev hev
-    · intro ev hev
-      rw [TcpLayerTopTimersTickCloseInc.entries_map_entry] at hev
-      rw [hprojE] at hev
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hev
-      rcases hev with rfl | rfl <;> rfl
     · intro ev hev r h
       rw [TcpLayerTopTimersTickCloseInc.entries_map_entry, hprojE] at hev
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hev

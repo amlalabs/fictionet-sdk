@@ -341,12 +341,9 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 
 /-- **The reopen rules of the extended logs.** -/
 theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es : List (Ev Message)}
-    {t : Nat}
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [c]))
     (hlinked : Linked none ((pre ++ [c]).map Inc.toConn))
     (hpairs : PairsLinked (pre ++ [c]))
-    (hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t)
-    (hqt : ∀ ev ∈ proj (entries es), ev.time = t)
     (noReceive : ∀ ev ∈ proj (entries es), ∀ r, ev ≠ .received r)
     (hntl : ∀ t0, Event.closed t0 .toListenTimeout ∉ proj (entries es))
     (sameIss : (sndState c.agreed (extendMany c es).proto).iss = (sndState c.agreed c.proto).iss)
@@ -357,13 +354,12 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
       IncReopens cfgOf secret tolPpm (xs ++ [c]) →
       Linked prev ((xs ++ [c]).map Inc.toConn) →
       PairsLinked (xs ++ [c]) →
-      (∀ d ∈ xs, ∀ ev ∈ d.proto, ev.time ≤ t) →
       IncReopens cfgOf secret tolPpm (xs ++ [extendMany c es]) := by
     intro prev xs
     induction xs generalizing prev with
-    | nil => intro _ _ _ _; trivial
+    | nil => intro _ _ _; trivial
     | cons a rest ih =>
-      intro hre_x hlk_x hpl_x hpt_x
+      intro hre_x hlk_x hpl_x
       cases rest with
       | nil =>
         simp only [List.cons_append, List.nil_append, IncReopens] at hre_x ⊢
@@ -416,14 +412,12 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
                 rw [hcs] at impossible
                 exact False.elim impossible
           · exact ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
-              (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))
         | cons d rest'' =>
           simp only [List.cons_append, IncReopens] at hre_x ⊢
           simp only [List.cons_append, List.map_cons, Linked] at hlk_x
           simp only [List.cons_append, PairsLinked] at hpl_x
-          exact ⟨hre_x.1, ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2
-            (fun u hu => hpt_x u (List.mem_cons_of_mem a hu))⟩
-  exact haux none pre hre hlinked hpairs hpt
+          exact ⟨hre_x.1, ih (some a.toConn) hre_x.2 hlk_x.2 hpl_x.2⟩
+  exact haux none pre hre hlinked hpairs
 
 /-- **The entries of a timer tick, reopen rules proved.** As
 `hostReads_append_tick`, with the reopen rules of the final logs read off
@@ -447,11 +441,6 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
       (csAppend cs nm pre c (E.map Ev.entry)) := by
   have hrec_nm := hR.1 nm hnm
-  have hpt : ∀ d ∈ pre, ∀ ev ∈ d.proto, ev.time ≤ t := by
-    intro d hd
-    have hmem : d ∈ cs nm := by rw [hcs]; exact List.mem_append_left _ hd
-    exact proto_time_le_of_ev_time_le
-      (ev_time_le_of_recReads hrec_nm (fun x hx ta hta => ht _ (mem_subLog hx) ta hta) d hmem)
   have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
   have hlk_orig : Linked none ((pre ++ [c]).map Inc.toConn) := by
@@ -464,10 +453,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
     intro ev hev
     obtain ⟨e, he, hee⟩ := mem_proj_entries_map hev
     exact hEnt e he ev hee
-  have hre := incReopens_extendMany hre_orig hlk_orig hpl_orig hpt
-    (fun ev hev => by
-      obtain ⟨e, he, hee⟩ := mem_proj_entries_map hev
-      rw [entry_event?_time hee, hEt e he])
+  have hre := incReopens_extendMany hre_orig hlk_orig hpl_orig
     (fun ev member => (noSegment ev member).2)
     (fun t0 hmem => by
       obtain ⟨e, he, hee⟩ := mem_proj_entries_map hmem
@@ -551,7 +537,11 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
         change Entry.wire (.closed old .toListenTimeout) = Entry.lowerDeferred t position syn at h
         cases h)
       neverEnded complete
-      (by intro u h; cases List.mem_singleton.mp h) validAfter
+      (by
+        intro u h
+        have same := List.mem_singleton.mp h
+        change Entry.wire (.closed u .handOff) = Entry.lowerDeferred t position syn at same
+        cases same) validAfter
   · change NoPendingEndpointObligations cfg c.agreed
       (entries (extendMany c [.entry entry]).log) c.start.isReopened
     rwa [history]
