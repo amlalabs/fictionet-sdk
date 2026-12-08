@@ -1599,11 +1599,15 @@ private theorem syn_of_actionOk_process_start_or_synSent {cfg : LocalConfig} {a 
     · split at hok
       · by_cases hr : x.seg.header.flags.rst = true <;> simp [hr] at hok <;> rw [hok] at hproc <;> cases hproc
       · split at hok
-        · by_cases ha : x.seg.header.flags.ack = true <;> simp [ha] at hok <;> rw [hok] at hproc <;> cases hproc
+        · rw [hok] at hproc
+          cases hproc
         · split at hok
-          · rename_i h1 h2 h3 h4
-            simp [Segment.isSyn, h4]
-          · rw [hok] at hproc; cases hproc
+          · cases ha : x.seg.header.flags.ack <;> simp only [ha, Bool.false_eq_true, ↓reduceIte] at hok <;>
+              rw [hok] at hproc <;> cases hproc
+          · split at hok
+            · assumption
+            · rw [hok] at hproc
+              cases hproc
 
 private theorem find?_append_singleton_isSome' {α : Type} (f : α → Bool) (y : α)
     (hy : f y = true) : ∀ xs : List α, ((xs ++ [y]).find? f).isSome = true
