@@ -146,12 +146,6 @@ theorem proj_silent (d : Nat) : proj ((List.range (4 + d)).map silentRun) = open
   rw [h, List.append_nil]
   rfl
 
-theorem withPrefixAux_append (acc l : List Event) (e : Event) :
-    withPrefixAux acc (l ++ [e]) = withPrefixAux acc l ++ [(acc ++ l, e)] := by
-  induction l generalizing acc with
-  | nil => simp [withPrefixAux]
-  | cons x l ih => simp [withPrefixAux, ih, List.append_assoc]
-
 theorem sndState_append (a : Agreed) (l : List Event) (e : Event) :
     sndState a (l ++ [e]) = sndStep a (sndState a l) (l, e) := by
   simp [sndState, withPrefix, withPrefixAux_append]

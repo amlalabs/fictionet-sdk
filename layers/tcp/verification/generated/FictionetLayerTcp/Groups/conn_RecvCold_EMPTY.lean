@@ -33,7 +33,8 @@ def conn.RecvCold.EMPTY : conn.RecvCold :=
     ts_recent_at := 0#u64,
     sack_recent := a,
     sack_recent_len := 0#usize,
-    early_fin := seq.FAR
+    early_fin := seq.FAR,
+    invalid_ack_at := seq.FAR
   }
 
 end fictionet_layer_tcp

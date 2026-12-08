@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Entry
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.Fin.Step.ActiveCloseOfCloseRequested
@@ -439,7 +440,7 @@ theorem kept_join_step
   have hnow2 := ackStage.clock_kept
   have hrep2 := ackStage.reports_kept
   have hc2est : c2.state = .Established := by rw [hest] at hst2; exact hst2
-  obtain ⟨hc5shape, -⟩ :=
+  obtain ⟨hc5shape, hc5rc, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a (fun h => hc5b (fun hc => h hA hc))
   obtain ⟨hkeep, -⟩ := TcpLayerTopDataGeneralGo.go_stage_rx (bufLaw laws) (runsLaw laws) env (Or.inl hest)
@@ -473,21 +474,29 @@ theorem kept_join_step
   obtain rfl := TcpLayerArrive.ok_inj afRun
   obtain ⟨_, _, _, _, _, hestF, -⟩ := afSpec bfFin
   obtain ⟨hoff, hon⟩ := hestF bfState
+  have hia2' : c'.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at := by
+    have hns5 : c5.incarnation.state ≠ .SynReceived := by
+      change c5.state ≠ .SynReceived
+      rw [(h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest]; exact nofun
+    have h65 := TcpEffect.arrive_text_invalid_ack_at _ _ _ _ hns5 hc6
+    have h52 : c5.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at :=
+      congrArg (fun rc => rc.invalid_ack_at) hc5rc
+    rw [hc'eq]
+    exact h65.trans h52
   have frame : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c' ∧
       c'.reports = _u.reports ∧ c'.now = c2.now ∧
       c'.recv.unacknowledged = core.num.U8.saturating_add c2.recv.unacknowledged 1#u8 ∧
       c'.early.rows = beforeFin.early.rows := by
-    rw [hc'eq, shape6]
     cases hid : beforeFin.idle with
     | Off =>
-      rw [hoff hid, bfShape, hc5shape]
-      exact ⟨by constructor <;> rfl,
-        rfl, rfl, rfl, rfl⟩
+      have htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c' := by
+        constructor <;> first | exact hia2' | (rw [hc'eq, shape6, hoff hid, bfShape, hc5shape])
+      refine ⟨htk, ?_, ?_, ?_, ?_⟩ <;> (rw [hc'eq, shape6, hoff hid, bfShape, hc5shape])
     | On =>
       obtain ⟨_idl, _w, e, -⟩ := hon hid
-      rw [e, bfShape, hc5shape]
-      exact ⟨by constructor <;> rfl,
-        rfl, rfl, rfl, rfl⟩
+      have htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c' := by
+        constructor <;> first | exact hia2' | (rw [hc'eq, shape6, e, bfShape, hc5shape])
+      refine ⟨htk, ?_, ?_, ?_, ?_⟩ <;> (rw [hc'eq, shape6, e, bfShape, hc5shape])
   obtain ⟨keep, reports', now', unack', rows'⟩ := frame
   have reportsU : (TcpLayerTopDataGeneralGoTextUrg.urgentNotify c sg = true →
         c'.reports =

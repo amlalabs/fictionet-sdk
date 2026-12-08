@@ -103,6 +103,7 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   /-- A peer FIN taken in FIN-WAIT-1 empties the held runs on entering CLOSING
   (`arrive_text_open_frame`). -/
   closing_early : c'.state = .Closing → c'.early.len = 0#usize
+  invalid_ack_at : c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at
 
 /-- The states the processed SYN-RECEIVED row can be in, with or without <FIN>:
 ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 (`SynRecvGoKeep.state`), or, after a taken

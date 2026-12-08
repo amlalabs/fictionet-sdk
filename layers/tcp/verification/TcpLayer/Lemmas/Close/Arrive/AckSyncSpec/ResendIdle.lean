@@ -115,7 +115,7 @@ theorem arrive_ack_with_resend_idle
         rw [ackedUna, ackedMax, idle] at outstanding
         exact absurd outstanding (Nat.lt_irrefl _)
     rw [rowResend, selectedAcked, ackedPrepared, preparedResend]
-  · rw [(outside hir).2]
+  · rw [(outside hir).2, TcpEffect.dropBadAckRow_frame]
 
 end SyncAck
 

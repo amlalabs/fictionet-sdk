@@ -370,7 +370,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hact : ActionOk (tcpLocalConfigOf rb key) inc.agreed inc.proto x :=
     actionOk_synced rb key inc.agreed inc.proto x env.phase env.time_wait hv1 hv2
       (Or.inr (Or.inr hzwx))
-      (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm)
+      (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm (by simp [x, openRx]))
   exact recvOk_go rb key net env c.now.val bts arv hrecv rfl hdisc hv2 hrst hsyn hack ce hce
     hce_back (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)
 

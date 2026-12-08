@@ -276,10 +276,11 @@ theorem go_slice_match_fields
   have hle := (hwf.connected hft).next_le_edge
   have hedge := (hwf.connected hft).edge_lt_limit
   have hroom := (hwf.connected hft).window_storage
-  obtain ⟨_, _, _, _, _, _, _, _, _, retransTail, _, _, _, _, _, _, _, ackTail, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, retransTail, _, _, _, _, _, _, _, ackTail, _, storageFrame, _⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
       hkf1 hrfin hgeometry hfin hverd hbytes
+  have finalInvalidAckAt := storageFrame.invalid_ack_at
   obtain ⟨owner, release⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack (l' := l') (nm' := slotRecordId at_ c')
       env hmatch0 hft hgo ackTail hentries
@@ -331,20 +332,27 @@ theorem go_slice_match_fields
         ([Entry.received x m].map Ev.entry) := by
       intro o ho
       simp only [goSliceKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
-      rcases ho with rfl | rfl
+      rcases ho with rfl | rfl | rfl
       · intro n hn
         rw [hl', toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
         exact Or.inl hn
       · intro t
         change bytesSent (procInc inc [Entry.received x m]).proto t = bytesSent inc.proto t
         rw [← hinc', hproto, TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx]
+      · intro rb' k'
+        change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+            (procInc inc [Entry.received x m]).proto =
+          TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed inc.proto
+        rw [← hinc', hproto]
+        simpa using TcpLayerTopInv.invalidAckAt_append_process_nonReceived
+          (tcpLocalConfigOf rb' k') inc.agreed inc.proto [] x hact (fun _ h => by cases h)
     have hid : slotRecordId at_ c' = slotRecordId at_ c := by
       unfold slotRecordId
       rw [t_gen]
     rw [hid, hinc']
     exact holds_of_untouched f hmatch0 (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot)
       goSliceChanged (goSlice_parts_same t_st t_ends t_now t_agr t_iss t_max
-        t_fin_eq finalSettings owner finalRepair finalProbeAt) goSliceKept hlog htouched
+        t_fin_eq finalSettings owner finalRepair finalProbeAt finalInvalidAckAt) goSliceKept hlog htouched
   by_cases hr : f = .no_owed_rst
   · subst f
     change ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc'.agreed inc'.proto

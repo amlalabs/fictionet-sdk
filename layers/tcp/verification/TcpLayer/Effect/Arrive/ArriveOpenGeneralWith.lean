@@ -92,6 +92,20 @@ structure OpenChecks (row : conn.Conn B E) (seg : arrive.Seg) (r : OpenReads) : 
 def ackOwed (row : conn.Conn B E) : conn.Conn B E :=
   { row with owes := true, incarnation.ack_owed := true }
 
+/-- Whether the row is in a synchronized non-TIME-WAIT state (`Established`
+through `LastAck`), so a `<SYN>` on the unacceptable path is paced as a
+zero-length challenge ACK. -/
+def isSyncedNonTw (s : conn.State) : Bool :=
+  match s with
+  | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck => true
+  | _ => false
+
+/-- The length passed to `invalid_ack_paced` on the unacceptable path: zero for
+a `<SYN>` in a synchronized non-TIME-WAIT state, otherwise the segment's
+sequence length. -/
+def OpenReads.pacedLength (r : OpenReads) (state : conn.State) : U64 :=
+  if r.syn && isSyncedNonTw state then 0#u64 else r.length
+
 /-- What an unacceptable segment does after the ACK it owes, on the row
 `row1`: a segment PAWS rejected stops there; any other may be a crossing
 SYN,ACK (`crossing_syn_ack_arrived`), then goes to `time_wait_again`. -/
@@ -243,11 +257,14 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
       (reset : arrive.Conn.arrive_reset iR iM eR eM row seg.seq = ok row') :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
   /-- PAWS rejects the segment, or it is not acceptable and has no
-  zero-window allowance: an ACK owed (`answer`), then `Unacceptable`. -/
-  | unacceptable {r : OpenReads} {row1 row' : conn.Conn B E}
+  zero-window allowance: `invalid_ack_paced`, an ACK owed unless paced
+  (`answer`), then `Unacceptable`. -/
+  | unacceptable {r : OpenReads} {paced : Bool} {row0 row1 row' : conn.Conn B E}
       (checks : OpenChecks iR iM eR eM row seg r)
       (rejected : r.rejected row.incarnation.recv.next = true)
-      (answer : row1 = ackOwed row)
+      (pacing : conn.Conn.invalid_ack_paced iR iM eR eM row
+        (r.pacedLength row.incarnation.state) = ok (paced, row0))
+      (answer : row1 = if paced then row0 else ackOwed row0)
       (after : Unacceptable iR iM eR eM row1 seg r.pawsHit row') :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
   /-- An accepted SYN: `arrive_open_syn`. -/
@@ -384,6 +401,30 @@ private theorem ite_ok {α : Type} {c : Prop} [Decidable c] {a b : Result α} {x
   · exact Or.inl ⟨hc, by rwa [ite_eq_left hc] at h⟩
   · exact Or.inr ⟨hc, by rwa [ite_eq_right hc] at h⟩
 
+private theorem synced_read (row : conn.Conn B E) (s : conn.State) (b : Bool)
+    (h : (match row.incarnation.state with
+          | conn.State.Closed => (ok (conn.State.Closed, false) : Result (conn.State × Bool))
+          | conn.State.Listen => ok (conn.State.Listen, false)
+          | conn.State.SynSent => ok (conn.State.SynSent, false)
+          | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+          | conn.State.Established => ok (conn.State.Established, true)
+          | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
+          | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+          | conn.State.CloseWait => ok (conn.State.CloseWait, true)
+          | conn.State.Closing => ok (conn.State.Closing, true)
+          | conn.State.LastAck => ok (conn.State.LastAck, true)
+          | conn.State.TimeWait => ok (conn.State.TimeWait, false)) = ok (s, b)) :
+    s = row.incarnation.state ∧ b = isSyncedNonTw row.incarnation.state := by
+  revert h
+  unfold isSyncedNonTw
+  cases row.incarnation.state <;> intro h <;>
+    exact Prod.mk.inj (Result.ok_injective h) |>.imp Eq.symm Eq.symm
+
+private theorem state_eta (row : conn.Conn B E) :
+    ({ row with incarnation := { row.incarnation with
+        state := row.incarnation.state } } :
+      conn.Conn B E) = row := rfl
+
 private theorem stamps_eta (row : conn.Conn B E) :
     ({ row with incarnation := { row.incarnation with
         agreed := { row.incarnation.agreed with stamps := row.incarnation.agreed.stamps } } } :
@@ -457,10 +498,27 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
   have test := rejected_eq row r
   rcases ite_ok h with ⟨turned, h⟩ | ⟨passed, h⟩
   · have rejected : r.rejected row.incarnation.recv.next = true := by rw [← test]; exact turned
+    obtain ⟨⟨s1, synced⟩, readSynced, h⟩ := Library.bind_ok_inv h
+    obtain ⟨rfl, rfl⟩ := synced_read row s1 synced readSynced
+    simp only [uncurry_apply_pair, state_eta] at h
+    obtain ⟨pl, readPl, h⟩ := Library.bind_ok_inv h
+    have plEq : pl = r.pacedLength row.incarnation.state := by
+      unfold OpenReads.pacedLength
+      dsimp only [r]
+      cases hb : (syn && isSyncedNonTw row.incarnation.state) <;>
+        simp only [hb, Bool.false_eq_true, ↓reduceIte] at readPl ⊢ <;>
+        exact (Result.ok_injective readPl).symm
+    subst plEq
+    obtain ⟨⟨paced, row0⟩, pacing, h⟩ := Library.bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    obtain ⟨row1, answerStep, h⟩ := Library.bind_ok_inv h
+    have answer : row1 = if paced then row0 else ackOwed row0 := by
+      cases paced <;> simp only [Bool.false_eq_true, ↓reduceIte] at answerStep ⊢ <;>
+        exact (Result.ok_injective answerStep).symm
     rcases ite_ok h with ⟨hit, h⟩ | ⟨miss, h⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
       have hit' : r.pawsHit = true := by rw [← paws_hit_eq]; exact hit
-      exact .unacceptable checks rejected rfl (.paws hit')
+      exact .unacceptable checks rejected pacing answer (.paws hit')
     · have miss' : r.pawsHit = false := by
         rw [← paws_hit_eq]; exact Bool.eq_false_iff.mpr miss
       simp only [lift, bind_ok] at h
@@ -469,10 +527,10 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
       split at crossStep
       · rename_i synAck
-        exact .unacceptable checks rejected rfl (.crossing miss' synAck crossStep timeWait)
+        exact .unacceptable checks rejected pacing answer (.crossing miss' synAck crossStep timeWait)
       · rename_i notSynAck
         rw [← Result.ok_injective crossStep] at timeWait
-        exact .unacceptable checks rejected rfl (.outside miss' notSynAck timeWait)
+        exact .unacceptable checks rejected pacing answer (.outside miss' notSynAck timeWait)
   have accepted : r.rejected row.incarnation.recv.next = false := by
     rw [← test]; exact Bool.eq_false_iff.mpr passed
   rcases ite_ok h with ⟨isSyn, h⟩ | ⟨notSyn, h⟩
@@ -651,15 +709,29 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     unfold arrive.Conn.arrive_open_general_with
     rw [readRst, bind_ok]
     simp only [↓reduceIte, reset, bind_ok]
-  | .unacceptable (r := r) (row1 := row1) (row' := row') (checks := checks) (rejected := rejected)
-      (answer := answer) (after := after) .. =>
+  | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (row' := row')
+      (checks := checks) (rejected := rejected) (pacing := pacing) (answer := answer)
+      (after := after) .. =>
     open_checked row r checks
     rw [ite_eq_left rejected]
-    subst answer
+    refine (congrArg (fun x => Std.bind x _)
+      (?_ : _ = ok (row.incarnation.state, isSyncedNonTw row.incarnation.state))).trans ?_
+    · unfold isSyncedNonTw; cases row.incarnation.state <;> rfl
+    rw [bind_ok]
+    simp only [uncurry_apply_pair, state_eta]
+    refine (congrArg (fun x => Std.bind x _)
+      (?_ : _ = ok (r.pacedLength row.incarnation.state))).trans ?_
+    · unfold OpenReads.pacedLength
+      cases (r.syn && isSyncedNonTw row.incarnation.state) <;> rfl
+    rw [bind_ok, pacing, bind_ok]
+    simp only [uncurry_apply_pair]
+    refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok row1)).trans ?_
+    · rw [answer]
+      cases paced <;> rfl
+    rw [bind_ok]
     match after with
     | .paws (hit := hit) .. =>
       rw [paws_hit_eq, ite_eq_left hit]
-      rfl
     | .crossing (row2 := row2) (row' := row') (miss := miss) (synAck := synAck)
         (crossed := crossed) (timeWait := timeWait) .. =>
       rw [paws_hit_eq, ite_eq_right (Bool.eq_false_iff.mp miss), ite_eq_left synAck]

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Arrive.AckBeforeSynAck
+import TcpLayer.Effect.Conn.InvalidAckPaced
 
 /-! # `arrive_open_general_with` before this end's SYN,ACK has gone (`TcpLayerTopHandshakeSynRecvUnsentRun`)
 
@@ -95,7 +96,7 @@ inductive UnsentRun (c c' : conn.Conn B E) (sg : arrive.Seg) (reply : arrive.Rep
       (hls : seq.lift_seq c.recv.next sg.seq = ok ls)
       (hna : isAcc = false) (hnz : zeroWindowAllow c sg W ls = false)
       (hreply : reply = .None)
-      (hrow : c' = { c with owes := true, incarnation.ack_owed := true })
+      (hrow : c' = TcpEffect.oowAckRow c L)
   | syn (L W : U64) (isAcc : Bool) (ls : U64)
       (hr : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
       (hL : arrive.segment_length sg = ok L)
@@ -149,15 +150,23 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     reply c').mp h with
   | .reset (readRst := readRst) (reset := reset) .. =>
     exact .rst (ok_inj ((has_rst sg.flags).symm.trans readRst)) rfl reset
-  | .unacceptable (r := r) (checks := checks) (rejected := rejected) (answer := answer)
-      (after := after) .. =>
-    subst answer
+  | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
+      (rejected := rejected) (pacing := pacing) (answer := answer) (after := after) .. =>
+    have hplEq : r.pacedLength c.incarnation.state = r.length := by
+      unfold TcpEffect.OpenReads.pacedLength TcpEffect.isSyncedNonTw
+      rw [hsr]; simp
+    rw [hplEq, TcpEffect.invalid_ack_paced_eq] at pacing
+    obtain ⟨hp, hr0⟩ := Prod.mk.inj (ok_inj pacing)
+    have hrow1Eq : row1 = TcpEffect.oowAckRow c r.length := by
+      rw [answer, ← hp, ← hr0]; rfl
+    rw [hrow1Eq] at after
     have unsent : r.unsent = true := ok_inj (checks.synAckUnsent.symm.trans hunsent)
     have miss : r.pawsHit = false := by
       simp only [TcpEffect.OpenReads.pawsHit, unsent, Bool.not_true, Bool.and_false]
     obtain ⟨hna, hnz⟩ := checks_outside checks rejected miss
     have hr := checks_rst checks
-    let challenge : conn.Conn B E := { c with owes := true, incarnation.ack_owed := true }
+    let challenge : conn.Conn B E := TcpEffect.oowAckRow c r.length
+    have hchFrame := TcpEffect.oowAckRow_frame c r.length
     -- A segment PAWS did not judge goes to `time_wait_again`, which keeps a row outside
     -- TIME-WAIT.
     have quiet {out : conn.Conn B E} (crossed : conn.Conn B E)
@@ -175,21 +184,24 @@ theorem unsent_run (c : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice U8)
     | .paws (hit := hit) .. => rw [miss] at hit; cases hit
     | .crossing (crossed := crossed) (timeWait := timeWait) .. =>
       -- No crossing mark: it needs ISS < SEG.ACK <= SND.MAX, and SND.MAX = ISS.
-      obtain ⟨out, run, guard⟩ := TcpLayerArrive.crossing_arrived_run iR iM eR eM challenge sg hiss
+      obtain ⟨out, run, guard⟩ := TcpLayerArrive.crossing_arrived_run iR iM eR eM challenge sg
+        (by dsimp only [challenge]; rw [hchFrame]; exact hiss)
       obtain rfl := ok_inj (run.symm.trans crossed)
       have unmarked : out = challenge := by
         rcases guard with same | ⟨_, _, _, ack, _, low, high, _⟩
         · exact same
-        · have hl : c.incarnation.send.iss.val < ack.val := low
-          have hh : ack.val ≤ c.incarnation.send.max.val := high
+        · have hl : c.incarnation.send.iss.val < ack.val := by dsimp only [challenge] at low; rw [hchFrame] at low; exact low
+          have hh : ack.val ≤ c.incarnation.send.max.val := by dsimp only [challenge] at high; rw [hchFrame] at high; exact high
           rw [hmax] at hh
           omega
       subst unmarked
       exact .outside _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
-        checks.liftSeq hna hnz rfl (quiet challenge hsr hnext timeWait)
+        checks.liftSeq hna hnz rfl (quiet challenge (by dsimp only [challenge]; rw [hchFrame]; exact hsr)
+          (by dsimp only [challenge]; rw [hchFrame]; exact hnext) timeWait)
     | .outside (timeWait := timeWait) .. =>
       exact .outside _ _ _ _ hr checks.segmentLength checks.receiveWindow checks.acceptable
-        checks.liftSeq hna hnz rfl (quiet challenge hsr hnext timeWait)
+        checks.liftSeq hna hnz rfl (quiet challenge (by dsimp only [challenge]; rw [hchFrame]; exact hsr)
+          (by dsimp only [challenge]; rw [hchFrame]; exact hnext) timeWait)
   | .syn (checks := checks) (accepted := accepted) (syn := syn) (openSyn := openSyn) .. =>
     have hr := checks_rst checks
     have hsyn := checks_syn checks

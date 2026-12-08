@@ -111,7 +111,8 @@ theorem lastAck_closed_run_checks {B E : Type}
     cases hp : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg
     · rfl
     · have e := (hpaws hp).2
-      have e2 := congrArg (fun x : conn.Conn B E => x.state) e
+      have e2 : c'.state = c.state := by
+        rw [e]; change (TcpEffect.oowAckRow c _).incarnation.state = _; rw [TcpEffect.oowAckRow_frame]
       exact (hne e2).elim
   refine ⟨hp, fun L' W' isAcc' ls' hL' hW' hacc' hls' => ?_⟩
   rw [hL] at hL'
@@ -128,12 +129,20 @@ theorem lastAck_closed_run_checks {B E : Type}
       obtain ⟨-, crossed, hcrossed, htwa⟩ := hfail hp hia hz
       have hcr : crossed.incarnation.state = c.incarnation.state ∧
           crossed.incarnation.recv.next = c.incarnation.recv.next := by
+        let oow := TcpEffect.oowAckRow c
+          (if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64 else L)
+        have hoow_f := TcpEffect.oowAckRow_frame c
+          (if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64 else L)
+        change oow = _ at hoow_f
+        have hoow_st : oow.state = .LastAck := by
+          change oow.incarnation.state = _; rw [hoow_f]; exact hst
         split at hcrossed
-        · have e := crossing_syn_ack_arrived_lastAck iR iM eR eM
-            { c with owes := true, incarnation.ack_owed := true } crossed sg hst hcrossed
-          rw [e]
+        · have e := crossing_syn_ack_arrived_lastAck iR iM eR eM oow crossed sg hoow_st hcrossed
+          rw [e, hoow_f]
           exact ⟨rfl, rfl⟩
         · rw [← Result.ok_injective hcrossed]
+          change oow.incarnation.state = _ ∧ oow.incarnation.recv.next = _
+          rw [hoow_f]
           exact ⟨rfl, rfl⟩
       obtain ⟨c'', htw', -, hnf⟩ := TcpLayerTopCloseArriveSpec.time_wait_again_spec iR iM eR eM crossed
         sg.flags sg.seq sg.text (by rw [hcr.2]; exact hlim) htext

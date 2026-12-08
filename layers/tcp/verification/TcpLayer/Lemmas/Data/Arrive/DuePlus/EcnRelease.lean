@@ -293,7 +293,7 @@ theorem rowRecords_open_ecn_release
       -- hold; the parts below with no equation here are listed as changed
       refine TcpLayerTopRowReads.RowReads.frame old.2.1
         ([.timersAck, .ackOwed, .timersRetransmit, .recvUnack, .recvNext, .recvEdge, .recvIrs,
-          .recvColdUrgent, .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent,
+          .recvColdUrgent, .recvColdFin, .recvColdInvalidAck, .opened, .reopenFromTw, .offerTs, .lastAckSent,
           .sendBuffer] ++ TcpLayerTopRowReads.unreadParts)
         (by parts_by [hnow_le, hst1, hsend1, hcong1, hsc1, hret1, hrtt1, hag1, hka1, hpr1, hpa1, hrfin1,
           hearly1])

@@ -244,6 +244,11 @@ def ReopenBody (config : memory.Config) (key : Std.Array U8 32#usize)
     (!s.tsValues.isEmpty) = prev.agreed.tsOk) ∧
   -- the TIME-WAIT log's congestion and CWR closures (`RowMatchesInc.stream_closed` of the
   -- TIME-WAIT row at the reopen)
-  TcpLayerTopInv.StreamClosed (network prev.pair) prev.agreed pTr
+  TcpLayerTopInv.StreamClosed (network prev.pair) prev.agreed pTr ∧
+  -- the TIME-WAIT incarnation's invalid/challenge ACK pacing timestamp
+  (∀ (rb : Usize) (k : Std.Array U8 32#usize),
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) prev.agreed pProto with
+    | none => sv.recv_cold.invalid_ack_at = seq.FAR
+    | some t => sv.recv_cold.invalid_ack_at.val = t)
 
 end TcpLayerTopTimersTickSlot

@@ -161,6 +161,10 @@ structure CrossingTimestampOutcome (c c' : conn.Conn B E) (sg : arrive.Seg)
   rst : arv.segment.header.flags.rst = false
   /-- Past the Timestamps checks (RFC 7323 sections 3.2 and 5.3). -/
   checks : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs
+  /-- The invalid-ACK pacing timestamp update: refreshed only on the in-window challenge path. -/
+  inv_at : c'.incarnation.recv_cold.invalid_ack_at =
+    if rxInWin c arv.segment && !TcpEffect.invalidAckWithinPace c then c.now
+    else c.incarnation.recv_cold.invalid_ack_at
 
 theorem crossing_mask_of_flags (fl : U8) (hs : (Flags.ofNat fl.val).syn = true)
     (ha : (Flags.ofNat fl.val).ack = true) :

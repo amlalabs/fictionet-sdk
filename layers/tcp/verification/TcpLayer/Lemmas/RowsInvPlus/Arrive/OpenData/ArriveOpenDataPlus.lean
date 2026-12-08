@@ -343,9 +343,11 @@ theorem openData_classified_step_records
         rw [hp] at this; cases this
   have hclk_s' : s'.clock.val = max (Machines.callTime now1) s.clock.val := by
     rw [hclk_s]; exact (TcpLayerStepClock.max_callTime_self _).symm
+  have hrow0_far : row0.now.val < seq.FAR.val :=
+    Nat.lt_of_le_of_lt (hrel.clock_inv.row_now_le at_ row0 hslot) hrel.clock_inv.clock_lt_far
   have outcome := classify_general_plus config.receive_bytes key (netSwap (TcpSegmentRfc.netOf net))
     (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val) arv hsr
-    (congrArg UScalar.val hnow_row).symm hrecv hdisc hrun
+    (congrArg UScalar.val hnow_row).symm hrecv hdisc hrun hrow0_far
   cases outcome with
   | reset _ hrecvR hseq hrst =>
     have hrst' : (Flags.ofNat sg.flags.val).rst = true := by rw [← hfl]; exact hrst
@@ -379,7 +381,7 @@ theorem openData_classified_step_records
       row0 (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
-      (fun ht => absurd ht Bool.false_ne_true)
+      (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow_row] at hchallenge
     have hwf := hRows.slot_wf at_ row0 hslot
     have hnr0 : row0.reset = conn.Reset.None := hRows.live_no_reset at_ row0 hslot hne0.1
@@ -398,10 +400,10 @@ theorem openData_classified_step_records
       (by change row0.now.val ≤ s.clock.val; rw [hnow_row, hclk_s])
     rw [hL] at hRel' hAt' hOT' hStep'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inl rfl, hRel', hAt', hOT', hStep'⟩
-  | nonProc act throttled _ hact hrecvN hrowN hece_eq hchal_sync hreply hthrottle =>
+  | nonProc act throttled _ hact hrecvN hrowN hece_eq hchal_sync hreply hthrottle hinv_at =>
     have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
-    obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
-        final = owing row0 ak ow ch ece cm := ⟨_, _, _, _, _, hrowN.eq⟩
+    obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
+        final = owing row0 ak ow ch ece cm invAt := ⟨_, _, _, _, _, _, hrowN.eq⟩
     let xN : Rx := openRxWithThrottle row0 now1.val (tcpOcts bytes.val) arv act false rs.queued none throttled
     have hb_read : tcpReading.below (downs h) (.record b) =
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (xN.input m)) := by
@@ -412,6 +414,11 @@ theorem openData_classified_step_records
       row0 (tcpOcts bytes.val) arv act false rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
+      (fun _ hp => by
+        change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
+        rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced hmatch.invalid_ack_sync h4t0 hrow0_far
+          config.receive_bytes key rfl]
+        exact hp)
       (fun ht => (hthrottle ht).2)
     rw [hnow_row] at hchallenge
     have hon_of : row0.agreed.stamps = conn.Stamps.On → rxTsOn row0 = true := by
@@ -426,7 +433,7 @@ theorem openData_classified_step_records
           row0.last_ack_sent.val ≤ row0.recv.next.val ∧
           row0.recv.edge.val - row0.last_ack_sent.val ≤ 1073741824 := by
       intro hst tc htc
-      have hT := tsState_snoc_open_stay inc.agreed inc.proto row0 (owing row0 ak ow ch ece cm) _
+      have hT := tsState_snoc_open_stay inc.agreed inc.proto row0 (owing row0 ak ow ch ece cm invAt) _
         env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync rfl hne rfl rfl rfl
         (Nat.le_refl _) (hon_of hst) tc htc
       have hts := hmatch.ts_sync h4t0 hst
@@ -452,6 +459,8 @@ theorem openData_classified_step_records
       (by change row0.now.val ≤ s.clock.val; rw [hnow_row, hclk_s])
       hrowN.deferred hrowN.cold hrowN.owes_mono hrowN.ack_mono
       (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece' hrowN.limited hrowN.iw
+      (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t0 hrow0_far
+        (congrArg UScalar.val hnow_row).symm hinv_at)
     rw [hL] at hAt' hOT'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inr ⟨hne0.1, hne0.2.2.1⟩, hRel', hAt', hOT', hStep'⟩
   | ackStage hverd hflags hact hstep hchecks =>

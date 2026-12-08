@@ -12,6 +12,7 @@ import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
@@ -92,7 +93,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
     ∃ ack : U64, seq.lift_seq c.incarnation.send.una seg.ack = ok ack ∧
       ∃ step c', arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (step, c') ∧
         let bad := ¬ TcpEffect.AckInside c ack
-        (bad → step = arrive.Step.Drop ∧ c' = { c with incarnation.ack_owed := true }) ∧
+        (bad → step = arrive.Step.Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
         (¬ bad → step = arrive.Step.Go ∧
           ∃ maxw' : U64,
             maxw'.val = max (seg.window.val * 2 ^ c.incarnation.agreed.send_shift.val) c.incarnation.send.max_window.val ∧
@@ -112,7 +113,7 @@ theorem arrive_ack_with_tw_spec (c : conn.Conn B E) (seg : arrive.Seg)
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.incarnation.send.una seg.ack (by omega))
   by_cases hbad : ¬ TcpEffect.AckInside c ack
-  · refine ⟨ack, hack, arrive.Step.Drop, { c with incarnation.ack_owed := true }, ?_,
+  · refine ⟨ack, hack, arrive.Step.Drop, TcpEffect.dropBadAckRow c seg, ?_,
       fun _ => ⟨rfl, rfl⟩, fun hnot => absurd hbad hnot⟩
     exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hbad)
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hbad

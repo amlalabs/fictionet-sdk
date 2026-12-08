@@ -26,6 +26,7 @@ import TcpLayer.Effect.User.SynAckUnsent
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Effect.Arrive.ArriveOpenSyn
+import TcpLayer.Effect.Conn.InvalidAckPaced
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -485,7 +486,22 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     let skip := (rcvNxt - s.header.seq).toNat
     let cap : Nat := if c.early.len ≠ 0#usize ∧ c.incarnation.recv.next.val ≤ c.incarnation.recv_cold.early_fin.val
       then c.incarnation.recv_cold.early_fin.val - c.incarnation.recv.next.val else s.data.length - skip
-    let challenge : conn.Conn B E := { c with incarnation.ack_owed := true, owes := true }
+    let pacedNow : Bool :=
+      decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
+        c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val)
+    let syncedNonTw : Bool := match c.incarnation.state with
+      | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck => true
+      | _ => false
+    let oowPaceable : Bool := (f.syn && syncedNonTw) || (s.data.isEmpty && !f.syn && !f.fin)
+    let oowPaced : Bool := oowPaceable && pacedNow
+    let cPacedOow : conn.Conn B E :=
+      if oowPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
+    let challenge : conn.Conn B E :=
+      if oowPaced then cPacedOow else { cPacedOow with incarnation.ack_owed := true, owes := true }
+    let ackPaceable : Bool := s.data.isEmpty && !f.syn && !f.fin
+    let ackPaced : Bool := ackPaceable && pacedNow
+    let cPacedAck : conn.Conn B E :=
+      if ackPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
     let rejected : Result (conn.Conn B E) :=
       if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
@@ -530,7 +546,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       reply = .None ∧ c' = c) ∧
     (verdict = .accept → f.rst = false → f.syn = false → f.ack = true →
       TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .replyAck →
-      reply = .None ∧ c' = { c with incarnation.ack_owed := true, owes := true }) ∧
+      reply = .None ∧
+        c' = if ackPaced then
+          { cPacedAck with owes := cPacedAck.incarnation.ack_owed || cPacedAck.owes }
+        else
+          { cPacedAck with incarnation.ack_owed := true, owes := true }) ∧
     (verdict = .accept → f.rst = false → f.syn = false → f.ack = true → c.incarnation.state = .SynReceived →
       TcpProtoSpec.ackAction true true una nxt reachOf⟦c⟧ s.header.ack = .replyRst →
       (∃ a, reply = .Reset a ∧ UInt32.ofNat a.val = s.header.ack) ∧
@@ -553,7 +573,9 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           c'.incarnation.recv.next.val = max en.val y.val +
             (if (finHere ∨ (c.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = c.incarnation.recv_cold.early_fin ∧
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
-  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap challenge rejected resetState restart zwAllow
+  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap
+    pacedNow syncedNonTw oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
+    rejected resetState restart zwAllow
   -- What the octets are.
   obtain ⟨hseq, hack, hfl, hdl, hoff, hmax, hts⟩ := decode_facts net bytes s d hdec hd
   obtain ⟨gseq, gack, gfl, -, gat, gtext, goff, gst⟩ := seg_of_facts d _ sg hsg
@@ -784,8 +806,50 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       cases accepted
     match run with
     | .reset (readRst := readRst) .. => rw [rstSet readRst] at hr; cases hr
-    | .unacceptable (checks := checks) (answer := answer) (after := after) .. =>
-      subst answer
+    | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
+        (pacing := pacing) (answer := answer) (after := after) .. =>
+      have hlen : r.length = L := ok_inj (checks.segmentLength.symm.trans hL)
+      have hsyn_r : r.syn = f.syn := readSyn checks
+      have hL0 : L.val = 0 ↔ (s.data.isEmpty && !f.syn && !f.fin) = true := by
+        rw [← hLs]
+        unfold TcpProtoSpec.Segment.segLen
+        cases hde : s.data with
+        | nil => cases f.syn <;> cases f.fin <;> simp
+        | cons _ _ => cases f.syn <;> cases f.fin <;> simp
+      have hpl0 : (r.pacedLength c.incarnation.state).val = 0 ↔ oowPaceable = true := by
+        unfold TcpEffect.OpenReads.pacedLength
+        have hsync : TcpEffect.isSyncedNonTw c.incarnation.state = syncedNonTw := by
+          unfold TcpEffect.isSyncedNonTw; rfl
+        rw [hsyn_r, hsync, hlen]
+        cases hss : (f.syn && syncedNonTw)
+        · simp only [oowPaceable, hss, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+          exact hL0
+        · simp only [oowPaceable, hss, Bool.true_or, ↓reduceIte]; simp
+      rw [TcpEffect.invalid_ack_paced_eq] at pacing
+      unfold TcpEffect.invalidAckPacedRow at pacing
+      have hrow1_eq : row1 = challenge := by
+        have hp_eq : TcpEffect.invalidAckWithinPace c = pacedNow := rfl
+        by_cases hpos : r.pacedLength c.incarnation.state > 0#u64
+        · have hne0 : (r.pacedLength c.incarnation.state).val ≠ 0 := by
+            have : 0 < (r.pacedLength c.incarnation.state).val := hpos; omega
+          have hoowF : oowPaceable = false := Bool.eq_false_iff.mpr (fun ht => hne0 (hpl0.mpr ht))
+          rw [ite_eq_left hpos] at pacing
+          obtain ⟨hpaced_eq, hrow0_eq⟩ := Prod.mk.inj (ok_inj pacing)
+          rw [answer, ← hpaced_eq, ← hrow0_eq]
+          simp [TcpEffect.ackOwed, challenge, oowPaced, cPacedOow, hoowF]
+        · have heq0 : (r.pacedLength c.incarnation.state).val = 0 := by
+            have : ¬ 0 < (r.pacedLength c.incarnation.state).val := hpos; omega
+          have hoowT : oowPaceable = true := hpl0.mp heq0
+          rw [ite_eq_right hpos, hp_eq] at pacing
+          cases hpnow : pacedNow
+          · simp only [hpnow, Bool.false_eq_true, ↓reduceIte] at pacing
+            obtain ⟨hpaced_eq, hrow0_eq⟩ := Prod.mk.inj (ok_inj pacing)
+            rw [answer, ← hpaced_eq, ← hrow0_eq]
+            simp [TcpEffect.ackOwed, challenge, oowPaced, cPacedOow, hoowT, hpnow]
+          · simp only [hpnow, ↓reduceIte] at pacing
+            obtain ⟨hpaced_eq, hrow0_eq⟩ := Prod.mk.inj (ok_inj pacing)
+            rw [answer, ← hpaced_eq, ← hrow0_eq]
+            simp [TcpEffect.ackOwed, challenge, oowPaced, cPacedOow, hoowT, hpnow]
       have hit := readHit checks
       match after with
       | .paws (hit := hit') .. =>
@@ -796,9 +860,10 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
           exact Bool.noConfusion (houtside.mp v).2
         refine ⟨rfl, fun x => absurd x hnr, fun _ => ?_⟩
         simp only [rejected, hnot, false_and, ↓reduceIte]
-        rfl
+        rw [hrow1_eq]
       | .crossing (row2 := row2) (miss := miss) (synAck := mask) (crossed := crossed)
           (timeWait := timeWait) .. =>
+        rw [hrow1_eq] at crossed
         have hpf : P = false := hit.symm.trans miss
         have hinF : inW = false := by
           rw [hpf, Bool.false_or] at hG
@@ -814,14 +879,21 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         simp only [rejected, hout, mask, true_and, ↓reduceIte]
         exact crossed
       | .outside (miss := miss) (notSynAck := mask) (timeWait := timeWait) .. =>
+        rw [hrow1_eq] at timeWait
         have hpf : P = false := hit.symm.trans miss
         have hinF : inW = false := by
           rw [hpf, Bool.false_or] at hG
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at hG
           exact hG.1
         have hout : verdict = .outsideWindow := houtside.mpr ⟨hinF, hpf⟩
-        obtain ⟨t1, t2⟩ := time_wait_again_eq iR iM eR eM challenge _ sg.flags sg.seq sg.text hB2
-          timeWait
+        have hch_recv : challenge.incarnation.recv = c.incarnation.recv := by
+          dsimp only [challenge, cPacedOow]; split <;> split <;> rfl
+        have hch_st : challenge.incarnation.state = c.incarnation.state := by
+          dsimp only [challenge, cPacedOow]; split <;> split <;> rfl
+        have hch_now : challenge.now = c.now := by
+          dsimp only [challenge, cPacedOow]; split <;> split <;> rfl
+        obtain ⟨t1, t2⟩ := time_wait_again_eq iR iM eR eM challenge _ sg.flags sg.seq sg.text
+          (by rw [hch_recv]; exact hB2) timeWait
         have hne : ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) := by
           intro x
           have := hpv.mpr ⟨hr, x⟩
@@ -831,7 +903,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
             (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false ∧ challenge.recv.fin = true ∧
             lifted challenge.recv.next.val sg.seq.val + sg.text.val + 1 = challenge.recv.next.val) := by
-          dsimp only [challenge]
+          dsimp only [conn.Conn.state, conn.Conn.recv]
+          rw [hch_st, hch_recv]
           constructor
           · rintro ⟨a, -, b, b2, d, e'⟩
             refine ⟨a, by rw [← hfin]; exact b, by rw [← hsyn]; exact b2, d, ?_⟩
@@ -841,7 +914,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             refine ⟨a, hne, by rw [hfin]; exact b, by rw [hsyn]; exact b2, d, ?_⟩
             rw [hseq, hdl']
             exact (fin_again_iff _ _ _ hB (by have := sg.seq.hBounds; simpa using this) htext).mp e'
-        refine ⟨rfl, fun hre => t1 (hiff.mp hre), fun hre => ?_⟩
+        refine ⟨rfl, fun hre => by rw [← hch_now]; exact t1 (hiff.mp hre), fun hre => ?_⟩
         simp only [rejected, hout, mask, and_false, ↓reduceIte]
         rw [t2 (fun x => hre (hiff.mpr x))]
     | .syn (checks := checks) (accepted := accepted) .. => exact (turned checks accepted).elim
@@ -951,7 +1024,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
   have hsa : s.header.ack = UInt32.ofNat sg.ack.val := hack
   have ack_sync : verdict = .accept → f.rst = false → f.syn = false → f.ack = true →
       TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .replyAck →
-      reply = .None ∧ c' = { c with incarnation.ack_owed := true, owes := true } := by
+      reply = .None ∧
+        c' = if ackPaced then
+          { cPacedAck with owes := cPacedAck.incarnation.ack_owed || cPacedAck.owes }
+        else
+          { cPacedAck with incarnation.ack_owed := true, owes := true } := by
     intro hv hr hs ha hact
     have hout : ¬ (TcpEffect.ackLow c ≤ lifted c.incarnation.send.una.val sg.ack.val ∧
         lifted c.incarnation.send.una.val sg.ack.val ≤ c.incarnation.send.max.val) := by
@@ -961,15 +1038,34 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         intro hin; simp [hin] at hact
       · rw [hsr, ackAction_synReceived _ _ _ _ hU hN hN2 (reach_lt c hM) hw, una_sub_reach c hU hM] at hact
         intro hin; simp [hin] at hact; split at hact <;> simp at hact
-    have hdrop : arrive.Conn.arrive_ack_with iR iM eR eM c sg
-        (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 =
-        ok (.Drop, { c with incarnation.ack_owed := true }) :=
-      arrive_ack_drop iR iM eR eM c sg hU2 hout
+    have hhasLen : TcpEffect.segHasLen sg = !ackPaceable := by
+      unfold TcpEffect.segHasLen
+      simp only [ackPaceable]
+      have hsyn_b : ((sg.flags &&& arrive.SYN) != 0#u8) = f.syn := by
+        have := has_syn sg.flags; rw [TcpLayerHas.has_eq] at this; exact (ok_inj this).trans hsyn.symm
+      have hfin_b : ((sg.flags &&& arrive.FIN) != 0#u8) = f.fin := by
+        have := has_fin sg.flags; rw [TcpLayerHas.has_eq] at this; exact (ok_inj this).trans hfin.symm
+      have htxt_b : decide (sg.text > 0#usize) = !s.data.isEmpty := by
+        have hgt : sg.text > 0#usize ↔ 0 < s.data.length := by
+          change 0 < sg.text.val ↔ 0 < s.data.length
+          rw [hdl']
+        cases hd : s.data with
+        | nil => simp [hd] at hgt ⊢; exact hgt
+        | cons _ _ => simp [hd] at hgt ⊢; exact hgt
+      rw [hsyn_b, hfin_b, htxt_b]
+      cases s.data.isEmpty <;> cases f.syn <;> cases f.fin <;> rfl
+    have hdrop := arrive_ack_drop iR iM eR eM c sg hU2 hout
+    unfold arrive.Conn.arrive_ack at hdrop
     match run with
     | .stopped (ackWith := ackWith) .. =>
       rw [hdrop] at ackWith
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ackWith)
-      exact ⟨rfl, rfl⟩
+      refine ⟨rfl, ?_⟩
+      unfold TcpEffect.dropBadAckRow
+      have hp_eq : TcpEffect.invalidAckWithinPace c = pacedNow := rfl
+      rw [hhasLen, hp_eq]
+      cases hap : ackPaceable <;> cases hpn : pacedNow <;>
+        simp [ackPaced, cPacedAck, hap, hpn]
     | .go (ackWith := ackWith) .. =>
       rw [hdrop] at ackWith
       cases (Prod.mk.inj (ok_inj ackWith)).1
@@ -1252,7 +1348,22 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     let skip := (rcvNxt - s.header.seq).toNat
     let cap : Nat := if c.early.len ≠ 0#usize ∧ c.incarnation.recv.next.val ≤ c.incarnation.recv_cold.early_fin.val
       then c.incarnation.recv_cold.early_fin.val - c.incarnation.recv.next.val else s.data.length - skip
-    let challenge : conn.Conn B E := { c with incarnation.ack_owed := true, owes := true }
+    let pacedNow : Bool :=
+      decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
+        c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val)
+    let syncedNonTw : Bool := match c.incarnation.state with
+      | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck => true
+      | _ => false
+    let oowPaceable : Bool := (f.syn && syncedNonTw) || (s.data.isEmpty && !f.syn && !f.fin)
+    let oowPaced : Bool := oowPaceable && pacedNow
+    let cPacedOow : conn.Conn B E :=
+      if oowPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
+    let challenge : conn.Conn B E :=
+      if oowPaced then cPacedOow else { cPacedOow with incarnation.ack_owed := true, owes := true }
+    let ackPaceable : Bool := s.data.isEmpty && !f.syn && !f.fin
+    let ackPaced : Bool := ackPaceable && pacedNow
+    let cPacedAck : conn.Conn B E :=
+      if ackPaceable && !pacedNow then { c with incarnation.recv_cold.invalid_ack_at := c.now } else c
     let rejected : Result (conn.Conn B E) :=
       if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
@@ -1308,7 +1419,11 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       reply = .None ∧ c' = c) ∧
     (verdict = .accept → f.rst = false → f.syn = false → f.ack = true →
       TcpProtoSpec.ackAction true synReceived una nxt reachOf⟦c⟧ s.header.ack = .replyAck →
-      reply = .None ∧ c' = { c with incarnation.ack_owed := true, owes := true }) ∧
+      reply = .None ∧
+        c' = if ackPaced then
+          { cPacedAck with owes := cPacedAck.incarnation.ack_owed || cPacedAck.owes }
+        else
+          { cPacedAck with incarnation.ack_owed := true, owes := true }) ∧
     (verdict = .accept → f.rst = false → f.syn = false → f.ack = true → c.incarnation.state = .SynReceived →
       TcpProtoSpec.ackAction true true una nxt reachOf⟦c⟧ s.header.ack = .replyRst →
       (∃ a, reply = .Reset a ∧ UInt32.ofNat a.val = s.header.ack) ∧
@@ -1331,7 +1446,9 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           c'.incarnation.recv.next.val = max en.val y.val +
             (if (finHere ∨ (c.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = c.incarnation.recv_cold.early_fin ∧
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
-  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap challenge rejected resetState restart zwAllow
+  intro rcvNxt rcvWnd negotiated tsVal ts verdict f una nxt synReceived skip cap
+    pacedNow syncedNonTw oowPaceable oowPaced cPacedOow challenge ackPaceable ackPaced cPacedAck
+    rejected resetState restart zwAllow
   unfold arrive.Conn.arrive_open at h
   obtain ⟨⟨s0, b0⟩, hsb0, h⟩ := bind_ok_inv h
   have hs0 : s0 = c.incarnation.state ∧ (b0 = true → c.incarnation.state = .Established) := by

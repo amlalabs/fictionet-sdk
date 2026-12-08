@@ -79,7 +79,7 @@ theorem synRecv_nonProcess_step_plus
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8)
+    (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
     (hRowsPlus : RowsInvPlus mem laws config key s cs l)
@@ -115,15 +115,15 @@ theorem synRecv_nonProcess_step_plus
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some (owing { row with now := eff } ak ow ch ece cm)))
+      ok (some (owing { row with now := eff } ak ow ch ece cm invAt)))
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
     (hnow' : eff.val ≤ s'.clock.val)
     (hle : row.now.val ≤ eff.val)
     (hdef' : (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    (hcold' : ColdMaskSound (owing { row with now := eff } ak ow ch ece cm))
+    (hcold' : ColdMaskSound (owing { row with now := eff } ak ow ch ece cm invAt))
     (howes_mono : row.owes = true → ow = true)
     (hack_mono : row.ack_owed = true → ak = true)
-    (hreply_owes : x.d.action = .replyAck → RowReadyOrDeferred (owing { row with now := eff } ak ow ch ece cm))
+    (hreply_owes : x.d.action = .replyAck → RowReadyOrDeferred (owing { row with now := eff } ak ow ch ece cm invAt))
     (hreply_ack : x.d.action = .replyAck → ak = true)
     (hts_sync' : row.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
@@ -136,8 +136,12 @@ theorem synRecv_nonProcess_step_plus
         row.recv.edge.val - row.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ ece = true)
     (hextra : NonProcExtra { row with now := eff }
-      (owing { row with now := eff } ak ow ch ece cm) inc.agreed (entries inc.log) x m)
+      (owing { row with now := eff } ak ow ch ece cm invAt) inc.agreed (entries inc.log) x m)
     (hlim' : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
+    (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      | none => invAt = seq.FAR
+      | some t => invAt.val = t)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -147,7 +151,7 @@ theorem synRecv_nonProcess_step_plus
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   intro r t nm ev
-  let row' := owing { row with now := eff } ak ow ch ece cm
+  let row' := owing { row with now := eff } ak ow ch ece cm invAt
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnot_tw : row.state ≠ .TimeWait := by rw [hsr]; nofun
@@ -166,7 +170,7 @@ theorem synRecv_nonProcess_step_plus
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl rfl hchal_le hnow' hle hdef' hcold' howes_mono hack_mono hreply_owes hreply_ack
-    hts_sync' hece_sync'
+    hts_sync' hece_sync' hinv_sync'
   have hclk := hrel.clock_inv
   have ht_val : t = max (callTime now) s.clock.val := by
     show (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val
@@ -278,7 +282,7 @@ theorem synRecv_nonProcess_step_plus
         cases p <;> first
           | exact absurd (by decide) hp
           | simp [row', TcpLayerTopFrame.Part.Same, owing, TcpLayerUser.connSynTimestampOffer, hle])
-      ⟨rfl, rfl, rfl⟩ hts_sync' hece_sync'
+      ⟨rfl, rfl, rfl⟩ hts_sync' hece_sync' hinv_sync'
   have H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc' :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
       generation_eq := rfl, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
@@ -455,7 +459,7 @@ theorem synRecv_nonProcess_step_plus
         rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl]
         rw [hcs_nm] at old
         exact old.of_snoc (row' := row') (inc' := inc') (ReopenKept.of_same rfl rfl hle) (fun hold =>
-          rowRecords_synRecv_nonProc eff ak ow ch ece cm hold hsr hle hne hnc
+          rowRecords_synRecv_nonProc eff ak ow ch ece cm invAt hold hsr hle hne hnc
             rfl hent_inc' hextra.1 hpeer hack_mono hextra.2 hlim'
             (established_false_of_synReceived inc.agreed inc.proto (by
               rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr])))

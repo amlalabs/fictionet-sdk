@@ -182,7 +182,7 @@ theorem rowReads_crossing
   have hcw : ccwnd = row.congestion.cwnd := RF.cwnd_keep
   obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ := hk
   subst hcw
-  refine RowReads.frame old [.agreed, .ackOwed, .ecnState, .crossing] (by parts_same)
+  refine RowReads.frame old [.agreed, .ackOwed, .ecnState, .crossing, .recvColdInvalidAck] (by parts_same)
     [.challenge, .eceOwed] (by xparts_same) [] RObs.kept_nil [.SynReceived]
     (state_mem_single hsr) ?_
   reads_rest
@@ -404,9 +404,13 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
     hgen (Or.inr rfl) hdisc (fun e => by cases e)
     (congrArg (·.state) crossing.row.eq) (fun e => by cases e)
   have hn1 : c1.now = eff := congrArg (·.now) crossing.row.eq
+  have heff_far : eff.val < seq.FAR.val := by
+    have := TcpLayerStepClock.callTime_lt_far now
+    have := hRel.clock_inv.clock_lt_far
+    rw [F.eff_eq]; omega
   obtain ⟨k, rfl, RF, -, -, hkch⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.finalRow_of
     (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
-    crossing hextra.1 hfin hseg hle hsr env.una_iss hsa
+    crossing hextra.1 hfin hseg hle heff_far hsr env.una_iss hsa
   have hpeer : (peerSyn inc.proto).isSome = true :=
     TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase
   have hchal : k.ch = row.challenge ∨

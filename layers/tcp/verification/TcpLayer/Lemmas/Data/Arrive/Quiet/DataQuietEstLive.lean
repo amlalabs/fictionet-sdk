@@ -444,9 +444,11 @@ theorem dataQuiet_open_step
     | false => rw [rel.host_queue.advice_owed_sound he at_ row hslot]; rfl
     | true => exact Bool.or_true _
   -- Classify the general run across `reset`, `nonProc`, and `ackStage`
+  have hnow0_far : row0.now.val < seq.FAR.val :=
+    Nat.lt_of_le_of_lt (rel1b.clock_inv.row_now_le at_ row0 hslot1b) rel1b.clock_inv.clock_lt_far
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
-    arv hsr rfl hrecv hdisc hce' hrun
+    arv hsr rfl hrecv hdisc hce' hrun hnow0_far
   have hnow0 : row0.now.val = r.clock L now1 := by
     rw [hL]; exact hnow1_t
   cases outcome with
@@ -494,7 +496,7 @@ theorem dataQuiet_open_step
       row0 (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 (challenge L _ row0 inc hmatch)
-      (fun ht => absurd ht Bool.false_ne_true)
+      (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     have hwf := hRows.slot_wf at_ row0 hslot1b
     have hnr : row0.reset = conn.Reset.None :=
       hRows.live_no_reset at_ row0 hslot1b (open_data_state_ne openRow).1
@@ -537,10 +539,11 @@ theorem dataQuiet_open_step
       · exact hAt event inStep at' time
     · intro recover
       simpa only [L, L0, prelude, List.append_assoc] using hOT (onC recover)
-  | nonProc act ceHon throttled _ hact hrecvN hrowN hece hreply hthrottle =>
+  | nonProc act ceHon throttled _ hact hrecvN hrowN hece hreply hthrottle hinv_at =>
     have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
-    obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
-        final = TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm := ⟨_, _, _, _, _, hrowN.eq⟩
+    obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
+        final = TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt :=
+      ⟨_, _, _, _, _, _, hrowN.eq⟩
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_open_ticked mem laws base net
       bytes sy (dgCeBit dg) effective now1 hdec hseg hign_seg hfind1 hslot openRow hclk_step
       hle quiet htw harr ⟨(open_data_state_ne openRow).1, (open_data_state_ne openRow).2.2.1⟩
@@ -556,6 +559,12 @@ theorem dataQuiet_open_step
       row0 (tcpOcts bytes.val) arv act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 (challenge L _ row0 inc hmatch)
+      (fun _ hp => by
+        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+          inc.proto row0.now.val = true
+        rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced hmatch.invalid_ack_sync h4t0 hnow0_far
+          config.receive_bytes key rfl]
+        exact hp)
       (fun ht => (hthrottle ht).2.2)
     have hon_of : row.agreed.stamps = conn.Stamps.On →
         TcpLayerTopDataGeneralRx.rxTsOn row0 = true := by
@@ -563,26 +572,26 @@ theorem dataQuiet_open_step
       show (match row.agreed.stamps with | .On => true | .Off => false) = true
       rw [hst]
     have hnss : row0.state ≠ .SynSent := (open_data_state_ne openRow).2.2.2.2
-    have hts' : (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).agreed.stamps =
+    have hts' : (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).agreed.stamps =
         conn.Stamps.On →
         ∀ tc, tsState inc.agreed (inc.proto ++ [.received xN]) = some tc →
           tc.st.tsRecent = UInt32.ofNat
-            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).ts_recent.val ∧
+            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).ts_recent.val ∧
           tc.st.lastAckSent = UInt32.ofNat
-            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).last_ack_sent.val ∧
+            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).last_ack_sent.val ∧
           tc.lastRecordMs =
-            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).recv_cold.ts_recent_at.val ∧
+            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).recv_cold.ts_recent_at.val ∧
           (tc.st.tsRecentValid = false →
             TcpProtoSpec.tsIdleLimitMs <
-              (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).now.val -
-              (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).recv_cold.ts_recent_at.val) ∧
-          (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).last_ack_sent.val ≤
-            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).recv.next.val ∧
-          (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).recv.edge.val -
-            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).last_ack_sent.val ≤ 1073741824 := by
+              (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).now.val -
+              (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).recv_cold.ts_recent_at.val) ∧
+          (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).last_ack_sent.val ≤
+            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).recv.next.val ∧
+          (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).recv.edge.val -
+            (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).last_ack_sent.val ≤ 1073741824 := by
       intro hst tc htc
       have hT := TcpLayerTopDataGeneralRx.tsState_snoc_open_stay inc.agreed inc.proto row0
-        (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm) _
+        (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt) _
         env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync rfl hne rfl rfl rfl (Nat.le_refl _)
         (hon_of hst) tc htc
       have hts := hmatch.ts_sync h4t0 hst
@@ -590,7 +599,7 @@ theorem dataQuiet_open_step
       have h6 := hts.2.2.2.2.2.2 tc0 htc0
       exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
     have hece' : eceOn (inc.proto ++ [.received xN]) = true ↔
-        (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).ecn.ece_owed = true := by
+        (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).ecn.ece_owed = true := by
       show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
       rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
       simp only [xN, TcpLayerTopDataGeneralRx.openRxWithThrottle, TcpLayerTopDataGeneralRx.openRx]
@@ -602,7 +611,7 @@ theorem dataQuiet_open_step
         simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
         rw [hece2, Bool.or_false]
         exact (hmatch.ecn_sync h4t0).2.2.2.1
-    have hrep_owed : ((TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).reports.pending ||
+    have hrep_owed : ((TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).reports.pending ||
         (row.reports.pending || base.reports_owed)) = base.reports_owed := by
       show (row.reports.pending || (row.reports.pending || base.reports_owed)) = base.reports_owed
       cases hp : row.reports.pending with
@@ -616,7 +625,7 @@ theorem dataQuiet_open_step
     let afterN : Tcp M Bf Rn Rw Ow := { base with
       clock := now1
       rows := rows_final
-      reports_owed := (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm).reports.pending ||
+      reports_owed := (TcpLayerTopDataGeneralClassify.owing row0 ak ow ch ece cm invAt).reports.pending ||
         (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
     have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
@@ -640,6 +649,7 @@ theorem dataQuiet_open_step
       rfl rfl
       hrowN.challenge_le (Nat.le_refl _) (Nat.le_refl _) hrowN.deferred hrowN.cold hrowN.owes_mono
       hrowN.ack_mono (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece'
+      (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t0 hnow0_far rfl hinv_at)
     obtain ⟨hR1, hAt, hOT⟩ := H
     let evN : CallsEv Msg :=
       .host (.conn (slotRecordId at_ row0) ⟨some inc.pair, none, .entry (.received xN m)⟩)

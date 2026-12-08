@@ -476,7 +476,7 @@ def closeGoChanged : List TcpLayerTopFrame.Part :=
 
 /-- The groups of log observers a CLOSING or LAST-ACK ACK arrival keeps: the record
 names and the bytes sent (an arrival and its reactions send nothing). -/
-def closeGoKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .settingsRead]
+def closeGoKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .settingsRead, .invalidAckAt]
 
 end Assemble
 

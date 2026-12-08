@@ -135,7 +135,7 @@ theorem rmi_tw_stay
   have hid : slotRecordId i c' = slotRecordId i row := by unfold slotRecordId; rw [hstay.generation]
   rw [hid] at hnm_in' ⊢
   refine TcpLayerTopFrame.rowMatchesInc_frame_extendLast hrmi (fun _ => hbounds)
-    [.sendMaxWindow, .sendBuffer, .recvBuffer, .recvColdFin, .recvColdTs, .recvColdLast, .tsRecent, .ackOwed, .ecnState, .ecnEnabled, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rxAckWindow, .resend]
+    [.sendMaxWindow, .sendBuffer, .recvBuffer, .recvColdFin, .recvColdTs, .recvColdLast, .recvColdInvalidAck, .tsRecent, .ackOwed, .ecnState, .ecnEnabled, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rxAckWindow, .resend]
     (fun p hp => by
       cases p <;> first
         | exact absurd (by decide) hp
@@ -761,4 +761,8 @@ theorem rmi_tw_stay
       have hno := hstay.idle_far.2.2.2.elim id (fun kept => kept.trans (hrmi.tw_probe_clear htw))
       rw [hno] at ho
       cases ho
+  case invalid_ack_sync =>
+    change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .invalid_ack_sync
+    dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
+    exact fun _ rb k => by rw [hag', hproto']; exact hstay.invalid_ack_sync rb k
 end TcpLayerTopCloseArriveTimeWait

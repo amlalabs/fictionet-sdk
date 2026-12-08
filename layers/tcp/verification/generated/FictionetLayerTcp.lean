@@ -141,6 +141,7 @@ public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_MIN_R2_SYN_MS
 public import FictionetLayerTcp.Groups.user_Conn_syn_ack_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.conn_Conn_clear_limited_transmit

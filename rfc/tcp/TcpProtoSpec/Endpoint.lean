@@ -8284,24 +8284,27 @@ def ChallengeThrottleOk (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
   ∀ i x m, tr[i]? = some (.received x m) →
     (x.d.hostThrottled = true → x.d.throttled = true ∧ lcfg.hostChallengeLimit.isSome = true) ∧
     (x.d.throttled = true → x.d.hostThrottled = true ∨
-    challengeLimitNow cfg (tr.take i) ≤
-      ((List.range i).filter fun j =>
-        match (tr[j]? : Option (Entry Message)) with
-        | some (.received y _) =>
-          challengeAnswered lcfg a (proj (tr.take j)) y &&
-            decide (x.t < y.t + challengeIntervalNow cfg (tr.take i))
-        | _ => false).length)
+      invalidAckPaced lcfg a (proj (tr.take i)) x.t = true ∨
+      challengeLimitNow cfg (tr.take i) ≤
+        ((List.range i).filter fun j =>
+          match (tr[j]? : Option (Entry Message)) with
+          | some (.received y _) =>
+            challengeAnswered lcfg a (proj (tr.take j)) y &&
+              decide (x.t < y.t + challengeIntervalNow cfg (tr.take i))
+          | _ => false).length)
 
 /-- A receive has a valid challenge decision at its place in the log. -/
 def ChallengeArrivalOk (lcfg : LocalConfig) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry Message)) (x : Rx) : Prop :=
   (x.d.hostThrottled = true → x.d.throttled = true ∧ lcfg.hostChallengeLimit.isSome = true) ∧
-  (x.d.throttled = true → x.d.hostThrottled = true ∨ challengeLimitNow cfg tr ≤
-    ((List.range tr.length).filter fun j =>
-      match (tr[j]? : Option (Entry Message)) with
-      | some (.received y _) => challengeAnswered lcfg a (proj (tr.take j)) y &&
-          decide (x.t < y.t + challengeIntervalNow cfg tr)
-      | _ => false).length)
+  (x.d.throttled = true → x.d.hostThrottled = true ∨
+    invalidAckPaced lcfg a (proj tr) x.t = true ∨
+    challengeLimitNow cfg tr ≤
+      ((List.range tr.length).filter fun j =>
+        match (tr[j]? : Option (Entry Message)) with
+        | some (.received y _) => challengeAnswered lcfg a (proj (tr.take j)) y &&
+            decide (x.t < y.t + challengeIntervalNow cfg tr)
+        | _ => false).length)
 
 /-- Appending an entry leaves previous challenge decisions valid. For a
 receive, the appended entry needs its own decision at the old prefix. -/

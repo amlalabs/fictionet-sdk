@@ -34,10 +34,6 @@ def txOrClose : Event → Option Unit
 /-- An entry that is neither a segment sent, a segment received, nor a close request. -/
 def Quiet (e : Event) : Prop := txOrClose e = none ∧ e.rx? = none
 
-theorem withPrefix_append (tr : List Event) (e : Event) :
-    withPrefix (tr ++ [e]) = withPrefix tr ++ [(tr, e)] := by
-  simp [withPrefix, ZeroWindow.withPrefixAux_append]
-
 /-! ## The acknowledged-SYN latch and `crossingAckSeen` after one more event -/
 
 /-- Any agreement: `ourSynAcked` reads none of it (`ourSynAcked_eq`). -/

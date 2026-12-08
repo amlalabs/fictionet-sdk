@@ -402,7 +402,8 @@ theorem lastAck_closed_action {B E : Type}
     (hla : row.state = .LastAck) (hclosed : final.state = .Closed)
     (hrst : (TcpProtoSpec.Flags.ofNat sg.flags.val).rst = false)
     (hrun : arrive.Conn.arrive_open_general_with bR bM eR eM row sg bytes sack sack_len ce =
-      ok (reply, final)) :
+      ok (reply, final))
+    (hnow : row.now.val < seq.FAR.val) :
     (TcpLayerTopDataGeneralRx.rxVerd row arv.segment ≠ .rejectSendAck ∧
       TcpLayerTopDataGeneralRx.rxVerd row arv.segment ≠ .dropMissingTs) ∧
     (arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
@@ -410,9 +411,9 @@ theorem lastAck_closed_action {B E : Type}
     ∀ ceHon q samp, ActionOk (tcpLocalConfigOf rb key) a p
       (TcpLayerTopDataGeneralRx.openRx row row.now.val bts arv .process ceHon q samp) := by
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with
-    rb key net lwB lwE env row.now.val bts arv hseg rfl hrecv hdisc hce hrun
+    rb key net lwB lwE env row.now.val bts arv hseg rfl hrecv hdisc hce hrun hnow
   cases outcome with
-  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hthrottle =>
+  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hthrottle _ =>
     have hstate : final.state = row.state := by
       rw [hrow.eq]; rfl
     rw [hclosed, hla] at hstate

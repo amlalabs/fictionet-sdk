@@ -1142,7 +1142,7 @@ pub const MIN_R2_SYN_MS: u64 = 180_000;
 pub const DEFAULT_CHALLENGE_LIMIT: u32 = 100;
 /// Minimum time between replies to empty unacceptable segments or challenge
 /// attempts, matching Linux's default `tcp_invalid_ratelimit`.
-pub(crate) const INVALID_RATELIMIT_MS: u64 = 500;
+pub const INVALID_RATELIMIT_MS: u64 = 500;
 /// Linux's default `tcp_fin_timeout`, in milliseconds: how long FIN-WAIT-2
 /// waits for the peer (`TCP_FIN_TIMEOUT`, `include/net/tcp.h`).
 pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;

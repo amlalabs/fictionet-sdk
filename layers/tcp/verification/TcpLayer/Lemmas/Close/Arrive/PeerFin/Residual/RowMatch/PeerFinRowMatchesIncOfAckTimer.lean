@@ -23,6 +23,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.ArriveAckWithGoSenderKept
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Match.CloseGoRecvFields
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Rest.CloseGoReceivedSender
 import TcpLayer.Lemmas.Close.Arrive.Fin.Step.ActiveCloseOfCloseRequested
@@ -397,24 +398,49 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [htk.retrans]
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sackLen hgo
   have owner := htk.orphaned.trans (TcpLayerTopOpenGoRowRecords.ack_go_release_frame env hgo).1
+  have hInvAck : c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at := by
+    have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+      rw [UScalarTy.Usize_numBits_eq]
+      have := env.flight_le
+      rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+    obtain ⟨ack', step', c2', hstep', -, hout, hin2⟩ :=
+      TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
+        (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+        env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+        env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+        (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+        env.cong env.rtt_valid env.rtt_bounded hflight
+    rw [hgo] at hstep'
+    obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+    subst hs1 hs2
+    have hrange : TcpEffect.AckInside c ack' :=
+      TcpEffect.AckInside.of_out hout (by intro h; cases h)
+    exact htk.invalid_ack_at.trans (congrArg (fun rc => rc.invalid_ack_at) (hin2 hrange).recv_cold_kept)
   have hrow : ∀ p, p ∉ peerFinChanged → p.Same c c' := by
     intro p hp
     cases p
     all_goals first
       | exact (hp (by decide)).elim
-      | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hnow', hfin', hiss', hmax', hagr', hends', hnag',
+      | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hInvAck, hnow', hfin', hiss', hmax', hagr', hends', hnag',
           hop', htos', hhop', hkam', hutm', hset', owner, Nat.le_refl, and_self]
   have hlog : ∀ o ∈ peerFinKept, o.Kept (slotRecordId at_ c) l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
     simp only [peerFinKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
-    rcases ho with rfl | rfl
+    rcases ho with rfl | rfl | rfl
     · intro n hn
       rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
       exact Or.inl hn
     · intro t
       change bytesSent (procInc inc (Entry.received x m :: es)).proto t = bytesSent inc.proto t
       rw [hproto]; exact o_bytes t
+    · intro rb' k'
+      change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+          (procInc inc (Entry.received x m :: es)).proto =
+        TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed inc.proto
+      rw [hproto]
+      exact TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x rfl
+        (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h)
   have hrest : ∀ f : Fld, f.Touched peerFinChanged peerFinKept = true →
       f.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)) := by
@@ -428,6 +454,15 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       exact (hmatch0.orphan_release hft notTw (hfin' ▸ hasFin) (owner ▸ released)).append
         (congrArg (·.fin_timeout_ms) hset')
     case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
+    case invalid_ack_sync =>
+      intro _ rb' k'
+      change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+          (procInc inc (Entry.received x m :: es)).proto with
+        | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
+        | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t
+      rw [hproto, TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x rfl
+        (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h), hInvAck]
+      exact hmatch0.invalid_ack_sync hft rb' k'
     case early_last_newest =>
       have hwf := hRows.slot_wf at_ c hslot
       obtain ⟨rs1, hrs1, hnext1, hdone1, hkept1, -, hsa1, -, hq1⟩ := hmatch0.rcv_sync hft hnss

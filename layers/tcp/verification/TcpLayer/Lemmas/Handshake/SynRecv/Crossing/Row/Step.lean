@@ -108,15 +108,17 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
     (hece : c1.ecn.ece_owed = row.ecn.ece_owed)
     (hfin : arrive.Conn.crossing_syn_ack iR iM eR eM c1 sg = ok c')
     (hseg : SegRel sg arv.segment)
-    (hnow : row.now.val ≤ eff.val) (hsr : row.state = .SynReceived)
+    (hnow : row.now.val ≤ eff.val) (heff_far : eff.val < seq.FAR.val)
+    (hsr : row.state = .SynReceived)
     (huna : row.send.una = row.send.iss) (hsa : arv.segment.isSynAck = true) :
     ∃ k : Took, c' = finalRow row eff k ∧
       RowFacts lw row (crossingDecision { row with now := eff } eff.val bytes arv queued) eff k ∧
       ColdMaskSound c' ∧ k.ch.count.val ≤ row.settings.challenge_limit.val ∧ k.ch = c1.challenge := by
   have hch := crossing.row.challenge_le
-  obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
-      c1 = TcpLayerTopDataGeneralClassify.owing (crossingMarked { row with now := eff }) ak ow ch ece cm :=
-    ⟨_, _, _, _, _, crossing.row.eq⟩
+  have hinv_at := crossing.inv_at
+  obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
+      c1 = TcpLayerTopDataGeneralClassify.owing (crossingMarked { row with now := eff }) ak ow ch ece cm invAt :=
+    ⟨_, _, _, _, _, _, crossing.row.eq⟩
   obtain ⟨how, hak⟩ := crossing.owed
   have how' : ow = true := how
   have hak' : ak = true := hak
@@ -133,12 +135,13 @@ theorem finalRow_of (lw : PoolProofs.Lawful iR iM) {row c1 c' : conn.Conn B E} {
     c'.incarnation.agreed.receive_shift, row.incarnation.agreed.stamps, c'.incarnation.agreed.scaling,
     row.incarnation.congestion.mss, row.incarnation.congestion.cwnd,
     row.incarnation.karn.active, row.incarnation.recv_cold.ts_recent_at,
-    c'.incarnation.agreed.ecn, c'.incarnation.ecn.ece_owed⟩
+    c'.incarnation.agreed.ecn, c'.incarnation.ecn.ece_owed, invAt⟩
   refine ⟨k, e, ?_, sound, hch, rfl⟩
   refine ⟨hsr, show row.send.iss.val < row.send.max.val by omega, huna, hnow, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
     ?_, fun hn => eoff (hiff.mpr hn),
     fun hn => ekeep (fun ht => absurd (hiff.mp ht) (by rw [show arv.segment.isNonEcnSetup = false from hn]; simp)),
-    rfl, elim.trans crossing.row.limited⟩
+    rfl, elim.trans crossing.row.limited, hinv_at, rfl, heff_far,
+    ⟨crossing.checks.1, crossing.checks.2, crossing.rst⟩⟩
   obtain ⟨h1, h2, h3⟩ := wkeep
   exact ⟨h1, h2, h3⟩
 
@@ -223,8 +226,12 @@ theorem synRecvCrossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rw [F.eff_eq]; omega
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hsa, -⟩ := crossing_spec_facts hcross
+  have heff_far : eff.val < seq.FAR.val := by
+    have h1 := TcpLayerStepClock.callTime_lt_far now
+    have h2 := hRel.clock_inv.clock_lt_far
+    rw [F.eff_eq]; omega
   obtain ⟨k, rfl, RF, hcold, hch, -⟩ := finalRow_of (bufLaw laws) (bytes := segIn.bytes) (queued := rs.queued)
-    crossing hece hfin hseg hle hsr env.una_iss hsa
+    crossing hece hfin hseg hle heff_far hsr env.una_iss hsa
   have hest := established_false_of_sr env.phase
   have hiu : row.send.iss.val ≤ row.send.una.val := by rw [env.una_iss]
   have hss := hm.snd_sync hft RF.sent

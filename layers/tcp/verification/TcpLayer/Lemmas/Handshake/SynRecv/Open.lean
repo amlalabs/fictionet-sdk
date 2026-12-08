@@ -444,7 +444,7 @@ theorem arrive_ack_syn_received_stage (c : conn.Conn B E) (sg : arrive.Seg)
     ∃ ack : U64, seq.lift_seq c.incarnation.send.una sg.ack = ok ack ∧
       (¬ TcpEffect.AckInside c ack →
         arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
-          ok (.Drop, { c with incarnation.ack_owed := true })) ∧
+          ok (.Drop, TcpEffect.dropBadAckRow c sg)) ∧
       (TcpEffect.AckInside c ack → ack.val ≤ c.incarnation.send.una.val →
         arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
           ok (.Reset (.Reset sg.ack), c)) ∧
@@ -537,7 +537,7 @@ theorem arrive_open_syn_received_returns_of_accept_ack
           (by rw [stateFrame]; exact nextState) (by rw [recv]; exact edge) (by rw [buffer]; exact ring)
           (by rw [recv, buffer, held]; exact early) (by rw [recv]; exact ordered) fit (by omega)
       · exact ⟨.Reset (.Reset seg.ack), c, reject range (by omega), fun h => by cases h⟩
-    · exact ⟨.Drop, { c with incarnation.ack_owed := true }, drop range, fun h => by cases h⟩
+    · exact ⟨.Drop, TcpEffect.dropBadAckRow c seg, drop range, fun h => by cases h⟩
   obtain ⟨reply, row, run⟩ := receives
   rw [select, run, bind_ok, uncurry_apply_pair]
   cases crossing : c.incarnation.send_cold.crossing

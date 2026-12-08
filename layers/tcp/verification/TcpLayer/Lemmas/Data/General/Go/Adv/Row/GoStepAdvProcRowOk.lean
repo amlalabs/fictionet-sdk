@@ -218,7 +218,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       f ≠ .ack_allowance_sync → f ≠ .sent_before → f ≠ .rto_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
       f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
-      f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due →
+      f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due → f ≠ .invalid_ack_sync →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
@@ -772,13 +772,13 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         | exact (hp (by decide)).elim
         | exact (hps rfl).elim
         | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
-            k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2,
+            k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, storageFrame.invalid_ack_at, hNagle, hCubic, hR2,
             hReports, hTos, hHop, hOpened, hProbeAt, owner, Nat.le_refl]
     have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
       simp only [advRowKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
-      rcases ho with rfl | rfl
+      rcases ho with rfl | rfl | rfl
       · intro n hn
         rw [hl', toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
         exact Or.inl hn
@@ -786,6 +786,13 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         change bytesSent (procInc inc (Entry.received x m :: es)).proto t = bytesSent inc.proto t
         rw [← hinc', hproto]
         exact o_bytes t
+      · intro rb' k'
+        change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+            (procInc inc (Entry.received x m :: es)).proto =
+          TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed inc.proto
+        rw [← hinc', hproto]
+        exact TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x hact_x
+          (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h)
     have hrest : ∀ f : Fld, f.Touched advRowChanged advRowKept = true →
         f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
       frame_rest

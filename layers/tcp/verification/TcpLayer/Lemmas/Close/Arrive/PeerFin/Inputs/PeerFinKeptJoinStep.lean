@@ -206,7 +206,7 @@ theorem peerFin_closeWait_dup_step
   have hstorage := TcpLayerArrive.arrive_ack_with_go_receive_storage _ _ _ _ c c2 sg sack sackLen hgo
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, _, _, _, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=
     aogw_go_tail_shape _ _ _ _ c sg bytes sack sackLen ce _ c' c2 hrun hr' hpass hsyn' hack' hgo
-  obtain ⟨hc5shape, -⟩ := pre_text_shape_any (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a hc5b
+  obtain ⟨hc5shape, hc5rc, -⟩ := pre_text_shape_any (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a hc5b
   have hcw5 : c5.state = .CloseWait := by rw [hc5shape]; exact hcw2
   have hrecv5 : c5.recv = c.recv := by rw [hc5shape]; exact hrecv2
   have hrep5 : c5.reports = c.reports := by rw [hc5shape]; exact hrep2
@@ -229,8 +229,10 @@ theorem peerFin_closeWait_dup_step
   have hbuf' : c'.recv_buffer = c.recv_buffer := by rw [hc'shape]; exact hbuf5
   have hearly' : c'.early = c.early := by rw [hc'shape]; exact hearly5
   have htk2 : FinTailKeep c2 c' := by
-    rw [hc'shape]; rw [hc5shape]
-    constructor <;> rfl
+    have hia5 : c5.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at := by
+      change c5.recv_cold.invalid_ack_at = _; rw [hc5rc]
+    rw [hc'shape]
+    constructor <;> first | exact hia5 | (rw [hc5shape])
   obtain ⟨hgen, hends, hncl', hnl', hnow', hdef', hadv'⟩ :=
     peerFin_go_row_fields (bufLaw laws) (runsLaw laws) env hopen hr' hpass hsyn' hack' hgo hrun
       (by rw [hrecv']; exact env.next_lim)

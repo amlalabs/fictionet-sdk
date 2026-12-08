@@ -123,7 +123,11 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
     have relisten (i : Nat) : relistens a (proj (tr.take i)) = relistens a' (proj (tr.take i)) := by
       unfold relistens
       rw [phases i]
-    simpa only [ChallengeThrottleOk, challengeAnswered, phases, relisten] using h44.2.2.1
+    have paced (i : Nat) (t : Nat) :
+        invalidAckPaced (cfgOf secret) a (proj (tr.take i)) t =
+          invalidAckPaced (cfgOf secret) a' (proj (tr.take i)) t :=
+      invalidAckPaced_agreed (cfgOf secret) a a' (TcpLayerTopAgreedSameRttFns.same_take h i) t
+    simpa only [ChallengeThrottleOk, challengeAnswered, phases, relisten, paced] using h44.2.2.1
   · intro fresh pe member
     obtain ⟨pre, entry⟩ := pe
     have hn := TcpLayerTopAgreedSameRttFns.same_pe1 h member

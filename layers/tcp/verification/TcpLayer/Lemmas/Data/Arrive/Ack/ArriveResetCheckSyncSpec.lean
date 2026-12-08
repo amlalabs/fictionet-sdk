@@ -94,31 +94,18 @@ theorem conn_owe_challenge_ack_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) :
     ∃ c', conn.Conn.owe_challenge_ack bR bM eR eM c = ok c' ∧
-      c' = { c with incarnation.ack_owed := c'.incarnation.ack_owed, incarnation.challenge := c'.incarnation.challenge } ∧
+      c' = { c with
+        incarnation.ack_owed := c'.incarnation.ack_owed,
+        incarnation.challenge := c'.incarnation.challenge,
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at } ∧
       (c.incarnation.ack_owed = true → c'.incarnation.ack_owed = true) := by
-  rewrite [conn.Conn.owe_challenge_ack_eq]
-  obtain ⟨diff, hdiff, -⟩ := ok_of_spec (sub0_spec c.now c.incarnation.challenge.window_ms)
-  rw [hdiff, bind_ok]
-  have hpair : ∃ p : U64 × U32,
-      (if (c.incarnation.challenge.count = 0#u32) || (diff >= c.settings.challenge_interval_ms)
-       then ok (c.now, 0#u32)
-       else ok (c.incarnation.challenge.window_ms, c.incarnation.challenge.count)) = ok p := by
-    by_cases hc : (c.incarnation.challenge.count = 0#u32) || (diff >= c.settings.challenge_interval_ms)
-    · simp only [hc, ↓reduceIte]; exact ⟨(c.now, 0#u32), rfl⟩
-    · simp only [hc, ↓reduceIte]; exact ⟨(c.incarnation.challenge.window_ms, c.incarnation.challenge.count), rfl⟩
-  obtain ⟨⟨i1, i2⟩, hpair_eq⟩ := hpair
-  simp only [hpair_eq, bind_ok, uncurry_apply_pair]
-  by_cases hlt : i2 < c.settings.challenge_limit
-  · have hltv : i2.val < c.settings.challenge_limit.val := hlt
-    have hlim : c.settings.challenge_limit.val < 2 ^ 32 := c.settings.challenge_limit.bv.isLt
-    have h1v : (1#u32).val = 1 := rfl
-    obtain ⟨i3, hi3, -⟩ := ok_of_spec (UScalar.add_spec (x := i2) (y := 1#u32) (by rw [u32_max_eq]; omega))
-    simp only [hlt, hi3, ↓reduceIte, bind_ok]
-    exact ⟨{ c with incarnation.ack_owed := true, incarnation.challenge := { window_ms := i1, count := i3 } },
-      rfl, rfl, fun _ => rfl⟩
-  · simp only [hlt, ↓reduceIte]
-    exact ⟨{ c with incarnation.challenge := { window_ms := i1, count := i2 } },
-      rfl, rfl, fun h => h⟩
+  obtain ⟨c', hc', sent, ch, hframe, -⟩ :=
+    TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_spec bR bM eR eM c
+  refine ⟨c', hc', ?_, ?_⟩
+  · rw [hframe]
+  · intro ho
+    rw [hframe]
+    cases sent <;> simp [ho]
 
 theorem conn_enter_time_wait_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

@@ -59,7 +59,7 @@ Through the frame (`TcpLayerTopFrame.rowMatchesInc_frame`): the arrival is of cl
 
 /-- The row parts a non-process arrival on an open row writes: the owed ACK, the Timestamps
 echo and the ECN echo. -/
-def quietRxParts : List Part := [.ackOwed, .tsRecent, .lastAckSent, .ecnState]
+def quietRxParts : List Part := [.ackOwed, .tsRecent, .lastAckSent, .ecnState, .recvColdInvalidAck]
 
 theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -92,7 +92,11 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
           TcpProtoSpec.tsIdleLimitMs < row'.now.val - row'.recv_cold.ts_recent_at.val) ∧
         row'.last_ack_sent.val ≤ row'.recv.next.val ∧
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
-    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true) :
+    (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true)
+    (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t) :
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
     RowMatchesInc lwB lwE (l ++ [ev]) nm row' inc' := by
@@ -365,6 +369,11 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     · have hz := (hm.ack_allowance_sync hft hne_ss0).2.1 hb
       rw [hz]; exact ⟨by decide, (fun h => by cases h), fun _ => Or.inl (by decide)⟩
     · exact ⟨by omega, (fun h => by cases h), fun _ => Or.inl (by omega)⟩
+  case invalid_ack_sync =>
+    dsimp only [Fld.holds, appendOwn_agreed]
+    intro _
+    rw [hp1]
+    exact hinv_sync'
 
 #print axioms rowMatchesInc_snoc_nonProcess_open
 

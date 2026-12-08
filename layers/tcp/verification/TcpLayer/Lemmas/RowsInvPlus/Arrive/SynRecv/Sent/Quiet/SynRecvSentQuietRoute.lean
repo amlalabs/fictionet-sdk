@@ -191,18 +191,29 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hwithheld hcross =>
+  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hwithheld hcross hinv_at =>
     subst hnone
+    have heff_far : eff.val < seq.FAR.val := by
+      have := TcpLayerStepClock.callTime_lt_far now
+      have := hRel.clock_inv.clock_lt_far
+      rw [F.eff_eq]; omega
     have checkedThrottle := TcpLayerTopHandshakeSynRecvArmOtherRx.challengeArrivalOk_openRx
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hchallenge.1 hchallenge.2.1 hchallenge.2.2 (fun hs => (hwithheld hs).2.2)
+      hchallenge.1 hchallenge.2.1 hchallenge.2.2
+      (fun _ hp => by
+        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+          inc.proto ({ row with now := eff } : conn.Conn Bf Rn).now.val = true
+        rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff })
+          hm.invalid_ack_sync hft heff_far config.receive_bytes key rfl]
+        exact hp)
+      (fun hs => (hwithheld hs).2.2)
     exact TcpLayerTopRowsInvPlusArriveSynRecvArms.synRecv_arm_nonProc_taken_plus F hRel hR hRowsPlus
       hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
       act ceHon throttled hact checkedThrottle hrecv hrow hece hreply hcross hsent hgen hsegrel
-      hnotCross hdisc hwithheld
+      hnotCross hdisc hwithheld hinv_at
   | reset hnone hrecv _ _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
@@ -410,7 +421,8 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
       (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent
-      (fun y hy _ _ _ hcs => absurd hcs (by rw [ordinary y hy]; decide)) hgen with
+      (fun y hy _ _ _ hcs => absurd hcs (by rw [ordinary y hy]; decide)) hgen
+      (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega) with
       ⟨classified, -⟩ | crossing
     · exact (synRecv_of_outcome_plus F H hR hRowsPlus hNB hDue hslot
         hsr sendMax hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr

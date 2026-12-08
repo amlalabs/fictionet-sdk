@@ -133,9 +133,11 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
   have hpeer := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph0
   have hrec1 : RowRecords (runsLaw laws) { row with now := eff, owes := ow } inc1 := by
     have heq_row : ({ row with now := eff, owes := ow } : conn.Conn Bf Rn) =
-        owing { row with now := eff } row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask := rfl
+        owing { row with now := eff } row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask
+          row.incarnation.recv_cold.invalid_ack_at := rfl
     rw [heq_row]
     exact rowRecords_synRecv_nonProc eff row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask
+      row.incarnation.recv_cold.invalid_ack_at
       old hsr hle hne hnc rfl hent1 rfl hpeer id (Or.inl rfl) rfl
       (established_false_of_synReceived inc.agreed inc.proto hph0)
   let inc2 := rstInc inc x m tx more
@@ -552,7 +554,7 @@ theorem nonProcExtra_of_unsent_run {M : Type}
       · obtain rfl := a3 hq' (by rw [hsub]; exact hw)
         exact ⟨hece_eq, Or.inl rfl⟩
   | outside _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
-    rw [hrow_eq]; exact ⟨rfl, Or.inl rfl⟩
+    rw [hrow_eq]; exact ⟨by rw [TcpEffect.oowAckRow_frame], Or.inl (by rw [TcpEffect.oowAckRow_frame])⟩
   | syn L W isAcc ls hr hL hW' hacc hls hgo hsyn _ hrow_run =>
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr
     have hss : arv.segment.header.flags.syn = true := by rw [hfl]; exact hsyn

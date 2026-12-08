@@ -28,6 +28,7 @@ public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.user_Conn_syn_ack_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Step
 public import FictionetLayerTcp.Groups.assemble_Runs_add
 public import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp
@@ -147,44 +148,57 @@ def arrive.Conn.arrive_open_general_with
       b2)) && (((lifted_seq = self.incarnation.recv.next) && (b3 || b4)) ||
       ((lifted_seq = i) && b3)))))
     then
+      let (s, synchronized) ←
+        match self.incarnation.state with
+        | conn.State.Closed => ok (conn.State.Closed, false)
+        | conn.State.Listen => ok (conn.State.Listen, false)
+        | conn.State.SynSent => ok (conn.State.SynSent, false)
+        | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+        | conn.State.Established => ok (conn.State.Established, true)
+        | conn.State.FinWait1 => ok (conn.State.FinWait1, true)
+        | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+        | conn.State.CloseWait => ok (conn.State.CloseWait, true)
+        | conn.State.Closing => ok (conn.State.Closing, true)
+        | conn.State.LastAck => ok (conn.State.LastAck, true)
+        | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+      let paced_length ← if b2 && synchronized
+                           then ok 0#u64
+                           else ok length
+      let (b5, self1) ←
+        conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst
+          { self with incarnation := { self.incarnation with state := s } }
+          paced_length
+      let self2 ←
+        if b5
+        then ok self1
+        else
+          ok
+            {
+              self1
+                with
+                incarnation := { self1.incarnation with ack_owed := true },
+                owes := true
+            }
       if b1 && (¬ unsent)
-      then
-        ok (arrive.Reply.None,
-          {
-            self
-              with
-              incarnation := { self.incarnation with ack_owed := true },
-              owes := true
-          })
+      then ok (arrive.Reply.None, self2)
       else
         let i1 ← lift (arrive.SYN ||| arrive.ACK)
         let i2 ← lift (seg.flags &&& i1)
         let i3 ← lift (arrive.SYN ||| arrive.ACK)
-        let self1 ←
+        let self3 ←
           if i2 = i3
           then
             arrive.Conn.crossing_syn_ack_arrived coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  incarnation := { self.incarnation with ack_owed := true },
-                  owes := true
-              } seg
-          else
-            ok
-              {
-                self
-                  with
-                  incarnation := { self.incarnation with ack_owed := true },
-                  owes := true
-              }
-        let self2 ←
+              coreconvertAsMutESliceRunInst self2 seg
+          else ok self2
+        let self4 ←
           arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1 seg.flags seg.seq seg.text
-        ok (arrive.Reply.None, self2)
+            coreconvertAsMutESliceRunInst self3 seg.flags seg.seq seg.text
+        ok (arrive.Reply.None, self4)
     else
       if b2
       then

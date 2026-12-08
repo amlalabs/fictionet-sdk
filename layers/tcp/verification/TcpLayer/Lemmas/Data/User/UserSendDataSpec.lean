@@ -383,7 +383,8 @@ theorem user_consume_cold_spec {B E : Type}
       (c'.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) ∧
       (c'.incarnation.cold_mask.val &&& conn.COLD_IW.val) =
-        (c.incarnation.cold_mask.val &&& conn.COLD_IW.val) := by
+        (c.incarnation.cold_mask.val &&& conn.COLD_IW.val) ∧
+      c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at := by
   have hb_len : (UScalar.cast .U64 c.recv_buffer.len).val = c.recv_buffer.len.val := cast_usize_u64 _
   have hb_fin : (UScalar.cast_fromBool .U64 c.incarnation.recv.fin).val = if c.incarnation.recv.fin then 1 else 0 := by
     cases c.incarnation.recv.fin <;> rfl
@@ -406,16 +407,17 @@ theorem user_consume_cold_spec {B E : Type}
     obtain ⟨c', hc', hc'eq, hdef⟩ := refresh_cold_mask_spec bR bM eR eM
       { c with incarnation.recv_cold := { c.incarnation.recv_cold with consumed := i2, urgent_signaled := false } }
     refine ⟨c', (TcpEffect.consume_cold_effect bR bM eR eM c c').mpr (.past hheld hi2 hge hc'), ?_, hdef, ?_, ?_, ?_, ?_, ?_, (have h := refresh_cold_mask_lim bR bM eR eM _ c' hc'; h),
-      (have h := refresh_cold_mask_iw bR bM eR eM _ c' hc'; h)⟩
+      (have h := refresh_cold_mask_iw bR bM eR eM _ c' hc'; h), ?_⟩
     · rw [hc'eq]
     · rw [hc'eq]; exact hi2_eq
     · rw [hc'eq]
     · rw [hc'eq]
     · rw [hc'eq]; simp [hgev]
     · rw [hc'eq]
+    · rw [hc'eq]
   · have hlt : ¬ c.incarnation.recv.urgent.val ≤ i2.val := hge
     refine ⟨{ c with incarnation.recv_cold := { c.incarnation.recv_cold with consumed := i2 } },
-      (TcpEffect.consume_cold_effect bR bM eR eM c _).mpr (.before hheld hi2 hge), rfl, rfl, hi2_eq, rfl, rfl, ?_, rfl, rfl, rfl⟩
+      (TcpEffect.consume_cold_effect bR bM eR eM c _).mpr (.before hheld hi2 hge), rfl, rfl, hi2_eq, rfl, rfl, ?_, rfl, rfl, rfl, rfl⟩
     simp [hlt]
 
 /-! ## `user.Conn.send_refusal` and `user.Conn.send_data` -/

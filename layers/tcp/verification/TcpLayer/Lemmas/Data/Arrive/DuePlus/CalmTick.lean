@@ -181,7 +181,7 @@ theorem rowRecords_open_calm_tick
     -- here are listed as changed
     refine TcpLayerTopRowReads.RowReads.frame old.2.1
       ([.timersAck, .ackOwed, .recvUnack, .recvNext, .recvEdge, .recvIrs, .recvColdUrgent,
-        .recvColdFin, .opened, .reopenFromTw, .offerTs, .lastAckSent, .sendBuffer] ++
+        .recvColdFin, .recvColdInvalidAck, .opened, .reopenFromTw, .offerTs, .lastAckSent, .sendBuffer] ++
         TcpLayerTopRowReads.unreadParts)
       (by parts_by [stEq, kaEq, prEq, agEq, sendEq, hnow1, scEq, retEq, cgEq, paEq, rfinEq, rtEq, rttEq,
         earlyEq0])

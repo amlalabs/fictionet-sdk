@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
+public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_sub0
@@ -20,6 +21,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.assemble_first_from_loop
+public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
 public import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
 public import FictionetLayerTcp.Groups.seq_le32
 public import FictionetLayerTcp.Groups.assemble_first_hole_loop
@@ -408,8 +410,26 @@ def arrive.Conn.arrive_ack_with
     else seq.sub0 self.incarnation.send.una self.incarnation.send.max_window
   if (ack < low) || (ack > self.incarnation.send.max)
   then
-    ok (arrive.Step.Drop,
-      { self with incarnation := { self.incarnation with ack_owed := true } })
+    let b ← arrive.has seg.flags arrive.SYN
+    let b1 ← arrive.has seg.flags arrive.FIN
+    if ((seg.text > 0#usize) || b) || b1
+    then
+      ok (arrive.Step.Drop,
+        { self with incarnation := { self.incarnation with ack_owed := true } })
+    else
+      let (b2, self1) ←
+        conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self 0#u64
+      if b2
+      then ok (arrive.Step.Drop, self1)
+      else
+        ok (arrive.Step.Drop,
+          {
+            self1
+              with
+              incarnation := { self1.incarnation with ack_owed := true }
+          })
   else
     let (s, syn_received) ←
       match self.incarnation.state with

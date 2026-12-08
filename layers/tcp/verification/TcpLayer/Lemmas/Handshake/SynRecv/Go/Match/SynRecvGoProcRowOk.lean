@@ -3190,6 +3190,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       cases p <;> try exact (hp (by decide)).elim
       case repair => exact k.repair
       case probeAt => exact hProbeAt
+      case recvColdInvalidAck => exact k.invalid_ack_at
       case orphaned => exact k.orphaned) ⟨rfl, rfl⟩
     [] (fun _ h => absurd h List.not_mem_nil) [] (fun _ h => absurd h List.not_mem_nil)
     true (fun _ => hacked) ?_
@@ -3331,6 +3332,17 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       hc'early.1 hc'early.2
   | ka_owed_rxs_due =>
     exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact hes halive
+  | invalid_ack_sync =>
+    intro _ rb' k'
+    have hproto := TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es
+    have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
+    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+        (procInc inc (.received x m :: es)).proto with
+      | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t
+    rw [hproto, TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x hact
+      (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h), k.invalid_ack_at]
+    exact hm.invalid_ack_sync hft rb' k'
   | stream_closed =>
     -- before the arrival the log was never established, so it holds no congestion state
     -- (`CongestionRecordsOk`); the reaction logs at most its first congestion record

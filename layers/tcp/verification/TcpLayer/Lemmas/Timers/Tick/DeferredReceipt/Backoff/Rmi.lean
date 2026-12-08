@@ -345,6 +345,12 @@ theorem deferred_backoff_rmi
       TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm hft hiss huna
     exact hm.stream_closed.backoff (by intro h; cases h)
       (fun _ _ hne _ => absurd heo hne) (fun _ _ hne _ => absurd heo hne)
+  case invalid_ack_sync =>
+    simp only [Fld.holds, appendOwn_agreed, hwf.state, hwf.recv_cold]
+    intro four rb k
+    have hprotoEq : inc'.proto = inc.proto := hproto'
+    rw [hprotoEq]
+    exact hm.invalid_ack_sync four rb k
 
 end UnifiedBranches
 

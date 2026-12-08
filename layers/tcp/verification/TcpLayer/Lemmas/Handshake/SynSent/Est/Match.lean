@@ -57,6 +57,9 @@ theorem synAck_parts_kept {B E : Type}
   case probeAt =>
     show row.incarnation.retrans.probe_at = c.incarnation.retrans.probe_at
     rw [h.retrans]
+  case recvColdInvalidAck =>
+    show row.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at
+    simpa using congrArg conn.RecvCold.invalid_ack_at h.recv_cold_rest
   all_goals
     simp only [Part.Same, conn.Conn.ends, conn.Conn.opened, conn.Conn.ecn, conn.Conn.send,
       conn.Conn.send_cold, conn.Conn.nagle, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,

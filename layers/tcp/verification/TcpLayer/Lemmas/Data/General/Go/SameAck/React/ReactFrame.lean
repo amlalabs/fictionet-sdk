@@ -321,7 +321,7 @@ theorem cw_list {β : Type} (f : List Event → β)
 def reactKept : List Obs :=
   [.names, .live, .owed, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams,
     .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pathRoom, .ackAllowance, .settingsRead, .ackSince, .probeLatch,
-    .newest, .pfx]
+    .newest, .pfx, .invalidAckAt]
 
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly cwndOnly_proj sndState_cwnd txs_cwnd rxs_cwnd) in
 open TcpLayerTopDataGeneralGoAdvRow in
@@ -439,6 +439,10 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     intro y newest
     rwa [TcpLayerTopSackNewest.newestOctet_append_nonrx _ _ _
       (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl)] at newest
+  case invalidAckAt =>
+    intro rb k
+    exact TcpLayerTopInv.invalidAckAt_append_nonReceived (tcpLocalConfigOf rb k) inc.agreed inc.proto (proj es)
+      (fun e he x hx => by obtain ⟨t, rfl⟩ := hws e he; cases hx)
 
 #print axioms react_kept
 

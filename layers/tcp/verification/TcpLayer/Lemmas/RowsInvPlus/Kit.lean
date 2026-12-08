@@ -388,7 +388,7 @@ theorem rowRecords_of_append_finAckOwed {Bf Rn : Type}
         budgetEq sentEq partialEq agreed log quiet limitedEq)
       (by rw [send]) rxtEq resendEq
       ⟨sentEq, sendCold.round_until, sendCold.round_last, partialEq, budgetEq⟩ (by rw [congestion])
-  · refine TcpLayerTopRowReads.RowReads.frame reads ([.timersAck, .recvUnack, .recvColdUrgent, .opened, .ackOwed, .sendBuffer, .timersRetransmit, .rtt, .sendColdLoss] ++ TcpLayerTopRowReads.unreadParts)
+  · refine TcpLayerTopRowReads.RowReads.frame reads ([.timersAck, .recvUnack, .recvColdUrgent, .opened, .ackOwed, .sendBuffer, .timersRetransmit, .rtt, .sendColdLoss, .recvColdInvalidAck] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [state, send, congestion, retrans, sendCold.crossing, agreedRow, ka, probes, answered, recvNext, recvEdge, recvIrs, fromTw, lastAck, offer, tsBytes, tsBytesAt, earlyFin, recvFin, earlyEq])
       ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResentEnd])
       (by xparts_by [retrans, challenge, ece, creditEq, fsaEq])

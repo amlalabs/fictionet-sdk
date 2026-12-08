@@ -286,4 +286,172 @@ theorem rfc9293_table6_switches_accept_and_stay_independent :
   unfold InWindowOkWith InWindowOkFlags
   decide +kernel
 
+/-! ## Invalid-ACK and challenge-ACK pacing profile (`LocalConfig.invalidAckPaceMs`) -/
+
+section InvalidAckPacing
+
+open TcpProtoSpec.Decide
+
+def cfgPace500 : LocalConfig :=
+  { cfg5961 with rfc5961Syn := true, rfc5961Ack := true, invalidAckPaceMs := some 500 }
+
+def openedEv : List Event := proj opened
+
+def rxOow (s : Segment) (n : UInt32) (t : Nat) (act : RxAction) : Rx :=
+  let r := rx s n t act
+  { r with d := { r.d with inWindow := false } }
+
+/-- An out-of-window empty ACK at `t1` answered with an ACK, followed by an
+in-window non-exact `<RST>` at `t2` marked throttled. -/
+def oowThenRst (t1 t2 : Nat) : List (Entry Unit) :=
+  opened ++
+  [.received (rxOow (seg 2050 1001 fAck) 2001 t1 .replyAck) rMore,
+   .received (rx (seg 2005 0 fRst) 2001 t2 .dropSilent true) rMore]
+
+/-- An in-window non-exact `<RST>` at `t1` (answered or count-declined)
+followed by an arrival at `t2`. -/
+def rstPrefix (t1 : Nat) (act : RxAction) (throttled : Bool) : List Event :=
+  openedEv ++ [.received (rx (seg 2005 0 fRst) 2001 t1 act throttled)]
+
+/-- An out-of-window empty ACK at `t1` answered with an ACK. -/
+def oowPrefix (t1 : Nat) : List Event :=
+  openedEv ++ [.received (rxOow (seg 2050 1001 fAck) 2001 t1 .replyAck)]
+
+/-- Shared interval: an out-of-window empty ACK at 100 ms paces an in-window
+non-exact `<RST>` challenge ACK at 599 ms, even when the count limit has not
+been reached (`challengeLimit = 2`). -/
+theorem invalid_ack_pace_oow_paces_rst_challenge_accepted :
+    ChallengeThrottleOk cfgPace500 (ecfgLimit 2) ag (oowThenRst 100 599) := by
+  intro i x m h
+  have hlt := (List.getElem?_eq_some_iff.1 h).1
+  simp only [oowThenRst, opened, List.length_append, List.length_cons, List.length_nil] at hlt
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with hi | hi | hi | hi | hi <;>
+    subst hi <;> simp only [oowThenRst, opened, List.cons_append, List.nil_append,
+      List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+      Entry.received.injEq] at h
+  · obtain ⟨rfl, rfl⟩ := h; decide +kernel
+  · obtain ⟨rfl, rfl⟩ := h; decide +kernel
+  · obtain ⟨rfl, rfl⟩ := h; decide +kernel
+
+/-- Shared interval: an answered `<RST>` challenge ACK at 100 ms paces a
+subsequent out-of-window empty ACK at 599 ms (dropped silently, not answered). -/
+theorem invalid_ack_pace_rst_challenge_paces_oow_accepted :
+    ActionOk cfgPace500 ag (rstPrefix 100 .replyAck false)
+      (rxOow (seg 2050 1001 fAck) 2001 599 .dropSilent) ∧
+    ¬ ActionOk cfgPace500 ag (rstPrefix 100 .replyAck false)
+      (rxOow (seg 2050 1001 fAck) 2001 599 .replyAck) := by
+  decide +kernel
+
+/-- Count-declined challenge attempt still refreshes the shared timestamp:
+with `challengeLimit = 0`, an in-window `<RST>` at 100 ms is throttled by the
+count limit, yet it refreshes `invalidAckAt` so an out-of-window empty ACK at
+599 ms is silently dropped. -/
+theorem invalid_ack_pace_count_declined_challenge_refreshes_accepted :
+    ChallengeThrottleOk cfgPace500 (ecfgLimit 0) ag
+      (opened ++ [.received (rx (seg 2005 0 fRst) 2001 100 .dropSilent true) rMore]) ∧
+    ActionOk cfgPace500 ag (rstPrefix 100 .dropSilent true)
+      (rxOow (seg 2050 1001 fAck) 2001 599 .dropSilent) ∧
+    ¬ ActionOk cfgPace500 ag (rstPrefix 100 .dropSilent true)
+      (rxOow (seg 2050 1001 fAck) 2001 599 .replyAck) := by
+  refine ⟨?_, by decide +kernel, by decide +kernel⟩
+  intro i x m h
+  have hlt := (List.getElem?_eq_some_iff.1 h).1
+  simp only [opened, List.length_append, List.length_cons, List.length_nil] at hlt
+  rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 by omega) with hi | hi | hi | hi <;>
+    subst hi <;> simp only [opened, List.cons_append, List.nil_append,
+      List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+      Entry.received.injEq] at h
+  · obtain ⟨rfl, rfl⟩ := h; decide +kernel
+  · obtain ⟨rfl, rfl⟩ := h; decide +kernel
+
+/-- Exact 500 ms boundary on out-of-window empty ACK: at `100 + 500 = 600` ms
+the pacing window has expired, so the ACK is owed and silent drop is rejected. -/
+theorem invalid_ack_pace_exact_500ms_oow_not_paced :
+    ActionOk cfgPace500 ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fAck) 2001 600 .replyAck) ∧
+    ¬ ActionOk cfgPace500 ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fAck) 2001 600 .dropSilent) := by
+  decide +kernel
+
+/-- Exact 500 ms boundary on challenge ACK: at `100 + 500 = 600` ms the pacing
+interval has expired, so with `challengeLimit = 2` (under count limit)
+withholding is rejected, while with `challengeLimit = 1` over a 1000 ms count
+window the independent RFC 5961 §7 count limit still permits withholding. -/
+theorem invalid_ack_pace_exact_500ms_count_limit_governs :
+    ¬ ChallengeThrottleOk cfgPace500 (ecfgLimit 2) ag (twoRsts 100 600) ∧
+    ChallengeThrottleOk cfgPace500 (ecfgLimit 1) ag (twoRsts 100 600) := by
+  refine ⟨?_, ?_⟩
+  · intro h
+    have := (h 4 _ _ rfl).2 rfl
+    revert this
+    decide +kernel
+  · intro i x m h
+    have hlt := (List.getElem?_eq_some_iff.1 h).1
+    simp only [twoRsts, opened, List.length_append, List.length_cons, List.length_nil] at hlt
+    rcases (show i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 by omega) with hi | hi | hi | hi | hi <;>
+      subst hi <;> simp only [twoRsts, opened, List.cons_append, List.nil_append,
+        List.getElem?_cons_zero, List.getElem?_cons_succ, Option.some.injEq, reduceCtorEq,
+        Entry.received.injEq] at h
+    · obtain ⟨rfl, rfl⟩ := h; decide +kernel
+    · obtain ⟨rfl, rfl⟩ := h; decide +kernel
+    · obtain ⟨rfl, rfl⟩ := h; decide +kernel
+
+/-- Payload and FIN exceptions on the out-of-window path: within 500 ms of an
+unpaced invalid ACK, an out-of-window segment carrying payload text or `<FIN>`
+is still answered with an ACK and may not be dropped silently. -/
+theorem invalid_ack_pace_oow_payload_and_fin_not_paced :
+    ActionOk cfgPace500 ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fAck [1]) 2001 599 .replyAck) ∧
+    ¬ ActionOk cfgPace500 ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fAck [1]) 2001 599 .dropSilent) ∧
+    ActionOk cfgPace500 ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fAckFin) 2001 599 .replyAck) ∧
+    ¬ ActionOk cfgPace500 ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fAckFin) 2001 599 .dropSilent) := by
+  decide +kernel
+
+/-- Bad-ACK path (RFC 5961 §5.2): within 500 ms, a zero-length bad ACK is
+paced (dropped silently), while a bad ACK carrying payload text or `<FIN>` is
+still answered with an ACK. -/
+theorem invalid_ack_pace_bad_ack_and_exceptions :
+    ActionOk cfgPace500 ag (oowPrefix 100)
+      (rx (seg 2001 1050 fAck) 2001 599 .dropSilent) ∧
+    ¬ ActionOk cfgPace500 ag (oowPrefix 100)
+      (rx (seg 2001 1050 fAck) 2001 599 .replyAck) ∧
+    ActionOk cfgPace500 ag (oowPrefix 100)
+      (rx (seg 2001 1050 fAck [1]) 2001 599 .replyAck) ∧
+    ¬ ActionOk cfgPace500 ag (oowPrefix 100)
+      (rx (seg 2001 1050 fAck [1]) 2001 599 .dropSilent) ∧
+    ActionOk cfgPace500 ag (oowPrefix 100)
+      (rx (seg 2001 1050 fAckFin) 2001 599 .replyAck) ∧
+    ¬ ActionOk cfgPace500 ag (oowPrefix 100)
+      (rx (seg 2001 1050 fAckFin) 2001 599 .dropSilent) := by
+  decide +kernel
+
+/-- Synchronized `<SYN>` with payload data on the out-of-window path is paced
+(zero effective pacing length in synchronized non-TIME-WAIT states): silent drop
+is accepted even with `throttled = false` (whereas disabling pacing rejects it),
+and without the RFC 5961 §4.2 challenge disjunct `.replyAck` is rejected. -/
+theorem invalid_ack_pace_synced_oow_syn_with_data_paced :
+    ActionOk cfgPace500 ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fSyn [1]) 2001 599 .dropSilent) ∧
+    ¬ ActionOk { cfgPace500 with invalidAckPaceMs := none } ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fSyn [1]) 2001 599 .dropSilent) ∧
+    ActionOk { cfgPace500 with rfc5961Syn := false } ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fSyn [1]) 2001 599 .dropSilent) ∧
+    ¬ ActionOk { cfgPace500 with rfc5961Syn := false } ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fSyn [1]) 2001 599 .replyAck) := by
+  decide +kernel
+
+/-- Canonical profile unchanged: with `invalidAckPaceMs = none`, a second
+out-of-window empty ACK at 599 ms must still be answered with an ACK. -/
+theorem invalid_ack_pace_disabled_canonical_unchanged :
+    ActionOk cfg5961 ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fAck) 2001 599 .replyAck) ∧
+    ¬ ActionOk cfg5961 ag (oowPrefix 100)
+      (rxOow (seg 2050 1001 fAck) 2001 599 .dropSilent) := by
+  decide +kernel
+
+end InvalidAckPacing
+
 end TcpProtoSpec.TcpSweepWitnesses

@@ -480,6 +480,9 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
             | sent z m =>
               rw [take_snoc_le _ _ (by omega)]; exact hm
             | _ => exact hm
+    case invalid_ack_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .invalid_ack_sync
+      exact fun hft0 rb k => by rw [hinc'_proto]; exact hrm.invalid_ack_sync hft0 rb k
   have hsub_ne : ∀ n, n ≠ nm → subLog n (toHostLog (l ++ es)) = subLog n (toHostLog l) := fun n hne => by
     rw [hthl, TcpLayerTopHandshakeHostLog.subLog_append]; simp [subLog, Ne.symm hne]
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →

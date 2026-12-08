@@ -99,6 +99,7 @@ structure Took where
   tsat : U64
   ecn : conn.Ecn
   ece : Bool
+  invAt : U64
 
 /-- The row the crossing SYN,ACK leaves. -/
 def finalRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U64) (k : Took) : conn.Conn Bf Rn :=
@@ -116,7 +117,7 @@ def finalRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (eff : U64) (k : Took) : con
       congestion := { row.incarnation.congestion with mss := k.cmss, cwnd := k.ccwnd }
       karn := { row.incarnation.karn with active := k.kact }
       ecn := { row.incarnation.ecn with ece_owed := k.ece }
-      recv_cold := { row.incarnation.recv_cold with ts_recent_at := k.tsat }
+      recv_cold := { row.incarnation.recv_cold with ts_recent_at := k.tsat, invalid_ack_at := k.invAt }
       send_cold := { row.incarnation.send_cold with crossing := .Settled } } }
 
 /-- On a SYN,ACK, `crossing_syn_ack`'s ECN test is the RFC 3168 section 6.1.1
@@ -152,6 +153,16 @@ structure RowFacts {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)}
   cwnd_keep : k.ccwnd = row.congestion.cwnd
   /-- The crossing SYN,ACK keeps the `COLD_LIMITED` bit (the marked row's, `refresh_cold_mask`). -/
   limited : k.mask.val &&& conn.COLD_LIMITED.val = row.cold_mask.val &&& conn.COLD_LIMITED.val
+  /-- The invalid-ACK pacing clock update from the crossing SYN,ACK. -/
+  inv_at_eq : k.invAt =
+    if x.d.inWindow && !TcpEffect.invalidAckWithinPace { row with now := eff } then eff
+    else row.incarnation.recv_cold.invalid_ack_at
+  /-- The crossing arrival's timestamp equals `eff` and is strictly below `seq.FAR`. -/
+  xt : x.t = eff.val
+  eff_lt_far : eff.val < seq.FAR.val
+  /-- Past the PAWS and missing-timestamp checks, and no RST. -/
+  checks : x.d.verdict ≠ .rejectSendAck ∧ x.d.verdict ≠ .dropMissingTs ∧
+    x.seg.header.flags.rst = false
 
 section
 variable {Bf Rn : Type}
@@ -160,7 +171,7 @@ variable {Bf Rn : Type}
 
 /-- The parts of the row the step changes. -/
 def crossingChanged : List Part :=
-  [.agreed, .ecnState, .ackOwed, .tsRecent, .recvColdTs, .congestion, .karn, .crossing]
+  [.agreed, .ecnState, .ackOwed, .tsRecent, .recvColdTs, .recvColdInvalidAck, .congestion, .karn, .crossing]
 
 theorem finalRow_parts (row : conn.Conn Bf Rn) (eff : U64) (k : Took) (hnow : row.now.val ≤ eff.val) :
     ∀ p, p ∉ crossingChanged → p.Same row (finalRow row eff k) := by
@@ -188,7 +199,7 @@ theorem crossingNeeds_eq :
         .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .ack_owed_read, .retrans_sync, .probe_at_sync, .last_send_rto, .karn_sync, .crossing_offers,
         .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
-        .unacked_rx_le, .stream_closed] := by
+        .unacked_rx_le, .stream_closed, .invalid_ack_sync] := by
   decide
 
 end

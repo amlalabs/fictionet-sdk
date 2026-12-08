@@ -156,7 +156,11 @@ theorem take_general_silent_drop_step_rel
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
-      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x) :
+      RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
+    (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => row.incarnation.recv_cold.invalid_ack_at.val = t) :
     let r := tcpHostForm config.receive_bytes key
     let ev : CallsEv Msg := .host (.conn (slotRecordId at_ row)
       ⟨some inc.pair, none, .entry (.received x m)⟩)
@@ -215,6 +219,7 @@ theorem take_general_silent_drop_step_rel
     (hece_sync' := by
       rw [TcpLayerTopHandshakeSynSentDropSpec.eceOn_snoc_rx hce hne]
       exact (hm.ecn_sync hft).2.2.2.1)
+    (hinv_sync' := hinv_sync')
   all_goals rfl
 
 #print axioms take_general_silent_drop_step_rel

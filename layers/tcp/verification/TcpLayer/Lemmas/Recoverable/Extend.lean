@@ -440,7 +440,7 @@ theorem actionOk_reopen_facts {cfg : LocalConfig} {a : Agreed} {p : List Event} 
       · exact ⟨htw, hps, hinit, hrst⟩
       · exfalso
         split at hrest
-        · rw [hre] at hrest; cases hrest
+        · split at hrest <;> (rw [hre] at hrest; cases hrest)
         · split at hrest
           · rw [hre] at hrest; cases hrest
           · split at hrest
@@ -450,7 +450,7 @@ theorem actionOk_reopen_facts {cfg : LocalConfig} {a : Agreed} {p : List Event} 
               · split at hrest
                 · exact hns _ hrest hre
                 · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3⟩
-                  · split at h1 <;> (rw [hre] at h1; cases h1)
+                  · split at h1 <;> (try split at h1) <;> (rw [hre] at h1; cases h1)
                   · exact hnc _ h2 hre
                   · exact hns _ h3 hre
 

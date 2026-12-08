@@ -422,7 +422,7 @@ structure TxQuiet (a : Agreed) (p : List Event) (x : Tx) : Prop where
 def txKept : List Obs :=
   [.closures, .live, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd, .streams, .rcv, .sentAcks,
     .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance, .karnF, .settingsRead, .probeLatch,
-    .newest]
+    .newest, .invalidAckAt]
 
 /-- A reset of `TxQuiet` keeps every group in `txKept`. -/
 theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Tx}
@@ -537,6 +537,10 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
       rcases hpm with h | h <;> cases h
   case ackAllowance =>
     exact TcpLayerTopHandshakeSynRecvRstObs.ackAllowance_snoc_quiet inc.agreed inc.proto x hq
+  case invalidAckAt =>
+    intro rb k
+    exact TcpProtoSpec.invalidAckAt_snoc_nonReceived (tcpLocalConfigOf rb k) inc.agreed inc.proto
+      (.sent x) (fun _ h => by cases h)
 
 /-- A host event of record `nm` that is not an OPEN. -/
 def NonOpenOf (nm : Nat) (he : HostEv Msg) : Prop :=

@@ -148,6 +148,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestLoop
+import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
@@ -370,7 +371,8 @@ def noRuns : assemble.Runs (Slice assemble.Run) :=
 def defRecvCold : conn.RecvCold :=
   { consumed := 0#u64, urgent_signaled := false, early_fin := 0#u64,
     early_last := 0#usize, ts_recent_at := 0#u64,
-    sack_recent := Array.repeat 4#usize 0#u64, sack_recent_len := 0#usize }
+    sack_recent := Array.repeat 4#usize 0#u64, sack_recent_len := 0#usize,
+    invalid_ack_at := seq.FAR }
 def defCubic : congestion.Cubic :=
   { w_max := 0#u64, cwnd_prior := 0#u64, cwnd_epoch := 0#u64, w_est := 0#u64,
     k_ms := 0#u64, t_epoch := 0#u64, epoch_active := false, fast_convergence := false,
@@ -490,29 +492,30 @@ theorem arrive_open_refuses {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     have hpaws : arrive.Conn.paws_rejects iR iM eR eM c sg = ok false := by
       rw [TcpLayerArrive.paws_rejects_eq, hrst, hstam]
       rfl
-    have checks : TcpEffect.OpenChecks iR iM eR eM c sg
-        ⟨false, L, false, W, false, p, (TcpProtoSpec.Flags.ofNat sg.flags.val).syn,
-          (TcpProtoSpec.Flags.ofNat sg.flags.val).ack, false⟩ :=
+    let r : TcpEffect.OpenReads :=
+      ⟨false, L, false, W, false, p, (TcpProtoSpec.Flags.ofNat sg.flags.val).syn,
+        (TcpProtoSpec.Flags.ofNat sg.flags.val).ack, false⟩
+    have checks : TcpEffect.OpenChecks iR iM eR eM c sg r :=
       ⟨(by rw [TcpLayerArrive.has_rst, hrst]), huns,
         hL, hpaws, hW, hacc, hp, TcpLayerArrive.has_syn _, TcpLayerArrive.has_ack _,
         (by rw [TcpLayerArrive.has_urg, hurg])⟩
-    have rejected : (⟨false, L, false, W, false, p, (TcpProtoSpec.Flags.ofNat sg.flags.val).syn,
-        (TcpProtoSpec.Flags.ofNat sg.flags.val).ack, false⟩ : TcpEffect.OpenReads).rejected
-          c.incarnation.recv.next = true := by
-      simp [TcpEffect.OpenReads.rejected, TcpEffect.OpenReads.pawsHit,
+    have rejected : r.rejected c.incarnation.recv.next = true := by
+      simp [r, TcpEffect.OpenReads.rejected, TcpEffect.OpenReads.pawsHit,
         TcpEffect.OpenReads.zeroWindow, hne0, hne1]
-    let challenge : conn.Conn B E := TcpEffect.ackOwed c
-    have same : arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg = ok challenge := by
-      unfold arrive.Conn.crossing_syn_ack_arrived
-      have hchst : challenge.incarnation.state = .Established := hst
-      rw [hchst]
-      simp [challenge, TcpEffect.ackOwed, hst]
-    have tw := time_wait_again_est iR iM eR eM challenge sg.flags sg.seq sg.text hst
+    let pRes := TcpEffect.invalidAckPacedRow c (r.pacedLength c.incarnation.state)
+    let challenge : conn.Conn B E := if pRes.1 then pRes.2 else TcpEffect.ackOwed pRes.2
+    have hch_st : challenge.incarnation.state = .Established := by
+      dsimp only [challenge, pRes, TcpEffect.invalidAckPacedRow, TcpEffect.ackOwed]
+      split <;> (try split) <;> exact hst
+    have same : arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg = ok challenge :=
+      TcpLayerArrive.crossing_arrived_inactive iR iM eR eM challenge sg (Or.inl (by rw [hch_st]; intro h; cases h))
+    have tw := time_wait_again_est iR iM eR eM challenge sg.flags sg.seq sg.text hch_st
     refine ⟨.None, challenge, (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes _ _
       false _ _).mpr ?_⟩
+    have pacing := TcpEffect.invalid_ack_paced_eq iR iM eR eM c (r.pacedLength c.incarnation.state)
     by_cases mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
-    · exact .unacceptable checks rejected rfl (.crossing rfl mask same tw)
-    · exact .unacceptable checks rejected rfl (.outside rfl mask tw)
+    · exact .unacceptable checks rejected pacing rfl (.crossing rfl mask same tw)
+    · exact .unacceptable checks rejected pacing rfl (.outside rfl mask tw)
   unfold arrive.Conn.arrive_open
   rw [hst]
   simp only [lift, bind_ok, uncurry_apply_pair]
@@ -629,11 +632,20 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
       (fun h => by cases h) rfl).2.1 (by decide +kernel) (by decide)
       (fun hz => by rcases hz.2.2.1 with ⟨h0, _⟩ | ⟨h0, _⟩ <;> (revert h0; decide))
     have h2 := h.2.2 (fun x => by have := x.1; simp [row] at this)
-    have hcr : arrive.Conn.crossing_syn_ack_arrived asRef asMut asRefRuns asMutRuns
-        { row with incarnation := { row.incarnation with ack_owed := true }, owes := true } sg =
-        ok { row with incarnation := { row.incarnation with ack_owed := true }, owes := true } := by
-      unfold arrive.Conn.crossing_syn_ack_arrived; simp [row]
-    simp only [hcr, ite_self] at h2
+    have hpacedF : decide (row.incarnation.recv_cold.invalid_ack_at.val ≤ row.now.val ∧
+        row.now.val - row.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val) = false := by
+      simp [row, defRecvCold, seq.FAR_val]
+    simp only [hpacedF, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at h2
+    have hcr : ∀ c0 : conn.Conn (Slice U8) (Slice assemble.Run),
+        c0.incarnation.state ≠ .SynReceived →
+        arrive.Conn.crossing_syn_ack_arrived asRef asMut asRefRuns asMutRuns c0 sg = ok c0 :=
+      fun c0 hns => TcpLayerArrive.crossing_arrived_inactive asRef asMut asRefRuns asMutRuns c0 sg (Or.inl hns)
+    have hst0 : ∀ b : Bool,
+        ({ (if b = true then { row with incarnation.recv_cold.invalid_ack_at := row.now } else row) with
+          incarnation.ack_owed := true, owes := true } :
+          conn.Conn (Slice U8) (Slice assemble.Run)).incarnation.state ≠ .SynReceived := by
+      intro b; cases b <;> (intro h; simp [row] at h)
+    rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
   (pin := 17442086551452778057)
@@ -3247,19 +3259,31 @@ def chalThrottledRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
         challenge_limit := 100#u32,
         challenge_interval_ms := 1000#u64 } }
 
+def chalThrottledRowAfter : conn.Conn (Slice U8) (Slice assemble.Run) :=
+  { chalThrottledRow with
+    incarnation.recv_cold.invalid_ack_at := chalThrottledRow.now }
+
 theorem owe_challenge_throttled_wit :
-    conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns chalThrottledRow = ok chalThrottledRow := by
-  rewrite [conn.Conn.owe_challenge_ack_eq]; simp only [TcpEffect.sub0_eq]
-  simp only [bind_ok]
-  rw [sat_sub_u64_eq chalThrottledRow.now chalThrottledRow.incarnation.challenge.window_ms 400#u64 (by decide)]
-  rw [ite_eq_right (show ¬ ((decide (chalThrottledRow.incarnation.challenge.count = 0#u32) ||
-    decide (400#u64 ≥ chalThrottledRow.settings.challenge_interval_ms)) = true) from by decide)]
-  simp only [bind_ok, uncurry_apply_pair]
-  rw [ite_eq_right (show ¬ (chalThrottledRow.incarnation.challenge.count < chalThrottledRow.settings.challenge_limit) from by decide)]
+    conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns chalThrottledRow =
+      ok chalThrottledRowAfter := by
+  rw [TcpEffect.owe_challenge_ack_eq]
+  congr 1
+  have hp : TcpEffect.invalidAckWithinPace chalThrottledRow = false := by
+    unfold TcpEffect.invalidAckWithinPace
+    simp [chalThrottledRow, row, defRecvCold, seq.FAR_val]
+  have hr : TcpEffect.challengeWindowRolls chalThrottledRow = false := by
+    unfold TcpEffect.challengeWindowRolls
+    simp [chalThrottledRow]
+  unfold TcpEffect.oweChallengeAckRow
+  rw [hp]
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  unfold TcpEffect.challengeEffWindow TcpEffect.challengeEffCountU32
+  rw [hr]
+  simp [chalThrottledRow, chalThrottledRowAfter]
 
 #rfc_acceptance TcpLayerTier1.owe_challenge_ack_rfc
-  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, chalThrottledRow, chalThrottledRow,
-    owe_challenge_throttled_wit, trivial⟩)
+  (witness := ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, chalThrottledRow,
+    chalThrottledRowAfter, owe_challenge_throttled_wit, trivial⟩)
   (mutant conn.Conn.owe_challenge_ack := fun _ _ _ _ c =>
     ok { c with
          incarnation :=
@@ -3275,7 +3299,12 @@ theorem owe_challenge_throttled_wit :
             ack_owed := true,
             challenge := { chalThrottledRow.incarnation.challenge with
               count := core.num.U32.saturating_add chalThrottledRow.incarnation.challenge.count 1#u32 } } }
-    have h := (claim asRef asMut asRefRuns asMutRuns chalThrottledRow cBad rfl).2.2.1 (by simp [chalThrottledRow])
+    have hp : decide (chalThrottledRow.incarnation.recv_cold.invalid_ack_at.val ≤ chalThrottledRow.now.val ∧
+        chalThrottledRow.now.val - chalThrottledRow.incarnation.recv_cold.invalid_ack_at.val <
+          conn.INVALID_RATELIMIT_MS.val) = false := by
+      simp [chalThrottledRow, row, defRecvCold, seq.FAR_val]
+    have h := ((claim asRef asMut asRefRuns asMutRuns chalThrottledRow cBad rfl).2.1 hp).2.2.2
+      (by simp [chalThrottledRow])
     have ha := h.1
     simp [cBad, chalThrottledRow] at ha)
   (pin := 13479919993055126475)
@@ -4010,15 +4039,8 @@ theorem reset_tw_ok :
     (.timeWait rfl rfl hasSaved step)
 
 theorem owe_chal_tw_ok :
-    ∃ c_chal, conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns twSavedRow = ok c_chal := by
-  rewrite [conn.Conn.owe_challenge_ack_eq]; simp only [TcpEffect.sub0_eq]
-  simp only [bind_ok]
-  rw [sat_sub_u64_eq twSavedRow.now twSavedRow.incarnation.challenge.window_ms 0#u64 (by decide)]
-  rw [ite_eq_left (show (decide (twSavedRow.incarnation.challenge.count = 0#u32) ||
-    decide (0#u64 ≥ twSavedRow.settings.challenge_interval_ms)) = true from by decide)]
-  simp only [bind_ok, uncurry_apply_pair]
-  rw [ite_eq_right (show ¬ (0#u32 < twSavedRow.settings.challenge_limit) from by decide)]
-  exact ⟨_, rfl⟩
+    ∃ c_chal, conn.Conn.owe_challenge_ack asRef asMut asRefRuns asMutRuns twSavedRow = ok c_chal :=
+  ⟨_, TcpEffect.owe_challenge_ack_eq asRef asMut asRefRuns asMutRuns twSavedRow⟩
 
 #rfc_acceptance TcpLayerTier1.challenge_ack_and_tw_reopen_rfc
   (witness := by

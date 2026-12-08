@@ -75,8 +75,9 @@ def goSliceChanged : List TcpLayerTopFrame.Part :=
     .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard, .keepAliveFrom,
     .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing, .resend, .recvColdLast]
 
-/-- The groups of log observers a same-ACK receive keeps: the record names and the bytes sent. -/
-def goSliceKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
+/-- The groups of log observers a same-ACK receive keeps: the record names, the bytes sent,
+and the invalid-ACK pacing clock. -/
+def goSliceKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .invalidAckAt]
 
 open TcpLayerTopFrame in
 /-- One field of the frame theorem (`rowMatchesInc_frame`): a field that reads no changed part
@@ -104,14 +105,15 @@ theorem goSlice_parts_same {Bf Rn : Type} {c c' : conn.Conn Bf Rn}
     (fin : c'.send.fin = c.send.fin) (settings : c'.settings = c.settings)
     (owner : c'.orphaned = c.orphaned)
     (repair : c'.congestion.repair = c.congestion.repair)
-    (probeAt : c'.retrans.probe_at = c.retrans.probe_at) :
+    (probeAt : c'.retrans.probe_at = c.retrans.probe_at)
+    (invAck : c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at) :
     ∀ p, p ∉ goSliceChanged → p.Same c c' := by
   intro p hp
   cases p
   all_goals first
     | exact (hp (by decide)).elim
     | simp only [TcpLayerTopFrame.Part.Same, st, ends, now, agr, iss, max, fin, settings, repair,
-        probeAt, owner, Nat.le_refl, and_self]
+        probeAt, invAck, owner, Nat.le_refl]
 
 #print axioms goSlice_parts_same
 

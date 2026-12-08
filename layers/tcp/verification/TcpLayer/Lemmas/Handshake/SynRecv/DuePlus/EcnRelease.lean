@@ -336,7 +336,7 @@ theorem rowRecords_synRecv_ecn_release
               hpre.diff, ite_eq_right (by rw [hunaMax]; exact Nat.lt_irrefl _)])
         hag hent (fun _ h => by cases h) }
   have hReads1 : RowReads row1 inc' := by
-    refine TcpLayerTopRowReads.RowReads.frame old.2.1 ([.timersAck, .timersRetransmit, .ackOwed, .opened, .sendBuffer, .recvColdUrgent, .recvColdFin, .offerTs] ++ TcpLayerTopRowReads.unreadParts)
+    refine TcpLayerTopRowReads.RowReads.frame old.2.1 ([.timersAck, .timersRetransmit, .ackOwed, .opened, .sendBuffer, .recvColdUrgent, .recvColdFin, .recvColdInvalidAck, .offerTs] ++ TcpLayerTopRowReads.unreadParts)
       (by parts_by [hstate, hsend, hretrans, hcong, hrtt, hsendCold, hagRow, hka_ms, hprobes, hpans, hrecv, hreopen, hlas, hearly])
       ([.isn, .ecnHold, .reducedUntil, .persist])
       (by xparts_by [hretrans, hchal, hsendCold, hece, hres1])

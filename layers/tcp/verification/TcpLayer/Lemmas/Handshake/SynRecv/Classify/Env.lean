@@ -137,6 +137,13 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   snd_max_wnd : (sndState a p).maxWnd = c.send.max_window.val
   /-- `RowMatchesInc.snd_sync` with SND.UNA = ISS: our SYN is not acknowledged. -/
   syn_unacked : (sndState a p).synAcked = false
+  /-- Our SYN has been sent. -/
+  our_syns : (ourSyns p).isEmpty = false
+  /-- `RowMatchesInc.invalid_ack_sync`. -/
+  invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
+    | none => c.incarnation.recv_cold.invalid_ack_at = seq.FAR
+    | some t => c.incarnation.recv_cold.invalid_ack_at.val = t
 
 /-- How a run of `arrive_open_general_with` on a `SYN-RECEIVED` row ended, with
 its reply. -/
@@ -160,6 +167,13 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
         ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
           challenged.incarnation.ack_owed = false)
       (hcross : crossingSynAck p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
+      (hinv_at : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
+        c'.incarnation.recv_cold.invalid_ack_at =
+          if invalidAckPaceEligible (tcpLocalConfigOf rb' key') a p
+              (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) &&
+              !TcpEffect.invalidAckWithinPace c then
+            c.now
+          else c.incarnation.recv_cold.invalid_ack_at)
   /-- An <RST> at RCV.NXT on a row that does not go back to LISTEN (opened
   actively, or the user has called CLOSE): the connection is reset. -/
   | reset

@@ -176,7 +176,7 @@ theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
     s65, ⟨savedReduced, savedReductionCeiling, savedMarker⟩, s67, _, _, _, s70, s71,
     nagle, cubic, r2, user, keep, keepMs, reports, tos,
     ttl, passive, _, _, hphase, hsynAcked, hackedAll, hsent, hmss, _, _, _, _, hsyns2, _, _,
-    savedUna, _, savedFin, savedAck, savedAllowance, savedAcked, savedProbes, savedKarn, savedEnds, savedNative, savedSynAckTs, savedClosed⟩ := hsv
+    savedUna, _, savedFin, savedAck, savedAllowance, savedAcked, savedProbes, savedKarn, savedEnds, savedNative, savedSynAckTs, savedClosed, savedInvalidAck⟩ := hsv
   have howed : owedReplies prev.agreed prev.proto.dropLast = [] := s7
   have hsyns := fun h => (hsyns2 h).1
   have hP : (resumedNext prev inc).proto = prev.proto.dropLast := resumedNext_proto prev inc y my hlast
@@ -599,6 +599,11 @@ theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
     exact fun _ h => by
       change sv.keep_alive_owed = conn.KeepAlive.Owed at h
       rw [savedNative.probe_clear] at h; cases h
+  case invalid_ack_sync =>
+    dsimp only [TcpLayerTopFrame.Fld.holds]
+    intro _ rb k
+    rw [hA, hP]
+    exact savedInvalidAck rb k
 
 #print axioms restoredRow_match
 

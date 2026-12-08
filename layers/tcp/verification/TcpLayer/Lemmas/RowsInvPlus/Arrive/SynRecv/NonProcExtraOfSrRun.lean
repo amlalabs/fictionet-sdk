@@ -228,7 +228,8 @@ theorem nonProcExtra_of_sr_run {M : Type}
       have hprej := TcpLayerTopDataGeneralRxBridge.pawsRejects_eq c hseg
       by_cases hp : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg = true
       · obtain ⟨_, rfl⟩ := hpaws_case hp
-        exact ⟨rfl, Or.inl rfl⟩
+        exact ⟨by dsimp only [conn.Conn.ecn]; rw [TcpEffect.oowAckRow_frame],
+          Or.inl (by dsimp only [conn.Conn.challenge]; rw [TcpEffect.oowAckRow_frame])⟩
       · have hp' : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg = false := Bool.eq_false_iff.mpr hp
         have hrej : rxPawsRej c arv.segment = false := by rw [← hprej]; exact hp'
         have hv1 : x.d.verdict ≠ .rejectSendAck := by
@@ -377,7 +378,8 @@ theorem nonProcExtra_of_sr_run {M : Type}
                 rw [hout_eq] at hstep
                 obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hstep)
                 obtain ⟨_, rfl⟩ := hng nofun
-                exact ⟨rfl, Or.inl rfl⟩
+                exact ⟨by dsimp only [conn.Conn.ecn]; rw [TcpEffect.dropBadAckRow_frame],
+                  Or.inl (by dsimp only [conn.Conn.challenge]; rw [TcpEffect.dropBadAckRow_frame])⟩
             · have hack' : (Flags.ofNat sg.flags.val).ack = false := Bool.eq_false_iff.mpr hack
               obtain ⟨_, rfl⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_no_ack iR iM eR eM c sg bytes
                 sack sack_len ce .None c' c hgen hr' hunsent hpass hpost hack'
@@ -386,29 +388,42 @@ theorem nonProcExtra_of_sr_run {M : Type}
             ⟨Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inl h0)),
              Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inr h0))⟩
           obtain ⟨_, crossed, hcrossed, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
-          let challenge : conn.Conn B E := { c with owes := true, incarnation.ack_owed := true }
+          let challenge : conn.Conn B E := TcpEffect.oowAckRow c
+            (if ((Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state) = true then 0#u64 else L)
+          have hch_frame := TcpEffect.oowAckRow_frame c
+            (if ((Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state) = true then 0#u64 else L)
+          change challenge = _ at hch_frame
           by_cases quiet : crossed = challenge
           · rw [quiet] at htwa
+            have hB2_ch : challenge.recv.next.val < 2 ^ 62 := by
+              change challenge.incarnation.recv.next.val < 2 ^ 62; rw [hch_frame]; exact hB2
             obtain ⟨-, htw2⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM challenge c'
-              sg.flags sg.seq sg.text hB2 htwa
-            rw [htw2 (fun hh => hntw hh.1)]
-            exact ⟨rfl, Or.inl rfl⟩
+              sg.flags sg.seq sg.text hB2_ch htwa
+            rw [htw2 (fun hh => hntw (by have h1 := hh.1; rw [hch_frame] at h1; exact h1))]
+            exact ⟨by change challenge.incarnation.ecn.ece_owed = _; rw [hch_frame],
+              Or.inl (by change challenge.incarnation.challenge = _; rw [hch_frame])⟩
           · have mask : sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) := by
               by_contra missing; simp only [missing, ↓reduceIte] at hcrossed
               exact quiet (ok_inj hcrossed).symm
             simp only [mask, ↓reduceIte] at hcrossed
             have bound : challenge.incarnation.send.iss.val < 2 ^ 62 := by
-              change c.send.iss.val < 2 ^ 62; rw [← env.una_iss]; exact hU2
+              rw [hch_frame]; change c.send.iss.val < 2 ^ 62; rw [← env.una_iss]; exact hU2
             obtain ⟨observed, run, guard⟩ :=
               TcpLayerArrive.crossing_arrived_run iR iM eR eM challenge sg bound
             obtain rfl := ok_inj (run.symm.trans hcrossed)
             rcases guard with unchanged | ⟨_, _, _, _, _, _, _, shape⟩
             · exact (quiet unchanged).elim
-            have recvBound : observed.recv.next.val < 2 ^ 62 := by rw [shape]; exact hB2
+            have recvBound : observed.recv.next.val < 2 ^ 62 := by
+              rw [shape]; change challenge.incarnation.recv.next.val < 2 ^ 62; rw [hch_frame]; exact hB2
             obtain ⟨_, unchanged⟩ := TcpLayerArrive.time_wait_again_eq iR iM eR eM
               observed c' sg.flags sg.seq sg.text recvBound htwa
-            rw [unchanged (fun rejected => hntw (by simpa only [shape, challenge] using rejected.1)), shape]
-            exact ⟨rfl, Or.inl rfl⟩
+            rw [unchanged (fun rejected => hntw (by
+              have hst := rejected.1
+              rw [shape] at hst
+              change challenge.incarnation.state = _ at hst
+              rw [hch_frame] at hst; exact hst)), shape]
+            exact ⟨by change challenge.incarnation.ecn.ece_owed = _; rw [hch_frame],
+              Or.inl (by change challenge.incarnation.challenge = _; rw [hch_frame])⟩
 
 end NonProcNativeExtra
 

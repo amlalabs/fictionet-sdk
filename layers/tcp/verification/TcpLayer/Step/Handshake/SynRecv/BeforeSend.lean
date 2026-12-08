@@ -37,7 +37,7 @@ def beforeSendAck {B E : Type} (row : conn.Conn B E) (segment : arrive.Seg) (ack
   if row.incarnation.send.una.val - row.incarnation.send.max_window.val ≤ ack.val ∧ ack.val ≤ row.incarnation.send.una.val then
     (.Reset (.Reset segment.ack), row)
   else
-    (.Drop, { row with incarnation.ack_owed := true })
+    (.Drop, TcpEffect.dropBadAckRow row segment)
 
 /-- The ACK stage completes before any local SYN was sent, using the actual
 lifted wire ACK. No ACK can advance SND.UNA while SND.MAX equals SND.ISS. -/

@@ -598,6 +598,25 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
       show (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) = true
       rw [noProbe hz]
       exact hect
+  case invalid_ack_sync =>
+    intro _ rb k
+    have protoAfter : (Inc.appendOwn inc (es.map Ev.entry)).proto =
+        cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) clk.val inc.proto := by
+      change proj (entries (Inc.appendOwn inc (es.map Ev.entry)).log) = _
+      rw [appendOwn_entries, entries_map_entry]
+      exact proj_backoff (entries inc.log) clk.val (rtoCong inc r row.congestion)
+        (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk)
+    have invKept : row.incarnation.recv_cold.invalid_ack_at = r.incarnation.recv_cold.invalid_ack_at :=
+      unchanged .recvColdInvalidAck (by decide)
+    rw [appendOwn_agreed, protoAfter, invKept]
+    cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto)
+    · exact hrm.invalid_ack_sync four rb k
+    · change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed
+          (inc.proto ++ [.cwndReduced clk.val]) with
+        | none => r.incarnation.recv_cold.invalid_ack_at = seq.FAR
+        | some t => r.incarnation.recv_cold.invalid_ack_at.val = t
+      rw [TcpProtoSpec.invalidAckAt_snoc_nonReceived _ _ _ _ (by intro _ h; cases h)]
+      exact hrm.invalid_ack_sync four rb k
 
 /-- The actual arrival tick preserves the host relation on a live timeout.
 The same prefix carries the resend marks, and the expiry rewinds the cursor. -/

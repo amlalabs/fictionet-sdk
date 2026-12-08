@@ -32,13 +32,16 @@ def conn.RecvCold.Insts.CoreCmpPartialEqRecvCold.eq
       then
         if self.early_fin = other.early_fin
         then
-          if self.early_last = other.early_last
+          if self.invalid_ack_at = other.invalid_ack_at
           then
-            let b ←
-              core.array.equality.PartialEqArray.eq core.cmp.PartialEqU64
-                self.sack_recent other.sack_recent
-            if b
-            then ok (self.sack_recent_len = other.sack_recent_len)
+            if self.early_last = other.early_last
+            then
+              let b ←
+                core.array.equality.PartialEqArray.eq core.cmp.PartialEqU64
+                  self.sack_recent other.sack_recent
+              if b
+              then ok (self.sack_recent_len = other.sack_recent_len)
+              else ok false
             else ok false
           else ok false
         else ok false

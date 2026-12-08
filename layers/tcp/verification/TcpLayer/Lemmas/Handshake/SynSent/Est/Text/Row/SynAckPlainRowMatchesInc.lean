@@ -356,6 +356,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     (hrt : after.timers.retransmit = offered.timers.retransmit)
     (hts : after.recv_cold.ts_recent_at = offered.recv_cold.ts_recent_at)
     (hef : after.recv_cold.early_fin = offered.recv_cold.early_fin)
+    (hinv : after.recv_cold.invalid_ack_at = offered.recv_cold.invalid_ack_at)
     -- the urgent pointer (`v` octets past SEG.SEQ + 1)
     {v : Nat}
     (hupv : rcvUpOffset a' (inc.proto ++ [.received x]) = some v)
@@ -402,7 +403,7 @@ theorem synAck_urg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
       f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg))
     (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
     RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) := by
-  have hsame := urg_part_same hA hrt hts hef
+  have hsame := urg_part_same hA hrt hts hef hinv
   have fr : ∀ f : Fld, (∀ p ∈ f.rowReads, p ∉ urgChanged) →
       f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg) →
       f.holds lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg) :=

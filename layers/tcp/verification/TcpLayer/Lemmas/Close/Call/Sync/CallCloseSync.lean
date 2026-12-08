@@ -1194,6 +1194,10 @@ theorem close_sync_transition
             rw [hinc1_proto]; unfold rxs; rw [List.filterMap_append]; simp [Event.rx?]
           rwa [hrxs] at hr
         exact le_trans (hm.ka_owed_rxs_due hft_r ho hmu hpu r hr') hX.1
+    case invalid_ack_sync =>
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .invalid_ack_sync
+      exact TcpLayerTopInv.invalidAckSync_of_nonReceived hm.invalid_ack_sync (fun _ => hft_r)
+        (by rw [hr1_eq']) rfl hinc1_proto (fun _ h => by cases h)
   have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 :=
     slotWf_close_queued hwfI hft_r hr1_eq' hfin_none hst1_ne_cl hst1_cases hX.1 hgen1
       (by rw [show slotRecordId nm.row r1 = nmId from by show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1], hcs'_nm]; simp)

@@ -90,4 +90,10 @@ theorem conn.TCP_KEEPALIVE_PROBES_eq : conn.TCP_KEEPALIVE_PROBES = 9#u8 := by
 theorem conn.TCP_KEEPALIVE_PROBES_val : conn.TCP_KEEPALIVE_PROBES.val = 9 := by
   rw [conn.TCP_KEEPALIVE_PROBES_eq]; rfl
 
+theorem conn.INVALID_RATELIMIT_MS_eq : conn.INVALID_RATELIMIT_MS = 500#u64 := by
+  unfold conn.INVALID_RATELIMIT_MS; rfl
+
+theorem conn.INVALID_RATELIMIT_MS_val : conn.INVALID_RATELIMIT_MS.val = 500 := by
+  rw [conn.INVALID_RATELIMIT_MS_eq]; rfl
+
 end fictionet_layer_tcp

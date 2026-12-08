@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.InRange
+import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Arrive.ArriveAckWith
@@ -309,7 +310,7 @@ theorem arrive_ack_with_sync_total_detail_spec
       seq.lift_seq c.send.una seg.ack = ok ack ∧
       -- Out-of-range ACK
       (¬ TcpEffect.AckInside c ack →
-        step = .Drop ∧ c' = { c with incarnation.ack_owed := true }) ∧
+        step = .Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (TcpEffect.AckInside c ack →
         AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
@@ -421,10 +422,14 @@ theorem arrive_ack_with_sync_total_detail_spec
   by_cases hoor : ¬ TcpEffect.AckInside c ack
   · have hoor_p : ack.val < TcpEffect.ackLow c ∨ c.send.max.val < ack.val := by
       by_contra hn; exact hoor ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
-    refine ⟨ack, .Drop, { c with incarnation.ack_owed := true }, ?_, hack,
-      fun _ => ⟨rfl, rfl⟩, (fun h => absurd h hoor), (by intro ha hb; omega), Or.inl rfl, (fun _ _ => rfl),
-      (fun _ _ => ⟨fun _ => ⟨rfl, rfl⟩, Or.inr rfl⟩), (fun h => absurd h hoor),
-      (fun _ _ _ h _ => absurd h hoor), (fun _ _ _ h _ => absurd h hoor), (fun _ _ _ go => by cases go), (fun _ => rfl), rfl⟩
+    have hframe := TcpEffect.dropBadAckRow_frame c seg
+    refine ⟨ack, .Drop, TcpEffect.dropBadAckRow c seg, ?_, hack,
+      fun _ => ⟨rfl, rfl⟩, (fun h => absurd h hoor), (by intro ha hb; omega),
+      Or.inl (by rw [hframe]), (fun _ _ => by rw [hframe]),
+      (fun _ _ => ⟨fun _ => ⟨by rw [hframe], by rw [hframe]⟩, Or.inr (by rw [hframe])⟩),
+      (fun h => absurd h hoor),
+      (fun _ _ _ h _ => absurd h hoor), (fun _ _ _ h _ => absurd h hoor),
+      (fun _ _ _ go => by cases go), (fun _ => by rw [hframe]), by rw [hframe]⟩
     exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hoor)
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hoor
     have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
@@ -530,10 +535,11 @@ theorem arrive_ack_with_probe_answer_spec
   obtain ⟨ack, hack, _⟩ := ok_of_spec (lift_seq_spec c.send.una seg.ack (by omega))
   by_cases hoor : ¬ TcpEffect.AckInside c ack
   · have hdrop : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len =
-        ok (.Drop, { c with incarnation.ack_owed := true }) :=
+        ok (.Drop, TcpEffect.dropBadAckRow c seg) :=
       (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hoor)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hrun.symm.trans hdrop))
-    exact ⟨Or.inl rfl, (fun h => by cases h), rfl⟩
+    have hframe := TcpEffect.dropBadAckRow_frame c seg
+    exact ⟨Or.inl (by rw [hframe]), (fun h => by cases h), by rw [hframe]⟩
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hoor
     have hir : c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val :=
       ⟨Nat.le_trans (TcpEffect.window_low_le_ackLow c) hin.low, hin.high⟩
@@ -581,7 +587,7 @@ theorem arrive_ack_with_sync_total_retransmit_spec
       seq.lift_seq c.send.una seg.ack = ok ack ∧
       -- Out-of-range ACK
       (¬ TcpEffect.AckInside c ack →
-        step = .Drop ∧ c' = { c with incarnation.ack_owed := true }) ∧
+        step = .Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (TcpEffect.AckInside c ack →
         AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
@@ -651,7 +657,7 @@ theorem arrive_ack_with_sync_total_persist_spec
       seq.lift_seq c.send.una seg.ack = ok ack ∧
       -- Out-of-range ACK
       (¬ TcpEffect.AckInside c ack →
-        step = .Drop ∧ c' = { c with incarnation.ack_owed := true }) ∧
+        step = .Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (TcpEffect.AckInside c ack →
         AckInRange iR iM eR eM lwB lwE c c' seg ack step) ∧
@@ -721,7 +727,7 @@ theorem arrive_ack_with_sync_total_spec
       seq.lift_seq c.send.una seg.ack = ok ack ∧
       -- Out-of-range ACK
       (¬ TcpEffect.AckInside c ack →
-        step = .Drop ∧ c' = { c with incarnation.ack_owed := true }) ∧
+        step = .Drop ∧ c' = TcpEffect.dropBadAckRow c seg) ∧
       -- In-range ACK: core invariants and exact post-`after_ack` transitions
       (TcpEffect.AckInside c ack →
         AckInRange iR iM eR eM lwB lwE c c' seg ack step) := by

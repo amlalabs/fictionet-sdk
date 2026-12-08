@@ -2264,6 +2264,16 @@ def withPrefixAux (acc : List Event) : List Event → List (List Event × Event)
 /-- Every entry with the entries before it. -/
 def withPrefix (tr : List Event) : List (List Event × Event) := withPrefixAux [] tr
 
+theorem ZeroWindow.withPrefixAux_append (acc l : List Event) (e : Event) :
+    withPrefixAux acc (l ++ [e]) = withPrefixAux acc l ++ [(acc ++ l, e)] := by
+  induction l generalizing acc with
+  | nil => simp [withPrefixAux]
+  | cons x l ih => simp [withPrefixAux, ih, List.append_assoc]
+
+theorem Progress.withPrefix_append (tr : List Event) (e : Event) :
+    withPrefix (tr ++ [e]) = withPrefix tr ++ [(tr, e)] := by
+  simp [withPrefix, ZeroWindow.withPrefixAux_append]
+
 /-- Times never go back. -/
 def TimesOk : List Event → Prop
   | a :: b :: rest => a.time ≤ b.time ∧ TimesOk (b :: rest)
@@ -2775,6 +2785,11 @@ structure LocalConfig where
   /-- A keep-alive timeout after unanswered probes closes with an active `<RST>`
   (`CloseCause.abort`) when no user timeout is in force (`AbortCloseOk`). -/
   keepAliveAbortRst : Bool := false
+  /-- Optional per-connection pacing interval (ms) for ACKs owed on
+  unacceptable segments occupying no sequence space and on challenge ACKs
+  (Linux `tcp_invalid_ratelimit`). `none` keeps canonical unpaced RFC 9293
+  §3.10.7.4 and RFC 5961 §7 behavior. -/
+  invalidAckPaceMs : Option Nat := none
 /-- A fresh connection starts with the default offered Timestamp setting. -/
 def LocalConfig.timestampsForNew (_ : LocalConfig) : Bool := false
 
@@ -5343,62 +5358,6 @@ port, so it is ended as an actively opened one. -/
 def relistens (a : Agreed) (p : List Event) : Bool :=
   phase a p == .synReceived && passiveOpen p && (!closeRequestedIn p || reopenedLog p)
 
-/-- The actions §3.10.7.4 allows, in SYN-RECEIVED and the synchronized
-states, for a segment that passed the sequence number check (or that the
-RCV.WND = 0 allowance lets through: one that begins at RCV.NXT, `ActionOk`),
-from the second check on.
-
-* Second check, RST. With the RFC 5961 mitigation: "If the RST bit is set
-  and the sequence number exactly matches the next expected sequence number
-  (RCV.NXT), then TCP endpoints MUST reset the connection" (RFC 9293 §3.10.7.4
-  second check); otherwise "MUST
-  send an acknowledgment (challenge ACK) ... MUST drop the unacceptable
-  segment" when within the effective receive window (`effectiveRcvWnd`,
-  at least `x.d.rcvWnd` and any retained announced window in `sentAcks`). A
-  nonexact RST outside that window is silently dropped (RFC 5961 section 3.2;
-  RFC 9293 section 3.10.7.4, second check). Without mitigation, the connection
-  is reset. In SYN-RECEIVED after a passive OPEN the user has not closed
-  (`relistens`) the reset returns it to LISTEN.
-* Fourth check, SYN. SYN-RECEIVED after a passive OPEN the user has not
-  closed (`relistens`): "return this connection to the LISTEN state". Otherwise, with RFC 5961: the challenge
-  ACK and a drop, "irrespective of the sequence number"; without: "If the
-  SYN is in the window it is an error: send a reset, ... enter the CLOSED
-  state" (RFC 9293 §3.10.7.4 fourth check). The first check trims "any portions that lie outside the window
-  (including SYN and FIN)", and "If the SYN is not in the window, this step
-  would not be reached" (RFC 9293 §3.10.7.4 fourth check): outside SYN-RECEIVED after a passive OPEN, a SYN
-  whose own position lies before the window (`synInWindow`), on a segment whose text or FIN reaches into it,
-  is trimmed off and the rest goes on to the fifth check. The passive-OPEN return to LISTEN has no sequence
-  condition, so it applies to every SYN that reaches the fourth check.
-* Fifth check, ACK (RFC 9293 §3.10.7.4 fifth check). "if the ACK bit is off, drop the segment and return".
-  With the RFC 5961 ACK check: `((SND.UNA - MAX.SND.WND) =< SEG.ACK =< SND.NXT)`,
-  "All incoming segments whose ACK value doesn't satisfy the above condition
-  MUST be discarded and an ACK sent back" (RFC 9293 §3.10.7.4 fifth check). SYN-RECEIVED: "If SND.UNA
-  < SEG.ACK =< SND.NXT, then enter ESTABLISHED state", else "form a reset
-  segment <SEQ=SEG.ACK><CTL=RST> and send it". Synchronized: "If the ACK acks
-  something not yet sent (SEG.ACK > SND.NXT), then send an ACK, drop the
-  segment, and return"; otherwise the segment goes on (a duplicate ACK "can
-  be ignored"). With `boundAckByAcknowledged`, once our SYN is acknowledged the
-  backward reach SND.UNA - MAX.SND.WND stops at the first octet after the SYN:
-  MAX.SND.WND is taken as at most the octets acknowledged after it. -/
-def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
-    (act : RxAction) : Prop :=
-  let s := x.seg
-  let f := s.header.flags
-  let st := sndState a p
-  let passiveRcvd : Bool := relistens a p
-  if f.rst = true then
-    if cfg.rfc5961Rst = true ∧ s.header.seq ≠ x.d.rcvNxt then
-      if rstInCurrentWindow 0 (effectiveRcvWnd a p x) ((s.header.seq - x.d.rcvNxt).toNat : Int)
-      then ChallengeOk cfg x.d.throttled act else act = .dropSilent
-    else act = (if passiveRcvd then RxAction.toListen else RxAction.reset)
-  else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then ChallengeOk cfg x.d.throttled act
-  else if f.syn = true ∧ (passiveRcvd = true ∨ synInWindow a p x = true) then
-    act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
-  else if f.ack = false then act = .dropSilent
-  else
-    act = ackAction cfg.rfc5961Ack (phase a p == .synReceived) st.una st.nxt (ackReach cfg a p)
-      s.header.ack
-
 /- RFC 7323 §5.2, verbatim:
 
   option SHOULD be included in the <RST>.  When an <RST> segment is
@@ -5867,6 +5826,169 @@ def twReopenOk (x : Rx) : Prop :=
    Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize
 -/
 
+/-- Zero-window allowance for a non-RST, non-SYN segment (RFC 9293 §3.10.7.4
+first check): ACK or URG at RCV.NXT, or ACK at RCV.NXT + 1. -/
+def zeroWindowAllowed (x : Rx) : Bool :=
+  let s := x.seg
+  let f := s.header.flags
+  x.d.rcvWnd == 0 && !f.syn &&
+    ((s.header.seq == x.d.rcvNxt && (f.ack || f.urg)) ||
+      (s.header.seq == x.d.rcvNxt + 1 && f.ack))
+
+/-- Whether an arrival `x` after the connection log `p` enters a pacing-eligible
+invalid-ACK or challenge-ACK check under `LocalConfig.invalidAckPaceMs` (Linux
+`tcp_invalid_ratelimit`):
+- in-window non-exact `<RST>` challenge attempt (RFC 5961 §3.2),
+- PAWS-rejected or out-of-window segment without zero-window allowance that
+  occupies no sequence space, or any `<SYN>` in a synchronized non-TIME-WAIT
+  state (Linux `syn_challenge`),
+- acceptable `<SYN>` challenge attempt outside passive-open SYN-RECEIVED
+  (RFC 5961 §4.2),
+- unacceptable `<ACK>` outside `[SND.UNA - MAX.SND.WND, SND.NXT]` once our SYN
+  was sent, occupying no sequence space (RFC 5961 §5.2).
+
+Segments carrying payload text or `<FIN>` on the ordinary invalid-reply paths
+are not eligible, so retransmitted text or `<FIN>` is always answered.
+Challenge attempts are eligible before the RFC 5961 §7 count check, so an
+unpaced challenge attempt refreshes the shared timestamp even if the count
+limit then declines the challenge ACK. -/
+def invalidAckPaceEligible (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Bool :=
+  let ph := phase a p
+  let s := x.seg
+  let f := s.header.flags
+  if !(ph == .synReceived || ph == .synchronized) then false
+  else if x.d.action == .process || x.d.action == .reopen || x.d.action == .replyRst then false
+  else if f.rst then
+    if !rstEchoAccepted cfg a p x then false
+    else cfg.rfc5961Rst && s.header.seq != x.d.rcvNxt &&
+      rstInCurrentWindow 0 (effectiveRcvWnd a p x) ((s.header.seq - x.d.rcvNxt).toNat : Int)
+  else if x.d.verdict == .dropMissingTs then false
+  else if timeWait a p && s.isInitialSyn && cfg.rfc6191 &&
+      !rfc6191Honor x.d.timestampOffer a p s &&
+      x.d.action == .dropSilent && !x.d.throttled then false
+  else if x.d.verdict == .rejectSendAck || (!x.d.inWindow && !zeroWindowAllowed x) then
+    let synced := ph == .synchronized && !timeWait a p
+    (f.syn && synced) || (s.data.isEmpty && !f.syn && !f.fin)
+  else if f.syn then
+    let passiveRcvd := relistens a p
+    !passiveRcvd && cfg.rfc5961Syn
+  else if !f.ack then false
+  else
+    let st := sndState a p
+    !(ourSyns p).isEmpty &&
+      ackAction cfg.rfc5961Ack (ph == .synReceived) st.una st.nxt
+        (ackReach cfg a p) s.header.ack == .replyAck &&
+      s.data.isEmpty && !f.fin
+
+/-- One step of the shared per-connection invalid/challenge ACK pacing
+timestamp along a connection log. -/
+def invalidAckAtStep (cfg : LocalConfig) (a : Agreed) (pace : Nat)
+    (p : List Event) (atOpt : Option Nat) (e : Event) : Option Nat :=
+  match e with
+  | .received x =>
+    if invalidAckPaceEligible cfg a p x then
+      match atOpt with
+      | some at_ => if at_ ≤ x.t && x.t - at_ < pace then some at_ else some x.t
+      | none => some x.t
+    else atOpt
+  | _ => atOpt
+
+/-- Shared per-connection timestamp (ms) of the last unpaced invalid-ACK or
+challenge-ACK attempt along `p`, or `none` when pacing is off or no eligible
+attempt has occurred. -/
+def invalidAckAt (cfg : LocalConfig) (a : Agreed) (p : List Event) : Option Nat :=
+  match cfg.invalidAckPaceMs with
+  | none => none
+  | some pace => (withPrefix p).foldl (fun at_ pe => invalidAckAtStep cfg a pace pe.1 at_ pe.2) none
+
+/-- Whether an eligible invalid-ACK or challenge-ACK attempt at time `t` after
+prefix `p` is held back by `cfg.invalidAckPaceMs`. Always `false` when
+`cfg.invalidAckPaceMs = none`. -/
+def invalidAckPaced (cfg : LocalConfig) (a : Agreed) (p : List Event) (t : Nat) : Bool :=
+  match cfg.invalidAckPaceMs with
+  | none => false
+  | some pace =>
+    match invalidAckAt cfg a p with
+    | none => false
+    | some at_ => decide (at_ ≤ t) && decide (t - at_ < pace)
+
+theorem invalidAckAt_nil (cfg : LocalConfig) (a : Agreed) :
+    invalidAckAt cfg a [] = none := by
+  unfold invalidAckAt
+  cases cfg.invalidAckPaceMs <;> rfl
+
+theorem invalidAckAt_snoc (cfg : LocalConfig) (a : Agreed) (pace : Nat)
+    (hpace : cfg.invalidAckPaceMs = some pace) (p : List Event) (e : Event) :
+    invalidAckAt cfg a (p ++ [e]) =
+      invalidAckAtStep cfg a pace p (invalidAckAt cfg a p) e := by
+  simp [invalidAckAt, hpace, Progress.withPrefix_append, List.foldl_append]
+
+theorem invalidAckAt_snoc_nonReceived (cfg : LocalConfig) (a : Agreed) (p : List Event) (e : Event)
+    (h : ∀ x, e ≠ .received x) :
+    invalidAckAt cfg a (p ++ [e]) = invalidAckAt cfg a p := by
+  cases hpace : cfg.invalidAckPaceMs with
+  | none => unfold invalidAckAt; rw [hpace]
+  | some pace =>
+    rw [invalidAckAt_snoc cfg a pace hpace]
+    cases e with
+    | received x => exact absurd rfl (h x)
+    | _ => rfl
+
+theorem invalidAckPaced_none {cfg : LocalConfig} (hnone : cfg.invalidAckPaceMs = none)
+    (a : Agreed) (p : List Event) (t : Nat) :
+    invalidAckPaced cfg a p t = false := by
+  unfold invalidAckPaced
+  rw [hnone]
+
+/-- RFC 9293 §3.10.7.4, second, fourth and fifth checks (with RFC 5961
+§3.2/§4.2/§5.2 when enabled): what an acceptable segment does in SYN-RECEIVED
+and the synchronized states.
+* Second check (`f.rst`): with RFC 5961 RST mitigation, an exact-sequence RST
+  resets (returns a passive SYN-RECEIVED to LISTEN), a nonexact RST in the
+  current window draws a challenge ACK (`ChallengeOk`), and any other RST is
+  silently dropped; without mitigation, every RST resets (returns passive
+  SYN-RECEIVED to LISTEN).
+* Fourth check (`f.syn`): with RFC 5961 SYN mitigation outside a passively
+  opened SYN-RECEIVED, a SYN draws a challenge ACK (`ChallengeOk`); otherwise
+  a SYN in passive SYN-RECEIVED returns to LISTEN, and a SYN in the window
+  resets the connection (`rstClose`).
+* Fifth check, ACK (RFC 9293 §3.10.7.4 fifth check). "if the ACK bit is off, drop the segment and return".
+  With the RFC 5961 ACK check: `((SND.UNA - MAX.SND.WND) =< SEG.ACK =< SND.NXT)`,
+  "All incoming segments whose ACK value doesn't satisfy the above condition
+  MUST be discarded and an ACK sent back" (RFC 9293 §3.10.7.4 fifth check). SYN-RECEIVED: "If SND.UNA
+  < SEG.ACK =< SND.NXT, then enter ESTABLISHED state", else "form a reset
+  segment <SEQ=SEG.ACK><CTL=RST> and send it". Synchronized: "If the ACK acks
+  something not yet sent (SEG.ACK > SND.NXT), then send an ACK, drop the
+  segment, and return"; otherwise the segment goes on (a duplicate ACK "can
+  be ignored"). With `boundAckByAcknowledged`, once our SYN is acknowledged the
+  backward reach SND.UNA - MAX.SND.WND stops at the first octet after the SYN:
+  MAX.SND.WND is taken as at most the octets acknowledged after it. Under
+  `LocalConfig.invalidAckPaceMs`, a zero-length bad-ACK answer after our SYN is
+  sent is silently dropped while paced. -/
+def SyncedActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
+    (act : RxAction) : Prop :=
+  let s := x.seg
+  let f := s.header.flags
+  let st := sndState a p
+  let passiveRcvd : Bool := relistens a p
+  if f.rst = true then
+    if cfg.rfc5961Rst = true ∧ s.header.seq ≠ x.d.rcvNxt then
+      if rstInCurrentWindow 0 (effectiveRcvWnd a p x) ((s.header.seq - x.d.rcvNxt).toNat : Int)
+      then ChallengeOk cfg x.d.throttled act else act = .dropSilent
+    else act = (if passiveRcvd then RxAction.toListen else RxAction.reset)
+  else if f.syn = true ∧ passiveRcvd = false ∧ cfg.rfc5961Syn = true then ChallengeOk cfg x.d.throttled act
+  else if f.syn = true ∧ (passiveRcvd = true ∨ synInWindow a p x = true) then
+    act = (if passiveRcvd then RxAction.toListen else RxAction.rstClose)
+  else if f.ack = false then act = .dropSilent
+  else
+    let base := ackAction cfg.rfc5961Ack (phase a p == .synReceived) st.una st.nxt
+      (ackReach cfg a p) s.header.ack
+    if base == .replyAck && !(ourSyns p).isEmpty && s.data.isEmpty && !f.fin &&
+        invalidAckPaced cfg a p x.t then
+      act = .dropSilent
+    else
+      act = base
+
 def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
   let s := x.seg
   let f := s.header.flags
@@ -5905,20 +6027,25 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
           (noSendRoom (tsUsedWith (ourTsOffered p) s) s = true ∧ x.d.action = .replyRst)
       else x.d.action = .dropSilent
     | .synReceived | .synchronized =>
+      let oowPaceable : Bool :=
+        (f.syn && phase a p == .synchronized && !timeWait a p) ||
+          (s.data.isEmpty && !f.syn && !f.fin)
+      let oowReplyAction : RxAction :=
+        if oowPaceable && invalidAckPaced cfg a p x.t then .dropSilent else .replyAck
       (timeWait a p = true ∧ s.isInitialSyn = true ∧ f.rst = false ∧
         ((x.d.verdict ≠ .rejectSendAck ∧ x.d.verdict ≠ .dropMissingTs ∧
             (x.d.inWindow = true ∨ (peerFinSeq a p).any (fun fin => lt32 fin s.header.seq) = true) ∧
             twReopenOk x) ∨
          (cfg.rfc6191 = true ∧
             if rfc6191Honor x.d.timestampOffer a p s then twReopenOk x else x.d.action = .dropSilent))) ∨
-      (if x.d.verdict = .rejectSendAck then x.d.action = .replyAck
+      (if x.d.verdict = .rejectSendAck then x.d.action = oowReplyAction
        else if x.d.verdict = .dropMissingTs then x.d.action = .dropSilent
        else if f.rst = true ∧ cfg.rfc5961Rst = true then SyncedActionOk cfg a p x x.d.action
        else if x.d.inWindow = true then SyncedActionOk cfg a p x x.d.action
        else if x.d.rcvWnd = 0 ∧ f.syn = false ∧ s.header.seq = x.d.rcvNxt ∧ (f.rst = true ∨ f.urg = true) then
          SyncedActionOk cfg a p x x.d.action
        else
-         x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyAck) ∨
+         x.d.action = (if f.rst then RxAction.dropSilent else oowReplyAction) ∨
          (f.syn = true ∧ f.rst = false ∧ cfg.rfc5961Syn = true ∧
            relistens a p = false ∧ ChallengeOk cfg x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ f.syn = false ∧

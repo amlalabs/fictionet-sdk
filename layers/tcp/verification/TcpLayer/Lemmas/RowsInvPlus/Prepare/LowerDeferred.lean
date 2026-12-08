@@ -388,6 +388,10 @@ theorem rmi_snoc_lowerDeferred
       intro _ hlt; rw [unaMax] at hlt; exact (Nat.lt_irrefl _ hlt).elim
     · exact (TcpLayerTopStreamClosed.closures_kept_one (nm := 0) (l := []) (l' := []) (e := entry) trivial)
         hm.stream_closed
+    · dsimp only [TcpLayerTopFrame.Fld.holds]
+      intro four' rb k
+      rw [hag2, hproto']
+      exact hm.invalid_ack_sync four' rb k
 
 end RowDeferredPlus
 

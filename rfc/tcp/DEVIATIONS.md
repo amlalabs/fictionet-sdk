@@ -320,3 +320,39 @@ Kinds:
 - **Kind:** Chooses (probe limit `[2, 127]`, repeat interval clamp `[1, MAX_IDLE_MS]`, and active `<RST>` on keep-alive probe-limit abort vs silent close when `user_timeout_ms` is set).
 - **Why:** Matches Linux `tcp_keepalive_timer` (`net/ipv4/tcp_timer.c`): `MAX_TCP_KEEPCNT = 127`, repeat probes use `keepalive_intvl`, finite `user_timeout` suppresses probe-count abort and sends `<RST>` on probe-limit abort. Differs from Linux in requiring at least two unanswered probes (rather than `probes_out != 0`) and keeping the idle user-timeout close silent (whereas Linux calls `tcp_send_active_reset` in its idle user-timeout branch as well).
 - **Goes away:** no.
+
+## Answers to unacceptable segments are paced per connection
+
+- **Does:** under `LocalConfig.invalidAckPaceMs` (set to 500 ms by the TCP
+  layer), ACKs owed for PAWS-rejected, out-of-window, or unacceptable-ACK
+  segments that occupy no sequence space go at most once per 500 ms per
+  connection incarnation (`ActionOk`, `SyncedActionOk`, `invalidAckPaced`).
+  A SYN on a synchronized non-TIME-WAIT connection counts as occupying no
+  sequence space even if it carries text or FIN (Linux `syn_challenge`).
+  Ordinary unacceptable segments that carry payload text or FIN are always
+  answered. Every rejected segment is still discarded.
+- **RFC 9293 3.10.7.4 / RFC 5961 5.2 / RFC 7323 5.3:** require sending an
+  ACK in reply to every unacceptable segment.
+- **Kind:** Departs.
+- **Why:** follows Linux `tcp_invalid_ratelimit` (`__tcp_oow_rate_limited`,
+  500 ms) so two endpoints that disagree on sequence or acknowledgment numbers
+  cannot answer each other in an unbounded ACK loop while retransmitted data
+  and FIN segments still draw immediate feedback.
+- **Goes away:** no.
+
+## Challenge ACKs share the per-connection 500 ms pace
+
+- **Does:** under `LocalConfig.invalidAckPaceMs` (500 ms), RFC 5961 challenge
+  ACKs for non-exact in-window RSTs and for SYNs outside passive-open
+  SYN-RECEIVED share the same per-connection 500 ms timestamp as other paced
+  unacceptable-segment ACKs, alongside the independent RFC 5961 section 7
+  per-interval count limit (`ChallengeThrottleOk`). The shared timestamp is
+  checked and refreshed before the count limit is applied, so an unpaced
+  challenge attempt advances the shared timestamp even if the count limit then
+  withholds the challenge ACK.
+- **RFC 5961 7:** recommends an ACK throttling mechanism and leaves its
+  design and parameters to the implementation.
+- **Kind:** Chooses.
+- **Why:** follows Linux `tcp_send_challenge_ack`, which runs challenge ACKs
+  through `__tcp_oow_rate_limited` before the per-interval challenge counter.
+- **Goes away:** no.

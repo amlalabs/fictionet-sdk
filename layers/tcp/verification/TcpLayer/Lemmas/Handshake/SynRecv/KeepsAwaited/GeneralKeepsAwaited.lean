@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Conn.EndLimitedCredit
+import TcpLayer.Effect.Conn.InvalidAckPaced
 
 import TcpLayer.Effect.Arrive.ArriveAckWith
 open Aeneas Aeneas.Std Result
@@ -286,7 +287,9 @@ theorem arrive_ack_with_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
     d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
       (st = .Go → d.incarnation.state ≠ .SynReceived) := by
   cases TcpEffect.arrive_ack_with_to_run iR iM eR eM h with
-  | drop _ _ => exact ⟨rfl, fun hg => arrive.Step.noConfusion hg⟩
+  | drop _ _ =>
+    exact ⟨congrArg (·.incarnation.send_cold.crossing) (TcpEffect.dropBadAckRow_frame x seg),
+      fun hg => arrive.Step.noConfusion hg⟩
   | reset _ _ _ _ => exact ⟨rfl, fun hg => arrive.Step.noConfusion hg⟩
   | @accept ack opened _ _ _ fresh opening accept =>
     have k1 : opened.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
@@ -495,13 +498,19 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   | .reset (readRst := readRst) .. =>
     rw [TcpLayerArrive.has_rst, hrst] at readRst
     cases ok_inj readRst
-  | .unacceptable (answer := answer) (after := after) .. =>
-    subst answer
+  | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1)
+      (pacing := pacing) (answer := answer) (after := after) .. =>
+    rw [TcpEffect.invalid_ack_paced_eq] at pacing
+    obtain ⟨hp, hr0⟩ := Prod.mk.inj (ok_inj pacing)
+    have hcr1 : row1.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing := by
+      rw [answer, ← hp, ← hr0]
+      exact congrArg (·.incarnation.send_cold.crossing) (TcpEffect.oowAckRow_frame c _)
     match after with
-    | .paws .. => rfl
+    | .paws .. => exact hcr1
     | .crossing (synAck := synAck) .. =>
       exact absurd (syn_on_crossing_mask _ synAck) (by rw [hsyn]; exact Bool.false_ne_true)
-    | .outside (timeWait := timeWait) .. => exact (time_wait_again_cr iR iM eR eM _ _ _ _ _ timeWait :)
+    | .outside (timeWait := timeWait) .. =>
+      exact (time_wait_again_cr iR iM eR eM _ _ _ _ _ timeWait).trans hcr1
   | .syn (checks := checks) (syn := syn) .. =>
     rw [ok_inj (checks.readSyn.symm.trans (TcpLayerArrive.has_syn sg.flags)), hsyn] at syn
     cases syn

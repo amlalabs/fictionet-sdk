@@ -170,17 +170,28 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hwithheld hcross =>
+  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hwithheld hcross hinv_at =>
     subst hnone
+    have heff_far : eff.val < seq.FAR.val := by
+      have := TcpLayerStepClock.callTime_lt_far now
+      have := hRel.clock_inv.clock_lt_far
+      rw [F.eff_eq]; omega
     have checkedThrottle := TcpLayerTopHandshakeSynRecvArmOtherRx.challengeArrivalOk_openRx
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hchallenge.1 hchallenge.2.1 hchallenge.2.2 (fun hs => (hwithheld hs).2.2)
+      hchallenge.1 hchallenge.2.1 hchallenge.2.2
+      (fun _ hp => by
+        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+          inc.proto eff.val = true
+        rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff })
+          hm.invalid_ack_sync hft heff_far config.receive_bytes key rfl]
+        exact hp)
+      (fun hs => (hwithheld hs).2.2)
     exact TcpLayerTopHandshakeSynRecvArmOtherNonProc.synRecv_arm_nonProc F hRel hR hRows hNB hDue
       hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
-      act ceHon throttled hact checkedThrottle hrecv hrow hece hreply hcross
+      act ceHon throttled hact checkedThrottle hrecv hrow hece hreply hcross hinv_at
   | reset hnone hrecv _ _ _ _ hrow _ =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow

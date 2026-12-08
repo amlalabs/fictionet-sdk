@@ -979,6 +979,10 @@ private theorem rmi_reopen_new
             phase_ne_synchronized_of_no_fin hest_new rfl]
         rw [hru]
         exact ⟨by rw [hrf.recv_urgent, hrf.recv_next, hrf.recv_irs], fun _ _ h => by cases h⟩
+  case invalid_ack_sync =>
+    exact fun _ rb k => by
+        rw [hproto_eq, TcpLayerTopInv.invalidAckAt_singleton_received]
+        simp [hrf.recv_cold, conn.RecvCold.EMPTY]
 
 /-- The fresh, zero-room SYN can be logged as a reset reply on the existing
 TIME-WAIT incarnation using the actual native timestamp setting. -/
@@ -1984,7 +1988,10 @@ theorem arrive_phase3_reopen_taken
             rw [hdl_proto] at hf
             rw [hOldAgreed, oldAgreed.2.2.2.1]
             exact (hrmi.syn_ack_ts_stamps h4t s0 hf).2,
-          by rw [hdl_ent]; exact hrmi.stream_closed⟩,
+          by rw [hdl_ent]; exact hrmi.stream_closed,
+          fun rb k => by
+            rw [hdl_proto, hOldAgreed, recvColdKept]
+            exact hrmi.invalid_ack_sync h4t rb k⟩,
           Or.inl ⟨hrf.isn, hrf.send_max.trans hrf.send_iss.symm⟩⟩
         · rw [hdl_proto, recvKept, hOldAgreed]
           exact ⟨rs, hrs, next, fin, receiveState_queued_empty_of_finDone oldEvents hrs fin,

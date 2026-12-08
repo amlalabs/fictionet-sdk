@@ -165,14 +165,14 @@ private theorem peerSynIrs_snoc_nonProcess {row : conn.Conn Bf Rn} (p : List Eve
 on a `SYN-RECEIVED` row. -/
 theorem rowRecovery_synRecv_nonProc
     {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
-    (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8)
+    (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
     (old : RowRecovery row inc)
     (hne : x.d.action ≠ .process)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hnest : established inc.agreed inc.proto = false) :
-    RowRecovery (owing { row with now := eff } ak ow ch ece cm) inc' := by
+    RowRecovery (owing { row with now := eff } ak ow ch ece cm invAt) inc' := by
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
     rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received]
@@ -366,7 +366,7 @@ theorem rowRecovery_synRecv_nonProc
 `crossingSynAck inc.proto x = false`) on a `SYN-RECEIVED` row. -/
 theorem rowReads_synRecv_nonProc
     {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
-    (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8)
+    (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
     (old : RowReads row inc)
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
@@ -382,8 +382,8 @@ theorem rowReads_synRecv_nonProc
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), ch.count.val ≤
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
             (entries inc.log ++ [.received x m]) ch.window_ms.val)) :
-    RowReads (owing { row with now := eff } ak ow ch ece cm) inc' := by
-  let c' := owing { row with now := eff } ak ow ch ece cm
+    RowReads (owing { row with now := eff } ak ow ch ece cm invAt) inc' := by
+  let c' := owing { row with now := eff } ak ow ch ece cm invAt
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
     rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received]
@@ -397,7 +397,7 @@ theorem rowReads_synRecv_nonProc
   have hcas : crossingAckSeen inc'.proto = crossingAckSeen inc.proto := by
     rw [hproto, TcpLayerTopDataArriveRfcCore.crossingAckSeen_snoc_nonProcess _ _ hne]
   -- The row changes only in its clock and what it owes (`owing`); the log gains one arrival.
-  refine RowReads.frame old [.ackOwed, .ecnState] (by parts_same) [.challenge, .eceOwed]
+  refine RowReads.frame old [.ackOwed, .ecnState, .recvColdInvalidAck] (by parts_same) [.challenge, .eceOwed]
     (by xparts_same) [] RObs.kept_nil [.SynReceived] (state_mem_single hsr) ?_
   reads_rest
   case ecn_off_quiet =>
@@ -473,7 +473,7 @@ theorem rowReads_synRecv_nonProc
 /-- `RowRecords` preserved across any non-processing arrival on a `SYN-RECEIVED` row. -/
 theorem rowRecords_synRecv_nonProc
     {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
-    (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8)
+    (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
     (old : RowRecords (runsLaw laws) row inc)
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
@@ -491,9 +491,9 @@ theorem rowRecords_synRecv_nonProc
             (entries inc.log ++ [.received x m]) ch.window_ms.val))
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hnest : established inc.agreed inc.proto = false) :
-    RowRecords (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm) inc' :=
-  ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm old.1 hne hag hlog hlim hnest,
-   rowReads_synRecv_nonProc eff ak ow ch ece cm old.2.1 hsr hle hne hnc hag hlog hece hpeer hak_mono hchal,
+    RowRecords (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm invAt) inc' :=
+  ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm invAt old.1 hne hag hlog hlim hnest,
+   rowReads_synRecv_nonProc eff ak ow ch ece cm invAt old.2.1 hsr hle hne hnc hag hlog hece hpeer hak_mono hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
    old.2.2.2.of_same_hist id rfl (fun _ => by

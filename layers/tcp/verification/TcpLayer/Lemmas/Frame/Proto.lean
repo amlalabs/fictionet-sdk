@@ -34,7 +34,7 @@ namespace TcpLayerTopFrame
 /-- The groups of log observers that read only the Agreed and the protocol log. -/
 def protoKept : List Obs :=
   [.owed, .bytesSent, .phase, .syns, .stateFlags, .snd, .rcv, .sentAcks, .ts, .rxProc, .alive,
-   .ackAllowance, .probeLatch, .newest, .pathRoom]
+   .ackAllowance, .probeLatch, .newest, .pathRoom, .invalidAckAt]
 
 /-- Entries with no protocol event keep every group of `protoKept`. -/
 theorem protoKept_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
@@ -59,5 +59,6 @@ theorem protoKept_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
   case rxProc => simp
   case alive => simp
   case pathRoom => exact id
+  case invalidAckAt => exact fun _ _ => trivial
 
 end TcpLayerTopFrame

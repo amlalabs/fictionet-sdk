@@ -59,14 +59,6 @@ theorem rttmOk_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : L
   simp only [tsOkNow_agreed a a' hx, sndState_agreed_noProc a a' p h,
     sndState_agreed_noProc a a' _ hx]
 
-theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
-    (h : NoProc p) (x : Rx) (act : RxAction) :
-    SyncedActionOk cfg a p x act = SyncedActionOk cfg a' p x act := by
-  unfold SyncedActionOk
-  simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
-    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
-    effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h, ackReach_agreed_noProc cfg a a' h]
-
 theorem rstEchoAccepted_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : NoProc p) (x : Rx) : rstEchoAccepted cfg a p x = rstEchoAccepted cfg a' p x := by
   unfold rstEchoAccepted
@@ -78,13 +70,58 @@ theorem rfc6191Honor_agreed (tsForNew : Bool) (a a' : Agreed) {p : List Event}
   simp only [peerFinSeq_none a h, peerFinSeq_none a' h, tsOkNow_agreed a a' h,
     lastTsVal_none a h, lastTsVal_none a' h]
 
+theorem invalidAckPaceEligible_false_of_noProc (cfg : LocalConfig) (a : Agreed) {p : List Event}
+    (h : NoProc p) (x : Rx) : invalidAckPaceEligible cfg a p x = false := by
+  unfold invalidAckPaceEligible
+  have hph : phase a p = .start ∨ phase a p = .synSent := by
+    unfold phase established
+    rw [peerSyn_none_of_noProc h]
+    cases (ourSyns p).isEmpty <;> simp
+  rcases hph with hph | hph <;> simp [hph]
+
+theorem invalidAckAt_none_of_noProc (cfg : LocalConfig) (a : Agreed) {p : List Event}
+    (h : NoProc p) : invalidAckAt cfg a p = none := by
+  unfold invalidAckAt
+  cases cfg.invalidAckPaceMs with
+  | none => rfl
+  | some pace =>
+    calc
+      _ = (withPrefix p).foldl (fun (stamp : Option Nat) _ => stamp) none := by
+        refine foldl_withPrefix_congr h ?_ _
+        intro stamp ⟨prefix, event⟩ noProcess
+        cases event with
+        | received x =>
+          simp [invalidAckAtStep, invalidAckPaceEligible_false_of_noProc cfg a (noProc_append_left noProcess)]
+        | _ => rfl
+      _ = none := by simp
+
+theorem invalidAckPaced_false_of_noProc (cfg : LocalConfig) (a : Agreed) {p : List Event}
+    (h : NoProc p) (t : Nat) : invalidAckPaced cfg a p t = false := by
+  unfold invalidAckPaced
+  rw [invalidAckAt_none_of_noProc cfg a h]
+  cases cfg.invalidAckPaceMs <;> rfl
+
+theorem invalidAckPaced_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) (t : Nat) : invalidAckPaced cfg a p t = invalidAckPaced cfg a' p t := by
+  rw [invalidAckPaced_false_of_noProc cfg a h, invalidAckPaced_false_of_noProc cfg a' h]
+
+theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) (x : Rx) (act : RxAction) :
+    SyncedActionOk cfg a p x act = SyncedActionOk cfg a' p x act := by
+  unfold SyncedActionOk
+  simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
+    effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h,
+    ackReach_agreed_noProc cfg a a' h, invalidAckPaced_agreed cfg a a' h]
+
 theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : NoProc p) (x : Rx) : ActionOk cfg a p x = ActionOk cfg a' p x := by
   unfold ActionOk
   simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p, rstEchoAccepted_agreed cfg a a' h, timeWait_false a h, timeWait_false a' h,
     peerFinSeq_none a h, peerFinSeq_none a' h, rfc6191Honor_agreed _ a a' h,
-    syncedActionOk_agreed cfg a a' h, Bool.false_eq_true, false_and, false_or]
+    syncedActionOk_agreed cfg a a' h, invalidAckPaced_agreed cfg a a' h,
+    Bool.false_eq_true, false_and, false_or]
 
 /-- `RecvOk` of a segment that is not processed, after a log where no
 received segment was processed, does not depend on `Agreed`. -/

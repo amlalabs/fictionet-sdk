@@ -127,7 +127,7 @@ theorem receive_taken
       (fun state => ((hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.2 state).2)
   rw [hcons1] at hcons
   obtain rfl := TcpLayerArrive.ok_inj hcons
-  obtain ⟨hcold', hstart_early, hurg0, hurg1, htsra', marker, hlast'⟩ :=
+  obtain ⟨hcold', hstart_early, hurg0, hurg1, htsra', marker, hlast', hinv'⟩ :=
     user_consume_urgent_and_cold _ _ (bufLaw laws) row0 row1 n hwf0.recv_ring hcons1
       (hrows.cold_mask_sound nm.row row hslot)
   have hn_le_buf : n.val ≤ row.recv_buffer.len.val := by
@@ -302,7 +302,7 @@ theorem receive_taken
         cases p <;> first
           | exact absurd (by decide) hp
           | (rw [hrow'_eq]; exact hnow_mono)
-          | (rw [hrow'_eq]; simp [TcpLayerTopFrame.Part.Same, row0, TcpLayerUser.connSynTimestampOffer, conn.Conn.recv_cold, htsra', marker, hlast']))
+          | (rw [hrow'_eq]; simp [TcpLayerTopFrame.Part.Same, row0, TcpLayerUser.connSynTimestampOffer, conn.Conn.recv_cold, htsra', marker, hlast', hinv']))
       TcpLayerTopDataUserKept.dataUserKept
       (TcpLayerTopDataUserKept.dataUser_log_kept (tcpNameId nm) l last hent_du
         (noPending_snoc_dataUser hent_du hmatch0.no_pending_obl)) ?_

@@ -189,6 +189,11 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   challenge_write : TwChallengeWrite row c' now1 inc x
   next_rtt_config : c'.next_rtt_config = row.next_rtt_config
   orphaned : c'.orphaned = row.orphaned
+  /-- The shared invalid/challenge ACK pacing timestamp stays synchronized with the log. -/
+  invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+    | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
+    | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t
 
 namespace TwStayRel
 
@@ -385,6 +390,10 @@ structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U64)
   challenge_write : TwChallengeWrite row c2 now1 inc x
   next_rtt_config : c2.next_rtt_config = row.next_rtt_config
   orphaned : c2.orphaned = row.orphaned
+  invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+    | none => c2.incarnation.recv_cold.invalid_ack_at = seq.FAR
+    | some t => c2.incarnation.recv_cold.invalid_ack_at.val = t
 
 /-- Shared invariant fields between two `TimeWait` `Conn` states across any non-reset
 branch of `arrive_open_general` (everything except `owes`, `ack_owed`, `changed`,
@@ -547,9 +556,16 @@ theorem TwCoreEq.with_owes_ack {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
   { h with  }
 
 theorem TwCoreEq.with_challenge {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
-    (h : TwCoreEq c1 u) (ao : Bool) (ch : conn.ChallengeLimit) :
-    TwCoreEq c1 { u with incarnation.ack_owed := ao, incarnation.challenge := ch } :=
-  { h with  }
+    (h : TwCoreEq c1 u) (ao : Bool) (ch : conn.ChallengeLimit) (invAt : U64) :
+    TwCoreEq c1 { u with incarnation := { u.incarnation with
+      ack_owed := ao, challenge := ch,
+      recv_cold := { u.incarnation.recv_cold with invalid_ack_at := invAt } } } :=
+  { h with }
+
+theorem TwCoreEq.with_invalid_ack_at {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
+    (h : TwCoreEq c1 u) (invAt : U64) :
+    TwCoreEq c1 { u with incarnation.recv_cold.invalid_ack_at := invAt } :=
+  { h with }
 
 theorem TwCoreEq.with_tw_again {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (hst : u.state = conn.State.TimeWait) (tm : conn.Timers) (twf : Bool) :

@@ -106,7 +106,9 @@ theorem syncedActionOk_synAck_unsent_ne_process {cfg : LocalConfig} {a : Agreed}
       · split at h <;> cases h
       · split at h
         · cases h
-        · exact ackAction_ne_process_of_eq _ _ _ _ _ _ (by rw [hph]; rfl) (by rw [hst]; rfl) h.symm
+        · simp only [hsyns, List.isEmpty_nil, Bool.not_true, Bool.and_false, Bool.false_and,
+            Bool.false_eq_true, ↓reduceIte] at h
+          exact ackAction_ne_process_of_eq _ _ _ _ _ _ (by rw [hph]; rfl) (by rw [hst]; rfl) h.symm
 
 theorem actionOk_synAck_unsent_ne_process {cfg : LocalConfig} {a : Agreed} {p : List Event}
     {x : Rx} (hok : ActionOk cfg a p x) (hph : phase a p = .start ∨ phase a p = .synReceived)

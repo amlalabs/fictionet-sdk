@@ -237,8 +237,22 @@ theorem tw_branch_rst
         (by rw [hnr_tim]; exact env.hc1_step.wake_eq)
         (by decide) (fun h => by cases h)
         (Or.inl env.hc1_pres.challenge)
+        (fun rb k => by
+          have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto
+              (twMkRx row c2 now1 inc dg net bytes seg segSpec rs .dropSilent) = false := by
+            unfold TcpProtoSpec.invalidAckPaceEligible
+            cases hre : rstEchoAccepted (tcpLocalConfigOf rb k) inc.agreed inc.proto
+                (twMkRx row c2 now1 inc dg net bytes seg segSpec rs .dropSilent)
+            · simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, hre]
+            · rw [effectiveRcvWnd_eq_of_sentAcksBounded env.h2g.sentAcks_bounded]
+              simp [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hrst_s, hre,
+                hrst_win_f]
+          rw [TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
+          simp only [TcpProtoSpec.invalidAckAtStep, hel, Bool.false_eq_true, ↓reduceIte,
+            env.hc1_pres.recv_cold]
+          exact env.hinv_sync rb k)
     -- CASE 2a-ii: in-window non-exact `<RST>` → challenge ACK
-    obtain ⟨challenged, run, sent, ch, frame, _, _, hch_le', available, hch_start, hch_used⟩ :=
+    obtain ⟨challenged, run, sent, ch, frame, _, _, hch_le', available, hpaced, hunpaced⟩ :=
       TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c1
@@ -251,13 +265,24 @@ theorem tw_branch_rst
     have hch_lim_eq : c2.settings.challenge_limit = c1.settings.challenge_limit := by
       rw [hc2_eq]
       split_ifs <;> rfl
-    set c2_r : conn.Conn Bf Rn := { c1 with incarnation.ack_owed := if sent then true else c1.ack_owed, incarnation.challenge := ch }
-    have hc2r_eq : c2_r = { c1 with incarnation.ack_owed := if sent then true else c1.ack_owed, incarnation.challenge := ch } := rfl
+    set invAt : U64 := if TcpEffect.invalidAckWithinPace c1 then c1.incarnation.recv_cold.invalid_ack_at else c1.now
+    set c2_r : conn.Conn Bf Rn :=
+      { c1 with incarnation := { c1.incarnation with
+        ack_owed := if sent then true else c1.ack_owed,
+        challenge := ch,
+        recv_cold := { c1.incarnation.recv_cold with invalid_ack_at := invAt } } }
+    have hc2r_eq : c2_r =
+      { c1 with incarnation := { c1.incarnation with
+        ack_owed := if sent then true else c1.ack_owed,
+        challenge := ch,
+        recv_cold := { c1.incarnation.recv_cold with invalid_ack_at := invAt } } } := rfl
     have hseq_ne : segSpec.header.seq ≠ twRcvNxt row := fun h => hseq_eq (hpos_iff.mpr h)
     set actCh : RxAction := if sent then .replyAck else .dropSilent
     have hact_in : actCh = .dropSilent ∨ actCh = .replyAck ∨ actCh = .process := by
       dsimp only [actCh]; cases sent <;> simp
     have hact_ne_proc : actCh ≠ .process := by dsimp only [actCh]; cases sent <;> decide
+    have hrst_win_t : rstInCurrentWindow 0 (twRcvWnd row)
+        ((segSpec.header.seq - twRcvNxt row).toNat : Int) := (hwin_iff hseq_eq).mp hin
     have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) := by
       unfold ActionOk
@@ -267,8 +292,6 @@ theorem tw_branch_rst
       refine Or.inr ?_
       obtain ⟨hv1, hv2⟩ := hverd_ne _ rfl
       simp only [hv1, hv2, ↓reduceIte, tcpLocalConfigOf, true_and]
-      have hrst_win_t : rstInCurrentWindow 0 (twRcvWnd row)
-          ((segSpec.header.seq - twRcvNxt row).toNat : Int) := (hwin_iff hseq_eq).mp hin
       unfold SyncedActionOk ChallengeOk
       rw [effectiveRcvWnd_eq_of_sentAcksBounded env.h2g.sentAcks_bounded]
       simp only [twMkRx, Rx.seg, dgArrival, tcpLocalConfigOf, env.hph_sync, hrst_s, ne_eq, hseq_ne,
@@ -286,39 +309,22 @@ theorem tw_branch_rst
         exact env.hch_le0)
     have hc2r_core : TwCoreEq c1 c2_r := by
       rw [hc2r_eq]
-      exact hnr_core.with_challenge (if sent = true then true else c1.ack_owed) ch
+      exact hnr_core.with_challenge (if sent = true then true else c1.ack_owed) ch invAt
     have hc2_core_all : TwCoreEq c1 c2 ∧
         c2.send.max_window = c1.send.max_window ∧ c2.challenge = ch ∧
         c2.ts_recent = c1.ts_recent ∧ c2.recv_cold.ts_recent_at = c1.recv_cold.ts_recent_at ∧
         c2.ecn.ece_owed = c1.ecn.ece_owed ∧ c2.timers = c1.timers ∧
         c2.incarnation.tw_at_far = c1.incarnation.tw_at_far ∧
-        c2.keep_alive_at = c1.keep_alive_at ∧ c2.user_timeout_at = c1.user_timeout_at := by
+        c2.keep_alive_at = c1.keep_alive_at ∧ c2.user_timeout_at = c1.user_timeout_at ∧
+        c2.incarnation.recv_cold.invalid_ack_at = invAt := by
       by_cases hao : c2_r.ack_owed = true
       · have hc2_is : c2 = { c2_r with owes := true } := by rw [hc2_eq]; simp only [hao, ↓reduceIte]
         rw [hc2_is]
-        refine ⟨hc2r_core.with_owes true,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl⟩
+        refine ⟨hc2r_core.with_owes true, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · have hc2_is : c2 = c2_r := by rw [hc2_eq]; simp only [hao, Bool.false_eq_true, ↓reduceIte]
         rw [hc2_is]
-        refine ⟨hc2r_core,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl,
-          rfl⟩
-    obtain ⟨hc2_core, hc2_mw, hc2_ch, hc2_tsr, hc2_tsra, hc2_ece, hc2_tim, hc2_twf, hc2_kaa, hc2_uta⟩ := hc2_core_all
+        refine ⟨hc2r_core, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨hc2_core, hc2_mw, hc2_ch, hc2_tsr, hc2_tsra, hc2_ece, hc2_tim, hc2_twf, hc2_kaa, hc2_uta, hc2_inv⟩ := hc2_core_all
     have hc2_owes_true_of_sent : sent = true → c2.owes = true := by
       intro hs
       have ha : c2_r.ack_owed = true := by
@@ -373,7 +379,11 @@ theorem tw_branch_rst
           · have ha : c2_r.ack_owed = true := by rw [hc2r_eq]; simp [hs]
             rw [hc2_eq]
             simp only [ha, ↓reduceIte, conn.Conn.ack_owed])
-      (Or.inr ⟨c1, env.hc1_pres.challenge, env.hc1_pres.settings, env.hc1_pres.now,
+      (by
+        by_cases hp : TcpEffect.invalidAckWithinPace c1 = true
+        · exact Or.inl (by rw [hc2_ch, hpaced hp]; exact env.hc1_pres.challenge)
+        · obtain ⟨hch_start, hch_used⟩ := hunpaced (Bool.eq_false_iff.mpr hp)
+          exact Or.inr ⟨c1, env.hc1_pres.challenge, env.hc1_pres.settings, env.hc1_pres.now,
             (by rw [hc2_ch]; exact hch_start), (by rw [hc2_ch, hch_used, ← available]),
             fun hav rb k => by
               have hs : sent = true := available.trans hav
@@ -381,5 +391,27 @@ theorem tw_branch_rst
               unfold challengeAnswered
               simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, actCh, hs, hv1, hv2, hrst_s,
                 tcpLocalConfigOf]⟩)
+      (by
+        have hrc1 : c1.incarnation.recv_cold = row.incarnation.recv_cold := env.hc1_pres.recv_cold
+        exact TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := c1) (row' := c2) (inc := inc)
+          (fun _ rb' k' => by rw [hrc1]; exact env.hinv_sync rb' k')
+          (by rw [env.hc1_st]; trivial) (by rw [env.hc1_pres.now]; exact env.hnow1_lt_far)
+          (by simp [twMkRx, env.hc1_pres.now])
+          (fun rb' k' => by
+            have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb' k') inc.agreed inc.proto
+                (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) = true := by
+              have hact_f : (actCh == .process || actCh == .reopen || actCh == .replyRst) = false := by
+                dsimp only [actCh]; cases sent <;> rfl
+              have hecho : rstEchoAccepted (tcpLocalConfigOf rb' k') inc.agreed inc.proto
+                  (twMkRx row c1 now1 inc dg net bytes seg segSpec rs actCh) = true := by
+                simpa [rstEchoAccepted, tcpLocalConfigOf] using env.hrst_echo_acc actCh
+              have hne_b : (segSpec.header.seq != twRcvNxt row) = true := by simp [hseq_ne]
+              unfold TcpProtoSpec.invalidAckPaceEligible
+              rw [hecho, effectiveRcvWnd_eq_of_sentAcksBounded env.h2g.sentAcks_bounded]
+              simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, hact_f, hrst_s, tcpLocalConfigOf, hne_b]
+              exact decide_eq_true hrst_win_t
+            rw [hel, Bool.true_and, hc2_inv]
+            dsimp only [invAt]
+            cases TcpEffect.invalidAckWithinPace c1 <;> rfl))
 
 end TcpLayerTopCloseArriveTwClassify

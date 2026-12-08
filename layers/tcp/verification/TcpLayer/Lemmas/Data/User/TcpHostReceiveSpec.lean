@@ -127,7 +127,7 @@ theorem user_consume_spec {B E : Type}
       (c1.incarnation.cold_mask.val &&& conn.COLD_IW.val) = (c.incarnation.cold_mask.val &&& conn.COLD_IW.val) := by
     by_cases hcold : ((c.incarnation.cold_mask &&& conn.COLD_RX) != 0#u8) = true
     · simp only [hcold, ↓reduceIte]
-      obtain ⟨c1, hc1, hc1eq, hdef, -, -, -, -, -, hlim, hiw⟩ := user_consume_cold_spec bR bM eR eM c0
+      obtain ⟨c1, hc1, hc1eq, hdef, -, -, -, -, -, hlim, hiw, -⟩ := user_consume_cold_spec bR bM eR eM c0
         (by show r.len.val ≤ Usize.max / 2; have := hwf_r.1; have := hwf_r.2.1; omega)
       exact ⟨c1, hc1, hc1eq, hdef, hlim, hiw⟩
     · simp only [hcold, Bool.false_eq_true, ↓reduceIte]
@@ -554,7 +554,8 @@ theorem user_consume_urgent_and_cold {B E : Type}
         (if c.incarnation.recv.urgent.val ≤ c'.incarnation.recv_cold.consumed.val then false else true)) ∧
     c'.incarnation.recv_cold.ts_recent_at = c.incarnation.recv_cold.ts_recent_at ∧
     c'.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin ∧
-    c'.incarnation.recv_cold.early_last = c.incarnation.recv_cold.early_last := by
+    c'.incarnation.recv_cold.early_last = c.incarnation.recv_cold.early_last ∧
+    c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at := by
   simp only [TcpEffect.consume_eq, TcpEffect.consumeTrim, TcpEffect.consumeRemember, TcpEffect.consumeWindowUpdate] at h
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
@@ -591,18 +592,19 @@ theorem user_consume_urgent_and_cold {B E : Type}
           (if c.incarnation.recv.urgent.val ≤ c1.incarnation.recv_cold.consumed.val then false else true)) ∧
       c1.incarnation.recv_cold.ts_recent_at = c.incarnation.recv_cold.ts_recent_at ∧
       c1.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin ∧
-      c1.incarnation.recv_cold.early_last = c.incarnation.recv_cold.early_last := by
+      c1.incarnation.recv_cold.early_last = c.incarnation.recv_cold.early_last ∧
+      c1.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at := by
     by_cases hcold : ((c.incarnation.cold_mask &&& conn.COLD_RX) != 0#u8) = true
     · simp only [hcold, ↓reduceIte] at hc1
-      obtain ⟨c1', hc1', hc1'eq, -, hcons, hlast, htsra, hurg, marker, -, -⟩ := user_consume_cold_spec bR bM eR eM c0
+      obtain ⟨c1', hc1', hc1'eq, -, hcons, hlast, htsra, hurg, marker, -, -, hinv⟩ := user_consume_cold_spec bR bM eR eM c0
         (by show r.len.val ≤ Usize.max / 2; have := hwf_r.1; have := hwf_r.2.1; omega)
       rw [hc1'] at hc1; obtain rfl := ok_inj hc1
       refine ⟨hc1'eq, user_consume_cold_sound bR bM eR eM c0 c1' hc1' hcm0,
         fun huf => by rw [hurg, huf]; split <;> rfl,
-        fun hus => ⟨by rw [hc1'eq]; exact hcons, by rw [hurg, hus]⟩, htsra, marker, hlast⟩
+        fun hus => ⟨by rw [hc1'eq]; exact hcons, by rw [hurg, hus]⟩, htsra, marker, hlast, hinv⟩
     · simp only [hcold, Bool.false_eq_true, ↓reduceIte] at hc1
       obtain rfl := ok_inj hc1
-      refine ⟨rfl, hcm0, fun huf => huf, fun hus => ?_, rfl, rfl, rfl⟩
+      refine ⟨rfl, hcm0, fun huf => huf, fun hus => ?_, rfl, rfl, rfl, rfl⟩
       exfalso
       have hrx : coldRx c = true := by simp [coldRx, hus]
       have hne : (c.incarnation.cold_mask.val &&& conn.COLD_RX.val) ≠ 0 := hcm.2 hrx
@@ -611,7 +613,7 @@ theorem user_consume_urgent_and_cold {B E : Type}
         have hv := congrArg UScalar.val heq
         simpa [UScalar.val_and] using hv
       exact hcold (by simp [hne_u8])
-  obtain ⟨hc1eq, hcm1, hurg0, hurg1, htsra1, marker, hlast1⟩ := hc1_props
+  obtain ⟨hc1eq, hcm1, hurg0, hurg1, htsra1, marker, hlast1, hinv1⟩ := hc1_props
   obtain ⟨off, -, h⟩ := bind_ok_inv h
   obtain ⟨cap, -, h⟩ := bind_ok_inv h
   obtain ⟨⟨state, sync⟩, hs, h⟩ := bind_ok_inv h
@@ -640,7 +642,7 @@ theorem user_consume_urgent_and_cold {B E : Type}
     exact ⟨fun h1 => by rw [hmask]; exact hcm1.1 (htx ▸ h1),
            fun h2 => by rw [hmask]; exact hcm1.2 (hrx ▸ h2)⟩
   refine ⟨hcm', ?_, fun huf => by rw [hc'_eq]; exact hurg0 huf, fun hus => ?_, by rw [hc'_eq]; exact htsra1,
-    by rw [hc'_eq]; exact marker, by rw [hc'_eq]; exact hlast1⟩
+    by rw [hc'_eq]; exact marker, by rw [hc'_eq]; exact hlast1, by rw [hc'_eq]; exact hinv1⟩
   · intro hearly hcap
     have buffer : c'.recv_buffer = c1.recv_buffer := by rw [hc'_eq]
     have consumed : c1.recv_buffer = c0.recv_buffer := by rw [hc1eq]

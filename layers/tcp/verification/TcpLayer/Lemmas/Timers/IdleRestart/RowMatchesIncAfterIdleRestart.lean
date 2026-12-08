@@ -450,6 +450,18 @@ theorem rowMatchesInc_after_idleRestart
     rw [unchanged .state (by decide)] at hlisten
     rw [hlisten] at four
     exact absurd four (by simp [HasFourTuple])
+  case invalid_ack_sync =>
+    intro _ rb k
+    have hproto : inc'.proto = inc.proto := by
+      unfold Conn.proto
+      rw [show inc'.toConn.log = inc'.log from rfl, show inc.toConn.log = inc.log from rfl,
+        appendOwn_entries]
+      simp [entries, eIdle, proj, List.filterMap_append, Entry.event?]
+    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc'.agreed inc'.proto with
+      | none => restarted.recv_cold.invalid_ack_at = seq.FAR
+      | some t => restarted.recv_cold.invalid_ack_at.val = t
+    rw [hproto, show inc'.agreed = inc.agreed from rfl, hframe.recv_cold]
+    exact hrm.invalid_ack_sync four rb k
   case cubic_sync =>
     intro _ _ active
     obtain ⟨previous, reno⟩ := hframe.active_epoch active

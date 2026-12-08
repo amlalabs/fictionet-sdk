@@ -308,7 +308,7 @@ def peerFinChanged : List TcpLayerTopFrame.Part :=
 
 /-- The groups of log observers a peer-`<FIN>` arrival keeps: the record names and
 the bytes sent (an arrival and its reactions send nothing). -/
-def peerFinKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
+def peerFinKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .invalidAckAt]
 
 /-- The delayed-ACK timer premise of `peerFin_rowMatchesInc_arm` from the TIME-WAIT row's cleared
 timer and an armed timer outside TIME-WAIT over unacknowledged segments. -/

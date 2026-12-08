@@ -57,7 +57,7 @@ def synAckTextChanged : List Part :=
 def synAckKept : List Fld :=
   [.in_names, .not_ended, .not_awaiting_rst, .not_pending_abort, .no_abort_call, .path_room,
     .our_syns_ws, .settings_sync, .settings_reads, .pair_eq, .listening_eq, .state_sync,
-    .fin_called_iff, .fin_sent_iff, .urgent_sync, .sent_le_now, .orphan_release]
+    .fin_called_iff, .fin_sent_iff, .urgent_sync, .sent_le_now, .orphan_release, .invalid_ack_sync]
 
 /-- What the case proves itself. -/
 def synAckNeeds (changed : List Part) (s' : conn.State) : List Fld :=

@@ -367,7 +367,8 @@ theorem synRecv_dispatch_of_rowsInvPlus
     rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
       (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent
-      (fun y hy _ _ _ cross => absurd cross (by rw [ordinary y hy]; decide)) hgen with
+      (fun y hy _ _ _ cross => absurd cross (by rw [ordinary y hy]; decide)) hgen
+      (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega) with
       ⟨classified, -⟩ | crossing
     · have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
         rw [hseg_hdr]

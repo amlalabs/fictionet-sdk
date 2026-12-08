@@ -451,17 +451,27 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act throttled hnone hact hrecv hrow hece hreply hwithheld =>
+  | nonProc act throttled hnone hact hrecv hrow hece hreply hwithheld hinv_at =>
     subst hnone
+    have heff_far : eff.val < seq.FAR.val := by
+      have := TcpLayerStepClock.callTime_lt_far now
+      have := hRel.clock_inv.clock_lt_far
+      rw [F.eff_eq]; omega
     have checkedThrottle := TcpLayerTopHandshakeSynRecvUnsentArms.challengeArrivalOk_off
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hchallenge.1 hchallenge.2.1 hchallenge.2.2 (fun hs => (hwithheld hs).2)
+      hchallenge.1 hchallenge.2.1 hchallenge.2.2
+      (fun _ hp => by
+        change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
+        rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff })
+          hm.invalid_ack_sync hft heff_far config.receive_bytes key rfl]
+        exact hp)
+      (fun hs => (hwithheld hs).2)
     exact Or.inl (unsent_arm_nonProc_taken_plus F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq
       hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hopen hgen hsegrel hdisc act throttled hact
-      checkedThrottle hrecv hrow hece hreply hwithheld)
+      checkedThrottle hrecv hrow hece hreply hwithheld hinv_at)
   | reset hnone hrecv _ _ hrow =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
@@ -674,6 +684,7 @@ theorem synRecv_unsent_quiet_selected_plus
     have hO := TcpLayerTopHandshakeSynRecvUnsentClassify.classify_unsent config.receive_bytes key
       (netSwap (netOf net)) uenv eff.val input.bytes (arrOf src dst input wireSeg).arrival
       hseg rfl hrecvR hdisc hgen
+      (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega)
     exact unsent_of_outcome_selected_plus F hRel hR hRowsPlus hNB hDue
       selected state (congrArg UScalar.val hmax).le hcs_nm hm addresses network datagram syns ceRead unicast
       (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr wr hrw hU uenv

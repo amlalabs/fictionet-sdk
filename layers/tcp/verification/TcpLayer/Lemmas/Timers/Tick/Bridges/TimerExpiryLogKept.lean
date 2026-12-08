@@ -554,7 +554,7 @@ listen observers; the expiry step proves the fields reading them. -/
 def timerExpiryKept : List TcpLayerTopFrame.Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
    .streams, .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .pfx, .pathRoom, .ackAllowance,
-   .settingsRead, .ackSince, .probeLatch, .newest]
+   .settingsRead, .ackSince, .probeLatch, .newest, .invalidAckAt]
 
 theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat)
@@ -660,6 +660,7 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     apply settingsReads_append_noSettings inc.agreed inc.agreed
       inc.start.isReopened inc.start.isReopened (entries inc.log) [.timerExpired t]
     simp [Entry.setting]
+  case invalidAckAt => exact fun _ _ => trivial
 
 #print axioms idle_due_true_far_rfc
 end TcpLayerTopTimersTickBridges

@@ -109,6 +109,11 @@ structure OpenEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
   /-- Once our SYN is acknowledged, the log counts SND.UNA - ISS - 1 octets acknowledged after it. -/
   acked : c.send.iss.val < c.send.una.val →
     ackedStreamOffset a p = c.send.una.val - (c.send.iss.val + 1)
+  our_syns : (ourSyns p).isEmpty = false
+  invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
+    | none => c.incarnation.recv_cold.invalid_ack_at = seq.FAR
+    | some t => c.incarnation.recv_cold.invalid_ack_at.val = t
 
 /-- While our SYN is not acknowledged the fifth check reaches back MAX.SND.WND. -/
 theorem ackReach_of_unacked (rb : Usize) (key : Std.Array U8 32#usize) (a : Agreed) (p : List Event)
@@ -128,21 +133,24 @@ theorem OpenEnv.ackReach_eq {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.La
       rw [seq.CYCLE_val] at h
       exact (show c.send.max_window.val ≤ c.send.una.val by omega))
 
-/-- Row `c` with what it owes set. -/
-def owing (c : conn.Conn B E) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) :
+/-- Row `c` with what it owes set (and optional updated `invalid_ack_at`). -/
+def owing (c : conn.Conn B E) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8)
+    (invAt : U64 := c.incarnation.recv_cold.invalid_ack_at) :
     conn.Conn B E :=
   { c with
     incarnation.ack_owed := ak
     owes := ow
     incarnation.challenge := ch
     incarnation.ecn := { c.ecn with ece_owed := ece }
-    incarnation.cold_mask := cm }
+    incarnation.cold_mask := cm
+    incarnation.recv_cold := { c.incarnation.recv_cold with invalid_ack_at := invAt } }
 
 /-- A dropped segment changed the row only in what it owes: `ack_owed`,
-`owes`, the challenge-ACK counter, and (a CE mark taken) `ece_owed` with the
-cold mask. -/
+`owes`, the challenge-ACK counter, `invalid_ack_at`, and (a CE mark taken)
+`ece_owed` with the cold mask. -/
 structure NonProcRow (c c' : conn.Conn B E) : Prop where
   eq : c' = owing c c'.ack_owed c'.owes c'.challenge c'.ecn.ece_owed c'.cold_mask
+    c'.incarnation.recv_cold.invalid_ack_at
   owes_mono : c.owes = true → c'.owes = true
   ack_mono : c.ack_owed = true → c'.ack_owed = true
   challenge_le : c'.challenge.count.val ≤ c'.settings.challenge_limit.val
@@ -158,6 +166,14 @@ theorem NonProcRow.owing {c : conn.Conn B E} (hcl : ColdMaskSound c)
     (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val) (ak ow : Bool)
     (hak : c.ack_owed = true → ak = true) (how : c.owes = true → ow = true) :
     NonProcRow c { c with incarnation.ack_owed := ak, owes := ow } :=
+  ⟨rfl, how, hak, hch, ⟨rfl, rfl⟩, rfl, hcl, rfl, rfl⟩
+
+theorem NonProcRow.owingInvAt {c : conn.Conn B E} (hcl : ColdMaskSound c)
+    (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val) (ak ow : Bool) (invAt : U64)
+    (hak : c.ack_owed = true → ak = true) (how : c.owes = true → ow = true) :
+    NonProcRow c { c with
+      incarnation.ack_owed := ak, owes := ow,
+      incarnation.recv_cold.invalid_ack_at := invAt } :=
   ⟨rfl, how, hak, hch, ⟨rfl, rfl⟩, rfl, hcl, rfl, rfl⟩
 
 /-- RFC 5961 section 5.2's ACK test against `ackAction`, with the window the
@@ -213,6 +229,13 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hthrottle : throttled = true → act = .dropSilent ∧ ceHon = false ∧
         ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
           challenged.incarnation.ack_owed = false)
+      (hinv_at : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
+        c'.incarnation.recv_cold.invalid_ack_at =
+          if invalidAckPaceEligible (tcpLocalConfigOf rb' key') a p
+              (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) &&
+              !TcpEffect.invalidAckWithinPace c then
+            c.now
+          else c.incarnation.recv_cold.invalid_ack_at)
   | reset
       (hnone : reply = .None)
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .reset false rs.queued none))
@@ -279,8 +302,13 @@ theorem challengeOk_of (rb : Usize) (key : Std.Array U8 32#usize) (b : Bool) :
 row, `owes` raised with `ack_owed`. -/
 theorem challenge_row {c : conn.Conn B E} (hcl : ColdMaskSound c)
     (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val) (sent : Bool) (ch : conn.ChallengeLimit)
+    (invAt : U64)
     (hle : c.challenge.count.val ≤ c.settings.challenge_limit.val → ch.count.val ≤ c.settings.challenge_limit.val) :
-    let c1 : conn.Conn B E := { c with incarnation.ack_owed := if sent then true else c.ack_owed, incarnation.challenge := ch }
+    let c1 : conn.Conn B E :=
+      { c with
+        incarnation.ack_owed := if sent then true else c.ack_owed,
+        incarnation.challenge := ch,
+        incarnation.recv_cold.invalid_ack_at := invAt }
     let c' := if c1.incarnation.ack_owed then { c1 with owes := true } else c1
     NonProcRow c c' ∧ c'.ecn.ece_owed = (c.ecn.ece_owed || false) ∧
       ((if c1.incarnation.ack_owed then RxAction.replyAck else RxAction.dropSilent) = .replyAck →
@@ -302,5 +330,165 @@ theorem challenge_row {c : conn.Conn B E} (hcl : ColdMaskSound c)
       by rw [hc', Bool.or_false], fun h => by simp at h⟩
     · rw [hc']; simp only [c1] at hb ⊢; cases sent <;> simp_all
     · rw [hc']; exact hcl
+
+/-- `segHasLen sg` matches `!(s.data.isEmpty && !s.header.flags.syn && !s.header.flags.fin)`. -/
+theorem segHasLen_eq {sg : arrive.Seg} {s : Segment}
+    (hfl : s.header.flags = Flags.ofNat sg.flags.val)
+    (htxt : s.data.length = sg.text.val) :
+    TcpEffect.segHasLen sg = !(s.data.isEmpty && !s.header.flags.syn && !s.header.flags.fin) := by
+  unfold TcpEffect.segHasLen
+  have hsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = s.header.flags.syn := by
+    rw [hfl]
+    have h1 := TcpLayerArrive.has_syn sg.flags
+    rw [TcpLayerHas.has_eq] at h1
+    exact TcpLayerArrive.ok_inj h1
+  have hfin : ((sg.flags &&& arrive.FIN) != 0#u8) = s.header.flags.fin := by
+    rw [hfl]
+    have h1 := TcpLayerArrive.has_fin sg.flags
+    rw [TcpLayerHas.has_eq] at h1
+    exact TcpLayerArrive.ok_inj h1
+  have hgt : decide (sg.text > 0#usize) = !s.data.isEmpty := by
+    cases hd : s.data with
+    | nil =>
+      rw [hd] at htxt
+      have h0 : sg.text.val = 0 := htxt.symm
+      change decide (0 < sg.text.val) = false
+      simp [h0]
+    | cons _ _ =>
+      rw [hd] at htxt
+      have hp : 0 < sg.text.val := by simp at htxt; omega
+      change decide (0 < sg.text.val) = true
+      simp [hp]
+  rw [hsyn, hfin, hgt]
+  cases s.data.isEmpty <;> cases s.header.flags.syn <;> cases s.header.flags.fin <;> rfl
+
+/-- The row left by `oowAckRow` on an unacceptable segment. -/
+theorem oow_nonProc_row {c : conn.Conn B E} (hcl : ColdMaskSound c)
+    (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val)
+    (pl : U64) (paceable : Bool)
+    (hpl : (pl.val = 0) ↔ paceable = true) :
+    let c' := TcpEffect.oowAckRow c pl
+    let act := if paceable && TcpEffect.invalidAckWithinPace c then RxAction.dropSilent else .replyAck
+    NonProcRow c c' ∧ c'.ecn.ece_owed = (c.ecn.ece_owed || false) ∧
+      (act = .replyAck → c'.owes = true ∧ c'.ack_owed = true) ∧
+      c'.incarnation.recv_cold.invalid_ack_at =
+        if paceable && !TcpEffect.invalidAckWithinPace c then c.now
+        else c.incarnation.recv_cold.invalid_ack_at := by
+  intro c' act
+  have hframe := TcpEffect.oowAckRow_frame c pl
+  have hnp : NonProcRow c c' := by
+    have h1 := NonProcRow.owingInvAt hcl hch c'.incarnation.ack_owed c'.owes
+      c'.incarnation.recv_cold.invalid_ack_at
+      (TcpEffect.oowAckRow_ack_mono c pl) (TcpEffect.oowAckRow_owes_mono c pl)
+    rwa [← hframe] at h1
+  have hece : c'.ecn.ece_owed = (c.ecn.ece_owed || false) := by
+    dsimp only [c']; rw [hframe, Bool.or_false]
+  have hpos_iff : (pl > 0#u64) ↔ paceable = false := by
+    change 0 < pl.val ↔ paceable = false
+    cases hp : paceable
+    · simp only [iff_true]
+      have hne : pl.val ≠ 0 := fun h0 => by rw [hp] at hpl; exact Bool.false_ne_true (hpl.mp h0)
+      omega
+    · simp only [Bool.true_eq_false, iff_false, Nat.not_lt, Nat.le_zero]
+      exact hpl.mpr hp
+  have hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true := by
+    intro hr
+    dsimp only [c', TcpEffect.oowAckRow, TcpEffect.invalidAckPacedRow]
+    by_cases hgt : pl > 0#u64
+    · simp [hgt]
+    · have hpT : paceable = true := by
+        cases hp : paceable
+        · exact absurd (hpos_iff.mpr hp) hgt
+        · rfl
+      by_cases hw : TcpEffect.invalidAckWithinPace c = true
+      · dsimp only [act] at hr
+        simp [hpT, hw] at hr
+      · simp [hgt, hw]
+  have hinv : c'.incarnation.recv_cold.invalid_ack_at =
+      if paceable && !TcpEffect.invalidAckWithinPace c then c.now
+      else c.incarnation.recv_cold.invalid_ack_at := by
+    rw [TcpEffect.oowAckRow_invalid_ack_at]
+    by_cases hgt : pl > 0#u64
+    · have hpF : paceable = false := hpos_iff.mp hgt
+      simp [hgt, hpF]
+    · have hpT : paceable = true := by
+        cases hp : paceable
+        · exact absurd (hpos_iff.mpr hp) hgt
+        · rfl
+      simp [hgt, hpT]
+  exact ⟨hnp, hece, hreply, hinv⟩
+
+/-- The row left by `dropBadAckRow` followed by raising `owes` when `ack_owed` is set. -/
+theorem badAck_nonProc_row {c : conn.Conn B E} (hcl : ColdMaskSound c)
+    (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val)
+    (sg : arrive.Seg) (paceable : Bool)
+    (hpl : TcpEffect.segHasLen sg = !paceable) :
+    let d := TcpEffect.dropBadAckRow c sg
+    let c' := { d with owes := d.ack_owed || c.owes }
+    let act := if paceable && TcpEffect.invalidAckWithinPace c then RxAction.dropSilent else .replyAck
+    NonProcRow c c' ∧ c'.ecn.ece_owed = (c.ecn.ece_owed || false) ∧
+      (act = .replyAck → c'.owes = true ∧ c'.ack_owed = true) ∧
+      c'.incarnation.recv_cold.invalid_ack_at =
+        if paceable && !TcpEffect.invalidAckWithinPace c then c.now
+        else c.incarnation.recv_cold.invalid_ack_at := by
+  intro d c' act
+  have hframe := TcpEffect.dropBadAckRow_frame c sg
+  have howes : c.owes = true → c'.owes = true := fun ho => by simp [c', ho]
+  have hack : c.ack_owed = true → c'.ack_owed = true := fun ha =>
+    TcpEffect.dropBadAckRow_ack_mono c sg ha
+  have hnp : NonProcRow c c' := by
+    have h1 := NonProcRow.owingInvAt hcl hch c'.incarnation.ack_owed c'.owes
+      c'.incarnation.recv_cold.invalid_ack_at hack howes
+    have heq : c' = { c with
+        incarnation.ack_owed := c'.incarnation.ack_owed,
+        owes := c'.owes,
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at } := by
+      dsimp only [c', d]
+      conv_lhs => rw [hframe]
+    rwa [← heq] at h1
+  have hece : c'.ecn.ece_owed = (c.ecn.ece_owed || false) := by
+    dsimp only [c', d]; rw [hframe, Bool.or_false]
+  have hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true := by
+    intro hr
+    have ha : d.incarnation.ack_owed = true := by
+      apply TcpEffect.dropBadAckRow_ack_owed_of_unpaced
+      cases hp : paceable
+      · left; rw [hpl, hp]; rfl
+      · right
+        cases hw : TcpEffect.invalidAckWithinPace c
+        · rfl
+        · dsimp only [act] at hr; simp [hp, hw] at hr
+    exact ⟨by simp [c', ha], ha⟩
+  have hinv : c'.incarnation.recv_cold.invalid_ack_at =
+      if paceable && !TcpEffect.invalidAckWithinPace c then c.now
+      else c.incarnation.recv_cold.invalid_ack_at := by
+    dsimp only [c']
+    rw [TcpEffect.dropBadAckRow_invalid_ack_at, hpl, Bool.not_not]
+  exact ⟨hnp, hece, hreply, hinv⟩
+
+/-- Raw `(a, p)` version of `TcpLayerTopInv.invalidAckWithinPace_eq_paced` for
+the open-connection classifiers. -/
+theorem invalidAckWithinPace_eq_paced_raw {B E : Type} {row : conn.Conn B E}
+    {a : Agreed} {p : List Event} {t : Nat}
+    (hsync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
+      | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some u => row.incarnation.recv_cold.invalid_ack_at.val = u)
+    (hnow : row.now.val < seq.FAR.val) (rb : Usize) (k : Std.Array U8 32#usize) (ht : t = row.now.val) :
+    TcpEffect.invalidAckWithinPace row = TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb k) a p t := by
+  subst ht
+  unfold TcpEffect.invalidAckWithinPace TcpProtoSpec.invalidAckPaced
+  have h500 : conn.INVALID_RATELIMIT_MS.val = 500 := conn.INVALID_RATELIMIT_MS_val
+  have hs := hsync rb k
+  cases h : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
+  | none =>
+    rw [h] at hs
+    simp only [hs, tcpLocalConfigOf, h500]
+    have hgt : ¬ seq.FAR.val ≤ row.now.val := by omega
+    simp [hgt]
+  | some u =>
+    rw [h] at hs
+    simp only [hs, tcpLocalConfigOf, h500]
+    by_cases h1 : u ≤ row.now.val <;> by_cases h2 : row.now.val - u < 500 <;> simp [h1, h2]
 
 end TcpLayerTopDataGeneralClassify

@@ -1859,12 +1859,61 @@ theorem arrive_phase3_timeWait_stale_taken
     | some c =>
       obtain ⟨recent, lastAck, lastRecord, age, _, _⟩ := read c old
       exact ⟨c, rfl, recent, lastAck, lastRecord, age⟩
+  have invSync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      | none => ticked.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => ticked.incarnation.recv_cold.invalid_ack_at.val = t := by
+    have xSyn : x.seg.header.flags.syn = true := by
+      have flags := scope
+      simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true, Bool.not_eq_true'] at flags
+      rw [hxs, hfl_s]; exact flags.2.1.1.1
+    have xRst : x.seg.header.flags.rst = false := by
+      have flags := scope
+      simp only [reopenTwScope, TcpLayerTier1.timeWaitSynScope, Bool.and_eq_true, Bool.not_eq_true'] at flags
+      rw [hxs, hfl_s]; exact flags.2.1.2
+    have xInit : x.seg.isInitialSyn = true := by
+      simp [Segment.isInitialSyn, xSyn, xNoAck]
+    have hactOk : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+      have h8 := hrecv_ok.2.2.2.2.2.2.2.1
+      have hg : (discardsSyn x.arrival || (x.seg.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup)) = false := by
+        rw [hxarr, hxs, hdis_f, hloc_f]; rfl
+      rw [hg] at h8
+      simpa using h8
+    have hinelig : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+        TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto x = false := by
+      intro rb k
+      unfold TcpProtoSpec.invalidAckPaceEligible
+      simp only [phase', silent, xRst, xInit, state, quietRead.2.2.1,
+        tcpLocalConfigOf, Bool.true_and, Bool.false_and, Bool.and_true, Bool.not_false,
+        Bool.or_true, Bool.false_or, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        reduceCtorEq]
+      cases hvd : x.d.verdict with
+      | dropMissingTs => rfl
+      | accept | rejectSendAck | outsideWindow =>
+        have hhonor : rfc6191Honor x.d.timestampOffer inc.agreed inc.proto x.seg = false := by
+          cases hh : rfc6191Honor x.d.timestampOffer inc.agreed inc.proto x.seg
+          · rfl
+          · exfalso
+            unfold ActionOk at hactOk
+            dsimp only at hactOk
+            rw [phase', xRst, xSyn, xInit, state, hvd, silent] at hactOk
+            simp only [tcpLocalConfigOf, Bool.and_false, Bool.false_and, Bool.false_eq_true,
+              ↓reduceIte, Bool.true_and, Bool.not_true, reduceCtorEq, false_and, true_and,
+              hh, twReopenOk, or_self, or_false, false_or] at hactOk
+            split_ifs at hactOk <;>
+              simp_all [SyncedActionOk, ChallengeOk, phase', xSyn, xRst, quietRead.2.2.1, silent]
+        simp [hhonor]
+    intro rb k
+    rw [congrArg (·.invalid_ack_at) step.pres.recv_cold,
+      TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
+    simp only [TcpProtoSpec.invalidAckAtStep, hinelig rb k, Bool.false_eq_true, ↓reduceIte]
+    exact hrmi.invalid_ack_sync h4t rb k
   have stays : TwStayRel row ticked now1 inc x :=
     timeWait_silent_stay step silent quietRead.2.1 hxt (hRows.live_no_reset i row hslot hact.2.1)
       (hRows.cold_mask_sound i row hslot) (hidle_eq.trans configuredUt) hka_far configuredUt
       fromTime outTime heardTime nativeTime window.symm maxWin hwf0.challenge_le
       (by rw [issued]; rfl) (by rw [una, next, huna_max]) phase' state waitEq farEq ece.mp
-      hrecv_ok.2.2.2.2.1 headTs
+      hrecv_ok.2.2.2.2.1 headTs invSync
   have eceSame : eceOn (inc.proto ++ [.received x]) = eceOn inc.proto := by
     rw [TcpLayerTopCloseArriveTwRfc.eceOn_snoc_received, quietRead.2.1]
     simp [silent]
@@ -2098,10 +2147,14 @@ theorem arrive_phase3_timeWait_taken
       obtain rfl := Option.some.inj hinc_last
       exact ⟨(a :: rest).dropLast, (List.dropLast_append_getLast hne).symm⟩
   -- Run `tw_branch_classify`
+  have hnow1_lt_far : now1.val < seq.FAR.val := by
+    have := TcpLayerStepClock.callTime_lt_far now
+    have := hClk.clock_lt_far
+    omega
   obtain ⟨x, hxt, hxb, hxarr, hnsyn, hrecv_ok, hag_ok, ⟨rs, hrs, hq, hdone⟩,
     ⟨observedOffer, hostThrottle, localThrottle⟩, hstay_or_rst⟩ :=
     tw_branch_classify mem laws config key hR hRows hNb hact htw huna_max hrecv_fin
-      (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le) hst02 hno_reop
+      (Nat.le_trans (hClk.row_now_le i row hslot) hclk_le) hnow1_lt_far hst02 hno_reop
       hrec_net hrep hfl_s hseq_s hack_s hwin_s htxt_s hstmp_s htext_le hdis_f hloc_f hnet_pair haow h2g
   -- Common `hports` and `htw_lt` for both Stay and Reset
   have hxs : x.seg = segSpec := by unfold Rx.seg; rw [hxarr]; rfl
@@ -2115,6 +2168,19 @@ theorem arrive_phase3_timeWait_taken
     · rw [hst02.pres.settings]; exact limit
     · rw [hst02.pres.settings]; exact interval
     · rw [history]; exact priorCount
+    · intro hpaced
+      have hsync2 : HasFourTuple row2.state → ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+          match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+          | none => row2.incarnation.recv_cold.invalid_ack_at = seq.FAR
+          | some t => row2.incarnation.recv_cold.invalid_ack_at.val = t := fun _ rb k => by
+        rw [congrArg (·.invalid_ack_at) hst02.pres.recv_cold]
+        exact hrmi.invalid_ack_sync h4t rb k
+      have heq := TcpLayerTopInv.invalidAckWithinPace_eq_paced hsync2
+        (by rw [hst02.pres.state]; trivial) (by rw [hst02.pres.now]; exact hnow1_lt_far)
+        config.receive_bytes key (hxt.trans (congrArg UScalar.val hst02.pres.now).symm)
+      change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+        inc.proto x.t = true
+      rw [← heq]; exact hpaced
     · exact hostThrottle
     · exact localThrottle
   have ingress : Lookup.discardsIngress x.arrival = false := by

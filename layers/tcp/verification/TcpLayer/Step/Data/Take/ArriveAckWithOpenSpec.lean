@@ -694,10 +694,15 @@ theorem arrive_ack_with_open_spec {B E : Type}
   have htw_eq := fun quiet => (closingTimer quiet).1
   by_cases hout : ¬ TcpEffect.AckInside c ack
   · obtain ⟨rfl, rfl⟩ := outside hout
+    have hfr := TcpEffect.dropBadAckRow_frame c seg
     exact ⟨Or.inr rfl,
-      openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl,
-      fun _ => rfl, rfl, rfl, fun _ => rfl, Or.inl rfl, Or.inr rfl⟩
+      openRowWf_with_meta hwf (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
+        (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
+        (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]) (by rw [hfr]),
+      (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]),
+      (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]), (by rw [hfr]),
+      (by rw [hfr]), (by rw [hfr]), Or.inl (by rw [hfr]),
+      TcpEffect.dropBadAckRow_ack_mono c seg, (by rw [hfr]), (by rw [hfr]), (fun _ => by rw [hfr]), Or.inl (by rw [hfr]), Or.inr (by rw [hfr])⟩
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hout
     have inRangeFacts := inside hin
     have i1 := inRangeFacts.cold_mask_sound

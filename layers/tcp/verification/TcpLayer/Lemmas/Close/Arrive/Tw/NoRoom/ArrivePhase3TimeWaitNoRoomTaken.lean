@@ -1338,7 +1338,7 @@ theorem arrive_phase3_timeWait_noRoom_taken
     (by rw [R.heard, cnow]; exact Nat.le_trans heardTime nativeTime)
     (by rw [R.keep_alive_from, cnow]; exact Nat.le_trans fromTime nativeTime)
     owed0 pres.probes_le
-    ⟨pres.ecn_ece, pres.ecn_cwr, pres.ecn_red⟩
+    ⟨pres.ecn_ece, pres.ecn_cwr, pres.ecn_red⟩ silent
   rw [← hinc] at hmatch1
   -- The queued item.
   have ackField : x.seg.header.seq + UInt32.ofNat x.seg.segLen = UInt32.ofNat item.ack.val := by

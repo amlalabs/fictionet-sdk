@@ -662,6 +662,6 @@ structure IssAdvRow {B E : Type}
 
 /-- The groups of log observers an advancing ACK keeps: the record names and the bytes sent
 (an arrival and its reactions send nothing). -/
-def advRowKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
+def advRowKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .invalidAckAt]
 
 end TcpLayerTopDataGeneralGoAdvRow

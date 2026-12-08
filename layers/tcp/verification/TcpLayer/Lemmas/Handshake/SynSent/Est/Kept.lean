@@ -340,6 +340,17 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
   · intro four notTw hasFin released
     rw [synAckInc_entries]
     exact (h four notTw hasFin released).append rfl
+  · -- invalid_ack_sync
+    simp only [Fld.holds] at h ⊢
+    intro hft rb k
+    have hps_none : peerSyn inc.proto = none := by
+      unfold peerSyn; rw [List.find?_eq_none]
+      intro r hr; simp [hnp r hr]
+    have h0 := h hft rb k
+    rw [TcpLayerTopInv.invalidAckAt_of_peerSyn_none _ _ _ hps_none] at h0
+    rw [synAckInc_proto, synAckInc_agreed,
+      TcpLayerTopInv.invalidAckAt_snoc_of_peerSyn_none _ _ _ _ hps_none]
+    exact h0
 
 end TcpLayerTopHandshakeSynSentEstKept
 

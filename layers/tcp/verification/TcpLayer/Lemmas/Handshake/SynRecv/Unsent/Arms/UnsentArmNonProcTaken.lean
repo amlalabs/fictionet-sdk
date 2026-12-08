@@ -113,15 +113,28 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
         (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled))
     (hrow : NonProcRow { row with now := eff } c')
     (hece : c'.ecn.ece_owed = (row.ecn.ece_owed || false))
-    (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true) :
+    (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
+    (hinv_at : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
+      c'.incarnation.recv_cold.invalid_ack_at =
+        if TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb' key') inc.agreed inc.proto
+            (openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
+              (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled) &&
+            !TcpEffect.invalidAckWithinPace { row with now := eff } then
+          eff
+        else row.incarnation.recv_cold.invalid_ack_at) :
     TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
   have hle : row.now.val ≤ eff.val := by
     have := hRel.clock_inv.row_now_le at_ row hslot
     rw [F.eff_eq]; omega
-  obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
-      c' = owing { row with now := eff } ak ow ch ece cm := ⟨_, _, _, _, _, hrow.eq⟩
+  have heff_far : eff.val < seq.FAR.val := by
+    have := TcpLayerStepClock.callTime_lt_far now
+    have := hRel.clock_inv.clock_lt_far
+    rw [F.eff_eq]; omega
+  obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
+      c' = owing { row with now := eff } ak ow ch ece cm invAt :=
+    ⟨_, _, _, _, _, _, hrow.eq⟩
   have htk := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
@@ -131,9 +144,9 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (x := openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled)
     (m := segIn.ip)
-    (s' := { ({ s2 with rows := back2 (some (owing { row with now := eff } ak ow ch ece cm)) } :
+    (s' := { ({ s2 with rows := back2 (some (owing { row with now := eff } ak ow ch ece cm invAt)) } :
       Tcp M Bf Rn Rw Ow) with
-        reports_owed := (owing { row with now := eff } ak ow ch ece cm).reports.pending || s2.reports_owed })
+        reports_owed := (owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
     hRel hR hRows hNB hDue hslot hft (by rw [hsr]; intro h0; cases h0)
     (by rw [uenv.phase]; intro h0; cases h0) hcs_nm hm (hact.symm)
     (crossingSynAck_unsent _ _ uenv.syns)
@@ -163,6 +176,8 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     hle hrow.deferred hrow.cold hrow.owes_mono hrow.ack_mono
     (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2)
     (fun hst => tsSync_unsent hm hsr uenv.syns _ eff.val hle hst) ?hece
+    (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
+      hm.invalid_ack_sync hft heff_far rfl hinv_at)
   case hece =>
     show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
     rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]

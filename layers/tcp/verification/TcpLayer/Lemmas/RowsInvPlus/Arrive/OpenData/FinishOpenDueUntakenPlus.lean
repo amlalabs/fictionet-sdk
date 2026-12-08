@@ -196,6 +196,13 @@ inductive OutcomePlus (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
       (hthrottle : throttled = true → act = .dropSilent ∧
         ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
           challenged.incarnation.ack_owed = false)
+      (hinv_at : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
+        c'.incarnation.recv_cold.invalid_ack_at =
+          if invalidAckPaceEligible (tcpLocalConfigOf rb' key') a p
+              (openRxWithThrottle c t bts arv act false rs.queued none throttled) &&
+              !TcpEffect.invalidAckWithinPace c then
+            c.now
+          else c.incarnation.recv_cold.invalid_ack_at)
   | reset (hnone : reply = .None)
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .reset false rs.queued none))
       (hseq : arv.segment.header.seq = rxRcvNxt c)
@@ -270,6 +277,7 @@ theorem stalledSince_snoc_np {M' : Type} {x : Rx} (hne : x.d.action ≠ .process
 /-- `RowRecovery` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
     {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8}
+    {invAt : U64}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (old : RowRecovery row inc)
     (hne : x.d.action ≠ .process)
@@ -277,7 +285,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hiw : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
-    RowRecovery (owing row ak ow ch ece cm) inc' := by
+    RowRecovery (owing row ak ow ch ece cm invAt) inc' := by
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
     rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received]
@@ -461,6 +469,7 @@ theorem rowRecovery_nonProcess_open {row : conn.Conn Bf Rn}
 /-- `RowReads` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8}
+    {invAt : U64}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (old : RowReads row inc)
     (hopen : IsCloseOrOpenState row.state)
@@ -481,14 +490,14 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
             challengeAnswered (tcpLocalConfigOf rb' k') inc.agreed inc.proto x = true))
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
-    RowReads (owing row ak ow ch ece cm) inc' := by
+    RowReads (owing row ak ow ch ece cm invAt) inc' := by
   have hne_st := hopen.ne_all
   have hft := hopen.four
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
     rw [hlog, TcpLayerTopRowRecovery.proj_snoc_received]
   -- The row changes only in what it owes (`owing`); the log gains one arrival.
-  refine RowReads.frame old [.ackOwed, .ecnState] (by parts_same) [.challenge, .eceOwed]
+  refine RowReads.frame old [.ackOwed, .ecnState, .recvColdInvalidAck] (by parts_same) [.challenge, .eceOwed]
     (by xparts_same) [] RObs.kept_nil syncedStates
     (mem_syncedStates hne_st.1 hne_st.2.1 hne_st.2.2.1 hne_st.2.2.2.1 hne_st.2.2.2.2) ?_
   reads_rest
@@ -507,7 +516,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     · intro _
       have oldCh := old.challenge_sync hft
       refine ⟨?_, fun rb' k' => ?_⟩
-      · obtain ⟨res, howe', _, ch', hfr, -, -, -, -, hstart, -⟩ :=
+      · obtain ⟨res, howe', _, ch', hfr, -, -, -, -, hpaced, hunpaced⟩ :=
           TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -516,8 +525,10 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
         change ch.window_ms.val ≤ row.now.val
         rw [hceq, hfr]
         change ch'.window_ms.val ≤ row.now.val
-        rw [hstart]
-        exact TcpLayerTopCloseArriveSyncSpec.challengeWindowStart_le_now row oldCh.1
+        cases hp : TcpEffect.invalidAckWithinPace row
+        · rw [(hunpaced hp).1]
+          exact TcpLayerTopCloseArriveSyncSpec.challengeWindowStart_le_now row oldCh.1
+        · rw [hpaced hp]; exact oldCh.1
       · have h2 := (TcpLayerTopCloseArriveSyncSpec.native_challenge_window_count_after
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -550,6 +561,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
 /-- `RowRecords` preserved across any open-data `owing` non-`.process` arrival. -/
 theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8}
+    {invAt : U64}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (old : RowRecords (runsLaw laws) row inc)
     (hopen : IsCloseOrOpenState row.state)
@@ -572,7 +584,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hiw : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
-    RowRecords (runsLaw laws) (owing row ak ow ch ece cm) inc' :=
+    RowRecords (runsLaw laws) (owing row ak ow ch ece cm invAt) inc' :=
   ⟨rowRecovery_nonProcess_open old.1 hne hag hlog hlim hiw,
    rowReads_nonProcess_open (mem := mem)
      old.2.1 hopen hpeer hne hnc hxt hece hack_mono hchal hag hlog,

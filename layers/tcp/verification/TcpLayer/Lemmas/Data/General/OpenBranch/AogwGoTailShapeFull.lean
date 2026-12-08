@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
+import TcpLayer.Effect.Conn.InvalidAckPaced
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -211,10 +212,12 @@ theorem aogw_checks {B E : Type}
       conn.Conn.receive_window iR iM eR eM c = ok W ∧
       arrive.acceptable c.recv.next W sg.seq L = ok isAcc ∧
       seq.lift_seq c.recv.next sg.seq = ok ls ∧
-      (pawsRejects c sg = true →
-        reply = .None ∧ c' = { c with owes := true, incarnation.ack_owed := true }) ∧
+      let pl : U64 :=
+        if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
+        then 0#u64 else L
+      let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
+      (pawsRejects c sg = true → reply = .None ∧ c' = challenge) ∧
       (pawsRejects c sg = false → isAcc = false → zeroWindowAllow c sg W ls = false →
-        let challenge : conn.Conn B E := { c with owes := true, incarnation.ack_owed := true }
         reply = .None ∧ ∃ crossed,
           (if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
             arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
@@ -223,11 +226,13 @@ theorem aogw_checks {B E : Type}
   -- A run past the checks that did not turn the segment away meets neither clause.
   have passed {r : TcpEffect.OpenReads} (checks : TcpEffect.OpenChecks iR iM eR eM c sg r)
       (accepted : r.rejected c.incarnation.recv.next = false) :
-      (pawsRejects c sg = true →
-        reply = .None ∧ c' = { c with owes := true, incarnation.ack_owed := true }) ∧
+      let pl : U64 :=
+        if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
+        then 0#u64 else r.length
+      let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
+      (pawsRejects c sg = true → reply = .None ∧ c' = challenge) ∧
       (pawsRejects c sg = false → r.acceptable = false →
         zeroWindowAllow c sg r.window r.lifted = false →
-        let challenge : conn.Conn B E := { c with owes := true, incarnation.ack_owed := true }
         reply = .None ∧ ∃ crossed,
           (if sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
             arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
@@ -241,8 +246,20 @@ theorem aogw_checks {B E : Type}
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c sg bytes sack sack_len ce
     reply c').mp h with
   | .reset (readRst := readRst) .. => rw [ok_inj ((has_rst sg.flags).symm.trans readRst)] at hr; cases hr
-  | .unacceptable (r := r) (checks := checks) (answer := answer) (after := after) .. =>
-    subst answer
+  | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (checks := checks)
+      (pacing := pacing) (answer := answer) (after := after) .. =>
+    have hplEq : r.pacedLength c.incarnation.state =
+        (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
+          then 0#u64 else r.length) := by
+      unfold TcpEffect.OpenReads.pacedLength
+      rw [ok_inj (checks.readSyn.symm.trans (has_syn sg.flags))]
+    rw [hplEq, TcpEffect.invalid_ack_paced_eq] at pacing
+    obtain ⟨hp, hr0⟩ := Prod.mk.inj (ok_inj pacing)
+    have hrow1Eq : row1 = TcpEffect.oowAckRow c
+        (if (TcpProtoSpec.Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
+          then 0#u64 else r.length) := by
+      rw [answer, ← hp, ← hr0]; rfl
+    rw [hrow1Eq] at after
     refine ⟨r.length, r.window, r.acceptable, r.lifted, checks.segmentLength, checks.receiveWindow,
       checks.acceptable, checks.liftSeq, fun hp => ?_, fun hp _ _ => ?_⟩
     · match after with
@@ -259,9 +276,8 @@ theorem aogw_checks {B E : Type}
         rw [ite_eq_left synAck]
         exact crossed
       | .outside (notSynAck := notSynAck) (timeWait := timeWait) .. =>
-        refine ⟨rfl, TcpEffect.ackOwed c, ?_, timeWait⟩
+        refine ⟨rfl, _, ?_, timeWait⟩
         rw [ite_eq_right notSynAck]
-        rfl
   | .syn (checks := checks) (accepted := accepted) .. =>
     exact ⟨_, _, _, _, checks.segmentLength, checks.receiveWindow, checks.acceptable,
       checks.liftSeq, passed checks accepted⟩

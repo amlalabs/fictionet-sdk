@@ -459,9 +459,11 @@ theorem closing_due_kept_plus
       decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) now1 =
         ok (arrive.Reply.None, final) := by
     rw [hrow_arr, hroute]; exact hrun
+  have hcT0_far : cT0.now.val < seq.FAR.val :=
+    Nat.lt_of_le_of_lt (rel1.clock_inv.row_now_le i cT0 curSlot) rel1.clock_inv.clock_lt_far
   have outcome := TcpLayerTopRowsInvPlusArriveOpenData.classify_general_plus config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
-    arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hrun
+    arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hrun hcT0_far
   -- one finisher for the plain relation and the carried one
   have finish : ∀ (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
       (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
@@ -526,7 +528,7 @@ theorem closing_due_kept_plus
       cT0 (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
-      (fun ht => absurd ht Bool.false_ne_true)
+      (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow1] at hchallenge
     have hwf := rows1.slot_wf i cT0 curSlot
     have hnr : cT0.reset = conn.Reset.None := rows1.live_no_reset i cT0 curSlot (close_state_ne state1).1
@@ -558,10 +560,11 @@ theorem closing_due_kept_plus
     exact ⟨finish (TcpTopRel mem laws config key) afterR _ htake hR1 hAt hOT,
       fun _ => finish (TcpTopInvPlus mem laws config key) afterR _ htake
         (TcpTopInvPlus.of_step hR1 recR rowsPlus1.2) hAt hOT⟩
-  | nonProc act throttled _ hact hrecvN hrowN hece_eq hchal_sync hreply hthrottle =>
+  | nonProc act throttled _ hact hrecvN hrowN hece_eq hchal_sync hreply hthrottle hinv_at =>
     have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
-    obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
-        final = TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm := ⟨_, _, _, _, _, hrowN.eq⟩
+    obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
+        final = TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt :=
+      ⟨_, _, _, _, _, _, hrowN.eq⟩
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       TcpLayerTopCloseArriveClosingDueSurvive.take_general_closing_after_tick mem laws start net
         bytes sy (dgCeBit dg) now now1 hdec hseg hign_seg hfind0 hclk0 htick0 curSlot state1 harr
@@ -578,6 +581,11 @@ theorem closing_due_kept_plus
       cT0 (tcpOcts bytes.val) arv act false rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
+      (fun _ hp => by
+        change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
+        rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced hmatch.invalid_ack_sync h4t1 hcT0_far
+          config.receive_bytes key rfl]
+        exact hp)
       (fun ht => (hthrottle ht).2)
     rw [hnow1] at hchallenge
     have hon_of : cT0.agreed.stamps = conn.Stamps.On →
@@ -595,7 +603,7 @@ theorem closing_due_kept_plus
           cT0.recv.edge.val - cT0.last_ack_sent.val ≤ 1073741824 := by
       intro hst tc htc
       have hT := TcpLayerTopDataGeneralRx.tsState_snoc_open_stay inc.agreed inc.proto cT0
-        (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm) _
+        (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt) _
         env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync rfl hne rfl rfl rfl (Nat.le_refl _)
         (hon_of hst) tc htc
       have hts := hmatch.ts_sync h4t1 hst
@@ -611,7 +619,7 @@ theorem closing_due_kept_plus
       exact (hmatch.ecn_sync h4t1).2.2.2.1
     let afterN : Tcp M Bf Rn Rw Ow := { after1 with
       rows := rows_final
-      reports_owed := (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).reports.pending ||
+      reports_owed := (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).reports.pending ||
         after1.reports_owed }
     have hrepN : afterN.reports_owed =
         (after1.reports_owed || cT0.reports.pending || cT0.reports.pending) := by
@@ -636,6 +644,8 @@ theorem closing_due_kept_plus
       (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
       hrowN.deferred hrowN.cold hrowN.owes_mono hrowN.ack_mono
       (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece' hrowN.limited hrowN.iw
+      (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t1 hcT0_far
+        (congrArg UScalar.val hnow1).symm hinv_at)
     rw [hL1] at hAt hOT
     exact ⟨finish (TcpTopRel mem laws config key) afterN _ htake hR1 hAt hOT,
       fun _ => finish (TcpTopInvPlus mem laws config key) afterN _ htake

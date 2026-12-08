@@ -619,6 +619,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       c'.recv_cold.consumed = c.recv_cold.consumed := by rw [k.recv_cold]; exact ⟨rfl, rfl⟩
   have e_cf : c'.recv_cold.early_fin = c.recv_cold.early_fin := by rw [k.recv_cold]
   have e_cl : c'.recv_cold.early_last = c.recv_cold.early_last := by rw [k.recv_cold]
+  have e_cia : c'.recv_cold.invalid_ack_at = c.recv_cold.invalid_ack_at := by rw [k.recv_cold]
   have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
     obtain ⟨-, -, -, -, -, t_retrans, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
@@ -631,14 +632,14 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     all_goals first
       | exact (hp (by decide)).elim
       | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
-          k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, e_cl, k.nagle, k.settings,
+          k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, e_cl, e_cia, k.nagle, k.settings,
           k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle, k.orphaned,
           Nat.le_refl, and_self]
   have hlog : ∀ o ∈ closeGoKept, o.Kept nm l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
     simp only [closeGoKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
-    rcases ho with rfl | rfl | rfl
+    rcases ho with rfl | rfl | rfl | rfl
     · intro n hn
       rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
       exact Or.inl hn
@@ -653,6 +654,13 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       · rfl
       · rcases hes e reaction with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
           rfl
+    · intro rb' k'
+      change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+          (procInc inc (Entry.received x m :: es)).proto =
+        TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed inc.proto
+      rw [hproto]
+      exact TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x hact
+        (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h)
   refine TcpLayerTopFrame.rowMatchesInc_frame hm hb closeGoChanged hrow closeGoKept hlog ?_
   frame_rest
   case early_last_newest =>
@@ -801,6 +809,18 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       hscRx hscEs
   case ka_owed_rxs_due =>
     exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact hes named.alive_sync
+  case invalid_ack_sync =>
+    intro _ rb k
+    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed
+        (procInc inc (Entry.received x m :: es)).proto with
+      | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t
+    rw [hproto, TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ _ hact
+      (fun e he x' hx' => by
+        obtain ⟨t0, ht0⟩ := hws e he
+        rw [ht0] at hx'; cases hx'),
+      show c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at from e_cia]
+    exact hm.invalid_ack_sync hft rb k
 
 #print axioms close_go_rowMatchesInc
 

@@ -87,7 +87,7 @@ theorem ackAction_unsent (ack : UInt32) :
 
 /-- An `<ACK>` with no RST and no SYN on a SYN-RECEIVED log with no SYN of
 ours: the decision is `<SEQ=SEG.ACK><CTL=RST>` for SEG.ACK = 0 and an ACK
-otherwise. -/
+otherwise (bad-ACK pacing does not apply before our SYN is sent). -/
 theorem syncedActionOk_unsent_ack (rb : Aeneas.Std.Usize) (key : Aeneas.Std.Array Aeneas.Std.U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
     (hph : phase a p = .synReceived) (hsyns : ourSyns p = [])
@@ -104,7 +104,8 @@ theorem syncedActionOk_unsent_ack (rb : Aeneas.Std.Usize) (key : Aeneas.Std.Arra
     rw [hst, hph]
     exact ackAction_unsent _
   unfold SyncedActionOk
-  simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, false_and, ↓reduceIte]
+  simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, false_and, ↓reduceIte,
+    hsyns, List.isEmpty_nil, Bool.not_true, Bool.and_false, Bool.false_and]
   rw [e]
 
 /-! ## The log before this end's SYN,ACK -/

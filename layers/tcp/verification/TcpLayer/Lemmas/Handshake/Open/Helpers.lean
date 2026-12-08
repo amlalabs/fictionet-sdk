@@ -452,6 +452,26 @@ theorem open_passive_next_rtt_config {B E : Type}
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   rfl
 
+theorem open_active_invalid_ack_at {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c c' : conn.Conn B E) (ends : conn.Ends) (now : U64) {generation : U64}
+    (h : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
+    c'.incarnation.recv_cold.invalid_ack_at = seq.FAR := by
+  cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
+  | @opened _ s1 _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs1 _ _ refreshColdMask =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ _ refreshColdMask
+    unfold user.Conn.start_sending at hs1
+    iterate 12 (obtain ⟨_, _, hs1⟩ := bind_ok_inv hs1)
+    obtain ⟨settled, hsettled, hs1⟩ := bind_ok_inv hs1
+    obtain ⟨started, hstarted, hs1⟩ := bind_ok_inv hs1
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM started _ hs1
+    rw [TcpEffect.start_idle_eq] at hstarted
+    obtain rfl := ok_inj hstarted
+    rw [TcpLayerSettleIdle.settle_idle_eq] at hsettled
+    obtain rfl := ok_inj hsettled
+    simp [conn.RecvCold.EMPTY]
+
 theorem open_passive_refusal_spec {B E : Type} (c : conn.Conn B E) :
     ∃ o, user.Conn.open_passive_refusal c = ok o ∧
       (o = none → c.state = .Closed) ∧

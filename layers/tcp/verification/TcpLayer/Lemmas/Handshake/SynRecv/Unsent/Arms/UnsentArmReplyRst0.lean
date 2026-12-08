@@ -155,24 +155,30 @@ theorem challengeArrivalOk_off {B E M : Type}
     (interval : row.settings.challenge_interval_ms.val = challengeIntervalNow endpoint trace)
     (count : row.incarnation.challenge.count.val ≤
       TcpLayerTopDataRfcRx.challengeCountSince localConfig agreed trace row.incarnation.challenge.window_ms.val)
+    (pace : throttled = true → TcpEffect.invalidAckWithinPace row = true →
+      invalidAckPaced localConfig agreed (proj trace) row.now.val = true)
     (withheld : throttled = true → ∃ challenged,
       conn.Conn.owe_challenge_ack iR iM eR eM row = ok challenged ∧
       challenged.incarnation.ack_owed = false) :
     ChallengeArrivalOk localConfig endpoint agreed trace
       (openRxWithThrottle (offRow row) row.now.val bytes arrival act false queued none throttled) := by
-  apply TcpLayerTopCloseArriveSyncSpec.native_challenge_arrival_ok (c := row) rfl limit interval count rfl
-  intro suppressed
-  obtain ⟨challenged, run, noAck⟩ := withheld suppressed
-  obtain ⟨actual, read, sent, challenge, frame, _, _, _, available, _⟩ :=
-    TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM row
-  rw [run] at read
-  obtain rfl := Result.ok_injective read
-  rw [frame] at noAck
-  have notSent : sent = false := by
-    cases sent with
-    | false => rfl
-    | true => cases noAck
-  exact available.symm.trans notSent
+  by_cases hth : throttled = true
+  · apply TcpLayerTopCloseArriveSyncSpec.native_challenge_arrival_ok (c := row) rfl limit interval count
+      (pace hth) rfl
+    intro suppressed
+    obtain ⟨challenged, run, noAck⟩ := withheld suppressed
+    obtain ⟨actual, read, sent, challenge, frame, _, _, _, available, _⟩ :=
+      TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM row
+    rw [run] at read
+    obtain rfl := Result.ok_injective read
+    rw [frame] at noAck
+    have notSent : sent = false := by
+      cases sent with
+      | false => rfl
+      | true => cases noAck
+    exact available.symm.trans notSent
+  · have hthf : throttled = false := Bool.eq_false_iff.mpr hth
+    simp [ChallengeArrivalOk, openRxWithThrottle, openRx, hthf]
 
 variable {M Bf Rn Rw Ow : Type}
 

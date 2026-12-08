@@ -51,6 +51,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
@@ -257,7 +258,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
     · rw [received]
     · rw [outside]
-  obtain ⟨hc5s, -⟩ :=
+  obtain ⟨hc5s, hc5rc, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
   have hclosingEarly : c'.state = .Closing → c'.early.len = 0#usize := by
@@ -366,7 +367,19 @@ theorem synRecv_go_keep {M Rw Ow : Type}
         rw [hc', frame, hc5s]
         exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
       fin_ack := hfinAck
-      closing_early := hclosingEarly }
+      closing_early := hclosingEarly
+      invalid_ack_at := by
+        have hns5 : c5.incarnation.state ≠ .SynReceived := by
+          change c5.state ≠ .SynReceived
+          rw [h5st]; rcases h2 with e | e | e <;> intro h <;> rw [e] at h <;> cases h
+        have h6ia : c6.incarnation.recv_cold.invalid_ack_at = c5.incarnation.recv_cold.invalid_ack_at :=
+          TcpEffect.arrive_text_invalid_ack_at _ _ _ _ hns5 h5text
+        have h5ia : c5.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at :=
+          congrArg (fun rc => rc.invalid_ack_at) hc5rc
+        have h2ia : c2.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at :=
+          congrArg (fun rc => rc.invalid_ack_at) inRangeFacts.recv_cold_kept
+        rw [hc']
+        exact h6ia.trans (h5ia.trans h2ia) }
 
 #print axioms synRecv_go_keep
 

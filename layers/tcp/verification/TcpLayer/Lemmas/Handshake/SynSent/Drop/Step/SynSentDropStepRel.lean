@@ -239,12 +239,17 @@ theorem synSent_drop_step_rel_of_tcb
     rfl rfl rfl rfl rfl
     hwf.challenge_le hnow' hnow_ge rfl (hRows.cold_mask_sound at_ row hslot)
     (fun _ => rfl) id (fun h0 => by rw [hdrop] at h0; cases h0)
-    (fun h0 => by rw [hdrop] at h0; cases h0) ?_ ?_
+    (fun h0 => by rw [hdrop] at h0; cases h0) ?_ ?_ ?_
   · intro _ tc htc
     rw [tsState_none_of_peerSyn_none inc.agreed _ (by rw [peerSyn_snoc_np hne]; exact hps)] at htc
     cases htc
   · rw [eceOn_snoc_rx hce hne]
     exact (hmatch0.ecn_sync hft).2.2.2.1
+  · intro rb k
+    rw [TcpLayerTopInv.invalidAckAt_snoc_of_peerSyn_none _ _ _ _ hps]
+    have h0 := hmatch0.invalid_ack_sync hft rb k
+    rw [TcpLayerTopInv.invalidAckAt_of_peerSyn_none _ _ _ hps] at h0
+    exact h0
 
 /-- A quiet drop after the local SYN has been sent. -/
 theorem synSent_drop_step_rel

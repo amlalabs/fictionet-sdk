@@ -127,7 +127,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hrecvBuf : row'.recv_buffer = row.recv_buffer)
     (hearly : row'.early = row.early)
     (hsettings : row'.settings = row.settings)
-    (hrcold : row'.recv_cold = row.recv_cold)
+    (hrcold : { row'.recv_cold with invalid_ack_at := row.recv_cold.invalid_ack_at } = row.recv_cold)
     (hscold : row'.send_cold = row.send_cold)
     (hsacked : row'.sacked = row.sacked)
     (hagreed : row'.agreed = row.agreed)
@@ -187,6 +187,10 @@ theorem arrive_nonProcess_step_rel_of_tcb
         row'.last_ack_sent.val ≤ row'.recv.next.val ∧
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true)
+    (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t)
     (hisn : row'.isn = row.isn := by first | rfl | assumption)
     (hchosen : row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
       first | rfl | assumption)
@@ -535,6 +539,16 @@ theorem arrive_nonProcess_step_rel_of_tcb
         rw [hmatch0.phase_eq]; unfold rowPhase; rw [hss]; dsimp only; split <;> simp
       exact peerSyn_none_of_phase hph trace.symm
     · exact hrn hss rs hrs
+  have hrc_urg : row'.recv_cold.urgent_signaled = row.recv_cold.urgent_signaled := by
+    simpa using congrArg conn.RecvCold.urgent_signaled hrcold
+  have hrc_cons : row'.recv_cold.consumed = row.recv_cold.consumed := by
+    simpa using congrArg conn.RecvCold.consumed hrcold
+  have hrc_fin : row'.recv_cold.early_fin = row.recv_cold.early_fin := by
+    simpa using congrArg conn.RecvCold.early_fin hrcold
+  have hrc_ts : row'.recv_cold.ts_recent_at = row.recv_cold.ts_recent_at := by
+    simpa using congrArg conn.RecvCold.ts_recent_at hrcold
+  have hrc_last : row'.recv_cold.early_last = row.recv_cold.early_last := by
+    simpa using congrArg conn.RecvCold.early_last hrcold
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
       hflt_row hrwin hrn_all hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
@@ -543,11 +557,12 @@ theorem arrive_nonProcess_step_rel_of_tcb
           | exact absurd (by decide) hp
           | exact hnow_ge
           | simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstate, hends,
-              hbound, hsend, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrcold, hscold, hagreed,
+              hbound, hsend, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrc_urg, hrc_cons,
+              hrc_fin, hrc_ts, hrc_last, hscold, hagreed,
               hnagle, hretrans, hut_ms, hka_ms, htos, hhop, hopened, hreopen, hcong, hcc, hkarn,
               htimers, hrtt, hidle, hprobes, horphaned, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,
               hout_since, hoffer_ts, hecn_en, hhas_rxw, hlast_rxw, hresend, and_self])
-      ⟨hecn_cwr, hecn_red, hecn_hold⟩ hts_sync' hece_sync'
+      ⟨hecn_cwr, hecn_red, hecn_hold⟩ hts_sync' hece_sync' hinv_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n
     rw [toHostLog_append, names_append, List.mem_append]

@@ -524,7 +524,8 @@ theorem arrive_synRecv_due_selected_plus
           rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
               (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env' eff'.val input.bytes
               (arrOf src dst input wireSeg).arrival hsegRel' rfl hrecvR' hdisc' hsent1
-              mark general with ⟨classified, _⟩ | crossing
+              mark general
+              (by have := TcpLayerStepClock.callTime_lt_far (effNow s now); have := hRel_after.clock_inv.clock_lt_far; show eff'.val < seq.FAR.val; rw [F.eff_eq]; omega) with ⟨classified, _⟩ | crossing
           · have noReopen : current.reopen.from_tw = true →
                 current.incarnation.send_cold.crossing ≠ .Awaited :=
               (hRowsPlus_after.reads hslot_after hgl').reopened_settled hsr1
@@ -580,7 +581,8 @@ theorem arrive_synRecv_due_selected_plus
           rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
               (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env' eff'.val input.bytes
               (arrOf src dst input wireSeg).arrival hsegRel' rfl hrecvR' hdisc' hsent1
-              (fun y hy _ _ _ cross => absurd cross (by rw [ordinary y hy]; decide)) hgen' with
+              (fun y hy _ _ _ cross => absurd cross (by rw [ordinary y hy]; decide)) hgen'
+              (by have := TcpLayerStepClock.callTime_lt_far (effNow s now); have := hRel_after.clock_inv.clock_lt_far; show eff'.val < seq.FAR.val; rw [F.eff_eq]; omega) with
               ⟨classified, _⟩ | crossing
           ·
             exact synRecv_of_outcome_taken_plus F hPlus_after hR_after hRowsPlus_after hNB_after

@@ -584,6 +584,10 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       exact fun _ _ _ _ r hr => by
         rw [hinc_proto] at hr
         simp [rxs] at hr
+    case invalid_ack_sync =>
+      intro _ rb k
+      rw [hinc_proto, TcpProtoSpec.invalidAckAt_nil]
+      exact open_active_invalid_ack_at _ _ _ _ row row' ends eff hoa
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with

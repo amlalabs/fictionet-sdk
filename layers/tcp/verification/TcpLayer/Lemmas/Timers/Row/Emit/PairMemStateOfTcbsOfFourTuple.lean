@@ -590,6 +590,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | probeAnswered | outstandingSince | karn | probeAt | resend =>
     exact absurd (by decide) hp
   | ends => exact h.ends_eq
+  | recvColdInvalidAck => exact congrArg conn.RecvCold.invalid_ack_at h.recv_cold_eq
   | bound => exact h.bound_eq
   | orphaned => exact h.orphaned_eq
   | now => simp only [Part.Same]; rw [h.now_eq]

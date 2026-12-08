@@ -103,17 +103,22 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   cases hp : pawsRejects c sg
   case true =>
     obtain ⟨-, rfl⟩ := hpaws hp
+    rw [TcpEffect.oowAckRow_frame] at harr
     have h := harr.symm.trans hawait
     cases h
   by_cases hz : isAcc = false ∧ zeroWindowAllow c sg W ls = false
   · -- Outside the window: the ACK owed, the crossing mark, the TIME-WAIT test.
     obtain ⟨-, crossed, hcr, htw⟩ := hnot hp hz.1 hz.2
-    have hcr' : crossed = { c with owes := true, incarnation.ack_owed := true } ∨
-        crossed = { ({ c with owes := true, incarnation.ack_owed := true } : conn.Conn B E) with
-          incarnation.send_cold := { c.incarnation.send_cold with crossing := .Arrived } } := by
+    let oow := TcpEffect.oowAckRow c
+      (if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64 else L)
+    have hoow_f := TcpEffect.oowAckRow_frame c
+      (if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64 else L)
+    change oow = _ at hoow_f
+    have hcr' : crossed = oow ∨
+        crossed = { oow with incarnation.send_cold := { oow.incarnation.send_cold with crossing := .Arrived } } := by
       split at hcr
-      · obtain ⟨out, hout, hor⟩ := TcpLayerArrive.crossing_arrived_run iR iM eR eM
-          ({ c with owes := true, incarnation.ack_owed := true } : conn.Conn B E) sg hiss
+      · have hiss_oow : oow.incarnation.send.iss.val < 2 ^ 62 := by rw [hoow_f]; exact hiss
+        obtain ⟨out, hout, hor⟩ := TcpLayerArrive.crossing_arrived_run iR iM eR eM oow sg hiss_oow
         rw [hout] at hcr
         obtain rfl := ok_inj hcr
         rcases hor with h | ⟨-, -, -, -, -, -, -, h⟩
@@ -121,9 +126,9 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
         · exact Or.inr h
       · exact Or.inl (ok_inj hcr).symm
     have hrx : crossed.incarnation.recv.next.val < seq.LIMIT.val := by
-      rcases hcr' with rfl | rfl <;> exact hrxlim
+      rcases hcr' with rfl | rfl <;> (rw [hoow_f]; exact hrxlim)
     have hst' : crossed.incarnation.state = .SynReceived := by
-      rcases hcr' with rfl | rfl <;> exact hst
+      rcases hcr' with rfl | rfl <;> (rw [hoow_f]; exact hst)
     obtain ⟨c', htw', -, hnf⟩ := TcpLayerTopCloseArriveSpec.time_wait_again_spec iR iM eR eM crossed
       sg.flags sg.seq sg.text hrx htext
     rw [htw'] at htw
@@ -131,7 +136,7 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     have e := hnf (fun h => absurd (show crossed.incarnation.state = .TimeWait from h.1)
       (by rw [hst']; intro h; cases h))
     rw [e]
-    rcases hcr' with rfl | rfl <;> rfl
+    rcases hcr' with rfl | rfl <;> (change oow.incarnation.ecn = _; rw [hoow_f])
   · -- The checks pass: the SYN check challenges it.
     have hpass : ChecksPass iR iM eR eM c sg := by
       refine ⟨hp, fun L' W' isAcc' ls' h1 h2 h3 h4 => ?_⟩

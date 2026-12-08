@@ -49,7 +49,7 @@ namespace TcpLayerTopDataUserKept
 def dataUserKept : List Obs :=
   [.names, .awaits, .live, .owed, .obl, .bytesSent, .phase, .calls, .syns, .stateFlags, .snd,
    .rcv, .sentAcks, .ts, .rxProc, .alive, .rto, .stall, .pfx, .pathRoom, .ackAllowance,
-   .settingsRead, .ackSince, .probeLatch, .newest, .closures, .cubicCa]
+   .settingsRead, .ackSince, .probeLatch, .newest, .closures, .cubicCa, .invalidAckAt]
 
 /-- A SEND or RECEIVE call of the record keeps every group of `dataUserKept`, given the
 obligations of the extended log. -/
@@ -100,6 +100,7 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
         TcpLayerTopFrame.appendOwn_pair]
   case probeLatch => exact id
   case newest => exact fun _ h => h
+  case invalidAckAt => exact fun _ _ => trivial
   case names =>
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append]
     exact fun _ member => List.mem_append_left _ member

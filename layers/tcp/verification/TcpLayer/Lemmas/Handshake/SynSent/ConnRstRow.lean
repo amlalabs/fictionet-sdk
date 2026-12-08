@@ -342,6 +342,13 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
   case ack_owed_read =>
     rw [← hE]
     exact fun _ h => hnot h
+  case invalid_ack_sync =>
+    rw [← hE]
+    exact fun h rb k => by
+      rw [hproto, invalidAckAt_snoc_nonReceived _ _ _ _ (by intro _ h0; cases h0),
+        invalidAckAt_snoc_of_peerSyn_none _ _ _ _ hps]
+      have h0 := hm.invalid_ack_sync h rb k
+      rwa [invalidAckAt_of_peerSyn_none _ _ _ hps] at h0
 
 theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}

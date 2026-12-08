@@ -69,7 +69,7 @@ private theorem rst_false_of_action_process {net : TcpProtoSpec.Network} {cfg : 
         rcases hact with ⟨_, _, hf, _⟩ | hact2
         · cases hf
         · by_cases hv1 : x.d.verdict = PawsVerdict.rejectSendAck
-          · simp only [hv1, ↓reduceIte, hproc] at hact2; cases hact2
+          · simp only [hv1, ↓reduceIte, hproc] at hact2; split_ifs at hact2
           · simp only [hv1, ↓reduceIte] at hact2
             by_cases hv2 : x.d.verdict = PawsVerdict.dropMissingTs
             · simp only [hv2, ↓reduceIte, hproc] at hact2; cases hact2

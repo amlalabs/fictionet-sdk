@@ -372,7 +372,7 @@ theorem go_slice_recv_zero_window (rb : Usize) (key : Std.Array U8 32#usize) (ne
   have hact : ActionOk (tcpLocalConfigOf rb key) inc.agreed inc.proto x :=
     actionOk_synced rb key inc.agreed inc.proto x env.phase env.time_wait hv1 hv2
       (Or.inr (Or.inr hzwx))
-      (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm)
+      (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm (by simp [x, openRx]))
   exact recvOk_go rb key net env c.now.val bts arv hrecv rfl hdisc hv2 hrst hsyn hack false
     (fun h0 => by cases h0) (fun _ h0 => by rw [hverd] at h0; cases h0)
     (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)

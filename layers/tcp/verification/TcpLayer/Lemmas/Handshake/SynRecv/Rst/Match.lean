@@ -301,6 +301,19 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     rw [hp2, TcpLayerTopHandshakeSynRecvRstObs.ackAllowance_snoc_quiet (hq := hqr)] at h0
     have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
     omega
+  case invalid_ack_sync =>
+    dsimp only [Fld.holds, appendOwn_agreed]
+    intro _ rb k
+    rw [hp2, invalidAckAt_snoc_nonReceived _ _ _ _ (by intro _ h; cases h),
+      invalidAckAt_snoc _ _ 500 rfl]
+    have helig : invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto x = false := by
+      unfold invalidAckPaceEligible
+      rw [hact]
+      by_cases hph : !(phase inc.agreed inc.proto == .synReceived || phase inc.agreed inc.proto == .synchronized)
+      · simp [hph]
+      · simp [hph]
+    simp only [invalidAckAtStep, helig, Bool.false_eq_true, ↓reduceIte]
+    exact hm.invalid_ack_sync hft rb k
 
 #print axioms rowMatchesInc_connRst_synRecv
 

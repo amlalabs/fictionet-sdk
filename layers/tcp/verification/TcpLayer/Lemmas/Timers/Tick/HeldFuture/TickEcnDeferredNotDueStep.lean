@@ -419,6 +419,8 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
       exact cover g off hoff
   case retrans_timer_ge_lastSend => exact fun _ _ hlt => False.elim (noOutstanding hlt)
   case tw_retransmit_clear => exact fun tw => False.elim (notTimeWait tw)
+  case invalid_ack_sync =>
+    exact fun four' rb k => by rw [agb, protoEq]; exact hrm.invalid_ack_sync four' rb k
 
 section HeldFutureSlotAndRecords
 

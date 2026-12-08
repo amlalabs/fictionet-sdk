@@ -577,7 +577,11 @@ theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
         split <;> simp
     refine TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_outside rb key a p _ env.phase env.time_wait
       (by show rxVerd c arv.segment ≠ _; rw [hv]; decide)
-      (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hrst hin ?_ rfl
+      (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hrst hin ?_
+      (by
+        simp [crossingDecision, TcpLayerTopDataGeneralRxAction.oowReplyActionOf,
+          TcpLayerTopDataGeneralRxAction.oowPaceableOf, TcpLayerTopDataGeneralRx.openRx, Rx.seg,
+          env.phase, hsyn])
     rintro ⟨-, hs, -⟩
     exact absurd (hsyn.symm.trans hs) (by decide)
   · have hch : ChallengeOk (tcpLocalConfigOf rb key) false .replyAck := by

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Match.CloseGoRecvFields
+import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.Fin.Step.ActiveCloseOfCloseRequested
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
@@ -234,18 +235,27 @@ theorem peerFin_in_order_step
     · rw [hin] at h; cases h
   have hc'shape : c' = { c6 with owes := c'.owes } := by rw [hc'eq]
   rw [h5recv] at hynext hylt hyedge hyB hyU
-  obtain ⟨hc5shape, -⟩ :=
+  obtain ⟨hc5shape, hc5rc, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact env.next_lim) a1 a2 a3 a4 a5
   have hsend5 : c5.send = c2.send := by rw [hc5shape]
   have hnow5 : c5.now = c.now := by rw [hc5shape]; exact hnow2
   have hrep5 : c5.reports = c.reports := by rw [hc5shape]; exact hrep2
+  have hia25 : c5.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at :=
+    congrArg (fun rc => rc.invalid_ack_at) hc5rc
+  have hia56 : c6.incarnation.recv_cold.invalid_ack_at = c5.incarnation.recv_cold.invalid_ack_at :=
+    TcpEffect.arrive_text_invalid_ack_at _ _ _ _
+      (by change c5.state ≠ .SynReceived; rw [h5st]; rcases h2st' with e | e | e <;> intro h <;> rw [e] at h <;> cases h) hrun6
+  have hiay6 : c6.incarnation.recv_cold.invalid_ack_at = y.incarnation.recv_cold.invalid_ack_at :=
+    (TcpEffect.arrive_fin_invalid_ack_at _ _ _ _ hyfin).1
+  have hia5y : y.incarnation.recv_cold.invalid_ack_at = c5.incarnation.recv_cold.invalid_ack_at :=
+    hiay6.symm.trans hia56
   have hkeep25 : FinTailKeep c2 c5 := by
     rw [hc5shape]
-    constructor <;> rfl
+    constructor <;> first | rfl | exact hia25
   have hkeep5y : FinTailKeep c5 y := by
     rw [hyT]
-    constructor <;> rfl
+    constructor <;> first | rfl | exact hia5y
   have hyst2 : y.state = c2.state := hyst.trans h5st
   have hyopen : y.state = .Established ∨ y.state = .FinWait1 ∨ y.state = .FinWait2 := by
     rw [hyst2]; exact h2st'

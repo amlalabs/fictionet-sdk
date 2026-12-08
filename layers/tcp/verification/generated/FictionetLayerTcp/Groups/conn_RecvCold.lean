@@ -29,5 +29,6 @@ structure conn.RecvCold where
   sack_recent : Array Std.U64 4#usize
   sack_recent_len : Std.Usize
   early_fin : Std.U64
+  invalid_ack_at : Std.U64
 
 end fictionet_layer_tcp

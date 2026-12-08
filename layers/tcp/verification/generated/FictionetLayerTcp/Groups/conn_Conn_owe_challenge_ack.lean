@@ -7,6 +7,7 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.arrive_Conn_restore_time_wait
+public import FictionetLayerTcp.Groups.conn_INVALID_RATELIMIT_MS
 public import FictionetLayerTcp.Groups.seq_in_window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,40 +36,48 @@ def conn.Conn.owe_challenge_ack
   assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
-  let i ← seq.sub0 self.now self.incarnation.challenge.window_ms
-  let (i1, i2) ←
-    if (self.incarnation.challenge.count = 0#u32) || (i >=
-      self.settings.challenge_interval_ms)
-    then ok (self.now, 0#u32)
-    else
-      ok (self.incarnation.challenge.window_ms,
-        self.incarnation.challenge.count)
-  if i2 < self.settings.challenge_limit
-  then
-    let i3 ← i2 + 1#u32
-    ok
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                ack_owed := true, challenge := { window_ms := i1, count := i3 }
-            }
-      }
+  let (b, self1) ←
+    conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self 0#u64
+  if b
+  then ok self1
   else
-    ok
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                challenge := { window_ms := i1, count := i2 }
-            }
-      }
+    let i ← seq.sub0 self1.now self1.incarnation.challenge.window_ms
+    let (i1, i2) ←
+      if (self1.incarnation.challenge.count = 0#u32) || (i >=
+        self1.settings.challenge_interval_ms)
+      then ok (self1.now, 0#u32)
+      else
+        ok (self1.incarnation.challenge.window_ms,
+          self1.incarnation.challenge.count)
+    if i2 < self1.settings.challenge_limit
+    then
+      let i3 ← i2 + 1#u32
+      ok
+        {
+          self1
+            with
+            incarnation :=
+              {
+                self1.incarnation
+                  with
+                  ack_owed := true,
+                  challenge := { window_ms := i1, count := i3 }
+              }
+        }
+    else
+      ok
+        {
+          self1
+            with
+            incarnation :=
+              {
+                self1.incarnation
+                  with
+                  challenge := { window_ms := i1, count := i2 }
+              }
+        }
 
 /-- [fictionet_layer_tcp::arrive::{fictionet_layer_tcp::conn::Conn<B, E>}::arrive_reset]:
     Source: 'layers/tcp/src/arrive.rs' -/

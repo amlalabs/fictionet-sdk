@@ -252,7 +252,8 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
         (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent
-        mark general with ⟨classified, notCross⟩ | crossing
+        mark general
+        (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega) with ⟨classified, notCross⟩ | crossing
     · have noReopen : row.reopen.from_tw = true →
           row.incarnation.send_cold.crossing ≠ .Awaited :=
         (hRowsPlus.reads hslot hgl).reopened_settled hsr1

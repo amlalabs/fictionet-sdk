@@ -241,7 +241,7 @@ theorem rowRecovery_crossing
     (hnest : established inc.agreed inc.proto = false) :
     RowRecovery (finalRow row eff k) (crossingInc inc a' x m) := by
   have r2 := TcpLayerTopRowsInvPlusArriveSynRecv.rowRecovery_synRecv_nonProc (inc' := crossingInc inc a' x m)
-    eff true true k.ch k.ece k.mask (rowRecovery_agreed_same old hS notFast hnest) hne rfl
+    eff true true k.ch k.ece k.mask k.invAt (rowRecovery_agreed_same old hS notFast hnest) hne rfl
     (crossingInc_entries inc a' x m) RF.limited
     ((TcpLayerTopAgreedSameUserCommon.established_same _ _ hS).symm.trans hnest)
   refine RowRecovery.append_quiet

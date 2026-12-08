@@ -1,131 +1,149 @@
-module
-
-public import FictionetLayerTcp.Groups.conn_Conn_owe_challenge_ack
+import FictionetLayerTcp
+import TcpLayer.Effect.Conn.InvalidAckPaced
+import TcpLayer.Effect.Seq.Sub0
 import Library
 
 /-! # `Conn::owe_challenge_ack`, the one place proofs read it
 
-Records a challenge ACK if within the RFC 5961 section 7 rate limit.
+`owe_challenge_ack` first checks the per-connection 500 ms invalid/challenge
+ACK pacing window (`Conn::invalid_ack_paced(0)`). When paced, the row is left
+unchanged. When unpaced, `invalid_ack_at` is refreshed to `now`, and then the
+independent RFC 5961 §7 fixed-window challenge count limit is applied (rolling
+the window on first use or after `challenge_interval_ms`, setting `ack_owed`
+and incrementing `challenge.count` when strictly below `challenge_limit`).
 
-`owe_challenge_ack_eq` states what the translation computes, exactly. It is
-the only proof that unfolds `conn.Conn.owe_challenge_ack`; every other proof
-rewrites with it.
+`owe_challenge_ack_eq` is the only proof that unfolds
+`conn.Conn.owe_challenge_ack`.
 -/
 
-open Aeneas Aeneas.Std Result ControlFlow Error
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
 
 set_option autoImplicit false
 
-@[expose] public section
+namespace TcpEffect
 
-namespace fictionet_layer_tcp
+variable {B E : Type}
+  (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+  (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+
+/-- Whether the RFC 5961 §7 fixed challenge-ACK window rolls over at `row.now`. -/
+def challengeWindowRolls (row : conn.Conn B E) : Bool :=
+  decide (row.incarnation.challenge.count = 0#u32) ||
+    decide (row.settings.challenge_interval_ms.val ≤
+      row.now.val - row.incarnation.challenge.window_ms.val)
+
+/-- The effective challenge-ACK window start after rollover. -/
+def challengeEffWindow (row : conn.Conn B E) : U64 :=
+  if challengeWindowRolls row then row.now else row.incarnation.challenge.window_ms
+
+/-- The effective challenge-ACK count before this attempt (as `U32`). -/
+def challengeEffCountU32 (row : conn.Conn B E) : U32 :=
+  if challengeWindowRolls row then 0#u32 else row.incarnation.challenge.count
+
+/-- Whether an unpaced challenge ACK is admitted by the count limit. -/
+def challengeCountAdmits (row : conn.Conn B E) : Bool :=
+  decide (challengeEffCountU32 row < row.settings.challenge_limit)
+
+/-- Whether `Conn::owe_challenge_ack` admits (sets `ack_owed = true`) a
+challenge ACK on `row`: both unpaced by the 500 ms interval and strictly below
+the per-interval challenge count limit. -/
+def oweChallengeAckAdmits (row : conn.Conn B E) : Bool :=
+  !invalidAckWithinPace row && challengeCountAdmits row
+
+/-- The row left by `Conn::owe_challenge_ack`. -/
+def oweChallengeAckRow (row : conn.Conn B E) : conn.Conn B E :=
+  if invalidAckWithinPace row then
+    row
+  else
+    let row1 : conn.Conn B E := { row with incarnation.recv_cold.invalid_ack_at := row.now }
+    let w : U64 := challengeEffWindow row
+    let cnt : U32 := challengeEffCountU32 row
+    if cnt < row.settings.challenge_limit then
+      { row1 with
+        incarnation.ack_owed := true,
+        incarnation.challenge := { window_ms := w, count := core.num.U32.saturating_add cnt 1#u32 } }
+    else
+      { row1 with
+        incarnation.challenge := { window_ms := w, count := cnt } }
 
 /-- The effect lemma of `Conn::owe_challenge_ack`. -/
-theorem conn.Conn.owe_challenge_ack_eq
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  conn.Conn.owe_challenge_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = (do
-  let i ← seq.sub0 self.now self.incarnation.challenge.window_ms
-  let (i1, i2) ←
-    if (self.incarnation.challenge.count = 0#u32) || (i >=
-      self.settings.challenge_interval_ms)
-    then ok (self.now, 0#u32)
-    else
-      ok (self.incarnation.challenge.window_ms,
-        self.incarnation.challenge.count)
-  if i2 < self.settings.challenge_limit
-  then
-    let i3 ← i2 + 1#u32
-    ok
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                ack_owed := true, challenge := { window_ms := i1, count := i3 }
-            }
-      }
-  else
-    ok
-      {
-        self
-          with
-          incarnation :=
-            {
-              self.incarnation
-                with
-                challenge := { window_ms := i1, count := i2 }
-            }
-      }) := by
-  unfold conn.Conn.owe_challenge_ack; rfl
+theorem owe_challenge_ack_eq (row : conn.Conn B E) :
+    conn.Conn.owe_challenge_ack iR iM eR eM row = ok (oweChallengeAckRow row) := by
+  unfold conn.Conn.owe_challenge_ack oweChallengeAckRow
+  rw [invalid_ack_paced_eq, bind_ok]
+  cases hp : invalidAckWithinPace row
+  · rw [invalidAckPacedRow_zero_unpaced row hp]
+    set row1 : conn.Conn B E := { row with incarnation.recv_cold.invalid_ack_at := row.now }
+    change (do
+      let i ← seq.sub0 row1.now row1.incarnation.challenge.window_ms
+      let (i1, i2) ←
+        if (row1.incarnation.challenge.count = 0#u32) || (i >= row1.settings.challenge_interval_ms)
+        then ok (row1.now, 0#u32)
+        else ok (row1.incarnation.challenge.window_ms, row1.incarnation.challenge.count)
+      if i2 < row1.settings.challenge_limit then
+        let i3 ← i2 + 1#u32
+        ok { row1 with incarnation.ack_owed := true, incarnation.challenge := conn.ChallengeLimit.mk i1 i3 }
+      else
+        ok { row1 with incarnation.challenge := conn.ChallengeLimit.mk i1 i2 }) =
+      ok (if challengeEffCountU32 row < row.settings.challenge_limit then
+        { row1 with
+          incarnation.ack_owed := true,
+          incarnation.challenge := conn.ChallengeLimit.mk (challengeEffWindow row)
+            (core.num.U32.saturating_add (challengeEffCountU32 row) 1#u32) }
+      else
+        { row1 with
+          incarnation.challenge := conn.ChallengeLimit.mk (challengeEffWindow row)
+            (challengeEffCountU32 row) })
+    rw [sub0_eq, bind_ok]
+    have hroll :
+        ((row1.incarnation.challenge.count = 0#u32) ||
+          (core.num.U64.saturating_sub row1.now row1.incarnation.challenge.window_ms >= row1.settings.challenge_interval_ms)) =
+        challengeWindowRolls row := by
+      unfold challengeWindowRolls
+      change (decide (row.incarnation.challenge.count = 0#u32) ||
+        decide (row.settings.challenge_interval_ms.val ≤
+          (core.num.U64.saturating_sub row.now row.incarnation.challenge.window_ms).val)) = _
+      rw [Library.u64_saturating_sub_val]
+    have hpair :
+        (if (row1.incarnation.challenge.count = 0#u32) ||
+            (core.num.U64.saturating_sub row1.now row1.incarnation.challenge.window_ms >= row1.settings.challenge_interval_ms)
+         then ok (row1.now, 0#u32)
+         else ok (row1.incarnation.challenge.window_ms, row1.incarnation.challenge.count)) =
+        ok (challengeEffWindow row, challengeEffCountU32 row) := by
+      rw [hroll]
+      unfold challengeEffWindow challengeEffCountU32
+      cases challengeWindowRolls row <;> rfl
+    rw [hpair, bind_ok]
+    change (if challengeEffCountU32 row < row.settings.challenge_limit then
+        (do let i3 ← challengeEffCountU32 row + 1#u32
+            ok { row1 with incarnation.ack_owed := true, incarnation.challenge := conn.ChallengeLimit.mk (challengeEffWindow row) i3 })
+      else
+        ok { row1 with incarnation.challenge := conn.ChallengeLimit.mk (challengeEffWindow row) (challengeEffCountU32 row) }) = _
+    by_cases hlt : challengeEffCountU32 row < row.settings.challenge_limit
+    · have hltV : (challengeEffCountU32 row).val < row.settings.challenge_limit.val := hlt
+      have hmax : row.settings.challenge_limit.val ≤ UScalar.max UScalarTy.U32 := by
+        have hb := row.settings.challenge_limit.hBounds
+        rw [UScalar.max_def]; simp [UScalarTy.numBits] at hb ⊢; omega
+      have h1 : (1#u32).val = 1 := rfl
+      obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec
+        (UScalar.add_spec (x := challengeEffCountU32 row) (y := 1#u32) (by omega))
+      rw [ite_eq_left hlt, ite_eq_left hlt, hi3, bind_ok]
+      have hi3Eq : i3 = core.num.U32.saturating_add (challengeEffCountU32 row) 1#u32 := by
+        apply UScalar.eq_of_val_eq
+        rw [hi3v, h1]
+        simp only [core.num.U32.saturating_add, UScalar.saturating_add, UScalar.val, BitVec.toNat_ofNat]
+        have hb : (challengeEffCountU32 row).val + 1 < 2 ^ 32 := by
+          have := row.settings.challenge_limit.hBounds
+          simp [UScalarTy.numBits] at this; omega
+        have hm : UScalar.max UScalarTy.U32 = 4294967295 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]
+        rw [hm]
+        change (challengeEffCountU32 row).val + 1 =
+          min 4294967295 ((challengeEffCountU32 row).val + 1) % 2 ^ 32
+        omega
+      rw [hi3Eq]
+    · rw [ite_eq_right hlt, ite_eq_right hlt]
+  · rw [invalidAckPacedRow_zero_paced row hp]
+    rfl
 
-/-- The challenge window is reset when empty or when its interval elapses. -/
-def challengeWindow {B E : Type} (row : conn.Conn B E) (elapsed : U64) : conn.ChallengeLimit :=
-  if (row.incarnation.challenge.count = 0#u32) || (elapsed >= row.settings.challenge_interval_ms)
-  then { window_ms := row.now, count := 0#u32 }
-  else row.incarnation.challenge
-
-inductive OweChallengeAckRun {B E : Type} (row : conn.Conn B E) : conn.Conn B E → Prop
-  | recorded {elapsed : U64} {count : U32}
-      (clock : seq.sub0 row.now row.incarnation.challenge.window_ms = ok elapsed)
-      (room : (challengeWindow row elapsed).count < row.settings.challenge_limit)
-      (counted : (challengeWindow row elapsed).count + 1#u32 = ok count) :
-      OweChallengeAckRun row
-        { row with
-          incarnation.ack_owed := true
-          incarnation.challenge := { challengeWindow row elapsed with count := count } }
-  | limited {elapsed : U64}
-      (clock : seq.sub0 row.now row.incarnation.challenge.window_ms = ok elapsed)
-      (full : ¬ (challengeWindow row elapsed).count < row.settings.challenge_limit) :
-      OweChallengeAckRun row { row with incarnation.challenge := challengeWindow row elapsed }
-
-private theorem owe_challenge_ack_plan_eq {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) :
-    conn.Conn.owe_challenge_ack bR bM eR eM row = (do
-      let elapsed ← seq.sub0 row.now row.incarnation.challenge.window_ms
-      let window := challengeWindow row elapsed
-      if window.count < row.settings.challenge_limit then
-        let count ← window.count + 1#u32
-        ok { row with incarnation.ack_owed := true, incarnation.challenge := { window with count } }
-      else ok { row with incarnation.challenge := window }) := by
-  rw [conn.Conn.owe_challenge_ack_eq]
-  apply congrArg (fun tail => Aeneas.Std.bind (seq.sub0 row.now row.incarnation.challenge.window_ms) tail)
-  funext elapsed
-  by_cases replenish : (decide (row.incarnation.challenge.count = 0#u32) ||
-      decide (elapsed >= row.settings.challenge_interval_ms)) = true <;>
-    simp only [challengeWindow, replenish, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
-
-theorem conn.Conn.owe_challenge_ack_effect {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row after : conn.Conn B E) :
-    conn.Conn.owe_challenge_ack bR bM eR eM row = ok after ↔ OweChallengeAckRun row after := by
-  rw [owe_challenge_ack_plan_eq]
-  constructor
-  · intro run
-    obtain ⟨elapsed, clock, result⟩ := Library.bind_ok_inv run
-    by_cases room : (challengeWindow row elapsed).count < row.settings.challenge_limit
-    · simp only [room, ↓reduceIte] at result
-      obtain ⟨_, counted, answer⟩ := Library.bind_ok_inv result
-      obtain rfl := Library.ok_inj answer
-      exact .recorded (clock := clock) (room := room) (counted := counted)
-    · simp only [room, ↓reduceIte] at result
-      obtain rfl := Library.ok_inj result
-      exact .limited (clock := clock) (full := room)
-  · intro run
-    match run with
-    | .recorded (clock := clock) (room := room) (counted := counted) =>
-      simp only [clock, bind_ok, room, ↓reduceIte, counted]
-    | .limited (clock := clock) (full := full) =>
-      simp only [clock, bind_ok, full, ↓reduceIte]
-
-end fictionet_layer_tcp
-
-end
+end TcpEffect

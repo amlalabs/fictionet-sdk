@@ -399,7 +399,8 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨pending, peer, cover⟩
       rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
         (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
-        (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent hncA hgen with
+        (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent hncA hgen
+        (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega) with
         ⟨classified, -⟩ | crossing
       · -- Not marked: `crossing_syn_ack` gives the row back.
         have unmarked := TcpLayerTopHandshakeSynRecvAwaited.outcome_unmarked
@@ -436,7 +437,8 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       rcases TcpLayerTopHandshakeSynRecvClassify.classify_synReceived config.receive_bytes key
         (netSwap (netOf net)) (bufLaw laws) (runsLaw laws) env eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hsent
-        (fun y hy _ _ _ hcs => absurd hcs (by rw [ordinary y hy]; decide)) hgen with
+        (fun y hy _ _ _ hcs => absurd hcs (by rw [ordinary y hy]; decide)) hgen
+        (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega) with
         ⟨classified, -⟩ | crossing
       · exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRowsPlus hNB hDue hslot
           hsr sendMax hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr

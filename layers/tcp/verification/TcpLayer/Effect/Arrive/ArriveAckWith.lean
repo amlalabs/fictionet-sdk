@@ -1,5 +1,7 @@
 import FictionetLayerTcp
 import Library
+import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Lemmas.Acceptable
 
@@ -140,11 +142,11 @@ inductive ArriveAckWithOpened (x : conn.Conn B E) (seg : arrive.Seg) (ack : U64)
 inductive ArriveAckWithRun (x : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) :
     arrive.Step × conn.Conn B E → Prop
-  /-- Outside the range: an ACK is owed and the segment dropped. -/
+  /-- Outside the range: an ACK is owed (unless paced) and the segment dropped. -/
   | drop {ack : U64} (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok ack)
       (outside : ¬ AckInside x ack) :
       ArriveAckWithRun x seg sack sack_len
-        (.Drop, { x with incarnation := { x.incarnation with ack_owed := true } })
+        (.Drop, dropBadAckRow x seg)
   /-- SYN-RECEIVED, an ACK in range not past SND.UNA: reset. -/
   | reset {ack : U64} (lift : seq.lift_seq x.incarnation.send.una seg.ack = ok ack)
       (inside : AckInside x ack) (synReceived : x.incarnation.state = conn.State.SynReceived)
@@ -236,14 +238,24 @@ private theorem body_eq (x : conn.Conn B E) (seg : arrive.Seg)
     (hlo : lowCalc x = ok lo) :
     arrive.Conn.arrive_ack_with iR iM eR eM x seg sack sack_len =
       if (decide (ack < lo) || decide (ack > x.incarnation.send.max)) = true
-      then ok (arrive.Step.Drop, { x with incarnation := { x.incarnation with ack_owed := true } })
+      then ok (arrive.Step.Drop, dropBadAckRow x seg)
       else tail iR iM eR eM x seg sack sack_len ack := by
   unfold arrive.Conn.arrive_ack_with tail
   rw [hack, bind_ok]
   unfold lowCalc at hlo
   rw [hlo, bind_ok]
   split
-  · rfl
+  · unfold dropBadAckRow segHasLen
+    simp only [TcpLayerHas.has_eq, bind_ok]
+    by_cases hl : ((decide (seg.text > 0#usize) || ((seg.flags &&& arrive.SYN) != 0#u8)) ||
+        ((seg.flags &&& arrive.FIN) != 0#u8)) = true
+    · simp only [hl, ↓reduceIte]
+    · have hlf : ((decide (seg.text > 0#usize) || ((seg.flags &&& arrive.SYN) != 0#u8)) ||
+          ((seg.flags &&& arrive.FIN) != 0#u8)) = false := Bool.eq_false_iff.mpr hl
+      simp only [hlf, Bool.false_eq_true, ↓reduceIte, invalid_ack_paced_eq, bind_ok]
+      cases hp : invalidAckWithinPace x
+      · simp [invalidAckPacedRow_zero_unpaced _ hp]
+      · simp [invalidAckPacedRow_zero_paced _ hp]
   · cases hs : x.incarnation.state <;>
       simp only [hs, isSynReceived, bind_ok, uncurry_apply_pair, with_state_eq x _ hs]
 

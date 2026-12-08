@@ -101,6 +101,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     (hrt : mid.timers.retransmit = offered.timers.retransmit)
     (hts : mid.recv_cold.ts_recent_at = offered.recv_cold.ts_recent_at)
     (hef : mid.recv_cold.early_fin = offered.recv_cold.early_fin)
+    (hinv : mid.recv_cold.invalid_ack_at = offered.recv_cold.invalid_ack_at)
     (hnext' : mid.recv.next.val = nxt.val + d + 1)
     (hlen' : mid.recv_buffer.len.val = d)
     (hbytes' : ∀ j, j < d →
@@ -145,6 +146,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
       | exact hrt
       | exact hts
       | exact hef
+      | exact hinv
       | (rw [hM]; simp [Part.Same, hrt, TcpLayerUser.connSynTimestampOffer])
   have frs : ∀ f : Fld, f ∈ swapFields → (∀ p ∈ f.rowReads, p ∉ finUrgChanged) →
       f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg) →
@@ -391,7 +393,7 @@ theorem synAck_fin_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfig
     RowMatchesInc lwB lwE (l ++ es) nm { mid with incarnation.state := .CloseWait }
       (synAckInc inc a' x m rtt cg urg) := by
   exact synAck_finUrg_rowMatchesInc (hnoCong := hnoCong) hm hst hsent hmax1 huna0 h good hrecv hnxt hedgeN
-    (by rw [hM]) hrt (by rw [hM]) (by rw [hM]) hnext' hlen' hbytes' hunack' hackt' hnp hph hfin0
+    (by rw [hM]) hrt (by rw [hM]) (by rw [hM]) (by rw [hM]) hnext' hlen' hbytes' hunack' hackt' hnp hph hfin0
     hrs hsa0 hac hact hackf hsyn hfinx htaken hq hdd hlenx hpos hd hdata hackw hseqw hw hwin hv
     hest hnoOwed hnine (hres0 := hres0) (hnext0 := hnext0)
 end

@@ -109,7 +109,8 @@ theorem rowMatchesInc_noRoom
     (hack0 : row.ack_owed = false)
     (hprobes : c.probes_unanswered.val ≤ row.probes_unanswered.val)
     (hecs : c.ecn.ece_owed = row.ecn.ece_owed ∧ c.ecn.cwr_owed = row.ecn.cwr_owed ∧
-      c.ecn.reduced_until = row.ecn.reduced_until) :
+      c.ecn.reduced_until = row.ecn.reduced_until)
+    (hx_rst : x.d.action = .replyRst) :
     RowMatchesInc lwB lwE (l ++ evs) nm c
       (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m), .entry (.sent tx more)]) := by
   have hqr := htx.quiet
@@ -357,6 +358,17 @@ theorem rowMatchesInc_noRoom
       exact (Nat.not_lt.mpr low high).elim
   case cubic_sync =>
     exact fun _ notTimeWait => (notTimeWait cst).elim
+  case invalid_ack_sync =>
+    intro _ rb k
+    have hne_elig : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto x = false := by
+      unfold TcpProtoSpec.invalidAckPaceEligible; simp [hx_rst]
+    have hinv : c.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at :=
+      hsame .recvColdInvalidAck (by decide)
+    rw [TcpLayerTopFrame.appendOwn_agreed, hp2,
+      TcpProtoSpec.invalidAckAt_snoc_nonReceived _ _ _ _ (fun _ h => by cases h),
+      TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
+    simp only [TcpProtoSpec.invalidAckAtStep, hne_elig, Bool.false_eq_true, ↓reduceIte, hinv]
+    exact hm.invalid_ack_sync hft rb k
 
 /-- The restored row keeps every part of the row before the tick but `restoreParts`. -/
 theorem restore_same {B E : Type}
@@ -422,6 +434,7 @@ theorem restore_same {B E : Type}
   case recvColdTs => show c.recv_cold.ts_recent_at = row.recv_cold.ts_recent_at; rw [eRecvCold]
   case recvColdFin => show c.recv_cold.early_fin = row.recv_cold.early_fin; rw [eRecvCold]
   case recvColdLast => show c.recv_cold.early_last = row.recv_cold.early_last; rw [eRecvCold]
+  case recvColdInvalidAck => show c.recv_cold.invalid_ack_at = row.recv_cold.invalid_ack_at; rw [eRecvCold]
   case sendColdTs => exact ⟨by rw [eSendCold], by rw [eSendCold]⟩
   case sendColdLoss =>
     exact ⟨by rw [eSendCold], by rw [eSendCold], by rw [eSendCold], by rw [eSendCold],

@@ -1570,6 +1570,15 @@ theorem rowMatchesInc_after_emit_of_minimal
     exact hrm0.ka_owed_rxs_due hft hcO hmax
       (by change 0 < row'.incarnation.probes_unanswered.val at hpu; rw [hpu_eq] at hpu; exact hpu)
       r hr
+  case invalid_ack_sync =>
+    intro _ rb k
+    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc2.proto with
+      | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t
+    rw [hproto', TcpLayerTopInv.invalidAckAt_append_nonReceived _ _ _ [.sent tx]
+        (by intro e he _ hx; obtain rfl := List.mem_singleton.mp he; cases hx),
+      hcore.recv_cold_eq]
+    exact hrm0.invalid_ack_sync hft rb k
 
 end TouchedFields
 

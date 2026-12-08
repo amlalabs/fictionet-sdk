@@ -15,13 +15,16 @@ theorem conn.RecvCold.eq_eq (left right : conn.RecvCold) :
         then
           if left.early_fin = right.early_fin
           then
-            if left.early_last = right.early_last
+            if left.invalid_ack_at = right.invalid_ack_at
             then
-              let b ←
-                core.array.equality.PartialEqArray.eq core.cmp.PartialEqU64
-                  left.sack_recent right.sack_recent
-              if b
-              then ok (left.sack_recent_len = right.sack_recent_len)
+              if left.early_last = right.early_last
+              then
+                let b ←
+                  core.array.equality.PartialEqArray.eq core.cmp.PartialEqU64
+                    left.sack_recent right.sack_recent
+                if b
+                then ok (left.sack_recent_len = right.sack_recent_len)
+                else ok false
               else ok false
             else ok false
           else ok false

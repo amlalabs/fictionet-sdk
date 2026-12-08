@@ -796,6 +796,10 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
   case receive_mss_ok =>
     exact fun _ => h2_rmss
+  case invalid_ack_sync =>
+    intro _ rb k
+    rw [hproto', TcpLayerTopInv.invalidAckAt_singleton_received _ _ _]
+    exact accept_syn_invalid_ack_at _ _ _ _ _ row' _ _ _ _ _ _ hacc
   case early_fin_below_edge =>
     exact fun _ _ => Or.inl marker
   case syn_ack_ts_stamps =>

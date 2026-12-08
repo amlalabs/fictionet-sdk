@@ -560,7 +560,7 @@ theorem adv_open_fields {P : Fld → Prop} (haor : P .ack_owed_read)
       f ≠ .no_pending_obl → f ≠ .ack_allowance_sync → f ≠ .sent_before →
       f ≠ .rto_sync → f ≠ .retrans_timer_ge_lastSend → f ≠ .retrans_sync → f ≠ .urgent_sync →
       f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
-      f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due →
+      f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due → f ≠ .invalid_ack_sync →
       P f := by
   intro f
   cases f <;> intros <;> first | assumption | contradiction

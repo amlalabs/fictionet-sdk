@@ -298,6 +298,7 @@ theorem lastAck_finAckedLog_of_run
       config.receive_bytes key (netSwap (TcpSegmentRfc.netOf net0))
       (bufLaw laws) (runsLaw laws) env0 bts arv hseg_rel hrecv hdisc hce'
       state hfinal_closed hrst hrun
+      (by have := TcpLayerStepClock.callTime_lt_far now; have := rel.clock_inv.clock_lt_far; show now1.val < seq.FAR.val; omega)
   let x : Rx := openRx row0 row0.now.val bts arv .process (arv.ce && ecnOn row0) [] none
   have hrq : ReceiveQueueOk inc.agreed inc.proto x := by
     unfold ReceiveQueueOk; split

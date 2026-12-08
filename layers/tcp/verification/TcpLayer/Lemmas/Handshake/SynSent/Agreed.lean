@@ -127,7 +127,11 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
         · exact Or.inr ⟨(phase_agreed a a' hn).trans hph, hinit, hrst⟩)
   · have phases (i : Nat) : phase a (proj (tr.take i)) = phase a' (proj (tr.take i)) :=
       phase_agreed a a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i)
-    simpa only [ChallengeThrottleOk, challengeAnswered, phases,
+    have paced (i : Nat) (t : Nat) :
+        invalidAckPaced (cfgOf secret) a (proj (tr.take i)) t =
+          invalidAckPaced (cfgOf secret) a' (proj (tr.take i)) t :=
+      invalidAckPaced_agreed (cfgOf secret) a a' (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h i) t
+    simpa only [ChallengeThrottleOk, challengeAnswered, phases, paced,
       TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a'] using h44.2.2.1
   · intro fresh pe member
     obtain ⟨pre, entry⟩ := pe

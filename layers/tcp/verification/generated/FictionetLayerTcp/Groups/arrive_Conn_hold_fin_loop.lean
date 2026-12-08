@@ -72,26 +72,26 @@ def arrive.Conn.hold_fin_loop
   (rl : conn.RetransLimits) (kr : conn.KarnRtt) (cl : conn.ChallengeLimit)
   (es : conn.EcnState) (sc : conn.SendCold) (i20 : Std.U64) (b4 : Bool)
   (i21 : Std.Usize) (i22 : Std.U64) (a2 : Array Std.U64 4#usize)
-  (i23 : Std.Usize) (kept : Std.U64) (c1 : conn.Cc) (i24 : Std.U64)
-  (o3 : Option conn.RecoveryExit) (s2 : conn.Settings)
+  (i23 : Std.Usize) (kept : Std.U64) (i24 : Std.U64) (c1 : conn.Cc)
+  (i25 : Std.U64) (o3 : Option conn.RecoveryExit) (s2 : conn.Settings)
   (tc1 : fictionet_core.rtt.TcpConfig) (b5 : Bool) (b6 : Bool) (b7 : Bool)
-  (i25 : Std.U64) (b8 : conn.Bound) (r1 : conn.Reset) (i26 : Std.U64)
+  (i26 : Std.U64) (b8 : conn.Bound) (r1 : conn.Reset) (i27 : Std.U64)
   (r2 : conn.Reports) (rs : conn.ReopenState) (r3 : assemble.Runs E)
   (r4 : ring.Ring B) (r5 : ring.Ring B) (r6 : assemble.Runs E)
-  («at» : Std.U64) (i27 : Std.Usize) :
+  («at» : Std.U64) (i28 : Std.Usize) :
   Result (conn.Conn B E)
   := do
-  if i27 < r6.len
+  if i28 < r6.len
   then
     let s3 ← coreconvertAsRefESliceRunInst.as_ref r6.rows
-    let run ← Slice.index_usize s3 i27
+    let run ← Slice.index_usize s3 i28
     if run.end >= «at»
     then
       if run.start < «at»
       then
         let (s4, as_mut_back) ← coreconvertAsMutESliceRunInst.as_mut r6.rows
-        let (r7, index_mut_back) ← Slice.index_mut_usize s4 i27
-        let i28 ← i27 + 1#usize
+        let (r7, index_mut_back) ← Slice.index_mut_usize s4 i28
+        let i29 ← i28 + 1#usize
         let s5 := index_mut_back { r7 with «end» := «at» }
         let t2 := as_mut_back s5
         ok
@@ -153,10 +153,11 @@ def arrive.Conn.hold_fin_loop
                     ts_recent_at := i22,
                     sack_recent := a2,
                     sack_recent_len := i23,
-                    early_fin := «at»
+                    early_fin := «at»,
+                    invalid_ack_at := i24
                   },
                 cc := c1,
-                isn_chosen_at := i24
+                isn_chosen_at := i25
               },
             recovery_exit := o3,
             settings := s2,
@@ -164,16 +165,16 @@ def arrive.Conn.hold_fin_loop
             orphaned := b5,
             owes := b6,
             changed := b7,
-            now := i25,
+            now := i26,
             bound := b8,
             reset := r1,
-            generation := i26,
+            generation := i27,
             reports := r2,
             reopen := rs,
             sacked := r3,
             send_buffer := r4,
             recv_buffer := r5,
-            early := { r6 with rows := t2, len := i28 }
+            early := { r6 with rows := t2, len := i29 }
           }
       else
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
@@ -237,10 +238,11 @@ def arrive.Conn.hold_fin_loop
                     ts_recent_at := i22,
                     sack_recent := a2,
                     sack_recent_len := i23,
-                    early_fin := seq.FAR
+                    early_fin := seq.FAR,
+                    invalid_ack_at := i24
                   },
                 cc := c1,
-                isn_chosen_at := i24
+                isn_chosen_at := i25
               },
             recovery_exit := o3,
             settings := s2,
@@ -248,25 +250,25 @@ def arrive.Conn.hold_fin_loop
             orphaned := b5,
             owes := b6,
             changed := b7,
-            now := i25,
+            now := i26,
             bound := b8,
             reset := r1,
-            generation := i26,
+            generation := i27,
             reports := r2,
             reopen := rs,
             sacked := r3,
             send_buffer := r4,
             recv_buffer := r5,
-            early := { r6 with len := i27 }
+            early := { r6 with len := i28 }
           }
     else
-      let i28 ← i27 + 1#usize
+      let i29 ← i28 + 1#usize
       arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t
         s1 next i8 i9 i10 i11 b2 c t1 o tc o1 i12 i13 a1 b3 i14 i15 i16 i17 i18
-        i19 o2 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept c1 i24 o3 s2 tc1 b5 b6
-        b7 i25 b8 r1 i26 r2 rs r3 r4 r5 r6 «at» i28
+        i19 o2 rl kr cl es sc i20 b4 i21 i22 a2 i23 kept i24 c1 i25 o3 s2 tc1
+        b5 b6 b7 i26 b8 r1 i27 r2 rs r3 r4 r5 r6 «at» i29
   else
     ok
       {
@@ -327,10 +329,11 @@ def arrive.Conn.hold_fin_loop
                 ts_recent_at := i22,
                 sack_recent := a2,
                 sack_recent_len := i23,
-                early_fin := kept
+                early_fin := kept,
+                invalid_ack_at := i24
               },
             cc := c1,
-            isn_chosen_at := i24
+            isn_chosen_at := i25
           },
         recovery_exit := o3,
         settings := s2,
@@ -338,10 +341,10 @@ def arrive.Conn.hold_fin_loop
         orphaned := b5,
         owes := b6,
         changed := b7,
-        now := i25,
+        now := i26,
         bound := b8,
         reset := r1,
-        generation := i26,
+        generation := i27,
         reports := r2,
         reopen := rs,
         sacked := r3,
@@ -396,7 +399,8 @@ def arrive.Conn.hold_fin
       self.incarnation.recv_cold.ts_recent_at
       self.incarnation.recv_cold.sack_recent
       self.incarnation.recv_cold.sack_recent_len
-      self.incarnation.recv_cold.early_fin self.incarnation.cc
+      self.incarnation.recv_cold.early_fin
+      self.incarnation.recv_cold.invalid_ack_at self.incarnation.cc
       self.incarnation.isn_chosen_at self.recovery_exit self.settings
       self.next_rtt_config self.orphaned self.owes self.changed self.now
       self.bound self.reset self.generation self.reports self.reopen

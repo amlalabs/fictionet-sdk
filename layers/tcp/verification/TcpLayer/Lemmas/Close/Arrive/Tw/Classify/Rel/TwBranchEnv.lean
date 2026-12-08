@@ -115,6 +115,7 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
     ack_owed_reply := hp.ack_owed_reply, ack_owed_outside := hp.ack_owed_outside, ecn_ece := hp.ecn_ece, ce_on := hon,
     last_send := hp.last_send, isn := hp.isn, resend := hp.resend,
     challenge_write := hp.challenge_write,
+    invalid_ack_sync := hp.invalid_ack_sync,
     next_rtt_config := hp.next_rtt_config }
 
 def TwBranchResult {Bf Rn : Type} (config : memory.Config) (key : Std.Array U8 32#usize)
@@ -162,6 +163,12 @@ structure TwBranchEnv
   hiss_lt_una : row.send.iss.val < row.send.una.val
   htext_le : seg.text.val ≤ 65535
   hph_sync : phase inc.agreed inc.proto = .synchronized
+  htw_proto : timeWait inc.agreed inc.proto = true
+  hnow1_lt_far : now1.val < seq.FAR.val
+  hinv_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+    | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
+    | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
   hpf_eq : peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1)
   hsnd_iss : (sndState inc.agreed inc.proto).iss = some (UInt32.ofNat row.send.iss.val)
   hsnd_una : (sndState inc.agreed inc.proto).una = UInt32.ofNat row.send.una.val
@@ -295,7 +302,12 @@ structure TwBranchEnv
       min c2.timers.retransmit.val (min c2.timers.ack.val
         (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))))
     (_ : act ≠ .process) (_ : act = .replyAck → c2.ack_owed = true)
-    (_ : TwChallengeWrite row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)),
+    (_ : TwChallengeWrite row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act))
+    (_ : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed
+          (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) with
+      | none => c2.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => c2.incarnation.recv_cold.invalid_ack_at.val = t),
     TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)
   hts_unchanged : ∀ act, act ≠ .process →
     row.agreed.stamps = conn.Stamps.On →

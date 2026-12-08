@@ -187,17 +187,28 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
     | false => exact hrw hfull
     | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act throttled hnone hact hrecv hrow hece hreply hwithheld =>
+  | nonProc act throttled hnone hact hrecv hrow hece hreply hwithheld hinv_at =>
     subst hnone
+    have heff_far : eff.val < seq.FAR.val := by
+      have := TcpLayerStepClock.callTime_lt_far now
+      have := hRel.clock_inv.clock_lt_far
+      rw [F.eff_eq]; omega
     have checkedThrottle := challengeArrivalOk_off
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hchallenge.1 hchallenge.2.1 hchallenge.2.2 (fun hs => (hwithheld hs).2)
+      hchallenge.1 hchallenge.2.1 hchallenge.2.2
+      (fun _ hp => by
+        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+          inc.proto ({ row with now := eff } : conn.Conn Bf Rn).now.val = true
+        rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff })
+          hm.invalid_ack_sync hft heff_far config.receive_bytes key rfl]
+        exact hp)
+      (fun hs => (hwithheld hs).2)
     exact Or.inl (unsent_arm_nonProc_taken F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq
       hnet_pair htake_arr wr hrw hnot uenv hopen act throttled hact checkedThrottle hrecv hrow hece
-      hreply)
+      hreply hinv_at)
   | reset hnone hrecv _ _ hrow =>
     subst hnone
     obtain ⟨_, hcold, m, rs', hc', hm0, _, _⟩ := hrow
@@ -464,6 +475,7 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       rw [localUnicast, Bool.and_false]
     have hO := classify_unsent config.receive_bytes key (netSwap (netOf net)) uenv eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival hseg rfl hrecvR hdisc hgen
+      (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega)
     have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
       rw [hseg_hdr]
     exact unsent_of_outcome F hRel hR hRows hNB hDue hslot hsr hunsent hcs_nm hm haddr hnet_of hbytes hsyns

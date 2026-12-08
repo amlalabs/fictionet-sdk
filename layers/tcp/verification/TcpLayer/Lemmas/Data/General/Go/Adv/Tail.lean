@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Seq.Constants
 
 /-! # The receive tail after the ACK check, whatever SEG.ACK (`TcpLayerTopDataGeneralGoAdvTail`)
@@ -88,6 +89,18 @@ namespace TcpLayerTopDataGeneralGoAdvTail
 
 /-- Settings and row identity preserved by an established receive. -/
 structure OpenTailSettingsFrame {B E : Type} (c row : conn.Conn B E) : Prop where
+  agreed : row.agreed = c.agreed
+  generation : row.generation = c.generation
+  ends : row.ends = c.ends
+  reset : row.reset = c.reset
+  settings : row.settings = c.settings
+  syn_retry_limit : row.retrans.r2_syn_ms = c.retrans.r2_syn_ms
+  timestamp_offset : row.send_cold.ts_offset = c.send_cold.ts_offset
+  user_settings : receiveSettings row = receiveSettings c
+  repair : row.congestion.repair = c.congestion.repair
+  invalid_ack_at : row.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at
+
+private structure OpenTailSettingsBase {B E : Type} (c row : conn.Conn B E) : Prop where
   agreed : row.agreed = c.agreed
   generation : row.generation = c.generation
   ends : row.ends = c.ends
@@ -280,7 +293,7 @@ theorem go_tail_keep {B E : Type}
     rw [h5recv, stageFin]
   have textFrame : c6.state = c5.state ∧ c6.rtt_config = c5.rtt_config ∧
       c6.agreed = c5.agreed ∧ IdleView c5 c6 ∧ sender c6 = sender c5 ∧
-      OpenTailSettingsFrame c c6 ∧
+      OpenTailSettingsBase c c6 ∧
       c6.timers.persist = c5.timers.persist ∧
       c6.timers.time_wait = c5.timers.time_wait ∧
       (c6.timers.wake.val = min c6.timers.retransmit.val
@@ -389,6 +402,28 @@ theorem go_tail_keep {B E : Type}
       dsimp only [sender, ackView]
       rw [per, tw]
   obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
+  have hia6 : c6.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at := by
+    have h2ia : c2.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at :=
+      congrArg (fun rc => rc.invalid_ack_at) (hin hrangeInside).recv_cold_kept
+    have h3ia : c3.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at :=
+      (TcpEffect.heard_invalid_ack_at iR iM eR eM hc3).1
+    have h4ia : c4.incarnation.recv_cold.invalid_ack_at = c3.incarnation.recv_cold.invalid_ack_at := by
+      rcases stage_ts_any hc4a hc4b with h43e | ⟨_, _, hc4n⟩
+      · rw [h43e]
+      · exact (TcpEffect.note_timestamp_invalid_ack_at iR iM eR eM hc4n).1
+    have h5ia : c5.incarnation.recv_cold.invalid_ack_at = c4.incarnation.recv_cold.invalid_ack_at := by
+      rcases stage_ecn_any hc5a hc5b with ⟨_, _, _, hc5r⟩ | ⟨_, h54e⟩
+      · obtain ⟨_, hm5, _, _⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
+          { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
+        rw [hc5r] at hm5
+        obtain rfl := TcpLayerArrive.ok_inj hm5
+        rfl
+      · rw [h54e]
+    have hns5 : c5.incarnation.state ≠ .SynReceived := by
+      change c5.state ≠ .SynReceived
+      rcases h5st.takesText hest with e | e | e <;> intro h <;> rw [e] at h <;> cases h
+    exact (TcpEffect.arrive_text_invalid_ack_at iR iM eR eM hns5 hc6).trans
+      (h5ia.trans (h4ia.trans (h3ia.trans h2ia)))
   obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
     have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq h6st).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
@@ -415,7 +450,7 @@ theorem go_tail_keep {B E : Type}
     v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck,
     ⟨rowSettings.agreed, rowSettings.generation, rowSettings.ends, rowSettings.reset,
       rowSettings.settings, rowSettings.syn_retry_limit, rowSettings.timestamp_offset,
-      rowSettings.user_settings, rowSettings.repair⟩, fun hoff => ?_,
+      rowSettings.user_settings, rowSettings.repair, hia6⟩, fun hoff => ?_,
     (fun hon hka hut hnb hiss hos => ?_), hasAckWindow, lastAckWindow⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]

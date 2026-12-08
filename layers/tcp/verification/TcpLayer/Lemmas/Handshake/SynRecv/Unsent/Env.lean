@@ -101,6 +101,11 @@ structure UnsentEnv (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : Rece
     w.1 = rxRcvNxt c ∧ w.2 ≤ rxRcvWnd c
   /-- RCV.WND fits the unscaled window field. -/
   wnd_bound : rxRcvWnd c < 65536
+  /-- `RowMatchesInc.invalid_ack_sync`. -/
+  invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
+    | none => c.incarnation.recv_cold.invalid_ack_at = seq.FAR
+    | some t => c.incarnation.recv_cold.invalid_ack_at.val = t
 
 /-- The receive-side bounds the native arrival reads. -/
 theorem UnsentEnv.recv_bounds {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
@@ -204,7 +209,8 @@ theorem unsentEnv_of_slot
       windows := hrem
       wnd_bound := by
         show row.recv.edge.val - row.recv.next.val < 65536
-        omega }
+        omega
+      invalid_ack_sync := hm.invalid_ack_sync hft }
 
 #print axioms UnsentEnv.recv_bounds
 #print axioms UnsentEnv.iss_lt

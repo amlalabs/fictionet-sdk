@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.AgreedSame.Base
+import TcpLayer.Lemmas.AgreedSame.Event.Trace
 import TcpLayer.Lemmas.AgreedSame.Rtt.Fns
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
@@ -166,7 +167,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl
+    rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_reopen_log hm F.state (isNonProcessReply_ne_process L.nonProc)
@@ -233,6 +234,69 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
       subst hr
       exact isNonProcessReply_ne_process L.nonProc))
       (by rw [TcpLayerTopStreamClosed.established_agreed _ inc.agreed]; exact hest)
+  · intro _ rb' k'
+    have hft : HasFourTuple row.state := by rw [F.state]; trivial
+    have hph0 : phase inc.agreed inc.proto = .synReceived := by
+      rw [hm.phase_eq]; unfold rowPhase; rw [F.state]
+    have hph' : phase a' inc.proto = .synReceived := by
+      rw [← TcpLayerTopAgreedSameEventCommon.phase_agreed inc.agreed a' L.same]; exact hph0
+    have htw' : timeWait a' inc.proto = false := by
+      rw [← TcpLayerTopAgreedSameEventCommon.timeWait_agreed inc.agreed a' L.same]
+      have h := (hm.state_sync hft).1; rw [F.state] at h; exact h
+    have hsyn : x.seg.header.flags.syn = true := by
+      have hsa := L.synAck
+      unfold Segment.isSynAck at hsa
+      simp only [Bool.and_eq_true] at hsa
+      exact hsa.1
+    have hvr : (x.d.verdict == .rejectSendAck) = false := by
+      cases hv : x.d.verdict <;> simp_all [F.checks.1]
+    have hvm : (x.d.verdict == .dropMissingTs) = false := by
+      cases hv : x.d.verdict <;> simp_all [F.checks.2.1]
+    have hact_f : (x.d.action == .process || x.d.action == .reopen || x.d.action == .replyRst) = false := by
+      rw [L.act]; rfl
+    have helig : invalidAckPaceEligible (tcpLocalConfigOf rb' k') a' inc.proto x = x.d.inWindow := by
+      unfold invalidAckPaceEligible
+      have hzw : zeroWindowAllowed x = false := by unfold zeroWindowAllowed; simp [hsyn]
+      have hrst := F.checks.2.2
+      have h5961 : (tcpLocalConfigOf rb' k').rfc5961Syn = true := rfl
+      cases hinw : x.d.inWindow <;>
+        simp [hph', htw', hact_f, hrst, hvr, hvm, hzw, hsyn, hpass, h5961, hinw]
+    have hsync0 := hm.invalid_ack_sync hft rb' k'
+    rw [TcpLayerTopAgreedSameEventTrace.invalidAckAt_agreed (tcpLocalConfigOf rb' k') inc.agreed a' L.same] at hsync0
+    rw [crossingInc_proto]
+    change match invalidAckAt (tcpLocalConfigOf rb' k') a' (inc.proto ++ [.received x]) with
+      | none => (finalRow row eff k).incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => (finalRow row eff k).incarnation.recv_cold.invalid_ack_at.val = t
+    dsimp only [finalRow]
+    rw [TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
+    simp only [TcpProtoSpec.invalidAckAtStep, helig]
+    have hwp : TcpEffect.invalidAckWithinPace ({ row with now := eff } : conn.Conn Bf Rn) =
+        TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb' k') a' inc.proto eff.val := by
+      have h1 := TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff }) (inc := inc)
+        hm.invalid_ack_sync hft F.eff_lt_far rb' k' rfl
+      rw [h1]
+      unfold TcpProtoSpec.invalidAckPaced
+      rw [TcpLayerTopAgreedSameEventTrace.invalidAckAt_agreed (tcpLocalConfigOf rb' k') inc.agreed a' L.same]
+    rw [F.inv_at_eq]
+    cases hinw : x.d.inWindow
+    · simp only [Bool.false_eq_true, Bool.false_and, ↓reduceIte]
+      exact hsync0
+    · simp only [Bool.true_and, ↓reduceIte, hwp]
+      cases hprev : invalidAckAt (tcpLocalConfigOf rb' k') a' inc.proto with
+      | none =>
+        have hnp : TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb' k') a' inc.proto eff.val = false := by
+          unfold TcpProtoSpec.invalidAckPaced; rw [hprev]; rfl
+        rw [hnp, F.xt]; rfl
+      | some at_ =>
+        rw [hprev] at hsync0
+        have hprev' : TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb' k') a' inc.proto eff.val =
+            (decide (at_ ≤ eff.val) && decide (eff.val - at_ < 500)) := by
+          unfold TcpProtoSpec.invalidAckPaced; rw [hprev]; rfl
+        rw [F.xt, hprev']
+        cases hc : (decide (at_ ≤ eff.val) && decide (eff.val - at_ < 500))
+        · simp only [hc, Bool.not_false, ↓reduceIte, Bool.false_eq_true]
+        · simp only [hc, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+          exact hsync0
 
 end
 

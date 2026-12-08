@@ -1490,7 +1490,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             sub0(una, self.incarnation.send.max_window)
         };
         if (ack < low) | (ack > self.incarnation.send.max) {
-            if !self.invalid_ack_paced(segment_length(seg)) {
+            let has_len = (seg.text > 0) | has(seg.flags, SYN) | has(seg.flags, FIN);
+            if has_len || !self.invalid_ack_paced(0) {
                 self.incarnation.ack_owed = true;
             }
             return Step::Drop;

@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -641,6 +642,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
   exact TcpLayerTopHandshakeSynSentEstTextRow.synAck_finUrg_rowMatchesInc (hnoCong := hnoCong) (bytes := bytes) (mid := mid)
     hm hst hsent hmax1 huna0 hf good o_recv hnxtv
     (by have hpow : (65535 * 2 ^ 14 : Nat) = 1073725440 := rfl; show offered.incarnation.recv.edge.val - nxt.val ≤ _; omega) rfl hrtA htsv hefv
+    (by have hinv := TcpEffect.arrive_text_invalid_ack_at bR bM eR eM (by rw [o_st]; intro h; cases h) htextRun; rwa [hAM] at hinv)
     (by show after.recv.next.val = _; rw [hnextA, hnextO])
     (by show after.recv_buffer.len.val = _; rw [hlenA])
     (fun j hj => hnewA j hj)

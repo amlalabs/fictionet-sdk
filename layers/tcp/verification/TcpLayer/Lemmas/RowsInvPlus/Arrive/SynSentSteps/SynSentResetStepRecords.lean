@@ -298,8 +298,11 @@ theorem synSent_drop_step_records
       hft hmatch0 (Or.inr hdrop) hnc (fun rs h => by rw [hrs_none] at h; cases h) hflt
       (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot hft) (by rw [hedge.2]; omega)
       (fun rs h => by rw [hrs_none] at h; cases h) id (fun h => by rw [hdrop] at h; cases h)
-      (fun p _ => by
-        cases p <;> simp [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hnow_ge])
+      (fun p hp => by
+        cases p <;> first
+          | exact absurd hp (by decide)
+          | exact hnow_ge
+          | simp [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer])
       ⟨rfl, rfl, rfl⟩
       (fun _ tc htc => by
         rw [TcpLayerTopHandshakeSynSentDropRow.tsState_none_of_peerSyn_none _ _
@@ -308,6 +311,18 @@ theorem synSent_drop_step_records
       (by
         rw [TcpLayerTopHandshakeSynSentDropSpec.eceOn_snoc_rx hce hne]
         exact (hmatch0.ecn_sync hft).2.2.2.1)
+      (fun rb k => by
+        have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto x = false := by
+          by_cases hlt : row.send.iss.val < row.send.max.val
+          · have hph : phase inc.agreed inc.proto = .synSent := by
+              rw [hmatch0.phase_eq]; simp [rowPhase, hst, hlt]
+            unfold TcpProtoSpec.invalidAckPaceEligible; simp [hph]
+          · have hph : phase inc.agreed inc.proto = .start := by
+              rw [hmatch0.phase_eq]; simp [rowPhase, hst, hlt]
+            unfold TcpProtoSpec.invalidAckPaceEligible; simp [hph]
+        rw [TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
+        simp only [TcpProtoSpec.invalidAckAtStep, hel, Bool.false_eq_true, ↓reduceIte]
+        exact hmatch0.invalid_ack_sync hft rb k)
   have hsyns : crossingSyns inc'.proto = false →
       (∀ s1 ∈ ourSyns inc'.proto, ∀ s2 ∈ ourSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
       (∀ s1 ∈ peerSyns inc'.proto, ∀ s2 ∈ peerSyns inc'.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty) := by

@@ -108,7 +108,7 @@ theorem emitRealChangedParts_same {B E : Type}
 on a live row with `emitSendLocal` and `tx.seg.header.flags.rst = false`. -/
 def emitAllKeptObs : List Obs :=
   [.names, .awaits, .rxProc, .pfx, .pathRoom,
-   .live, .obl, .calls, .rcv, .listenLog, .settingsRead, .closures, .newest]
+   .live, .obl, .calls, .rcv, .listenLog, .settingsRead, .closures, .newest, .invalidAckAt]
 
 private theorem awaitingRstClose_snoc_sent (p : List Event) (tx : Tx) :
     awaitingRstClose (p ++ [.sent tx]) = false := by
@@ -319,6 +319,10 @@ theorem emit_obs_kept_all
     simp only [Obs.Kept, TcpLayerTopFrame.keptOf, hproto]
     intro y h
     rwa [TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
+  case invalidAckAt =>
+    simp only [Obs.Kept, TcpLayerTopFrame.keptOf, hproto]
+    intro rb k
+    exact TcpProtoSpec.invalidAckAt_snoc_nonReceived _ _ _ _ (fun _ h => by cases h)
   case names => exact hbase .names (by decide)
   case awaits => exact hbase .awaits (by decide)
   case rxProc => exact hbase .rxProc (by decide)

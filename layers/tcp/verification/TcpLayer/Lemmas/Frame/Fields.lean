@@ -137,6 +137,7 @@ inductive Fld where
   | orphan_release
   /-- After unanswered probes, an owed keep-alive implies processed arrivals are `keep_alive_ms` old. -/
   | ka_owed_rxs_due
+  | invalid_ack_sync
   deriving DecidableEq, Repr
 
 section
@@ -628,6 +629,11 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
       0 < row.probes_unanswered.val →
       ∀ r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process),
         r.t + row.keep_alive_ms.val ≤ row.now.val
+  | .invalid_ack_sync => HasFourTuple row.state →
+    ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+      | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -654,7 +660,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
       h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks, h.syn_ack_ts_stamps,
       h.syn_sent_edge, h.syn_ack_ts_offer, h.unacked_rx_le, h.stream_closed,
-      h.early_last_newest, h.orphan_release, h.ka_owed_rxs_due
+      h.early_last_newest, h.orphan_release, h.ka_owed_rxs_due, h.invalid_ack_sync
       ]
   · intro h
     exact ⟨
@@ -679,7 +685,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
       h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks, h Fld.syn_ack_ts_stamps,
       h Fld.syn_sent_edge, h Fld.syn_ack_ts_offer, h Fld.unacked_rx_le, h Fld.stream_closed,
-      h Fld.early_last_newest, h Fld.orphan_release, h Fld.ka_owed_rxs_due
+      h Fld.early_last_newest, h Fld.orphan_release, h Fld.ka_owed_rxs_due, h Fld.invalid_ack_sync
       ⟩
 
 /-- Field `f` of a match. -/

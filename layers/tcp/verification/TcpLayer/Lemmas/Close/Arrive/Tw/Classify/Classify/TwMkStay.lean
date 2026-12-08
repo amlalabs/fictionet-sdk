@@ -94,7 +94,11 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
       (x.d.ceHonored = false ∧
         ¬ (x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
         c2.ecn.ece_owed = c1.ecn.ece_owed))
-    (hchw : TwChallengeWrite row c2 now1 inc x) :
+    (hchw : TwChallengeWrite row c2 now1 inc x)
+    (hinv_s : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      | none => c2.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => c2.incarnation.recv_cold.invalid_ack_at.val = t) :
     TwStayPre row c2 now1 inc x :=
   { state := hcore.state.trans hc1_pres.state,
     now := hcore.now.trans hc1_pres.now,
@@ -180,6 +184,7 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
     isn := hcore.isn.trans hc1_pres.isn,
     resend := hcore.resend.trans hc1_pres.resend,
     challenge_write := hchw,
+    invalid_ack_sync := hinv_s,
     next_rtt_config := hcore.next_rtt_config.trans hc1_pres.next_rtt_config }
 
 theorem tw_mk_stay {Bf Rn : Type}
@@ -225,7 +230,12 @@ theorem tw_mk_stay {Bf Rn : Type}
       min c2.timers.retransmit.val (min c2.timers.ack.val
         (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))))
     (hnp : act ≠ .process) (hao_r : act = .replyAck → c2.ack_owed = true)
-    (hchw : TwChallengeWrite row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)) :
+    (hchw : TwChallengeWrite row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act))
+    (hinv_s : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed
+          (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act)]) with
+      | none => c2.incarnation.recv_cold.invalid_ack_at = seq.FAR
+      | some t => c2.incarnation.recv_cold.invalid_ack_at.val = t) :
     TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs act) :=
   tw_mk_stay_gen hc1_pres hc1_step hc1_reset hc1_def hc1_times.2.1 hcore.toW
     (by rw [hcore.cold_mask])
@@ -247,6 +257,6 @@ theorem tw_mk_stay {Bf Rn : Type}
       hcore.keep_alive_owed⟩)
     hao_r (fun h => absurd h hnp)
     (Or.inr (Or.inr ⟨by cases act <;> simp_all [twMkRx, twCeHon], fun h => hnp h.1, he_ec_eq⟩))
-    hchw
+    hchw hinv_s
 
 end TcpLayerTopCloseArriveTwClassify

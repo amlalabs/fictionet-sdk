@@ -259,6 +259,7 @@ private theorem synRecv_unsent_quiet_selected
     have hO := TcpLayerTopHandshakeSynRecvUnsentClassify.classify_unsent config.receive_bytes key
       (netSwap (netOf net)) uenv eff.val input.bytes (arrOf src dst input wireSeg).arrival
       hseg rfl hrecvR hdisc hgen
+      (by have := TcpLayerStepClock.callTime_lt_far now; have := hRel.clock_inv.clock_lt_far; show eff.val < seq.FAR.val; rw [F.eff_eq]; omega)
     exact TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_of_outcome_selected F hRel hR hRows hNB hDue
       selected state (congrArg UScalar.val hmax).le hcs_nm hm addresses network datagram syns ceRead unicast
       (by rw [hseg_hdr]) inputLocal returnRoute below pairNet htake_arr wr hrw hU uenv

@@ -439,6 +439,7 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize)
   keepAliveAbortRst := true
   acceptWindowOverlap := true
   acceptRightEdgeEmpty := true
+  invalidAckPaceMs := some 500
 
 /-- The configured timestamp agrees with the wire clock and its per-pair offset. -/
 theorem tcpLocalConfigOf_tsValue (receiveBytes : Usize) (key : Std.Array U8 32#usize)

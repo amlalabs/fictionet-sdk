@@ -828,7 +828,9 @@ theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x :
           · cases hs
         · split at hs
           · cases hs
-          · exact absurd hs (hack _ _ _ _ _ _).symm
+          · split at hs
+            · cases hs
+            · exact absurd hs (hack _ _ _ _ _ _).symm
   dsimp only [ActionOk] at h
   split at h
   · rw [ht] at h; cases h
@@ -864,7 +866,7 @@ theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x :
           · rcases h2 with h2 | ⟨-, h2⟩ <;> (rw [ht] at h2; cases h2)
           · rw [ht] at h2; cases h2
       · split at hrest
-        · rw [ht] at hrest; cases hrest
+        · rw [ht] at hrest; split at hrest <;> cases hrest
         · split at hrest
           · rw [ht] at hrest; cases hrest
           · split at hrest
@@ -874,7 +876,9 @@ theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x :
               · split at hrest
                 · exact hph ▸ hns _ hrest ht
                 · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3⟩
-                  · split at h1 <;> (rw [ht] at h1; cases h1)
+                  · split at h1
+                    · rw [ht] at h1; cases h1
+                    · rw [ht] at h1; split at h1 <;> cases h1
                   · exact absurd ht (hnc _ h2)
                   · exact hph ▸ hns _ h3 ht
 

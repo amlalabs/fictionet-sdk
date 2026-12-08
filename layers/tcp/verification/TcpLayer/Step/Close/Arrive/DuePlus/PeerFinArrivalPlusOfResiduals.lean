@@ -392,9 +392,11 @@ theorem peerFinKeptPlus_of_goPlus
       decoded.fields.source_port decoded.fields.destination_port (dgCeBit dg) now1 =
         ok (arrive.Reply.None, final) := by
     rw [hrow_arr, hroute]; exact hrun
+  have hcT0_far : cT0.now.val < seq.FAR.val :=
+    Nat.lt_of_le_of_lt (rel1.clock_inv.row_now_le i cT0 curSlot) rel1.clock_inv.clock_lt_far
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
-    arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hce' hrun
+    arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hce' hrun hcT0_far
   have finish : ∀ (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
       Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF) →
       TcpTopRel mem laws config key afterF (L1 ++ es') (h ++ [.below b]) →
@@ -459,7 +461,7 @@ theorem peerFinKeptPlus_of_goPlus
       cT0 (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
-      (fun ht => absurd ht Bool.false_ne_true)
+      (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow1] at hchallenge
     have hwf := rows1.slot_wf i cT0 curSlot
     have hnr : cT0.reset = conn.Reset.None := rows1.live_no_reset i cT0 curSlot (open_data_state_ne hopen1).1
@@ -488,10 +490,11 @@ theorem peerFinKeptPlus_of_goPlus
     obtain ⟨hR1, hAt, hOT⟩ := H
     rw [hL1] at hR1 hAt hOT
     exact finish afterR _ htake hR1 hAt hOT
-  | nonProc act ceHon throttled _ hact hrecvN hrowN hece hreply hthrottle =>
+  | nonProc act ceHon throttled _ hact hrecvN hrowN hece hreply hthrottle hinv_at =>
     have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
-    obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
-        final = TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm := ⟨_, _, _, _, _, hrowN.eq⟩
+    obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
+        final = TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt :=
+      ⟨_, _, _, _, _, _, hrowN.eq⟩
     obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ :=
       take_general_open_after_kept_tick_row mem laws start net bytes sy (dgCeBit dg) now now1
         hdec hseg hign_seg hfind0 hclk0 htick0 curSlot hopen1 harr
@@ -508,32 +511,37 @@ theorem peerFinKeptPlus_of_goPlus
       cT0 (tcpOcts bytes.val) arv act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
+      (fun _ hp => by
+        change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
+        rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced hmatch.invalid_ack_sync h4t1 hcT0_far
+          config.receive_bytes key rfl]
+        exact hp)
       (fun ht => (hthrottle ht).2.2)
     rw [hnow1] at hchallenge
     have hon_of : cT0.agreed.stamps = conn.Stamps.On →
         TcpLayerTopDataGeneralRx.rxTsOn cT0 = true := by
       intro hst; show (match cT0.agreed.stamps with | .On => true | .Off => false) = true; rw [hst]
     have hnss : cT0.state ≠ .SynSent := (open_data_state_ne hopen1).2.2.2.2
-    have hts' : (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).agreed.stamps =
+    have hts' : (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).agreed.stamps =
         conn.Stamps.On →
         ∀ tc, tsState inc.agreed (inc.proto ++ [.received xN]) = some tc →
           tc.st.tsRecent = UInt32.ofNat
-            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).ts_recent.val ∧
+            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).ts_recent.val ∧
           tc.st.lastAckSent = UInt32.ofNat
-            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).last_ack_sent.val ∧
+            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).last_ack_sent.val ∧
           tc.lastRecordMs =
-            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).recv_cold.ts_recent_at.val ∧
+            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).recv_cold.ts_recent_at.val ∧
           (tc.st.tsRecentValid = false →
             TcpProtoSpec.tsIdleLimitMs <
-              (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).now.val -
-              (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).recv_cold.ts_recent_at.val) ∧
-          (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).last_ack_sent.val ≤
-            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).recv.next.val ∧
-          (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).recv.edge.val -
-            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).last_ack_sent.val ≤ 1073741824 := by
+              (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).now.val -
+              (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).recv_cold.ts_recent_at.val) ∧
+          (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).last_ack_sent.val ≤
+            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).recv.next.val ∧
+          (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).recv.edge.val -
+            (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).last_ack_sent.val ≤ 1073741824 := by
       intro hst tc htc
       have hT := TcpLayerTopDataGeneralRx.tsState_snoc_open_stay inc.agreed inc.proto cT0
-        (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm) _
+        (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt) _
         env.peer_syn env.paws env.ts_now env.ts_some env.ts_sync rfl hne rfl rfl rfl (Nat.le_refl _)
         (hon_of hst) tc htc
       have hts := hmatch.ts_sync h4t1 hst
@@ -541,7 +549,7 @@ theorem peerFinKeptPlus_of_goPlus
       have h6 := hts.2.2.2.2.2.2 tc0 htc0
       exact ⟨hT.1, hT.2.1, hT.2.2.1, hT.2.2.2, h6.2.2.2.2.1, h6.2.2.2.2.2⟩
     have hece' : eceOn (inc.proto ++ [.received xN]) = true ↔
-        (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).ecn.ece_owed = true := by
+        (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).ecn.ece_owed = true := by
       show eceOn (inc.proto ++ [.received _]) = true ↔ ece = true
       rw [TcpLayerTopCloseArriveOpenFinRfc.eceOn_snoc_received_open]
       simp only [xN, TcpLayerTopDataGeneralRx.openRxWithThrottle, TcpLayerTopDataGeneralRx.openRx]
@@ -555,7 +563,7 @@ theorem peerFinKeptPlus_of_goPlus
         exact (hmatch.ecn_sync h4t1).2.2.2.1
     let afterN : Tcp M Bf Rn Rw Ow := { after1 with
       rows := rows_final
-      reports_owed := (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm).reports.pending ||
+      reports_owed := (TcpLayerTopDataGeneralClassify.owing cT0 ak ow ch ece cm invAt).reports.pending ||
         after1.reports_owed }
     have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
       (s' := afterN) (now := now1) (b := b)
@@ -578,6 +586,8 @@ theorem peerFinKeptPlus_of_goPlus
       hrowN.challenge_le (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
       (Nat.le_refl _) hrowN.deferred hrowN.cold hrowN.owes_mono
       hrowN.ack_mono (fun h0 => Or.inl (hreply h0).1) (fun h0 => (hreply h0).2) hts' hece'
+      (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t1 hcT0_far
+        (congrArg UScalar.val hnow1).symm hinv_at)
     obtain ⟨hR1, hAt, hOT⟩ := H
     rw [hL1] at hAt hOT
     exact finish afterN _ htake hR1 hAt hOT

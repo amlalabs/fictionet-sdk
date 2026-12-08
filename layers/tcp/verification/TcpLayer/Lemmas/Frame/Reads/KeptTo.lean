@@ -63,7 +63,7 @@ inductive Part where
   | congestion | cubic | repair | timersAck | timersRetransmit
   | probesUnanswered | idle | lastHeard | keepAliveFrom | keepAliveOwed | probeAnswered | outstandingSince
   | rtt | karn | settingsRead | crossing
-  | probeAt | resend | recvColdLast
+  | probeAt | resend | recvColdLast | recvColdInvalidAck
   deriving DecidableEq, Repr
 
 /-- The parts of the row field `f` reads. -/
@@ -89,6 +89,7 @@ def Fld.rowReads : Fld → List Part
   | .unsent_syn_no_syns => [.state, .sendMax, .sendIss, .sendMaxWindow, .sendWl, .recvIrs]
   | .rcv_sync => [.state, .recvNext, .recvFin, .recvEdge, .recvEarly, .recvColdFin]
   | .rx_ack_window_sync => [.state, .rxAckWindow]
+  | .invalid_ack_sync => [.state, .recvColdInvalidAck]
   | .rx_urgent_sync | .rx_urgent_floor =>
     [.state, .recvFin, .recvColdUrgent, .recvUrgent, .recvIrs]
   | .agreed_sync => [.state, .agreed, .ends]
@@ -302,6 +303,7 @@ inductive Obs where
   | ackSince
   | probeLatch
   | newest
+  | invalidAckAt
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
@@ -413,6 +415,10 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     StreamClosed (network inc'.pair) a' (entries inc'.log)
   | .probeLatch => probeLatched inc.agreed inc.proto = true → probeLatched a' inc'.proto = true
   | .newest => ∀ y, newestOctet a' inc'.proto y = true → newestOctet inc.agreed inc.proto y = true
+  | .invalidAckAt =>
+    ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a' inc'.proto =
+        TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto
   | .karnF => FieldKept .karn_sync nm l l' inc inc'
   | .pathRoom =>
     (∀ e ∈ inc.proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
@@ -493,6 +499,7 @@ def Fld.logReads : Fld → List Obs
   | .early_last_newest => [.newest]
   | .orphan_release => [.pfx]
   | .ka_owed_rxs_due => [.rxProc]
+  | .invalid_ack_sync => [.invalidAckAt]
 
 /-- One entry, no processed acknowledgment, that keeps the sender's oldest outstanding octet,
 the deferred origin and the stall clock of an outstanding oldest octet, keeps a running R1

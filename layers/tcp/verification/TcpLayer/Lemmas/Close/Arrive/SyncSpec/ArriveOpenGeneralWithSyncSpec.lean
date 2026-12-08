@@ -32,6 +32,7 @@ import TcpLayer.Effect.Arrive.PawsRejects
 import TcpLayer.Effect.Arrive.ArriveOpenWith
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.Conn.ReceiveWindow
+import TcpLayer.Effect.Conn.InvalidAckPaced
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -301,9 +302,13 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         -- Branch 2: non-RST, PAWS or (!acc && !zwAllow)
         (((seg.flags &&& arrive.RST) != 0#u8) = false →
           (paws = true ∨ (acc = false ∧ zwAllow = false)) →
-          (paws = true → c' = { c with owes := true, incarnation.ack_owed := true }) ∧
+          let pl : U64 :=
+            if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64
+            else UScalar.mk (BitVec.ofNat 64 lenNat)
+          let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
+          (paws = true → c' = challenge) ∧
           (paws = false →
-            arrive.Conn.time_wait_again iR iM eR eM { c with owes := true, incarnation.ack_owed := true }
+            arrive.Conn.time_wait_again iR iM eR eM challenge
               seg.flags seg.seq seg.text = ok c')) ∧
         -- Branch 3: non-RST, !paws, (acc || zwAllow)
         (((seg.flags &&& arrive.RST) != 0#u8) = false →
@@ -463,9 +468,29 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         rcases hrej with h | ⟨h1, h2⟩
         · simp [h]
         · simp [h1, h2]
+      have hlenEq : len = UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat) := by
+        apply UScalar.eq_of_val_eq
+        rw [hlenv]
+        change lenNat = (BitVec.ofNat 64 lenNat).toNat
+        simp only [BitVec.toNat_ofNat]
+        exact (Nat.mod_eq_of_lt (by omega)).symm
+      have hplEq : r.pacedLength c.incarnation.state =
+          (if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c.incarnation.state
+            then 0#u64 else UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat)) := by
+        unfold TcpEffect.OpenReads.pacedLength
+        have hrl : r.length = len := TcpLayerArrive.ok_inj (checks.segmentLength.symm.trans hlen)
+        rw [hsynR, hrl, hlenEq]
+      let pl : U64 :=
+        if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c.incarnation.state then 0#u64
+        else UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat)
+      let challenge : conn.Conn B E := TcpEffect.oowAckRow c pl
+      have hchFrame := TcpEffect.oowAckRow_frame c pl
+      have pacing : conn.Conn.invalid_ack_paced iR iM eR eM c (r.pacedLength c.incarnation.state) =
+          ok (TcpEffect.invalidAckPacedRow c pl) := by
+        rw [hplEq]; exact TcpEffect.invalid_ack_paced_eq iR iM eR eM c pl
       cases hp : paws
       · obtain ⟨c', htw, _⟩ := time_wait_again_spec iR iM eR eM
-          { c with owes := true, incarnation.ack_owed := true } seg.flags seg.seq seg.text hrx_lim htext
+          challenge seg.flags seg.seq seg.text (by dsimp only [challenge]; rw [hchFrame]; exact hrx_lim) htext
         refine ⟨c', ?_, (fun h => absurd (hrst.symm.trans h) (by decide)),
           (fun _ _ => ⟨(fun h => by cases h), fun _ => htw⟩),
           (fun _ _ hor => False.elim (by
@@ -475,18 +500,18 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
         have rejected : r.rejected c.incarnation.recv.next = true := hrej_eq.trans hrej_b
         have miss : r.pawsHit = false := hpawsHit.trans hp
         have crossed := TcpLayerArrive.crossing_arrived_inactive iR iM eR eM
-          (TcpEffect.ackOwed c) seg (Or.inl hns)
+          challenge seg (Or.inl (by dsimp only [challenge]; rw [hchFrame]; exact hns))
         by_cases synAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
         · exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-            (.unacceptable checks rejected rfl (.crossing miss synAck crossed htw))
+            (.unacceptable checks rejected pacing rfl (.crossing miss synAck crossed htw))
         · exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-            (.unacceptable checks rejected rfl (.outside miss synAck htw))
-      · refine ⟨{ c with owes := true, incarnation.ack_owed := true }, ?_,
+            (.unacceptable checks rejected pacing rfl (.outside miss synAck htw))
+      · refine ⟨challenge, ?_,
           (fun h => absurd (hrst.symm.trans h) (by decide)),
           (fun _ _ => ⟨fun _ => rfl, (fun h => by cases h)⟩),
           (fun _ hpf _ => by cases hpf)⟩
         exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-          (.unacceptable checks (hrej_eq.trans hrej_b) rfl (.paws (hpawsHit.trans hp)))
+          (.unacceptable checks (hrej_eq.trans hrej_b) pacing rfl (.paws (hpawsHit.trans hp)))
     · have hpf : paws = false := by
         cases hp : paws
         · rfl

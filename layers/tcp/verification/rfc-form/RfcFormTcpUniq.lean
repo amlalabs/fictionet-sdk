@@ -1309,7 +1309,7 @@ theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List 
       · exact ⟨hinit, hrst, htw, by simp⟩
       · exfalso
         split at hrest
-        · rw [hr] at hrest; cases hrest
+        · rw [hr] at hrest; split at hrest <;> cases hrest
         · split at hrest
           · rw [hr] at hrest; cases hrest
           · split at hrest
@@ -1319,7 +1319,9 @@ theorem actionOk_reopen_isInitialSyn (cfg : LocalConfig) (a : Agreed) (p : List 
               · split at hrest
                 · exact hns _ hrest hr
                 · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3⟩
-                  · split at h1 <;> (rw [hr] at h1; cases h1)
+                  · split at h1
+                    · rw [hr] at h1; cases h1
+                    · rw [hr] at h1; split at h1 <;> cases h1
                   · exact hnc _ h2 hr
                   · exact hns _ h3 hr
 

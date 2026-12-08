@@ -313,7 +313,8 @@ theorem urg_part_same {offered after : conn.Conn Bf Rn}
       reports := after.reports })
     (hrt : after.timers.retransmit = offered.timers.retransmit)
     (hts : after.recv_cold.ts_recent_at = offered.recv_cold.ts_recent_at)
-    (hef : after.recv_cold.early_fin = offered.recv_cold.early_fin) :
+    (hef : after.recv_cold.early_fin = offered.recv_cold.early_fin)
+    (hinv : after.recv_cold.invalid_ack_at = offered.recv_cold.invalid_ack_at) :
     ∀ p, p ∉ urgChanged → p.Same offered after := by
   intro p hp
   cases p <;> first
@@ -321,6 +322,7 @@ theorem urg_part_same {offered after : conn.Conn Bf Rn}
     | exact hrt
     | exact hts
     | exact hef
+    | exact hinv
     | (rw [hA]; simp [Part.Same, hrt, TcpLayerUser.connSynTimestampOffer])
 
 /-- `rx_urgent_sync` with the receive urgent pointer `v` octets past

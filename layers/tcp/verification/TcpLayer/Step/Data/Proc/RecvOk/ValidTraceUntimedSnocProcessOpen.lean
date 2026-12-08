@@ -182,6 +182,7 @@ theorem actionOk_process_open_nofin (cfg : LocalConfig) (a : Agreed) (p : List E
   simp only [hph, hne_sr, hno_rst, hno_syn, hack, Bool.false_eq_true, Bool.true_eq_false,
     ↓reduceIte, Bool.false_and, false_and]
   rw [hact, hack_ok]
+  rfl
 
 theorem actionOk_process_zeroWnd_open (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized)
@@ -202,6 +203,7 @@ theorem actionOk_process_zeroWnd_open (cfg : LocalConfig) (a : Agreed) (p : List
     simp only [hph, hne_sr, hno_rst, hno_syn, hack, Bool.false_eq_true, Bool.true_eq_false,
       ↓reduceIte, Bool.false_and, false_and]
     rw [hact, hack_ok]
+    rfl
   unfold ActionOk
   simp only [hph, hno_rst, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
   right

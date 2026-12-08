@@ -109,7 +109,7 @@ theorem arrive_nonProcess_step_records
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn}
-    {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8}
+    {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8} {invAt : U64}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     (hrel : TcpTopRel mem laws config key s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
@@ -147,7 +147,7 @@ theorem arrive_nonProcess_step_records
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some (owing row ak ow ch ece cm)))
+      ok (some (owing row ak ow ch ece cm invAt)))
     (hece_eq : ece = row.ecn.ece_owed)
     (hchal_le : ch.count.val ≤ row.settings.challenge_limit.val)
     (hchal_sync : ch = row.challenge ∨
@@ -161,10 +161,10 @@ theorem arrive_nonProcess_step_records
             challengeAnswered (tcpLocalConfigOf rb' k') inc.agreed inc.proto x = true))
     (hnow' : row.now.val ≤ s'.clock.val)
     (hdef' : (cm.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
-    (hcold' : ColdMaskSound (owing row ak ow ch ece cm))
+    (hcold' : ColdMaskSound (owing row ak ow ch ece cm invAt))
     (howes_mono : row.owes = true → ow = true)
     (hack_mono : row.ack_owed = true → ak = true)
-    (hreply_owes : x.d.action = .replyAck → RowReadyOrDeferred (owing row ak ow ch ece cm))
+    (hreply_owes : x.d.action = .replyAck → RowReadyOrDeferred (owing row ak ow ch ece cm invAt))
     (hreply_ack : x.d.action = .replyAck → ak = true)
     (hts_sync' : row.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
@@ -178,6 +178,10 @@ theorem arrive_nonProcess_step_records
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ ece = true)
     (hlim' : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hiw' : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val))
+    (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      | none => invAt = seq.FAR
+      | some t => invAt.val = t)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -188,7 +192,7 @@ theorem arrive_nonProcess_step_records
     OnTime r l [ev] t t ∧
     RecordsStep mem laws config key s cs s' (l ++ [ev]) := by
   intro r t nm ev
-  let row' : conn.Conn Bf Rn := owing row ak ow ch ece cm
+  let row' : conn.Conn Bf Rn := owing row ak ow ch ece cm invAt
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc'] else cs n
   have hne := isNonProcessReply_ne_process hact
@@ -336,7 +340,7 @@ theorem arrive_nonProcess_step_records
         cases p <;> first
           | exact absurd (by decide) hp
           | simp [row', TcpLayerTopFrame.Part.Same, owing, TcpLayerUser.connSynTimestampOffer])
-      ⟨rfl, rfl, rfl⟩ hts_sync' hece_sync'
+      ⟨rfl, rfl, rfl⟩ hts_sync' hece_sync' hinv_sync'
   -- 3. `ProcRowOk` on `row'` (`s'`, `l ++ [ev]`):
   have hact0 : ActiveRowInc mem laws s cs l at_ row inc :=
     ⟨hslot, hne_st.1, by rw [hcs_nm]; simp, hmatch0⟩

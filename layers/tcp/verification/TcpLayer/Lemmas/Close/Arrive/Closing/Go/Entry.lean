@@ -608,12 +608,14 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     rw [H.env.peer_syn, hss0.2.2.2.1, decide_eq_true hiu]; rfl
   obtain ⟨-, -, hack_le, -⟩ := adv_tail H hiu hadv
   have hst3 : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := H.st
-  obtain ⟨-, hst2, hst', -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, -⟩ :=
+  obtain ⟨-, hst2, hst', -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, hrc', -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env hst3
       (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
   have htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c' := by
+    have hia : c'.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at :=
+      congrArg (fun rc => rc.invalid_ack_at) hrc'
     rw [hshape]
-    constructor <;> rfl
+    constructor <;> first | rfl | exact hia
   have hft' : HasFourTuple c'.state := by
     rw [hst']; rcases hst2 with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hfin : ∀ at' : U64, c.send.fin = .Sent at' → at'.val + 1 = c.send.max.val := by

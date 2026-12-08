@@ -275,7 +275,12 @@ theorem synRecvEnv_of_slot
       snd_una := hs_una
       snd_nxt := hs_nxt
       snd_max_wnd := hs_mw
-      syn_unacked := by rw [hs_sa, huna]; simp }
+      syn_unacked := by rw [hs_sa, huna]; simp
+      our_syns := by
+        cases h : ourSyns inc.proto with
+        | nil => exact absurd h hsyns
+        | cons _ _ => rfl
+      invalid_ack_sync := hm.invalid_ack_sync hft }
 
 #print axioms synRecvEnv_of_slot
 

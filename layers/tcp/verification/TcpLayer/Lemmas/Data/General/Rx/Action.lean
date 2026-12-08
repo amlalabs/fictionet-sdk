@@ -52,13 +52,25 @@ theorem rstEchoAccepted_local (rb : Usize) (key : Std.Array U8 32#usize)
   · rfl
   · split <;> rfl
 
+/-- Whether an unacceptable-segment reply on `p` can be paced under `tcpLocalConfigOf`. -/
+def oowPaceableOf (a : Agreed) (p : List Event) (x : Rx) : Bool :=
+  (x.seg.header.flags.syn && phase a p == .synchronized && !timeWait a p) ||
+    (x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin)
+
+/-- The action required for an unacceptable segment under `tcpLocalConfigOf`. -/
+noncomputable def oowReplyActionOf (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx) : RxAction :=
+  if oowPaceableOf a p x && invalidAckPaced (tcpLocalConfigOf rb key) a p x.t then
+    .dropSilent
+  else .replyAck
+
 /-- In SYN-RECEIVED or a synchronized state other than TIME-WAIT, `ActionOk` is
 the cascade of the first checks (`ActionOk` reads both phases in one branch). -/
 theorem actionOk_sync_iff (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized ∨ phase a p = .synReceived) (htw : timeWait a p = false) :
     ActionOk (tcpLocalConfigOf rb key) a p x ↔
-      (if x.d.verdict = .rejectSendAck then x.d.action = .replyAck
+      (if x.d.verdict = .rejectSendAck then x.d.action = oowReplyActionOf rb key a p x
        else if x.d.verdict = .dropMissingTs then x.d.action = .dropSilent
        else if x.seg.header.flags.rst = true ∧ (tcpLocalConfigOf rb key).rfc5961Rst = true then SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action
        else if x.d.inWindow = true then SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action
@@ -66,14 +78,14 @@ theorem actionOk_sync_iff (rb : Usize) (key : Std.Array U8 32#usize)
            (x.seg.header.flags.rst = true ∨ x.seg.header.flags.urg = true) then
          SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action
        else
-         x.d.action = (if x.seg.header.flags.rst then RxAction.dropSilent else RxAction.replyAck) ∨
+         x.d.action = (if x.seg.header.flags.rst then RxAction.dropSilent else oowReplyActionOf rb key a p x) ∨
          (x.seg.header.flags.syn = true ∧ x.seg.header.flags.rst = false ∧ (tcpLocalConfigOf rb key).rfc5961Syn = true ∧
            relistens a p = false ∧ ChallengeOk (tcpLocalConfigOf rb key) x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
            (x.seg.header.seq = x.d.rcvNxt ∨ (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action)) := by
   have hecho := rstEchoAccepted_local rb key a p x
-  unfold ActionOk
+  unfold ActionOk oowReplyActionOf oowPaceableOf
   rcases hph with hph | hph <;>
     simp only [hph, hecho, htw, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
       false_and, false_or]
@@ -81,7 +93,7 @@ theorem actionOk_sync_iff (rb : Usize) (key : Std.Array U8 32#usize)
 theorem actionOk_reject (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized) (htw : timeWait a p = false)
-    (hv : x.d.verdict = .rejectSendAck) (hact : x.d.action = .replyAck) :
+    (hv : x.d.verdict = .rejectSendAck) (hact : x.d.action = oowReplyActionOf rb key a p x) :
     ActionOk (tcpLocalConfigOf rb key) a p x := by
   rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   simp only [hv, ↓reduceIte, hact]
@@ -94,7 +106,8 @@ theorem actionOk_missing (rb : Usize) (key : Std.Array U8 32#usize)
   rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   simp only [hv, reduceCtorEq, ↓reduceIte, hact]
 
-/-- Not acceptable, not an <RST>, and no zero-window allowance: an ACK is owed. -/
+/-- Not acceptable, not an <RST>, and no zero-window allowance: an ACK is owed
+unless paced. -/
 theorem actionOk_outside (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized) (htw : timeWait a p = false)
@@ -102,7 +115,7 @@ theorem actionOk_outside (rb : Usize) (key : Std.Array U8 32#usize)
     (hrst : x.seg.header.flags.rst = false) (hin : x.d.inWindow = false)
     (hzw : ¬ (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
       x.seg.header.seq = x.d.rcvNxt ∧ x.seg.header.flags.urg = true))
-    (hact : x.d.action = .replyAck) :
+    (hact : x.d.action = oowReplyActionOf rb key a p x) :
     ActionOk (tcpLocalConfigOf rb key) a p x := by
   rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   simp only [hv1, hv2, hrst, hin, ↓reduceIte, Bool.false_eq_true, false_and, false_or]
@@ -208,12 +221,199 @@ theorem synced_ack (rb : Usize) (key : Std.Array U8 32#usize)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true)
     (hact : act = ackAction true false (sndState a p).una (sndState a p).nxt
-      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack) :
+      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack)
+    (hne : act ≠ .replyAck := by decide) :
     SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
   unfold SyncedActionOk
   simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and,
     hph]
-  rw [hact]
-  rfl
+  have hbase : ackAction (tcpLocalConfigOf rb key).rfc5961Ack (Phase.synchronized == .synReceived)
+      (sndState a p).una (sndState a p).nxt
+      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack = act :=
+    hact.symm
+  have hnb : (act == .replyAck) = false := by
+    cases act <;> first | exact (hne rfl).elim | rfl
+  simp only [hbase, hnb, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+
+theorem synced_ack_bad (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx) (act : RxAction)
+    (hph : phase a p = .synchronized)
+    (hsyns : (ourSyns p).isEmpty = false)
+    (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
+    (hack : x.seg.header.flags.ack = true)
+    (hbad : ackAction true false (sndState a p).una (sndState a p).nxt
+      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack = .replyAck)
+    (hact : act = if x.seg.data.isEmpty && !x.seg.header.flags.fin &&
+        invalidAckPaced (tcpLocalConfigOf rb key) a p x.t
+      then .dropSilent else .replyAck) :
+    SyncedActionOk (tcpLocalConfigOf rb key) a p x act := by
+  unfold SyncedActionOk
+  simp only [hrst, hsyn, hack, Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, false_and,
+    hph]
+  have hbase : ackAction (tcpLocalConfigOf rb key).rfc5961Ack (Phase.synchronized == .synReceived)
+      (sndState a p).una (sndState a p).nxt
+      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack =
+      .replyAck := hbad
+  simp only [hbase, beq_self_eq_true, hsyns, Bool.not_false, Bool.true_and, Bool.and_true]
+  split <;> simp_all
+
+/-! ## `invalidAckPaceEligible` by branch under `tcpLocalConfigOf` -/
+
+private theorem not_reopen_or_rst {act : RxAction} (h : act = .dropSilent ∨ act = .replyAck) :
+    (act == .process || act == .reopen || act == .replyRst) = false := by
+  rcases h with rfl | rfl <;> rfl
+
+theorem invalidAckPaceEligible_missing (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (hrst : x.seg.header.flags.rst = false) (hv : x.d.verdict = .dropMissingTs) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x = false := by
+  unfold invalidAckPaceEligible
+  simp only [hrst, hv, beq_self_eq_true, Bool.false_eq_true, ↓reduceIte]
+  split <;> [rfl; split <;> rfl]
+
+theorem invalidAckPaceEligible_rst_drop (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (hrst : x.seg.header.flags.rst = true)
+    (hwin : ¬ rstInCurrentWindow 0 (effectiveRcvWnd a p x)
+      ((x.seg.header.seq - x.d.rcvNxt).toNat : Int)) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x = false := by
+  unfold invalidAckPaceEligible
+  simp only [hrst, ↓reduceIte, rstEchoAccepted_local, Bool.not_true, Bool.false_eq_true,
+    decide_eq_false hwin, Bool.and_false]
+  split <;> [rfl; split <;> rfl]
+
+theorem invalidAckPaceEligible_rst_challenge (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (hph : phase a p = .synchronized ∨ phase a p = .synReceived)
+    (hact : x.d.action = .dropSilent ∨ x.d.action = .replyAck)
+    (hrst : x.seg.header.flags.rst = true) (hseq : x.seg.header.seq ≠ x.d.rcvNxt)
+    (hwin : rstInCurrentWindow 0 (effectiveRcvWnd a p x)
+      ((x.seg.header.seq - x.d.rcvNxt).toNat : Int)) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x = true := by
+  have h5961 : (tcpLocalConfigOf rb key).rfc5961Rst = true := rfl
+  have hne : (x.seg.header.seq != x.d.rcvNxt) = true := by simp [hseq]
+  unfold invalidAckPaceEligible
+  rcases hph with hph | hph <;>
+    simp only [hph, not_reopen_or_rst hact, hrst, rstEchoAccepted_local, h5961, hne,
+      decide_eq_true hwin, beq_self_eq_true, Bool.or_true, Bool.true_or, Bool.not_true,
+      Bool.false_eq_true, Bool.true_and, ↓reduceIte]
+
+theorem invalidAckPaceEligible_paws (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (hph : phase a p = .synchronized ∨ phase a p = .synReceived)
+    (htw : timeWait a p = false)
+    (hact : x.d.action = .dropSilent ∨ x.d.action = .replyAck)
+    (hrst : x.seg.header.flags.rst = false) (hv : x.d.verdict = .rejectSendAck) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x = oowPaceableOf a p x := by
+  have hnm : (PawsVerdict.rejectSendAck == PawsVerdict.dropMissingTs) = false := by decide
+  unfold invalidAckPaceEligible oowPaceableOf
+  rcases hph with hph | hph <;>
+    simp only [hph, htw, not_reopen_or_rst hact, hrst, hv, hnm, beq_self_eq_true, reduceCtorEq,
+      Bool.or_true, Bool.true_or, Bool.not_true, Bool.not_false, Bool.false_and, Bool.and_true,
+      Bool.false_eq_true, Bool.true_and, ↓reduceIte, Bool.and_assoc]
+
+theorem invalidAckPaceEligible_oow (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (hph : phase a p = .synchronized ∨ phase a p = .synReceived)
+    (htw : timeWait a p = false)
+    (hact : x.d.action = .dropSilent ∨ x.d.action = .replyAck)
+    (hrst : x.seg.header.flags.rst = false)
+    (hv2 : x.d.verdict ≠ .dropMissingTs)
+    (hin : x.d.inWindow = false) (hzw : zeroWindowAllowed x = false) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x = oowPaceableOf a p x := by
+  have hvm : (x.d.verdict == .dropMissingTs) = false := by cases h : x.d.verdict <;> simp_all
+  unfold invalidAckPaceEligible oowPaceableOf
+  rcases hph with hph | hph <;>
+    simp only [hph, htw, not_reopen_or_rst hact, hrst, hvm, hin, hzw, beq_self_eq_true,
+      Bool.or_true, Bool.true_or, Bool.not_true, Bool.not_false, Bool.false_and, Bool.and_true,
+      Bool.false_eq_true, Bool.true_and, ↓reduceIte, Bool.and_assoc]
+
+theorem invalidAckPaceEligible_syn_challenge (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (hph : phase a p = .synchronized ∨ phase a p = .synReceived)
+    (htw : timeWait a p = false)
+    (hact : x.d.action = .dropSilent ∨ x.d.action = .replyAck)
+    (hrst : x.seg.header.flags.rst = false)
+    (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
+    (hpass : x.d.inWindow = true ∨ zeroWindowAllowed x = true)
+    (hsyn : x.seg.header.flags.syn = true)
+    (hnot_pas : (phase a p == .synReceived && passiveOpen p) = false) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x = true := by
+  have hvr : (x.d.verdict == .rejectSendAck) = false := by cases h : x.d.verdict <;> simp_all
+  have hvm : (x.d.verdict == .dropMissingTs) = false := by cases h : x.d.verdict <;> simp_all
+  have hnot_oow : (!x.d.inWindow && !zeroWindowAllowed x) = false := by
+    rcases hpass with h | h <;> simp [h]
+  have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
+  unfold invalidAckPaceEligible
+  rcases hph with hph | hph <;>
+    simp only [hph, htw, not_reopen_or_rst hact, hrst, hvr, hvm, hnot_oow, hsyn, h5961,
+      beq_self_eq_true, Bool.or_true, Bool.true_or, Bool.false_or, Bool.not_true, Bool.false_and,
+      Bool.false_eq_true, Bool.and_true, ↓reduceIte] at hnot_pas ⊢
+  · rfl
+  · simp [hnot_pas]
+
+theorem invalidAckPaceEligible_no_ack (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (htw : timeWait a p = false)
+    (hrst : x.seg.header.flags.rst = false)
+    (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
+    (hpass : x.d.inWindow = true ∨ zeroWindowAllowed x = true)
+    (hsyn : x.seg.header.flags.syn = false) (hack : x.seg.header.flags.ack = false) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x = false := by
+  have hvr : (x.d.verdict == .rejectSendAck) = false := by cases h : x.d.verdict <;> simp_all
+  have hvm : (x.d.verdict == .dropMissingTs) = false := by cases h : x.d.verdict <;> simp_all
+  have hnot_oow : (!x.d.inWindow && !zeroWindowAllowed x) = false := by
+    rcases hpass with h | h <;> simp [h]
+  unfold invalidAckPaceEligible
+  simp only [htw, hrst, hvr, hvm, hnot_oow, hsyn, hack, Bool.false_and, Bool.false_or,
+    Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+  split <;> [rfl; split <;> rfl]
+
+theorem invalidAckPaceEligible_bad_ack (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (hph : phase a p = .synchronized ∨ phase a p = .synReceived)
+    (htw : timeWait a p = false)
+    (hact : x.d.action = .dropSilent ∨ x.d.action = .replyAck)
+    (hrst : x.seg.header.flags.rst = false)
+    (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
+    (hpass : x.d.inWindow = true ∨ zeroWindowAllowed x = true)
+    (hsyn : x.seg.header.flags.syn = false) (hack : x.seg.header.flags.ack = true)
+    (hsyns : (ourSyns p).isEmpty = false)
+    (hbad : ackAction true (phase a p == .synReceived) (sndState a p).una (sndState a p).nxt
+      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack = .replyAck) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x =
+      (x.seg.data.isEmpty && !x.seg.header.flags.fin) := by
+  have hvr : (x.d.verdict == .rejectSendAck) = false := by cases h : x.d.verdict <;> simp_all
+  have hvm : (x.d.verdict == .dropMissingTs) = false := by cases h : x.d.verdict <;> simp_all
+  have hnot_oow : (!x.d.inWindow && !zeroWindowAllowed x) = false := by
+    rcases hpass with h | h <;> simp [h]
+  unfold invalidAckPaceEligible
+  have hbase : ackAction (tcpLocalConfigOf rb key).rfc5961Ack (phase a p == .synReceived)
+      (sndState a p).una (sndState a p).nxt
+      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack =
+      .replyAck := hbad
+  rcases hph with hph | hph <;>
+    simp only [hph, htw, not_reopen_or_rst hact, hrst, hvr, hvm, hnot_oow, hsyn, hack, hsyns,
+      beq_self_eq_true, Bool.or_true, Bool.true_or, Bool.false_or, Bool.not_true, Bool.not_false,
+      Bool.false_and, Bool.true_and, Bool.false_eq_true, ↓reduceIte] at hbase ⊢ <;>
+    simp [hbase]
+
+theorem invalidAckPaceEligible_unsent_ack (rb : Usize) (key : Std.Array U8 32#usize)
+    (a : Agreed) (p : List Event) (x : Rx)
+    (htw : timeWait a p = false)
+    (hrst : x.seg.header.flags.rst = false)
+    (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
+    (hpass : x.d.inWindow = true ∨ zeroWindowAllowed x = true)
+    (hsyn : x.seg.header.flags.syn = false) (hack : x.seg.header.flags.ack = true)
+    (hsyns : ourSyns p = []) :
+    invalidAckPaceEligible (tcpLocalConfigOf rb key) a p x = false := by
+  have hvr : (x.d.verdict == .rejectSendAck) = false := by cases h : x.d.verdict <;> simp_all
+  have hvm : (x.d.verdict == .dropMissingTs) = false := by cases h : x.d.verdict <;> simp_all
+  have hnot_oow : (!x.d.inWindow && !zeroWindowAllowed x) = false := by
+    rcases hpass with h | h <;> simp [h]
+  unfold invalidAckPaceEligible
+  simp only [htw, hrst, hvr, hvm, hnot_oow, hsyn, hack, hsyns, List.isEmpty_nil,
+    Bool.false_and, Bool.false_or, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  split <;> [rfl; split <;> rfl]
 
 end TcpLayerTopDataGeneralRxAction

@@ -120,7 +120,7 @@ def crossingChanged : List Part :=
 def crossingKept : List Fld :=
   [.in_names, .not_ended, .not_awaiting_rst, .not_pending_abort, .no_abort_call, .path_room,
     .our_syns_ws, .settings_sync, .settings_reads, .pair_eq, .listening_eq, .state_sync,
-    .fin_called_iff, .fin_sent_iff, .urgent_sync, .sent_le_now, .orphan_release]
+    .fin_called_iff, .fin_sent_iff, .urgent_sync, .sent_le_now, .orphan_release, .invalid_ack_sync]
 
 /-- What the case proves itself. -/
 def crossingNeeds : List Fld :=
@@ -608,6 +608,17 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
   · intro four notTw hasFin released
     rw [crossingInc_entries]
     exact (h four notTw hasFin released).append rfl
+  · -- invalid_ack_sync
+    simp only [Fld.holds] at h ⊢
+    intro hft rb k
+    have hps_none : peerSyn inc.proto = none := by
+      unfold peerSyn; rw [List.find?_eq_none]
+      intro r hr; simp [hnp r hr]
+    have h0 := h hft rb k
+    rw [TcpLayerTopInv.invalidAckAt_of_peerSyn_none _ _ _ hps_none] at h0
+    rw [crossingInc_proto, hagreed,
+      TcpLayerTopInv.invalidAckAt_snoc_of_peerSyn_none _ _ _ _ hps_none]
+    exact h0
 
 #print axioms crossing_fieldKept
 

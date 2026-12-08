@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.MatchesRowOk
+import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.KeptJoin
@@ -217,7 +218,7 @@ theorem kept_join_step_fw
       (hRows.cold_mask_sound _ _ hslot) hliftL hgo
   have hrecv2 := ackStage.recv_kept
   have hnow2 := ackStage.clock_kept
-  obtain ⟨hc5shape, -, -, hrt5, -⟩ :=
+  obtain ⟨hc5shape, hc5rc, -, hrt5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any
       (by rw [hrecv2]; exact env.next_lim) hc3 hc4a hc4b hc5a (fun h => hc5b (fun hc => h hA hc))
   obtain ⟨hkeep, -, -, -, h5c2⟩ := TcpLayerTopDataGeneralGo.go_stage_rx (bufLaw laws) (runsLaw laws)
@@ -241,8 +242,16 @@ theorem kept_join_step_fw
     rcases move6 with ⟨-, -, e, -⟩ | ⟨-, e, -⟩ <;> rw [e] <;> intro h <;> cases h
   obtain ⟨_w, -, hc'eq⟩ := hncl hnc
   have keep : FinTailKeep c2 c' := by
-    rw [hc'eq, frame6, hc5shape]
-    constructor <;> rfl
+    have hia2' : c'.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at := by
+      have hns5 : c5.incarnation.state ≠ .SynReceived := by
+        change c5.state ≠ .SynReceived
+        rcases h5fw with e | e <;> intro h <;> rw [e] at h <;> cases h
+      have h65 := TcpEffect.arrive_text_invalid_ack_at _ _ _ _ hns5 hc6
+      have h52 : c5.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at :=
+        congrArg (fun rc => rc.invalid_ack_at) hc5rc
+      rw [hc'eq]
+      exact h65.trans h52
+    constructor <;> first | exact hia2' | (rw [hc'eq, frame6, hc5shape])
   have send5 : c5.send = c2.send := by rw [hc5shape]
   have now5 : c5.now = c2.now := by rw [hc5shape]
   have moveC : KeptFinWaitMove c2 c' :=

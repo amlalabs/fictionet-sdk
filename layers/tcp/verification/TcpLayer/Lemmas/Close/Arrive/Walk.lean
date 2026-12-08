@@ -24,6 +24,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Arrive.AckBeforeSynAck
+import TcpLayer.Effect.Conn.InvalidAckPaced
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,22 +89,28 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
       paws_rejects_spec iR iM eR eM c seg, wndRun, accRun, posRun, TcpLayerHas.has_eq _ _,
       TcpLayerHas.has_eq _ _, TcpLayerHas.has_eq _ _⟩
   by_cases rejected : r.rejected c.incarnation.recv.next = true
-  · cases hit : r.pawsHit
+  · let pl := r.pacedLength c.incarnation.state
+    have pacing := TcpEffect.invalid_ack_paced_eq iR iM eR eM c pl
+    let row1 := TcpEffect.oowAckRow c pl
+    have hrow1_frame := TcpEffect.oowAckRow_frame c pl
+    have hrow1_iss : row1.incarnation.send.iss = c.incarnation.send.iss := by dsimp only [row1]; rw [hrow1_frame]
+    have hrow1_recv : row1.incarnation.recv = c.incarnation.recv := by dsimp only [row1]; rw [hrow1_frame]
+    cases hit : r.pawsHit
     · by_cases synAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
       · obtain ⟨crossed, crossRun, guard⟩ :=
-          TcpLayerArrive.crossing_arrived_run iR iM eR eM (TcpEffect.ackOwed c) seg
-            (by change c.incarnation.send.iss.val < 2 ^ 62; rwa [← limit])
+          TcpLayerArrive.crossing_arrived_run iR iM eR eM row1 seg
+            (by rw [hrow1_iss]; rwa [← limit])
         have recv : crossed.incarnation.recv = c.incarnation.recv := by
           rcases guard with same | ⟨_, _, _, _, _, _, _, update⟩
-          · rw [same]; rfl
-          · rw [update]; rfl
+          · rw [same]; exact hrow1_recv
+          · rw [update]; exact hrow1_recv
         obtain ⟨row, run, _⟩ := time_wait_again_spec iR iM eR eM crossed
           seg.flags seg.seq seg.text (by rw [recv]; exact bounded) text
-        exact ⟨_, _, .unacceptable checks rejected rfl (.crossing hit synAck crossRun run)⟩
-      · obtain ⟨row, run, _⟩ := time_wait_again_spec iR iM eR eM (TcpEffect.ackOwed c)
-          seg.flags seg.seq seg.text bounded text
-        exact ⟨_, _, .unacceptable checks rejected rfl (.outside hit synAck run)⟩
-    · exact ⟨_, _, .unacceptable checks rejected rfl (.paws hit)⟩
+        exact ⟨_, _, .unacceptable checks rejected pacing rfl (.crossing hit synAck crossRun run)⟩
+      · obtain ⟨row, run, _⟩ := time_wait_again_spec iR iM eR eM row1
+          seg.flags seg.seq seg.text (by rw [hrow1_recv]; exact bounded) text
+        exact ⟨_, _, .unacceptable checks rejected pacing rfl (.outside hit synAck run)⟩
+    · exact ⟨_, _, .unacceptable checks rejected pacing rfl (.paws hit)⟩
   have accepted : r.rejected c.incarnation.recv.next = false := Bool.eq_false_iff.mpr rejected
   cases hsyn : r.syn
   swap

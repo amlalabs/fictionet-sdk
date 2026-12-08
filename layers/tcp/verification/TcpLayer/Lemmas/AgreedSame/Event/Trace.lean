@@ -75,14 +75,6 @@ theorem ackReach_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
   simp only [sndState_agreed_same a a' p h,
     TcpLayerTopAgreedSameUserCommon.ackedStreamOffset_same a a' h]
 
-theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
-    (h : Same a a' p) (x : Rx) (act : RxAction) :
-    SyncedActionOk cfg a p x act = SyncedActionOk cfg a' p x act := by
-  unfold SyncedActionOk
-  simp only [sndState_agreed_same a a' p h, phase_agreed a a' h,
-    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
-    effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h, ackReach_agreed cfg a a' h]
-
 theorem rstEchoAccepted_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Rx) : rstEchoAccepted cfg a p x = rstEchoAccepted cfg a' p x := by
   unfold rstEchoAccepted
@@ -94,6 +86,43 @@ theorem rfc6191Honor_agreed (tsForNew : Bool) (a a' : Agreed) {p : List Event}
   simp only [peerFinSeq_agreed a a' h, tsOkNow_agreed a a' h,
     lastTsVal_agreed a a' h]
 
+theorem invalidAckPaceEligible_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : Same a a' p) (x : Rx) :
+    invalidAckPaceEligible cfg a p x = invalidAckPaceEligible cfg a' p x := by
+  unfold invalidAckPaceEligible
+  simp only [phase_agreed a a' h, rstEchoAccepted_agreed cfg a a' h,
+    effectiveRcvWnd_agreed a a' h, timeWait_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
+    rfc6191Honor_agreed _ a a' h, sndState_agreed_same a a' p h,
+    ackReach_agreed cfg a a' h]
+
+theorem invalidAckAt_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : Same a a' p) : invalidAckAt cfg a p = invalidAckAt cfg a' p := by
+  unfold invalidAckAt
+  cases cfg.invalidAckPaceMs with
+  | none => rfl
+  | some pace =>
+    refine foldl_withPrefix_congr h ?_ _
+    intro stamp ⟨prefix, event⟩ same
+    cases event with
+    | received x =>
+      simp only [invalidAckAtStep, invalidAckPaceEligible_agreed cfg a a' (same_append_left same)]
+    | _ => rfl
+
+theorem invalidAckPaced_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : Same a a' p) (t : Nat) : invalidAckPaced cfg a p t = invalidAckPaced cfg a' p t := by
+  unfold invalidAckPaced
+  rw [invalidAckAt_agreed cfg a a' h]
+
+theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : Same a a' p) (x : Rx) (act : RxAction) :
+    SyncedActionOk cfg a p x act = SyncedActionOk cfg a' p x act := by
+  unfold SyncedActionOk
+  simp only [sndState_agreed_same a a' p h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
+    effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h,
+    ackReach_agreed cfg a a' h, invalidAckPaced_agreed cfg a a' h]
+
 theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Rx) : ActionOk cfg a p x = ActionOk cfg a' p x := by
   unfold ActionOk
@@ -101,7 +130,7 @@ theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p,
     rstEchoAccepted_agreed cfg a a' h, timeWait_agreed a a' h,
     peerFinSeq_agreed a a' h, rfc6191Honor_agreed _ a a' h,
-    syncedActionOk_agreed cfg a a' h]
+    syncedActionOk_agreed cfg a a' h, invalidAckPaced_agreed cfg a a' h]
 
 /-- `RecvOk` of a segment, after a log `a` and `a'` read the same with the
 segment appended. -/

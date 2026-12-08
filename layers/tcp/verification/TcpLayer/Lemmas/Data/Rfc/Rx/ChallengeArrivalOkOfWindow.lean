@@ -56,7 +56,8 @@ theorem challengeCountSince_le_interval {M : Type} {lcfg : LocalConfig} {a : Agr
   exact List.filter_sublist.length_le
 
 /-- A native suppression with no host policy is justified by its live window
-count. An expired native window can suppress only at a zero limit. -/
+count or invalid/challenge ACK pacing. An expired native window can suppress
+only at a zero limit or when paced. -/
 theorem challengeArrivalOk_of_window {M : Type} {lcfg : LocalConfig} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry M)} {x : Rx} {nativeCount start : Nat}
     (host : x.d.hostThrottled = false)
@@ -70,10 +71,32 @@ theorem challengeArrivalOk_of_window {M : Type} {lcfg : LocalConfig} {cfg : Endp
     cases h
   · intro suppressed
     apply Or.inr
+    apply Or.inr
     rcases reason suppressed with zero | ⟨live, reached, count⟩
     · rw [zero]
       exact Nat.zero_le _
     · exact reached.trans (count.trans (challengeCountSince_le_interval live))
+
+/-- A native suppression justified either by the per-connection invalid/challenge
+ACK pacing window or by the per-interval challenge count limit. -/
+theorem challengeArrivalOk_of_paced_or_window {M : Type} {lcfg : LocalConfig} {cfg : EndpointConfig}
+    {a : Agreed} {tr : List (Entry M)} {x : Rx} {nativeCount start : Nat}
+    (host : x.d.hostThrottled = false)
+    (reason : x.d.throttled = true →
+      invalidAckPaced lcfg a (proj tr) x.t = true ∨
+      challengeLimitNow cfg tr = 0 ∨
+      (x.t < start + challengeIntervalNow cfg tr ∧
+        challengeLimitNow cfg tr ≤ nativeCount ∧ nativeCount ≤ challengeCountSince lcfg a tr start)) :
+    ChallengeArrivalOk lcfg cfg a tr x := by
+  refine ⟨?_, ?_⟩
+  · intro h
+    rw [host] at h
+    cases h
+  · intro suppressed
+    rcases reason suppressed with paced | zero | ⟨live, reached, count⟩
+    · exact Or.inr (Or.inl paced)
+    · exact Or.inr (Or.inr (by rw [zero]; exact Nat.zero_le _))
+    · exact Or.inr (Or.inr (reached.trans (count.trans (challengeCountSince_le_interval live))))
 
 #print axioms challengeCountSince_snoc
 #print axioms challengeArrivalOk_of_window

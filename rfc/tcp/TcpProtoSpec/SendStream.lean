@@ -3400,24 +3400,26 @@ theorem synced_process_ack_range {cfg : LocalConfig} {a : Agreed} {p : List Even
             · exact absurd hb hnack
             · rfl
           refine ⟨hack, ?_⟩
-          have hg : ackReach cfg a p = 0 := by
-            unfold ackReach
-            simp only [hcap, Option.getD_none, hmw]
-            split <;> simp
-          rw [hmit, hg] at h
-          have h0 : (sndState a p).una - UInt32.ofNat 0 = (sndState a p).una :=
-            UInt32.sub_zero _
-          by_cases hr : le32 (sndState a p).una r.seg.header.ack = true ∧
-              le32 r.seg.header.ack (sndState a p).nxt = true
-          · exact hr
-          · exfalso
-            have hrep : ackAction true (phase a p == .synReceived) (sndState a p).una
-                (sndState a p).nxt 0 r.seg.header.ack = .replyAck := by
-              unfold ackAction
-              rw [h0]
-              exact ite_eq_left ⟨rfl, hr⟩
-            rw [hrep] at h
-            cases h
+          split at h
+          · cases h
+          · have hg : ackReach cfg a p = 0 := by
+              unfold ackReach
+              simp only [hcap, Option.getD_none, hmw]
+              split <;> simp
+            rw [hmit, hg] at h
+            have h0 : (sndState a p).una - UInt32.ofNat 0 = (sndState a p).una :=
+              UInt32.sub_zero _
+            by_cases hr : le32 (sndState a p).una r.seg.header.ack = true ∧
+                le32 r.seg.header.ack (sndState a p).nxt = true
+            · exact hr
+            · exfalso
+              have hrep : ackAction true (phase a p == .synReceived) (sndState a p).una
+                  (sndState a p).nxt 0 r.seg.header.ack = .replyAck := by
+                unfold ackAction
+                rw [h0]
+                exact ite_eq_left ⟨rfl, hr⟩
+              rw [hrep] at h
+              cases h
 
 /-- A log with our FIN has its ISS chosen. -/
 theorem iss_isSome_of_ourFinSeq {net : Network} {cfg : LocalConfig} {a : Agreed}
@@ -3830,7 +3832,7 @@ theorem taken_not_rst {cfg : LocalConfig} {p : List Event} {x : Rx} (h : RecvOk 
                 · cases hs
               · split at hs <;> cases hs
             split at hact
-            · rw [hp] at hact; cases hact
+            · rw [hp] at hact; split at hact <;> cases hact
             · split at hact
               · rw [hp] at hact; cases hact
               · split at hact

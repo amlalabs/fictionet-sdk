@@ -14,6 +14,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.Endpoint
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -172,6 +173,13 @@ theorem openEnv_of_slot
       snd_nxt := hs_nxt
       snd_max_wnd := hs_mw
       syn_acked := hs_acked
-      acked := htr.acked }
+      acked := htr.acked
+      our_syns := by
+        cases hnil : ourSyns inc.proto with
+        | nil =>
+          have h0 := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
+          rw [hs_iss] at h0; cases h0
+        | cons _ _ => rfl
+      invalid_ack_sync := hm.invalid_ack_sync hft }
 
 end TcpLayerTopDataGeneralEnv

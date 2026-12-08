@@ -1246,83 +1246,92 @@ theorem connect_conflicts_loop_iff
 
 /-! ## Gap 6: Challenge-ACK throttling & TIME-WAIT SYN reuse (RFC 5961 / 6191 / MAY-2) -/
 
-/-- RFC 5961 §7 (`TcpProtoSpec.ChallengeOk`): `conn.Conn.owe_challenge_ack`
-resets the 1-second window counter on first use or 1000 ms rollover; increments
-`challenge.count` and sets `ack_owed = true` iff the effective count is strictly
-below `challenge.limit`, and otherwise throttles the challenge ACK (leaving
-`ack_owed` unchanged). -/
+/-- RFC 5961 §7 (`TcpProtoSpec.ChallengeOk`) with per-connection invalid/challenge
+ACK pacing (`conn.INVALID_RATELIMIT_MS`): `conn.Conn.owe_challenge_ack` leaves the
+row unchanged when within the 500 ms pacing interval; otherwise it refreshes
+`recv_cold.invalid_ack_at` to `now`, rolls the fixed challenge window on first use
+or after `challenge_interval_ms`, and increments `challenge.count` and sets
+`ack_owed = true` iff the effective count is strictly below `challenge_limit`. -/
 theorem owe_challenge_ack_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E)
     (h : conn.Conn.owe_challenge_ack iR iM eR eM c = ok c') :
+    let paced : Bool :=
+      decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
+        c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val)
     let rollover : Bool :=
       decide (c.incarnation.challenge.count = 0#u32) ||
         decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)
     let effCount : Nat := if rollover then 0 else c.incarnation.challenge.count.val
     let effWin : U64 := if rollover then c.now else c.incarnation.challenge.window_ms
-    c'.incarnation.challenge.window_ms = effWin ∧
-    (effCount < c.settings.challenge_limit.val →
-      c'.incarnation.ack_owed = true ∧ c'.incarnation.challenge.count.val = effCount + 1) ∧
-    (c.settings.challenge_limit.val ≤ effCount →
-      c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ c'.incarnation.challenge.count.val = effCount) ∧
+    (paced = true → c' = c) ∧
+    (paced = false →
+      c'.incarnation.recv_cold.invalid_ack_at = c.now ∧
+      c'.incarnation.challenge.window_ms = effWin ∧
+      (effCount < c.settings.challenge_limit.val →
+        c'.incarnation.ack_owed = true ∧ c'.incarnation.challenge.count.val = effCount + 1) ∧
+      (c.settings.challenge_limit.val ≤ effCount →
+        c'.incarnation.ack_owed = c.incarnation.ack_owed ∧ c'.incarnation.challenge.count.val = effCount)) ∧
     (∀ cfg : TcpProtoSpec.LocalConfig, cfg.ackThrottle = true →
-      TcpProtoSpec.ChallengeOk cfg (decide (c.settings.challenge_limit.val ≤ effCount))
-        (if effCount < c.settings.challenge_limit.val then .replyAck else .dropSilent)) := by
+      TcpProtoSpec.ChallengeOk cfg (paced || decide (c.settings.challenge_limit.val ≤ effCount))
+        (if !paced && decide (effCount < c.settings.challenge_limit.val) then .replyAck else .dropSilent)) := by
   dsimp only
-  rewrite [conn.Conn.owe_challenge_ack_eq] at h
-  obtain ⟨el, hel_eq, hel_val⟩ := sub0_eq c.now c.incarnation.challenge.window_ms
-  rw [hel_eq, bind_ok] at h
-  have hroll_eq :
-      (decide (c.incarnation.challenge.count = 0#u32) || decide (el ≥ c.settings.challenge_interval_ms)) =
+  rw [TcpEffect.owe_challenge_ack_eq] at h
+  obtain rfl := ok_inj h
+  have hp_eq : TcpEffect.invalidAckWithinPace c =
+      decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
+        c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val) := rfl
+  have hr_eq : TcpEffect.challengeWindowRolls c =
       (decide (c.incarnation.challenge.count = 0#u32) ||
-        decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)) := by
-    congr 1
-    rw [decide_eq_decide]
-    have hge : (el ≥ c.settings.challenge_interval_ms) ↔ c.settings.challenge_interval_ms.val ≤ el.val := Iff.rfl
-    rw [hge, hel_val]
-  rw [hroll_eq] at h
-  set roll := (decide (c.incarnation.challenge.count = 0#u32) ||
-    decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)) with hroll_def
-  obtain ⟨⟨w1, cnt1⟩, hwc, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  have hwc_eq : w1 = (if roll then c.now else c.incarnation.challenge.window_ms) ∧
-      cnt1.val = (if roll then 0 else c.incarnation.challenge.count.val) := by
-    cases hrl : roll
-    · rw [hrl] at hwc
-      simp only [Bool.false_eq_true, ↓reduceIte] at hwc ⊢
-      have hp := Prod.mk.inj (ok_inj hwc)
-      exact ⟨hp.1.symm, by rw [← hp.2]⟩
-    · rw [hrl] at hwc
-      simp only [↓reduceIte] at hwc ⊢
-      have hp := Prod.mk.inj (ok_inj hwc)
-      exact ⟨hp.1.symm, by rw [← hp.2]; rfl⟩
+        decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)) := rfl
+  have hcnt_val : (TcpEffect.challengeEffCountU32 c).val =
+      (if TcpEffect.challengeWindowRolls c then 0 else c.incarnation.challenge.count.val) := by
+    unfold TcpEffect.challengeEffCountU32
+    cases TcpEffect.challengeWindowRolls c <;> rfl
   have hchal : ∀ cfg : TcpProtoSpec.LocalConfig, cfg.ackThrottle = true →
       TcpProtoSpec.ChallengeOk cfg
-        (decide (c.settings.challenge_limit.val ≤ (if roll then 0 else c.incarnation.challenge.count.val)))
-        (if (if roll then 0 else c.incarnation.challenge.count.val) < c.settings.challenge_limit.val
+        (TcpEffect.invalidAckWithinPace c ||
+          decide (c.settings.challenge_limit.val ≤
+            (if TcpEffect.challengeWindowRolls c then 0 else c.incarnation.challenge.count.val)))
+        (if !TcpEffect.invalidAckWithinPace c &&
+            decide ((if TcpEffect.challengeWindowRolls c then 0 else c.incarnation.challenge.count.val) <
+              c.settings.challenge_limit.val)
           then .replyAck else .dropSilent) := by
     intro cfg hth
     unfold TcpProtoSpec.ChallengeOk
-    by_cases hlt' : (if roll then 0 else c.incarnation.challenge.count.val) < c.settings.challenge_limit.val
-    · rw [ite_eq_left hlt']; exact Or.inl rfl
-    · rw [ite_eq_right hlt']; exact Or.inr ⟨hth, decide_eq_true (Nat.le_of_not_gt hlt'), rfl⟩
-  by_cases hlt : cnt1 < c.settings.challenge_limit
-  · have hlt_v : cnt1.val < c.settings.challenge_limit.val := hlt
-    rw [ite_eq_left hlt] at h
-    obtain ⟨cnt2, hcnt2, h⟩ := bind_ok_inv h
-    have hc' := ok_inj h
-    subst hc'
-    have hcnt2_v : cnt2.val = cnt1.val + 1 := by
-      simpa using add_ok_val hcnt2
-    exact ⟨hwc_eq.1, fun _ => ⟨rfl, by rw [← hwc_eq.2]; exact hcnt2_v⟩,
-      fun hge => by rw [← hwc_eq.2] at hge; omega, hchal⟩
-  · have hge_v : c.settings.challenge_limit.val ≤ cnt1.val := by
-      have : ¬ (cnt1.val < c.settings.challenge_limit.val) := hlt; omega
-    rw [ite_eq_right hlt] at h
-    have hc' := ok_inj h
-    subst hc'
-    exact ⟨hwc_eq.1, fun hlt' => by rw [← hwc_eq.2] at hlt'; omega,
-      fun _ => ⟨rfl, hwc_eq.2⟩, hchal⟩
+    cases hp : TcpEffect.invalidAckWithinPace c
+    · simp only [Bool.false_or, Bool.not_false, Bool.true_and]
+      by_cases hlt' : (if TcpEffect.challengeWindowRolls c then 0 else c.incarnation.challenge.count.val) <
+          c.settings.challenge_limit.val
+      · simp only [hlt', decide_true, ↓reduceIte]; exact Or.inl trivial
+      · simp only [hlt', decide_false, Bool.false_eq_true, ↓reduceIte]
+        exact Or.inr ⟨hth, decide_eq_true (Nat.le_of_not_gt hlt'), trivial⟩
+    · simp only [Bool.true_or, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+      exact Or.inr ⟨hth, trivial, trivial⟩
+  rw [← hp_eq, ← hr_eq]
+  refine ⟨?_, ?_, hchal⟩
+  · intro hp
+    unfold TcpEffect.oweChallengeAckRow
+    rw [hp]; rfl
+  · intro hp
+    unfold TcpEffect.oweChallengeAckRow
+    rw [hp]
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    by_cases hlt : TcpEffect.challengeEffCountU32 c < c.settings.challenge_limit
+    · have hltV : (TcpEffect.challengeEffCountU32 c).val < c.settings.challenge_limit.val := hlt
+      rw [ite_eq_left hlt]
+      refine ⟨rfl, rfl, fun _ => ⟨rfl, ?_⟩, fun hge => by rw [hcnt_val] at hltV; omega⟩
+      have hmax : c.settings.challenge_limit.val < 4294967296 := c.settings.challenge_limit.hBounds
+      rw [core.num.U32.saturating_add_val_eq, hcnt_val]
+      have h32 : UScalar.max UScalarTy.U32 = 4294967295 := by rw [UScalar.max_def]; simp [UScalarTy.numBits]
+      have h1 : (1#u32).val = 1 := rfl
+      rw [h32, h1]
+      omega
+    · have hgeV : c.settings.challenge_limit.val ≤ (TcpEffect.challengeEffCountU32 c).val := by
+        have : ¬ (TcpEffect.challengeEffCountU32 c).val < c.settings.challenge_limit.val := hlt
+        omega
+      rw [ite_eq_right hlt]
+      exact ⟨rfl, rfl, fun hlt' => by rw [hcnt_val] at hgeV; omega, fun _ => ⟨rfl, hcnt_val⟩⟩
 
 /-- The freshness test for a bare SYN on a reusable TIME-WAIT row.
 When both incarnations use Timestamps, a newer TSval suffices and an equal
@@ -2083,14 +2092,20 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
     (h_unsent : user.Conn.syn_unsent iR iM eR eM row = ok true)
     (h_ftw : row.reopen.from_tw = true)
     (h_plan : plan_row iR iM eR eM row key built now = ok (okFlags, row', built')) :
-    (let rollover : Bool :=
+    (let paced : Bool :=
+        decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
+          c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val)
+      let rollover : Bool :=
         decide (c.incarnation.challenge.count = 0#u32) ||
           decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)
       let effCount : Nat := if rollover then 0 else c.incarnation.challenge.count.val
-      (effCount < c.settings.challenge_limit.val →
-        c_chal.incarnation.ack_owed = true ∧ c_chal.incarnation.challenge.count.val = effCount + 1) ∧
-      (c.settings.challenge_limit.val ≤ effCount →
-        c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount)) ∧
+      (paced = true → c_chal = c) ∧
+      (paced = false →
+        c_chal.incarnation.recv_cold.invalid_ack_at = c.now ∧
+        (effCount < c.settings.challenge_limit.val →
+          c_chal.incarnation.ack_owed = true ∧ c_chal.incarnation.challenge.count.val = effCount + 1) ∧
+        (c.settings.challenge_limit.val ≤ effCount →
+          c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount))) ∧
     (arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
       ok ((match c.incarnation.state with | .TimeWait => !c.orphaned | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
@@ -2139,7 +2154,7 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
         TcpProtoSpec.ReopenIsnOk a old (UInt32.ofNat row'.incarnation.send.iss.val)) := by
   have hc := owe_challenge_ack_rfc iR iM eR eM c c_chal h_chal
   have hp := plan_row_reopen_isn_rfc iR iM eR eM row row' key built built' now okFlags h_unsent h_ftw h_plan
-  refine ⟨⟨hc.2.1, hc.2.2.1⟩, can_reopen_time_wait_rfc iR iM eR eM c seg, ?_, hp⟩
+  refine ⟨⟨hc.1, fun hnp => let h := hc.2.1 hnp; ⟨h.1, h.2.2.1, h.2.2.2⟩⟩, can_reopen_time_wait_rfc iR iM eR eM c seg, ?_, hp⟩
   intro saved selected hst hft
   have hr := restore_time_wait_reset_rfc iR iM eR eM c c_rst c_res saved selected h_rst h_res
   obtain ⟨state, keep⟩ := hr.2 hst hft

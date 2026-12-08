@@ -182,20 +182,31 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false := by
     intro hfull; cases wr with | false => exact hrw hfull | true => exact absurd ⟨hfull, rfl⟩ hnot
   cases hO with
-  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hwithheld hcross =>
+  | nonProc act ceHon throttled hnone hact hrecv hrow hece hreply hwithheld hcross hinv_at =>
     subst hnone
+    have heff_far : eff.val < seq.FAR.val := by
+      have := TcpLayerStepClock.callTime_lt_far now
+      have := hRel.clock_inv.clock_lt_far
+      rw [F.eff_eq]; omega
     have checkedThrottle := TcpLayerTopHandshakeSynRecvArmOtherRx.challengeArrivalOk_openRx
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hchallenge.1 hchallenge.2.1 hchallenge.2.2 (fun hs => (hwithheld hs).2.2)
+      hchallenge.1 hchallenge.2.1 hchallenge.2.2
+      (fun _ hp => by
+        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+          inc.proto ({ row with now := eff } : conn.Conn Bf Rn).now.val = true
+        rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff })
+          hm.invalid_ack_sync hft heff_far config.receive_bytes key rfl]
+        exact hp)
+      (fun hs => (hwithheld hs).2.2)
     have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
     have hle : row.now.val ≤ eff.val := by
       have := hRel.clock_inv.row_now_le at_ row hslot; rw [F.eff_eq]; omega
-    obtain ⟨ak, ow, ch, ece, cm, rfl⟩ : ∃ ak ow ch ece cm,
-        c' = TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm :=
-      ⟨_, _, _, _, _, hrow.eq⟩
+    obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
+        c' = TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm invAt :=
+      ⟨_, _, _, _, _, _, hrow.eq⟩
     have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
     have harr := htake_arr _ _ htk
     obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
@@ -207,9 +218,9 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled)
       (m := segIn.ip)
-      (s' := { ({ s2 with rows := back2 (some (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm)) } :
+      (s' := { ({ s2 with rows := back2 (some (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm invAt)) } :
         Tcp M Bf Rn Rw Ow) with
-          reports_owed := (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm).reports.pending || s2.reports_owed })
+          reports_owed := (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm invAt).reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft (by rw [hsr]; exact conn.State.noConfusion)
       (by rw [env.phase]; intro h0; cases h0) hcs_nm hm hact.symm hcross
       (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
@@ -238,7 +249,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (by
         intro hst tc htc
         have hT := tsState_snoc_open_stay inc.agreed inc.proto { row with now := eff }
-          (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm) _
+          (TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm invAt) _
           (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ env.phase) env.paws env.ts_now
           env.ts_some env.ts_sync rfl hne rfl rfl rfl (Nat.le_refl _) (hon_of hst) tc htc
         have hts := hm.ts_sync hft hst
@@ -257,6 +268,8 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           simp only [Bool.false_eq_true, ↓reduceIte, hbeq, Bool.and_false]
           rw [hece', Bool.or_false]
           exact (hm.ecn_sync hft).2.2.2.1)
+      (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
+        hm.invalid_ack_sync hft heff_far rfl hinv_at)
     exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
   | reset hnone hrecv _ _ _ _ hrow =>
     subst hnone
