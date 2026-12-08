@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TimeWaitHandoff
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -265,8 +266,16 @@ theorem arrive_listen_reset_full_of_guard_with
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, update.owed, update.owed_len, owed, owedLen]
     exact full
+  have notTimeWait : stepped.incarnation.state ≠ .TimeWait := by
+    change stepped.state ≠ .TimeWait
+    intro same
+    rw [state] at same
+    cases same
+  have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
+    decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
   have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
+    (TcpEffect.rowSynOffer stepped sg) none handoff
     ((owedLaw laws).as_ref next.owed) fullNext legacy readLegacy cold
   have arrive := finish .Untaken next (takeEq.trans taken)
   let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key).clock log now)
