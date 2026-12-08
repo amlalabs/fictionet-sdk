@@ -355,6 +355,55 @@ theorem hostReads_snoc_handoff_listener {Secret : Type} {cfgOf : Secret → Loca
       cases assigned)
     receive time unique
 
+/-- Both record writes preserve the agreed options and the log read at any
+earlier donor event. The listener's current incarnation contains no close. -/
+theorem handoff_prior_donor_current {log : List (HostEv Message)}
+    {cs final : Nat → List (Inc Message)} {donor listener : Nat}
+    {donorPre listenerPre : List (Inc Message)} {previous waiting opened : Inc Message}
+    {close : Ev Message} {bound : fictionet_layer_tcp.conn.Bound}
+    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (donorNamed : donor ∈ names log) (listenerNamed : listener ∈ names log)
+    (donorRecord : cs donor = donorPre ++ [previous])
+    (listenerRecord : cs listener = listenerPre ++ [waiting])
+    (listenerAfter : final listener = listenerPre ++ [opened])
+    (otherAfter : ∀ n, n ≠ listener → final n = csSnoc cs donor donorPre previous close n)
+    (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
+    {i n : Nat} {tag : Tagged Message} {t : Nat}
+    (atTag : log[i]? = some (.conn n tag)) (closes : tag.ev = .entry (.wire (.closed t .handOff))) :
+    (current (final n) (subLog n (log.take i)).length).map key =
+      (current (cs n) (subLog n (log.take i)).length).map key := by
+  by_cases selected : n = listener
+  · subst n
+    have events := (reads.1 listener listenerNamed).ownEvents
+    rw [listenerRecord] at events
+    have before := TcpLayerTopHandshakeListenSynTrace.entry_before_last_listen
+      events listenerEntries atTag closes id
+    rw [listenerAfter, listenerRecord, current_append_left listenerPre [opened] before,
+      current_append_left listenerPre [waiting] before]
+  · rw [otherAfter _ selected]
+    exact current_key_csSnoc_prefix donorRecord (subLog_length_last reads donorNamed donorRecord) close i n
+
+/-- A completed handoff in the prefix cannot have used the incarnation
+currently waiting for a SYN on the selected listener. -/
+theorem handoff_prior_listener_index {log : List (HostEv Message)}
+    {cs : Nat → List (Inc Message)} {listener : Nat}
+    {listenerPre : List (Inc Message)} {waiting : Inc Message} {bound : fictionet_layer_tcp.conn.Bound}
+    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (listenerNamed : listener ∈ names log) (records : cs listener = listenerPre ++ [waiting])
+    (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
+    {i n t : Nat} {tag receive : Tagged Message}
+    (atTag : log[i]? = some (.conn n tag)) (closes : tag.ev = .entry (.wire (.closed t .handOff)))
+    (atNext : log[i + 1]? = some (.conn listener receive)) :
+    (subLog listener (log.take (i + 1))).length < totalOwn listenerPre := by
+  have events := (reads.1 listener listenerNamed).ownEvents
+  rw [records] at events
+  obtain ⟨_, _, _, _, successor⟩ := reads.2.handOffsOk i n tag t atTag closes
+  obtain ⟨_, _, _, _, _, atRecv, receives, _, _, _, _⟩ :=
+    successor (List.getElem?_eq_some_iff.mp atNext).1
+  obtain ⟨_, sameTag⟩ := HostEv.conn.inj (Option.some.inj (atNext.symm.trans atRecv))
+  subst receive
+  exact TcpLayerTopHandshakeListenSynTrace.entry_before_last_listen events listenerEntries atNext receives id
+
 /-- The native handoff writer uses the donor close prefix and the ordinary
 listener acceptance. All old records are read at their original offsets. -/
 theorem hostReads_finish_handoff {Secret : Type} {cfgOf : Secret → LocalConfig}
