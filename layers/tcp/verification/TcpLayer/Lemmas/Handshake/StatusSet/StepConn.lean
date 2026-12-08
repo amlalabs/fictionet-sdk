@@ -649,7 +649,9 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         hcs_nm records oldLast newLast rfl rfl rfl (tail := [tg.ev]) rfl currentFrame recordFrame
       exact hrows.handoff_recipient i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.reopen ▸ reopened)
     · have same := others (hslot_ne_nm j rj different oldActive.1)
-      rw [hostHandedOff_append_same same hrows.handOffs_complete noHandoff
+      rw [hostHandedOff_append_same same
+        (fun i donor close t _ got closes _ =>
+          TcpLayerTopFrameToListen.handOffRecipient_in_prefix hrows.handOffs_complete noHandoff i donor close t got closes)
         (fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n))
         (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
         c0 (same.symm ▸ List.mem_of_getLast? oldActive.2.2.1)]

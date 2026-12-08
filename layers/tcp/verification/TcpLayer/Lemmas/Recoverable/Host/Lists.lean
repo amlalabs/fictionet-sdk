@@ -292,12 +292,10 @@ theorem handoffIsnFloor_append {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
           incAt (cs (slotRecordId j₀ row₀)) k = some inc₀) :
     HandoffIsnFloor mem laws s' cs' l' := by
   intro i donor x t j row inc y active close closed _ paired chosen unsent
-  have before : i < (toHostLog l).length := by
-    by_contra outside
-    rw [grown, List.getElem?_append_right (Nat.le_of_not_lt outside)] at close
-    exact ordinary donor x t (List.mem_of_getElem? close) closed
-  rw [grown, List.getElem?_append_left before] at close
-  have nextBefore := complete i donor x t close closed
+  rw [grown] at close
+  have nextBefore := TcpLayerTopFrameToListen.handOffRecipient_in_prefix
+    complete ordinary i donor x t close closed
+  rw [List.getElem?_append_left (by omega)] at close
   rw [grown, List.getElem?_append_left nextBefore] at paired
   rw [grown, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at chosen
   obtain ⟨j₀, row₀, inc₀, oldActive, nameEq, reopenEq, unsentBefore, oldRead⟩ := readActive j row inc active _

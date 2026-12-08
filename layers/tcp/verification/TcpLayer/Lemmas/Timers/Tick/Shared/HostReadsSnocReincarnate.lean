@@ -220,7 +220,7 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
         rw [hsub]
         simp [Ne.symm hnn]
       exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) sameLog (hcs'ne n hnn)
-        complete ordinarySuffix (fun i m _ _ _ _ _ => donorFrame i m)
+        (fun i m _ _ _ _ _ => donorFrame i m)
         (fun i _ m _ => ⟨priorRead i m, htsAt i m⟩)
   · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
     refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs⟩⟩

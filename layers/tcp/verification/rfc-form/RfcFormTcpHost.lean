@@ -2646,9 +2646,10 @@ private theorem hostHandedOffAtOffset_congr_step {log₁ log₂ : List (HostEv M
 theorem hostHandedOff_append_same {log suf : List (HostEv Message)}
     {cs₁ cs₂ : Nat → List (Inc Message)} {n : Nat}
     (hcs : cs₁ n = cs₂ n)
-    (hcomp : ∀ i twNm x t, log[i]? = some (.conn twNm x) →
-      x.ev = .entry (.wire (.closed t .handOff)) → i + 1 < log.length)
-    (hno : ∀ nm x t, HostEv.conn nm x ∈ suf → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (inPrefix : ∀ i donor close t recipient,
+      (log ++ suf)[i]? = some (.conn donor close) →
+      close.ev = .entry (.wire (.closed t .handOff)) →
+      (log ++ suf)[i + 1]? = some (.conn n recipient) → i + 1 < log.length)
     (htw_cur : ∀ i twNm x t, i + 1 < log.length → log[i]? = some (.conn twNm x) →
       x.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs₁ twNm) (subLog twNm (log.take i)).length).map
@@ -2675,13 +2676,8 @@ theorem hostHandedOff_append_same {log suf : List (HostEv Message)}
           exact ⟨List.getElem?_append_left hi0, List.getElem?_append_left hi2,
             List.take_append_of_le_length (Nat.le_of_lt hi0),
             List.take_append_of_le_length (Nat.le_of_lt hi2)⟩)
-        (fun i twNm x t _ _ _ _ hi hx _ _ hk => by
-          have hlt : i < log.length := by
-            by_contra hge
-            rw [List.getElem?_append_right (Nat.le_of_not_lt hge)] at hi
-            exact hno twNm x t (List.mem_of_getElem? hi) hx
-          rw [List.getElem?_append_left hlt] at hi
-          exact ⟨hcomp i twNm x t hi hx, hk⟩)
+        (fun i donor close t recipient _ _ _ atClose closes atRecipient _ within =>
+          ⟨inPrefix i donor close t recipient atClose closes atRecipient, within⟩)
         (fun i twNm x t _ hi2 _ hi hx => htw_cur i twNm x t hi2 hi hx)
         (fun i _ _ _ _ hi2 _ _ _ m hm => hrec i (by omega) m hm)
         (fun _ _ => by rw [hcs]) h1

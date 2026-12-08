@@ -274,7 +274,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
       · exact nextOk
     · rcases List.mem_append.mp hn with hn_old | hn_new
       · exact TcpLayerTopFrameToListen.recReads_append_same (hrecs n hn_old)
-          (subLog_snoc_ne (Ne.symm hne) log x) (other n hne) complete ordinarySuffix donorFrame prefixFrame
+          (subLog_snoc_ne (Ne.symm hne) log x) (other n hne) donorFrame prefixFrame
       · simp only [names, List.mem_singleton] at hn_new
         exact False.elim (hne hn_new)
   -- 2. EvOk

@@ -491,7 +491,9 @@ theorem rowsInv_after
         H.cs_nm H.cs'_nm oldLast newLast H.carried_eq H.agreed_eq H.pair_eq ownAppend currentFrame recordFrame
       exact hRows.handoff_recipient at_ row inc (active_before H live) ((stillReopen rowLive) ▸ reopen)
     · have same := H.cs'_other (slotRecordId j r) (other_id_ne j r different)
-      rw [hostHandedOff_append_same same hRows.handOffs_complete ordinary
+      rw [hostHandedOff_append_same same
+        (fun i donor close t _ got closes _ =>
+          TcpLayerTopFrameToListen.handOffRecipient_in_prefix hRows.handOffs_complete ordinary i donor close t got closes)
         (fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n))
         (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
         c (same.symm ▸ List.mem_of_getLast? old.2.2.1)]

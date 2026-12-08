@@ -259,7 +259,7 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
         rw [hsub]
         simp [Ne.symm hnn]
       exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) keepLog
-        (hcs'ne n hnn) complete ordinarySuffix donorFrame prefixFrame
+        (hcs'ne n hnn) donorFrame prefixFrame
   · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
     refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs⟩
     · -- `EvOk` of every event after the events before it

@@ -1,4 +1,5 @@
 import RfcFormTcpHost
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 
 /-! # `ToListenOk` across a host step
 
@@ -274,6 +275,19 @@ theorem handOffsComplete_snoc_conn_ne {L : List (HostEv Message)} {nm : Nat} {x 
     obtain rfl := HostEv.conn.inj (List.mem_singleton.mp hmem) |>.2
     exact hno t)
 
+theorem handOffRecipient_in_prefix {L M : List (HostEv Message)}
+    (complete : HandOffsComplete L)
+    (ordinary : ∀ nm x t, HostEv.conn nm x ∈ M → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (i donor : Nat) (close : Tagged Message) (t : Nat)
+    (atClose : (L ++ M)[i]? = some (.conn donor close))
+    (closes : close.ev = .entry (.wire (.closed t .handOff))) : i + 1 < L.length := by
+  have before : i < L.length := by
+    by_contra outside
+    rw [List.getElem?_append_right (Nat.le_of_not_lt outside)] at atClose
+    exact ordinary donor close t (List.mem_of_getElem? atClose) closes
+  rw [List.getElem?_append_left before] at atClose
+  exact complete i donor close t atClose closes
+
 theorem handOffsOk_append_non_handoff {L M : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)}
     (hho : HandOffsOk L cs) (hcomp : HandOffsComplete L)
     (hM : ∀ nm x t, HostEv.conn nm x ∈ M → x.ev ≠ .entry (.wire (.closed t .handOff)))
@@ -397,8 +411,6 @@ theorem recReads_append_same {Secret : Type} {cfgOf : Secret → LocalConfig} {s
     (reads : RecReads cfgOf secret tolPpm cfg (subLog nm log) (cs nm)
       (hostStaleOffer log cs nm) (hostHandedOff log cs nm))
     (sameLog : subLog nm (log ++ suffix) = subLog nm log) (sameRecords : cs' nm = cs nm)
-    (complete : HandOffsComplete log)
-    (ordinary : ∀ donor x t, HostEv.conn donor x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (donorFrame : ∀ i donor x t, i + 1 < log.length → log[i]? = some (.conn donor x) →
       x.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs' donor) (subLog donor (log.take i)).length).map
@@ -412,7 +424,19 @@ theorem recReads_append_same {Secret : Type} {cfgOf : Secret → LocalConfig} {s
       (hostStaleOffer (log ++ suffix) cs' nm) (hostHandedOff (log ++ suffix) cs' nm) := by
   have ⟨_, _, _, _, _, own, _, _, _⟩ := reads
   have offer := hostStaleOffer_append_same (suf := suffix) sameRecords own prefixFrame
-  have handed := hostHandedOff_append_same sameRecords complete ordinary donorFrame
+  have empty : subLog nm suffix = [] := by
+    have appended := (TcpLayerTopHandshakeHostLog.subLog_append nm log suffix).symm.trans
+      (sameLog.trans (List.append_nil (subLog nm log)).symm)
+    exact List.append_left_cancel appended
+  have inPrefix : ∀ i tag, (log ++ suffix)[i]? = some (.conn nm tag) → i < log.length := by
+    intro i tag got
+    by_contra outside
+    rw [List.getElem?_append_right (Nat.le_of_not_lt outside)] at got
+    have member := TcpLayerTopHandshakeHostLog.mem_subLog_of_mem_conn (List.mem_of_getElem? got)
+    rw [empty] at member
+    cases member
+  have handed := hostHandedOff_append_same sameRecords
+    (fun i _ _ _ recipient _ _ => inPrefix (i + 1) recipient) donorFrame
     (fun i bound n named => (prefixFrame i bound n named).1)
   rw [sameLog, sameRecords]
   refine recReads_replace_handedOff (h₁ := hostHandedOff log cs nm) ?_ ?_

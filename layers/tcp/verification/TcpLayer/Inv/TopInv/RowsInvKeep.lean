@@ -61,19 +61,18 @@ theorem RowsInv.keep_of_host_append {mem : memory.Memory M Bf Rn Rw Ow}
     (recipient := by
       intro i row inc active reopened
       obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack i row inc active
-      rw [appended, recordId, hostHandedOff_append_same rfl h.handOffs_complete noHandoff
+      rw [appended, recordId, hostHandedOff_append_same rfl
+        (fun i donor close t _ got closes _ =>
+          TcpLayerTopFrameToListen.handOffRecipient_in_prefix h.handOffs_complete noHandoff i donor close t got closes)
         (fun _ _ _ _ _ _ _ => rfl) (fun _ _ _ _ => rfl) inc (List.mem_of_getLast? oldActive.2.2.1)]
       exact h.handoff_recipient i old inc oldActive (by rw [← reopen]; exact reopened))
     (floor := by
       intro i twNm x t at_ row inc y active close closed _ paired recipient unsent
       obtain ⟨old, oldActive, recordId, reopen⟩ := activeBack at_ row inc active
       rw [appended] at close paired recipient ⊢
-      have before : i < (toHostLog l).length := by
-        by_contra outside
-        rw [List.getElem?_append_right (Nat.le_of_not_lt outside)] at close
-        exact noHandoff twNm x t (List.mem_of_getElem? close) closed
-      rw [List.getElem?_append_left before] at close
-      have nextBefore := h.handOffs_complete i twNm x t close closed
+      have nextBefore := TcpLayerTopFrameToListen.handOffRecipient_in_prefix
+        h.handOffs_complete noHandoff i twNm x t close closed
+      rw [List.getElem?_append_left (by omega)] at close
       rw [recordId, List.getElem?_append_left nextBefore] at paired
       rw [recordId, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at recipient
       rw [reopen, List.take_append_of_le_length (Nat.le_of_lt before)]
