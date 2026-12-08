@@ -26,7 +26,8 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {y : UInt32}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hloss_ok :
@@ -40,7 +41,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
          | some (j, .received x _) => acksNew a (proj (tr.take j)) x = true
          | _ => false)) ∧
       ((lossEpisode a tr).1 = none → rtoRecoveryPoint a tr = none)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.lossDetected t y]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.lossDetected t y]) reopened offer handed := by
   let e : Entry Message := .lossDetected t y
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e rfl
   have hnr : e.isReaction = false := rfl
@@ -652,8 +653,8 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
           by rw [take_snoc_of_le (by omega)]; exact hposq,
           by rw [take_snoc_of_le (by omega)]; exact hleq⟩
 
-  · exact timestampOfferOk_snoc (fun x m h => (ld_ne_sent t y x m h).elim)
-      (fun x m h => (ld_ne_received t y x m h).elim) hTsOffer
+  · exact timestampOfferOkWith_snoc (fun x m h => (ld_ne_sent t y x m h).elim)
+      (fun x m h _ => (ld_ne_received t y x m h).elim) hTsOffer
   · exact hChallenge.snoc_nonReceive (ld_ne_received t y)
   · exact ⟨hIsn.1.snoc_nonSend (ld_ne_sent t y), hIsn.2.snoc (fun _ same => nomatch same)⟩
 
