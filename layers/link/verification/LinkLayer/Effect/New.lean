@@ -313,7 +313,7 @@ theorem link_new_of_run
     simp [hlay, hfit, min_device_mtu_eq, max_device_mtu_eq]
   | .zeroHold (layoutCall := hlay) (fitCall := hfit) (zeroHold := hzero) =>
     simp [hlay, hfit, min_device_mtu_eq, max_device_mtu_eq, hzero]
-  | .mtuOutOfRange (layoutCall := hlay) (fitCall := hfit) (outside := outside) =>
+  | .mtuOutOfRange (layoutCall := hlay) (fitCall := hfit) (holdPos := _) (outside := outside) =>
     have out : deviceMtu < 68#u32 ∨ deviceMtu > 65535#u32 := by
       rcases outside with small | large
       · left; scalar_tac
