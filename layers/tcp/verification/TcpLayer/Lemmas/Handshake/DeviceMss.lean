@@ -245,8 +245,16 @@ theorem listen_with_mtu_syn_ack_mss {B E : Type}
   rw [TcpEffect.listen_with_mtu_eq] at hlisten
   simp only [TcpLayerHas.has_eq, hnoRst, hnoAck, hsyn, hnoFin, Bool.false_eq_true, not_false_eq_true,
     Bool.true_and, ↓reduceIte, bind_ok] at hlisten
-  obtain ⟨tsOff, _, hlisten⟩ := bind_ok_inv hlisten
   obtain ⟨row1, hacc, hlisten⟩ := bind_ok_inv hlisten
+  obtain ⟨inc, hstamps, hlisten⟩ := bind_ok_inv hlisten
+  have kept : inc.state = row1.incarnation.state ∧
+      inc.agreed.receive_mss = row1.incarnation.agreed.receive_mss := by
+    split at hstamps
+    · obtain ⟨_, _, hstamps⟩ := bind_ok_inv hstamps
+      obtain rfl := ok_inj hstamps
+      exact ⟨rfl, rfl⟩
+    · obtain rfl := ok_inj hstamps
+      exact ⟨rfl, rfl⟩
   split at hlisten
   · obtain ⟨row2, _, hlisten⟩ := bind_ok_inv hlisten
     obtain ⟨rep, hrep, hlisten⟩ := bind_ok_inv hlisten
@@ -258,12 +266,12 @@ theorem listen_with_mtu_syn_ack_mss {B E : Type}
   · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hlisten)
     obtain ⟨hst, hrm, _, _⟩ :=
       accept_syn_with_mtu_mss iR iM eR eM row row1 mss ws sack seg ends now mtu hacc
-    refine ⟨hst, hrm, ?_⟩
+    refine ⟨kept.1.trans hst, kept.2.trans hrm, ?_⟩
     intro plan window out hflags hout
     have hsynAck : ((plan.flags &&& arrive.SYN) != 0#u8) = true := by
       rw [hflags]; exact syn_ack_flag_set
     have hm := outgoing_syn_wire_mss iR iM eR eM _ plan window out hsynAck hout
-    refine ⟨UScalar.cast .U16 (TcpEffect.deviceMss ends.network mtu), by simpa [hrm] using hm, ?_⟩
+    refine ⟨UScalar.cast .U16 (TcpEffect.deviceMss ends.network mtu), by simpa [kept.2, hrm] using hm, ?_⟩
     exact (device_mss_readback ends.network mtu).2.2
 
 /-- Initial IPv6 send path above 1280 before Path MTU feedback: when an IPv6

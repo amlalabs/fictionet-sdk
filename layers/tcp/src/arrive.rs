@@ -195,6 +195,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         sack_permitted: Permitted,
         offered_shift: u8,
     ) {
+        self.incarnation.agreed.receive_mss = self.receive_mss();
         if let Some(shift) = window_scale {
             self.incarnation.agreed.send_shift = if shift > 14 { 14 } else { shift };
             self.incarnation.agreed.receive_shift = offered_shift;

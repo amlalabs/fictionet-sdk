@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.congestion_HyStart
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
+public import FictionetLayerTcp.Groups.arrive_Conn_receive_mss
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_initial_window
@@ -80,347 +81,146 @@ def arrive.Conn.agree
   (offered_shift : Std.U8) :
   Result (conn.Conn B E)
   := do
-  let (s, b, i, r, ka, i1, i2, b1, i3, i4, i5, e, i6, i7, i8, i9, i10, i11, s1,
-    s2, s3, e1, t, s4, r1, c, t1, o, tc, o1, i12, i13, a, b2, i14, i15, i16,
-    i17, i18, i19, o2, rl, kr, cl, es, sc, rc, c1, i20, o3, s5, tc1, b3, b4,
-    b5, i21, b6, r2, i22, r3, rs, r4, r5, r6, r7) ←
+  let i ←
+    arrive.Conn.receive_mss coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  let (i1, i2, s) ←
     match window_scale with
-    | none =>
-      ok (self.incarnation.state, self.incarnation.ack_owed,
-        self.incarnation.idle, self.incarnation.resend,
-        self.incarnation.keep_alive_owed, self.incarnation.ts_recent,
-        self.incarnation.cold_mask, self.incarnation.has_rx_ack_window,
-        self.incarnation.last_rx_ack_window, self.incarnation.last_ack_sent,
-        self.incarnation.last_send, self.incarnation.ends,
-        self.incarnation.tx_base_sum, self.incarnation.tx_max_len,
-        self.incarnation.agreed.send_mss, self.incarnation.agreed.receive_mss,
-        0#u8, 0#u8, self.incarnation.agreed.stamps, conn.Scaling.Off,
-        self.incarnation.agreed.sack, self.incarnation.agreed.ecn,
-        self.incarnation.timers, self.incarnation.send, self.incarnation.recv,
-        self.incarnation.congestion, self.incarnation.rtt,
-        self.incarnation.min_rtt_sample, self.incarnation.rtt_config,
-        self.incarnation.opened, self.incarnation.isn,
-        self.incarnation.probes_unanswered, self.incarnation.probe_answered,
-        self.incarnation.tw_at_far, self.incarnation.last_heard,
-        self.incarnation.keep_alive_from, self.incarnation.last_keep_alive,
-        self.incarnation.outstanding_since, self.incarnation.keep_alive_at,
-        self.incarnation.user_timeout_at, self.incarnation.soft_error,
-        self.incarnation.retrans, self.incarnation.karn,
-        self.incarnation.challenge, self.incarnation.ecn,
-        self.incarnation.send_cold, self.incarnation.recv_cold,
-        self.incarnation.cc, self.incarnation.isn_chosen_at,
-        self.recovery_exit, self.settings, self.next_rtt_config, self.orphaned,
-        self.owes, self.changed, self.now, self.bound, self.reset,
-        self.generation, self.reports, self.reopen, self.sacked,
-        self.send_buffer, self.recv_buffer, self.early)
+    | none => ok (0#u8, 0#u8, conn.Scaling.Off)
     | some shift =>
       do
-      let i23 ← if shift > 14#u8
-                  then ok 14#u8
-                  else ok shift
-      ok (self.incarnation.state, self.incarnation.ack_owed,
-        self.incarnation.idle, self.incarnation.resend,
-        self.incarnation.keep_alive_owed, self.incarnation.ts_recent,
-        self.incarnation.cold_mask, self.incarnation.has_rx_ack_window,
-        self.incarnation.last_rx_ack_window, self.incarnation.last_ack_sent,
-        self.incarnation.last_send, self.incarnation.ends,
-        self.incarnation.tx_base_sum, self.incarnation.tx_max_len,
-        self.incarnation.agreed.send_mss, self.incarnation.agreed.receive_mss,
-        i23, offered_shift, self.incarnation.agreed.stamps, conn.Scaling.On,
-        self.incarnation.agreed.sack, self.incarnation.agreed.ecn,
-        self.incarnation.timers, self.incarnation.send, self.incarnation.recv,
-        self.incarnation.congestion, self.incarnation.rtt,
-        self.incarnation.min_rtt_sample, self.incarnation.rtt_config,
-        self.incarnation.opened, self.incarnation.isn,
-        self.incarnation.probes_unanswered, self.incarnation.probe_answered,
-        self.incarnation.tw_at_far, self.incarnation.last_heard,
-        self.incarnation.keep_alive_from, self.incarnation.last_keep_alive,
-        self.incarnation.outstanding_since, self.incarnation.keep_alive_at,
-        self.incarnation.user_timeout_at, self.incarnation.soft_error,
-        self.incarnation.retrans, self.incarnation.karn,
-        self.incarnation.challenge, self.incarnation.ecn,
-        self.incarnation.send_cold, self.incarnation.recv_cold,
-        self.incarnation.cc, self.incarnation.isn_chosen_at,
-        self.recovery_exit, self.settings, self.next_rtt_config, self.orphaned,
-        self.owes, self.changed, self.now, self.bound, self.reset,
-        self.generation, self.reports, self.reopen, self.sacked,
-        self.send_buffer, self.recv_buffer, self.early)
-  let b7 ←
+      let i3 ← if shift > 14#u8
+                 then ok 14#u8
+                 else ok shift
+      ok (i3, offered_shift, conn.Scaling.On)
+  let b ←
     conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
       {
-        incarnation :=
-          {
-            state := s,
-            ack_owed := b,
-            idle := i,
-            resend := r,
-            keep_alive_owed := ka,
-            ts_recent := i1,
-            cold_mask := i2,
-            has_rx_ack_window := b1,
-            last_rx_ack_window := i3,
-            last_ack_sent := i4,
-            last_send := i5,
-            ends := e,
-            tx_base_sum := i6,
-            tx_max_len := i7,
-            agreed :=
-              {
-                send_mss := i8,
-                receive_mss := i9,
-                send_shift := i10,
-                receive_shift := i11,
-                stamps := s1,
-                scaling := s2,
-                sack := s3,
-                ecn := e1
-              },
-            timers := t,
-            send := s4,
-            recv := r1,
-            congestion := c,
-            rtt := t1,
-            min_rtt_sample := o,
-            rtt_config := tc,
-            opened := o1,
-            isn := i12,
-            probes_unanswered := i13,
-            probe_answered := a,
-            tw_at_far := b2,
-            last_heard := i14,
-            keep_alive_from := i15,
-            last_keep_alive := i16,
-            outstanding_since := i17,
-            keep_alive_at := i18,
-            user_timeout_at := i19,
-            soft_error := o2,
-            retrans := rl,
-            karn := kr,
-            challenge := cl,
-            ecn := es,
-            send_cold := sc,
-            recv_cold := rc,
-            cc := c1,
-            isn_chosen_at := i20
-          },
-        recovery_exit := o3,
-        settings := s5,
-        next_rtt_config := tc1,
-        orphaned := b3,
-        owes := b4,
-        changed := b5,
-        now := i21,
-        bound := b6,
-        reset := r2,
-        generation := i22,
-        reports := r3,
-        reopen := rs,
-        sacked := r4,
-        send_buffer := r5,
-        recv_buffer := r6,
-        early := r7
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                agreed :=
+                  {
+                    self.incarnation.agreed
+                      with
+                      receive_mss := i,
+                      send_shift := i1,
+                      receive_shift := i2,
+                      scaling := s
+                  }
+            }
       }
-  let (i23, s6, rc1, stamps1) ←
-    if b7
+  let (i3, s1, rc, stamps1) ←
+    if b
     then
       match stamps with
-      | none => ok (i1, conn.Stamps.Off, rc, none)
+      | none =>
+        ok (self.incarnation.ts_recent, conn.Stamps.Off,
+          self.incarnation.recv_cold, none)
       | some p =>
         let (value, _) := p
-        ok (value, conn.Stamps.On, { rc with ts_recent_at := i21 }, stamps)
-    else ok (i1, conn.Stamps.Off, rc, stamps)
-  let b8 ←
+        ok (value, conn.Stamps.On,
+          { self.incarnation.recv_cold with ts_recent_at := self.now }, stamps)
+    else
+      ok (self.incarnation.ts_recent, conn.Stamps.Off,
+        self.incarnation.recv_cold, stamps)
+  let b1 ←
     match sack_permitted with
     | fictionet_proto_tcp.segment.Permitted.No => ok false
     | fictionet_proto_tcp.segment.Permitted.Yes => ok true
-  let s7 ← if b8
+  let s2 ← if b1
              then ok conn.Sack.On
              else ok conn.Sack.Off
-  let b9 := core.option.Option.is_some stamps1
-  let i24 ←
+  let b2 := core.option.Option.is_some stamps1
+  let i4 ←
     arrive.Conn.send_mss_for coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst
       {
-        incarnation :=
-          {
-            state := s,
-            ack_owed := b,
-            idle := i,
-            resend := r,
-            keep_alive_owed := ka,
-            ts_recent := i23,
-            cold_mask := i2,
-            has_rx_ack_window := b1,
-            last_rx_ack_window := i3,
-            last_ack_sent := i4,
-            last_send := i5,
-            ends := e,
-            tx_base_sum := i6,
-            tx_max_len := i7,
-            agreed :=
-              {
-                send_mss := i8,
-                receive_mss := i9,
-                send_shift := i10,
-                receive_shift := i11,
-                stamps := s6,
-                scaling := s2,
-                sack := s7,
-                ecn := e1
-              },
-            timers := t,
-            send := s4,
-            recv := r1,
-            congestion := c,
-            rtt := t1,
-            min_rtt_sample := o,
-            rtt_config := tc,
-            opened := o1,
-            isn := i12,
-            probes_unanswered := i13,
-            probe_answered := a,
-            tw_at_far := b2,
-            last_heard := i14,
-            keep_alive_from := i15,
-            last_keep_alive := i16,
-            outstanding_since := i17,
-            keep_alive_at := i18,
-            user_timeout_at := i19,
-            soft_error := o2,
-            retrans := rl,
-            karn := kr,
-            challenge := cl,
-            ecn := es,
-            send_cold := sc,
-            recv_cold := rc1,
-            cc := c1,
-            isn_chosen_at := i20
-          },
-        recovery_exit := o3,
-        settings := s5,
-        next_rtt_config := tc1,
-        orphaned := b3,
-        owes := b4,
-        changed := b5,
-        now := i21,
-        bound := b6,
-        reset := r2,
-        generation := i22,
-        reports := r3,
-        reopen := rs,
-        sacked := r4,
-        send_buffer := r5,
-        recv_buffer := r6,
-        early := r7
-      } mss b9
-  let b10 ←
+        self
+          with
+          incarnation :=
+            {
+              self.incarnation
+                with
+                ts_recent := i3,
+                agreed :=
+                  {
+                    self.incarnation.agreed
+                      with
+                      receive_mss := i,
+                      send_shift := i1,
+                      receive_shift := i2,
+                      stamps := s1,
+                      scaling := s,
+                      sack := s2
+                  },
+                recv_cold := rc
+            }
+      } mss b2
+  let b3 ←
     match sack_permitted with
     | fictionet_proto_tcp.segment.Permitted.No => ok false
     | fictionet_proto_tcp.segment.Permitted.Yes => ok true
   let repair ←
-    if b10
+    if b3
     then ok congestion.Repair.Sack
     else ok congestion.Repair.Partial
-  let b11 ←
-    match s with
-    | conn.State.Closed => ok false
-    | conn.State.Listen => ok false
-    | conn.State.SynSent => ok true
-    | conn.State.SynReceived => ok false
-    | conn.State.Established => ok false
-    | conn.State.FinWait1 => ok false
-    | conn.State.FinWait2 => ok false
-    | conn.State.CloseWait => ok false
-    | conn.State.Closing => ok false
-    | conn.State.LastAck => ok false
-    | conn.State.TimeWait => ok false
-  let b12 ←
-    match c.recovery with
+  let (s3, b4) ←
+    match self.incarnation.state with
+    | conn.State.Closed => ok (conn.State.Closed, false)
+    | conn.State.Listen => ok (conn.State.Listen, false)
+    | conn.State.SynSent => ok (conn.State.SynSent, true)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+  let b5 ←
+    match self.incarnation.congestion.recovery with
     | congestion.Recovery.None => ok false
     | congestion.Recovery.Fast => ok false
     | congestion.Recovery.Timeout => ok true
-  let c2 ← congestion.Congestion.opened i24 s4.iss repair
-  let c3 ← if b11 && b12
-             then ok { c2 with cwnd := i24 }
-             else ok c2
+  let c ← congestion.Congestion.opened i4 self.incarnation.send.iss repair
+  let c1 ← if b4 && b5
+             then ok { c with cwnd := i4 }
+             else ok c
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
     {
-      incarnation :=
-        {
-          state := s,
-          ack_owed := b,
-          idle := i,
-          resend := r,
-          keep_alive_owed := ka,
-          ts_recent := i23,
-          cold_mask := i2,
-          has_rx_ack_window := b1,
-          last_rx_ack_window := i3,
-          last_ack_sent := i4,
-          last_send := i5,
-          ends := e,
-          tx_base_sum := i6,
-          tx_max_len := i7,
-          agreed :=
-            {
-              send_mss := i24,
-              receive_mss := i9,
-              send_shift := i10,
-              receive_shift := i11,
-              stamps := s6,
-              scaling := s2,
-              sack := s7,
-              ecn := e1
-            },
-          timers := t,
-          send := s4,
-          recv := r1,
-          congestion := c3,
-          rtt := t1,
-          min_rtt_sample := o,
-          rtt_config := tc,
-          opened := o1,
-          isn := i12,
-          probes_unanswered := i13,
-          probe_answered := a,
-          tw_at_far := b2,
-          last_heard := i14,
-          keep_alive_from := i15,
-          last_keep_alive := i16,
-          outstanding_since := i17,
-          keep_alive_at := i18,
-          user_timeout_at := i19,
-          soft_error := o2,
-          retrans := rl,
-          karn := kr,
-          challenge := cl,
-          ecn := es,
-          send_cold := sc,
-          recv_cold := rc1,
-          cc := c1,
-          isn_chosen_at := i20
-        },
-      recovery_exit := o3,
-      settings := s5,
-      next_rtt_config := tc1,
-      orphaned := b3,
-      owes := b4,
-      changed := b5,
-      now := i21,
-      bound := b6,
-      reset := r2,
-      generation := i22,
-      reports := r3,
-      reopen := rs,
-      sacked := r4,
-      send_buffer := r5,
-      recv_buffer := r6,
-      early := r7
+      self
+        with
+        incarnation :=
+          {
+            self.incarnation
+              with
+              state := s3,
+              ts_recent := i3,
+              agreed :=
+                {
+                  self.incarnation.agreed
+                    with
+                    send_mss := i4,
+                    receive_mss := i,
+                    send_shift := i1,
+                    receive_shift := i2,
+                    stamps := s1,
+                    scaling := s,
+                    sack := s2
+                },
+              congestion := c1,
+              recv_cold := rc
+          }
     }
 
 end fictionet_layer_tcp

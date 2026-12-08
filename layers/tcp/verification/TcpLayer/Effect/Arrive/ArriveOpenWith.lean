@@ -131,7 +131,6 @@ theorem arrive_open_with_fresh_eq (row : conn.Conn B E)
         else ok (arrive.Reply.None, reopened)) := by
   unfold arrive.Conn.arrive_open_with arrive.Conn.arrive_open_with_mtu
   simp only [fresh, bind_ok, ↓reduceIte]
-  rfl
 
 /-- A stale SYN in the TIME-WAIT reuse scope: nothing answered, the row kept. -/
 theorem arrive_open_with_stale_eq (row : conn.Conn B E)

@@ -1765,6 +1765,9 @@ theorem agree_parts {B E : Type}
         c'.incarnation.agreed.stamps = .On ∧ c'.incarnation.ts_recent = tv ∧
         c'.incarnation.karn = c.incarnation.karn)) := by
   unfold arrive.Conn.agree at hagree
+  obtain ⟨rmss, hrmss, hagree⟩ := bind_ok_inv hagree
+  rw [TcpEffect.receive_mss_eq] at hrmss
+  obtain rfl := ok_inj hrmss
   obtain ⟨⟨i, i1, s⟩, -, hagree⟩ := bind_ok_inv hagree
   simp only [uncurry_apply_pair] at hagree
   have hOffer : conn.Conn.syn_timestamp_offer iR iM eR eM
