@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Close.Tw.Enter
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Assemble.RunsClear
@@ -23,7 +24,7 @@ import TcpLayer.Effect.Alive.FinWait2
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopCloseSpec
+open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopCloseSpec TcpLayerTimeWait
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 
 set_option autoImplicit false
