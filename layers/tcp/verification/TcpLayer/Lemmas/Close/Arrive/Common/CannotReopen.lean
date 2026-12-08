@@ -709,4 +709,51 @@ theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
   simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte]
 
 end liveTw
+/-- An eligible donor has no protocol reply left in its queue. -/
+theorem timeWaitScope_no_owed {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
+    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE l nm row inc) (tw : row.state = .TimeWait)
+    (seg : arrive.Seg) (eligible : TcpLayerTier1.timeWaitSynScope row seg = true)
+    (sent : row.send.iss.val < row.send.next.val) :
+    owedReplies inc.agreed inc.proto = [] := by
+  have four : HasFourTuple row.state := by rw [tw]; trivial
+  have quiet := (TcpLayerTier1.timeWaitSynScope_ack_inactive eligible).1
+  cases read : owedReplies inc.agreed inc.proto with
+  | nil => rfl
+  | cons head tail =>
+    have member : head ∈ owedReplies inc.agreed inc.proto := by rw [read]; exact List.mem_cons_self ..
+    rcases matched.owed_sync four head member with ⟨_, _, owed, _⟩ | ⟨_, owed, -⟩ | ⟨_, equal⟩
+    · rw [quiet] at owed; cases owed
+    · rw [quiet] at owed; cases owed
+    · rw [equal] at sent; omega
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- The inactive ACK timer of an eligible donor means every required ACK
+was already sent. -/
+theorem timeWaitScope_ack_history
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (dueInv : DueInv mem laws s cs l) (active : ActiveRowInc mem laws s cs l i row inc)
+    (seg : arrive.Seg) (eligible : TcpLayerTier1.timeWaitSynScope row seg = true) :
+    ∀ idx rx, inc.proto[idx]? = some (.received rx) →
+    needsAck inc.agreed (inc.proto.take idx) rx = true →
+    ∃ k tx, idx < k ∧ inc.proto[k]? = some (.sent tx) ∧
+      acksRx inc.agreed (inc.proto.take idx) rx tx = true := by
+  intro idx rx read needs
+  by_contra missing
+  have noAck : ∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
+      acksRx inc.agreed (inc.proto.take idx) rx tx = false := by
+    intro k tx after sent
+    cases accepted : acksRx inc.agreed (inc.proto.take idx) rx tx
+    · rfl
+    · exact False.elim (missing ⟨k, tx, after, sent, accepted⟩)
+  obtain ⟨quiet, unarmed⟩ := TcpLayerTier1.timeWaitSynScope_ack_inactive eligible
+  have due := (dueInv.ack_deadline_armed i row inc idx rx active read needs noAck).2.2.2
+  simp [quiet, unarmed] at due
+
 end TcpLayerTopCloseArriveCommon

@@ -1072,9 +1072,10 @@ theorem arrive_phase3_reopen_taken
     ⟨hslot, (by rw [htw]; intro h; cases h), hinc_last, hrmi⟩
   obtain ⟨huna_max, hnxt_una, hbuf0, hka_far, hidle_eq, hrecv_fin, hsnd_le,
     hiss_lt_una, hfin_sent⟩ := timeWait_send_facts hR hRows hNb hact htw
+  have scope := (Bool.and_eq_true_iff.mp hcan).1
   have hOldOwed : owedReplies inc.agreed inc.proto = [] :=
-    no_owed_replies_of_reopen hrmi htw seg hcan (by rw [hnxt_una]; exact hiss_lt_una)
-  have hOldAcked := reopen_all_acks_sent hDue hact seg hcan
+    timeWaitScope_no_owed hrmi htw seg scope (by rw [hnxt_una]; exact hiss_lt_una)
+  have hOldAcked := timeWaitScope_ack_history hDue hact seg scope
   -- Execute `Tcp.take_with_ce` → `Tcp.take_general` → `reopen_from_time_wait`
   have hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
     Or.inl (by rw [htw]; trivial)
