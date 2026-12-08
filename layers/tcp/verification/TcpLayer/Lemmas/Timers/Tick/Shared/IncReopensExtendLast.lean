@@ -35,8 +35,8 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersTickShared
 
-theorem incReopens_extendLast {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {pre : List (Inc Msg)} {c : Inc Msg} {e : Entry Msg}
+theorem incReopens_extendLast {Secret Message : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {pre : List (Inc Message)} {c : Inc Message} {e : Entry Message}
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [c]))
     (hlinked : Linked none ((pre ++ [c]).map Inc.toConn))
     (hpairs : PairsLinked (pre ++ [c]))
@@ -53,7 +53,7 @@ theorem incReopens_extendLast {Secret : Type} {cfgOf : Secret → LocalConfig} {
     unfold Conn.proto Conn.log extendLast; dsimp only
     rw [← List.append_assoc, entries_snoc_entry, TcpLayerTopDataRfc.proj_append]
     cases he : e.event? <;> simp [proj, he]
-  have haux : ∀ (prev : Option (Conn Msg)) (xs : List (Inc Msg)),
+  have haux : ∀ (prev : Option (Conn Message)) (xs : List (Inc Message)),
       IncReopens cfgOf secret tolPpm (xs ++ [c]) →
       Linked prev ((xs ++ [c]).map Inc.toConn) →
       PairsLinked (xs ++ [c]) →

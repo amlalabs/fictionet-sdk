@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Handshake.Listen.SynTrace.HostReadsSnocListenSyn
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Lemmas.Timers.Tick.Shared.IncReopensExtendLast
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable TcpLayerTopHandshakeReclaim
@@ -85,7 +86,6 @@ theorem hostReads_snoc_handoff_donor
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (named : donor ∈ names log) (record : cs donor = pre ++ [inc])
     (listening : ∃ listener ∈ (held cs log).listening, listener.takes inc.pair)
-    (reopens : IncReopens cfgOf secret tolPpm (pre ++ [extendLast inc (.entry (.wire (.closed t .handOff)))]))
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened)
     (noAbort : (entries inc.log).any Entry.abortCall = false)
     (time : ∀ x ∈ entries inc.log, x.time ≤ t)
@@ -110,6 +110,23 @@ theorem hostReads_snoc_handoff_donor
   have ended : TcpProtoSpec.ended closed.proto = true := by
     rw [proto]
     exact ended_snoc_closed _ _ _
+  have closedTrace := endpointTraceUntimed_snoc_timeWaitHandoff net inc.agreed (entries inc.log)
+    inc.start.isReopened t trace pending noAbort time live noReset noAbortPending timeWaitNow beforeDeadline
+  have historical := history
+  rw [record] at historical
+  obtain ⟨_, linked, pairs, earlierReopens, _⟩ := historical
+  have reopens := TcpLayerTopTimersTickShared.incReopens_extendLast
+    (e := .wire (.closed t .handOff)) earlierReopens linked pairs
+    (fun _ found => by
+      obtain rfl := Option.some.inj found
+      exact ⟨fun _ impossible => by cases impossible, fun _ impossible => by cases impossible⟩)
+    (fun _ impossible => by cases impossible)
+    (fun net' observed => by
+      obtain rfl := Option.some.inj (network.symm.trans observed)
+      change ValidTraceUntimed cfgOf secret net tolPpm inc.agreed closed.proto
+      change ValidTraceUntimed cfgOf secret net tolPpm inc.agreed (proj (entries closed.log))
+      rw [entryLog]
+      exact closedTrace.valid_trace)
   have oldRead : closed.Ok cfgOf secret tolPpm cfg (hostStaleOffer log cs donor inc)
       (hostHandedOff log cs donor inc) := by
     refine ⟨net, network, ?_, ?_⟩
@@ -120,9 +137,7 @@ theorem hostReads_snoc_handoff_donor
       · obtain rfl := List.mem_singleton.mp added
         trivial
     · rw [entryLog]
-      exact endpointTraceUntimed_snoc_timeWaitHandoff net inc.agreed (entries inc.log)
-        inc.start.isReopened t trace pending noAbort time live noReset noAbortPending
-        timeWaitNow beforeDeadline
+      exact closedTrace
   have ok := incOk_snoc_no_receive reads named record x
     (by simp [x, closeTag, closeEv, entries]) complete oldRead
   have count := subLog_length_last reads named record

@@ -39,6 +39,46 @@ theorem handoff_old_name
     · exact listenerNamed
     · exact donorNamed
 
+/-- The live donor's actual timer and endpoint read justify the closed
+record at the handoff clock. -/
+theorem handoff_close_donor
+    (clock : ClockInv mem laws config.receive_bytes tcpKey host l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    (rows : RowsInv mem laws config tcpKey host cs l)
+    (timing : NotBeforeInv mem laws host cs l)
+    {inc : Inc Msg} {pre : List (Inc Msg)}
+    (active : ActiveRowInc mem laws host cs l donor previous inc)
+    (record : cs (slotRecordId donor previous) = pre ++ [inc])
+    (state : previous.state = .TimeWait)
+    (notDue : TcpLayerTopCloseSpec.isTimeWaitDue previous host.clock = false)
+    (listening : ∃ bound ∈ (held cs (toHostLog l)).listening, bound.takes inc.pair)
+    {t : Nat} (atTime : host.clock.val = t) :
+    HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog l ++ [.conn (slotRecordId donor previous) (closeTag t .handOff)])
+      (csSnoc cs (slotRecordId donor previous) pre inc (closeEv t .handOff)) := by
+  have four : HasFourTuple previous.state := by rw [state]; trivial
+  have phase := active.matched.state_sync four
+  rw [state] at phase
+  have member := List.mem_of_getLast? active.latest
+  have hostTime e seen k observed := (clock.host_time_le e seen k observed).trans (le_of_eq atTime)
+  have time := entries_time_le_of_hostReads reads hostTime active.in_names inc member
+  have beforeDeadline : t < twAnchor inc.agreed inc.proto + 2 * mslMs := by
+    by_contra missed
+    have deadline := (timing.time_wait_exact donor previous inc active state).1
+    have finite := clock.clock_lt_far
+    have due : previous.timers.time_wait.val < seq.FAR.val ∧
+        previous.timers.time_wait.val ≤ host.clock.val := by
+      have bound := Nat.le_of_not_gt missed
+      omega
+    have armed := (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff previous host.clock).mpr
+      ⟨state, Or.inl due⟩
+    rw [notDue] at armed
+    cases armed
+  exact hostReads_snoc_handoff_donor reads rows.handOffs_complete active.in_names record listening
+    active.matched.no_pending_obl active.matched.no_abort_call time hostTime active.matched.not_ended
+    active.matched.not_awaiting_rst active.matched.not_pending_abort phase.1 beforeDeadline
+
 /-- The final record map reads the donor's former sender state and the
 listener's original SYN at the same host offsets after the report. -/
 theorem handoff_reported_receipt
