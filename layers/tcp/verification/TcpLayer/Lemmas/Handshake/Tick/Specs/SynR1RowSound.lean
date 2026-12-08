@@ -34,7 +34,6 @@ import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Congestion.Flight
-import TcpLayer.Effect.Conn.ReopenStateHasSaved
 import TcpLayer.Effect.Output.BackoffWaitingFirst
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Arrive.ReturnsToListen
@@ -249,8 +248,7 @@ theorem advised_syn {B E : Type}
 /-! ## `output.Conn.retransmit_timeout` on `SynSent` / `SynReceived` -/
 
 /-- `retransmit_timeout` on a SYN row, read through `retransmit_timeout_effect`.
-At R2 a SYN-RECEIVED row reopened from TIME-WAIT goes back to it, a
-SYN-RECEIVED row opened passively whose user has not called CLOSE goes back
+At R2 a SYN-RECEIVED row opened passively whose user has not called CLOSE goes back
 to LISTEN, and any other row closes `Aborted`. Before R2 the timer backs off,
 or the SYN is sent again. -/
 theorem retransmit_timeout_syn_spec {B E : Type}
@@ -266,23 +264,11 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     ∃ c' : conn.Conn B E,
       output.Conn.retransmit_timeout bR bM eR eM c now = ok c' ∧
       (SynR2Due c now →
-        (c.state = .SynReceived → c.reopen.from_tw = true → c.reopen.saved.isSome = true →
-          ∃ c_tw : conn.Conn B E,
-            arrive.Conn.restore_time_wait bR bM eR eM (synR1Row c) = ok c_tw ∧
-            (do
-              let b4 ← conn.Conn.time_wait_due bR bM eR eM c_tw now
-              if b4 then
-                arrive.Conn.close_row bR bM eR eM
-                  { c_tw with reports := { c_tw.reports with close := conn.CloseReport.Normal, pending := true } }
-              else ok c_tw) = ok c') ∧
-        (c.state = .SynReceived → ¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) →
-          c.opened = .Passive ∧ c.send.fin = .None →
+        (c.state = .SynReceived → c.opened = .Passive ∧ c.send.fin = .None →
           arrive.Conn.passive_back_to_listen bR bM eR eM (synR1Row c) = ok c') ∧
-        (c.state = .SynSent ∨
-          (¬ (c.reopen.from_tw = true ∧ c.reopen.saved.isSome = true) ∧
-            ¬ (c.opened = .Passive ∧ c.send.fin = .None)) →
+        (c.state = .SynSent ∨ ¬ (c.opened = .Passive ∧ c.send.fin = .None) →
           ∃ rs : conn.ReopenState,
-            rs.from_tw = false ∧ rs.saved = none ∧
+            rs.from_tw = false ∧ rs.prev_max = seq.CYCLE ∧
             c' = { synR1Row c with
               incarnation.state := .Closed, owes := false, incarnation.ack_owed := false, changed := true,
               incarnation.keep_alive_owed := conn.KeepAlive.No,
@@ -411,48 +397,25 @@ theorem retransmit_timeout_syn_spec {B E : Type}
   refine ⟨c', hrun, ?_⟩
   rw [hrow1]
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM c now c').mp hrun with
-  | timeWait clear elapsed r2 synRcvd fromTw hasSaved restore =>
-    -- R2, reopened from TIME-WAIT: back to it.
+  | listen clear elapsed r2 synRcvd back listen =>
     obtain rfl := Library.ok_inj (clear.symm.trans hcl)
     have hR2 : SynR2Due c now := (r2Due_syn c huna' now _ (hElapsed elapsed)).mp r2
-    have present : c.reopen.saved.isSome = true :=
-      Library.ok_inj ((TcpLayerTier1.reopen_has_saved_eq _).symm.trans hasSaved)
-    refine ⟨fun _ => ⟨fun _ _ _ => ?_, fun _ h _ => absurd ⟨fromTw, present⟩ h,
-        fun h => h.elim (fun hs => ?_) (fun h1 => absurd ⟨fromTw, present⟩ h1.1)⟩,
-      fun h => absurd hR2 h, fun h => absurd hR2 h⟩
-    · unfold arrive.Conn.restore_time_wait_at at restore
-      rw [hadv] at restore
-      obtain ⟨c_tw, h1, h2⟩ := Library.bind_ok_inv restore
-      exact ⟨c_tw, h1, h2⟩
-    · have h := synRcvd.symm.trans hs
-      cases h
-  | listen clear elapsed r2 synRcvd hasSaved notRestored back listen =>
-    -- R2, opened passively and no CLOSE: back to LISTEN.
-    obtain rfl := Library.ok_inj (clear.symm.trans hcl)
-    have hR2 : SynR2Due c now := (r2Due_syn c huna' now _ (hElapsed elapsed)).mp r2
-    obtain rfl := Library.ok_inj (hasSaved.symm.trans (TcpLayerTier1.reopen_has_saved_eq _))
     have backs : TcpLayerReturnsToListen.returnsToListen c = true :=
       Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM _).symm.trans back)
     have passive := (TcpLayerReturnsToListen.returnsToListen_iff c).mp backs
-    refine ⟨fun _ => ⟨fun _ h1 h2 => ?_, fun _ _ _ => ?_,
-        fun h => h.elim (fun hs => ?_) (fun h1 => absurd passive h1.2)⟩,
+    refine ⟨fun _ => ⟨fun _ _ => ?_, fun h => h.elim (fun hs => ?_) (fun h1 => absurd passive h1)⟩,
       fun h => absurd hR2 h, fun h => absurd hR2 h⟩
-    · have restored : (c.reopen.from_tw && c.reopen.saved.isSome) = false := notRestored
-      rw [h1, h2] at restored
-      exact absurd restored (by decide)
     · rw [hadv] at listen
       exact listen
     · have h := synRcvd.symm.trans hs
       cases h
-  | @close _ _ _ _ _ sb rb ea sa clear elapsed r2 hasSaved notRestored stays notBack
+  | @close _ _ _ _ sb rb ea sa clear elapsed r2 stays notBack
       sendClear recvClear earlyClear sackedClear closeRow =>
-    -- R2, any other row: closed `Aborted`.
     obtain rfl := Library.ok_inj (clear.symm.trans hcl)
     have hR2 : SynR2Due c now := (r2Due_syn c huna' now _ (hElapsed elapsed)).mp r2
-    obtain rfl := Library.ok_inj (hasSaved.symm.trans (TcpLayerTier1.reopen_has_saved_eq _))
     obtain rfl := Library.ok_inj
       (stays.symm.trans (TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM _))
-    obtain ⟨rs, row', -, run, shape, -, hsaved, hftw, -⟩ :=
+    obtain ⟨rs, row', -, run, shape, -, hprev, hftw, -⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM
         (TcpLayerRetransmitTimeout.aborted
           (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit c)) sb rb ea sa)
@@ -463,12 +426,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     obtain rfl := Library.ok_inj recvClear
     obtain rfl := Library.ok_inj earlyClear
     obtain rfl := Library.ok_inj sackedClear
-    refine ⟨fun _ => ⟨fun hs h1 h2 => ?_, fun hs _ hp => ?_, fun _ => ⟨rs, hftw, hsaved, ?_⟩⟩,
+    refine ⟨fun _ => ⟨fun hs hp => ?_, fun _ => ⟨rs, hftw, hprev, ?_⟩⟩,
       fun h => absurd hR2 h, fun h => absurd hR2 h⟩
-    · have restored : ((TcpLayerStateRead.synReceived c.incarnation.state && c.reopen.from_tw) &&
-          c.reopen.saved.isSome) = false := notRestored
-      rw [show c.incarnation.state = .SynReceived from hs, h1, h2] at restored
-      exact absurd restored (by decide)
     · have stayed : (TcpLayerStateRead.synReceived c.incarnation.state &&
           TcpLayerReturnsToListen.returnsToListen c) = false := notBack
       rw [show c.incarnation.state = .SynReceived from hs,
