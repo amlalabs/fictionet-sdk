@@ -59,6 +59,7 @@ theorem incOk_snoc_received_non_stale {Secret : Type} {cfgOf : Secret → LocalC
   have appended : entries after.log = entries last.log ++ [.received x m] := by
     change entries (last.carried ++ (last.own ++ [.entry (.received x m)])) = _
     rw [← List.append_assoc, entries_snoc_entry]
+    rfl
   refine ⟨net, networkRead, events, trace.replace_timestampOfferOk ?_⟩
   refine timestampOfferOkWith_extendLast (tail := [tag.ev]) records freshRecords
     old.ownEvents rfl rfl rfl rfl rfl
@@ -78,10 +79,17 @@ theorem incOk_snoc_received_non_stale {Secret : Type} {cfgOf : Secret → LocalC
   obtain ⟨rfl, rfl⟩ := received
   have entryPrefix : (entries after.log).take (entries last.log).length = entries last.log := by
     rw [appended, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-  rw [entryPrefix] at relevant ⊢
+  have agreed : after.agreed = last.agreed := rfl
+  have start : after.start = last.start := rfl
+  rw [entryPrefix, agreed] at relevant
+  rw [entryPrefix, agreed, start]
+  change isTwSynDrop last.agreed (proj (entries last.log)) x = false at notStale
   simp only [notStale, Bool.false_eq_true, ↓reduceIte]
-  have accepted := priorTrace.timestampOfferOk.2 (entries last.log).length x m
-    (by rw [appended, List.getElem?_concat_length])
+  have timestamp : TimestampOfferOkWith (hostStaleOffer log cs nm last)
+      last.agreed (entries after.log) last.start.isReopened := priorTrace.timestampOfferOk
+  have accepted := timestamp.2 (entries last.log).length x m
+    (by simp only [appended, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self,
+      List.getElem?_cons_zero])
     (by rwa [entryPrefix])
   simpa only [entryPrefix, notStale, Bool.false_eq_true, ↓reduceIte] using accepted
 
