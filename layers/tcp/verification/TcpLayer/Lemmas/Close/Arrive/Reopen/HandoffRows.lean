@@ -74,7 +74,7 @@ theorem handoff_reported_receipt
     (fresh : twSynMayReopen rx.d.timestampOffer prevInc.agreed prevInc.proto rx.seg = true) :
     let close := closeTag (Message := Msg) rx.t .handOff
     let receive : Tagged Msg := ⟨some prevInc.pair, none, .entry (.received rx more)⟩
-    let report := reportTag (Message := Msg) rx.t .closedNormally
+    let report := reportTag rx.t .closedNormally
     let opened : Inc Msg := { waiting with
       pair := prevInc.pair, agreed := agreed, own := waiting.own ++ [receive.ev] }
     let donorFinal := extendMany prevInc [close.ev, report.ev]
@@ -99,21 +99,21 @@ theorem handoff_reported_receipt
     funext n
     by_cases nl : n = slotRecordId listener next
     · subst n
-      rw [if_pos rfl]
+      rw [ite_eq_left rfl]
       exact listenerAfter
-    · rw [if_neg nl]
+    · rw [ite_eq_right nl]
       by_cases nd : n = slotRecordId donor previous
       · subst n
-        rw [if_pos rfl]
+        rw [ite_eq_left rfl]
         exact donorAfter
-      · rw [if_neg nd]
+      · rw [ite_eq_right nd]
         exact frame.other_records nd nl
   rw [frame.log_append, records, AcceptedHandoff.listener_record_id mem run]
   obtain ⟨receipt, boundary, donorRead, donorLog⟩ := handoff_pair_receipt (agreed := agreed)
     rx more bound reads donorNamed listenerNamed donorRecord listenerRecord different selection quiet listenerEntries
     passive process fresh [(reportTag rx.t .closedNormally).ev]
     [.conn (slotRecordId donor previous) (reportTag rx.t .closedNormally)]
-  exact ⟨receipt, boundary, donorRead ▸ rfl, donorLog⟩
+  exact ⟨receipt, boundary, congrArg (·.agreed) donorRead, donorLog⟩
 
 /-- The paired writes carry the earlier inherited sequence floors and install
 the selected donor's floor on the newly accepted listener. -/

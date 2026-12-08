@@ -50,6 +50,43 @@ theorem handoffEvents_reports {l : List (CallsEv Msg)} {prs : List (Nat × Repor
   simp [handoffEvents, pendingReportsFrom, reportsStep,
     TcpLayerTopCloseHelpers.upsertReport_closedNormally]
 
+/-- The three logged events use the same record writes as the donor close,
+listener accept and report writers. -/
+def handoff_slot_frame (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg))
+    (donor listener : Nat) (donorPre listenerPre : List (Inc Msg))
+    (previous opened : Inc Msg) (rx : Rx) (more : RecvMore) :
+    let close := closeTag (Message := Msg) rx.t .handOff
+    let receive : Tagged Msg := ⟨some previous.pair, none, .entry (.received rx more)⟩
+    let report := reportTag rx.t .closedNormally
+    let closed := extendLast previous close.ev
+    let afterClose := csSnoc cs donor donorPre previous close.ev
+    let afterReceive := fun n => if n = listener then listenerPre ++ [opened] else afterClose n
+    let afterReport := csSnoc afterReceive donor donorPre closed report.ev
+    HandoffSlotFrame donor listener cs afterReport l
+      (l ++ handoffEvents donor listener previous.pair rx more) close receive report := by
+  dsimp only
+  let close := closeTag (Message := Msg) rx.t .handOff
+  let receive : Tagged Msg := ⟨some previous.pair, none, .entry (.received rx more)⟩
+  let ld := l ++ [CallsEv.host (.conn donor close)]
+  let lm := ld ++ [CallsEv.host (.conn listener receive)]
+  refine
+    { closeCalls := ld
+      receiveCalls := lm
+      closedRecords := csSnoc cs donor donorPre previous close.ev
+      receivedRecords := fun n => if n = listener then listenerPre ++ [opened]
+        else csSnoc cs donor donorPre previous close.ev n
+      close_log := toHostLog_append _ _
+      receive_log := toHostLog_append _ _
+      report_log := ?_
+      close_records := fun _ nd => ite_eq_right nd
+      receive_records := fun _ nl => ite_eq_right nl
+      report_records := fun _ nd => ite_eq_right nd }
+  have append : l ++ handoffEvents donor listener previous.pair rx more =
+      lm ++ [.queueReport donor rx.t .closedNormally] := by
+    simp only [lm, ld, close, receive, handoffEvents, List.append_assoc, List.singleton_append]
+  rw [append, toHostLog_append]
+  rfl
+
 /-- Append the donor's report after the recipient SYN while the donor's own
 record still ends in its handoff close. -/
 theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → LocalConfig}
