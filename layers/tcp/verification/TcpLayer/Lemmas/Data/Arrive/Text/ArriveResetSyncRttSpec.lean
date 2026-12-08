@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
+import TcpLayer.Lemmas.Close.Tw.Enter
 import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
@@ -564,7 +565,7 @@ theorem arrive_fin_already_received {B E : Type}
     simp only [state, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
   all_goals first
     | exact ⟨_, rfl⟩
-    | obtain ⟨tm, run, _⟩ := TcpLayerTopCloseArriveSpec.enter_time_wait_spec bR bM eR eM
+    | obtain ⟨tm, run, _⟩ := TcpLayerTimeWait.enter_time_wait_spec bR bM eR eM
         { c with incarnation.state := .TimeWait } c.now
       rw [run, bind_ok]
       exact ⟨_, rfl⟩
