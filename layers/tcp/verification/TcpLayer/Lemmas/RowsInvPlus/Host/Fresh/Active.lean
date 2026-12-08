@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocFreshConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Frame.Host.NoProcAgreed
 import TcpLayer.Lemmas.Handshake.Open.Fresh.Active.StepFreshOpenActiveWithEstimator
 import TcpLayer.Lemmas.Handshake.Open.Helpers
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -243,12 +244,21 @@ theorem step_fresh_open_active_plus
       simp only [tg, Ev.time, Entry.time, Option.some.injEq] at htb; subst htb
       exact Nat.le_trans (H.clock_inv.host_time_le a ha ta hta)
         (by rw [H.clock_inv.clock_eq]; exact Nat.le_max_right _ _)
+    have quiet : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc'.proto := by
+      rw [hinc'_proto]
+      simp [TcpLayerTopHandshakeSynSentAgreedBase.NoProc, rxs]
+    have hokDefault : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+      have converted := TcpLayerTopFrameHostNoProcAgreed.incOk_agreed_noProc
+        (offer' := fun _ => []) (handed' := false) inc'.agreed quiet
+        (TcpLayerTopFrameHostNoProcAgreed.hostHandedOff_false_of_noProc quiet) hok
+        (fun _ _ _ sent => by simp [hinc'_proto, txs] at sent)
+      simpa using converted
     have hR_comb : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.host (.conn nm' tg)]))
         (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) := by
       rw [hthl]
       refine TcpLayerTopHandshakeHostLog.hostReads_snoc_fresh_conn hR nm' tg inc' hfresh hstart hcar hown
-        (fun h0 => by rw [hinc'_proto] at h0; cases h0) htag hok trivial hht_le
+        (fun h0 => by rw [hinc'_proto] at h0; cases h0) htag hokDefault trivial hht_le
         (fun nm0 p hne hp => by
           have hst_eq : (stateOf [inc'] 1 (awaitsAt nm' (toHostLog l ++ [.conn nm' tg]))).tcbs = [endsToPair ends] := by
             unfold stateOf

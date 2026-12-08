@@ -418,10 +418,11 @@ forces `cs_rel' nm' = [inc']` with `inc'.start = .fresh`, `inc'.carried = []`, `
 theorem recReads_singleton_open
     {cfgOf : Std.Array U8 32#usize → LocalConfig} {secret : Std.Array U8 32#usize}
     {tolPpm : Nat} {cfg : EndpointConfig} {tg : Tagged Msg} {xs : List (Inc Msg)}
-    (hrec : RecReads cfgOf secret tolPpm cfg [tg] xs)
+    {offers : Inc Msg → Nat → List (Option Bool)} {handoffs : Inc Msg → Bool}
+    (hrec : RecReads cfgOf secret tolPpm cfg [tg] xs offers handoffs)
     (hno_proto : proj (entries [tg.ev]) = []) :
     ∃ inc', xs = [inc'] ∧ inc'.start = .fresh ∧ inc'.carried = [] ∧ inc'.own = [tg.ev] ∧
-      TagOk inc'.pair tg ∧ inc'.Ok cfgOf secret tolPpm cfg := by
+      TagOk inc'.pair tg ∧ inc'.Ok cfgOf secret tolPpm cfg (offers inc') (handoffs inc') := by
   obtain ⟨⟨c0, rest, hxs, hstart, hcar⟩, hlink, -, -, -, hflat, -, htag, hok⟩ := hrec
   rw [hxs] at hlink hflat htag hok
   cases rest with
