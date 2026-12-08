@@ -1153,6 +1153,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
           (hwf.connected hft).window_storage env.next_lo hle (by omega) env.wnd_le
           (by rw [hx]; rfl) (by rw [hx]; rfl) env.peer_syn hrs1 (hkept hrfin) hsa hproto hagreed
           (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl) (by rw [rowEq]) (by rw [rowEq])
+          ((congrArg keptPeerFin rowEq).trans rfl) (by rw [hx]; rfl)
       case ka_owed_rxs_due =>
         rw [hinc']
         exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact_x hes

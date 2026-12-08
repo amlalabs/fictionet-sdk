@@ -526,17 +526,6 @@ theorem record_sack_recent_ecn_eq
   simp only [uncurry_apply_pair] at h
   rw [← ok_inj h]; exact ⟨rfl, rfl⟩
 
-theorem evict_highest_run_ecn_eq
-    {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c c' : conn.Conn B E) (h : arrive.Conn.evict_highest_run iR iM eR eM c = ok c') :
-    c'.incarnation.ecn = c.incarnation.ecn ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.evict_highest_run at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h <;> rw [← ok_inj h] <;> exact ⟨rfl, rfl⟩
-
 theorem arrive_fin_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

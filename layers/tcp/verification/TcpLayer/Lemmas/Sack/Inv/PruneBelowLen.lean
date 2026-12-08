@@ -515,64 +515,85 @@ theorem merge_from_loop_ok {rows : Slice assemble.Run} {len : Usize}
     acc0.2.val ≤ acc1.2.val ∧ i + 1 + acc1.2.val ≤ len.val ∧
     (∀ k, i + 1 + acc1.2.val ≤ k → ∀ (hk2 : k < len.val),
       acc1.1.val < (rows.val[k]'(by have := hok.le_len; omega)).start.val) := by
-  revert hj_le
-  induction h with
-  | @done j acc hge =>
-    intro hj_le hj_ge hhi0_le
-    have hgev : ¬ (j.val < len.val) := hge
-    refine ⟨Nat.le_refl _, hhi0_le, Nat.le_refl _, by omega, fun k hk1 hk2 => ?_⟩
-    rcases hj_ge with heq | ⟨_, hall⟩
-    · omega
-    · exact hall k hk1 (by omega)
-  | @step j j1 acc acc' _ hlt hstep hinc _ ih =>
-    intro hj_le hj_ge hhi0_le
-    have hltv : j.val < len.val := hlt
-    have hj1v : j1.val = j.val + 1 := add_ok j 1#usize j1 hinc
-    cases hstep with
-    | @absorb run g2 hrun hle hg2 =>
-      dsimp only at hj_ge hhi0_le ih ⊢
-      obtain ⟨hj_rlt, hj_get⟩ := slice_index_get rows j run hrun
-      have hrun_eq : rows.val[j.val]'hj_rlt = run := by
-        have := List.getElem?_eq_getElem hj_rlt
-        rw [this] at hj_get; exact Option.some.inj hj_get
-      have hlev : run.start.val ≤ acc.1.val := hle
-      have hj_eq : i + 1 + acc.2.val = j.val := by
-        rcases hj_ge with heq | ⟨hlt_g, hall⟩
-        · exact heq
-        · have hprev := hall (j.val - 1) (by omega) (by omega)
-          have hlt_r := sliceRunsOk_lt_of_lt hok (i := j.val - 1) (j := j.val) (by omega) hltv
-          have hb_prev := (hok.bounds (j.val - 1) (by omega)).2.1
-          rw [hrun_eq] at hlt_r
-          omega
-      have hg2v : g2.val = acc.2.val + 1 := add_ok acc.2 1#usize g2 hg2
-      have hhi2_ge : acc.1.val ≤ (if run.«end» > acc.1 then run.«end» else acc.1).val ∧
-          (if run.«end» > acc.1 then run.«end» else acc.1).val ≤ hi := by
-        split
-        · have hb := hok.bounds j.val hltv
-          rw [hrun_eq] at hb
-          have hgt : acc.1.val < run.«end».val := ‹_›
-          exact ⟨by omega, hb.2.2⟩
-        · exact ⟨Nat.le_refl _, hhi0_le⟩
-      obtain ⟨a1, a2, a3, a4, a5⟩ :=
-        ih (by omega) (Or.inl (by omega)) hhi2_ge.2
-      exact ⟨by omega, a2, by omega, a4, a5⟩
-    | @keep run hrun hdisj =>
-      obtain ⟨hj_rlt, hj_get⟩ := slice_index_get rows j run hrun
-      have hrun_eq : rows.val[j.val]'hj_rlt = run := by
-        have := List.getElem?_eq_getElem hj_rlt
-        rw [this] at hj_get; exact Option.some.inj hj_get
-      have hgtv : acc.1.val < run.start.val := by
-        have : ¬ (run.start.val ≤ acc.1.val) := hdisj; omega
-      have hj_ge' : i + 1 + acc.2.val < j1.val ∧
-          ∀ k (hk1 : i + 1 + acc.2.val ≤ k) (hk2 : k < j1.val),
-            acc.1.val < (rows.val[k]'(by have := hok.le_len; omega)).start.val := by
-        refine ⟨by rcases hj_ge with h1 | ⟨h1, _⟩ <;> omega, fun k hk1 hk2 => ?_⟩
-        by_cases hkj : k = j.val
-        · subst hkj; rw [hrun_eq]; exact hgtv
+  have aux : ∀ (s : U64 × Usize × Usize) (out : U64 × Usize),
+      Loop.LoopWhile (TcpEffect.MergeFromStep rows len) (TcpEffect.MergeFromDone rows len) s out →
+      ∀ (hs_le : s.2.2.val ≤ len.val),
+      (i + 1 + s.2.1.val = s.2.2.val ∨ (i + 1 + s.2.1.val < s.2.2.val ∧
+        ∀ k, i + 1 + s.2.1.val ≤ k → ∀ (hk2 : k < s.2.2.val),
+          s.1.val < (rows.val[k]'(by have := hok.le_len; omega)).start.val)) →
+      s.1.val ≤ hi →
+      s.1.val ≤ out.1.val ∧ out.1.val ≤ hi ∧
+      s.2.1.val ≤ out.2.val ∧ i + 1 + out.2.val ≤ len.val ∧
+      (∀ k, i + 1 + out.2.val ≤ k → ∀ (hk2 : k < len.val),
+        out.1.val < (rows.val[k]'(by have := hok.le_len; omega)).start.val) := by
+    intro s out hloop
+    induction hloop with
+    | done stop =>
+      intro hj_le hj_ge hhi0_le
+      match stop with
+      | .past (hi := hi0) (gone := gone0) (j := j0) (atEnd := hge) .. =>
+        dsimp only at hj_le hj_ge hhi0_le ⊢
+        have hgev : ¬ (j0.val < len.val) := hge
+        refine ⟨Nat.le_refl _, hhi0_le, Nat.le_refl _, by rcases hj_ge with h1 | ⟨h1, _⟩ <;> omega,
+          fun k hk1 hk2 => ?_⟩
+        rcases hj_ge with heq | ⟨_, hall⟩
+        · omega
+        · exact hall k hk1 (by omega)
+      | .gap (hi := hi0) (gone := gone0) (j := j0) (run := run) (below := hlt) (read := hrun)
+          (ahead := hgt) .. =>
+        dsimp only at hj_le hj_ge hhi0_le ⊢
+        have hltv : j0.val < len.val := hlt
+        obtain ⟨hj_rlt, hj_get⟩ := slice_index_get rows j0 run hrun
+        have hrun_eq : rows.val[j0.val]'hj_rlt = run := by
+          have := List.getElem?_eq_getElem hj_rlt
+          rw [this] at hj_get; exact Option.some.inj hj_get
+        have hgtv : hi0.val < run.start.val := hgt
+        refine ⟨Nat.le_refl _, hhi0_le, Nat.le_refl _, by rcases hj_ge with h1 | ⟨h1, _⟩ <;> omega,
+          fun k hk1 hk2 => ?_⟩
+        by_cases hkj : k < j0.val
         · rcases hj_ge with heq | ⟨_, hall⟩
           · omega
-          · exact hall k hk1 (by omega)
-      exact ih (by omega) (Or.inr hj_ge') hhi0_le
+          · exact hall k hk1 hkj
+        · by_cases hke : k = j0.val
+          · subst hke; rw [hrun_eq]; exact hgtv
+          · have hlt_r := sliceRunsOk_lt_of_lt hok (i := j0.val) (j := k) (by omega) hk2
+            have hb := (hok.bounds j0.val hltv).2.1
+            simp only [hrun_eq] at hlt_r hb
+            omega
+    | step next _ ih =>
+      intro hj_le hj_ge hhi0_le
+      match next with
+      | .mk (hi := hi0) (gone := gone0) (j := j0) (gone1 := g2) (j1 := j1) (run := run)
+          (below := hlt) (read := hrun) (touches := htouch) (incGone := hg2) (incIdx := hj1) .. =>
+        dsimp only at hj_le hj_ge hhi0_le ih ⊢
+        have hltv : j0.val < len.val := hlt
+        obtain ⟨hj_rlt, hj_get⟩ := slice_index_get rows j0 run hrun
+        have hrun_eq : rows.val[j0.val]'hj_rlt = run := by
+          have := List.getElem?_eq_getElem hj_rlt
+          rw [this] at hj_get; exact Option.some.inj hj_get
+        have hlev : run.start.val ≤ hi0.val := by
+          have : ¬ (hi0.val < run.start.val) := htouch; omega
+        have hj_eq : i + 1 + gone0.val = j0.val := by
+          rcases hj_ge with heq | ⟨hlt_g, hall⟩
+          · exact heq
+          · have hprev := hall (j0.val - 1) (by omega) (by omega)
+            have hlt_r := sliceRunsOk_lt_of_lt hok (i := j0.val - 1) (j := j0.val) (by omega) hltv
+            have hb_prev := (hok.bounds (j0.val - 1) (by omega)).2.1
+            rw [hrun_eq] at hlt_r
+            omega
+        have hg2v : g2.val = gone0.val + 1 := add_ok gone0 1#usize g2 hg2
+        have hj1v : j1.val = j0.val + 1 := add_ok j0 1#usize j1 hj1
+        have hhi2_ge : hi0.val ≤ (if run.«end» > hi0 then run.«end» else hi0).val ∧
+            (if run.«end» > hi0 then run.«end» else hi0).val ≤ hi := by
+          split
+          · have hb := hok.bounds j0.val hltv
+            rw [hrun_eq] at hb
+            have hgt : hi0.val < run.«end».val := ‹_›
+            exact ⟨by omega, hb.2.2⟩
+          · exact ⟨Nat.le_refl _, hhi0_le⟩
+        obtain ⟨a1, a2, a3, a4, a5⟩ := ih (by omega) (Or.inl (by omega)) hhi2_ge.2
+        exact ⟨by omega, a2, by omega, a4, a5⟩
+  exact aux (acc0.1, acc0.2, j) acc1 h hj_le
 
 theorem runs_add_at_result {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}

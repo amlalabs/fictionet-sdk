@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Conn.SetAck
+import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # The host fields through `arrive_text` (`TcpLayerTopCloseArrivePeerFinGoRowWalk`)
 
@@ -161,24 +162,18 @@ theorem record_sack_recent_host {c c' : conn.Conn B E} {s e : U64}
 theorem hold_early_host {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice U8}
     {pos : U64}
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') : HostStep c c' := by
-  match TcpEffect.hold_early_to_run iR iM eR eM h with
-  | .at_limit .. | .empty_full .. => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl⟩
-  | .empty_added (record_ok := record) (refresh_ok := refresh) .. =>
-    have logged : HostStep c _ :=
-      (record_sack_recent_host iR iM eR eM record).back ⟨rfl, rfl, rfl, rfl, rfl⟩ id
-    exact logged.trans ((refresh_host iR iM eR eM refresh).back ⟨rfl, rfl, rfl, rfl, rfl⟩ id)
-  | .nonempty_full (write_uncovered_ok := write) (insert := insert) .. =>
-    obtain ⟨_, _, rfl⟩ := insert.row_eq
-    obtain ⟨⟨g, ends, clock, advice, deferred⟩, live, reports⟩ := write_uncovered_host iR iM eR eM write
-    exact ⟨⟨g, ends, clock, advice, deferred⟩, live, reports⟩
-  | .nonempty_added (write_uncovered_ok := write) (insert := insert) (record_ok := record)
-      (refresh_ok := refresh) .. =>
-    obtain ⟨_, _, rfl⟩ := insert.row_eq
-    have wrote : HostStep c _ :=
-      (write_uncovered_host iR iM eR eM write).back ⟨rfl, rfl, rfl, rfl, rfl⟩ id
-    have logged := record_sack_recent_host iR iM eR eM record
-    have refreshed := refresh_host iR iM eR eM refresh
-    exact wrote.trans ((logged.trans refreshed).back ⟨rfl, rfl, rfl, rfl, rfl⟩ id)
+  match (TcpEffect.hold_early_effect iR iM eR eM c at_ text bytes pos c').mp h with
+  | .past .. | .firstUnplaced .. | .refused .. => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
+  | .first (record := record) (refresh := refresh) .. =>
+    exact (HostStep.back (c := c) (record_sack_recent_host iR iM eR eM record) ⟨rfl, rfl, rfl, rfl, rfl⟩ fun g => g).trans
+      (HostStep.back (refresh_host iR iM eR eM refresh) ⟨rfl, rfl, rfl, rfl, rfl⟩ fun g => g)
+  | .joinUnplaced (write := write) .. =>
+    exact (HostStep.back (c := c) (write_uncovered_host iR iM eR eM write) ⟨rfl, rfl, rfl, rfl, rfl⟩ fun g => g).trans
+      ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
+  | .join (write := write) (record := record) (refresh := refresh) .. =>
+    exact (HostStep.back (c := c) (write_uncovered_host iR iM eR eM write) ⟨rfl, rfl, rfl, rfl, rfl⟩ fun g => g).trans
+      (HostStep.back ((record_sack_recent_host iR iM eR eM record).trans
+        (refresh_host iR iM eR eM refresh)) ⟨rfl, rfl, rfl, rfl, rfl⟩ fun g => g)
 
 theorem text_taken_host {c c' : conn.Conn B E}
     (h : arrive.Conn.text_taken iR iM eR eM c = ok c') : HostStep c c' := by

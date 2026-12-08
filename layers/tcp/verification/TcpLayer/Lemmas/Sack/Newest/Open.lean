@@ -24,7 +24,8 @@ import TcpLayer.Lemmas.Sack.Newest
 An arrival on a row whose peer SYN is processed brings the positions from `max pos RCV.NXT` to
 `min (pos + SEG.LEN) RCV.EDGE` (`receivePositions_open`, `pos` the segment's start lifted at
 RCV.NXT). `sackTrigger` keeps those in the segment's text and before a FIN kept before the
-arrival, a run of consecutive positions. When the arrival did not advance the Acknowledgment
+arrival, a run of consecutive positions, and of a segment that does not reach RCV.NXT only the
+prefix the arrival retained. When the arrival did not advance the Acknowledgment
 Number and names a newest octet, the segment starts past RCV.NXT and the octet is one of that
 run (`newestOctet_snoc_open`): at or past `pos`, in the text, below RCV.EDGE and below the kept
 FIN. Such an arrival leaves RCV.NXT where it was, so it consumes no FIN: after an arrival that
@@ -66,9 +67,42 @@ private theorem range_filter_interval (n lo hi : Nat) (R : Nat → Bool)
       rw [e]
       simp [hr]
 
+/-- An element at index `k < (l.takeWhile P).length` of `l.takeWhile P` is `l[k]` and satisfies `P`. -/
+private theorem getElem_takeWhile_of_lt {α : Type} (l : List α) (P : α → Bool) {k : Nat}
+    (hk : k < (l.takeWhile P).length) :
+    ∃ hkl : k < l.length, (l.takeWhile P)[k]'hk = l[k]'hkl ∧ P (l[k]'hkl) = true := by
+  induction l generalizing k with
+  | nil => simp at hk
+  | cons a t ih =>
+    cases hp : P a
+    · simp [hp] at hk
+    · cases k with
+      | zero => exact ⟨Nat.zero_lt_succ _, by simp [hp], hp⟩
+      | succ k =>
+        simp only [List.takeWhile_cons, hp, ↓reduceIte, List.length_cons] at hk
+        obtain ⟨hkt, heq, hpk⟩ := ih (Nat.lt_of_succ_lt_succ hk)
+        exact ⟨Nat.succ_lt_succ hkt, by simp [hp, heq], hpk⟩
+
+/-- An octet in the range of a prefix `takeWhile` keeps is in the range of the whole list. -/
+private theorem inRange32_takeWhile (l : List UInt32) (P : UInt32 → Bool) (d y : UInt32)
+    (h : inRange32 ((l.takeWhile P).headD d) (l.takeWhile P).length y = true) :
+    inRange32 (l.headD d) l.length y = true := by
+  cases l with
+  | nil =>
+    rw [inRange32_iff_nat] at h
+    simp at h
+  | cons z t =>
+    rw [inRange32_iff_nat] at h ⊢
+    cases hp : P z
+    · simp [hp] at h
+    · simp only [List.takeWhile_cons, hp, ↓reduceIte, List.headD_cons, List.length_cons] at h ⊢
+      have := (List.takeWhile_sublist (l := t) P).length_le
+      omega
+
 /-- The newest octets after an arrival on a row whose peer SYN is processed (RFC 2018 sections
 4 and 8): when there is one, the segment starts past RCV.NXT, and the octet is the position `q`
-of the segment's text with `q` below RCV.EDGE and below a FIN kept before the arrival. -/
+of the segment's text with `q` below RCV.EDGE and below a FIN kept before the arrival, retained
+in `x.d.queued`. -/
 theorem newestOctet_snoc_open (a : Agreed) (p : List Event) (x : Rx) (nxt edge fin : Nat)
     (hpeer : (peerSyn p).isSome = true)
     (hnosyn : x.seg.header.flags.syn = false)
@@ -89,7 +123,7 @@ theorem newestOctet_snoc_open (a : Agreed) (p : List Event) (x : Rx) (nxt edge f
       ∃ q, lifted nxt x.seg.header.seq.toNat ≤ q ∧
         q < lifted nxt x.seg.header.seq.toNat + x.seg.data.length ∧ q < edge ∧
         ((receiveState a p).bind (·.fin) = some (UInt32.ofNat fin) → q < fin) ∧
-        y = UInt32.ofNat q := by
+        y = UInt32.ofNat q ∧ y ∈ x.d.queued := by
   have hbd := lifted_bounds nxt x.seg.header.seq.toNat hnxt_ge x.seg.header.seq.toBitVec.isLt
   have hpos_mod : UInt32.ofNat (lifted nxt x.seg.header.seq.toNat) = x.seg.header.seq :=
     ofNat32_lifted_eq nxt x.seg.header.seq hnxt_ge
@@ -111,7 +145,7 @@ theorem newestOctet_snoc_open (a : Agreed) (p : List Event) (x : Rx) (nxt edge f
   obtain ⟨P, hrp⟩ : ∃ P : UInt32 → Bool, receivePositions a p x =
       ((List.range x.seg.segLen).map (fun i => x.seg.header.seq + UInt32.ofNat i)).filter P :=
     ⟨_, rfl⟩
-  have htp : triggerPositions a p x = (receivePositions a p x).filter T := rfl
+  have htp : acceptedPositions a p x = (receivePositions a p x).filter T := rfl
   let hi := min (min x.seg.data.length (edge - pos))
     (match (receiveState a p).bind (·.fin) with
      | some _ => fin - pos
@@ -176,7 +210,7 @@ theorem newestOctet_snoc_open (a : Agreed) (p : List Event) (x : Rx) (nxt edge f
       rcases hfin with hnone | ⟨hsome, -, -⟩
       · rw [hnone]; trivial
       · rw [hsome]; show pos + i < fin; simp only [hi, hsome] at h2'; omega
-  have hshape : triggerPositions a p x =
+  have hshape : acceptedPositions a p x =
       (List.range' (nxt - pos) (min x.seg.segLen hi - (nxt - pos))).map
         (fun i => x.seg.header.seq + UInt32.ofNat i) := by
     rw [htp, hrp, List.filter_filter, List.filter_map,
@@ -187,10 +221,11 @@ theorem newestOctet_snoc_open (a : Agreed) (p : List Event) (x : Rx) (nxt edge f
     · simp only [Function.comp_apply]
       rw [Bool.and_comm]
       exact hR i hi_lt
-  rw [newestOctet_snoc_received, hshape] at hy
+  rw [newestOctet_snoc_received] at hy
   simp only [Bool.and_eq_true, Bool.not_eq_true'] at hy
-  obtain ⟨⟨-, hadv⟩, hin⟩ := hy
-  rw [List.length_map, List.length_range'] at hin
+  obtain ⟨⟨-, hadv⟩, hretained⟩ := hy
+  have hin := inRange32_takeWhile _ _ _ _ hretained
+  rw [hshape, List.length_map, List.length_range'] at hin
   -- no octet once the segment reaches RCV.NXT: an advance, or every position below it
   have hpast : nxt < pos := by
     by_contra hge
@@ -212,7 +247,36 @@ theorem newestOctet_snoc_open (a : Agreed) (p : List Event) (x : Rx) (nxt edge f
     | zero => simp [hfirst]
     | succ k => simp [List.range'_succ]
   rw [Nat.sub_zero, hhead, inRange32_iff_nat] at hin
-  refine ⟨hpast, pos + (y - x.seg.header.seq).toNat, Nat.le_add_right _ _, ?_, ?_, ?_, ?_⟩
+  have hy_queued : y ∈ x.d.queued := by
+    have hshape0 : acceptedPositions a p x =
+        (List.range' 0 (min x.seg.segLen hi)).map (fun i => x.seg.header.seq + UInt32.ofNat i) := by
+      simpa [hlo0] using hshape
+    rw [inRange32_iff_nat] at hretained
+    have htlen : 0 < (triggerPositions a p x).length := by omega
+    have hthead : (triggerPositions a p x).headD x.seg.firstDataSeq = x.seg.header.seq := by
+      obtain ⟨h0l, h0eq, -⟩ := getElem_takeWhile_of_lt (acceptedPositions a p x)
+        (fun z => inRange32 x.seg.firstDataSeq x.seg.data.length x.d.rcvNxt || x.d.queued.contains z)
+        htlen
+      have hheadD : ∀ (l : List UInt32) (hl : 0 < l.length), l.headD x.seg.firstDataSeq = l[0]'hl := by
+        intro l hl
+        cases l with
+        | nil => simp at hl
+        | cons _ _ => rfl
+      rw [hheadD (triggerPositions a p x) htlen]
+      change (List.takeWhile _ (acceptedPositions a p x))[0]'htlen = x.seg.header.seq
+      rw [h0eq]
+      simp [hshape0]
+    rw [hthead] at hretained
+    obtain ⟨hkl, -, hpk⟩ := getElem_takeWhile_of_lt (acceptedPositions a p x)
+      (fun z => inRange32 x.seg.firstDataSeq x.seg.data.length x.d.rcvNxt || x.d.queued.contains z)
+      hretained
+    have helem : (acceptedPositions a p x)[(y - x.seg.header.seq).toNat]'hkl = y := by
+      simp only [hshape0, List.getElem_map, List.getElem_range', Nat.zero_add, Nat.one_mul,
+        UInt32.ofNat_toNat]
+      rw [UInt32.add_comm, UInt32.sub_add_cancel]
+    rw [helem, hadv, Bool.false_or] at hpk
+    exact List.contains_iff_mem.mp hpk
+  refine ⟨hpast, pos + (y - x.seg.header.seq).toNat, Nat.le_add_right _ _, ?_, ?_, ?_, ?_, hy_queued⟩
   · have := Nat.lt_min.mp hin; simp only [hi] at this; omega
   · have := Nat.lt_min.mp hin; simp only [hi] at this; omega
   · intro hsome

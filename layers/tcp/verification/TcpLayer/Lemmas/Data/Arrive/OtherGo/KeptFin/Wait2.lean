@@ -568,7 +568,7 @@ theorem fw2_kept_join_procRowOk
     ⟨hcong', hecn', howed', hurg', halive', hretrans', hrto', hrt_ge', hlast', hkarn'⟩
     (fun _ _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inl ⟨rfl, TcpLayerTopCloseArrivePeerFinResidual.quietReaction_single _ _ _ _⟩))
     (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
-  have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
+  have hearly_cap : config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).early_rows
     rw [hrows']; exact w_rc
   have hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val

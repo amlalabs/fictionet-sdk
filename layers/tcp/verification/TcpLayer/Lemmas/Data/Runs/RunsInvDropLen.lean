@@ -201,23 +201,24 @@ private theorem assemble_merge_from_total (rows : Slice assemble.Run) (len i : U
     induction fuel with
     | zero =>
       intro hi_cur gone j hj hgone hfuel
-      exact ⟨hi_cur, gone, .done (by omega), by omega⟩
+      have hge : ¬ (j < len) := fun h => by have : j.val < len.val := h; omega
+      exact ⟨hi_cur, gone, .done (.past hge), by omega⟩
     | succ fuel ih =>
       intro hi_cur gone j hj hgone hfuel
-      by_cases hlt : j.val < len.val
-      · obtain ⟨run, hrun, -⟩ := ok_of_spec (Slice.index_usize_spec rows j (by omega))
-        obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec
-          (UScalar.add_spec (x := j) (y := 1#usize) (by rw [usize_max_eq]; omega))
-        by_cases hle : run.start <= hi_cur
-        · obtain ⟨gone2, hgone2, hgone2v⟩ := ok_of_spec
+      by_cases hlt : j < len
+      · have hltv : j.val < len.val := hlt
+        obtain ⟨run, hrun, -⟩ := ok_of_spec (Slice.index_usize_spec rows j (by omega))
+        by_cases hgt : run.start > hi_cur
+        · exact ⟨hi_cur, gone, .done (.gap hlt hrun hgt), by omega⟩
+        · obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec
+            (UScalar.add_spec (x := j) (y := 1#usize) (by rw [usize_max_eq]; omega))
+          obtain ⟨gone2, hgone2, hgone2v⟩ := ok_of_spec
             (UScalar.add_spec (x := gone) (y := 1#usize) (by rw [usize_max_eq]; omega))
           obtain ⟨hi', gone', hrec, hgone'⟩ :=
             ih (if run.«end» > hi_cur then run.«end» else hi_cur) gone2 j1
               (by omega) (by omega) (by omega)
-          exact ⟨hi', gone', .step hlt (.absorb hrun hle hgone2) hj1 hrec, hgone'⟩
-        · obtain ⟨hi', gone', hrec, hgone'⟩ := ih hi_cur gone j1 (by omega) (by omega) (by omega)
-          exact ⟨hi', gone', .step hlt (.keep hrun hle) hj1 hrec, hgone'⟩
-      · exact ⟨hi_cur, gone, .done hlt, by omega⟩
+          exact ⟨hi', gone', .step (.mk hlt hrun hgt hgone2 hj1) hrec, hgone'⟩
+      · exact ⟨hi_cur, gone, .done (.past hlt), by omega⟩
   have h0v : (0#usize).val = 0 := rfl
   obtain ⟨hi1, gone, hlp, hgone_le⟩ := hloop (len.val - j0.val) hi0 0#usize j0 (by omega) (by omega) (Nat.le_refl _)
   obtain ⟨left, rows1, hrem, hleftv, hlen1⟩ :=

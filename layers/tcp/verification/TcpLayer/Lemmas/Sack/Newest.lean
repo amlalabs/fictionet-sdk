@@ -74,13 +74,20 @@ theorem newestOctet_snoc_unprocessed (a : Agreed) (p : List Event) (x : Rx)
   simp only [ht, Bool.false_eq_true, ↓reduceIte]
   split_ifs <;> rfl
 
-/-- The octets `sackTrigger` names for an arrival `x` after the log `p`: its accepted
-positions in its data, before a FIN kept before it. -/
-def triggerPositions (a : Agreed) (p : List Event) (x : Rx) : List UInt32 :=
+/-- The accepted positions of an arrival `x` after the log `p` in its data, before a FIN kept
+before it. -/
+def acceptedPositions (a : Agreed) (p : List Event) (x : Rx) : List UInt32 :=
   (receivePositions a p x).filter (fun y => inRange32 x.seg.firstDataSeq x.seg.data.length y &&
     match (receiveState a p).bind (·.fin) with
     | some f => lt32 y f
     | none => true)
+
+/-- The octets `sackTrigger` names for an arrival `x` after the log `p`: its accepted
+positions, and for an arrival that does not reach RCV.NXT only up to the first one it did not
+retain. -/
+def triggerPositions (a : Agreed) (p : List Event) (x : Rx) : List UInt32 :=
+  (acceptedPositions a p x).takeWhile
+    (fun y => inRange32 x.seg.firstDataSeq x.seg.data.length x.d.rcvNxt || x.d.queued.contains y)
 
 /-- After an arrival, the newest octets are those of `triggerPositions` when the arrival was
 taken and did not advance the Acknowledgment Number. -/

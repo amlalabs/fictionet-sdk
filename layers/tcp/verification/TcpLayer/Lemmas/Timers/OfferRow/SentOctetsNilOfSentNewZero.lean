@@ -86,40 +86,46 @@ Proves the row-offer obligation for
 theorem wire_total (x : U64) : ∃ w, seq.wire x = ok w :=
   ⟨_, TcpEffect.wire_eq x⟩
 
-private theorem find_run_covering_run_from (rows : Slice assemble.Run) (len : Usize) (pos : U64)
-    (hlen : len.val ≤ rows.length) :
-    ∀ fuel (j : Usize), len.val - j.val ≤ fuel →
-      (∀ k : Usize, k.val < j.val → TcpEffect.FindRunCoveringSkip rows pos k) →
-      ∃ idx, TcpEffect.FindRunCoveringRun rows len pos idx := by
-  intro fuel
-  induction fuel with
+/-- The halving search over `lo..hi`, with `hi` within the rows, stops somewhere. -/
+private theorem halving_total (rows : Slice assemble.Run) (pos : U64) :
+    ∀ (n : Nat) (lo hi : Usize), hi.val - lo.val ≤ n → hi.val ≤ rows.length →
+      ∃ r, TcpEffect.Halving rows pos lo hi r := by
+  intro n
+  induction n with
   | zero =>
-    intro j hfuel hbef
-    exact ⟨len, .none fun k hk => hbef k (by omega)⟩
-  | succ fuel ih =>
-    intro j hfuel hbef
-    by_cases hlt : j.val < len.val
-    · obtain ⟨run, hrun, _⟩ :=
-        ok_of_spec (Slice.index_usize_spec rows j (Nat.lt_of_lt_of_le hlt hlen))
-      by_cases hcov : run.start.val ≤ pos.val ∧ pos.val < run.end.val
-      · exact ⟨j, .found hlt hrun hcov hbef⟩
-      · have hroom : j.val + (1#usize).val ≤ Usize.max := by scalar_tac
-        obtain ⟨j1, _, hj1v⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) hroom)
-        have hj1v' : j1.val = j.val + 1 := hj1v
-        exact ih j1 (by omega) fun k hk => by
-          by_cases hkj : k.val < j.val
-          · exact hbef k hkj
-          · have hkeq : k = j := UScalar.eq_of_val_eq (by omega)
-            subst hkeq
-            exact .skip hrun hcov
-    · exact ⟨len, .none fun k hk => hbef k (by omega)⟩
+    intro lo hi hn _
+    exact ⟨lo, .done (.mk (fun lt => by have : lo.val < hi.val := lt; omega))⟩
+  | succ n ih =>
+    intro lo hi hn hhi
+    by_cases range : lo < hi
+    · have hlt : lo.val < hi.val := range
+      obtain ⟨width, span, hw, -⟩ := ok_of_spec (UScalar.sub_spec (x := hi) (y := lo) (by omega))
+      obtain ⟨half, halve, hh⟩ := UScalar.div_spec width (y := 2#usize) (by decide)
+      have hhv : half.val = width.val / 2 := by simpa using hh
+      obtain ⟨mid, middle, hm⟩ := ok_of_spec (Usize.add_spec (x := lo) (y := half) (by scalar_tac))
+      have hmid : mid.val < rows.length := by omega
+      obtain ⟨run, index, -⟩ := ok_of_spec (Slice.index_usize_spec rows mid hmid)
+      by_cases endsPast : run.«end» > pos
+      · obtain ⟨r, rest⟩ := ih lo mid (by omega) (by omega)
+        exact ⟨r, .step (.lower range span halve middle index endsPast) rest⟩
+      · obtain ⟨lo1, next, hl⟩ := ok_of_spec (Usize.add_spec (x := mid) (y := 1#usize) (by scalar_tac))
+        obtain ⟨r, rest⟩ := ih lo1 hi (by simp at hl; omega) hhi
+        exact ⟨r, .step (.upper range span halve middle index endsPast next) rest⟩
+    · exact ⟨lo, .done (.mk range)⟩
 
 theorem find_run_covering_total (rows : Slice assemble.Run) (len : Usize) (pos : U64)
     (hlen : len.val ≤ rows.length) :
     ∃ idx, output.find_run_covering rows len pos = ok idx := by
-  obtain ⟨idx, hrun⟩ := find_run_covering_run_from rows len pos hlen len.val 0#usize (by omega)
-    (fun k hk => by cases hk)
-  exact ⟨idx, (TcpEffect.find_run_covering_effect rows len pos idx).mpr hrun⟩
+  obtain ⟨lo, search⟩ := halving_total rows pos len.val 0#usize len (by simp) hlen
+  by_cases below : lo < len
+  · have hlo : lo.val < rows.length := Nat.lt_of_lt_of_le below hlen
+    obtain ⟨run, index, -⟩ := ok_of_spec (Slice.index_usize_spec rows lo hlo)
+    by_cases startsBefore : run.start ≤ pos
+    · exact ⟨lo, (TcpEffect.find_run_covering_effect rows len pos lo).mpr
+        (.found search below index startsBefore)⟩
+    · exact ⟨len, (TcpEffect.find_run_covering_effect rows len pos len).mpr
+        (.outside search below index startsBefore)⟩
+  · exact ⟨len, (TcpEffect.find_run_covering_effect rows len pos len).mpr (.missing search below)⟩
 
 theorem used_contains_total (used : Array Usize 4#usize) (out idx : Usize) :
     ∃ b, output.used_contains used out idx = ok b :=

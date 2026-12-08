@@ -3319,8 +3319,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any (bufLaw laws) (runsLaw laws)
         hlo (nxtEdge.trans_lt edge) hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn
         hack hverd hrfin hbytes hgo hrun h2 h2recv (fun _ => h2cms)
-    have hc'early : c'.early = c6.early ∧ c'.recv_cold.early_last = c6.recv_cold.early_last := by
-      rcases hfinal with ⟨_, _, _, e⟩ | ⟨_, e⟩ <;> rw [e] <;> exact ⟨rfl, rfl⟩
+    have hc'early : c'.early = c6.early ∧ c'.recv_cold.early_last = c6.recv_cold.early_last ∧
+        keptPeerFin c' = keptPeerFin c6 := by
+      rcases hfinal with ⟨_, _, _, e⟩ | ⟨_, e⟩ <;> rw [e] <;> exact ⟨rfl, rfl, rfl⟩
     have hnss : c.state ≠ .SynSent := by rw [hst]; exact nofun
     obtain ⟨rs1, hrs1, -, -, hkeptf, -, hsa, -⟩ := hm.rcv_sync hft hnss
     exact TcpLayerTopDataGeneralGoEarlyLast.earlyLastNewest_of_text (bufLaw laws) (runsLaw laws)
@@ -3329,7 +3330,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr _ _ hph) hrs1 (hkeptf hrfin) hsa
       (TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es) rfl
       (fun e he => by obtain ⟨t, rfl⟩ := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes e he; rfl)
-      hc'early.1 hc'early.2
+      hc'early.1 hc'early.2.1 hc'early.2.2 hq
   | ka_owed_rxs_due =>
     exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync hact hes halive
   | invalid_ack_sync =>

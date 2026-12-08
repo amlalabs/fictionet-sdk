@@ -801,7 +801,7 @@ theorem fw1_kept_adv_procRowOk
         rw [hpr]
         exact TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
     (fun hui _ => absurd (congrArg UScalar.val hui) (by omega))
-  have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
+  have hearly_cap : config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).early_rows
     rw [hrows']; exact w_rc
   have hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val

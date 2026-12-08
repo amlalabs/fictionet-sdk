@@ -1,6 +1,6 @@
 module
 
-public import FictionetLayerTcp.Groups.assemble_first_from_loop
+public import FictionetLayerTcp.Groups.assemble_insert_loop
 import Library
 
 @[expose] public section

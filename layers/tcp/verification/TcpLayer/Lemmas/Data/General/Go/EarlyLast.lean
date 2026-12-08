@@ -79,7 +79,10 @@ theorem earlyLastNewest_of_text {B E : Type}
     (hproto : inc'.proto = p ++ [.received x] ++ ps) (hagreed : inc'.agreed = a)
     (hps : ∀ e ∈ ps, e.rx? = none)
     (hframe_early : c'.early = c6.early)
-    (hframe_last : c'.recv_cold.early_last = c6.recv_cold.early_last) :
+    (hframe_last : c'.recv_cold.early_last = c6.recv_cold.early_last)
+    (hframe_kept : keptPeerFin c' = keptPeerFin c6)
+    (hxq : x.d.queued = TcpLayerTopDataRunsMem.boardSeqs
+      (TcpLayerSackInv.boardOf (lwE.view c'.early.rows) c'.early.len) ++ (keptPeerFin c').toList) :
     EarlyLastNewest lwE c' inc' := by
   intro _ hlen y hy _
   rw [hproto, hagreed, TcpLayerTopSackNewest.newestOctet_append_nonrx _ _ _ hps] at hy
@@ -101,7 +104,7 @@ theorem earlyLastNewest_of_text {B E : Type}
     · exact Or.inl rfl
   have hdlen : x.seg.data.length ≤ 1073741824 := by
     rw [← hseg.text]; have := hseg.text_le; omega
-  obtain ⟨hpast, q, hq1, hq2, hq3, hq4, rfl⟩ :=
+  obtain ⟨hpast, q, hq1, hq2, hq3, hq4, rfl, hyq⟩ :=
     TcpLayerTopSackNewest.newestOctet_snoc_open a p x c.recv.next.val c.recv.edge.val
       c.recv_cold.early_fin.val hpeer hsyn hrxn hrxw hnext_lo hnext_le hspan hdlen hsa hfin y hy
   rw [hseg.seq_toNat] at hpast hq1 hq2
@@ -118,12 +121,13 @@ theorem earlyLastNewest_of_text {B E : Type}
       unfold keptPeerFin
       rw [ite_eq_left ⟨hrfin, hk, hlt⟩]
     · omega
+  rw [hxq, hframe_early, hframe_kept] at hyq
   obtain ⟨hidx, run, hrun, hs, he⟩ :=
     TcpLayerTopArriveEarlyLast.arrive_text_early_last iR iM eR eM lwB lwE h6 htakes hflags (by rw [kbuf]; exact hwfB)
       (by rw [kearly, hn5, he5]; exact hearly) (by rw [he5, hn5, kbuf]; exact hroom)
-      (by rw [hn5, he5]; exact hnext_le) (by rw [he5]; exact hedge) q
+      (by rw [hn5, he5]; exact hnext_le) (by rw [he5]; exact hedge) (by rw [he5, hn5]; exact hspan) q
       (by rw [hn5]; exact hpast) (by rw [hn5]; exact hq1) (by rw [hn5]; exact hq2)
-      (by rw [he5]; exact hq3) hq_fin (by rw [← hframe_early]; exact hlen)
+      (by rw [he5]; exact hq3) hq_fin hyq (by rw [← hframe_early]; exact hlen)
   rw [hframe_early, hframe_last]
   exact ⟨hidx, run, hrun, q, hs, he, rfl⟩
 

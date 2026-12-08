@@ -65,7 +65,7 @@ structure RowSlotWfWith
   send_ring : RingWf (bufLaw laws) row.send_buffer
   recv_storage : config.receive_bytes.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length
   send_storage : config.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length
-  early_rows : config.runs.val ≤ ((runsLaw laws).view row.early.rows).length
+  early_rows : config.early_runs.val ≤ ((runsLaw laws).view row.early.rows).length
   sacked_rows : config.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row
   early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val

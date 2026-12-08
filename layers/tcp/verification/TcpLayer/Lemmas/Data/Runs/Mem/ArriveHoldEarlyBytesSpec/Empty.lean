@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Data.Runs.RunsInvDropLen
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Count
 import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Post
+import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # TcpLayerTopDataRunsMem: `hold_early` with no runs held
 
@@ -20,7 +21,6 @@ open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopDataUser TcpLayerTopDataArriveText TcpLayerTopDataRuns
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRunsMem
 
@@ -35,7 +35,10 @@ theorem arrive_hold_early_bytes_spec_empty {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (at_ text : Usize) (bytes : Slice U8) (position : U64) (lo hi : Nat)
-    (offset cnt i2 : U64) (stop : Usize) (s : Slice U8)
+    (offset lim cnt i2 : U64) (stop : Usize) (s : Slice U8)
+    (hlim : TcpEffect.HoldLimit bR bM eR eM c position offset lim)
+    (hinside : ¬ offset ≥ lim)
+    (hcnt : TcpEffect.HoldCount text offset lim cnt)
     (count : arrive_hold_early_bytes_spec_Count c (lwB.view c.recv_buffer.storage).length
       at_ text bytes position offset cnt)
     (ahead : c.recv.next.val ≤ position.val)
@@ -47,30 +50,7 @@ theorem arrive_hold_early_bytes_spec_empty {B E : Type}
     (sliceLen : s.length = cnt.val)
     (sliceRead : ∀ j, j < cnt.val → s.val.getD j 0#u8 = bytes.val.getD (at_.val + j) 0#u8)
     (empty : c.early.len = 0#usize) :
-    ∃ c',
-      (do
-        let i4 ← position + cnt
-        let (o, r) ← assemble.Runs.add_at eR eM c.early position i4
-        match o with
-        | none =>
-          ok { c with incarnation := { c.incarnation with ack_owed := true }, early := r }
-        | some idx =>
-          let s0 ← eR.as_ref r.rows
-          let run ← Slice.index_usize s0 idx
-          let self1 ←
-            arrive.Conn.record_sack_recent bR bM eR eM
-              { c with
-                incarnation :=
-                  { c.incarnation with
-                    ack_owed := true,
-                    recv_cold := { c.incarnation.recv_cold with early_last := idx } },
-                early := r } run.start run.end
-          let i6 ← at_ + UScalar.cast .Usize cnt
-          let s1 ←
-            core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes
-              { start := at_, «end» := i6 }
-          let r1 ← ring.Ring.write_at bR bM self1.recv_buffer (UScalar.cast .Usize offset) s1
-          conn.Conn.refresh_cold_mask bR bM eR eM { self1 with recv_buffer := r1 }) = ok c' ∧
+    ∃ c', arrive.Conn.hold_early bR bM eR eM c at_ text bytes position = ok c' ∧
       arrive_hold_early_bytes_spec_Post lwB lwE c c' at_ text bytes position lo hi := by
   classical
   unfold arrive_hold_early_bytes_spec_Post
@@ -83,10 +63,12 @@ theorem arrive_hold_early_bytes_spec_empty {B E : Type}
     runs_add_at_idx_spec lwE c.early position i2 lo hi runs low stopHigh
   rw [add'] at add
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj add)
-  simp only [sum, add', bind_ok, uncurry_apply_pair]
   cases o' with
   | none =>
-    refine ⟨{ c with incarnation.ack_owed := true, early := r'' }, rfl, rfl, Or.inl rfl,
+    refine ⟨{ TcpEffect.owing c with early := r'' },
+      (TcpEffect.hold_early_effect bR bM eR eM c at_ text bytes position _).mpr
+        (.firstUnplaced hlim hinside hcnt empty sum add'),
+      rfl, Or.inl rfl,
       (fun held member => by simp [boardOf, empty] at member),
       ringWf, rfl, rfl, rfl, rfl, runs', length',
       fun p held => Or.inl (by dsimp only at held; rwa [unchanged rfl] at held),
@@ -116,11 +98,16 @@ theorem arrive_hold_early_bytes_spec_empty {B E : Type}
     obtain ⟨c', refreshed, refreshedEq, -⟩ := refresh_cold_mask_spec bR bM eR eM c2
     dsimp only [c2] at refreshed
     dsimp only [c0] at recorded
-    simp only [lwE.as_ref, runRead, recorded, stopRun, lift, Slice.index_SliceIndexRangeUsizeSliceInst,
-      slice, written, refreshed, bind_ok]
+    have hslice : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes
+        { start := at_, «end» := stop } = ok s := by
+      simpa only [Slice.index_SliceIndexRangeUsizeSliceInst] using slice
     have addedRead := added idx rfl
     have sameEarly : c1.early = r'' := by rw [recordedEq]
-    refine ⟨c', rfl, by rw [refreshedEq]; dsimp only [c2]; rw [recordedEq],
+    refine ⟨c',
+      (TcpEffect.hold_early_effect bR bM eR eM c at_ text bytes position c').mpr
+        (.first hlim hinside hcnt empty sum add' (lwE.as_ref r''.rows) runRead recorded stopRun
+          hslice written refreshed),
+      by rw [refreshedEq]; dsimp only [c2]; rw [recordedEq],
       Or.inl (by rw [refreshedEq]; change c1.recv_cold.early_fin = _; rw [recordedEq]),
       (fun held member => by simp [boardOf, empty] at member),
       by rw [refreshedEq]; exact writtenWf, by rw [refreshedEq]; rw [writtenCap, sameRing],

@@ -73,6 +73,7 @@ def defaultConfig : memory.Config :=
     receive_bytes := 8192#usize
     send_bytes := 8192#usize
     runs := 8#usize
+    early_runs := 8#usize
     resets := 4#usize }
 
 def defaultKey : Std.Array U8 32#usize :=
@@ -103,7 +104,8 @@ theorem tcp_starts_net_default :
            fun h => by have : m.val < (8192#usize).val := h; omega⟩
   simp only [hcond1, Bool.false_eq_true, ↓reduceIte]
   have hlay : ∃ lay, memory.layout
-      { connections := 1#usize, receive_bytes := 8192#usize, send_bytes := 8192#usize, runs := 8#usize, resets := 4#usize } = ok lay ∧
+      { connections := 1#usize, receive_bytes := 8192#usize, send_bytes := 8192#usize, runs := 8#usize,
+        early_runs := 8#usize, resets := 4#usize } = ok lay ∧
       lay.rows = 1#usize ∧ lay.owed = 4#usize := by
     exact ⟨_, TcpEffect.layout_eq _, rfl, rfl⟩
   obtain ⟨lay, hlay, hlay_rows, hlay_owed⟩ := hlay

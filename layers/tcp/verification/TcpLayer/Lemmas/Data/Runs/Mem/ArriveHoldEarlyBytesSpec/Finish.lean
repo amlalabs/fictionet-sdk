@@ -7,21 +7,20 @@ import TcpLayer.Lemmas.Data.Runs.Mem.ArriveNoteUrgentExactSpec
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Count
 import TcpLayer.Lemmas.Data.Runs.Mem.ArriveHoldEarlyBytesSpec.Post
+import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # TcpLayerTopDataRunsMem: the end of `hold_early` with runs held
 
-With early runs held, `hold_early` writes the uncovered text into the ring, adds
-its run (evicting the highest run first when the add finds no room), and, when the
-add reports where the run went, records it as the latest SACK block. This file
-proves that end, from the row the write and the eviction leave and the runs after
-the add. -/
+With early runs held and room for the segment, `hold_early` writes the uncovered
+text into the ring, adds its run, and, when the add reports where the run went,
+records it as the latest SACK block. This file proves that end, from the row the
+write leaves and the runs after the add. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopDataUser TcpLayerTopDataArriveText
 
 set_option autoImplicit false
-set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRunsMem
 
@@ -84,15 +83,24 @@ theorem arrive_hold_early_bytes_spec_ring_reads {B E : Type}
       rw [ite_eq_right_of_eq_false _ _ (eq_false old), ite_eq_left_of_eq_true _ _ (eq_true isWritten),
         sliceRead (p - position.val) (by omega)]
 
-/-- The end of `hold_early` with runs held: from the row `base` that the uncovered
-write `c1` (and an eviction, if any) leaves, with runs `r1` after the add and the
-add's result `added`, the returned row meets `arrive_hold_early_bytes_spec_Post`. -/
+/-- The end of `hold_early` with runs held: from the row `c1` that the uncovered
+write leaves, with runs `r1` after the add and the add's result `added`, the
+returned row meets `arrive_hold_early_bytes_spec_Post`. -/
 theorem arrive_hold_early_bytes_spec_finish {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (c c1 : conn.Conn B E) (at_ text : Usize) (bytes : Slice U8) (position : U64) (lo hi : Nat)
-    (offset cnt : U64) (s : Slice U8)
+    (offset lim cnt i2 : U64) (stop : Usize) (s : Slice U8)
+    (hlim : TcpEffect.HoldLimit bR bM eR eM c position offset lim)
+    (hinside : ¬ offset ≥ lim)
+    (hcnt : TcpEffect.HoldCount text offset lim cnt)
+    (hsome : c.early.len ≠ 0#usize)
+    (hrunEnd : position + cnt = ok i2)
+    (hfit : assemble.Runs.fits eR eM c.early position i2 = ok true)
+    (hheldEnd : at_ + UScalar.cast .Usize cnt = ok stop)
+    (hslice : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes
+      { start := at_, «end» := stop } = ok s)
     (count : arrive_hold_early_bytes_spec_Count c (lwB.view c.recv_buffer.storage).length
       at_ text bytes position offset cnt)
     (ahead : c.recv.next.val ≤ position.val)
@@ -103,12 +111,9 @@ theorem arrive_hold_early_bytes_spec_finish {B E : Type}
     (runs : RunsInv lwE c.early lo hi) (high : hi = c.recv.edge.val)
     (sliceLen : s.length = cnt.val)
     (sliceRead : ∀ j, j < cnt.val → s.val.getD j 0#u8 = bytes.val.getD (at_.val + j) 0#u8)
-    (write : arrive.Conn.write_uncovered bR bM eR eM
-      { c with incarnation := { c.incarnation with ack_owed := true } } position s = ok c1)
-    (base : conn.Conn B E) (r1 : assemble.Runs E) (added : Option Usize)
-    (baseFrame : base = { c1 with early := base.early, incarnation.recv_cold := base.recv_cold })
-    (baseCold : base.recv_cold = { c1.recv_cold with early_fin := base.recv_cold.early_fin })
-    (marker : base.recv_cold.early_fin = c.recv_cold.early_fin ∨ base.recv_cold.early_fin = seq.FAR)
+    (write : arrive.Conn.write_uncovered bR bM eR eM (TcpEffect.owing c) position s = ok c1)
+    (r1 : assemble.Runs E) (added : Option Usize)
+    (hadd : assemble.Runs.add_at eR eM c1.early position i2 = ok (added, r1))
     (runs1 : RunsInv lwE r1 lo hi)
     (length1 : (lwE.view r1.rows).length = (lwE.view c.early.rows).length)
     (index1 : ∀ idx, added = some idx → idx.val < r1.len.val)
@@ -116,22 +121,13 @@ theorem arrive_hold_early_bytes_spec_finish {B E : Type}
       inBoard (boardOf (lwE.view c.early.rows) c.early.len) p ∨
         (position.val ≤ p ∧ p < position.val + cnt.val))
     (backing : ∀ held ∈ boardOf (lwE.view c.early.rows) c.early.len, held.2 = c.recv_cold.early_fin.val →
-      base.recv_cold.early_fin ≠ seq.FAR → ∀ p, held.1 ≤ p → p < held.2 →
+      c1.recv_cold.early_fin ≠ seq.FAR → ∀ p, held.1 ≤ p → p < held.2 →
         inBoard (boardOf (lwE.view r1.rows) r1.len) p) :
-    ∃ c',
-      (match added with
-       | none => ok { base with early := r1 }
-       | some idx => do
-         let s1 ← eR.as_ref r1.rows
-         let run ← Slice.index_usize s1 idx
-         let self1 ← arrive.Conn.record_sack_recent bR bM eR eM
-           { base with early := r1, incarnation.recv_cold := { base.recv_cold with early_last := idx } }
-           run.start run.«end»
-         conn.Conn.refresh_cold_mask bR bM eR eM self1) = ok c' ∧
+    ∃ c', arrive.Conn.hold_early bR bM eR eM c at_ text bytes position = ok c' ∧
       arrive_hold_early_bytes_spec_Post lwB lwE c c' at_ text bytes position lo hi := by
   unfold arrive_hold_early_bytes_spec_Post
   obtain ⟨c1', write', writeEq, wf1, cap1, start1, len1, bytes1, -, written⟩ :=
-    arrive_write_uncovered_bytes_spec lwB lwE { c with incarnation.ack_owed := true } position s lo hi
+    arrive_write_uncovered_bytes_spec lwB lwE (TcpEffect.owing c) position s lo hi
       ringWf runs ahead
       (by
         change (position.val - c.recv.next.val) + s.length ≤
@@ -140,7 +136,8 @@ theorem arrive_hold_early_bytes_spec_finish {B E : Type}
         exact count.room)
       (by rw [sliceLen]; exact count.end_u64)
   obtain rfl := ok_inj (write'.symm.trans write)
-  have sameRing : base.recv_buffer = c1'.recv_buffer := by rw [baseFrame]
+  have marker : c1'.recv_cold.early_fin = c.recv_cold.early_fin ∨ c1'.recv_cold.early_fin = seq.FAR :=
+    Or.inl (by rw [writeEq])
   have inWindow (p : Nat) (held : inBoard (boardOf (lwE.view r1.rows) r1.len) p) :
       inBoard (boardOf (lwE.view c.early.rows) c.early.len) p ∨
         (position.val ≤ p ∧ p < position.val + min text.val (c.recv.edge.val - position.val) ∧
@@ -152,46 +149,37 @@ theorem arrive_hold_early_bytes_spec_finish {B E : Type}
     cnt s r1 lowNext windowRoom sliceLen sliceRead written runs1 high within
   cases added with
   | none =>
-    refine ⟨{ base with early := r1 }, rfl, ?_, marker, backing, ?_, ?_, ?_, ?_, ?_,
-      runs1, length1, inWindow, ?_⟩
-    · rw [baseFrame, baseCold, writeEq]
-    · rw [sameRing]; exact wf1
-    · rw [sameRing]; exact cap1
-    · rw [sameRing]; exact start1
-    · rw [sameRing]; exact len1
-    · rw [sameRing]; exact bytes1
-    · intro p held
-      change ringByteAt lwB base.recv_buffer _ = _
-      rw [sameRing]
-      exact reads p held
+    refine ⟨{ c1' with early := r1 },
+      (TcpEffect.hold_early_effect bR bM eR eM c at_ text bytes position _).mpr
+        (.joinUnplaced hlim hinside hcnt hsome hrunEnd hfit hheldEnd hslice write hadd),
+      by rw [writeEq], marker, backing, wf1, cap1, start1, len1, bytes1,
+      runs1, length1, inWindow, fun p held => reads p held⟩
   | some idx =>
     have inRows : idx.val < (lwE.view r1.rows).length :=
       Nat.lt_of_lt_of_le (index1 idx rfl) runs1.len_le
     obtain ⟨run, runRead, -⟩ := ok_of_spec (Slice.index_usize_spec (lwE.view r1.rows) idx inRows)
-    set c2 := { base with
+    set c2 := { c1' with
       early := r1
-      incarnation.recv_cold := { base.recv_cold with early_last := idx } }
+      incarnation.recv_cold := { c1'.recv_cold with early_last := idx } }
     obtain ⟨c3, recorded, recordedEq⟩ := arrive_record_sack_recent_spec bR bM eR eM c2 run.start run.«end»
     obtain ⟨c', refreshed, refreshedEq, -⟩ := refresh_cold_mask_spec bR bM eR eM c3
     dsimp only [c2] at recorded
-    simp only [lwE.as_ref, runRead, recorded, refreshed, bind_ok]
-    refine ⟨c', rfl, by
-        rw [refreshedEq, recordedEq]
-        dsimp only [c2]
-        rw [baseFrame, baseCold, writeEq],
+    refine ⟨c',
+      (TcpEffect.hold_early_effect bR bM eR eM c at_ text bytes position c').mpr
+        (.join hlim hinside hcnt hsome hrunEnd hfit hheldEnd hslice write hadd
+          (lwE.as_ref r1.rows) runRead recorded refreshed),
+      by rw [refreshedEq, recordedEq]; dsimp only [c2]; rw [writeEq],
       by rw [refreshedEq, recordedEq]; exact marker, by rw [refreshedEq, recordedEq]; exact backing,
-      by rw [refreshedEq, recordedEq]; dsimp only [c2]; rw [sameRing]; exact wf1,
-      by rw [refreshedEq, recordedEq]; dsimp only [c2]; rw [sameRing]; exact cap1,
-      by rw [refreshedEq, recordedEq]; dsimp only [c2]; rw [sameRing]; exact start1,
-      by rw [refreshedEq, recordedEq]; dsimp only [c2]; rw [sameRing]; exact len1,
-      by rw [refreshedEq, recordedEq]; dsimp only [c2]; rw [sameRing]; exact bytes1,
+      by rw [refreshedEq, recordedEq]; exact wf1,
+      by rw [refreshedEq, recordedEq]; exact cap1,
+      by rw [refreshedEq, recordedEq]; exact start1,
+      by rw [refreshedEq, recordedEq]; exact len1,
+      by rw [refreshedEq, recordedEq]; exact bytes1,
       by rw [refreshedEq, recordedEq]; exact runs1,
       by rw [refreshedEq, recordedEq]; exact length1, ?_, ?_⟩
     · intro p held; rw [refreshedEq, recordedEq] at held; exact inWindow p held
     · intro p held
       rw [refreshedEq, recordedEq] at held ⊢
-      dsimp only [c2]
-      rw [sameRing]
       exact reads p held
 
 end TcpLayerTopDataRunsMem

@@ -800,7 +800,7 @@ theorem go_slice_match_fields
       (hwf.connected hft).next_le_edge (by have := (hwf.connected hft).edge_lt_limit; omega)
       env.wnd_le (by rw [hx]; rfl) (by rw [hx]; rfl) env.peer_syn hrs1 (hkept hrfin) hsa
       (by rw [hproto, List.append_nil]) hagreed (fun _ he => by simp at he)
-      (by rw [rowEq]) (by rw [rowEq])
+      (by rw [rowEq]) (by rw [rowEq]) ((congrArg keptPeerFin rowEq).trans rfl) (by rw [hx]; rfl)
   by_cases same : f = .orphan_release
   · subst f
     exact release

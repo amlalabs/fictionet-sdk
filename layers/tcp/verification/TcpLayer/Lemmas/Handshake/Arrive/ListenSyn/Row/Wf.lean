@@ -128,7 +128,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     RingWf (bufLaw laws) row'.send_buffer ∧
     config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length ∧
     config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length ∧
-    config.runs.val ≤ ((runsLaw laws).view row'.early.rows).length ∧
+    config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length ∧
     config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length ∧
     TcpLayerSackInv.SackBoardInv (runsLaw laws) row' ∧
     TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val

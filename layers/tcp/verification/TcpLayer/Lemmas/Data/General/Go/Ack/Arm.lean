@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Assemble.Reached
 import TcpLayer.Effect.Assemble.RunsReached
+import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # TcpLayerTopDataGeneralGo: AckKeep through the text stage and the reset paths -/
 
@@ -124,25 +125,25 @@ theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice 
     {pos : U64}
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') :
     AckKeep c c' ∧ c'.ack_owed = true ∧ c'.recv.next = c.recv.next := by
-  match TcpEffect.hold_early_to_run iR iM eR eM h with
-  | .at_limit .. | .empty_full .. => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  | .empty_added (record_ok := record) (refresh_ok := refresh) .. =>
-    obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := record_sack_recent_ack iR iM eR eM record
-    obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6, b7⟩ := refresh_ack iR iM eR eM refresh
-    exact ⟨⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩, b6.trans a6, b7.trans a7⟩
-  | .nonempty_full (write_uncovered_ok := write) (insert := insert) .. =>
-    obtain ⟨_, _, rfl⟩ := insert.row_eq
+  match (TcpEffect.hold_early_effect iR iM eR eM c at_ text bytes pos c').mp h with
+  | .past .. | .firstUnplaced .. | .refused .. => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  | .first (record := record) (refresh := refresh) .. =>
+    have h1 := record_sack_recent_ack iR iM eR eM record
+    have h2 := refresh_ack iR iM eR eM refresh
+    exact ⟨⟨h2.1.1.trans h1.1.1, h2.1.2.trans h1.1.2, h2.1.3.trans h1.1.3, h2.1.4.trans h1.1.4,
+      h2.1.5.trans h1.1.5⟩, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
+  | .joinUnplaced (write := write) .. =>
     obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := write_uncovered_ack iR iM eR eM write
-    exact ⟨⟨a1, a2, a3, a4, a5⟩, a6, (TcpLayerArrive.write_uncovered_frame iR iM eR eM _ _ _ _ write).1⟩
-  | .nonempty_added (write_uncovered_ok := write) (insert := insert) (record_ok := record)
-      (refresh_ok := refresh) .. =>
-    obtain ⟨_, _, rfl⟩ := insert.row_eq
+    have hn1 := (TcpLayerArrive.write_uncovered_frame iR iM eR eM _ _ _ _ write).1
+    exact ⟨⟨a1, a2, a3, a4, a5⟩, a6, hn1⟩
+  | .join (write := write) (record := record) (refresh := refresh) .. =>
     obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := write_uncovered_ack iR iM eR eM write
-    have a7 := (TcpLayerArrive.write_uncovered_frame iR iM eR eM _ _ _ _ write).1
+    have hn1 := (TcpLayerArrive.write_uncovered_frame iR iM eR eM _ _ _ _ write).1
     obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6, b7⟩ := record_sack_recent_ack iR iM eR eM record
-    obtain ⟨⟨c1, c2, c3, c4, c5⟩, c6, c7⟩ := refresh_ack iR iM eR eM refresh
-    exact ⟨⟨c1.trans (b1.trans a1), c2.trans (b2.trans a2), c3.trans (b3.trans a3),
-      c4.trans (b4.trans a4), c5.trans (b5.trans a5)⟩, c6.trans (b6.trans a6), c7.trans (b7.trans a7)⟩
+    obtain ⟨⟨d1, d2, d3, d4, d5⟩, d6, d7⟩ := refresh_ack iR iM eR eM refresh
+    exact ⟨⟨d1.trans (b1.trans a1), d2.trans (b2.trans a2), d3.trans (b3.trans a3),
+      d4.trans (b4.trans a4), d5.trans (b5.trans a5)⟩, d6.trans (b6.trans a6),
+      d7.trans (b7.trans hn1)⟩
 
 private theorem reached_loop_nondecrease (rows : Slice assemble.Run) (len : Usize)
     (p out : U64 × Usize) (hrun : TcpEffect.ReachedLoopRun rows len p out) :

@@ -80,10 +80,11 @@ theorem layout_spec {config : memory.Config} {lay : memory.Layout}
     lay.receive_bytes = config.receive_bytes ∧
     lay.send_bytes = config.send_bytes ∧
     lay.runs = config.runs ∧
+    lay.early = config.early_runs ∧
     lay.owed = config.resets := by
   rw [TcpEffect.layout_eq] at h
   obtain rfl := Library.ok_inj h
-  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private theorem ring_capacity_spec {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
@@ -146,7 +147,7 @@ theorem row_fits_spec {B E : Type}
     (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
     lay.send_bytes.val ≤ (lwB.view row.send_buffer.storage).length ∧
     (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
-    lay.runs.val ≤ (lwE.view row.early.rows).length ∧
+    lay.early.val ≤ (lwE.view row.early.rows).length ∧
     lay.runs.val ≤ (lwE.view row.sacked.rows).length ∧
     tcpShiftFor (lwB.view row.recv_buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
   have run := (TcpEffect.row_fits_effect bR bM eR eM row lay true).mp h
@@ -163,7 +164,7 @@ theorem row_fits_spec {B E : Type}
     have sendMin : lay.send_bytes.val ≤ send.val := bounds.send_min
     have sendMax : send.val ≤ TcpEffect.maxHalf.val := bounds.send_max
     rw [TcpEffect.maxHalf_val] at recvMax sendMax
-    have runs : ((early ≥ lay.runs) && (sacked ≥ lay.runs)) = true := result.symm
+    have runs : ((early ≥ lay.early) && (sacked ≥ lay.runs)) = true := result.symm
     obtain ⟨earlyMin, sackedMin⟩ := by
       simpa only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le] using runs
     refine ⟨by omega, by omega, by omega, by omega, ?_, ?_, ?_⟩
@@ -187,7 +188,7 @@ theorem buffers_fit_spec {B E R : Type}
         (lwB.view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
         lay.send_bytes.val ≤ (lwB.view row.send_buffer.storage).length ∧
         (lwB.view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
-        lay.runs.val ≤ (lwE.view row.early.rows).length ∧
+        lay.early.val ≤ (lwE.view row.early.rows).length ∧
         lay.runs.val ≤ (lwE.view row.sacked.rows).length ∧
         tcpShiftFor (lwB.view row.recv_buffer.storage).length = tcpShiftFor lay.receive_bytes.val := by
   match TcpEffect.buffers_fit_effect.mp h with
@@ -374,7 +375,7 @@ structure InitialRowFacts
   send_ring : RingWf (bufLaw laws) row'.send_buffer
   recv_capacity : config.receive_bytes.val ≤ ((bufLaw laws).view row'.recv_buffer.storage).length
   send_capacity : config.send_bytes.val ≤ ((bufLaw laws).view row'.send_buffer.storage).length
-  early_capacity : config.runs.val ≤ ((runsLaw laws).view row'.early.rows).length
+  early_capacity : config.early_runs.val ≤ ((runsLaw laws).view row'.early.rows).length
   sack_capacity : config.runs.val ≤ ((runsLaw laws).view row'.sacked.rows).length
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row'
   early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
@@ -416,7 +417,7 @@ theorem initialRowFacts_of_reset
       ((bufLaw laws).view row.recv_buffer.storage).length ≤ Usize.max / 2 ∧
       lay.send_bytes.val ≤ ((bufLaw laws).view row.send_buffer.storage).length ∧
       ((bufLaw laws).view row.send_buffer.storage).length ≤ Usize.max / 2 ∧
-      lay.runs.val ≤ ((runsLaw laws).view row.early.rows).length ∧
+      lay.early.val ≤ ((runsLaw laws).view row.early.rows).length ∧
       lay.runs.val ≤ ((runsLaw laws).view row.sacked.rows).length ∧
       tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
         tcpShiftFor lay.receive_bytes.val)
@@ -424,7 +425,7 @@ theorem initialRowFacts_of_reset
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') :
     InitialRowFacts laws config row' := by
-  obtain ⟨-, hneed_rx, hneed_tx, hneed_runs, -⟩ := layout_spec hlay
+  obtain ⟨-, hneed_rx, hneed_tx, hneed_runs, hneed_early, -⟩ := layout_spec hlay
   obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge, hsh_eq⟩ := fits
   obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
     hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
@@ -440,7 +441,7 @@ theorem initialRowFacts_of_reset
       fun hp => by rw [htx_s0]; exact hp, fun _ => ⟨by simp [htx_s0], by simp [htx_l0]⟩⟩
   · rw [hrx_st, ← hneed_rx]; exact hrx_ge
   · rw [htx_st, ← hneed_tx]; exact htx_ge
-  · rw [he_st, ← hneed_runs]; exact he_ge
+  · rw [he_st, ← hneed_early]; exact he_ge
   · rw [hs_st, ← hneed_runs]; exact hs_ge
   · exact ⟨by rw [hs_l0]; exact Nat.zero_le _,
       by rw [hs_l0]; trivial,

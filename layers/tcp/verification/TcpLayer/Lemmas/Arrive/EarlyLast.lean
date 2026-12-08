@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Runs.Cover
+import TcpLayer.Lemmas.Data.Runs.FitsTotal
 import TcpLayer.Lemmas.Data.Runs.RunsInvDropLen
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -25,6 +26,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
+import TcpLayer.Effect.Arrive.HoldEarly
 import TcpLayer.Effect.Seq.Min64
 
 /-! # The run at `early_last` after text held ahead of RCV.NXT (`TcpLayerTopArriveEarlyLast`)
@@ -62,11 +64,12 @@ private theorem sub_ok_val {ty : UScalarTy} {a b c : UScalar ty} (h : a - b = ok
   simp only [Result.match.ok] at e
   exact ⟨e.1, by omega⟩
 
-/-- `record_sack_recent` keeps the run table, `early_last` and RCV.NXT. -/
+/-- `record_sack_recent` keeps the run table, `early_last`, RCV.NXT, RCV.EDGE and the kept FIN. -/
 private theorem record_sack_recent_keeps {c c' : conn.Conn B E} {s e : U64}
     (h : arrive.Conn.record_sack_recent iR iM eR eM c s e = ok c') :
     c'.early = c.early ∧ c'.recv_cold.early_last = c.recv_cold.early_last ∧
-      c'.recv.next = c.recv.next := by
+      c'.recv.next = c.recv.next ∧ c'.recv.edge = c.recv.edge ∧
+      c'.recv_cold.early_fin = c.recv_cold.early_fin := by
   unfold arrive.Conn.record_sack_recent at h
   replace h := bind_ok_inv h
   obtain ⟨_, -, h⟩ := h
@@ -74,7 +77,7 @@ private theorem record_sack_recent_keeps {c c' : conn.Conn B E} {s e : U64}
   obtain ⟨⟨_, _⟩, -, h⟩ := h
   simp only [uncurry_apply_pair] at h
   rw [← ok_inj h]
-  exact ⟨rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- `note_urgent` keeps the run table, `early_last`, the kept FIN, RCV.NXT, RCV.EDGE, the
 receive buffer and the state. -/
@@ -102,9 +105,9 @@ private theorem note_urgent_keeps {c c' : conn.Conn B E} {seg : arrive.Seg} {bas
     · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- **`hold_early` names the run of the octets it holds.** It keeps RCV.NXT, and every octet
-`q` of the text from `position` below RCV.EDGE and below a kept FIN lies in the run at
-`early_last` once a run is held; the table keeps `RunsInv`. -/
+/-- **`hold_early` names the run of the octets it holds.** It keeps RCV.NXT, RCV.EDGE, the kept FIN
+and `RunsInv`, and every octet `q` of the text from `position` below RCV.EDGE and below a kept FIN
+that is held after `hold_early` lies in the run at `early_last`. -/
 theorem hold_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice U8} {position : U64} {lo : Nat}
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes position = ok c')
@@ -118,214 +121,146 @@ theorem hold_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (h3 : q < c.recv.edge.val)
     (h4 : c.recv.next.val ≤ c.recv_cold.early_fin.val → q < c.recv_cold.early_fin.val) :
     c'.recv.next = c.recv.next ∧
-      (0 < c'.early.len.val →
+      c'.recv.edge = c.recv.edge ∧
+      c'.recv_cold.early_fin = c.recv_cold.early_fin ∧
+      RunsInv lwE c'.early lo c.recv.edge.val ∧
+      (TcpLayerTopDataRunsMem.inBoard (TcpLayerSackInv.boardOf (lwE.view c'.early.rows) c'.early.len) q →
+        0 < c'.early.len.val →
         c'.recv_cold.early_last.val < c'.early.len.val ∧
-        (∃ run, (lwE.view c'.early.rows).val[c'.recv_cold.early_last.val]? = some run ∧
-          run.start.val ≤ q ∧ q < run.«end».val) ∧
-        RunsInv lwE c'.early lo c.recv.edge.val) := by
-  unfold arrive.Conn.hold_early at h
-  replace h := bind_ok_inv h
-  obtain ⟨off, hoff, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨win, hwin, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨rm, hrm, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨lim0, hlim0, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨fr, hfr, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨lim, hlim, h⟩ := h
-  have hoffv : off.val = position.val - c.recv.next.val := (sub_ok_val hoff).2
-  obtain ⟨w, hw, hwv0⟩ := TcpLayerTopDataUser.receive_window_spec iR iM eR eM
-    { c with incarnation.ack_owed := true }
-  obtain ⟨r0, hr0, hr0v0⟩ := TcpLayerTopDataUser.conn_room_spec eR eM lwB
-    { c with incarnation.ack_owed := true } hwfB
-  obtain ⟨f0, hf0, hf0v0⟩ := TcpLayerArrive.fin_room_spec iR iM eR eM
-    { c with incarnation.ack_owed := true }
-  have hwv : win.val = c.recv.edge.val - c.recv.next.val := by
-    rw [← ok_inj (hw.symm.trans hwin)]; exact hwv0
-  have hr0v : rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-    rw [← ok_inj (hr0.symm.trans hrm)]; exact hr0v0
-  have hf0v : fr.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
-      c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) := by
-    rw [← ok_inj (hf0.symm.trans hfr)]; exact hf0v0
-  have hlim0v := TcpEffect.min64_val hlim0
-  have hlimv := TcpEffect.min64_val hlim
-  -- the octet lies below the limit
-  have hq : q - c.recv.next.val < lim.val := by
-    by_cases hk : c.recv.next.val ≤ c.recv_cold.early_fin.val
-    · rw [ite_eq_left hk] at hf0v; have := h4 hk; omega
-    · rw [ite_eq_right hk] at hf0v; omega
-  by_cases hge : off >= lim
-  · have : lim.val ≤ off.val := hge
-    exfalso
+        ∃ run, (lwE.view c'.early.rows).val[c'.recv_cold.early_last.val]? = some run ∧
+          run.start.val ≤ q ∧ q < run.«end».val) := by
+  have limitBounds : ∀ {off lim : U64},
+      TcpEffect.HoldLimit iR iM eR eM c position off lim →
+      off.val = position.val - c.recv.next.val ∧ q - c.recv.next.val < lim.val ∧
+        lim.val ≤ c.recv.edge.val - c.recv.next.val := by
+    intro off lim hlim
+    match hlim with
+    | .mk (window := win) (room := rm) (finRoom := fr) (pastNext := hoff)
+        (receiveWindow := hwin) (bufferRoom := hrm) (windowOrRoom := hlim0)
+        (upToFin := hfr) (leastOfAll := hlim') .. =>
+      have hoffv : off.val = position.val - c.recv.next.val := (sub_ok_val hoff).2
+      obtain ⟨w, hw, hwv0⟩ := TcpLayerTopDataUser.receive_window_spec iR iM eR eM (TcpEffect.owing c)
+      obtain ⟨r0, hr0, hr0v0⟩ := TcpLayerTopDataUser.conn_room_spec eR eM lwB (TcpEffect.owing c) hwfB
+      obtain ⟨f0, hf0, hf0v0⟩ := TcpLayerArrive.fin_room_spec iR iM eR eM (TcpEffect.owing c)
+      have hwv : win.val = c.recv.edge.val - c.recv.next.val := by
+        rw [← ok_inj (hw.symm.trans hwin)]; exact hwv0
+      have hr0v : rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+        rw [← ok_inj (hr0.symm.trans hrm)]; exact hr0v0
+      have hf0v : fr.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
+          c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) := by
+        rw [← ok_inj (hf0.symm.trans hfr)]; exact hf0v0
+      have hlim0v := TcpEffect.min64_val hlim0
+      have hlimv := TcpEffect.min64_val hlim'
+      refine ⟨hoffv, ?_, by omega⟩
+      by_cases hk : c.recv.next.val ≤ c.recv_cold.early_fin.val
+      · rw [ite_eq_left hk] at hf0v; have := h4 hk; omega
+      · rw [ite_eq_right hk] at hf0v; omega
+  have countBounds : ∀ {off lim cnt stop : U64},
+      TcpEffect.HoldLimit iR iM eR eM c position off lim →
+      ¬ off ≥ lim →
+      TcpEffect.HoldCount text off lim cnt →
+      position + cnt = ok stop →
+      q < stop.val ∧ stop.val ≤ c.recv.edge.val := by
+    intro off lim cnt stop hlim hinside hcnt hstop
+    obtain ⟨hoffv, hq, hlim_edge⟩ := limitBounds hlim
+    match hcnt with
+    | .mk (underLimit := hrem) (fits := hcnt') .. =>
+      have hremv := (sub_ok_val hrem).2
+      have hcntv := TcpEffect.min64_val hcnt'
+      rw [cast_usize_u64] at hcntv
+      have hstopv := TcpLayerCongestion.add_ok_val hstop
+      omega
+  match (TcpEffect.hold_early_effect iR iM eR eM c at_ text bytes position c').mp h with
+  | .past (offset := off) (limit := lim) (limit_ := hlim) (atOrPast := hge) .. =>
+    obtain ⟨hoffv, hq, -⟩ := limitBounds hlim
+    have : lim.val ≤ off.val := hge
     omega
-  rw [ite_eq_right hge] at h
-  have hlt : off.val < lim.val := by have : ¬ lim.val ≤ off.val := hge; omega
-  simp only [lift, bind_ok] at h
-  replace h := bind_ok_inv h
-  obtain ⟨rem, hrem, h⟩ := h
-  replace h := bind_ok_inv h
-  obtain ⟨cnt, hcnt, h⟩ := h
-  have hremv := (sub_ok_val hrem).2
-  have hcntv := TcpEffect.min64_val hcnt
-  rw [cast_usize_u64] at hcntv
-  have hq_cnt : q < position.val + cnt.val := by omega
-  have hstop : position.val + cnt.val ≤ c.recv.edge.val := by omega
-  by_cases hz : c.early.len = 0#usize
-  · -- an empty table: the range is the first run
-    rw [ite_eq_left hz] at h
-    replace h := bind_ok_inv h
-    obtain ⟨i4, hi4, h⟩ := h
-    have hi4v := TcpLayerCongestion.add_ok_val hi4
-    replace h := bind_ok_inv h
-    obtain ⟨⟨o, r⟩, hadd, h⟩ := h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨o', r', hadd', hcov, hnone⟩ := runs_add_at_cover lwE c.early position i4 lo
+  | .firstUnplaced (r := r) (stop := i4) (limit_ := hlim) (inside := hinside) (count_ := hcnt)
+      (empty := hz) (runEnd := hi4) (add := hadd) .. =>
+    obtain ⟨hq_stop, hstop⟩ := countBounds hlim hinside hcnt hi4
+    obtain ⟨o', r', hadd', -, hnone⟩ := runs_add_at_cover lwE c.early position i4 lo
       c.recv.edge.val hearly hlo
     obtain ⟨o'', r'', hadd'', hinv'', -, -, -⟩ :=
       TcpLayerTopDataRuns.runs_add_at_idx_spec lwE c.early position i4 lo c.recv.edge.val hearly
-        hlo (by omega)
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj (hadd.symm.trans hadd'))
-    obtain ⟨e3, e4⟩ := Prod.mk.inj (ok_inj (hadd.symm.trans hadd''))
+        hlo hstop
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj (hadd'.symm.trans hadd))
+    obtain ⟨e3, e4⟩ := Prod.mk.inj (ok_inj (hadd''.symm.trans hadd))
     subst e1 e2 e3 e4
-    cases o with
-    | none =>
-      obtain rfl := ok_inj h
-      refine ⟨rfl, fun hlen => ?_⟩
-      change 0 < r.len.val at hlen
-      rw [(hnone rfl).1, hz] at hlen
-      exact absurd hlen (Nat.lt_irrefl 0)
-    | some idx =>
-      replace h := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := h
-      replace h := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := h
-      replace h := bind_ok_inv h
-      obtain ⟨c1, hc1, h⟩ := h
-      replace h := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := h
-      replace h := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := h
-      replace h := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := h
-      obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
-      obtain ⟨k1, k2, k3⟩ := record_sack_recent_keeps iR iM eR eM hc1
-      have k1' : c1.early = r := k1
-      have k2' : c1.recv_cold.early_last = idx := k2
-      have k3' : c1.recv.next = c.recv.next := k3
-      refine ⟨k3', fun _ => ?_⟩
-      show c1.recv_cold.early_last.val < c1.early.len.val ∧
-        (∃ run, (lwE.view c1.early.rows).val[c1.recv_cold.early_last.val]? = some run ∧
-          run.start.val ≤ q ∧ q < run.«end».val) ∧ RunsInv lwE c1.early lo c.recv.edge.val
-      rw [k1', k2']
-      obtain ⟨hidx, run, hrun, hs, he⟩ := hcov idx rfl
-      exact ⟨hidx, ⟨run, hrun, by omega, by omega⟩, hinv''⟩
-  · -- held runs: written around them, added, or added after the highest run is evicted
-    rw [ite_eq_right hz] at h
-    have hlen0 : 0 < c.early.len.val := by
-      have : c.early.len.val ≠ 0 := fun hv => hz (UScalar.eq_of_val_eq hv)
-      omega
-    replace h := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := h
-    replace h := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := h
-    replace h := bind_ok_inv h
-    obtain ⟨c1, hc1, h⟩ := h
+    refine ⟨rfl, rfl, rfl, hinv'', fun _ hlen => ?_⟩
+    change 0 < r''.len.val at hlen
+    rw [(hnone rfl).1, hz] at hlen
+    exact absurd hlen (Nat.lt_irrefl 0)
+  | .first (r := r) (idx := idx) (stop := i4) (self1 := c1) (limit_ := hlim) (inside := hinside)
+      (count_ := hcnt) (runEnd := hi4) (add := hadd) (record := hc1) (refresh := href) .. =>
+    obtain ⟨hq_stop, hstop⟩ := countBounds hlim hinside hcnt hi4
+    obtain ⟨o', r', hadd', hcov, -⟩ := runs_add_at_cover lwE c.early position i4 lo
+      c.recv.edge.val hearly hlo
+    obtain ⟨o'', r'', hadd'', hinv'', -, -, -⟩ :=
+      TcpLayerTopDataRuns.runs_add_at_idx_spec lwE c.early position i4 lo c.recv.edge.val hearly
+        hlo hstop
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj (hadd'.symm.trans hadd))
+    obtain ⟨e3, e4⟩ := Prod.mk.inj (ok_inj (hadd''.symm.trans hadd))
+    subst e1 e2 e3 e4
+    obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ href
+    obtain ⟨k1, k2, k3, k4, k5⟩ := record_sack_recent_keeps iR iM eR eM hc1
+    refine ⟨k3, k4, k5, by change RunsInv lwE c1.early _ _; rw [k1]; exact hinv'', fun _ _ => ?_⟩
+    show c1.recv_cold.early_last.val < c1.early.len.val ∧
+      ∃ run, (lwE.view c1.early.rows).val[c1.recv_cold.early_last.val]? = some run ∧
+        run.start.val ≤ q ∧ q < run.«end».val
+    rw [k1, k2]
+    obtain ⟨hidx, run, hrun, hs, he⟩ := hcov idx rfl
+    exact ⟨hidx, run, hrun, by omega, by omega⟩
+  | .refused (stop := i4) (limit_ := hlim) (inside := hinside) (count_ := hcnt) (runEnd := hi4)
+      (refuse := hrefuse) .. =>
+    obtain ⟨hq_stop, -⟩ := countBounds hlim hinside hcnt hi4
+    refine ⟨rfl, rfl, rfl, hearly, fun hheld _ => ?_⟩
+    exact absurd hheld (TcpLayerTopDataRunsFits.fits_false_not_inBoard lwE c.early position i4 lo
+      c.recv.edge.val hearly hrefuse q h1 hq_stop)
+  | .joinUnplaced (r := r) (stop := i5) (self1 := c1) (limit_ := hlim) (inside := hinside)
+      (count_ := hcnt) (runEnd := hi5) (write := hc1) (add := hadd) .. =>
+    obtain ⟨hq_stop, hstop⟩ := countBounds hlim hinside hcnt hi5
     have hc1f := TcpLayerArrive.write_uncovered_frame iR iM eR eM _ _ _ _ hc1
+    have hc1c := TcpLayerArrive.write_uncovered_recv_cold iR iM eR eM _ _ _ _ hc1
     have hc1e : c1.early = c.early := hc1f.2.1
-    have hc1n : c1.recv.next = c.recv.next := hc1f.1
-    replace h := bind_ok_inv h
-    obtain ⟨i5, hi5, h⟩ := h
-    have hi5v := TcpLayerCongestion.add_ok_val hi5
-    replace h := bind_ok_inv h
-    obtain ⟨⟨o, r⟩, hadd, h⟩ := h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨incarnation, recoveryExit, settings, nextRttConfig, orphaned, owes, changed, now, bound, reset, generation,
-        reports, reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ :=
-      bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
     have hearly1 : RunsInv lwE c1.early lo c.recv.edge.val := by rw [hc1e]; exact hearly
-    obtain ⟨o', r', hadd', hcov, hnone⟩ := runs_add_at_cover lwE c1.early position i5 lo
+    obtain ⟨o', r', hadd', -, hnone⟩ := runs_add_at_cover lwE c1.early position i5 lo
+      c.recv.edge.val hearly1 hlo
+    obtain ⟨o'', r'', hadd'', hinv'', -, hnone_mem, -⟩ :=
+      TcpLayerTopDataRunsMem.runs_add_at_mem_spec lwE c1.early position i5 lo c.recv.edge.val
+        hearly1 hlo hstop
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj (hadd'.symm.trans hadd))
+    obtain ⟨e3, e4⟩ := Prod.mk.inj (ok_inj (hadd''.symm.trans hadd))
+    subst e1 e2 e3 e4
+    refine ⟨hc1f.1, hc1f.2.2.2.1, congrArg (·.early_fin) hc1c, hinv'', fun hheld _ => ?_⟩
+    change TcpLayerTopDataRunsMem.inBoard (TcpLayerSackInv.boardOf (lwE.view r''.rows) r''.len) q at hheld
+    rw [hnone_mem rfl] at hheld
+    exact absurd hheld (((hnone rfl).2 (by omega)).2 q h1 hq_stop)
+  | .join (r := r) (idx := idx) (stop := i5) (self1 := c1) (self2 := c2) (limit_ := hlim)
+      (inside := hinside) (count_ := hcnt) (runEnd := hi5) (write := hc1) (add := hadd)
+      (record := hc2) (refresh := href) .. =>
+    obtain ⟨hq_stop, hstop⟩ := countBounds hlim hinside hcnt hi5
+    have hc1f := TcpLayerArrive.write_uncovered_frame iR iM eR eM _ _ _ _ hc1
+    have hc1c := TcpLayerArrive.write_uncovered_recv_cold iR iM eR eM _ _ _ _ hc1
+    have hc1e : c1.early = c.early := hc1f.2.1
+    have hearly1 : RunsInv lwE c1.early lo c.recv.edge.val := by rw [hc1e]; exact hearly
+    obtain ⟨o', r', hadd', hcov, -⟩ := runs_add_at_cover lwE c1.early position i5 lo
       c.recv.edge.val hearly1 hlo
     obtain ⟨o'', r'', hadd'', hinv'', -, -, -⟩ :=
       TcpLayerTopDataRuns.runs_add_at_idx_spec lwE c1.early position i5 lo c.recv.edge.val
-        hearly1 hlo (by omega)
-    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj (hadd.symm.trans hadd'))
-    obtain ⟨e3, e4⟩ := Prod.mk.inj (ok_inj (hadd.symm.trans hadd''))
+        hearly1 hlo hstop
+    obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj (hadd'.symm.trans hadd))
+    obtain ⟨e3, e4⟩ := Prod.mk.inj (ok_inj (hadd''.symm.trans hadd))
     subst e1 e2 e3 e4
-    have key : incarnation.recv.next = c.recv.next ∧ ∃ idx, added = some idx ∧
-        idx.val < early.len.val ∧
-        (∃ run, (lwE.view early.rows).val[idx.val]? = some run ∧
-          run.start.val ≤ position.val ∧ i5.val ≤ run.«end».val) ∧
-        RunsInv lwE early lo c.recv.edge.val := by
-      cases o with
-      | some idx0 =>
-        dsimp only at hadded
-        have e := ok_inj hadded
-        simp only [Prod.mk.injEq] at e
-        obtain ⟨rfl, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, rfl, rfl⟩ := e
-        exact ⟨hc1n, idx0, rfl, (hcov idx0 rfl).1, (hcov idx0 rfl).2, hinv''⟩
-      | none =>
-        dsimp only at hadded
-        replace hadded := bind_ok_inv hadded
-        obtain ⟨ev, hev, hadded⟩ := hadded
-        replace hadded := bind_ok_inv hadded
-        obtain ⟨⟨added1, r7⟩, hadd2, hadded⟩ := hadded
-        simp only [uncurry_apply_pair] at hadded
-        have e := ok_inj hadded
-        simp only [Prod.mk.injEq] at e
-        obtain ⟨rfl, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, rfl, rfl⟩ := e
-        have hrlen : r.len = c1.early.len := (hnone rfl).1
-        obtain ⟨last, removed, after, hlast, -, hev', hafter⟩ :=
-          TcpLayerTopDataArriveText.evict_highest_kept_fin_spec (bR := iR) (bM := iM) lwE
-            { c1 with early := r } (by show 0 < r.len.val; rw [hrlen, hc1e]; exact hlen0)
-            hinv''.len_le
-        obtain rfl := ok_inj (hev.symm.trans hev')
-        have hev_early : ev.early = { r with len := last } := by rw [hafter]
-        have hev_next : ev.incarnation.recv.next = c.recv.next := by rw [hafter]; exact hc1n
-        rw [hev_early] at hadd2
-        change last.val + 1 = r.len.val at hlast
-        have hinv_drop : RunsInv lwE { r with len := last } lo c.recv.edge.val :=
-          TcpLayerTopDataRuns.runsInv_drop_len lwE r last lo c.recv.edge.val hinv'' (by omega)
-        obtain ⟨o2, r2, hadd3, hcov2, hnone2⟩ := runs_add_at_cover lwE { r with len := last }
-          position i5 lo c.recv.edge.val hinv_drop hlo
-        obtain ⟨o3, r3, hadd4, hinv3, -, -, -⟩ :=
-          TcpLayerTopDataRuns.runs_add_at_idx_spec lwE { r with len := last } position i5 lo
-            c.recv.edge.val hinv_drop hlo (by omega)
-        obtain ⟨e5, e6⟩ := Prod.mk.inj (ok_inj (hadd2.symm.trans hadd3))
-        obtain ⟨e7, e8⟩ := Prod.mk.inj (ok_inj (hadd2.symm.trans hadd4))
-        subst e5 e6 e7 e8
-        refine ⟨hev_next, ?_⟩
-        cases added1 with
-        | none =>
-          have hfull := (hnone2 rfl).2 (by omega)
-          have hcap := hinv''.len_le
-          change (lwE.view r.rows).val.length ≤ last.val at hfull
-          change r.len.val ≤ (lwE.view r.rows).val.length at hcap
-          omega
-        | some idx =>
-          exact ⟨idx, rfl, (hcov2 idx rfl).1, (hcov2 idx rfl).2, hinv3⟩
-    obtain ⟨hnext, idx, rfl, hidx, ⟨run, hrun, hs, he⟩, hinv_e⟩ := key
-    dsimp only at h
-    replace h := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := h
-    replace h := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := h
-    replace h := bind_ok_inv h
-    obtain ⟨c2, hc2, h⟩ := h
-    obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ h
-    obtain ⟨k1, k2, k3⟩ := record_sack_recent_keeps iR iM eR eM hc2
-    have k1' : c2.early = early := k1
-    have k2' : c2.recv_cold.early_last = idx := k2
-    have k3' : c2.recv.next = c.recv.next := k3.trans hnext
-    refine ⟨k3', fun _ => ?_⟩
+    obtain ⟨m, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ href
+    obtain ⟨k1, k2, k3, k4, k5⟩ := record_sack_recent_keeps iR iM eR eM hc2
+    refine ⟨k3.trans hc1f.1, k4.trans hc1f.2.2.2.1, k5.trans (congrArg (·.early_fin) hc1c),
+      by change RunsInv lwE c2.early _ _; rw [k1]; exact hinv'', fun _ _ => ?_⟩
     show c2.recv_cold.early_last.val < c2.early.len.val ∧
-      (∃ run, (lwE.view c2.early.rows).val[c2.recv_cold.early_last.val]? = some run ∧
-        run.start.val ≤ q ∧ q < run.«end».val) ∧ RunsInv lwE c2.early lo c.recv.edge.val
-    rw [k1', k2']
-    exact ⟨hidx, ⟨run, hrun, by omega, by omega⟩, hinv_e⟩
+      ∃ run, (lwE.view c2.early.rows).val[c2.recv_cold.early_last.val]? = some run ∧
+        run.start.val ≤ q ∧ q < run.«end».val
+    rw [k1, k2]
+    obtain ⟨hidx, run, hrun, hs, he⟩ := hcov idx rfl
+    exact ⟨hidx, run, hrun, by omega, by omega⟩
 
 /-- `hold_fin` at `at_` keeps a run at `early_last` that starts at or below `q < at_` and holds
 `q`, and the run table's `RunsInv`. -/
@@ -390,11 +325,94 @@ private theorem hold_fin_early_last (lwE : PoolProofs.Lawful eR eM) {c c' : conn
         omega
     exact ⟨hlt, run, hrun, hs, he⟩
 
+/-- `hold_fin` at `at_ > q` keeps RCV.NXT, RCV.EDGE, the bound `q < early_fin` when kept,
+the board bounds `[lo, hi]`, and every octet in its board was already held. -/
+private theorem hold_fin_board_info (lwE : PoolProofs.Lawful eR eM) {c c' : conn.Conn B E}
+    {at_ : U64} {lo hi q : Nat}
+    (h : arrive.Conn.hold_fin iR iM eR eM c at_ = ok c')
+    (hinv : RunsInv lwE c.early lo hi)
+    (hq_fin : c.recv.next.val ≤ c.recv_cold.early_fin.val → q < c.recv_cold.early_fin.val)
+    (hq : q < at_.val) (hq_far : q < seq.FAR.val) (hedge_le : c.recv.edge.val ≤ hi) :
+    c'.recv.next = c.recv.next ∧ c'.recv.edge = c.recv.edge ∧
+      (c'.recv.next.val ≤ c'.recv_cold.early_fin.val → q < c'.recv_cold.early_fin.val) ∧
+      (∀ r ∈ TcpLayerSackInv.boardOf (lwE.view c'.early.rows) c'.early.len, lo ≤ r.1 ∧ r.2 ≤ hi) ∧
+      (TcpLayerTopDataRunsMem.inBoard (TcpLayerSackInv.boardOf (lwE.view c'.early.rows) c'.early.len) q →
+        TcpLayerTopDataRunsMem.inBoard (TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len) q) := by
+  obtain ⟨final, hfin, cases⟩ := TcpLayerTier1.hold_fin_exact iR iM lwE c at_ hinv.len_le
+  obtain rfl := ok_inj (hfin.symm.trans h)
+  have hok := runsInv_to_sliceRunsOk hinv
+  have hwin0 : ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len, lo ≤ r.1 ∧ r.2 ≤ hi :=
+    fun r hr => ⟨(hinv.within r hr).1, (hinv.within r hr).2⟩
+  rcases cases with ⟨rfl, -⟩ | ⟨-, hat_edge, -, index, run', hindex, hrun', hreach, -, branch⟩
+  · exact ⟨rfl, rfl, hq_fin, hwin0, id⟩
+  have hil : index.val < (lwE.view c.early.rows).val.length := Nat.lt_of_lt_of_le hindex hok.le_len
+  have hrun'_eq : (lwE.view c.early.rows).val[index.val]'hil = run' := by
+    rw [List.getElem?_eq_getElem hil] at hrun'
+    exact Option.some.inj hrun'
+  rcases branch with ⟨-, tbl, n, hn, htbl, rfl⟩ | ⟨-, mask, -, rfl⟩
+  · have hlen_tbl : (lwE.view tbl).val.length = (lwE.view c.early.rows).val.length := by
+      rw [htbl, List.length_set]
+    have hle_n : n.val ≤ (lwE.view tbl).val.length := by omega
+    refine ⟨rfl, rfl, fun _ => hq, ?_, ?_⟩
+    · intro r hr
+      simp only [TcpLayerSackInv.boardOf, List.mem_map] at hr
+      obtain ⟨x, hx, rfl⟩ := hr
+      rw [List.mem_iff_getElem] at hx
+      obtain ⟨k, hk, rfl⟩ := hx
+      simp only [List.length_take] at hk
+      simp only [List.getElem_take]
+      have hkl : k < (lwE.view c.early.rows).val.length := by omega
+      by_cases hk_eq : k = index.val
+      · subst hk_eq
+        have hxset : (lwE.view tbl).val[index.val]'(by omega) = { run' with «end» := at_ } := by
+          simp [htbl]
+        simp only [hxset]
+        have hb := hok.bounds index.val hindex
+        rw [hrun'_eq] at hb
+        exact ⟨hb.1, by omega⟩
+      · have hxset : (lwE.view tbl).val[k]'(by omega) = (lwE.view c.early.rows).val[k]'hkl := by
+          simp [htbl, List.getElem_set_ne (Ne.symm hk_eq)]
+        simp only [hxset]
+        have hb := hok.bounds k (by omega)
+        exact ⟨hb.1, hb.2.2⟩
+    · intro hmem
+      rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hle_n] at hmem
+      rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hok.le_len]
+      obtain ⟨k, hk_lt, hks, hke⟩ := hmem
+      have hkl : k < (lwE.view c.early.rows).val.length := by omega
+      by_cases hk_eq : k = index.val
+      · subst hk_eq
+        have hxset : (lwE.view tbl).val[index.val]'(by omega) = { run' with «end» := at_ } := by
+          simp [htbl]
+        simp only [hxset] at hks hke
+        refine ⟨index.val, hindex, ?_, ?_⟩
+        · rw [hrun'_eq]; exact hks
+        · rw [hrun'_eq]; omega
+      · have hxset : (lwE.view tbl).val[k]'(by omega) = (lwE.view c.early.rows).val[k]'hkl := by
+          simp [htbl, List.getElem_set_ne (Ne.symm hk_eq)]
+        simp only [hxset] at hks hke
+        exact ⟨k, by omega, hks, hke⟩
+  · refine ⟨rfl, rfl, fun _ => hq_far, ?_, ?_⟩
+    · intro r hr
+      simp only [TcpLayerSackInv.boardOf, List.mem_map] at hr
+      obtain ⟨x, hx, rfl⟩ := hr
+      rw [List.mem_iff_getElem] at hx
+      obtain ⟨k, hk, rfl⟩ := hx
+      simp only [List.length_take] at hk
+      simp only [List.getElem_take]
+      have hb := hok.bounds k (by omega)
+      exact ⟨hb.1, hb.2.2⟩
+    · intro hmem
+      rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx (by omega : index.val ≤ (lwE.view c.early.rows).val.length)] at hmem
+      rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hok.le_len]
+      obtain ⟨k, hk_lt, hks, hke⟩ := hmem
+      exact ⟨k, by omega, hks, hke⟩
+
 /-- **`arrive_text` keeps the octets it holds ahead of RCV.NXT in the run at `early_last`.**
 On a row that takes text (ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2), a
 segment without SYN that starts past RCV.NXT is held from its start `pos`: every octet `q` of
-its text below RCV.EDGE and below a kept FIN lies in the run at `early_last`, once a run is
-held. -/
+its text below RCV.EDGE and below a kept FIN that is retained after `arrive_text` lies in the
+run at `early_last`, once a run is held. -/
 theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
     (h : arrive.Conn.arrive_text iR iM eR eM c sg bytes = ok c')
@@ -405,16 +423,21 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hroom : c.recv.edge.val - c.recv.next.val ≤
       (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
     (hnext_le : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
+    (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (q : Nat) (hpast : c.recv.next.val < lifted c.recv.next.val sg.seq.val)
     (h1 : lifted c.recv.next.val sg.seq.val ≤ q)
     (h2 : q < lifted c.recv.next.val sg.seq.val + sg.text.val)
     (h3 : q < c.recv.edge.val)
     (h4 : c.recv.next.val ≤ c.recv_cold.early_fin.val → q < c.recv_cold.early_fin.val)
+    (hmem : UInt32.ofNat q ∈
+      TcpLayerTopDataRunsMem.boardSeqs (TcpLayerSackInv.boardOf (lwE.view c'.early.rows) c'.early.len) ++
+        (TcpLayerTopInv.keptPeerFin c').toList)
     (hlen : 0 < c'.early.len.val) :
     c'.recv_cold.early_last.val < c'.early.len.val ∧
       ∃ run, (lwE.view c'.early.rows).val[c'.recv_cold.early_last.val]? = some run ∧
         run.start.val ≤ q ∧ q < run.«end».val := by
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   cases (TcpEffect.arrive_text_effect iR iM eR eM c sg bytes c').mp h with
   | @run position text_pos b whole c1 c2 c5 _ hposq hb htp urgent text finStep limit =>
   have takes : TcpEffect.takesText c.incarnation.state = true := by
@@ -468,14 +491,25 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   obtain ⟨c4, hhold, htake⟩ := htake
   obtain ⟨e3, e4⟩ := Prod.mk.inj (ok_inj htake)
   subst c4 e3
-  obtain ⟨hc2_next1, hc2_hold⟩ := hold_early_last iR iM eR eM lwB lwE (lo := c.recv.next.val)
-    hhold (by rw [k_buf]; exact hwfB) (by rw [k_early, k_edge]; exact hearly) (by omega)
-    (by rw [k_edge, k_next, k_buf]; exact hroom) (by rw [k_edge]; omega)
-    (by rw [k_next]; omega) q (by omega) (by omega) (by rw [k_edge]; exact h3)
-    (by rw [k_next, k_fin]; exact h4)
+  obtain ⟨hc2_next1, hc2_edge1, hc2_fin1, hc2_inv1, hc2_hold⟩ :=
+    hold_early_last iR iM eR eM lwB lwE (lo := c.recv.next.val)
+      hhold (by rw [k_buf]; exact hwfB) (by rw [k_early, k_edge]; exact hearly) (by omega)
+      (by rw [k_edge, k_next, k_buf]; exact hroom) (by rw [k_edge]; omega)
+      (by rw [k_next]; omega) q (by omega) (by omega) (by rw [k_edge]; exact h3)
+      (by rw [k_next, k_fin]; exact h4)
   have hc2_next : c2.recv.next = c.recv.next := hc2_next1.trans k_next
-  have hc5_next : c5.recv.next = c.recv.next ∧
-      (0 < c5.early.len.val → c5.recv_cold.early_last.val < c5.early.len.val ∧
+  have hc2_edge : c2.recv.edge = c.recv.edge := hc2_edge1.trans k_edge
+  have hc2_fin : c2.recv_cold.early_fin = c.recv_cold.early_fin := hc2_fin1.trans k_fin
+  have hc2_inv : RunsInv lwE c2.early c.recv.next.val c.recv.edge.val := by
+    rw [k_edge] at hc2_inv1; exact hc2_inv1
+  have hc5_info : c5.recv.next = c.recv.next ∧
+      c5.recv.edge = c.recv.edge ∧
+      (c5.recv.next.val ≤ c5.recv_cold.early_fin.val → q < c5.recv_cold.early_fin.val) ∧
+      (∀ r ∈ TcpLayerSackInv.boardOf (lwE.view c5.early.rows) c5.early.len,
+        c.recv.next.val ≤ r.1 ∧ r.2 ≤ c.recv.edge.val) ∧
+      (TcpLayerTopDataRunsMem.inBoard (TcpLayerSackInv.boardOf (lwE.view c5.early.rows) c5.early.len) q →
+        0 < c5.early.len.val →
+        c5.recv_cold.early_last.val < c5.early.len.val ∧
         ∃ run, (lwE.view c5.early.rows).val[c5.recv_cold.early_last.val]? = some run ∧
           run.start.val ≤ q ∧ q < run.«end».val) := by
     cases finStep with
@@ -483,27 +517,48 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     | @held i2 _ _ _ _ hi2 hc5 =>
       have hi1v : (UScalar.cast .U64 sg.text).val = sg.text.val := cast_usize_u64 sg.text
       have hi2v := TcpLayerCongestion.add_ok_val hi2
-      refine ⟨?_, fun hlen5 => ?_⟩
-      · rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc5 with rfl | ⟨_, _, rfl, -⟩ |
-          ⟨_, _, -, rfl, -⟩ <;> exact hc2_next
-      · have hlen2 : 0 < c2.early.len.val := by
-          rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc5 with rfl | ⟨_, n, rfl, -, hn⟩ |
-            ⟨n, _, -, rfl, hn⟩
-          · exact hlen5
-          · exact Nat.lt_of_lt_of_le hlen5 hn
-          · exact Nat.lt_of_lt_of_le hlen5 (Nat.le_of_lt hn)
-        obtain ⟨hidx, hrun, hinv⟩ := hc2_hold hlen2
-        exact hold_fin_early_last iR iM eR eM lwE hc5 hinv hidx hrun
-          (by rw [hi2v, htpv, hi1v, hp0v]; omega) hlen5
-    | kept => exact ⟨hc2_next, fun hlen2 => ⟨(hc2_hold hlen2).1, (hc2_hold hlen2).2.1⟩⟩
-  obtain ⟨hc5_next, hc5_run⟩ := hc5_next
+      have hq_i2 : q < i2.val := by rw [hi2v, htpv, hi1v, hp0v]; omega
+      obtain ⟨hn5, he5, hfin5, hwin5, hsub5⟩ := hold_fin_board_info iR iM eR eM lwE hc5 hc2_inv
+        (by rw [hc2_next, hc2_fin]; exact h4) hq_i2 (by omega) (by rw [hc2_edge])
+      refine ⟨hn5.trans hc2_next, he5.trans hc2_edge, hfin5, hwin5, fun hheld5 hlen5 => ?_⟩
+      have hlen2 : 0 < c2.early.len.val := by
+        rcases TcpLayerTier1.hold_fin_cases iR iM eR eM _ _ _ hc5 with rfl | ⟨_, n, rfl, -, hn⟩ |
+          ⟨n, _, -, rfl, hn⟩
+        · exact hlen5
+        · exact Nat.lt_of_lt_of_le hlen5 hn
+        · exact Nat.lt_of_lt_of_le hlen5 (Nat.le_of_lt hn)
+      obtain ⟨hidx, hrun⟩ := hc2_hold (hsub5 hheld5) hlen2
+      exact hold_fin_early_last iR iM eR eM lwE hc5 hc2_inv hidx hrun hq_i2 hlen5
+    | kept =>
+      exact ⟨hc2_next, hc2_edge, by rw [hc2_next, hc2_fin]; exact h4,
+        fun r hr => ⟨(hc2_inv.within r hr).1, (hc2_inv.within r hr).2⟩,
+        fun hheld2 hlen2 => hc2_hold hheld2 hlen2⟩
+  obtain ⟨hc5_next, hc5_edge, hc5_fin, hc5_win, hc5_run⟩ := hc5_info
   have hL : ¬ (c5.incarnation.recv.next >= seq.LIMIT) := by
     show ¬ (seq.LIMIT.val ≤ c5.recv.next.val)
     rw [hc5_next]
     omega
   cases limit with
   | reset past _ => exact absurd past hL
-  | below => exact hc5_run hlen
+  | below =>
+    have hheld5 : TcpLayerTopDataRunsMem.inBoard
+        (TcpLayerSackInv.boardOf (lwE.view c'.early.rows) c'.early.len) q := by
+      rw [List.mem_append] at hmem
+      rcases hmem with hin_seq | hin_fin
+      · exact (TcpLayerTopDataRunsMem.mem_boardSeqs_iff hc5_win (by omega) (by omega) h3).mp hin_seq
+      · exfalso
+        unfold TcpLayerTopInv.keptPeerFin at hin_fin
+        split at hin_fin
+        · rename_i hk
+          simp only [Option.toList_some, List.mem_singleton] at hin_fin
+          have hq_lt_ef : q < c'.recv_cold.early_fin.val := hc5_fin hk.2.1
+          have hef_lt : c'.recv_cold.early_fin.val < c.recv.edge.val := by rw [← hc5_edge]; exact hk.2.2
+          have hmod : q % 4294967296 = c'.recv_cold.early_fin.val % 4294967296 := by
+            have := congrArg UInt32.toNat hin_fin
+            simpa [TcpLayerArrive.ofNat32] using this
+          omega
+        · simp at hin_fin
+    exact hc5_run hheld5 hlen
 
 end ConnText
 

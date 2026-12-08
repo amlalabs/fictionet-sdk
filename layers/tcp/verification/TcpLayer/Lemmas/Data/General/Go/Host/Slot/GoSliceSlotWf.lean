@@ -658,7 +658,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
       RingWf (bufLaw laws) c'.send_buffer ∧
       config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
       config.send_bytes.val ≤ ((bufLaw laws).view c'.send_buffer.storage).length ∧
-      config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
+      config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
       config.runs.val ≤ ((runsLaw laws).view c'.sacked.rows).length ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
       TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val

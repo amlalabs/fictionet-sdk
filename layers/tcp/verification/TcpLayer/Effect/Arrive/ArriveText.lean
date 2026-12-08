@@ -777,33 +777,22 @@ private theorem hold_early_invalid_ack_at {row row' : conn.Conn B E}
     (h : arrive.Conn.hold_early iR iM eR eM row at_ text bytes pos = ok row') :
     row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
     row'.incarnation.state = row.incarnation.state := by
-  have beforeRecord {written inserted : conn.Conn B E} {endPos : U64} {data : Slice U8}
-      {added : Option Usize} {runs : assemble.Runs E}
-      (write : arrive.Conn.write_uncovered iR iM eR eM (holdEarlyAckRow row) pos data = ok written)
-      (insert : HoldEarlyInsert iR iM eR eM written pos endPos inserted added runs) :
-      inserted.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at ∧
-      inserted.incarnation.state = row.incarnation.state := by
-    obtain ⟨_, _, frame⟩ := insert.row_eq
-    have kept := write_uncovered_invalid_ack_at iR iM eR eM write
-    rw [frame]
-    exact ⟨congrArg (fun r => r.recv_cold.invalid_ack_at) kept,
-      congrArg (fun r => r.state) kept⟩
   match (hold_early_effect iR iM eR eM row at_ text bytes pos row').mp h with
-  | .at_limit .. | .empty_full .. => exact ⟨rfl, rfl⟩
-  | .empty_added (record_ok := record) (refresh_ok := refresh) .. =>
-    have afterRecord := record_sack_recent_invalid_ack_at iR iM eR eM record
-    have afterRefresh := refresh_cold_mask_invalid_ack_at iR iM eR eM refresh
-    exact ⟨afterRefresh.1.trans afterRecord.1, afterRefresh.2.trans afterRecord.2⟩
-  | .nonempty_full (write_uncovered_ok := write) (insert := insert) .. =>
-    have kept := beforeRecord write insert
-    exact ⟨kept.1, kept.2⟩
-  | .nonempty_added (write_uncovered_ok := write) (insert := insert)
-      (record_ok := record) (refresh_ok := refresh) .. =>
-    have initial := beforeRecord write insert
-    have afterRecord := record_sack_recent_invalid_ack_at iR iM eR eM record
-    have afterRefresh := refresh_cold_mask_invalid_ack_at iR iM eR eM refresh
-    exact ⟨afterRefresh.1.trans (afterRecord.1.trans initial.1),
-      afterRefresh.2.trans (afterRecord.2.trans initial.2)⟩
+  | .past .. | .firstUnplaced .. | .refused .. => exact ⟨rfl, rfl⟩
+  | .first (record := record) (refresh := refresh) .. =>
+    have recorded := record_sack_recent_invalid_ack_at iR iM eR eM record
+    have refreshed := refresh_cold_mask_invalid_ack_at iR iM eR eM refresh
+    exact ⟨refreshed.1.trans recorded.1, refreshed.2.trans recorded.2⟩
+  | .joinUnplaced (write := write) .. =>
+    have written := write_uncovered_invalid_ack_at iR iM eR eM write
+    exact ⟨congrArg (fun inc => inc.recv_cold.invalid_ack_at) written,
+      congrArg (fun inc => inc.state) written⟩
+  | .join (write := write) (record := record) (refresh := refresh) .. =>
+    have written := write_uncovered_invalid_ack_at iR iM eR eM write
+    have recorded := record_sack_recent_invalid_ack_at iR iM eR eM record
+    have refreshed := refresh_cold_mask_invalid_ack_at iR iM eR eM refresh
+    exact ⟨refreshed.1.trans (recorded.1.trans (congrArg (fun inc => inc.recv_cold.invalid_ack_at) written)),
+      refreshed.2.trans (recorded.2.trans (congrArg (fun inc => inc.state) written))⟩
 
 private theorem join_early_held_invalid_ack_at {row row' : conn.Conn B E}
     (h : arrive.Conn.join_early_held iR iM eR eM row = ok row') :

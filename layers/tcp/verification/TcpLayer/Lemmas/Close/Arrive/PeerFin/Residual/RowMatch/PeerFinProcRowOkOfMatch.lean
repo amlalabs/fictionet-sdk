@@ -451,7 +451,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
       c'.recv.edge.val - c'.recv.next.val ≤
         ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val)
-    (hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length)
+    (hearly_cap : config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length)
     (hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val
         (c'.recv.next.val +

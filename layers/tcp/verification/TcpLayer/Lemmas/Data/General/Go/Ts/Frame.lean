@@ -26,6 +26,7 @@ import TcpLayer.Effect.Conn.SetAck
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # TcpLayerTopDataGeneralGo: the Timestamps frame through the text stage (tsKeep) -/
 
@@ -109,23 +110,20 @@ private theorem hold_early_ts_at {c c' : conn.Conn B E} {at_ text : Usize} {byte
     {pos : U64}
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') :
     tsKeep c' = tsKeep c ∧ c'.reopen = c.reopen := by
-  match TcpEffect.hold_early_to_run iR iM eR eM h with
-  | .at_limit .. | .empty_full .. => exact ⟨rfl, rfl⟩
-  | .empty_added (record_ok := record) (refresh_ok := refresh) .. =>
-    have logged := record_sack_recent_ts_at iR iM eR eM record
-    have refreshed := refresh_ts_at iR iM eR eM refresh
-    exact ⟨refreshed.1.trans logged.1, refreshed.2.trans logged.2⟩
-  | .nonempty_full (write_uncovered_ok := write) (insert := insert) .. =>
-    obtain ⟨_, _, rfl⟩ := insert.row_eq
-    have wrote := write_uncovered_ts_at iR iM eR eM write
-    exact ⟨wrote.1, wrote.2⟩
-  | .nonempty_added (write_uncovered_ok := write) (insert := insert) (record_ok := record)
-      (refresh_ok := refresh) .. =>
-    obtain ⟨_, _, rfl⟩ := insert.row_eq
-    have wrote := write_uncovered_ts_at iR iM eR eM write
-    have logged := record_sack_recent_ts_at iR iM eR eM record
-    have refreshed := refresh_ts_at iR iM eR eM refresh
-    exact ⟨refreshed.1.trans (logged.1.trans wrote.1), refreshed.2.trans (logged.2.trans wrote.2)⟩
+  match (TcpEffect.hold_early_effect iR iM eR eM c at_ text bytes pos c').mp h with
+  | .past .. | .firstUnplaced .. | .refused .. => exact ⟨rfl, rfl⟩
+  | .first (record := record) (refresh := refresh) .. =>
+    have h1 := record_sack_recent_ts_at iR iM eR eM record
+    have h2 := refresh_ts_at iR iM eR eM refresh
+    exact ⟨h2.1.trans (by rw [h1.1]), h2.2.trans (by rw [h1.2])⟩
+  | .joinUnplaced (write := write) .. =>
+    have h1 := write_uncovered_ts_at iR iM eR eM write
+    exact ⟨h1.1, h1.2⟩
+  | .join (write := write) (record := record) (refresh := refresh) .. =>
+    have h1 := write_uncovered_ts_at iR iM eR eM write
+    have h2 := record_sack_recent_ts_at iR iM eR eM record
+    have h3 := refresh_ts_at iR iM eR eM refresh
+    exact ⟨h3.1.trans (h2.1.trans h1.1), h3.2.trans (h2.2.trans h1.2)⟩
 
 private theorem text_taken_ts_at {c c' : conn.Conn B E}
     (h : arrive.Conn.text_taken iR iM eR eM c = ok c') :

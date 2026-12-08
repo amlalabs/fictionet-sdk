@@ -1,4 +1,3 @@
-import FictionetLayerTcp.Groups.arrive_Conn_evict_highest_run
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings

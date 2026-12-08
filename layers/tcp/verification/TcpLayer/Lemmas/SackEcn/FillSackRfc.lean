@@ -18,6 +18,7 @@ import TcpLayer.Effect.Output.UsedContains
 import TcpLayer.Effect.Arrive.Reset
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Effect.Arrive.HoldEarly
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -353,68 +354,20 @@ private theorem hold_early_ecn_eq
     (c c' : conn.Conn B E) (at_ text : Usize) (bytes : Slice U8) (pos : U64)
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') :
     c'.incarnation.ecn = c.incarnation.ecn ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.hold_early at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-  · simp only [lift, bind_ok] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨o, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases o with
-      | none => rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-      | some idx =>
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-        have h1 := record_sack_recent_ecn_eq iR iM eR eM _ c1 _ _ hc1
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
-        rw [hm]; exact h1
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-      have h1 := write_uncovered_ecn_eq iR iM eR eM _ c1 _ _ hc1
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨inserted, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases inserted with
-      | none =>
-        dsimp only at h
-        obtain ⟨snapshot, snapshotRun, h⟩ := bind_ok_inv h
-        obtain ⟨c2, evict, snapshotRun⟩ := bind_ok_inv snapshotRun
-        have h2 := evict_highest_run_ecn_eq iR iM eR eM _ c2 evict
-        obtain ⟨⟨added, _⟩, -, snapshotRun⟩ := bind_ok_inv snapshotRun
-        simp only [uncurry_apply_pair] at snapshotRun
-        rw [← ok_inj snapshotRun] at h
-        cases added with
-        | none => rw [← ok_inj h]; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
-        | some idx =>
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-          have h3 := record_sack_recent_ecn_eq iR iM eR eM _ c3 _ _ hc3
-          obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
-          rw [hm]
-          exact ⟨h3.1.trans (h2.1.trans h1.1), h3.2.trans (h2.2.trans h1.2)⟩
-      | some idx =>
-        simp only [bind_ok, uncurry_apply_pair] at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        have h2 := record_sack_recent_ecn_eq iR iM eR eM _ c2 _ _ hc2
-        obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ h
-        rw [hm]; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
+  match (TcpEffect.hold_early_effect iR iM eR eM c at_ text bytes pos c').mp h with
+  | .past .. | .firstUnplaced .. | .refused .. => exact ⟨rfl, rfl⟩
+  | .first (record := record) (refresh := refresh) .. =>
+    have h1 := record_sack_recent_ecn_eq iR iM eR eM _ _ _ _ record
+    obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
+    rw [hm]; exact h1
+  | .joinUnplaced (write := write) .. =>
+    have h1 := write_uncovered_ecn_eq iR iM eR eM _ _ _ _ write
+    exact h1
+  | .join (write := write) (record := record) (refresh := refresh) .. =>
+    have h1 := write_uncovered_ecn_eq iR iM eR eM _ _ _ _ write
+    have h2 := record_sack_recent_ecn_eq iR iM eR eM _ _ _ _ record
+    obtain ⟨_, hm⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
+    rw [hm]; exact ⟨h2.1.trans h1.1, h2.2.trans h1.2⟩
 
 private theorem take_text_ecn_eq
     {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

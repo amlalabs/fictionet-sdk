@@ -545,14 +545,6 @@ theorem record_sack_recent_kc (c c' : conn.Conn B E) (s e : U64)
   simp only [uncurry_apply_pair] at h
   rw [← ok_inj h]
 
-theorem evict_highest_run_kc (c c' : conn.Conn B E)
-    (h : arrive.Conn.evict_highest_run iR iM eR eM c = ok c') : Kc c' = Kc c := by
-  unfold arrive.Conn.evict_highest_run at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h <;> rw [← ok_inj h]
-
 /-- `arrive_fin` keeps the marker and moves the state only to CLOSE-WAIT, CLOSING or
 TIME-WAIT. -/
 theorem arrive_fin_keeps (c c' : conn.Conn B E) (h : arrive.Conn.arrive_fin iR iM eR eM c = ok c') :

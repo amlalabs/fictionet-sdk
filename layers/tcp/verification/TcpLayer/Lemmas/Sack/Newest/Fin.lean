@@ -33,8 +33,8 @@ theorem newestOctet_snoc_received_finDone (a : Agreed) (p : List Event) (x : Rx)
     {rs : ReceiveState} (hrs : receiveState a p = some rs) (hfin : rs.fin = some (rs.next - 1))
     (hps : (peerSyn p).isSome = true) (hrn : x.d.rcvNxt = rs.next) (y : UInt32) :
     newestOctet a (p ++ [.received x]) y = false := by
-  have hnil : triggerPositions a p x = [] := by
-    unfold triggerPositions
+  have hacc : acceptedPositions a p x = [] := by
+    unfold acceptedPositions
     rw [List.filter_eq_nil_iff]
     intro z hz
     have hz' := hz
@@ -51,6 +51,9 @@ theorem newestOctet_snoc_received_finDone (a : Agreed) (p : List Event) (x : Rx)
     cases hlt : lt32 z (rs.next - 1) with
     | false => rfl
     | true => exact (TcpLayerTopCloseArriveTwSpec.not_le32_lt32_pred rs.next z hle hlt).elim
+  have hnil : triggerPositions a p x = [] := by
+    unfold triggerPositions
+    rw [hacc, List.takeWhile_nil]
   have h0 : ∀ lo : UInt32, inRange32 lo 0 y = false := by
     intro lo
     unfold inRange32

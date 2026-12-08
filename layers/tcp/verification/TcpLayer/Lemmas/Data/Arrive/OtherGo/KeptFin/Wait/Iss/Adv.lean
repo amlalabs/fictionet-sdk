@@ -899,7 +899,7 @@ theorem fw1_iss_kept_adv_procRowOk
       have h0 := (hmatch0.cubic_sync hft hntw0 (n_ep hon)).1
       rw [hnest] at h0
       cases h0)
-  have hearly_cap : config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
+  have hearly_cap : config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length := by
     have w_rc := (hRows.slot_wf at_ c hslot).early_rows
     rw [hrows']; exact w_rc
   have hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val

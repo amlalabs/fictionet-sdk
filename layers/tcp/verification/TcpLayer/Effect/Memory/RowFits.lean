@@ -51,7 +51,7 @@ inductive RowFitsRun {B E : Type}
       (bounds : RowFitsBounds lay rx tx) (shifts : RowFitsShifts lay rx scale scale)
       (early_read : assemble.Runs.capacity eR eM row.early = ok early)
       (sacked_read : assemble.Runs.capacity eR eM row.sacked = ok sacked)
-      (result : out = ((early ≥ lay.runs) && (sacked ≥ lay.runs))) :
+      (result : out = ((early ≥ lay.early) && (sacked ≥ lay.runs))) :
       RowFitsRun bR bM eR eM row lay out
 
 theorem row_fits_effect {B E : Type}

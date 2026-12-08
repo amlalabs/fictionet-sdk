@@ -165,7 +165,7 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
     | zero =>
       intro hi_cur gone j hj hgone hfuel _ _ hcov hless _
       have hge : ¬ (j < len) := fun hlt => by have : j.val < len.val := hlt; omega
-      exact ⟨hi_cur, gone, .done hge, by omega, Nat.le_refl _, hcov, hless⟩
+      exact ⟨hi_cur, gone, .done (.past hge), by omega, Nat.le_refl _, hcov, hless⟩
     | succ fuel ih =>
       intro hi_cur gone j hj hgone hfuel hstop hre hcov hless hmore
       by_cases hlt : j < len
@@ -173,12 +173,12 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
         have hjl : j.val < rows.val.length := Nat.lt_of_lt_of_le hltv hok.le_len
         obtain ⟨run, hrun, hrunv⟩ := ok_of_spec (Slice.index_usize_spec rows j hjl)
         have hrun_eq : rows.val[j.val]'hjl = run := by simpa using hrunv.symm
-        obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec
-          (UScalar.add_spec (x := j) (y := 1#usize) (by rw [usize_max_eq]; have := hok.le_len; omega))
-        by_cases hle : run.start <= hi_cur
-        · have hlev : run.start.val ≤ hi_cur.val := hle
-          -- Note: since `rows` is strictly increasing and `hmore` says every `k` in `[i+1+gone, j)` has `start > hi_cur`,
-          -- we must have `i + 1 + gone = j`!
+        by_cases hgt : run.start > hi_cur
+        · exact ⟨hi_cur, gone, .done (.gap hlt hrun hgt), by omega, Nat.le_refl _, hcov, hless⟩
+        · have hlev : run.start.val ≤ hi_cur.val := by
+            have : ¬ hi_cur.val < run.start.val := hgt; omega
+          obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec
+            (UScalar.add_spec (x := j) (y := 1#usize) (by rw [usize_max_eq]; have := hok.le_len; omega))
           have hjeq : i.val + 1 + gone.val = j.val := by
             by_contra hne
             have hlt_k : i.val + 1 + gone.val < j.val := by omega
@@ -206,18 +206,8 @@ theorem merge_from_mem_spec (rows : Slice assemble.Run) (len i : Usize) (stop : 
               subst hkeq; rw [hrun_eq]; omega
           obtain ⟨hi', gone', hlp, hg', hge', hcov', hless'⟩ :=
             ih hi2 gone2 j1 (by omega) (by omega) (by omega) (by omega) (by omega) hcov2 hless2 (fun _ h1 h2 _ => by omega)
-          exact ⟨hi', gone', .step hlt (.absorb hrun hle hgone2) hj1 hlp, hg', by omega, hcov', hless'⟩
-        · have hgtv : hi_cur.val < run.start.val := by have : ¬ run.start.val ≤ hi_cur.val := hle; omega
-          have hmore2 : ∀ k, i.val + 1 + gone.val ≤ k → k < j1.val → ∀ (hl : k < rows.val.length), hi_cur.val < (rows.val[k]'hl).start.val := by
-            intro k hk1 hk2 hl
-            by_cases hkj : k < j.val
-            · exact hmore k hk1 hkj hl
-            · have hkeq : k = j.val := by omega
-              subst hkeq; rw [hrun_eq]; exact hgtv
-          obtain ⟨hi', gone', hlp, hg', hge', hcov', hless'⟩ :=
-            ih hi_cur gone j1 (by omega) (by omega) (by omega) hstop hre hcov hless hmore2
-          exact ⟨hi', gone', .step hlt (.keep hrun hle) hj1 hlp, hg', hge', hcov', hless'⟩
-      · exact ⟨hi_cur, gone, .done hlt, by omega, Nat.le_refl _, hcov, hless⟩
+          exact ⟨hi', gone', .step (.mk hlt hrun hgt hgone2 hj1) hlp, hg', by omega, hcov', hless'⟩
+      · exact ⟨hi_cur, gone, .done (.past hlt), by omega, Nat.le_refl _, hcov, hless⟩
   have h0v : (0#usize).val = 0 := rfl
   have hcov0 : ∀ p, r.start.val ≤ p → p < hi0.val → p < stop.val ∨ inBoard (boardOf rows len) p := by
     intro p hp1 hp2

@@ -1,4 +1,3 @@
-import FictionetLayerTcp.Groups.arrive_Conn_evict_highest_run
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -297,34 +296,6 @@ theorem arrive_join_early_held_spec {B E : Type}
       by rw [bind_ok]; exact hkc _ _ _ rfl rfl heq', rfl,
       hwf_buf, rfl, rfl, hinv_r, hcap_r, Nat.le_refl _, hnext_le, by simp, rfl, by rw [heq']⟩
 
-/-- Evicting the highest held run removes its text and clears the stored
-FIN exactly when that run ended at the FIN. -/
-theorem evict_highest_kept_fin_spec {B E : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (law : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
-    (nonempty : 0 < c.early.len.val)
-    (fits : c.early.len.val ≤ (law.view c.early.rows).length) :
-    ∃ (last : Usize) (removed : assemble.Run) (after : conn.Conn B E),
-      last.val + 1 = c.early.len.val ∧
-      Slice.index_usize (law.view c.early.rows) last = ok removed ∧
-      arrive.Conn.evict_highest_run bR bM eR eM c = ok after ∧
-      after = { c with
-        early := { c.early with len := last },
-        incarnation.recv_cold := if removed.«end» = c.recv_cold.early_fin
-          then { c.recv_cold with early_fin := seq.FAR } else c.recv_cold } := by
-  have one : (1#usize).val = 1 := rfl
-  obtain ⟨last, sub, index, _⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.sub_spec (x := c.early.len) (y := 1#usize) (by rw [one]; omega))
-  obtain ⟨removed, read, _⟩ := TcpLayerAcceptable.ok_of_spec
-    (Slice.index_usize_spec (law.view c.early.rows) last (by rw [one] at index; omega))
-  refine ⟨last, removed, _, by rw [one] at index; omega, read, ?_, rfl⟩
-  unfold arrive.Conn.evict_highest_run
-  simp only [sub, bind_ok, law.as_ref, read]
-  by_cases removedEnd : removed.«end» = c.recv_cold.early_fin
-  · simp only [removedEnd, ↓reduceIte]
-  · simp only [removedEnd, ↓reduceIte]
-
 /-! ## `arrive.Conn.write_uncovered` and `arrive.Conn.hold_early` -/
 
 theorem arrive_write_uncovered_spec {B E : Type}
@@ -608,5 +579,3 @@ theorem arrive_fin_already_received {B E : Type}
 #print axioms arrive_join_early_held_spec
 #print axioms arrive_write_uncovered_spec
 end TcpLayerTopDataArriveText
-
-#print axioms TcpLayerTopDataArriveText.evict_highest_kept_fin_spec

@@ -367,7 +367,7 @@ theorem peerFin_in_order_ring
       config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
       c'.recv.edge.val - c'.recv.next.val ≤
         ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val) ∧
-    config.runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
+    config.early_runs.val ≤ ((runsLaw laws).view c'.early.rows).length ∧
     TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val
         (c'.recv.next.val +
@@ -453,7 +453,7 @@ theorem peerFin_in_order_ring
   · rw [hbufc, hlenY]; exact w_rc
   · rw [hbufc, hlenY, hedgec, hnextc, hblenY]
     omega
-  · rw [hc']; change config.runs.val ≤ ((runsLaw laws).view c6.early.rows).length
+  · rw [hc']; change config.early_runs.val ≤ ((runsLaw laws).view c6.early.rows).length
     rw [hrows6]; exact w_early_cap
   · refine ⟨by rw [hlenc]; exact Nat.zero_le _, ?_, fun _ hx => ?_⟩
     · simp [TcpLayerSackInv.boardOf, hlenc, TcpProtoSpec.SackRecovery.Apart]

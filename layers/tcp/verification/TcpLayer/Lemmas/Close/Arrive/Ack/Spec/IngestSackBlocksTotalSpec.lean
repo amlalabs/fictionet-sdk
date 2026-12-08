@@ -215,19 +215,20 @@ private theorem assemble_merge_from_total (rs : Slice assemble.Run) (len i : Usi
     induction k with
     | zero =>
       intro hi0 gone j0 hk0 hj0 hgone
-      exact ⟨hi0, gone, .done (by omega), by omega⟩
+      have hge : ¬ (j0 < len) := fun h => by have : j0.val < len.val := h; omega
+      exact ⟨hi0, gone, .done (.past hge), by omega⟩
     | succ k' ih =>
       intro hi0 gone j0 hk0 hj0 hgone
-      have hlt : j0.val < len.val := by omega
+      have hlt : j0 < len := by
+        show j0.val < len.val; omega
       obtain ⟨run, hrun⟩ := slice_index_total rs j0 (by omega)
-      obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec (UScalar.add_spec (x := j0) (y := 1#usize) (by omega))
-      by_cases hle : run.start <= hi0
-      · obtain ⟨gone2, hg2, hg2v⟩ := ok_of_spec (UScalar.add_spec (x := gone) (y := 1#usize) (by omega))
+      by_cases hgt : run.start > hi0
+      · exact ⟨hi0, gone, .done (.gap hlt hrun hgt), by omega⟩
+      · obtain ⟨j1, hj1, hj1v⟩ := ok_of_spec (UScalar.add_spec (x := j0) (y := 1#usize) (by omega))
+        obtain ⟨gone2, hg2, hg2v⟩ := ok_of_spec (UScalar.add_spec (x := gone) (y := 1#usize) (by omega))
         obtain ⟨hi', gone', hrec, hgle⟩ :=
           ih (if run.end > hi0 then run.end else hi0) gone2 j1 (by omega) (by omega) (by omega)
-        exact ⟨hi', gone', .step hlt (.absorb hrun hle hg2) hj1 hrec, hgle⟩
-      · obtain ⟨hi', gone', hrec, hgle⟩ := ih hi0 gone j1 (by omega) (by omega) (by omega)
-        exact ⟨hi', gone', .step hlt (.keep hrun hle) hj1 hrec, hgle⟩
+        exact ⟨hi', gone', .step (.mk hlt hrun hgt hg2 hj1) hrec, hgle⟩
   have h0 : (0#usize).val = 0 := rfl
   obtain ⟨hi', gone, hm, hgle⟩ :=
     hloop (len.val - j.val) hv 0#usize j rfl (by omega) (by omega)

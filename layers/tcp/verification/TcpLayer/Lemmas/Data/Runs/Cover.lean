@@ -37,14 +37,16 @@ open TcpLayerSackInv (SliceRunsOk RunsInv runsInv_to_sliceRunsOk)
 open TcpLayerTopDataRunsMem (first_from_mem_spec merge_from_mem_spec insert_mem_spec)
 
 /-- `assemble.add_at`: the run at the index it answers covers the range, and no index keeps
-the count and, for a nonempty range, means a full table. -/
+the count and, for a nonempty range, means a full table and no octet of the range already held. -/
 theorem assemble_add_at_cover (s : Slice assemble.Run) (len : Usize) (start stop : U64)
     (lo hi : Nat) (hok : SliceRunsOk s.val len.val lo hi) (hlo : lo ≤ start.val) :
     ∃ at_ left s1, assemble.add_at s len start stop = ok ((at_, left), s1) ∧
       s1.val.length = s.val.length ∧
       (∀ idx, at_ = some idx → idx.val < left.val ∧ ∃ run, s1.val[idx.val]? = some run ∧
         run.start.val ≤ start.val ∧ stop.val ≤ run.«end».val) ∧
-      (at_ = none → left = len ∧ (start.val < stop.val → s.val.length ≤ len.val)) := by
+      (at_ = none → left = len ∧ (start.val < stop.val → s.val.length ≤ len.val ∧
+        ∀ q, start.val ≤ q → q < stop.val →
+          ¬ TcpLayerTopDataRunsMem.inBoard (TcpLayerSackInv.boardOf s len) q)) := by
   by_cases hge : start ≥ stop
   · have : stop.val ≤ start.val := hge
     refine ⟨none, len, s, (TcpEffect.add_at_effect s len start stop ((none, len), s)).mpr (.empty hge),
@@ -55,20 +57,29 @@ theorem assemble_add_at_cover (s : Slice assemble.Run) (len : Usize) (start stop
       exact ⟨rfl, fun hlt => by omega⟩
   obtain ⟨i, hi_eq, hi_le, hprev, hge_i⟩ := first_from_mem_spec s len start hok.le_len
   have inserted : ∀ j : Usize, j.val ≤ len.val →
+      (∀ q, start.val ≤ q → q < stop.val →
+        ¬ TcpLayerTopDataRunsMem.inBoard (TcpLayerSackInv.boardOf s len) q) →
       ∃ at_ left s1, assemble.insert s len j start stop = ok ((at_, left), s1) ∧
         s1.val.length = s.val.length ∧
         (∀ idx, at_ = some idx → idx.val < left.val ∧ ∃ run, s1.val[idx.val]? = some run ∧
           run.start.val ≤ start.val ∧ stop.val ≤ run.«end».val) ∧
-        (at_ = none → left = len ∧ (start.val < stop.val → s.val.length ≤ len.val)) := by
-    intro j hj
+        (at_ = none → left = len ∧ (start.val < stop.val → s.val.length ≤ len.val ∧
+          ∀ q, start.val ≤ q → q < stop.val →
+            ¬ TcpLayerTopDataRunsMem.inBoard (TcpLayerSackInv.boardOf s len) q)) := by
+    intro j hj hnot
     obtain ⟨at_, left, s1, hins, hlen1, hnone, hsome⟩ := insert_mem_spec s len j start stop hok.le_len hj
     refine ⟨at_, left, s1, hins, hlen1, fun idx hidx => ?_,
-      fun hn => ⟨(hnone hn).1, fun _ => (hnone hn).2.2⟩⟩
+      fun hn => ⟨(hnone hn).1, fun _ => ⟨(hnone hn).2.2, hnot⟩⟩⟩
     obtain ⟨hleft, -, -, hidx_eq, hj1, hrun⟩ := hsome idx hidx
     refine ⟨by rw [hidx_eq]; omega, { start, «end» := stop }, ?_, Nat.le_refl _, Nat.le_refl _⟩
     rw [hidx_eq, List.getElem?_eq_getElem hj1, hrun]
   by_cases hieq : i = len
-  · obtain ⟨at_, left, s1, hins, hlen1, hsome, hnone⟩ := inserted len (Nat.le_refl _)
+  · obtain ⟨at_, left, s1, hins, hlen1, hsome, hnone⟩ := inserted len (Nat.le_refl _) (fun q hq1 _ hmem => by
+      rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hok.le_len] at hmem
+      obtain ⟨k, hk_lt, -, hke⟩ := hmem
+      have hkl : k < s.val.length := Nat.lt_of_lt_of_le hk_lt hok.le_len
+      have := hprev k (by rw [hieq]; exact hk_lt) hkl
+      omega)
     have hins' : assemble.insert s len i start stop = ok ((at_, left), s1) := by simpa [hieq] using hins
     exact ⟨at_, left, s1,
       (TcpEffect.add_at_effect s len start stop ((at_, left), s1)).mpr (.append hge hi_eq hieq hins'),
@@ -79,7 +90,15 @@ theorem assemble_add_at_cover (s : Slice assemble.Run) (len : Usize) (start stop
     obtain ⟨run_i, hrun_i, hrun_iv⟩ := ok_of_spec (Slice.index_usize_spec s i hil)
     have hrun_eq : s.val[i.val]'hil = run_i := by simpa using hrun_iv.symm
     by_cases hlt_s : stop < run_i.start
-    · obtain ⟨at_, left, s1, hins, hlen1, hsome, hnone⟩ := inserted i hi_le
+    · have hlt_sv : stop.val < run_i.start.val := hlt_s
+      obtain ⟨at_, left, s1, hins, hlen1, hsome, hnone⟩ := inserted i hi_le (fun q hq1 hq2 hmem => by
+        rw [TcpLayerTopDataRunsMem.inBoard_iff_slice_idx hok.le_len] at hmem
+        obtain ⟨k, hk_lt, hks, hke⟩ := hmem
+        have hkl : k < s.val.length := Nat.lt_of_lt_of_le hk_lt hok.le_len
+        by_cases hki : k < i.val
+        · have := hprev k hki hkl; omega
+        · have hmono := TcpLayerTopDataRunsMem.sliceRunsOk_start_mono hok (by omega : i.val ≤ k) hk_lt
+          rw [hrun_eq] at hmono; omega)
       exact ⟨at_, left, s1,
         (TcpEffect.add_at_effect s len start stop ((at_, left), s1)).mpr
           (.before hge hi_eq hieq hrun_i hlt_s hins),
@@ -155,7 +174,8 @@ theorem assemble_add_at_cover (s : Slice assemble.Run) (len : Usize) (start stop
           hlen_out, fun idx hidx => by cases hidx; exact hcov, fun h => by cases h⟩
 
 /-- `assemble.Runs.add_at`: the run at the index it answers covers the range, and no index
-keeps the count and, for a nonempty range, means a full table. -/
+keeps the count and, for a nonempty range, means a full table and no octet of the range already
+held. -/
 theorem runs_add_at_cover {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
     {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -166,7 +186,9 @@ theorem runs_add_at_cover {E : Type}
         ∃ run, (lw.view r'.rows).val[idx.val]? = some run ∧
           run.start.val ≤ start.val ∧ stop.val ≤ run.«end».val) ∧
       (at_ = none → r'.len = r.len ∧
-        (start.val < stop.val → (lw.view r.rows).val.length ≤ r.len.val)) := by
+        (start.val < stop.val → (lw.view r.rows).val.length ≤ r.len.val ∧
+          ∀ q, start.val ≤ q → q < stop.val →
+            ¬ TcpLayerTopDataRunsMem.inBoard (TcpLayerSackInv.boardOf (lw.view r.rows) r.len) q)) := by
   obtain ⟨back, hmut, hback⟩ := lw.as_mut r.rows
   obtain ⟨at_, left, s1, hadd, hlen1, hcov, hnone⟩ :=
     assemble_add_at_cover (lw.view r.rows) r.len start stop lo hi (runsInv_to_sliceRunsOk hinv)

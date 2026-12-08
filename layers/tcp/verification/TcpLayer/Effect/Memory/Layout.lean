@@ -25,7 +25,9 @@ def layoutOf (config : memory.Config) : memory.Layout :=
     buffer_bytes := satMul config.connections
       (core.num.Usize.saturating_add config.receive_bytes config.send_bytes)
     runs := config.runs
-    run_places := satMul (satMul config.connections 2#usize) config.runs
+    early := config.early_runs
+    run_places := satMul config.connections
+      (core.num.Usize.saturating_add config.runs config.early_runs)
     owed := config.resets }
 
 /-- The effect lemma of `memory::layout`. -/

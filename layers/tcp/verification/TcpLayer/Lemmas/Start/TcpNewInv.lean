@@ -77,7 +77,7 @@ theorem tcp_new_inv
   split at start
   · cases ok_inj start
   · obtain ⟨need, hneed, start⟩ := bind_ok_inv start
-    obtain ⟨hneed_rows, hneed_rx, hneed_tx, hneed_runs, hneed_owed⟩ := layout_spec hneed
+    obtain ⟨hneed_rows, hneed_rx, hneed_tx, hneed_runs, -, hneed_owed⟩ := layout_spec hneed
     obtain ⟨cnt, hcnt, start⟩ := bind_ok_inv start
     split at start
     · cases ok_inj start

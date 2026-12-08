@@ -26,6 +26,7 @@ import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetAck
 import TcpLayer.Effect.Arrive.Reset
+import TcpLayer.Effect.Arrive.HoldEarly
 
 /-! # The `COLD_LIMITED` bit across the receive side of an arrival (`TcpLayerTopArriveTextGate`)
 
@@ -117,78 +118,21 @@ theorem record_sack_recent_bit (c c' : conn.Conn B E) (s e : U64)
   simp only [uncurry_apply_pair] at h
   rw [← ok_inj h]; exact ⟨rfl, id⟩
 
-theorem evict_highest_run_bit (c c' : conn.Conn B E)
-    (h : arrive.Conn.evict_highest_run iR iM eR eM c = ok c') : BitKeep c c' := by
-  unfold arrive.Conn.evict_highest_run at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h <;> rw [← ok_inj h] <;> exact ⟨rfl, id⟩
-
 theorem hold_early_bit (c c' : conn.Conn B E) (at_ text : Usize) (bytes : Slice U8) (pos : U64)
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') : BitKeep c c' := by
-  unfold arrive.Conn.hold_early at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, id⟩
-  · simp only [lift, bind_ok] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨o, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases o with
-      | none => rw [← ok_inj h]; exact ⟨rfl, id⟩
-      | some idx =>
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-        have h1 := record_sack_recent_bit iR iM eR eM _ c1 _ _ hc1
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        refine BitKeep.trans (BitKeep.mid h1 rfl id) ?_
-        exact BitKeep.mid (BitKeep.of_refresh iR iM eR eM h) rfl id
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-      have h1 := write_uncovered_bit iR iM eR eM _ c1 _ _ hc1
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨inserted, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases inserted with
-      | none =>
-        dsimp only at h
-        obtain ⟨snapshot, snapshotRun, h⟩ := bind_ok_inv h
-        obtain ⟨c2, evict, snapshotRun⟩ := bind_ok_inv snapshotRun
-        have h2 := evict_highest_run_bit iR iM eR eM _ c2 evict
-        obtain ⟨⟨added, _⟩, -, snapshotRun⟩ := bind_ok_inv snapshotRun
-        simp only [uncurry_apply_pair] at snapshotRun
-        rw [← ok_inj snapshotRun] at h
-        have h12 : BitKeep c c2 := BitKeep.trans (BitKeep.mid h1 rfl id) (BitKeep.mid h2 rfl id)
-        cases added with
-        | none => rw [← ok_inj h]; exact BitKeep.trans h12 ⟨rfl, id⟩
-        | some idx =>
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨_, -, h⟩ := bind_ok_inv h
-          obtain ⟨c3, hc3, h⟩ := bind_ok_inv h
-          have h3 := record_sack_recent_bit iR iM eR eM _ c3 _ _ hc3
-          refine BitKeep.trans (BitKeep.trans h12 (BitKeep.mid h3 rfl id)) ?_
-          exact BitKeep.mid (BitKeep.of_refresh iR iM eR eM h) rfl id
-      | some idx =>
-        simp only [bind_ok, uncurry_apply_pair] at h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        have h2 := record_sack_recent_bit iR iM eR eM _ c2 _ _ hc2
-        refine BitKeep.trans (BitKeep.trans (BitKeep.mid h1 rfl id) (BitKeep.mid h2 rfl id)) ?_
-        exact BitKeep.mid (BitKeep.of_refresh iR iM eR eM h) rfl id
+  match (TcpEffect.hold_early_effect iR iM eR eM c at_ text bytes pos c').mp h with
+  | .past .. | .firstUnplaced .. | .refused .. => exact ⟨rfl, id⟩
+  | .first (record := record) (refresh := refresh) .. =>
+    exact BitKeep.trans (BitKeep.mid (record_sack_recent_bit iR iM eR eM _ _ _ _ record) rfl id)
+      (BitKeep.mid (BitKeep.of_refresh iR iM eR eM refresh) rfl id)
+  | .joinUnplaced (write := write) .. =>
+    exact BitKeep.trans (BitKeep.mid (write_uncovered_bit iR iM eR eM _ _ _ _ write) rfl id)
+      ⟨rfl, id⟩
+  | .join (write := write) (record := record) (refresh := refresh) .. =>
+    exact BitKeep.trans
+      (BitKeep.trans (BitKeep.mid (write_uncovered_bit iR iM eR eM _ _ _ _ write) rfl id)
+        (BitKeep.mid (record_sack_recent_bit iR iM eR eM _ _ _ _ record) rfl id))
+      (BitKeep.mid (BitKeep.of_refresh iR iM eR eM refresh) rfl id)
 
 theorem enter_time_wait_bit (x y : conn.Conn B E) (t : U64)
     (h : conn.Conn.enter_time_wait iR iM eR eM x t = ok y) : BitKeep x y := by
