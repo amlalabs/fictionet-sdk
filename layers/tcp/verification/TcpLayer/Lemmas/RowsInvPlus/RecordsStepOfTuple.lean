@@ -172,28 +172,11 @@ theorem SavedTwRecords.mono {sv : conn.Incarnation} {prev : Inc Msg} {n n' : Nat
     (h : SavedTwRecords sv prev n) (hle : n ≤ n') : SavedTwRecords sv prev n' :=
   { h with challenge_window := Nat.le_trans h.challenge_window hle }
 
-/-- The TIME-WAIT incarnation a reopened SYN-RECEIVED row saved
-(`RowsInv.reopen_saved_sync`): its RTT estimator contains the spec's estimate
-after the TIME-WAIT log `prev` the reopen left behind, without that log's last
-entry (the reopening SYN), as `ReopenBody` reads `prev` (RFC 6298 section 2),
-and its pre-reopen `RowRecords` clauses hold (`SavedTwRecords`).
-`L` is the row's record. The restored TIME-WAIT row carries this estimator
-(`rtoEst_of_saved`). -/
-def SavedEst {Bf Rn : Type} (row : conn.Conn Bf Rn) (L : List (Inc Msg)) : Prop :=
-  row.state = .SynReceived → row.reopen.from_tw = true →
-    ∀ sv pre prev inc, row.reopen.saved = some sv → L = pre ++ [prev, inc] →
-      RttSpec.Precision.ContainsEstimate (RttProofs.tcp sv.rtt).estimate
-        (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate ∧
-      SavedTwRecords sv prev row.now.val
-
-/-- The records of `row` against its record `L`: the row records against the
-last log of `L`, if any (`last`), and the saved TIME-WAIT estimator against
-the log before it (`saved`). -/
+/-- The live row records and orphan deadline against the last log of `L`. -/
 structure LastRecords {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (L : List (Inc Msg)) : Prop where
   last : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc
-  saved : SavedEst row L
   orphan_deadline : OrphanDeadlineRead L row
 
 variable {M Bf Rn Rw Ow : Type}
@@ -422,80 +405,9 @@ theorem rowRecords_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
       TcpLayerTopRowPath.RowPathCong.of_idle (fun f => (h f).elim),
       TcpLayerTopRowSack.RowSackCong.of_idle h⟩
 
-/-- A row without a four-tuple is not SYN-RECEIVED. -/
-theorem SavedEst.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (h : ¬ HasFourTuple row.state) : SavedEst row L :=
-  fun st => absurd (by rw [st]; trivial) h
-
-/-- A row outside SYN-RECEIVED has no saved estimator to keep. -/
-theorem SavedEst.of_not_synReceived {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (h : row.state ≠ .SynReceived) : SavedEst row L :=
-  fun st => absurd st h
-
-/-- A row not reopened from TIME-WAIT has no saved estimator to keep. -/
-theorem SavedEst.of_not_from_tw {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (h : row.reopen.from_tw = false) : SavedEst row L :=
-  fun _ ftw => by rw [h] at ftw; cases ftw
-
-/-- The step keeps what `SavedEst` reads of the row: a SYN-RECEIVED row reopened
-from TIME-WAIT after the step was one before it, with the same saved
-incarnation and a non-decreasing row clock. -/
-def ReopenKept {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop :=
-  row'.state = .SynReceived → row'.reopen.from_tw = true →
-    row.state = .SynReceived ∧ row.reopen.from_tw = true ∧ row'.reopen.saved = row.reopen.saved ∧
-      row.now.val ≤ row'.now.val
-
-theorem ReopenKept.of_same {row row' : conn.Conn Bf Rn}
-    (state : row'.state = row.state) (reopen : row'.reopen = row.reopen)
-    (now : row.now.val ≤ row'.now.val := by exact Nat.le_refl _) : ReopenKept row row' :=
-  fun st ftw => ⟨state ▸ st, reopen ▸ ftw, by rw [reopen], now⟩
-
-theorem ReopenKept.of_not_synReceived {row row' : conn.Conn Bf Rn}
-    (h : row'.state ≠ .SynReceived) : ReopenKept row row' :=
-  fun st => absurd st h
-
-/-- The saved estimator over a step that replaces the record's last log and
-keeps what `SavedEst` reads of the row. -/
-theorem SavedEst.of_snoc {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc' : Inc Msg}
-    (h : SavedEst row (init ++ [inc])) (kept : ReopenKept row row') :
-    SavedEst row' (init ++ [inc']) := by
-  intro st ftw sv pre prev inc0 hsv hL
-  obtain ⟨st0, ftw0, hs, hnow⟩ := kept st ftw
-  have hL' : init ++ [inc'] = (pre ++ [prev]) ++ [inc0] := by rw [hL]; simp
-  have hinit : init = pre ++ [prev] := (List.append_inj' hL' rfl).1
-  subst hinit
-  have h0 := h st0 ftw0 sv pre prev inc (by rw [← hs]; exact hsv) (by simp)
-  exact ⟨h0.1, h0.2.mono hnow⟩
-
-/-- The saved estimator over a step that keeps the record and what
-`SavedEst` reads of the row. -/
-theorem SavedEst.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (h : SavedEst row L) (kept : ReopenKept row row') : SavedEst row' L := by
-  intro st ftw sv pre prev inc0 hsv hL
-  obtain ⟨st0, ftw0, hs, hnow⟩ := kept st ftw
-  have h0 := h st0 ftw0 sv pre prev inc0 (by rw [← hs]; exact hsv) hL
-  exact ⟨h0.1, h0.2.mono hnow⟩
-
-/-- The estimate a saved incarnation carries, read from `SavedEst`. -/
-theorem SavedEst.estimate {row : conn.Conn Bf Rn} {L pre : List (Inc Msg)} {prev inc : Inc Msg}
-    {sv : conn.Incarnation} (h : SavedEst row L) (st : row.state = .SynReceived)
-    (ftw : row.reopen.from_tw = true) (hsv : row.reopen.saved = some sv)
-    (hL : L = pre ++ [prev, inc]) :
-    RttSpec.Precision.ContainsEstimate (RttProofs.tcp sv.rtt).estimate
-      (rtoAfter tcpEndpointConfig.rto prev.agreed (entries prev.log.dropLast)).estimate :=
-  (h st ftw sv pre prev inc hsv hL).1
-
-/-- The pre-reopen `SavedTwRecords` a saved incarnation carries, read from `SavedEst`. -/
-theorem SavedEst.twRecords {row : conn.Conn Bf Rn} {L pre : List (Inc Msg)} {prev inc : Inc Msg}
-    {sv : conn.Incarnation} (h : SavedEst row L) (st : row.state = .SynReceived)
-    (ftw : row.reopen.from_tw = true) (hsv : row.reopen.saved = some sv)
-    (hL : L = pre ++ [prev, inc]) :
-    SavedTwRecords sv prev row.now.val :=
-  (h st ftw sv pre prev inc hsv hL).2
-
 theorem LastRecords.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : ¬ HasFourTuple row.state) : LastRecords lwE row L :=
-  ⟨fun _ _ => rowRecords_of_not_four h, SavedEst.of_not_four h,
+  ⟨fun _ _ => rowRecords_of_not_four h,
     OrphanDeadlineRead.of_noClosingTimer (Or.inl (fun state => h (by rw [state]; trivial)))⟩
 
 theorem LastRecords.of_closed {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
@@ -512,32 +424,30 @@ theorem LastRecords.snoc_last {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {i
   h.last inc (by simp)
 
 theorem LastRecords.snoc {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (h : RowRecords lwE row inc) (saved : SavedEst row (init ++ [inc]))
+    (h : RowRecords lwE row inc)
     (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc) :
     LastRecords lwE row (init ++ [inc]) := by
   have same (inc0 : Inc Msg) (last : (init ++ [inc]).getLast? = some inc0) : inc = inc0 :=
     Option.some.inj (by simpa using last)
-  exact ⟨fun inc0 last => same inc0 last ▸ h, saved, fun inc0 last => same inc0 last ▸ arming⟩
+  exact ⟨fun inc0 last => same inc0 last ▸ h, fun inc0 last => same inc0 last ▸ arming⟩
 
-/-- **The kit for a step that replaces the record's last log.** The row records
-against the new last log come from the old ones (`hnew`); the saved estimator
-carries over when the step keeps what it reads (`kept`). -/
+/-- Carry the row records and orphan deadline across a replacement of the last log. -/
 theorem LastRecords.of_snoc {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
-    {inc inc' : Inc Msg} (h : LastRecords lwE row (init ++ [inc])) (kept : ReopenKept row row')
+    {inc inc' : Inc Msg} (h : LastRecords lwE row (init ++ [inc]))
     (hnew : RowRecords lwE row inc → RowRecords lwE row' inc')
     (arming : OrphanDeadlineStep row row' inc inc') :
     LastRecords lwE row' (init ++ [inc']) :=
-  LastRecords.snoc (hnew h.snoc_last) (h.saved.of_snoc kept) (arming (h.orphan_deadline inc (by simp)))
+  LastRecords.snoc (hnew h.snoc_last) (arming (h.orphan_deadline inc (by simp)))
 
 /-- **The kit for a step that keeps the record.** -/
 theorem LastRecords.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (h : LastRecords lwE row L) (kept : ReopenKept row row')
+    (h : LastRecords lwE row L)
     (hnew : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc → RowRecords lwE row' inc)
     (arming : OrphanDeadlineRead L row → OrphanDeadlineRead L row' := by
       intro read
       exact read.of_frame rfl rfl rfl rfl) :
     LastRecords lwE row' L :=
-  ⟨fun inc last => hnew inc last (h.last inc last), h.saved.of_kept kept, arming h.orphan_deadline⟩
+  ⟨fun inc last => hnew inc last (h.last inc last), arming h.orphan_deadline⟩
 
 end
 
@@ -548,7 +458,6 @@ theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hold : RecordsInv laws s cs) (hnew : RowRecords (runsLaw laws) row' inc2)
-    (kept : ReopenKept row row')
     (arming : OrphanDeadlineStep row row' inc inc2) :
     RecordsInv laws s' cs' := by
   intro i r0 slot
@@ -556,7 +465,7 @@ theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
   · have old := hold _ row H.slot
     rw [H.cs_nm] at old
     rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm]
-    exact old.of_snoc kept (fun _ => hnew) arming
+    exact old.of_snoc (fun _ => hnew) arming
   · rw [H.cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
     exact hold i r0 before
 
@@ -574,9 +483,8 @@ theorem recordsInv_of_same {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
 
 /-! ## The generic frame
 
-`LastRecords lwE row L`: the row records of `row` against the last log of `L`, if
-any, and the saved TIME-WAIT estimator against the log before it. `RecordsInv`
-is `LastRecords` for every slot's row and its record's logs.
+`LastRecords lwE row L` holds the live row records and orphan deadline against
+the last log of `L`. `RecordsInv` supplies `LastRecords` for each occupied slot.
 `recordsInv_step` carries `RecordsInv` over any step that changes one slot and
 no other record's logs; the changed row's records come from its old ones
 (`hnew`). -/
