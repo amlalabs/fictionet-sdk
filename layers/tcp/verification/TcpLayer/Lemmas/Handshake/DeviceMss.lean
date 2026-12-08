@@ -78,10 +78,10 @@ theorem deviceMss_gt_12_of_valid (network : fictionet_proto_tcp.segment.Network)
     12 < (TcpEffect.deviceMss network mtu).val :=
   TcpEffect.deviceMss_gt_12 network mtu hvalid
 
-/-- The minimum MTU of an RFC-valid Net initialization leaves room for
-the TCP Timestamps option with either IP header. -/
+/-- The validated IPv4 MTU floor and IPv6 link floor both leave room for
+the TCP Timestamps option. -/
 theorem deviceMss_gt_12_of_net_mtu (network : fictionet_proto_tcp.segment.Network) (mtu : U32)
-    (hnet : 576 ≤ mtu.val) :
+    (hnet : match network with | .V4 _ _ => 68 ≤ mtu.val | .V6 _ _ => 1280 ≤ mtu.val) :
     12 < (TcpEffect.deviceMss network mtu).val := by
   apply deviceMss_gt_12_of_valid
   right

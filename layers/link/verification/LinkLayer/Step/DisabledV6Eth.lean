@@ -5120,7 +5120,7 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
   have hnew_run := (LinkEffect.link_new_effect Mem config arenas .Ethernet address sources deviceMtu (some s₀)).mp hnew
   have hnew_sh : Link.new Mem config arenas .Ethernet address sources 1500#u32 = ok (some (shadowLink s₀)) := by
     cases hnew_run with
-    | created hlay hfit hpos _ hval hnd hnbMut hnbFill hupMut hupFill hf =>
+    | created hlay hfit hpos _ _ hval hnd hnbMut hnbFill hupMut hupFill hf =>
       rw [← hf.ndEq] at hnd
       obtain ⟨w, hw⟩ := LinkEffect.nd_new_to_run Mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu s₀.nd hnd
       have hnd_sh : nd.Nd.new Mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 1500#u32 =
@@ -5129,7 +5129,7 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
           { s₀.nd with link_mtu := 1500#u32 }
           { hw with linkMtuEq := rfl }
       exact (LinkEffect.link_new_effect Mem config arenas .Ethernet address sources 1500#u32 (some (shadowLink s₀))).mpr
-        (.created hlay hfit hpos (by decide) hval hnd_sh hnbMut hnbFill hupMut hupFill
+        (.created hlay hfit hpos (by decide) (by decide) hval hnd_sh hnbMut hnbFill hupMut hupFill
           { hf with
             deviceMtuEq := rfl
             ndEq := rfl })
@@ -5162,7 +5162,7 @@ theorem new_ok_disabled_v6_eth_rel (config : memory.Config) (arenas : ArrayArena
       (∀ nb ∈ s₀.nd.cache.val, nb.address = 0#u128) ∧
       (∀ r ∈ s₀.nd.routers.val, r.address = 0#u128) := by
     cases hnew_run with
-    | created _ _ _ _ _ hnd _ _ _ _ hf =>
+    | created _ _ _ _ _ _ hnd _ _ _ _ hf =>
       obtain ⟨w, hw⟩ := LinkEffect.nd_new_to_run Mem sources.nd sources.dad arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6 deviceMtu _ hnd
       have hcv : s₀.nd.cache.val = List.replicate 8 nd.NO_NEIGHBOUR6 := by
         rw [hf.ndEq, hw.cacheEq]
