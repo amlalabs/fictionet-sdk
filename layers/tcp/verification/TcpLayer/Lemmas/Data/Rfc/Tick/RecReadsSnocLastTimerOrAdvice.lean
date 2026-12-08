@@ -33,7 +33,7 @@ private theorem linked_snoc_last_tk {before : Option (Conn Message)} {init : Lis
     (hlk : Linked before (init ++ [last]))
     (hst : last'.start = last.start)
     (hcar : last'.carried = last.carried)
-    (hag : last'.agreed = last.agreed) :
+    (_hag : last'.agreed = last.agreed) :
     Linked before (init ++ [last']) := by
   induction init generalizing before with
   | nil => trivial
@@ -48,7 +48,7 @@ private theorem linked_snoc_last_tk {before : Option (Conn Message)} {init : Lis
       · rw [h] at hmat; rw [hcar]; exact hmat
       · rw [h] at hmat; rw [hcar]; exact hmat
       · rw [h] at hmat; rw [hcar]; exact hmat
-      · rw [h] at hmat; rw [hcar, hag]; exact hmat
+      · rw [h] at hmat; rw [hcar]; exact hmat
     | cons b t' =>
       simp only [List.cons_append] at hlk ⊢
       exact ⟨hlk.1, ih hlk.2⟩

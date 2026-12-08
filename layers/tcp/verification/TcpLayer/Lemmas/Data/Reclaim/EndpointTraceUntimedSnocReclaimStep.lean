@@ -913,10 +913,10 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       rfl
     · exact hChallenge.snoc_nonReceive (rs_ne_received he)
     · refine ⟨?_, hIsn.2.snoc ?_⟩
-      · intro fresh pe member
+      · intro context fresh pe member
         rw [prefixes_snoc, List.mem_append] at member
         rcases member with old | added
-        · exact hIsn.1 fresh pe old
+        · exact hIsn.1 context fresh pe old
         · rw [List.mem_singleton] at added
           subst pe
           rcases he with rfl | rfl | ⟨_, rfl, _⟩
