@@ -100,7 +100,7 @@ theorem crossing_run_ecn (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     omega
   obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws, hnot⟩ :=
     aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c1 hgen hrst hunsent (fun _ _ retry => by
-      have passive := (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).2.2.2.2.2
+      have passive := (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).listener
       rw [TcpLayerReturnsToListen.returns_to_listen_eq] at passive
       have opened := (TcpLayerReturnsToListen.returnsToListen_iff c).mp (ok_inj passive)
       rw [hop] at opened

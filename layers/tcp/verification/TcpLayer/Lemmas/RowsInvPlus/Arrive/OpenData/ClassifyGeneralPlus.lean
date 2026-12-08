@@ -310,7 +310,7 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
     · obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws_case, hout_case⟩ :=
         aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent (fun _ _ retry =>
-      hns (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).2.2.2.2.1)
+      hns (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).state)
       obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
       rw [hW] at hW'; obtain rfl := ok_inj hW'
       have hacc_eq : isAcc = rxInWin c arv.segment :=
