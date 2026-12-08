@@ -1313,6 +1313,7 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
             change (w.val + 4294967295) % 4294967296 = (2 ^ 32 - 1 + w.val) % 2 ^ 32
             omega
           exact UInt32.eq_of_toBitVec_eq (BitVec.eq_of_toNat_eq hsub)
+        try simp only [ite_self]
         rw [hw, bind_ok, lift, bind_ok, lt32_eq, hw1, bind_ok]
         cases offers
         · simp
@@ -1779,14 +1780,20 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
     (h_unsent : user.Conn.syn_unsent iR iM eR eM row = ok true)
     (h_ftw : row.reopen.from_tw = true)
     (h_plan : plan_row iR iM eR eM row key built now = ok (okFlags, row', built')) :
-    (let rollover : Bool :=
+    (let paced : Bool :=
+        decide (c.incarnation.recv_cold.invalid_ack_at.val ≤ c.now.val ∧
+          c.now.val - c.incarnation.recv_cold.invalid_ack_at.val < conn.INVALID_RATELIMIT_MS.val)
+      let rollover : Bool :=
         decide (c.incarnation.challenge.count = 0#u32) ||
           decide (c.settings.challenge_interval_ms.val ≤ c.now.val - c.incarnation.challenge.window_ms.val)
       let effCount : Nat := if rollover then 0 else c.incarnation.challenge.count.val
-      (effCount < c.settings.challenge_limit.val →
-        c_chal.incarnation.ack_owed = true ∧ c_chal.incarnation.challenge.count.val = effCount + 1) ∧
-      (c.settings.challenge_limit.val ≤ effCount →
-        c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount)) ∧
+      (paced = true → c_chal = c) ∧
+      (paced = false →
+        c_chal.incarnation.recv_cold.invalid_ack_at = c.now ∧
+        (effCount < c.settings.challenge_limit.val →
+          c_chal.incarnation.ack_owed = true ∧ c_chal.incarnation.challenge.count.val = effCount + 1) ∧
+        (c.settings.challenge_limit.val ≤ effCount →
+          c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount))) ∧
     (arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
       ok ((match c.incarnation.state with | .TimeWait => true | _ => false) &&
           (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
@@ -1819,7 +1826,8 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
         TcpProtoSpec.ReopenIsnOk a old (UInt32.ofNat row'.incarnation.send.iss.val)) := by
   have hc := owe_challenge_ack_rfc iR iM eR eM c c_chal h_chal
   have hp := plan_row_reopen_isn_rfc iR iM eR eM row row' key built built' now okFlags h_unsent h_ftw h_plan
-  refine ⟨⟨hc.2.1, hc.2.2.1⟩, may_hand_off_time_wait_rfc iR iM eR eM c seg offers, hp⟩
+  exact ⟨⟨hc.1, fun hnp => let h := hc.2.1 hnp; ⟨h.1, h.2.2.1, h.2.2.2⟩⟩,
+    may_hand_off_time_wait_rfc iR iM eR eM c seg offers, hp⟩
 
 /-! ## Decision 4: TCP Timestamps toggle & negotiation (RFC 7323 §3.2)
 
