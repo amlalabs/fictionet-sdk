@@ -157,7 +157,8 @@ theorem arrive_open_syn_of_run {row r : conn.Conn B E} {seg : arrive.Seg}
   cases run with
   | listen received back listen =>
     refine Library.bind_eq_ok.mpr ⟨_, back, ?_⟩
-    simpa [received, synReceived] using listen
+    have state : synReceived row.incarnation.state = true := by simp [received, synReceived]
+    simpa only [state, Bool.and_self, ↓reduceIte] using listen
   | synRcvdChallenge _ stays challenge =>
     refine Library.bind_eq_ok.mpr ⟨_, stays, ?_⟩
     simpa only [Bool.and_false, Bool.false_eq_true, ↓reduceIte] using
