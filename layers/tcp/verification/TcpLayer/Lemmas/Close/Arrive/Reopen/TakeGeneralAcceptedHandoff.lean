@@ -30,6 +30,9 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
     (ce : Bool) (clock : U64) (previous next closed prepared accepted : conn.Conn B E) : Prop where
   native : TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock (.Row listener) final
   distinct : listener ≠ donor
+  donor_end : conn.Conn.end_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst previous = ok closed
   donor_read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows donor =
     ok (some closed)
   donor_closed : closed.incarnation.state = .Closed
@@ -38,6 +41,11 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
   donor_generation : closed.generation = previous.generation
   listener_read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows listener =
     ok (some accepted)
+  listener_arrives : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst next host.key decoded seg bytes net
+    decoded.fields.source_port decoded.fields.destination_port ce next.settings.offer_timestamps clock =
+      ok (.None, prepared)
   listener_state : accepted.incarnation.state = .SynReceived
   listener_generation : accepted.generation = next.generation
   listener_inherits : accepted.reopen = { from_tw := true, prev_max := previous.incarnation.send.max }
@@ -51,7 +59,7 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
   unchanged : ∀ other, other ≠ donor → other ≠ listener →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows other =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows other
-  reports : final.reports_owed = true
+  host_frame : final = { host with rows := final.rows, reports_owed := true }
 
 /-- The host selects the listener using its Timestamp offer and its send-room
 check. The two reads still refer to the rows before the donor closes. -/
@@ -185,19 +193,21 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   refine ⟨closed, receiver, final, {
     native := ?_
     distinct := distinct
+    donor_end := ended
     donor_read := ?_
     donor_closed := closedState
     donor_report := closedReport
     donor_pending := closedPending
     donor_generation := closedGeneration
     listener_read := ?_
+    listener_arrives := arrival
     listener_state := receiverState
     listener_generation := acceptedGeneration
     listener_inherits := rfl
     listener_refresh := refresh
     count := ?_
     unchanged := ?_
-    reports := ?_ }⟩
+    host_frame := ?_ }⟩
   · exact .taken routed view (by simpa only [TcpLayerTakeGeneral.handoffSlot] using room)
       (.live rfl editDonor ended)
       (.live editListener arrival (.synRecv _ rfl acceptedState refresh) fields (.none rfl))
