@@ -27,6 +27,10 @@ def openedPassive (row : conn.Conn B E) : Bool :=
   | .Active => false
   | .Passive => true
 
+theorem openedPassive_iff (row : conn.Conn B E) :
+    openedPassive row = true ↔ row.incarnation.opened = .Passive := by
+  cases role : row.incarnation.opened <;> simp [openedPassive, role]
+
 /-- Whether no FIN is queued or sent: the user has not called CLOSE. -/
 def noFin (row : conn.Conn B E) : Bool :=
   match row.incarnation.send.fin with

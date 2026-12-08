@@ -354,10 +354,7 @@ theorem tsForNewAt_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : Lis
 theorem firstMatchingListener_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) (pair : Lookup.Pair Address) :
     firstMatchingListener cs (pre ++ [he] ++ post) pair = firstMatchingListener cs (pre ++ post) pair := by
-  unfold firstMatchingListener matchingListeners
-  rw [names_insert_non_conn pre post he hnc]
-  congr 1
-  apply List.filter_congr
+  apply firstMatchingListener_congr_prefix (names_insert_non_conn pre post he hnc)
   intro nm _
   rw [recordAt_insert_non_conn cs pre post he hnc nm]
 

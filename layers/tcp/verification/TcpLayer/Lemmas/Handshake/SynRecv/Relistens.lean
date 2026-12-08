@@ -63,10 +63,8 @@ theorem hard_icmp_role_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
       TcpLayerReturnsToListen.returnsToListen row := by
   obtain ⟨_, _, _, _, _, _, _, _, _, opened⟩ := matched.settings_sync
   rw [opened, closeRequestedIn_of_row matched live wire]
-  unfold TcpLayerReturnsToListen.returnsToListen TcpLayerReturnsToListen.openedPassive
-  have same : row.opened = row.incarnation.opened := rfl
-  rw [same]
-  cases row.incarnation.opened <;> cases TcpLayerReturnsToListen.noFin row <;> rfl
+  change (TcpLayerReturnsToListen.openedPassive row && !(!TcpLayerReturnsToListen.noFin row)) = _
+  simp only [Bool.not_not, TcpLayerReturnsToListen.returnsToListen]
 
 /-- A native SYN-RECEIVED row relistens exactly when it was opened
 passively and has no FIN queued or sent. -/
@@ -79,15 +77,8 @@ theorem relistens_of_row (matched : RowMatchesInc lwB lwE l nm row inc)
     rw [matched.phase_eq]; unfold rowPhase; rw [synRcvd]
   have passive := matched.syn_recv_passive synRcvd
   have closed := closeRequestedIn_of_row matched live wire
-  have opened : passiveOpen inc.proto = TcpLayerReturnsToListen.openedPassive row := by
-    unfold TcpLayerReturnsToListen.openedPassive
-    cases op : row.incarnation.opened with
-    | Active =>
-      exact Bool.eq_false_iff.mpr (fun isPassive => by
-        have applied : row.incarnation.opened = .Passive := passive.mp isPassive
-        rw [op] at applied
-        cases applied)
-    | Passive => exact passive.mpr op
+  have opened : passiveOpen inc.proto = TcpLayerReturnsToListen.openedPassive row :=
+    Bool.eq_iff_iff.mpr (passive.trans (TcpLayerReturnsToListen.openedPassive_iff row).symm)
   simp [relistens, synReceived, matched.syn_recv_reopen_log synRcvd, closed, opened,
     TcpLayerReturnsToListen.returnsToListen]
 

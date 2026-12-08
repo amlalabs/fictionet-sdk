@@ -1970,15 +1970,23 @@ theorem hostIdxOfSub_lt (nm : Nat) :
     obtain ⟨r, hr, rfl⟩ := h
     exact Nat.succ_lt_succ (hostIdxOfSub_lt nm rest k r hr)
 
+theorem firstMatchingListener_congr_prefix {cs₁ cs₂ : Nat → List (Inc Message)}
+    {before after : List (HostEv Message)} {pair : Pair Address}
+    (sameNames : names before = names after)
+    (listening : ∀ n ∈ names after, (recordAt cs₁ before n).listening = (recordAt cs₂ after n).listening) :
+    firstMatchingListener cs₁ before pair = firstMatchingListener cs₂ after pair := by
+  unfold firstMatchingListener matchingListeners
+  rw [sameNames]
+  congr 1
+  apply List.filter_congr
+  intro n named
+  rw [listening n (List.mem_eraseDups.mp named)]
+
 theorem firstMatchingListener_congr {cs₁ cs₂ : Nat → List (Inc Message)}
     {pre : List (HostEv Message)} {pair : Pair Address}
     (hrec : ∀ n ∈ names pre, (recordAt cs₁ pre n).listening = (recordAt cs₂ pre n).listening) :
-    firstMatchingListener cs₁ pre pair = firstMatchingListener cs₂ pre pair := by
-  unfold firstMatchingListener matchingListeners
-  congr 1
-  apply List.filter_congr
-  intro n hn
-  rw [hrec n (List.mem_eraseDups.mp hn)]
+    firstMatchingListener cs₁ pre pair = firstMatchingListener cs₂ pre pair :=
+  firstMatchingListener_congr_prefix rfl hrec
 
 theorem hostOfferAtOffset_append_congr {log suf : List (HostEv Message)}
     {cs₁ cs₂ : Nat → List (Inc Message)} {nm prior : Nat}
@@ -3241,11 +3249,7 @@ theorem recReads_reincarnate_ok_sub {log suf : List (HostEv Message)}
     have hok_c'_full : c'.Ok cfgOf secret tolPpm cfg s_old (hostHandedOff (log ++ suf) cs' nm c') :=
       incOk_replace_handedOff_extendLast (tail' := [d]) hcs hcs'
         (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hd_own)
-        hflat hcar hag hpair hown hok_old hok_c' hcomp
-        (fun j n x t _ outside got closes _ => by
-          rw [List.getElem?_append_right outside] at got
-          exact (hno_ho n x t (List.mem_of_getElem? got) closes).elim)
-        htw_cur hrec_l
+        hflat hcar hag hpair hown hok_old hok_c' hcomp hno_init htw_cur hrec_l
     have hisn_u : IsnClockDrivenOkWith (hostHandedOff (log ++ suf) cs' nm u) net (cfgOf secret)
         u.agreed (entries u.log) u.start.isReopened := by
       intro hf
@@ -3288,11 +3292,7 @@ theorem recReads_reincarnate_ok_sub {log suf : List (HostEv Message)}
   · rcases List.mem_cons.mp hu_tail with rfl | hu_tail'
     · have hok_c'_ho := incOk_replace_handedOff_extendLast (tail' := [d]) hcs hcs'
         (fun x hx => by simp only [List.mem_singleton] at hx; subst hx; exact hd_own)
-        hflat hcar hag hpair hown hok_old hok_c' hcomp
-        (fun j n x t _ outside got closes _ => by
-          rw [List.getElem?_append_right outside] at got
-          exact (hno_ho n x t (List.mem_of_getElem? got) closes).elim)
-        htw_cur hrec_l
+        hflat hcar hag hpair hown hok_old hok_c' hcomp hno_init htw_cur hrec_l
       obtain ⟨net0, hnet0, hev0, htr0⟩ := hok_c'_ho
       refine ⟨net0, hnet0, hev0, htr0.replace_timestampOfferOk ?_⟩
       refine ⟨htr0.timestampOfferOk.1, fun i x m hget hcond => ?_⟩
