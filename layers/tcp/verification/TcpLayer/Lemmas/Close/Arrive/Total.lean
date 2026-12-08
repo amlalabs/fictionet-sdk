@@ -181,19 +181,20 @@ theorem arrive_open_general_with_sync_total_spec
 /-- Synchronized open receive through the general path when header prediction is inapplicable. -/
 theorem arrive_open_with_sync_general_total_spec
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (bytes : Slice U8) (ends : conn.Ends) (ce : Bool) (now : U64)
+    (seg : arrive.Seg) (bytes : Slice U8) (ce twOffers : Bool)
     (state : SyncState c.state) (wf : SlotWf laws config last l nm c) (sound : ColdMaskSound c)
     (general : c.state ≠ .Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true)
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535) :
     ∃ next, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ends ce now = ok (.None, next) := by
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ce twOffers = ok (.None, next) := by
   have notTimeWait : c.state ≠ .TimeWait := by
     rcases state with st | st | st | st | st | st <;> simp [st]
-  have noReopen := TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state c seg notTimeWait
+  have noReopen := TcpLayerTier1.timeWaitDonorDiscards_of_scope_false (offers := twOffers)
+    (TcpLayerTopCloseArriveSpec.reopenTwScope_false_of_state c seg notTimeWait)
   have route := arrive_open_with_reduce_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ends ce now noReopen general state.not_syn
+    mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ce twOffers noReopen general state.not_syn
   dsimp only at route
   rw [route]
   exact arrive_open_general_with_sync_total_spec c seg bytes _ _ _ state wf sound fit text

@@ -635,13 +635,13 @@ theorem arrive_open_options_advancing_ack_with_backed_fin
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c final : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {bytes : Slice U8}
-    {ends : conn.Ends} {ce : Bool} {now : U64} {reply : arrive.Reply} {ack : U64}
+    {ce twOffers : Bool} {reply : arrive.Reply} {ack : U64}
     (env : OpenEnv lwB lwE c a p rs) (established : c.state = .Established)
     (backed : ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
       held.2 = c.recv_cold.early_fin.val)
     (lift : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val)
-    (run : arrive.Conn.arrive_open_with iR iM eR eM c decoded sg bytes ends ce now =
+    (run : arrive.Conn.arrive_open_with iR iM eR eM c decoded sg bytes ce twOffers =
       ok (reply, final)) :
     ∃ sacks sackLen marked afterAck,
       arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked = ok (reply, final) ∧
@@ -652,7 +652,7 @@ theorem arrive_open_options_advancing_ack_with_backed_fin
   have notSynReceived : c.state ≠ .SynReceived := by
     rw [established]
     exact conn.State.noConfusion
-  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded sg bytes ends ce now
+  rw [TcpLayerTopDataGeneralRowWith.arrive_open_with_open_spec _ _ _ _ c decoded sg bytes ce twOffers
     notWaiting (.inl notSynReceived)] at run
   have selected : ∃ sacks sackLen marked,
       arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sacks sackLen marked = ok (reply, final) ∧
