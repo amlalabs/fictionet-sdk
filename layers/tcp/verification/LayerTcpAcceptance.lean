@@ -738,12 +738,6 @@ theorem plan_T : output.Conn.plan asRef asMut asRefRuns asMutRuns rowT = ok (.Se
         (.owed (by simp [rowT, rowA]) (by simp [TcpEffect.BeforeSync, rowT])))
       (TcpEffect.segment_or_nothing_eq _))
 
-theorem sat_sub_val (a b : U64) : (core.num.U64.saturating_sub a b).val = a.val - b.val := by
-  obtain ⟨r, hr, hv⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.sub0_spec a b)
-  rw [TcpEffect.sub0_eq] at hr
-  rw [← TcpLayerArrive.ok_inj hr] at hv
-  exact hv
-
 theorem window_offered_near_limit_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run))
     (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (room : U64)
@@ -783,7 +777,7 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       rw [hstep, bind_ok]
       have hkept_val : (core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next).val =
           c.incarnation.recv.edge.val - c.incarnation.recv.next.val :=
-        sat_sub_val c.incarnation.recv.edge c.incarnation.recv.next
+        RttProofs.saturating_sub_u64_val c.incarnation.recv.edge c.incarnation.recv.next
       have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
         rw [UScalar.max_def]; simp [UScalarTy.numBits]
       have hu64 : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
@@ -1673,7 +1667,7 @@ theorem sat_add_u64_eq (a b c : U64) (h : min 18446744073709551615 (a.val + b.va
 theorem sat_sub_u64_eq (a b c : U64) (h : a.val - b.val = c.val) :
     core.num.U64.saturating_sub a b = c := by
   apply UScalar.eq_of_val_eq
-  rw [sat_sub_val]; exact h
+  rw [RttProofs.saturating_sub_u64_val]; exact h
 
 /-- `seq.sub0` on numbers. -/
 theorem sub0_lit {a b prev : U64} (h : a.val - b.val = prev.val) : seq.sub0 a b = ok prev := by
