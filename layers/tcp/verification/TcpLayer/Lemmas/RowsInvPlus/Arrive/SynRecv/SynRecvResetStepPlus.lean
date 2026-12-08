@@ -206,7 +206,7 @@ theorem synRecv_connRst_step_plus
     hmatch0.path_room
     (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
     hchallenge hrecv hact (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hfits
-    hretRoute hdispatch hhold hmore_loc hipf
+    hretRoute hdispatch hhold hmore_loc hipf hRows.handOffs_complete
   rw [← htx_eq] at hR'0 hno' hproto2
   have hrn : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.rcvNxt = rs.next := by
     intro rs hrs

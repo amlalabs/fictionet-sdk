@@ -232,11 +232,12 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
       (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)
       (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
-(ordinary := by
-  intro n tag u member impossible
-  have hm : HostEv.conn n tag ∈ [HostEv.conn nm tag0] := member
+      (ordinary := by
+        intro n x u member impossible
+        have hm : HostEv.conn n x ∈ [HostEv.conn nm tag] := member
         obtain same := List.mem_singleton.mp hm
         obtain rfl := (HostEv.conn.inj same).2
+        dsimp only [tag, release] at impossible
         cases impossible)
       (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [g1]; exact notTimeWait))
       hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5)
@@ -299,7 +300,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp
         have clockInv := hRel.clock_inv
         have oldRecord := hR.1 nm hnm
-        have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
+        have hok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+            (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
           oldRecord.2.2.2.2.2.2.2.2 inc hinc_mem
         have timeOrder : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val := by
           rw [← hnow]
@@ -336,7 +338,10 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
             (fun ev eq => by dsimp only [release] at eq; cases eq) (fun _ eq => by dsimp only [release] at eq; cases eq)
             ⟨(fun _ _ eq => by dsimp only [release] at eq; cases eq), (fun _ _ eq => by dsimp only [release] at eq; cases eq), (fun _ _ eq => by dsimp only [release] at eq; cases eq)⟩
             (fun hend => by change ended inc'.proto = true at hend; rw [hpr, hmI.not_ended] at hend; cases hend)
-            hok'
+            hRows.handOffs_complete
+            (fun _ eq => by dsimp only [release] at eq; cases eq)
+            (TcpLayerTopRecoverable.incOk_snoc_no_receive hR hnm hcs tag
+              (by intro rx more; simp [tag, release, entries]) hRows.handOffs_complete hok')
         obtain ⟨net, _, _, trace⟩ := hok
         have hclean := cong_clean_of_row hmI (bounds hftI).1 hunaI
           (by rw [keptIdleFields.send]; exact maxWindow) trace

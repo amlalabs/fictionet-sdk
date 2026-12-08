@@ -249,13 +249,14 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
 /-- Record release of the ECN hold while the first handoff is still deferred. -/
 theorem ecn_hold_released_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {inc : Inc Msg} {now : U64}
-    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened)
     (timeOrder : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ now.val)
     (deadline : EcnPacingDeadline tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val) :
     let released := extendLast inc (.entry (.ecnHoldReleased now.val))
-    released.Ok cfgOf secret 0 tcpEndpointConfig ∧
+    released.Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries released.log) inc.start.isReopened := by
   dsimp only

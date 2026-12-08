@@ -34,7 +34,8 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (he : IsTimerOrAdvice e)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hnp : NoPendingEndpointObligations cfg a tr reopened)
     (htime : ∀ x ∈ tr, x.time ≤ e.time)
     (hEce_new : ∀ t, e.ecnHoldExpiry? = some t →
@@ -45,7 +46,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
           e'.ecnHoldExpiry? = none) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed := by
   have hproj : proj (tr ++ [e]) = proj tr := proj_snoc_none tr e (isTimerOrAdvice_event?_none he)
   have hnr : e.isReaction = false := isTimerOrAdvice_isReaction_false he
   rcases htr with
@@ -666,8 +667,8 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
           by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlti)]; exact hr1,
           by rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hltk)]; exact hr2⟩
   -- 44. ReportSoundOk
-  · refine ⟨?_, timestampOfferOk_snoc (fun s n hs => ta_ne_sent he s n hs |>.elim)
-      (fun x m hr _ => ta_ne_received he x m hr |>.elim) hTsOffer,
+  · refine ⟨?_, timestampOfferOkWith_snoc (fun s n hs => ta_ne_sent he s n hs |>.elim)
+      (fun x m hr => ta_ne_received he x m hr |>.elim) hTsOffer,
       hChallenge.snoc_nonReceive (ta_ne_received he),
       ⟨hIsn.1.snoc_nonSend (ta_ne_sent he),
         hIsn.2.snoc (fun t => ta_ne_wire he (.closed t .orphanExpired))⟩⟩

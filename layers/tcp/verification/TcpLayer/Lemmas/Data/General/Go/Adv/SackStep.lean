@@ -524,7 +524,7 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     unfold TcpLayerTopDataGeneralGoAdvCongCc.entryReaction
     rw [hc'una, hc'cong]; rfl
   rw [hexit, hburst, hsplitRs]
-  intro htr hnp
+  intro offer handed htr hnp
   -- the log after the receive and its burst
   have hTneu : ∀ e ∈ (headEs t optRtt optUrg ++ [Entry.congestion t pcX] : List (Entry Msg)), Neutral e := by
     intro e he
