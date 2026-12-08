@@ -390,7 +390,7 @@ private theorem hostIdxOfSub_insert_non_conn (nm : Nat) (pre post : List (HostEv
     | .conn n _ =>
       cases k <;> by_cases same : n = nm <;>
         simp only [List.cons_append, List.length_cons, hostIdxOfSub, same, ↓reduceIte,
-          Option.map_some, Nat.zero_lt_succ] <;> first | rfl | apply next
+          Option.map_some, Nat.zero_lt_succ] <;> apply next
     | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. =>
       simpa only [List.cons_append, List.length_cons, hostIdxOfSub] using next k
 
@@ -424,7 +424,7 @@ theorem hostStaleOffer_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post :
           have insertedLen : (pre ++ [he]).length ≤ i + 1 := by simp; omega
           rw [List.take_append, List.take_of_length_le insertedLen,
             List.take_append, List.take_of_length_le preLen]
-          have offset : i + 1 - (pre ++ [he]).length = i - pre.length := by simp; omega
+          have offset : i + 1 - (pre ++ [he]).length = i - pre.length := by simp
           rw [offset, firstMatchingListener_insert_non_conn cs pre _ he hnc]
           congr 1
           funext n
