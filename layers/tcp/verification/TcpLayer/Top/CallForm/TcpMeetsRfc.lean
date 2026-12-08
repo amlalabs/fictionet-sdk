@@ -516,7 +516,7 @@ private theorem hostFinished_of_noConn {Secret : Type}
   refine ⟨fun _ => [], ⟨(fun nm hm => by rw [hnames] at hm; cases hm), ?_⟩,
     ⟨(fun nm hm => by rw [hnames] at hm; cases hm),
      (fun nm hm => by rw [hnames] at hm; cases hm)⟩⟩
-  refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, pairwise_toHostLog hnc hnd⟩
+  refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, pairwise_toHostLog hnc hnd, ?_⟩
   · intro i e hi
     have hmem : e ∈ TcpProtoSpec.HostCalls.toHostLog l := List.mem_of_getElem? hi
     obtain ⟨hne, hok⟩ := hnc e hmem
@@ -538,6 +538,8 @@ private theorem hostFinished_of_noConn {Secret : Type}
     exact (hnc _ hmem).1.elim
   · intro nm hm
     rw [hnames] at hm; cases hm
+  · intro i nm x _ found
+    exact (hnc _ (List.mem_of_getElem? found)).1.elim
 
 /-! ## The top theorem -/
 

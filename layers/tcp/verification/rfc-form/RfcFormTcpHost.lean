@@ -2472,7 +2472,7 @@ theorem hostHandedOff_listen_prefix {log : List (HostEv Message)} {cs : Nat → 
       ended (proj (entries pre)) = false ∧
         phase c.agreed (proj (entries pre)) = .start ∧ listens pre = true := by
   obtain ⟨nonempty, every⟩ := hostHandedOff_eq_true_iff.mp handed
-  obtain ⟨prior, member⟩ := List.exists_mem_of_ne_nil nonempty
+  obtain ⟨prior, member⟩ := List.exists_mem_of_ne_nil (incPriorLens (cs nm) c) nonempty
   obtain ⟨_, _, _, _, _, _, y, r, m, k, _, _, _, _, _, _, _, receives, _, _, _, process, _, _,
     within, own, pre, before, active, starting, listening⟩ :=
     hostHandedOffAtOffset_eq_true_iff.mp (every prior member)

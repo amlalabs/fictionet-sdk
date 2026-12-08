@@ -207,17 +207,7 @@ theorem entries_time_le_of_hostReads {Secret : Type} {cfgOf : Secret → LocalCo
               simpa [Entry.time, Event.time, ht1] using hx'_t
           | resumed =>
             rw [hds] at hfol
-            obtain ⟨b_c, hb_eq, hcar_d, -⟩ := hfol
-            cases b? with
-            | none => simp at hb_eq
-            | some b =>
-              simp only [Option.map_some, Option.some.injEq] at hb_eq
-              subst hb_eq
-              rw [hcar_d, resumeCarried, entries_append, List.mem_append] at hx
-              rcases hx with hx | hx
-              · exact hb b rfl x (entries_mem_mono (fun _ he => List.mem_of_mem_dropLast he) hx)
-              · exact ha_log x (entries_mem_mono
-                  (fun e he => List.mem_append_right a.carried he) (mem_entries_settingsCarried hx))
+            exact hfol.elim
   exact hgo none (cs nm) (fun _ h => by cases h) (fun _ h => h) hL hRe
     (fun a r heq x hx => by rw [hcs] at heq; cases heq; rw [hcar0] at hx; cases hx)
 
