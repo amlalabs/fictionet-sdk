@@ -246,7 +246,6 @@ theorem rel_of_slot_update_in_cs_plus
       TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed at_ row')
     (hrec_new : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
-    (kept : ReopenKept row row')
     (arming : OrphanDeadlineRead (cs (slotRecordId at_ row)) row →
       OrphanDeadlineRead (cs (slotRecordId at_ row)) row')
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
@@ -422,7 +421,7 @@ theorem rel_of_slot_update_in_cs_plus
     refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hRows.2 hup hslot (fun _ _ => rfl) ?_
     intro old
     rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
-    exact old.of_kept kept (fun inc last => hrec_new inc last) arming
+    exact old.of_kept (fun inc last => hrec_new inc last) arming
   exact ⟨hRel.kept, hClk', hQ', ⟨cs, hR, ⟨hRows', hRec'⟩, hnb', hdue'⟩,
     hRel.no_wire_close, hRel.no_rtt_cleared, hRel.open_first⟩
 
