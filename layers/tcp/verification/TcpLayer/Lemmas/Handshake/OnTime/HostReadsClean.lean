@@ -62,9 +62,9 @@ theorem hostReads_clean {Secret M : Type}
   · intro nm hnm
     have unchanged := keptName nm hnm
     have stale := recReads_congr_staleOffer (s₂ := hostStaleOffer log cs' nm) (fun _ _ _ _ _ _ _ =>
-      hostStaleOffer_congr unchanged.symm (fun i _ name named => by
-        have same := keptName name (mem_names_take named)
-        exact ⟨congrArg (·.listening) (hrec_mem i name (mem_names_take named)).symm,
+      hostStaleOffer_congr unchanged.symm (fun i _ recordId named => by
+        have same := keptName recordId (mem_names_take named)
+        exact ⟨congrArg (·.listening) (hrec_mem i recordId (mem_names_take named)).symm,
           by simp only [tsForNewAt, same]⟩)) (hrecs nm hnm)
     rw [unchanged]
     refine recReads_replace_handedOff (fun c member cleared => ?_) stale

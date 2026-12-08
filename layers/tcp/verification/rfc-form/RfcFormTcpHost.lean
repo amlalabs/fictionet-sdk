@@ -2000,9 +2000,9 @@ theorem firstMatchingListener_congr {cs₁ cs₂ : Nat → List (Inc Message)}
 
 theorem hostOfferAtOffset_congr {log : List (HostEv Message)}
     {cs₁ cs₂ : Nat → List (Inc Message)} {nm prior : Nat} {c : Inc Message} {entryIdx : Nat}
-    (records : ∀ i, i < log.length → ∀ name ∈ names (log.take i),
-      (recordAt cs₁ (log.take i) name).listening = (recordAt cs₂ (log.take i) name).listening ∧
-      tsForNewAt cs₁ (log.take i) name = tsForNewAt cs₂ (log.take i) name) :
+    (records : ∀ i, i < log.length → ∀ recordId ∈ names (log.take i),
+      (recordAt cs₁ (log.take i) recordId).listening = (recordAt cs₂ (log.take i) recordId).listening ∧
+      tsForNewAt cs₁ (log.take i) recordId = tsForNewAt cs₂ (log.take i) recordId) :
     hostOfferAtOffset log cs₁ nm prior c entryIdx = hostOfferAtOffset log cs₂ nm prior c entryIdx := by
   unfold hostOfferAtOffset
   dsimp only
@@ -2017,21 +2017,21 @@ theorem hostOfferAtOffset_congr {log : List (HostEv Message)}
       | some i =>
         dsimp only
         have bound := hostIdxOfSub_lt nm log _ i atHost
-        rw [firstMatchingListener_congr (fun name named => (records i bound name named).1)]
+        rw [firstMatchingListener_congr (fun recordId named => (records i bound recordId named).1)]
         cases selected : firstMatchingListener cs₂ (log.take i) c.pair with
         | none => rfl
-        | some name =>
-          have listed := pickMin_mem _ name selected
+        | some recordId =>
+          have listed := pickMin_mem _ recordId selected
           unfold matchingListeners at listed
           have named := List.mem_eraseDups.mp (List.mem_filter.mp listed).1
-          simp only [Option.map_some, (records i bound name named).2]
+          simp only [Option.map_some, (records i bound recordId named).2]
 
 theorem hostStaleOffer_congr {log : List (HostEv Message)}
     {cs₁ cs₂ : Nat → List (Inc Message)} {nm : Nat} {c : Inc Message} {entryIdx : Nat}
     (own : cs₁ nm = cs₂ nm)
-    (records : ∀ i, i < log.length → ∀ name ∈ names (log.take i),
-      (recordAt cs₁ (log.take i) name).listening = (recordAt cs₂ (log.take i) name).listening ∧
-      tsForNewAt cs₁ (log.take i) name = tsForNewAt cs₂ (log.take i) name) :
+    (records : ∀ i, i < log.length → ∀ recordId ∈ names (log.take i),
+      (recordAt cs₁ (log.take i) recordId).listening = (recordAt cs₂ (log.take i) recordId).listening ∧
+      tsForNewAt cs₁ (log.take i) recordId = tsForNewAt cs₂ (log.take i) recordId) :
     hostStaleOffer log cs₁ nm c entryIdx = hostStaleOffer log cs₂ nm c entryIdx := by
   unfold hostStaleOffer
   rw [own]

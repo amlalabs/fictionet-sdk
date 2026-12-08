@@ -40,7 +40,9 @@ theorem ActiveRowInc.latest (active : ActiveRowInc mem laws s cs l i row inc) :
     (cs (slotRecordId i row)).getLast? = some inc := active.2.2.1
 
 theorem ActiveRowInc.matched (active : ActiveRowInc mem laws s cs l i row inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc := active.2.2.2
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc := by
+  obtain ⟨_, _, _, matched⟩ := active
+  exact matched
 
 theorem ActiveRowInc.in_names (active : ActiveRowInc mem laws s cs l i row inc) :
     slotRecordId i row ∈ names (toHostLog l) := active.matched.in_names
