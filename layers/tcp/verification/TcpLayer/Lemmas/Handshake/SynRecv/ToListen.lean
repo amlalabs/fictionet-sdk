@@ -106,8 +106,8 @@ theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → 
     (passive : listens listenLog = true) :
     let close : Tagged M := ⟨some previous.pair, none, .entry (.wire (.closed syn.t .handOff))⟩
     let receive : Tagged M := ⟨some previous.pair, none, .entry (.received syn more)⟩
-    Nonempty (HostHandoffAtOffset (log ++ [.conn donor close, .conn listener receive])
-      cs listener prior connection) := by
+    ∃ receipt : HostHandoffAtOffset (log ++ [.conn donor close, .conn listener receive])
+      cs listener prior connection, receipt.index = log.length := by
   dsimp only
   refine ⟨{
     index := log.length
@@ -140,10 +140,27 @@ theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → 
     listenerCurrent := listenerCurrent
     listenerLive := live
     listenerStart := start
-    listenerPassivelyOpen := passive }⟩
+    listenerPassivelyOpen := passive }, rfl⟩
   rw [List.take_append, List.take_of_length_le (Nat.le_add_right _ _),
     Nat.add_sub_cancel_left, Uniq.subLog_append]
   simpa [subLog, distinct] using offset
+
+/-- A receipt at the last incarnation's sole offset supplies its host
+handoff observation. -/
+theorem handoff_listener_observation {M : Type} {log : List (HostEv M)}
+    {cs : Nat → List (Inc M)} {listener : Nat} {pre : List (Inc M)} {connection : Inc M}
+    (history : cs listener = pre ++ [connection]) (new : connection ∉ pre)
+    (receipt : HostHandoffAtOffset log cs listener
+      (pre.foldl (fun n c => n + c.own.length) 0) connection) :
+    hostHandedOff log cs listener connection = true := by
+  apply hostHandedOff_eq_true_iff.mpr
+  have offsets := congrArg (fun xs => incPriorLens xs connection) history |>.trans
+    (incPriorLens_last_of_not_mem new)
+  refine ⟨by rw [offsets]; simp, fun offset member => ?_⟩
+  rw [offsets] at member
+  have same := List.mem_singleton.mp member
+  subst offset
+  exact hostHandedOffAtOffset_receipt.mpr ⟨receipt⟩
 
 private theorem hostHandedOff_listen_prefix {M : Type} {log : List (HostEv M)}
     {cs : Nat → List (Inc M)} {nm : Nat} {c : Inc M}

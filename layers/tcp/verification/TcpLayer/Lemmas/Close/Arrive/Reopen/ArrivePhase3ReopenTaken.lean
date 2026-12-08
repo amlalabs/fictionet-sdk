@@ -81,6 +81,7 @@ import TcpLayer.Effect.Conn.KarnRttOff
 import TcpLayer.Effect.Conn.RecvColdEmpty
 import TcpLayer.Effect.Conn.SendColdEmpty
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Step.Timers.Tick.Row.TimeWaitDueIffRfc
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1212,27 +1213,15 @@ theorem arrive_phase3_reopen_taken
     have := hrmi.state_sync h4t; rw [htw] at this; exact this.2.2.1
   have htw_lt : x_reop.t < twAnchor inc.agreed inc.proto + 2 * mslMs := by
     rw [hxt]
-    obtain ⟨htw_ex, hfar_ex⟩ := hNb.time_wait_exact i row inc hact htw
-    have hntw := hnot_tw1
-    unfold isTimeWaitDue at hntw
-    rw [htw] at hntw
-    simp only [Bool.true_and, Bool.or_eq_false_iff, Bool.and_eq_false_iff, decide_eq_false_iff_not] at hntw
-    have hnow_le : now1.val ≤ seq.FAR.val := by
-      have hfar_v : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-      have hb := now1.hBounds; change now1.val < 2 ^ 64 at hb; omega
-    by_cases hlt : twAnchor inc.agreed inc.proto + 2 * mslMs < seq.FAR.val
-    · have h1 : row.timers.time_wait.val = twAnchor inc.agreed inc.proto + 2 * mslMs := by
-        rw [htw_ex, Nat.min_eq_left (Nat.le_of_lt hlt)]
-      rcases hntw.1 with hge | hgt
-      · rw [h1] at hge; exact absurd hlt hge
-      · rw [h1] at hgt; exact Nat.lt_of_not_ge hgt
-    · by_cases heq : twAnchor inc.agreed inc.proto + 2 * mslMs = seq.FAR.val
-      · have htf : row.tw_at_far = true := by rw [hfar_ex, heq]; simp
-        rcases hntw.2 with hne | hff
-        · have hne_v : now1.val ≠ seq.FAR.val := fun e => hne (UScalar.eq_of_val_eq e)
-          exact heq ▸ Nat.lt_of_le_of_ne hnow_le hne_v
-        · rw [htf] at hff; cases hff
-      · exact Nat.lt_of_le_of_lt hnow_le (Nat.lt_of_le_of_ne (Nat.le_of_not_lt hlt) (Ne.symm heq))
+    obtain ⟨due, native, meaning⟩ := TcpLayerTopTimersTickRow.time_wait_due_iff_rfc
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row now1 inc.agreed inc.proto (hNb.time_wait_exact i row inc hact)
+    have nativeQuiet : due = false := by
+      rw [TcpLayerTopCloseSpec.time_wait_due_spec, hnot_tw1] at native
+      exact Result.ok_injective native.symm
+    exact Nat.lt_of_not_ge (fun expired => Bool.false_ne_true (nativeQuiet.symm.trans
+      (meaning.mpr ⟨htw, expired⟩)))
   have hm_loc : m.localAddress = net'.localAddress := by
     show toAddr dst = net'.localAddress
     rw [← hloc_a]
