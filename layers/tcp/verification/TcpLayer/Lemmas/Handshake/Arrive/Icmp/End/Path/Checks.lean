@@ -651,33 +651,12 @@ theorem path_reduction_row_checks
     have wasReopened : row.reopen.from_tw = true := by
       rw [rowShape] at reopened
       exact reopened
-    obtain ⟨state, start, saved, pre, previous, savedRead, history, body, bodySeat⟩ :=
+    obtain ⟨state, start, seat⟩ :=
       pathRows.reopen_saved_sync at_ row incPath
         (TcpLayerTopFrameHost.active_before step selectedLive) wasReopened
-    have earlierRecords : init = pre ++ [previous] := by
-      have same : init ++ [incPath] = (pre ++ [previous]) ++ [incPath] := by
-        rw [← step.cs_nm, history]
-        simp
-      exact List.append_cancel_right same
-    have recordId := TcpLayerTopFrameHost.recordId_eq step
-    refine ⟨by rw [rowShape]; exact state,
-      by rw [step.start_eq]; exact start,
-      saved, pre, previous, by rw [rowShape]; exact savedRead, ?_, ?_, by rw [rowShape]; exact bodySeat⟩
-    · rw [recordId, step.cs'_nm, earlierRecords, List.append_assoc]
-      rfl
-    · obtain ⟨nag, cubic, r2, user, alive, interval, reports, tos, ttl, _⟩ :=
-        postMatch.settings_sync
-      obtain ⟨nag0, cubic0, r20, user0, alive0, interval0, reports0, tos0, ttl0, _⟩ :=
-        matchedPath.settings_sync
-      rw [rowShape] at nag cubic r2 user alive interval reports tos ttl
-      rw [rowShape]
-      unfold TcpLayerTopTimersTickSlot.ReopenBody at body ⊢
-      dsimp only at body ⊢
-      rw [step.pair_eq, nag.trans nag0.symm, cubic.trans cubic0.symm,
-        r2.trans r20.symm, user.trans user0.symm, alive.trans alive0.symm,
-        Iff.intro (fun _ => interval0) (fun _ => interval),
-        reports.trans reports0.symm, tos.trans tos0.symm, ttl.trans ttl0.symm]
-      exact body
+    exact ⟨by rw [rowShape]; exact state,
+      by rw [rowShape]; exact start, by rw [rowShape]; exact seat⟩
+
 
 theorem path_reduction_not_before_checks
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
