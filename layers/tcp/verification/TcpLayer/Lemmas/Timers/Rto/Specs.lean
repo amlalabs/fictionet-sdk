@@ -108,8 +108,8 @@ theorem listen_again_spec {B E : Type}
         reopen := rs } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row'.incarnation.timers.wake = seq.FAR ∧
-      rs.from_tw = false := by
-  obtain ⟨rs, hrs_eq, hftw⟩ := reopenState_none_total
+      rs.from_tw = false ∧ rs.prev_max = seq.CYCLE := by
+  obtain ⟨rs, hrs_eq, previous, hftw⟩ := reopenState_none_total
   have hcm_zero : ((row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED).val &&& conn.COLD_DEFERRED.val) = 0 := by
     have hval : (row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED).val =
         (row.incarnation.cold_mask.bv &&& ~~~ conn.COLD_DEFERRED.bv).toNat := rfl
@@ -135,7 +135,7 @@ theorem listen_again_spec {B E : Type}
         incarnation.challenge := { row.incarnation.challenge with count := 0#u32 },
         incarnation.tw_at_far := false,
         recovery_exit := none,
-        reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE_eq], hftw⟩
+        reopen := rs }, hrs_eq, ?_, rfl, hcm_zero, by simp [conn.Timers.NONE_eq], hftw, previous⟩
   rw [TcpEffect.listen_again_eq, reopenState_NONE_lit, hrs_eq]
 
 theorem passive_back_to_listen_spec {B E : Type}
@@ -166,8 +166,8 @@ theorem passive_back_to_listen_spec {B E : Type}
           (UScalar.cast .U64 row.send_buffer.len) } ∧
       (row'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       row'.incarnation.timers.wake = seq.FAR ∧
-      rs.from_tw = false := by
-  obtain ⟨rs, l, noneEq, runListen, shape, deferred, wake, fromTw⟩ :=
+      rs.from_tw = false ∧ rs.prev_max = seq.CYCLE := by
+  obtain ⟨rs, l, noneEq, runListen, shape, deferred, wake, fromTw, previous⟩ :=
     listen_again_spec bR bM eR eM row
   let out := TcpLayerPassiveBackToListen.abandon l (UScalar.cast .U64 row.send_buffer.len)
   have run : arrive.Conn.passive_back_to_listen bR bM eR eM row = ok out :=
@@ -177,7 +177,7 @@ theorem passive_back_to_listen_spec {B E : Type}
       reports := TcpLayerPassiveBackToListen.abandonedReports l.reports
         (UScalar.cast .U64 row.send_buffer.len) } :=
     TcpLayerPassiveBackToListen.abandon_eq_with_reports l (UScalar.cast .U64 row.send_buffer.len)
-  refine ⟨rs, out, noneEq, run, ?_, ?_, ?_, fromTw⟩
+  refine ⟨rs, out, noneEq, run, ?_, ?_, ?_, fromTw, previous⟩
   · rw [outEq, shape]
   · rw [outEq]; exact deferred
   · rw [outEq]; exact wake

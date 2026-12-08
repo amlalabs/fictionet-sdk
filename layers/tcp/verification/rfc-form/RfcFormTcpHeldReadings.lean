@@ -1524,7 +1524,8 @@ theorem no_openActive_in_later {Secret Message : Type}
           · have hev := hv.2.2.2.2.2.2.2.2.2.2 (p, .closed t' .toListenTimeout)
               (by rw [show zs[0].proto = _ from split]; exact mem_withPrefix_split p _ [])
             have close : CloseOk zs[0].agreed p t' .toListenTimeout := hev.2.2.2.2.2.2
-            exact passive p _ split (by rw [ended_snoc]; simp) close.1 close.2
+            obtain ⟨syn, pas⟩ := relistens_phase_passive close
+            exact passive p _ split (by rw [ended_snoc]; simp) syn pas
           · have member : Event.closed t' (.hardIcmp true) ∈ zs[0].proto := by
               rw [show zs[0].proto = _ from split]; simp
             obtain inTl | ⟨y, m', bad⟩ := events_of_tl reads 0 zs[0] atM _ (closed_mem member)

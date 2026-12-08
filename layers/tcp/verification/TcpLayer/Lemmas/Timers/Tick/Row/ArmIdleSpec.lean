@@ -154,7 +154,7 @@ theorem runs_clear_spec {E : Type}
 /-! ## 3. The empty reopen state and `arrive.Conn.close_row`. -/
 
 theorem reopenState_none_total :
-    ∃ rs, conn.ReopenState.NONE = rs ∧ rs.saved = none ∧ rs.from_tw = false := by
+    ∃ rs, conn.ReopenState.NONE = rs ∧ rs.prev_max = seq.CYCLE ∧ rs.from_tw = false := by
   rewrite [conn.ReopenState.NONE_eq]
   exact ⟨_, rfl, rfl, rfl⟩
 
