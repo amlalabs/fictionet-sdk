@@ -83,6 +83,33 @@ theorem stateOf_snoc_listen_le {M : Type} {bound : conn.Bound} (init : List (Inc
     rw [hp0]
     simp [ended, phase, withPrefix, withPrefixAux, established, peerSyn, ourSyns, ourFinSeq, rxs, txs, hno_act]
 
+/-- A tag at or beyond the last incarnation's offset reads its own events. -/
+private theorem lastOwnEvent_of_subLog {M : Type} {log : List (HostEv M)} {nm k : Nat}
+    {init : List (Inc M)} {inc : Inc M} {tag : Tagged M}
+    (events : (subLog nm log).map Tagged.ev = ((init ++ [inc]).map fun c => c.own).flatten)
+    (atTag : (subLog nm log)[k]? = some tag) (after : totalOwn init ≤ k) :
+    tag.ev ∈ inc.own := by
+  have appended : (subLog nm log).map Tagged.ev = (init.map fun c => c.own).flatten ++ inc.own := by
+    simpa [List.map_append, List.flatten_append] using events
+  have atEvent : ((subLog nm log).map Tagged.ev)[k]? = some tag.ev := by
+    rw [List.getElem?_map, atTag]
+    rfl
+  rw [appended, List.getElem?_append_right (by simpa [totalOwn] using after)] at atEvent
+  exact List.mem_of_getElem? atEvent
+
+/-- A host event disallowed on the last listener incarnation belongs to an
+earlier incarnation of the same record. -/
+theorem entry_before_last_listen {M : Type} {log : List (HostEv M)} {nm i : Nat}
+    {init : List (Inc M)} {inc : Inc M} {tag : Tagged M} {entry : Entry M} {bound : conn.Bound}
+    (events : (subLog nm log).map Tagged.ev = ((init ++ [inc]).map fun c => c.own).flatten)
+    (listen : ∀ e ∈ entries inc.log, ListenEntryOk bound e)
+    (atTag : log[i]? = some (.conn nm tag)) (tagged : tag.ev = .entry entry)
+    (disallowed : ¬ ListenEntryOk bound entry) :
+    (subLog nm (log.take i)).length < totalOwn init := by
+  by_contra late
+  have own := lastOwnEvent_of_subLog events (subLog_getElem_of_conn atTag) (Nat.le_of_not_lt late)
+  exact disallowed (listen entry (entry_mem_entries (List.mem_append_right inc.carried (tagged ▸ own))))
+
 theorem hostReads_snoc_listen_syn {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
@@ -124,16 +151,6 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
   have htot : (subLog nm log).length = totalOwn (init ++ [inc]) := by
     have hlen := congrArg List.length hflat
     simpa [totalOwn] using hlen
-  have ownAt {k : Nat} {tag : Tagged Msg}
-      (atTag : (subLog nm log)[k]? = some tag) (after : totalOwn init ≤ k) :
-      tag.ev ∈ inc.own := by
-    have events : (subLog nm log).map Tagged.ev = (init.map fun c => c.own).flatten ++ inc.own := by
-      simpa [List.map_append, List.flatten_append] using hflat
-    have atEvent : ((subLog nm log).map Tagged.ev)[k]? = some tag.ev := by
-      rw [List.getElem?_map, atTag]
-      rfl
-    rw [events, List.getElem?_append_right (by simpa [totalOwn] using after)] at atEvent
-    exact List.mem_of_getElem? atEvent
   have hrec_pre : ∀ k n, recordAt cs' (log.take k) n = recordAt cs (log.take k) n := by
     intro k n
     unfold recordAt
@@ -197,12 +214,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     intro i n tag t atTag closes
     by_cases same : n = nm
     · subst n
-      have before : (subLog nm (log.take i)).length < totalOwn init := by
-        by_contra notBefore
-        have member := ownAt (subLog_getElem_of_conn atTag) (Nat.le_of_not_lt notBefore)
-        have entry : Entry.wire (.closed t .handOff) ∈ entries inc.log :=
-          entry_mem_entries (List.mem_append_right _ (closes ▸ member))
-        exact hent_ok _ entry
+      have before := entry_before_last_listen hflat hent_ok atTag closes id
       simp only [cs', ↓reduceIte, hcs_nm,
         current_append_left init [inc'] before, current_append_left init [inc] before]
     · simp [cs', same]
@@ -270,11 +282,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
       apply floor c _ iss issued
       by_cases equal : recipient = nm
       · subst recipient
-        have before : (subLog nm (log.take (i + 1))).length < totalOwn init := by
-          by_contra late
-          have member := ownAt (subLog_getElem_of_conn atRx) (Nat.le_of_not_lt late)
-          have entry := entry_mem_entries (List.mem_append_right inc.carried (receives ▸ member))
-          exact hent_ok _ entry
+        have before := entry_before_last_listen hflat hent_ok atRx receives id
         rw [records, incAt_append_left init [inc'] before] at readIss
         rwa [hcs_nm, incAt_append_left init [inc] before]
       · simpa [cs', equal] using readIss
@@ -348,7 +356,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
                 rw [List.getElem?_drop, Nat.add_sub_of_le hge]; exact hk
               exact List.mem_of_getElem? hget
             have hyp : y.pair = none := hpair_none y hy_drop
-            have hy_ev_mem := ownAt hk hge
+            have hy_ev_mem := lastOwnEvent_of_subLog hflat hk hge
             have hy_log : y.ev ∈ inc.log := List.mem_append_right _ hy_ev_mem
             obtain ⟨haddr_f, hends_n⟩ := hno_addr y.ev hy_ev_mem
             refine ⟨(fun q hq => by rw [hyp] at hq; cases hq),
