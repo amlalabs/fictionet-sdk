@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
+import TcpLayer.Lemmas.Handshake.SynRecv.ListenRules
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
@@ -18,7 +19,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec.HostForm
+open TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -311,6 +312,68 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     listenerState routed ((owedLaw laws).as_ref host.owed) (fun _ => ⟨resetFree, room⟩)
     listenerWake listenerClock readEnds listenRun state generation
   exact ⟨closed, _, accepted, final, initial, ends, offset, ⟨initRun, offsetRun, rfl⟩, run⟩
+
+/-- A positive native routing result identifies the first matching listener
+in the host log and takes the ordinary accepted SYN path. -/
+theorem accepted_handoff_of_selected
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    {host : Tcp M B E R O} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+    {donor listener : Usize} {previous : conn.Conn B E} {offers ce : Bool} {clock : U64}
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    (rows : RowsInv mem laws config key host cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (timing : ClockInv mem laws config.receive_bytes key host l)
+    (atClock : host.clock = clock)
+    (network : network_of src dst = ok (some net))
+    (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
+    (donorSlot : SlotSome mem host donor previous)
+    (timeWait : previous.state = .TimeWait)
+    (selected : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
+      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (.Ok (offers, some listener))) :
+    let pair : Lookup.Pair AddressesRoutes.Address :=
+      ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
+       ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩
+    ∃ next closed prepared accepted final initial ends offset,
+      SlotSome mem host listener next ∧ next.state = .Listen ∧ next.settings.offer_timestamps = offers ∧
+      firstMatchingListener cs (toHostLog l) pair = some (slotRecordId listener next) ∧
+      HandoffListenerPrepared mem next prepared initial host.key decoded seg ends clock offset ∧
+      AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+        previous next closed prepared accepted := by
+  intro pair
+  obtain ⟨_, _, _, donorRead⟩ := donorSlot
+  obtain ⟨next, found, nextRead, offer, fresh, room⟩ :=
+    TcpEffect.time_wait_handoff_selected mem donorRead timeWait selected
+  obtain ⟨listenerRow, slot, state, ordered⟩ :=
+    TcpLayerTopHandshakeSynRecvListenRules.firstMatchingListener_of_find reads rows network found
+  have same := TcpLayerTopRowsInvPlus.slotSome_eq_of_row slot nextRead
+  subst listenerRow
+  rw [← offer] at fresh selected
+  rw [TcpLayerTier1.may_hand_off_time_wait_eq] at fresh
+  have inScope := (Bool.and_eq_true.mp (Result.ok_injective fresh)).1
+  obtain ⟨syn, noAck, noRst, noFin⟩ := TcpLayerTier1.timeWaitSynScope_flags inScope
+  have readFlag (mask : U8) {value : Bool} (read : arrive.has seg.flags mask = ok value) :
+      ((seg.flags &&& mask) != 0#u8) = value := by
+    rw [TcpLayerHas.has_eq] at read
+    exact Result.ok_injective read
+  have setSyn := (readFlag _ (TcpLayerArrive.has_syn seg.flags)).trans syn
+  have clearAck := bne_eq_false_iff_eq.mp ((readFlag _ (TcpLayerArrive.has_ack seg.flags)).trans noAck)
+  have clearRst := bne_eq_false_iff_eq.mp ((readFlag _ (TcpLayerArrive.has_rst seg.flags)).trans noRst)
+  have clearFin := bne_eq_false_iff_eq.mp ((readFlag _ (TcpLayerArrive.has_fin seg.flags)).trans noFin)
+  obtain ⟨_, _, _, _, _, _, _, stamps⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
+  have usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded := by
+    rw [TcpEffect.listen_syn_would_owe_reset_with_zero_mtu,
+      TcpLayerTier1.listen_syn_would_owe_reset_spec mem host listener next seg decoded.options.mss nextRead state,
+      syn, noRst, noFin, stamps, Option.isSome_map] at room
+    simpa only [Bool.not_false, Bool.true_and, Bool.and_true, Result.ok.injEq] using room
+  have listenerWake := ((rows.slot_wf listener next slot).listener state).1
+  have listenerClock : next.now.val ≤ clock.val := by
+    rw [← atClock]
+    exact timing.row_now_le listener next slot
+  obtain ⟨closed, prepared, accepted, final, initial, ends, offset, receipt, run⟩ :=
+    accepted_handoff_of_initial_syn mem laws ce clock segment donorRead timeWait nextRead state selected
+      clearRst clearAck setSyn clearFin usable listenerWake listenerClock
+  exact ⟨next, closed, prepared, accepted, final, initial, ends, offset, slot, state, offer, ordered, receipt, run⟩
 
 /-- The accepted handoff is the result of the original packet's native run,
 with its clock, decode and first lookup in their original order. -/

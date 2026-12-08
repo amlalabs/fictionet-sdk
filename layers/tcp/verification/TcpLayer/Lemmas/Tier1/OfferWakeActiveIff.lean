@@ -1252,6 +1252,13 @@ theorem timeWaitSynScope_congr {B E : Type} {before after : conn.Conn B E}
   unfold timeWaitSynScope
   rw [state, orphaned, quiet, recv, send, early, sacked, sending]
 
+theorem timeWaitSynScope_flags {B E : Type} {row : conn.Conn B E} {seg : arrive.Seg}
+    (eligible : timeWaitSynScope row seg = true) :
+    let flags := TcpProtoSpec.Flags.ofNat seg.flags.val
+    flags.syn = true ∧ flags.ack = false ∧ flags.rst = false ∧ flags.fin = false := by
+  have wire := (Bool.and_eq_true.mp eligible).2
+  simpa only [Bool.and_eq_true, Bool.not_eq_true', and_assoc] using wire
+
 theorem timeWaitSynScope_ack_inactive {B E : Type} {row : conn.Conn B E} {seg : arrive.Seg}
     (eligible : timeWaitSynScope row seg = true) :
     row.ack_owed = false ∧ row.timers.ack = seq.FAR := by
@@ -1358,6 +1365,16 @@ theorem time_wait_syn_freshness_rfc {B E : Type}
               rw [lt32_eq, bind_ok] <;> simp
   | _ => simp
 
+theorem may_hand_off_time_wait_eq {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) :
+    arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
+      ok (timeWaitSynScope c seg && timeWaitSynFresh c seg offers) := by
+  unfold arrive.Conn.may_hand_off_time_wait
+  rw [time_wait_syn_freshness_rfc, bind_ok]
+  cases timeWaitSynScope c seg <;> cases timeWaitSynFresh c seg offers <;> rfl
+
 /-- The native TIME-WAIT hand-off guard applies RFC 6191's timestamp and
 sequence ordering once the row is eligible to hand off and the segment is a
 bare SYN. -/
@@ -1387,11 +1404,7 @@ theorem may_hand_off_time_wait_rfc {B E : Type}
                   TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat tsval.val) ||
                   (decide (tsval = c.incarnation.ts_recent) && seqGt)
             else seqGt)) := by
-  change arrive.Conn.may_hand_off_time_wait iR iM eR eM c seg offers =
-    ok (timeWaitSynScope c seg && timeWaitSynFresh c seg offers)
-  unfold arrive.Conn.may_hand_off_time_wait
-  rw [time_wait_syn_freshness_rfc, bind_ok]
-  cases scope : timeWaitSynScope c seg <;> cases fresh : timeWaitSynFresh c seg offers <;> rfl
+  exact may_hand_off_time_wait_eq iR iM eR eM c seg offers
 
 private theorem hold_preserves_iss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

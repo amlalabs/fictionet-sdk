@@ -177,7 +177,7 @@ theorem handoff_listener_match
   · let receive : Tagged Msg := ⟨some pair, none, .entry (.received rx more)⟩
     have singleton : toHostLog [CallsEv.host (.conn listenerId receive)] = [.conn listenerId receive] := rfl
     rw [toHostLog_append, handoffEvents_log, toHostLog_append, singleton, subLog_append, subLog_append]
-    simp [subLog, distinct.symm]
+    simp [subLog, distinct.symm, receive]
 
 /-- The final record map reads the donor's former sender state and the
 listener's original SYN at the same host offsets after the report. -/
