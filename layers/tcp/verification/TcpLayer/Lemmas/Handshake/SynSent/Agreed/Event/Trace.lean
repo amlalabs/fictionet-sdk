@@ -118,6 +118,7 @@ theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : NoProc p) (x : Rx) : ActionOk cfg a p x = ActionOk cfg a' p x := by
   unfold ActionOk
   simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
+    TcpLayerTopDataAgreedIndep.passiveSynRetry_agreed_indep a a' p x,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p, rstEchoAccepted_agreed cfg a a' h, timeWait_false a h, timeWait_false a' h,
     peerFinSeq_none a h, peerFinSeq_none a' h, rfc6191Honor_agreed _ a a' h,
     syncedActionOk_agreed cfg a a' h, invalidAckPaced_agreed cfg a a' h,

@@ -150,7 +150,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     -- R1Ok
     · exact hobl.r1_ok
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
+    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_,
+        forall_prefixes_snoc hR2.2.2 hobl.retry_ack_threshold⟩
       · have hj_le : j < tr.length + 1 := by
           have := (List.getElem?_eq_some_iff.mp hj).1; simpa [tr'] using this
         by_cases hjeq : j = tr.length
@@ -168,7 +169,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [List.getElem?_append_left hilt] at hi
         rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
         have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
+        obtain ⟨k, tk, hir, hk⟩ := hR2.2.1 i ti hi hi1 y heo r2 hr2 hreach hpa
         rcases hk with hk | ⟨hp, hk⟩
         · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
           exact ⟨k, tk, by rwa [inResponse_append_of_lt tr [e] hklt],

@@ -189,6 +189,7 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
          | .count n => (effectiveTransmissions a tr y).1 < n
          | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ => reached a tr y x.t r2 = false) ∨
         probesAnswered a (proj tr) = true
+  retry_ack_threshold : RetryAckThresholdOk cfg a tr x
   keepAlive_new :
     let p := proj tr
     keepAliveForm (sndState a p) x.seg = true →

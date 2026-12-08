@@ -90,6 +90,7 @@ theorem synRecv_nonProcess_step_plus
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : TcpLayerTopDataArriveRfcCore.IsNonProcessReply x.d.action)
+    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
@@ -163,7 +164,7 @@ theorem synRecv_nonProcess_step_plus
   have hne : x.d.action ≠ .process := TcpLayerTopDataArriveRfcCore.isNonProcessReply_ne_process hact
   obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
     (x := x) (m := m) (s' := s') (row' := row') (now := now) (b := b)
-    hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hact hnc hq hxt hb hfits
+    hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hact ordinary hnc hq hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
     hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
@@ -275,7 +276,7 @@ theorem synRecv_nonProcess_step_plus
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     TcpLayerTopDataArriveRfcCore.rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws)
-      hft hmatch0 hact hnc hq hflt_at hflt_row
+      hft hmatch0 hact ordinary hnc hq hflt_at hflt_row
       hfw0.window_limit (hrn (by rw [hsr]; nofun)) hack_mono
       (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
       (fun p hp => by
@@ -460,7 +461,7 @@ theorem synRecv_nonProcess_step_plus
         rw [hcs_nm] at old
         exact old.of_snoc (row' := row') (inc' := inc') (ReopenKept.of_same rfl rfl hle) (fun hold =>
           rowRecords_synRecv_nonProc eff ak ow ch ece cm invAt hold hsr hle hne hnc
-            rfl hent_inc' hextra.1 hpeer hack_mono hextra.2 hlim'
+            rfl hent_inc' hextra.1 hpeer ordinary hack_mono hextra.2 hlim'
             (established_false_of_synReceived inc.agreed inc.proto (by
               rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr])))
           (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion)))

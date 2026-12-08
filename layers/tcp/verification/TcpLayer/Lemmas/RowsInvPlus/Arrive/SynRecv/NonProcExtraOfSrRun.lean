@@ -217,9 +217,20 @@ theorem nonProcExtra_of_sr_run {M : Type}
         exact ⟨rfl, Or.inl rfl⟩
   · have hr' : (Flags.ofNat sg.flags.val).rst = false := Bool.eq_false_iff.mpr hr
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
-    · obtain ⟨L, W, isAcc, ls, hL, hW', hacc, hls, hpaws_case, hout_case⟩ :=
-        TcpLayerTopDataGeneralOpenBranch.aogw_checks iR iM eR eM c sg bytes sack sack_len ce .None c'
-          hgen hr' hunsent
+    obtain ⟨reads, checks, retry | ordinary⟩ :=
+      TcpLayerTopDataGeneralOpenBranch.aogw_checks_or_retry iR iM eR eM c sg bytes sack sack_len ce
+        .None c' hgen hr' hunsent
+    · have sent := ok_inj (checks.synAckUnsent.symm.trans hunsent)
+      have handled := retry.2.2
+      rw [sent] at handled
+      rw [TcpEffect.retry_passive_syn_sent iR iM eR eM handled]
+      cases TcpEffect.invalidAckWithinPace c <;> exact ⟨rfl, Or.inl rfl⟩
+    · obtain ⟨unsent, L, paws, W, isAcc, ls, syn, ack, urg⟩ := reads
+      have hL : arrive.segment_length sg = ok L := checks.segmentLength
+      have hW' : conn.Conn.receive_window iR iM eR eM c = ok W := checks.receiveWindow
+      have hacc : arrive.acceptable c.recv.next W sg.seq L = ok isAcc := checks.acceptable
+      have hls : seq.lift_seq c.recv.next sg.seq = ok ls := checks.liftSeq
+      obtain ⟨hpaws_case, hout_case⟩ := ordinary
       obtain ⟨W', hW'', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
       obtain rfl := ok_inj (hW'.symm.trans hW'')
       have hacc_eq : isAcc = rxInWin c arv.segment :=
@@ -387,7 +398,7 @@ theorem nonProcExtra_of_sr_run {M : Type}
         · have hgo' : isAcc = false ∧ TcpLayerTopDataGeneralOpenBranch.zeroWindowAllow c sg W ls = false :=
             ⟨Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inl h0)),
              Bool.eq_false_iff.mpr (fun h0 => hgo (Or.inr h0))⟩
-          obtain ⟨_, crossed, hcrossed, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
+          obtain ⟨_, _, crossed, hcrossed, htwa⟩ := hout_case hp' hgo'.1 hgo'.2
           let challenge : conn.Conn B E := TcpEffect.oowAckRow c
             (if ((Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state) = true then 0#u64 else L)
           have hch_frame := TcpEffect.oowAckRow_frame c

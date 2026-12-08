@@ -90,4 +90,12 @@ theorem relistens_of_passive_row (matched : RowMatchesInc lwB lwE l nm row inc)
     relistens inc.agreed inc.proto = true :=
   (relistens_of_row matched synRcvd wire).trans returns
 
+/-- A native passive listener retry uses a SYN receipt whose reopen marker is clear. -/
+theorem retry_listener_of_row {a : Agreed} {p : List Event}
+    (back : relistens a p = TcpLayerReturnsToListen.returnsToListen row)
+    (recorded : reopenedLog p = false) :
+    TcpLayerReturnsToListen.returnsToListen row = true ↔
+      relistens a p = true ∧ reopenedLog p = false := by
+  rw [back, recorded, and_true]
+
 end TcpLayerTopInv

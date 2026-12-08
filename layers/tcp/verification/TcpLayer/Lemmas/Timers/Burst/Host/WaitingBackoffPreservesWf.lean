@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.BackoffIdle
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
-import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
+import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Deferred.UnblockedStep
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
@@ -100,6 +100,25 @@ def SynSeated {Bf Rn : Type} (c : conn.Conn Bf Rn) : Prop :=
   ¬ (c.incarnation.isn = conn.Isn.Due ∧ (c.state = .SynSent ∨ c.state = .SynReceived) ∧
     c.send.max = c.send.iss)
 
+/-- The occupying plan and the failed gate read that selected a standalone
+acknowledgment. Only congestion state can change between planning and the
+check. The subsequent writeback updates timers and the row clock. -/
+def DeniedRetransmission {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (prepared : conn.Conn B E) : Prop :=
+  ∃ (source gate checked : conn.Conn B E) (plan : output.Plan) (at_ : U64),
+    output.Conn.plan iR iM eR eM source = ok (.Segment plan) ∧
+    { source with
+      incarnation.congestion.cwnd := gate.incarnation.congestion.cwnd
+      incarnation.cc := gate.incarnation.cc } = gate ∧
+    plan.seq < gate.send.max ∧
+    ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true ∧
+    arrive.Conn.retransmission_allowed iR iM eR eM gate plan.flags at_ = ok (false, checked) ∧
+    ({ checked with incarnation.timers := prepared.incarnation.timers, now := prepared.now } :
+      conn.Conn B E) = prepared ∧
+    prepared.now = if at_ > checked.now then at_ else checked.now
+
 /-- Post-`plan_row` readiness predicate for a prepared row `c` and `built`. -/
 structure PreparedRowReady {Bf Rn : Type}
     (iR : core.convert.AsRef Bf (Slice U8)) (iM : core.convert.AsMut Bf (Slice U8))
@@ -142,7 +161,8 @@ structure PreparedRowReady {Bf Rn : Type}
     source.incarnation.congestion.cwnd.val = c.incarnation.congestion.cwnd.val ∧
     output.Conn.plan iR iM eR eM source = ok (.Segment built.plan)) ∨
     (built.plan.text = 0#u64 ∧ built.plan.flags = arrive.ACK ∧
-      built.plan.seq = c.incarnation.send.max ∧ c.incarnation.ack_owed = true)
+      built.plan.seq = c.incarnation.send.max ∧ c.incarnation.ack_owed = true ∧
+      DeniedRetransmission iR iM eR eM c)
   /-- A row that owes the first SYN,ACK after a crossing SYN, at SND.NXT = ISS, sends it: the
   planner plans the SYN,ACK there (`plan_unsent_syn`) and `retransmission_allowed` lets it go
   whatever R2 says. -/
@@ -165,6 +185,26 @@ theorem PreparedRowReady.plan_source {Bf Rn : Type}
   · exact source
   · rw [text, ack, ack_bits_syn_fin] at occupies
     exact (occupies.elim (Nat.lt_irrefl 0) (fun h => h rfl)).elim
+
+/-- At the SYN cursor a prepared segment with SYN clear comes only from
+retransmission denial. The ordinary planner would have selected the SYN. -/
+theorem PreparedRowReady.denied_of_syn_cursor {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row : conn.Conn B E} {built : output.Built} {len : Usize}
+    (ready : PreparedRowReady iR iM eR eM row built len)
+    (cursor : row.incarnation.send.next = row.incarnation.send.iss)
+    (live : row.incarnation.state ≠ .TimeWait) (noSyn : built.plan.flags.val.testBit 1 = false) :
+    DeniedRetransmission iR iM eR eM row := by
+  rcases ready.planner_source with ⟨source, frame, _, run⟩ | ⟨_, _, _, _, denied⟩
+  · have send := congrArg (fun r : conn.Conn B E => r.incarnation.send) frame
+    have state := congrArg (fun r : conn.Conn B E => r.incarnation.state) frame
+    change source.incarnation.send = row.incarnation.send at send
+    change source.incarnation.state = row.incarnation.state at state
+    obtain ⟨syn, _⟩ := plan_unsent_syn iR iM eR eM source built.plan run
+      (by rwa [send]) (by rwa [state])
+    exact Bool.noConfusion (noSyn.symm.trans syn)
+  · exact denied
 
 theorem refresh_cold_mask_coldTx {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

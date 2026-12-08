@@ -630,7 +630,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
     intro _
     obtain ⟨hA, hB⟩ := old.first_syn_ack four0
     refine ⟨fun sus hu hlt hm => ?_, fun ho => ?_⟩
-    · rw [sendCold]
+    · rw [sendCold, hproto, ourSyns_snoc_closeRequested]
       rw [una, iss] at hu
       rw [smax, iss] at hlt
       rw [agreed, hproto] at hm

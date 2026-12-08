@@ -291,7 +291,58 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
             (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false)
             hrs (by rw [heff]; exact hw)
           rw [hel]; simp
-  | outside L W isAcc ls hr hL hW' hacc hls hna hnz hrep hrow =>
+  | passiveRetry reads checks rejected retry replyNone same =>
+    subst c'
+    obtain ⟨clear, mask, empty, atIrs, _, passive⟩ :=
+      TcpEffect.retry_passive_syn_guard iR iM eR eM retry
+    obtain ⟨notAcceptable, _⟩ := checks_outside checks rejected clear
+    obtain ⟨_, windowRead, windowValue⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
+    have window : reads.window.val = rxRcvWnd c := by
+      have sameWindow := TcpLayerArrive.ok_inj (checks.receiveWindow.symm.trans windowRead)
+      rw [sameWindow]
+      exact windowValue
+    have outside : rxInWin c arv.segment = false :=
+      (acceptable_eq c hseg hB hB2 hW _ _ _ checks.segmentLength window checks.acceptable).symm.trans
+        notAcceptable
+    let x := openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false
+    have verdict : x.d.verdict = .outsideWindow := by
+      change rxVerd (offRow c) arv.segment = _
+      simp [rxVerd_off, outside]
+    have returns := TcpLayerArrive.ok_inj
+      ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans passive)
+    obtain ⟨listens, original⟩ := env.retry_listener.mp returns
+    obtain ⟨peer, recorded, peerSeq⟩ := env.peer_irs
+    have lifted : seq.lift_seq c.recv.next sg.seq = ok c.recv.irs := by
+      rw [← atIrs]
+      exact checks.liftSeq
+    have reader : passiveSynRetry a p x = true :=
+      passiveSynRetry_of_native a p x sg hseg hB hB2 lifted recorded peerSeq listens
+        original verdict mask empty
+    obtain ⟨syn, _, rst, _, _, _⟩ := passive_retry_flags sg.flags mask
+    have synOn : x.seg.header.flags.syn = true := by
+      change arv.segment.header.flags.syn = true
+      rw [hfl]
+      exact syn
+    have rstOff : x.seg.header.flags.rst = false := by
+      change arv.segment.header.flags.rst = false
+      rw [hfl]
+      exact rst
+    refine UnsentOutcome.nonProc .dropSilent false replyNone (Or.inl rfl) ?_
+      (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
+      (fun same => nomatch same) (fun same => nomatch same) ?_
+    · apply hunproc .dropSilent false (by decide)
+      refine actionOk_sr_outside rb key a p x env.phase env.time_wait hv1 hv2 rstOff outside ?_ ?_
+      · intro wrong
+        exact Bool.noConfusion (synOn.symm.trans wrong.2.1)
+      · change .dropSilent = oowReplyActionOf rb key a p x
+        rw [oowReplyActionOf_passive_retry rb key a p x reader]
+        simp [env.syns]
+    · intro rb' key'
+      rw [show invalidAckPaceEligible (tcpLocalConfigOf rb' key') a p x = false from by
+        rw [invalidAckPaceEligible_passive_retry rb' key' a p x env.phase (Or.inl rfl) reader]
+        simp [env.syns]]
+      rfl
+  | outside L W isAcc ls hr hL hW' hacc hls hna hnz declined hrep hrow =>
     -- Not acceptable, no zero-window allowance: an ACK is owed unless paced.
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr
     obtain ⟨W', hW'', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
@@ -314,6 +365,10 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       cases arv.segment.data <;> cases arv.segment.header.flags.syn <;> cases arv.segment.header.flags.fin <;> simp
     let act : RxAction := if oowPaceable && TcpEffect.invalidAckWithinPace c then .dropSilent else .replyAck
     have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
+    let x := openRxWithThrottle (offRow c) t bts arv act false rs.queued none false
+    obtain ⟨peer, recorded, peerSeq⟩ := env.peer_irs
+    have noRetry := passiveSynRetry_of_declined x hseg env.state hB hB2 env.recv_irs_nxt
+      env.irs_near hls recorded peerSeq env.retry_listener.mpr declined
     obtain ⟨hnp, hece, hreply, hinv⟩ := oow_nonProc_row env.cold env.challenge_le L oowPaceable hpl_iff
     rw [hrow]
     refine UnsentOutcome.nonProc act false hrep hact_or ?_ hnp hece hreply (fun hh => by cases hh) ?_
@@ -324,7 +379,9 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         have : zeroWindowAllow c sg W ls = true := hzw_iff.mpr ⟨hw0, hsy, Or.inl ⟨hsq, Or.inr hu⟩⟩
         rw [hnz] at this; cases this
       · have hwp := hpaced rb key
-        simp [act, oowReplyActionOf, oowPaceableOf, oowPaceable, openRxWithThrottle, openRx,
+        change act = oowReplyActionOf rb key a p x
+        simp only [oowReplyActionOf, noRetry, Bool.false_and, Bool.false_or]
+        simp [x, act, oowPaceableOf, oowPaceable, openRxWithThrottle, openRx,
           env.phase, env.time_wait, hwp]
     · intro rb' k'
       have hzw_f : zeroWindowAllowed (openRxWithThrottle (offRow c) t bts arv act false rs.queued none false) = false := by
@@ -343,7 +400,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           rw [hnz] at this; cases this
       have hel := invalidAckPaceEligible_oow rb' k' a p
         (openRxWithThrottle (offRow c) t bts arv act false rs.queued none false)
-        (Or.inr env.phase) env.time_wait hact_or hrs hv2 hinw hzw_f
+        (Or.inr env.phase) env.time_wait hact_or hrs hv2 hinw hzw_f noRetry
       have hoow_eq : oowPaceableOf a p (openRxWithThrottle (offRow c) t bts arv act false rs.queued none false) =
           oowPaceable := by
         dsimp only [oowPaceableOf, oowPaceable, openRxWithThrottle, openRx]

@@ -228,7 +228,7 @@ theorem synSent_drop_step_rel_of_tcb
   refine TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_tcb
     (row' := { row with now := n', owes := true }) (hlast_ka := rfl)
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0) openTcb
-    hcs_nm hmatch0 (Or.inr hdrop) (crossingSynAck_false_of_peerSyn_none hps x)
+    hcs_nm hmatch0 (Or.inr hdrop) (fun ack => nomatch hdrop.symm.trans ack) (crossingSynAck_false_of_peerSyn_none hps x)
     (fun rs hrs => by rw [hqd, hrs]; rfl) hxt hb hfits hretRoute hdispatch hchallenge
     (fun net hnet => TcpLayerTopHandshakeSynSentRecv.recvOk_preSync_np net _ inc.agreed inc.proto x
       hps hne (hrec net hnet) hecho hts hverd hinv hqd hrtt (hactok net hnet) hce hiw)

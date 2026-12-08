@@ -1,3 +1,4 @@
+import TcpProtoSpec.HandshakeDebt
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -653,6 +654,7 @@ theorem emit_sentObl_nonStream {M : Type} {reopened : Bool}
       timResend_new := fun _ _ _ _ _ _ _ _ _ hr => by rw [hret_false _] at hr; cases hr
       r1_ok := TcpLayerTopHandshakeSynRecvRstEndpoint.r1Ok_snoc_nonStream cfg a tr x m hns hR1
       r2_new := fun hs => by rw [hns] at hs; cases hs
+      retry_ack_threshold := Replies.retryAckThreshold_of_nonStream hns
       keepAlive_new := hka
       congRec_new_tim := fun _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs
       congRec_new_ack := fun _ _ _ _ _ _ _ _ _ _ hs => by rw [hns] at hs; cases hs

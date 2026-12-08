@@ -71,6 +71,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hft : HasFourTuple row.state)
     (hm : RowMatchesInc lwB lwE l nm row inc)
     (hact : IsNonProcessReply x.d.action)
+    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
@@ -332,7 +333,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
       rw [same .sendNext, same .sendIss]; exact hn
     rw [hp1] at hr
     rcases hact with hrep | hdrop
-    · rw [owedReplies_snoc_replyAck _ _ _ hrep, List.mem_append, List.mem_singleton] at hr
+    · rw [owedReplies_snoc_ordinaryAck _ _ _ hrep (ordinary hrep), List.mem_append, List.mem_singleton] at hr
       rcases hr with hr0 | rfl
       · rcases hm.owed_sync hft r hr0 with ⟨n, rfl, ha, hle⟩ | ⟨rfl, ha, hsendA⟩ | ⟨rfl, hn⟩
         · exact Or.inl ⟨n, rfl, hack_mono ha, by rw [hrN, hrE]; exact hle⟩

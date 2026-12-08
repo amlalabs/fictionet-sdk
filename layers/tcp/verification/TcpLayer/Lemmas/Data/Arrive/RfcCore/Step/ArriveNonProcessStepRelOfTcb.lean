@@ -89,6 +89,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : IsNonProcessReply x.d.action)
+    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
@@ -545,7 +546,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
   have hrc_last : row'.recv_cold.early_last = row.recv_cold.early_last := by
     simpa using congrArg conn.RecvCold.early_last hrcold
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
-    rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
+    rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact ordinary hnc hq hflt_at
       hflt_row hrwin hrn_all hack_mono (fun hrep => ⟨hreply_ack hrep, hreply_ne_ss hrep⟩)
       (fun p hp => by
         cases p <;> first

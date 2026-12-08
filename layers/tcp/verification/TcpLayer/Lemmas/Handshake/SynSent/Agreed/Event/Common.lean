@@ -322,7 +322,8 @@ theorem effectiveRcvWnd_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (
 
 theorem demandedReply_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (x : Rx) :
     demandedReply a p x = demandedReply a' p x := by
-  unfold demandedReply; simp only [phase_agreed a a' h]
+  unfold demandedReply passiveSynRetry relistens
+  rw [phase_agreed a a' h]
 
 theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
     owedReplies a p = owedReplies a' p := by
@@ -335,6 +336,14 @@ theorem owedReplies_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
       hpe x (by simp [rxs, List.filterMap_append, Event.rx?])
     unfold owedStep
     simp only [demandedReply_agreed a a' (noProc_append_left hpe), settleOwed_of_not_process _ hx]
+  | sent tx =>
+    have prior := noProc_append_left hpe
+    cases o with
+    | nil => rfl
+    | cons head rest =>
+      have noRead (b : Agreed) : retryAckForm b q tx.seg (head :: rest) = false := by
+        cases head <;> simp [retryAckForm, receiveState_none_of_noProc b q prior]
+      simp only [owedStep, noRead]
   | _ => rfl
 
 theorem pendingAbort_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :

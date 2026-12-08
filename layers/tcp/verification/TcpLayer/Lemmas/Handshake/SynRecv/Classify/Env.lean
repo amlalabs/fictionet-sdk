@@ -78,6 +78,7 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   send_shift : c.agreed.send_shift.val ≤ 14
   recv_cycle : seq.CYCLE.val ≤ c.recv.irs.val
   recv_irs_nxt : c.recv.irs.val ≤ c.recv.next.val
+  irs_near : c.recv.next.val - c.recv.irs.val ≤ 2147483648
   recv_nxt_lim : c.recv.next.val < seq.LIMIT.val
   recv_win : c.recv.edge.val - c.recv.next.val ≤ 1073741824
   /-- `RowsInv.cold_mask_sound`. -/
@@ -97,6 +98,9 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   passive : passiveOpen p = true ↔ c.opened = .Passive
   /-- The native passive return predicate reads the same history as `relistens`. -/
   relistens_row : TcpProtoSpec.relistens a p = TcpLayerReturnsToListen.returnsToListen c
+  peer_irs : ∃ peer, peerSyn p = some peer ∧ peer.seg.header.seq = UInt32.ofNat c.recv.irs.val
+  retry_listener : TcpLayerReturnsToListen.returnsToListen c = true ↔
+    relistens a p = true ∧ reopenedLog p = false
   /-- `RowMatchesInc.agreed_sync`. -/
   paws : a.pawsEnabled = true
   /-- Timestamps settled at the handshake (the log's endpoint trace). -/
@@ -133,6 +137,8 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   syn_unacked : (sndState a p).synAcked = false
   /-- Our SYN has been sent. -/
   our_syns : (ourSyns p).isEmpty = false
+  listener_sent_syn_ack : TcpLayerReturnsToListen.returnsToListen c = true →
+    (ourSyns p).any (·.isSynAck) = true
   /-- `RowMatchesInc.invalid_ack_sync`. -/
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
     match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
@@ -153,6 +159,8 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
   | nonProc (act : RxAction) (ceHon throttled : Bool)
       (hnone : reply = .None)
       (hact : act = .dropSilent ∨ act = .replyAck)
+      (ordinary : act = .replyAck → passiveSynRetry a p
+        (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
       (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
       (hrow : NonProcRow c c')
       (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || ceHon))
@@ -168,6 +176,18 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
               !TcpEffect.invalidAckWithinPace c then
             c.now
           else c.incarnation.recv_cold.invalid_ack_at)
+  /-- An unpaced repeated passive SYN schedules the original SYN,ACK again. -/
+  | retrySynAck
+      (hnone : reply = .None)
+      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .replyAck false rs.queued none))
+      (retry : passiveSynRetry a p (openRx c t bts arv .replyAck false rs.queued none) = true)
+      (prior : (ourSyns p).any (·.isSynAck) = true)
+      (unpaced : TcpEffect.invalidAckWithinPace c = false)
+      (hcross : crossingSynAck p (openRx c t bts arv .replyAck false rs.queued none) = false)
+      (hrow : c' = { c with
+        owes := true
+        incarnation.recv_cold.invalid_ack_at := c.now
+        incarnation.send.next := c.send.iss })
   /-- An <RST> at RCV.NXT on a row that does not go back to LISTEN (opened
   actively, or the user has called CLOSE): the connection is reset. -/
   | reset

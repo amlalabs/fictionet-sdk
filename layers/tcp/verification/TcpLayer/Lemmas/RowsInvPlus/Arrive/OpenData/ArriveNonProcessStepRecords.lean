@@ -333,7 +333,8 @@ theorem arrive_nonProcess_step_records
     have hro := ((hrecv net0 hnet0).2.2.2.2.2.2.2.2.2.2 hsy).2.1
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
-    rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact hnc hq hflt_at
+    rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws) hft hmatch0 hact
+      (fun _ => TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ hphase) hnc hq hflt_at
       hflt_row hft_wf0.window_limit (hrn hne_st.2.2.2.2) hack_mono
       (fun hrep => ⟨hreply_ack hrep, hne_st.2.2.2.2⟩)
       (fun p hp => by
@@ -565,7 +566,8 @@ theorem arrive_nonProcess_step_records
     hs'_cnt hs'_other hs'_at rfl rfl hne_st.1 hne_st.2.2.1 hnow' hdef'
     (fun _ => ⟨rfl, rfl⟩) (fun _ h0 => by cases h0) rfl hok
     (fun oldRec => ⟨rowRecords_nonProcess_open (mem := mem)
-      oldRec hopen hpeer hne hnc hrow_now hece_eq hack_mono hchal_sync rfl hent_inc' hlim' hiw', by
+      oldRec hopen hpeer (fun _ => TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ hphase)
+      hne hnc hrow_now hece_eq hack_mono hchal_sync rfl hent_inc' hlim' hiw', by
         intro deadline released waiting
         exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_reaction
           (deadline released waiting) hent_inc' rfl rfl (fun _ member => by cases member)

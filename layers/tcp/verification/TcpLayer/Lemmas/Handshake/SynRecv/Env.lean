@@ -18,6 +18,10 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Proc.RecvOk.RttmOkOpen
+import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Shapes
+import TcpLayer.Lemmas.Handshake.SynSent.SynTrace
+import TcpLayer.Lemmas.Handshake.SynRecv.ReceiveCursor
+import TcpLayer.Lemmas.Row.PeerFinSynAcked
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -210,6 +214,14 @@ theorem synRecvEnv_of_slot
   have back := relistens_of_row hm hsr
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hm.in_names
       (List.mem_of_getLast? hlast))
+  obtain ⟨peer, recorded, peerNext⟩ := hm.syn_ack_peer_sync hft hsr huna
+  have noFin := TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws)
+    het0.events_ok hm hsr hph
+  have cursor := (hm.recv_buf_bytes hft hnss).2.1
+  have next : row.recv.next.val = row.recv.irs.val + 1 := by
+    simpa [noFin, TcpLayerTopHandshakeSynRecv.rcvdData_zero_of_synReceived hph] using cursor
+  rw [next, UInt32.ofNat_add, UInt32.ofNat_one] at peerNext
+  have peerIrs := congrArg (fun w : UInt32 => w - 1) peerNext.symm
   refine ⟨rs, ?_⟩
   exact
     { state := hsr
@@ -223,6 +235,7 @@ theorem synRecvEnv_of_slot
       send_shift := hsh
       recv_cycle := hirs_lo
       recv_irs_nxt := hirs_nxt
+      irs_near := TcpLayerTopHandshakeSynRecv.recv_cursor_near_irs hph cursor
       recv_nxt_lim := hnxt_edge.trans_lt (Nat.lt_of_lt_of_le hedge_lim (Nat.sub_le _ _))
       recv_win := hW_le
       cold := hcold
@@ -233,6 +246,8 @@ theorem synRecvEnv_of_slot
       time_wait := htw
       passive := hm.syn_recv_passive hsr
       relistens_row := back
+      peer_irs := ⟨peer, recorded, by simpa using peerIrs⟩
+      retry_listener := retry_listener_of_row (row := row) back (hm.syn_recv_reopen_log hsr)
       paws := hpaws
       ts_now := hts_now
       ts_some := fun hon => (hm.ts_sync hft (stamps_on_of hon)).1 hnss
@@ -274,6 +289,26 @@ theorem synRecvEnv_of_slot
         cases h : ourSyns inc.proto with
         | nil => exact absurd h hsyns
         | cons _ _ => rfl
+      listener_sent_syn_ack := by
+        intro listener
+        have opened := ((TcpLayerReturnsToListen.returnsToListen_iff _).mp listener).1
+        have native : row.opened = .Passive := opened
+        have passive : openedPassively (entries inc.log) = true := by
+          have settings := hm.settings_sync
+          rw [native] at settings
+          repeat first | exact settings | replace settings := settings.2
+        have initial : (ourSyns inc.proto).any (·.isInitialSyn) = false := by
+          apply Bool.eq_false_iff.mpr
+          intro initial
+          obtain ⟨s, member, first⟩ := List.any_eq_true.mp initial
+          have active := TcpLayerTopHandshakeSynSentSynTrace.openedActively_of_sent_initialSyn
+            het0 hm.not_ended member first
+          rw [TcpLayerTopCloseArriveReopenRfc.openedPassively_of_active active] at passive
+          cases passive
+        have noCross : crossingSyns inc.proto = false := by simp [crossingSyns, initial]
+        obtain ⟨s, member⟩ := List.exists_mem_of_ne_nil _ hsyns
+        exact List.any_eq_true.mpr ⟨s, member,
+          (hm.syn_unacked_syn_acks hft huna hnss noCross s member).1⟩
       invalid_ack_sync := hm.invalid_ack_sync hft }
 
 #print axioms synRecvEnv_of_slot

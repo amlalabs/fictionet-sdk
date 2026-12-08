@@ -21,6 +21,9 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Shapes
+import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
+import TcpLayer.Lemmas.Handshake.SynRecv.ReceiveCursor
 import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
 import TcpLayer.Lemmas.Close.NoWireCloseEntries
 
@@ -67,6 +70,7 @@ structure UnsentEnv (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : Rece
   send_lim : c.send.max.val < seq.LIMIT.val
   recv_cycle : seq.CYCLE.val ≤ c.recv.irs.val
   recv_irs_nxt : c.recv.irs.val ≤ c.recv.next.val
+  irs_near : c.recv.next.val - c.recv.irs.val ≤ 2147483648
   recv_nxt_lim : c.recv.next.val < seq.LIMIT.val
   recv_win : c.recv.edge.val - c.recv.next.val ≤ 1073741824
   /-- `RowsInv.cold_mask_sound`. -/
@@ -85,6 +89,9 @@ structure UnsentEnv (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : Rece
   paws : a.pawsEnabled = true
   /-- `RowMatchesInc.unsent_syn_no_syns`. -/
   syns : ourSyns p = []
+  peer_irs : ∃ peer, peerSyn p = some peer ∧ peer.seg.header.seq = UInt32.ofNat c.recv.irs.val
+  retry_listener : TcpLayerReturnsToListen.returnsToListen c = true ↔
+    relistens a p = true ∧ reopenedLog p = false
   /-- The log's endpoint trace. -/
   lr_le : ∀ tc, tsState a p = some tc → tc.lastRecordMs ≤ tc.lastSegmentMs
   /-- `RowMatchesInc.rcv_sync`. -/
@@ -173,6 +180,10 @@ theorem unsentEnv_of_slot
   have back := relistens_of_row hm hsr
     (TcpLayerTopNoWireClose.no_wire_close_of_hostReads hR noWire hm.in_names
       (List.mem_of_getLast? hlast))
+  obtain ⟨syns, _, unset⟩ := hm.unsent_syn_no_syns hft (by rw [hmax])
+  obtain ⟨peer, recorded⟩ := Option.isSome_iff_exists.mp
+    (TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr inc.agreed inc.proto hph)
+  obtain ⟨_, _, irs⟩ := unset peer recorded rfl
   refine ⟨rs, ?_⟩
   exact
     { state := hsr
@@ -181,6 +192,7 @@ theorem unsentEnv_of_slot
       send_lim := hmax_lim
       recv_cycle := hirs_lo
       recv_irs_nxt := hirs_nxt
+      irs_near := TcpLayerTopHandshakeSynRecv.recv_cursor_near_irs hph (hm.recv_buf_bytes hft hnss).2.1
       recv_nxt_lim := hnxt_edge.trans_lt (Nat.lt_of_lt_of_le hedge_lim (Nat.sub_le _ _))
       recv_win := hW_le
       cold := hRows.cold_mask_sound i row hslot
@@ -190,7 +202,11 @@ theorem unsentEnv_of_slot
       passive := hm.syn_recv_passive hsr
       relistens_row := back
       paws := hpaws
-      syns := (hm.unsent_syn_no_syns hft (by rw [hmax])).1
+      syns := syns
+      peer_irs := ⟨peer, recorded, irs⟩
+      retry_listener := retry_listener_of_row (row := row) back (hm.syn_recv_reopen_log hsr)
+        (TcpLayerTopHandshakeArriveIcmpEnd.passive_hard_icmp_not_reopened hR hRows
+          ⟨hslot, hne_cl, hlast, hm⟩)
       lr_le := fun tc htc =>
         (TcpLayerTopDataProcRecvOk.tsState_lastRecord_le_lastSegment _ _ hvu.2.2.2.2.2.2.1 tc htc).1
       rcv := hrs

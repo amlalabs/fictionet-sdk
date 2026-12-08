@@ -1,3 +1,4 @@
+import TcpProtoSpec.HandshakeDebt
 import RfcFormTcpHost
 import TcpProtoSpec.WireRoundTrip
 import TcpProtoSpec.Progress
@@ -207,6 +208,7 @@ theorem sentEndpointObl_replyRst {M : Type} {reopened : Bool} (net : Network) (l
       timResend_new := ?_
       r1_ok := r1Ok_snoc_nonStream cfg a tr _ m (hss _) hR1
       r2_new := ?_
+      retry_ack_threshold := Replies.retryAckThreshold_of_nonStream (hss _)
       keepAlive_new := ?_
       congRec_new_tim := ?_
       congRec_new_ack := ?_
@@ -275,6 +277,7 @@ theorem sentEndpointObl_rstTx {M : Type} {reopened : Bool} (net : Network) (lcfg
       timResend_new := ?_
       r1_ok := r1Ok_snoc_nonStream cfg a tr _ m (hss _) hR1
       r2_new := ?_
+      retry_ack_threshold := Replies.retryAckThreshold_of_nonStream (hss _)
       keepAlive_new := ?_
       congRec_new_tim := ?_
       congRec_new_ack := ?_

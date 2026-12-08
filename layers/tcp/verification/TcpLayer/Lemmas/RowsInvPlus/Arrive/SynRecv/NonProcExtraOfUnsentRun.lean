@@ -138,7 +138,7 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
     rw [heq_row]
     exact rowRecords_synRecv_nonProc eff row.ack_owed ow row.challenge row.ecn.ece_owed row.cold_mask
       row.incarnation.recv_cold.invalid_ack_at
-      old hsr hle hne hnc rfl hent1 rfl hpeer id (Or.inl rfl) rfl
+      old hsr hle hne hnc rfl hent1 rfl hpeer (fun act => nomatch hact.symm.trans act) id (Or.inl rfl) rfl
       (established_false_of_synReceived inc.agreed inc.proto hph0)
   let inc2 := rstInc inc x m tx more
   have htx_eq : tx = rstTx netR x.seg t stamp hold (tsval := tsval) :=
@@ -342,16 +342,10 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
       have hc := hrec1.2.1.crossing_taken
       exact crossingTaken_of_same hc rfl rfl (by rw [hours2]) (by rw [hpeers2]; exact id)
     case first_syn_ack =>
-      -- the quiet RST follows the peer's SYN: no <SYN,ACK> owed that was not, and none sent
-      have hpeer1 : (peerSyn inc1.proto).isSome = true := by
-        rw [hproto1]
-        cases hf : peerSyn inc.proto with
-        | none => rw [hf] at hpeer; cases hpeer
-        | some _ => rw [Handshake.peerSyn_append hf]; rfl
       exact firstSynAck_of_step hrec1.2.1.first_syn_ack rfl rfl rfl rfl rfl
         (fun h => by
           rw [hag2, hproto2] at h
-          exact TcpLayerTopRowSynUnacked.mem_append_synced _ _ hpeer1 h)
+          exact TcpLayerTopRowSynUnacked.mem_snoc_sent h)
         (by rw [hours2])
     case crossing_awaited =>
       have hc := hrec1.2.1.crossing_awaited
@@ -553,7 +547,10 @@ theorem nonProcExtra_of_unsent_run {M : Type}
         exact challengeAnswered_sr_rst rb0 k0 env.phase hact_eq hv1 hv2 hrs
       · obtain rfl := a3 hq' (by rw [hsub]; exact hw)
         exact ⟨hece_eq, Or.inl rfl⟩
-  | outside _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
+  | passiveRetry _ _ _ _ _ same =>
+    subst c'
+    exact ⟨rfl, Or.inl rfl⟩
+  | outside _ _ _ _ _ _ _ _ _ _ _ _ _ hrow_eq =>
     rw [hrow_eq]; exact ⟨by rw [TcpEffect.oowAckRow_frame], Or.inl (by rw [TcpEffect.oowAckRow_frame])⟩
   | syn L W isAcc ls hr hL hW' hacc hls hgo hsyn _ hrow_run =>
     have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr

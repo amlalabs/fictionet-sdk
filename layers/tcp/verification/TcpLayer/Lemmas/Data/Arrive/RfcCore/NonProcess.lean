@@ -349,10 +349,18 @@ theorem owedReplies_snoc_dropSilent (a : Agreed) (p : List Event) (x : Rx)
 
 theorem owedReplies_snoc_replyAck (a : Agreed) (p : List Event) (x : Rx)
     (h : x.d.action = .replyAck) :
-    owedReplies a (p ++ [.received x]) = owedReplies a p ++ [.ack x.d.rcvNxt] := by
+    owedReplies a (p ++ [.received x]) = queueDemand (owedReplies a p)
+      (if passiveSynRetry a p x then .synAck else .ack x.d.rcvNxt) true := by
   unfold owedReplies
   rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  simp [TcpProtoSpec.owedStep, demandedReply, h, settleOwed_of_not_process]
+  cases retry : passiveSynRetry a p x <;>
+    simp [TcpProtoSpec.owedStep, demandedReply, h, retry, settleOwed_of_not_process]
+
+theorem owedReplies_snoc_ordinaryAck (a : Agreed) (p : List Event) (x : Rx)
+    (h : x.d.action = .replyAck) (ordinary : passiveSynRetry a p x = false) :
+    owedReplies a (p ++ [.received x]) = owedReplies a p ++ [.ack x.d.rcvNxt] := by
+  rw [owedReplies_snoc_replyAck a p x h, ordinary]
+  exact queueDemand_ordinary (by simp)
 
 theorem no_owed_rst_snoc_nonProcessReply (a : Agreed) (p : List Event) (x : Rx)
     (h : IsNonProcessReply x.d.action)
@@ -360,10 +368,8 @@ theorem no_owed_rst_snoc_nonProcessReply (a : Agreed) (p : List Event) (x : Rx)
     ∀ o, Reply.rst o ∉ owedReplies a (p ++ [.received x]) := by
   rcases h with h | h
   · rw [owedReplies_snoc_replyAck a p x h]
-    intro o hmem
-    rcases List.mem_append.mp hmem with h1 | h2
-    · exact hno o h1
-    · simp at h2
+    intro o
+    cases retry : passiveSynRetry a p x <;> simp [hno]
   · rw [owedReplies_snoc_dropSilent a p x h]
     exact hno
 

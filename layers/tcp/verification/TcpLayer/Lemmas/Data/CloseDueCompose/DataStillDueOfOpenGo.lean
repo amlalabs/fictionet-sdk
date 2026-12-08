@@ -513,7 +513,8 @@ theorem dataStillDue_of_open_go
     have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
       (s' := afterN) (now := effective) (b := b)
       relP hR hRows hNb hDue hslot h4t (open_data_state_ne openRow).2.1
-      (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm (hnc xN rfl)
+      (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm
+      (fun _ => TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.phase) (hnc xN rfl)
       (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
       (by show effective.val = r.clock L1 effective; exact (congrArg UScalar.val hnow_eq).symm.trans hnow0) hb ⟨hloc_port, hrem_port, hloc_a.symm⟩
       (fun hr => absurd hr (by simp [xN, arv, dgArrival, TcpLayerTopDataGeneralRx.openRxWithThrottle,

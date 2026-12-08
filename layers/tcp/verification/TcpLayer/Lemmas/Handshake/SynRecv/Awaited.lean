@@ -136,8 +136,11 @@ theorem outcome_unmarked {rb : Usize} {key : Std.Array U8 32#usize} {net : Netwo
     c1.incarnation.send_cold.crossing ≠ .Arrived := by
   have awaitedNot : c.incarnation.send_cold.crossing ≠ .Arrived := by rw [pending]; nofun
   cases hO with
-  | nonProc _ _ _ _ _ _ hrow =>
+  | nonProc _ _ _ _ _ _ _ hrow =>
     rw [hrow.eq]
+    exact awaitedNot
+  | retrySynAck _ _ _ _ _ _ hrow =>
+    rw [hrow]
     exact awaitedNot
   | reset _ _ _ _ _ hrow _ =>
     obtain ⟨-, -, _, _, hc, -⟩ := hrow

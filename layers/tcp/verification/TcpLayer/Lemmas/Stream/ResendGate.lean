@@ -18,7 +18,7 @@ import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Row.Unsent.Ifs
 import TcpLayer.Effect.Tcp.Constants
@@ -63,6 +63,28 @@ def R2Blocked {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   ¬ zwpAnswered ∧ ¬ (zwp = true ∧ since = seq.FAR) ∧
     r2.val < seq.FAR.val ∧ r2.val ≤ now.val - since.val ∧
     conn.R1_RETRANSMISSIONS.val < row.incarnation.retrans.retransmissions.val
+
+/-- A denied plan still meets the same threshold at the prepared clock. -/
+theorem r2Blocked_of_denied {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    {iR : core.convert.AsRef Bf (Slice U8)} {iM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    (denial : TcpLayerTopTimersBurstHost.DeniedRetransmission iR iM eR eM row) :
+    R2Blocked row row.now := by
+  obtain ⟨_, gate, checked, plan, t, _, _, _, _, outcome, frame, clock⟩ := denial
+  obtain ⟨_, _, run, onDenial, _⟩ :=
+    TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM gate plan.flags t
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (outcome.symm.trans run))
+  obtain ⟨blocked, same⟩ := onDenial rfl
+  obtain ⟨unanswered, started, finite, elapsed, count⟩ := blocked
+  have later : t.val ≤ row.now.val := by
+    rw [clock]
+    split
+    · exact Nat.le_refl _
+    · rename_i earlier
+      exact Nat.le_of_not_gt earlier
+  rw [same] at frame
+  rw [← frame]
+  exact ⟨unanswered, started, finite, elapsed.trans (Nat.sub_le_sub_right later _), count⟩
 
 /-- An occupying plan that starts below SND.MAX and is not the exempt first SYN,ACK passed the
 R1/R2 gate at `now`. -/

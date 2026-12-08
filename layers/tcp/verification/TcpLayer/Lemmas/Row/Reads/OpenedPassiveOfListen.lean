@@ -250,29 +250,31 @@ theorem synackHead_of_synced {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : HasFourTuple row.state → row.state ≠ .TimeWait →
       TcpLayerTopRowSynUnacked.SynAckOwedHead inc)
     (state : row'.state = row.state) (agreed : inc'.agreed = inc.agreed)
-    (es : List TcpProtoSpec.Event) (proto : inc'.proto = inc.proto ++ es)
-    (hps : (TcpProtoSpec.peerSyn inc.proto).isSome = true) :
+    (x : TcpProtoSpec.Rx) (proto : inc'.proto = inc.proto ++ [.received x])
+    (hps : (TcpProtoSpec.peerSyn inc.proto).isSome = true)
+    (ordinary : x.d.action = .replyAck → TcpProtoSpec.passiveSynRetry inc.agreed inc.proto x = false) :
     HasFourTuple row'.state → row'.state ≠ .TimeWait →
       TcpLayerTopRowSynUnacked.SynAckOwedHead inc' := by
   intro four ntw
   unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
   rw [agreed, proto]
-  exact TcpLayerTopRowSynUnacked.head_append_synced inc.proto es hps (old (state ▸ four) (state ▸ ntw))
+  exact TcpLayerTopRowSynUnacked.head_snoc_received_synced hps ordinary (old (state ▸ four) (state ▸ ntw))
 
 /-- A step that appends to a log past the peer's SYN, keeps the state and the
 send sequence, and clears no owed ACK. -/
 theorem synAckAck_of_synced {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : SynAckAckOwed row inc) (state : row'.state = row.state)
     (agreed : inc'.agreed = inc.agreed)
-    (es : List TcpProtoSpec.Event) (proto : inc'.proto = inc.proto ++ es)
+    (x : TcpProtoSpec.Rx) (proto : inc'.proto = inc.proto ++ [.received x])
     (hps : (TcpProtoSpec.peerSyn inc.proto).isSome = true)
+    (ordinary : x.d.action = .replyAck → TcpProtoSpec.passiveSynRetry inc.agreed inc.proto x = false)
     (max : row'.send.max = row.send.max) (iss : row'.send.iss = row.send.iss)
     (ack : row.ack_owed = true → row'.ack_owed = true) (una : row'.send.una = row.send.una) :
     SynAckAckOwed row' inc' :=
   synAckAck_of_step old state
     (fun h => by
       rw [agreed, proto] at h
-      exact TcpLayerTopRowSynUnacked.mem_append_synced _ _ hps h) max iss ack una
+      exact TcpLayerTopRowSynUnacked.mem_snoc_received_synced hps ordinary h) max iss ack una
 
 /-- A LISTEN row was opened passively: its log is listening, so its last OPEN was
 passive (`RowMatchesInc.listen_sync`, `settings_sync`). -/

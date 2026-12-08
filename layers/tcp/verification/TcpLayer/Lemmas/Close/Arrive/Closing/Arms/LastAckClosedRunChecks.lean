@@ -106,7 +106,8 @@ theorem lastAck_closed_run_checks {B E : Type}
   have hunsent := TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inl inactive)
   have hne : c'.state ≠ c.state := by rw [hclosed, hst]; intro h0; cases h0
   obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws, hfail⟩ :=
-    TcpLayerTopDataGeneralOpenBranch.aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr hunsent
+    TcpLayerTopDataGeneralOpenBranch.aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr hunsent (fun _ _ retry =>
+      inactive (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).2.2.2.2.1)
   have hp : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg = false := by
     cases hp : TcpLayerTopDataGeneralOpenBranch.pawsRejects c sg
     · rfl

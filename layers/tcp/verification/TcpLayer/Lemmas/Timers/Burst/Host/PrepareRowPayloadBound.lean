@@ -438,7 +438,8 @@ private theorem plan_row_ready_or_retry {B E : Type}
         source.incarnation.congestion.cwnd.val = r_in.incarnation.congestion.cwnd.val ∧
         output.Conn.plan iR iM eR eM source = ok (.Segment pl)) ∨
         (pl.text = 0#u64 ∧ pl.flags = arrive.ACK ∧
-          pl.seq = r_in.incarnation.send.max ∧ r_in.incarnation.ack_owed = true)) →
+          pl.seq = r_in.incarnation.send.max ∧ r_in.incarnation.ack_owed = true ∧
+          DeniedRetransmission iR iM eR eM { r_in with now := i_now })) →
       HasFourTuple r_in.state →
       (r_in.state = .TimeWait → pl.text = 0#u64 ∧
         (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) →
@@ -647,7 +648,8 @@ private theorem plan_row_ready_or_retry {B E : Type}
       · rename_i hseqLt
         simp only [lift, bind_ok] at hplan
         split at hplan
-        · obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
+        · rename_i occupying
+          obtain ⟨⟨allow, row2⟩, hcr, hplan⟩ := bind_ok_inv hplan; simp only [uncurry_apply_pair] at hplan
           cases allow with
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hplan
@@ -659,7 +661,7 @@ private theorem plan_row_ready_or_retry {B E : Type}
               obtain ⟨rfl, _, _⟩ := Prod.mk.inj (ok_inj hplan)
               exact no_output rfl
             | some ack =>
-              obtain ⟨i_now, _, hplan⟩ := bind_ok_inv hplan
+              obtain ⟨i_now, clocked, hplan⟩ := bind_ok_inv hplan
               obtain ⟨o, ho, hplan⟩ := bind_ok_inv hplan
               cases o with
               | none =>
@@ -699,7 +701,11 @@ private theorem plan_row_ready_or_retry {B E : Type}
                   (fun positive => by rw [quiet.1] at positive; exact False.elim (Nat.lt_irrefl 0 positive))
                   (Or.inr (by
                     cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp hAck with
-                    | owed owed _ => exact ⟨rfl, rfl, rfl, owed⟩))
+                    | owed owed _ =>
+                      refine ⟨rfl, rfl, rfl, owed, row1, planned, row2, pl, now, hp, srcEq,
+                        hseqLt, occupying, hcr, rfl, ?_⟩
+                      change i_now = if now > row2.now then now else row2.now
+                      split at clocked <;> rename_i order <;> simpa [order] using (ok_inj clocked).symm))
                   hft2 (fun _ => quiet) seat2 (fun hni hmi hntw => by
                     exfalso
                     have hsend : row2.incarnation.send = planned.incarnation.send := by

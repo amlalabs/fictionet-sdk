@@ -95,6 +95,99 @@ theorem reached_r2_of_count (a : Agreed) (tr : List (Entry Msg)) (y : UInt32) (n
   simp only [reached, Bool.and_eq_false_iff, decide_eq_false_iff_not, Nat.not_le]
   exact Or.inl h
 
+/-- The native gate denying the pending SYN reads the same position, timeout
+count, and stall clock as the endpoint log. -/
+theorem syn_retry_threshold_of_denial {nm : Nat}
+    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (four : HasFourTuple row.state) (recovery : RowRecovery row inc)
+    (matchRow : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (syn : row.send.una = row.send.iss) (flight : row.send.una.val < row.send.max.val)
+    (denial : TcpLayerTopTimersBurstHost.DeniedRetransmission mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row) :
+    let tr := entries inc.log
+    let y := UInt32.ofNat row.send.una.val
+    let threshold := Threshold.timeoutsAndElapsed 4 row.retrans.r2_syn_ms.val
+    (sndState inc.agreed inc.proto).iss = some y ∧ earliestRtoPosition inc.agreed tr = some y ∧
+      (thresholds tcpEndpointConfig inc.agreed tr y).2 = some threshold ∧
+      reached inc.agreed tr y row.now.val threshold = true ∧ probesAnswered inc.agreed inc.proto = false := by
+  dsimp only
+  have blocked := TcpLayerTopStreamResendGate.r2Blocked_of_denied denial
+  have limit := rows.retrans_limits_wf at_ row slot
+  have issLe : row.send.iss.val ≤ row.send.una.val := by rw [syn]
+  have notAcked := TcpLayerTopTimersTickRtoCond.synAcked_false_iff matchRow four issLe flight
+  have selection := TcpLayerTopTimersRtoRfc.thresholds_of_row matchRow four issLe flight limit notAcked
+  obtain ⟨oldest, clock, count⟩ := recovery.retrans_origin_sync four flight
+  obtain ⟨_, _, finite, elapsed, enough⟩ := blocked
+  simp only [syn, decide_true, Bool.not_true, Bool.false_and, ↓reduceIte] at finite elapsed
+  have finite' : row.retrans.r2_syn_ms ≠ seq.FAR :=
+    fun eq => Nat.lt_irrefl _ (eq ▸ finite)
+  have time : row.retrans.retry_since.val + row.retrans.r2_syn_ms.val ≤ row.now.val := by
+    change row.retrans.r2_syn_ms.val ≤ row.now.val - row.retrans.retry_since.val at elapsed
+    rw [limit] at elapsed ⊢
+    change 180000 ≤ _ at elapsed
+    change _ + 180000 ≤ _
+    omega
+  have iss := (matchRow.snd_sync four (issLe.trans_lt flight)).1
+  refine ⟨by rwa [syn], oldest, ?_, ?_, ?_⟩
+  · rw [selection]
+    simp [syn, finite']
+  · rw [reached_timeoutsAndElapsed, reached_elapsed_of_syn_unacked _ _ _ _ _ (notAcked.mpr syn), clock]
+    simp only [reached, Bool.and_eq_true, Option.any_some, decide_eq_true_eq]
+    refine ⟨?_, time⟩
+    rw [conn.R1_RETRANSMISSIONS_val] at enough
+    change 3 < row.retrans.retransmissions.val at enough
+    rw [count] at enough
+    exact enough.trans_le (Nat.min_le_left _ _)
+  · cases answered : probesAnswered inc.agreed inc.proto
+    · rfl
+    · have live : row.state ≠ .TimeWait := fun tw => (Nat.ne_of_lt flight) (congrArg UScalar.val (matchRow.tw_una_max tw))
+      have marked := (((matchRow.alive_sync four).2.2.1 live).mpr answered).2
+      rw [matchRow.syn_probe_unanswered four syn] at marked
+      cases marked
+
+/-- A bare ACK serving a later debt at the SYN cursor came from the checked
+retransmission gate on the prepared native row. -/
+theorem row_retry_ack_threshold {nm : Nat} {x : Tx}
+    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (four : HasFourTuple row.state) (recovery : RowRecovery row inc)
+    (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (flags : x.seg.header.flags.syn = built.plan.flags.val.testBit 1)
+    (clock : x.t = row.now.val) :
+    RetryAckThresholdOk tcpEndpointConfig inc.agreed (entries inc.log) x := by
+  dsimp only [RetryAckThresholdOk]
+  intro form
+  change retryAckForm inc.agreed inc.proto x.seg (owedReplies inc.agreed inc.proto) = true at form
+  cases queue : owedReplies inc.agreed inc.proto with
+  | nil => rw [queue] at form; cases form
+  | cons head rest =>
+    rw [queue] at form
+    obtain ⟨rfl, bare, prior, _⟩ := Replies.retryAckForm_cons.mp form
+    have member : Reply.synAck ∈ owedReplies inc.agreed inc.proto := by simp [queue]
+    obtain ⟨_, impossible, _⟩ | ⟨impossible, _⟩ | ⟨_, cursor⟩ := matched.owed_sync four .synAck member
+    · cases impossible
+    · cases impossible
+    have bounds := (rows.slot_wf at_ row slot).connected four
+    have una : row.send.una = row.send.iss := by
+      apply UScalar.eq_of_val_eq
+      exact Nat.le_antisymm (cursor ▸ bounds.una_le_next) ready.iss_una
+    have flight : row.send.una.val < row.send.max.val := by
+      rw [una]
+      by_contra! stopped
+      have equal := Nat.le_antisymm stopped (ready.iss_next.trans ready.next_max)
+      rw [(matched.unsent_syn_no_syns four equal).1] at prior
+      cases prior
+    have live : row.state ≠ .TimeWait := fun tw =>
+      (Nat.ne_of_lt flight) (congrArg UScalar.val (matched.tw_una_max tw))
+    simp only [bareAck, Bool.and_eq_true, Bool.not_eq_true', and_assoc] at bare
+    obtain ⟨_, noSyn, _⟩ := bare
+    have rejected := ready.denied_of_syn_cursor cursor live (flags ▸ noSyn)
+    rw [clock]
+    exact ⟨_, _, syn_retry_threshold_of_denial rows slot four recovery matched una flight rejected⟩
+
 /-- **`EmitStreamOblResidual.r2_new` at the emit**, from the row's facts. -/
 theorem row_r2_new {nm : Nat} {x : Tx}
     (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)

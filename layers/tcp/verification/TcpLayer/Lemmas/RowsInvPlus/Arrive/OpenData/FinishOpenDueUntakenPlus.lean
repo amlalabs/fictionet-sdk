@@ -474,6 +474,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     (old : RowReads row inc)
     (hopen : IsCloseOrOpenState row.state)
     (hpeer : (peerSyn inc.proto).isSome = true)
+    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hne : x.d.action ≠ .process)
     (hnc : crossingSynAck inc.proto x = false)
     (hxt : x.t = row.now.val)
@@ -541,15 +542,15 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     exact probeSync_of_same old.probe_sync rfl rfl rfl
       (by rw [hag, hproto, TcpLayerTopRowsInvPlusClose.effProbeAny_snoc_received])
   case fin_ack_owed => exact finAckOwed_of_same old.fin_ack_owed rfl rfl rfl hack_mono
-  case synack_head => exact synackHead_of_synced old.synack_head rfl hag [.received x] hproto hpeer
+  case synack_head => exact synackHead_of_synced old.synack_head rfl hag x hproto hpeer ordinary
   case synack_ack =>
-    exact synAckAck_of_synced old.synack_ack rfl hag [.received x] hproto hpeer rfl rfl hack_mono rfl
+    exact synAckAck_of_synced old.synack_ack rfl hag x hproto hpeer ordinary rfl rfl hack_mono rfl
   case first_syn_ack =>
     -- the arrival is past the peer's SYN: it owes no <SYN,ACK> the log did not, and sends none
     exact TcpLayerTopRowReads.firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl
       (fun h => by
         rw [hag, hproto] at h
-        exact TcpLayerTopRowSynUnacked.mem_append_synced _ _ hpeer h)
+        exact TcpLayerTopRowSynUnacked.mem_snoc_received_synced hpeer ordinary h)
       (by rw [hproto, show ourSyns (inc.proto ++ [.received x]) = ourSyns inc.proto by
         simp [ourSyns, txs, List.filterMap_append, Event.tx?]])
   case fw1_syn_cong =>
@@ -566,6 +567,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     (old : RowRecords (runsLaw laws) row inc)
     (hopen : IsCloseOrOpenState row.state)
     (hpeer : (peerSyn inc.proto).isSome = true)
+    (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hne : x.d.action ≠ .process)
     (hnc : crossingSynAck inc.proto x = false)
     (hxt : x.t = row.now.val)
@@ -587,7 +589,7 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     RowRecords (runsLaw laws) (owing row ak ow ch ece cm invAt) inc' :=
   ⟨rowRecovery_nonProcess_open old.1 hne hag hlog hlim hiw,
    rowReads_nonProcess_open (mem := mem)
-     old.2.1 hopen hpeer hne hnc hxt hece hack_mono hchal hag hlog,
+     old.2.1 hopen hpeer ordinary hne hnc hxt hece hack_mono hchal hag hlog,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
    old.2.2.2.of_same_hist id rfl (fun _ => by

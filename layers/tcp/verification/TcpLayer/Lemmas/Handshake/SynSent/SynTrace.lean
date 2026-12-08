@@ -15,6 +15,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
 import TcpLayer.Lemmas.Handshake.OpenedActively
+import TcpLayer.Lemmas.TsSynAckPrefix
 
 /-! # SYN-SENT: the endpoint log after a crossing `<SYN>` (simultaneous open)
 
@@ -183,48 +184,28 @@ private theorem ended_append_false_left {p q : List Event} (h : ended (p ++ q) =
     rw [TcpProtoSpec.Progress.withPrefix_append, List.any_append] at h
     exact (Bool.or_eq_false_iff.mp h).1
 
-/-- A live endpoint log in `Phase.synSent` with `peerSyn = none` was opened actively
-(`openedActively tr = true`): its sent initial `<SYN>` required `openedActively`
-before it (`SynRequiresOpenOk`), and no `openPassive` can follow on a live log
-(`UserCallsStateOk`). -/
-theorem openedActively_of_phase_synSent {Secret M : Type} {cfgOf : Secret → LocalConfig}
+/-- Sending an initial SYN requires an active OPEN. A later passive OPEN cannot
+replace it while this incarnation remains live. -/
+theorem openedActively_of_sent_initialSyn {Secret M : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
-    {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
+    {a : Agreed} {tr : List (Entry M)} {reopened : Bool} {s : Segment}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hps : peerSyn (proj tr) = none)
-    (hph : phase a (proj tr) = .synSent)
-    (hended : ended (proj tr) = false) :
-    openedActively tr = true := by
-  obtain ⟨hShape, _, _, _, hv, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    hUserCalls, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hSynReq, _, _⟩ := htr
-  have hev := hv.2.2.2.2.2.2.2.2.2.2
-  have hnp : NoProc (proj tr) := noProc_of_peerSyn_none hev hps
-  have hne : ourSyns (proj tr) ≠ [] := by
-    intro he
-    unfold phase at hph
-    simp [established, hps, he] at hph
-  obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hne
-  have hinit : s.isInitialSyn = true :=
-    ourSyns_initial_of_noProc_aux net (cfgOf secret) a (proj tr) hev hnp s hs
-  unfold ourSyns txs at hs
-  rw [List.mem_filter] at hs
-  obtain ⟨s0, hs0_mem, rfl⟩ := List.mem_map.mp hs.1
-  obtain ⟨ev0, hev0_mem, hev0_tx⟩ := List.mem_filterMap.mp hs0_mem
-  have hsent_mem : Event.sent s0 ∈ proj tr := by
-    cases ev0 <;> simp [Event.tx?] at hev0_tx
-    rw [← hev0_tx]; exact hev0_mem
+    (hended : ended (proj tr) = false) (hs : s ∈ ourSyns (proj tr))
+    (hinit : s.isInitialSyn = true) : openedActively tr = true := by
+  obtain ⟨before, after, s0, split, rfl⟩ := TcpLayerTopTsSynAckPrefix.sent_of_mem_ourSyns hs
+  have hsent_mem : Event.sent s0 ∈ proj tr := by simp [split]
   obtain ⟨en0, hen0_mem, hen0_proj⟩ := List.mem_filterMap.mp hsent_mem
   obtain ⟨ms, rfl⟩ : ∃ ms, en0 = .sent s0 ms := by
     cases en0 <;> simp [Entry.event?] at hen0_proj
     case sent s' ms => exact ⟨ms, by rw [hen0_proj]⟩
     case user t c => cases c <;> simp [Entry.event?] at hen0_proj
     case wire ev =>
-      have impossible := hShape (.wire ev) hen0_mem
+      have impossible := htr.1 (.wire ev) hen0_mem
       rw [hen0_proj] at impossible
       exact False.elim impossible
   obtain ⟨preS, mid, hsplitS⟩ := List.append_of_mem hen0_mem
   have hactS : openedActively preS = true :=
-    hSynReq (preS, .sent s0 ms) (by rw [hsplitS]; exact mem_prefixes_split_aux _ _ _) hinit
+    htr.syn_requires_open (preS, .sent s0 ms) (by rw [hsplitS]; exact mem_prefixes_split_aux _ _ _) hinit
   have hopen_preS : preS.any Entry.openCall = true := by
     unfold openedActively at hactS
     rw [beq_iff_eq] at hactS
@@ -252,7 +233,7 @@ theorem openedActively_of_phase_synSent {Secret M : Type} {cfgOf : Secret → Lo
         have htr_eq : tr = (preS ++ mid1) ++ Entry.user t1 (.openPassive lp) :: mid2 := by
           rw [hsplitS, hmid, ← List.append_assoc]
         have hnot_live : ¬ connectionLive a (preS ++ mid1) reopened = true :=
-          hUserCalls (preS ++ mid1, .user t1 (.openPassive lp))
+          htr.user_calls_state (preS ++ mid1, .user t1 (.openPassive lp))
             (by rw [htr_eq]; exact mem_prefixes_split_aux _ _ _)
         have hopen_mid : (preS ++ mid1).any Entry.openCall = true := by
           rw [List.any_append, hopen_preS]; rfl
@@ -263,6 +244,29 @@ theorem openedActively_of_phase_synSent {Secret M : Type} {cfgOf : Secret → Lo
         apply hnot_live
         unfold connectionLive
         simp [hopen_mid, hend_mid]
+
+/-- A live endpoint log in `Phase.synSent` with `peerSyn = none` was opened actively
+(`openedActively tr = true`): its sent initial `<SYN>` required `openedActively`
+before it (`SynRequiresOpenOk`), and no `openPassive` can follow on a live log
+(`UserCallsStateOk`). -/
+theorem openedActively_of_phase_synSent {Secret M : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {net : Network} {tolPpm : Nat} {cfg : EndpointConfig}
+    {a : Agreed} {tr : List (Entry M)} {reopened : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (hps : peerSyn (proj tr) = none)
+    (hph : phase a (proj tr) = .synSent)
+    (hended : ended (proj tr) = false) :
+    openedActively tr = true := by
+  have hev := htr.events_ok
+  have hnp : NoProc (proj tr) := noProc_of_peerSyn_none hev hps
+  have hne : ourSyns (proj tr) ≠ [] := by
+    intro he
+    unfold phase at hph
+    simp [established, hps, he] at hph
+  obtain ⟨s, hs⟩ := List.exists_mem_of_ne_nil _ hne
+  have hinit : s.isInitialSyn = true :=
+    ourSyns_initial_of_noProc_aux net (cfgOf secret) a (proj tr) hev hnp s hs
+  exact openedActively_of_sent_initialSyn htr hended hs hinit
 
 /-- The endpoint log after a crossing `<SYN>` in SYN-SENT (sent or unsent),
 under the `Agreed` the peer's SYN fixes. -/

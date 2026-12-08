@@ -572,7 +572,8 @@ theorem dataQuiet_open_step_plus
     have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (x := xN) (m := m)
       (s' := afterN) (now := now1) (b := b)
       rel1b hR hRows hNb hDue hslot1b h4t0 (open_data_state_ne openRow).2.1
-      (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm (hnc xN rfl)
+      (by rw [env.phase]; intro h0; cases h0) hcs_eq hmatch hact.symm
+      (fun _ => TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.phase) (hnc xN rfl)
       (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
       hnow0 hb_read ⟨hloc_port, hrem_port, hloc_a.symm⟩
       (fun hr => absurd hr (by simp [xN, arv, dgArrival, openRxWithThrottle, openRx]))

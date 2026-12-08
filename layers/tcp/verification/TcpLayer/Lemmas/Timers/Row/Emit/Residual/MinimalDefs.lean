@@ -256,6 +256,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
            | .elapsed _ | .timeouts _ | .timeoutsAndElapsed _ _ | .both _ _ =>
               reached a tr y tx.t r2 = false) ∨
           probesAnswered a (proj tr) = true)
+    (retryThreshold : RetryAckThresholdOk tcpEndpointConfig inc.agreed (entries inc.log) tx)
     (hretx_tim : TcpLayerTopTimersSendEndpoint.RetxTimingAtSend
       tcpEndpointConfig.rto inc.agreed (entries inc.log) tx)
     (hr1_ok : streamSend inc.agreed inc.proto tx.seg = true →
@@ -318,6 +319,7 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
         timResend_new := htim_resend
         r1_ok := hr1_ok hs
         r2_new := fun _ => hr2
+        retry_ack_threshold := retryThreshold
         keepAlive_new := hka
         congRec_new_tim := fun i t hi ht he hc ho hp _ _ =>
           TcpLayerTopStreamClosedTim.StreamClosed.congRec_new_tim hsc i t hi ht he hc ho hp

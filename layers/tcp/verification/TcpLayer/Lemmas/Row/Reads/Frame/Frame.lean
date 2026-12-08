@@ -16,7 +16,7 @@ import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
-import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
+import TcpLayer.Lemmas.Row.Reads.FirstSynAck
 import TcpLayer.Lemmas.Row.Reads.Frame.OfStates
 import TcpLayer.Lemmas.Row.Reads.Log
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
@@ -311,21 +311,8 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
       hk .owed (by decide)
     have ks : ourSyns inc'.proto = ourSyns inc.proto ∧ peerSyns inc'.proto = peerSyns inc.proto ∧
         passiveOpen inc'.proto = passiveOpen inc.proto := hk .syns (by decide)
-    intro four
-    obtain ⟨hA, hB⟩ := h (by rw [← st]; exact four)
-    refine ⟨fun sus hu hlt hm => ?_, fun ho => ?_⟩
-    · rw [efsa]
-      rw [st] at sus
-      rw [euna, eiss] at hu
-      rw [emax, eiss] at hlt
-      rw [kowed] at hm
-      exact hA sus hu hlt hm
-    · rw [efsa] at ho
-      obtain ⟨h1, h2⟩ := hB ho
-      refine ⟨by rw [st]; exact h1, fun sus hu => ?_⟩
-      rw [ks.1]
-      rw [euna, eiss] at hu
-      exact h2 (by rw [← st]; exact sus) hu
+    exact firstSynAck_of_step h st euna eiss emax efsa (by rw [kowed]; exact id)
+      (by rw [ks.1])
   case closing_tw_early =>
     have st : row'.state = row.state := hs .state (by decide)
     have ee : row'.early = row.early := hs .recvEarly (by decide)

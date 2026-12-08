@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import Library
+import TcpLayer.Effect.Arrive.RetryPassiveSyn
 
 /-! # `Conn::arrive_open_general_with`, the one place proofs read it
 
@@ -256,12 +257,21 @@ inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (byt
   | reset {row' : conn.Conn B E} (readRst : arrive.has seg.flags arrive.RST = ok true)
       (reset : arrive.Conn.arrive_reset iR iM eR eM row seg.seq = ok row') :
       ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
+  /-- A repeated passive SYN is handled with the shared ACK pacing clock. -/
+  | passiveRetry {r : OpenReads} {row' : conn.Conn B E}
+      (checks : OpenChecks iR iM eR eM row seg r)
+      (rejected : r.rejected row.incarnation.recv.next = true)
+      (retry : arrive.Conn.retry_passive_syn iR iM eR eM row seg r.lifted r.pawsHit r.unsent =
+        ok (true, row')) :
+      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
   /-- PAWS rejects the segment, or it is not acceptable and has no
   zero-window allowance: `invalid_ack_paced`, an ACK owed unless paced
   (`answer`), then `Unacceptable`. -/
   | unacceptable {r : OpenReads} {paced : Bool} {row0 row1 row' : conn.Conn B E}
       (checks : OpenChecks iR iM eR eM row seg r)
       (rejected : r.rejected row.incarnation.recv.next = true)
+      (retry : arrive.Conn.retry_passive_syn iR iM eR eM row seg r.lifted r.pawsHit r.unsent =
+        ok (false, row))
       (pacing : conn.Conn.invalid_ack_paced iR iM eR eM row
         (r.pacedLength row.incarnation.state) = ok (paced, row0))
       (answer : row1 = if paced then row0 else ackOwed row0)
@@ -498,6 +508,16 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
   have test := rejected_eq row r
   rcases ite_ok h with ⟨turned, h⟩ | ⟨passed, h⟩
   · have rejected : r.rejected row.incarnation.recv.next = true := by rw [← test]; exact turned
+    rw [paws_hit_eq r] at h
+    obtain ⟨⟨retried, retryRow⟩, retry, h⟩ := Library.bind_ok_inv h
+    simp only [uncurry_apply_pair] at h
+    rcases ite_ok h with ⟨didRetry, h⟩ | ⟨declined, h⟩
+    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+      exact .passiveRetry checks rejected (didRetry ▸ retry)
+    have notRetried : retried = false := Bool.eq_false_iff.mpr declined
+    rw [notRetried] at retry
+    have unchanged := retry_passive_syn_declined iR iM eR eM retry
+    subst retryRow
     obtain ⟨⟨s1, synced⟩, readSynced, h⟩ := Library.bind_ok_inv h
     obtain ⟨rfl, rfl⟩ := synced_read row s1 synced readSynced
     simp only [uncurry_apply_pair, state_eta] at h
@@ -517,20 +537,20 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
         exact (Result.ok_injective answerStep).symm
     rcases ite_ok h with ⟨hit, h⟩ | ⟨miss, h⟩
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-      have hit' : r.pawsHit = true := by rw [← paws_hit_eq]; exact hit
-      exact .unacceptable checks rejected pacing answer (.paws hit')
+      have hit' : r.pawsHit = true := by exact hit
+      exact .unacceptable checks rejected retry pacing answer (.paws hit')
     · have miss' : r.pawsHit = false := by
-        rw [← paws_hit_eq]; exact Bool.eq_false_iff.mpr miss
+        exact Bool.eq_false_iff.mpr miss
       simp only [lift, bind_ok] at h
       obtain ⟨row2, crossStep, h⟩ := Library.bind_ok_inv h
       obtain ⟨row3, timeWait, h⟩ := Library.bind_ok_inv h
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
       split at crossStep
       · rename_i synAck
-        exact .unacceptable checks rejected pacing answer (.crossing miss' synAck crossStep timeWait)
+        exact .unacceptable checks rejected retry pacing answer (.crossing miss' synAck crossStep timeWait)
       · rename_i notSynAck
         rw [← Result.ok_injective crossStep] at timeWait
-        exact .unacceptable checks rejected pacing answer (.outside miss' notSynAck timeWait)
+        exact .unacceptable checks rejected retry pacing answer (.outside miss' notSynAck timeWait)
   have accepted : r.rejected row.incarnation.recv.next = false := by
     rw [← test]; exact Bool.eq_false_iff.mpr passed
   rcases ite_ok h with ⟨isSyn, h⟩ | ⟨notSyn, h⟩
@@ -709,11 +729,16 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     unfold arrive.Conn.arrive_open_general_with
     rw [readRst, bind_ok]
     simp only [↓reduceIte, reset, bind_ok]
+  | .passiveRetry (r := r) (checks := checks) (rejected := rejected) (retry := retry) =>
+    open_checked row r checks
+    rw [ite_eq_left rejected, paws_hit_eq, retry, bind_ok]
+    rfl
   | .unacceptable (r := r) (paced := paced) (row0 := row0) (row1 := row1) (row' := row')
-      (checks := checks) (rejected := rejected) (pacing := pacing) (answer := answer)
+      (checks := checks) (rejected := rejected) (retry := retry) (pacing := pacing) (answer := answer)
       (after := after) .. =>
     open_checked row r checks
-    rw [ite_eq_left rejected]
+    rw [ite_eq_left rejected, paws_hit_eq, retry, bind_ok]
+    simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     refine (congrArg (fun x => Std.bind x _)
       (?_ : _ = ok (row.incarnation.state, isSyncedNonTw row.incarnation.state))).trans ?_
     · unfold isSyncedNonTw; cases row.incarnation.state <;> rfl
@@ -731,15 +756,15 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     rw [bind_ok]
     match after with
     | .paws (hit := hit) .. =>
-      rw [paws_hit_eq, ite_eq_left hit]
+      rw [ite_eq_left hit]
     | .crossing (row2 := row2) (row' := row') (miss := miss) (synAck := synAck)
         (crossed := crossed) (timeWait := timeWait) .. =>
-      rw [paws_hit_eq, ite_eq_right (Bool.eq_false_iff.mp miss), ite_eq_left synAck]
+      rw [ite_eq_right (Bool.eq_false_iff.mp miss), ite_eq_left synAck]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok row2)).trans ?_
       · exact crossed
       rw [bind_ok, timeWait, bind_ok]
     | .outside (miss := miss) (notSynAck := notSynAck) (timeWait := timeWait) .. =>
-      rw [paws_hit_eq, ite_eq_right (Bool.eq_false_iff.mp miss), ite_eq_right notSynAck, bind_ok]
+      rw [ite_eq_right (Bool.eq_false_iff.mp miss), ite_eq_right notSynAck, bind_ok]
       refine (congrArg (fun x => Std.bind x _) (?_ : _ = ok row')).trans ?_
       · exact timeWait
       rw [bind_ok]

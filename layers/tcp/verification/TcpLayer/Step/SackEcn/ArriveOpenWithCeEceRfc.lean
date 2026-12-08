@@ -146,7 +146,8 @@ theorem arrive_open_with_ce_ece_rfc
   match (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes decoded.options.sack
     decoded.options.sack_len true r1 s1).mp hgw with
   | .reset (readRst := readRst) .. => rw [rstBit] at readRst; cases ok_inj readRst
-  | .unacceptable (checks := checks) (rejected := rejected) .. =>
+  | .unacceptable (checks := checks) (rejected := rejected) ..
+  | .passiveRetry (checks := checks) (rejected := rejected) .. =>
     rw [(accepted checks).1] at rejected; cases rejected
   | .syn (checks := checks) (syn := syn) .. =>
     rw [ok_inj (checks.readSyn.symm.trans synBit)] at syn; cases syn

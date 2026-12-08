@@ -535,7 +535,7 @@ theorem go_firstSynAck
   intro _
   obtain ⟨owedOld, goneOld⟩ := hrec.2.1.first_syn_ack hst.four
   refine ⟨fun hsu hu hlt hm' => ?_, fun ho => ⟨st'.2.1, fun hsu hu => ?_⟩⟩
-  · rw [fsa]
+  · rw [fsa, go_ourSyns x es hlog hes]
     exact owedOld (before hsu) (go_unaIss henv hack k hu)
       (by rw [k.send, hiss2, hmax2] at hlt; exact hlt) (go_owedSynAck henv hout x es hlog hm')
   · rw [go_ourSyns x es hlog hes]

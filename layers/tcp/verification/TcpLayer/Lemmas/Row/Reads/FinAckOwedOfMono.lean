@@ -99,20 +99,16 @@ def SynAckAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop 
     Reply.synAck ∈ owedReplies inc.agreed inc.proto →
     row.send.max = row.send.iss ∨ row.ack_owed = true
 
-/-- The first <SYN,ACK> after a crossing SYN (`send_cold.first_syn_ack`, which `plan_row` exempts
-from R2: RFC 9293 section 3.10.7.3, R2 counts transmissions of the same segment). In SYN-RECEIVED,
-FIN-WAIT-1 and CLOSING with our SYN gone and unacknowledged (ISS = SND.UNA < SND.MAX), a
-<SYN,ACK> the log owes answers the crossing SYN taken in SYN-SENT (the only arrival that demands
-one after our SYN went), so the row has it `Owed`; and while it is `Owed` the row is past
-SYN-SENT, and in those states with our SYN unacknowledged no <SYN,ACK> of ours has gone. The
-crossing SYN sets it (`arrive_syn_sent`), any segment sent answers the owed <SYN,ACK>
-(`owedStep`), a sent <SYN,ACK> clears it (`Conn::sent`), and every new incarnation starts with it
-`Gone` (`start_sending`). -/
+/-- Only the first SYN,ACK after a crossing SYN is exempt from the retransmission
+limit. Once a SYN,ACK has gone, another owed SYN,ACK is an ordinary retransmission.
+The first-send flag also records that no SYN,ACK has yet gone while the SYN is
+unacknowledged. -/
 def FirstSynAckOwed {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state →
     (SynUnackedState row.state → row.send.una = row.send.iss →
       row.send.iss.val < row.send.max.val → Reply.synAck ∈ owedReplies inc.agreed inc.proto →
-      row.send_cold.first_syn_ack = conn.FirstSynAck.Owed) ∧
+      row.send_cold.first_syn_ack =
+        (if (ourSyns inc.proto).any (·.isSynAck) then conn.FirstSynAck.Gone else .Owed)) ∧
     (row.send_cold.first_syn_ack = conn.FirstSynAck.Owed → row.state ≠ .SynSent ∧
       (SynUnackedState row.state → row.send.una = row.send.iss →
         (ourSyns inc.proto).any (·.isSynAck) = false))

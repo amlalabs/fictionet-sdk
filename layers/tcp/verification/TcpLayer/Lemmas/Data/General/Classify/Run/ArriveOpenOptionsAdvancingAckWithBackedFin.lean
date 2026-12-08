@@ -241,7 +241,8 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
   have hr' := notReset
   have hrs : arv.segment.header.flags.rst = false := by rw [hfl]; exact hr'
   obtain ⟨L, W, isAcc, ls, hL, hW, hacc, hls, hpaws_case, hout_case⟩ :=
-    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent
+    aogw_checks iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent (fun _ _ retry =>
+      hns (TcpEffect.retry_passive_syn_guard iR iM eR eM retry).2.2.2.2.1)
   obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
   rw [hW] at hW'
   obtain rfl := TcpLayerArrive.ok_inj hW'
@@ -283,7 +284,8 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
       refine actionOk_reject rb key a p _ env.phase env.time_wait hv ?_
       have hwp := hpaced rb key
       simp [act, oowReplyActionOf, oowPaceableOf, oowPaceable, openRxWithThrottle, openRx,
-        env.phase, env.time_wait, hwp]
+        env.phase, env.time_wait, hwp,
+          passiveSynRetry_of_synchronized a p _ env.phase]
     · intro rb' k'
       have hel := invalidAckPaceEligible_paws rb' k' a p
         (openRxWithThrottle c t bts arv act false rs.queued none false)
@@ -454,11 +456,13 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
           rw [hgo'.2] at this; cases this
         · have hwp := hpaced rb key
           simp [act, oowReplyActionOf, oowPaceableOf, oowPaceable, openRxWithThrottle, openRx,
-            env.phase, env.time_wait, hwp]
+            env.phase, env.time_wait, hwp,
+          passiveSynRetry_of_synchronized a p _ env.phase]
       · intro rb' k'
         have hel := invalidAckPaceEligible_oow rb' k' a p
           (openRxWithThrottle c t bts arv act false rs.queued none false)
           (Or.inl env.phase) env.time_wait hact_or hrs hv2 hinw (hzw_f ..)
+          (passiveSynRetry_of_synchronized a p _ env.phase)
         have hoow_eq : oowPaceableOf a p (openRxWithThrottle c t bts arv act false rs.queued none false) =
             oowPaceable := by
           dsimp only [oowPaceableOf, oowPaceable, openRxWithThrottle, openRx]

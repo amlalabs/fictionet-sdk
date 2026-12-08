@@ -50,7 +50,7 @@ theorem firstSynAck_of_step {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
   intro four
   obtain ⟨hA, hB⟩ := old (state ▸ four)
   refine ⟨fun sus hu hlt hm => ?_, fun ho => ?_⟩
-  · rw [fsa]
+  · rw [fsa, syns]
     exact hA (state ▸ sus) (by rw [← una, ← iss]; exact hu) (by rw [← iss, ← max]; exact hlt)
       (owed hm)
   · rw [fsa] at ho

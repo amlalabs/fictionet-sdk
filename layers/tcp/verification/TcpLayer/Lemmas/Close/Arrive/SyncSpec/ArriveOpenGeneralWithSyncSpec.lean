@@ -486,6 +486,8 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
       have pacing : conn.Conn.invalid_ack_paced iR iM eR eM c (r.pacedLength c.incarnation.state) =
           ok (TcpEffect.invalidAckPacedRow c pl) := by
         rw [hplEq]; exact TcpEffect.invalid_ack_paced_eq iR iM eR eM c pl
+      have retry := TcpEffect.retry_passive_syn_of_other_state iR iM eR eM c seg
+        r.lifted r.pawsHit r.unsent hns
       cases hp : paws
       · obtain ⟨c', htw, _⟩ := time_wait_again_spec iR iM eR eM
           challenge seg.flags seg.seq seg.text (by dsimp only [challenge]; rw [hchFrame]; exact hrx_lim) htext
@@ -501,15 +503,15 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           challenge seg (Or.inl (by dsimp only [challenge]; rw [hchFrame]; exact hns))
         by_cases synAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK
         · exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-            (.unacceptable checks rejected pacing rfl (.crossing miss synAck crossed htw))
+            (.unacceptable checks rejected retry pacing rfl (.crossing miss synAck crossed htw))
         · exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-            (.unacceptable checks rejected pacing rfl (.outside miss synAck htw))
+            (.unacceptable checks rejected retry pacing rfl (.outside miss synAck htw))
       · refine ⟨challenge, ?_,
           (fun h => absurd (hrst.symm.trans h) (by decide)),
           (fun _ _ => ⟨fun _ => rfl, (fun h => by cases h)⟩),
           (fun _ hpf _ => by cases hpf)⟩
         exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr
-          (.unacceptable checks (hrej_eq.trans hrej_b) pacing rfl (.paws (hpawsHit.trans hp)))
+          (.unacceptable checks (hrej_eq.trans hrej_b) retry pacing rfl (.paws (hpawsHit.trans hp)))
     · have hpf : paws = false := by
         cases hp : paws
         · rfl
