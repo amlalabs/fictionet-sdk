@@ -104,11 +104,13 @@ theorem incReopens_snoc_reopen {Secret : Type}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc TcpLayerTopInv.Msg)} {c : Inc TcpLayerTopInv.Msg} (hcs : cs nm = pre ++ [c])
     {x y : Rx} {m : RecvMore} {aNew : Agreed}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ x.t)
     (hx_reop : x.d.action = .reopen)
     (hy_proc : y.d.action = .process)
     (hyt : y.t = x.t) (hyb : y.bytes = x.bytes) (hyarr : y.arrival = x.arrival)
-    (hok_c' : (TcpLayerTopRecoverable.extendLast c (.entry (.received x m))).Ok cfgOf secret tolPpm cfg)
+    (hok_c' : (TcpLayerTopRecoverable.extendLast c (.entry (.received x m))).Ok cfgOf secret tolPpm cfg
+      offer handed)
     (hok_new : Inc.Ok cfgOf secret tolPpm cfg
       ({
         pair := c.pair,
@@ -229,55 +231,11 @@ theorem incReopens_snoc_reopen {Secret : Type}
         have hro0 := hrp.1 hd_reop net hnet_a
         cases hcr : c.start with
         | resumed r0 =>
-          have hcr_is : c.start.isResumed = true := by simp [hcr, Start.isResumed]
-          have hcr'_is : c'.start.isResumed = true := hcr_is
-          simp only [List.map_cons, List.map_nil, resumedOwn, hcr'_is, ↓reduceIte]
-          simp only [List.map_cons, List.map_nil, resumedOwn, hcr_is, ↓reduceIte] at hro0
-          obtain ⟨h1, h2, h3, h4, h5, hTie⟩ := hro0
-          refine ⟨h1, h2, h3, h4, ?_, hTie⟩
-          intro htl
-          obtain ⟨_, htim0⟩ := h5 htl
           have hfol_dc : Follows (some a.toConn) d.toConn c.toConn := by
             simp only [List.cons_append, List.nil_append, List.map_cons, Linked] at hlk
             exact hlk.2.1
-          have hfol_ad : Follows before a.toConn d.toConn := by
-            simp only [List.cons_append, List.nil_append, List.map_cons, Linked] at hlk
-            exact hlk.1
           obtain ⟨_, _, hcar_c⟩ := hfol_dc
           simp only [hcr] at hcar_c
-          obtain ⟨bf, hbf, hc_car, hc_ag, -⟩ := hcar_c
-          cases hbf
-          obtain ⟨_, _, hcar_d⟩ := hfol_ad
-          simp only [hd_reop] at hcar_d
-          obtain ⟨x0, _, m0, halast, -⟩ := hcar_d
-          have hpair_cd : c.pair = d.pair := by
-            simp only [List.cons_append, List.nil_append, PairsLinked] at hpl
-            rcases hpl.2.1 with h | ⟨h, _⟩
-            · exact h
-            · rw [hcr] at h; rcases h with h | h <;> cases h
-          have hpair_da : d.pair = a.pair := by
-            simp only [List.cons_append, List.nil_append, PairsLinked] at hpl
-            rcases hpl.1 with h | ⟨h, _⟩
-            · exact h
-            · rw [hd_reop] at h; rcases h with h | h <;> cases h
-          have hnet_eq : net = net_c := by
-            rw [← hpair_da, ← hpair_cd, hnet_c] at hnet_a; exact Option.some.inj hnet_a.symm
-          subst net
-          have hproto_eq : a.proto.dropLast ++ proj (entries c'.own) = c'.proto := by
-            rw [← proj_entries_dropLast_reopen_local a x0 m0 halast]
-            show proj (entries a.log.dropLast) ++ proj (entries c'.own) =
-              proj (entries (c'.carried ++ c'.own))
-            rw [show c'.carried = c.carried from rfl, hc_car, entries_append_local, proj_append_local, resumeCarried_proj]
-          refine ⟨?_, ?_⟩
-          · rw [hproto_eq, ← hc_ag]; exact hvu_c'
-          · intro last hlast ev hev
-            rw [show c'.own = c.own ++ [.entry (.received x m)] from rfl,
-              entries_append_local, proj_append_local, List.mem_append] at hev
-            rcases hev with h_old | h_new
-            · exact htim0 last hlast ev h_old
-            · simp [entries, proj, Entry.event?] at h_new
-              subst h_new
-              exact hpre_time_le d (hsub d (by simp)) last hlast
         | fresh | listen | reopened =>
           have hcr_is : c.start.isResumed = false := by simp [hcr, Start.isResumed]
           have hcr'_is : c'.start.isResumed = false := hcr_is
@@ -295,7 +253,10 @@ theorem incReopens_snoc_reopen {Secret : Type}
 `<SYN>` event `xTag` (`xTag.ev = .entry (.received x m)`, `x.d.action = .reopen`)
 to `c`, ending `c` with `nextStart = .reopened`, and opens the fresh reopened
 incarnation `cNew` (`start = .reopened`, carried settings and the accepted SYN,
-`own = []`, `y.d.action = .process`). -/
+`own = []`, `y.d.action = .process`). The extended log `c'` meets the
+connection's rules under the host readings before the arrival (`hok_c'`); the
+arrival is a reopen, no silent TIME-WAIT drop, and is no hand-off close, so the
+completed hand-offs and every other log keep their readings. -/
 theorem hostReads_snoc_reopen {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv TcpLayerTopInv.Msg)} {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
@@ -312,7 +273,9 @@ theorem hostReads_snoc_reopen {Secret : Type}
     (hyt : y.t = x.t) (hyb : y.bytes = x.bytes) (hyarr : y.arrival = x.arrival)
     (hc_tcb : c.pair ∈ (stateOf (pre ++ [c])
       (TcpLayerTopRecoverable.total pre + c.own.length) (awaitsAt nm L)).tcbs)
-    (hok_c' : (TcpLayerTopRecoverable.extendLast c (.entry (.received x m))).Ok cfgOf secret tolPpm cfg)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (hok_c' : (TcpLayerTopRecoverable.extendLast c (.entry (.received x m))).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
     (hok_new : Inc.Ok cfgOf secret tolPpm cfg
       ({
         pair := c.pair,
@@ -406,6 +369,36 @@ theorem hostReads_snoc_reopen {Secret : Type}
   have hend_new : ended cNew.proto = false := by
     rw [hproto_new]; unfold ended
     simp [withPrefix, withPrefixAux, hy_proc]
+  have ordinarySuffix : ∀ n z u, HostEv.conn n z ∈ [HostEv.conn nm xTag] →
+      z.ev ≠ .entry (.wire (.closed u .handOff)) := by
+    intro n z u member same
+    have tagged := (HostEv.conn.inj (List.mem_singleton.mp member)).2
+    rw [tagged, hxEv] at same
+    cases same
+  have donorFrame i n := TcpLayerTopRecoverable.handoffRead_eq_of_current_key (hcurr i n)
+  have priorRead i n := congrArg (·.listening) (hrecAt i n)
+  have issChange : TcpLayerTopRecoverable.HandoffIssChange L cs nm c c' :=
+    TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
+      change (sndState c.agreed c'.proto).iss = _
+      rw [hproto_c', sndState_snoc_received_iss])
+  have handoffs := TcpLayerTopRecoverable.handOffsOk_append_extend_own hrules.handOffsOk complete
+    ordinarySuffix hcs hcs'nm hcs'ne hlen (by simp [c', TcpLayerTopRecoverable.extendLast]) hcurr
+    hrecAt issChange
+  have nextOk := recReads_reincarnate_ok_sub (suf := [HostEv.conn nm xTag])
+    (tail := [.entry (.received x m)])
+    hcs hcs'nm rfl (by rwa [hcs]) rfl rfl rfl rfl rfl (by rwa [hcs]) hok_c' hok_new
+    complete ordinarySuffix (fun i n _ _ _ _ _ => donorFrame i n)
+    (fun i _ n _ => ⟨priorRead i n, htsAt i n⟩)
+    (fun i r more after read => by
+      have appended : entries c'.log = entries c.log ++ [.received x m] := by
+        show entries (c.carried ++ (c.own ++ [.entry (.received x m)])) =
+          entries (c.carried ++ c.own) ++ [.received x m]
+        rw [← List.append_assoc, entries_append_local]
+        rfl
+      rw [appended, List.getElem?_append_right after] at read
+      have same := Entry.received.inj (List.mem_singleton.mp (List.mem_of_getElem? read))
+      rw [same.1]
+      simp [isTwSynDrop, hx_reop])
   refine ⟨?_, ?_⟩
   · -- `RecReads` for every record
     intro n hn
@@ -481,24 +474,20 @@ theorem hostReads_snoc_reopen {Secret : Type}
           rw [hlen]
           exact incAt_new_reopen pre c cNew (.entry (.received x m))
       · intro d hd
-        rw [List.mem_append] at hd
-        rcases hd with hd | hd
-        · exact hR9 d (List.mem_append_left _ hd)
-        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hd
-          rcases hd with rfl | rfl
-          · exact hok_c'
-          · exact hok_new
+        exact nextOk d (by rw [hcs'nm]; exact hd)
     · have hnL : n ∈ names L := by
         rcases hn with hn | hn
         · exact hn
         · simp at hn; exact absurd hn hnn
-      rw [hsub, hcs'ne n hnn]
-      have hne : ¬ nm = n := fun h => hnn h.symm
-      simp only [hne, ↓reduceIte, List.append_nil]
-      exact hrec n hnL
+      have sameLog : subLog n (L ++ [HostEv.conn nm xTag]) = subLog n L := by
+        rw [hsub]
+        simp [Ne.symm hnn]
+      exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) sameLog (hcs'ne n hnn)
+        (fun i d _ _ _ _ _ => donorFrame i d)
+        (fun i _ d _ => ⟨priorRead i d, htsAt i d⟩)
   · -- `HostRules`
-    obtain ⟨hev, hopen, huniq, hact, htoListen, htime⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩
+    obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs⟩⟩
     · intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he
