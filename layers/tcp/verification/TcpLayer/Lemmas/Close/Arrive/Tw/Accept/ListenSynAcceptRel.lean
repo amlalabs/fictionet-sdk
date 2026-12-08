@@ -52,7 +52,6 @@ import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
 import TcpLayer.Inv.TopInv.RowClauses.Frame
-import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.ListenFromTw
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -353,7 +352,6 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
         hinc_ok hnot_reop hfl ht_le hloc_bound ⟨rfl, hsegIn_ret⟩
         pairEq hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc
         hdisc_false hloc_grp_false hrst hack hsyn ht_eff (hrows.next_rtt_default at_ row hslot)
-        (TcpLayerTopHandshakeArriveListenSyn.listen_from_tw_false hrows hslot hlis)
     dsimp only at matched
     rw [pairEq] at matched
     exact matched
