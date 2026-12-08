@@ -5,10 +5,12 @@ import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open Machines.Calls TcpProtoSpec.HostForm
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -23,7 +25,7 @@ two observable slot writes and the floor carried into SYN-RECEIVED. -/
 structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
-    (ce : Bool) (clock : U64) (previous next closed accepted : conn.Conn B E) : Prop where
+    (ce : Bool) (clock : U64) (previous next closed prepared accepted : conn.Conn B E) : Prop where
   native : TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock (.Row listener) final
   distinct : listener ≠ donor
   donor_read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows donor =
@@ -37,6 +39,11 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
   listener_state : accepted.incarnation.state = .SynReceived
   listener_generation : accepted.generation = next.generation
   listener_inherits : accepted.reopen = { from_tw := true, prev_max := previous.incarnation.send.max }
+  listener_refresh : conn.Conn.refresh_cold_mask
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+    { prepared with reopen := { from_tw := true, prev_max := previous.incarnation.send.max } } =
+      ok accepted
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count final.rows =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows
   unchanged : ∀ other, other ≠ donor → other ≠ listener →
@@ -119,7 +126,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     (acceptedState : accepted.incarnation.state = .SynReceived)
     (acceptedGeneration : accepted.generation = next.generation) :
     ∃ closed receiver final,
-      AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock previous next closed receiver := by
+      AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock previous next closed accepted receiver := by
   have distinct : listener ≠ donor := by
     intro sameSlot
     rw [sameSlot, donorRead] at listenerRead
@@ -185,6 +192,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     listener_state := receiverState
     listener_generation := acceptedGeneration
     listener_inherits := rfl
+    listener_refresh := refresh
     count := ?_
     unchanged := ?_
     reports := ?_ }⟩
@@ -207,7 +215,7 @@ with its clock, decode and first lookup in their original order. -/
 theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R O}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {now clock : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    {donor listener : Usize} {previous next closed accepted : conn.Conn B E}
+    {donor listener : Usize} {previous next closed prepared accepted : conn.Conn B E}
     (clockRead : Tcp.step_clock mem host now = ok (clock, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
@@ -216,8 +224,22 @@ theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R 
       ok (some donor))
     (tick : Tcp.tick_row_for_take mem clocked donor clock = ok (false, stepped))
     (acceptedRun : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
-      previous next closed accepted) :
+      previous next closed prepared accepted) :
     Tcp.take_general mem host net bytes syns ce now = ok (.Row listener, final) :=
   TcpLayerTakeGeneral.take_general_of_live_row mem clockRead decode segment keep findDonor tick acceptedRun.native
+
+/-- The actual recipient keeps the protocol and listener history of the
+listener row prepared by its ordinary SYN receipt. -/
+theorem AcceptedHandoff.listener_match {laws : TcpStorageLaws mem}
+    {host final : Tcp M B E R O} {donor listener : Usize}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
+    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm prepared inc) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm accepted inc :=
+  TcpLayerTopHandshakeArriveListenSyn.rowMatchesInc_finish_listener_handoff matched run.listener_refresh
 
 end TcpLayerTopCloseArriveReopen
