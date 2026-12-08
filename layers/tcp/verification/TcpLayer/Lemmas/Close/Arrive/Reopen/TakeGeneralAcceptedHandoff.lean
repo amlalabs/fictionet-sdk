@@ -10,7 +10,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open Machines.Calls TcpProtoSpec.HostForm
+open TcpProtoSpec.HostForm
 open TcpLayerTopInv
 
 set_option autoImplicit false
@@ -235,7 +235,7 @@ theorem AcceptedHandoff.listener_match {laws : TcpStorageLaws mem}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
-    {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
+    {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm prepared inc) :
