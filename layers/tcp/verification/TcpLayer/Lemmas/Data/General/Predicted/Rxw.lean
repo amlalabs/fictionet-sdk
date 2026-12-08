@@ -372,8 +372,6 @@ theorem advance_una_cold_rxw (x d : conn.Conn B E) (una ack acked : U64)
   refine bind_ok_step hbu ?_
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   refine bind_ok_step hr ?_
-  obtain ⟨⟨tws, b1⟩, htws, h⟩ := bind_ok_inv h
-  refine bind_ok_step htws ?_
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   refine bind_ok_step (sample_from_ack_rxw iR iM eR eM _ _ _ _ a b hx1) ?_
   dsimp only [rxw]

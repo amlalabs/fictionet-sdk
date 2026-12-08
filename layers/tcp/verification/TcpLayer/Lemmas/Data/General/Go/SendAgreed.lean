@@ -296,7 +296,6 @@ private theorem resetStateAfter_ne {y : conn.Conn B E}
   unfold TcpLayerArrive.resetStateAfter
   split
   · exact absurd ‹_› h
-  · exact absurd ‹_› h
   · rfl
 
 /-- **`arrive_text` keeps the send state and the agreed options** on a row that is not in
