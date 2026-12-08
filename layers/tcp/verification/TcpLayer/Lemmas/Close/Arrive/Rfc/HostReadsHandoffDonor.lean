@@ -155,26 +155,26 @@ theorem handoff_recipient_dispatch
     (logged : ListenLogged (tsForNewAt cs log listener) rx (cfgOf secret).dropListenSynFin) :
     let x := closeTag (Message := Message) rx.t .handOff
     let after := csSnoc cs donor pre inc x.ev
-    let prefix := log ++ [HostEv.conn donor x]
-    EvOk after prefix (.conn listener ⟨some inc.pair, none, .entry (.received rx more)⟩)
+    let afterClose := log ++ [HostEv.conn donor x]
+    EvOk after afterClose (.conn listener ⟨some inc.pair, none, .entry (.received rx more)⟩)
       (cfgOf secret).dropListenSynFin ∧
-    ∀ nm, inc.pair ∉ (recordAt after prefix nm).tcbs := by
+    ∀ nm, inc.pair ∉ (recordAt after afterClose nm).tcbs := by
   let x := closeTag (Message := Message) rx.t .handOff
   let after := csSnoc cs donor pre inc x.ev
-  let prefix := log ++ [HostEv.conn donor x]
-  have other (nm : Nat) (ne : nm ≠ donor) : recordAt after prefix nm = recordAt cs log nm := by
-    simp only [recordAt, after, prefix, csSnoc, ne, ↓reduceIte, subLog_snoc_ne (Ne.symm ne),
+  let afterClose := log ++ [HostEv.conn donor x]
+  have other (nm : Nat) (ne : nm ≠ donor) : recordAt after afterClose nm = recordAt cs log nm := by
+    simp only [recordAt, after, afterClose, csSnoc, ne, ↓reduceIte, subLog_snoc_ne (Ne.symm ne),
       awaitsAt_snoc_ne (Ne.symm ne)]
-  have noDonor : (recordAt after prefix donor).tcbs = [] := by
-    have layout : (recordAt after prefix donor).tcbs =
+  have noDonor : (recordAt after afterClose donor).tcbs = [] := by
+    have layout : (recordAt after afterClose donor).tcbs =
         (stateOf (pre ++ [extendLast inc x.ev]) ((subLog donor log).length + 1)
-          (awaitsAt donor prefix)).tcbs := by
-      simp only [recordAt, after, prefix, csSnoc, ↓reduceIte, subLog_snoc_eq,
+          (awaitsAt donor afterClose)).tcbs := by
+      simp only [recordAt, after, afterClose, csSnoc, ↓reduceIte, subLog_snoc_eq,
         List.length_append, List.length_singleton]
     rw [layout, subLog_length_last reads donorNamed record]
     apply TcpLayerTopCloseHelpers.stateOf_end_tcbs_empty
     exact ended_extend inc rx.t .handOff
-  have noTuple (nm : Nat) : inc.pair ∉ (recordAt after prefix nm).tcbs := by
+  have noTuple (nm : Nat) : inc.pair ∉ (recordAt after afterClose nm).tcbs := by
     by_cases same : nm = donor
     · subst nm
       simp [noDonor]
@@ -182,12 +182,12 @@ theorem handoff_recipient_dispatch
       obtain ⟨_, _, unique, _⟩ := reads.2
       have excluded := unique log.length donor nm inc.pair (Ne.symm same)
       simpa only [List.take_length] using excluded (by simpa only [List.take_length] using donorPair)
-  have listening : Holds after prefix listener (.listen waiting) := by
-    change (recordAt after prefix listener).listening = [waiting]
+  have listening : Holds after afterClose listener (.listen waiting) := by
+    change (recordAt after afterClose listener).listening = [waiting]
     rw [other listener different]
     exact listenerHolds
-  have offers : tsForNewAt after prefix listener = tsForNewAt cs log listener := by
-    simp only [tsForNewAt, after, prefix, csSnoc, different, ↓reduceIte, subLog_snoc_ne (Ne.symm different)]
+  have offers : tsForNewAt after afterClose listener = tsForNewAt cs log listener := by
+    simp only [tsForNewAt, after, afterClose, csSnoc, different, ↓reduceIte, subLog_snoc_ne (Ne.symm different)]
   refine ⟨⟨waiting, ?_, listening, fun _ _ => offers.symm ▸ logged⟩, noTuple⟩
   rw [pair]
   refine ⟨admitted, ?_, ?_, takes⟩
@@ -198,7 +198,7 @@ theorem handoff_recipient_dispatch
     refine ⟨listener, ?_, ?_⟩
     · rw [TcpLayerTopRecoverable.names_append]
       exact List.mem_append_left _ listenerNamed
-    · change (recordAt after prefix listener).listening = [waiting] at listening
+    · change (recordAt after afterClose listener).listening = [waiting] at listening
       rw [listening]
       exact List.mem_singleton_self _
 
@@ -263,8 +263,9 @@ theorem handoff_pair_receipt
         · simp only [final, isListener, ↓reduceIte, afterDonor, csSnoc, isDonor]
   have donorCurrent : current (final donor) (subLog donor log).length =
       some (extendLast previous close.ev, previous.log) := by
-    rw [atDonor, donorLength, current_snoc_own_extend_le donorPre previous close.ev (Nat.le_refl _),
-      current_end]
+    rw [atDonor, donorLength]
+    change current (donorPre ++ [{ previous with own := previous.own ++ [close.ev] }]) _ = _
+    rw [current_snoc_own_extend_le donorPre previous close.ev (Nat.le_refl _), current_end]
     have beforeLast : ¬ totalOwn (donorPre ++ [previous]) < totalOwn donorPre := by
       rw [totalOwn_append]
       omega
@@ -281,11 +282,12 @@ theorem handoff_pair_receipt
         waiting.own.length := by
       change total listenerPre + waiting.own.length - total listenerPre = _
       omega
-    simp [position, current, listenerOpened, Conn.log_eq, List.take_append_of_le_length]
+    simp [position, current, listenerOpened, Conn.log_eq]
   have empty : proj (entries waiting.log) = [] := quiet
-  exact TcpLayerTopHandshakeSynRecvToListen.handoff_append_receipt rx more different close rfl
+  exact TcpLayerTopHandshakeSynRecvToListen.handoff_append_receipt
+    (previous := extendLast previous close.ev) rx more different close rfl
     donorCurrent selection' rfl process fresh listenerCount nextEvent listenerCurrent
-    (by simpa only [empty]) (by simpa only [empty]) passive
+    (by rw [empty]; rfl) (by rw [empty]; rfl) passive
 
 /-- Append the recipient SYN to the prefix ending in its donor close.
 The listener uses the ordinary SYN writer and completes the exact handoff. -/
@@ -346,6 +348,7 @@ theorem hostReads_snoc_handoff_listener {Secret : Type} {cfgOf : Secret → Loca
       have bound : total init + receipt.ownIndex < total init + opened.own.length := by omega
       have atOwner := incAt_snoc_of_lt init opened _ bound
       rw [ite_eq_right (by omega)] at atOwner
+      simp only [↓reduceIte] at atNext
       change incAt (init ++ [opened]) (total init + receipt.ownIndex) = some next at atNext
       obtain rfl := Option.some.inj (atOwner.symm.trans atNext)
       rw [unsent] at assigned
