@@ -350,17 +350,23 @@ theorem AcceptedHandoff.listener_slot_wf
     rintro ⟨inc, records, matched, positive⟩
     exact ⟨inc, records, AcceptedHandoff.listener_match mem run matched,
       by rw [shape]; exact positive⟩
-  have notClosed : accepted.state ≠ .Closed := by rw [run.listener_state]; nofun
-  have notListen : accepted.state ≠ .Listen := by rw [run.listener_state]; nofun
+  have notClosed : accepted.state ≠ .Closed := by
+    change accepted.incarnation.state ≠ .Closed
+    rw [run.listener_state]
+    nofun
+  have notListen : accepted.state ≠ .Listen := by
+    change accepted.incarnation.state ≠ .Listen
+    rw [run.listener_state]
+    nofun
   refine ordinary.frame (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
     (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
     (by rw [shape]) (by rw [shape]) (by rw [shape])
     (fun h => (notClosed h).elim) (fun h => (notListen h).elim) ?_
   intro connected
   have before := ordinary.connected (by rw [shape] at connected; exact connected)
-  have matches := liftMatch before.matched
-  rw [shape] at matches ⊢
-  exact { before with matched := matches }
+  have matched := liftMatch before.matched
+  rw [shape] at matched ⊢
+  exact { before with matched := matched }
 
 /-- Either native write leaves every other occupied slot at its original index. -/
 theorem AcceptedHandoff.slot_other_before
