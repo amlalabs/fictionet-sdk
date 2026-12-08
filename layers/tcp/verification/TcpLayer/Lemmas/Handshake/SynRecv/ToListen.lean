@@ -88,6 +88,63 @@ theorem startPrefix_of_syn_arrival {M : Type} (a : Agreed) (before after : List 
     rw [← List.append_assoc, Uniq.startPrefix_snoc _ _ _ (by
       simpa only [List.append_assoc] using pastStart (tail ++ [event])), ih]
 
+/-- Appending the donor close and the accepted SYN records a handoff at the
+listener's next own event. The donor close does not change its own offset. -/
+theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → List (Inc M)}
+    {donor listener prior k : Nat} {previous connection : Inc M} {oldLog listenLog : List (Ev M)}
+    (syn : Rx) (more : RecvMore) (distinct : donor ≠ listener)
+    (donorCurrent : current (cs donor) (subLog donor log).length = some (previous, oldLog))
+    (selected : firstMatchingListener cs log previous.pair = some listener)
+    (pair : connection.pair = previous.pair)
+    (process : syn.d.action = .process)
+    (fresh : twSynMayReopen syn.d.timestampOffer previous.agreed (proj (entries oldLog)) syn.seg = true)
+    (offset : (subLog listener log).length = prior + k)
+    (own : connection.own[k]? = some (.entry (.received syn more)))
+    (listenerCurrent : current (cs listener) (prior + k) = some (connection, listenLog))
+    (live : ended (proj (entries listenLog)) = false)
+    (start : phase connection.agreed (proj (entries listenLog)) = .start)
+    (passive : listens listenLog = true) :
+    let close : Tagged M := ⟨some previous.pair, none, .entry (.wire (.closed syn.t .handOff))⟩
+    let receive : Tagged M := ⟨some previous.pair, none, .entry (.received syn more)⟩
+    Nonempty (HostHandoffAtOffset (log ++ [.conn donor close, .conn listener receive])
+      cs listener prior connection) := by
+  dsimp only
+  refine ⟨{
+    index := log.length
+    previousName := donor
+    close := _
+    time := syn.t
+    previous := previous
+    previousLog := oldLog
+    recipient := _
+    syn := syn
+    more := more
+    ownIndex := k
+    different := distinct
+    hasRecipient := by simp
+    atClose := by rw [List.getElem?_append_right (Nat.le_refl _)]; simp
+    closes := rfl
+    previousCurrent := by simpa only [List.take_left] using donorCurrent
+    selects := by simpa only [List.take_left] using selected
+    atRecipient := by rw [List.getElem?_append_right (by omega)]; simp
+    receives := rfl
+    recipientPair := rfl
+    connectionPair := pair
+    sameTime := rfl
+    processes := process
+    eligible := fresh
+    offset := ?_
+    ownBound := (List.getElem?_eq_some_iff.mp own).1
+    ownEvent := own
+    listenLog := listenLog
+    listenerCurrent := listenerCurrent
+    listenerLive := live
+    listenerStart := start
+    listenerPassivelyOpen := passive }⟩
+  rw [List.take_append, List.take_of_length_le (Nat.le_add_right _ _),
+    Nat.add_sub_cancel_left, Uniq.subLog_append]
+  simpa [subLog, distinct] using offset
+
 private theorem hostHandedOff_listen_prefix {M : Type} {log : List (HostEv M)}
     {cs : Nat → List (Inc M)} {nm : Nat} {c : Inc M}
     (handed : hostHandedOff log cs nm c = true) :
