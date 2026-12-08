@@ -1532,7 +1532,8 @@ after `.reclaimed t` preserves `EndpointTraceUntimed` and `NoPendingEndpointObli
 theorem endpointTraceUntimed_and_noPending_snoc_abortRst
     (net : Network) (pair : Pair Address) (hnet : network pair = some net)
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat) (j_recl : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hrecl_lt : j_recl < tr.length)
@@ -1544,7 +1545,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       (∀ y n, Entry.received y n ∈ tr → n.localAddress = pair.localSocket.address)) :
     let tx := abortTx net pair (sndState a (proj tr)).nxt t
     let m := abortMore cfg tr pair
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [.sent tx m]) reopened := by
   let tx := abortTx net pair (sndState a (proj tr)).nxt t
   let m := abortMore cfg tr pair
@@ -2295,7 +2296,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
             by rwa [getElem?_snoc_lt (by omega)], hc,
             by rwa [take_snoc_le tr e (by omega)],
             by rwa [take_snoc_le tr e (by omega)]⟩
-    · refine timestampOfferOk_snoc (fun _ _ h => ?_) (fun _ _ h => by cases h) hTsOffer
+    · refine timestampOfferOkWith_snoc (fun _ _ h => ?_) (fun _ _ h => by cases h) hTsOffer
       cases h
       show tx.seg.isSynAck = false
       simp only [Segment.isSynAck, hsyn_false, Bool.false_and]

@@ -59,14 +59,15 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (e : Entry M)
     (he_kind : e = .reclaimed t ∨ e = .wire (.closed t .abort))
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
     (habort_close : e = .wire (.closed t .abort) →
       ∃ j_recl < tr.length, tr[j_recl]? = some (.reclaimed t) ∧
         ∀ i t0 ie, j_recl < i → tr[i]? ≠ some (.icmp t0 ie)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened staleOffer handedOff ∧
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
   let tr' : List (Entry M) := tr ++ [e]
   have he_time : e.time = t := by rcases he_kind with rfl | rfl <;> rfl
@@ -729,7 +730,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
             by rwa [take_snoc_le tr e (by omega)],
             by rwa [take_snoc_le tr e (by omega)]⟩
     -- TimestampOfferOk
-    · exact timestampOfferOk_snoc (fun x m h => absurd h (hne_sent x m))
+    · exact timestampOfferOkWith_snoc (fun x m h => absurd h (hne_sent x m))
         (fun x m h => absurd h (hne_recv x m)) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv
     · exact ⟨hIsn.1.snoc_nonSend hne_sent,
