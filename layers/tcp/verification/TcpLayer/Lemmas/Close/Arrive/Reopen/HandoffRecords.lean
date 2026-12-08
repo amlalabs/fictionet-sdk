@@ -122,7 +122,7 @@ theorem handoff_host_reads
     let opened := { waiting with pair := priorDonor.pair, agreed := agreed, own := waiting.own ++ [receive.ev] }
     let retired := extendMany priorDonor [close.ev, report.ev]
     let lf := l ++ handoffEvents donorId listenerId priorDonor.pair rx more
-    ∃ after, HandoffSlotFrame donorId listenerId cs after l lf close receive report ∧
+    ∃ after, ∃ _frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report,
       after donorId = donorPre ++ [retired] ∧ after listenerId = listenerPre ++ [opened] ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig (toHostLog lf) after ∧
       NoPendingEndpointObligations tcpEndpointConfig retired.agreed (entries retired.log) retired.start.isReopened := by
@@ -153,9 +153,11 @@ theorem handoff_host_reads
   let after := csSnoc received donorId donorPre (extendLast priorDonor close.ev) report.ev
   have frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report :=
     handoff_slot_frame l cs donorId listenerId donorPre listenerPre priorDonor opened rx more
-  refine ⟨after, frame, ?_, ?_, reported.1, reported.2⟩
-  · simp only [after, csSnoc, ↓reduceIte]
-    rfl
+  have retiredEq : extendLast (extendLast priorDonor close.ev) report.ev = retired := by
+    change extendMany (extendMany priorDonor [close.ev]) [report.ev] = retired
+    exact TcpLayerTopTimersTickReads.extendMany_append _ _ _
+  refine ⟨after, frame, ?_, ?_, reported.1, retiredEq ▸ reported.2⟩
+  · simp only [after, csSnoc, ↓reduceIte, retiredEq]
   · simp only [after, csSnoc, different.symm, ↓reduceIte, received]
 
 /-- The final record map reads the donor's former sender state and the
