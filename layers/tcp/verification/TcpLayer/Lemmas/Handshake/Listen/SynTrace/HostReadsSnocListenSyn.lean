@@ -40,13 +40,6 @@ namespace TcpLayerTopHandshakeListenSynTrace
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
-def ListenClean (l : List (CallsEv Msg)) (nm : Nat) (bound : conn.Bound) (inc : Inc Msg) : Prop :=
-  inc.proto = [] ∧
-  (∀ e ∈ inc.own, e.addressed = false ∧ e.ends = none) ∧
-  (∀ e ∈ entries inc.log, ListenEntryOk bound e) ∧
-  (∀ x ∈ (subLog nm (toHostLog l)).drop ((subLog nm (toHostLog l)).length - inc.own.length),
-    x.pair = none)
-
 private theorem stateOf_snoc_listen_le {M : Type} {bound : conn.Bound} (init : List (Inc M)) (inc : Inc M)
     (pair' : Lookup.Pair AddressesRoutes.Address) (agreed' : Agreed) (ev : Ev M)
     (hproto : inc.proto = [])

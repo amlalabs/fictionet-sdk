@@ -30,7 +30,6 @@ import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynProbeAt
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynStamps
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendingSnocListenSyn
-import TcpLayer.Lemmas.Handshake.Listen.SynTrace.HostReadsSnocListenSyn
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen

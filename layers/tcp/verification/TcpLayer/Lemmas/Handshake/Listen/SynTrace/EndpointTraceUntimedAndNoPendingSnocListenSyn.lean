@@ -68,6 +68,13 @@ def ListenEntryOk {M : Type} (bound : conn.Bound) : Entry M → Prop
     | _ => True
   | _ => False
 
+def ListenClean (l : List (CallsEv Msg)) (nm : Nat) (bound : conn.Bound) (inc : Inc Msg) : Prop :=
+  inc.proto = [] ∧
+  (∀ e ∈ inc.own, e.addressed = false ∧ e.ends = none) ∧
+  (∀ e ∈ entries inc.log, ListenEntryOk bound e) ∧
+  (∀ x ∈ (subLog nm (toHostLog l)).drop ((subLog nm (toHostLog l)).length - inc.own.length),
+    x.pair = none)
+
 /-- Listener reads return no octets, including successful empty reads. -/
 theorem receivedStream_nil_of_listenClean {M : Type} {bound : conn.Bound}
     {tr : List (Entry M)} (clean : ∀ e ∈ tr, ListenEntryOk bound e) :
