@@ -444,7 +444,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     exact fun _ reopened => False.elim (hnot_reop reopened)
   case syn_recv_reopen_log =>
     intro _
-    rw [reopenedLog, firstPeer] <;> rfl
+    rw [reopenedLog, firstPeer]
+    rfl
   case syn_recv_crossing_offer =>
     exact fun _ _ hpo => by
         rw [hproto'] at hpo
