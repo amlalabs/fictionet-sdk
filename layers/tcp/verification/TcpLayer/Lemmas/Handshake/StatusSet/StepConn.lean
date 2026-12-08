@@ -81,7 +81,9 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
     (htime : ∀ e ∈ log, ∀ time, e.time = some time → time ≤ t)
     (hnet : network inc.pair = some net) (hev_ok : ∀ e ∈ inc.own, e.Ok net)
     (htrace' : EndpointTraceUntimed cfgOf secret net tol cfg
-      inc.agreed (entries inc.log ++ [.user t uc]) inc.start.isReopened) :
+      inc.agreed (entries inc.log ++ [.user t uc]) inc.start.isReopened
+      (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc))
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log) :
     let tg : Tagged Msg := ⟨none, none, .entry (.user t uc)⟩
     let inc' : Inc Msg := { inc with own := inc.own ++ [tg.ev] }
     HostReads cfgOf secret tol cfg (log ++ [.conn nm tg])
@@ -105,15 +107,18 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
     subst tb
     exact htime e member ta read
   have hrec_nm := hreads.1 nm member
-  have hinc'_ok : inc'.Ok cfgOf secret tol cfg := by
+  have oldRead : inc'.Ok cfgOf secret tol cfg
+      (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc) := by
     refine ⟨net, hnet, ?_, ?_⟩
     · intro x hx
       rw [List.mem_append, List.mem_singleton] at hx
       rcases hx with hx | rfl
       · exact hev_ok x hx
       · trivial
-    · show EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc'.log) inc.start.isReopened
-      rw [hinc'_entries]; exact htrace'
+    · change EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc'.log) inc.start.isReopened
+        (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc)
+      rw [hinc'_entries]
+      exact htrace'
   have hreop' : IncReopens cfgOf secret tol (init ++ [inc']) := by
     have h0 := hrec_nm.2.2.2.1
     rw [hcs_nm] at h0
@@ -123,7 +128,7 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
   have hnot_act : ∀ t0 la b0 r0, tg.ev ≠ .entry (.user t0 (.openActive la b0 r0)) := by
     intro t0 la b0 r0 h; cases uc <;> simp [IsStatusOrSetting, UserCall.isSetting] at kind <;> cases h
   have htot : (subLog nm log).length = totalOwn (init ++ [inc]) := by
-    have hfl := congrArg List.length hrec_nm.2.2.2.2.2.1
+    have hfl := congrArg List.length hrec_nm.ownEvents
     rw [hcs_nm] at hfl
     simpa [totalOwn] using hfl
   have hstate_same : stateOf (init ++ [inc']) ((subLog nm log).length + 1)
@@ -159,11 +164,16 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
       · unfold activeOpen
         rw [entries_snoc_entry, lastCall_snoc_none _ _ _ _ rfl]
     simp [hp1, hl1, ha1]
+  have ordinary : ∀ u, tg.ev ≠ .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
+  have hinc'_ok := TcpLayerTopRecoverable.incOk_snoc_no_receive hreads member hcs_nm tg
+    (by simp [tg, entries]) complete ordinary oldRead
+  have issChange : TcpLayerTopRecoverable.HandoffIssChange log cs nm inc inc' :=
+    TcpLayerTopRecoverable.HandoffIssChange.of_eq (congrArg (fun p => (sndState inc.agreed p).iss) hinc'_proto)
   refine ⟨?_, htot, hnot_act⟩
   exact hostReads_snoc_existing_conn hreads nm tg init inc member hcs_nm
     (fun hend => by rw [hinc'_proto] at hend; exact False.elim (by rw [live] at hend; cases hend))
     hreop' (by cases uc <;> simp [IsStatusOrSetting, UserCall.isSetting] at kind <;>
-      simp [TagOk, Fits, OpensOk, Ev.addressed, Ev.ends, Ev.openCall, tg]) hinc'_ok
+      simp [TagOk, Fits, OpensOk, Ev.addressed, Ev.ends, Ev.openCall, tg]) complete ordinary issChange hinc'_ok
     (by simp [EvOk, tg]) hnot_open htime_host
     (fun nm' p hne hp => by
       rw [hstate_same] at hp
@@ -393,9 +403,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hinc'_entries, proj_snoc_user _ _ _ hnc_uc]
   have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
   have hrec_nm := hreads.1 nm hrm.in_names
-  have hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-    hrec_nm.2.2.2.2.2.2.2.2 inc hinc_mem
-  obtain ⟨net, hnet, hev_ok, htrace⟩ := hinc_ok
+  obtain ⟨net, hnet, hev_ok, htrace⟩ := hrec_nm.incOk inc hinc_mem
   have htime_host : ∀ a ∈ toHostLog l, ∀ ta tb, a.time = some ta → tg.ev.time = some tb → ta ≤ tb := by
     intro a ha ta tb hta htb
     simp only [tg, Ev.time, Entry.time, Option.some.injEq] at htb
@@ -419,7 +427,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     htrace hrm.no_pending_obl hent_le huc hlive_uc
   obtain ⟨updatedReads, htot, hnot_act⟩ := hostReads_snoc_status_setting_or_release hreads
     huc hrm.in_names hcs_nm hrm.not_ended (fun e member time read => htime_host e member time t read rfl)
-    hnet hev_ok htrace'
+    hnet hev_ok htrace' hrows.handOffs_complete
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' := by
     rw [hthl]
