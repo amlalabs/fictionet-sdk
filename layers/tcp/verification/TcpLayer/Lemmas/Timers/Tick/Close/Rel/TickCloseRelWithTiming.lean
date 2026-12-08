@@ -182,6 +182,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hpend' : row1.reports.pending = true ↔ rowPendingReports row1 ≠ [])
     (hcause : cause ≠ .toListenTimeout)
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
+    (notHandOff : cause ≠ .handOff)
     (hslot1 : ∀ cs0, SlotInv laws config key cs0 l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
         SlotInv laws config key cs' l' s.clock (row1.reports.pending || s.reports_owed)
@@ -272,7 +273,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   obtain ⟨hR', hok', hcar', hls', hws'⟩ := close_record (config := config) hR hnm hcs
     (hrmi.pair_eq hft) (hRows.reopen_no_syn_data _ hnm) (hRows.listen_start_clean _ hnm)
     (hRows.all_syns_ws _ hnm inc hmem) hrmi.not_ended hlat hhost_t hE
-    hproj hcause notHard hnet htr' hno' hret' hact'
+    hproj hcause notHard hnet htr' hno' hret' hact' hRows.handOffs_complete notHandOff
   refine ⟨_, _, hR', fun n hn => by simp [csAppend, hn], fun c hc => ?_, hcar', hls', hws',
     by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hst h0, ?_⟩
   · simp only [csAppend, ↓reduceIte, List.mem_append, List.mem_singleton] at hc
@@ -343,6 +344,7 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (hr1 : row1.reports.r1 = (row.reports.r1 || fresh))
     (hcause : cause ≠ .toListenTimeout)
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
+    (notHandOff : cause ≠ .handOff)
     (hslot1 : ∀ cs0, SlotInv laws config key cs0 l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
         SlotInv laws config key cs' l' s.clock (row1.reports.pending || s.reports_owed)
@@ -402,7 +404,7 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     ⟨fun _ => List.ne_nil_of_mem ((hrpr r).2 (Or.inl rfl)), fun _ => hpend⟩
   exact tick_close_rel_of_entries hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
     hgen hends hbound hreset hst (closeEntries_close now.val adv fresh expired cause r)
-    (proj_closeEntries now.val adv fresh expired cause r) hprs hpend' hcause notHard hslot1 hrfc
+    (proj_closeEntries now.val adv fresh expired cause r) hprs hpend' hcause notHard notHandOff hslot1 hrfc
 
 #print axioms tick_close_rel_of_entries
 #print axioms tick_close_rel_of_cs

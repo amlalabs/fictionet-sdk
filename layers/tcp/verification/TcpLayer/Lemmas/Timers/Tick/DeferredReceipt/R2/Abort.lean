@@ -461,7 +461,7 @@ theorem deferred_r2_abort_branch
         (config := config) hR hnm hcs (hrmi.pair_eq hft) (hRows.reopen_no_syn_data _ hnm)
         (hRows.listen_start_clean _ hnm) (hRows.all_syns_ws _ hnm inc hmem) hrmi.not_ended
         hlat hhost_t hE (proj_closeEntries now.val true fresh true .timeout .aborted)
-        (fun h0 => by cases h0) (fun _ h0 => by cases h0) hnet htr' hno' hret' hact'
+        (fun h0 => by cases h0) (fun _ h0 => by cases h0) hnet htr' hno' hret' hact' hRows.handOffs_complete (by decide)
       refine ⟨_, _, hR', fun n hn => by simp [TcpLayerTopTimersTickReads.csAppend, hn],
         fun c hc => ?_, hcar', hls', hws', by rw [hup.clock]; exact hslot1 _ _,
         fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hstClosed h0, ?_⟩
