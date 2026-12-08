@@ -276,9 +276,9 @@ theorem synRecv_nonProcess_step_plus
     unfold RcvNxtOk at hro; rw [hrs] at hro; exact hro
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     TcpLayerTopDataArriveRfcCore.rowMatchesInc_snoc_nonProcess_open (bufLaw laws) (runsLaw laws)
-      hft hmatch0 hact ordinary hnc hq hflt_at hflt_row
+      hft hmatch0 hact hnc hq hflt_at hflt_row
       hfw0.window_limit (hrn (by rw [hsr]; nofun)) hack_mono
-      (fun hrep => ⟨hreply_ack hrep, by rw [hsr]; nofun⟩)
+      (.inl ⟨rfl, fun hrep => ⟨ordinary hrep, hreply_ack hrep, by rw [hsr]; nofun⟩⟩)
       (fun p hp => by
         cases p <;> first
           | exact absurd (by decide) hp
