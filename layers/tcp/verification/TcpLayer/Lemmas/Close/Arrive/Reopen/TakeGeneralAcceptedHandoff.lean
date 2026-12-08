@@ -6,9 +6,9 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -279,9 +279,9 @@ theorem AcceptedHandoff.slot_wf_other
     {i : Usize} {row : conn.Conn B E} (otherDonor : i ≠ donor) (otherListener : i ≠ listener)
     (slot : SlotSome mem final i row) : SlotWf laws config after lf i row := by
   have notDonor : slotRecordId i row ≠ slotRecordId donor previous :=
-    fun h => otherDonor (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff h)
+    TcpLayerTopFrameHost.other_id_ne i row otherDonor
   have notListener : slotRecordId i row ≠ slotRecordId listener next :=
-    fun h => otherListener (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff h)
+    TcpLayerTopFrameHost.other_id_ne i row otherListener
   have before := rows.slot_wf i row (run.slot_other_before otherDonor otherListener slot)
   have afterClose := TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [close]) otherDonor
     (fun _ _ => notDonor) donorRecords donorLog notDonor before
