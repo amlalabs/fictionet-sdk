@@ -329,13 +329,9 @@ theorem hostReads_snoc_handoff_listener {Secret : Type} {cfgOf : Secret → Loca
   rintro ⟨receipt, boundary⟩
   let opened : Inc TcpLayerTopInv.Msg := { inc with
     pair := pair, agreed := agreed, own := inc.own ++ [.entry (.received rx more)] }
-  have proto : opened.proto = [.received rx] := by
-    change proj (entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)]))) = _
-    have prior : proj (entries (inc.carried ++ inc.own)) = [] := quiet
-    rw [← List.append_assoc, TcpProtoSpec.HostCalls.Uniq.entries_append,
-      TcpProtoSpec.HostCalls.Uniq.proj_append, prior]
-    rfl
+  have proto := TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn inc pair agreed rx more quiet
   have unsent : (sndState opened.agreed opened.proto).iss = none := by
+    change opened.proto = _ at proto
     rw [proto]
     simp [sndState, withPrefix, withPrefixAux, sndStep, SndState.init]
   rw [← List.singleton_append, ← List.append_assoc]
@@ -355,5 +351,67 @@ theorem hostReads_snoc_handoff_listener {Secret : Type} {cfgOf : Secret → Loca
       rw [unsent] at assigned
       cases assigned)
     receive time unique
+
+/-- The native handoff writer uses the donor close prefix and the ordinary
+listener acceptance. All old records are read at their original offsets. -/
+theorem hostReads_finish_handoff {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {l : List (TcpProtoSpec.HostCalls.CallsEv TcpLayerTopInv.Msg)}
+    {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
+    {donor listener : Nat} {donorPre listenerPre : List (Inc TcpLayerTopInv.Msg)}
+    {previous waiting : Inc TcpLayerTopInv.Msg} {rx : Rx} {more : RecvMore} {agreed : Agreed}
+    {bound : fictionet_layer_tcp.conn.Bound} {address : Lookup.Awaits AddressesRoutes.Address}
+    (reads : HostReads cfgOf secret tolPpm cfg (TcpProtoSpec.HostCalls.toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (TcpProtoSpec.HostCalls.toHostLog l))
+    (donorNamed : donor ∈ names (TcpProtoSpec.HostCalls.toHostLog l))
+    (listenerNamed : listener ∈ names (TcpProtoSpec.HostCalls.toHostLog l))
+    (donorRecord : cs donor = donorPre ++ [previous])
+    (listenerRecord : cs listener = listenerPre ++ [waiting])
+    (different : donor ≠ listener)
+    (selection : firstMatchingListener cs (TcpProtoSpec.HostCalls.toHostLog l) previous.pair = some listener)
+    (donorPair : previous.pair ∈ (recordAt cs (TcpProtoSpec.HostCalls.toHostLog l) donor).tcbs)
+    (listenerHolds : Holds cs (TcpProtoSpec.HostCalls.toHostLog l) listener (.listen address))
+    (takes : address.takes previous.pair)
+    (pair : pairOf previous.pair rx = previous.pair)
+    (admitted : Lookup.discardsIngress rx.arrival = false)
+    (logged : ListenLogged (tsForNewAt cs (TcpProtoSpec.HostCalls.toHostLog l) listener)
+      rx (cfgOf secret).dropListenSynFin)
+    (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l listener bound waiting)
+    (passive : listens waiting.log = true)
+    (fresh : twSynMayReopen rx.d.timestampOffer previous.agreed previous.proto rx.seg = true)
+    (fits : TagOk previous.pair (⟨some previous.pair, none, .entry (.received rx more)⟩ :
+      Tagged TcpLayerTopInv.Msg))
+    (ok : ({ waiting with
+      pair := previous.pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] } :
+      Inc TcpLayerTopInv.Msg).Ok cfgOf secret tolPpm cfg)
+    (time : ∀ a ∈ TcpProtoSpec.HostCalls.toHostLog l, ∀ t, a.time = some t → t ≤ rx.t) :
+    let log := TcpProtoSpec.HostCalls.toHostLog l
+    let close := closeTag (Message := TcpLayerTopInv.Msg) rx.t .handOff
+    let received : Tagged TcpLayerTopInv.Msg := ⟨some previous.pair, none, .entry (.received rx more)⟩
+    let opened : Inc TcpLayerTopInv.Msg := { waiting with
+      pair := previous.pair, agreed := agreed, own := waiting.own ++ [received.ev] }
+    let afterDonor := csSnoc cs donor donorPre previous close.ev
+    let final := fun n => if n = listener then listenerPre ++ [opened] else afterDonor n
+    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor close]) afterDonor →
+    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor close, .conn listener received]) final := by
+  dsimp only
+  intro mid
+  obtain ⟨quiet, unaddressed, entriesOk, noPair⟩ := clean
+  obtain ⟨dispatch, unique⟩ := handoff_recipient_dispatch rx more reads donorNamed listenerNamed
+    donorRecord different.symm donorPair listenerHolds takes pair admitted logged
+  have receipt := handoff_pair_receipt rx more bound reads donorNamed listenerNamed donorRecord
+    listenerRecord different selection quiet entriesOk passive logged.1 fresh
+  have proto := TcpLayerTopHandshakeListenSynTrace.proto_accept_listen_syn waiting previous.pair agreed rx more quiet
+  refine hostReads_snoc_handoff_listener (donor := donor) (listener := listener) bound mid complete
+    (TcpLayerTopFrameToListen.mem_names_append.mpr (Or.inl listenerNamed))
+    (by simp only [csSnoc, different.symm, ↓reduceIte]; exact listenerRecord)
+    quiet unaddressed entriesOk (by rwa [subLog_snoc_ne different])
+    (by rw [proto]; simp [ended, withPrefix, withPrefixAux, logged.1])
+    fits ok dispatch ?_ (fun n _ => unique n) receipt
+  intro e member timestamp clockRead
+  rcases List.mem_append.mp member with old | donorClose
+  · exact time e old timestamp clockRead
+  · obtain rfl := List.mem_singleton.mp donorClose
+    exact (Option.some.inj clockRead).symm.le
 
 end TcpLayerTopCloseArriveHandoff

@@ -49,6 +49,16 @@ theorem proj_append_entry {M : Type} (a b : List (Entry M)) :
     proj (a ++ b) = proj a ++ proj b := by
   unfold proj; rw [List.filterMap_append]
 
+/-- Accepting the SYN gives the previously quiet listener its first protocol event. -/
+theorem proto_accept_listen_syn {M : Type} (inc : Inc M) (pair : Lookup.Pair AddressesRoutes.Address)
+    (agreed : Agreed) (rx : Rx) (more : RecvMore) (quiet : inc.proto = []) :
+    ({ inc with pair := pair, agreed := agreed, own := inc.own ++ [.entry (.received rx more)] } :
+      Inc M).proto = [.received rx] := by
+  show proj (entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)]))) = _
+  rw [← List.append_assoc, entries_append_ev, proj_append_entry]
+  change inc.proto ++ [.received rx] = [.received rx]
+  rw [quiet, List.nil_append]
+
 theorem proj_entries_take_nil {M : Type} {xs : List (Ev M)} (h : proj (entries xs) = [])
     (k : Nat) : proj (entries (xs.take k)) = [] := by
   have hsp : xs = xs.take k ++ xs.drop k := (List.take_append_drop k xs).symm

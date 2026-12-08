@@ -253,13 +253,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [← hheld0] at hnt
       exact hnt (List.mem_flatMap.mpr ⟨nm', hnm', hmem⟩)
     · rw [recordAt_empty_of_nil cs0 _ nm' (by simp [cs0, hnm'])] at hmem; cases hmem
-  have hproto_inc' : ({ inc with
-      pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] } : Inc Msg).proto = [.received rx] := by
-    show proj (entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)]))) = _
-    rw [← List.append_assoc, entries_append_ev, proj_append_entry]
-    have h0 : proj (entries inc.log) = [] := hclean.1
-    change proj (entries inc.log) ++ [.received rx] = [.received rx]
-    rw [h0, List.nil_append]
+  have hproto_inc' := proto_accept_listen_syn inc pair' agreed' rx more hclean.1
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host he])) cs' := by
     rw [hthl]
