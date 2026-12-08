@@ -403,15 +403,19 @@ theorem take_general_reset_queue_full
     (admitted : syn_ignored sg.flags sy net = ok false)
     (find : Tcp.find_for mem start net d.fields.source_port d.fields.destination_port = ok (some slot))
     (tick : Tcp.tick_row_for_take mem start slot effective = ok (false, stepped))
+    (offers : Bool) (listener : Option Usize)
+    (handoff : Tcp.time_wait_handoff mem stepped slot net d.fields.source_port
+      d.fields.destination_port sg d.options.mss 0#u32 = ok (core.result.Result.Ok (offers, listener)))
     (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
     (full : stepped.owed_len = Slice.len ring)
-    (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped slot sg = ok legacy)
-    (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped slot sg d.options.mss = ok true) :
+    (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped (TcpLayerTakeGeneral.handoffSlot listener slot) sg = ok legacy)
+    (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped
+      (TcpLayerTakeGeneral.handoffSlot listener slot) sg d.options.mss = ok true) :
     Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
   refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment admitted (.row find tick ?_))
   cases legacy with
-  | true => exact .refused readRing full readLegacy
-  | false => exact .refusedSyn readRing full readLegacy (cold rfl)
+  | true => exact .refused handoff readRing full readLegacy
+  | false => exact .refusedSyn handoff readRing full readLegacy (cold rfl)
 
 #print axioms syn_sent_syn_would_owe_reset_spec
 #print axioms take_general_reset_queue_full
