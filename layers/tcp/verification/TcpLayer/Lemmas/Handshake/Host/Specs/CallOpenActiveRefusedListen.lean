@@ -394,6 +394,21 @@ private theorem hostIdxOfSub_insert_non_conn (nm : Nat) (pre post : List (HostEv
     | .closed .. | .listen .. | .ignored .. | .discarded .. | .refused .. =>
       simpa only [List.cons_append, List.length_cons, hostIdxOfSub] using next k
 
+theorem take_before_host_insert (pre post : List (HostEv Msg)) (he : HostEv Msg)
+    {i : Nat} (before : i ≤ pre.length) :
+    (pre ++ [he] ++ post).take i = (pre ++ post).take i := by
+  rw [List.append_assoc, List.take_append_of_le_length before, List.take_append_of_le_length before]
+
+theorem take_after_host_insert (pre post : List (HostEv Msg)) (he : HostEv Msg)
+    {i : Nat} (after : pre.length ≤ i) :
+    (pre ++ [he] ++ post).take (i + 1) = pre ++ [he] ++ post.take (i - pre.length) ∧
+      (pre ++ post).take i = pre ++ post.take (i - pre.length) := by
+  have inserted : (pre ++ [he]).length ≤ i + 1 := by simp; omega
+  constructor
+  · rw [List.take_append, List.take_of_length_le inserted]
+    simp
+  · rw [List.take_append, List.take_of_length_le after]
+
 /-- A host-only event keeps the offer read at each original connection arrival. -/
 theorem hostStaleOffer_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) (nm : Nat) :
@@ -416,16 +431,10 @@ theorem hostStaleOffer_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post :
       | some i =>
         by_cases before : i < pre.length
         · simp only [Option.map_some, before, ↓reduceIte]
-          have beforeInserted : i ≤ (pre ++ [he]).length := by simp; omega
-          rw [List.take_append_of_le_length beforeInserted, List.take_append_of_le_length before.le,
-            List.take_append_of_le_length before.le]
+          rw [take_before_host_insert pre post he before.le]
         · simp only [Option.map_some, before, ↓reduceIte]
-          have preLen : pre.length ≤ i := Nat.le_of_not_lt before
-          have insertedLen : (pre ++ [he]).length ≤ i + 1 := by simp; omega
-          rw [List.take_append, List.take_of_length_le insertedLen,
-            List.take_append, List.take_of_length_le preLen]
-          have offset : i + 1 - (pre ++ [he]).length = i - pre.length := by simp
-          rw [offset, firstMatchingListener_insert_non_conn cs pre _ he hnc]
+          obtain ⟨inserted, original⟩ := take_after_host_insert pre post he (Nat.le_of_not_lt before)
+          rw [inserted, original, firstMatchingListener_insert_non_conn cs pre _ he hnc]
           congr 1
           funext n
           exact tsForNewAt_insert_non_conn cs pre _ he hnc n
