@@ -1348,7 +1348,8 @@ impl<M: Memory> Tcp<M> {
             return (offers, None);
         }
         if self.listen_syn_would_owe_reset_with_mtu(listener, seg, mss, network, mtu) {
-            return (current_offer, None);
+            // Keep the freshness decision when the donor takes this SYN.
+            return (offers, None);
         }
         (offers, Some(listener))
     }

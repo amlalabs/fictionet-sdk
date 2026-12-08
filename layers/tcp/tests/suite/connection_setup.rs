@@ -1183,23 +1183,31 @@ fn time_wait_syn_with_mss_zero_is_not_handed_off() {
 }
 
 #[test]
-fn time_wait_syn_with_mss_zero_is_answered_by_the_donor() {
-    let (_, mut b) = closed_after_timestamp_offer(true, false);
-    listen_beside(&mut b, 80);
-    let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
-    let mut syn = fresh_syn(next.wrapping_add(100_000));
-    syn.options.mss = Some(0);
+fn time_wait_syn_without_listener_send_room_is_answered_by_the_donor() {
+    for (sequence_delta, mss, timestamp) in
+        [(100_000, 0, None), (-2, 0, Some(100)), (-2, 12, Some(100))]
+    {
+        let (_, mut b) = closed_after_timestamp_offer(true, false);
+        listen_beside(&mut b, 80);
+        if timestamp.is_some() {
+            set_timestamp_offer(&mut b, 21, false);
+        }
+        let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
+        let mut syn = fresh_syn(next.wrapping_add_signed(sequence_delta));
+        syn.options.mss = Some(mss);
+        syn.options.timestamps = timestamp.map(|value| segment::Timestamps { value, echo: 0 });
 
-    assert_eq!(
-        b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000),
-        Arrived::Row(0),
-    );
-    assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
-    assert_eq!(b.rows[1].incarnation.state, State::Listen);
-    let out = drain(&mut b, 1_000);
-    assert_eq!(out.len(), 1, "the donor answers the SYN");
-    assert_eq!(out[0].0.fields.flags & (F_SYN | F_RST | F_ACK), F_ACK);
-    assert_eq!(out[0].0.fields.acknowledgment, next);
+        assert_eq!(
+            b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000),
+            Arrived::Row(0),
+        );
+        assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
+        assert_eq!(b.rows[1].incarnation.state, State::Listen);
+        let out = drain(&mut b, 1_000);
+        assert_eq!(out.len(), 1, "the donor answers the SYN with MSS {mss}");
+        assert_eq!(out[0].0.fields.flags & (F_SYN | F_RST | F_ACK), F_ACK);
+        assert_eq!(out[0].0.fields.acknowledgment, next);
+    }
 }
 
 /// RFC 9293 3.10.7.4 / 3.10.7.1: an arriving RST is never answered. An RST

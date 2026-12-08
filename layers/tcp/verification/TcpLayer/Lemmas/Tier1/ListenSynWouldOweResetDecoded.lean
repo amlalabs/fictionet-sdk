@@ -36,18 +36,43 @@ theorem hold_fin_frame {B E : Type}
   · exact ⟨mask, _, _, n, rfl⟩
 
 #print axioms hold_fin_frame
-/-- A stale bare SYN in the reuse scope produces no reply and leaves the row
-unchanged. An ineligible arrival follows the normal arrival checks instead. -/
-theorem time_wait_syn_stale_silent {B E : Type}
+/-- The donor's receive guard depends on the supplied timestamp offer and on
+whether the established incarnation negotiated Timestamps. -/
+def timeWaitDonorDiscards {B E : Type} (row : conn.Conn B E) (seg : arrive.Seg) (offers : Bool) : Bool :=
+  TcpEffect.timeWaitSynDiscard row seg
+    (if timeWaitSynScope row seg then some (timeWaitSynFresh row seg offers) else none)
+
+/-- A segment that reaches the ordinary receive is outside the discard guard
+whenever it is outside the donor reuse scope. -/
+theorem timeWaitDonorDiscards_of_scope_false {B E : Type} {row : conn.Conn B E}
+    {seg : arrive.Seg} (offers : Bool) (outside : timeWaitSynScope row seg = false) :
+    timeWaitDonorDiscards row seg offers = false := by
+  simp only [timeWaitDonorDiscards, outside, Bool.false_eq_true, ↓reduceIte]
+  rfl
+
+/-- Equivalent donor guard reads yield the same discard decision. -/
+theorem timeWaitDonorDiscards_congr {B E : Type} {before after : conn.Conn B E}
+    (seg : arrive.Seg) (offers : Bool)
+    (scope : timeWaitSynScope after seg = timeWaitSynScope before seg)
+    (fresh : timeWaitSynFresh after seg offers = timeWaitSynFresh before seg offers)
+    (agreement : after.incarnation.agreed = before.incarnation.agreed) :
+    timeWaitDonorDiscards after seg offers = timeWaitDonorDiscards before seg offers := by
+  unfold timeWaitDonorDiscards
+  rw [scope, fresh]
+  cases timeWaitSynScope before seg <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, TcpEffect.timeWaitSynDiscard, agreement]
+
+/-- A discarded donor receive preserves the row and adds no reply. -/
+theorem time_wait_donor_discard_silent {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
+    (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (bytes : Slice U8) (ce offers : Bool)
-    (hScope : timeWaitSynScope c seg = true) (hStale : timeWaitSynFresh c seg offers = false) :
-    arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ce offers =
-      ok (arrive.Reply.None, c) := by
-  exact TcpEffect.arrive_open_with_discard_eq iR iM eR eM c decoded seg bytes ce offers
-    (answer := some false) (by simp only [time_wait_syn_freshness_rfc, hScope, hStale, ↓reduceIte]) rfl
+    (discard : timeWaitDonorDiscards row seg offers = true) :
+    arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce offers =
+      ok (arrive.Reply.None, row) :=
+  TcpEffect.arrive_open_with_discard_eq iR iM eR eM row decoded seg bytes ce offers
+    (time_wait_syn_freshness_rfc iR iM eR eM row seg offers) discard
 
 variable {M Bf Rn Rw Ow : Type}
 

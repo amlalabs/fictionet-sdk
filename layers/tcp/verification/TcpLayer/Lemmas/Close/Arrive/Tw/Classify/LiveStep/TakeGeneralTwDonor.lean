@@ -2,10 +2,12 @@ import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.TakeGeneral.RowQuiet
+import TcpLayer.Lemmas.Timers.Tick.Frame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
+open TcpLayerTopTimersTickFrame (SlotUpdate)
 
 set_option autoImplicit false
 
@@ -45,11 +47,7 @@ theorem take_general_time_wait_donor {M B E R O : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst live decoded seg bytes ce offers = ok (.None, after)) :
     ∃ final,
       Tcp.take_general mem host net bytes syns ce now = ok (.Row slot, final) ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count final.rows =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count stepped.rows ∧
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows slot = ok (some after) ∧
-      ∀ j, j ≠ slot → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row final.rows j =
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row stepped.rows j := by
+      SlotUpdate mem stepped final slot after := by
   obtain ⟨_, _, _, read⟩ := slotRead
   obtain ⟨old, back, readAgain, changeRow⟩ := laws.rows.1 stepped.rows slot
   obtain rfl := Result.ok_injective (readAgain.symm.trans read)
@@ -67,15 +65,14 @@ theorem take_general_time_wait_donor {M B E R O : Type}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row live stepped.key decoded seg bytes net ce offers clock rowClock state notDue tickRow).trans arrived)
   obtain ⟨count, readAt⟩ := laws.rows.2.1 stepped.rows slot row back changeRow after
-  have rowsWritten : (TcpLayerTakeGeneral.written stepped back after).rows = back (some after) := by
-    cases pending : after.reports.pending <;> simp only [TcpLayerTakeGeneral.written, pending,
-      Bool.false_eq_true, ↓reduceIte]
-  refine ⟨TcpLayerTakeGeneral.written stepped back after, result, ?_, ?_, ?_⟩
-  · rwa [rowsWritten]
-  · rw [rowsWritten]
-    simpa using readAt slot
-  · intro j different
-    rw [rowsWritten]
-    simpa only [ite_eq_right different] using readAt j
+  let final := TcpLayerTakeGeneral.written stepped back after
+  have update : SlotUpdate mem stepped final slot after := by
+    unfold final TcpLayerTakeGeneral.written
+    split <;> exact {
+      clock := rfl, owed := rfl, owed_start := rfl, owed_len := rfl, key_eq := rfl, generation := rfl
+      turn := rfl, deferred_mask := rfl, deferred_at := rfl, count := count
+      at_row := by simpa using readAt slot
+      other := fun j different => by simpa only [ite_eq_right different] using readAt j }
+  exact ⟨final, result, update⟩
 
 end TcpLayerTopCloseArriveTwClassify

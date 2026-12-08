@@ -4247,8 +4247,9 @@ sends, the "effective send MSS", MUST be the smaller (MUST-16) of the send MSS
 Eff.snd.MSS = min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize. A SYN whose
 MSS option leaves no room past TCPhdrsize (`noSendRoom`, the Timestamps option
 counted only when both sides would use it) may be answered with a reset
-instead of being processed (`ListenOk` in LISTEN, `ActionOk` in SYN-SENT and
-for a <SYN> that may reopen TIME-WAIT), and the abort in response to a
+instead of being processed (`ListenOk` in LISTEN and `ActionOk` in SYN-SENT).
+The live TIME-WAIT donor follows its ordinary receive rules when the listener
+would have no send room. The abort in response to a
 <SYN,ACK> with an acceptable ACK answered so in SYN-SENT is an
 `AbortCloseOk` cause. A SYN that leaves room is still processed; a segment
 with an unacceptable ACK is no cause for an abort. -/
@@ -4392,17 +4393,28 @@ def twSyn (m : UInt16) (act : RxAction) (ts : Bool := false) : Rx :=
   mkRx 40 6000 0 fSyn 5002 (opts := [.mss m] ++ (if ts then [.timestamps 7 0] else []))
     (action := act) (inWindow := false)
 
-/-- **Positive:** in TIME-WAIT a <SYN> that may reopen the connection and
-leaves no room for data (MSS 0; MSS 12 with Timestamps when this side's
-SYN,ACK would carry them) may be answered with a reset instead of reopening,
-and the connection stays in TIME-WAIT. -/
-theorem tw_reset_pos :
-    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .replyRst) ∧
-    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .reopen) ∧
-    ActionOk exWireConfig agreed (proj c4ActiveTr)
-      (let x := twSyn 12 .replyRst true; { x with d := { x.d with timestampOffer := true } }) ∧
-    timeWait agreed (proj (c4ActiveTr ++ [.received (twSyn 0 .replyRst) rMore])) = true := by
-  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+/-- The listener's timestamp offer counts toward its send header. -/
+private def twSynOffered (m : UInt16) (act : RxAction) : Rx :=
+  let x := twSyn m act true
+  { x with d := { x.d with timestampOffer := true } }
+
+/-- A zero-room listener leaves the fresh SYN on its live TIME-WAIT donor.
+Both zero-room cases admit the ordinary ACK, reject a reset, and keep
+the donor in TIME-WAIT after the ACK decision. -/
+theorem tw_donor_no_room :
+    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .replyAck) ∧
+    ¬ ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .replyRst) ∧
+    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSynOffered 12 .replyAck) ∧
+    ¬ ActionOk exWireConfig agreed (proj c4ActiveTr) (twSynOffered 12 .replyRst) ∧
+    timeWait agreed (proj (c4ActiveTr ++ [.received (twSyn 0 .replyAck) rMore])) = true ∧
+    timeWait agreed (proj (c4ActiveTr ++ [.received (twSynOffered 12 .replyAck) rMore])) = true := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel⟩
+
+/-- The donor's local action rule leaves actual listener acceptance to the host. -/
+theorem tw_reopen_local :
+    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .reopen) := by
+  decide +kernel
 
 /-- **Negative:** a <SYN> with MSS 536 leaves room: it may reopen, not be
 reset. With this side's SYN,ACK carrying no Timestamps, a <SYN> with MSS 12

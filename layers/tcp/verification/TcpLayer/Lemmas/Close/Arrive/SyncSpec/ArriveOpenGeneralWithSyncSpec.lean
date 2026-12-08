@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -200,13 +201,13 @@ theorem arrive_open_eq_general_of_phase3 (c : conn.Conn B E) (seg : arrive.Seg) 
       simp only [bind_ok, uncurry_apply_pair, he, paws_rejects_fields_spec,
         Bool.false_and, Bool.false_eq_true, ↓reduceIte])
 
-/-- Reduces `arrive.Conn.arrive_open_with` outside the TIME-WAIT SYN scope in Phase 3
+/-- Reduces `arrive.Conn.arrive_open_with` on the ordinary receive path in Phase 3
 to a single `arrive.Conn.arrive_open_general_with` call with exact effective
 `(sack', sack_len', ce')`. -/
 theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (bytes : Slice U8) (ce twOffers : Bool)
-    (ordinary : TcpLayerTier1.timeWaitSynScope c seg = false)
+    (ordinary : TcpLayerTier1.timeWaitDonorDiscards c seg twOffers = false)
     (hp3 : c.incarnation.state ≠ conn.State.Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true)
     (hns : c.incarnation.state ≠ conn.State.SynReceived) :
     let useWith : Bool :=
@@ -221,13 +222,11 @@ theorem arrive_open_with_reduce_spec (c : conn.Conn B E)
     arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ce twOffers =
       arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack' sack_len' ce' := by
   dsimp only
-  have fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM c seg twOffers = ok none := by
-    rw [TcpLayerTier1.time_wait_syn_freshness_rfc]
-    simp only [ordinary, Bool.false_eq_true, ↓reduceIte]
+  have fresh := TcpLayerTier1.time_wait_syn_freshness_rfc iR iM eR eM c seg twOffers
   have notAwaited : arrive.Conn.crossing_awaited iR iM eR eM c = ok false := by
     rw [TcpEffect.crossing_awaited_read]
     cases state : c.incarnation.state <;> first | rfl | exact (hns state).elim
-  rw [TcpEffect.arrive_open_with_open_eq iR iM eR eM c decoded seg bytes ce twOffers fresh rfl notAwaited]
+  rw [TcpEffect.arrive_open_with_open_eq iR iM eR eM c decoded seg bytes ce twOffers fresh ordinary notAwaited]
   simp only [Bool.false_eq_true, ↓reduceIte]
   have pairBind (run : Result (arrive.Reply × conn.Conn B E)) :
       (do let (reply, row) ← run; ok (reply, row)) = run := by
