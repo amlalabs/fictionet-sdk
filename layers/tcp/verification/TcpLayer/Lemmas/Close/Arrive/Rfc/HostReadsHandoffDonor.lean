@@ -250,7 +250,7 @@ theorem handoff_pair_receipt
     rw [firstMatchingListener_congr (cs₂ := cs)]
     · exact selection
     · intro n _
-      unfold recordAt
+      rw [recordAt_eq, recordAt_eq]
       by_cases isDonor : n = donor
       · subst n
         rw [atDonor, donorRecord, donorLength]
@@ -528,8 +528,8 @@ theorem handoff_floor_after
     rw [listenerRecord] at oldReads
     have endedBefore := Uniq.ended_of_mem_init_linked listenerPre waiting oldReads inc member
     exact (Bool.false_ne_true (active.2.2.2.not_ended.symm.trans endedBefore)).elim
-  · have otherDonor := TcpLayerTopFrameHost.other_id_ne j row nd
-    have otherListener := TcpLayerTopFrameHost.other_id_ne j row nl
+  · have otherDonor := TcpLayerTopFrameHost.other_id_ne (row := previous) j row nd
+    have otherListener := TcpLayerTopFrameHost.other_id_ne (row := next) j row nl
     have others (n : Nat) (ne : n ≠ slotRecordId donor previous) :
         csSnoc cs (slotRecordId donor previous) donorPre prevInc close.ev n = cs n :=
       ite_eq_right ne

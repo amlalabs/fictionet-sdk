@@ -754,7 +754,7 @@ theorem timeWaitScope_ack_history
     · rfl
     · exact False.elim (missing ⟨k, tx, after, sent, accepted⟩)
   obtain ⟨quiet, unarmed⟩ := TcpLayerTier1.timeWaitSynScope_ack_inactive eligible
-  have due := (dueInv.ack_deadline_armed i row inc idx rx active read needs noAck).2.2.2
+  obtain ⟨_, _, _, due⟩ := dueInv.ack_deadline_armed i row inc idx rx active read needs noAck
   simp [quiet, unarmed] at due
 
 end TcpLayerTopCloseArriveCommon

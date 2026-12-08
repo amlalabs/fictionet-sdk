@@ -519,6 +519,9 @@ def recordAt (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm
     Records Address :=
   stateOf (cs nm) (subLog nm pre).length (awaitsAt nm pre)
 
+theorem recordAt_eq (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) (nm : Nat) :
+    recordAt cs pre nm = stateOf (cs nm) (subLog nm pre).length (awaitsAt nm pre) := rfl
+
 /-- The records the host holds after the events `pre` (`Lookup.Records`). -/
 def held (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)) : Records Address :=
   ⟨(names pre).flatMap fun nm => (recordAt cs pre nm).tcbs,

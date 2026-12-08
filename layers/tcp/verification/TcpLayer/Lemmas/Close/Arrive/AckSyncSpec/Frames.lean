@@ -376,9 +376,8 @@ theorem finWait2_record {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn
   obtain ⟨tw, _, lastAckState, acked⟩ := matched.state_sync live
   rw [state] at tw lastAckState acked
   have ⟨fin, sent⟩ : ∃ fin, ourFinSeq inc.proto = some fin := by
-    unfold ourFinAcked at acked
     cases sent : ourFinSeq inc.proto with
-    | none => rw [sent] at acked; cases acked
+    | none => rw [ourFinAcked_eq, sent] at acked; cases acked
     | some fin => exact ⟨fin, rfl⟩
   obtain ⟨_, _, _, _, _, peer, _⟩ := matched.rcv_sync live notSynSent
   have noRecv : c.recv.fin = false := by
@@ -386,10 +385,8 @@ theorem finWait2_record {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn
     | false => rfl
     | true =>
       rw [took] at peer
-      unfold timeWait at tw
-      unfold lastAck at lastAckState
-      rw [acked, peer] at tw
-      rw [sent, peer] at lastAckState
+      rw [timeWait_eq, acked, peer] at tw
+      rw [lastAck_eq, sent, peer] at lastAckState
       cases active : activeClose inc.agreed inc.proto <;> simp [active] at tw lastAckState
   have noPeer : peerFinSeq inc.agreed inc.proto = none := by
     rw [noRecv] at peer
