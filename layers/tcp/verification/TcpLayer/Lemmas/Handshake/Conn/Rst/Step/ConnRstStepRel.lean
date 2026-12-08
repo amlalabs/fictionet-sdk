@@ -351,7 +351,8 @@ theorem connRst_step_rel_rstTx_of_tcb
   -- The row invariants.
   have hRows' := TcpLayerTopFrameHostRows.rowsInv_after H hR hRows hR' hclk'
     (TcpLayerTopFrameHostRows.changedRows_now_owes H hRows hlive hn hmatch'' hsyns)
-    (changedPairs_of_same H hRows rfl rfl)
+    (changedPairs_of_same H hRows rfl rfl) hlive (fun _ => rfl)
+    TcpLayerTopHandshakeConnRstHost.noHandOff_connRst
   have hNB' := TcpLayerTopFrameHostDue.notBefore_after H hRows hNB
     (TcpLayerTopFrameHostDue.changedNotBefore_now H hNB hn
       (fun htw => by rcases hst with h0 | h0 <;> rw [h0] at htw <;> cases htw))

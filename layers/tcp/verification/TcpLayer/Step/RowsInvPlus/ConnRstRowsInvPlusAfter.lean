@@ -110,10 +110,13 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ evs))
     (C : TcpLayerTopFrameHostRows.ChangedRows mem laws config key s' cs' (l ++ evs) at_ row' inc2)
     (P : TcpLayerTopFrameHost.ChangedPairs mem s' at_ row')
+    (live : row.state ≠ .Closed)
+    (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
+    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (hnew : RowRecords (runsLaw laws) row' inc2) (kept : ReopenKept row row')
     (arming : OrphanDeadlineStep row row' inc inc2) :
     RowsInvPlus mem laws config key s' cs' (l ++ evs) :=
-  ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P,
+  ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary,
     recordsInv_after H hRows.2 hnew kept arming⟩
 
 /-- **One slot changed.** The rows of the other slots and the logs of their
