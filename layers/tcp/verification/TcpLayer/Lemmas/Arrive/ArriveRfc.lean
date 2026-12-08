@@ -264,14 +264,20 @@ end ackcheck
 section resets
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+local notation "resetStateFor(" c ")" =>
+  (if (match (conn.Conn.incarnation c).state with | .SynReceived => true | _ => false) &&
+      ((match (conn.Conn.incarnation c).opened with | .Active => false | .Passive => true) &&
+       (match (conn.Conn.incarnation c).send.fin with | .None => true | .Queued | .Sent _ => false))
+    then conn.State.Listen else .Closed)
+
 /-- A reset returns a passive SYN-RECEIVED row to LISTEN while no FIN is queued or sent. -/
-def resetStateAfter (c : conn.Conn B E) : conn.State :=
-  if TcpLayerStateRead.synReceived c.incarnation.state && TcpLayerReturnsToListen.returnsToListen c
-  then .Listen else .Closed
+def resetStateAfter (c : conn.Conn B E) : conn.State := resetStateFor(c)
 
 theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y = ok d) :
     d.incarnation.state = resetStateAfter y := by
-  unfold resetStateAfter
+  change d.incarnation.state =
+    (if TcpLayerStateRead.synReceived y.incarnation.state && TcpLayerReturnsToListen.returnsToListen y
+      then .Listen else .Closed)
   cases (TcpLayerReset.reset_effect iR iM eR eM y d).mp h with
   | listen synRcvd back listen refresh =>
     obtain ⟨-, refreshed, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh
@@ -948,7 +954,11 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
       obtain ⟨passive, noFin⟩ := (TcpLayerReturnsToListen.returnsToListen_iff c).mp returns
       refine ⟨fun _ => ⟨rfl, ?_⟩, fun hn => (hn ⟨synRcvd, passive, noFin⟩).elim⟩
       rw [passive_back_to_listen_state iR iM eR eM _ _ listen]
-      simp [resetState, resetStateAfter, synRcvd, TcpLayerStateRead.synReceived, returns]
+      change .Listen = resetStateAfter c
+      change .Listen =
+        (if TcpLayerStateRead.synReceived c.incarnation.state && TcpLayerReturnsToListen.returnsToListen c
+          then .Listen else .Closed)
+      simp [synRcvd, TcpLayerStateRead.synReceived, returns]
     | synRcvdChallenge _ stays challenge =>
       have stays' : TcpLayerReturnsToListen.returnsToListen c = false :=
         Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c).symm.trans stays)
@@ -1319,11 +1329,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       if verdict = .outsideWindow ∧ sg.flags &&& (arrive.SYN ||| arrive.ACK) = (arrive.SYN ||| arrive.ACK) then
         arrive.Conn.crossing_syn_ack_arrived iR iM eR eM challenge sg
       else ok challenge
-    let resetState : conn.State :=
-      if (match c.incarnation.state with | .SynReceived => true | _ => false) &&
-        ((match c.incarnation.opened with | .Passive => true | .Active => false) &&
-          (match c.incarnation.send.fin with | .None => true | _ => false))
-      then .Listen else .Closed
+    let resetState : conn.State := resetStateFor(c)
     let restart : Prop := c.incarnation.state = .TimeWait ∧
       ¬ (ts.tsRecentValid = true ∧ ∃ v, tsVal = some v ∧ TcpProtoSpec.lt32 v ts.tsRecent = true) ∧ f.fin = true ∧
       f.syn = false ∧ c.incarnation.recv.fin = true ∧
