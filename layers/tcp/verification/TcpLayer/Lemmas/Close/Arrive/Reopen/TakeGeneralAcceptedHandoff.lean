@@ -4,9 +4,11 @@ import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -241,5 +243,98 @@ theorem AcceptedHandoff.listener_match {laws : TcpStorageLaws mem}
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm prepared inc) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) l nm accepted inc :=
   TcpLayerTopHandshakeArriveListenSyn.rowMatchesInc_finish_listener_handoff matched run.listener_refresh
+
+section Rows
+
+open TcpProtoSpec.HostCalls
+
+variable {host final : Tcp M B E R O} {donor listener : Usize}
+  {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
+  {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+  {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
+  {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+  {cs afterDonor after : Nat → List (Inc Msg)}
+  {l ld lf : List (CallsEv Msg)}
+
+/-- Either native write leaves every other occupied slot at its original index. -/
+theorem AcceptedHandoff.slot_other_before
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted) {i : Usize} {row : conn.Conn B E}
+    (otherDonor : i ≠ donor) (otherListener : i ≠ listener)
+    (slot : SlotSome mem final i row) : SlotSome mem host i row := by
+  obtain ⟨count, readCount, bound, readRow⟩ := slot
+  exact ⟨count, run.count.symm.trans readCount, bound,
+    (run.unchanged i otherDonor otherListener).symm.trans readRow⟩
+
+/-- The two host events reuse the ordinary untouched-slot frame at each record. -/
+theorem AcceptedHandoff.slot_wf_other
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (rows : RowsInv mem laws config key host cs l)
+    {close receive : Tagged Msg}
+    (donorLog : toHostLog ld = toHostLog l ++ [.conn (slotRecordId donor previous) close])
+    (listenerLog : toHostLog lf = toHostLog ld ++ [.conn (slotRecordId listener next) receive])
+    (donorRecords : ∀ n, n ≠ slotRecordId donor previous → afterDonor n = cs n)
+    (listenerRecords : ∀ n, n ≠ slotRecordId listener next → after n = afterDonor n)
+    {i : Usize} {row : conn.Conn B E} (otherDonor : i ≠ donor) (otherListener : i ≠ listener)
+    (slot : SlotSome mem final i row) : SlotWf laws config after lf i row := by
+  have notDonor : slotRecordId i row ≠ slotRecordId donor previous :=
+    fun h => otherDonor (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff h)
+  have notListener : slotRecordId i row ≠ slotRecordId listener next :=
+    fun h => otherListener (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff h)
+  have before := rows.slot_wf i row (run.slot_other_before otherDonor otherListener slot)
+  have afterClose := TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [close]) otherDonor
+    (fun _ _ => notDonor) donorRecords donorLog notDonor before
+  exact TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [receive]) otherListener
+    (fun _ _ => notListener) listenerRecords listenerLog notListener afterClose
+
+/-- The former donor tuple moves to the listener slot, and all other live
+tuples retain their original slots. -/
+theorem AcceptedHandoff.unique_tcb
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (rows : RowsInv mem laws config key host cs l)
+    (donorSlot : SlotSome mem host donor previous)
+    (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
+    {i j : Usize} {first second : conn.Conn B E} (distinct : i ≠ j)
+    (firstSlot : SlotSome mem final i first) (secondSlot : SlotSome mem final j second)
+    (firstTuple : HasFourTuple first.state) (secondTuple : HasFourTuple second.state) :
+    first.ends ≠ second.ends := by
+  let source (at_ : Usize) := if at_ = listener then donor else at_
+  have notDonor {at_ : Usize} {row : conn.Conn B E} (slot : SlotSome mem final at_ row)
+      (tuple : HasFourTuple row.state) : at_ ≠ donor := by
+    intro same
+    subst at_
+    have sameRow := Option.some.inj (Result.ok_injective (slot.2.2.2.symm.trans run.donor_read))
+    subst row
+    rw [run.donor_closed] at tuple
+    exact tuple
+  have earlier {at_ : Usize} {row : conn.Conn B E} (slot : SlotSome mem final at_ row)
+      (tuple : HasFourTuple row.state) :
+      ∃ before, SlotSome mem host (source at_) before ∧ HasFourTuple before.state ∧
+        before.ends = row.ends := by
+    by_cases moved : at_ = listener
+    · subst at_
+      have same := Option.some.inj (Result.ok_injective (slot.2.2.2.symm.trans run.listener_read))
+      subst row
+      exact ⟨previous, by simpa only [source, if_pos rfl] using donorSlot, donorTuple, listenerEnds.symm⟩
+    · exact ⟨row, by simpa only [source, if_neg moved] using
+        run.slot_other_before (notDonor slot tuple) moved slot, tuple, rfl⟩
+  have sourceDistinct : source i ≠ source j := by
+    intro same
+    by_cases a : i = listener
+    · by_cases b : j = listener
+      · exact distinct (a.trans b.symm)
+      · exact notDonor secondSlot secondTuple (by simpa [source, a, b] using same.symm)
+    · by_cases b : j = listener
+      · exact notDonor firstSlot firstTuple (by simpa [source, a, b] using same)
+      · exact distinct (by simpa [source, a, b] using same)
+  obtain ⟨firstBefore, firstRead, firstLive, firstEnds⟩ := earlier firstSlot firstTuple
+  obtain ⟨secondBefore, secondRead, secondLive, secondEnds⟩ := earlier secondSlot secondTuple
+  rw [← firstEnds, ← secondEnds]
+  exact rows.unique_tcb (source i) (source j) firstBefore secondBefore sourceDistinct
+    firstRead secondRead firstLive secondLive
+
+end Rows
 
 end TcpLayerTopCloseArriveReopen
