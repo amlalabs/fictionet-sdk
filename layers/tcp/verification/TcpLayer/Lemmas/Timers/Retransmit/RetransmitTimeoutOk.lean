@@ -2,6 +2,11 @@ import FictionetLayerTcp
 import RttProofs
 import TcpLayer.Effect.Output.RetransmitTimeout
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Effect.Arrive.PassiveBackToListen
+import TcpLayer.Effect.Arrive.ListenAgain
+import TcpLayer.Effect.Arrive.CloseRow
+import TcpLayer.Effect.Output.BackoffWaitingFirst
+import Library
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Seq.Max64
@@ -49,21 +54,32 @@ theorem backoff_waiting_first_ok (x : conn.Conn B E) (now : U64) (syn : Bool)
     ∃ r, output.Conn.backoff_waiting_first iR iM eR eM x now syn = ok r := by
   obtain ⟨t, expire, -⟩ := TcpLayerScoreboard.ok_of_spec
     (RttProofs.tcp_expire_spec x.incarnation.rtt_config x.incarnation.rtt syn valid bounded)
-  unfold output.Conn.backoff_waiting_first
-  rw [TcpLayerTier1.waiting_first_ecn_read, bind_ok, expire, bind_ok]
   obtain ⟨rto, rtoRun, -⟩ := TcpEffect.rto_ms_exists iR iM eR eM
-    { x with
-      incarnation := { x.incarnation with
-        congestion := { x.incarnation.congestion with recover := x.incarnation.send.una }
-        rtt := t
-        ecn := { x.incarnation.ecn with
-          reduced_until := TcpLayerTier1.waitingFirstReducedUntil x.incarnation.send syn } } }
-  rw [rtoRun, bind_ok]
-  simp only [lift, bind_ok]
-  rw [TcpLayerIdleOn.idle_on_eq, bind_ok]
-  split
-  · exact TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ok iR iM eR eM _ now
-  · exact ⟨_, rfl⟩
+    (TcpEffect.backoffPreRto x syn t)
+  let armed := TcpEffect.backoffArmed x now syn t rto
+  have ofRun : ∀ r, TcpEffect.BackoffWaitingFirstRun iR iM eR eM x now syn r →
+      ∃ r, output.Conn.backoff_waiting_first iR iM eR eM x now syn = ok r :=
+    fun r run => ⟨r, (TcpEffect.backoff_waiting_first_effect iR iM eR eM x now syn r).mpr run⟩
+  have idleRun := TcpLayerIdleOn.idle_on_eq iR iM eR eM armed
+  cases idle : TcpLayerIdleOn.idleOn armed with
+  | false =>
+    exact ofRun _ (.idle_off expire rtoRun (idleRun.trans (congrArg ok idle)))
+  | true =>
+    have active := idleRun.trans (congrArg ok idle)
+    obtain ⟨r, tail⟩ := TcpLayerTopTimersBackoffIdle.backoff_idle_tail_ok iR iM eR eM armed now
+    obtain ⟨row, arm, tail⟩ := Library.bind_ok_inv tail
+    obtain ⟨due, reached, tail⟩ := Library.bind_ok_inv tail
+    cases due with
+    | false =>
+      change ok row = ok r at tail
+      obtain rfl := Library.ok_inj tail
+      exact ofRun row (.idle_quiet expire rtoRun active arm reached)
+    | true =>
+      change (do
+        let last ← alive.Conn.owe_keep_alive iR iM eR eM row now
+        alive.Conn.arm_idle iR iM eR eM last) = ok r at tail
+      obtain ⟨owed, owe, rearm⟩ := Library.bind_ok_inv tail
+      exact ofRun r (.idle_keep_alive expire rtoRun active arm reached owe rearm)
 
 /-- `retransmit_timeout` returns a row when the RTT configuration is valid, the
 RTT state bounded and the MSS fits 16 bits. -/
@@ -79,7 +95,6 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
   have clear : conn.Conn.clear_limited_transmit iR iM eR eM row = ok c :=
     TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM row
   obtain ⟨el, elapsed, -⟩ := TcpLayerTier1.sub0_eq now (since c)
-  have hasSaved := TcpLayerTier1.reopen_has_saved_eq c.reopen
   have back := TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM (advised c)
   cases r2 : r2Due c el with
   | false =>
@@ -126,35 +141,22 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
       exact ofRun _ (.retransmit clear elapsed r2 waiting sackedClear marks beyondProbe cut refresh
         expire unsent rtoMs)
   | true =>
-    by_cases restored : ((TcpLayerStateRead.synReceived c.incarnation.state && c.reopen.from_tw) &&
-        c.reopen.saved.isSome) = true
-    · simp only [Bool.and_eq_true] at restored
-      obtain ⟨⟨received, fromTw⟩, present⟩ := restored
-      obtain ⟨saved, hsaved⟩ := Option.isSome_iff_exists.mp present
-      obtain ⟨mask, restoreRun, -⟩ :=
-        TcpLayerTopTimersTickRto.restore_time_wait_spec iR iM eR eM (advised c) saved hsaved
-      obtain ⟨r, restore, -⟩ := TcpLayerTopTimersTickRto.restore_time_wait_at_spec iR iM eR eM
-        (advised c) _ now saved hsaved restoreRun
-      exact ofRun r (.timeWait clear elapsed r2 (TcpLayerStateRead.synReceived_of received) fromTw
-        (hasSaved.trans (congrArg ok present)) restore)
-    · have notRestored := Bool.eq_false_iff.mpr restored
-      by_cases goes : (TcpLayerStateRead.synReceived c.incarnation.state &&
-          TcpLayerReturnsToListen.returnsToListen (advised c)) = true
-      · simp only [Bool.and_eq_true] at goes
-        obtain ⟨received, backs⟩ := goes
-        obtain ⟨_, r, -, listen, -⟩ :=
-          TcpLayerTopTimersTickRto.passive_back_to_listen_spec iR iM eR eM (advised c)
-        rw [received, Bool.true_and] at notRestored
-        exact ofRun r (.listen clear elapsed r2 (TcpLayerStateRead.synReceived_of received) hasSaved
-          notRestored (back.trans (congrArg ok backs)) listen)
-      · obtain ⟨_, r, -, closeRun, -⟩ := TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM
-          (aborted (advised c)
-            { c.send_buffer with start := 0#usize, len := 0#usize }
-            { c.recv_buffer with start := 0#usize, len := 0#usize }
-            { c.early with len := 0#usize, dropped := 0#u64 }
-            { c.sacked with len := 0#usize, dropped := 0#u64 })
-        exact ofRun r (.close clear elapsed r2 hasSaved notRestored back (Bool.eq_false_iff.mpr goes)
-          (TcpEffect.ring_clear_eq _ _ _) (TcpEffect.ring_clear_eq _ _ _)
-          (TcpEffect.runs_clear_eq _ _ _) (TcpEffect.runs_clear_eq _ _ _) closeRun)
+    by_cases goes : (TcpLayerStateRead.synReceived c.incarnation.state &&
+        TcpLayerReturnsToListen.returnsToListen (advised c)) = true
+    · simp only [Bool.and_eq_true] at goes
+      obtain ⟨received, backs⟩ := goes
+      have listen := (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM
+        (advised c) _).mpr (.mk (TcpEffect.listen_again_eq iR iM eR eM (advised c)))
+      exact ofRun _ (.listen clear elapsed r2 (TcpLayerStateRead.synReceived_of received)
+        (back.trans (congrArg ok backs)) listen)
+    · have closeRun := TcpEffect.close_row_eq iR iM eR eM
+        (aborted (advised c)
+          { c.send_buffer with start := 0#usize, len := 0#usize }
+          { c.recv_buffer with start := 0#usize, len := 0#usize }
+          { c.early with len := 0#usize, dropped := 0#u64 }
+          { c.sacked with len := 0#usize, dropped := 0#u64 })
+      exact ofRun _ (.close clear elapsed r2 back (Bool.eq_false_iff.mpr goes)
+        (TcpEffect.ring_clear_eq _ _ _) (TcpEffect.ring_clear_eq _ _ _)
+        (TcpEffect.runs_clear_eq _ _ _) (TcpEffect.runs_clear_eq _ _ _) closeRun)
 
 end TcpLayerRetransmitTimeoutOk
