@@ -119,7 +119,7 @@ theorem hostReads_snoc_handoff_donor
     (e := .wire (.closed t .handOff)) earlierReopens linked pairs
     (fun _ found => by
       obtain rfl := Option.some.inj found
-      exact ⟨fun _ impossible => by cases impossible, fun _ impossible => by cases impossible⟩)
+      exact ⟨(fun _ impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩)
     (fun _ impossible => by cases impossible)
     (fun net' observed => by
       obtain rfl := Option.some.inj (network.symm.trans observed)
