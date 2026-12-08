@@ -19,7 +19,6 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.Tick.Close.Inc
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
-import TcpLayer.Lemmas.Timers.Tick.Frame.Re.RelOfSlotReincarnateWithRecords
 import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists

@@ -26,7 +26,6 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitRtoWaiting
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
-import TcpLayer.Lemmas.Timers.Tick.Frame.Re.RelOfSlotReincarnateWithRecords
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Return.Ended
 import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs

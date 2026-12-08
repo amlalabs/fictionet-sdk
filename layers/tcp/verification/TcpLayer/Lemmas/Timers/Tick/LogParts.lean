@@ -42,6 +42,25 @@ open TcpLayerTopTimersTickNow
 
 set_option autoImplicit false
 
+namespace TcpLayerTopTimersTickFrameRe
+
+/-- The facts `RowsInv` asks of every log of a record (`reopen_no_syn_data`,
+`listen_start_clean`, `all_syns_ws`). -/
+def IncFacts (inc : Inc Msg) : Prop :=
+  (∀ y m, (inc.start = .reopened ∧
+    inc.carried.getLast? = some (.entry (.received y m))) →
+    y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
+  (TcpProtoSpec.nextStart inc.toConn = .listen →
+    TcpProtoSpec.proj (TcpProtoSpec.entries
+      (TcpProtoSpec.startPrefix inc.agreed inc.log)) = []) ∧
+  (TcpProtoSpec.crossingSyns inc.proto = false →
+    (∀ s1 ∈ TcpProtoSpec.ourSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
+    (∀ s1 ∈ TcpProtoSpec.peerSyns inc.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc.proto,
+      s1.wsValues.isEmpty = s2.wsValues.isEmpty))
+
+end TcpLayerTopTimersTickFrameRe
+
 namespace TcpLayerTopTimersTickLogParts
 
 /-- What `RowsInv.closed_inc_ended` asks of a log no live row owns. -/
