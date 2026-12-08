@@ -170,10 +170,10 @@ theorem call_abort_tw_expired
       (fun _ _ => rfl)
       ⟨htw_proto, htw_anchor_le⟩
   have htr1 := TcpLayerTopRecoverable.endpointTraceUntimed_snoc_closed_normal net inc.agreed
-    (entries inc.log) inc.start.isReopened t .timeWaitDone (Or.inr rfl)
+    (entries inc.log) inc.start.isReopened t .timeWaitDone (Or.inr (Or.inl rfl))
     htr_inc hm.no_pending_obl hm.no_abort_call htr_le hvalid1
   obtain ⟨htr2, hno2⟩ := TcpLayerTopRecoverable.endpointTraceUntimed_and_noPending_snoc_report_closedNormally
-    net inc.agreed (entries inc.log) inc.start.isReopened t .timeWaitDone (Or.inr rfl)
+    net inc.agreed (entries inc.log) inc.start.isReopened t .timeWaitDone (Or.inr (Or.inl rfl))
     htr1 hm.no_pending_obl htr_le
   set e1 : Ev Msg := .entry (.wire (.closed t .timeWaitDone))
   set e2 : Ev Msg := .entry (.report t .closedNormally)

@@ -180,7 +180,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg c1.agreed (entries c1.log) c1.start.isReopened := by
       rw [hent1]
       exact endpointTraceUntimed_snoc_closed_normal net c.agreed (entries c.log) c.start.isReopened
-        t cause hc htr hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
+        t cause (hc.elim Or.inl (Or.inr ∘ Or.inl)) htr hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
     have hok1 : c1.Ok cfgOf secret tolPpm cfg := by
       refine ⟨net, hnet, fun ev hev => ?_, htr1⟩
       simp only [c1, extendLast, List.mem_append, List.mem_singleton] at hev

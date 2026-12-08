@@ -297,7 +297,7 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
     rw [← hent1]; exact htr1
   have hstep := endpointTraceUntimed_and_noPending_snoc_report_closedNormally
     (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
-    net c0.agreed (entries c0.log) c0.start.isReopened t cause hc htr1' hno0 ht0
+    net c0.agreed (entries c0.log) c0.start.isReopened t cause (hc.elim Or.inl (Or.inr ∘ Or.inl)) htr1' hno0 ht0
   have hok2 : c2.Ok cfgOf secret tolPpm cfg := by
     refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
     · simp only [c2, extendLast, List.mem_append, List.mem_singleton] at hev
