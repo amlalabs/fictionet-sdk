@@ -236,4 +236,168 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
       rw [closedClock]
       exact belowFar
 
+/-- The handoff keeps the reset ring and old reports and adds the donor's
+normal close report. The accepted listener is ready without a deferred mark. -/
+theorem handoff_host_queue
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (rows : RowsInv mem laws config tcpKey host cs l)
+    (before : HostQueueInv mem laws host l)
+    (donorSlot : SlotSome mem host donor previous)
+    (listenerSlot : SlotSome mem host listener next)
+    (donorLive : previous.state ≠ .Closed)
+    (listenerLive : next.state ≠ .Closed)
+    (recipientReset : accepted.reset = .None)
+    (recipientDeferred : (accepted.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (recipientAdvice : accepted.retrans.negative_advice_owed = next.retrans.negative_advice_owed)
+    (recipientReports : accepted.reports = next.reports)
+    (keepsLog : ∀ e, e ∈ l → e ∈ lf)
+    (keepsOwed : owedState lf = owedState l)
+    (queued : ∀ prs, pendingReports l = some prs →
+      pendingReports lf = some (prs ++ [(slotRecordId donor previous, .closedNormally)])) :
+    HostQueueInv mem laws final lf := by
+  let donorId := slotRecordId donor previous
+  have donorIdEq : slotRecordId donor closed = donorId := by
+    simp only [slotRecordId, run.donor_generation, donorId]
+  have listenerIdEq := AcceptedHandoff.listener_record_id mem run
+  have donorFinal : SlotSome mem final donor closed := by
+    simpa only [↓reduceIte] using AcceptedHandoff.slot_after mem run donorSlot
+  have listenerFinal : SlotSome mem final listener accepted := by
+    simpa only [run.distinct, ↓reduceIte] using AcceptedHandoff.slot_after mem run listenerSlot
+  have oldRow {i : Usize} {row original : conn.Conn B E}
+      (slot : SlotSome mem host i row) (origin : SlotSome mem host i original) : row = original := by
+    obtain ⟨_, _, _, read⟩ := origin
+    exact TcpLayerTopRowsInvPlus.slotSome_eq_of_row slot read
+  have unchanged {i : Usize} {row : conn.Conn B E} (nd : i ≠ donor) (nl : i ≠ listener)
+      (slot : SlotSome mem host i row) : SlotSome mem final i row := by
+    simpa only [nd, nl, ↓reduceIte] using AcceptedHandoff.slot_after mem run slot
+  have oldDonorReset := rows.live_no_reset donor previous donorSlot donorLive
+  have oldListenerReset := rows.live_no_reset listener next listenerSlot listenerLive
+  have noClose := rows.live_no_close_report donor previous donorSlot donorLive
+  have donorClosed := run.donor_end
+  rw [TcpEffect.end_time_wait_eq, TcpLayerTopCloseSpec.close_row_spec] at donorClosed
+  have donorShape := (Result.ok_injective donorClosed).symm
+  have donorReset : closed.reset = .None := by rw [donorShape]; exact oldDonorReset
+  have donorAdvice : closed.retrans.negative_advice_owed = previous.retrans.negative_advice_owed := by
+    rw [donorShape]
+  have donorReports : rowPendingReports closed = .closedNormally :: rowPendingReports previous := by
+    rw [donorShape]
+    simp [rowPendingReports, noClose]
+  have sameReports : rowPendingReports accepted = rowPendingReports next := by
+    simp only [rowPendingReports, recipientReports]
+  obtain ⟨owed, owedHistory, owedLength, held, noDuplicates, findReset, readReset⟩ := before.owed_match
+  obtain ⟨reports, reportHistory, reportNodup, reportSound, findReport⟩ := before.pending_reports_match
+  have freshReport : (donorId, Report.closedNormally) ∉ reports := by
+    intro member
+    obtain ⟨i, row, slot, name, pending⟩ := (findReport _ _).mp member
+    by_cases selected : i = donor
+    · subst i
+      rw [oldRow slot donorSlot] at pending
+      simp [rowPendingReports, noClose] at pending
+    · exact TcpLayerTopFrameHost.other_id_ne i row selected name
+  have deferredBack (i : Usize) (row : conn.Conn B E)
+      (slot : SlotSome mem final i row) (live : row.state ≠ .Closed)
+      (marked : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) :
+      SlotSome mem host i row := by
+    rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨_, _, other⟩
+    · subst row
+      exact (live run.donor_closed).elim
+    · subst row
+      exact (marked recipientDeferred).elim
+    · exact other
+  refine
+    { owed_match := ⟨owed, keepsOwed.trans owedHistory, by rw [run.host_frame]; exact owedLength,
+        by rw [run.host_frame]; exact held, noDuplicates, ?_, ?_⟩
+      deferred_rows_sync := ?_
+      deferred_row_logged := ?_
+      deferred_tw_live := ?_
+      deferred_owed_imp := by rw [run.host_frame]; exact before.deferred_owed_imp
+      deferred_mask_bits := by rw [run.host_frame]; exact before.deferred_mask_bits
+      deferred_at_far := by rw [run.host_frame]; exact before.deferred_at_far
+      reports_owed_sound := by rw [run.host_frame]; intro impossible; cases impossible
+      advice_owed_sound := ?_
+      pending_reports_match := ⟨reports ++ [(donorId, .closedNormally)], queued _ reportHistory,
+        ?_, ?_, ?_⟩ }
+  · intro nm entry member
+    obtain ⟨i, row, ends, sequence, tos, hop, offer, ts, echo, slot, id, reset, matchesItem⟩ :=
+      findReset nm entry member
+    by_cases isDonor : i = donor
+    · subst i
+      rw [oldRow slot donorSlot, oldDonorReset] at reset
+      cases reset
+    · by_cases isListener : i = listener
+      · subst i
+        rw [oldRow slot listenerSlot, oldListenerReset] at reset
+        cases reset
+      · exact ⟨i, row, ends, sequence, tos, hop, offer, ts, echo,
+          unchanged isDonor isListener slot, id, reset, matchesItem⟩
+  · intro i row ends sequence tos hop offer ts echo slot reset
+    rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨_, _, other⟩
+    · subst row
+      rw [donorReset] at reset
+      cases reset
+    · subst row
+      rw [recipientReset] at reset
+      cases reset
+    · exact readReset i row ends sequence tos hop offer ts echo other reset
+  · rintro ⟨i, row, slot, live, marked⟩
+    rw [run.host_frame]
+    exact before.deferred_rows_sync ⟨i, row, deferredBack i row slot live marked, live, marked⟩
+  · intro i row slot live marked
+    rw [show final.deferred_at = host.deferred_at by rw [run.host_frame]]
+    exact keepsLog _ (before.deferred_row_logged i row (deferredBack i row slot live marked) live marked)
+  · intro i row slot live marked
+    rw [show final.deferred_at = host.deferred_at by rw [run.host_frame]]
+    exact before.deferred_tw_live i row (deferredBack i row slot live marked) live marked
+  · intro noAdvice i row slot
+    have oldNoAdvice : host.advice_owed = false := by simpa only [run.host_frame] using noAdvice
+    rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨_, _, other⟩
+    · subst row
+      rw [donorAdvice]
+      exact before.advice_owed_sound oldNoAdvice donor previous donorSlot
+    · subst row
+      rw [recipientAdvice]
+      exact before.advice_owed_sound oldNoAdvice listener next listenerSlot
+    · exact before.advice_owed_sound oldNoAdvice i row other
+  · refine List.nodup_append.mpr ⟨reportNodup, List.nodup_singleton _, ?_⟩
+    intro earlier member later singleton equal
+    obtain rfl := List.mem_singleton.mp singleton
+    exact freshReport (equal ▸ member)
+  · intro i row slot
+    rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, eq⟩ | ⟨_, eq⟩ | ⟨_, _, other⟩
+    · subst row
+      simp [run.donor_pending, donorReports]
+    · subst row
+      rw [recipientReports, sameReports]
+      exact reportSound listener next listenerSlot
+    · exact reportSound i row other
+  · intro nm report
+    rw [List.mem_append, List.mem_singleton, findReport]
+    constructor
+    · rintro (⟨i, row, slot, id, member⟩ | added)
+      · by_cases isDonor : i = donor
+        · subst i
+          obtain rfl := oldRow slot donorSlot
+          exact ⟨donor, closed, donorFinal, donorIdEq.trans id,
+            donorReports.symm ▸ List.mem_cons_of_mem _ member⟩
+        · by_cases isListener : i = listener
+          · subst i
+            obtain rfl := oldRow slot listenerSlot
+            exact ⟨listener, accepted, listenerFinal, listenerIdEq.trans id, sameReports.symm ▸ member⟩
+          · exact ⟨i, row, unchanged isDonor isListener slot, id, member⟩
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj added
+        exact ⟨donor, closed, donorFinal, donorIdEq, donorReports.symm ▸ List.mem_cons_self⟩
+    · rintro ⟨i, row, slot, id, member⟩
+      rcases AcceptedHandoff.slot_cases mem run slot with ⟨isDonor, eq⟩ | ⟨isListener, eq⟩ | ⟨_, _, other⟩
+      · subst i
+        subst row
+        rw [donorReports, List.mem_cons] at member
+        rcases member with rfl | prior
+        · exact Or.inr (Prod.ext (id.symm.trans donorIdEq) rfl)
+        · exact Or.inl ⟨donor, previous, donorSlot, donorIdEq.symm.trans id, prior⟩
+      · subst i
+        subst row
+        exact Or.inl ⟨listener, next, listenerSlot, listenerIdEq.symm.trans id, sameReports ▸ member⟩
+      · exact Or.inl ⟨i, row, other, id, member⟩
+
 end TcpLayerTopCloseArriveHandoff
