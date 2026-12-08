@@ -261,14 +261,14 @@ theorem enter_sack_ack_storage (x d : conn.Conn B E) (ece ended : Bool)
 
 end ackcheck
 
-section resets
-variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
 local macro "resetStateFor(" row:term ")" : term =>
   `(if (match (conn.Conn.incarnation $row).state with | .SynReceived => true | _ => false) &&
          ((match (conn.Conn.incarnation $row).opened with | .Active => false | .Passive => true) &&
           (match (conn.Conn.incarnation $row).send.fin with | .None => true | .Queued | .Sent _ => false))
        then conn.State.Listen else conn.State.Closed)
+
+section resets
+variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
 /-- A reset returns a passive SYN-RECEIVED row to LISTEN while no FIN is queued or sent. -/
 def resetStateAfter (c : conn.Conn B E) : conn.State := resetStateFor(c)
