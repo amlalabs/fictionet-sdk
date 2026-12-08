@@ -20,17 +20,17 @@ theorem time_wait_handoff_eq {M B E R O : Type}
         let rows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
         let old ← rows.row host.rows slot
         match old with
-        | none => ok (.Ok (false, none))
+        | none => ok (core.result.Result.Ok (false, none))
         | some previous =>
           match previous.incarnation.state with
           | .TimeWait =>
             let selected ← Tcp.find_for_with true mem host net source destination
             match selected with
-            | none => ok (.Ok (previous.settings.offer_timestamps, none))
+            | none => ok (core.result.Result.Ok (previous.settings.offer_timestamps, none))
             | some listener =>
               let row ← rows.row host.rows listener
               match row with
-              | none => ok (.Ok (previous.settings.offer_timestamps, none))
+              | none => ok (core.result.Result.Ok (previous.settings.offer_timestamps, none))
               | some next =>
                 let offers := next.settings.offer_timestamps
                 let fresh ← arrive.Conn.may_hand_off_time_wait
@@ -39,10 +39,10 @@ theorem time_wait_handoff_eq {M B E R O : Type}
                   previous seg offers
                 if fresh then
                   let refuse ← Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg mss net mtu
-                  if refuse then ok (.Err ()) else ok (.Ok (offers, some listener))
-                else ok (.Ok (offers, none))
-          | _ => ok (.Ok (previous.settings.offer_timestamps, none))
-      else ok (.Ok (false, none))) := by
+                  if refuse then ok (core.result.Result.Err ()) else ok (core.result.Result.Ok (offers, some listener))
+                else ok (core.result.Result.Ok (offers, none))
+          | _ => ok (core.result.Result.Ok (previous.settings.offer_timestamps, none))
+      else ok (core.result.Result.Ok (false, none))) := by
   unfold Tcp.time_wait_handoff
   rw [TcpLayerHas.has_eq, bind_ok]
   split
@@ -51,7 +51,7 @@ theorem time_wait_handoff_eq {M B E R O : Type}
     cases old with
     | none => rfl
     | some previous =>
-      cases state : previous.incarnation.state <;> simp only [state, bind_ok, Bool.false_eq_true, ↓reduceIte]
+      cases state : previous.incarnation.state <;> simp only [state, bind_ok] <;> try rfl
       have same : { previous with incarnation.state := .TimeWait } = previous := by rw [← state]
       rw [same]
   · rfl

@@ -2650,13 +2650,13 @@ theorem tw_noSendRoom_non_handoff_branch :
 /-! ## Host-scoped TIME-WAIT hand-off ISN witnesses -/
 
 private def wrapTwPreEntries : List (Entry Unit) :=
-  [ .sent (TcpAuditR3Witnesses.mkTx 10 0xFFFFFFFE#32 0 TcpAuditR3Witnesses.fSyn) sendMore1
-  , .received (TcpAuditR3Witnesses.mkRx 20 5000 0xFFFFFFFF#32 TcpAuditR3Witnesses.fSynAck 0) recvMore1
-  , .sent (TcpAuditR3Witnesses.mkTx 25 0xFFFFFFFF#32 5001 TcpAuditR3Witnesses.fAck) sendMore1
+  [ .sent (TcpAuditR3Witnesses.mkTx 10 (0xFFFFFFFE : UInt32) 0 TcpAuditR3Witnesses.fSyn) sendMore1
+  , .received (TcpAuditR3Witnesses.mkRx 20 5000 (0xFFFFFFFF : UInt32) TcpAuditR3Witnesses.fSynAck 0) recvMore1
+  , .sent (TcpAuditR3Witnesses.mkTx 25 (0xFFFFFFFF : UInt32) 5001 TcpAuditR3Witnesses.fAck) sendMore1
   , .user 30 .close
-  , .received (TcpAuditR3Witnesses.mkRx 35 5001 0xFFFFFFFF#32 TcpAuditR3Witnesses.fAckFin 5002) recvMore1
-  , .sent (TcpAuditR3Witnesses.mkTx 40 0xFFFFFFFF#32 5002 TcpAuditR3Witnesses.fAckFin) sendMore1
-  , .received (TcpAuditR3Witnesses.mkRx 45 5002 0x00000000#32 TcpAuditR3Witnesses.fAck 5002) recvMore1 ]
+  , .received (TcpAuditR3Witnesses.mkRx 35 5001 (0xFFFFFFFF : UInt32) TcpAuditR3Witnesses.fAckFin 5002) recvMore1
+  , .sent (TcpAuditR3Witnesses.mkTx 40 (0xFFFFFFFF : UInt32) 5002 TcpAuditR3Witnesses.fAckFin) sendMore1
+  , .received (TcpAuditR3Witnesses.mkRx 45 5002 (0x00000000 : UInt32) TcpAuditR3Witnesses.fAck 5002) recvMore1 ]
 
 private def wrapTwInc : Inc Unit :=
   ⟨⟨.fresh, TcpAuditR3Witnesses.agreedTs, [],
@@ -2774,34 +2774,34 @@ private theorem hoClamp_recAt_1 (rx : Rx) (iss : UInt32) :
   rw [ite_eq_right (by simp [htw])]
 
 private theorem wrapTw_handoff_pre_facts :
-    (sndState TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries)).nxt = 0#32 ∧
-    (sndState TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries)).nxt - 1 = 0xFFFFFFFF#32 ∧
-    ¬ ReopenIsnOk TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) 0xFFFFFFFF#32 ∧
-    ReopenIsnOk TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) 1#32 ∧
+    (sndState TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries)).nxt = (0 : UInt32) ∧
+    (sndState TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries)).nxt - 1 = (0xFFFFFFFF : UInt32) ∧
+    ¬ ReopenIsnOk TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) (0xFFFFFFFF : UInt32) ∧
+    ReopenIsnOk TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) (1 : UInt32) ∧
     timeWait TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) = true ∧
     twSynMayReopen true TcpAuditR3Witnesses.agreedTs (proj wrapTwPreEntries) (hoSynAt 60).seg = true := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel⟩
 
 /-- **Witness 1 (Hand-off ISN clamp necessary and allowed, including wraparound).**
-An active TIME-WAIT connection (`wrapTwInc`, `nxt = 0#32`, `nxt - 1 = 0xFFFFFFFF#32`)
+An active TIME-WAIT connection (`wrapTwInc`, `nxt = (0 : UInt32)`, `nxt - 1 = (0xFFFFFFFF : UInt32)`)
 closes via `.handOff` at `t = 60` and passes a qualifying `<SYN>` to listener
-`0`. At `t = 60`, the clock-key formula computes `0xFFFFFFFF#32`, which fails
-`ReopenIsnOk`, so the native clamp `(prev_max + 1) = 1#32` (wrapping past `2^32`)
+`0`. At `t = 60`, the clock-key formula computes `(0xFFFFFFFF : UInt32)`, which fails
+`ReopenIsnOk`, so the native clamp `(prev_max + 1) = (1 : UInt32)` (wrapping past `2^32`)
 is both necessary for `ReopenIsnOk` and permitted by `hostHandedOff = true` and
 `HandOffsOk`. -/
 theorem tw_handoff_isn_clamp_necessary_and_allowed :
     let oldProto := proj (entries (wrapTwPreEntries.map Ev.entry))
     let rx := hoSynAt 60
-    let log := hoClampLog rx 1#32
-    let cs := hoClampCs rx 1#32
-    let inc := hoNewInc rx 1#32
+    let log := hoClampLog rx (1 : UInt32)
+    let cs := hoClampCs rx (1 : UInt32)
+    let inc := hoNewInc rx (1 : UInt32)
     let formulaIss := UInt32.ofNat (cfgWrapClamp.isnClock 60 + cfgWrapClamp.isnOffset net12 12345 80)
-    formulaIss = 0xFFFFFFFF#32 ∧
-    (sndState TcpAuditR3Witnesses.agreedTs oldProto).nxt = 0#32 ∧
-    (sndState TcpAuditR3Witnesses.agreedTs oldProto).nxt - 1 = 0xFFFFFFFF#32 ∧
+    formulaIss = (0xFFFFFFFF : UInt32) ∧
+    (sndState TcpAuditR3Witnesses.agreedTs oldProto).nxt = (0 : UInt32) ∧
+    (sndState TcpAuditR3Witnesses.agreedTs oldProto).nxt - 1 = (0xFFFFFFFF : UInt32) ∧
     ¬ ReopenIsnOk TcpAuditR3Witnesses.agreedTs oldProto formulaIss ∧
-    ReopenIsnOk TcpAuditR3Witnesses.agreedTs oldProto 1#32 ∧
+    ReopenIsnOk TcpAuditR3Witnesses.agreedTs oldProto (1 : UInt32) ∧
     ¬ IsnClockDrivenOk net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries inc.log) false ∧
     HandOffsOk log cs ∧
     hostHandedOff log cs 0 inc = true ∧
@@ -2809,13 +2809,13 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
   intro oldProto rx log cs inc formulaIss
   have hold_eq : oldProto = proj wrapTwPreEntries := by simp [oldProto, entries_map_entry]
   obtain ⟨hnxt0, hnxt1, hnot_reopen_f, hreopen_1, htw, hmay⟩ := wrapTw_handoff_pre_facts
-  have hformula : formulaIss = 0xFFFFFFFF#32 := by decide +kernel
+  have hformula : formulaIss = (0xFFFFFFFF : UInt32) := by decide +kernel
   have hnot_raw : ¬ IsnClockDrivenOk net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries inc.log) false := by
     intro hraw
-    have hpe := hraw rfl (entries inc.log |>.take 3, .sent (hoSynAckAt 60 1#32) sendMore1) (by
+    have hpe := hraw rfl (entries inc.log |>.take 3, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1) (by
       have hpre : entries inc.log =
           [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
-           .received rx recvMore1, .sent (hoSynAckAt 60 1#32) sendMore1] := by
+           .received rx recvMore1, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1] := by
         simp [inc, hoNewInc, hoListenerEvs, evOpenPassiveTag, entries]
       rw [hpre]
       simp [prefixes, prefixesAux])
@@ -2839,7 +2839,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
       rw [List.map_append, List.take_append_of_le_length (by simp [wrapTwPreEntries])]
       exact List.take_of_length_le (by simp [wrapTwPreEntries])
     simp [cs, hoClampCs, hlen, current, wrapTwInc, htake]
-  have hpre0 : (hoNewInc rx 1#32).own.take 2 =
+  have hpre0 : (hoNewInc rx (1 : UInt32)).own.take 2 =
       [(evOpenPassiveTag (some addr1) 0).ev, .entry (.user 0 (.setTimestampOffer true))] := rfl
   have hcur_new : current (cs 0) 2 = some (inc, hpre0.1) := by
     have hcur2 : current (cs 0) 2 = some (inc, inc.own.take 2) := by
@@ -2891,7 +2891,7 @@ theorem tw_handoff_isn_clamp_necessary_and_allowed :
           have hinc_eq : incAt (cs 0) 2 = some inc := rfl
           rw [hinc_eq] at hc'
           obtain rfl := Option.some.inj hc'
-          have hiss_eq : (sndState inc.agreed inc.proto).iss = some 1#32 := by decide +kernel
+          have hiss_eq : (sndState inc.agreed inc.proto).iss = some (1 : UInt32) := by decide +kernel
           rw [hiss_eq] at hiss
           obtain rfl := Option.some.inj hiss
           rwa [entries_map_entry]
@@ -2926,27 +2926,27 @@ private theorem ord_hostHandedOff_false (rx : Rx) (iss : UInt32) :
   | i + 4 => simp [ordLog, hoNewInc, hoListenerEvs] at hx
 
 /-- **Witness 2 (Ordinary passive open: clock-key formula still binds).**
-Without a hand-off, `hostHandedOff = false`: the clock-formula ISS (`0xFFFFFFFF#32`
+Without a hand-off, `hostHandedOff = false`: the clock-formula ISS (`(0xFFFFFFFF : UInt32)`
 for `cfgWrapClamp` at `t = 60`) passes `IsnClockDrivenOkWith` and `IsnFormulaOk`,
-whereas a non-formula value (`1#32`) violates both. -/
+whereas a non-formula value (`(1 : UInt32)`) violates both. -/
 theorem ordinary_passive_open_isn_formula_binds :
     let rx := hoSynAt 60
-    let incGood := hoNewInc rx 0xFFFFFFFF#32
-    let incBad := hoNewInc rx 1#32
-    hostHandedOff (ordLog rx 0xFFFFFFFF#32) (ordCs rx 0xFFFFFFFF#32) 0 incGood = false ∧
-    IsnClockDrivenOkWith (hostHandedOff (ordLog rx 0xFFFFFFFF#32) (ordCs rx 0xFFFFFFFF#32) 0 incGood)
+    let incGood := hoNewInc rx (0xFFFFFFFF : UInt32)
+    let incBad := hoNewInc rx (1 : UInt32)
+    hostHandedOff (ordLog rx (0xFFFFFFFF : UInt32)) (ordCs rx (0xFFFFFFFF : UInt32)) 0 incGood = false ∧
+    IsnClockDrivenOkWith (hostHandedOff (ordLog rx (0xFFFFFFFF : UInt32)) (ordCs rx (0xFFFFFFFF : UInt32)) 0 incGood)
       net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries incGood.log) false ∧
-    hostHandedOff (ordLog rx 1#32) (ordCs rx 1#32) 0 incBad = false ∧
-    ¬ IsnClockDrivenOkWith (hostHandedOff (ordLog rx 1#32) (ordCs rx 1#32) 0 incBad)
+    hostHandedOff (ordLog rx (1 : UInt32)) (ordCs rx (1 : UInt32)) 0 incBad = false ∧
+    ¬ IsnClockDrivenOkWith (hostHandedOff (ordLog rx (1 : UInt32)) (ordCs rx (1 : UInt32)) 0 incBad)
       net12 cfgWrapClamp TcpAuditR3Witnesses.agreedTs (entries incBad.log) false := by
   intro rx incGood incBad
-  have hfg := ord_hostHandedOff_false rx 0xFFFFFFFF#32
-  have hfb := ord_hostHandedOff_false rx 1#32
+  have hfg := ord_hostHandedOff_false rx (0xFFFFFFFF : UInt32)
+  have hfb := ord_hostHandedOff_false rx (1 : UInt32)
   refine ⟨hfg, fun _ => ?_, hfb, fun h => ?_⟩
   · intro _ pe hpe
     have hpre : entries incGood.log =
         [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
-         .received rx recvMore1, .sent (hoSynAckAt 60 0xFFFFFFFF#32) sendMore1] := by
+         .received rx recvMore1, .sent (hoSynAckAt 60 (0xFFFFFFFF : UInt32)) sendMore1] := by
       simp [incGood, hoNewInc, hoListenerEvs, evOpenPassiveTag, entries]
     rw [hpre] at hpe
     simp [prefixes, prefixesAux] at hpe
@@ -2955,10 +2955,10 @@ theorem ordinary_passive_open_isn_formula_binds :
     intro _ _
     refine ⟨Nat.le_refl _, ?_⟩
     decide +kernel
-  · have hb := (h hfb) rfl (entries incBad.log |>.take 3, .sent (hoSynAckAt 60 1#32) sendMore1) (by
+  · have hb := (h hfb) rfl (entries incBad.log |>.take 3, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1) (by
       have hpre : entries incBad.log =
           [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
-           .received rx recvMore1, .sent (hoSynAckAt 60 1#32) sendMore1] := by
+           .received rx recvMore1, .sent (hoSynAckAt 60 (1 : UInt32)) sendMore1] := by
         simp [incBad, hoNewInc, hoListenerEvs, evOpenPassiveTag, entries]
       rw [hpre]
       simp [prefixes, prefixesAux])
@@ -2973,7 +2973,7 @@ private def incompLog : List (HostEv Unit) :=
   wrapTwInc.own.map (fun e => HostEv.conn 1 ⟨some p1, none, e⟩)
 
 private def incompCs : Nat → List (Inc Unit)
-  | 0 => [hoNewInc (hoSynAt 60) 1#32]
+  | 0 => [hoNewInc (hoSynAt 60) (1 : UInt32)]
   | 1 => [wrapTwInc]
   | _ => []
 
@@ -2982,21 +2982,21 @@ private def misPairLog : List (HostEv Unit) :=
   , HostEv.conn 0 ⟨none, none, .entry (.user 0 (.setTimestampOffer true))⟩ ] ++
   wrapTwInc.own.map (fun e => HostEv.conn 1 ⟨some p1, none, e⟩) ++
   [ HostEv.conn 0 ⟨some p2, none, .entry (.received (hoSynAt 60) recvMore1)⟩
-  , HostEv.conn 0 ⟨some p1, none, .entry (.sent (hoSynAckAt 60 1#32) sendMore1)⟩ ]
+  , HostEv.conn 0 ⟨some p1, none, .entry (.sent (hoSynAckAt 60 (1 : UInt32)) sendMore1)⟩ ]
 
 private def laterInc : Inc Unit :=
-  ⟨⟨.fresh, TcpAuditR3Witnesses.agreedTs, [], hoListenerEvs (hoSynAt 70) 1#32⟩, p1⟩
+  ⟨⟨.fresh, TcpAuditR3Witnesses.agreedTs, [], hoListenerEvs (hoSynAt 70) (1 : UInt32)⟩, p1⟩
 
 private def scopedHandedInc : Inc Unit :=
   ⟨⟨.fresh, TcpAuditR3Witnesses.agreedTs, [],
-    hoListenerEvs (hoSynAt 60) 1#32 ++ [.entry (.wire (.closed 65 .userClose))]⟩, p1⟩
+    hoListenerEvs (hoSynAt 60) (1 : UInt32) ++ [.entry (.wire (.closed 65 .userClose))]⟩, p1⟩
 
 private def scopedLog : List (HostEv Unit) :=
   [ HostEv.conn 0 (evOpenPassiveTag (some addr1) 0)
   , HostEv.conn 0 ⟨none, none, .entry (.user 0 (.setTimestampOffer true))⟩ ] ++
   wrapTwInc.own.map (fun e => HostEv.conn 1 ⟨some p1, none, e⟩) ++
   [ HostEv.conn 0 ⟨some p1, none, .entry (.received (hoSynAt 60) recvMore1)⟩
-  , HostEv.conn 0 ⟨some p1, none, .entry (.sent (hoSynAckAt 60 1#32) sendMore1)⟩
+  , HostEv.conn 0 ⟨some p1, none, .entry (.sent (hoSynAckAt 60 (1 : UInt32)) sendMore1)⟩
   , HostEv.conn 0 ⟨some p1, none, .entry (.wire (.closed 65 .userClose))⟩ ] ++
   laterInc.own.map (fun e => HostEv.conn 0 ⟨some p1, none, e⟩)
 
@@ -3007,13 +3007,13 @@ private def scopedCs : Nat → List (Inc Unit)
 
 private def nextRecvInc : Inc Unit :=
   ⟨⟨.fresh, TcpAuditR3Witnesses.agreedTs, [],
-    hoListenerEvs (hoSynAt 50) 0xFFFFFFFF#32 ++ [.entry (.received (hoSynAt 60) recvMore1)]⟩, p1⟩
+    hoListenerEvs (hoSynAt 50) (0xFFFFFFFF : UInt32) ++ [.entry (.received (hoSynAt 60) recvMore1)]⟩, p1⟩
 
 private def nextRecvLog : List (HostEv Unit) :=
   [ HostEv.conn 0 (evOpenPassiveTag (some addr1) 0)
   , HostEv.conn 0 ⟨none, none, .entry (.user 0 (.setTimestampOffer true))⟩
   , HostEv.conn 0 ⟨some p1, none, .entry (.received (hoSynAt 50) recvMore1)⟩
-  , HostEv.conn 0 ⟨some p1, none, .entry (.sent (hoSynAckAt 50 0xFFFFFFFF#32) sendMore1)⟩ ] ++
+  , HostEv.conn 0 ⟨some p1, none, .entry (.sent (hoSynAckAt 50 (0xFFFFFFFF : UInt32)) sendMore1)⟩ ] ++
   wrapTwInc.own.map (fun e => HostEv.conn 1 ⟨some p1, none, e⟩) ++
   [ HostEv.conn 0 ⟨some p1, none, .entry (.received (hoSynAt 60) recvMore1)⟩ ]
 
@@ -3028,19 +3028,19 @@ private def nextRecvCs : Nat → List (Inc Unit)
 3. Mismatched time (`r.t = 61 ≠ 60`): `hostHandedOff = false`.
 4. Later incarnation on the same record (`scopedCs 0 = [scopedHandedInc, laterInc]`):
    `scopedHandedInc` gets the exemption (`true`), whereas `laterInc` does NOT
-   (`false`), and `IsnClockDrivenOkWith` rejects non-formula `1#32` on `laterInc`.
+   (`false`), and `IsnClockDrivenOkWith` rejects non-formula `(1 : UInt32)` on `laterInc`.
 5. Mere next `.received` on an already-started incarnation (even immediately
    after a matching `.handOff` in time and 4-tuple, when `phase ≠ .start`):
    `hostHandedOff = false`. -/
 theorem tw_handoff_mismatch_and_scoping_no_exemption :
-    hostHandedOff incompLog incompCs 0 (hoNewInc (hoSynAt 60) 1#32) = false ∧
-    hostHandedOff misPairLog (hoClampCs (hoSynAt 60) 1#32) 0 (hoNewInc (hoSynAt 60) 1#32) = false ∧
-    hostHandedOff (hoClampLog (hoSynAt 61) 1#32) (hoClampCs (hoSynAt 61) 1#32) 0 (hoNewInc (hoSynAt 61) 1#32) = false ∧
+    hostHandedOff incompLog incompCs 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false ∧
+    hostHandedOff misPairLog (hoClampCs (hoSynAt 60) (1 : UInt32)) 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false ∧
+    hostHandedOff (hoClampLog (hoSynAt 61) (1 : UInt32)) (hoClampCs (hoSynAt 61) (1 : UInt32)) 0 (hoNewInc (hoSynAt 61) (1 : UInt32)) = false ∧
     hostHandedOff scopedLog scopedCs 0 laterInc = false ∧
     ¬ IsnClockDrivenOkWith (hostHandedOff scopedLog scopedCs 0 laterInc) net12 cfgWrapClamp
         TcpAuditR3Witnesses.agreedTs (entries laterInc.log) false ∧
     hostHandedOff nextRecvLog nextRecvCs 0 nextRecvInc = false := by
-  have h1 : hostHandedOff incompLog incompCs 0 (hoNewInc (hoSynAt 60) 1#32) = false := by
+  have h1 : hostHandedOff incompLog incompCs 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false := by
     apply Bool.eq_false_iff.mpr
     intro h
     rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_iff] at h
@@ -3056,7 +3056,7 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
       simp [incompLog, wrapTwInc, wrapTwPreEntries] at hilt
     | i + 10 =>
       simp [incompLog, wrapTwInc, wrapTwPreEntries] at hi
-  have h2 : hostHandedOff misPairLog (hoClampCs (hoSynAt 60) 1#32) 0 (hoNewInc (hoSynAt 60) 1#32) = false := by
+  have h2 : hostHandedOff misPairLog (hoClampCs (hoSynAt 60) (1 : UInt32)) 0 (hoNewInc (hoSynAt 60) (1 : UInt32)) = false := by
     apply Bool.eq_false_iff.mpr
     intro h
     rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_iff] at h
@@ -3076,8 +3076,8 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
     | 10 | 11 | i + 12 =>
       simp [misPairLog, wrapTwInc, wrapTwPreEntries] at hi
       try (rcases hi with ⟨-, rfl⟩; cases hx)
-  have h3 : hostHandedOff (hoClampLog (hoSynAt 61) 1#32) (hoClampCs (hoSynAt 61) 1#32) 0
-      (hoNewInc (hoSynAt 61) 1#32) = false := by
+  have h3 : hostHandedOff (hoClampLog (hoSynAt 61) (1 : UInt32)) (hoClampCs (hoSynAt 61) (1 : UInt32)) 0
+      (hoNewInc (hoSynAt 61) (1 : UInt32)) = false := by
     apply Bool.eq_false_iff.mpr
     intro h
     rw [hostHandedOff_singleton_iff _ _ 0 _ rfl, hostHandedOffAtOffset_iff] at h
@@ -3133,10 +3133,10 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
   have h5 : ¬ IsnClockDrivenOkWith (hostHandedOff scopedLog scopedCs 0 laterInc) net12 cfgWrapClamp
       TcpAuditR3Witnesses.agreedTs (entries laterInc.log) false := by
     intro hisn
-    have hb := (hisn h4) rfl (entries laterInc.log |>.take 3, .sent (hoSynAckAt 70 1#32) sendMore1) (by
+    have hb := (hisn h4) rfl (entries laterInc.log |>.take 3, .sent (hoSynAckAt 70 (1 : UInt32)) sendMore1) (by
       have hpre : entries laterInc.log =
           [.user 0 (.openPassive (some addr1)), .user 0 (.setTimestampOffer true),
-           .received (hoSynAt 70) recvMore1, .sent (hoSynAckAt 70 1#32) sendMore1] := by
+           .received (hoSynAt 70) recvMore1, .sent (hoSynAckAt 70 (1 : UInt32)) sendMore1] := by
         simp [laterInc, hoListenerEvs, evOpenPassiveTag, entries]
       rw [hpre]
       simp [prefixes, prefixesAux])
@@ -3161,12 +3161,12 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
         simp [nextRecvLog, wrapTwInc, wrapTwPreEntries, subLog]
       rw [hsub11, Nat.zero_add] at hlen
       subst hlen
-      have hcur4 : current (nextRecvCs 0) 4 = some (nextRecvInc, hoListenerEvs (hoSynAt 50) 0xFFFFFFFF#32) := by
+      have hcur4 : current (nextRecvCs 0) 4 = some (nextRecvInc, hoListenerEvs (hoSynAt 50) (0xFFFFFFFF : UInt32)) := by
         simp [nextRecvCs, nextRecvInc, current, hoListenerEvs]
       rw [hcur4] at hcur
       have hpre_eq := (Prod.mk.inj (Option.some.inj hcur)).2
       subst hpre_eq
-      have hph_synRecv : phase nextRecvInc.agreed (proj (entries (hoListenerEvs (hoSynAt 50) 0xFFFFFFFF#32))) ≠ .start := by
+      have hph_synRecv : phase nextRecvInc.agreed (proj (entries (hoListenerEvs (hoSynAt 50) (0xFFFFFFFF : UInt32)))) ≠ .start := by
         decide +kernel
       exact hph_synRecv hph
     | 12 | i + 13 =>

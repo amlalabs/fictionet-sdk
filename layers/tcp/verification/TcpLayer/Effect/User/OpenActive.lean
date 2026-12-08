@@ -179,7 +179,7 @@ inductive OpenActiveRun (self : conn.Conn B E) (ends : conn.Ends) (now generatio
   | opened {reset started refreshed : conn.Conn B E} {pseudo withLocal baseSum : U64} {maxLen : Usize}
       {receiveMss sendMss : U64} {cg : congestion.Congestion}
       (refusal : user.Conn.open_active_refusal self ends = ok none)
-      (resetSettings : user.Conn.reset_settings iR iM eR eM self = ok reset)
+      (resetSettings : user.Conn.reset_settings iR iM eR eM { self with orphaned := false } = ok reset)
       (pseudoConst : fictionet_proto_tcp.segment.pseudo_const ends.network = ok pseudo)
       (addLocal : pseudo + core.convert.num.FromU64U16.from ends.local_port = ok withLocal)
       (addRemote : withLocal + core.convert.num.FromU64U16.from ends.remote_port = ok baseSum)
