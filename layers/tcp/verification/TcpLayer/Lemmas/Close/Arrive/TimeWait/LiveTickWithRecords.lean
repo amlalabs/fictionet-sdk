@@ -8,7 +8,8 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopCloseArriveUntaken TcpLayerTopCloseArriveCommon TcpLayerTopRowsInvPlus
+open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseArriveUntaken
+open TcpLayerTopCloseArriveCommon TcpLayerTopRowsInvPlus
 
 set_option autoImplicit false
 

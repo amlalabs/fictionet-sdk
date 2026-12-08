@@ -245,8 +245,6 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   · simp only [final, TcpLayerTakeGeneral.written]
     split <;> rfl
 
-/-- The accepted handoff is the result of the original packet's native run,
-with its clock, decode and first lookup in their original order. -/
 /-- The native positive-room route uses the ordinary listener SYN receipt
 before installing the donor's sequence floor. -/
 theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
@@ -299,6 +297,8 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     listenerWake listenerClock readEnds listenRun state generation
   exact ⟨closed, _, accepted, final, run⟩
 
+/-- The accepted handoff is the result of the original packet's native run,
+with its clock, decode and first lookup in their original order. -/
 theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R O}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {now clock : U64} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
