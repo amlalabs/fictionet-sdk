@@ -41,8 +41,9 @@ theorem handoff_kept (before : Kept (tcpHostForm config.receive_bytes key) tcpRe
       hostChallengeThrottleOk_without_host_limit rfl⟩ ?_ ?_ ?_ ?_
   · rw [handoffEvents_owed]
     exact owed
-  · simp [tcpHostForm, HostCalls.form, handoffEvents, CallsEv.below, hostBelowToCalls, HostEv.below,
-      Tagged.below, Ev.below, tookBelow, below]
+  · change [CallsBelow.host (.segment pair.remoteSocket.address pair.localSocket.address (rx.input more))] =
+      [tcpReading.below (downs h) (.record input)]
+    rw [below]
   · rfl
   · exact List.Forall₂.nil
   · exact List.Forall₂.nil
