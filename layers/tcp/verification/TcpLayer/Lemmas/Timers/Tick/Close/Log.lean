@@ -305,10 +305,17 @@ def closeEntries (t : Nat) (adv fresh expired : Bool) (cause : CloseCause) (r : 
   (if expired then [.timerExpired t] else []) ++
   [.wire (.closed t cause), .report t r]
 
+theorem closeEntries_eq (t : Nat) (adv fresh expired : Bool) (cause : CloseCause) (r : Report) :
+    closeEntries t adv fresh expired cause r =
+      (if adv then [.negativeAdvice t] else []) ++
+      (if fresh then [.report t .excessiveRetransmission] else []) ++
+      (if expired then [.timerExpired t] else []) ++
+      [.wire (.closed t cause), .report t r] := rfl
+
 theorem closeEntries_close (t : Nat) (adv fresh expired : Bool) (cause : CloseCause)
     (r : Report) : ∀ e ∈ closeEntries t adv fresh expired cause r, CloseEntry t e := by
   intro e he
-  unfold closeEntries at he
+  rw [closeEntries_eq] at he
   simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
   rcases he with ((h | h) | h) | (rfl | rfl)
   · cases adv <;> simp at h; subst h; exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
@@ -319,7 +326,7 @@ theorem closeEntries_close (t : Nat) (adv fresh expired : Bool) (cause : CloseCa
 
 theorem proj_closeEntries (t : Nat) (adv fresh expired : Bool) (cause : CloseCause)
     (r : Report) : proj (closeEntries t adv fresh expired cause r) = [.closed t cause] := by
-  unfold closeEntries
+  rw [closeEntries_eq]
   cases adv <;> cases fresh <;> cases expired <;> rfl
 
 end TcpLayerTopTimersTickCloseRel

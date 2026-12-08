@@ -484,7 +484,7 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
         listenClean present closedConsistent
       obtain ⟨_, _, _, trace⟩ := (post.1 nm named).incOk cE present
       exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
-        trace.2.2.2.2.1 terminal ack⟩
+        trace.events_ok terminal ack⟩
   · refine ⟨fun y m h => clean inc oldMember y m h, fun returnListen => ?_, fun h => ?_⟩
     · have passiveClose : passive = true := by
         have matchClose : cE.toConn.proto = inc.proto ++ [.closed t (.hardIcmp passive)] := proto
@@ -586,7 +586,7 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
         listenClean present closedConsistent
       obtain ⟨_, _, _, trace⟩ := (post.1 nm named).incOk cE present
       exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
-        trace.2.2.2.2.1 terminal ack⟩
+        trace.events_ok terminal ack⟩
   · refine ⟨fun y m h => clean inc oldMember y m h, fun _ => ?_, fun h => closedConsistent h⟩
     have previous := (matched.syn_recv_listen_carried state opened).2.2.2.1
     have preserved : listenCarried cE.agreed cE.log = listenCarried inc.agreed inc.log := by
