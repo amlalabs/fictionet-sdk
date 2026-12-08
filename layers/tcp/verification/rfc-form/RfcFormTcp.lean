@@ -373,7 +373,8 @@ theorem startPrefix_prefix (a : Agreed) (l : List (Ev Message)) : startPrefix a 
 theorem listenCarried_eq (a : Agreed) (l : List (Ev Message)) :
     listenCarried a l = startPrefix a l ++ settingsCarried (l.drop (startPrefix a l).length) := by
   unfold listenCarried settingsCarried
-  congr 1
+  dsimp only
+  apply congrArg (List.append _)
   apply List.filter_congr
   intro e _
   cases e with
