@@ -332,8 +332,8 @@ theorem handoff_call_clock_inv {start : Tcp M B E R O}
     rw [← before.clock_eq, ← atClock]
     exact advanced
   have eventsTime : form.latest events = rx.t := by
-    simp [form, events, handoffEvents, Machines.Rfc.latest, TcpLayerTopCloseLog.form_time,
-      CallsEv.time, HostEv.time, Tagged.time, closeTag, closeEv, Ev.time, Entry.time, Event.time]
+    change max rx.t (max rx.t (max rx.t 0)) = rx.t
+    simp
   have recent : host.clock.val = form.latest (l ++ events) := by
     rw [atClock, TcpLayerTopCloseLog.latest_append, eventsTime, Nat.max_eq_right oldTime]
   have ordered : NonDecreasing (l ++ events) :=
