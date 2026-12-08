@@ -838,7 +838,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
         rw [List.take_append_of_le_length (Nat.le_of_lt before)] at waiting ⊢
         exact hTsOffer.2 i received more entry waiting
     · exact hChallenge.snoc_nonReceive hne_recv
-    · exact ⟨fun fresh => forall_prefixes_snoc (hIsn.1 fresh) (hobl.isn_new fresh),
+    · exact ⟨fun handed fresh => forall_prefixes_snoc (hIsn.1 handed fresh) (hobl.isn_new fresh),
         hIsn.2.snoc (fun _ same => nomatch same)⟩
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
