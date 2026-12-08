@@ -47,7 +47,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.SackRecovery TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerSackInv (boardOf RunsInv)
-open TcpLayerArrive (ofNat32 ofNat32_eq lt32_nat le32_nat)
+open TcpLayerArrive (ofNat32 ofNat32_eq ofNat_sub_one lt32_nat le32_nat)
 open TcpLayerTopDataProcPos (inRange32_iff_nat ofNat32_sub_toNat le32_ofNat_true)
 
 set_option autoImplicit false
@@ -55,15 +55,6 @@ set_option autoImplicit false
 namespace TcpLayerTopEmitSendSackBoard
 
 /-! ## Sequence numbers of a window's octets -/
-
-theorem ofNat_mod (n : Nat) : UInt32.ofNat (n % 4294967296) = UInt32.ofNat n := by
-  rw [ofNat32_eq, Nat.mod_mod]
-
-theorem ofNat_sub_one {s : Nat} (hs : 1 ≤ s) : UInt32.ofNat s - 1 = UInt32.ofNat (s - 1) := by
-  apply UInt32.toNat_inj.mp
-  have h1 : (1 : UInt32).toNat = 1 := rfl
-  simp only [UInt32.toNat_sub, ofNat32, h1, Nat.reducePow]
-  omega
 
 theorem ofNat_eq_imp {a b N : Nat} (h : UInt32.ofNat a = UInt32.ofNat b)
     (ha : N ≤ a) (ha' : a ≤ N + 1073741824) (hb : N ≤ b) (hb' : b ≤ N + 1073741824) : a = b := by

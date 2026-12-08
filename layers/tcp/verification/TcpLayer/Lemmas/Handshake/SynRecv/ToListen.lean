@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the next connection log
@@ -161,6 +162,24 @@ theorem handoff_listener_observation {M : Type} {log : List (HostEv M)}
   have same := List.mem_singleton.mp member
   subst offset
   exact hostHandedOffAtOffset_receipt.mpr ⟨receipt⟩
+
+/-- The inherited native floor is the last sequence number in the donor's
+send history. The donor has already sent its SYN. -/
+theorem handoff_recipient_floor_of_row {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {log : List (CallsEv Msg)} {donor : Nat} {previous recipient : conn.Conn B E} {inc : Inc Msg}
+    (matched : RowMatchesInc lwB lwE log donor previous inc)
+    (connected : HasFourTuple previous.state)
+    (issued : previous.send.iss.val < previous.send.max.val)
+    (inherited : recipient.reopen =
+      { from_tw := true, prev_max := previous.incarnation.send.max }) :
+    UInt32.ofNat ((recipient.reopen.prev_max.val - 1) % 4294967296) =
+      (sndState inc.agreed inc.proto).nxt - 1 := by
+  obtain ⟨_, _, next, _⟩ := matched.snd_sync connected issued
+  rw [inherited, next, TcpLayerArrive.ofNat_mod,
+    TcpLayerArrive.ofNat_sub_one (by omega : 1 ≤ previous.send.max.val)]
 
 private theorem hostHandedOff_listen_prefix {M : Type} {log : List (HostEv M)}
     {cs : Nat → List (Inc M)} {nm : Nat} {c : Inc M}
