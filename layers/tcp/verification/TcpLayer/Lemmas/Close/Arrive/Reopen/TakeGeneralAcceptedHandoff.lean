@@ -137,7 +137,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
         closed.generation = previous.generation := by
     rw [TcpEffect.end_time_wait_eq, TcpEffect.close_row_eq]
     exact ⟨_, rfl, rfl, rfl, rfl⟩
-  let afterDonor := { host with reports_owed := true, rows := putDonor (some closed) }
+  let afterDonor : Tcp M B E R O := { host with reports_owed := true, rows := putDonor (some closed) }
   obtain ⟨donorCount, readAfterDonor⟩ := laws.write_row_mut host.rows donor previous putDonor editDonor closed
   have keptListener : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row afterDonor.rows listener =
       ok (some next) := by
@@ -147,12 +147,13 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
   obtain ⟨_, putListener, read, editListener⟩ := laws.read_row_mut afterDonor.rows listener
   rw [keptListener] at read
   obtain rfl := Result.ok_injective read
-  have arrival := arrive_on_listener mem listenerState listenerWake listenerClock readEnds listenRun
+  have arrival := arrive_on_listener mem (bytes := bytes) (ce := ce)
+    (offers := next.settings.offer_timestamps) listenerState listenerWake listenerClock readEnds listenRun
   obtain ⟨mask, refresh⟩ := TcpLayerTier1.refresh_cold_mask_eq
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { accepted with reopen := { from_tw := true, prev_max := previous.incarnation.send.max } }
-  let receiver := { accepted with
+  let receiver : conn.Conn B E := { accepted with
     reopen := { from_tw := true, prev_max := previous.incarnation.send.max }
     incarnation.cold_mask := mask }
   have receiverState : receiver.incarnation.state = .SynReceived := acceptedState
