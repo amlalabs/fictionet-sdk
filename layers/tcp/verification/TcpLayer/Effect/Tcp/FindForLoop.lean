@@ -49,5 +49,6 @@ theorem Tcp.find_for_loop_eq
       ) : Result (Option Std.Usize)) := by
   conv_lhs => rw [fictionet_layer_tcp.Tcp.find_for_with_loop.eq_def]
   simp only [Bool.false_eq_true, ↓reduceIte]
+  rfl
 
 end TcpEffect
