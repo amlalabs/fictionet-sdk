@@ -216,6 +216,27 @@ def user.Conn.open_active
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst self ends now generation 0#u32
 
+/-- [fictionet_layer_tcp::user::{fictionet_layer_tcp::conn::Conn<B, E>}::open_active_on_device]:
+    Source: 'layers/tcp/src/user.rs' -/
+def user.Conn.open_active_on_device
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (ends : conn.Ends) (now : Std.U64)
+  (generation : Std.U64) (mtu : Std.U32) :
+  Result ((core.result.Result Unit user.CallError) × (conn.Conn B E))
+  := do
+  if mtu = 0#u32
+  then
+    user.Conn.open_active coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ends now generation
+  else
+    user.Conn.open_active_with_mtu coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ends now generation mtu
+
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::host_open_active]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.host_open_active
@@ -281,30 +302,14 @@ def Tcp.host_open_active
                   fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                   { self1 with rows := t })
               | some c =>
-                let (c1, result) ←
-                  if mtu = 0#u32
-                  then
-                    do
-                    let (result1, c2) ←
-                      user.Conn.open_active
-                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        c { network, local_port, remote_port } now generation
-                    ok (c2, result1)
-                  else
-                    do
-                    let (result1, c2) ←
-                      user.Conn.open_active_with_mtu
-                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        c { network, local_port, remote_port } now generation
-                        mtu
-                    ok (c2, result1)
-                match result with
+                let (r, c1) ←
+                  user.Conn.open_active_on_device
+                    memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
+                    { network, local_port, remote_port } now generation mtu
+                match r with
                 | core.result.Result.Ok _ =>
                   let t := row_mut_back (some c1)
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
@@ -368,31 +373,15 @@ def Tcp.host_open_active
                       fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                       { self1 with rows := t })
                   | some c1 =>
-                    let (c2, result) ←
-                      if mtu = 0#u32
-                      then
-                        do
-                        let (result1, c3) ←
-                          user.Conn.open_active
-                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            c1 { network, local_port, remote_port } now
-                            generation
-                        ok (c3, result1)
-                      else
-                        do
-                        let (result1, c3) ←
-                          user.Conn.open_active_with_mtu
-                            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                            c1 { network, local_port, remote_port } now
-                            generation mtu
-                        ok (c3, result1)
-                    match result with
+                    let (r, c2) ←
+                      user.Conn.open_active_on_device
+                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                        c1 { network, local_port, remote_port } now generation
+                        mtu
+                    match r with
                     | core.result.Result.Ok _ =>
                       let t := row_mut_back (some c2)
                       ok (fictionet_interface_streams.tcp.TcpHostAnswer.Named
