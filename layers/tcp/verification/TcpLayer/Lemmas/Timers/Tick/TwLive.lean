@@ -91,8 +91,7 @@ theorem twLive_of_not_due (row : conn.Conn B E) (now : U64)
       have hne' : now.val ≠ seq.FAR.val := fun h0 => hne (UScalar.eq_of_val_eq h0)
       rw [heq]; omega
 
-/-- `retransmit_timeout` of a row out of TIME-WAIT leaves it out of TIME-WAIT, or
-returns a reopened SYN-RECEIVED row to a live TIME-WAIT (`restore_time_wait_at`). -/
+/-- Retransmission timeout of a row out of TIME-WAIT leaves it out of TIME-WAIT. -/
 theorem rto_tw_live (X Y : conn.Conn B E) (now : U64)
     (p2 : X.send.una.val ≤ X.send.max.val)
     (p3 : X.send.max.val - X.send.una.val ≤ 1073741826)
@@ -108,34 +107,16 @@ theorem rto_tw_live (X Y : conn.Conn B E) (now : U64)
   dsimp only at spec
   obtain ⟨Y', run', hr2, hnr2⟩ := spec
   rw [run] at run'; obtain rfl := ok_inj run'
-  rcases imp_cases hr2 hnr2 with ⟨hret, hlisten, habort⟩ | hkeep
-  · by_cases hsr : X.incarnation.state = .SynReceived ∧ X.reopen.from_tw = true ∧ X.reopen.saved.isSome = true
-    · obtain ⟨self1, b4, _, hdue, hcl, hkept⟩ := hret hsr
-      cases b4 with
-      | true =>
-        obtain ⟨_, _, _, hc, hshape⟩ := TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM
-          { self1 with reports := { self1.reports with close := conn.CloseReport.Normal, pending := true } }
-        rw [hcl rfl] at hc; obtain rfl := ok_inj hc
-        rw [hshape.1] at hY; cases hY
-      | false =>
-        obtain rfl := hkept rfl
-        obtain ⟨b, hb, hbiff⟩ := TcpLayerTier1.time_wait_due_spec bR bM eR eM Y now
-        rw [hdue] at hb; obtain rfl := ok_inj hb
-        refine twLive_of_not_due Y now (fun hd => ?_) hY
-        exact Bool.false_ne_true (hbiff.2 ⟨hY, hd⟩)
-    · by_cases hpas : X.incarnation.state = .SynReceived ∧
-          ¬ (X.reopen.from_tw = true ∧ X.reopen.saved.isSome = true) ∧
-          TcpLayerReturnsToListen.returnsToListen X = true
-      · obtain ⟨_, row', _, hrun', hshape, _⟩ :=
-          TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM _
-        rw [hlisten hpas] at hrun'
-        obtain rfl := ok_inj hrun'
-        rw [hshape] at hY; cases hY
-      · obtain ⟨_, _, hshape⟩ := habort (fun ⟨h1, h2⟩ => by
-          rcases h2 with h2 | h2
-          · exact hsr ⟨h1, h2⟩
-          · exact hpas ⟨h1, fun h3 => hsr ⟨h1, h3⟩, h2⟩)
-        rw [hshape] at hY; cases hY
+  rcases imp_cases hr2 hnr2 with ⟨hlisten, habort⟩ | hkeep
+  · by_cases hpas : X.incarnation.state = .SynReceived ∧
+        TcpLayerReturnsToListen.returnsToListen X = true
+    · obtain ⟨_, row', _, hrun', hshape, _⟩ :=
+        TcpLayerTopTimersTickRto.passive_back_to_listen_spec bR bM eR eM _
+      rw [hlisten hpas] at hrun'
+      obtain rfl := ok_inj hrun'
+      rw [hshape] at hY; cases hY
+    · obtain ⟨_, _, hshape⟩ := habort hpas
+      rw [hshape] at hY; cases hY
   · exfalso; apply hX
     rcases hkeep with ⟨_, hw⟩ | ⟨_, hrest⟩
     · obtain ⟨_, _, _, _, _, _, _, _, hb⟩ := hw
