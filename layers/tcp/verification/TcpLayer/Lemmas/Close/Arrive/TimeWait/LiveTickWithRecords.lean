@@ -157,6 +157,88 @@ theorem live_timeWait_tick_with_records
     (fun j ne => (write.other j ne).trans (same.2 j)) ⟨count, counted, index, read⟩
     write.at_row state keeps rowLe unaMax
 
+/-- The live native tick supplies the donor row read and preserves its current
+incarnation for the handoff that follows. -/
+theorem live_timeWait_before_handoff
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key s cs l)
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (active : ActiveRowInc mem laws s cs l i row inc) (state : row.state = .TimeWait)
+    (notDue : isTimeWaitDue row (TcpLayerStepClock.effNow s now) = false)
+    (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
+      row.user_timeout_at.val ≤ (TcpLayerStepClock.effNow s now).val))
+    (farRto : row.timers.retransmit = seq.FAR) :
+    let form := tcpHostForm config.receive_bytes key
+    let t := form.clock l now
+    let events := [CallsEv.clockTick t]
+    let clock := TcpLayerStepClock.effNow s now
+    let clocked := { s with clock := clock }
+    ∃ ticked stepped, Tcp.step_clock mem s now = ok (clock, clocked) ∧
+      Tcp.tick_row_for_take mem clocked i clock = ok (false, stepped) ∧
+      stepped.clock = clock ∧ ActiveRowInc mem laws stepped cs (l ++ events) i ticked inc ∧
+      TwPreserved row ticked clock ∧ TcpTopRel mem laws config key stepped (l ++ events) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs ∧
+      RowsInv mem laws config key stepped cs (l ++ events) ∧
+      NotBeforeInv mem laws stepped cs (l ++ events) ∧ DueInv mem laws stepped cs (l ++ events) ∧
+      (RecordsInv laws s cs → RecordsInv laws stepped cs) ∧
+      form.At t events ∧ OnTime form l events t t := by
+  intro form t events clock clocked
+  have advanced := TcpLayerStepClock.step_clock_eq mem s now
+  rw [TcpLayerStepClock.stepped_eq] at advanced
+  have clockLe : s.clock.val ≤ clock.val := by
+    rw [TcpLayerStepClock.effNow_val]
+    exact Nat.le_max_right _ _
+  have rowLe := (rel.clock_inv.row_now_le i row active.slot).trans clockLe
+  obtain ⟨unaMax, _, _, keepAlive, idleEq, _, _⟩ :=
+    timeWait_send_clean reads rows notBefore active state
+  have idleFuture : ¬ (row.timers.idle.val < seq.FAR.val ∧ row.timers.idle.val ≤ clock.val) := by
+    rw [idleEq]
+    exact notIdle
+  obtain ⟨count, counted, inside, read⟩ := active.slot
+  have reports : row.reports.pending = true → clocked.reports_owed = true := by
+    intro pending
+    change s.reports_owed = true
+    cases owed : s.reports_owed
+    · rw [rel.host_queue.reports_owed_sound owed i row active.slot] at pending
+      cases pending
+    · rfl
+  have advice : row.retrans.negative_advice_owed = true → clocked.advice_owed = true := by
+    intro pending
+    change s.advice_owed = true
+    cases owed : s.advice_owed
+    · rw [rel.host_queue.advice_owed_sound owed i row active.slot] at pending
+      cases pending
+    · rfl
+  obtain ⟨ticked, rowStorage, tick, kept, _, _, _, _, _, _, _, countAfter, readAfter, _,
+    back, write, storage, run⟩ :=
+    tick_row_for_take_timeWait_live_spec mem laws clocked i row clock read state rowLe
+      notDue idleFuture idleEq keepAlive farRto reports advice
+  subst rowStorage
+  let stepped : Tcp M Bf Rn Rw Ow := { clocked with rows := back (some ticked) }
+  obtain ⟨related, afterReads, afterRows, afterNotBefore, afterDue, afterRecords, atTime, onTime⟩ :=
+    live_timeWait_tick_with_records now [] (by simp [tookBelow]) (by simp [tookAbove]) rfl rfl
+      rel active.slot state ⟨rfl, fun _ => rfl⟩ write notDue notIdle farRto run kept
+      reads rows notBefore due unaMax
+  have tickedSlot : SlotSome mem stepped i ticked := ⟨count, countAfter.trans counted, inside, readAfter⟩
+  have sameName : slotRecordId i ticked = slotRecordId i row := by
+    unfold slotRecordId
+    rw [kept.generation]
+  have tickedLast : (cs (slotRecordId i ticked)).getLast? = some inc := sameName ▸ active.latest
+  have tuple : HasFourTuple ticked.state := by rw [kept.state]; trivial
+  obtain ⟨inc', last, matched, _⟩ := ((afterRows.slot_wf i ticked tickedSlot).connected tuple).matched
+  have sameInc : inc' = inc := Option.some.inj (last.symm.trans tickedLast)
+  subst inc'
+  have tickedActive : ActiveRowInc mem laws stepped cs (l ++ events) i ticked inc :=
+    ⟨tickedSlot, by rw [kept.state]; nofun, tickedLast, matched⟩
+  exact ⟨ticked, stepped, advanced, tick, rfl, tickedActive, kept,
+    by simpa only [List.append_nil] using related, afterReads, afterRows, afterNotBefore, afterDue,
+    afterRecords, atTime, onTime⟩
+
 #print axioms live_timeWait_tick_with_records
 
 end TcpLayerTopCloseArriveTimeWait
