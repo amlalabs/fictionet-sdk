@@ -81,6 +81,15 @@ theorem retryAckForm_reply {a p s head rest} (form : retryAckForm a p s (head ::
   exact ⟨⟨ack, Or.inl syn, rst, by simp [le32], next, fun _ => ⟨fin, empty⟩⟩,
     fun reply => Bool.noConfusion (syn.symm.trans reply.1)⟩
 
+/-- An arrival classified for a reply queues either the ordinary ACK or a
+shared retransmission of the earlier SYN,ACK. -/
+theorem owedStep_replyAck {a p x} (pending : List Reply) (answer : x.d.action = .replyAck) :
+    owedStep a pending (p, .received x) =
+      queueDemand pending (if passiveSynRetry a p x then .synAck else .ack x.d.rcvNxt) true := by
+  cases retry : passiveSynRetry a p x with
+  | false => simp [owedStep, demandedReply_ordinary answer retry, answer, settleOwed_of_not_process]
+  | true => simp [owedStep, demandedReply_retry answer retry, answer, settleOwed_of_not_process]
+
 theorem owedStep_retryAck {a p} {tx : Tx} {old} (form : retryAckForm a p tx.seg old = true) :
     owedStep a old (p, .sent tx) = old.filter (fun q => q != .ack tx.seg.header.ack) := by
   cases old with

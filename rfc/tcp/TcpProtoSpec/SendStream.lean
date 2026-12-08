@@ -3917,6 +3917,16 @@ theorem sndState_synAcked_append (a : Agreed) (p q : List Event)
     rw [ZeroWindow.sndState_append]
     exact sndStep_synAcked_mono a (sndState a (p ++ init)) (p ++ init, e) ih
 
+/-- After the peer's SYN is taken and the local SYN is acknowledged,
+both facts hold in every extension of the log. -/
+theorem established_append (a : Agreed) (p q : List Event) (h : established a p = true) :
+    established a (p ++ q) = true := by
+  obtain ⟨peer, acked⟩ := Bool.and_eq_true_iff.mp h
+  obtain ⟨ps, found⟩ := Option.isSome_iff_exists.mp peer
+  exact Bool.and_eq_true_iff.mpr ⟨Option.isSome_iff_exists.mpr ⟨ps, Handshake.peerSyn_append found q⟩,
+    sndState_synAcked_append a p q acked⟩
+
+
 private theorem sndStep_syn_una (a : Agreed) (st : SndState) (pe : List Event × Event)
     (h : ∀ iss, st.iss = some iss → st.synAcked = false → st.una = iss) :
     ∀ iss, (sndStep a st pe).iss = some iss →

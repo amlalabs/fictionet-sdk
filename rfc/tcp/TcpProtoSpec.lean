@@ -6454,6 +6454,24 @@ def owedStep (a : Agreed) (o : List Reply) (pe : List Event × Event) : List Rep
   | .cwndReduced _ | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _
   | .closeRequested _ => o
 
+theorem Replies.owedStep_received_mem {a pre rx} {old : List Reply} {q : Reply}
+    (member : q ∈ owedStep a old (pre, .received rx)) :
+    q ∈ settleOwed a pre rx old ∨ demandedReply a pre rx = some q := by
+  unfold owedStep at member
+  dsimp only at member
+  split at member
+  · cases member
+  · cases demand : demandedReply a pre rx with
+    | none => rw [demand] at member; exact .inl member
+    | some reply =>
+      rw [demand] at member
+      change q ∈ (if rx.d.action == .rstClose then [reply] else queueDemand _ reply _) at member
+      split at member
+      · exact .inr (congrArg some (List.mem_singleton.mp member).symm)
+      · rcases mem_queueDemand.mp member with kept | rfl
+        · exact .inl kept
+        · exact .inr rfl
+
 /-- The replies owed after the log, oldest first. -/
 def owedReplies (a : Agreed) (tr : List Event) : List Reply :=
   (withPrefix tr).foldl (owedStep a) []
@@ -6749,6 +6767,11 @@ theorem RecvOk.action {net cfg a p x} (recv : RecvOk net cfg a p x) :
     if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
       x.d.action = .dropSilent else ActionOk cfg a p x := by
   repeat first | exact recv.1 | replace recv := recv.2
+
+theorem RecvOk.rcvNxt {net cfg a p x} (recv : RecvOk net cfg a p x) (sync : synced a p = true) :
+    RcvNxtOk a p x.d.rcvNxt := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, window⟩ := recv
+  exact (window sync).2.1
 
 /-! ## Sending rules -/
 

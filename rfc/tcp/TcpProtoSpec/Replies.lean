@@ -351,29 +351,11 @@ theorem owedStep_handshake_mem {a : Agreed} {pre : List Event}
     q ∈ old ∨ ∃ rx, ev = .received rx ∧ demandedReply a pre rx = some q := by
   cases ev with
   | received rx =>
-    by_cases flushed :
-        (rx.d.action == .reset || rx.d.action == .toListen || rx.d.action == .reopen) = true
-    · simp [owedStep, flushed] at member
-    · simp only [owedStep, flushed] at member
-      cases demanded : demandedReply a pre rx with
-      | none =>
-        rw [demanded] at member
-        rcases mem_settleOwed member with kept | ⟨converted, _⟩
-        · exact Or.inl kept
-        · rcases handshake with rfl | rfl <;> cases converted
-      | some reply =>
-        rw [demanded] at member
-        by_cases closes : (rx.d.action == .rstClose) = true
-        · simp only [closes, ↓reduceIte] at member
-          obtain rfl := List.mem_singleton.mp member
-          exact Or.inr ⟨rx, rfl, demanded⟩
-        · simp only [closes] at member
-          rcases mem_queueDemand.mp member with kept | added
-          · rcases mem_settleOwed kept with oldReply | ⟨converted, _⟩
-            · exact Or.inl oldReply
-            · rcases handshake with rfl | rfl <;> cases converted
-          · subst q
-            exact Or.inr ⟨rx, rfl, demanded⟩
+    rcases owedStep_received_mem member with kept | demanded
+    · rcases mem_settleOwed kept with oldReply | ⟨converted, _⟩
+      · exact .inl oldReply
+      · rcases handshake with rfl | rfl <;> cases converted
+    · exact .inr ⟨rx, rfl, demanded⟩
   | sent tx => exact Or.inl ((owedStep_sent_sublist old).subset member)
   | closed _ _ => simp [owedStep] at member
   | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _
@@ -485,7 +467,14 @@ theorem owedHandshakeReplies_disjoint_of_retry {net : Network} {cfg : LocalConfi
           cases newAck
 
 omit hv in
-private theorem demandedAck_hasPeerSyn {net cfg a pre rx n}
+theorem demandedAck_rcvNxt {a pre rx n} (demand : demandedReply a pre rx = some (.ack n)) :
+    n = rx.d.rcvNxt := by
+  cases action : rx.d.action <;> simp only [demandedReply, action] at demand <;>
+    repeat' first | split at demand | contradiction
+  all_goals first | exact (Reply.ack.inj (Option.some.inj demand)).symm | cases demand
+
+omit hv in
+theorem demandedAck_hasPeerSyn {net cfg a pre rx n}
     (valid : RecvOk net cfg a pre rx) (demanded : demandedReply a pre rx = some (.ack n)) :
     peerSyn pre ≠ none := by
   intro noPeer
