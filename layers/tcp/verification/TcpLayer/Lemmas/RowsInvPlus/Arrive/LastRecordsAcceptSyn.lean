@@ -567,14 +567,16 @@ theorem lastRecords_finish_listener_handoff {accepted recipient : conn.Conn Bf R
   refine records.of_kept (fun _ _ ⟨recovery, reads, path, sack⟩ => ?_)
   refine ⟨rowRecovery_frame recovery [] (by rr_parts_by []) RFld.all
       (fun f _ => RFld.logKept_same rfl f) (by rr_fields), ?_,
-    path.of_same (RowPathCong.same_state rfl) rfl rfl rfl rfl (fun _ => rfl), sack⟩
+    path.of_same (RowPathCong.same_state rfl) rfl rfl rfl rfl (fun _ => rfl),
+    sack.of_same_hist id rfl (fun _ => rfl) rfl (Nat.le_refl _) rfl sack.first_owed⟩
   exact { reads with
     syn_sent := fun synSent => by
       change accepted.state = .SynSent at synSent
       rw [state] at synSent
       cases synSent
     reopened_settled := reopenedSettled_of_not_awaited (reads.unsent_crossing state unsent)
-    isn_due_passive := isnDuePassive_of_reopened rfl }
+    isn_due_passive := isnDuePassive_of_reopened rfl
+    syn_recv_fresh := synRecvFresh_of_kept reads.syn_recv_fresh rfl rfl rfl rfl rfl rfl rfl rfl }
 
 end
 
