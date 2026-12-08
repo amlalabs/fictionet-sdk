@@ -975,6 +975,23 @@ private theorem getLast_getD_le (n : Nat) (p : Nat → Bool) :
     simp only [Option.getD_some]
     omega
 
+theorem ended_of_mem_init_linked {M : Type} {b : Option (Conn M)} :
+    ∀ (init : List (Inc M)) (last : Inc M),
+      Linked b ((init ++ [last]).map Inc.toConn) →
+      ∀ d ∈ init, ended d.proto = true
+  | [], _, _, _, hd => by cases hd
+  | a :: rest, last, hlk, d, hd => by
+    simp only [List.cons_append, List.map_cons] at hlk
+    rcases List.mem_cons.mp hd with rfl | hr
+    · cases rest with
+      | nil => simp [Linked, Follows] at hlk; exact hlk.1
+      | cons b2 rest2 => simp [Linked, Follows] at hlk; exact hlk.1
+    · cases rest with
+      | nil => cases hr
+      | cons b2 rest2 =>
+        simp only [List.cons_append, List.map_cons, Linked] at hlk
+        exact ended_of_mem_init_linked (b2 :: rest2) last hlk.2 d hr
+
 theorem startPrefix_length_le {M : Type} (a : Agreed) (l : List (Ev M)) :
     (startPrefix a l).length ≤ l.length := by
   unfold startPrefix

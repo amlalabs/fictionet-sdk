@@ -643,13 +643,13 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
             simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0
             rcases hc0 with h1 | rfl
             · have hlk := hrec_nm.2.1
-              have := ended_of_mem_init_linked init inc hlk c0 h1
+              have := Uniq.ended_of_mem_init_linked init inc hlk c0 h1
               rw [hrmj.not_ended] at this; cases this
             · have differentLength : inc'.own.length ≠ inc.own.length := by simp [inc']
               have incarnationEq : inc' = inc := by
                 rw [hcs_nm] at hc_old
                 rcases List.mem_append.mp hc_old with previous | last
-                · have endedOld := ended_of_mem_init_linked init inc hrec_nm.2.1 inc' previous
+                · have endedOld := Uniq.ended_of_mem_init_linked init inc hrec_nm.2.1 inc' previous
                   rw [hrmj.not_ended] at endedOld
                   cases endedOld
                 · exact List.mem_singleton.mp last

@@ -62,23 +62,6 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Part 4: `Kept`, `ClockInv`, `HostQueueInv`, `HostReads`, `At`, and `OnTime` -/
 
-theorem ended_of_mem_init_linked {b : Option (Conn Msg)} :
-    ∀ (init : List (Inc Msg)) (last : Inc Msg),
-      Linked b ((init ++ [last]).map Inc.toConn) →
-      ∀ d ∈ init, ended d.proto = true
-  | [], _, _, _, hd => by cases hd
-  | a :: rest, last, hlk, d, hd => by
-    simp only [List.cons_append, List.map_cons] at hlk
-    rcases List.mem_cons.mp hd with rfl | hr
-    · cases rest with
-      | nil => simp [Linked, Follows] at hlk; exact hlk.1
-      | cons b2 rest2 => simp [Linked, Follows] at hlk; exact hlk.1
-    · cases rest with
-      | nil => cases hr
-      | cons b2 rest2 =>
-        simp only [List.cons_append, List.map_cons, Linked] at hlk
-        exact ended_of_mem_init_linked (b2 :: rest2) last hlk.2 d hr
-
 private theorem recordAt_empty_of_nil (cs : Nat → List (Inc Msg)) (P : List (HostEv Msg))
     (n : Nat) (h : cs n = []) :
     recordAt cs P n = ⟨[], []⟩ := by
@@ -498,7 +481,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
             rcases List.mem_append.mp hc_old with hin_init | hin_last
             · exfalso
               have hlk := hrec_nm.2.1; rw [hcs_nm] at hlk
-              have := ended_of_mem_init_linked init inc hlk c hin_init
+              have := Uniq.ended_of_mem_init_linked init inc hlk c hin_init
               rw [hrmj.not_ended] at this; cases this
             · exact List.mem_singleton.mp hin_last
           subst hinc_eq
@@ -507,7 +490,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
           rcases hc with hin_init | heq_inc
           · have hrec_nm := hreads.1 nm hrm_old.in_names
             have hlk := hrec_nm.2.1; rw [hcs_nm] at hlk
-            have := ended_of_mem_init_linked init c hlk c hin_init
+            have := Uniq.ended_of_mem_init_linked init c hlk c hin_init
             rw [hrmj.not_ended] at this; cases this
           · have hlen := congrArg (fun x : Inc Msg => x.own.length) heq_inc
             simp at hlen
@@ -531,7 +514,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
               rcases hc_old with hdl | rfl
               · exfalso
                 have hlk := hrec_n.2.1; rw [hsp] at hlk
-                have := ended_of_mem_init_linked (cs n).dropLast ((cs n).getLast hne_cs) hlk c hdl
+                have := Uniq.ended_of_mem_init_linked (cs n).dropLast ((cs n).getLast hne_cs) hlk c hdl
                 rw [hrmj.not_ended] at this; cases this
               · exact List.getLast?_eq_some_getLast hne_cs
             rw [hid, hcs'_eq, hc_last] at hlast2
@@ -554,7 +537,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
               rcases hc_old with hdl | rfl
               · exfalso
                 have hlk := hrec_n.2.1; rw [hsp] at hlk
-                have := ended_of_mem_init_linked (cs n).dropLast ((cs n).getLast hne_cs) hlk c hdl
+                have := Uniq.ended_of_mem_init_linked (cs n).dropLast ((cs n).getLast hne_cs) hlk c hdl
                 rw [hrmj.not_ended] at this; cases this
               · exact List.getLast?_eq_some_getLast hne_cs
             rw [hid, hcs'_eq, hc_last] at hlast2

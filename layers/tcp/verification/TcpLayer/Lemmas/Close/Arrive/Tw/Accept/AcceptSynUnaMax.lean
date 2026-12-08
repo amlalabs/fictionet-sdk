@@ -44,23 +44,6 @@ in a different run (the second lookup after the timer close), which produces
 the same facts. `listen_syn_accept_rel` is that proof from the step facts on.
 -/
 
-theorem ended_of_mem_init_linked' {b : Option (Conn Msg)} :
-    ∀ (init : List (Inc Msg)) (last : Inc Msg),
-      Linked b ((init ++ [last]).map Inc.toConn) →
-      ∀ d ∈ init, ended d.proto = true
-  | [], _, _, _, hd => by cases hd
-  | a :: rest, last, hlk, d, hd => by
-    simp only [List.cons_append, List.map_cons] at hlk
-    rcases List.mem_cons.mp hd with rfl | hr
-    · cases rest with
-      | nil => simp [Linked, Follows] at hlk; exact hlk.1
-      | cons b2 rest2 => simp [Linked, Follows] at hlk; exact hlk.1
-    · cases rest with
-      | nil => cases hr
-      | cons b2 rest2 =>
-        simp only [List.cons_append, List.map_cons, Linked] at hlk
-        exact ended_of_mem_init_linked' (b2 :: rest2) last hlk.2 d hr
-
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The accepted row has nothing in flight: SND.UNA = SND.MAX. -/
