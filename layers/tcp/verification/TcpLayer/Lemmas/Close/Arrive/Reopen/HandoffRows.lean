@@ -1,4 +1,6 @@
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.ClockFrame
+import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Close.Arrive.Rfc.HostReadsHandoffDonor
 
@@ -176,5 +178,62 @@ theorem handoff_rows_inv
         (listenerAfter.trans (congrArg (fun opened => listenerPre ++ [opened]) openedEq))
         otherAfter quiet listenerEntries j n
       exact congrArg (·.listening) reading
+
+/-- The two slot writes keep the host clock and owed-ring geometry. The
+changed slots supply their own clock facts, and all other slots read the old
+clock invariant through the unchanged-slot frame. -/
+theorem handoff_clock_inv {start : Tcp M B E R O}
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (before : ClockInv mem laws config.receive_bytes tcpKey start l)
+    (hostStep : host = { start with clock := host.clock, rows := host.rows })
+    (sameRows : TcpLayerTopCloseArriveUntaken.SameRows mem host.rows start.rows)
+    (advanced : start.clock.val ≤ host.clock.val)
+    (recent : host.clock.val = (tcpHostForm config.receive_bytes tcpKey).latest lf)
+    (ordered : NonDecreasing lf)
+    (timestamp : ∀ e ∈ toHostLog lf, ∀ t, e.time = some t → t ≤ host.clock.val)
+    (belowFar : host.clock.val < seq.FAR.val)
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey after lf
+      final.clock final.reports_owed final.advice_owed donor closed)
+    (acceptedNow : accepted.now.val ≤ host.clock.val)
+    (acceptedHold : EcnHoldClock accepted host.clock) :
+    ClockInv mem laws config.receive_bytes tcpKey final lf := by
+  have closedClock : final.clock = host.clock := congrArg Tcp.clock run.host_frame
+  have clocks : start.clock.val ≤ final.clock.val := by rwa [closedClock]
+  have counts := run.count.trans sameRows.1
+  have oldSlot {i : Usize} {row : conn.Conn B E}
+      (slot : SlotSome mem host i row) : SlotSome mem start i row := by
+    obtain ⟨count, readCount, bound, readRow⟩ := slot
+    exact ⟨count, sameRows.1.symm.trans readCount, bound, (sameRows.2 i).symm.trans readRow⟩
+  refine before.frame [.rows, .log, .clock] ?_ ?_
+  · clock_same <;> rw [run.host_frame, hostStep]
+  · clock_rest
+    case non_decreasing => exact ordered
+    case clock_eq => exact (congrArg UScalar.val closedClock).trans recent
+    case host_time_le =>
+      rw [closedClock]
+      exact timestamp
+    case row_now_le =>
+      intro i row slot
+      rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, other⟩
+      · exact donorFacts.row_now_le
+      · exact (show accepted.now.val ≤ final.clock.val by rwa [closedClock])
+      · exact (before.row_now_le _ _ (oldSlot other)).trans clocks
+    case row_ecn_hold_clock =>
+      intro i row slot
+      rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, other⟩
+      · exact donorFacts.row_ecn_hold_clock
+      · rw [closedClock]
+        exact acceptedHold
+      · exact (before.row_ecn_hold_clock _ _ (oldSlot other)).clock_mono clocks
+    case row_fresh_isn =>
+      intro i row slot
+      rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, other⟩
+      · exact donorFacts.row_fresh_isn
+      · exact FreshIsnClock.of_reopened (congrArg conn.ReopenState.from_tw run.listener_inherits)
+      · exact (before.row_fresh_isn _ _ (oldSlot other)).clock_mono clocks
+    case clock_lt_far =>
+      rw [closedClock]
+      exact belowFar
 
 end TcpLayerTopCloseArriveHandoff
