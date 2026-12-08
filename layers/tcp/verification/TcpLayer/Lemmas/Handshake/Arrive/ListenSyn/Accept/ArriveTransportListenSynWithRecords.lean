@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Host
+import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.HistoryFacts
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -441,6 +442,11 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       have hnm_l := (hnames' _).mp hm.in_names
       simp only [cs', hnm_ne, hnm_l, ↓reduceIte] at hgl
       exact Or.inr ⟨hja, hs_old, hne, hgl, hrm_other_back _ _ _ hnm_ne hm⟩
+  have acceptedFacts : TcpLayerTopTimersTickFrameRe.IncFacts inc' :=
+    TcpLayerTopTimersTickFrameRe.IncFacts.of_listener_receive hproto'
+      (by show seg.isInitialSyn = true; simp [Segment.isInitialSyn, hsyn, hack]) rfl
+      (fun y m quiet => hrows.reopen_no_syn_data nm ((hnames' nm).mp hrm_new.in_names) inc
+        (by rw [hcs_nm]; exact List.mem_append_right _ List.mem_cons_self) y m quiet)
   have reopenNoSynData : ∀ n ∈ names (toHostLog (l ++ [.host he])), ∀ c ∈ cs' n,
       ∀ y m, (c.start = .reopened ∧
         c.carried.getLast? = some (.entry (.received y m))) →
@@ -452,7 +458,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0
       rcases hc0 with h1 | rfl
       · exact hrows.reopen_no_syn_data nm hn_l c0 (by rw [hcs_nm]; exact List.mem_append_left _ h1) y m hcar
-      · exact hrows.reopen_no_syn_data nm hn_l inc (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)) y m hcar
+      · exact acceptedFacts.1 y m hcar
     · simp only [cs', hnn, hn_l, ↓reduceIte] at hc0
       exact hrows.reopen_no_syn_data n hn_l c0 hc0 y m hcar
   have listenStartClean : ∀ n ∈ names (toHostLog (l ++ [.host he])), ∀ c ∈ cs' n,
@@ -465,8 +471,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       rcases hc0 with prior | rfl
       · exact hrows.listen_start_clean nm named c0
           (by rw [hcs_nm]; exact List.mem_append_left _ prior) next
-      · have proto : inc'.toConn.proto = [.received rx] := hproto'
-        simp [nextStart, proto, rx] at next
+      · exact acceptedFacts.2.1 next
     · simp only [cs', same, named, ↓reduceIte] at hc0
       exact hrows.listen_start_clean n named c0 hc0 next
   have allSynsWindowScale : ∀ n ∈ names (toHostLog (l ++ [.host he])), ∀ c ∈ cs' n,
@@ -480,27 +485,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [cs', ↓reduceIte, List.mem_append, List.mem_singleton] at hc0
       rcases hc0 with h1 | rfl
       · exact hrows.all_syns_ws nm hn_l c0 (by rw [hcs_nm]; exact List.mem_append_left _ h1) hnc
-      · have emptySent : ourSyns inc'.proto = [] := by rw [hproto']; rfl
-        have peer : peerSyns inc'.proto = [seg] := by
-          rw [hproto']
-          have rxSeg : rx.seg = seg := rfl
-          have initial : rx.seg.isInitialSyn = true := by
-            rw [rxSeg]
-            simp [Segment.isInitialSyn, Segment.isSyn, hsyn, hrst, hack]
-          have notAck : rx.seg.isSynAck = false := by
-            rw [rxSeg]
-            simp [Segment.isSynAck, Segment.isSyn, hsyn, hrst, hack]
-          simp only [rxSeg] at initial notAck
-          have action : rx.d.action = .process := rfl
-          simp [peerSyns, withPrefix, withPrefixAux, rxs, Event.rx?,
-            initial, notAck, rxSeg, action]
-        constructor
-        · intro sent member
-          rw [emptySent] at member
-          cases member
-        · intro first firstMember second secondMember
-          rw [peer, List.mem_singleton] at firstMember secondMember
-          rw [firstMember, secondMember]
+      · exact acceptedFacts.2.2 hnc
     · simp only [cs', hnn, hn_l, ↓reduceIte] at hc0
       exact hrows.all_syns_ws n hn_l c0 hc0 hnc
   have hrows' : RowsInv mem laws config key s2 cs' (l ++ [.host he]) :=
