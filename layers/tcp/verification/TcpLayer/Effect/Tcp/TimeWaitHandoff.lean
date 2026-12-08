@@ -79,7 +79,7 @@ theorem time_wait_handoff_listener_check {M B E R O : Type}
       ok blocked) :
     Tcp.time_wait_handoff mem host donor net decoded.fields.source_port decoded.fields.destination_port
       seg decoded.options.mss 0#u32 =
-      ok (if blocked then .Err () else .Ok (next.settings.offer_timestamps, some listener)) := by
+      (if blocked then ok (.Err ()) else ok (.Ok (next.settings.offer_timestamps, some listener))) := by
   rw [time_wait_handoff_eq]
   simp only [syn, ↓reduceIte, donorRead, bind_ok, donorState, findListener, listenerRead, fresh, sendRoom]
 
