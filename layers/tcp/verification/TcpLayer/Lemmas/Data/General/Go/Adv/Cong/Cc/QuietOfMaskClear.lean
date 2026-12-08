@@ -153,7 +153,6 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨clearCong, clearSend, clearSettings, clearCold, clearEcn, clearCc⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨tws, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   obtain ⟨⟨r, sampledCong⟩, sampledCold, sampledEcn, -, sampledSettings, sampledSend⟩ :=
     sample_from_ack_cc hx1
@@ -298,7 +297,6 @@ theorem advance_una_cold_ece_with_epoch {x d : conn.Conn B E} {una ack acked : U
   obtain ⟨clearCong, clearSend, -, clearCold, clearEpoch⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨tws, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   obtain ⟨⟨r, sampledCong⟩, sampledCold, -, -, -, sampledSend⟩ := sample_from_ack_cc hx1
   have sampleEpoch := congrArg (·.cubic) (sample_from_ack_cubic hx1)

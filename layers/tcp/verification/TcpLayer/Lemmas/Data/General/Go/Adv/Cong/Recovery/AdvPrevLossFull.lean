@@ -340,7 +340,6 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨clearCong, clearSend, clearCold, clearPartial, clearSent, clearCc⟩ := clearFrame
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨tws, b1⟩, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   obtain ⟨⟨r_hy, hr_hy⟩, hcold1, -, -, -, hs1⟩ := sample_from_ack_cc hx1
   have cong : x1.congestion = x.congestion := by
