@@ -368,7 +368,7 @@ theorem rto_settles (X row2 : conn.Conn B E) (now : U64) (prem : TickPremises X)
     rcases state with s | s <;> (change X.incarnation.state = _ at s; rw [s]; intro h; cases h)
   rcases Or.imp hhit hmiss (Classical.em _) with hit | miss
   · exfalso
-    obtain ⟨-, -, hclose⟩ := hit
+    obtain ⟨-, hclose⟩ := hit
     obtain ⟨rs, -, hrow⟩ := hclose (fun h => hns h.1)
     have k : row2.incarnation.state = X.incarnation.state := kept
     rw [hrow] at k
