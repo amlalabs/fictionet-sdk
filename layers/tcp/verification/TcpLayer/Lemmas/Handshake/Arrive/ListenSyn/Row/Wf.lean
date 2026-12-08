@@ -340,7 +340,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨computed, evaluated, value⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec key ends
     rw [offsetRun] at evaluated
     obtain rfl := ok_inj evaluated
-    exact value.trans (Nat.mod_eq_of_lt (value ▸ computed.hBounds)).symm
+    exact value.trans (Nat.mod_eq_of_lt (value ▸ ts_off.hBounds)).symm
   constructor
   · have sameNextRtt : finalRow.next_rtt_config = row.next_rtt_config := by
       change row'.next_rtt_config = ({ row with now := eff }).next_rtt_config
