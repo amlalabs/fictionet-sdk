@@ -150,15 +150,21 @@ theorem subLog_take_length_le (n : Nat) (L : List (HostEv Message)) (i : Nat) :
   conv_rhs => rw [← List.take_append_drop i L, subLog_append]
   simp
 
-/-- A record's prefix omits the connection event at its next host index. -/
-theorem subLog_take_length_lt_of_conn {L : List (HostEv Message)} {i nm : Nat} {x : Tagged Message}
+/-- The host event appears immediately after the record's prefix. -/
+theorem subLog_getElem_of_conn {L : List (HostEv Message)} {i nm : Nat} {x : Tagged Message}
     (atNext : L[i]? = some (.conn nm x)) :
-    (subLog nm (L.take i)).length < (subLog nm L).length := by
+    (subLog nm L)[(subLog nm (L.take i)).length]? = some x := by
   obtain ⟨bound, event⟩ := List.getElem?_eq_some_iff.mp atNext
   have split : L.take i ++ .conn nm x :: L.drop (i + 1) = L := by
     rw [← event, ← List.drop_eq_getElem_cons bound, List.take_append_drop]
-  conv_rhs => rw [← split, subLog_append]
+  conv_lhs => arg 1; rw [← split, subLog_append]
   simp [subLog]
+
+/-- A record's prefix omits the connection event at its next host index. -/
+theorem subLog_take_length_lt_of_conn {L : List (HostEv Message)} {i nm : Nat} {x : Tagged Message}
+    (atNext : L[i]? = some (.conn nm x)) :
+    (subLog nm (L.take i)).length < (subLog nm L).length :=
+  (List.getElem?_eq_some_iff.mp (subLog_getElem_of_conn atNext)).1
 
 /-- A quiet extension keeps both host-supplied readings of the connection. -/
 theorem incOk_extendOwn_no_receive {Secret : Type} {cfgOf : Secret → LocalConfig}
