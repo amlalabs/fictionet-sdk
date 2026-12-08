@@ -51,8 +51,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## `TcpTopRel` after `pull_report` hands up a report from slot `i` -/
 
-theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h)
+    {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     {now1 : U64} {t' tr : Rw} {i : Usize} {r : conn.Conn Bf Rn}
     {rep : conn.Report} {rs : conn.Reports}
     {tr' : fictionet_interface_streams.tcp.TcpReport}
@@ -74,11 +78,15 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     (hlt : (tcpHostForm config.receive_bytes key).latest l ≤ tEv) :
     let rr : fictionet_interface_streams.tcp.TcpRowReport :=
       { «name» := { row := i, generation := r.generation }, report := tr' }
+    let post := { s with clock := now1, rows := t', reports_owed := s.reports_owed }
+    let events := l ++ [.pullReport tEv (tcpNameId rr.name) (tcpReportOf rr.report)]
     ∃ prs prs', pendingReports l = some prs ∧ NoDupSlot prs ∧
       removeReport (tcpNameId rr.name) (tcpReportOf rr.report) prs = some prs' ∧
-      TcpTopRel mem laws config key { s with clock := now1, rows := t', reports_owed := s.reports_owed }
-        (l ++ [.pullReport tEv (tcpNameId rr.name) (tcpReportOf rr.report)])
-        (h ++ [.up (.record (.Report rr))]) := by
+      TcpTopRel mem laws config key post events (h ++ [.up (.record (.Report rr))]) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog events) cs ∧
+      RowsInv mem laws config key post cs events ∧
+      NotBeforeInv mem laws post cs events ∧ DueInv mem laws post cs events ∧
+      TcpLayerTopTimersTickFrame.SlotUpdate mem { s with clock := now1 } post i { r with reports := rs } := by
   let rr : fictionet_interface_streams.tcp.TcpRowReport :=
     { «name» := { row := i, generation := r.generation }, report := tr' }
   let s' : Tcp M Bf Rn Rw Ow :=
@@ -160,7 +168,6 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     exact recoverable_drop_pullReport config.receive_bytes key hlt hle' hrec
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   have hactBack : ∀ j r' inc, ActiveRowInc mem laws s' cs l' j r' inc →
       (j = i ∧ r' = { r with reports := rs } ∧ ActiveRowInc mem laws s cs l i r inc) ∨
       (j ≠ i ∧ ActiveRowInc mem laws s cs l j r' inc) := by
@@ -171,14 +178,21 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
         rmi_reports (r := { r with reports := rs }) (rs := r.reports) hen.symm hm hhost.symm
       exact Or.inl ⟨rfl, rfl, hslI, hst, hlast, hm0⟩
     · exact Or.inr ⟨hne, hsl0, hst, hlast, rmi_now hm hhost.symm r'.now (Nat.le_refl _)⟩
-  refine
-    { kept := hk
-      clock_inv := ?_
-      host_queue := ?_
-      witness := ⟨cs, ?_, ?_, ?_, ?_⟩
-      no_wire_close := hhost.symm ▸ hrel.no_wire_close
-      no_rtt_cleared := hhost.symm ▸ hrel.no_rtt_cleared
-      open_first := hhost.symm ▸ hrel.open_first }
+  suffices assembled : ClockInv mem laws config.receive_bytes key s' l' ∧
+      HostQueueInv mem laws s' l' ∧ RowsInv mem laws config key s' cs l' ∧
+      NotBeforeInv mem laws s' cs l' ∧ DueInv mem laws s' cs l' by
+    obtain ⟨clock, queue, rows, notBefore, due⟩ := assembled
+    have reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        (toHostLog l') cs := by rw [hhost]; exact hreads
+    exact ⟨{ kept := hk
+             clock_inv := clock
+             host_queue := queue
+             witness := ⟨cs, reads, rows, notBefore, due⟩
+             no_wire_close := hhost.symm ▸ hrel.no_wire_close
+             no_rtt_cleared := hhost.symm ▸ hrel.no_rtt_cleared
+             open_first := hhost.symm ▸ hrel.open_first },
+      reads, rows, notBefore, due, update⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · refine hc.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
     · clock_rest
@@ -267,7 +281,6 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           obtain ⟨hnm, -⟩ := Prod.mk.inj heq
           have hname := tcpNameId_inj (hid.trans hnm)
           exact hji (congrArg fictionet_interface_streams.tcp.TcpName.row hname)
-  · rw [hhost]; exact hreads
   · refine
       hrows.keep_of_host_append (s' := s') (l' := l') (suffix := [])
         (fun _ present => by rwa [hhost] at present)
@@ -467,6 +480,40 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
           · exact hdue.pending_reset_tracked j r' hsl0
         pending_report_pullable := fun j r' inc ha hno =>
           absurd ha.2.2.2.no_pending_obl hno }
+
+theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (hrel : TcpTopRel mem laws config key s l h)
+    {now1 : U64} {t' tr : Rw} {i : Usize} {r : conn.Conn Bf Rn}
+    {rep : conn.Report} {rs : conn.Reports}
+    {tr' : fictionet_interface_streams.tcp.TcpReport}
+    (hnow : s.clock.val ≤ now1.val) (hfar : now1.val < seq.FAR.val)
+    (hsk : Skimmed mem s.rows tr 0 i.val)
+    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r))
+    (hpend : r.reports.pending = true)
+    (htake : conn.Conn.take_report mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst r = ok (some rep, { r with reports := rs }))
+    (hct : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count tr)
+    (hrows' : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
+      if j = i then ok (some { r with reports := rs })
+      else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tr j)
+    (htr : tcp_report_of rep = ok tr')
+    (hsro : s.reports_owed = true)
+    (tEv : Nat) (htEv : tEv = now1.val)
+    (hlt : (tcpHostForm config.receive_bytes key).latest l ≤ tEv) :
+    let rr : fictionet_interface_streams.tcp.TcpRowReport :=
+      { «name» := { row := i, generation := r.generation }, report := tr' }
+    ∃ prs prs', pendingReports l = some prs ∧ NoDupSlot prs ∧
+      removeReport (tcpNameId rr.name) (tcpReportOf rr.report) prs = some prs' ∧
+      TcpTopRel mem laws config key { s with clock := now1, rows := t', reports_owed := s.reports_owed }
+        (l ++ [.pullReport tEv (tcpNameId rr.name) (tcpReportOf rr.report)])
+        (h ++ [.up (.record (.Report rr))]) := by
+  obtain ⟨cs, reads, rows, notBefore, due⟩ := hrel.witness
+  obtain ⟨before, after, matched, noDup, popped, next, _⟩ :=
+    rel_pull_up_with hrel reads rows notBefore due hnow hfar hsk hrow hpend htake hct hrows' htr
+      hsro tEv htEv hlt
+  exact ⟨before, after, matched, noDup, popped, next⟩
 
 theorem pull_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hrel : TcpTopRel mem laws config key s l h) :

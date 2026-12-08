@@ -393,45 +393,6 @@ theorem hostQueueInv_snoc_closed_none
 
 /-! ## `Tcp.find_for = ok none` -> `pair ∉ tcbs` and no listener takes `pair` -/
 
-private theorem current_at_total_local {Message : Type} :
-    ∀ (xs : List (Inc Message)) (last : Inc Message),
-      current (xs ++ [last]) (((xs ++ [last]).map fun c => c.own).flatten).length =
-        some (last, last.log)
-  | [], last => by
-    simp [current, Conn.log]
-  | c :: rest, last => by
-    have hne : (rest ++ [last]) ≠ [] := by simp
-    cases h : rest ++ [last] with
-    | nil => exact absurd h hne
-    | cons d ds =>
-      have hlen : ((((c :: rest) ++ [last]).map fun x => x.own).flatten).length =
-          c.own.length + (((rest ++ [last]).map fun x => x.own).flatten).length := by
-        simp [List.length_append]
-      have hnot : ¬ (c.own.length + (((rest ++ [last]).map fun x => x.own).flatten).length < c.own.length) := by
-        omega
-      rw [hlen, List.cons_append, h, current]
-      simp only [hnot, ↓reduceIte, Nat.add_sub_cancel_left, ← h]
-      exact current_at_total_local rest last
-
-theorem current_getLast_of_recReads_local {Secret : Type} {cfgOf : Secret → LocalConfig}
-    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {log : List (Tagged Msg)} {cs : List (Inc Msg)} {last : Inc Msg}
-    (hrec : RecReads cfgOf secret tolPpm cfg log cs)
-    (hgl : cs.getLast? = some last) :
-    current cs log.length = some (last, last.log) := by
-  have hne : cs ≠ [] := fun h => by rw [h] at hgl; cases hgl
-  obtain ⟨pre, c, hsplit⟩ := (List.eq_nil_or_concat cs).resolve_left hne
-  rw [List.concat_eq_append] at hsplit
-  have hce : c = last := by
-    rw [hsplit, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _), List.getLast?_singleton] at hgl
-    exact Option.some.inj hgl
-  rw [hce] at hsplit
-  have hlen : log.length = ((cs.map fun x => x.own).flatten).length := by
-    have hmap := hrec.2.2.2.2.2.1
-    simpa [List.length_map] using congrArg List.length hmap
-  rw [hlen, hsplit]
-  exact current_at_total_local pre last
-
 #print axioms owed_encodes
 #print axioms owed_rstFormOk
 #print axioms tcp_owe_none_exact

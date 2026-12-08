@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Data.Arrive.ClosedPort.HostQueueInvSnocClosedNone
+import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
@@ -177,7 +178,7 @@ theorem find_for_none_no_tcb_no_listen
       obtain ⟨c0, r0, heq, -⟩ := hrec.1; rw [heq]; exact List.cons_ne_nil _ _
     obtain ⟨pre, last, hsplit⟩ := (List.eq_nil_or_concat (cs nm)).resolve_left hne
     rw [List.concat_eq_append] at hsplit
-    have hcur_last := current_getLast_of_recReads_local hrec
+    have hcur_last := TcpLayerTopRecoverable.current_of_recReads_last hrec
       (by rw [hsplit, List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _), List.getLast?_singleton])
     rw [hcur] at hcur_last
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hcur_last)
