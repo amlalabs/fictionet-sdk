@@ -79,10 +79,7 @@ theorem startPrefix_of_syn_arrival {M : Type} (a : Agreed) (before after : List 
     have hs' := Uniq.isStartPhase_prefix (p := proj (entries through)) (q := proj (entries suffix)) hs.symm
     have none := ((Bool.and_eq_true _ _).mp hs').1
     cases seen : peerSyn (proj (entries through)) <;> simp [seen] at none peer
-  have fixed : startPrefix a before = before := by
-    unfold startPrefix
-    rw [List.range_succ, List.filter_append]
-    simp [start]
+  have fixed := Uniq.startPrefix_of_phase_start a before start
   have throughFixed := Uniq.startPrefix_snoc a before (.entry (.received r m)) (by simpa only [List.append_nil, through] using pastStart [])
   rw [show before ++ .entry (.received r m) :: after = through ++ after by simp [through, List.append_assoc]]
   induction after using List.reverseRecOn with
@@ -155,8 +152,8 @@ theorem listenCarried_snoc_rx {M : Type} (a : Agreed) (l : List (Ev M)) (x : Rx)
   unfold listenCarried
   dsimp only
   rw [Uniq.startPrefix_snoc a l _ hph]
-  have hle : (startPrefix a l).length ≤ l.length := by
-    unfold startPrefix; rw [List.length_take]; exact Nat.min_le_right _ _
+  have hle : (startPrefix a l).length ≤ l.length :=
+    Uniq.startPrefix_length_le a l
   rw [List.drop_append_of_le_length hle, List.filter_append]
   simp [List.filter_cons]
 

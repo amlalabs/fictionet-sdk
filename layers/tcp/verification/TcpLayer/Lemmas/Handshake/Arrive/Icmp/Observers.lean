@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -327,30 +328,10 @@ theorem listenCarried_snoc_icmp_of_ne_start {M : Type} (a : Agreed) (xs : List (
     listenCarried a (xs ++ [Ev.entry (Entry.icmp t err)]) = listenCarried a xs := by
   have hp1 : proj (entries (xs ++ [Ev.entry (Entry.icmp t err)])) = proj (entries xs) := by
     rw [entries_snoc_icmp, proj_snoc_icmp]
-  have hsp : startPrefix a (xs ++ [Ev.entry (Entry.icmp t err)]) = startPrefix a xs := by
-    unfold startPrefix
-    have hlen : (xs ++ [Ev.entry (Entry.icmp t err)]).length + 1 = (xs.length + 1) + 1 := by simp
-    rw [hlen, List.range_succ, List.filter_append]
-    have hne_b : (phase a (proj (entries xs)) == .start) = false := beq_eq_false_iff_ne.mpr hne
-    have hf1 : (phase a (proj (entries ((xs ++ [Ev.entry (Entry.icmp t err)]).take (xs.length + 1)))) == .start) = false := by
-      rw [List.take_of_length_le (by simp), hp1, hne_b]
-    have hfc : (List.range (xs.length + 1)).filter
-        (fun n => phase a (proj (entries ((xs ++ [Ev.entry (Entry.icmp t err)]).take n))) == .start) =
-        (List.range (xs.length + 1)).filter
-        (fun n => phase a (proj (entries (xs.take n))) == .start) := by
-      apply List.filter_congr; intro n hn
-      have hle : n ≤ xs.length := Nat.lt_succ_iff.mp (List.mem_range.mp hn)
-      rw [List.take_append_of_le_length hle]
-    rw [hfc]
-    simp only [List.filter_cons, hf1, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.append_nil]
-    set flt := (List.range (xs.length + 1)).filter (fun n => phase a (proj (entries (xs.take n))) == .start)
-    have hk_le : flt.getLast?.getD 0 ≤ xs.length := by
-      cases hgl : flt.getLast? with
-      | none => simp
-      | some k => exact Nat.lt_succ_iff.mp (List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1)
-    rw [List.take_append_of_le_length hk_le]
+  have hsp := Uniq.startPrefix_snoc a xs (.entry (.icmp t err)) (by rwa [hp1])
   unfold listenCarried; dsimp only; rw [hsp]
-  have hpre_le : (startPrefix a xs).length ≤ xs.length := by unfold startPrefix; simp
+  have hpre_le : (startPrefix a xs).length ≤ xs.length :=
+    Uniq.startPrefix_length_le a xs
   rw [List.drop_append_of_le_length hpre_le, List.filter_append]
   simp
 

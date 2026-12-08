@@ -283,8 +283,8 @@ theorem listenCarried_snoc_nonSetting {Message : Type} {a : Agreed}
   dsimp only
   rw [hpre]
   congr 1
-  have hpre_le : (startPrefix a l).length ≤ l.length := by
-    unfold startPrefix; simp
+  have hpre_le : (startPrefix a l).length ≤ l.length :=
+    Uniq.startPrefix_length_le a l
   rw [List.drop_append_of_le_length hpre_le, List.filter_append]
   cases e with
   | user t c => simp [hns t c rfl]

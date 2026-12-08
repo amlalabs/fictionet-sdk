@@ -975,6 +975,18 @@ private theorem getLast_getD_le (n : Nat) (p : Nat → Bool) :
     simp only [Option.getD_some]
     omega
 
+theorem startPrefix_length_le {M : Type} (a : Agreed) (l : List (Ev M)) :
+    (startPrefix a l).length ≤ l.length := by
+  unfold startPrefix
+  simp
+
+/-- A log still in the start phase is its own listener prefix. -/
+theorem startPrefix_of_phase_start {M : Type} (a : Agreed) (l : List (Ev M))
+    (starting : phase a (proj (entries l)) = .start) : startPrefix a l = l := by
+  unfold startPrefix
+  rw [List.range_succ, List.filter_append]
+  simp [starting]
+
 /-- An event after which the log is no longer in `Phase.start` does not move
 the LISTEN prefix. -/
 theorem startPrefix_snoc {M : Type} (a : Agreed) (l : List (Ev M)) (e : Ev M)

@@ -269,8 +269,8 @@ theorem listenCarried_snoc_nonUser_nonStart {M : Type} (a : Agreed) (lg : List (
   unfold listenCarried
   dsimp only
   rw [hsp]
-  have hpre_le : (startPrefix a lg).length ≤ lg.length := by
-    unfold startPrefix; simp
+  have hpre_le : (startPrefix a lg).length ≤ lg.length :=
+    Uniq.startPrefix_length_le a lg
   rw [List.drop_append_of_le_length hpre_le, List.filter_append]
   cases e with
   | user t c => exact absurd rfl (hnu t c)

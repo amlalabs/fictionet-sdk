@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -528,44 +529,17 @@ theorem close_sync_transition
           show inc.carried ++ (inc.own ++ [e1]) = (inc.carried ++ inc.own) ++ [.entry (.user t .close)]
           rw [List.append_assoc]
         have hsp_eq : startPrefix inc1.agreed inc1.log = startPrefix inc.agreed inc.log := by
-          have hag1 : inc1.agreed = inc.agreed := rfl
-          unfold startPrefix
-          rw [hag1, hinc1_log]
-          have hlen_eq : (inc.log ++ [Ev.entry (.user t .close)]).length = inc.log.length + 1 := by simp
-          rw [hlen_eq, List.range_succ, List.filter_append]
-          have hlast_false : (phase inc.agreed (proj (entries ((inc.log ++ [Ev.entry (.user t .close)]).take
-              (inc.log.length + 1)))) == Phase.start) = false := by
-            have htk : (inc.log ++ [Ev.entry (.user t .close)]).take (inc.log.length + 1) =
-                inc.log ++ [Ev.entry (.user t .close)] := List.take_of_length_le (by simp)
-            rw [htk, ← hinc1_log]
-            change (phase inc.agreed inc1.proto == Phase.start) = false
-            rw [hinc1_proto, phase_snoc_closeRequested, hm.phase_eq]
-            unfold rowPhase; rw [hsr0]; rfl
-          have hfil_last : ([inc.log.length + 1].filter fun n =>
-              phase inc.agreed (proj (entries ((inc.log ++ [Ev.entry (.user t .close)]).take n))) == Phase.start) = [] := by
-            simp [hlast_false]
-          rw [hfil_last, List.append_nil]
-          have hfil_eq : (List.range (inc.log.length + 1)).filter (fun n =>
-                phase inc.agreed (proj (entries ((inc.log ++ [Ev.entry (.user t .close)]).take n))) == Phase.start) =
-              (List.range (inc.log.length + 1)).filter (fun n =>
-                phase inc.agreed (proj (entries (inc.log.take n))) == Phase.start) := by
-            apply List.filter_congr; intro n hn
-            have hnle : n ≤ inc.log.length := by have := List.mem_range.mp hn; omega
-            rw [List.take_append_of_le_length hnle]
-          rw [hfil_eq]
-          have hget_le : (((List.range (inc.log.length + 1)).filter fun n =>
-              phase inc.agreed (proj (entries (inc.log.take n))) == Phase.start).getLast?.getD 0) ≤ inc.log.length := by
-            cases hgl : ((List.range (inc.log.length + 1)).filter fun n =>
-                phase inc.agreed (proj (entries (inc.log.take n))) == Phase.start).getLast? with
-            | none => simp
-            | some n0 =>
-              have := List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1; simp; omega
-          exact List.take_append_of_le_length hget_le
+          rw [show inc1.agreed = inc.agreed from rfl, hinc1_log]
+          apply Uniq.startPrefix_snoc
+          rw [← hinc1_log]
+          change phase inc.agreed inc1.proto ≠ .start
+          rw [hinc1_proto, phase_snoc_closeRequested, hm.phase_eq]
+          simp [rowPhase, hsr0]
         have hlc_eq : listenCarried inc1.agreed inc1.log = listenCarried inc.agreed inc.log := by
           unfold listenCarried
           rw [hsp_eq, hinc1_log]
-          have hle : (startPrefix inc.agreed inc.log).length ≤ inc.log.length := by
-            unfold startPrefix; simp [List.length_take]
+          have hle : (startPrefix inc.agreed inc.log).length ≤ inc.log.length :=
+            Uniq.startPrefix_length_le inc.agreed inc.log
           dsimp only
           rw [List.drop_append_of_le_length hle, List.filter_append]
           simp [isListenerSetting, UserCall.isSetting]

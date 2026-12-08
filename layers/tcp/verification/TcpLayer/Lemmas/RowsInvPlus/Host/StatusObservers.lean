@@ -118,7 +118,7 @@ theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (
       if isListenerSetting c then listenCarried a xs ++ [Ev.entry (Entry.user t c)] else listenCarried a xs := by
   unfold listenCarried; dsimp only
   rw [Uniq.startPrefix_snoc a xs _ hph_snoc,
-      List.drop_append_of_le_length (by unfold startPrefix; simp), List.filter_append]
+      List.drop_append_of_le_length (Uniq.startPrefix_length_le a xs), List.filter_append]
   cases his : isListenerSetting c with
   | true => simp [his, List.append_assoc]
   | false => simp [his]

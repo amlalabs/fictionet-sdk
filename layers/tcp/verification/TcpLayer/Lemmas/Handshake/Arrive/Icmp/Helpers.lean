@@ -1,3 +1,4 @@
+import RfcFormTcpUniq
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -423,35 +424,14 @@ theorem listenCarried_append2_icmp_report_of_ne_start {M : Type} (a : Agreed) (x
     rw [TcpLayerTopRecoverable.entries_append]; simp [entries, proj, Entry.event?]
   have hp2 : proj (entries (xs ++ [Ev.entry (Entry.icmp t ie), Ev.entry (Entry.report t r)])) = proj (entries xs) := by
     rw [entries_append2_icmp_report, proj_append2_icmp_report]
-  have hsp : startPrefix a (xs ++ [Ev.entry (Entry.icmp t ie), Ev.entry (Entry.report t r)]) = startPrefix a xs := by
-    unfold startPrefix
-    have hlen : (xs ++ [Ev.entry (Entry.icmp t ie), Ev.entry (Entry.report t r)]).length + 1 =
-        ((xs.length + 1) + 1) + 1 := by simp
-    rw [hlen, List.range_succ, List.range_succ, List.filter_append, List.filter_append]
-    have hne_b : (phase a (proj (entries xs)) == .start) = false := beq_eq_false_iff_ne.mpr hne
-    have hf1 : (phase a (proj (entries ((xs ++ [Ev.entry (Entry.icmp t ie), Ev.entry (Entry.report t r)]).take (xs.length + 1)))) == .start) = false := by
-      have htk : (xs ++ [Ev.entry (Entry.icmp t ie), Ev.entry (Entry.report t r)]).take (xs.length + 1) =
-          xs ++ [Ev.entry (Entry.icmp t ie)] := by rw [List.take_append]; simp
-      rw [htk, hp1, hne_b]
-    have hf2 : (phase a (proj (entries ((xs ++ [Ev.entry (Entry.icmp t ie), Ev.entry (Entry.report t r)]).take (xs.length + 2)))) == .start) = false := by
-      rw [List.take_of_length_le (by simp), hp2, hne_b]
-    have hfc : (List.range (xs.length + 1)).filter
-        (fun n => phase a (proj (entries ((xs ++ [Ev.entry (Entry.icmp t ie), Ev.entry (Entry.report t r)]).take n))) == .start) =
-        (List.range (xs.length + 1)).filter
-        (fun n => phase a (proj (entries (xs.take n))) == .start) := by
-      apply List.filter_congr; intro n hn
-      have hle : n ≤ xs.length := Nat.lt_succ_iff.mp (List.mem_range.mp hn)
-      rw [List.take_append_of_le_length hle]
-    rw [hfc]
-    simp only [List.filter_cons, hf1, hf2, Bool.false_eq_true, ↓reduceIte, List.filter_nil, List.append_nil]
-    set flt := (List.range (xs.length + 1)).filter (fun n => phase a (proj (entries (xs.take n))) == .start)
-    have hk_le : flt.getLast?.getD 0 ≤ xs.length := by
-      cases hgl : flt.getLast? with
-      | none => simp
-      | some k => exact Nat.lt_succ_iff.mp (List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1)
-    rw [List.take_append_of_le_length hk_le]
+  have split : xs ++ [Ev.entry (.icmp t ie), Ev.entry (.report t r)] =
+      (xs ++ [Ev.entry (.icmp t ie)]) ++ [Ev.entry (.report t r)] := by simp
+  have hsp : startPrefix a (xs ++ [Ev.entry (.icmp t ie), Ev.entry (.report t r)]) = startPrefix a xs := by
+    rw [split, Uniq.startPrefix_snoc _ _ _ (by rwa [← split, hp2]),
+      Uniq.startPrefix_snoc _ _ _ (by rwa [hp1])]
   unfold listenCarried; dsimp only; rw [hsp]
-  have hpre_le : (startPrefix a xs).length ≤ xs.length := by unfold startPrefix; simp
+  have hpre_le : (startPrefix a xs).length ≤ xs.length :=
+    Uniq.startPrefix_length_le a xs
   rw [List.drop_append_of_le_length hpre_le, List.filter_append]
   simp
 

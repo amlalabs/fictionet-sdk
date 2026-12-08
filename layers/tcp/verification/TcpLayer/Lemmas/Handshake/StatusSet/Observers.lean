@@ -173,8 +173,8 @@ theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (
   unfold listenCarried
   dsimp only
   rw [Uniq.startPrefix_snoc a xs _ (by rwa [proj_entries_snoc_user _ _ _ hnc])]
-  have hpre_le : (startPrefix a xs).length ≤ xs.length := by
-    unfold startPrefix; simp
+  have hpre_le : (startPrefix a xs).length ≤ xs.length :=
+    Uniq.startPrefix_length_le a xs
   rw [List.drop_append_of_le_length hpre_le, List.filter_append]
   cases his : isListenerSetting c with
   | true => simp [his, List.append_assoc]

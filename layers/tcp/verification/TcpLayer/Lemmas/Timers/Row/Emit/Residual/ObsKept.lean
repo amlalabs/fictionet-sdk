@@ -223,8 +223,8 @@ theorem listenCarried_snoc_sent_ne_start (a : Agreed) (l : List (Ev Msg))
   unfold listenCarried
   rw [Uniq.startPrefix_snoc a l _ hns]
   dsimp only
-  have hlen : (startPrefix a l).length ≤ l.length := by
-    unfold startPrefix; simp
+  have hlen : (startPrefix a l).length ≤ l.length :=
+    Uniq.startPrefix_length_le a l
   rw [List.drop_append_of_le_length hlen, List.filter_append]
   simp
 
