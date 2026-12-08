@@ -221,7 +221,7 @@ theorem noPending_snoc_closed_abort {cfg : EndpointConfig} {a : Agreed}
     have := h1 i x m hi' hact; simp; omega
   · intro i t0 c hi hc
     obtain ⟨hlt, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (by
-      intro h; cases h; rcases hc with hc | hc <;> cases hc)
+      intro h; cases h; rcases hc with hc | hc | hc <;> cases hc)
     have := h2 i t0 c hi' hc; simp; omega
   · intro i x m hi hact
     dsimp only; intro hest hfin uOff hu hlt hup

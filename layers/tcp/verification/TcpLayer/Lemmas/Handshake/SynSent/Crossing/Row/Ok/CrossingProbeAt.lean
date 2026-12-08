@@ -659,7 +659,7 @@ theorem crossing_recv_early_bytes (h0 : row'.early.len = 0#usize) :
 from TIME-WAIT) whose record starts fresh or from LISTEN and has no passive
 OPEN. -/
 theorem crossing_syn_recv_fields (hopen : row'.opened = conn.Opened.Active)
-    (htw : row'.reopen.from_tw = false)
+    (_htw : row'.reopen.from_tw = false)
     (hpass : TcpProtoSpec.passiveOpen inc'.proto = false)
     (hstart : inc'.start = .fresh ∨ inc'.start = .listen) :
     Fld.syn_recv_passive.holds lwB lwE l nm row' inc' ∧
@@ -668,7 +668,7 @@ theorem crossing_syn_recv_fields (hopen : row'.opened = conn.Opened.Active)
     Fld.syn_recv_listen_carried.holds lwB lwE l nm row' inc' := by
   simp only [Fld.holds]
   refine ⟨fun _ => ?_, fun _ hr => ?_, fun _ => ?_, fun _ hp => ?_⟩
-  · rw [hpass, hopen, htw]
+  · rw [hpass, hopen]
     simp
   · rcases hstart with h | h <;> rw [h] at hr <;> cases hr
   · rcases hstart with h | h <;> rw [h] <;> rfl
@@ -677,12 +677,12 @@ theorem crossing_syn_recv_fields (hopen : row'.opened = conn.Opened.Active)
 
 /-- An active open's row (not from TIME-WAIT) whose peer SYN carries no reopen
 marker. -/
-theorem crossing_syn_recv_reopen_log (htw : row'.reopen.from_tw = false)
+theorem crossing_syn_recv_reopen_log (_htw : row'.reopen.from_tw = false)
     (hreo : TcpProtoSpec.reopenedLog inc'.proto = false) :
     Fld.syn_recv_reopen_log.holds lwB lwE l nm row' inc' := by
   simp only [Fld.holds]
   intro _
-  rw [hreo, htw]
+  rw [hreo]
 
 end
 
