@@ -216,4 +216,37 @@ theorem listenNext_of_last {log : List (HostEv Message)} {cs : Nat → List (Inc
     {c : Inc Message} (hcs : cs nm = pre ++ [c]) : ListenNext (pre ++ [c]) :=
   hcs ▸ h nm hnm
 
+/-- No TIME-WAIT hand-off close sits unmatched at the end of a host log. -/
+def HandOffsComplete (log : List (HostEv Message)) : Prop :=
+  ∀ i nm x t, log[i]? = some (.conn nm x) → x.ev = .entry (.wire (.closed t .handOff)) →
+    i + 1 < log.length
+
+theorem handOffsComplete_nil : HandOffsComplete ([] : List (HostEv Message)) := by
+  intro _ _ _ _ hi; simp at hi
+
+theorem handOffsComplete_append_safe {L M : List (HostEv Message)}
+    (hL : HandOffsComplete L)
+    (hM : ∀ nm x t, HostEv.conn nm x ∈ M → x.ev ≠ .entry (.wire (.closed t .handOff))) :
+    HandOffsComplete (L ++ M) := by
+  intro i nm x t hi hev
+  by_cases hlt : i < L.length
+  · rw [List.getElem?_append_left hlt] at hi
+    exact Nat.lt_of_lt_of_le (hL i nm x t hi hev) (by simp)
+  · have hge : L.length ≤ i := Nat.le_of_not_lt hlt
+    rw [List.getElem?_append_right hge] at hi
+    exact absurd hev (hM nm x t (List.mem_of_getElem? hi))
+
+theorem handOffsComplete_snoc_nonConn {L : List (HostEv Message)} {e : HostEv Message}
+    (hL : HandOffsComplete L) (hne : ∀ nm x, e ≠ .conn nm x) :
+    HandOffsComplete (L ++ [e]) :=
+  handOffsComplete_append_safe hL (fun nm x _ hmem =>
+    absurd (List.mem_singleton.mp hmem).symm (hne nm x))
+
+theorem handOffsComplete_snoc_conn_ne {L : List (HostEv Message)} {nm : Nat} {x : Tagged Message}
+    (hL : HandOffsComplete L) (hno : ∀ t, x.ev ≠ .entry (.wire (.closed t .handOff))) :
+    HandOffsComplete (L ++ [.conn nm x]) :=
+  handOffsComplete_append_safe hL (fun _ _ t hmem => by
+    obtain rfl := HostEv.conn.inj (List.mem_singleton.mp hmem) |>.2
+    exact hno t)
+
 end TcpLayerTopFrameToListen

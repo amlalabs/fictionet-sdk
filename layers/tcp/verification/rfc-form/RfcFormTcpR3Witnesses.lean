@@ -2921,7 +2921,7 @@ theorem ordinary_passive_open_isn_formula_binds :
     rw [hpre] at hpe
     simp [prefixes, prefixesAux] at hpe
     rcases hpe with rfl | rfl | rfl | rfl
-    all_goals dsimp only; try trivial
+    all_goals dsimp only
     intro _ _
     refine ⟨Nat.le_refl _, ?_⟩
     decide +kernel
@@ -3075,7 +3075,8 @@ theorem tw_handoff_mismatch_and_scoping_no_exemption :
       intro h
       have := congrArg (fun z => z.own.length) h
       simp [scopedHandedInc, laterInc, hoListenerEvs] at this
-    simp [scopedCs, incPriorLens, incPriorLens.go, Ne.symm hne, scopedHandedInc, hoListenerEvs]
+    simpa [scopedCs, incPriorLens, incPriorLens.go, Ne.symm hne] using
+      (rfl : [scopedHandedInc.own.length] = [5])
   have h4 : hostHandedOff scopedLog scopedCs 0 laterInc = false := by
     apply Bool.eq_false_iff.mpr
     intro h
