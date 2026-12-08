@@ -250,7 +250,9 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
 endpoint-derived Timestamp offset installed. -/
 structure HandoffListenerPrepared (next prepared initial : conn.Conn B E)
     (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (seg : arrive.Seg) (ends : conn.Ends) (clock : U64) (offset : U32) : Prop where
+    (seg : arrive.Seg) (network : fictionet_proto_tcp.segment.Network)
+    (ends : conn.Ends) (clock : U64) (offset : U32) : Prop where
+  route : ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends
   accept : user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst { next with now := clock }
@@ -280,7 +282,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded)
     (listenerWake : next.timers.wake = seq.FAR) (listenerClock : next.now.val ≤ clock.val) :
     ∃ closed prepared accepted final initial ends offset,
-      HandoffListenerPrepared mem next prepared initial host.key decoded seg ends clock offset ∧
+      HandoffListenerPrepared mem next prepared initial host.key decoded seg net ends clock offset ∧
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
         previous next closed prepared accepted := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -294,11 +296,13 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
   obtain ⟨initial, initRun, state, generation, _⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_spec bR bM eR eM (bufLaw laws) nextNow decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted seg ends clock
-  obtain ⟨_, _, _, _, _, _, _, stamps⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
+  have stamps : seg.stamps = TcpEffect.segStamps decoded.options := by
+    cases TcpEffect.seg_of_to_run segment
+    rfl
   have usableMss : decoded.options.mss.any (fun m => decide
       (m.val + 20 ≤ TcpProtoSpec.synHdrSize
         (next.settings.offer_timestamps && seg.stamps.isSome))) = false := by
-    rw [stamps, Option.isSome_map]
+    rw [stamps, TcpEffect.segStamps, Option.isSome_map]
     exact usable
   have listenRun := TcpLayerTopHandshakeArriveListenSyn.listen_initial_syn_of_accept bR bM eR eM
     offsetRun noRst noAck syn noFin initRun usableMss
@@ -311,7 +315,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
   obtain ⟨closed, accepted, final, run⟩ := accepted_handoff mem laws donorRead donorState listenerRead
     listenerState routed ((owedLaw laws).as_ref host.owed) (fun _ => ⟨resetFree, room⟩)
     listenerWake listenerClock readEnds listenRun state generation
-  exact ⟨closed, _, accepted, final, initial, ends, offset, ⟨initRun, offsetRun, rfl⟩, run⟩
+  exact ⟨closed, _, accepted, final, initial, ends, offset, ⟨readEnds, initRun, offsetRun, rfl⟩, run⟩
 
 /-- A positive native routing result identifies the first matching listener
 in the host log and takes the ordinary accepted SYN path. -/
@@ -338,7 +342,7 @@ theorem accepted_handoff_of_selected
       SlotSome mem host listener next ∧ next.state = .Listen ∧ next.settings.offer_timestamps = offers ∧
       firstMatchingListener cs (toHostLog l) pair = some (slotRecordId listener next) ∧
       TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded ∧
-      HandoffListenerPrepared mem next prepared initial host.key decoded seg ends clock offset ∧
+      HandoffListenerPrepared mem next prepared initial host.key decoded seg net ends clock offset ∧
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
         previous next closed prepared accepted := by
   intro pair
@@ -361,12 +365,14 @@ theorem accepted_handoff_of_selected
   have clearAck := bne_eq_false_iff_eq.mp ((readFlag _ (TcpLayerArrive.has_ack seg.flags)).trans noAck)
   have clearRst := bne_eq_false_iff_eq.mp ((readFlag _ (TcpLayerArrive.has_rst seg.flags)).trans noRst)
   have clearFin := bne_eq_false_iff_eq.mp ((readFlag _ (TcpLayerArrive.has_fin seg.flags)).trans noFin)
-  obtain ⟨_, _, _, _, _, _, _, stamps⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
+  have stamps : seg.stamps = TcpEffect.segStamps decoded.options := by
+    cases TcpEffect.seg_of_to_run segment
+    rfl
   have usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded := by
     have decision := TcpLayerTier1.listen_syn_would_owe_reset_spec mem host listener next seg
       decoded.options.mss nextRead state
     rw [TcpEffect.listen_syn_would_owe_reset_with_zero_mtu mem host listener seg decoded.options.mss net decision,
-      syn, noRst, noFin, stamps, Option.isSome_map] at room
+      syn, noRst, noFin, stamps, TcpEffect.segStamps, Option.isSome_map] at room
     simpa only [TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable,
       Bool.not_false, Bool.true_and, Bool.and_true, Result.ok.injEq] using room
   have listenerWake := ((rows.slot_wf listener next slot).listener state).1
