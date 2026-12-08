@@ -115,7 +115,9 @@ theorem arrive_open_with_open_spec (c : conn.Conn B E)
         (((match c.incarnation.agreed.sack with | .On => true | .Off => false) &&
             decide (decoded.options.sack_len > 0#u8) &&
             ((seg.flags &&& arrive.ACK) != 0#u8)) ||
-          (ce && (match c.incarnation.agreed.ecn with | .On => true | .Off => false))) := rfl
+          (ce && (match c.incarnation.agreed.ecn with | .On => true | .Off => false))) := by
+    cases sack : c.incarnation.agreed.sack <;> cases ecn : c.incarnation.agreed.ecn <;>
+      simp only [TcpEffect.withOptions, TcpEffect.openWithSackOn, TcpEffect.openWithEcnOn, sack, ecn]
   simp only [options, Bool.false_eq_true, ↓reduceIte]
   refine (congrArg (fun k => Std.bind _ k) (funext fun pair => ?_)).trans (Std.bind_pure _)
   cases pair
