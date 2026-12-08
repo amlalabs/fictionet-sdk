@@ -147,24 +147,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
     -- R1Ok
     · exact r1Ok_snoc_nonSend cfg a tr e hne_sent hR1
     -- R2Ok
-    · refine ⟨fun j z n hj hss y hocc hout hsa r2 hr2 => ?_, fun i ti hi _ y heo r2 hr2 hreach hpa => ?_⟩
-      · have hjlt := lt_of_getElem?_snoc_ne_local hj (hne_sent z n)
-        rw [List.getElem?_append_left hjlt] at hj
-        rw [List.take_append_of_le_length (by omega)] at hss hout hsa hr2 ⊢
-        exact hR2.1 j z n hj hss y hocc hout hsa r2 hr2
-      · have hilt := lt_of_getElem?_snoc_ne_local hi (hne_tim ti)
-        rw [List.getElem?_append_left hilt] at hi
-        rw [List.take_append_of_le_length (by omega)] at heo hr2 hreach hpa
-        have hi1 : i + 1 < tr.length := hNoR2 i ti hi y heo r2 hr2 hreach hpa
-        obtain ⟨k, tk, hir, hk⟩ := hR2.2 i ti hi hi1 y heo r2 hr2 hreach hpa
-        rcases hk with hk | ⟨hp, hk⟩
-        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          exact ⟨k, tk, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt],
-            Or.inl (by rwa [List.getElem?_append_left hklt])⟩
-        · have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
-          refine ⟨k, tk, by rwa [TcpLayerTopTimersUserTimeout.inResponse_append_of_lt tr [e] hklt], Or.inr ⟨?_, ?_⟩⟩
-          · rw [List.take_append_of_le_length (by omega)]; exact hp
-          · rwa [List.getElem?_append_left hklt]
+    · exact hR2.snoc_nonSend hne_sent hNoR2
     -- TimeoutCloseOk
     · intro i ti c hc hi
       have hilt := lt_of_getElem?_snoc_ne_local hi (hne_cl ti c)
