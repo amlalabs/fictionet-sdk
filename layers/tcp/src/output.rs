@@ -358,20 +358,45 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             edge
         };
         let mss = self.incarnation.agreed.send_mss;
-        let Some((start, end)) = next_path_retry_hole(&self.flight, &self.sacked, una, edge, mss)
-        else {
+        let fin = match self.incarnation.send.fin {
+            Fin::Sent(at)
+                if self.flight.retries_fin()
+                    && self.flight.retry_at() <= at
+                    && una <= at
+                    && at < edge =>
+            {
+                let (start, end) = self.sacked.first_hole(at, at + 1);
+                if start < end { Some(at) } else { None }
+            }
+            _ => None,
+        };
+        if let Some((start, end)) = next_path_retry_hole(&self.flight, &self.sacked, una, edge, mss)
+        {
+            if una <= self.incarnation.congestion.recover && start != una {
+                return None;
+            }
+            let held = sub0(self.send_buffer.len as u64, sub0(start, una));
+            let text = min64(min64(end - start, held), self.data_mss());
+            if text == 0 {
+                return None;
+            }
+            let mut plan = self.plan_again(start, text);
+            if fin.is_none() {
+                plan.flags &= !FIN;
+            }
+            return Some(plan);
+        }
+        let Some(at) = fin else {
             return None;
         };
-        if una <= self.incarnation.congestion.recover && start != una {
+        if una <= self.incarnation.congestion.recover && at != una {
             return None;
         }
-        let held = sub0(self.send_buffer.len as u64, sub0(start, una));
-        let text = min64(min64(end - start, held), self.data_mss());
-        if text != 0 {
-            Some(self.plan_again(start, text))
-        } else {
-            None
-        }
+        Some(Plan {
+            seq: at,
+            text: 0,
+            flags: ACK | FIN,
+        })
     }
 
     /// Remaining per-millisecond payload byte budget under RFC 7323 §5.4
@@ -1463,7 +1488,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         let plan = &built.plan;
         let prev_max = self.incarnation.send.max;
         let data_end = plan.seq + plan.text;
-        if plan.seq < prev_max && plan.text > 0 {
+        let mut repairs_fin = false;
+        if plan.seq < prev_max && (plan.text > 0 || (plan.flags & FIN) != 0) {
             if self.flight.has_retry()
                 && self.incarnation.send.next == prev_max
                 && self.incarnation.send.window > 0
@@ -1473,13 +1499,16 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                     congestion::Recovery::Fast
                 )
             {
-                self.flight.repaired(
-                    self.incarnation.send.una,
-                    plan.seq,
-                    data_end,
-                    self.incarnation.agreed.send_mss,
-                );
-            } else {
+                repairs_fin = self.flight.retries_fin();
+                if plan.text > 0 {
+                    self.flight.repaired(
+                        self.incarnation.send.una,
+                        plan.seq,
+                        data_end,
+                        self.incarnation.agreed.send_mss,
+                    );
+                }
+            } else if plan.text > 0 {
                 self.flight.retransmitted(
                     plan.seq,
                     min64(data_end, prev_max),
@@ -1504,6 +1533,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let fin = u64::from(syn_fin & FIN != 0);
             let syn = u64::from(syn_fin & SYN != 0);
             if fin != 0 {
+                self.flight
+                    .record_fin(plan.text + built.header as u64, repairs_fin);
                 self.incarnation.send.fin = Fin::Sent(data_end);
                 self.after_fin_sent();
             }
@@ -2136,7 +2167,7 @@ mod tests {
             header: 20,
         };
         row.sent(&fast_resend, 10);
-        row.flight.begin_retry(base, base + 2400, 900);
+        row.flight.begin_retry(base, base + 2400, 900, false);
         assert_eq!(
             row.flight.oversized(base, base, 900),
             Some(Run {
@@ -2176,7 +2207,7 @@ mod tests {
             header: 20,
         };
         row.sent(&crossing, 20);
-        row.flight.begin_retry(base, base + 1400, 900);
+        row.flight.begin_retry(base, base + 1400, 900, false);
         assert_eq!(
             row.flight.oversized(base, base, 900),
             Some(Run {

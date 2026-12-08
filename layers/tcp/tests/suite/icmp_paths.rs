@@ -119,12 +119,20 @@ fn ends(v6: bool) -> Ends {
 }
 
 fn pair(v6: bool, bytes: usize) -> (Host, Host) {
+    pair_with_timestamps(v6, bytes, false)
+}
+
+fn pair_with_timestamps(v6: bool, bytes: usize, timestamps: bool) -> (Host, Host) {
     let mut a = made(bytes, 1000);
     let mut b = made(bytes, 900_000);
     b.rows[0]
         .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
         .unwrap();
     a.connect(0, ends(v6), 1).unwrap();
+    if timestamps {
+        a.rows[0].set_timestamps(true);
+        b.rows[0].set_timestamps(true);
+    }
     settle(&mut a, &mut b, v6, 1);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     (a, b)
@@ -859,6 +867,88 @@ fn too_big_resends_oversized_segments_separated_by_fitting_segments() {
         resent == expected,
         "only the oversized segments are resent in sequence order"
     );
+}
+
+#[test]
+fn path_retry_leaves_a_separate_fin_that_fits() {
+    let (mut a, _b) = pair(false, 16384);
+    let mut out = [0; 1600];
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (1480, 0x18));
+
+    a.rows[0].close().unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 3).unwrap();
+    assert_eq!(
+        (seq_of(&out[..len]), len, out[13]),
+        (seq.wrapping_add(1460), 20, 0x11)
+    );
+
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+    let mut repairs = Vec::new();
+    while let Some((len, _)) = crate::common::pull(&mut a, &mut out, 4) {
+        repairs.push((seq_of(&out[..len]), len, out[13]));
+    }
+    assert_eq!(
+        repairs,
+        [(seq, 980, 0x18), (seq.wrapping_add(960), 520, 0x18)]
+    );
+}
+
+#[test]
+fn path_retry_includes_the_fin_of_an_oversized_data_packet() {
+    let (mut a, _b) = pair(false, 16384);
+    let mut out = [0; 1600];
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    a.rows[0].close().unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (1480, 0x19));
+
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(1000), seq),
+        Effect::Kept
+    );
+    let mut repairs = Vec::new();
+    while let Some((len, _)) = crate::common::pull(&mut a, &mut out, 3) {
+        repairs.push((seq_of(&out[..len]), len, out[13]));
+    }
+    assert_eq!(
+        repairs,
+        [(seq, 980, 0x18), (seq.wrapping_add(960), 520, 0x19)]
+    );
+}
+
+#[test]
+fn path_retry_can_repair_an_oversized_fin_without_data() {
+    let (mut a, mut b) = pair_with_timestamps(false, 16384, true);
+    let mut out = [0; 1600];
+    crate::common::row_send(&mut b, 0, &[5]).unwrap();
+    let (len, peer_net) = crate::common::pull(&mut b, &mut out, 2).unwrap();
+    let peer_seq = seq_of(&out[..len]);
+    for gap in [10, 20, 30] {
+        let segment =
+            crate::common::text_at(&peer_net, &out[..len], peer_seq.wrapping_add(gap), &[5]);
+        let _ = a.take(&peer_net, &segment, Syns::Taken, 2);
+    }
+    assert_eq!(a.rows[0].early.len, 3);
+
+    a.rows[0].close().unwrap();
+    let (len, _) = crate::common::pull(&mut a, &mut out, 3).unwrap();
+    let seq = seq_of(&out[..len]);
+    assert_eq!((len, out[13]), (56, 0x11));
+
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, too_big_v4(68), seq),
+        Effect::Kept
+    );
+    let (len, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
+    assert_eq!((seq_of(&out[..len]), len, out[13]), (seq, 48, 0x11));
+    assert!(crate::common::pull(&mut a, &mut out, 4).is_none());
 }
 
 #[test]

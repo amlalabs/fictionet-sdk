@@ -80,6 +80,8 @@ pub struct Flight<E> {
     retry_at: u64,
     retry_end: u64,
     pending_packet_end: u64,
+    fin_packet_len: u64,
+    retry_fin: bool,
 }
 
 impl<E> Flight<E> {
@@ -94,6 +96,8 @@ impl<E> Flight<E> {
             retry_at: 0,
             retry_end: 0,
             pending_packet_end: 0,
+            fin_packet_len: 0,
+            retry_fin: false,
         }
     }
 
@@ -102,6 +106,7 @@ impl<E> Flight<E> {
         self.head = 0;
         self.clear_groups();
         self.cancel_retry();
+        self.fin_packet_len = 0;
     }
 
     const fn clear_groups(&mut self) {
@@ -117,9 +122,31 @@ impl<E> Flight<E> {
         self.retry_at
     }
 
+    pub const fn fin_needs_repair(&self, path_mss: u64) -> bool {
+        self.fin_packet_len
+            .saturating_sub(fictionet_proto_tcp::segment::FIXED_LEN as u64)
+            > path_mss
+    }
+
+    pub const fn retries_fin(&self) -> bool {
+        self.retry_fin
+    }
+
+    pub const fn record_fin(&mut self, packet_len: u64, repaired: bool) {
+        if self.capacity != 0 {
+            self.fin_packet_len = packet_len;
+            if repaired {
+                self.cancel_retry();
+            } else {
+                self.retry_fin = false;
+            }
+        }
+    }
+
     pub const fn cancel_retry(&mut self) {
         self.retry_end = 0;
         self.pending_packet_end = 0;
+        self.retry_fin = false;
     }
 }
 
@@ -253,7 +280,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
     #[inline(never)]
     fn acknowledge_retry(&mut self, una: u64) -> bool {
         self.discard_acked_groups(una);
-        if self.len == 0 || una >= self.retry_end {
+        if (self.len == 0 && !self.retry_fin) || una >= self.retry_end {
             self.cancel_retry();
             return false;
         }
@@ -278,11 +305,12 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
         }
     }
 
-    pub fn begin_retry(&mut self, una: u64, max: u64, mss: u64) {
+    pub fn begin_retry(&mut self, una: u64, max: u64, mss: u64, retry_fin: bool) {
         self.discard_acked_groups(una);
         self.retry_at = una;
         self.retry_end = max;
-        if self.oversized(una, una, mss).is_none() {
+        self.retry_fin = retry_fin;
+        if !retry_fin && self.oversized(una, una, mss).is_none() {
             self.cancel_retry();
         }
     }
@@ -362,7 +390,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
                 }
             }
         }
-        if self.oversized(end, una, mss).is_none() {
+        if !self.retry_fin && self.oversized(end, una, mss).is_none() {
             self.cancel_retry();
         }
     }
@@ -516,7 +544,7 @@ mod tests {
         assert_eq!(flight.len, 1);
 
         flight.acknowledge(700);
-        flight.begin_retry(700, 3100, 512);
+        flight.begin_retry(700, 3100, 512, false);
         assert_eq!(
             flight.oversized(700, 700, 512),
             Some(Run {
@@ -541,7 +569,7 @@ mod tests {
             })
         );
 
-        flight.begin_retry(700, 3100, 500);
+        flight.begin_retry(700, 3100, 500, false);
         assert_eq!(
             flight.oversized(700, 700, 500),
             Some(Run {
@@ -559,7 +587,7 @@ mod tests {
         flight.record(3100, 4100, 100);
 
         flight.retransmitted(1000, 2400, 100);
-        flight.begin_retry(100, 4100, 512);
+        flight.begin_retry(100, 4100, 512, false);
         for (start, end) in [(100, 1000), (1000, 2400), (2400, 3100), (3100, 4100)] {
             assert_eq!(flight.oversized(start, 100, 512), Some(Run { start, end }));
         }
@@ -576,7 +604,7 @@ mod tests {
         flight.record(end, end + 1024, una);
         flight.record(end + 1024, end + 2048 + 1024, una);
 
-        flight.begin_retry(una, end + 2048 + 1024, 512);
+        flight.begin_retry(una, end + 2048 + 1024, 512, false);
         assert_eq!(
             flight.oversized(una, una, 512),
             Some(Run {
@@ -595,7 +623,7 @@ mod tests {
 
         assert!(!flight.acknowledge(800));
         flight.record(1700, 2700, 800);
-        flight.begin_retry(800, 2700, 512);
+        flight.begin_retry(800, 2700, 512, false);
         assert_eq!(
             flight.oversized(800, 800, 512),
             Some(Run {
@@ -619,7 +647,7 @@ mod tests {
         flight.record(1500, 2900, 100);
         assert_eq!(flight.len, 1);
 
-        flight.begin_retry(100, 2900, 600);
+        flight.begin_retry(100, 2900, 600, false);
         // Simulate [100, 500) SACKed so repair starts at 500 inside [100, 1500).
         flight.repaired(100, 500, 1100, 600);
         assert_eq!(
@@ -633,7 +661,7 @@ mod tests {
 
         // A second reduction to 700 must not re-flag [500, 1100) (600 bytes) or
         // [1100, 1500) (400 bytes), and must still flag [1500, 2900).
-        flight.begin_retry(100, 2900, 700);
+        flight.begin_retry(100, 2900, 700, false);
         assert_eq!(
             flight.oversized(100, 100, 700),
             Some(Run {
@@ -643,7 +671,7 @@ mod tests {
         );
 
         // A further reduction to 350 still remembers the left side [100, 500) (400 bytes).
-        flight.begin_retry(100, 2900, 350);
+        flight.begin_retry(100, 2900, 350, false);
         assert_eq!(
             flight.oversized(100, 100, 350),
             Some(Run {
@@ -661,7 +689,7 @@ mod tests {
         flight.record(2900, 3900, 100);
         assert_eq!(flight.len, 2);
 
-        flight.begin_retry(100, 3900, 560);
+        flight.begin_retry(100, 3900, 560, false);
         // Splitting [100, 2900) into [100, 660), [660, 1500), [1500, 2900) needs 3 slots
         // while only 1 slot is free after removing the old group.
         flight.repaired(100, 100, 660, 560);
@@ -670,7 +698,7 @@ mod tests {
 
         // Subsequent sends record and retry cleanly without resurrecting stale entries.
         flight.record(3900, 5300, 100);
-        flight.begin_retry(100, 5300, 560);
+        flight.begin_retry(100, 5300, 560, false);
         assert_eq!(
             flight.oversized(100, 100, 560),
             Some(Run {
@@ -695,7 +723,7 @@ mod tests {
         let mut flight = Flight::new(Some([Run::EMPTY; 8]));
         flight.record(100, 1100, 100);
 
-        flight.begin_retry(100, 1100, 500);
+        flight.begin_retry(100, 1100, 500, false);
         // Half-repair [100, 1100): [100, 600) sent, leaving [600, 1100) pending (pending_packet_end = 1100).
         flight.repaired(100, 100, 600, 500);
         assert_eq!(
