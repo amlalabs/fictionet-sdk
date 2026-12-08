@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Alive.FinWait2
+import TcpLayer.Effect.Conn.EndTimeWait
 import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 import TcpLayer.Effect.Seq.Reached
 import Library
@@ -604,7 +605,7 @@ theorem tick_of_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
   | .time_wait_close (wake := wake) (tw_due_ok := htw) (wake_ok := hwake) (close_ok := hclose) =>
     rw [htw, bind_ok, hwake, bind_ok]
     simp only [Bool.or_true, Bool.true_or, ↓reduceIte]
-    unfold conn.Conn.end_time_wait
+    rw [end_time_wait_eq]
     exact hclose
   | .fin_wait_2_deleted (tw_due_ok := htw) (wake_due := hwake) (fw2_due := hfw)
       (delete_ok := hdel) =>
