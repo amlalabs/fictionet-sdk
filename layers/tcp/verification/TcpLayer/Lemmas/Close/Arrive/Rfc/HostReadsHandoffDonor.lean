@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.EndpointTraceUntimedAndNoPendi
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
+import TcpLayer.Lemmas.Handshake.Listen.SynTrace.HostReadsSnocListenSyn
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 
 open TcpProtoSpec TcpProtoSpec.HostForm
@@ -135,5 +136,57 @@ theorem hostReads_snoc_handoff_donor
       (awaitsAt donor (log ++ [.conn donor x]))).tcbs at held
     rw [count, TcpLayerTopCloseHelpers.stateOf_end_tcbs_empty pre inc x.ev _ ended] at held
     cases held
+
+/-- Append the recipient SYN to the prefix ending in its donor close.
+The listener uses the ordinary SYN writer and completes the exact handoff. -/
+theorem hostReads_snoc_handoff_listener {Secret : Type} {cfgOf : Secret → LocalConfig}
+    {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {log : List (HostEv TcpLayerTopInv.Msg)} {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
+    {donor listener : Nat} {tag : Tagged TcpLayerTopInv.Msg} {init : List (Inc TcpLayerTopInv.Msg)}
+    {inc : Inc TcpLayerTopInv.Msg} {rx : Rx} {more : RecvMore}
+    {pair : Lookup.Pair AddressesRoutes.Address} {agreed : Agreed}
+    (bound : fictionet_layer_tcp.conn.Bound)
+    (reads : HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor tag]) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
+    (named : listener ∈ names (log ++ [.conn donor tag]))
+    (record : cs listener = init ++ [inc])
+    (quiet : inc.proto = [])
+    (unaddressed : ∀ e ∈ inc.own, e.addressed = false ∧ e.ends = none)
+    (listenEntries : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
+    (noPair : ∀ y ∈ (subLog listener (log ++ [.conn donor tag])).drop
+      ((subLog listener (log ++ [.conn donor tag])).length - inc.own.length), y.pair = none)
+    (live : ended (({ inc with
+      pair := pair, agreed := agreed, own := inc.own ++ [.entry (.received rx more)] } :
+      Inc TcpLayerTopInv.Msg).proto) = false)
+    (fits : TagOk pair (⟨some pair, none, .entry (.received rx more)⟩ : Tagged TcpLayerTopInv.Msg))
+    (ok : ({ inc with
+      pair := pair, agreed := agreed, own := inc.own ++ [.entry (.received rx more)] } :
+      Inc TcpLayerTopInv.Msg).Ok cfgOf secret tolPpm cfg)
+    (receive : EvOk cs (log ++ [.conn donor tag])
+      (.conn listener ⟨some pair, none, .entry (.received rx more)⟩) (cfgOf secret).dropListenSynFin)
+    (time : ∀ a ∈ log ++ [.conn donor tag], ∀ t, a.time = some t → t ≤ rx.t)
+    (unique : ∀ other, other ≠ listener →
+      pair ∉ (recordAt cs (log ++ [.conn donor tag]) other).tcbs) :
+    let received : Tagged TcpLayerTopInv.Msg := ⟨some pair, none, .entry (.received rx more)⟩
+    let opened : Inc TcpLayerTopInv.Msg := { inc with
+      pair := pair, agreed := agreed, own := inc.own ++ [received.ev] }
+    let records := fun n => if n = listener then init ++ [opened] else cs n
+    (∃ receipt : HostHandoffAtOffset (log ++ [.conn donor tag, .conn listener received])
+        records listener (total init) opened,
+      receipt.index = log.length ∧
+      (∀ next, incAt (records listener) (total init + receipt.ownIndex) = some next →
+        ∀ iss, (sndState next.agreed next.proto).iss = some iss →
+          ReopenIsnOk receipt.previous.agreed (proj (entries receipt.previousLog)) iss)) →
+    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor tag, .conn listener received]) records := by
+  dsimp only
+  rintro ⟨receipt, boundary, floor⟩
+  rw [← List.singleton_append, ← List.append_assoc]
+  exact TcpLayerTopHandshakeListenSynTrace.hostReads_snoc_listen_syn reads listener bound pair agreed
+    rx more init inc named record quiet unaddressed listenEntries noPair live fits ok
+    (fun before => by
+      rw [List.append_assoc, List.singleton_append]
+      exact TcpLayerTopFrameToListen.handOffsOk_append_pair
+        (TcpLayerTopFrameToListen.handOffsOk_prefix before) complete receipt boundary floor)
+    receive time unique
 
 end TcpLayerTopCloseArriveHandoff

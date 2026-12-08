@@ -94,6 +94,7 @@ listener's next own event. The donor close does not change its own offset. -/
 theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     {donor listener prior k : Nat} {previous connection : Inc M} {oldLog listenLog : List (Ev M)}
     (syn : Rx) (more : RecvMore) (distinct : donor ≠ listener)
+    (close : Tagged M) (closes : close.ev = .entry (.wire (.closed syn.t .handOff)))
     (donorCurrent : current (cs donor) (subLog donor log).length = some (previous, oldLog))
     (selected : firstMatchingListener cs log previous.pair = some listener)
     (pair : connection.pair = previous.pair)
@@ -105,7 +106,6 @@ theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → 
     (live : ended (proj (entries listenLog)) = false)
     (start : phase connection.agreed (proj (entries listenLog)) = .start)
     (passive : listens listenLog = true) :
-    let close : Tagged M := ⟨some previous.pair, none, .entry (.wire (.closed syn.t .handOff))⟩
     let receive : Tagged M := ⟨some previous.pair, none, .entry (.received syn more)⟩
     ∃ receipt : HostHandoffAtOffset (log ++ [.conn donor close, .conn listener receive])
       cs listener prior connection, receipt.index = log.length := by
@@ -113,7 +113,7 @@ theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → 
   refine ⟨{
     index := log.length
     previousName := donor
-    close := ⟨some previous.pair, none, .entry (.wire (.closed syn.t .handOff))⟩
+    close := close
     time := syn.t
     previous := previous
     previousLog := oldLog
@@ -124,7 +124,7 @@ theorem handoff_append_receipt {M : Type} {log : List (HostEv M)} {cs : Nat → 
     different := distinct
     hasRecipient := by simp
     atClose := by rw [List.getElem?_append_right (Nat.le_refl _)]; simp
-    closes := rfl
+    closes := closes
     previousCurrent := by simpa only [List.take_left] using donorCurrent
     selects := by simpa only [List.take_left] using selected
     atRecipient := by rw [List.getElem?_append_right (by omega)]; simp
