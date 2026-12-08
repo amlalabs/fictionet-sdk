@@ -407,6 +407,45 @@ theorem accepted_handoff_of_selected
       clearRst clearAck setSyn clearFin usable listenerWake listenerClock
   exact ⟨next, closed, prepared, accepted, final, initial, ends, offset, slot, state, offer, takes, ordered, usable, receipt, run⟩
 
+/-- The live donor's native decision is total. The possible recipient is read
+by the ordinary listener scan, with the current listener's send-room check. -/
+theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Array U8 32#usize} {host : Tcp M B E R O}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {donor : Usize} {previous : conn.Conn B E}
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
+    (rows : RowsInv mem laws config key host cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (network : network_of src dst = ok (some net))
+    (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait) :
+    ∃ offers recipient,
+      Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
+        decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, recipient) := by
+  obtain ⟨_, counted, _, donorRead⟩ := donorSlot
+  simp only [TcpEffect.time_wait_handoff_eq]
+  split
+  · have donorState : previous.incarnation.state = .TimeWait := timeWait
+    simp only [donorRead, bind_ok, donorState]
+    obtain ⟨recipient, find⟩ := TcpLayerFindFor.find_for_listener_ok (mem := mem) laws.rows host net
+      decoded.fields.source_port decoded.fields.destination_port counted
+    simp only [find, bind_ok]
+    cases recipient with
+    | none => exact ⟨_, _, rfl⟩
+    | some listener =>
+      obtain ⟨next, nextSlot, listening, _, _⟩ :=
+        TcpLayerTopHandshakeSynRecvListenRules.firstMatchingListener_of_find reads rows network find
+      obtain ⟨_, _, _, nextRead⟩ := nextSlot
+      simp only [nextRead, bind_ok, TcpLayerTier1.may_hand_off_time_wait_eq]
+      split
+      · have room := TcpLayerTier1.listen_syn_would_owe_reset_spec mem host listener next seg
+          decoded.options.mss nextRead listening
+        simp only [TcpEffect.listen_syn_would_owe_reset_with_zero_mtu mem host listener seg decoded.options.mss net room,
+          bind_ok]
+        split <;> exact ⟨_, _, rfl⟩
+      · exact ⟨_, _, rfl⟩
+  · exact ⟨_, _, rfl⟩
+
 /-- The accepted handoff is the result of the original packet's native run,
 with its clock, decode and first lookup in their original order. -/
 theorem take_general_accepted_handoff {host clocked stepped final : Tcp M B E R O}

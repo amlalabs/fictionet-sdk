@@ -17,7 +17,7 @@ scope:
   (`crossing_awaited`), the row then takes it (`crossing_syn_ack`).
 
 `arrive_open_with_effect` states a run as `ArriveOpenWithRun`, and
-`arrive_open_with_open_eq` and `arrive_open_with_stale_eq` state each case over
+`arrive_open_with_open_eq` and `arrive_open_with_discard_eq` state each case over
 the whole `Result`. They are the only proofs that unfold
 `arrive.Conn.arrive_open_with`.
 -/
@@ -167,15 +167,16 @@ theorem arrive_open_with_open_eq (row : conn.Conn B E)
   rw [arrive_open_with_eq iR iM eR eM row decoded seg bytes ce twOffers fresh crossing, keep]
   rfl
 
-/-- A stale SYN in the TIME-WAIT reuse scope leaves the row unchanged. -/
-theorem arrive_open_with_stale_eq (row : conn.Conn B E)
+/-- The TIME-WAIT discard guard preserves the row and produces no reply. -/
+theorem arrive_open_with_discard_eq (row : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
-    (ce twOffers : Bool)
-    (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok (some false)) :
+    (ce twOffers : Bool) {answer : Option Bool}
+    (fresh : arrive.Conn.time_wait_syn_freshness iR iM eR eM row seg twOffers = ok answer)
+    (discard : timeWaitSynDiscard row seg answer = true) :
     arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers =
       ok (arrive.Reply.None, row) := by
   rw [arrive_open_with_eq iR iM eR eM row decoded seg bytes ce twOffers fresh
-    (crossing_awaited_read iR iM eR eM row)]
+    (crossing_awaited_read iR iM eR eM row), discard]
   rfl
 
 /-- The open-row arrival: with the decoded SACK blocks and the CE mark, or
@@ -266,7 +267,7 @@ theorem arrive_open_with_to_run {row : conn.Conn B E}
       simp only [quiet, Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
       exact .opened fresh discard (crossingRead.trans (congrArg ok quiet)) path'
-  · rw [arrive_open_with_eq iR iM eR eM row decoded seg bytes ce twOffers fresh crossingRead, discard] at h
+  · rw [arrive_open_with_discard_eq iR iM eR eM row decoded seg bytes ce twOffers fresh discard] at h
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
     exact .discarded fresh discard
 
@@ -285,9 +286,7 @@ theorem arrive_open_with_of_run {row : conn.Conn B E}
       (path_eq iR iM eR eM).mpr path, bind_ok]
     simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
   | .discarded (fresh := fresh) (discard := discard) =>
-    rw [arrive_open_with_eq iR iM eR eM row decoded seg bytes ce twOffers fresh
-      (crossing_awaited_read iR iM eR eM row), discard]
-    rfl
+    exact arrive_open_with_discard_eq iR iM eR eM row decoded seg bytes ce twOffers fresh discard
 
 /-- The effect lemma of `Conn::arrive_open_with`. -/
 theorem arrive_open_with_effect (row : conn.Conn B E)

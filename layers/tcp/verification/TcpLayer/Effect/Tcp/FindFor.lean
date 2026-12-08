@@ -485,6 +485,39 @@ theorem find_for_ok_of_answers
   rw [hc, bind_ok]
   exact walk count.val count 0#usize (by omega)
 
+private theorem row_answer_exists
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (rows : Rw) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (i : Usize) :
+    ∃ kind, Answers mem rows net sp dp i kind := by
+  obtain ⟨row, _, read, _⟩ := laws.1 rows i
+  cases row with
+  | none => exact ⟨.No, .inl ⟨read, rfl⟩⟩
+  | some row =>
+    obtain ⟨kind, matched⟩ := matches_peer_ok row net sp dp
+    exact ⟨kind, .inr ⟨row, read, matched⟩⟩
+
+/-- Listener-only lookup answers using the same lawful row reads as full lookup. -/
+theorem find_for_listener_ok
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (host : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
+    {count : Usize}
+    (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok count) :
+    ∃ result, Tcp.find_for_with true mem host net sp dp = ok result := by
+  have scan :
+      ∃ result, Loop.LoopFirst count
+        (fun i => Answers mem host.rows net sp dp i .Connection ∨ Answers mem host.rows net sp dp i .No)
+        (fun i result => Answers mem host.rows net sp dp i .Listener ∧ result = some i)
+        none 0#usize result := by
+    apply Loop.LoopFirst.exists_of_step
+    intro i _ _
+    obtain ⟨kind, answer⟩ := row_answer_exists (mem := mem) laws host.rows net sp dp i
+    cases kind with
+    | Connection => exact .inl (.inl answer)
+    | Listener => exact .inr ⟨some i, answer, rfl⟩
+    | No => exact .inl (.inr answer)
+  obtain ⟨result, found⟩ := scan
+  exact ⟨result, (find_for_listener_effect host net sp dp result).mpr ⟨count, counted, found⟩⟩
+
 /-- Over lawful rows `find_for` always answers. -/
 theorem find_for_ok
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -492,12 +525,6 @@ theorem find_for_ok
     {count : Usize}
     (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count) :
     ∃ res, Tcp.find_for mem s net sp dp = ok res := by
-  refine find_for_ok_of_answers s net sp dp hc (fun j _ => ?_)
-  obtain ⟨o, -, ho, -⟩ := hRows.1 s.rows j
-  cases o with
-  | none => exact ⟨_, Or.inl ⟨ho, rfl⟩⟩
-  | some r =>
-    obtain ⟨m, hm⟩ := matches_peer_ok r net sp dp
-    exact ⟨m, Or.inr ⟨r, ho, hm⟩⟩
+  exact find_for_ok_of_answers s net sp dp hc (fun i _ => row_answer_exists (mem := mem) hRows s.rows net sp dp i)
 
 end TcpLayerFindFor

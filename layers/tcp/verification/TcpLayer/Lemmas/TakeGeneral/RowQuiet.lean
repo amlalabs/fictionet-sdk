@@ -40,7 +40,7 @@ arrival answers no reply: the row is written back and the host owes reports when
 theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {at_ : Usize}
-    {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} {owed : Slice Owed}
+    {offers : Bool} {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} {owed : Slice Owed}
     (clock : Tcp.step_clock mem s now = ok (eff, s1))
     (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
     (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
@@ -48,6 +48,8 @@ theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.s
     (find : Tcp.find_for mem s1 network decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
+    (handoff : Tcp.time_wait_handoff mem s2 at_ network decoded.fields.source_port
+      decoded.fields.destination_port sg decoded.options.mss 0#u32 = ok (offers, none))
     (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
     (room : s2.owed_len = Slice.len owed →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
@@ -56,13 +58,14 @@ theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.s
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s2.key decoded sg bytes network
-      decoded.fields.source_port decoded.fields.destination_port ce eff = ok (.None, row')) :
+      decoded.fields.source_port decoded.fields.destination_port ce offers eff = ok (.None, row')) :
     Tcp.take_general mem s network bytes syns ce now =
       ok (.Row at_, if row'.reports.pending then
           { s2 with rows := back (some row'), reports_owed := true }
         else { s2 with rows := back (some row') }) := by
   obtain ⟨tos, hop, tsVal, fields⟩ := resetFields_exists mem row'
-  exact TcpLayerTakeGeneral.of_run mem (.kept clock decode seg keep (.row find tick
-    (.taken view room (.live slot arrived fields (.none rfl)))))
+  exact TcpLayerTakeGeneral.take_general_row_eq mem s s1 s2 network bytes syns ce now eff
+    decoded sg at_ offers owed row row' back .None tos hop tsVal clock decode seg keep find tick
+    handoff view room slot arrived fields
 
 end TcpLayerTakeGeneralRowQuiet

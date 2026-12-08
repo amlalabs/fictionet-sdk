@@ -175,6 +175,22 @@ abbrev listenSynRx (time : Nat) (arrival : Arrival) (bytes : Slice U8)
         rcvWnd := 0
         timestampOffer := timestampOffer } }
 
+/-- The public byte and IP metadata reads reconstruct the packet that
+produced the ordinary listener receive. -/
+theorem listenSynRx_input {time : Nat} {arrival : HostForm.Arriving} {bytes : Slice U8}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {offer : Bool}
+    (bytesRead : arrival.s.bytes = tcpOcts bytes.val)
+    (sourceRead : arrival.s.facts.sourceUnspecified = unspecifiedSource arrival.source) :
+    (listenSynRx time arrival.arrival bytes decoded offer).input arrival.s.ip = arrival.s := by
+  obtain ⟨source, destination, ⟨packetBytes, facts, ip⟩, wire⟩ := arrival
+  obtain ⟨payload, broadcast, sourceValid, more, ce, route, unspecified⟩ := facts
+  cases payload
+  simp only [HostForm.Arriving.s, SegmentIn.bytes] at bytesRead
+  simp only [HostForm.Arriving.s, HostForm.Arriving.source, StackBoundary.Arrival.sourceUnspecified] at sourceRead
+  subst packetBytes
+  subst unspecified
+  rfl
+
 /-- The settings agreed by the ordinary native listener acceptance. -/
 abbrev listenSynAgreed {B E : Type} (row : conn.Conn B E) (network : TcpProtoSpec.Network)
     (decoded : fictionet_proto_tcp.segment.Decoded) : Agreed :=

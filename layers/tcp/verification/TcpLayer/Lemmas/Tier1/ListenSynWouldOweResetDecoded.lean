@@ -46,8 +46,8 @@ theorem time_wait_syn_stale_silent {B E : Type}
     (hScope : timeWaitSynScope c seg = true) (hStale : timeWaitSynFresh c seg offers = false) :
     arrive.Conn.arrive_open_with iR iM eR eM c decoded seg bytes ce offers =
       ok (arrive.Reply.None, c) := by
-  exact TcpEffect.arrive_open_with_stale_eq iR iM eR eM c decoded seg bytes ce offers
-    (by simp only [time_wait_syn_freshness_rfc, hScope, hStale, ↓reduceIte])
+  exact TcpEffect.arrive_open_with_discard_eq iR iM eR eM c decoded seg bytes ce offers
+    (answer := some false) (by simp only [time_wait_syn_freshness_rfc, hScope, hStale, ↓reduceIte]) rfl
 
 variable {M Bf Rn Rw Ow : Type}
 

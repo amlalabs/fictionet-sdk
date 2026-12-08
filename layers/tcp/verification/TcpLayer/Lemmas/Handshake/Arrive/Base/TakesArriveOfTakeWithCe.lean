@@ -239,6 +239,41 @@ theorem arrive_transport_read (mem : memory.Memory M Bf Rn Rw Ow)
   exact ⟨ce, packet, ceRead, packetBytes, packetLocal, ipOptions, returnRoute, sourceMatch,
     broadcast, sourceValid, below, finish⟩
 
+/-- Read the RFC ingress admission from the same native SYN decision and
+the already decoded packet metadata. -/
+theorem arrive_transport_syn_admitted
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    {flags : U8} {syns : Syns} {wire : Segment} {packet : SegmentIn}
+    (network : network_of src dst = ok (some net))
+    (readSyns : syns_of dg = ok syns)
+    (native : syn_ignored flags syns net = ok false)
+    (wireFlags : wire.header.flags = Flags.ofNat flags.val)
+    (broadcast : packet.facts.broadcastDestination =
+      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+        (netSwap (netOf net)).localGroup))
+    (sourceValid : packet.facts.sourceValid =
+      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup)) :
+    discardsSyn (HostForm.Arriving.mk (tcpToAddr src) (tcpToAddr dst) packet wire).arrival = false := by
+  obtain ⟨observed, reads, matched⟩ := TcpLayerHost.syn_ignored_rfc dg net flags wire wireFlags
+  have same := Result.ok_injective (reads.symm.trans readSyns)
+  subst observed
+  rw [native] at matched
+  have admitted : discardsSyn
+      ({ segment := wire
+         broadcastDestination :=
+           dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+             (netSwap (netOf net)).localGroup
+         sourceValid := !dg.source_directed_broadcast && !dg.source_anycast &&
+           !(netSwap (netOf net)).remoteGroup
+         sourceUnspecified := unspecifiedSource (netOf net).localAddress } : Arrival) = false := by
+    cases net <;> exact (Result.ok_injective matched).symm
+  change (wire.header.flags.syn &&
+    (packet.facts.broadcastDestination || !packet.facts.sourceValid ||
+      unspecifiedSource (tcpToAddr src))) = false
+  rw [broadcast, sourceValid, ← netOf_source_of_network network]
+  exact admitted
+
 #print axioms arrive_transport_setup
 /-! ## `ArriveObl` for MUST-57 / MUST-63 `syn_ignored` segments (any `s`) -/
 
