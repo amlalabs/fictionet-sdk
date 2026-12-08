@@ -35,7 +35,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (e : Entry M)
     (he_kind : e = .reclaimed t ∨ e = .wire (.closed t .abort))
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
@@ -44,7 +45,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
           inResponse (tr ++ [e]) j_recl tr.length = true ∧
           synSentNoRoomAbort a (proj (tr.take j_recl)) xr) ∧
         ∀ i t0 ie, j_recl < i → tr[i]? ≠ some (.icmp t0 ie)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed ∧
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
   let tr' : List (Entry M) := tr ++ [e]
   have he_time : e.time = t := by rcases he_kind with rfl | rfl <;> rfl
@@ -691,8 +692,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
             by rwa [take_snoc_le tr e (by omega)],
             by rwa [take_snoc_le tr e (by omega)]⟩
     -- TimestampOfferOk
-    · exact timestampOfferOk_snoc (fun x m h => absurd h (hne_sent x m))
-        (fun x m h => absurd h (hne_recv x m)) hTsOffer
+    · exact timestampOfferOkWith_snoc (fun x m h => absurd h (hne_sent x m))
+        (fun x m h _ => absurd h (hne_recv x m)) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv
     · exact ⟨hIsn.1.snoc_nonSend hne_sent,
       hIsn.2.snoc (by rcases he_kind with rfl | rfl <;> intro _ same <;> cases same)⟩
