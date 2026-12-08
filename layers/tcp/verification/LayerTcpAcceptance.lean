@@ -1487,7 +1487,7 @@ private theorem syn_sent_no_unsent_echo :
     dummyDecoded, ackSegR, sl [], 0#u8, .Reset 0#u32, testLocalCfg, testAgreed, synSentLog, badAckRx,
     by decide, by decide, rfl, rfl, rfl, by decide, by decide, rfl, by decide, by decide, by decide,
     rfl, rfl, by decide, by simp [ackSegR, badAckRx, plainAckArr, emptyAck], by simp [ackSegR],
-    20#usize, ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, by decide,
+    20#usize, ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩, dummy_ack_segment, by decide, by decide,
     (fun offered => (syn_sent_no_timestamp_offer offered).elim),
     (fun _ => syn_sent_no_unsent_echo),
     syn_sent_bad_ack, trivial⟩)
@@ -1497,7 +1497,7 @@ private theorem syn_sent_no_unsent_echo :
       dummyDecoded ackSegR (sl []) 0#u8 .None testLocalCfg testAgreed synSentLog badAckRx
       (by decide) (by decide) rfl rfl rfl (by decide) (by decide) rfl (by decide) (by decide) (by decide)
       rfl rfl (by decide) (by simp [ackSegR, badAckRx, plainAckArr, emptyAck]) (by simp [ackSegR])
-      20#usize ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment (by decide)
+      20#usize ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment (by decide) (by decide)
       (fun offered => (syn_sent_no_timestamp_offer offered).elim)
       (fun _ => syn_sent_no_unsent_echo) rfl
     have h1 : TcpProtoSpec.rstEchoAccepted testLocalCfg testAgreed synSentLog
