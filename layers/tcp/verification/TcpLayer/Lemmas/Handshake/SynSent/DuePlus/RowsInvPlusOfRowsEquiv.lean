@@ -215,7 +215,6 @@ theorem lastRecords_synSent_calm_tick {Bf Rn : Type}
     (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
     LastRecords lwE row1 L :=
   ⟨fun inc hlast => rowRecords_synSent_calm_tick (old.last inc hlast) hss hle_now hk hack_s hrow1 hpt,
-    SavedEst.of_not_synReceived (by rw [hst1]; exact fun h => nomatch h),
     .of_noClosingTimer (Or.inl (by rw [hst1]; exact conn.State.noConfusion))⟩
 
 /-- On a `SYN-SENT` row (`row.state = .SynSent`, `row.send.iss < row.send.max`),
