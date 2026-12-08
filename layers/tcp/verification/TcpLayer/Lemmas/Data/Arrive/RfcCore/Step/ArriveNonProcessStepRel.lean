@@ -25,7 +25,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
-open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopDataKept
+open TcpLayerTopInv TcpLayerTopDataKept
 open TcpLayerTopDataUserHelpers TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 open TcpLayerTopDataRfcHostRx TcpLayerTopDataRelOnTime TcpLayerTopDataAlign
 set_option autoImplicit false

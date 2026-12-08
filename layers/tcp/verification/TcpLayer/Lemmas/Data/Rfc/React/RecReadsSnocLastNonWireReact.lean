@@ -202,7 +202,7 @@ theorem stateOf_append_last_snoc_nonWireReact_end (init : List (Inc Message)) (l
     rcases he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp
   simp only [hproj, hlis, hact]
 
-private theorem incReopens_snoc_last_react {Secret : Type}
+theorem incReopens_snoc_last_react {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
     (he : IsNonWireReactEntry e)
