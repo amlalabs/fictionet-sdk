@@ -296,21 +296,36 @@ theorem advance_una_cold_receive_frame (x d : conn.Conn B E) (una ack acked : U6
   have clearLossFrame (row : conn.Conn B E) : view (TcpEffect.advanceUnaColdClearPrevLoss row ack) = view row := by
     unfold TcpEffect.advanceUnaColdClearPrevLoss
     split <;> rfl
-  cases (TcpEffect.advance_una_cold_effect iR iM eR eM x una ack acked stamps eceBlock d).mp h with
-  | ece_fast_exit clear _ sample _ _ ep _ finish refresh =>
-    exact (refreshFrame refresh).trans ((finishFrame finish).trans ((epFrame ep).trans (sampleFrame clear sample)))
-  | ece_fast_stay clear _ sample _ _ ep _ _ ackedRun refresh =>
-    exact (refreshFrame refresh).trans ((recoveryFrame ackedRun).trans ((epFrame ep).trans (sampleFrame clear sample)))
-  | ece_not_fast clear _ sample _ _ refresh =>
-    exact (refreshFrame refresh).trans ((clearLossFrame _).trans (sampleFrame clear sample))
-  | plain_fast clear _ sample _ _ ep cc ackedRun tail refresh =>
-    have tailFrame := match tail with
-      | .finish _ finish => finishFrame finish
-      | .stay _ => rfl
-    exact (refreshFrame refresh).trans (tailFrame.trans
-      ((recoveryFrame ackedRun).trans ((ccFrame cc).trans ((epFrame ep).trans (sampleFrame clear sample)))))
-  | plain_not_fast clear _ sample _ _ cc refresh =>
-    exact (refreshFrame refresh).trans ((clearLossFrame _).trans ((ccFrame cc).trans (sampleFrame clear sample)))
+  match (TcpEffect.advance_una_cold_effect iR iM eR eM x una ack acked stamps eceBlock d).mp h with
+  | .ece_fast_exit (self3 := epRow) (clear_ok := clear) (sample_ok := sample)
+      (ep_ok := ep) (finish_ok := finish) (refresh_ok := refresh) .. =>
+    have beforeFinish : view (TcpEffect.advanceUnaColdEceFastExit epRow) = view x :=
+      (epFrame ep).trans (sampleFrame clear sample)
+    exact (refreshFrame refresh).trans ((finishFrame finish).trans beforeFinish)
+  | .ece_fast_stay (self3 := epRow) (c := congestion) (clear_ok := clear) (sample_ok := sample)
+      (ep_ok := ep) (acked_ok := ackedRun) (refresh_ok := refresh) .. =>
+    have beforeRecovery : view (TcpEffect.advanceUnaColdEceFastStayRow epRow congestion) = view x :=
+      (epFrame ep).trans (sampleFrame clear sample)
+    exact (refreshFrame refresh).trans ((recoveryFrame ackedRun).trans beforeRecovery)
+  | .ece_not_fast (self2 := sampled) (clear_ok := clear) (sample_ok := sample)
+      (refresh_ok := refresh) .. =>
+    have beforeClear : view (TcpEffect.advanceUnaColdEceNotFast sampled) = view x :=
+      sampleFrame clear sample
+    exact (refreshFrame refresh).trans
+      ((clearLossFrame (TcpEffect.advanceUnaColdEceNotFast sampled)).trans beforeClear)
+  | .plain_fast (self4 := recovered) (self5 := afterTail) (clear_ok := clear) (sample_ok := sample)
+      (ep_ok := ep) (cc_step := cc) (acked_ok := ackedRun) (tail := tail) (refresh_ok := refresh) .. =>
+    have tailFrame : view afterTail = view recovered := by
+      cases tail with
+      | finish _ finish => exact finishFrame finish
+      | stay => rfl
+    have recoveredFrame := (recoveryFrame ackedRun).trans
+      ((ccFrame cc).trans ((epFrame ep).trans (sampleFrame clear sample)))
+    exact (refreshFrame refresh).trans (tailFrame.trans recoveredFrame)
+  | .plain_not_fast (self4 := afterCc) (clear_ok := clear) (sample_ok := sample)
+      (cc_step := cc) (refresh_ok := refresh) .. =>
+    have afterCcFrame := (ccFrame cc).trans (sampleFrame clear sample)
+    exact (refreshFrame refresh).trans ((clearLossFrame afterCc).trans afterCcFrame)
 
 theorem advance_una_cold_ack_storage (x d : conn.Conn B E) (una ack acked : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool)
