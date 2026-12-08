@@ -18,13 +18,13 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
   {ce : Bool} {now clock : U64} {syns : Syns}
-  {cs after : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
+  {cs after : Nat → List (Inc Msg)} {l beforeEvents : List (CallsEv Msg)} {h : List LayerEv}
   {input : Bl}
 
 /-- The public arrival commits both slot writes. Its records witness carries
 the ordinary LISTEN acceptance across the native handoff marker. -/
 theorem public_handoff_of_accepted
-    (before : TcpTopRel mem laws config key original l h)
+    (before : TcpTopRel mem laws config key stepped (l ++ beforeEvents) h)
     (publicRun : ∀ result afterHost, Tcp.take_general mem start net bytes syns ce now =
       ok (result, afterHost) → (tcpTakes mem).arrive original now input = ok (.Done, afterHost))
     (clockRead : Tcp.step_clock mem start now = ok (clock, clocked))
@@ -43,29 +43,41 @@ theorem public_handoff_of_accepted
         (endsToPair accepted.ends).localSocket.address (rx.input more))) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
-    let lf := l ++ events
+    let lf := (l ++ beforeEvents) ++ events
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after →
     ClockInv mem laws config.receive_bytes key final lf →
     HostQueueInv mem laws final lf →
     RowsInv mem laws config key final after lf →
     NotBeforeInv mem laws final after lf →
     DueInv mem laws final after lf →
-    OnTime (tcpHostForm config.receive_bytes key) l events rx.t rx.t →
+    (tcpHostForm config.receive_bytes key).At rx.t beforeEvents →
+    OnTime (tcpHostForm config.receive_bytes key) l beforeEvents rx.t rx.t →
+    OnTime (tcpHostForm config.receive_bytes key) (l ++ beforeEvents) events rx.t rx.t →
     (RecordsInv laws original cs → RecordsInv laws stepped cs) →
     (∀ n, n ≠ slotRecordId donor previous → n ≠ slotRecordId listener next → after n = cs n) →
     LastRecords (runsLaw laws) prepared (after (slotRecordId listener next)) →
     prepared.send.max = prepared.send.iss →
     TimeWaitTakenRecords mem laws config key original cs l h now input := by
   dsimp only
-  intro reads afterClock queue rows notBefore due onTime carryRecords otherRecords ordinary unsent
+  intro reads afterClock queue rows notBefore due atBefore onTimeBefore onTime carryRecords otherRecords ordinary unsent
   have taken := take_general_accepted_handoff mem clockRead decode segment keep findDonor tick run
   have related := tcpTopRel_after_handoff before (slotRecordId donor previous)
     (slotRecordId listener next) (endsToPair accepted.ends) rx more input below
     reads afterClock queue rows notBefore due
-  refine ⟨final, _, publicRun _ _ taken, related, ⟨after, reads, rows, notBefore, due, ?_⟩,
-    handoff_at _ atTime, atTime ▸ onTime⟩
-  intro records
-  exact AcceptedHandoff.records_after mem run (carryRecords records) otherRecords ordinary unsent
+  let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+    (endsToPair accepted.ends) rx more
+  have records : RecordsStep mem laws config key original cs final ((l ++ beforeEvents) ++ events) :=
+    ⟨after, reads, rows, notBefore, due, fun old =>
+      AcceptedHandoff.records_after mem run (carryRecords old) otherRecords ordinary unsent⟩
+  have atEvents : (tcpHostForm config.receive_bytes key).At rx.t events := handoff_at rx.t rfl
+  have atAll := at_append atBefore atEvents
+  have onTimeAll : OnTime (tcpHostForm config.receive_bytes key) l (beforeEvents ++ events) rx.t rx.t := by
+    intro recovery
+    rw [← List.append_assoc]
+    exact onTime (onTimeBefore recovery)
+  exact ⟨final, beforeEvents ++ events, publicRun _ _ taken,
+    by simpa only [List.append_assoc] using related,
+    by simpa only [List.append_assoc] using records, atTime ▸ atAll, atTime ▸ onTimeAll⟩
 
 #print axioms public_handoff_of_accepted
 
