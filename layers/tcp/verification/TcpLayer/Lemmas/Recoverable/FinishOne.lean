@@ -59,6 +59,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (how : owedState l = some OwedState.empty)
     (hpr : pendingReports l = some [])
     (hnd : NonDecreasing l)
@@ -90,10 +91,13 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (l ++ ext) ≤ t ∧
       (∀ n, n ∈ names (toHostLog (l ++ ext)) ↔ n ∈ names (toHostLog l)) ∧
       AckDeadlinesOkCalls (l ++ ext) nm c'.agreed c'.proto ∧
-      IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c' := by
+      IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c'
+        (hostStaleOffer (toHostLog (l ++ ext)) (fun n => if n = nm then pre ++ [c'] else cs n) nm c')
+        (hostHandedOff (toHostLog (l ++ ext)) (fun n => if n = nm then pre ++ [c'] else cs n) nm c') ∧
+      TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ ext)) := by
   have hRec := hR.1 nm hnm
   rw [hcs] at hRec
-  obtain ⟨net, hnet, hown_ok, htr⟩ := hRec.2.2.2.2.2.2.2.2 c (by simp)
+  obtain ⟨net, hnet, hown_ok, htr⟩ := hRec.incOk c (by simp)
   have ht_tr : ∀ x ∈ entries c.log, x.time ≤ t :=
     entries_time_le_of_hostReads hR ht_h hnm c (by rw [hcs]; simp)
   -- Helper: prove the common `owedState`, `pendingReports`, `NonDecreasing`, `latest`, `ht_h'`, `names`
@@ -122,15 +126,18 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     · rw [hext e h2] at hta; cases hta; exact Nat.le_refl _
   -- Helper for `IncFinishedCalls` on any ended `c'`!
   have hmk_fin : ∀ (l' : List (CallsEv Msg)) (c' : Inc Msg),
-      network c'.pair = some net →
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg c'.agreed (entries c'.log) c'.start.isReopened →
+      HostReads cfgOf secret tolPpm cfg (toHostLog l') (fun n => if n = nm then pre ++ [c'] else cs n) →
+      nm ∈ names (toHostLog l') →
       AckDeadlinesOkCalls l' nm c'.agreed c'.proto →
       FinishedAckOkCalls l' nm c'.agreed c'.proto →
       NoPendingEndpointObligations cfg c'.agreed (entries c'.log) c'.start.isReopened →
       (∃ t0 cl0, c'.proto = c.proto ++ [.closed t0 cl0] ∨
         ∃ tx0, c'.proto = c.proto ++ [.sent tx0, .closed t0 cl0]) →
-      IncFinishedCalls cfgOf secret tolPpm cfg l' nm c' := by
-    intro l' c' hnet' htr' hack' hfinAck' hno' hshape_p
+      IncFinishedCalls cfgOf secret tolPpm cfg l' nm c'
+        (hostStaleOffer (toHostLog l') (fun n => if n = nm then pre ++ [c'] else cs n) nm c')
+        (hostHandedOff (toHostLog l') (fun n => if n = nm then pre ++ [c'] else cs n) nm c') := by
+    intro l' c' reads named hack' hfinAck' hno' hshape_p
+    obtain ⟨net', hnet', _, htr'⟩ := (reads.1 nm named).incOk c' (by simp)
     have hend' : ended c'.proto = true := by
       rcases hshape_p with ⟨t0, cl0, h1 | ⟨tx0, h2⟩⟩
       · rw [h1]; exact ended_snoc_closed _ _ _
@@ -146,7 +153,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       · rw [h1]; exact pendingAbort_snoc_closed _ _ _ _
       · rw [h2, show c.proto ++ [.sent tx0, .closed t0 cl0] = (c.proto ++ [.sent tx0]) ++ [.closed t0 cl0] by simp]
         exact pendingAbort_snoc_closed _ _ _ _
-    exact ⟨net, hnet', htr', hack', how', hpab', hfinAck', fun _ => hend', hno',
+    exact ⟨net', hnet', htr', hack', how', hpab', hfinAck', fun _ => hend', hno',
       fun _ => Or.inr hend', fun _ => hend', fun _ _ _ _ _ => Or.inr (Or.inr hend'),
       fun _ _ _ _ _ _ _ => Or.inr hend'⟩
   -- Helper for Cases 1 & 2 (`cause = .finished` or `cause = .timeWaitDone`)!
@@ -165,7 +172,10 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
         (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (l ++ ext) ≤ t ∧
         (∀ n, n ∈ names (toHostLog (l ++ ext)) ↔ n ∈ names (toHostLog l)) ∧
         AckDeadlinesOkCalls (l ++ ext) nm c'.agreed c'.proto ∧
-        IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c' := by
+        IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c'
+        (hostStaleOffer (toHostLog (l ++ ext)) (fun n => if n = nm then pre ++ [c'] else cs n) nm c')
+        (hostHandedOff (toHostLog (l ++ ext)) (fun n => if n = nm then pre ++ [c'] else cs n) nm c') ∧
+      TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ ext)) := by
     intro cause hc hla htw hclose_ok
     let ext : List (CallsEv Msg) :=
       [.host (.conn nm (closeTag t cause)), .queueReport nm t .closedNormally, .pullReport t nm .closedNormally]
@@ -177,11 +187,13 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     have hent1 : entries c1.log = entries c.log ++ [.wire (.closed t cause)] := by
       unfold Conn.log c1 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
     have hproto1 : c1.proto = c.proto ++ [.closed t cause] := proto_extend c t cause
-    have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg c1.agreed (entries c1.log) c1.start.isReopened := by
+    have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg c1.agreed (entries c1.log) c1.start.isReopened
+        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
       rw [hent1]
       exact endpointTraceUntimed_snoc_closed_normal net c.agreed (entries c.log) c.start.isReopened
         t cause (hc.elim Or.inl (Or.inr ∘ Or.inl)) htr hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
-    have hok1 : c1.Ok cfgOf secret tolPpm cfg := by
+    have oldRead : c1.Ok cfgOf secret tolPpm cfg
+        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
       refine ⟨net, hnet, fun ev hev => ?_, htr1⟩
       simp only [c1, extendLast, List.mem_append, List.mem_singleton] at hev
       rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
@@ -195,10 +207,17 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
         simp only [closeEv, proj_entries_closed, List.mem_singleton] at hev; subst hev
         exact Uniq.proto_event_time_le hR ht_h hnm (by rw [hcs]; exact List.mem_append_left _ hr)
           (List.mem_of_getLast? hlast)
+    have ordinary : cause ≠ .handOff := by rcases hc with rfl | rfl <;> decide
+    have notHandoff : ∀ u, (closeTag (Message := Msg) t cause).ev ≠ .entry (.wire (.closed u .handOff)) :=
+      fun _ same => by cases same; exact ordinary rfl
+    have hok1 := incOk_snoc_no_receive hR hnm hcs (closeTag t cause)
+      (by simp [closeTag, closeEv, entries]) complete notHandoff oldRead
+    have complete1 := TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
+      (nm := nm) complete notHandoff
     have hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l ++ [HostEv.conn nm (closeTag t cause)])
         (csSnoc cs nm pre c (closeEv t cause)) :=
       hostReads_close hR hnm hcs (by rcases hc with rfl | rfl <;> decide)
-        (by intro passive; rcases hc with rfl | rfl <;> simp) ht_h hok1 hre1
+        (by intro passive; rcases hc with rfl | rfl <;> simp) ht_h complete ordinary hok1 hre1
     have ht_h1 : ∀ e ∈ toHostLog l ++ [HostEv.conn nm (closeTag t cause)], ∀ ta, e.time = some ta → ta ≤ t := by
       intro e he ta hta
       rcases List.mem_append.mp he with h1 | h2
@@ -209,7 +228,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       rw [names_append]; exact List.mem_append_left _ hnm
     have hcs1 : csSnoc cs nm pre c (closeEv t cause) nm = pre ++ [c1] := by
       unfold csSnoc; simp [c1]
-    have ⟨hR2, hno2⟩ := hostReads_snoc_report_closedNormally hR1 hnm1 hc hcs1 ht_h1 hno_obl ht_tr
+    have ⟨hR2, hno2⟩ := hostReads_snoc_report_closedNormally hR1 hnm1 hc hcs1 ht_h1 hno_obl ht_tr complete1
     have hhost_ext : toHostLog (l ++ ext) =
         (toHostLog l ++ [HostEv.conn nm (closeTag t cause)]) ++
           [HostEv.conn nm (reportTag t .closedNormally)] := by
@@ -225,12 +244,6 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     have hR2' : HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ ext))
         (fun n => if n = nm then pre ++ [c2] else cs n) := by
       rw [hhost_ext, ← hcs2_eq]; exact hR2
-    have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg c2.agreed (entries c2.log) c2.start.isReopened := by
-      have hRec2 := hR2'.1 nm (by rw [hhost_ext, names_append, names_append]; exact List.mem_append_left _ (List.mem_append_left _ hnm))
-      simp only [↓reduceIte] at hRec2
-      obtain ⟨net2, hnet2, -, htr2'⟩ := hRec2.2.2.2.2.2.2.2.2 c2 (by simp)
-      have heq_n : net2 = net := Option.some.inj (hnet2.symm.trans hnet)
-      rwa [heq_n] at htr2'
     refine ⟨ext, c2, ?_, hR2', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro e he
       simp only [ext, List.mem_cons, List.not_mem_nil, or_false] at he
@@ -269,8 +282,13 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       exact ⟨fun h => by rcases h with (h | rfl) | rfl; exact h; exact hnm; exact hnm,
         fun h => Or.inl (Or.inl h)⟩
     · rw [hproto2]; exact ackDeadlinesOkCalls_append_right hack1
-    · exact hmk_fin (l ++ ext) c2 hnet htr2 (by rw [hproto2]; exact ackDeadlinesOkCalls_append_right hack1)
-        (by rw [hproto2]; exact finishedAckOkCalls_append_right hfinAck1) hno2 ⟨t, cause, Or.inl hproto2⟩
+    · constructor
+      · exact hmk_fin (l ++ ext) c2 hR2'
+          (by rw [hhost_ext, names_append, names_append]; exact List.mem_append_left _ (List.mem_append_left _ hnm))
+          (by rw [hproto2]; exact ackDeadlinesOkCalls_append_right hack1)
+          (by rw [hproto2]; exact finishedAckOkCalls_append_right hfinAck1) hno2 ⟨t, cause, Or.inl hproto2⟩
+      · rw [hhost_ext]
+        exact TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete1 (fun _ same => nomatch same)
   -- Now split into the 4 exhaustive cases!
   by_cases hla : lastAck c.agreed c.proto = true ∧ ourFinAcked c.agreed c.proto = true
   · exact hcase_normal .finished (Or.inl rfl) (fun _ _ => rfl)
@@ -283,7 +301,10 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
         (fun h1 h2 => False.elim (hla ⟨h1, h2⟩)) (fun _ _ => rfl) htw
     · by_cases hab : abortMayRst c.agreed c.proto = true
       · -- Case 4: `abortMayRst = true` -> `[reclaimed t, sent abortTx abortMore, closed t .abort]`!
-        have ⟨hR1, hno1⟩ := hostReads_snoc_reclaimed hR hnm hcs ht_h hne hno_obl
+        have ⟨hR1, hno1⟩ := hostReads_snoc_reclaimed hR hnm hcs ht_h hne hno_obl complete
+        have complete1 : TcpLayerTopFrameToListen.HandOffsComplete
+            (toHostLog l ++ [.conn nm (reclaimTag t)]) :=
+          TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete (fun _ same => nomatch same)
         set c1 := extendLast c (.entry (.reclaimed t))
         have hcs1 : csSnoc cs nm pre c (.entry (.reclaimed t)) nm = pre ++ [c1] := by
           unfold csSnoc; simp [c1]
@@ -306,7 +327,10 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
           (by rw [hproto1]; exact hnpa) (by rw [hproto1]; exact hab) hno1
           (entries c.log).length (by rw [hent1]; simp) (by rw [hent1]; simp)
           (fun i t0 ie hgt hi => by
-            have := (List.getElem?_eq_some_iff.mp hi).1; rw [hent1] at this; simp at this; omega)
+            have := (List.getElem?_eq_some_iff.mp hi).1; rw [hent1] at this; simp at this; omega) complete1
+        have complete2 : TcpLayerTopFrameToListen.HandOffsComplete
+            ((toHostLog l ++ [.conn nm (reclaimTag t)]) ++ [.conn nm (sentTag c1.pair tx m)]) :=
+          TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete1 (fun _ same => nomatch same)
         set c2 := extendLast c1 (.entry (.sent tx m))
         set c3 := extendLast c2 (closeEv t .abort)
         have hcs2 : csSnoc (csSnoc cs nm pre c (.entry (.reclaimed t))) nm pre c1 (.entry (.sent tx m)) nm =
@@ -332,7 +356,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
           simp [proj, List.filterMap_append, List.filterMap_cons, List.filterMap_nil, Entry.event?]
         have hRec2 := hR2.1 nm hnm2
         rw [hcs2] at hRec2
-        obtain ⟨net2, hnet2, hown2, htr2⟩ := hRec2.2.2.2.2.2.2.2.2 c2 (by simp)
+        obtain ⟨net2, hnet2, hown2, htr2⟩ := hRec2.incOk c2 (by simp)
         have hnet2_eq : net2 = net := Option.some.inj (hnet2.symm.trans hnet)
         subst net2
         have ht_tr2 : ∀ x ∈ entries c2.log, x.time ≤ t :=
@@ -366,7 +390,9 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
         have hent3 : entries c3.log = entries c2.log ++ [.wire (.closed t .abort)] := by
           unfold Conn.log c3 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
         have hproto3 : c3.proto = c2.proto ++ [.closed t .abort] := proto_extend c2 t .abort
-        have hok3 : c3.Ok cfgOf secret tolPpm cfg := by
+        have oldRead : c3.Ok cfgOf secret tolPpm cfg
+            (hostStaleOffer ((toHostLog l ++ [.conn nm (reclaimTag t)]) ++ [.conn nm (sentTag c1.pair tx m)]) (csSnoc (csSnoc cs nm pre c (.entry (.reclaimed t))) nm pre c1 (.entry (.sent tx m))) nm c2)
+            (hostHandedOff ((toHostLog l ++ [.conn nm (reclaimTag t)]) ++ [.conn nm (sentTag c1.pair tx m)]) (csSnoc (csSnoc cs nm pre c (.entry (.reclaimed t))) nm pre c1 (.entry (.sent tx m))) nm c2) := by
           refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
           · simp only [c3, extendLast, List.mem_append, List.mem_singleton] at hev
             rcases hev with h1 | rfl; exact hown2 ev h1; trivial
@@ -381,7 +407,12 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
             simp only [closeEv, proj_entries_closed, List.mem_singleton] at hev; subst hev
             exact Uniq.proto_event_time_le hR2 ht_h2 hnm2 (by rw [hcs2]; exact List.mem_append_left _ hr)
               (List.mem_of_getLast? hlast)
-        have hR3 := hostReads_close hR2 hnm2 hcs2 (by decide) (by simp) ht_h2 hok3 hre3
+        have ordinary : ∀ u, (closeTag (Message := Msg) t .abort).ev ≠
+            .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
+        have hok3 := incOk_snoc_no_receive hR2 hnm2 hcs2 (closeTag t .abort)
+          (by simp [closeTag, closeEv, entries]) complete2 ordinary oldRead
+        have hR3 := hostReads_close hR2 hnm2 hcs2 (by decide) (by simp) ht_h2
+          complete2 (by decide) hok3 hre3
         let ext : List (CallsEv Msg) :=
           [.host (.conn nm (reclaimTag t)), .host (.conn nm (sentTag c1.pair tx m)),
            .host (.conn nm (closeTag t .abort))]
@@ -441,13 +472,20 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
           exact ⟨fun h => by rcases h with ((h | rfl) | rfl) | rfl; exact h; exact hnm; exact hnm; exact hnm,
             fun h => Or.inl (Or.inl (Or.inl h))⟩
         · rw [hproto3_eq, htx_eq]; exact ackDeadlinesOkCalls_append_right hack3
-        · exact hmk_fin (l ++ ext) c3 hnet (by rw [hent3]; exact hstep3.1)
-            (by rw [hproto3_eq, htx_eq]; exact ackDeadlinesOkCalls_append_right hack3)
-            (by rw [hproto3_eq, htx_eq]; exact finishedAckOkCalls_append_right hfinAck3)
-            (by rw [hent3]; exact hstep3.2) ⟨t, .abort, Or.inr ⟨tx, hproto3'⟩⟩
+        · constructor
+          · exact hmk_fin (l ++ ext) c3 (by rw [hhost_ext, ← hcs3_eq]; exact hR3)
+              (by rw [hhost_ext, names_append]; exact List.mem_append_left _ hnm2)
+              (by rw [hproto3_eq, htx_eq]; exact ackDeadlinesOkCalls_append_right hack3)
+              (by rw [hproto3_eq, htx_eq]; exact finishedAckOkCalls_append_right hfinAck3)
+              (by rw [hent3]; exact hstep3.2) ⟨t, .abort, Or.inr ⟨tx, hproto3'⟩⟩
+          · rw [hhost_ext]
+            exact TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete2 ordinary
       · -- Case 3: `abortMayRst = false` -> `[reclaimed t, closed t .abort]`!
         have hno_ab : abortMayRst c.agreed c.proto = false := Bool.eq_false_iff.mpr hab
-        have ⟨hR1, hno1⟩ := hostReads_snoc_reclaimed hR hnm hcs ht_h hne hno_obl
+        have ⟨hR1, hno1⟩ := hostReads_snoc_reclaimed hR hnm hcs ht_h hne hno_obl complete
+        have complete1 : TcpLayerTopFrameToListen.HandOffsComplete
+            (toHostLog l ++ [.conn nm (reclaimTag t)]) :=
+          TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete (fun _ same => nomatch same)
         set c1 := extendLast c (.entry (.reclaimed t))
         set c2 := extendLast c1 (closeEv t .abort)
         have hcs1 : csSnoc cs nm pre c (.entry (.reclaimed t)) nm = pre ++ [c1] := by
@@ -466,7 +504,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
           unfold Conn.proto; rw [hent1, proj_snoc_reclaimed]
         have hRec1 := hR1.1 nm hnm1
         rw [hcs1] at hRec1
-        obtain ⟨net1, hnet1, hown1, htr1⟩ := hRec1.2.2.2.2.2.2.2.2 c1 (by simp)
+        obtain ⟨net1, hnet1, hown1, htr1⟩ := hRec1.incOk c1 (by simp)
         have hnet1_eq : net1 = net := Option.some.inj (hnet1.symm.trans hnet)
         subst net1
         have ht_tr1 : ∀ x ∈ entries c1.log, x.time ≤ t :=
@@ -488,7 +526,9 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
           unfold Conn.log c2 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
         have hproto2 : c2.proto = c.proto ++ [.closed t .abort] := by
           rw [proto_extend c1 t .abort, hproto1]
-        have hok2 : c2.Ok cfgOf secret tolPpm cfg := by
+        have oldRead : c2.Ok cfgOf secret tolPpm cfg
+            (hostStaleOffer (toHostLog l ++ [.conn nm (reclaimTag t)]) (csSnoc cs nm pre c (.entry (.reclaimed t))) nm c1)
+            (hostHandedOff (toHostLog l ++ [.conn nm (reclaimTag t)]) (csSnoc cs nm pre c (.entry (.reclaimed t))) nm c1) := by
           refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
           · simp only [c2, extendLast, List.mem_append, List.mem_singleton] at hev
             rcases hev with h1 | rfl; exact hown1 ev h1; trivial
@@ -503,7 +543,12 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
             simp only [closeEv, proj_entries_closed, List.mem_singleton] at hev; subst hev
             exact Uniq.proto_event_time_le hR1 ht_h1 hnm1 (by rw [hcs1]; exact List.mem_append_left _ hr)
               (List.mem_of_getLast? hlast)
-        have hR2 := hostReads_close hR1 hnm1 hcs1 (by decide) (by simp) ht_h1 hok2 hre2
+        have ordinary : ∀ u, (closeTag (Message := Msg) t .abort).ev ≠
+            .entry (.wire (.closed u .handOff)) := fun _ same => nomatch same
+        have hok2 := incOk_snoc_no_receive hR1 hnm1 hcs1 (closeTag t .abort)
+          (by simp [closeTag, closeEv, entries]) complete1 ordinary oldRead
+        have hR2 := hostReads_close hR1 hnm1 hcs1 (by decide) (by simp) ht_h1
+          complete1 (by decide) hok2 hre2
         let ext : List (CallsEv Msg) :=
           [.host (.conn nm (reclaimTag t)), .host (.conn nm (closeTag t .abort))]
         have hhost_ext : toHostLog (l ++ ext) =
@@ -548,10 +593,14 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
           exact ⟨fun h => by rcases h with (h | rfl) | rfl; exact h; exact hnm; exact hnm,
             fun h => Or.inl (Or.inl h)⟩
         · rw [hproto2]; exact ackDeadlinesOkCalls_append_right hack2
-        · exact hmk_fin (l ++ ext) c2 hnet (by rw [hent2]; exact hstep2.1)
-            (by rw [hproto2]; exact ackDeadlinesOkCalls_append_right hack2)
-            (by rw [hproto2]; exact finishedAckOkCalls_append_right hfinAck2)
-            (by rw [hent2]; exact hstep2.2) ⟨t, .abort, Or.inl hproto2⟩
+        · constructor
+          · exact hmk_fin (l ++ ext) c2 (by rw [hhost_ext, ← hcs2_eq]; exact hR2)
+              (by rw [hhost_ext, names_append]; exact List.mem_append_left _ hnm1)
+              (by rw [hproto2]; exact ackDeadlinesOkCalls_append_right hack2)
+              (by rw [hproto2]; exact finishedAckOkCalls_append_right hfinAck2)
+              (by rw [hent2]; exact hstep2.2) ⟨t, .abort, Or.inl hproto2⟩
+          · rw [hhost_ext]
+            exact TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete1 ordinary
 
 end FinishRecords
 
