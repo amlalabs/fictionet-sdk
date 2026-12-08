@@ -277,12 +277,12 @@ theorem AcceptedHandoff.slot_wf_other
     (donorRecords : ∀ n, n ≠ slotRecordId donor previous → afterDonor n = cs n)
     (listenerRecords : ∀ n, n ≠ slotRecordId listener next → after n = afterDonor n)
     {i : Usize} {row : conn.Conn B E} (otherDonor : i ≠ donor) (otherListener : i ≠ listener)
-    (slot : SlotSome mem final i row) : SlotWf laws config after lf i row := by
+    (slot : SlotSome mem final i row) : TcpLayerTopCloseFrame.SlotWf laws config after lf i row := by
   have notDonor : slotRecordId i row ≠ slotRecordId donor previous :=
     TcpLayerTopFrameHost.other_id_ne i row otherDonor
   have notListener : slotRecordId i row ≠ slotRecordId listener next :=
     TcpLayerTopFrameHost.other_id_ne i row otherListener
-  have before := rows.slot_wf i row (run.slot_other_before otherDonor otherListener slot)
+  have before := rows.slot_wf i row (AcceptedHandoff.slot_other_before mem run otherDonor otherListener slot)
   have afterClose := TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [close]) otherDonor
     (fun _ _ => notDonor) donorRecords donorLog notDonor before
   exact TcpLayerTopCloseHelpers.slotWf_other_slot (xs := [receive]) otherListener
@@ -305,8 +305,10 @@ theorem AcceptedHandoff.unique_tcb
       (tuple : HasFourTuple row.state) : at_ ≠ donor := by
     intro same
     subst at_
-    have sameRow := Option.some.inj (Result.ok_injective (slot.2.2.2.symm.trans run.donor_read))
+    obtain ⟨_, _, _, read⟩ := slot
+    have sameRow := Option.some.inj (Result.ok_injective (read.symm.trans run.donor_read))
     subst row
+    change HasFourTuple closed.incarnation.state at tuple
     rw [run.donor_closed] at tuple
     exact tuple
   have earlier {at_ : Usize} {row : conn.Conn B E} (slot : SlotSome mem final at_ row)
@@ -315,11 +317,12 @@ theorem AcceptedHandoff.unique_tcb
         before.ends = row.ends := by
     by_cases moved : at_ = listener
     · subst at_
-      have same := Option.some.inj (Result.ok_injective (slot.2.2.2.symm.trans run.listener_read))
+      obtain ⟨_, _, _, read⟩ := slot
+      have same := Option.some.inj (Result.ok_injective (read.symm.trans run.listener_read))
       subst row
-      exact ⟨previous, by simpa only [source, if_pos rfl] using donorSlot, donorTuple, listenerEnds.symm⟩
-    · exact ⟨row, by simpa only [source, if_neg moved] using
-        run.slot_other_before (notDonor slot tuple) moved slot, tuple, rfl⟩
+      exact ⟨previous, by simpa only [source, ite_eq_left rfl] using donorSlot, donorTuple, listenerEnds.symm⟩
+    · exact ⟨row, by simpa only [source, ite_eq_right moved] using
+        AcceptedHandoff.slot_other_before mem run (notDonor slot tuple) moved slot, tuple, rfl⟩
   have sourceDistinct : source i ≠ source j := by
     intro same
     by_cases a : i = listener
