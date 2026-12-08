@@ -76,6 +76,7 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
     (hr1 : row1.reports.r1 = (row.reports.r1 || fresh))
     (hcause : cause ≠ .toListenTimeout)
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
+    (notHandOff : cause ≠ .handOff)
     (hslot1 : ∀ cs, SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
         SlotInv laws config key cs' l' s.clock (row1.reports.pending || s.reports_owed)
@@ -120,7 +121,7 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨hRel', hAt, hOwn, cs', hR', hRows', hnb', hdue', hne, _⟩ :=
     tick_close_rel_of_cs hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
-      hgen hends hbound hreset hst hcr hclose hpend hurg hurgr hicmp habandoned hr1 hcause notHard hslot1 (hrfc cs)
+      hgen hends hbound hreset hst hcr hclose hpend hurg hurgr hicmp habandoned hr1 hcause notHard notHandOff hslot1 (hrfc cs)
   exact ⟨hRel', hAt, hOwn, cs', hR', hRows', hnb', hdue', hne⟩
 
 #print axioms tick_close_rel

@@ -196,7 +196,7 @@ theorem tick_row_idle_rel_with_timing
         else conn.CloseReport.Aborted)
       (if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted) := by
     by_cases hm : row.send.una.val < row.send.max.val <;> simp [hm, CloseReportOf]
-  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (row := row) (row1 := row1)
+  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (notHandOff := by decide) (row := row) (row1 := row1)
     (adv := false) (fresh := false) (expired := false)
     (cause := .timeout)
     (r := if row.send.una.val < row.send.max.val then Report.userTimeout else Report.aborted)
@@ -340,7 +340,7 @@ theorem tick_row_orphan_rel_with_timing
     obtain ⟨_, _, _, reportFlags, _⟩ := rel.host_queue.pending_reports_match
     simpa only [rowPendingReports, reports] using reportFlags at_ row slot
   dsimp only
-  refine ⟨stateOut, tick_close_rel_of_entries (cause := .orphanExpired) rel reads rows notBefore
+  refine ⟨stateOut, tick_close_rel_of_entries (notHandOff := by decide) (cause := .orphanExpired) rel reads rows notBefore
     dueBefore clock slot mutableRead live (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
     (by rw [rowEq]) stateOut ?_ rfl ?_ pending (fun incompatible => by cases incompatible)
     (fun _ incompatible => by cases incompatible) ?_ ?_⟩

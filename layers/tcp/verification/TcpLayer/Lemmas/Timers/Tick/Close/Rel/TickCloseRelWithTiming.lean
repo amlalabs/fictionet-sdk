@@ -242,7 +242,10 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     exact ⟨hRel', TcpLayerTopTimersTickShared.at_of_time_list _ htime,
       (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
       cs', hR', hRows', hnb', hdue', hne, hfit hRel'.clock_inv hRel'.host_queue hRows'⟩)
-    (rel_of_slot_update_log (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
+    (rel_of_slot_update_log
+      (stillReopen := fun live => (live hst).elim)
+      (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection hproj notHandOff))
+      (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
       ClockInv mem laws config.receive_bytes key (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
@@ -274,12 +277,8 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hrmi.pair_eq hft) (hRows.reopen_no_syn_data _ hnm) (hRows.listen_start_clean _ hnm)
     (hRows.all_syns_ws _ hnm inc hmem) hrmi.not_ended hlat hhost_t hE
     hproj hcause notHard hnet htr' hno' hret' hact' hRows.handOffs_complete notHandOff
-  refine ⟨_, _, hR', fun n hn => by simp [csAppend, hn], fun c hc => ?_, hcar', hls', hws',
+  refine ⟨_, _, hR', fun n hn => by simp [csAppend, hn], ⟨pre, inc, hcs, by simp [csAppend], rfl, rfl, rfl, rfl⟩, hcar', hls', hws',
     by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hst h0, ?_⟩
-  · simp only [csAppend, ↓reduceIte, List.mem_append, List.mem_singleton] at hc
-    rcases hc with hc | rfl
-    · left; rw [hcs, List.dropLast_concat]; exact hc
-    · right; rfl
   · intro hclk' hq' hrows'
     have hact0 : ActiveRowInc mem laws s cs l at_ row inc := ⟨hslot, hlive, hlast, hrmi⟩
     have hnames : ∀ n, n ∈ names (toHostLog (l ++ events.map

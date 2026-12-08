@@ -386,6 +386,10 @@ theorem deferred_r2_abort_branch
       (by rw [hrowF]; exact congrArg (·.keep_alive_intvl_ms) rr.settings)
       (by rw [hrowF]; exact congrArg (·.keep_alive_probes) rr.settings)
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+    (stillReopen := fun live => (live hstClosed).elim)
+    (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff
+      (TcpLayerTopTimersTickCloseLog.no_handoff_of_close_projection
+        (proj_closeEntries now.val true fresh true .timeout .aborted) (by decide)))
     (hdtw := fun _ _ hne _ => absurd hstClosed hne)
     (recordsFit := fun cs1 =>
       ClockInv mem laws config.receive_bytes key (raiseFlags row1 { s with rows := back (some row1) })
@@ -463,13 +467,8 @@ theorem deferred_r2_abort_branch
         hlat hhost_t hE (proj_closeEntries now.val true fresh true .timeout .aborted)
         (fun h0 => by cases h0) (fun _ h0 => by cases h0) hnet htr' hno' hret' hact' hRows.handOffs_complete (by decide)
       refine ⟨_, _, hR', fun n hn => by simp [TcpLayerTopTimersTickReads.csAppend, hn],
-        fun c hc => ?_, hcar', hls', hws', by rw [hup.clock]; exact hslot1 _ _,
+        ⟨pre, inc, hcs, by simp [TcpLayerTopTimersTickReads.csAppend], rfl, rfl, rfl, rfl⟩, hcar', hls', hws', by rw [hup.clock]; exact hslot1 _ _,
         fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hstClosed h0, ?_⟩
-      · simp only [TcpLayerTopTimersTickReads.csAppend, ↓reduceIte, List.mem_append,
-          List.mem_singleton] at hc
-        rcases hc with hc | rfl
-        · left; rw [hcs, List.dropLast_concat]; exact hc
-        · right; rfl
       · intro hclk' hq' hrows'
         have hact0 : ActiveRowInc mem laws s cs l at_ row inc := ⟨hslot, hlive, hlast, hrmi⟩
         have hnames : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l) := by

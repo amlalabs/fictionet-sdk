@@ -148,7 +148,7 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     · rw [hnow]
     · exact hRel.clock_inv.row_now_le at_ row hslot
   have hcause : CloseCause.timeWaitDone ≠ .toListenTimeout := fun h0 => by cases h0
-  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (row := row) (row1 := row1)
+  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (notHandOff := by decide) (row := row) (row1 := row1)
     (adv := false) (fresh := false) (expired := false)
     (cause := .timeWaitDone) (r := .closedNormally) (crRow := .Normal)
     hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft

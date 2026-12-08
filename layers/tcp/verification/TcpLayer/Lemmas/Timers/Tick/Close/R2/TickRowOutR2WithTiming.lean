@@ -363,7 +363,7 @@ theorem tick_row_r2_rel_with_timing_cs
       (by rw [hrowF]; exact hftw0)
       (by rw [hrowF]; exact ha.symm) (by rw [hrowF]) (by rw [hrowF])
       (by rw [hrowF]) (by rw [hrowF]))
-  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (row := row) (row1 := row1)
+  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (notHandOff := by decide) (row := row) (row1 := row1)
     (adv := true)
     (fresh := match row.retrans.r1_advised, row.settings.reports with
       | false, conn.ReportSwitch.On => true

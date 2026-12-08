@@ -69,6 +69,26 @@ theorem toHostLog_closeEvs (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) 
     have ih := toHostLog_closeEvs nm p rest
     cases e <;> simp only [List.map_cons, closeEv, toHostLog, ih] <;> rfl
 
+theorem no_handoff_of_close_projection {E : List (Entry Msg)} {t : Nat} {cause : CloseCause}
+    (projection : proj E = [.closed t cause]) (ordinary : cause ≠ .handOff) :
+    ∀ u, Entry.wire (.closed u .handOff) ∉ E := by
+  intro u member
+  have projected : Event.closed u .handOff ∈ proj E :=
+    List.mem_filterMap.mpr ⟨_, member, rfl⟩
+  rw [projection, List.mem_singleton] at projected
+  exact ordinary (Event.closed.inj projected).2.symm
+
+theorem closeEvs_no_handoff {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
+    {E : List (Entry Msg)} (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E) :
+    ∀ n tag u, HostEv.conn n tag ∈ toHostLog (E.map (closeEv nm p)) →
+      tag.ev ≠ .entry (.wire (.closed u .handOff)) := by
+  intro n tag u member closes
+  rw [toHostLog_closeEvs] at member
+  obtain ⟨x, present, same⟩ := List.mem_map.mp member
+  obtain rfl := (HostEv.conn.inj same).2
+  obtain ⟨e, included, rfl⟩ := List.mem_map.mp present
+  exact ordinary u ((Ev.entry.inj closes) ▸ included)
+
 theorem closeEvs_no_wire_close {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
     {es : List (Entry Msg)}
     (safe : ∀ e ∈ es, ∀ t, e ≠ .wire (.closeRequested t)) :

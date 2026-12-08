@@ -151,12 +151,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   obtain ⟨net0, hnet0, hown0, before⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc_mem
   have hnn : net0 = net := Option.some.inj (hnet0.symm.trans hnet)
   subst hnn
-  have ordinary (u : Nat) : Entry.wire (.closed u .handOff) ∉ E := by
-    intro member
-    have projected : Event.closed u .handOff ∈ proj E :=
-      List.mem_filterMap.mpr ⟨_, member, rfl⟩
-    rw [hproj, List.mem_singleton] at projected
-    exact notHandOff (Event.closed.inj projected).2.symm
+  have ordinary := no_handoff_of_close_projection hproj notHandOff
   have stamps := timestampOfferOkWith_append
     (fun e member => by
       rcases hE e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
