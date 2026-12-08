@@ -273,11 +273,12 @@ private theorem proj_received_entry {tr : List (Entry Msg)} {x : Rx} (shape : Sh
   | _ => simp [Entry.event?] at hev
 
 private theorem linked_routeFree {Secret : Type}
-    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} :
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {offers : Inc Msg → Nat → List (Option Bool)}
+    {handed : Inc Msg → Bool} :
     ∀ (cs : List (Inc Msg)) (b : Option (Inc Msg)),
       Linked (b.map Inc.toConn) (cs.map Inc.toConn) →
       IncReopens cfgOf secret tolPpm cs →
-      (∀ c ∈ cs, c.Ok cfgOf secret tolPpm cfg) →
+      (∀ c ∈ cs, c.Ok cfgOf secret tolPpm cfg (offers c) (handed c)) →
       (∀ c ∈ cs, ∀ y ∈ entries c.own, RouteFreeEntry y) →
       (∀ pb, b = some pb → ∀ y ∈ entries pb.log, RouteFreeEntry y) →
       (∀ c0 r, cs = c0 :: r → ∀ y ∈ entries c0.carried, RouteFreeEntry y) →
@@ -339,25 +340,7 @@ private theorem linked_routeFree {Secret : Type}
           rw [harr]; exact hfree
         | resumed =>
           rw [hds] at hfol
-          obtain ⟨pb, hpb, hcar_d, _⟩ := hfol
-          cases b with
-          | none => simp at hpb
-          | some p0 =>
-            simp only [Option.map_some, Option.some.injEq] at hpb
-            subst hpb
-            rw [hcar_d] at hy
-            rw [resumeCarried, entries_append, List.mem_append] at hy
-            rcases hy with hy | hy
-            swap
-            · exact entries_sub (fun _ h => (List.mem_filter.mp h).1)
-                (hown c List.mem_cons_self) y hy
-            have hsub : ∀ e ∈ p0.log.dropLast, e ∈ p0.log := fun e he => by
-              cases hpl : p0.log with
-              | nil => rw [hpl] at he; cases he
-              | cons _ _ =>
-                have hne : p0.log ≠ [] := by rw [hpl]; exact List.cons_ne_nil _ _
-                rw [← hpl, ← List.dropLast_append_getLast hne]; exact List.mem_append_left _ he
-            exact entries_sub hsub (hb p0 rfl) y hy
+          exact False.elim hfol
 
 /-- A log of route-free entries saves no return route and gives an active
 OPEN no route. -/

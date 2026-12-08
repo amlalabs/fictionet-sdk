@@ -175,7 +175,8 @@ theorem mem_proj_entries_map {E : List (Entry Message)} {ev : Event}
 /-- The quiet entries of a log that meets the endpoint rules send and
 receive no segment: `ShapeOk` keeps `.wire` free of them. -/
 theorem nonTxRx_of_quiet {c : Inc Message} {E : List (Entry Message)}
-    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg offer handed)
     (hEq : ∀ e ∈ E, QuietEntry e) :
     ∀ e ∈ E, ∀ ev, e.event? = some ev → (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r) := by
   have hshape : ShapeOk (entries (extendMany c (E.map Ev.entry)).log) := by
