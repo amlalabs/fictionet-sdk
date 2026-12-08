@@ -109,17 +109,20 @@ theorem retry_passive_syn_unsent {row out : conn.Conn B E} {seg : arrive.Seg}
   simp only [bind_ok, ↓reduceIte] at run
   exact (Library.ok_pair_inj run).2.symm
 
+/-- The native row committed by an unpaced duplicate SYN after the first SYN,ACK. -/
+def passiveSynRetryRow (row : conn.Conn B E) : conn.Conn B E :=
+  { row with
+    owes := true
+    incarnation.recv_cold.invalid_ack_at := row.now
+    incarnation.send.next := row.incarnation.send.iss }
+
 /-- A retry after the first SYN,ACK keeps the row while paced. Otherwise it
 records the arrival clock, rewinds SND.NXT to ISS, and raises the output flag. -/
 theorem retry_passive_syn_sent {row out : conn.Conn B E} {seg : arrive.Seg}
     {lifted : U64} {paws : Bool}
     (run : arrive.Conn.retry_passive_syn iR iM eR eM row seg lifted paws false =
       ok (true, out)) :
-    out = if invalidAckWithinPace row then row else
-      { row with
-        owes := true
-        incarnation.recv_cold.invalid_ack_at := row.now
-        incarnation.send.next := row.incarnation.send.iss } := by
+    out = if invalidAckWithinPace row then row else passiveSynRetryRow row := by
   obtain ⟨clear, flags, noText, atIrs, state, passive⟩ :=
     retry_passive_syn_guard iR iM eR eM run
   have syn : TcpLayerStateRead.synReceived row.incarnation.state = true := by

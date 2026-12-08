@@ -362,6 +362,25 @@ theorem segHasLen_eq {sg : arrive.Seg} {s : Segment}
   rw [hsyn, hfin, hgt]
   cases s.data.isEmpty <;> cases s.header.flags.syn <;> cases s.header.flags.fin <;> rfl
 
+/-- A withheld challenge has no pending ACK in the row returned to the caller. -/
+theorem challenge_silent_ack (row : conn.Conn B E)
+    (silent : (if row.incarnation.ack_owed then RxAction.replyAck else .dropSilent) = .dropSilent) :
+    (if row.incarnation.ack_owed then { row with owes := true } else row).ack_owed = false := by
+  cases flag : row.incarnation.ack_owed
+  · simp only [flag, Bool.false_eq_true, ↓reduceIte]
+  · simp [flag] at silent
+
+/-- A suppressed out-of-window reply preserves the existing native ACK flag. -/
+theorem oow_silent_ack {c : conn.Conn B E} (pl : U64) (paceable : Bool)
+    (length : pl.val = 0 ↔ paceable = true)
+    (silent : (if paceable && TcpEffect.invalidAckWithinPace c then RxAction.dropSilent else .replyAck) =
+      .dropSilent) : (TcpEffect.oowAckRow c pl).ack_owed = true → c.ack_owed = true := by
+  by_cases paced : paceable && TcpEffect.invalidAckWithinPace c
+  · obtain ⟨flag, interval⟩ := Bool.and_eq_true _ _ |>.mp paced
+    have zero : pl = 0#u64 := UScalar.eq_of_val_eq (length.mpr flag)
+    simp [TcpEffect.oowAckRow, TcpEffect.invalidAckPacedRow, zero, interval]
+  · simp [paced] at silent
+
 /-- The row left by `oowAckRow` on an unacceptable segment. -/
 theorem oow_nonProc_row {c : conn.Conn B E} (hcl : ColdMaskSound c)
     (hch : c.challenge.count.val ≤ c.settings.challenge_limit.val)

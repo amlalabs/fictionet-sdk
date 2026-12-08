@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.RetryPassiveSyn
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -165,6 +166,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hrow : NonProcRow c c')
       (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || ceHon))
       (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
+      (silent : act = .dropSilent → c'.ack_owed = true → c.ack_owed = true)
       (hthrottle : throttled = true → act = .dropSilent ∧ ceHon = false ∧
         ∃ challenged, conn.Conn.owe_challenge_ack iR iM eR eM c = ok challenged ∧
           challenged.incarnation.ack_owed = false)
@@ -184,10 +186,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (prior : (ourSyns p).any (·.isSynAck) = true)
       (unpaced : TcpEffect.invalidAckWithinPace c = false)
       (hcross : crossingSynAck p (openRx c t bts arv .replyAck false rs.queued none) = false)
-      (hrow : c' = { c with
-        owes := true
-        incarnation.recv_cold.invalid_ack_at := c.now
-        incarnation.send.next := c.send.iss })
+      (hrow : c' = TcpEffect.passiveSynRetryRow c)
   /-- An <RST> at RCV.NXT on a row that does not go back to LISTEN (opened
   actively, or the user has called CLOSE): the connection is reset. -/
   | reset

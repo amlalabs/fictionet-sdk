@@ -43,7 +43,7 @@ open TcpProtoSpec TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxAction TcpLayerTopDataGeneralRxRecv
 open TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralOpenBranch
-open TcpLayerTopDataGeneralClassify (NonProcRow NonProcRow.owing challenge_row challengeOk_of
+open TcpLayerTopDataGeneralClassify (NonProcRow NonProcRow.owing challenge_row challenge_silent_ack challengeOk_of
   segHasLen_eq oow_nonProc_row badAck_nonProc_row)
 open TcpLayerTopHandshakeSynRecvClassifyAck TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopHandshakeSynRecvClassifyEnv
@@ -200,7 +200,13 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       rw [hcc']
       refine Outcome.nonProc act false false (by rw [hrep, ← e1]; rfl) hact_or
         (fun _ => by simp [passiveSynRetry, openRxWithThrottle, openRx, Rx.seg, hss]) ?_
-        hnp hece hreply (by simp) (crossNo _ rfl) ?_
+        hnp hece hreply (by
+          intro silent flag
+          by_cases paced : paceable && TcpEffect.invalidAckWithinPace c
+          · obtain ⟨short, interval⟩ := Bool.and_eq_true _ _ |>.mp paced
+            have zero : TcpEffect.segHasLen sg = false := hhasLen.trans (show (!paceable) = false by simp [short])
+            simpa [TcpEffect.dropBadAckRow, zero, interval] using flag
+          · simp [act, paced] at silent) (by simp) (crossNo _ rfl) ?_
       · refine hunproc act false (by dsimp [act]; split <;> decide) (fun hh => by cases hh) ?_
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
         refine sr_ack_bad rb key a p _ _ env.phase env.our_syns hrs hss has hbad ?_
@@ -221,7 +227,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     rw [hrow]
     refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) (fun wrong => nomatch wrong) ?_
       (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-      (fun h => by cases h) (by simp) (crossNo _ rfl) ?_
+      (fun h => by cases h) (fun _ => id) (by simp) (crossNo _ rfl) ?_
     · refine hunproc .dropSilent false (by decide) (fun h => by cases h) ?_
       exact actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec
         (sr_no_ack rb key a p _ _ hrs (hsynX _ _ _ _) has rfl)
@@ -360,7 +366,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         let act := if bit then RxAction.replyAck else .dropSilent
         have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
         refine Outcome.nonProc act false (!bit) hrep hact_or
-          (fun _ => by simp [passiveSynRetry, openRxWithThrottle, openRx, Rx.seg, hrs]) ?_ hrow hece hreply ?_ (crossRst _ rfl) ?_
+          (fun _ => by simp [passiveSynRetry, openRxWithThrottle, openRx, Rx.seg, hrs]) ?_ hrow hece hreply (fun silent flag => Bool.noConfusion ((challenge_silent_ack c1' silent).symm.trans flag)) ?_ (crossRst _ rfl) ?_
         · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act false (!bit)
             (ite_ne_process _) (by simp) (crossRst _ rfl) ?_
           refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) ?_
@@ -391,7 +397,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         rw [hcc]
         refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) (fun wrong => nomatch wrong) ?_
           (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-          (fun hh => by cases hh) (by simp) (crossRst _ rfl) ?_
+          (fun hh => by cases hh) (fun _ => id) (by simp) (crossRst _ rfl) ?_
         · refine hunproc .dropSilent false (by decide) (fun hh => by cases hh) (crossRst _ rfl) ?_
           refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) ?_
           refine synced_rst_drop rb key a p _ _ hrs hq ?_ rfl
@@ -484,7 +490,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         refine Outcome.nonProc .dropSilent false false hrep (Or.inl rfl) (fun wrong => nomatch wrong)
           (by simpa [x, act, pace] using record)
           (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
-          (fun wrong => nomatch wrong) (by simp) (by simpa [x, act, pace] using noCross) ?_
+          (fun wrong => nomatch wrong) (fun _ => id) (by simp) (by simpa [x, act, pace] using noCross) ?_
         intro rb' key'
         simp [pace]
     · obtain ⟨hpaws_case, hout_case⟩ := ordinary
@@ -502,7 +508,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         refine Outcome.nonProc act false false hrep hact_or
           (fun _ => by simp [passiveSynRetry, openRxWithThrottle, openRx, hv,
             show (PawsVerdict.rejectSendAck == PawsVerdict.outsideWindow) = false from rfl]) ?_
-          hnp hece hreply (by simp) crossP ?_
+          hnp hece hreply (TcpLayerTopDataGeneralClassify.oow_silent_ack L oowPaceable hpl_iff) (by simp) crossP ?_
         · refine hunproc act false (by dsimp [act]; split <;> decide) (fun hh => by cases hh) crossP ?_
           refine actionOk_sr_reject rb key a p _ env.phase env.time_wait hv ?_
           have hwp := hpaced rb key
@@ -641,7 +647,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                         aw1.symm.trans (congrArg (fun r : conn.Conn B E => r.incarnation.send_cold.crossing) e5)
                       cases hcr
                 refine Outcome.nonProc act false (!bit) hrep hact_or
-                  (fun _ => by simp [passiveSynRetry, hrel]) ?_ hrow hece hreply ?_ crossS ?_
+                  (fun _ => by simp [passiveSynRetry, hrel]) ?_ hrow hece hreply (fun silent flag => Bool.noConfusion ((challenge_silent_ack c1' silent).symm.trans flag)) ?_ crossS ?_
                 · refine recvOk_unprocessed_sr rb key net env t bts arv hrecv ht hdisc act false
                     (!bit) (ite_ne_process _) (by simp) crossS ?_
                   refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
@@ -763,7 +769,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                 cases hcr
             rw [hcc]
             obtain ⟨hnp, hece, hreply, hinv⟩ := oow_nonProc_row env.cold env.challenge_le L oowPaceable hpl_iff
-            refine Outcome.nonProc act false false hrep hact_or (fun _ => noRetry) ?_ hnp hece hreply (by simp) crossO ?_
+            refine Outcome.nonProc act false false hrep hact_or (fun _ => noRetry) ?_ hnp hece hreply (TcpLayerTopDataGeneralClassify.oow_silent_ack L oowPaceable hpl_iff) (by simp) crossO ?_
             · refine hunproc act false (by dsimp [act]; split <;> decide) (fun hh => by cases hh) crossO ?_
               refine actionOk_sr_outside rb key a p _ env.phase env.time_wait
                 (by show rxVerd c arv.segment ≠ _; rw [hv]; decide)
