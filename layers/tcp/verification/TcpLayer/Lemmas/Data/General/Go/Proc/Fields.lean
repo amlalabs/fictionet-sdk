@@ -342,7 +342,7 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     -- our SYN acknowledged (`snd_sync`): ISS < SND.UNA <= SND.NXT
     exfalso
     have hnx := congrArg UScalar.val hn
-    have hnone := (hhead hr).1
+    have hnone := hhead.before_fin hr
     have hest : established inc.agreed inc.proto = true := by
       have h0 := hphase
       unfold phase at h0
