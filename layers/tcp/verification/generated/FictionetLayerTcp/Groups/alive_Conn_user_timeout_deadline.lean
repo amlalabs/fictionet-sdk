@@ -3,14 +3,11 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_Answered
-public import FictionetLayerTcp.Groups.conn_KeepAlive
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
-public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
-public import FictionetLayerTcp.Groups.conn_Timers_settle
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -85,124 +82,5 @@ def alive.Conn.user_timeout_deadline
                 self.incarnation.keep_alive_from i)
             seq.max64 by_idle by_rto
           else ok seq.FAR
-
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::arm_idle]:
-    Source: 'layers/tcp/src/alive.rs' -/
-def alive.Conn.arm_idle
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result (conn.Conn B E)
-  := do
-  let (s, eligible) ←
-    match self.incarnation.state with
-    | conn.State.Closed => ok (conn.State.Closed, false)
-    | conn.State.Listen => ok (conn.State.Listen, false)
-    | conn.State.SynSent => ok (conn.State.SynSent, false)
-    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-    | conn.State.Established => ok (conn.State.Established, true)
-    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-    | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
-    | conn.State.CloseWait => ok (conn.State.CloseWait, true)
-    | conn.State.Closing => ok (conn.State.Closing, false)
-    | conn.State.LastAck => ok (conn.State.LastAck, false)
-    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  let keep_alive ←
-    if ((self.settings.keep_alive_ms = seq.FAR) || (¬ eligible)) ||
-      (self.incarnation.send.max != self.incarnation.send.una)
-    then ok seq.FAR
-    else
-      do
-      let by_idle ←
-        lift (core.num.U64.saturating_add self.incarnation.keep_alive_from
-          self.settings.keep_alive_ms)
-      let keep_alive1 ←
-        if self.incarnation.probes_unanswered > 0#u8
-        then
-          do
-          let i ←
-            conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              { self with incarnation := { self.incarnation with state := s } }
-          let i1 ←
-            lift (core.num.U64.saturating_add self.incarnation.keep_alive_from
-              i)
-          seq.max64 by_idle i1
-        else ok by_idle
-      if self.incarnation.last_keep_alive = seq.FAR
-      then ok keep_alive1
-      else
-        let i ←
-          conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst
-            { self with incarnation := { self.incarnation with state := s } }
-        let i1 ←
-          lift (core.num.U64.saturating_add self.incarnation.last_keep_alive i)
-        seq.max64 keep_alive1 i1
-  let b ←
-    match self.incarnation.keep_alive_owed with
-    | conn.KeepAlive.No => ok false
-    | conn.KeepAlive.Owed => ok true
-  let keep_alive1 ← if b
-                      then ok seq.FAR
-                      else ok keep_alive
-  let i ←
-    alive.Conn.user_timeout_deadline coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-      coreconvertAsMutESliceRunInst
-      {
-        self
-          with
-          incarnation :=
-            { self.incarnation with state := s, keep_alive_at := keep_alive1 }
-      }
-  let i1 ← seq.min64 keep_alive1 i
-  let t ← conn.Timers.settle { self.incarnation.timers with idle := i1 }
-  ok
-    {
-      self
-        with
-        incarnation :=
-          {
-            self.incarnation
-              with
-              state := s,
-              timers := t,
-              keep_alive_at := keep_alive1,
-              user_timeout_at := i
-          }
-    }
-
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::start_idle]:
-    Source: 'layers/tcp/src/alive.rs' -/
-def alive.Conn.start_idle
-  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
-  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
-  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
-  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result (conn.Conn B E)
-  := do
-  alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-    {
-      self
-        with
-        incarnation :=
-          {
-            self.incarnation
-              with
-              keep_alive_owed := conn.KeepAlive.No,
-              probes_unanswered := 0#u8,
-              probe_answered := conn.Answered.No,
-              last_heard := self.now,
-              keep_alive_from := self.now,
-              outstanding_since := self.now
-          }
-    }
 
 end fictionet_layer_tcp

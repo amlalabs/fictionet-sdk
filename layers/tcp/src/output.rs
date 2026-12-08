@@ -1887,7 +1887,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.idle_on() {
             self.arm_idle();
             if reached(self.incarnation.keep_alive_at, now) {
-                self.keep_alive_due(now);
+                self.owe_keep_alive(now);
                 self.arm_idle();
             }
         }

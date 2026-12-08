@@ -722,28 +722,34 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         // <SEQ=SND.NXT><CTL=RST>: SND.NXT is the highest position sent
         // (`send.max`).
         if sends {
-            let tos = self.settings.tos & 0xfc;
-            let ts_present = matches!(self.incarnation.agreed.stamps, Stamps::On);
-            let ts_val = if ts_present { self.tx_tsval() } else { 0 };
-            self.reset = Reset::Owed {
-                ends: self.incarnation.ends,
-                seq: if self.incarnation.send.max > self.incarnation.send.iss {
-                    crate::seq::wire(self.incarnation.send.max)
-                } else {
-                    0
-                },
-                tos,
-                hop_limit: self.settings.hop_limit,
-                ts_present,
-                ts_val,
-                ts_ecr: 0,
-            };
+            self.queue_active_reset();
         }
         self.close_row();
         self.send_buffer.clear();
         self.recv_buffer.clear();
         self.early.clear();
         Ok(())
+    }
+
+    /// Queues an active `<SEQ=SND.NXT><CTL=RST>` for an established or
+    /// half-open synchronized row before closing it.
+    pub(crate) const fn queue_active_reset(&mut self) {
+        let tos = self.settings.tos & 0xfc;
+        let ts_present = matches!(self.incarnation.agreed.stamps, Stamps::On);
+        let ts_val = if ts_present { self.tx_tsval() } else { 0 };
+        self.reset = Reset::Owed {
+            ends: self.incarnation.ends,
+            seq: if self.incarnation.send.max > self.incarnation.send.iss {
+                crate::seq::wire(self.incarnation.send.max)
+            } else {
+                0
+            },
+            tos,
+            hop_limit: self.settings.hop_limit,
+            ts_present,
+            ts_val,
+            ts_ecr: 0,
+        };
     }
 }
 

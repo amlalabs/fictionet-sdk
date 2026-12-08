@@ -4,22 +4,19 @@ public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
-public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_CloseReport
-public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
-public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.output_Built
@@ -100,65 +97,28 @@ def user.Conn.abort
       | conn.State.Closing => ok false
       | conn.State.LastAck => ok false
       | conn.State.TimeWait => ok false
-    let (a, s, s1, r) ←
+    let self1 ←
       if sends
       then
-        do
-        let tos ← lift (self.settings.tos &&& 252#u8)
-        let (s2, ts_present) ←
-          match self.incarnation.agreed.stamps with
-          | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-          | conn.Stamps.On => ok (conn.Stamps.On, true)
-        let ts_val ←
-          if ts_present
-          then
-            conn.Conn.tx_tsval coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst
-              {
-                self
-                  with
-                  incarnation :=
-                    {
-                      self.incarnation
-                        with
-                        agreed := { self.incarnation.agreed with stamps := s2 }
-                    }
-              }
-          else ok 0#u32
-        let i ←
-          if self.incarnation.send.max > self.incarnation.send.iss
-          then seq.wire self.incarnation.send.max
-          else ok 0#u32
-        ok ({ self.incarnation.agreed with stamps := s2 },
-          self.incarnation.send, self.settings, conn.Reset.Owed
-          self.incarnation.ends i tos self.settings.hop_limit ts_present ts_val
-          0#u32)
-      else
-        ok (self.incarnation.agreed, self.incarnation.send, self.settings,
-          self.reset)
-    let self1 ←
+        user.Conn.queue_active_reset coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self
+      else ok self
+    let self2 ←
       arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst
-        {
-          self
-            with
-            incarnation := { self.incarnation with agreed := a, send := s },
-            settings := s1,
-            reset := r
-        }
+        coreconvertAsMutESliceRunInst self1
+    let r ←
+      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self2.send_buffer
     let r1 ←
       ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self1.send_buffer
+        self2.recv_buffer
     let r2 ←
-      ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        self1.recv_buffer
-    let r3 ←
       assemble.Runs.clear coreconvertAsRefESliceRunInst
-        coreconvertAsMutESliceRunInst self1.early
+        coreconvertAsMutESliceRunInst self2.early
     ok (core.result.Result.Ok (),
-      { self1 with send_buffer := r1, recv_buffer := r2, early := r3 })
+      { self2 with send_buffer := r, recv_buffer := r1, early := r2 })
   | some e => ok (core.result.Result.Err e, self)
 
 /-- [fictionet_layer_tcp::tcp_error_of]:

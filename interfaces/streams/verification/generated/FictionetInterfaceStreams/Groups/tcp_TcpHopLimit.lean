@@ -110,6 +110,8 @@ inductive tcp.TcpSetting where
 | R1Ms : Std.U64 → tcp.TcpSetting
 | UserTimeoutMs : Std.U64 → tcp.TcpSetting
 | KeepAliveMs : Std.U64 → tcp.TcpSetting
+| KeepAliveIntvlMs : Std.U64 → tcp.TcpSetting
+| KeepAliveProbes : Std.U8 → tcp.TcpSetting
 | FinTimeoutMs : Std.U64 → tcp.TcpSetting
 | Reports : Bool → tcp.TcpSetting
 | Tos : Std.U8 → tcp.TcpSetting
@@ -167,6 +169,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -185,6 +189,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -203,6 +209,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -221,6 +229,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.UserTimeoutMs __arg1_0 =>
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -239,6 +249,48 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs __arg1_0 =>
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
+      | tcp.TcpSetting.FinTimeoutMs _ => fail panic
+      | tcp.TcpSetting.Reports _ => fail panic
+      | tcp.TcpSetting.Tos _ => fail panic
+      | tcp.TcpSetting.HopLimit _ => fail panic
+      | tcp.TcpSetting.Timestamps _ => fail panic
+      | tcp.TcpSetting.Ecn _ => fail panic
+      | tcp.TcpSetting.AckDelayMs _ => fail panic
+      | tcp.TcpSetting.Cubic _ => fail panic
+      | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
+    | tcp.TcpSetting.KeepAliveIntvlMs __self_0 =>
+      match other with
+      | tcp.TcpSetting.Nagle _ => fail panic
+      | tcp.TcpSetting.R2Ms _ => fail panic
+      | tcp.TcpSetting.R1Ms _ => fail panic
+      | tcp.TcpSetting.UserTimeoutMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
+      | tcp.TcpSetting.FinTimeoutMs _ => fail panic
+      | tcp.TcpSetting.Reports _ => fail panic
+      | tcp.TcpSetting.Tos _ => fail panic
+      | tcp.TcpSetting.HopLimit _ => fail panic
+      | tcp.TcpSetting.Timestamps _ => fail panic
+      | tcp.TcpSetting.Ecn _ => fail panic
+      | tcp.TcpSetting.AckDelayMs _ => fail panic
+      | tcp.TcpSetting.Cubic _ => fail panic
+      | tcp.TcpSetting.ChallengeAckLimit _ => fail panic
+      | tcp.TcpSetting.ChallengeAckIntervalMs _ => fail panic
+    | tcp.TcpSetting.KeepAliveProbes __self_0 =>
+      match other with
+      | tcp.TcpSetting.Nagle _ => fail panic
+      | tcp.TcpSetting.R2Ms _ => fail panic
+      | tcp.TcpSetting.R1Ms _ => fail panic
+      | tcp.TcpSetting.UserTimeoutMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -256,6 +308,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs __arg1_0 =>
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
       | tcp.TcpSetting.Reports _ => fail panic
@@ -274,6 +328,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports __arg1_0 =>
         core.cmp.impls.PartialEqBool.eq __self_0 __arg1_0
@@ -292,6 +348,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos __arg1_0 =>
@@ -310,6 +368,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -328,6 +388,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -346,6 +408,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -364,6 +428,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -382,6 +448,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -400,6 +468,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic
@@ -418,6 +488,8 @@ def tcp.TcpSetting.Insts.CoreCmpPartialEqTcpSetting.eq
       | tcp.TcpSetting.R1Ms _ => fail panic
       | tcp.TcpSetting.UserTimeoutMs _ => fail panic
       | tcp.TcpSetting.KeepAliveMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveIntvlMs _ => fail panic
+      | tcp.TcpSetting.KeepAliveProbes _ => fail panic
       | tcp.TcpSetting.FinTimeoutMs _ => fail panic
       | tcp.TcpSetting.Reports _ => fail panic
       | tcp.TcpSetting.Tos _ => fail panic

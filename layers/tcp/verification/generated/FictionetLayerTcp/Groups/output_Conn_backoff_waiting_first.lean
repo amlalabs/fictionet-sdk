@@ -19,13 +19,13 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_max64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
-public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
+public import FictionetLayerTcp.Groups.alive_Conn_owe_keep_alive
 public import FictionetLayerTcp.Groups.conn_ReopenState_has_saved
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
@@ -150,7 +150,7 @@ def output.Conn.backoff_waiting_first
     if b1
     then
       let self2 ←
-        alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
+        alive.Conn.owe_keep_alive coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self1 now
       alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst

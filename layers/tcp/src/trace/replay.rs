@@ -200,6 +200,8 @@ impl<'a> Words<'a> {
             "cubic" => TcpSetting::Cubic(self.flag()?),
             "ackdelay" => TcpSetting::AckDelayMs(self.num()?),
             "keepalive" => TcpSetting::KeepAliveMs(self.num()?),
+            "keepaliveintvl" => TcpSetting::KeepAliveIntvlMs(self.num()?),
+            "keepaliveprobes" => TcpSetting::KeepAliveProbes(self.num()?),
             "fintimeout" => TcpSetting::FinTimeoutMs(self.num()?),
             "usertimeout" => TcpSetting::UserTimeoutMs(self.num()?),
             "r2" => TcpSetting::R2Ms(self.num()?),
@@ -234,7 +236,7 @@ impl<'a> Words<'a> {
         }
     }
     fn settings(&mut self) -> Result<Settings, String> {
-        Ok(Settings {
+        let mut settings = Settings {
             nagle: if self.flag()? { Nagle::On } else { Nagle::Off },
             r2_ms: self.num()?,
             user_timeout_ms: self.num()?,
@@ -253,7 +255,13 @@ impl<'a> Words<'a> {
             algorithm: self.algorithm()?,
             challenge_limit: self.num()?,
             challenge_interval_ms: self.num()?,
-        })
+            ..Settings::DEFAULT
+        };
+        if self.at < self.words.len() {
+            settings.keep_alive_intvl_ms = self.num()?;
+            settings.keep_alive_probes = self.num()?;
+        }
+        Ok(settings)
     }
 }
 

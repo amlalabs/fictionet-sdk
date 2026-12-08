@@ -876,6 +876,11 @@ pub struct Settings {
     pub(crate) user_timeout_ms: u64,
     /// The keep-alive interval in milliseconds, or `FAR` for off.
     pub(crate) keep_alive_ms: u64,
+    /// The interval between unanswered keep-alives in milliseconds.
+    pub(crate) keep_alive_intvl_ms: u64,
+    /// How many unanswered keep-alives end the connection when no user
+    /// timeout is set.
+    pub(crate) keep_alive_probes: u8,
     /// How long an orphan waits for the peer's FIN in FIN-WAIT-2, in
     /// milliseconds. New text does not restart the deadline.
     pub(crate) fin_timeout_ms: u64,
@@ -906,6 +911,8 @@ impl Settings {
         r2_ms: DEFAULT_R2_MS,
         user_timeout_ms: FAR,
         keep_alive_ms: FAR,
+        keep_alive_intvl_ms: TCP_KEEPALIVE_INTVL_MS,
+        keep_alive_probes: TCP_KEEPALIVE_PROBES,
         fin_timeout_ms: TCP_FIN_TIMEOUT_MS,
         reports: ReportSwitch::On,
         tos: 0,
@@ -1136,6 +1143,12 @@ pub const TCP_FIN_TIMEOUT_MS: u64 = 60_000;
 /// Linux's `TCP_FIN_TIMEOUT_MAX`, in milliseconds: the longest FIN-WAIT-2
 /// timeout a setting can ask for (`include/net/tcp.h`, 120 s).
 pub const TCP_FIN_TIMEOUT_MAX_MS: u64 = 120_000;
+/// Linux's default `tcp_keepalive_intvl`, in milliseconds
+/// (`TCP_KEEPALIVE_INTVL`, `include/net/tcp.h`).
+pub const TCP_KEEPALIVE_INTVL_MS: u64 = 75_000;
+/// Linux's default `tcp_keepalive_probes` (`TCP_KEEPALIVE_PROBES`,
+/// `include/net/tcp.h`).
+pub const TCP_KEEPALIVE_PROBES: u8 = 9;
 
 /// The MSS this end offers on IPv4: 1460 octets of a 1500-octet MTU.
 pub const MSS_V4: u64 = 1460;
@@ -1347,6 +1360,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             TcpSetting::R1Ms(_) => {}
             TcpSetting::UserTimeoutMs(ms) => self.set_user_timeout(ms),
             TcpSetting::KeepAliveMs(ms) => self.set_keep_alive(ms),
+            TcpSetting::KeepAliveIntvlMs(ms) => self.set_keep_alive_intvl(ms),
+            TcpSetting::KeepAliveProbes(n) => self.set_keep_alive_probes(n),
             TcpSetting::FinTimeoutMs(ms) => self.set_fin_timeout(ms),
             TcpSetting::Reports(on) => self.set_reports(on),
             TcpSetting::Tos(tos) => self.set_tos(tos),

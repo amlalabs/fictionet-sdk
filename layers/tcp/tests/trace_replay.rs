@@ -101,14 +101,16 @@ fn own_run(dir: &Path) {
     for now in 1..5 {
         settle(&mut x, &mut y, now);
     }
-    let nagle = x.host_call(
-        5,
-        TcpHostCall::Set {
-            name: nx,
-            setting: TcpSetting::Nagle(false),
-        },
-    );
-    assert_eq!(nagle, TcpHostAnswer::Taken);
+    for setting in [
+        TcpSetting::Nagle(false),
+        TcpSetting::KeepAliveIntvlMs(80),
+        TcpSetting::KeepAliveProbes(3),
+    ] {
+        assert_eq!(
+            x.host_call(5, TcpHostCall::Set { name: nx, setting }),
+            TcpHostAnswer::Taken
+        );
+    }
     send(&mut x, nx, 5, b"hello, row");
     send(&mut x, nx, 5, b"abc");
     for now in 5..400 {
@@ -148,7 +150,14 @@ fn own_run(dir: &Path) {
         n += 1;
     }
     assert_eq!(n, 2);
-    for line in ["set 0 1 nagle 0", "sw 0 1 10 0", "sw 0 1 3 0", "cl 0 1"] {
+    for line in [
+        "set 0 1 nagle 0",
+        "set 0 1 keepaliveintvl 80",
+        "set 0 1 keepaliveprobes 3",
+        "sw 0 1 10 0",
+        "sw 0 1 3 0",
+        "cl 0 1",
+    ] {
         assert!(all.contains(line), "{line}");
     }
 }

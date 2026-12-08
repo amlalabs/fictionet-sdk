@@ -9,6 +9,8 @@ public import FictionetLayerTcp.Groups.congestion_Algorithm
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
+public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_intvl
+public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_probes
 public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MAX_MS
 public import FictionetLayerTcp.Groups.user_Conn_release_nagle
 public import FictionetLayerTcp.Groups.conn_Conn_set_congestion_control
@@ -177,6 +179,14 @@ def conn.Conn.apply_setting
     alive.Conn.set_keep_alive coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self ms
+  | fictionet_interface_streams.tcp.TcpSetting.KeepAliveIntvlMs ms =>
+    alive.Conn.set_keep_alive_intvl coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self ms
+  | fictionet_interface_streams.tcp.TcpSetting.KeepAliveProbes n =>
+    alive.Conn.set_keep_alive_probes coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self n
   | fictionet_interface_streams.tcp.TcpSetting.FinTimeoutMs ms =>
     alive.Conn.set_fin_timeout coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

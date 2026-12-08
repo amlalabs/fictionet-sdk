@@ -9,9 +9,8 @@ public import FictionetLayerTcp.Groups.conn_Stamps
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_sub0
-public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.seq_wire
-public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
+public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 public import FictionetLayerTcp.Groups.output_Conn_needs_full_header

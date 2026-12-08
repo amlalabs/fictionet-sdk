@@ -33,7 +33,7 @@ fn copy_runs(first: &[u8], second: &[u8], out: &mut [u8]) -> usize {
 
 impl Member<'_> {
     /// Gives `setting` to the connection, if there is one.
-    fn set(&mut self, setting: TcpSetting) {
+    pub(crate) fn set(&mut self, setting: TcpSetting) {
         if let Some(name) = self.name() {
             self.mark_input();
             let _ = self

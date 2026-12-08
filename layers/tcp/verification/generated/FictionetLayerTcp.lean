@@ -45,6 +45,7 @@ public import FictionetLayerTcp.Groups.seq_min64
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.conn_Timers_settle
 public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcp.Groups.alive_Conn_forget_keep_alive
 public import FictionetLayerTcp.Groups.alive_Conn_start_keeping
 public import FictionetLayerTcp.Groups.output_Plan
@@ -59,7 +60,10 @@ public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
-public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_due
+public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.alive_Conn_owe_keep_alive
+public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_intvl
+public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_probes
 public import FictionetLayerTcp.Groups.alive_Conn_arm_fin_wait_2
 public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MAX_MS
 public import FictionetLayerTcp.Groups.arrive_RST
@@ -75,7 +79,7 @@ public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_seg_of
 public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.arrive_reset_for
 public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.conn_MSS_V4
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
@@ -114,7 +118,6 @@ public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.congestion_hystart_on
 public import FictionetLayerTcp.Groups.congestion_CSS_ROUNDS
-public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.congestion_N_RTT_SAMPLE
 public import FictionetLayerTcp.Groups.congestion_MIN_RTT_DIVISOR
 public import FictionetLayerTcp.Groups.congestion_MAX_RTT_THRESH
@@ -349,6 +352,8 @@ public import FictionetLayerTcp.Groups.conn_EcnState_Insts_CoreCmpEq_assert_fiel
 public import FictionetLayerTcp.Groups.conn_ReopenState_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
 public import FictionetLayerTcp.Groups.conn_Settings_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.conn_TCP_KEEPALIVE_PROBES
+public import FictionetLayerTcp.Groups.conn_TCP_KEEPALIVE_INTVL_MS
 public import FictionetLayerTcp.Groups.conn_TCP_FIN_TIMEOUT_MS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_CHALLENGE_LIMIT
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS

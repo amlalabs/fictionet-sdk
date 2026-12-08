@@ -16,6 +16,7 @@ public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
+public import FictionetLayerTcp.Groups.seq_wire
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_URG
@@ -26,7 +27,7 @@ public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_seg_of
 public import FictionetLayerTcp.Groups.seq_HALF
-public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.arrive_reset_for
 public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack

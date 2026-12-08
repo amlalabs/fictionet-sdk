@@ -394,6 +394,26 @@ fn alive_arm_idle_clamps_zero_and_gates_ineligible_states() {
 
     a.rows[0].set_user_timeout(0);
     assert_eq!(a.rows[0].settings.user_timeout_ms, 1);
+
+    a.rows[0].set_keep_alive_intvl(0);
+    assert_eq!(a.rows[0].settings.keep_alive_intvl_ms, 1);
+    a.rows[0].set_keep_alive_intvl(FAR);
+    assert_eq!(a.rows[0].settings.keep_alive_intvl_ms, u64::MAX / 4);
+    a.rows[0].set_keep_alive_intvl(45_000);
+    assert_eq!(a.rows[0].settings.keep_alive_intvl_ms, 45_000);
+
+    a.rows[0].set_keep_alive_probes(0);
+    assert_eq!(a.rows[0].settings.keep_alive_probes, 2);
+    a.rows[0].set_keep_alive_probes(1);
+    assert_eq!(a.rows[0].settings.keep_alive_probes, 2);
+    a.rows[0].set_keep_alive_probes(2);
+    assert_eq!(a.rows[0].settings.keep_alive_probes, 2);
+    a.rows[0].set_keep_alive_probes(9);
+    assert_eq!(a.rows[0].settings.keep_alive_probes, 9);
+    a.rows[0].set_keep_alive_probes(127);
+    assert_eq!(a.rows[0].settings.keep_alive_probes, 127);
+    a.rows[0].set_keep_alive_probes(200);
+    assert_eq!(a.rows[0].settings.keep_alive_probes, 127);
 }
 
 #[test]

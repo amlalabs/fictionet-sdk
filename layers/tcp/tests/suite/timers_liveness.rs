@@ -926,34 +926,163 @@ fn fin_timeout_far_is_clamped_to_tcp_fin_timeout_max() {
 // Keep-alives and the user timeout.
 // ---------------------------------------------------------------------------
 
-/// Keep-alives on, peer silent: keep-alives go at the interval and never
-/// close the connection by themselves (MUST-29); no busy poll.
+/// Keep-alives on, peer silent, no user timeout: the first keep-alive
+/// goes after the idle interval, the next ones every 75 s, and after
+/// 9 unanswered probes an active RST is sent before deleting the row.
 #[test]
-fn keep_alive_silent_peer_no_user_timeout() {
+fn keep_alive_silent_peer_no_user_timeout_closes_with_reset_after_linux_probes() {
     let mut w = connected(4096, 4096);
     w.a.rows[0].set_keep_alive(10_000);
     let t0 = w.now;
+    let snd_nxt = w.a.rows[0].incarnation.send.max as u32;
+    let heard = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
     let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
-    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    let ka: Vec<u64> = w
+        .sent(Dir::AtoB)
+        .filter(|s| s.t > t0 && !s.rst())
+        .map(|s| s.t)
+        .collect();
+    assert_eq!(ka.len(), 9, "{ka:?}");
+    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
+    for p in ka.windows(2) {
+        assert_eq!(p[1] - p[0], 75_000, "{ka:?}");
+    }
+    let rsts: Vec<&Seen> = w.sent(Dir::AtoB).filter(|s| s.t > t0 && s.rst()).collect();
+    assert_eq!(rsts.len(), 1, "{rsts:?}");
+    assert_eq!(rsts[0].t, ka[8] + 75_000);
+    assert_eq!(rsts[0].seq, snd_nxt);
+    assert_eq!(rsts[0].flags & 0x10, 0);
+    assert_eq!(rsts[0].len, 0);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    let closed_at = w.wakes.iter().find(|x| x.0 > t0 && x.1 == FAR).map(|x| x.0);
+    assert_eq!(closed_at, Some(ka[8] + 75_000), "{ka:?}");
+}
+
+/// A keep-alive goes only once nothing was heard for the interval in force
+/// (RFC 9293 section 3.8.4, MUST-26), as Linux's `tcp_keepalive_timer`
+/// checks before each probe: raising the interval after an unanswered
+/// keep-alive moves the next one to the new interval after the peer was
+/// last heard, past `tcp_keepalive_intvl`.
+#[test]
+fn keep_alive_after_raised_interval_waits_for_it() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    let t0 = w.now;
+    let heard = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    let stop = w.run(heard + 10_001, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert_eq!(w.a.rows[0].incarnation.probes_unanswered, 1);
+    w.a.rows[0].set_keep_alive(200_000);
+    let stop = w.run(heard + 400_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
     let ka: Vec<u64> = w
         .sent(Dir::AtoB)
         .filter(|s| s.t > t0)
         .map(|s| s.t)
         .collect();
-    assert!(ka.len() > 100, "{ka:?}");
+    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
+    assert_eq!(ka[1], heard + 200_000, "{ka:?}");
+    assert_eq!(ka[2], heard + 275_000, "{ka:?}");
+}
+
+/// Keep-alives on and answered: the connection stays open for hours.
+#[test]
+fn keep_alive_answered_peer_stays_open() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    let t0 = w.now;
+    let stop = w.run(t0 + 3_600_000, &mut never);
+    assert!(matches!(stop, Stop::End), "{stop:?}");
+    assert!(w.sent(Dir::AtoB).filter(|s| s.t > t0).count() > 100);
     assert_eq!(w.a.rows[0].incarnation.state, State::Established);
 }
 
-/// Keep-alives on and a user timeout: a silent peer is dropped.
+/// Keep-alives on and a shorter user timeout: once at least two probes go
+/// unanswered, user timeout closes the connection silently with `Aborted`.
 #[test]
 fn keep_alive_silent_peer_with_user_timeout_closes() {
     let mut w = connected(4096, 4096);
     w.a.rows[0].set_keep_alive(10_000);
     w.a.rows[0].set_user_timeout(60_000);
     let t0 = w.now;
+    let heard = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    let rto = u64::try_from(w.a.rows[0].incarnation.rtt.rto()).unwrap();
     let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
-    assert!(!matches!(stop, Stop::Busy(..)), "{stop:?}");
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    let ka: Vec<u64> = w
+        .sent(Dir::AtoB)
+        .filter(|s| s.t > t0 && !s.rst())
+        .map(|s| s.t)
+        .collect();
+    assert_eq!(ka, vec![heard + 10_000, heard + 85_000]);
+    assert_eq!(w.sent(Dir::AtoB).filter(|s| s.t > t0 && s.rst()).count(), 0);
     assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    assert_eq!(
+        w.a.rows[0].reports.close,
+        fictionet_layer_tcp::CloseReport::Aborted
+    );
+    let closed_at = w.wakes.iter().find(|x| x.0 > t0 && x.1 == FAR).map(|x| x.0);
+    assert_eq!(closed_at, Some(ka[1] + rto), "{ka:?}, rto={rto}");
+}
+
+/// Keep-alives on and a longer user timeout than `keep_alive_probes`: user
+/// timeout governs and suppresses the probe-count abort, so probes continue
+/// past `keep_alive_probes` with no `<RST>` until user timeout closes silently.
+#[test]
+fn keep_alive_longer_user_timeout_suppresses_probe_limit_abort() {
+    let mut w = connected(4096, 4096);
+    w.a.rows[0].set_keep_alive(10_000);
+    w.a.rows[0].set_keep_alive_intvl(75_000);
+    w.a.rows[0].set_keep_alive_probes(3);
+    w.a.rows[0].set_user_timeout(400_000);
+    let t0 = w.now;
+    let heard = w
+        .delivered
+        .iter()
+        .filter(|d| d.1 == Dir::BtoA)
+        .map(|d| d.0)
+        .max()
+        .unwrap();
+    let stop = w.run(t0 + 3_600_000, &mut |s: &Seen, _| s.dir == Dir::AtoB);
+    assert!(matches!(stop, Stop::Quiet(_)), "{stop:?}");
+    let ka: Vec<u64> = w
+        .sent(Dir::AtoB)
+        .filter(|s| s.t > t0 && !s.rst())
+        .map(|s| s.t)
+        .collect();
+    assert!(ka.len() > 3, "probes suppressed by user timeout: {ka:?}");
+    assert_eq!(ka.len(), 6, "{ka:?}");
+    assert_eq!(ka[0], heard + 10_000, "{ka:?}");
+    for p in ka.windows(2) {
+        assert_eq!(p[1] - p[0], 75_000, "{ka:?}");
+    }
+    assert_eq!(w.sent(Dir::AtoB).filter(|s| s.t > t0 && s.rst()).count(), 0);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
+    assert_eq!(
+        w.a.rows[0].reports.close,
+        fictionet_layer_tcp::CloseReport::Aborted
+    );
+    let closed_at = w.wakes.iter().find(|x| x.0 > t0 && x.1 == FAR).map(|x| x.0);
+    assert_eq!(closed_at, Some(heard + 400_000), "{ka:?}");
 }
 
 /// A keep-alive comes due while an acknowledgment is also owed (here a

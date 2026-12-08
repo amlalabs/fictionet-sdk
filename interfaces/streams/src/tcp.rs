@@ -152,6 +152,12 @@ pub enum TcpSetting {
     UserTimeoutMs(u64),
     /// Set the keep-alive interval in milliseconds (`u64::MAX` for off; MUST-24, MUST-27).
     KeepAliveMs(u64),
+    /// Set the time between unanswered keep-alives in milliseconds (Linux
+    /// `tcp_keepalive_intvl`, default 75 s).
+    KeepAliveIntvlMs(u64),
+    /// Set how many unanswered keep-alives delete the connection when no
+    /// user timeout is set (Linux `tcp_keepalive_probes`, default 9).
+    KeepAliveProbes(u8),
     /// Set the orphan FIN-WAIT-2 timeout in milliseconds. The setting is capped
     /// at 120 seconds. Values below the retransmission floor use that floor.
     FinTimeoutMs(u64),

@@ -161,6 +161,7 @@ fn opened() -> (Host, Vec<u8>) {
 fn unanswered_keep_alives_are_an_rto_apart() {
     let (mut a, mut out) = opened();
     a.rows[0].set_keep_alive(5);
+    a.rows[0].set_keep_alive_intvl(5);
     let at = keep_alives(&mut a, 2, 4000, &mut out);
     assert!(at.len() >= 2, "{at:?}");
     assert!(at[1] - at[0] >= 1000, "{at:?}");

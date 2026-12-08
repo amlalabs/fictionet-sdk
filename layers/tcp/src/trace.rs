@@ -300,6 +300,8 @@ pub(crate) fn setting(s: &TcpSetting) -> String {
         TcpSetting::Cubic(on) => format!("cubic {}", u8::from(on)),
         TcpSetting::AckDelayMs(ms) => format!("ackdelay {ms}"),
         TcpSetting::KeepAliveMs(ms) => format!("keepalive {ms}"),
+        TcpSetting::KeepAliveIntvlMs(ms) => format!("keepaliveintvl {ms}"),
+        TcpSetting::KeepAliveProbes(n) => format!("keepaliveprobes {n}"),
         TcpSetting::FinTimeoutMs(ms) => format!("fintimeout {ms}"),
         TcpSetting::UserTimeoutMs(ms) => format!("usertimeout {ms}"),
         TcpSetting::R2Ms(ms) => format!("r2 {ms}"),
@@ -313,10 +315,10 @@ pub(crate) fn setting(s: &TcpSetting) -> String {
     }
 }
 
-/// Every field of a row's settings, in declaration order.
+/// The original settings fields followed by any custom keep-alive retry settings.
 #[must_use]
 pub(crate) fn settings(s: &Settings) -> String {
-    format!(
+    let mut text = format!(
         "{} {} {} {} {} {} {} {} {} {} {} {} {} {}",
         u8::from(matches!(s.nagle, crate::Nagle::On)),
         s.r2_ms,
@@ -333,7 +335,13 @@ pub(crate) fn settings(s: &Settings) -> String {
         algorithm(s.algorithm),
         s.challenge_limit,
         s.challenge_interval_ms,
-    )
+    );
+    if s.keep_alive_intvl_ms != Settings::DEFAULT.keep_alive_intvl_ms
+        || s.keep_alive_probes != Settings::DEFAULT.keep_alive_probes
+    {
+        let _ = write!(text, " {} {}", s.keep_alive_intvl_ms, s.keep_alive_probes);
+    }
+    text
 }
 
 const fn algorithm(a: Algorithm) -> &'static str {

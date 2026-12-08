@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
-public import FictionetLayerTcp.Groups.seq_wire
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,17 +20,37 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::conn::{fictionet_layer_tcp::conn::Conn<B, E>}::tx_tsval]:
-    Source: 'layers/tcp/src/conn.rs' -/
-def conn.Conn.tx_tsval
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::set_keep_alive_probes]:
+    Source: 'layers/tcp/src/alive.rs'
+    Visibility: public -/
+def alive.Conn.set_keep_alive_probes
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) :
-  Result Std.U32
+  assemble.Run)) (self : conn.Conn B E) (probes : Std.U8) :
+  Result (conn.Conn B E)
   := do
-  let i ← seq.wire self.now
-  ok (core.num.U32.wrapping_add i self.incarnation.send_cold.ts_offset)
+  if probes < 2#u8
+  then
+    ok
+      { self with settings := { self.settings with keep_alive_probes := 2#u8 }
+      }
+  else
+    if probes > 127#u8
+    then
+      ok
+        {
+          self
+            with
+            settings := { self.settings with keep_alive_probes := 127#u8 }
+        }
+    else
+      ok
+        {
+          self
+            with
+            settings := { self.settings with keep_alive_probes := probes }
+        }
 
 end fictionet_layer_tcp

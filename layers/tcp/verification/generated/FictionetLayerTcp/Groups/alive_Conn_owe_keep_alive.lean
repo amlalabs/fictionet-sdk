@@ -9,10 +9,11 @@ public import FictionetLayerTcp.Groups.conn_CloseReport
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Timers_settle
-public import FictionetLayerTcp.Groups.alive_Conn_user_timeout_deadline
+public import FictionetLayerTcp.Groups.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
+public import FictionetLayerTcp.Groups.seq_wire
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,9 +31,9 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::keep_alive_due]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::owe_keep_alive]:
     Source: 'layers/tcp/src/alive.rs' -/
-def alive.Conn.keep_alive_due
+def alive.Conn.owe_keep_alive
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -40,20 +41,11 @@ def alive.Conn.keep_alive_due
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
   Result (conn.Conn B E)
   := do
-  let (s, eligible) ←
-    match self.incarnation.state with
-    | conn.State.Closed => ok (conn.State.Closed, false)
-    | conn.State.Listen => ok (conn.State.Listen, false)
-    | conn.State.SynSent => ok (conn.State.SynSent, false)
-    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-    | conn.State.Established => ok (conn.State.Established, true)
-    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-    | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
-    | conn.State.CloseWait => ok (conn.State.CloseWait, true)
-    | conn.State.Closing => ok (conn.State.Closing, false)
-    | conn.State.LastAck => ok (conn.State.LastAck, false)
-    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-  if eligible && (self.incarnation.send.max = self.incarnation.send.una)
+  let b ←
+    alive.Conn.keep_alive_eligible coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  if b
   then
     if self.incarnation.timers.ack != seq.FAR
     then
@@ -67,7 +59,6 @@ def alive.Conn.keep_alive_due
               {
                 self.incarnation
                   with
-                  state := s,
                   ack_owed := true,
                   keep_alive_owed := conn.KeepAlive.Owed,
                   timers := t
@@ -79,20 +70,48 @@ def alive.Conn.keep_alive_due
           self
             with
             incarnation :=
-              {
-                self.incarnation
-                  with
-                  state := s, keep_alive_owed := conn.KeepAlive.Owed
-              }
+              { self.incarnation with keep_alive_owed := conn.KeepAlive.Owed }
         }
   else
     ok
       {
         self
           with
-          incarnation :=
-            { self.incarnation with state := s, keep_alive_from := now }
+          incarnation := { self.incarnation with keep_alive_from := now }
       }
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::keep_alive_due]:
+    Source: 'layers/tcp/src/alive.rs' -/
+def alive.Conn.keep_alive_due
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (now : Std.U64) :
+  Result (Bool × (conn.Conn B E))
+  := do
+  let b ←
+    alive.Conn.keep_alive_eligible coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst self
+  if (b && (self.settings.user_timeout_ms = seq.FAR)) &&
+    (self.incarnation.probes_unanswered >= self.settings.keep_alive_probes)
+  then
+    let self1 ←
+      user.Conn.queue_active_reset coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    let self2 ←
+      alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self1 conn.CloseReport.Aborted
+    ok (true, self2)
+  else
+    let self1 ←
+      alive.Conn.owe_keep_alive coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self now
+    ok (false, self1)
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::idle_due]:
     Source: 'layers/tcp/src/alive.rs' -/
@@ -136,9 +155,9 @@ def alive.Conn.idle_due
         (self.incarnation.send.una > self.incarnation.send.iss)
       then
         let b4 ← seq.reached self.incarnation.keep_alive_at now
-        let self1 ←
-          if b4
-          then
+        if b4
+        then
+          let (b5, self1) ←
             alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
@@ -152,8 +171,19 @@ def alive.Conn.idle_due
                         state := s, outstanding_since := now
                     }
               } now
+          if b5
+          then ok (true, self1)
           else
-            ok
+            let self2 ←
+              alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self1
+            ok (false, self2)
+        else
+          let self1 ←
+            alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               {
                 self
                   with
@@ -164,11 +194,7 @@ def alive.Conn.idle_due
                         state := s, outstanding_since := now
                     }
               }
-        let self2 ←
-          alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1
-        ok (false, self2)
+          ok (false, self1)
       else
         let report ←
           if self.incarnation.send.max > self.incarnation.send.una
@@ -183,21 +209,29 @@ def alive.Conn.idle_due
         ok (true, self1)
     else
       let b4 ← seq.reached self.incarnation.keep_alive_at now
-      let self1 ←
-        if b4
-        then
+      if b4
+      then
+        let (b5, self1) ←
           alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst
             { self with incarnation := { self.incarnation with state := s } }
             now
+        if b5
+        then ok (true, self1)
         else
-          ok { self with incarnation := { self.incarnation with state := s } }
-      let self2 ←
-        alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self1
-      ok (false, self2)
+          let self2 ←
+            alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self1
+          ok (false, self2)
+      else
+        let self1 ←
+          alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            { self with incarnation := { self.incarnation with state := s } }
+        ok (false, self1)
   else
     if b2 || ((((((now = seq.FAR) && (self.settings.user_timeout_ms < 
       seq.FAR)) && (¬ b1)) && (¬ (((self.incarnation.send.window = 0#u64) &&
@@ -215,9 +249,9 @@ def alive.Conn.idle_due
           (self.incarnation.send.una > self.incarnation.send.iss)
         then
           let b4 ← seq.reached self.incarnation.keep_alive_at now
-          let self1 ←
-            if b4
-            then
+          if b4
+          then
+            let (b5, self1) ←
               alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
                 coreconvertAsMutESliceRunInst
@@ -231,8 +265,19 @@ def alive.Conn.idle_due
                           state := s, outstanding_since := now
                       }
                 } now
+            if b5
+            then ok (true, self1)
             else
-              ok
+              let self2 ←
+                alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst self1
+              ok (false, self2)
+          else
+            let self1 ←
+              alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
                 {
                   self
                     with
@@ -243,11 +288,7 @@ def alive.Conn.idle_due
                           state := s, outstanding_since := now
                       }
                 }
-          let self2 ←
-            alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-              coreconvertAsMutESliceRunInst self1
-          ok (false, self2)
+            ok (false, self1)
         else
           let report ←
             if self.incarnation.send.max > self.incarnation.send.una
@@ -262,22 +303,29 @@ def alive.Conn.idle_due
           ok (true, self1)
       else
         let b4 ← seq.reached self.incarnation.keep_alive_at now
-        let self1 ←
-          if b4
-          then
+        if b4
+        then
+          let (b5, self1) ←
             alive.Conn.keep_alive_due coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst
               { self with incarnation := { self.incarnation with state := s } }
               now
+          if b5
+          then ok (true, self1)
           else
-            ok
+            let self2 ←
+              alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self1
+            ok (false, self2)
+        else
+          let self1 ←
+            alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
               { self with incarnation := { self.incarnation with state := s } }
-        let self2 ←
-          alive.Conn.arm_idle coreconvertAsRefBSliceU8Inst
-            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self1
-        ok (false, self2)
+          ok (false, self1)
     else
       ok (false,
         { self with incarnation := { self.incarnation with state := s } })
