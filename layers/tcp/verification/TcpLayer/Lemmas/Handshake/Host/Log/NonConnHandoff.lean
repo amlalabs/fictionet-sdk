@@ -162,7 +162,7 @@ theorem hostHandedOff_insert_non_conn (pre post : List (HostEv Msg)) (cs : Nat �
   unfold hostHandedOff
   congr 1
   apply List.all_congr rfl
-  intro prior _
+  intro prior
   exact Bool.eq_iff_iff.mpr
     ⟨observed_of_positions (positions_remove cs pre post he hnc complete),
       observed_of_positions (positions_insert cs pre post he hnc complete)⟩

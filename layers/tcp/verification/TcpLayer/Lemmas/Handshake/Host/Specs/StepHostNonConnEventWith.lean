@@ -137,14 +137,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
             rw [List.getElem?_append_right (by omega)]
             have : i - 1 - (toHostLog l).length = i - ((toHostLog l).length + 1) := by omega
             rwa [this]
-          have htake1 : (toHostLog l ++ [he] ++ post).take i =
-              toHostLog l ++ [he] ++ post.take (i - ((toHostLog l).length + 1)) := by
-            rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-          have htake2 : (toHostLog l ++ post).take (i - 1) =
-              toHostLog l ++ post.take (i - ((toHostLog l).length + 1)) := by
-            rw [List.take_append, List.take_of_length_le (by omega)]
-            have : i - 1 - (toHostLog l).length = i - ((toHostLog l).length + 1) := by omega
-            rw [this]
+          obtain ⟨htake1, htake2⟩ :=
+            take_after_host_insert (toHostLog l) post he (i := i - 1) (by omega)
+          rw [show i - 1 + 1 = i by omega] at htake1
           rw [htake1, evOk_insert_non_conn cs' _ _ he e hnc, ← htake2]
           exact hev_all (i - 1) e hi'
     · constructor
@@ -208,14 +203,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
               rw [List.getElem?_append_right (by omega)]
               have : i - 1 - (toHostLog l).length = i - ((toHostLog l).length + 1) := by omega
               rwa [this]
-            have htake1 : (toHostLog l ++ [he] ++ post).take i =
-                toHostLog l ++ [he] ++ post.take (i - ((toHostLog l).length + 1)) := by
-              rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-            have htake2 : (toHostLog l ++ post).take (i - 1) =
-                toHostLog l ++ post.take (i - ((toHostLog l).length + 1)) := by
-              rw [List.take_append, List.take_of_length_le (by omega)]
-              have : i - 1 - (toHostLog l).length = i - ((toHostLog l).length + 1) := by omega
-              rw [this]
+            obtain ⟨htake1, htake2⟩ :=
+              take_after_host_insert (toHostLog l) post he (i := i - 1) (by omega)
+            rw [show i - 1 + 1 = i by omega] at htake1
             have hres := hopen_ok.2 (i - 1) t0 aw la hi'
             rw [htake2] at hres
             rw [htake1]
@@ -232,14 +222,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         have := huniq_tcb i nm₁ nm₂ p hne
         rwa [List.take_append_of_le_length hle] at this
       · have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
-        have htake1 : (toHostLog l ++ [he] ++ post).take i =
-            toHostLog l ++ [he] ++ post.take (i - ((toHostLog l).length + 1)) := by
-          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-        have htake2 : (toHostLog l ++ post).take (i - 1) =
-            toHostLog l ++ post.take (i - ((toHostLog l).length + 1)) := by
-          rw [List.take_append, List.take_of_length_le (by omega)]
-          have : i - 1 - (toHostLog l).length = i - ((toHostLog l).length + 1) := by omega
-          rw [this]
+        obtain ⟨htake1, htake2⟩ :=
+          take_after_host_insert (toHostLog l) post he (i := i - 1) (by omega)
+        rw [show i - 1 + 1 = i by omega] at htake1
         rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm₁,
           recordAt_insert_non_conn cs' _ _ he hnc nm₂, ← htake2]
         exact huniq_tcb (i - 1) nm₁ nm₂ p hne
@@ -265,14 +250,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
             rw [List.getElem?_append_right (by omega)]
             have : i - 1 - (toHostLog l).length = i - ((toHostLog l).length + 1) := by omega
             rwa [this]
-          have htake1 : (toHostLog l ++ [he] ++ post).take i =
-              toHostLog l ++ [he] ++ post.take (i - ((toHostLog l).length + 1)) := by
-            rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-          have htake2 : (toHostLog l ++ post).take (i - 1) =
-              toHostLog l ++ post.take (i - ((toHostLog l).length + 1)) := by
-            rw [List.take_append, List.take_of_length_le (by omega)]
-            have : i - 1 - (toHostLog l).length = i - ((toHostLog l).length + 1) := by omega
-            rw [this]
+          obtain ⟨htake1, htake2⟩ :=
+            take_after_host_insert (toHostLog l) post he (i := i - 1) (by omega)
+          rw [show i - 1 + 1 = i by omega] at htake1
           rw [htake1, subLog_insert_non_conn nm _ _ he hnc, ← htake2] at hp
           rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm', ← htake2]
           exact hact_open (i - 1) nm x t0 la b0 r0 p hi' hx hp nm' hne
@@ -351,14 +331,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           rw [List.getElem?_append_right (by omega)] at hi
           have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
           rwa [this]
-        have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
-            toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
-          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
-          rw [this]
-        have htake2 : (toHostLog l ++ post).take i =
-            toHostLog l ++ post.take (i - (toHostLog l).length) := by
-          rw [List.take_append, List.take_of_length_le (by omega)]
+        obtain ⟨htake1, htake2⟩ :=
+          take_after_host_insert (toHostLog l) post he (i := i) (by omega)
         have h0 := hev_all (i + 1) e hi'
         rw [htake1, evOk_insert_non_conn cs' _ _ he e hnc, ← htake2] at h0
         exact h0
@@ -403,14 +377,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
             rw [List.getElem?_append_right (by omega)] at hi
             have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
             rwa [this]
-          have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
-              toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
-            rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-            have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
-            rw [this]
-          have htake2 : (toHostLog l ++ post).take i =
-              toHostLog l ++ post.take (i - (toHostLog l).length) := by
-            rw [List.take_append, List.take_of_length_le (by omega)]
+          obtain ⟨htake1, htake2⟩ :=
+            take_after_host_insert (toHostLog l) post he (i := i) (by omega)
           have hres := hopen_ok.2 (i + 1) t0 aw la hi'
           rw [htake1] at hres
           rw [htake2]
@@ -426,14 +394,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       · have h0 := huniq_tcb i nm₁ nm₂ p hne
         rw [List.take_append_of_le_length (by simp; omega), List.take_append_of_le_length hle] at h0
         rwa [List.take_append_of_le_length hle]
-      · have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
-            toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
-          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
-          rw [this]
-        have htake2 : (toHostLog l ++ post).take i =
-            toHostLog l ++ post.take (i - (toHostLog l).length) := by
-          rw [List.take_append, List.take_of_length_le (by omega)]
+      · obtain ⟨htake1, htake2⟩ :=
+          take_after_host_insert (toHostLog l) post he (i := i) (by omega)
         have h0 := huniq_tcb (i + 1) nm₁ nm₂ p hne
         rw [htake1, recordAt_insert_non_conn cs' _ _ he hnc nm₁,
           recordAt_insert_non_conn cs' _ _ he hnc nm₂, ← htake2] at h0
@@ -453,14 +415,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           rw [List.getElem?_append_right (by omega)] at hi
           have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
           rwa [this]
-        have htake1 : (toHostLog l ++ [he] ++ post).take (i + 1) =
-            toHostLog l ++ [he] ++ post.take (i - (toHostLog l).length) := by
-          rw [List.take_append, List.take_of_length_le (by omega), hlen1]
-          have : i + 1 - ((toHostLog l).length + 1) = i - (toHostLog l).length := by omega
-          rw [this]
-        have htake2 : (toHostLog l ++ post).take i =
-            toHostLog l ++ post.take (i - (toHostLog l).length) := by
-          rw [List.take_append, List.take_of_length_le (by omega)]
+        obtain ⟨htake1, htake2⟩ :=
+          take_after_host_insert (toHostLog l) post he (i := i) (by omega)
         have hp' : x.pair = some p ∨ ∃ c, incAt (cs' nm) (HostForm.subLog nm ((toHostLog l ++ [he] ++ post).take (i + 1))).length = some c ∧ c.pair = p := by
           rwa [htake1, subLog_insert_non_conn nm _ _ he hnc, ← htake2]
         have h0 := hact_open (i + 1) nm x t0 la b0 r0 p hi' hx hp' nm' hne
