@@ -673,10 +673,10 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hcs_nm, TcpLayerTopRecoverable.incAt_snoc_of_lt init inc count countBound,
           ite_eq_right lastOffset]
       exact ⟨i, row, inc, ⟨hslot, hne_cl, hinc_last, hrm⟩, hslot_id_eq, hpres.reopen,
-        by rw [hinc'_proto], oldRead⟩
+        fun unsent => by rwa [hinc'_proto] at unsent, oldRead⟩
     · change incAt (cs' (slotRecordId j rj)) count = some c0 at chosen
       rw [others (hslot_ne_nm j rj different oldActive.1)] at chosen
-      exact ⟨j, rj, c0, oldActive, rfl, rfl, rfl, chosen⟩
+      exact ⟨j, rj, c0, oldActive, rfl, rfl, id, chosen⟩
   have hrows' : RowsInv mem laws config key s' cs' (l ++ [ev]) := by as_aux_lemma =>
     refine
       (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by

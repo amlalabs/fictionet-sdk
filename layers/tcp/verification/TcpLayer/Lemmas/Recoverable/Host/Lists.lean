@@ -287,7 +287,8 @@ theorem handoffIsnFloor_append {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
         incAt (cs' (slotRecordId j row)) k = some inc →
         ∃ j₀ row₀ inc₀, ActiveRowInc mem laws s cs l j₀ row₀ inc₀ ∧
           slotRecordId j row = slotRecordId j₀ row₀ ∧ row.reopen = row₀.reopen ∧
-          (sndState inc.agreed inc.proto).iss = (sndState inc₀.agreed inc₀.proto).iss ∧
+          ((sndState inc.agreed inc.proto).iss = none →
+            (sndState inc₀.agreed inc₀.proto).iss = none) ∧
           incAt (cs (slotRecordId j₀ row₀)) k = some inc₀) :
     HandoffIsnFloor mem laws s' cs' l' := by
   unfold HandoffIsnFloor at floor ⊢
@@ -300,16 +301,15 @@ theorem handoffIsnFloor_append {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
   have nextBefore := complete i donor x t close closed
   rw [grown, List.getElem?_append_left nextBefore] at paired
   rw [grown, List.take_append_of_le_length (Nat.le_of_lt nextBefore)] at chosen
-  obtain ⟨j₀, row₀, inc₀, oldActive, nameEq, reopenEq, issEq, oldRead⟩ := readActive j row inc active _
+  obtain ⟨j₀, row₀, inc₀, oldActive, nameEq, reopenEq, unsentBefore, oldRead⟩ := readActive j row inc active _
     (subLog_take_length_lt_of_conn paired) chosen
   have chosenBefore : incAt (cs (slotRecordId j₀ row₀))
       (subLog (slotRecordId j₀ row₀) ((toHostLog l).take (i + 1))).length = some inc₀ := by
     rw [← nameEq] at oldRead ⊢
     exact oldRead
   rw [nameEq] at paired
-  rw [issEq] at unsent
   obtain ⟨d, log, read, flag, bound⟩ :=
-    floor i donor x t j₀ row₀ inc₀ y oldActive close closed nextBefore paired chosenBefore unsent
+    floor i donor x t j₀ row₀ inc₀ y oldActive close closed nextBefore paired chosenBefore (unsentBefore unsent)
   obtain ⟨d', log', read', _, agreed, entriesEq⟩ :=
     handoffCurrent_of_current_key (currentFrame i donor) read
   refine ⟨d', log', ?_, by rwa [reopenEq], by rwa [reopenEq, agreed, entriesEq]⟩
