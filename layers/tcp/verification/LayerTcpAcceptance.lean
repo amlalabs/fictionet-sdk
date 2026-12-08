@@ -1518,7 +1518,7 @@ private theorem syn_sent_no_unsent_echo :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 7923821250889606304)
+  (pin := 17250811999845032214)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -3206,7 +3206,7 @@ theorem pair_ring : ∀ places,
       (fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩)
       rfl pair_reusable pair_ring
     simp [pairMem, pairRows, pairHost, listenRow80] at h)
-  (pin := 5062245151355154577)
+  (pin := 5307674016471324508)
 
 /-- Two rows listening on port 80, any local address. -/
 def twoListeners : Tcp Unit (Slice U8) (Slice assemble.Run)

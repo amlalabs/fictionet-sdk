@@ -2323,7 +2323,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerSynSent.arrive_syn_sent_rfc
-statement 274091302
+statement 2228996462
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -2932,7 +2932,7 @@ spec TcpWireSpec TcpProtoSpec.Segment.wsValues._sparseCasesOn_1 1630335917870734
 spec TcpWireSpec TcpProtoSpec.Segment.wsValues.match_1 5665866263226067910
 
 theorem TcpLayerTier1.host_open_collision_rfc
-statement 1054910929
+statement 1675379699
 spec TcpProtoSpec.Endpoint TcpProtoSpec.CallError 3143847222724967653
 framework StorageLaws Machines.Storage.RowsLawful 16459838221774935357
 framework StorageLaws Machines.Storage.SliceLawful 13626883316247844845
