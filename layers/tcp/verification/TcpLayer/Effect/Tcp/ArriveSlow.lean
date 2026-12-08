@@ -13,6 +13,16 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
+private theorem read_before_branch {α β γ : Type}
+    (read : Result α) (on off : α → Result β) (finish : β → Result γ) (branch : Bool) :
+    (do
+      let value ← read
+      let outcome ← if branch then on value else off value
+      finish outcome) =
+    (if branch then (do let value ← read; let outcome ← on value; finish outcome)
+      else (do let value ← read; let outcome ← off value; finish outcome)) := by
+  cases branch <;> rfl
+
 /-- `Tcp::arrive_slow` as the translation writes it. -/
 theorem Tcp.arrive_slow_eq
     {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64) (below : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice Std.U8)) (fictionet_interface_datagrams.Errored (Slice Std.U8))) :
@@ -95,28 +105,8 @@ theorem Tcp.arrive_slow_eq
         let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
         ok (fictionet_core.layer.Arrival.Done, self1)
       ) : Result ((fictionet_core.layer.Arrival (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError) (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
-  cases below with
-  | ProbeDue _ _ => rfl
-  | Upward up =>
-    cases up with
-    | Error _ _ => rfl
-    | Transport _ d =>
-      simp only [Tcp.arrive_slow, Tcp.take_with_mtu, ↓reduceIte, Tcp.take_with_ce]
-      congr 1
-      funext network
-      cases network with
-      | none => rfl
-      | some network =>
-        congr 1
-        funext link
-        obtain ⟨cast, unicast⟩ := link
-        simp only [uncurry_apply_pair]
-        split
-        · congr 1
-          funext syns
-          congr 1
-          funext ce
-          cases ce <;> rfl
-        · rfl
+  simp only [Tcp.arrive_slow, Tcp.take_with_mtu, ↓reduceIte, Tcp.take_with_ce,
+    Bool.false_eq_true, read_before_branch]
+
 
 end TcpEffect
