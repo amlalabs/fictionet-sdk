@@ -188,8 +188,10 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {L : List (HostEv Msg)}
       q ∈ (stateOf (pre ++ [c]) (total pre + c.own.length) (awaitsAt nm L)).tcbs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
     (ordinary : ∀ u, Entry.wire (.closed u .handOff) ∉ E ++ [last])
-    (noPacket : ∀ e ∈ E ++ [last], ∀ ev, e.event? = some ev →
-      (∀ x, ev ≠ .sent x) ∧ (∀ r, ev ≠ .received r))
+    (issChange : TcpLayerTopRecoverable.HandoffIssChange L cs nm c (endIncWith c E last))
+    (notStale : ∀ i r m, (entries c.log).length ≤ i →
+      (entries (endIncWith c E last).log)[i]? = some (.received r m) →
+      isTwSynDrop c.agreed (proj ((entries (endIncWith c E last).log).take i)) r = false)
     {offer : Nat → List (Option Bool)}
     (hokEnd : (endIncWith c E last).Ok cfgOf secret tolPpm cfg offer (hostHandedOff L cs nm c))
     (hok_new : c_new.Ok cfgOf secret tolPpm cfg)
@@ -251,13 +253,6 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {L : List (HostEv Msg)}
       (recordAt cs' (L.take i) n).listening = (recordAt cs (L.take i) n).listening ∧
       tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
     ⟨congrArg (·.listening) (hrecAt i n), tsForNewAt_eq_of_current_key (hcurr i n)⟩
-  have issChange : TcpLayerTopRecoverable.HandoffIssChange L cs nm c cE :=
-    TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
-      change (sndState c.agreed (extendMany c (Ez.map Ev.entry)).proto).iss = _
-      rw [proto_extendMany, sndState_append_nonTxRx]
-      intro ev member
-      obtain ⟨e, he, event⟩ := mem_proj_entries_map member
-      exact noPacket e he ev event)
   have handoffs := TcpLayerTopRecoverable.handOffsOk_append_extend_own hrules.handOffsOk complete
     ordinarySuffix hcs hcs'nm hcs'ne hlen
     (by rw [hcE, endIncWith_own_length]; omega) hcurr hrecAt issChange
@@ -265,16 +260,7 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {L : List (HostEv Msg)}
     (tail := Ez.map Ev.entry) hcs hcs'nm hown_new (hrec nm hnm).ownEvents rfl rfl rfl rfl rfl
     (hrec nm hnm).incOk hokEnd hok_new complete ordinarySuffix
     (fun i n _ _ _ _ _ => donorFrame i n) (fun i _ n _ => prefixFrame i n)
-    (fun i r more after read => by
-      have appended : entries cE.log = entries c.log ++ entries (Ez.map Ev.entry) := by
-        rw [hcE, endIncWith, extendMany_log, Uniq.entries_append]
-      rw [appended, List.getElem?_append_right after] at read
-      rcases mem_entries (List.mem_of_getElem? read) with member | ⟨_, _, _, wrong⟩
-      · obtain ⟨e, he, same⟩ := List.mem_map.mp member
-        have received := Ev.entry.inj same
-        subst e
-        exact False.elim ((noPacket (.received r more) he (.received r) rfl).2 r rfl)
-      · cases wrong)
+    notStale
   have htakeL : ∀ i, i ≤ L.length → (L ++ zs.map (HostEv.conn nm)).take i = L.take i :=
     fun i hi => List.take_append_of_le_length hi
   have hgetL : ∀ i, i < L.length → (L ++ zs.map (HostEv.conn nm))[i]? = L[i]? :=

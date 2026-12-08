@@ -68,17 +68,32 @@ theorem hostReads_append_reincarnate_entries {L : List (HostEv Msg)} {cs : Nat �
       (csEnd cs nm pre (endIncWith c E last) [c_new]) := by
   refine hostReads_append_reincarnate_entries_of_mid_tcbs hR hnm hcs hp E last ht entryTime
     entryTag entryNoOpen ?_ hpair_new hown_new hnot_end_new hfol hchoice entryOk htcb
-    complete ordinary entryNoPacket hokEnd hok_new hre
-  intro j hj q hq
-  refine tcbs_extendMany_sub pre c ((E.take j).map Ev.entry) (awaitsAt nm L) ?_ ?_ q
-    (by rwa [List.length_map, List.length_take, Nat.min_eq_left hj])
-  · intro e he
-    obtain ⟨e', he', rfl⟩ := List.mem_map.mp he
-    exact isOpen_eq_false_of_openCall
-      (entryNoOpen e' (List.mem_append_left _ (List.mem_of_mem_take he')))
-  · intro ev hev
-    obtain ⟨e, member, projected⟩ := mem_proj_entries_map hev
-    exact entryNoPacket e (List.mem_append_left _ (List.mem_of_mem_take member)) ev projected
+    complete ordinary ?_ ?_ hokEnd hok_new hre
+  · intro j hj q hq
+    refine tcbs_extendMany_sub pre c ((E.take j).map Ev.entry) (awaitsAt nm L) ?_ ?_ q
+      (by rwa [List.length_map, List.length_take, Nat.min_eq_left hj])
+    · intro e he
+      obtain ⟨e', he', rfl⟩ := List.mem_map.mp he
+      exact isOpen_eq_false_of_openCall
+        (entryNoOpen e' (List.mem_append_left _ (List.mem_of_mem_take he')))
+    · intro ev hev
+      obtain ⟨e, member, projected⟩ := mem_proj_entries_map hev
+      exact entryNoPacket e (List.mem_append_left _ (List.mem_of_mem_take member)) ev projected
+  · apply TcpLayerTopRecoverable.HandoffIssChange.of_eq
+    change (sndState c.agreed (extendMany c ((E ++ [last]).map Ev.entry)).proto).iss = _
+    rw [proto_extendMany, sndState_append_nonTxRx]
+    intro ev member
+    obtain ⟨e, he, event⟩ := mem_proj_entries_map member
+    exact entryNoPacket e he ev event
+  · intro i r m after read
+    have appended : entries (endIncWith c E last).log = entries c.log ++ entries ((E ++ [last]).map Ev.entry) := by
+      rw [endIncWith, extendMany_log, Uniq.entries_append]
+    rw [appended, List.getElem?_append_right after] at read
+    rcases mem_entries (List.mem_of_getElem? read) with member | ⟨_, _, _, wrong⟩
+    · obtain ⟨e, he, same⟩ := List.mem_map.mp member
+      obtain rfl := Ev.entry.inj same
+      exact False.elim ((entryNoPacket (.received r m) he (.received r) rfl).2 r rfl)
+    · cases wrong
 
 theorem hostReads_append_reincarnate {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
