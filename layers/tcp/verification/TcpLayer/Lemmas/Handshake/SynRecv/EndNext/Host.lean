@@ -16,10 +16,11 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.ClockFrame
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
-import TcpLayer.Lemmas.Handshake.SynRecv.HostReads
+import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
 import TcpLayer.Lemmas.Scoreboard
 
 /-! # A record's log ends and the next one starts: host reading, clock, queues
@@ -45,7 +46,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs
-open TcpLayerTopHandshakeSynRecvHostReads TcpLayerTopHandshakeHostLog
+open TcpLayerTopHandshakeHostLog
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -158,65 +159,136 @@ theorem endNext_holds (H : EndNextStep mem laws config key s s' cs l now at_ row
     rw [H.match0.phase_eq]; simp [rowPhase, H.syn_recv]
   simp [hnot_end, hph]
 
+open TcpLayerTopTimersTickReads (extendMany tickTag) in
+open TcpLayerTopTimersTickReturnReads (endIncWith hostReads_append_reincarnate_entries_of_mid_tcbs) in
 theorem endNext_hostReads (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hclk : ClockInv mem laws config.receive_bytes key s l) :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
       (endCs cs (slotRecordId at_ row) init inc x m d) := by
-  have hheld := endNext_holds H hR
-  have hnm := H.match0.in_names
-  set nm := slotRecordId at_ row with hnm_def
-  rw [endNext_toHostLog]
-  have hpair : pairOf inc.pair x = inc.pair := by
-    unfold pairOf
-    rw [H.fits.1, H.fits.2.1]
-  have hle_x : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ x.t := by
-    intro a ha ta hta
-    have h1 := hclk.host_time_le a ha ta hta
+  let nm := slotRecordId at_ row
+  let entry : Entry Msg := .received x m
+  have named := H.match0.in_names
+  have oldRecord := H.cs_nm
+  have oldReads := hR.1 nm named
+  have oldLength := TcpLayerTopRecoverable.subLog_length_last hR named oldRecord
+  have sameEnd : endIncWith inc [] entry = endInc inc x m := rfl
+  have endEntries : entries (endInc inc x m).log = entries inc.log ++ [entry] := by
+    change entries (inc.carried ++ (inc.own ++ [.entry entry])) = _
+    rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
+    rfl
+  have tuple : HasFourTuple row.state := by rw [H.syn_recv]; trivial
+  have phaseBefore : phase inc.agreed inc.proto = .synReceived := by
+    rw [H.match0.phase_eq]
+    simp [rowPhase, H.syn_recv]
+  have outsideTimeWait : timeWait inc.agreed inc.proto = false := by
+    have reading := (H.match0.state_sync tuple).1
+    rwa [H.syn_recv] at reading
+  have endedRead : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
+    obtain ⟨oldNet, oldNetwork, _, oldTrace⟩ :=
+      oldReads.incOk inc (by rw [oldRecord]; simp)
+    obtain ⟨net, network, events, trace⟩ := H.inc1_ok
+    have sameNet : oldNet = net := Option.some.inj (oldNetwork.symm.trans network)
+    subst oldNet
+    have notSent : ∀ tx more, entry ≠ .sent tx more := by
+      intro tx more equal
+      dsimp only [entry] at equal
+      cases equal
+    have offers := timestampOfferOkWith_snoc
+      (e := entry) (fun tx more equal => (notSent tx more equal).elim)
+      (fun rx more equal timing => by
+        rcases timing with wait | ⟨starts, _, _⟩
+        · rw [show proj (entries inc.log) = inc.proto from rfl, outsideTimeWait] at wait
+          cases wait
+        · rw [show proj (entries inc.log) = inc.proto from rfl, phaseBefore] at starts
+          cases starts) oldTrace.timestampOfferOk
+    have isn := oldTrace.isnClockDrivenOk.snoc_nonSend notSent
+    rw [← endEntries] at offers isn
+    exact ⟨net, network, events, (trace.replace_timestampOfferOk offers).replace_isnClockDrivenOk isn⟩
+  have timeBefore : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ x.t := by
+    intro e member t stamp
+    have bound := hclk.host_time_le e member t stamp
     rw [H.xt]
-    have h2 : ta ≤ (tcpHostForm config.receive_bytes key).latest l := by
-      rw [← hclk.clock_eq]; exact h1
-    exact Nat.le_trans h2 (Nat.le_max_right _ _)
-  refine hostReads_snoc_end_next hR nm ⟨some inc.pair, none, .entry (.received x m)⟩ init inc d
-    hnm H.cs_nm H.d_own H.follows H.d_pair H.d_not_ended
-    H.reopens ?_ H.inc1_ok H.d_ok ?_ (fun t la h => by cases h) ?_ ?_ (fun t l b r p h => by cases h)
-    H.to_end
-  · unfold TagOk Fits
-    refine ⟨fun q hq => (Option.some.inj hq).symm, fun _ => rfl, ?_, trivial⟩
-    intro lp rp la h
-    simp only [Ev.ends, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact H.fits
-  · simp only [EvOk]
-    refine ⟨.tcb inc.pair, by rw [hpair]; exact H.dispatch, hheld, fun _ h => by cases h⟩
-  · intro a ha ta tb hta htb
-    simp only [Ev.time, Entry.time, Option.some.injEq] at htb
-    rw [← htb]; exact hle_x a ha ta hta
-  · intro nm' p hne hp hp'
-    -- the next log's TCB, if any, is the record's pair
-    have hk : (subLog nm (toHostLog l)).length + 1 =
-        totalOwn (init ++ [endInc inc x m]) := by
-      have hrec := hR.1 nm hnm
-      rw [H.cs_nm] at hrec
-      have h0 : (subLog nm (toHostLog l)).length = totalOwn (init ++ [inc]) := by
-        have := congrArg List.length hrec.2.2.2.2.2.1
-        simpa [totalOwn] using this
-      rw [h0]
-      simp only [totalOwn_append, totalOwn_cons, totalOwn_nil, endInc, List.length_append,
-        List.length_singleton]
-      omega
-    have hcur : current (init ++ [endInc inc x m, d]) ((subLog nm (toHostLog l)).length + 1) =
-        some (d, d.carried ++ d.own.take 0) := by
-      have heq : init ++ [endInc inc x m, d] = (init ++ [endInc inc x m]) ++ [d] := by simp
-      rw [heq, hk, current_append_right _ [d] (by simp) (Nat.le_refl _), Nat.sub_self]
-      rfl
-    have hpd : p = inc.pair := by
-      rw [tcbs_stateOf_sub hcur p hp, H.d_pair]
-    subst hpd
-    have hu := hR.2.2.2.1 (toHostLog l).length nm' nm inc.pair hne
-    rw [List.take_length] at hu
-    exact hu hp' (by rw [hheld]; simp)
+    exact (hclk.clock_eq ▸ bound).trans (Nat.le_max_right _ _)
+  have heldBefore := endNext_holds H hR
+  have oldTcbs : (stateOf (init ++ [inc])
+      (TcpLayerTopRecoverable.total init + inc.own.length) (awaitsAt nm (toHostLog l))).tcbs = [inc.pair] := by
+    simpa only [recordAt, oldRecord, oldLength] using heldBefore
+  have nonprocess : x.d.action ≠ .process := by rw [H.act]; nofun
+  have notSilent : x.d.action ≠ .dropSilent := by rw [H.act]; nofun
+  have result := hostReads_append_reincarnate_entries_of_mid_tcbs
+    (c_new := d) (p := inc.pair) hR named oldRecord rfl [] entry timeBefore
+    (by intro e member; simp only [List.nil_append, List.mem_singleton] at member; subst e; rfl)
+    (by
+      intro e member
+      simp only [List.nil_append, List.mem_singleton] at member
+      subst e
+      unfold TagOk Fits tickTag
+      refine ⟨fun q shape => (Option.some.inj shape).symm, fun _ => rfl, ?_, trivial⟩
+      intro lp rp la shape
+      simp only [Ev.ends, Option.some.injEq, Prod.mk.injEq] at shape
+      obtain ⟨rfl, rfl, rfl⟩ := shape
+      exact H.fits)
+    (by intro e member; simp only [List.nil_append, List.mem_singleton] at member; subst e; rfl)
+    (by
+      intro j bound q member
+      have : j = 0 := Nat.eq_zero_of_le_zero bound
+      subst j
+      simpa only [List.take_zero, List.map_nil, extendMany, List.append_nil, Nat.add_zero] using member)
+    H.d_pair H.d_own H.d_not_ended (sameEnd.symm ▸ H.follows)
+    (by rw [sameEnd]; exact H.to_end)
+    (by
+      intro j tag atTag
+      have bound := (List.getElem?_eq_some_iff.mp atTag).1
+      have : j = 0 := by simpa only [List.nil_append, List.length_map, List.length_singleton,
+        Nat.lt_one_iff] using bound
+      subst j
+      simp only [List.nil_append, List.map_cons, List.map_nil, List.getElem?_cons_zero,
+        Option.some.injEq] at atTag
+      subst tag
+      simp only [List.take_zero, List.map_nil, List.append_nil, List.nil_append, sameEnd]
+      have oldCount : (subLog nm (toHostLog l)).length ≤
+          TcpLayerTopRecoverable.total init + inc.own.length := Nat.le_of_eq oldLength
+      have records := TcpLayerTopTimersTickReturnReads.recordAt_endIncWith_before
+        (next := d) oldRecord oldCount [] entry
+      have sameHeld : held (TcpLayerTopTimersTickReturnReads.csEnd cs nm init
+          (endIncWith inc [] entry) [d]) (toHostLog l) = held cs (toHostLog l) :=
+        held_eq_of_recordAt (fun n _ => records n)
+      have pair : pairOf inc.pair x = inc.pair := by unfold pairOf; rw [H.fits.1, H.fits.2.1]
+      rw [sameEnd] at records sameHeld
+      dsimp only [nm] at records sameHeld
+      simp only [EvOk, tickTag, entry]
+      rw [sameHeld, pair]
+      refine ⟨.tcb inc.pair, H.dispatch, ?_, fun _ impossible => by cases impossible⟩
+      change (recordAt _ (toHostLog l) (slotRecordId at_ row)).tcbs = [inc.pair]
+      rw [records, heldBefore])
+    (by
+      intro q member
+      rw [oldTcbs]
+      have currentNext := TcpLayerTopTimersTickShared.current_reincarnate_new inc d (.entry entry) init
+      have pair := tcbs_stateOf_sub currentNext q member
+      simpa only [List.mem_singleton, H.d_pair] using pair)
+    complete
+    (by intro t member; simp only [List.nil_append, List.mem_singleton, entry] at member; cases member)
+    (TcpLayerTopRecoverable.HandoffIssChange.of_eq (by
+      rw [sameEnd]
+      change (sndState inc.agreed (proj (entries (endInc inc x m).log))).iss = _
+      rw [endEntries, Uniq.proj_append]
+      change (sndState inc.agreed (inc.proto ++ [.received x])).iss = _
+      rw [TcpLayerTopDataArriveRfcCore.sndState_snoc_nonProcess _ _ _ nonprocess]))
+    (by
+      intro i rx more appended read
+      rw [sameEnd, endEntries, List.getElem?_append_right appended] at read
+      have equal := List.mem_singleton.mp (List.mem_of_getElem? read)
+      have received := (Entry.received.inj equal).1
+      subst rx
+      simp only [isTwSynDrop, notSilent, decide_false, Bool.and_false])
+    (sameEnd.symm ▸ endedRead) H.d_ok (sameEnd.symm ▸ H.reopens)
+  rw [endNext_toHostLog]
+  exact result
 
 /-! ## `ClockInv` -/
 
