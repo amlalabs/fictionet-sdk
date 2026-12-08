@@ -116,7 +116,10 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
     · intro i j s n x m _ _ hi; match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
     · intro i j x m z n y _ hi; match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
     · refine ⟨fun j z n hj => by match j with | 0 | 1 | 2 | _ + 3 => simp [tr] at hj,
-        fun i t0 hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩
+        fun i t0 hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
+        fun pe hpe => by
+          simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
+          rcases hpe with h | h | h <;> (rw [h]; trivial)⟩
     · intro i t0 c hc hi; match i with | 0 | 1 | 2 | _ + 3 => rcases hc with rfl | rfl <;> simp [tr] at hi
     · intro pe hpe; simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
       rcases hpe with h | h | h <;> (rw [h]; trivial)
@@ -145,7 +148,7 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
       | 2 =>
         simp only [tr, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
           Entry.wire.injEq, Event.closed.injEq] at hc
-        rcases hfin with rfl | rfl <;> exact absurd hc.2 (by decide)
+        rcases hfin with rfl | rfl | rfl <;> exact absurd hc.2 (by decide)
     -- UrgentReportOk, SendUrgentOk, WindowUpdateBackedOk
     · intro i x m hi; match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
     · intro pe hpe; simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
@@ -223,7 +226,7 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
       swap
       · intro i t hi
         match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
-      intro _ pe hpe
+      intro _ _ pe hpe
       simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
       rcases hpe with h | h | h <;> (rw [h]; trivial)
   refine ⟨htr, by rw [hproj]; exact hvft, ?_, ?_, ?_, ?_, ?_⟩
@@ -244,7 +247,7 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
     | 2 =>
       simp only [tr, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
         Entry.wire.injEq, Event.closed.injEq] at hi
-      rcases hfin with rfl | rfl <;> exact absurd hi.2 (by decide)
+      rcases hfin with rfl | rfl | rfl <;> exact absurd hi.2 (by decide)
   · intro h; simp [tr, Entry.closeCall] at h
   · intro _; exact hend
   · intro i t0 y hi; match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi

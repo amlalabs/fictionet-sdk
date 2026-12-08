@@ -323,7 +323,7 @@ theorem probeAnsBit_clear_reopen {B E : Type} (before after : conn.Conn B E)
   cases after.incarnation.probe_answered <;> cases before.incarnation.probe_answered <;> decide
 
 theorem sent_selected_fields {B E : Type}
-    (c self1 self2 self3 self4 self5 : conn.Conn B E) (next1 max1 : U64)
+    (c self1 self2 self3 self4 self5 : conn.Conn B E) (next1 max1 cwnd reduced : U64)
     (hs1_eq : self1 =
       { c with incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion, incarnation.send_cold := self1.incarnation.send_cold })
     (hs2_eq : self2 = { self1 with
@@ -337,6 +337,7 @@ theorem sent_selected_fields {B E : Type}
         incarnation.ack_owed := self5.incarnation.ack_owed, incarnation.last_ack_sent := self5.incarnation.last_ack_sent,
         incarnation.timers := { self4.incarnation.timers with ack := self5.incarnation.timers.ack },
         incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv,
+        incarnation.congestion.cwnd := cwnd, incarnation.ecn.reduced_until := reduced,
         incarnation.send_cold := { self4.incarnation.send_cold with
           first_syn_ack := self5.incarnation.send_cold.first_syn_ack } }) :
     self5.incarnation.state = self3.incarnation.state ∧ self5.incarnation.resend = self1.incarnation.resend ∧ self5.incarnation.send_cold.rxt = self1.incarnation.send_cold.rxt ∧

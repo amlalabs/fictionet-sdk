@@ -406,10 +406,13 @@ theorem owedReplies_snoc_tw {a : Agreed} {p : List Event} {x : Rx}
       | .rstClose => [.rst x.seg]
       | .process => if x.d.verdict == .outsideWindow then owedReplies a p ++ [.ack x.d.rcvNxt] else owedReplies a p
       | .dropSilent => owedReplies a p := by
+  have ordinary : passiveSynRetry a p x = false := by
+    simp [passiveSynRetry, relistens, hph,
+      show (Phase.synchronized == Phase.synReceived) = false from rfl]
   unfold owedReplies
   rw [withPrefix_snoc_tw, List.foldl_append, List.foldl_cons, List.foldl_nil]
   unfold TcpProtoSpec.owedStep demandedReply
-  cases ha : x.d.action <;> simp [ha, hph, settleOwed_of_phase]
+  cases ha : x.d.action <;> simp [ha, hph, ordinary, settleOwed_of_phase, queueDemand]
   cases x.d.verdict <;> simp
 
 theorem ended_snoc_tw_stay {p : List Event} {x : Rx}

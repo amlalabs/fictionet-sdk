@@ -579,7 +579,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       have hlost_eq : synLost inc'.proto = synLost inc.proto :=
         TcpLayerTopRowReads.synLost_congr hos_eq
           (by rw [hproto']; simp [rxs, List.filterMap_append, Event.rx?, ev])
-      rw [hlost_eq, hos_eq]
+      rw [hlost_eq]
       subst ha_shape
       exact ⟨⟨(hmss h0.mss_eq.symm).symm, h0.not_fast, h0.prev_loss_zero, cap.1⟩,
         fun hl => cap.2 (hl0 hl)⟩

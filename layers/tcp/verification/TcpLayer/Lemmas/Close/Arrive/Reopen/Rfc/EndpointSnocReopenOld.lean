@@ -460,7 +460,7 @@ theorem endpoint_reopen_new {Secret M : Type}
     simp [pendingAbort]
   have howed : owedReplies aNew [.received y] = [.synAck] := by
     simp [owedReplies, withPrefix, withPrefixAux, owedStep, hy_proc, demandedReply, phase,
-      established, peerSyn, rxs, ourSyns, txs]
+      established, peerSyn, rxs, ourSyns, txs, queueDemand_ordinary]
   have hy_verd : y.d.verdict = .accept := by
     rcases hrecv.2.2.2.1 with h1 | ⟨_, hmiss⟩
     · rw [h1]; unfold rxEffect; simp [peerSyn, rxs, hy_syn, hy_proc]
