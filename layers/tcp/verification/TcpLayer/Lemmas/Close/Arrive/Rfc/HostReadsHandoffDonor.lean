@@ -319,7 +319,7 @@ theorem handoff_pair_receipt
     simp [position, current, listenerOpened, Conn.log_eq]
   have empty : proj (entries waiting.log) = [] := quiet
   exact TcpLayerTopHandshakeSynRecvToListen.handoff_append_receipt
-    (previous := donorFinal) rx more different close rfl
+    (previous := donorFinal) (connection := listenerOpened) rx more different close rfl
     donorCurrent selection' rfl process fresh listenerCount nextEvent listenerCurrent
     (by rw [empty]; rfl) (by rw [empty]; rfl) passive suffix
 

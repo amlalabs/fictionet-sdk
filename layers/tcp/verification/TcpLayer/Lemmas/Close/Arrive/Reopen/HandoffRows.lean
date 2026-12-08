@@ -53,6 +53,68 @@ private theorem handoff_close_at_boundary
       subst tag
       cases closes
 
+/-- The final record map reads the donor's former sender state and the
+listener's original SYN at the same host offsets after the report. -/
+theorem handoff_reported_receipt
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
+      (toHostLog l) cs)
+    {donorPre listenerPre : List (Inc Msg)} {prevInc waiting : Inc Msg}
+    {bound : conn.Bound} {agreed : Agreed} (rx : Rx) (more : RecvMore)
+    (donorNamed : slotRecordId donor previous ∈ names (toHostLog l))
+    (listenerNamed : slotRecordId listener next ∈ names (toHostLog l))
+    (donorRecord : cs (slotRecordId donor previous) = donorPre ++ [prevInc])
+    (listenerRecord : cs (slotRecordId listener next) = listenerPre ++ [waiting])
+    (selection : firstMatchingListener cs (toHostLog l) prevInc.pair = some (slotRecordId listener next))
+    (quiet : waiting.proto = [])
+    (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
+    (passive : listens waiting.log = true)
+    (process : rx.d.action = .process)
+    (fresh : twSynMayReopen rx.d.timestampOffer prevInc.agreed prevInc.proto rx.seg = true) :
+    let close := closeTag (Message := Msg) rx.t .handOff
+    let receive : Tagged Msg := ⟨some prevInc.pair, none, .entry (.received rx more)⟩
+    let report := reportTag (Message := Msg) rx.t .closedNormally
+    let opened : Inc Msg := { waiting with
+      pair := prevInc.pair, agreed := agreed, own := waiting.own ++ [receive.ev] }
+    let donorFinal := extendMany prevInc [close.ev, report.ev]
+    HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next) cs after l lf
+      close receive report →
+    after (slotRecordId donor previous) = donorPre ++ [donorFinal] →
+    after (slotRecordId listener next) = listenerPre ++ [opened] →
+    ∃ receipt : HostHandoffAtOffset (toHostLog lf) after (slotRecordId listener accepted)
+      (total listenerPre) opened,
+      receipt.index = (toHostLog l).length ∧ receipt.previous.agreed = prevInc.agreed ∧
+        receipt.previousLog = prevInc.log := by
+  dsimp only
+  intro frame donorAfter listenerAfter
+  have different : slotRecordId donor previous ≠ slotRecordId listener next :=
+    TcpLayerTopFrameHost.other_id_ne (row := next) donor previous run.distinct.symm
+  have records : after = fun n =>
+      if n = slotRecordId listener next then listenerPre ++ [{ waiting with
+        pair := prevInc.pair, agreed := agreed, own := waiting.own ++ [.entry (.received rx more)] }]
+      else if n = slotRecordId donor previous then donorPre ++
+        [extendMany prevInc [(closeTag rx.t .handOff).ev, (reportTag rx.t .closedNormally).ev]]
+      else cs n := by
+    funext n
+    by_cases nl : n = slotRecordId listener next
+    · subst n
+      rw [if_pos rfl]
+      exact listenerAfter
+    · rw [if_neg nl]
+      by_cases nd : n = slotRecordId donor previous
+      · subst n
+        rw [if_pos rfl]
+        exact donorAfter
+      · rw [if_neg nd]
+        exact frame.other_records nd nl
+  rw [frame.log_append, records, AcceptedHandoff.listener_record_id mem run]
+  obtain ⟨receipt, boundary, donorRead, donorLog⟩ := handoff_pair_receipt (agreed := agreed)
+    rx more bound reads donorNamed listenerNamed donorRecord listenerRecord different selection quiet listenerEntries
+    passive process fresh [(reportTag rx.t .closedNormally).ev]
+    [.conn (slotRecordId donor previous) (reportTag rx.t .closedNormally)]
+  exact ⟨receipt, boundary, donorRead ▸ rfl, donorLog⟩
+
 /-- The paired writes carry the earlier inherited sequence floors and install
 the selected donor's floor on the newly accepted listener. -/
 theorem handoff_floor_after
