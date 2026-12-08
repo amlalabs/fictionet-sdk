@@ -128,33 +128,10 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (ht_eff : t = eff.val)
     (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
     (timestampOffer : Bool := false) :
-    let rx : Rx :=
-      { t := t
-        arrival := arr.arrival
-        bytes := tcpOcts bytes.val
-        d :=
-          { action := .process
-            verdict := .accept
-            inWindow := true
-            invalidate := false
-            queued := []
-            rttSampleTicks := none
-            tsVal := decoded.options.timestamps.map (fun ts => UInt32.ofNat ts.value.val)
-            rstEcho := none
-            ceHonored := false
-            rcvNxt := 0
-            rcvWnd := 0
-            timestampOffer := timestampOffer } }
+    let rx := listenSynRx t arr.arrival bytes decoded timestampOffer
     let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
     let net' : TcpProtoSpec.Network := netSwap (netOf net)
-    let agreed' : Agreed :=
-      { sendMss := match decoded.options.mss with
-          | none => defaultSendMss net'.version
-          | some m => m.val
-        rcvShift := row'.agreed.receive_shift.val
-        sndShift := row'.agreed.send_shift.val
-        tsOk := match row'.agreed.stamps with | .On => true | .Off => false
-        pawsEnabled := true }
+    let agreed' := listenSynAgreed row' net' decoded
     let inc' : Inc Msg :=
       { inc with
         pair := arr.pair

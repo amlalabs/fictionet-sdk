@@ -155,6 +155,40 @@ theorem settings_snoc_received {M : Type} (cfg : EndpointConfig) (tr : List (Ent
     by simp only [ttlNow, settingsNow, settings, lastCall_append_received],
     by rw [openedPassively, openedPassively, lastCall_append_received]⟩
 
+/-- The single receive appended by a listener accepting an initial SYN. -/
+abbrev listenSynRx (time : Nat) (arrival : Arrival) (bytes : Slice U8)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (timestampOffer : Bool) : Rx :=
+  { t := time, arrival := arrival, bytes := tcpOcts bytes.val
+    d := { action := .process, verdict := .accept, inWindow := true, invalidate := false,
+      queued := [], rttSampleTicks := none,
+      tsVal := decoded.options.timestamps.map (fun ts => UInt32.ofNat ts.value.val),
+      rstEcho := none, ceHonored := false, rcvNxt := 0, rcvWnd := 0,
+      timestampOffer := timestampOffer } }
+
+/-- The settings agreed by the ordinary native listener acceptance. -/
+abbrev listenSynAgreed {B E : Type} (row : conn.Conn B E) (network : TcpProtoSpec.Network)
+    (decoded : fictionet_proto_tcp.segment.Decoded) : Agreed :=
+  { sendMss := match decoded.options.mss with
+      | none => defaultSendMss network.version
+      | some m => m.val
+    rcvShift := row.agreed.receive_shift.val
+    sndShift := row.agreed.send_shift.val
+    tsOk := match row.agreed.stamps with | .On => true | .Off => false
+    pawsEnabled := true }
+
+/-- The listener receives the SYN under its destination and source sockets. -/
+theorem listen_syn_receive_tag {rx : Rx} {more : RecvMore} {pair : Lookup.Pair AddressesRoutes.Address}
+    (localPort : rx.seg.header.dstPort = pair.localSocket.port)
+    (remotePort : rx.seg.header.srcPort = pair.remoteSocket.port)
+    (localAddress : more.localAddress = pair.localSocket.address) :
+    TagOk pair (⟨some pair, none, .entry (.received rx more)⟩ : Tagged Msg) := by
+  unfold TagOk Fits
+  refine ⟨fun q named => (Option.some.inj named).symm, fun _ => rfl, ?_, trivial⟩
+  intro lp rp la address
+  simp only [Ev.ends, localPort, remotePort, localAddress, Option.some.injEq, Prod.mk.injEq] at address
+  obtain ⟨rfl, rfl, rfl⟩ := address
+  exact ⟨rfl, rfl, rfl⟩
+
 /-- The current listener's own tags are unaddressed, as recorded in its host history. -/
 theorem listen_clean_of_history {M B E R O Secret : Type} {mem : memory.Memory M B E R O}
     {laws : TcpStorageLaws mem} {cfgOf : Secret → LocalConfig} {secret : Secret}

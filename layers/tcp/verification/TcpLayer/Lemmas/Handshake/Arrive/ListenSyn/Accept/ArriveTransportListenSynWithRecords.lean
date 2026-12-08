@@ -220,20 +220,10 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
-  let rx : Rx :=
-    { t := t, arrival := arr.arrival, bytes := tcpOcts bytes.val,
-      d := { action := .process, verdict := .accept, inWindow := true, invalidate := false,
-             queued := [], rttSampleTicks := none,
-             tsVal := decoded.options.timestamps.map (fun ts => UInt32.ofNat ts.value.val),
-             rstEcho := none, ceHonored := false, rcvNxt := 0, rcvWnd := 0 } }
+  let rx := listenSynRx t arr.arrival bytes decoded false
   let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
   let net' : TcpProtoSpec.Network := netSwap (netOf net)
-  let agreed' : Agreed :=
-    { sendMss := match decoded.options.mss with | none => defaultSendMss net'.version | some m => m.val
-      rcvShift := row'.agreed.receive_shift.val
-      sndShift := row'.agreed.send_shift.val
-      tsOk := match row'.agreed.stamps with | .On => true | .Off => false
-      pawsEnabled := true }
+  let agreed' := listenSynAgreed row' net' decoded
   let inc' : Inc Msg := { inc with pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }
   let nm := slotRecordId at_ row
   let he : HostEv Msg := .conn nm ⟨some pair', none, .entry (.received rx more)⟩
@@ -267,25 +257,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       rfl rfl hsegIn_loc hsegIn_opts hsourceMatch hseg_hdr hdisc_false hnotGroup hrst hack hsyn hfin hbelow_eq hinc'_ok
       finalOwed finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalSelected finalOther
       rowFacts.state rowFacts.generation rowFacts.now_eq rowFacts.reset rowFacts.reports rowFacts.notDeferred rowFacts.noAdvice
-      (by
-        obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-          -, -, -, -, -, -, -, -, -, -, -, -, -, -, hr'_hold, -⟩ :=
-          accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-            (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
-            decoded.options.sack_permitted sg ends eff hlis hacc
-        exact hr'_hold)
-      (by
-        obtain ⟨c', hc, -⟩ := TcpLayerTopHandshakeConnOps.accept_syn_full_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) { row with now := eff } decoded.options.mss decoded.options.window_scale
-          decoded.options.sack_permitted sg ends eff
-        have same : c' = row' := by
-          have := hc.1.symm.trans hacc
-          simpa using this
-        subst same
-        exact hc.2.2.2.2.2.2.2.2.2.2.1)
+      rowFacts.ecnHoldOff rowFacts.issued
   -- Helper lemmas for `RowsInv`, `NotBeforeInv`, `DueInv` on `s2`
   have ⟨n_s, hn_s, hlt_s, _⟩ := hslot
   have hslot2_cases : ∀ j rj, SlotSome mem s2 j rj ↔

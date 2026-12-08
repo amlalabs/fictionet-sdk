@@ -241,12 +241,10 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [hrx_arr]; exact hack, by rw [hrx_arr]; exact hsyn,
         Or.inr (by rw [hrx_arr]; exact hfin)⟩
   have htag : TagOk pair' (⟨some pair', none, .entry (.received rx more)⟩ : Tagged Msg) := by
-    unfold TagOk Fits
-    refine ⟨fun q hq => (Option.some.inj hq).symm, fun _ => rfl, ?_, trivial⟩
-    intro lp rp la h
-    simp only [Ev.ends, Rx.seg, hrx_arr, hseg_hdr, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl, rfl⟩ := h
-    exact ⟨rfl, rfl, by simp [pair', hmore_loc]⟩
+    apply listen_syn_receive_tag
+    · simp only [Rx.seg, hrx_arr, hseg_hdr, pair']
+    · simp only [Rx.seg, hrx_arr, hseg_hdr, pair']
+    · simp only [pair', hmore_loc]
   have huniq_tcb0 : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs0 (toHostLog l) nm').tcbs := by
     intro nm' _ hmem
     by_cases hnm' : nm' ∈ names (toHostLog l)
