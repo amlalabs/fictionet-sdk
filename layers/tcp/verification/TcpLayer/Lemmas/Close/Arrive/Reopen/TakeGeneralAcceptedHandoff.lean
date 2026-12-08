@@ -7,6 +7,8 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.LastRecordsAcceptSyn
@@ -283,6 +285,45 @@ variable {host final : Tcp M B E R O} {donor listener : Usize}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
   {cs afterDonor after : Nat → List (Inc Msg)}
   {l ld lf : List (CallsEv Msg)}
+
+/-- Inheriting the floor changes the cold mask and leaves the ordinary
+accepted listener's row clauses intact. -/
+theorem AcceptedHandoff.listener_clauses
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    (ordinary : RowClauses laws config key prepared) :
+    RowClauses laws config key accepted := by
+  let inheriting := { prepared with reopen := { from_tw := true, prev_max := previous.incarnation.send.max } }
+  obtain ⟨mask, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ inheriting accepted run.listener_refresh
+  have refresh := run.listener_refresh.trans (congrArg Result.ok shape)
+  rw [shape]
+  exact ordinary.of_cold (TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound
+    _ _ _ _ inheriting mask refresh) rfl
+
+/-- The floor and cold-mask update preserves the ordinary listener's buffer,
+timer and connected-slot bounds and carries its record match. -/
+theorem AcceptedHandoff.listener_slot_wf
+    (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
+      previous next closed prepared accepted)
+    {last : Option (Inc Msg)} {nm : Nat}
+    (ordinary : RowSlotWf laws config last lf nm prepared) :
+    RowSlotWf laws config last lf nm accepted := by
+  obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ accepted run.listener_refresh
+  have liftMatch : LastIncMatched laws last lf nm prepared → LastIncMatched laws last lf nm accepted := by
+    rintro ⟨inc, records, matched, positive⟩
+    exact ⟨inc, records, AcceptedHandoff.listener_match mem run matched,
+      by rw [shape]; exact positive⟩
+  have notClosed : accepted.state ≠ .Closed := by rw [run.listener_state]; nofun
+  have notListen : accepted.state ≠ .Listen := by rw [run.listener_state]; nofun
+  refine ordinary.frame (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
+    (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape]) (by rw [shape])
+    (by rw [shape]) (by rw [shape]) (by rw [shape])
+    (fun h => (notClosed h).elim) (fun h => (notListen h).elim) ?_
+  intro connected
+  have before := ordinary.connected (by rw [shape] at connected; exact connected)
+  have matches := liftMatch before.matched
+  rw [shape] at matches ⊢
+  exact { before with matched := matches }
 
 /-- Either native write leaves every other occupied slot at its original index. -/
 theorem AcceptedHandoff.slot_other_before

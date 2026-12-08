@@ -22,7 +22,7 @@ set_option autoImplicit false
 namespace TcpProtoSpec
 theorem ourFinAcked_eq (a : Agreed) (tr : List Event) :
     ourFinAcked a tr = ((ourFinSeq tr).any fun fin => lt32 fin (sndState a tr).una) := by
-  cases ourFinSeq tr <;> rfl
+  cases sent : ourFinSeq tr <;> simp [ourFinAcked, sent]
 
 theorem timeWait_eq (a : Agreed) (tr : List Event) :
     timeWait a tr = (activeClose a tr && ourFinAcked a tr && (peerFinSeq a tr).isSome) := rfl
