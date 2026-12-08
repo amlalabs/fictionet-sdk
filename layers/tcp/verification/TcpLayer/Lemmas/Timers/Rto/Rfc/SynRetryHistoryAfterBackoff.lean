@@ -434,7 +434,8 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
     (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hvalid_cwnd : emitCwndRed = true →
@@ -449,7 +450,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         n ≤ retransmissionTimeouts a (tr ++ [.timerExpired t]) y ∧
         probesAnswered a (proj tr) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened ∧
+      (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened offer handed ∧
     NoPendingEndpointObligations cfg a
       (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened ∧
     NotInRxOrLossReaction
@@ -469,7 +470,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   set tr1 := tr ++ [.timerExpired t]
   set tr2 := tr1 ++ optCongEntry t emitCong
   have hstep2 :
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed ∧
       NoPendingEndpointObligations cfg a tr2 reopened ∧
       NotInRxOrLossReaction tr2 ∧
       (∀ y ∈ tr2, y.time ≤ t) ∧
@@ -509,7 +510,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   -- Step 3: optionally append `.wire (.cwndReduced t)`.
   set tr3 := tr2 ++ (if emitCwndRed then [.wire (.cwndReduced t)] else [])
   have hstep3 :
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed ∧
       NoPendingEndpointObligations cfg a tr3 reopened ∧
       NotInRxOrLossReaction tr3 ∧
       (∀ y ∈ tr3, y.time ≤ t) ∧
@@ -538,7 +539,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   -- Step 4: optionally append `.negativeAdvice t`.
   set tr4 := tr3 ++ (if emitNegAdv then [.negativeAdvice t] else [])
   have hstep4 :
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr4 reopened ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr4 reopened offer handed ∧
       NoPendingEndpointObligations cfg a tr4 reopened ∧
       NotInRxOrLossReaction tr4 ∧
       (∀ y ∈ tr4, y.time ≤ t) ∧
