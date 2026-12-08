@@ -435,8 +435,8 @@ theorem idleRestart_step
           (s.clock.val : Rat) := by exact_mod_cast hgap
       push_cast at hq1
       linarith
-  obtain ⟨hR', hok', hno', hproto'⟩ := hostReads_append_idleRestart cv hR hrm.in_names hcs_eq
-    hRel.clock_inv.host_time_le hrm.not_ended hstep hrm.no_pending_obl
+  obtain ⟨hR', hno', hproto'⟩ := hostReads_append_idleRestart cv hR hrm.in_names hcs_eq
+    hRel.clock_inv.host_time_le hRows.handOffs_complete hrm.not_ended hstep hrm.no_pending_obl
   have hno_raw : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [eIdle]) inc.start.isReopened := by
     have hent : entries (Inc.appendOwn inc [Ev.entry eIdle]).log = entries inc.log ++ [eIdle] := by

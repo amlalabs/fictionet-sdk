@@ -140,6 +140,7 @@ theorem hostReads_append_idleRestart
     (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs)
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (times : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (live : ended inc.proto = false)
     (hstep : IdleRestartStepOk tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv)
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened) :
@@ -148,12 +149,11 @@ theorem hostReads_append_idleRestart
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
     HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog (l ++ esIdle))
       (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry eIdle]) ∧
-    inc'.Ok cfgOf secret 0 tcpEndpointConfig ∧
     NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
     inc'.proto = inc.proto := by
   dsimp only
   have hmem : inc ∈ cs nm := by rw [last]; simp
-  obtain ⟨net, hnet, hown, htrace⟩ := (reads.1 nm named).2.2.2.2.2.2.2.2 inc hmem
+  obtain ⟨net, hnet, hown, htrace⟩ := (reads.1 nm named).incOk inc hmem
   have ht_entries : ∀ y ∈ entries inc.log, y.time ≤ t :=
     entries_time_le_of_ev_time_le inc.log
       (TcpLayerTopTimersTickShared.ev_time_le_of_recReads (reads.1 nm named)
@@ -172,7 +172,8 @@ theorem hostReads_append_idleRestart
     rw [show inc.toConn.log = inc.log from rfl]
     rw [hlog]
     simp [proj, List.filterMap_append, Entry.event?]
-  have hok' : (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).Ok cfgOf secret 0 tcpEndpointConfig := by
+  have okBefore : (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).Ok cfgOf secret 0 tcpEndpointConfig
+      (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, ?_, ?_⟩
     · intro ev hev
       change ev ∈ inc.own ++ [Ev.entry (.idleRestart t cv)] at hev
@@ -189,7 +190,7 @@ theorem hostReads_append_idleRestart
       TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair [.idleRestart t cv]
     rw [hcl]
     refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens reads named last rfl
-      [.idleRestart t cv] times ?_ ?_ ?_ ?_ hok'
+      [.idleRestart t cv] times ?_ ?_ ?_ ?_ complete ?_ okBefore
     · intro e he; obtain rfl := List.mem_singleton.mp he; rfl
     · intro e he; obtain rfl := List.mem_singleton.mp he; trivial
     · intro t0 hmem'; obtain h := List.mem_singleton.mp hmem'; cases h
@@ -197,7 +198,10 @@ theorem hostReads_append_idleRestart
       change ended (Inc.appendOwn inc [Ev.entry (.idleRestart t cv)]).proto = true at hend
       rw [hproto, live] at hend
       cases hend
-  exact ⟨hreads', hok', by rw [hlog]; exact hno', hproto⟩
+    · intro u member
+      have impossible := List.mem_singleton.mp member
+      cases impossible
+  exact ⟨hreads', by rw [hlog]; exact hno', hproto⟩
 
 end EndpointTracePreservation
 

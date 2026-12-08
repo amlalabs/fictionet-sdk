@@ -37,13 +37,14 @@ section EndpointTracePreservation
 
 theorem endpointTraceUntimed_snoc_idleRestart
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (cv : CongestionVars)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hrestart : IdleRestartStepOk cfg.rto a tr t cv) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.idleRestart t cv]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.idleRestart t cv]) reopened offer handed ∧
     NoPendingEndpointObligations cfg a (tr ++ [.idleRestart t cv]) reopened := by
   let e : Entry M := .idleRestart t cv
   let tr' : List (Entry M) := tr ++ [e]
@@ -773,7 +774,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
             by rwa [List.getElem?_append_left (by omega)], hc,
             by rwa [List.take_append_of_le_length (by omega)],
             by rwa [List.take_append_of_le_length (by omega)]⟩
-    · exact timestampOfferOk_snoc (fun x m same => (hne_sent x m same).elim)
+    · exact timestampOfferOkWith_snoc (fun x m same => (hne_sent x m same).elim)
         (fun x m same => (hne_recv x m same).elim) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv
     · exact ⟨hIsn.1.snoc_nonSend hne_sent, hIsn.2.snoc (fun _ same => nomatch same)⟩
