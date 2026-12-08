@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Data.General.Go.Host.Take.TakeGeneralGoRow
 import TcpLayer.Lemmas.Data.General.Go.Idle
 import TcpLayer.Lemmas.Data.General.Go.Keep.GoSliceKeep
 import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Data.General.Go.Adv.Tail
 import TcpLayer.Lemmas.Data.General.Go.Out
 import TcpLayer.Lemmas.Data.General.Go.React.GoStepSliceReact
 import TcpLayer.Lemmas.Data.General.Go.React.SameAckTailKarn
@@ -172,7 +173,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
     -- the fields of the processed row's match other than `ts_sync`, `ack_timer_unacked`
     -- and `snd_sync`
-    (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
+    (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync → f ≠ .orphan_release →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- at SND.UNA = ISS (the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left), `snd_sync` of the
     -- processed row against the log with the arrival alone
@@ -337,6 +338,13 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin
       hgeometry hfin hverd hnoadv hbytes o_kam o_utm o_iff o_os
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, view, _⟩ :=
+    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws)
+      env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega)
+      hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+  obtain ⟨owner, releaseHistory⟩ := TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack
+    env hmatch0 hft hgo view (l' := l') (nm' := slotRecordId at_ c')
+    (inc' := inc') (by rw [hinc', TcpLayerTopDataGeneralGoLog.procInc_entries])
   have hiss_max : c.send.iss.val < c.send.max.val :=
     TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
       (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest) (by rw [hcs_nm]; simp) hmatch0
@@ -553,7 +561,10 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
               simp only [Fld.logReads, List.mem_cons, List.not_mem_nil, or_false] at ho
               rcases ho with rfl | rfl <;> decide))
             hsnd1
-        · exact hfields f hf1 hf2 hf3
+        · by_cases released : f = .orphan_release
+          · subst f
+            exact releaseHistory
+          · exact hfields f hf1 hf2 hf3 released
   have h_est_recv_fin := (TcpLayerTopDataGeneralGoHost.go_slice_slot_wf (config := config) (key := key) hRows hslot hmatch0
     env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes
     hdata samp hsamp l' inc').1
@@ -601,8 +612,13 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     persist_floor := t1
     persist_at_una := t2.clock_mono hclk
     time_wait_exact := t3
-    time_wait_only := fun _ => by
-      obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
+    time_wait_only := fun inactive => by
+      have oldInactive : ClosingTimerInactive c := by
+        rcases inactive with ⟨notTw, notArm⟩
+        rw [h'st] at notTw notArm
+        rw [owner] at notArm
+        exact ⟨notTw, notArm⟩
+      obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot oldInactive
       exact ⟨h'tw.trans a, h'twf.trans b⟩
     user_timeout_valid := hidle_cl.1
     idle_positive_and_eligible := hidle_cl.2.1
@@ -782,7 +798,7 @@ theorem take_general_go_slice_react
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
-      f ≠ .early_last_newest →
+      f ≠ .early_last_newest → f ≠ .orphan_release →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
@@ -944,8 +960,8 @@ theorem take_general_go_slice_react
       rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)) := by
     rw [hl']; simp
   have hmatch_fields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
-    intro f hts hack_timer hsnd
+      f ≠ .orphan_release → f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+    intro f hts hack_timer hsnd _
     by_cases ho : f = .no_pending_obl
     · subst f
       exact hnp'
@@ -1032,7 +1048,7 @@ theorem take_general_go_slice_react
   have rtoRange := go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
     timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes oldSynAcked (hNB.rtt_min_floor at_ c hslot).2 oldRtoFloor oldRtoCap
-  obtain ⟨persist, persistWake, -, -, state, nowEq, configEq⟩ :=
+  obtain ⟨persist, persistWake, -, state, nowEq, configEq⟩ :=
     go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
       timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
       (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes s.clock (hNB.persist_at_una at_ c inc hactive)

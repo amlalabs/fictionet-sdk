@@ -172,7 +172,7 @@ theorem closeOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (t : Nat)
   cases c <;> simp only [CloseOk, abortMayRst_false a h, abortMayRst_false a' h,
     pendingAbort_agreed a a' h, timeWait_false a h, timeWait_false a' h,
     lastAck_false a h, lastAck_false a' h, ourFinAcked_agreed a a' h,
-    twAnchor_agreed a a' h, phase_agreed a a' h,
+    twAnchor_agreed a a' h, phase_agreed a a' h, finWait2_agreed a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p]
 
 /-- One entry's rules, read with any `Agreed`, when no received segment up to

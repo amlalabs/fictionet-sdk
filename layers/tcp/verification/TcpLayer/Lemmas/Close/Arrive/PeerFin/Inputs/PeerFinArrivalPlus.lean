@@ -328,9 +328,8 @@ theorem peerFin_arrival_quiet_plus
   have hfind1 : Tcp.find_for mem { s1 with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     TcpLayerTopDataTake.find_for_congr mem s { s1 with clock := now1 } net _ _ hsame.1 hsame.2 _ hfind
-  have htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true) := by
-    rw [(hNb0.time_wait_only i row hslot (open_data_state_ne openRow).2.1).2]
-    exact fun h => Bool.false_ne_true h.2
+  have htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true) :=
+    fun far => Nat.lt_irrefl _ (far.1 ▸ (show now1.val < seq.FAR.val from rel1.clock_inv.clock_lt_far))
   have hadvice : (row.retrans.negative_advice_owed || s.advice_owed) = s.advice_owed := by
     cases he : s.advice_owed with
     | false => rw [rel.host_queue.advice_owed_sound he i row hslot]; rfl
@@ -397,7 +396,7 @@ theorem peerFin_arrival_quiet_plus
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 hcnt_bound
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => absurd ht Bool.false_ne_true)
     have hwf := hRows.slot_wf i row0 hslot1b
     have hnr : row0.reset = conn.Reset.None := hRows.live_no_reset i row0 hslot1b (open_data_state_ne openRow).1
@@ -460,7 +459,7 @@ theorem peerFin_arrival_quiet_plus
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 hcnt_bound
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => (hthrottle ht).2.2)
     have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn row0 = true := by
       intro hst

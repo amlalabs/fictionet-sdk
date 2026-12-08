@@ -166,7 +166,7 @@ theorem challengeTriple_bumped_of_rowReads
     row.incarnation.challenge.count.val ≤
       challengeCountSince (tcpLocalConfigOf rb key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val :=
-  ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+  ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
     challengeCount_of_rowReads rb key reads four⟩
 
 /-- Extract `RowReads row inc` from `RowsInvPlus` for an occupied slot and its
@@ -371,7 +371,7 @@ theorem time_wait_challenge_of_challengeCountFour
           row.incarnation.challenge.window_ms.val := by
   intro i row _ _ htw _ inc act
   have four : HasFourTuple row.state := by rw [htw]; trivial
-  exact ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2,
+  exact ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2.1,
     hcnt l (slotRecordId i row) row inc four act.2.2.2⟩
 
 /-- Discharge `time_wait_challenge` on any witness `cs` carrying `RecordsInv laws s cs`. -/
@@ -427,7 +427,7 @@ theorem close_quiet_challenge_of_challengeCountFour
   intro L nm inc hm
   have four : HasFourTuple ({ row with now := arrivalClock s now } : conn.Conn Bf Rn).state :=
     hasFourTuple_of_closingOrLastAck state
-  exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+  exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
     hcnt L nm { row with now := arrivalClock s now } inc four hm⟩
 
 /-- Discharge the `challenge` callback of `close_quiet` / `close_arrival_quiet`
@@ -470,7 +470,7 @@ theorem close_arrival_due_challenge_of_challengeCountFour
   have four1 : HasFourTuple row1.state := by
     rw [kept row1 hrun1]
     exact hasFourTuple_of_closingOrLastAck state
-  exact ⟨hm1.settings_reads.2.1, hm1.settings_reads.2.2,
+  exact ⟨hm1.settings_reads.2.1, hm1.settings_reads.2.2.1,
     hcnt L nm row1 inc four1 hm1⟩
 
 /-- Discharge the `challenge` callback of `close_arrival_due` / `close_arrival_due_full`
@@ -521,7 +521,7 @@ theorem peerFin_challenge_of_challengeCountFour
   intro L nm inc hm
   have four : HasFourTuple ({ row with now := arrivalClock s now } : conn.Conn Bf Rn).state :=
     hasFourTuple_of_openDataState openRow
-  exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+  exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
     hcnt L nm { row with now := arrivalClock s now } inc four hm⟩
 
 /-- Discharge the `challenge` callback of `peerFin_arrival_quiet` / `peerFin_arrival`
@@ -575,7 +575,7 @@ theorem synRecv_hchallenge_of_challengeCountFour
         row.incarnation.challenge.window_ms.val := by
   intro inc hm
   have four : HasFourTuple row.state := by rw [hsr]; trivial
-  exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+  exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
     hcnt l (slotRecordId at_ row) row inc four hm⟩
 
 /-- Discharge `synRecv_dispatch`'s `hchallenge` from `RowReadsFour`. -/
@@ -621,7 +621,7 @@ theorem synRecvDue_twChallenge_of_challengeCountFour
         current.incarnation.challenge.window_ms.val := by
   intro after l' slot current _ inc _ hact htw
   have four : HasFourTuple current.state := by rw [htw]; trivial
-  exact ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
+  exact ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2.1,
     hcnt l' (slotRecordId slot current) current inc four hact.2.2.2⟩
 
 /-- Discharge `SynRecvDueInputs.twChallenge` on any post-tick witness `cs'` carrying
@@ -669,7 +669,7 @@ theorem synRecvDue_hchallenge_of_challengeCountFour
         current.incarnation.challenge.window_ms.val := by
   intro after l' slot current inc _ _ hsr hm
   have four : HasFourTuple current.state := by rw [hsr]; trivial
-  exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+  exact ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
     hcnt l' (slotRecordId slot current) current inc four hm⟩
 
 /-- Discharge `SynRecvDueInputs.hchallenge` on the active incarnation in `cs'` from

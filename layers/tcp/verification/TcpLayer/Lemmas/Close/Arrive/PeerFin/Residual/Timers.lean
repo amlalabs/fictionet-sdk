@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
 import TcpLayer.Lemmas.OpenGo.Settle
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
@@ -135,7 +136,8 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (c2.timers.persist ≠ seq.FAR →
       ∃ t_arm, t_arm ≤ c.now.val ∧ min (t_arm + 1) seq.FAR.val ≤ c2.timers.persist.val) ∧
     PersistWake s'.clock c2 ∧
-    c2.timers.time_wait = seq.FAR ∧ c2.incarnation.tw_at_far = false ∧
+    ((c2.state ≠ .FinWait2 ∨ c2.orphaned = false) →
+      c2.timers.time_wait = seq.FAR ∧ c2.incarnation.tw_at_far = false) ∧
     c2.timers.ack = c.timers.ack ∧
     (c2.timers.wake.val = min c2.timers.retransmit.val
       (min c2.timers.ack.val (min c2.timers.time_wait.val
@@ -193,7 +195,6 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   have hlh2 := inRangeFacts.last_heard_kept
   have hkaf2 := inRangeFacts.keep_alive_from_kept
   have hfa_tot := inRangeFacts.fin_transition
-  obtain ⟨old_tw, old_far⟩ := hNB.time_wait_only at_ c hslot hntw
   -- Handle `FinWait2` directly via `arrive_ack_with_sync_total_detail_spec` (`¬ c.send.una < ack`!).
   by_cases hfw2 : c.state = .FinWait2
   · have hns1 : c.state ≠ .FinWait1 := by rw [hfw2]; intro h; cases h
@@ -209,7 +210,19 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
         | _ => false) (fun h => (hfa_tot.1 h).2.2.2.2.2.2)
         (fun h => ((hfa_tot.2 h).2.2.2 hns1 hns2 hns3).2.2.2.2.2.2)
     have hack2 : c2.timers.ack = c.timers.ack := hAck_tot hns2 hns3
-    obtain ⟨htw2, htwf2, hwake2⟩ := hTw_tot hns2 hns3
+    obtain ⟨timerKept, hwake2⟩ := hTw_tot hns2 hns3
+    obtain ⟨htw2, htwf2⟩ := timerKept (Or.inl hns1)
+    have state2 : c2.state = .FinWait2 := by
+      refine bool_cases (b := match c.send.fin with
+        | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
+        | _ => false) (fun h => (hfa_tot.1 h).2.1.trans hfw2) (fun h => ?_)
+      exact ((hfa_tot.2 h).2.2.2 hns1 hns2 hns3).2.1.trans hfw2
+    have owner := (TcpLayerTopOpenGoRowRecords.ack_go_release_frame env hgo).1
+    have inactiveTimer (inactive : c2.state ≠ .FinWait2 ∨ c2.orphaned = false) :
+        c2.timers.time_wait = seq.FAR ∧ c2.incarnation.tw_at_far = false := by
+      have oldInactive := hNB.time_wait_only at_ c hslot
+        ⟨hntw, Or.inr (owner ▸ inactive.resolve_left (fun h => h state2))⟩
+      exact ⟨htw2.trans oldInactive.1, htwf2.trans oldInactive.2⟩
     have hus2_le : c2.retrans.una_since.val ≤ c.now.val := by
       rcases hus2 with h | h <;> rw [show c2.retrans.una_since = _ from congrArg Prod.fst h]
       exact o_us
@@ -222,7 +235,7 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       · rw [h]; exact o_ps
       · exact Or.inl h
     refine ⟨hcms2, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
-      ?rtoFw2, ?persFw2, ?persWFw2, htw2.trans old_tw, htwf2.trans old_far, hack2, hwake2,
+      ?rtoFw2, ?persFw2, ?persWFw2, inactiveTimer, hack2, hwake2,
       ?idleOffFw2, by rw [hrtt2]; exact o_rlo, by rw [hrtt2]; exact o_rhi,
       hus2_le, hos2_le, hps2_le,
       ?fromTwFw2, by rw [hiss2, huna2]; simp [hnadv]; exact env.iss_le_una⟩
@@ -271,19 +284,20 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   rw [hgo] at hrun3
   obtain ⟨hs3, hs4⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hrun3)
   subst hs3 hs4
+  let armed := TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 r)
   have hcase : c2 = r ∨
       (c.state = .FinWait1 ∧
-        ((c.idle = .Off ∧ c2 = { r with incarnation.state := .FinWait2, changed := true }) ∨
+        ((c.idle = .Off ∧ c2 = { armed with changed := true }) ∨
          (c.idle = .On ∧ ∃ idl w : U64,
-           let r2 := { r with incarnation.state := .FinWait2, changed := true }
-           c2 = { r2 with
-             incarnation.timers := { r.timers with idle := idl, wake := w },
-             incarnation.keep_alive_at := TcpLayerTopCloseArriveSpec.keepAliveVal r2,
-             incarnation.user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal r2 } ∧
-           idl.val = min (TcpLayerTopCloseArriveSpec.keepAliveVal r2).val
-             (TcpLayerTopCloseArriveSpec.userTimeoutVal r2).val ∧
-           w.val = min r.timers.retransmit.val
-             (min r.timers.ack.val (min r.timers.time_wait.val (min r.timers.persist.val idl.val)))))) := by
+           c2 = { armed with
+             changed := true,
+             incarnation.timers := { armed.timers with idle := idl, wake := w },
+             incarnation.keep_alive_at := TcpLayerTopCloseArriveSpec.keepAliveVal armed,
+             incarnation.user_timeout_at := TcpLayerTopCloseArriveSpec.userTimeoutVal armed } ∧
+           idl.val = min (TcpLayerTopCloseArriveSpec.keepAliveVal armed).val
+             (TcpLayerTopCloseArriveSpec.userTimeoutVal armed).val ∧
+           w.val = min armed.timers.retransmit.val
+             (min armed.timers.ack.val (min armed.timers.time_wait.val (min armed.timers.persist.val idl.val)))))) := by
     refine bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false) (fun h => Or.inl (r_after.1 h).2) (fun h => ?_)
@@ -294,15 +308,18 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     · right
       refine ⟨h0, ?_⟩
       obtain ⟨-, hfw_off, hfw_on⟩ := r_after.2.1 h h0
+      have armedIdle : armed.idle = r.idle := by
+        unfold armed TcpEffect.armedFinWait2
+        split <;> rfl
       have hr_idle : r.idle = c.idle := by
         cases hri : r.idle with
         | Off =>
           have e := hfw_off hri
-          have : c2.idle = .Off := by rw [e]; exact hri
+          have : c2.idle = .Off := by rw [e]; exact armedIdle.trans hri
           rw [hidle2] at this; exact this.symm
         | On =>
           obtain ⟨_, _, e, _, _⟩ := hfw_on hri
-          have : c2.idle = .On := by rw [e]; exact hri
+          have : c2.idle = .On := by rw [e]; exact armedIdle.trans hri
           rw [hidle2] at this; exact this.symm
       cases hid : c.idle with
       | Off => exact Or.inl ⟨rfl, hfw_off (hr_idle.trans hid)⟩
@@ -319,10 +336,30 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   have hcr : c2.rtt = r.rtt ∧ c2.retrans = r.retrans ∧ c2.outstanding_since = r.outstanding_since ∧
       c2.reopen = r.reopen ∧ c2.keep_alive_owed = r.keep_alive_owed ∧
       c2.timers.retransmit = r.timers.retransmit ∧ c2.timers.persist = r.timers.persist ∧
-      c2.timers.time_wait = r.timers.time_wait ∧ c2.timers.ack = r.timers.ack ∧
-      c2.incarnation.tw_at_far = r.incarnation.tw_at_far ∧ c2.probes_unanswered = r.probes_unanswered := by
+      c2.timers.ack = r.timers.ack ∧ c2.probes_unanswered = r.probes_unanswered := by
     rcases hcase with h | ⟨_, ⟨_, h⟩ | ⟨_, _, _, h, _, _⟩⟩ <;> rw [h] <;>
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      first
+      | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | simp only [armed, TcpEffect.armedFinWait2]; split <;>
+          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨old_tw, old_far⟩ := hNB.time_wait_only at_ c hslot ⟨hntw, Or.inl hfw2⟩
+  have inactiveTimer (inactive : c2.state ≠ .FinWait2 ∨ c2.orphaned = false) :
+      c2.timers.time_wait = seq.FAR ∧ c2.incarnation.tw_at_far = false := by
+    have noArm : ∀ next : conn.Conn Bf Rn, next.state = .FinWait2 →
+        next.orphaned = r.orphaned →
+        (next.state ≠ .FinWait2 ∨ next.orphaned = false) → r.orphaned = false :=
+      fun _ state owner quiet => owner ▸ quiet.resolve_left (fun no => no state)
+    have base : r.timers.time_wait = seq.FAR ∧ r.incarnation.tw_at_far = false :=
+      ⟨r_tw.1.trans old_tw, r_tw.2.1.trans old_far⟩
+    rcases hcase with h | ⟨_, ⟨_, h⟩ | ⟨_, _, _, h, _, _⟩⟩
+    · rw [h]; exact base
+    all_goals
+      have owner := noArm c2 (by rw [h]; unfold armed TcpEffect.armedFinWait2; split <;> rfl)
+        (by rw [h]; unfold armed TcpEffect.armedFinWait2; split <;> rfl) inactive
+      rw [h]
+      simp only [armed, TcpEffect.armedFinWait2, TcpEffect.afterAckFinWait2, owner, Bool.false_eq_true,
+        ↓reduceIte]
+      exact base
   have rRange : 1000 ≤ r.rtt.rto.val ∧ r.rtt.rto.val ≤ 60000 := by
     by_cases hadv : c.send.una.val < ack.val
     · by_cases hsa : c.send.iss.val < c.send.una.val
@@ -370,9 +407,8 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
         · rw [h]; exact o_ps
         · exact Or.inl h
   refine ⟨hcms2, hnow2, hidle2, hkam2, hutm2, hcr.2.2.2.2.1.trans r_kao, hkaf2, hlh2, hpr2,
-    ?rto, ?persF, ?persW, hcr.2.2.2.2.2.2.2.1.trans (r_tw.1.trans old_tw),
-    hcr.2.2.2.2.2.2.2.2.2.1.trans (r_tw.2.1.trans old_far),
-    hcr.2.2.2.2.2.2.2.2.1.trans r_ack, ?wake, ?idleOff,
+    ?rto, ?persF, ?persW, inactiveTimer,
+    hcr.2.2.2.2.2.2.2.1.trans r_ack, ?wake, ?idleOff,
     by rw [hcr.1]; exact rRange.1, by rw [hcr.1]; exact rRange.2,
     by rw [hcr.2.1]; exact rClocks.1, by rw [hcr.2.2.1]; exact rClocks.2.1,
     by rw [hcr.2.1]; exact rClocks.2.2, ?fromTw,
@@ -421,7 +457,11 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   case wake =>
     rcases hcase with h | ⟨_, ⟨_, h⟩ | ⟨_, idl, w, h, _, hwv⟩⟩
     · rw [h]; exact r_tw.2.2
-    · rw [h]; exact r_tw.2.2
+    · rw [h]
+      simp only [armed, TcpEffect.armedFinWait2]
+      split
+      · exact Or.inl (TcpEffect.wakeOf_val _)
+      · exact r_tw.2.2
     · left; rw [h]; exact hwv
   case idleOff =>
     intro hoff0
@@ -436,7 +476,9 @@ theorem peerFin_ack_stage_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       apply UScalar.eq_of_val_eq; rw [d_min, f_ka, f_ut, Nat.min_self]
     rcases hcase with h | ⟨_, ⟨_, h⟩ | ⟨hon0, _⟩⟩
     · rw [h]; exact ⟨rOff.1.trans cFar, rOff.2.1.trans f_ka, rOff.2.2.trans f_ut⟩
-    · rw [h]; exact ⟨rOff.1.trans cFar, rOff.2.1.trans f_ka, rOff.2.2.trans f_ut⟩
+    · rw [h]
+      simp only [armed, TcpEffect.armedFinWait2]
+      split <;> exact ⟨rOff.1.trans cFar, rOff.2.1.trans f_ka, rOff.2.2.trans f_ut⟩
     · rw [hoff0] at hon0; cases hon0
   case fromTw =>
     rw [hcr.2.2.2.1]
@@ -556,10 +598,11 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     | true => unfold closing at hcl0; simp [hac, hpf1, hofa0] at hcl0
     | false => unfold lastAck at hla0; simp [hac, hof1, hpf1] at hla0
   obtain ⟨hcms2, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
-      hrto2, hpersF2, hpersW2, htw2, htwf2, hack2, hwake2, hidleOff2,
+      hrto2, hpersF2, hpersW2, inactiveTimer, hack2, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo
       (fun h => by rw [hcw] at h; cases h) hcw_fin hclk
+  obtain ⟨htw2, htwf2⟩ := inactiveTimer (Or.inl (by rw [hcw2]; exact conn.State.noConfusion))
   -- Accepted or let through by the zero-window allowance: the tail is the same but for the
   -- timestamp and CE steps, which only an acceptable segment takes.
   obtain ⟨_, _, isAcc, c3, c4, c5, c6, -, -, -, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail⟩ :=

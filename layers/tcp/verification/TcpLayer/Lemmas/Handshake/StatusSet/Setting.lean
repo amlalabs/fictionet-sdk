@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Effect.Alive.FinWait2
 import TcpLayer.Effect.Alive.IdleOn
 import TcpLayer.Effect.Alive.SettleIdle
 import TcpLayer.Effect.Alive.StartKeeping
@@ -236,7 +237,10 @@ def SettingReadsStep {B E : Type} (c c' : conn.Conn B E)
     | _ => c.settings.challenge_limit) ∧
   c'.settings.challenge_interval_ms = (match setting with
     | .ChallengeAckIntervalMs ms => if ms = 0#u64 then 1#u64 else ms
-    | _ => c.settings.challenge_interval_ms)
+    | _ => c.settings.challenge_interval_ms) ∧
+  c'.settings.fin_timeout_ms = (match setting with
+    | .FinTimeoutMs ms => TcpEffect.lesser ms conn.TCP_FIN_TIMEOUT_MAX_MS
+    | _ => c.settings.fin_timeout_ms)
 
 /-- A SET with no RFC-visible call keeps the three reads. -/
 theorem settingReadsStep_local {B E : Type} {c c' : conn.Conn B E}
@@ -244,27 +248,67 @@ theorem settingReadsStep_local {B E : Type} {c c' : conn.Conn B E}
     (step : SettingReadsStep c c' setting) (local_ : tcpSettingAsk setting = .setLocal) :
     c'.settings.offer_timestamps = c.settings.offer_timestamps ∧
     c'.settings.challenge_limit = c.settings.challenge_limit ∧
-    c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms := by
-  obtain ⟨offer, limit, interval⟩ := step
+    c'.settings.challenge_interval_ms = c.settings.challenge_interval_ms ∧
+    c'.settings.fin_timeout_ms = c.settings.fin_timeout_ms := by
+  obtain ⟨offer, limit, interval, fin⟩ := step
   cases setting <;> simp_all [tcpSettingAsk]
 
-/-- The future Timestamps offer and the challenge ACK limit and interval read
-from a log, as `RowMatchesInc.settings_reads` states them. -/
-def SettingsReads {Bf Rn : Type} (tr : List (Entry Msg)) (row : conn.Conn Bf Rn) : Prop :=
-  row.settings.offer_timestamps = (Settings.read {} tr).timestamps ∧
-  row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig tr ∧
-  row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig tr
+/-- The Timestamps offer, challenge ACK settings and FIN-WAIT-2 interval read from a log. -/
+abbrev SettingsReads {Bf Rn : Type} (tr : List (Entry Msg)) (row : conn.Conn Bf Rn) : Prop :=
+  RowSettingsRead row tr
+
+private theorem lastCall_snoc_of_ask {α : Type} {tr : List (Entry Msg)} {uc : UserCall}
+    {t : Nat} {ask : UserAsk} (typed : uc.toAsk = ask)
+    (read : UserCall → Option α) (asked : UserAsk → Option α) (defaultValue : α)
+    (agrees : ∀ c, read c = asked c.toAsk) :
+    (lastCall (tr ++ [.user t uc]) read).getD defaultValue =
+      (asked ask).getD ((lastCall tr read).getD defaultValue) := by
+  rw [lastCall_append, ← typed, ← agrees]
+  cases observation : read uc <;> simp [lastCall, observation]
+
+/-- The FIN-WAIT-2 setting in the log agrees with the value stored by a SET. -/
+theorem settingsReads_snoc_fin_timeout {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {setting : fictionet_interface_streams.tcp.TcpSetting} {tr : List (Entry Msg)} {t : Nat}
+    {uc : UserCall} (step : SettingReadsStep row row' setting)
+    (typed : uc.toAsk = tcpSettingAsk setting)
+    (prior : row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig tr).finTimeoutMs) :
+    row'.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (tr ++ [.user t uc])).finTimeoutMs := by
+  change row'.settings.fin_timeout_ms.val = (lastCall (tr ++ [.user t uc])
+    (fun | .setFinTimeout ms => some ms | _ => none)).getD 60000
+  rw [lastCall_snoc_of_ask typed _ (fun | .setFinTimeout ms => some ms | _ => none) _
+    (by intro c; cases c <;> rfl), step.2.2.2]
+  cases setting
+  case FinTimeoutMs ms =>
+    simp [tcpSettingAsk, TcpEffect.lesser_val, conn.TCP_FIN_TIMEOUT_MAX_MS]
+  case HopLimit limit =>
+    cases limit <;> simp only [tcpSettingAsk] <;> (try split_ifs) <;> exact prior
+  all_goals
+    simp only [tcpSettingAsk]
+    try split_ifs
+    all_goals exact prior
+
+/-- A call without a SET effect keeps the reads of a row whose settings it keeps. -/
+theorem settingsReads_snoc_other {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
+    {tr : List (Entry Msg)} {e : Entry Msg} (same : row'.settings = row.settings)
+    (other : e.setting = false) (prior : SettingsReads tr row) :
+    SettingsReads (tr ++ [e]) row' := by
+  have unchanged : ∀ x ∈ [e], x.setting = false := by simpa using other
+  exact RowSettingsRead.of_log_reads prior same
+    (by rw [Settings.read_append, Settings.read_of_noSettings _ _ unchanged])
+    (settingsNow_append_noSettings tr [e] unchanged)
 
 set_option linter.unusedTactic false in
 set_option linter.unnecessarySeqFocus false in
-/-- A STATUS or SET call moves the three reads exactly as the native SET does. -/
+/-- A STATUS or SET call moves the setting reads exactly as the native SET does. -/
 theorem settingsReads_snoc_setting {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     {setting : fictionet_interface_streams.tcp.TcpSetting} {tr : List (Entry Msg)} {t : Nat}
     {uc : UserCall} (step : SettingReadsStep row row' setting)
     (ask : uc.toAsk = tcpSettingAsk setting) (prior : SettingsReads tr row) :
     SettingsReads (tr ++ [.user t uc]) row' := by
-  obtain ⟨offer, limit, interval⟩ := step
-  obtain ⟨offer0, limit0, interval0⟩ := prior
+  obtain ⟨offer0, limit0, interval0, fin0⟩ := prior
+  have finRead := settingsReads_snoc_fin_timeout (t := t) step ask fin0
+  obtain ⟨offer, limit, interval, fin⟩ := step
+  clear fin
   have offer1 : row.settings.offer_timestamps =
       (lastCall tr fun | .setTimestampOffer on => some on | _ => none).getD false := offer0
   have limit1 : row.settings.challenge_limit.val =
@@ -272,17 +316,9 @@ theorem settingsReads_snoc_setting {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
   have interval1 : row.settings.challenge_interval_ms.val =
       (lastCall tr fun | .setChallengeInterval ms => some (max 1 ms) | _ => none).getD 1000 := interval0
   clear offer0 limit0 interval0
-  have logged : ∀ {α : Type} (f : UserCall → Option α) (d : α),
-      (lastCall (tr ++ [.user t uc]) f).getD d = (f uc).getD ((lastCall tr f).getD d) := by
-    intro α f d
-    rw [lastCall_append]
-    cases hf : f uc <;> simp [lastCall, hf]
-  have logged2 : ∀ {α : Type} (f : UserCall → Option α) (g : UserAsk → Option α) (d : α),
-      (∀ c, f c = g c.toAsk) →
-      (lastCall (tr ++ [.user t uc]) f).getD d = (g (tcpSettingAsk setting)).getD ((lastCall tr f).getD d) := by
-    intro α f g d hfg
-    rw [logged, hfg, ask]
-  refine ⟨?_, ?_, ?_⟩
+  have logged2 {α : Type} (f : UserCall → Option α) (g : UserAsk → Option α) (d : α)
+      (hfg : ∀ c, f c = g c.toAsk) := lastCall_snoc_of_ask (tr := tr) (t := t) ask f g d hfg
+  refine ⟨?_, ?_, ?_, finRead⟩
   · show _ = (lastCall (tr ++ [.user t uc]) _).getD _
     rw [logged2 (g := fun | .setTimestampOffer on => some on | _ => none), offer]
     · cases setting
@@ -314,23 +350,5 @@ theorem settingsReads_snoc_setting {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
         (try simp only [Option.getD_some, Option.getD_none]) <;> first | rfl | exact interval1
     · intro c; cases c <;> rfl
 
-/-- A call that is no SET keeps the three reads of a row whose settings it keeps. -/
-theorem settingsReads_snoc_other {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
-    {tr : List (Entry Msg)} {e : Entry Msg} (same : row'.settings = row.settings)
-    (other : e.setting = false) (prior : SettingsReads tr row) :
-    SettingsReads (tr ++ [e]) row' := by
-  have defaults : Settings.read {} (tr ++ [e]) = Settings.read {} tr := by
-    rw [Settings.read_append, Settings.read_of_noSettings _ _ (by simpa using other)]
-  have configured :
-      settingsNow tcpEndpointConfig (tr ++ [e]) = settingsNow tcpEndpointConfig tr := by
-    show Settings.read _ (tr ++ [e]) = Settings.read _ tr
-    rw [Settings.read_append, Settings.read_of_noSettings _ _ (by simpa using other)]
-  obtain ⟨offer, limit, interval⟩ := prior
-  refine ⟨?_, ?_, ?_⟩
-  · rw [same, defaults]; exact offer
-  · show _ = (settingsNow tcpEndpointConfig (tr ++ [e])).challengeLimit
-    rw [same, configured]; exact limit
-  · show _ = (settingsNow tcpEndpointConfig (tr ++ [e])).challengeIntervalMs
-    rw [same, configured]; exact interval
 
 end TcpLayerTopHandshakeStatusSet

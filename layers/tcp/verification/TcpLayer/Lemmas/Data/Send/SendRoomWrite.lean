@@ -146,7 +146,7 @@ theorem named_mut_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
         ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' j =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       (∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
-        r.state ≠ .Closed → r.generation = nm.generation → o = some r) ∧
+        r.state ≠ .Closed → TcpEffect.ownsName r nm.generation → o = some r) ∧
       (∀ r, o = some r →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) ∧
         ∀ c, ∃ rows', back (some c) = { s with rows := rows' } ∧
@@ -175,7 +175,7 @@ theorem named_mut_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       · rfl
     have hrow' : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
         r = row := fun r hr => by rw [hrow] at hr; exact (Option.some.inj (ok_inj hr)).symm
-    by_cases hlive : row.incarnation.state ≠ .Closed ∧ row.generation = nm.generation
+    by_cases hlive : row.incarnation.state ≠ .Closed ∧ TcpEffect.ownsName row nm.generation
     · obtain ⟨back, hres, hbk⟩ : ∃ back, stream.Tcp.named_mut mem s nm = ok (some row, back) ∧
           ∀ c, back (some c) = { s with rows := rback (some c) } := by
         exact ⟨_, (TcpEffect.named_mut_effect mem s nm _ _).mpr (.live (lookup := hmut) (current := hlive)), fun _ => rfl⟩
@@ -200,7 +200,7 @@ theorem send_room_write_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
       ∃ rows₁, roomWritten back room d = { s with rows := rows₁ } ∧
         RowsHeld mem laws s rows₁ ∧
         ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows₁ nm.row = ok (some r₁) →
-          r₁.state ≠ .Closed → r₁.generation = nm.generation →
+          r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
           d.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length -
             r₁.send_buffer.len.val →
           ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + d.val.length →

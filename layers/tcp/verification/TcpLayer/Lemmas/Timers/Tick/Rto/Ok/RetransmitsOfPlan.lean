@@ -727,6 +727,7 @@ structure TickDeferredDue {B E : Type} (r : conn.Conn B E) (now : U64) : Prop wh
   retransmit_due : r.timers.retransmit.val ≤ now.val ∧ r.timers.retransmit.val < seq.FAR.val
   no_outstanding : ¬ r.send.una.val < r.send.max.val
   timer_unheld : r.ecn.timer_hold = false
+  orphan_not_due : TcpEffect.isFinWait2Due r now ≠ true
 
 /-- The native pacing timer is due while the retained first handoff waits. -/
 def TickHeldDeferred {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=

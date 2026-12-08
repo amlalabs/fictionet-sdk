@@ -143,6 +143,11 @@ theorem activeClose_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     have hm := List.mem_of_find?_eq_some hf
     simp only [peerFinSeq_agreed a a' (same_fst_of_mem_withPrefix h hm)]
 
+theorem finWait2_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
+    finWait2 a p = finWait2 a' p := by
+  unfold finWait2
+  rw [activeClose_agreed a a' h, ourFinAcked_agreed a a' h, peerFinSeq_agreed a a' h]
+
 theorem timeWait_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
     timeWait a p = timeWait a' p := by
   unfold timeWait

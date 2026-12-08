@@ -101,6 +101,7 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   algorithm_kept : c'.settings.algorithm = c.settings.algorithm
   offer_timestamps_kept : c'.offer_timestamps = c.offer_timestamps
   settings_kept : c'.settings = c.settings
+  orphaned_kept : c'.orphaned = c.orphaned
   r2_ms_kept : c'.settings.r2_ms = c.settings.r2_ms
   r2_syn_ms_kept : c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms
   probe_seen_kept : c'.retrans.probe_seen = c.retrans.probe_seen
@@ -180,10 +181,10 @@ theorem accept_ack_sync_detail_spec
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       -- The delayed-ACK timer: kept, except where CLOSING and LAST-ACK clear it above.
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
-      -- The TIME-WAIT timer and its far flag kept, and the wake time exact or the timers as
-      -- they were, except where CLOSING and LAST-ACK set them above.
+      -- The closing deadline is preserved unless this ACK moves the state and arms or clears it.
       (c.state ≠ .Closing → c.state ≠ .LastAck →
-        c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
+        ((c.state ≠ .FinWait1 ∨ c'.state ≠ .FinWait2 ∨ c'.orphaned = false) →
+          c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
         (c'.timers.wake.val = min c'.timers.retransmit.val
           (min c'.timers.ack.val (min c'.timers.time_wait.val
             (min c'.timers.persist.val c'.timers.idle.val))) ∨
@@ -286,7 +287,7 @@ theorem accept_ack_sync_detail_spec
     obtain ⟨step, c', r, ⟨hrun_all, h3_st, -, h3_ow, h3_ao, h3_rep, h3_fin, h3_kao, baseAck,
         basePersist, ⟨baseTw, h3_twf, baseWake⟩, stageSame, stageDuplicate, stageObservation,
         stageHeld, stageTimers, -⟩,
-      haa, -, -, h6_cms, h5_def, h3_wf, h3_bd, ⟨h3_rcfg, h3_nrtt⟩,
+      haa, ⟨sackStage, _⟩, -, h6_cms, h5_def, h3_wf, h3_bd, ⟨h3_rcfg, h3_nrtt⟩,
       h3_bwf, h3_bcap, h3_sk, h3_skcap, h3_iss, h3_una, h3_max, h3_nxt, h_mw,
       h3_rcv, h3_now, h3_en, h3_ag, h3_tbs, h3_tml, h3_na, h3_id, h3_tsr,
       h3_las, h3_ls, h3_ad, h3_op, h3_isn, h3_pu, h3_bnd, h3_rst, h3_kam, h3_utm,
@@ -299,6 +300,9 @@ theorem accept_ack_sync_detail_spec
       accept_ack_stage_core iR iM eR eM lwB lwE c seg sack sack_len ack hir hstate hcms hsend_buf
         hsacked hiss_lo hiss_hi huna_ge _huna_le_max hmax_lim huna_lim hrx_lim hsh hwf hvalid hbound
         hflight_usize
+    obtain ⟨_, _, _, stage⟩ := sackStage
+    obtain ⟨_, _, _, _, _, _, _, owner, _⟩ := after_ack_congestion_frame iR iM eR eM r haa
+    have keptOwner : c'.orphaned = c.orphaned := owner.trans stage.row_owner
     have recvStorage := And.intro bufferStorage earlyStorage
     obtain ⟨step', c'', haa', hna, hfa⟩ := after_ack_spec iR iM eR eM r
     rw [haa] at haa'
@@ -320,10 +324,10 @@ theorem accept_ack_sync_detail_spec
           cases idle : r.idle with
           | Off =>
             have same := idleOff idle
-            exact Or.inl (by rw [same]; exact basePersist)
+            exact Or.inl (by rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact basePersist)
           | On =>
             obtain ⟨timer, wake, same, _, _⟩ := idleOn idle
-            exact Or.inl (by rw [same]; exact basePersist)
+            exact Or.inl (by rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact basePersist)
         · by_cases isClosing : r.state = .Closing
           · obtain ⟨_, timers, same, _, _, cleared, _⟩ := closing isClosing
             exact Or.inr (by rw [same]; exact cleared)
@@ -342,16 +346,17 @@ theorem accept_ack_sync_detail_spec
         by_cases isWait : r.state = .FinWait1
         · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
           cases idle : r.idle with
-          | Off => rw [idleOff idle]; exact baseAck
+          | Off => rw [idleOff idle]; unfold TcpEffect.armedFinWait2; split <;> exact baseAck
           | On =>
             obtain ⟨_, _, same, _, _⟩ := idleOn idle
-            rw [same]; exact baseAck
+            rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact baseAck
         · obtain ⟨_, same⟩ := other isWait (fun state => hnc (h6_st.symm.trans state)) (fun state => hnl (h6_st.symm.trans state))
           rw [same]; exact baseAck
       · obtain ⟨_, same⟩ := hna fin
         rw [same]; exact baseAck
     have twKept : c.state ≠ .Closing → c.state ≠ .LastAck →
-        c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
+        ((c.state ≠ .FinWait1 ∨ c'.state ≠ .FinWait2 ∨ c'.orphaned = false) →
+          c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
         (c'.timers.wake.val = min c'.timers.retransmit.val
           (min c'.timers.ack.val (min c'.timers.time_wait.val
             (min c'.timers.persist.val c'.timers.idle.val))) ∨
@@ -363,14 +368,32 @@ theorem accept_ack_sync_detail_spec
         by_cases isWait : r.state = .FinWait1
         · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
           cases idle : r.idle with
-          | Off => rw [idleOff idle]; exact ⟨baseTw, h3_twf, baseWake⟩
+          | Off =>
+            rw [idleOff idle]
+            cases owner : r.orphaned with
+            | false => simpa only [TcpEffect.armedFinWait2, owner, Bool.false_eq_true, ↓reduceIte]
+                using And.intro (fun _ => And.intro baseTw h3_twf) baseWake
+            | true =>
+              have start : c.state = .FinWait1 := h6_st.symm.trans isWait
+              refine ⟨fun noArm => ?_, Or.inl ?_⟩
+              · simp [start, TcpEffect.armedFinWait2, owner] at noArm
+              · simp only [TcpEffect.armedFinWait2, owner, ↓reduceIte]
+                exact TcpEffect.wakeOf_val _
           | On =>
             obtain ⟨_, _, same, _, hw⟩ := idleOn idle
-            rw [same]; exact ⟨baseTw, h3_twf, Or.inl hw⟩
+            rw [same]
+            refine ⟨fun noArm => ?_, Or.inl hw⟩
+            cases owner : r.orphaned with
+            | false =>
+              simp only [TcpEffect.armedFinWait2, owner, Bool.false_eq_true, ↓reduceIte]
+              exact ⟨baseTw, h3_twf⟩
+            | true =>
+              have start : c.state = .FinWait1 := h6_st.symm.trans isWait
+              simp [start, TcpEffect.armedFinWait2, owner] at noArm
         · obtain ⟨_, same⟩ := other isWait (fun state => hnc (h6_st.symm.trans state)) (fun state => hnl (h6_st.symm.trans state))
-          rw [same]; exact ⟨baseTw, h3_twf, baseWake⟩
+          rw [same]; exact ⟨fun _ => ⟨baseTw, h3_twf⟩, baseWake⟩
       · obtain ⟨_, same⟩ := hna fin
-        rw [same]; exact ⟨baseTw, h3_twf, baseWake⟩
+        rw [same]; exact ⟨fun _ => ⟨baseTw, h3_twf⟩, baseWake⟩
     have ordinaryAfterAckRow (hn1 : c.state ≠ .FinWait1) (hnc : c.state ≠ .Closing)
         (hnl : c.state ≠ .LastAck) : c' = r := by
       by_cases fin : (match r.send.fin with
@@ -382,30 +405,8 @@ theorem accept_ack_sync_detail_spec
     -- `after_ack` keeps the Karn marker: FIN-WAIT-1 whose FIN this ACK covers moves to
     -- FIN-WAIT-2 with the idle deadlines rewritten, CLOSING to TIME-WAIT with its timers set,
     -- LAST-ACK to CLOSED, and every other row is kept; none of them writes the marker.
-    have karnSame : c'.karn = r.karn := by
-      by_cases fin : (match r.send.fin with
-          | .Sent at' => r.send.una.val > at'.val | _ => false)
-      · obtain ⟨wait, closing, last, other⟩ := hfa fin
-        by_cases isWait : r.state = .FinWait1
-        · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
-          cases idle : r.idle with
-          | Off =>
-            have e := congrArg (fun y : conn.Conn B E => y.karn) (idleOff idle)
-            exact e
-          | On =>
-            obtain ⟨_, _, same, _, _⟩ := idleOn idle
-            have e := congrArg (fun y : conn.Conn B E => y.karn) same
-            exact e
-        · by_cases isClosing : r.state = .Closing
-          · obtain ⟨_, _, same, _⟩ := closing isClosing
-            rw [same]
-          · by_cases isLast : r.state = .LastAck
-            · obtain ⟨_, same⟩ := last isLast
-              rw [same]
-            · obtain ⟨_, same⟩ := other isWait isClosing isLast
-              rw [same]
-      · obtain ⟨_, same⟩ := hna fin
-        rw [same]
+    have karnSame : c'.karn = r.karn :=
+      (after_ack_sender_frame iR iM eR eM r haa).1
     have establishedPersist (established : c.state = .Established) :
         c'.timers.persist = c.timers.persist := by
       rw [ordinaryAfterAckRow (by simp [established]) (by simp [established])
@@ -422,10 +423,10 @@ theorem accept_ack_sync_detail_spec
         by_cases isWait : r.state = .FinWait1
         · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
           cases idle : r.idle with
-          | Off => rw [idleOff idle]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+          | Off => rw [idleOff idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
           | On =>
             obtain ⟨_, _, same, _, _⟩ := idleOn idle
-            rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
         · by_cases isClosing : r.state = .Closing
           · obtain ⟨_, _, same, _⟩ := closing isClosing
             rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -458,10 +459,10 @@ theorem accept_ack_sync_detail_spec
         by_cases isWait : r.state = .FinWait1
         · obtain ⟨_, idleOff, idleOn⟩ := wait isWait
           cases idle : r.idle with
-          | Off => rw [idleOff idle]; exact ⟨rfl, rfl, rfl⟩
+          | Off => rw [idleOff idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl⟩
           | On =>
             obtain ⟨_, _, same, _, _⟩ := idleOn idle
-            rw [same]; exact ⟨rfl, rfl, rfl⟩
+            rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl⟩
         · by_cases isClosing : r.state = .Closing
           · obtain ⟨_, _, same, _⟩ := closing isClosing
             rw [same]; exact ⟨rfl, rfl, rfl⟩
@@ -533,7 +534,7 @@ theorem accept_ack_sync_detail_spec
         user_timeout_ms_kept := h3_utm, last_heard_kept := h3_lh, keep_alive_from_kept := h3_kaf
         soft_error_kept := h3_se, generation_kept := h3_gen, tos_kept := h3_tos, hop_limit_kept := h3_hl
         challenge_kept := h3_ch, recv_cold_kept := h3_rcold, algorithm_kept := h3_alg
-        offer_timestamps_kept := h3_ots, settings_kept := h3_r1m, r2_ms_kept := h3_r2m
+        offer_timestamps_kept := h3_ots, settings_kept := h3_r1m, orphaned_kept := keptOwner, r2_ms_kept := h3_r2m
         r2_syn_ms_kept := h5_r2sm, probe_seen_kept := h5_ps, negative_advice_kept := h5_nao
         urgent_send_kept := h3_scu, path_mss_kept := h3_scpm, ts_bytes_at_kept := h3_sctba
         ts_bytes_kept := h3_sctb, ts_bytes_offset_kept := h3_scto, ecn_enabled_kept := h3_e1
@@ -572,7 +573,7 @@ theorem accept_ack_sync_detail_spec
           keep_alive_ms_kept := h3_kam, user_timeout_ms_kept := h3_utm, last_heard_kept := h3_lh
           keep_alive_from_kept := h3_kaf, soft_error_kept := h3_se, generation_kept := h3_gen
           tos_kept := h3_tos, hop_limit_kept := h3_hl, challenge_kept := h3_ch, recv_cold_kept := h3_rcold
-          algorithm_kept := h3_alg, offer_timestamps_kept := h3_ots, settings_kept := h3_r1m
+          algorithm_kept := h3_alg, offer_timestamps_kept := h3_ots, settings_kept := h3_r1m, orphaned_kept := keptOwner
           r2_ms_kept := h3_r2m, r2_syn_ms_kept := h5_r2sm, probe_seen_kept := h5_ps
           negative_advice_kept := h5_nao, urgent_send_kept := h3_scu, path_mss_kept := h3_scpm
           ts_bytes_at_kept := h3_sctba, ts_bytes_kept := h3_sctb, ts_bytes_offset_kept := h3_scto
@@ -589,17 +590,24 @@ theorem accept_ack_sync_detail_spec
       · exact unchangedState (by simp [hst]) (by simp [hst]) (by simp [hst]) (by simp [hst])
       · -- FinWait1 -> FinWait2
         obtain ⟨rfl, hoff_fw, hon_fw⟩ := hfw1 (h6_st.trans hst)
-        have hc'_shape : ∃ tm ka ut, c' = { r with
-            incarnation.state := .FinWait2, changed := true,
-            incarnation.timers := tm, incarnation.keep_alive_at := ka, incarnation.user_timeout_at := ut } := by
+        let entered := TcpEffect.afterAckFinWait2 r
+        let armed := TcpEffect.armedFinWait2 entered
+        obtain ⟨tm, marker, armedEq⟩ := TcpEffect.armedFinWait2_row_shape entered
+        have hc'_shape : ∃ (timers : conn.Timers) (ka ut : U64),
+            c' = { entered with
+              changed := true
+              incarnation.timers := timers
+              incarnation.keep_alive_at := ka
+              incarnation.user_timeout_at := ut
+              incarnation.tw_at_far := marker } := by
           cases hid : r.idle with
-          | Off => exact ⟨r.timers, r.keep_alive_at, r.user_timeout_at, by rw [hoff_fw hid]⟩
+          | Off => exact ⟨tm, r.keep_alive_at, r.user_timeout_at, by rw [hoff_fw hid, armedEq]⟩
           | On =>
             obtain ⟨idl, w, heq, _, _⟩ := hon_fw hid
-            exact ⟨{ r.timers with idle := idl, wake := w },
-              keepAliveVal { r with incarnation.state := .FinWait2 },
-              userTimeoutVal { r with incarnation.state := .FinWait2 },
-              by rw [heq]⟩
+            exact ⟨{ tm with idle := idl, wake := w }, keepAliveVal armed, userTimeoutVal armed,
+              by
+                dsimp only [armed]
+                rw [heq, armedEq]⟩
         obtain ⟨tm', ka', ut', hc'_eq⟩ := hc'_shape
         have hcms' : ColdMaskSound c' := by
           rw [hc'_eq]
@@ -634,7 +642,7 @@ theorem accept_ack_sync_detail_spec
           recv_cold_kept := (by rw [hc'_eq]; exact h3_rcold)
           algorithm_kept := (by rw [hc'_eq]; exact h3_alg)
           offer_timestamps_kept := (by rw [hc'_eq]; exact h3_ots)
-          settings_kept := (by rw [hc'_eq]; exact h3_r1m), r2_ms_kept := (by rw [hc'_eq]; exact h3_r2m)
+          settings_kept := (by rw [hc'_eq]; exact h3_r1m), orphaned_kept := keptOwner, r2_ms_kept := (by rw [hc'_eq]; exact h3_r2m)
           r2_syn_ms_kept := (by rw [hc'_eq]; exact h5_r2sm)
           probe_seen_kept := (by rw [hc'_eq]; exact h5_ps)
           negative_advice_kept := (by rw [hc'_eq]; exact h5_nao)
@@ -693,7 +701,7 @@ theorem accept_ack_sync_detail_spec
           recv_cold_kept := (by rw [hc'_eq]; exact h3_rcold)
           algorithm_kept := (by rw [hc'_eq]; exact h3_alg)
           offer_timestamps_kept := (by rw [hc'_eq]; exact h3_ots)
-          settings_kept := (by rw [hc'_eq]; exact h3_r1m), r2_ms_kept := (by rw [hc'_eq]; exact h3_r2m)
+          settings_kept := (by rw [hc'_eq]; exact h3_r1m), orphaned_kept := keptOwner, r2_ms_kept := (by rw [hc'_eq]; exact h3_r2m)
           r2_syn_ms_kept := (by rw [hc'_eq]; exact h5_r2sm)
           probe_seen_kept := (by rw [hc'_eq]; exact h5_ps)
           negative_advice_kept := (by rw [hc'_eq]; exact h5_nao)
@@ -776,7 +784,7 @@ theorem accept_ack_sync_detail_spec
           recv_cold_kept := (by rw [hc'_eq]; exact h3_rcold)
           algorithm_kept := (by rw [hc'_eq]; exact h3_alg)
           offer_timestamps_kept := (by rw [hc'_eq]; exact h3_ots)
-          settings_kept := (by rw [hc'_eq]; exact h3_r1m), r2_ms_kept := (by rw [hc'_eq]; exact h3_r2m)
+          settings_kept := (by rw [hc'_eq]; exact h3_r1m), orphaned_kept := keptOwner, r2_ms_kept := (by rw [hc'_eq]; exact h3_r2m)
           r2_syn_ms_kept := (by rw [hc'_eq]; exact h5_r2sm)
           probe_seen_kept := (by rw [hc'_eq]; exact h5_ps)
           negative_advice_kept := (by rw [hc'_eq]; exact h5_nao)

@@ -76,7 +76,7 @@ open TcpLayerTopDataRunsMem (inBoard boardSeqs)
 /-- The fields of a row that the `Go` tail after the ACK check never writes. -/
 def ackView {B E : Type} (x : conn.Conn B E) :=
   ((x.sacked, x.send_buffer), x.send, x.ack_delay_ms, (x.challenge, x.settings.challenge_limit), x.congestion, x.cc, x.ends, x.tx_base_sum,
-    x.tx_max_len, x.rtt_config, x.timers.persist, x.timers.time_wait, x.incarnation.tw_at_far, x.state, x.ecn.timer_hold)
+    x.tx_max_len, x.rtt_config, x.timers.persist, x.timers.time_wait, x.incarnation.tw_at_far, x.state, x.ecn.timer_hold, x.orphaned, x.settings.fin_timeout_ms)
 
 /-- The established pre-FIN receive tail keeps the ACK view, RTT state,
 clock, retransmission deadline, Karn marker, timestamp agreement, ISN and owed resend. -/

@@ -65,25 +65,7 @@ theorem tick_quiet_timers {B E : Type}
     (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (row row1 : conn.Conn B E)
     (hwf : QuietRowWf lwE clk row) (hclk : clk.val ≤ now.val)
     (htick : output.Conn.tick iR iM eR eM row now = ok row1) :
-    (row1.incarnation.timers.ack ≠ seq.FAR → now.val < row1.incarnation.timers.ack.val) ∧
-    (now.val < seq.FAR.val →
-      now.val < row1.incarnation.timers.retransmit.val ∧
-      now.val < row1.incarnation.timers.ack.val ∧
-      now.val < row1.incarnation.timers.time_wait.val ∧
-      now.val < row1.incarnation.timers.idle.val ∧
-      (now.val < row1.incarnation.timers.persist.val ∨
-        (row1.owes = true ∧ row1.reset = conn.Reset.None ∧
-          (row1.incarnation.state = .Established ∨ row1.incarnation.state = .FinWait1 ∨ row1.incarnation.state = .FinWait2 ∨
-            row1.incarnation.state = .CloseWait ∨ row1.incarnation.state = .Closing ∨ row1.incarnation.state = .LastAck) ∧
-          ∃ u, conn.Conn.unsent iR iM eR eM row1 = ok u ∧ 0 < u.val))) ∧
-    (HasFourTuple row1.incarnation.state → 1000 ≤ row1.incarnation.rtt.rto.val) ∧
-    (HasFourTuple row1.incarnation.state → row1.incarnation.state ≠ .SynSent → row1.incarnation.state ≠ .TimeWait → row1.incarnation.agreed.send_mss.val ≤ 1460) ∧
-    (row1.incarnation.state ≠ .Closed → row1.reset = conn.Reset.None) ∧
-    row1.incarnation.timers.wake.val =
-      min row1.incarnation.timers.retransmit.val
-        (min row1.incarnation.timers.ack.val
-          (min row1.incarnation.timers.time_wait.val
-            (min row1.incarnation.timers.persist.val row1.incarnation.timers.idle.val))) := by
+    RowTickedQuiet iR iM eR eM now row1 := by
   have hwf_now := quietRowWf_mono hwf hclk
   have hnot_reached : ∀ t : U64, seq.reached t now = ok false →
       (t ≠ seq.FAR → now.val < t.val) ∧ (now.val < seq.FAR.val → now.val < t.val) := by
@@ -105,6 +87,9 @@ theorem tick_quiet_timers {B E : Type}
       rcases hcl_or_li with h1 | h1
       · exact hwf_now.burst.closed_wake h1
       · exact hwf_now.burst.listen_wake h1
+    have closingInactive : ClosingTimerInactive row := by
+      rcases hcl_or_li with state | state <;> simp [ClosingTimerInactive, conn.Conn.state, state]
+    have farFlag := (hwf_now.tw_only closingInactive).2
     match (TcpEffect.tick_effect iR iM eR eM row now row1).mp htick with
     | .quiet .. =>
       have hweq := hwf_now.wake_eq
@@ -124,16 +109,18 @@ theorem tick_quiet_timers {B E : Type}
       exfalso
       rewrite [conn.Conn.time_wait_due_eq] at htw_due
       rcases hcl_or_li with h1 | h1 <;> simp [h1] at htw_due
+    | .fin_wait_2_deleted (wake_due := hbw) ..
     | .idle_closed (wake_due := hbw) ..
     | .timers (wake_due := hbw) .. =>
-      exfalso
-      rw [TcpLayerTier1.reached_eq_le_lt, hwake_far] at hbw
-      have := ok_inj hbw
-      simp at this
+      have due := TcpEffect.tickWakeDue_iff.mp hbw
+      rw [hwake_far, farFlag] at due
+      simp at due
   let i_now := TcpEffect.tickClock row now
   match (TcpEffect.tick_effect iR iM eR eM row now row1).mp htick with
   | .quiet (wake_not_due := hbw) .. =>
-    have hw_gt := hnot_reached row.incarnation.timers.wake hbw
+    have notReached : ¬ (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) :=
+      fun due => Bool.noConfusion (hbw.symm.trans (TcpEffect.tickWakeDue_iff.mpr (Or.inl due)))
+    have hw_gt := hnot_reached row.incarnation.timers.wake (TcpLayerTier1.reached_false notReached)
     have hweq := hwf_now.wake_eq
     refine ⟨fun hne => ?_, fun hlt => ?_,
       fun _ => (hwf_now.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
@@ -157,32 +144,23 @@ theorem tick_quiet_timers {B E : Type}
       TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM reporting
     rw [run] at hb
     obtain rfl := ok_inj hb
-    subst after
-    exact ⟨fun hne => absurd (by rewrite [conn.Timers.NONE_eq]; rfl) hne,
-      fun hlt => ⟨by rewrite [conn.Timers.NONE_eq]; exact hlt, by rewrite [conn.Timers.NONE_eq]; exact hlt,
-        by rewrite [conn.Timers.NONE_eq]; exact hlt, by rewrite [conn.Timers.NONE_eq]; exact hlt,
-        Or.inl (by rewrite [conn.Timers.NONE_eq]; exact hlt)⟩,
-      fun hft' => by simp [HasFourTuple] at hft',
-      fun hft' _ _ => by simp [HasFourTuple] at hft',
-      fun hne => absurd rfl hne,
-      by rewrite [conn.Timers.NONE_eq]; simp⟩
+    exact rowTickedQuiet_of_closed (by rw [shape]) (by rw [shape])
+  | .fin_wait_2_deleted (delete_ok := deleted) .. =>
+    rw [TcpEffect.discard_and_close_eq] at deleted
+    obtain ⟨_, after, _, run, shape, _, _, _, _⟩ :=
+      TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
+    rw [run] at deleted
+    obtain rfl := ok_inj deleted
+    exact rowTickedQuiet_of_closed (by rw [shape]) (by rw [shape])
   | .idle_closed (idle_due_ok := hidle) .. =>
     obtain ⟨_, hiss, _, _, _, _, _, _, _, hrto, hmin, _, _, _, _⟩ := hwf_now.burst.ft hft
     obtain ⟨cl_s, r_s, hid_sp, hcl_t, _⟩ := TcpLayerTopTimersTickRow.idle_due_spec iR iM eR eM
       { row with owes := true, now := i_now } now (fun _ => hiss) hwf_now.burst.idle_exact
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidle.symm.trans hid_sp))
     obtain ⟨_, _, _, hr'_eq⟩ := hcl_t rfl
-    subst hr'_eq
-    exact ⟨fun hne => absurd (by rewrite [conn.Timers.NONE_eq]; rfl) hne,
-      fun hlt => ⟨by rewrite [conn.Timers.NONE_eq]; exact hlt, by rewrite [conn.Timers.NONE_eq]; exact hlt,
-        by rewrite [conn.Timers.NONE_eq]; exact hlt, by rewrite [conn.Timers.NONE_eq]; exact hlt,
-        Or.inl (by rewrite [conn.Timers.NONE_eq]; exact hlt)⟩,
-      fun hft' => by simp [HasFourTuple] at hft',
-      fun hft' _ _ => by simp [HasFourTuple] at hft',
-      fun hne => absurd rfl hne,
-      by rewrite [conn.Timers.NONE_eq]; simp⟩
+    exact rowTickedQuiet_of_closed (by rw [hr'_eq]) (by rw [hr'_eq])
   | .timers (self1 := self1) (self2 := self2) (tw_due_ok := htw_due)
-      (idle_due_ok := hidle) (retrans_run := hret_run) (tail_run := htail_run) .. =>
+      (not_fw2 := notFinWait2) (idle_due_ok := hidle) (retrans_run := hret_run) (tail_run := htail_run) .. =>
     match htail_run with
     | .mk (ackDue := b3) (persistDue := b5) (unsent := i2) (settled := t)
         (ack_due_ok := hb3) (persist_due_ok := hb5) (unsent_ok := hi2) (settle_ok := ht) =>
@@ -712,7 +690,20 @@ theorem tick_quiet_timers {B E : Type}
               cases b1_tw with
               | true => simp only [↓reduceIte] at htw_due; cases ok_inj htw_due
               | false => exact (hnot_reached row.incarnation.timers.time_wait hb1_tw).2 hnow_lt
-            · rw [(hwf_now.tw_only htw_st).1]; exact hnow_lt
+            · by_cases hfin : row.incarnation.state = .FinWait2 ∧ row.orphaned = true
+              · by_contra hold
+                have finite : row.timers.time_wait.val < seq.FAR.val :=
+                  (Nat.le_of_not_gt hold).trans_lt hnow_lt
+                have due := TcpEffect.isFinWait2Due_iff.mpr
+                  ⟨hfin.2, hfin.1, Or.inl ⟨Nat.le_of_not_gt hold, finite⟩⟩
+                exact Bool.noConfusion (notFinWait2.symm.trans due)
+              · have inactive : ClosingTimerInactive row := by
+                  refine ⟨htw_st, ?_⟩
+                  by_cases state : row.state = .FinWait2
+                  · exact Or.inr (Bool.eq_false_iff.mpr (fun owner => hfin ⟨state, owner⟩))
+                  · exact Or.inl state
+                rw [(hwf_now.tw_only inactive).1]
+                exact hnow_lt
           have hi1_gt : now.val < i1.val := by
             by_cases hfar : i1 = seq.FAR
             · rw [hfar]; exact hnow_lt

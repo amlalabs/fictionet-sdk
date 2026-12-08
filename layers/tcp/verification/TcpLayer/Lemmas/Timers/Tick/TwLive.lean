@@ -172,7 +172,7 @@ theorem tick_tw_live (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
   have spec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now p1 p2 p3 p4 p5 p6 p7
     p8 p9 p10
   dsimp only at spec
-  obtain ⟨row', htick', hquiet, hclose, hbody⟩ := spec
+  obtain ⟨row', htick', hquiet, hclose, horphan, hbody⟩ := spec
   rw [htick] at htick'; obtain rfl := ok_inj htick'
   have closeNot : ∀ (c : conn.Conn B E), arrive.Conn.close_row bR bM eR eM c = ok row1 → False := by
     intro c hc
@@ -183,12 +183,16 @@ theorem tick_tw_live (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
       ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
        (now = seq.FAR ∧ row.incarnation.tw_at_far = true))
   · exact (closeNot _ (hclose ht)).elim
-  by_cases hw : row.incarnation.timers.wake.val ≤ now.val ∧ row.incarnation.timers.wake.val < seq.FAR.val
+  by_cases hw : TcpEffect.tickWakeDue row now = true
   swap
   · have h0 := hquiet ⟨hw, ht⟩
     subst h0
     exact twLive_of_not_due _ now (fun hd => ht ⟨hY, hd⟩) hY
-  obtain ⟨closed, rowI, hidle, hcl, hncl⟩ := hbody ⟨hw, ht⟩
+  by_cases ho : TcpEffect.isFinWait2Due row now = true
+  · have discards := horphan ⟨hw, ht, ho⟩
+    rw [TcpEffect.discard_and_close_eq] at discards
+    exact (closeNot _ discards).elim
+  obtain ⟨closed, rowI, hidle, hcl, hncl⟩ := hbody ⟨hw, ht, ho⟩
   cases closed with
   | true =>
     have h1 := hcl rfl

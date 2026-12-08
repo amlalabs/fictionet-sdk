@@ -101,7 +101,7 @@ theorem go_slice_full_ece_rto_floor {B E : Type}
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold, _⟩ := view
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le

@@ -378,6 +378,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       c sg.stamps ack c'.rtt env.rtt_valid by
     rw [t_rtt]; exact (observation (hiu_of hia)).2
+  have ackTail := view
   simp only [ackView, Prod.mk.injEq] at view
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -528,7 +529,9 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       (by
         rcases (TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env
           hest.takesText hgo).takesText hest.takesText with e | e | e <;>
-          simp [Fld.holds, hst', e]) hcubic hefin' f)
+          simp [Fld.holds, hst', e]) hcubic hefin'
+      (TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack env hmatch0 hft hgo ackTail
+        (by rw [procInc_entries])).2 f)
   exact hres
 
 #print axioms est_adv_procOut_gen

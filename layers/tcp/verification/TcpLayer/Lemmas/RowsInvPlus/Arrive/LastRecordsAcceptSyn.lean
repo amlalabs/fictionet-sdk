@@ -494,7 +494,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hchal_cnt : row'.challenge.count = 0#u32)
     (hlogNone : lastReductionOffset inc'.agreed (entries inc'.log) = none)
     (hopened : row.opened = conn.Opened.Passive) :
-    RowReads
+    row'.state = .SynReceived ∧ RowReads
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
@@ -531,7 +531,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     · exact absurd (UScalar.eq_of_val_eq (by rw [h0]; rfl)) hmss0
     · exact h0
   -- The accepted row is in SYN-RECEIVED.
-  refine RowReads.of_states [.SynReceived] (state_mem_single hst) ?_
+  refine ⟨hst, RowReads.of_states [.SynReceived] (state_mem_single hst) ?_⟩
   states_rest
   case fin_past_iss =>
     exact finPastIss_of_not_sent (fun at' h => by
@@ -666,10 +666,9 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
     (hopened : row.opened = conn.Opened.Passive) :
-    RowRecords (runsLaw laws)
-      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' :=
-  ⟨rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto',
-   rowReads_accept_syn laws hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hproto' hece_off hchal_win hchal_cnt
+    row'.state = .SynReceived ∧ RowRecords (runsLaw laws)
+      { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
+  obtain ⟨state, reads⟩ := rowReads_accept_syn laws (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hproto' hece_off hchal_win hchal_cnt
      (by
        -- the LISTEN log holds only calls (`ListenEntryOk`), then the SYN: no reduction
        rw [hlog']
@@ -685,9 +684,9 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
            | congestion _ _ => exact False.elim hok
            | _ => trivial)
        rw [List.nil_append] at h0
-       exact h0) hopened,
-   rowPathCong_accept_syn laws hacc hproto',
-   rowSackCong_accept_syn hacc hproto'⟩
+       exact h0) hopened
+  exact ⟨state, rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto', reads,
+    rowPathCong_accept_syn laws hacc hproto', rowSackCong_accept_syn hacc hproto'⟩
 
 /-- `LastRecords` for the accepted `SYN-RECEIVED` row against `init ++ [inc']`. -/
 theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
@@ -723,12 +722,17 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
   obtain ⟨_, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, _, _,
       _, hro_eq, _⟩ := acceptedFacts
-  exact LastRecords.snoc
-    (rowRecords_accept_syn hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto' hece_off
-      hchal_win hchal_cnt hopened)
+  obtain ⟨state, records⟩ :=
+    rowRecords_accept_syn (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto' hece_off
+      hchal_win hchal_cnt hopened
+  exact LastRecords.snoc records
     (SavedEst.of_not_from_tw (by
       change row'.reopen.from_tw = false
       rw [hro_eq]; exact hftw))
+    (fun _ waiting => by
+      change row'.state = .FinWait2 at waiting
+      rw [state] at waiting
+      cases waiting)
 
 end
 

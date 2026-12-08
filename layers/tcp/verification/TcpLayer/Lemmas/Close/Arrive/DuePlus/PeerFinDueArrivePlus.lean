@@ -298,7 +298,7 @@ theorem peerFin_due_arrive_plus
   obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
     keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTime, onTime⟩ :=
     peerFin_due_tick_plus now startRel reads startRowsPlus startNb startDue startSlot openRow
-      hwakeStart deferred
+      (TcpEffect.tickWakeDue_iff.mpr (Or.inl hwakeStart)) deferred
   cases closed with
   | true =>
     exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel prepare offerRead openRow

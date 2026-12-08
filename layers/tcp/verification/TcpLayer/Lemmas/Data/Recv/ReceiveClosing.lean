@@ -50,7 +50,7 @@ theorem receive_closing
       ok (some { row with now := if now1 > row.now then now1 else row.now })) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now
       (.ReceiveRead nm count, data) := by
-  obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, hg, hcl, hsplit_c, hmatch0, hgen_pos,
+  obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
     hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
     h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen'⟩ := C
   set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
@@ -60,7 +60,7 @@ theorem receive_closing
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   have hwf0 := hrows.slot_wf nm.row row hslot
   have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
-    unfold slotRecordId tcpNameId; rw [hg]
+    unfold slotRecordId tcpNameId; rw [owned.1]
   have hask_recv : tcpReading.above (ups h) (.call q) = .call (tcpNameId nm) .receive := rfl
   subst hans; subst hout_eq
   have hnot_lis : row.state ≠ .Listen := by
@@ -204,9 +204,9 @@ theorem receive_closing
         rw [hproto_eq, hent_eq, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.rx_urgent_floor hft hne hnf
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-    live_dataUser_step_invs (hr_isn := rfl) (hr_active := rfl) (hr_chosen := rfl) (hr_ka_owed := rfl) (hr_ka_from := rfl)
+    live_dataUser_step_invs (hr_owner := rfl) (hr_isn := rfl) (hr_active := rfl) (hr_chosen := rfl) (hr_ka_owed := rfl) (hr_ka_from := rfl)
       (hr_lka := rfl) hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
-      now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
+      now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' h2_other' hrow'_at rfl
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl
@@ -260,10 +260,12 @@ theorem receive_closing
     have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row0 L := by
       intro L hL
       subst hL
-      exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl hnow_mono) (fun rr =>
-        TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser rr hent_du rfl rfl rfl rfl
+      exact old.of_snoc (row' := row0) (inc' := last') (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl hnow_mono) (fun rr =>
+        TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row0) (inc' := last') rr hent_du rfl rfl rfl rfl
           (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl hnow_mono rfl (fun _ st => absurd st hnot_ss) rfl rfl rfl rfl rfl rfl
           hlogE rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl)
+        (TcpLayerTopRowsInvPlusSteps.orphanDeadlineStep_dataUser hent_du hlogE rfl
+          rfl rfl rfl rfl)
     exact key _ (ite_eq_left hid')
   exact ⟨(.Refused .ConnectionClosing, []), s2, [ev], hcall_ok,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

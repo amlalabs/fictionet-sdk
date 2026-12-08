@@ -256,7 +256,9 @@ theorem closing_due_kept_plus
     have h2 : now1.val = max (callTime now) start.clock.val := effNow_val start now
     omega
   have htwA : row.incarnation.tw_at_far = false :=
-    (hNbA.time_wait_only i row hslot (IsCloseOrOpenState.of_closing state).ne_timeWait).2
+    (hNbA.time_wait_only i row hslot
+      ⟨(IsCloseOrOpenState.of_closing state).ne_timeWait, Or.inl (by
+        cases hst : row.state <;> simp [IsClosingState, hst] at state ⊢)⟩).2
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
@@ -289,21 +291,21 @@ theorem closing_due_kept_plus
       rw [hrow1] at hcur
       have hcTeq : cT = cT0 := Option.some.inj (ok_inj hcur)
       subst cT
-      have premA : TcpLayerTopCloseArriveClosingDueSurvive.TickPremises row :=
+      have premA : TcpLayerTopCloseArriveClosingTick.TickPremises row :=
         TcpLayerTopTimersTickCloseRow.tick_premises
           (slotInv_of_invs relS.clock_inv relS.host_queue hRowsA hNbA hDueA hslot) h4tA
-      have prem1 : TcpLayerTopCloseArriveClosingDueSurvive.TickPremises cT0 :=
+      have prem1 : TcpLayerTopCloseArriveClosingTick.TickPremises cT0 :=
         TcpLayerTopTimersTickCloseRow.tick_premises
           (slotInv_of_invs rel1.clock_inv rel1.host_queue rows1 nb1 due1 curSlot) h4t1
       have htick_raw : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 = ok cT0 :=
         (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ row now1).symm.trans htc
-      obtain ⟨hnow1', hrowTick1'⟩ := TcpLayerTopCloseArriveClosingDueSurvive.rowTick_after_tick
+      obtain ⟨hnow1', hrowTick1'⟩ := TcpLayerTopCloseArriveClosingTick.rowTick_after_tick
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row cT0 now1 premA prem1 state hleA hwakeA hdue1 htick_raw curState
-      obtain ⟨-, hset⟩ := TcpLayerTopCloseArriveClosingDueSurvive.tick_settles
+      obtain ⟨-, hset⟩ := TcpLayerTopCloseArriveClosingTick.tick_settles
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row cT0 now1 premA state hleA hwakeA hdue1 htick_raw curState
@@ -523,7 +525,7 @@ theorem closing_due_kept_plus
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 hcnt_bound
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow1] at hchallenge
     have hwf := rows1.slot_wf i cT0 curSlot
@@ -575,7 +577,7 @@ theorem closing_due_kept_plus
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv act false rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 hcnt_bound
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => (hthrottle ht).2)
     rw [hnow1] at hchallenge
     have hon_of : cT0.agreed.stamps = conn.Stamps.On →
@@ -714,9 +716,11 @@ theorem closing_due_kept_plus
         tcpTopRel_of_obsEq hobs' relS'
       rw [hL1] at atS' onS'
       refine ⟨finish (TcpTopRel mem laws config key) afterP esP htake relA atS' onS', fun goRecords => ?_⟩
-      obtain ⟨relS'', -, -, stepS'⟩ := TcpLayerTopRowsInvPlusArriveOpenData.arrive_process_step_records_of_out
+      obtain ⟨relS'', -, -, stepS'⟩ := TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out
         (hss := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
         rel1 reads1 rows1 nb1 due1 curSlot h4t1 hcs_eq hmatch hb hout
+        (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm) rfl rfl rfl rfl rfl hrep'
+        rfl rfl rfl ecount' hother' hat'
         (fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net) (decoded := decoded)
           rel1 reads1 rows1 nb1 due1 curSlot (IsCloseOrOpenState.of_closing state1) hcs_eq hmatch oldRec
           (fun hn _ => hrtoFar1 (hnow1.symm.trans hn)) env hgo hrun hsr hflags hverd hact (by omega)
@@ -724,8 +728,7 @@ theorem closing_due_kept_plus
             have h1 := TcpLayerArrive.has_ack sg.flags
             rw [TcpLayerHas.has_eq] at h1
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
-        (by rw [hclk1]; exact (TcpLayerStepClock.max_callTime_self _).symm) rfl rfl rfl rfl rfl hrep'
-        rfl rfl rfl ecount' hother' hat'
+        (fun _ reopened => by rw [hout.ok.from_tw_clear] at reopened; cases reopened)
       exact finish (TcpTopInvPlus mem laws config key) afterP esP htake
         (TcpLayerTopDataArriveQuietInputs.tcpTopInvPlus_of_obsEq hobs'
           (TcpTopInvPlus.of_step relS'' stepS' rowsPlus1.2)) atS' onS'

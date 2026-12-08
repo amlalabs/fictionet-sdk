@@ -632,7 +632,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       | exact (hp (by decide)).elim
       | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, k.ends, k.now, k.opened, k.agreed, k.iss, k.max,
           k.fin, k.recv, k.recv_buffer, k.early, e_cu, e_cf, e_cl, k.nagle, k.settings,
-          k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle,
+          k.user_timeout_ms, k.keep_alive_ms, k.tos, k.hop_limit, k.repair, k.idle, k.orphaned,
           Nat.le_refl, and_self]
   have hlog : ∀ o ∈ closeGoKept, o.Kept nm l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
@@ -671,6 +671,13 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       TcpLayerTopSackNewest.newestOctet_snoc_received_finDone _ _ x env.rcv hfinAt env.peer_syn
         (by rw [hnxt, env.rcv_next]; rfl)] at hy'
     cases hy'
+  case orphan_release =>
+    intro _ _ hasFin released
+    have notTw : c.state ≠ .TimeWait := by
+      rcases hst with h | h | h <;> rw [h] <;> exact conn.State.noConfusion
+    rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry]
+    exact (hm.orphan_release hft notTw (k.fin ▸ hasFin) (k.orphaned ▸ released)).append
+      (congrArg (·.fin_timeout_ms) k.settings)
   case probe_at_sync =>
     have hft' : HasFourTuple c'.state := by
       rcases k.state with h | h | h | h <;> rw [h] <;> trivial

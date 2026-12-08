@@ -576,7 +576,7 @@ theorem synSent_unsent_after_quiet_native_tick
     exact (inv.syn_una_iss_sync four).1 (Or.inl state)
   have idle := (synSent_unsent_idle_far reads' rows' nb' occupied state' noFlight).2
   obtain ⟨tw, far⟩ :=
-    nb'.time_wait_only slot row1 occupied (by rw [state']; exact conn.State.noConfusion)
+    nb'.time_wait_only slot row1 occupied (by unfold ClosingTimerInactive; rw [state']; simp)
   have quiet := TcpLayerTopHandshakeSynSentDue.synSent_stay_not_due_of_timers
     (nb'.timers_wake_eq slot row1 occupied)
     (far_or_gt_of_not_due noRto)
@@ -610,8 +610,11 @@ theorem synSent_deferred_retry_waiting_fields
     TcpLayerTopTimersTickRtoShape.tick_unheld_retransmit_shape
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      inv defDue.time_wait_not_due defDue.wake_due defDue.idle_kept
-      defDue.retransmit_due defDue.timer_unheld run
+      inv defDue.time_wait_not_due (fun expiry => by
+        have finWait := TcpEffect.isFinWait2Due_state expiry
+        rw [show row.incarnation.state = .SynSent from state] at finWait
+        cases finWait)
+      defDue.wake_due defDue.idle_kept defDue.retransmit_due defDue.timer_unheld run
   have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields kept
   have cfg := (inv.slot_wf.connected four).config_valid
   have bounded := (inv.slot_wf.connected four).estimate_bounded

@@ -87,6 +87,7 @@ theorem live_dataUser_step_invs
     (hat : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row'))
     (hr_hold : row'.ecn.timer_hold = row.ecn.timer_hold)
     (hr_state : row'.state = row.state)
+    (hr_owner : row'.orphaned = row.orphaned)
     (hr_gen : row'.generation = row.generation)
     (hr_ends : row'.ends = row.ends)
     (hr_bound : row'.bound = row.bound)
@@ -653,7 +654,8 @@ theorem live_dataUser_step_invs
       · exact hnb.time_wait_exact i r0 inc' hact0 htw
     · intro i r0 hs' hne
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
-      · rw [hr_timers, hr_tw_at_far]; exact hnb.time_wait_only nm.row row hslot (hr_state ▸ hne)
+      · rw [hr_timers, hr_tw_at_far]; exact hnb.time_wait_only nm.row row hslot (by
+          simpa only [ClosingTimerInactive, hr_state, hr_owner] using hne)
       · exact hnb.time_wait_only i r0 hs hne
     · intro i r0 hs' hcl
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩

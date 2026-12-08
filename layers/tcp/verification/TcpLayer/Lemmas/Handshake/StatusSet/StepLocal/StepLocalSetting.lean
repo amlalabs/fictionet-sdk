@@ -93,7 +93,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     (hr2_syn : row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms)
     (hreads_eq : row'.settings.offer_timestamps = row.settings.offer_timestamps ∧
       row'.settings.challenge_limit = row.settings.challenge_limit ∧
-      row'.settings.challenge_interval_ms = row.settings.challenge_interval_ms)
+      row'.settings.challenge_interval_ms = row.settings.challenge_interval_ms ∧
+      row'.settings.fin_timeout_ms = row.settings.fin_timeout_ms)
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
@@ -181,7 +182,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
           cases p
           all_goals first
             | exact absurd (by decide) hp
-            | exact hnow_ge | exact hpres.state | exact hpres.ends | exact hpres.bound
+            | exact hnow_ge | exact hpres.state | exact hpres.ends | exact hpres.bound | exact hpres.orphaned
             | exact hpres.opened | exact congrArg conn.ReopenState.from_tw hpres.reopen
             | exact hpres.agreed | exact ⟨hwf.ecn_ece, hwf.ecn_cwr, hwf.ecn_red, hwf.ecn_th⟩
             | exact hpres.send_buffer | exact hpres.recv_buffer | exact hpres.early
@@ -524,7 +525,9 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             · exact hnb.time_wait_exact j rj c0 ha0 htw
           time_wait_only := fun j rj hsj hne => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · rw [hpres.timer_tw, htw_far]; exact hnb.time_wait_only nm.row row hslot (hpres.state ▸ hne)
+            · rw [hpres.timer_tw, htw_far]
+              exact hnb.time_wait_only nm.row row hslot
+                (by simpa only [ClosingTimerInactive, hpres.state, hpres.orphaned] using hne)
             · exact hnb.time_wait_only j rj hsj hne
           user_timeout_valid := fun j rj hsj hne => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

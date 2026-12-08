@@ -223,12 +223,10 @@ theorem dataStillDue_plus
       · have hnotlt : ¬ (row.now.val < effective.val) := hgt
         simp only [hgt, ↓reduceIte]; omega
     rw [hnow_cT, hstep_v]; exact Nat.max_self _
-  have htw : row.incarnation.tw_at_far = false :=
-    (hNb.time_wait_only at_ row hslot (open_ne openRow).2.1).2
   have hrowTick : TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row effective = ok row :=
-    rowTick_of_tickRun_fixed _ _ _ _ row effective hnow_eq htw hfixed
+    rowTick_of_tickRun_fixed _ _ _ _ row effective hnow_eq hfixed
   have heff_t : effective.val = t := by
     change effective.val = r.clock l now
     rw [← clockP]
@@ -372,7 +370,7 @@ theorem dataStillDue_plus
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 hchallCount (fun ht => absurd ht (by decide))
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hchallCount (fun ht => absurd ht (by decide))
     rw [hnow_eq] at hchallenge
     have hnr : row.reset = conn.Reset.None := hRows.live_no_reset at_ row hslot (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).1
     let afterR : Tcp M Bf Rn Rw Ow := { base with
@@ -430,7 +428,7 @@ theorem dataStillDue_plus
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row (tcpOcts bytes.val) arv act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 hchallCount (fun ht => (hthrottle ht).2.2)
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hchallCount (fun ht => (hthrottle ht).2.2)
     rw [hnow_eq] at hchallenge
     have hon_of : row.agreed.stamps = conn.Stamps.On → TcpLayerTopDataGeneralRx.rxTsOn row = true := by
       intro hst
@@ -756,9 +754,10 @@ theorem open_data_kept_arm_plus
     intro hper hw
     obtain ⟨-, sUt, -, sRet, sAck, -, sWake⟩ := hset1
     obtain ⟨-, -, -, -, -, -, -, -, -, pIdle, -, -⟩ := prem1
-    have hTW := (nb1.time_wait_only at_ cT cSlot1 (open_ne open1).2.1).1
-    have hka' : ¬ (cT.keep_alive_at.val ≤ (effNow base now).val ∧ cT.keep_alive_at.val < seq.FAR.val) := hka1
-    rw [hTW] at sWake; omega
+    have twQuiet := TcpLayerTopDataArriveDueKeep.openClosingTimer_not_reached cT (effNow base now)
+      (open_ne open1).2.1 (fun inactive => (nb1.time_wait_only at_ cT cSlot1 inactive).1) hka1.2
+    have hka' : ¬ (cT.keep_alive_at.val ≤ (effNow base now).val ∧ cT.keep_alive_at.val < seq.FAR.val) := hka1.1
+    omega
   obtain ⟨i', A', es', htake1, relA, atA, onA⟩ :=
     if hper : cT.timers.persist.val ≤ (effNow base now).val ∧ cT.timers.persist.val < seq.FAR.val then
       dataStillDue_plus goPlus (effNow base now) b proto dg src dst net bytes sy ce after1

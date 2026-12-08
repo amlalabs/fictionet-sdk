@@ -1098,7 +1098,7 @@ abbrev Settings.read (defaults : Settings) (tr : List (Entry Message)) : Setting
   ecn := (lastCall tr fun | .setEcnOffer on => some on | _ => none).getD defaults.ecn
   r2 := (lastCall tr fun | .setR2 r => some r | _ => none).getD defaults.r2
   userTimeout := (lastCall tr fun | .setUserTimeout ms => some ms | _ => none).getD defaults.userTimeout
-  finTimeoutMs := (lastCall tr fun | .setFinTimeout ms => some (min ms 120000) | _ => none).getD defaults.finTimeoutMs
+  finTimeoutMs := (lastCall tr fun | .setFinTimeout ms => some ms | _ => none).getD defaults.finTimeoutMs
   keepAlive := (lastCall tr fun | .setKeepAlive on ms => some (on, ms) | _ => none).getD defaults.keepAlive
   reports := (lastCall tr fun | .setReports on => some on | _ => none).getD defaults.reports
   diffserv := (lastCall tr fun | .setDiffserv v => some v | _ => none).getD defaults.diffserv
@@ -4284,22 +4284,168 @@ def TimeoutCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message
       ∀ tk, lastKeepAliveTime a p = some tk →
         (tk : Rat) + (rtoAfter cfg.rto a (tr.take i)).rto ≤ (t : Rat))
 
+/-- An expired orphan deadline deletes the row without reporting to the released name. -/
+def orphanCloseEntries {M : Type} (t : Nat) : List (Entry M) :=
+  [.orphanTimerExpired t, .wire (.closed t .orphanExpired)]
+
 /-- The orphan FIN-WAIT-2 timer starts at application release or at entry
-to FIN-WAIT-2, whichever is later. Its delay is the setting at release,
-with a floor of three and a half retransmission intervals. -/
-def OrphanCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
-  ∀ i t, tr[i]? = some (.wire (.closed t .orphanExpired)) →
+into FIN-WAIT-2, whichever is later. The delay uses the setting at release
+and the retransmission interval at arming. -/
+def OrphanDeadlineAt (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
+    (k j n releaseTime : Nat) (entry : Entry Message) (deadline : Nat) : Prop :=
+  j < k ∧ tr[j]? = some (.user releaseTime .release) ∧
+  n < k ∧ tr[n]? = some entry ∧
+  finWait2 a (proj (tr.take n)) = false ∧
+  (∀ m, n < m → m ≤ k →
+    finWait2 a (proj (tr.take m)) = true ∧ ended (proj (tr.take m)) = false) ∧
+  let anchor := max releaseTime entry.time
+  let beforeExpiry := tr.take k
+  anchor + (settingsNow cfg (tr.take j)).finTimeoutMs ≤ deadline ∧
+  (anchor : Rat) + (7 / 2 : Rat) * rtoAtReaction cfg.rto a beforeExpiry (max j n) ≤ (deadline : Rat)
+
+def OrphanCloseAt (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message))
+    (i t : Nat) : Prop :=
     ∃ k j n releaseTime entry,
       inResponse tr k i = true ∧ tr[k]? = some (.orphanTimerExpired t) ∧
-      j < k ∧ tr[j]? = some (.user releaseTime .release) ∧
-      n < k ∧ tr[n]? = some entry ∧
-      finWait2 a (proj (tr.take n)) = false ∧
-      (∀ m, n < m → m ≤ k →
-        finWait2 a (proj (tr.take m)) = true ∧ ended (proj (tr.take m)) = false) ∧
-      let anchor := max releaseTime entry.time
-      let beforeExpiry := tr.take k
-      anchor + (settingsNow cfg (tr.take j)).finTimeoutMs ≤ t ∧
-      (anchor : Rat) + (7 / 2 : Rat) * (rtoAfter cfg.rto a beforeExpiry).rto ≤ (t : Rat)
+      OrphanDeadlineAt cfg a tr k j n releaseTime entry t
+
+private theorem OrphanDeadlineAt.append {cfg : EndpointConfig} {a : Agreed}
+    {tr more : List (Entry Message)} {k j n releaseTime deadline : Nat} {entry : Entry Message}
+    (armed : OrphanDeadlineAt cfg a tr k j n releaseTime entry deadline)
+    (prefixBound : k ≤ tr.length) : OrphanDeadlineAt cfg a (tr ++ more) k j n releaseTime entry deadline := by
+  obtain ⟨hj, released, hn, entered, beforeEntry, stays, setting, rto⟩ := armed
+  have take : ∀ p ≤ k, (tr ++ more).take p = tr.take p :=
+    fun _ bound => List.take_append_of_le_length (bound.trans prefixBound)
+  refine ⟨hj, by rwa [List.getElem?_append_left (lt_of_lt_of_le hj prefixBound)],
+    hn, by rwa [List.getElem?_append_left (lt_of_lt_of_le hn prefixBound)],
+    by rwa [take n (Nat.le_of_lt hn)], fun m fromEntry untilExpiry => ?_, ?_, ?_⟩
+  · rw [take m untilExpiry]
+    exact stays m fromEntry untilExpiry
+  · rwa [take j (Nat.le_of_lt hj)]
+  · rwa [take k (Nat.le_refl _)]
+
+/-- A live interval keeps its original deadline when later entries preserve its arming RTO. -/
+theorem OrphanDeadlineAt.extend {cfg : EndpointConfig} {a : Agreed}
+    {tr more : List (Entry Message)} {j n releaseTime deadline : Nat} {entry : Entry Message}
+    (armed : OrphanDeadlineAt cfg a tr tr.length j n releaseTime entry deadline)
+    (waiting : ∀ m, tr.length < m → m ≤ (tr ++ more).length →
+      finWait2 a (proj ((tr ++ more).take m)) = true ∧ ended (proj ((tr ++ more).take m)) = false)
+    (rto : rtoAtReaction cfg.rto a (tr ++ more) (max j n) ≤ rtoAtReaction cfg.rto a tr (max j n)) :
+    OrphanDeadlineAt cfg a (tr ++ more) (tr ++ more).length j n releaseTime entry deadline := by
+  obtain ⟨hj, released, hn, entered, before, stays, setting, floor⟩ :=
+    armed.append (more := more) (Nat.le_refl _)
+  have length : tr.length ≤ (tr ++ more).length := by simp
+  refine ⟨hj.trans_le length, released, hn.trans_le length, entered, before, ?_, setting, ?_⟩
+  · intro m fromEntry untilNow
+    by_cases original : m ≤ tr.length
+    · exact stays m fromEntry original
+    · exact waiting m (Nat.lt_of_not_ge original) untilNow
+  · rw [List.take_length]
+    rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at floor
+    linarith only [rto, floor]
+
+/-- Once the programmed deadline is reached, record the expiry immediately before deletion. -/
+theorem OrphanCloseAt.of_deadline {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)}
+    {j n releaseTime deadline t : Nat} {entry : Entry Message}
+    (armed : OrphanDeadlineAt cfg a tr tr.length j n releaseTime entry deadline)
+    (elapsed : deadline ≤ t) : OrphanCloseAt cfg a (tr ++ orphanCloseEntries t) (tr.length + 1) t := by
+  have extended := OrphanDeadlineAt.append (more := orphanCloseEntries t) armed (Nat.le_refl _)
+  obtain ⟨hj, released, hn, entered, beforeEntry, stays, setting, rto⟩ := extended
+  have marker : (tr ++ orphanCloseEntries t)[tr.length]? = some (.orphanTimerExpired t) := by
+    rw [List.getElem?_append_right (Nat.le_refl _)]
+    simp [orphanCloseEntries]
+  exact ⟨tr.length, j, n, releaseTime, entry, inResponse_next _ _, marker,
+    hj, released, hn, entered, beforeEntry, stays,
+    setting.trans elapsed, rto.trans (Rat.natCast_le_natCast.mpr elapsed)⟩
+
+def OrphanCloseOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
+  ∀ i t, tr[i]? = some (.wire (.closed t .orphanExpired)) → OrphanCloseAt cfg a tr i t
+
+/-- Changing the negotiated options preserves expiry if it preserves the reads used to arm it. -/
+theorem OrphanCloseOk.of_same_reads {cfg : EndpointConfig} {a a' : Agreed}
+    {tr : List (Entry Message)} (ok : OrphanCloseOk cfg a tr)
+    (state : ∀ n, finWait2 a (proj (tr.take n)) = finWait2 a' (proj (tr.take n)))
+    (rto : ∀ k j, rtoAtReaction cfg.rto a (tr.take k) j = rtoAtReaction cfg.rto a' (tr.take k) j) :
+    OrphanCloseOk cfg a' tr := by
+  intro i t closed
+  obtain ⟨k, j, n, at_, entry, reacts, marker, hj, release, hn, entered, before, stays, setting, delay⟩ :=
+    ok i t closed
+  refine ⟨k, j, n, at_, entry, reacts, marker, hj, release, hn, entered, ?_, ?_, setting, ?_⟩
+  · rwa [← state n]
+  · intro m after beforeExpiry
+    rw [← state m]
+    exact stays m after beforeExpiry
+  · rw [← rto]
+    exact delay
+
+/-- Later entries extend the trace without changing the history of any
+orphan expiry already in it. -/
+theorem OrphanCloseOk.append_of_new {cfg : EndpointConfig} {a : Agreed}
+    {tr more : List (Entry Message)} (ok : OrphanCloseOk cfg a tr)
+    (newExpiry : ∀ i t, tr.length ≤ i → (tr ++ more)[i]? = some (.wire (.closed t .orphanExpired)) →
+      OrphanCloseAt cfg a (tr ++ more) i t) :
+    OrphanCloseOk cfg a (tr ++ more) := by
+  intro i t closed
+  by_cases before : i < tr.length
+  · rw [List.getElem?_append_left before] at closed
+    obtain ⟨k, j, n, releaseTime, entry, reaction, expires, armed⟩ := ok i t closed
+    have hk := Nat.lt_trans (lt_of_inResponse reaction) before
+    exact ⟨k, j, n, releaseTime, entry,
+      by rwa [inResponse_append _ _ _ _ (Nat.le_of_lt before)],
+      by rwa [List.getElem?_append_left hk], armed.append (Nat.le_of_lt hk)⟩
+  · exact newExpiry i t (by omega) closed
+
+theorem OrphanCloseOk.append {cfg : EndpointConfig} {a : Agreed} {tr more : List (Entry Message)}
+    (ok : OrphanCloseOk cfg a tr)
+    (noExpiry : ∀ t, Entry.wire (.closed t .orphanExpired) ∉ more) :
+    OrphanCloseOk cfg a (tr ++ more) := by
+  apply ok.append_of_new
+  intro i t after closed
+  rw [List.getElem?_append_right after] at closed
+  exact (noExpiry t (List.mem_of_getElem? closed)).elim
+
+theorem OrphanCloseOk.append_expiry {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {t : Nat} (ok : OrphanCloseOk cfg a tr)
+    (expired : OrphanCloseAt cfg a (tr ++ orphanCloseEntries t) (tr.length + 1) t) :
+    OrphanCloseOk cfg a (tr ++ orphanCloseEntries t) := by
+  apply ok.append_of_new
+  intro i stamp after closed
+  have bound := (List.getElem?_eq_some_iff.1 closed).1
+  simp only [List.length_append, orphanCloseEntries, List.length_cons, List.length_nil] at bound
+  rw [List.getElem?_append_right after] at closed
+  rcases (show i - tr.length = 0 ∨ i - tr.length = 1 by omega) with first | last
+  · simp [orphanCloseEntries, first] at closed
+  · have atClose : i = tr.length + 1 := by omega
+    obtain rfl : stamp = t := by simpa [orphanCloseEntries, last] using closed.symm
+    exact atClose.symm ▸ expired
+
+/-- The adjacent expiry marker fixes the prefix whose FIN-WAIT-2 state authorizes deletion. -/
+theorem OrphanCloseAt.finWait2_before_expiry {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {t : Nat}
+    (expired : OrphanCloseAt cfg a (tr ++ orphanCloseEntries t) (tr.length + 1) t) :
+    finWait2 a (proj tr) = true := by
+  obtain ⟨k, _, n, _, _, response, _, _, _, entered, _, _, stays, _⟩ := expired
+  have before := lt_of_inResponse response
+  have atExpiry : k = tr.length := by
+    by_contra different
+    have earlier : k < tr.length := by omega
+    have marker : (tr ++ orphanCloseEntries t)[tr.length]? = some (.orphanTimerExpired t) := by
+      rw [List.getElem?_append_right (Nat.le_refl _)]
+      simp [orphanCloseEntries]
+    unfold inResponse at response
+    simp only [Bool.and_eq_true, List.all_eq_true] at response
+    have seen := response.2 tr.length (List.mem_range.mpr (by omega))
+    simp [marker, Entry.input, Nat.not_le_of_lt earlier] at seen
+  subst k
+  have settled := (stays tr.length entered (Nat.le_refl _)).1
+  rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at settled
+  exact settled
+
+theorem OrphanCloseOk.snoc {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)}
+    {e : Entry Message} (ok : OrphanCloseOk cfg a tr)
+    (noExpiry : ∀ t, e ≠ .wire (.closed t .orphanExpired)) :
+    OrphanCloseOk cfg a (tr ++ [e]) :=
+  ok.append fun t mem => noExpiry t (List.mem_singleton.mp mem).symm
 
 /-! ## RFC 9293 §3.8.4: keep-alives -/
 
@@ -8307,7 +8453,8 @@ def EndpointTrace {Secret : Type} (cfgOf : Secret → LocalConfig)
   AbortCloseOk net a tr ∧ RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
   TimestampOfferOk a tr reopened ∧
-  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened
+  ChallengeThrottleOk (cfgOf secret) cfg a tr ∧ IsnClockDrivenOk net (cfgOf secret) a tr reopened ∧
+  OrphanCloseOk cfg a tr
 
 /- RFC 9293 §3.10.8, verbatim:
 

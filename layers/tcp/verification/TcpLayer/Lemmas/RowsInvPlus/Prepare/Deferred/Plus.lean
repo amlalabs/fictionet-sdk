@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Emit.Row.HoldSpecWithTimestampWake
@@ -664,6 +665,16 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         change row.now.val ≤ marked.now.val
         rw [m_now]))
         (fun _ => ⟨hRecov_after, hRd_after, hPath_after, hSack_after⟩)
+        (by
+          have kept : marked.orphaned = row.orphaned ∧
+              marked.timers.time_wait = row.timers.time_wait ∧ marked.tw_at_far = row.tw_at_far := by
+            rcases harm_unch with rfl | ⟨_, _, _, shape, _⟩
+            · exact ⟨rfl, rfl, rfl⟩
+            · dsimp only [marked, deferRow]
+              rw [shape]
+              exact ⟨rfl, rfl, rfl⟩
+          exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet htr_entry rfl rfl rfl
+            hmarked_state kept.1 kept.2.1 kept.2.2)
     have hAt_ev : r.At (r.clock l now) [callback, event] := by
       intro e he t' ht'
       simp only [List.mem_cons, List.mem_nil_iff, or_false] at he

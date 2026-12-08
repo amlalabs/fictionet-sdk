@@ -218,6 +218,7 @@ private def sampleConn
     bound := conn.Bound.Any
     reset := conn.Reset.None
     generation := 1#u64
+    orphaned := false
     reports := conn.Reports.EMPTY
     reopen := conn.ReopenState.NONE
     sacked := { rows := (), len := 0#usize, dropped := 0#u64 }
@@ -277,7 +278,8 @@ theorem zwp_probe_since_far_counterexample
   · decide
   · refine
       { time_wait_not_due := ?_, wake_due := ?_, idle_kept := ?_,
-        retransmit_due := ?_, outstanding := by decide, r2_not_hit := ?_ }
+        retransmit_due := ?_, outstanding := by decide, r2_not_hit := ?_
+        orphan_not_due := TcpEffect.not_fin_wait_2_due_of_state conn.State.noConfusion }
     · intro h; cases h.1
     · refine ⟨by decide, ?_⟩
       change (200#u64).val < seq.FAR.val

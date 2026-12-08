@@ -176,7 +176,6 @@ private theorem offer_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
           · rw [hpl1] at hpa; rewrite [PLAN_AGAIN_eq] at hpa; exact absurd hpa (by decide)
     · cases (Prod.mk.inj (ok_inj htail)).1
   simp only [TcpEffect.Tcp.offer_eq] at h
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o, back⟩, hmut, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   cases o with
   | none => simp only at h; cases (Prod.mk.inj (ok_inj h)).1
@@ -498,15 +497,10 @@ theorem resend_waits_total {B E : Type}
           (TcpEffect.resend_waits_effect bR bM eR eM row pl _).mpr
             (.stamps_on helig hff hst hplanned)⟩
 
-local macro "sent_core_rfl" : tactic =>
-  `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl,
-     fun _ => rfl⟩)
-
 theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c where
   generation_eq := h2.generation_eq.trans h1.generation_eq
+  orphaned_eq := h2.orphaned_eq.trans h1.orphaned_eq
   ends_eq := h2.ends_eq.trans h1.ends_eq
   bound_eq := h2.bound_eq.trans h1.bound_eq
   reset_eq := h2.reset_eq.trans h1.reset_eq
@@ -597,6 +591,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
     exact absurd (by decide) hp
   | ends => exact h.ends_eq
   | bound => exact h.bound_eq
+  | orphaned => exact h.orphaned_eq
   | now => simp only [Part.Same]; rw [h.now_eq]
   | opened => exact h.opened_eq
   | agreed => exact h.agreed_eq
@@ -641,10 +636,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | idle => exact h.idle_eq
   | lastHeard => exact h.last_heard_eq
   | rtt => exact h.rtt_eq
-  | settingsRead =>
-    exact ⟨congrArg conn.Settings.offer_timestamps h.settings_eq,
-      congrArg conn.Settings.challenge_limit h.settings_eq,
-      congrArg conn.Settings.challenge_interval_ms h.settings_eq⟩
+  | settingsRead => exact Part.settingsRead_of_eq h.settings_eq
 
 end WriteSentEmitTotal
 

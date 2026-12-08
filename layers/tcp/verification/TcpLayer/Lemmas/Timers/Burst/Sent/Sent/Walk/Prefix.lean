@@ -39,24 +39,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstSent
 
-private def sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) : SentTup B E :=
-  (c.incarnation.state, c.incarnation.ack_owed, c.incarnation.idle, c.incarnation.resend,
-   c.incarnation.keep_alive_owed, c.incarnation.ts_recent, c.incarnation.cold_mask,
-   c.incarnation.has_rx_ack_window, c.incarnation.last_rx_ack_window, c.incarnation.last_ack_sent,
-   c.incarnation.last_send, c.incarnation.ends, c.incarnation.tx_base_sum, c.incarnation.tx_max_len,
-   c.incarnation.agreed, c.incarnation.timers.retransmit, c.incarnation.timers.persist,
-   c.incarnation.timers.time_wait, c.incarnation.timers.ack, c.incarnation.timers.idle,
-   c.incarnation.timers.wake, c.incarnation.send, c.incarnation.recv, c.incarnation.congestion,
-   c.incarnation.rtt, c.incarnation.min_rtt_sample, c.incarnation.rtt_config, c.incarnation.opened,
-   c.incarnation.isn, c.incarnation.probes_unanswered, c.incarnation.probe_answered,
-   c.incarnation.tw_at_far, c.incarnation.last_heard, c.incarnation.keep_alive_from,
-   c.incarnation.last_keep_alive, c.incarnation.outstanding_since, c.incarnation.keep_alive_at,
-   c.incarnation.user_timeout_at, c.incarnation.soft_error, c.incarnation.retrans,
-   c.incarnation.karn, c.incarnation.challenge, c.incarnation.ecn, c.incarnation.send_cold,
-   c.incarnation.recv_cold, c.incarnation.cc, c.incarnation.isn_chosen_at, c.recovery_exit,
-   c.settings, c.next_rtt_config, c.owes, c.changed, c.now, c.bound, c.reset, c.generation, c.reports, c.reopen,
-   c.sacked, c.send_buffer, c.recv_buffer, c.early, tc)
-
 private theorem tupToConn_sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) :
     tupToConn (sentTupOfConn c tc) = c := rfl
 
@@ -183,28 +165,9 @@ private theorem sentTupStep_of_arm {B E : Type}
     (do
       let (i49, s7, rl2, es2, b15) ←
         sentTupArm self self5 selfMid plan endSeq now rto timerMid
-      ok (selfMid.incarnation.state, selfMid.incarnation.ack_owed,
-        selfMid.incarnation.idle, selfMid.incarnation.resend,
-        selfMid.incarnation.keep_alive_owed, selfMid.incarnation.ts_recent,
-        selfMid.incarnation.cold_mask, selfMid.incarnation.has_rx_ack_window,
-        selfMid.incarnation.last_rx_ack_window, selfMid.incarnation.last_ack_sent,
-        selfMid.incarnation.last_send, selfMid.incarnation.ends, selfMid.incarnation.tx_base_sum,
-        selfMid.incarnation.tx_max_len, selfMid.incarnation.agreed, i49,
-        selfMid.incarnation.timers.persist, selfMid.incarnation.timers.time_wait,
-        selfMid.incarnation.timers.ack, selfMid.incarnation.timers.idle,
-        selfMid.incarnation.timers.wake, s7, selfMid.incarnation.recv, selfMid.incarnation.congestion,
-        selfMid.incarnation.rtt, selfMid.incarnation.min_rtt_sample, selfMid.incarnation.rtt_config,
-        selfMid.incarnation.opened, selfMid.incarnation.isn,
-        selfMid.incarnation.probes_unanswered, selfMid.incarnation.probe_answered,
-        selfMid.incarnation.tw_at_far, selfMid.incarnation.last_heard,
-        selfMid.incarnation.keep_alive_from, selfMid.incarnation.last_keep_alive,
-        selfMid.incarnation.outstanding_since, selfMid.incarnation.keep_alive_at,
-        selfMid.incarnation.user_timeout_at, selfMid.incarnation.soft_error, rl2,
-        selfMid.incarnation.karn, selfMid.incarnation.challenge, es2, selfMid.incarnation.send_cold,
-        selfMid.incarnation.recv_cold, selfMid.incarnation.cc, selfMid.incarnation.isn_chosen_at,
-        selfMid.recovery_exit, selfMid.settings, selfMid.next_rtt_config, selfMid.owes, selfMid.changed, selfMid.now,
-        selfMid.bound, selfMid.reset, selfMid.generation, selfMid.reports, selfMid.reopen,
-        selfMid.sacked, selfMid.send_buffer, selfMid.recv_buffer, selfMid.early, b15)) =
+      ok (sentTupOfConn { selfMid with
+        incarnation.timers.retransmit := i49, incarnation.send := s7,
+        incarnation.retrans := rl2, incarnation.ecn := es2 } b15)) =
       ok (sentTupOfConn (TcpEffect.sentArmRow self self5 selfMid plan endSeq now rto timerMid)
         (TcpEffect.sentArmFields self self5 selfMid plan endSeq now rto timerMid).timerChanged) := by
   have harm : sentTupArm self self5 selfMid plan endSeq now rto timerMid =
@@ -253,7 +216,6 @@ private theorem sentTupStep_of_arm {B E : Type}
         simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]; rfl
   rw [harm, bind_ok]
   simp only [uncurry_apply_pair]
-  rfl
 
 private theorem sentTupStep_of_retrans_run {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

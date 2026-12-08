@@ -83,11 +83,8 @@ theorem sync_ack_text_input
       (Nat.le_of_lt maxLimit) unaLim recvLim shift congestion rttConfig rtt flight
   refine ⟨step, next, run, ?_⟩
   by_cases range : TcpEffect.AckInside c ack
-  · rcases inside range with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, recv, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, transition⟩
-    dsimp only at transition
+  · have recv := (inside range).recv_kept
+    have transition := (inside range).fin_transition
     cases fin : (match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false)

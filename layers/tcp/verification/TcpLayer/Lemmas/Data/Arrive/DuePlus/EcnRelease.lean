@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
@@ -104,7 +105,8 @@ theorem rowRecords_open_ecn_release
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1) :
-    RowRecords (runsLaw laws) row1 (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))) := by
+    let extended := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
+    RowRecords (runsLaw laws) row1 extended ∧ OrphanDeadlineStep row row1 inc extended := by
   have hft : HasFourTuple row.state := open_four openRow
   have huna : row.send.una = row.send.max := by
     have := (hinv.slot_wf.connected hft)
@@ -157,6 +159,10 @@ theorem rowRecords_open_ecn_release
   have hproto : inc'.proto = inc.proto :=
     TcpLayerTopTimersTickEcnRfc.proto_extendLast_timer inc clk.val
   have hagreed : inc'.agreed = inc.agreed := rfl
+  refine ⟨?_, TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet hentries hagreed rfl rfl
+    (by rw [hrow1, hr2eq, hrI]) (by rw [hrow1, hr2eq, hrI]) (by rw [hrow1, hr2eq, hrI])
+    (by rw [hrow1, hr2eq, hrI])⟩
+
   have hnow_le : row.now.val ≤ row1.now.val := by
     have hi : row.now.val ≤ clk.val := hinv.row_now_le
     rw [hrow1, hr2eq]; change row.now.val ≤ rowI.now.val

@@ -226,7 +226,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst row eff = ok closed :=
     TcpLayerTopCloseSpec.tick_time_wait_due_spec _ _ _ _ row eff checked
   have bumpedRun := (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ row eff).trans native
-  have wakeDue := (TcpLayerTopTimersProgress.offerWakeDue_cases wake.1 wake.2).imp id And.right
+  have wakeDue := TcpLayerTopTimersProgress.offerWakeDue_cases wake.1 wake.2
   have tickSpec : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row eff closed := by
@@ -348,7 +348,6 @@ theorem prepare_quiet_and_time_wait_due
     | none =>
       refine ⟨none, current, ?_, keep⟩
       simp only [TcpEffect.Tcp.offer_eq]
-      simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
       rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
     | some row =>
       have bound : i < currentCount := by

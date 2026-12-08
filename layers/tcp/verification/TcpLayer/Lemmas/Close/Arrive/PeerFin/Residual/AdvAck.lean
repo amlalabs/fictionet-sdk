@@ -169,10 +169,10 @@ theorem peerFin_est_adv_ack_stage {c c2 : conn.Conn Bf Rn}
     · rw [(r_after.1 hfa).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨-, hoff, hon⟩ := r_after.2.1 hfa hfw1
       cases hidle : r.idle with
-      | Off => rw [hoff hidle]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | Off => rw [hoff hidle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | On =>
         obtain ⟨idl, w, heq, -, -⟩ := hon hidle
-        rw [heq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rw [heq]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨hk_rt, hk_retrans, hk_os, hk_cold, hk_send, hk_karn, hk_rtt⟩ := hc2r
   have hk_conn : TcpEffect.rtoMs c2 = TcpEffect.rtoMs r := by
     simp only [TcpEffect.rtoMs, conn.Conn.rtt] at hk_rtt ⊢; rw [hk_rtt]

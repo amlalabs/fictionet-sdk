@@ -718,6 +718,16 @@ theorem ack_stage_after : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj run)
   exact ⟨ack, lifted, hi, r, stage, after, una⟩
 
+omit hrel hR hRows hNB hDue hslot hst hcs hm hrec hrun hout x hx es hlog hes in
+/-- The ACK transaction keeps ownership, the release setting and the FIN. -/
+theorem ack_go_release_frame :
+    c2.orphaned = c.orphaned ∧ c2.settings = c.settings ∧ c2.send.fin = c.send.fin := by
+  obtain ⟨_, _, _, input, stage, run, _⟩ := ack_stage_after henv hack
+  obtain ⟨_, _, _, facts⟩ := stage
+  obtain ⟨_, _, _, _, _, _, settings, owner, fin⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame _ _ _ _ input run
+  exact ⟨owner.trans facts.row_owner, settings.trans facts.row_settings, (fin rfl).trans facts.row_fin⟩
+
 omit hrel hNB hDue hrec hack hrun in
 /-- The processed ACK can establish the connection by advancing SND.UNA. -/
 theorem ack_established (notSyn : arv.segment.header.flags.syn = false)

@@ -282,7 +282,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
         hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg
         (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
         hopen hce' general crossing final
-        ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+        ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
           ((hRowsPlus.reads hslot hgl).challenge_sync hft).2
             config.receive_bytes key⟩).toArriveOblPlus
 

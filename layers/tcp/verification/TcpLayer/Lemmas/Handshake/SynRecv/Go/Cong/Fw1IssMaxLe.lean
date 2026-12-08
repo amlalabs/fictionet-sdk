@@ -164,10 +164,10 @@ theorem after_ack_opened_cc {x d : conn.Conn Bf Rn} {st : arrive.Step}
       exact ⟨TcpLayerTopDataGeneralGoAdvCong.CcKeep.refl x, rfl⟩
     · obtain ⟨-, hoff, hon⟩ := hfw hst
       cases hidle : x.incarnation.idle with
-      | Off => rw [hoff hidle]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+      | Off => rw [hoff hidle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
       | On =>
         obtain ⟨idl, w, heq, -⟩ := hon hidle
-        rw [heq]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+        rw [heq]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
     · obtain ⟨-, tm, heq, -⟩ := hcl hst
       rw [heq]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   · rw [(hnot hf).2]; exact ⟨TcpLayerTopDataGeneralGoAdvCong.CcKeep.refl x, rfl⟩

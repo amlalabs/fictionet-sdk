@@ -169,7 +169,6 @@ theorem offer_of_not_due
       effNow s now < row.timers.wake) :
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = offerTail mem s i (TcpLayerStepClock.clockAt now) row back := by
   simp only [TcpEffect.Tcp.offer_eq]
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
   rw [read, bind_ok]
   simp only [uncurry_apply_pair]
   by_cases active : TcpLayerTier1.offerWakeActive row = true
@@ -682,7 +681,6 @@ theorem offer_some_facts
       (s1.prepared = Prepared.Row at_ ∧
         ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row))) := by
   simp only [TcpEffect.Tcp.offer_eq] at h
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with

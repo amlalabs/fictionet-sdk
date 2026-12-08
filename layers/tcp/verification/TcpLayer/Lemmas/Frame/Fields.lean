@@ -134,6 +134,7 @@ inductive Fld where
   | stream_closed
   /-- The run at `early_last` holds the newest segment's octets at or past RCV.NXT. -/
   | early_last_newest
+  | orphan_release
   deriving DecidableEq, Repr
 
 section
@@ -482,7 +483,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
   | .settings_reads =>
     row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-    row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log)
+    row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+    row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs
   | .retrans_sync => HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -616,6 +618,8 @@ def Fld.holds (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
   | .unacked_rx_le => UnackedRxLe row.state row.recv.next.val row.recv.edge.val inc.agreed inc.proto
   | .stream_closed => StreamClosed (network inc.pair) inc.agreed (entries inc.log)
   | .early_last_newest => EarlyLastNewest lwE row inc
+  | .orphan_release => HasFourTuple row.state → row.state ≠ .TimeWait →
+    row.send.fin ≠ .None → row.orphaned = true → OrphanReleaseRecorded row (entries inc.log)
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
@@ -642,7 +646,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.kept_fin_backed, h.rx_urgent_floor, h.crossing_offers, h.syn_recv_crossing_offer,
       h.syn_unacked_fin_sent, h.early_fin_below_edge, h.syn_unacked_syn_acks, h.syn_ack_ts_stamps,
       h.syn_sent_edge, h.syn_ack_ts_offer, h.unacked_rx_le, h.stream_closed,
-      h.early_last_newest
+      h.early_last_newest, h.orphan_release
       ]
   · intro h
     exact ⟨
@@ -667,7 +671,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.crossing_offers, h Fld.syn_recv_crossing_offer,
       h Fld.syn_unacked_fin_sent, h Fld.early_fin_below_edge, h Fld.syn_unacked_syn_acks, h Fld.syn_ack_ts_stamps,
       h Fld.syn_sent_edge, h Fld.syn_ack_ts_offer, h Fld.unacked_rx_le, h Fld.stream_closed,
-      h Fld.early_last_newest
+      h Fld.early_last_newest, h Fld.orphan_release
       ⟩
 
 /-- Field `f` of a match. -/

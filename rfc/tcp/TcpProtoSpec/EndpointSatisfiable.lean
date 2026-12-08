@@ -149,6 +149,11 @@ def wit : List (Entry Unit) :=
 
 def witProto : List Event := proj wit
 
+/-- The application releases its name after the peer's ACK of our FIN.
+The peer's FIN has not arrived when the orphan timer expires. -/
+private def orphanWit (t : Nat) : List (Entry Unit) :=
+  (wit.take 17 ++ [.user 50 .release]) ++ orphanCloseEntries t
+
 theorem witProto_withPrefix : withPrefix witProto =
     [([], .sent openSyn), (witProto.take 1, .received peerSynAck), (witProto.take 2, .sent hello),
      (witProto.take 3, .received helloAcked), (witProto.take 4, .received world),
@@ -267,6 +272,65 @@ macro "wit_at" i:ident h:ident : tactic => `(tactic| (
     and_false, false_and] at $h:ident <;>
   subst hi <;>
   try (exfalso; omega)))
+
+private theorem orphanWit_getElem?_wit {t i : Nat} (before : i < 17) :
+    (orphanWit t)[i]? = wit[i]? := by
+  rw [orphanWit, List.append_assoc, List.getElem?_append_left (by simpa [wit_length] using before),
+    List.getElem?_take_of_lt before]
+
+theorem orphan_close_at_deadline : OrphanCloseOk ecfg agreed (orphanWit 60050) := by
+  intro i t closed
+  have inLog := (List.getElem?_eq_some_iff.1 closed).1
+  change i < 20 at inLog
+  have atEnd : i = 19 := by
+    by_cases before : i < 17
+    · rw [orphanWit_getElem?_wit before] at closed
+      wit_at i closed
+    · rcases (show i = 17 ∨ i = 18 ∨ i = 19 by omega) with rfl | rfl | rfl <;>
+        simp [orphanWit, orphanCloseEntries, wit] at closed ⊢
+  subst i
+  obtain rfl : t = 60050 := by simpa [orphanWit, orphanCloseEntries, wit] using closed.symm
+  refine ⟨18, 17, 15, 50, .received finAcked recvMore, inResponse_next _ _, rfl,
+    by decide, rfl, by decide +kernel, rfl, by decide +kernel, ?_, ?_, ?_⟩
+  · intro m entered beforeExpiry
+    rcases (show m = 16 ∨ m = 17 ∨ m = 18 by omega) with rfl | rfl | rfl <;> decide +kernel
+  · decide +kernel
+  · decide +kernel
+
+theorem orphan_close_before_deadline_rejected : ¬ OrphanCloseOk ecfg agreed (orphanWit 60049) := by
+  intro ok
+  obtain ⟨k, j, n, released, entry, _, _, _, release, _, _, _, _, bound, _⟩ :=
+    ok 19 60049 rfl
+  have inLog := (List.getElem?_eq_some_iff.1 release).1
+  change j < 20 at inLog
+  have atRelease : j = 17 := by
+    by_cases before : j < 17
+    · rw [orphanWit_getElem?_wit before] at release
+      wit_at j release
+    · rcases (show j = 17 ∨ j = 18 ∨ j = 19 by omega) with rfl | rfl | rfl <;>
+        simp [orphanWit, orphanCloseEntries, wit] at release ⊢
+  subst j
+  obtain rfl : released = 50 := by simpa [orphanWit, orphanCloseEntries, wit] using release.symm
+  have : (settingsNow ecfg ((orphanWit 60049).take 17)).finTimeoutMs = 60000 := rfl
+  omega
+
+/-- Release precedes the FIN ACK. The RTT sample from that ACK raises the
+RTO above its floor and determines when the zero-setting deadline expires. -/
+theorem orphan_close_uses_entry_reaction :
+    let beforeExpiry := wit.take 13 ++ [.user 23 (.setFinTimeout 0)] ++ (wit.drop 13).take 2 ++
+      [.user 31 .release, .received { finAcked with t := 1030 } recvMore, .rtt 1030 1000]
+    OrphanCloseAt ecfg agreed (beforeExpiry ++ orphanCloseEntries 4999) 20 4999 ∧
+      (4998 : Rat) < (1030 : Rat) + (7 / 2 : Rat) * rtoAtReaction ecfg.rto agreed beforeExpiry 17 := by
+  dsimp only
+  refine ⟨OrphanCloseAt.of_deadline (j := 16) (n := 17) (releaseTime := 31)
+    (entry := .received { finAcked with t := 1030 } recvMore) ?_ (Nat.le_refl _), ?_⟩
+  · refine ⟨by decide, rfl, by decide, rfl, by decide +kernel, ?_, ?_, ?_⟩
+    · intro m entered beforeExpiry
+      change m ≤ 19 at beforeExpiry
+      rcases (show m = 18 ∨ m = 19 by omega) with rfl | rfl <;> decide +kernel
+    · decide +kernel
+    · decide +kernel
+  · decide +kernel
 
 /-- The rules that range over the prefixes of the log, one entry at a time. -/
 macro "wit_prefix_rule" : tactic => `(tactic| (
@@ -700,7 +764,7 @@ theorem wit_valid :
    wit_sendData, wit_sendAfterClose, wit_finAfterClose, wit_abortCall, wit_receiveData,
    wit_abortClose, wit_refused, wit_closeCall,
    wit_lossDetected, wit_synRequiresOpen, wit_userTimeout, wit_reportSound, wit_timestampOffer, wit_challengeThrottle,
-   wit_isnClockDriven⟩
+   wit_isnClockDriven, fun i _ close => by wit_at i close⟩
 
 theorem wit_noPending : NoPendingEndpointObligations ecfg agreed wit := by
   refine ⟨?_, ?_, ?_, fun i t e h => by wit_at i h, ?_, fun i t h => by wit_at i h,

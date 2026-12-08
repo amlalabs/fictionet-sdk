@@ -617,9 +617,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   have hRel'' : TcpTopRel mem laws config key s' (l ++ es ++ [.upperRefusal t'])
       (h ++ [.up (.record x), .above (.refusal why)]) := by
     have hf := TcpLayerTopCloseFrame.frame laws config hPlus'.toRel hstep_refl
-      ⟨hhh, hho, hhp, fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1,
-        fun hrec => TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
-          (fun _ _ h0 => nomatch h0) hlatle hrec⟩
+      ⟨hhh, hho, hhp, fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1⟩
       hclk_eq hPlus'.clock_inv.clock_lt_far (by simpa [pulled, List.append_assoc] using hk')
     simpa [pulled, List.append_assoc] using hf
   have witness'' := rowsWitnessAt_of_same_rows_same_hostLog witness' rfl (fun _ _ => Iff.rfl)

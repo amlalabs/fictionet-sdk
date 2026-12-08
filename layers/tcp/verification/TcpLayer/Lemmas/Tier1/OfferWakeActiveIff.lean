@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.Offer
 import FictionetLayerTcp
 import TcpLayer.Effect.Ring.Clear
 import Pool
@@ -1545,7 +1546,30 @@ theorem can_reopen_time_wait_rfc {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) :
     arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
-      ok (timeWaitSynScope c seg && timeWaitSynFresh c seg) := by
+      ok ((match c.incarnation.state with | .TimeWait => true | _ => false) &&
+          (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
+          decide (c.recv_buffer.len = 0#usize) &&
+  decide (c.send_buffer.len = 0#usize) &&
+  decide (c.early.len = 0#usize) &&
+  decide (c.sacked.len = 0#usize) &&
+          decide (c.incarnation.send.max.val < seq.LIMIT.val - 8589934592) &&
+          ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
+          (let seqGt := TcpProtoSpec.lt32
+              (UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) - 1)
+              (UInt32.ofNat seg.seq.val)
+            if c.settings.offer_timestamps then
+              match seg.stamps with
+              | none => seqGt
+              | some (tsval, _) =>
+                !(match c.incarnation.agreed.stamps with | .On => true | .Off => false) ||
+                  TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat tsval.val) ||
+                  (decide (tsval = c.incarnation.ts_recent) && seqGt)
+            else seqGt)) := by
+  change arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
+    ok (timeWaitSynScope c seg && timeWaitSynFresh c seg)
   unfold arrive.Conn.can_reopen_time_wait
   rw [time_wait_syn_freshness_rfc, bind_ok]
   cases scope : timeWaitSynScope c seg <;> cases fresh : timeWaitSynFresh c seg <;> rfl
@@ -2068,7 +2092,28 @@ theorem challenge_ack_and_tw_reopen_rfc {B E : Type}
       (c.settings.challenge_limit.val ≤ effCount →
         c_chal.incarnation.ack_owed = c.incarnation.ack_owed ∧ c_chal.incarnation.challenge.count.val = effCount)) ∧
     (arrive.Conn.can_reopen_time_wait iR iM eR eM c seg =
-      ok (timeWaitSynScope c seg && timeWaitSynFresh c seg)) ∧
+      ok ((match c.incarnation.state with | .TimeWait => true | _ => false) &&
+          (!c.incarnation.ack_owed && decide (c.incarnation.timers.ack = seq.FAR)) &&
+          decide (c.recv_buffer.len = 0#usize) &&
+  decide (c.send_buffer.len = 0#usize) &&
+  decide (c.early.len = 0#usize) &&
+  decide (c.sacked.len = 0#usize) &&
+          decide (c.incarnation.send.max.val < seq.LIMIT.val - 8589934592) &&
+          ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).ack &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
+            !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) &&
+          (let seqGt := TcpProtoSpec.lt32
+              (UInt32.ofNat (c.incarnation.recv.next.val % 4294967296) - 1)
+              (UInt32.ofNat seg.seq.val)
+            if c.settings.offer_timestamps then
+              match seg.stamps with
+              | none => seqGt
+              | some (tsval, _) =>
+                !(match c.incarnation.agreed.stamps with | .On => true | .Off => false) ||
+                  TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.ts_recent.val) (UInt32.ofNat tsval.val) ||
+                  (decide (tsval = c.incarnation.ts_recent) && seqGt)
+            else seqGt))) ∧
     (∀ saved : conn.Incarnation, c.reopen.saved = some saved →
       c.incarnation.state = .SynReceived → c.reopen.from_tw = true →
       c_res.incarnation.state =
@@ -2189,32 +2234,6 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
       exact ⟨_, (TcpEffect.options_effect iR iM eR eM c arrive.SYN false _).mpr (.syn hsyn hbase),
         fun _ => rfl, fun ht => absurd ht (by rw [hcof]; decide)⟩
   · exact agree_timestamps_negotiation iR iM eR eM c mss window_scale stamps sack_permitted offered_shift c' hagree
-
-/-- A finite wake or an exact TIME-WAIT deadline can trigger a tick in offer. -/
-def offerWakeActive {B E : Type} (row : conn.Conn B E) : Bool :=
-  decide (row.incarnation.timers.wake < seq.FAR) ||
-    (row.incarnation.tw_at_far &&
-      (match row.incarnation.state with | .TimeWait => true | _ => false))
-
-theorem offer_time_wait_read (state : conn.State) :
-    conn.State.Insts.CoreCmpPartialEqState.eq state .TimeWait =
-      ok (match state with | .TimeWait => true | _ => false) := by
-  cases state <;> simp [conn.State.eq_eq, conn.State.read_discriminant]
-
-theorem offer_wake_active_read {B E : Type} (row : conn.Conn B E) :
-    (decide (row.incarnation.timers.wake < seq.FAR) ||
-      (row.incarnation.tw_at_far &&
-        (match row.incarnation.state with | .TimeWait => true | _ => false))) =
-      offerWakeActive row := rfl
-
-theorem offerWakeActive_of_finite {B E : Type} {row : conn.Conn B E}
-    (finite : row.incarnation.timers.wake < seq.FAR) : offerWakeActive row = true := by
-  simp [offerWakeActive, finite]
-
-theorem offerWakeActive_iff {B E : Type} {row : conn.Conn B E} :
-    offerWakeActive row = true ↔ row.incarnation.timers.wake < seq.FAR ∨
-      (row.incarnation.state = .TimeWait ∧ row.incarnation.tw_at_far = true) := by
-  cases state : row.incarnation.state <;> simp [offerWakeActive, state]
 
 #print axioms timeWaitSynFresh_eq_honor
 end TcpLayerTier1

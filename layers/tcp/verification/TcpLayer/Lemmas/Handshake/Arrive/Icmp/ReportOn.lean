@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -1195,12 +1196,16 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rowRecords_of_icmp_note row.changed row.soft_error row.reports old.snoc_last rfl
           (Or.inl ⟨t, ie, rfl⟩) rfl hmid (fun _ _ h => nomatch h)
       exact TcpLayerTopRowsInvPlus.LastRecords.snoc
-        (rowRecords_of_icmp_note true (some msg)
+        (rowRecords_of_icmp_note (inc' := inc') true (some msg)
           { row.reports with
             icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
             pending := true }
           recMid rfl (Or.inr (Or.inl ⟨t, rep, rfl⟩)) rfl hlast (fun _ _ h => nomatch h))
         (old.saved.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same rfl rfl))
+        (fun released waiting =>
+          TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_quiet
+            (event := .icmp t ie) (rest := [.report t rep]) (old.orphan_deadline inc (by simp) released waiting)
+            hinc'_ent rfl rfl rfl rfl rfl)
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
       exact hrec j rj hsj

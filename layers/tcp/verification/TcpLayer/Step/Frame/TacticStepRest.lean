@@ -132,6 +132,8 @@ theorem Fld.state_frame_closing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   cases f
   all_goals try exact absurd hb (by decide)
   all_goals try exact absurd rfl hfs
+  case orphan_release =>
+    exact orphanRelease_of_row_frame h (fun four => hft ▸ four) (fun wait => htw ▸ wait) hs
   case probe_at_sync =>
     exact probeAt_stateMove hft htw (by rw [e2]; intro h0; cases h0)
       (fun e => by rw [e2] at e; rcases e with e | e <;> cases e) hs h
@@ -179,6 +181,8 @@ theorem Fld.state_frame_intoTw (f : Fld) {lwB : PoolProofs.Lawful bR bM}
   cases f
   all_goals try exact absurd hb (by decide)
   all_goals try exact absurd rfl hfs
+  case orphan_release =>
+    exact Fld.off_holds .orphan_release (by rw [e2]; rfl)
   case listening_eq =>
     dsimp only [Fld.holds] at h ⊢
     rw [h, e2]

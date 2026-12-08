@@ -194,7 +194,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
   have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row selected (by simp [state])).2
+    (notBefore.time_wait_only slot row selected (by unfold ClosingTimerInactive; rw [state]; simp)).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
   have rowNow : (if eff > row.now then eff else row.now) = eff := by
     split
@@ -411,7 +411,7 @@ theorem arrive_synSent_zeroMss_full_reset_with
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
   have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row selected (by simp [state])).2
+    (notBefore.time_wait_only slot row selected (by unfold ClosingTimerInactive; rw [state]; simp)).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
   have rowNow : (if eff > row.now then eff else row.now) = eff := by
     split
@@ -648,7 +648,7 @@ theorem arrive_synSent_zeroMss_bare_taken
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
   have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row ⟨count, countRun, indexBound, rowRun⟩ (by simp [state])).2
+    (notBefore.time_wait_only slot row ⟨count, countRun, indexBound, rowRun⟩ (by unfold ClosingTimerInactive; rw [state]; simp)).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row ⟨count, countRun, indexBound, rowRun⟩) clockLe
   obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
   obtain ⟨sg, segRead, _, _, flags, _, _, _, _, _⟩ :=
@@ -784,7 +784,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
   have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row selected' (by simp [state])).2
+    (notBefore.time_wait_only slot row selected' (by unfold ClosingTimerInactive; rw [state]; simp)).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected') clockLe
   obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
   obtain ⟨sg, segRead, _, ackBits, flags, _, _, _, _, _⟩ :=
@@ -924,7 +924,7 @@ theorem arrive_synSent_crossing_taken
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
   have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row ⟨count, countRun, indexBound, rowRun⟩ (by simp [state])).2
+    (notBefore.time_wait_only slot row ⟨count, countRun, indexBound, rowRun⟩ (by unfold ClosingTimerInactive; rw [state]; simp)).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row ⟨count, countRun, indexBound, rowRun⟩) clockLe
   obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
   obtain ⟨sg, segRead, _, _, flags, _, _, _, _, _⟩ :=
@@ -1066,7 +1066,7 @@ private theorem synAck_native_after_est
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
   have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row selected' (by simp [state])).2
+    (notBefore.time_wait_only slot row selected' (by unfold ClosingTimerInactive; rw [state]; simp)).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected') clockLe
   obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
   obtain ⟨sg, segRead, _, ackBits, flags, _, _, atEq, textEq, _⟩ :=

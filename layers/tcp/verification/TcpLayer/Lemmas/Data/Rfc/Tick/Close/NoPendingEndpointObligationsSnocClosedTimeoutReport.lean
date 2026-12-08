@@ -715,7 +715,8 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
   · refine ⟨?_, timestampOfferOk_snoc (fun s n hs => ct_ne_sent t s n hs |>.elim)
       (fun x m hr _ => ct_ne_received t x m hr |>.elim) hTsOffer,
       hChallenge.snoc_nonReceive (ct_ne_received t),
-      hIsn.snoc_nonSend (ct_ne_sent t)⟩
+      ⟨hIsn.1.snoc_nonSend (ct_ne_sent t),
+        hIsn.2.snoc (fun _ same => nomatch same)⟩⟩
     intro i t0 r hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ct_ne_report t t0 r)
     have hsound := hRepSound i t0 r hi'

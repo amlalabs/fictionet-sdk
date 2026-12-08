@@ -280,7 +280,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
-      f ≠ .early_last_newest →
+      f ≠ .early_last_newest → f ≠ .orphan_release →
       f.holds (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
           ((match u with
@@ -480,8 +480,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hl1 : l' = (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) ++ rest := by
     rw [hl']; simp
   have hmatch_fields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
-    intro f hts hack_timer hsnd
+      f ≠ .orphan_release → f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+    intro f hts hack_timer hsnd _
     by_cases ho : f = .no_pending_obl
     · subst f; exact hnp'
     by_cases hopen : f = .cong_sync ∨ f = .ecn_sync ∨ f = .owed_sync ∨ f = .alive_sync ∨
@@ -558,7 +558,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have recvRoom := (timerWf.connected hft).window_storage
   have rtoRange : 1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 := by
     rw [t_rtt]; exact ⟨oldRtoFloor, oldRtoCap⟩
-  obtain ⟨persist, persistWake, -, -, state, nowEq, configEq⟩ :=
+  obtain ⟨persist, persistWake, -, state, nowEq, configEq⟩ :=
     TcpLayerTopDataGeneralGoHost.go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0
       timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
       hest hkf1 hrfin hgeometry hfin hverd hbytes s.clock (hNB.persist_at_una at_ c inc hactive)

@@ -81,6 +81,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingDueSurvive
 
+open TcpLayerTopCloseArriveClosingTick (TickPremises rowTick_after_tick)
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **LAST-ACK -> CLOSED after a due tick that keeps the row**

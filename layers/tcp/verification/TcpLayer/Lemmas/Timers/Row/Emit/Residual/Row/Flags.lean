@@ -319,7 +319,6 @@ private theorem offer_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
           exact ⟨c2, by rw [hread at_]; simp, plan_row_flag_facts _ _ _ _ r0 c2 base.key b0 b2 eff1 planned1 hpr h1⟩
     · cases (Prod.mk.inj (ok_inj ht)).1
   simp only [TcpEffect.Tcp.offer_eq] at h
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o, back⟩, hmut, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
   cases o with
   | none => simp only at h; cases (Prod.mk.inj (ok_inj h)).1

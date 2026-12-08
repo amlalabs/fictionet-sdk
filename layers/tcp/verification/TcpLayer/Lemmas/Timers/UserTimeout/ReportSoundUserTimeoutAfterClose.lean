@@ -152,69 +152,38 @@ def IsNonWireTxRx {M : Type} (e : Entry M) : Prop :=
   (∀ x, e ≠ .wire (.sent x)) ∧
   (∀ r, e ≠ .wire (.received r))
 
+private theorem proj_singleton_nonTxRx {M : Type} (e : Entry M) (h : IsNonWireTxRx e) :
+    proj [e] = [] ∨ ∃ w, proj [e] = [w] ∧
+      (∀ x, w ≠ .sent x) ∧ (∀ r, w ≠ .received r) := by
+  cases e with
+  | sent x m => exact (h.1 x m rfl).elim
+  | received r m => exact (h.2.1 r m rfl).elim
+  | wire w =>
+    exact Or.inr ⟨w, rfl, fun x eq => h.2.2.1 x (congrArg Entry.wire eq),
+      fun r eq => h.2.2.2 r (congrArg Entry.wire eq)⟩
+  | user t c =>
+    cases c with
+    | close => exact Or.inr ⟨.closeRequested t, rfl, by simp⟩
+    | _ => exact Or.inl rfl
+  | _ => exact Or.inl rfl
+
 theorem proj_snoc_nonTxRx_sndState {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
     (h : IsNonWireTxRx e) :
     sndState a (proj (tr ++ [e])) = sndState a (proj tr) := by
   rw [TcpLayerTopDataRfc.proj_append]
-  cases he : e with
-  | sent x m => exact absurd he (h.1 x m)
-  | received r m => exact absurd he (h.2.1 r m)
-  | wire w =>
-    have hpe : proj ([Entry.wire w] : List (Entry M)) = [w] := rfl
-    rw [hpe]
-    exact sndState_snoc_nonTxRx a (proj tr) w
-      (fun x hwx => h.2.2.1 x (he.trans (congrArg Entry.wire hwx)))
-      (fun r hwr => h.2.2.2 r (he.trans (congrArg Entry.wire hwr)))
-  | user t c =>
-    cases c with
-    | close =>
-      have hpe : proj ([Entry.user t .close] : List (Entry M)) = [.closeRequested t] := rfl
-      rw [hpe]
-      exact sndState_snoc_nonTxRx a (proj tr) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h)
-    | openActive _ _ | openPassive _ | send _ _ | receive _ | abort | status
-    | setNagle _ | setCubic _ | setR2 _ | setUserTimeout _ | setKeepAlive _ _
-    | setReports _ | setDiffserv _ | setTtl _ | setTimestampOffer _ | setEcnOffer _
-    | setAckDelay _ | setChallengeLimit _ | setChallengeInterval _ =>
-      have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
-      rw [← he, hpe, List.append_nil]
-  | refused _ _ | lowerDeferred _ _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | idleRestart _ _
-  | lossDetected _ _
-  | report _ _ | negativeAdvice _ | icmp _ _ | sourceSelected _ _ | interfaceMtus _ _
-  | memoryLost _ | optionReset _ _ | reclaimed _ | ecnHoldReleased _ =>
-    have hpe : proj [e] = [] := by rw [he]; rfl
-    rw [← he, hpe, List.append_nil]
+  rcases proj_singleton_nonTxRx e h with empty | ⟨w, one, noSend, noRecv⟩
+  · rw [empty, List.append_nil]
+  · rw [one]
+    exact sndState_snoc_nonTxRx a (proj tr) w noSend noRecv
 
 theorem proj_snoc_nonTxRx_probesAnswered {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
     (h : IsNonWireTxRx e) :
     probesAnswered a (proj (tr ++ [e])) = probesAnswered a (proj tr) := by
   rw [TcpLayerTopDataRfc.proj_append]
-  cases he : e with
-  | sent x m => exact absurd he (h.1 x m)
-  | received r m => exact absurd he (h.2.1 r m)
-  | wire w =>
-    have hpe : proj ([Entry.wire w] : List (Entry M)) = [w] := rfl
-    rw [hpe]
-    exact probesAnswered_snoc_nonTxRx a (proj tr) w
-      (fun x hwx => h.2.2.1 x (he.trans (congrArg Entry.wire hwx)))
-      (fun r hwr => h.2.2.2 r (he.trans (congrArg Entry.wire hwr)))
-  | user t c =>
-    cases c with
-    | close =>
-      have hpe : proj ([Entry.user t .close] : List (Entry M)) = [.closeRequested t] := rfl
-      rw [hpe]
-      exact probesAnswered_snoc_nonTxRx a (proj tr) (.closeRequested t) (fun _ h => by cases h) (fun _ h => by cases h)
-    | openActive _ _ | openPassive _ | send _ _ | receive _ | abort | status
-    | setNagle _ | setCubic _ | setR2 _ | setUserTimeout _ | setKeepAlive _ _
-    | setReports _ | setDiffserv _ | setTtl _ | setTimestampOffer _ | setEcnOffer _
-    | setAckDelay _ | setChallengeLimit _ | setChallengeInterval _ =>
-      have hpe : proj ([e] : List (Entry M)) = [] := by rw [he]; rfl
-      rw [← he, hpe, List.append_nil]
-  | refused _ _ | lowerDeferred _ _ _ | timerExpired _ | rtt _ _ | rttCleared _ | congestion _ _ | idleRestart _ _
-  | lossDetected _ _
-  | report _ _ | negativeAdvice _ | icmp _ _ | sourceSelected _ _ | interfaceMtus _ _
-  | memoryLost _ | optionReset _ _ | reclaimed _ | ecnHoldReleased _ =>
-    have hpe : proj [e] = [] := by rw [he]; rfl
-    rw [← he, hpe, List.append_nil]
+  rcases proj_singleton_nonTxRx e h with empty | ⟨w, one, noSend, noRecv⟩
+  · rw [empty, List.append_nil]
+  · rw [one]
+    exact probesAnswered_snoc_nonTxRx a (proj tr) w noSend noRecv
 
 theorem stalledSince_snoc_nonTxRx {M : Type} (a : Agreed) (tr : List (Entry M)) (e : Entry M)
     (y : UInt32) (h : IsNonWireTxRx e)

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -163,7 +164,7 @@ private theorem rto_backoff_extra_fields
       row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment ∧
       row1.retrans.probe_at = row.retrans.probe_at ∧
       row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
-  have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
+  have ⟨_, hwk, _, _, hlt, noR2, _⟩ := hbr
   have hcl := hinv.slot_wf.closed
   have hli := hinv.slot_wf.listener
   have hfr := hinv.slot_wf.connected
@@ -495,6 +496,7 @@ theorem lastRecords_close_open_rto_backoff
     (hinv : SlotInv laws config key cs l clk ro ao slot row)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (old : RowRecords (runsLaw laws) row inc)
+    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
     (hco : IsCloseOrOpenState row.state)
     (hst1 : row1.state = row.state)
     (hbr : TickRtoBackoff row clk)
@@ -515,6 +517,10 @@ theorem lastRecords_close_open_rto_backoff
   LastRecords.snoc
     (rowRecords_close_open_rto_backoff hinv matched old hco hbr hrun retry containsAfter shape)
     (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
+    (fun _ waiting => by
+      have flight := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max_of_wf
+        record hinv.slot_wf hinv.toRowClauses matched (hst1 ▸ waiting)
+      exact (Nat.ne_of_lt hbr.outstanding (congrArg UScalar.val flight.1)).elim)
 
 section UnifiedDueTick
 

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -453,13 +454,13 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
           intro equal <;> cases equal))
       (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
-      (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩)
+      (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent rel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
       (fun x found => (quiet x found).2.2.2.2.1)
       (fun owed x found => (quiet x found).2.2.2.2.2 owed)
       reportsAfter pendingAfter reads rows.1 notBefore dueBefore ?_
     · intro _
       refine ⟨records, after, hostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,
-        (fun impossible => (live (state.symm.trans impossible)).elim), (fun _ => matchAfter), rfl⟩
+        (fun impossible _ => (live (state.symm.trans impossible)).elim), (fun _ => matchAfter), rfl⟩
       · intro c found
         have installedLast : records (slotRecordId i r) = init ++ [after] := step.cs'_nm
         rw [installedLast] at found
@@ -499,7 +500,12 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   -- Prove `RowRecords (runsLaw laws) row after` and `RecordsInv laws installed records`.
   have hRecInstalled : RecordsInv laws installed records := by
     refine TcpLayerTopRowsInvPlus.recordsInv_after step rows.2 ?_
-      (ReopenKept.of_same state fields.reopen_eq (kept .now (by decide)))
+      (ReopenKept.of_same state fields.reopen_eq (kept .now (by decide))) ?_
+    swap
+    · intro _ _ waiting
+      have same := (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max
+        reads rows.1 present last matched (state ▸ waiting)).1
+      exact False.elim (lt_irrefl _ (same ▸ branch.outstanding))
     obtain ⟨hrec0, hrd0, hpath0, _⟩ := (rows.2 i r present).last inc latest
     have hisIss : r.send.iss = row.send.iss := (kept .sendIss (by decide)).symm
     have hisUna : row.send.una = r.send.una := kept .sendUna (by decide)

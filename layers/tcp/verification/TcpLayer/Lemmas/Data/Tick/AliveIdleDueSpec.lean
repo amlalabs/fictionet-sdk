@@ -148,8 +148,8 @@ theorem exists_ok_of {α : Type} {x : Result α} {P Q : α → Prop}
 tick proofs use of its two kinds of outcome: a closed row (from `close_row`) and a
 row kept open (from `keep_alive_due` and `arm_idle`). -/
 
-/-- A row `idle_due` closed, as the tick proofs read it. -/
-structure IdleDueClosed {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
+/-- Closing after discarding the queues preserves their backing storage. -/
+structure DiscardAndCloseFrame {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
     {bM : core.convert.AsMut B (Slice U8)} (lwB : PoolProofs.Lawful bR bM)
     (c c' : conn.Conn B E) : Prop where
   state_closed : c'.incarnation.state = .Closed
@@ -167,10 +167,51 @@ structure IdleDueClosed {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
   sacked_len : c'.sacked.len = 0#usize
   rtt_config : c'.incarnation.rtt_config = c.incarnation.rtt_config
   rtt : c'.incarnation.rtt = c.incarnation.rtt
-  pending : c'.reports.pending = true
   generation : c'.generation = c.generation
   ends : c'.incarnation.ends = c.incarnation.ends
   now : c'.now = c.now
+
+/-- A row closed by the idle timeout also has a pending report. -/
+structure IdleDueClosed {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
+    {bM : core.convert.AsMut B (Slice U8)} (lwB : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) : Prop extends DiscardAndCloseFrame lwB c c' where
+  pending : c'.reports.pending = true
+
+/-- Clear each queue and close the row, preserving its storage and existing reports. -/
+theorem discard_and_close_spec {B E : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
+    (sendWf : RingWf lwB c.send_buffer) (recvWf : RingWf lwB c.recv_buffer) :
+    ∃ c', alive.Conn.discard_and_close bR bM eR eM c = ok c' ∧
+      DiscardAndCloseFrame lwB c c' ∧ c'.reports = c.reports := by
+  obtain ⟨send, sendRun, sendStorage, -, -, sendWf', -⟩ := ring_clear_spec lwB c.send_buffer sendWf
+  obtain ⟨recv, recvRun, recvStorage, -, -, recvWf', -⟩ := ring_clear_spec lwB c.recv_buffer recvWf
+  obtain ⟨c', closeRun, closeEq, -, deferred⟩ := arrive_close_row_spec bR bM eR eM
+    (TcpEffect.discardedRow c send recv
+      { c.early with len := 0#usize, dropped := 0#u64 }
+      { c.sacked with len := 0#usize, dropped := 0#u64 })
+  refine ⟨c', (TcpEffect.discard_and_close_effect bR bM eR eM c c').2
+    ⟨_, _, _, _, sendRun, recvRun, rfl, rfl, closeRun⟩, ?_, by rw [closeEq]; rfl⟩
+  exact
+    { state_closed := by rw [closeEq]
+      ack_owed := by rw [closeEq]
+      changed := by rw [closeEq]
+      timers_none := by rw [closeEq]
+      fin_none := by rw [closeEq]
+      deferred_clear := deferred
+      send_wf := by rw [closeEq]; exact sendWf'
+      recv_wf := by rw [closeEq]; exact recvWf'
+      send_storage := by rw [closeEq]; exact sendStorage
+      recv_storage := by rw [closeEq]; exact recvStorage
+      early_rows := by rw [closeEq]; rfl
+      sacked_rows := by rw [closeEq]; rfl
+      sacked_len := by rw [closeEq]; rfl
+      rtt_config := by rw [closeEq]; rfl
+      rtt := by rw [closeEq]; rfl
+      generation := by rw [closeEq]; rfl
+      ends := by rw [closeEq]; rfl
+      now := by rw [closeEq]; rfl }
 
 /-- A row `idle_due` kept open, as the tick proofs read it: only the keep-alive
 bookkeeping, `outstanding_since`, the idle deadlines and the wake time move. -/
@@ -273,38 +314,16 @@ theorem alive_idle_due_spec {B E : Type}
       exact ⟨false, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
           (.answered gapCall (by rw [TcpLayerTier1.reached_eq_le_lt, utTrue]) (TcpLayerTier1.seq_reached_eq _ _) answered rearm),
         fun h => absurd h (by decide), fun _ => kept⟩
-    · obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send_buffer hwf_tx
-      obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv_buffer hwf_rx
-      obtain ⟨c1, hc1, hc1eq, -, hdef1⟩ := arrive_close_row_spec bR bM eR eM
-        { c with
-          reports := { c.reports with close := TcpEffect.closeReport c, pending := true }
-          sacked := { c.sacked with len := 0#usize, dropped := 0#u64 }
-          send_buffer := rtx
-          recv_buffer := rrx
-          early := { c.early with len := 0#usize, dropped := 0#u64 } }
+    · let reported := { c with reports := { c.reports with close := TcpEffect.closeReport c, pending := true } }
+      obtain ⟨c1, discard, frame, reports⟩ := discard_and_close_spec (eR := eR) (eM := eM)
+        lwB reported hwf_tx hwf_rx
+      obtain ⟨_, _, _, _, htx, hrx, hearly, hsacked, hclose⟩ :=
+        (TcpEffect.discard_and_close_effect bR bM eR eM reported c1).mp discard
       exact ⟨true, c1, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
-          (.close gapCall (TcpLayerTier1.seq_reached_eq _ _) (TcpLayerTier1.seq_reached_eq _ _) timedOut answered hrtx hrrx
-            rfl rfl hc1),
-        fun _ =>
-          { state_closed := by rw [hc1eq]
-            ack_owed := by rw [hc1eq]
-            changed := by rw [hc1eq]
-            timers_none := by rw [hc1eq]
-            fin_none := by rw [hc1eq]
-            deferred_clear := hdef1
-            send_wf := by rw [hc1eq]; exact hrtx_wf
-            recv_wf := by rw [hc1eq]; exact hrrx_wf
-            send_storage := by rw [hc1eq]; exact hrtx_st
-            recv_storage := by rw [hc1eq]; exact hrrx_st
-            early_rows := by rw [hc1eq]
-            sacked_rows := by rw [hc1eq]
-            sacked_len := by rw [hc1eq]
-            rtt_config := by rw [hc1eq]
-            rtt := by rw [hc1eq]
-            pending := by rw [hc1eq]
-            generation := by rw [hc1eq]
-            ends := by rw [hc1eq]
-            now := by rw [hc1eq] },
+          (.close gapCall (TcpLayerTier1.seq_reached_eq _ _) (TcpLayerTier1.seq_reached_eq _ _) timedOut answered
+            htx hrx hearly hsacked hclose),
+        fun _ => { toDiscardAndCloseFrame := { frame with }
+                   pending := by rw [reports] },
         fun h => absurd h (by decide)⟩
   · have utFalse : seq.reached c.incarnation.user_timeout_at now = ok false := by
       rw [TcpLayerTier1.reached_eq_le_lt, Bool.eq_false_iff.mpr (fun h => timedOut (.inl h))]

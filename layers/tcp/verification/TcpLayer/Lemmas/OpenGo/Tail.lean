@@ -270,7 +270,10 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) ∧
       HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived ∧
       (c'.state ≠ .TimeWait →
-        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
+        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) ∧
+      (c'.state = .FinWait2 → c2.state = .FinWait2 ∧ c'.orphaned = c2.orphaned ∧
+        c'.settings = c2.settings ∧ c'.timers.time_wait = c2.timers.time_wait ∧
+        c'.tw_at_far = c2.tw_at_far) := by
   obtain ⟨-, h2st, hst', -, -, -, -, -, -, -, -, -, -, -, -, htm, -, hshape, -, hecn, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin hseg hrst hsyn
       hack hverd hgo hrun
@@ -322,7 +325,11 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
       four2 hst' keep timer
       (fun o => o.of_tailKeep (fun _ => four2) (by rw [hst']) keep (by rw [hshape]) bitLim)
       (by rw [hshape]) (by rw [hshape]) (by rw [hshape]), st'.1,
-    st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩⟩
+    st'.2.1, st'.2.2, (fun ntw => ⟨?_, fun h2 => ntw (hst'.trans h2)⟩), ?_⟩
+  rotate_right
+  · intro waiting
+    have wait2 := hst'.symm.trans waiting
+    rcases h2st with h | h | h | h <;> rw [h] at wait2 <;> cases wait2
   rcases timer with e | ⟨tw, -⟩
   · exact e
   · exact absurd tw ntw
@@ -398,19 +405,26 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       (∀ inc : TcpProtoSpec.HostForm.Inc Msg, RowRecovery c2 inc → RowRecovery c' inc) ∧
       HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived ∧
       (c'.state ≠ .TimeWait →
-        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
+        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) ∧
+      (c'.state = .FinWait2 → c2.state = .FinWait2 ∧ c'.orphaned = c2.orphaned ∧
+        c'.settings = c2.settings ∧ c'.timers.time_wait = c2.timers.time_wait ∧
+        c'.tw_at_far = c2.tw_at_far) := by
   obtain ⟨-, h2recv, -⟩ := ack_go_facts lwB lwE env hgo
   obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, step, a15⟩ := out
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact env.next_lim
   have g : TcpLayerTopCloseArriveClosingGoStep.GoKeep c2 c5 :=
     TcpLayerTopCloseArriveClosingGoStep.pre_text_keep iR iM eR eM hlim2 a1 a2 a3 a4 a5
-  have shape := (TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
-    (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5).1
+  have preText := TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (iR := iR) (iM := iM)
+    (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5
+  have shape := preText.1
   have k6 : TailKeep c5 c6 := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame step.frame
   have last : TailKeep c6 c' ∧ c'.sacked = c6.sacked ∧ c'.state = c6.state ∧
-      c'.timers.retransmit = c6.timers.retransmit := by
+      c'.timers.retransmit = c6.timers.retransmit ∧ c'.orphaned = c6.orphaned ∧
+      c'.settings = c6.settings ∧ c'.timers.time_wait = c6.timers.time_wait ∧
+      c'.tw_at_far = c6.tw_at_far := by
     rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;>
-      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl⟩
+      exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨lastKeep, lastSack, lastState, lastRto, lastOwner, lastSettings, lastTimeWait, lastAtFar⟩ := last
   have sack6 : c6.sacked = c5.sacked := by
     have f := step.frame
     unfold TailFrame at f
@@ -419,23 +433,35 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have four2 : HasFourTuple c2.state := by
     rcases h2st with e | e | e <;> rw [e] <;> trivial
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := by
-    rw [last.2.2.1]
+    rw [lastState]
     rcases TcpLayerTopHandshakeSynRecvGoTail.openTail_new_state step.state with e | e | e | e <;> rw [e]
     · rw [g.state]
       rcases h2st with e2 | e2 | e2 <;> rw [e2] <;> exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
     all_goals exact And.intro (by trivial) (And.intro (fun h => by cases h) (fun h => by cases h))
-  refine ⟨g.keep.trans (k6.trans last.1), last.2.1.trans (sack6.trans sack5), four2, ?_, st'.1,
-    st'.2.1, st'.2.2, fun ntw => ⟨?_, fun h2 => by rcases h2st with e | e | e <;> rw [e] at h2 <;> cases h2⟩⟩
+  refine ⟨g.keep.trans (k6.trans lastKeep), lastSack.trans (sack6.trans sack5), four2, ?_, st'.1,
+    st'.2.1, st'.2.2,
+    (fun ntw => ⟨?_, fun h2 => by rcases h2st with e | e | e <;> rw [e] at h2 <;> cases h2⟩), ?_⟩
+  rotate_right
+  · intro waiting
+    have waiting6 := lastState.symm.trans waiting
+    have stay := step.state.finWait2_state waiting6
+    have frame := step.frame
+    unfold TailFrame at frame
+    obtain ⟨timer6, atFar6⟩ := step.finWait2_timer waiting6
+    have timer5 := preText.2.2.2.2.2.1
+    exact ⟨g.state.symm.trans (stay.symm.trans waiting6),
+      by rw [lastOwner, frame, shape], by rw [lastSettings, frame, shape],
+      lastTimeWait.trans (timer6.trans timer5), by rw [lastAtFar, atFar6, shape]⟩
   rotate_left
   · have t5 : c5.timers.retransmit = c2.timers.retransmit := by
       rcases g.timer with e | ⟨tw, -⟩
       · exact e
       · rw [g.state] at tw
         rcases h2st with e | e | e <;> rw [e] at tw <;> cases tw
-    rw [last.2.2.2, ← t5]
+    rw [lastRto, ← t5]
     rcases step.timer with e | ⟨tw, -⟩
     · exact e
-    · exact absurd (last.2.2.1.trans tw) ntw
+    · exact absurd (lastState.trans tw) ntw
   intro inc h2
   have four5 : HasFourTuple c5.state := by rw [g.state]; exact four2
   have bit5 := TcpLayerTopArriveTextGate.pre_text_bit iR iM eR eM a1 a2 a3 a4 a5
@@ -493,8 +519,8 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   exact r6.of_tail_state
     (iwRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact h)
     (ltRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact h)
-    four6 last.2.2.1 last.1 (Or.inl last.2.2.2)
-    (fun o => o.of_tailKeep (fun _ => four6) (by rw [last.2.2.1]) last.1
+    four6 lastState lastKeep (Or.inl lastRto)
+    (fun o => o.of_tailKeep (fun _ => four6) (by rw [lastState]) lastKeep
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact id))
       (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])

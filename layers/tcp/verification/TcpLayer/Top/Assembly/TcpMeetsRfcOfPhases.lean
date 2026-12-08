@@ -215,6 +215,7 @@ theorem tcp_meets_rfc_of_phases
         | SendWritten nm count urgent => exact p2.call_send now nm count urgent data hRel
         | ReceiveRead nm count => exact p2.call_receive now nm count data hRel
         | Close nm => exact p3.call_close now nm data hRel
+        | Release nm => exact p3.call_release now nm data hRel
         | Abort nm => exact p3.call_abort now nm data hRel
         | Status nm => exact p1.call_status now nm data hRel
         | Set nm setting => exact p1.call_set now nm setting data hRel

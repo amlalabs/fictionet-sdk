@@ -175,7 +175,7 @@ theorem call_set_plus
       obtain ⟨row1, happly, hwf1, hreads1⟩ := TcpLayerTopHandshakeStatusSet.apply_setting_wf
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row_now setting owned
+        row_now setting
         (hRows.1.cold_mask_sound nm.row row hslot)
         hwf_i.ack_delay_le hwf_i.challenge_le hwf_i.keep_alive_ms_ok
         hwf_i.user_timeout_ms_ok hwf_i.idle_off_iff
@@ -200,7 +200,7 @@ theorem call_set_plus
         obtain ⟨retrySince, f1, f2, f3, f4, f5, f6, f7, f8⟩ := apply_setting_records_fields
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row_now row1 setting owned hiss_row happly
+          row_now row1 setting hiss_row happly
         exact ⟨retrySince, f1, f2, f3, f4, f5, f6, f7, f8⟩
       obtain ⟨row2, hstamp, stamped⟩ := TcpLayerTopHandshakeStatusSet.setStamp_stamped key row1 setting
       have hset_res : Tcp.host_set mem s1 eff nm setting = ok (.Taken, { s1 with rows := back (some row2) }) :=
@@ -235,7 +235,7 @@ theorem call_set_plus
         obtain ⟨hPlus', hAt, hOT⟩ := step_status_or_setting_conn_plus
           (s' := { s1 with rows := back (some row2) })
           (xs := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))])
-          now eff nm.row row row2 uc H heff hslot hne_cl
+          now eff nm.row row row2 uc H heff hslot hne_cl owned
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           hcnt' hrow' (hstep1.stamp stamped) hts2
           (by obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact { hkept1 with })
@@ -258,7 +258,7 @@ theorem call_set_plus
       have hdispatch_typed (uc : UserCall)
           (other : match uc with
             | .setTimestampOffer _ | .setEcnOffer _ | .setAckDelay _
-            | .setChallengeLimit _ | .setChallengeInterval _ => True | _ => False)
+            | .setChallengeLimit _ | .setChallengeInterval _ | .setFinTimeout _ => True | _ => False)
           (ask : uc.toAsk = tcpSettingAsk setting)
           (preserved : row1.nagle = row.nagle ∧ row1.settings.algorithm = row.settings.algorithm ∧
             row1.settings.r2_ms = row.settings.r2_ms ∧ row1.user_timeout_ms = row.user_timeout_ms ∧
@@ -271,14 +271,12 @@ theorem call_set_plus
         · exact ask
         · intro tr prior
           obtain ⟨hnagle, hcubic, hr2, huserTimeout, hkeepAlive, hreports, htos, httl⟩ := preserved
+          obtain ⟨nagle, cubic, r2, userTimeout, keepAlive, reports, tos, ttl⟩ :=
+            TcpLayerTopHandshakeStatusSet.setting_observations_snoc tcpEndpointConfig tr _ uc other
           unfold TcpLayerTopHandshakeStatusSet.SettingsMatch at prior ⊢
-          cases uc <;> try contradiction
-          all_goals
-            simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow, reportsOn, diffservNow,
-              ttlNow, settingsNow, Settings.read, lastCall, List.reverse_append, List.reverse_singleton,
-              List.singleton_append, List.filterMap_cons] at prior ⊢
-            rw [hnagle, hcubic, hr2, huserTimeout, hkeepAlive, hreports, htos, httl]
-            exact prior
+          rw [nagle, cubic, r2, userTimeout, keepAlive, reports, tos, ttl,
+            hnagle, hcubic, hr2, huserTimeout, hkeepAlive, hreports, htos, httl]
+          exact prior
       have hdispatch_local_bump (hask : tcpSettingAsk setting = .setLocal) (hrow1_eq : row1 = row_now) :
           CallOblPlus mem laws config key s l h now (.Set nm setting, data) := by
         have kept : row2 = row1 := stamped.kept (TcpLayerTopHandshakeStatusSet.takesOffset_of_local hask)
@@ -453,6 +451,11 @@ theorem call_set_plus
       | R1Ms _ =>
         have hrow1_eq : row1 = row_now := by unfold conn.Conn.apply_setting at happly; exact (ok_inj happly).symm
         exact hdispatch_local_bump rfl hrow1_eq
+      | FinTimeoutMs ms =>
+        exact hdispatch_typed (.setFinTimeout (min ms.val 120000)) trivial rfl
+          ⟨hwf1.nagle_eq, hwf1.cubic_eq, hwf1.r2_eq,
+            hwf1.ut_ms_other (fun _ eq => nomatch eq), hwf1.ka_ms_other (fun _ eq => nomatch eq),
+            hwf1.reports_en_eq, hwf1.tos_eq, hwf1.hop_limit_eq⟩
       | Timestamps on =>
         exact hdispatch_typed (.setTimestampOffer on) trivial rfl
           ⟨hwf1.nagle_eq, hwf1.cubic_eq, hwf1.r2_eq,

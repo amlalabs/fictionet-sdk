@@ -191,11 +191,8 @@ theorem listenRow_match_of {Bf Rn : Type}
         settingsNow tcpEndpointConfig (entries (listenCarried inc.agreed inc.log)) =
           settingsNow tcpEndpointConfig (entries inc.log) :=
       listenCarried_read _ inc.agreed inc.log
-    obtain ⟨offer, limit, interval⟩ := hm.settings_reads
     rw [hlog]
-    exact ⟨offer.trans (congrArg Settings.timestamps defaultsRead).symm,
-      limit.trans (congrArg Settings.challengeLimit configuredRead).symm,
-      interval.trans (congrArg Settings.challengeIntervalMs configuredRead).symm⟩
+    exact RowSettingsRead.of_log_reads hm.settings_reads rfl defaultsRead configuredRead
   case probe_at_sync =>
     have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr hst)
     exact TcpLayerTopFrame.probeAt_far hfar

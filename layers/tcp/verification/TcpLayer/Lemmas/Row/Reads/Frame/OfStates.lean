@@ -421,7 +421,7 @@ def unreadParts : List Part :=
     .recvBuffer, .recvUrgent, .recvColdTs, .sendColdUrgent, .rxAckWindow, .tsRecent,
     .nagle, .ccAlgorithm, .retransLimits, .userTimeoutMs, .reportsEnabled, .tos, .hopLimit, .cubic,
     .repair, .idle, .lastHeard, .keepAliveFrom, .keepAliveOwed, .outstandingSince, .karn,
-    .settingsRead, .resend, .recvColdLast]
+    .settingsRead, .resend, .recvColdLast, .orphaned]
 
 end TcpLayerTopRowReads
 

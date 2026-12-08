@@ -155,6 +155,20 @@ private theorem userTimeoutDeadline_mono {r r' : conn.Conn B E}
   dsimp only
   split_ifs <;> omega
 
+private theorem closing_timer_guards (row : conn.Conn B E) (now : U64)
+    (state : row.state = .Closing ∨ row.state = .LastAck) :
+    (¬ (row.incarnation.state = conn.State.TimeWait ∧
+      ((row.incarnation.timers.time_wait.val ≤ now.val ∧
+        row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
+       (now = seq.FAR ∧ row.incarnation.tw_at_far = true)))) ∧
+    TcpEffect.isFinWait2Due row now ≠ true := by
+  have other (s : conn.State) (notClosing : s ≠ .Closing) (notLast : s ≠ .LastAck) :
+      row.state ≠ s := by
+    intro reached
+    exact state.elim (fun h => notClosing (reached.symm.trans h)) (fun h => notLast (reached.symm.trans h))
+  exact ⟨fun due => other .TimeWait (by intro h; cases h) (by intro h; cases h) due.1,
+    TcpEffect.not_fin_wait_2_due_of_state (other .FinWait2 (by intro h; cases h) (by intro h; cases h))⟩
+
 /-! ## A settled row is a fixed point of the tick -/
 
 /-- **A settled CLOSING or LAST-ACK row at its own clock is a fixed point of
@@ -172,17 +186,11 @@ theorem tick_settled (row : conn.Conn B E) (now : U64) (prem : TickPremises row)
   have hn' : (if row.now.val < now.val then now else row.now) = row.now := by
     subst hnow; simp
   rw [hn'] at spec
-  obtain ⟨row', htick, hearly, -, hdue⟩ := spec
+  obtain ⟨row', htick, hearly, _, _, hdue⟩ := spec
   rw [htick]
-  have hnotw : ¬ (row.incarnation.state = conn.State.TimeWait ∧
-      ((row.incarnation.timers.time_wait.val ≤ now.val ∧
-        row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) := by
-    rintro ⟨h, -⟩
-    rcases state with s | s <;> (change row.incarnation.state = _ at s; rw [s] at h; cases h)
-  by_cases hw : row.incarnation.timers.wake.val ≤ now.val ∧
-      row.incarnation.timers.wake.val < seq.FAR.val
-  · obtain ⟨closed, rowI, hidle, hc, hnc⟩ := hdue ⟨hw, hnotw⟩
+  obtain ⟨hnotw, noOrphan⟩ := closing_timer_guards row now state
+  by_cases hw : TcpEffect.tickWakeDue row now = true
+  · obtain ⟨closed, rowI, hidle, hc, hnc⟩ := hdue ⟨hw, hnotw, noOrphan⟩
     have hX : owed row row.now = row := by
       obtain ⟨⟩ := row
       cases sOwes
@@ -413,17 +421,12 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
     · rfl
     · rename_i hn; exact UScalar.eq_of_val_eq (by omega)
   rw [hn'] at spec
-  obtain ⟨row', htick', -, -, hdue⟩ := spec
+  obtain ⟨row', htick', _, _, _, hdue⟩ := spec
   obtain rfl := TcpLayerArrive.ok_inj (htick.symm.trans htick')
-  have hnotw : ¬ (row.incarnation.state = conn.State.TimeWait ∧
-      ((row.incarnation.timers.time_wait.val ≤ now.val ∧
-        row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) := by
-    rintro ⟨h, -⟩
-    rcases state with s | s <;> (change row.incarnation.state = _ at s; rw [s] at h; cases h)
+  obtain ⟨hnotw, noOrphan⟩ := closing_timer_guards row now state
   have hcl : row.incarnation.state ≠ conn.State.Closed := by
     rcases state with s | s <;> (change row.incarnation.state = _ at s; rw [s]; intro h; cases h)
-  obtain ⟨closed, rowI, hidle, hc, hnc⟩ := hdue ⟨due, hnotw⟩
+  obtain ⟨closed, rowI, hidle, hc, hnc⟩ := hdue ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl due), hnotw, noOrphan⟩
   obtain ⟨closed', rowI', hidle', hct, hcf⟩ := idle_due_spec bR bM eR eM (owed row now) now p1 p10
   obtain ⟨e1, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hidle'.symm.trans hidle))
   subst closed' rowI'
@@ -499,20 +502,21 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
     obtain ⟨o2, n2, r2, u2, f2⟩ := h2
     subst hrow1
     refine ⟨n2, o2, u2, f2, r2, ?_, ?_, hwt⟩
-    · split at hack
-      · obtain ⟨-, rfl⟩ := hack
-        exact not_reached_of_far rfl
-      · obtain ⟨-, rfl⟩ := hack
-        rename_i hnr
-        exact hnr
-    · split at hper
-      · subst hper
-        intro h
-        exact absurd h (not_reached_of_far rfl)
-      · subst hper
-        rename_i hnr
-        intro hr hcond
-        exact hnr ⟨hr, hcond⟩
+    · change ¬ (at'.val ≤ now.val ∧ at'.val < seq.FAR.val)
+      by_cases reached : row2.timers.ack.val ≤ now.val ∧ row2.timers.ack.val < seq.FAR.val
+      · rw [ite_eq_left reached] at hack
+        exact not_reached_of_far hack.2
+      · rw [ite_eq_right reached] at hack
+        exact hack.2 ▸ reached
+    · change (pt'.val ≤ now.val ∧ pt'.val < seq.FAR.val) → _
+      let discard := row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
+        row2.send.max ≠ row2.send.una ∨ row2.state = .SynSent ∨ row2.state = .SynReceived
+      by_cases reached : (row2.timers.persist.val ≤ now.val ∧ row2.timers.persist.val < seq.FAR.val) ∧ discard
+      · rw [ite_eq_left reached] at hper
+        exact fun due => (not_reached_of_far hper due).elim
+      · rw [ite_eq_right reached] at hper
+        rw [hper]
+        exact fun due shouldDiscard => reached ⟨due, shouldDiscard⟩
 
 #print axioms tick_settles
 

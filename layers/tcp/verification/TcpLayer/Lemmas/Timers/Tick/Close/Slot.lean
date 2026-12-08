@@ -87,7 +87,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk : U64} {ro ao ro' ao' : Bool} {i : Usize} {row0 row1 : conn.Conn Bf Rn}
     (h0 : SlotInv laws config key cs l clk ro ao i row0)
-    (hft : HasFourTuple row0.state)
+    (oldWindow : row0.recv.edge.val - row0.recv.next.val ≤ 1073741824)
     (hst : row1.state = .Closed)
     (hnow : row1.now.val ≤ clk.val)
     (hro : ro' = false → row1.reports.pending = false)
@@ -135,8 +135,6 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
   have hka0 := h0.slot_wf.keep_alive_ms_ok
   have hut0 := h0.slot_wf.user_timeout_ms_ok
   have hidle0 := h0.slot_wf.idle_off_iff
-  have hft4 := h0.slot_wf.connected
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, hedge0, _⟩ := hft4 hft
   exact
     { row_now_le := hnow
       row_ecn_hold_clock := EcnHoldClock.of_closed hst
@@ -154,7 +152,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
       syn_una_iss_sync := fun h => absurd h hnot4
       ts_offset_sync := fun h => absurd h hnot4
       receive_shift_sync := fun h => absurd h hnot4
-      pre_sync_clean := ⟨fun _ => by rw [hedge, hnext]; exact hedge0,
+      pre_sync_clean := ⟨fun _ => by rw [hedge, hnext]; exact oldWindow,
         fun h => absurd h hnotL, fun h => by rw [hst] at h; cases h⟩
       send_max_le_buf := fun h => absurd h hnot4
       slot_wf := ⟨hrecv_wf, hsend_wf, by rw [hrecv_st]; exact hrl, by rw [hsend_st]; exact hsl,
@@ -234,7 +232,7 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hut_at : row1.user_timeout_at = seq.FAR)
     (hkao : row1.keep_alive_owed = conn.KeepAlive.No) :
     SlotInv laws config key cs' l' clk ro' ao' i row1 := by
-  apply slotInv_closed_of_challenge_count h0 hft hst hnow hro hao hcold hrecv_st hsend_st
+  apply slotInv_closed_of_challenge_count h0 (h0.slot_wf.connected hft).window_limit hst hnow hro hao hcold hrecv_st hsend_st
     hearly_rows hsacked_rows hrecv_wf hsend_wf hsack hruns hedge hnext hack_delay ?_
     hka_ms hut_ms hidle hr2s hrtt_cfg hnext_rtt howes htimers hdef htwf hka_at hut_at hkao
   rw [hchal, hchal_limit]

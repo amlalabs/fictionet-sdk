@@ -433,8 +433,12 @@ theorem dataQuiet_open_step
     TcpLayerTopDataTake.find_for_congr mem base { base with clock := now1 } net _ _
       rfl (fun _ => rfl) _ hfind
   have htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true) := by
-    rw [(hNbBase.time_wait_only at_ row hslot (open_data_state_ne openRow).2.1).2]
-    exact fun h0 => Bool.false_ne_true h0.2
+    intro ⟨far, _⟩
+    have bound : now1.val < seq.FAR.val := by
+      rw [hnow1_eff, effNow_val]
+      exact rel.clock_inv.call_max_lt_far effective
+    rw [far] at bound
+    exact Nat.lt_irrefl _ bound
   have hadvice : (row.retrans.negative_advice_owed || base.advice_owed) = base.advice_owed := by
     cases he : base.advice_owed with
     | false => rw [rel.host_queue.advice_owed_sound he at_ row hslot]; rfl
@@ -489,7 +493,7 @@ theorem dataQuiet_open_step
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 (challenge L _ row0 inc hmatch)
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 (challenge L _ row0 inc hmatch)
       (fun ht => absurd ht Bool.false_ne_true)
     have hwf := hRows.slot_wf at_ row0 hslot1b
     have hnr : row0.reset = conn.Reset.None :=
@@ -551,7 +555,7 @@ theorem dataQuiet_open_step
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 (challenge L _ row0 inc hmatch)
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 (challenge L _ row0 inc hmatch)
       (fun ht => (hthrottle ht).2.2)
     have hon_of : row.agreed.stamps = conn.Stamps.On →
         TcpLayerTopDataGeneralRx.rxTsOn row0 = true := by

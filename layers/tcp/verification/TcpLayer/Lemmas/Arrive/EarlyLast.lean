@@ -242,7 +242,7 @@ theorem hold_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     replace h := bind_ok_inv h
     obtain ⟨⟨o, r⟩, hadd, h⟩ := h
     simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨incarnation, recoveryExit, settings, nextRttConfig, owes, changed, now, bound, reset, generation,
+    obtain ⟨⟨incarnation, recoveryExit, settings, nextRttConfig, orphaned, owes, changed, now, bound, reset, generation,
         reports, reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ :=
       bind_ok_inv h
     simp only [uncurry_apply_pair] at h
@@ -265,7 +265,7 @@ theorem hold_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         dsimp only at hadded
         have e := ok_inj hadded
         simp only [Prod.mk.injEq] at e
-        obtain ⟨rfl, -, -, -, -, -, -, -, -, -, -, -, -, -, -, rfl, rfl⟩ := e
+        obtain ⟨rfl, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, rfl, rfl⟩ := e
         exact ⟨hc1n, idx0, rfl, (hcov idx0 rfl).1, (hcov idx0 rfl).2, hinv''⟩
       | none =>
         dsimp only at hadded
@@ -276,7 +276,7 @@ theorem hold_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         simp only [uncurry_apply_pair] at hadded
         have e := ok_inj hadded
         simp only [Prod.mk.injEq] at e
-        obtain ⟨rfl, -, -, -, -, -, -, -, -, -, -, -, -, -, -, rfl, rfl⟩ := e
+        obtain ⟨rfl, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, rfl, rfl⟩ := e
         have hrlen : r.len = c1.early.len := (hnone rfl).1
         obtain ⟨last, removed, after, hlast, -, hev', hafter⟩ :=
           TcpLayerTopDataArriveText.evict_highest_kept_fin_spec (bR := iR) (bM := iM) lwE

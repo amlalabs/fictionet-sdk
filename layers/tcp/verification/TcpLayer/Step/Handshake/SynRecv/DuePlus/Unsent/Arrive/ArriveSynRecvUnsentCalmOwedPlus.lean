@@ -111,7 +111,8 @@ private theorem synRecv_unsent_release_of_due
   have idleFar := (synRecv_unsent_idle_far nb selected matched state noFlight).1
   refine
     { time_wait_not_due := ?_, wake_due := ⟨wake.1, wake.2⟩, user_timeout_not_due := ?_,
-      retransmit_due := ?_, no_outstanding := ?_, timer_held := hold }
+      retransmit_due := ?_, no_outstanding := ?_, timer_held := hold,
+      orphan_not_due := by simp [TcpEffect.isFinWait2Due, TcpEffect.finWait2State, state] }
   · intro tw
     rw [state] at tw
     exact conn.State.noConfusion tw.1

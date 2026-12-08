@@ -74,6 +74,8 @@ theorem recordsInv_after_emit_of_sent
     {b : output.Built} {now end1 : U64} {tx : Tx} {more : SendMore}
     (H : SlotStep mem laws s' s'' cs cs' l evs tq at_ row row' init inc
       (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) row'
+      (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hold : RecordsInv laws s' cs)
     (hcore : SentCorePreserved row row')
     (hpost : SentPost (bufLaw laws) row row' b now end1)
@@ -89,7 +91,7 @@ theorem recordsInv_after_emit_of_sent
       row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
       tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false) :
     RecordsInv laws s'' cs' :=
-  recordsInv_after_emit H hold hcore hmax hpost.path_mss_eq
+  recordsInv_after_emit H matched hold hcore hmax hpost.path_mss_eq
     (congrArg congestion.Congestion.mss hpost.congestion_eq)
     hrec_new hrd_new
     (reopenKept_after_emit hcore hpost) hfirst

@@ -135,7 +135,6 @@ private theorem offer_none_quiet
     exact ⟨row', h1, h2, fun hlt => by rw [← heff_v]; exact h3 (heff_v ▸ hlt),
       fun hne => by rw [← heff_v]; exact h4 hne⟩
   simp only [TcpEffect.Tcp.offer_eq] at h
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -246,7 +245,6 @@ private theorem choose_len_loop0_none_quiet
         | none =>
           exfalso
           simp only [TcpEffect.Tcp.offer_eq] at hoff
-          simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
           rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hoff)
           rw [hRows.2.2.2 s.rows j _ hmut0, hrow0] at hrow2; cases ok_inj hrow2

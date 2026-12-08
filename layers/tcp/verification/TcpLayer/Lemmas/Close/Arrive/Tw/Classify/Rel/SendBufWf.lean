@@ -188,6 +188,7 @@ structure TwStayRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64)
   /-- The challenge-ACK record (`TwChallengeWrite`). -/
   challenge_write : TwChallengeWrite row c' now1 inc x
   next_rtt_config : c'.next_rtt_config = row.next_rtt_config
+  orphaned : c'.orphaned = row.orphaned
 
 namespace TwStayRel
 
@@ -383,6 +384,7 @@ structure TwStayPre {Bf Rn : Type} (row c2 : conn.Conn Bf Rn) (now1 : U64)
   resend : c2.incarnation.resend = row.incarnation.resend
   challenge_write : TwChallengeWrite row c2 now1 inc x
   next_rtt_config : c2.next_rtt_config = row.next_rtt_config
+  orphaned : c2.orphaned = row.orphaned
 
 /-- Shared invariant fields between two `TimeWait` `Conn` states across any non-reset
 branch of `arrive_open_general` (everything except `owes`, `ack_owed`, `changed`,
@@ -450,11 +452,10 @@ structure TwCoreEq {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   isn : c2.incarnation.isn = c1.incarnation.isn
   resend : c2.incarnation.resend = c1.incarnation.resend
   next_rtt_config : c2.next_rtt_config = c1.next_rtt_config
+  orphaned : c2.orphaned = c1.orphaned
 
-theorem TwCoreEq.refl {Bf Rn : Type} (c : conn.Conn Bf Rn) : TwCoreEq c c :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem TwCoreEq.refl {Bf Rn : Type} (c : conn.Conn Bf Rn) : TwCoreEq c c := by
+  constructor <;> rfl
 
 /-- `TwCoreEq` without the fields `heard` and the CE step write (`cold_mask`,
 `keep_alive_owed`, `probes_unanswered`, `keep_alive_from`, `last_heard`): what the ACK `Go`
@@ -513,16 +514,18 @@ structure TwCoreW {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   isn : c2.incarnation.isn = c1.incarnation.isn
   resend : c2.incarnation.resend = c1.incarnation.resend
   next_rtt_config : c2.next_rtt_config = c1.next_rtt_config
+  orphaned : c2.orphaned = c1.orphaned
 
 theorem TwCoreEq.toW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
     (h : TwCoreEq c1 c2) : TwCoreW c1 c2 :=
-  ⟨h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv, h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf, h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms, h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config, h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw, h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th, h.outstanding_since, h.probe_answered, h.settings, h.recv_buffer, h.early, h.last_send, h.isn, h.resend, h.next_rtt_config⟩
+  ⟨h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv, h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf, h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms, h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config, h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw, h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th, h.outstanding_since, h.probe_answered, h.settings, h.recv_buffer, h.early, h.last_send, h.isn, h.resend, h.next_rtt_config, h.orphaned⟩
 
 theorem TwCoreW.trans {Bf Rn : Type} {c1 c2 c3 : conn.Conn Bf Rn}
     (h1 : TwCoreW c1 c2) (h2 : TwCoreW c2 c3) : TwCoreW c1 c3 :=
   ⟨h2.state.trans h1.state, h2.now.trans h1.now, h2.generation.trans h1.generation, h2.bound.trans h1.bound, h2.ends.trans h1.ends, h2.reports.trans h1.reports, h2.reset.trans h1.reset, h2.agreed.trans h1.agreed, h2.recv.trans h1.recv, h2.last_ack_sent.trans h1.last_ack_sent, h2.send_iss.trans h1.send_iss, h2.send_una.trans h1.send_una, h2.send_next.trans h1.send_next, h2.send_max.trans h1.send_max, h2.send_fin.trans h1.send_fin, h2.send_buf.trans h1.send_buf, h2.send_wl1.trans h1.send_wl1, h2.send_wl2.trans h1.send_wl2, h2.send_window.trans h1.send_window, h2.sacked.trans h1.sacked, h2.nagle.trans h1.nagle, h2.cc.trans h1.cc, h2.retrans.trans h1.retrans, h2.user_timeout_ms.trans h1.user_timeout_ms, h2.keep_alive_ms.trans h1.keep_alive_ms, h2.tos.trans h1.tos, h2.hop_limit.trans h1.hop_limit, h2.opened.trans h1.opened, h2.idle.trans h1.idle, h2.ack_delay_ms.trans h1.ack_delay_ms, h2.rtt.trans h1.rtt, h2.rtt_config.trans h1.rtt_config, h2.congestion.trans h1.congestion, h2.karn.trans h1.karn, h2.send_cold.trans h1.send_cold, h2.tx_base_sum.trans h1.tx_base_sum, h2.tx_max_len.trans h1.tx_max_len, h2.reopen_from_tw.trans h1.reopen_from_tw, h2.recv_cold_urg.trans h1.recv_cold_urg, h2.recv_cold_cons.trans h1.recv_cold_cons, h2.ecn_en.trans h1.ecn_en, h2.ecn_red.trans h1.ecn_red, h2.ecn_cwr.trans h1.ecn_cwr, h2.ecn_th.trans h1.ecn_th, h2.outstanding_since.trans h1.outstanding_since, h2.probe_answered.trans h1.probe_answered, h2.settings.trans h1.settings,
    h2.recv_buffer.trans h1.recv_buffer, h2.early.trans h1.early, h2.last_send.trans h1.last_send, h2.isn.trans h1.isn,
-   h2.resend.trans h1.resend, h2.next_rtt_config.trans h1.next_rtt_config⟩
+   h2.resend.trans h1.resend, h2.next_rtt_config.trans h1.next_rtt_config,
+   h2.orphaned.trans h1.orphaned⟩
 
 theorem coldMaskSound_of_coreW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
     (hs : ColdMaskSound c1) (h : TwCoreW c1 c2) (hcm : c2.cold_mask = c1.cold_mask)
@@ -537,40 +540,16 @@ theorem coldMaskSound_of_coreW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
 
 theorem TwCoreEq.with_owes {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (ow : Bool) : TwCoreEq c1 { u with owes := ow } :=
-  ⟨h.cold_mask, h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv,
-   h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf,
-   h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms,
-   h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config,
-   h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
-   h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
-   h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send, h.isn, h.resend, h.next_rtt_config⟩
+  { h with  }
 
 theorem TwCoreEq.with_owes_ack {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (ow ao : Bool) : TwCoreEq c1 { u with owes := ow, incarnation.ack_owed := ao } :=
-  ⟨h.cold_mask, h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv,
-   h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf,
-   h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms,
-   h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config,
-   h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
-   h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
-   h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send, h.isn, h.resend, h.next_rtt_config⟩
+  { h with  }
 
 theorem TwCoreEq.with_challenge {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (ao : Bool) (ch : conn.ChallengeLimit) :
     TwCoreEq c1 { u with incarnation.ack_owed := ao, incarnation.challenge := ch } :=
-  ⟨h.cold_mask, h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv,
-   h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf,
-   h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms,
-   h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config,
-   h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
-   h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
-   h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send, h.isn, h.resend, h.next_rtt_config⟩
+  { h with  }
 
 theorem TwCoreEq.with_tw_again {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (hst : u.state = conn.State.TimeWait) (tm : conn.Timers) (twf : Bool) :
@@ -578,15 +557,7 @@ theorem TwCoreEq.with_tw_again {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
       incarnation.state := conn.State.TimeWait, changed := true, incarnation.timers := tm,
       incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
       incarnation.tw_at_far := twf } :=
-  ⟨h.cold_mask, hst.symm.trans h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv,
-   h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf,
-   h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms,
-   h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config,
-   h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
-   h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
-   h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send, h.isn, h.resend, h.next_rtt_config⟩
+  { h with state := hst.symm.trans h.state }
 
 theorem TwCoreEq.with_tw_fin {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
     (h : TwCoreEq c1 u) (hst : u.state = conn.State.TimeWait) (tm : conn.Timers) (twf : Bool) :
@@ -594,15 +565,7 @@ theorem TwCoreEq.with_tw_fin {Bf Rn : Type} {c1 u : conn.Conn Bf Rn}
       incarnation.state := conn.State.TimeWait, changed := true, incarnation.ack_owed := true,
       incarnation.timers := tm, incarnation.keep_alive_at := seq.FAR,
       incarnation.user_timeout_at := seq.FAR, incarnation.tw_at_far := twf } :=
-  ⟨h.cold_mask, hst.symm.trans h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv,
-   h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf,
-   h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms,
-   h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config,
-   h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw,
-   h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th,
-   h.keep_alive_owed, h.probes_unanswered, h.keep_alive_from, h.outstanding_since, h.last_heard,
-   h.probe_answered, h.has_rx_ack_window, h.last_rx_ack_window,
-   h.settings, h.recv_buffer, h.early, h.last_send, h.isn, h.resend, h.next_rtt_config⟩
+  { h with state := hst.symm.trans h.state }
 
 def twRcvNxt {Bf Rn : Type} (row : conn.Conn Bf Rn) : UInt32 :=
   UInt32.ofNat row.recv.next.val

@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.Sent
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
@@ -397,6 +398,9 @@ theorem timer_row_emit_plus
           (TcpLayerTopRowSackFirstEmit.sent_first_facts _ _ _ _ s'.clock row row' s'.built seg
             inc.agreed _ hsent ready0.rto_ge ready0.plan_facts.seq_le_max hcm_eq hdlen hsyn hfin)⟩
       hReopKept
+      (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match hrm'
+        (TcpLayerTopFrame.appendOwn_entries inc sfx) rfl rfl hcore.closing_state.1.mp
+        hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
   -- Prove `HostQueueInv`.
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
   have host' : owedState ((l ++ es) ++ evs) = some ost := by

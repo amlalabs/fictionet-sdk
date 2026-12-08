@@ -378,6 +378,7 @@ def defCubic : congestion.Cubic :=
 def defCc : conn.Cc := { cubic := defCubic }
 def defSettings : conn.Settings :=
   { nagle := .On, r2_ms := 0#u64, user_timeout_ms := 0#u64, keep_alive_ms := 0#u64,
+    fin_timeout_ms := conn.TCP_FIN_TIMEOUT_MS,
     reports := .Off, tos := 0#u8, hop_limit := none, offer_timestamps := false,
     offer_ecn := .Off, ack_delay_ms := 0#u64, algorithm := .Reno,
     challenge_limit := 0#u32, challenge_interval_ms := 1000#u64 }
@@ -440,6 +441,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
   recovery_exit := none
   settings := defSettings
   next_rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
+  orphaned := false
   owes := false
   changed := false
   now := 0#u64
@@ -693,6 +695,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
   recovery_exit := none
   settings := defSettings
   next_rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT
+  orphaned := false
   owes := true
   changed := false
   now := 0#u64
@@ -4295,10 +4298,7 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
         | unsentSeg _ _ _ _ _ =>
           simp [TcpProtoSpec.HostCalls.CallsEv.down] at hd_e
-        | deferred _ _ =>
-          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
-          rw [← hs]
-        | queueReport _ _ _ =>
+        | deferred _ _ | queueReport _ _ _ | release _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]
         | negativeAdvice _ _ _ =>
@@ -4673,7 +4673,7 @@ private theorem toHostLog_above_nil {Msg : Type} (l : List (TcpProtoSpec.HostCal
     | host he =>
       simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, List.append_eq_nil_iff]
       exact ⟨h.1, ih h.2⟩
-    | abortOwe _ _ _ _ _ =>
+    | abortOwe _ _ _ _ _ | release _ _ _ =>
       simp [TcpProtoSpec.HostCalls.CallsEv.above] at h
     | _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.above,
@@ -4702,6 +4702,9 @@ private theorem toHostLog_below_nil {Msg : Type} (l : List (TcpProtoSpec.HostCal
         TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below,
         List.flatMap_cons, List.flatMap_nil, List.nil_append]
       exact ih h.2
+    | release t n startsClose =>
+      cases startsClose <;> simpa [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.below,
+        TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below] using ih h.2
     | _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog]
       exact ih h.2
@@ -4739,6 +4742,13 @@ private theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCall
       rcases hd with rfl | hd
       · cases hseg
       · exact ih h.2 hzs d hd src dst b ec df m hseg
+    | release t n startsClose =>
+      intro d hd
+      cases startsClose <;>
+        simp only [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.down,
+          Bool.false_eq_true, ↓reduceIte, List.singleton_append, List.flatMap_cons,
+          List.nil_append] at hd <;>
+        exact ih h.2 hzs d hd
     | _ =>
       intro d hd
       simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, TcpProtoSpec.HostForm.HostEv.down,
@@ -4898,7 +4908,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     | unsentConnReply _ _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | unsentSeg _ _ _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | deferred _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
-    | queueReport _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+    | queueReport _ _ _ | release _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | negativeAdvice _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | pullReport _ _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | unmatchedIcmp _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe

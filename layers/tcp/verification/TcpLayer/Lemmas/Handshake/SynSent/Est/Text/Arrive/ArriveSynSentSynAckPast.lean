@@ -283,7 +283,8 @@ theorem arrive_synSent_synAck_past
     cases impossible
   have far : ¬ (nativeClock = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rintro ⟨_, flag⟩
-    have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only at_ row slot notTimeWait).2
+    have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only at_ row slot
+          ⟨notTimeWait, Or.inl (fun waiting => conn.State.noConfusion (state.symm.trans waiting))⟩).2
     rw [twFar] at flag
     cases flag
   have room : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -767,11 +768,11 @@ theorem arrive_synSent_synAck_past
       rfl
     · simp
   obtain ⟨related, atTime, onTime, records⟩ :=
-    TcpLayerTopHandshakeSynSentEstArriveRecords.arrive_process_step_records_of_out (b := b)
+    TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out (b := b)
       (hss := Or.inr (by rw [show after.state = .Established by rw [hA]; exact hf.state]; intro h0; cases h0))
       (now := effective) baseRel reads rows notBefore due slot fourTuple list matched reading (out (fun _ => (TcpLayerTopHandshakeSynSentEstFields.synAck_rto_sync (l' := l ++ prelude) (m := m) (cg := cg) (urg := none) matchedC state noProc hest hdata (notBefore.rtt_min_floor at_ row slot).2 fx.contains hobs).2))
       clockAtMax rfl rfl rfl rfl rfl repEq advEq rfl rfl count other atRow
-      (fun rr => TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken (resend := by rw [hA])
+      (fun rr => ⟨TcpLayerTopHandshakeSynSentEstArriveRecords.rowRecords_of_text_taken (resend := by rw [hA])
         (settings := by rw [hA])
         (limBit := fun h h0 => h (by rw [hA] at h0; exact h0))
         (iwBit := by rw [hA]) (sendBuf := by rw [hA])
@@ -787,7 +788,8 @@ theorem arrive_synSent_synAck_past
         (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA])
         (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA]) (by rw [hA])
         (TcpLayerTopRowReads.finAckOwed_of_owed haoA) (by rw [hA]) hrtA
-        (fun e' => nomatch e'.symm.trans (show after.state = .Established by rw [hA]; exact hf.state)))
+        (fun e' => nomatch e'.symm.trans (show after.state = .Established by rw [hA]; exact hf.state)),
+        .of_state (by rw [show after.state = .Established by rw [hA]; exact hf.state]; exact conn.State.noConfusion)⟩)
       (TcpLayerTopRowsInvPlus.ReopenKept.of_not_synReceived (by
         have e : after.state = .Established := by rw [hA]; exact hf.state
         rw [e]; intro e'; cases e'))

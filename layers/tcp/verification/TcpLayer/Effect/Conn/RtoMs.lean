@@ -52,6 +52,11 @@ theorem rtoMs_val (row : conn.Conn B E) :
     rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt fits]
     omega
 
+theorem rtoMs_val_of_bounded (row : conn.Conn B E) (bound : row.incarnation.rtt.rto.val ≤ 60000) :
+    (rtoMs row).val = row.incarnation.rtt.rto.val := by
+  have cap : 60000 ≤ seq.FAR.val := by rw [seq.FAR_val]; decide
+  exact (rtoMs_val row).trans (Nat.min_eq_left (bound.trans cap))
+
 /-- A run of `rto_ms` answers the RTO, capped at `FAR`. -/
 theorem rto_ms_val (row : conn.Conn B E) (rto : U64)
     (run : conn.Conn.rto_ms iR iM eR eM row = ok rto) :

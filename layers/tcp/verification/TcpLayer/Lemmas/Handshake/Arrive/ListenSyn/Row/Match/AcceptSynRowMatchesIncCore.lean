@@ -640,6 +640,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     exact fun _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
   case syn_unacked_syn_acks =>
     exact fun _ _ _ _ s1 hs1 => by rw [hproto'] at hs1; simp [ourSyns, txs, Event.tx?] at hs1
+  case orphan_release => exact fun _ _ hasFin _ => (hasFin h1_fin).elim
   case stream_closed =>
     exact StreamClosed.of_noCongEntries (by
         rw [hlog']
@@ -866,11 +867,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   case syn_probe_unanswered =>
     exact fun _ _ => h2_pa
   case settings_reads =>
-        obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings inc.agreed inc'.agreed
-          inc.start.isReopened inc'.start.isReopened (entries inc.log) [.received rx more]
-          (by simp [Entry.setting])
-        rw [hlog', e1, e2, e3, keepSettings]
-        exact hrm.settings_reads
+        rw [hlog']
+        exact settingsReads_of_append (by simp [Entry.setting]) (keepSettings) hrm.settings_reads
   case probe_at_sync =>
     exact TcpLayerTopFrame.probeAt_far (by
         rw [accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } row'

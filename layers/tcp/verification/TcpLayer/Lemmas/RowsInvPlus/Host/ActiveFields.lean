@@ -108,7 +108,7 @@ theorem open_active_records_fields {B E : Type}
     c'.send_cold.first_syn_ack = .Gone := by
   cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
   | @opened _ s1 _ _ _ _ _ rmss smss cg1 _ resetSettings _ _ _ _ hs1 hmss hcg1 refreshColdMask =>
-    obtain ⟨m0, hres, -⟩ := TcpLayerTopHandshakeConnSpecs.reset_settings_spec bR bM eR eM c
+    obtain ⟨m0, hres, -⟩ := TcpLayerTopHandshakeConnSpecs.reset_settings_spec bR bM eR eM { c with orphaned := false }
     rw [hres] at resetSettings
     obtain rfl := ok_inj resetSettings
     have hs1_f : s1.retrans.first_handoff = .None ∧ s1.retrans.probe_seen = false ∧
@@ -407,6 +407,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         rfl))
   exact LastRecords.snoc (init := []) ⟨hrec, hreads, hpath, hsack⟩
     (SavedEst.of_not_synReceived (by rw [hrts_st]; simp))
+    (fun _ waiting => by rw [hrts_st] at waiting; cases waiting)
 
 end OpenCalls
 

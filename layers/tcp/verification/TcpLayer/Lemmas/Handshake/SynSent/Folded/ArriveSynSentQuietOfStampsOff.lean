@@ -521,7 +521,8 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
     cases impossible
   have far : ¬ (nativeClock = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rintro ⟨_, flag⟩
-    have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only at_ row slot notTimeWait).2
+    have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only at_ row slot
+      ⟨notTimeWait, Or.inl (by rw [state]; exact conn.State.noConfusion)⟩).2
     rw [twFar] at flag
     cases flag
   have openTcb : phase inc.agreed inc.proto ≠ .start ∨

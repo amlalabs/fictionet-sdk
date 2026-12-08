@@ -60,14 +60,19 @@ namespace TcpLayerTopTimersTickCalm
 
 /-- The branches of `output.Conn.tick` at `now` that log nothing (see the module
 docstring), as conditions on the row before the tick. -/
-def TickCalm {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
-  ¬ (row.state = conn.State.TimeWait ∧
-      ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) ∧
-  ((row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) →
+structure TickCalm {B E : Type} (row : conn.Conn B E) (now : U64) : Prop where
+  timeWait : ¬ (row.state = conn.State.TimeWait ∧
+    ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
+  timers : TcpEffect.tickWakeDue row now = true →
     ¬ (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∧
     ¬ idleUtAtFar row now ∧
-    ¬ (row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val))
+    ¬ (row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
+  orphan : TcpEffect.isFinWait2Due row now ≠ true
+
+theorem TickCalm.withNow {B E : Type} {row : conn.Conn B E} {now : U64}
+    (calm : TickCalm row now) (clock : U64) : TickCalm { row with now := clock } now :=
+  ⟨calm.timeWait, calm.timers, calm.orphan⟩
 
 section
 
@@ -120,19 +125,19 @@ theorem slotInv_tick_calm
     (by omega) (span_of_room a6) a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
   dsimp only at hspec
   rw [hnow'] at hspec
-  obtain ⟨row', htick, hearly, _, hwake⟩ := hspec
+  obtain ⟨row', htick, hearly, _, _, hwake⟩ := hspec
   rw [hrun] at htick
   have hr1 : row1 = row' := ok_inj htick
   subst hr1
   have h0 := slotInv_now_bump h hle (Nat.le_refl _)
-  by_cases hw : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
+  by_cases hw : TcpEffect.tickWakeDue row now = true
   swap
-  · have heq := hearly ⟨hw, hcalm.1⟩
+  · have heq := hearly ⟨hw, hcalm.timeWait⟩
     subst heq
     exact ⟨h0, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun inc hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle⟩
-  obtain ⟨hut, hfar, hret⟩ := hcalm.2 hw
-  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.1⟩
+  obtain ⟨hut, hfar, hret⟩ := hcalm.timers hw
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.timeWait, hcalm.orphan⟩
   have hA := slotInv_owes_true h0 hft
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
@@ -214,17 +219,17 @@ theorem tick_calm_tw_keep
     (by omega) (TcpLayerTopInv.span_of_room a6) a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
   dsimp only at hspec
   rw [hnow'] at hspec
-  obtain ⟨row', htick, hearly, _, hwake⟩ := hspec
+  obtain ⟨row', htick, hearly, _, _, hwake⟩ := hspec
   rw [hrun] at htick
   have hr1 : row1 = row' := ok_inj htick
   subst hr1
-  by_cases hw : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
+  by_cases hw : TcpEffect.tickWakeDue row now = true
   swap
-  · have heq := hearly ⟨hw, hcalm.1⟩
+  · have heq := hearly ⟨hw, hcalm.timeWait⟩
     subst heq
     exact ⟨rfl, rfl⟩
-  obtain ⟨hut, hfar, hret⟩ := hcalm.2 hw
-  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.1⟩
+  obtain ⟨hut, hfar, hret⟩ := hcalm.timers hw
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm.timeWait, hcalm.orphan⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
     (fun _ => a2) hidle ⟨hut, hfar⟩

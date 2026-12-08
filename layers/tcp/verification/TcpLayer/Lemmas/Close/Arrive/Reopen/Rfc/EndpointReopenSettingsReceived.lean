@@ -612,7 +612,7 @@ theorem endpoint_reopen_settings_prefix {Secret M : Type}
         ReturnRouteFromOptionOk, SendDataOk, SendAfterCloseOk, FinAfterCloseOk, AbortCallOk,
         ReceiveDataOk, AbortCloseOk, RefusedOk, CloseCallOk, LossDetectedOk, SynRequiresOpenOk,
         UserTimeoutOk, ReportSoundOk, TimestampOfferOk, ChallengeThrottleOk, IsnClockDrivenOk,
-        prefixes, prefixesAux]
+        OrphanCloseOk, prefixes, prefixesAux]
     · simp [NoPendingEndpointObligations, PendingRttSamplesOk]
   | append_singleton tr e ih =>
     have hprev : ∀ x ∈ tr, x.setting = true :=
@@ -636,8 +636,8 @@ theorem endpoint_reopen_settings_prefix {Secret M : Type}
       have hc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting c := by
         cases c <;> simp_all [Entry.setting, UserCall.isSetting,
           TcpLayerTopHandshakeUserTrace.IsStatusOrSetting]
-      exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_or_setting
-        cfgOf secret net tolPpm cfg a tr true t c htr hno hwhen hc (by
+      exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
+        cfgOf secret net tolPpm cfg a tr true t c htr hno hwhen (Or.inl hc) (by
           intro h
           subst c
           simp [Entry.setting, UserCall.isSetting] at hsetting)

@@ -75,7 +75,6 @@ theorem call_status_plus
       have hnone := laws.rows.2.2.1 s.rows n nm.row hn (Nat.le_of_not_lt hge)
       rw [ho] at hnone; cases ok_inj hnone
     have hslot : SlotSome mem s nm.row row := ⟨n, hn, hlt, ho⟩
-    have hwf_i := hRows.1.slot_wf nm.row row hslot
     have hnm_eq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [owned.1]
     have hcall : (tcpHostApi mem).call s now (.Status nm, data) = ok ((.Status status, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
@@ -83,38 +82,12 @@ theorem call_status_plus
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1, hans, bind_ok])
     have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
-    have hstep_stat : TcpLayerTopHandshakeStatusSet.RowStepOk row row
-        ((tcpHostForm config.receive_bytes key).clock l now) :=
-      { preserves := TcpLayerTopHandshakeRowSpecs.settingPreserves_refl row
-        reports_urg_rem := rfl, retrans_probe := rfl, has_rx_ack := rfl, last_rx_ack := rfl,
-        ecn_ece := rfl, ecn_cwr := rfl, ecn_red := rfl, ecn_th := rfl, karn_eq := rfl,
-        probe_ans_eq := rfl, probes_le := Nat.le_refl _, probe_clear := id,
-        last_heard_ok := fun hon => Or.inr ⟨hon, rfl⟩,
-        ka_from_ok := fun hon => Or.inr ⟨hon, rfl⟩,
-        out_sync := fun hft hlt hon => by
-          rcases hwf_i.connected hft with
-            ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hm, _⟩
-          exact (hm.retrans_sync hft hlt).2.1 hon,
-        r1_adv_reports := fun _ h0 => h0,
-        cold_mask_sound := hRows.1.cold_mask_sound nm.row row hslot,
-        ack_delay_le := hwf_i.ack_delay_le,
-        challenge_le := hwf_i.challenge_le,
-        keep_alive_ms := hwf_i.keep_alive_ms_ok,
-        user_timeout_ms := hwf_i.user_timeout_ms_ok,
-        idle_off_iff := hwf_i.idle_off_iff,
-        listen_wake := fun hlis => (hwf_i.listener hlis).1,
-        idle_times_le := fun hft => by
-          rcases hwf_i.connected hft with
-            ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, t1, _, t2, t3, _⟩
-          exact ⟨t1, t2, t3⟩,
-        idle_deadlines := hNB.idle_deadlines_exact nm.row row hslot,
-        ut_valid := hNB.user_timeout_valid nm.row row hslot,
-        idle_pos_elig := hNB.idle_positive_and_eligible nm.row row hslot,
-        syn_opts_ok := fun _ => ⟨rfl, rfl⟩,
-        retrans_r2_syn := rfl }
+    have hstep_stat := TcpLayerTopHandshakeStatusSet.rowStepOk_of_clock
+      (t := (tcpHostForm config.receive_bytes key).clock l now) hRows.1 hNB hslot
+      (Nat.le_refl row.now.val)
     obtain ⟨hPlus', hAt, hOT⟩ := step_status_or_setting_conn_plus (s' := s1)
       (xs := [.above (.call (.Status nm, data)), .up (.answer (.Status status, []))])
-      now eff nm.row row row .status H heff hslot hne_cl
+      now eff nm.row row row .status H heff hslot hne_cl owned.2
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       rfl (fun j => by by_cases hji : j = nm.row <;> simp [hji, s1, ho])
       hstep_stat (hRows.1.ts_offset_sync nm.row row hslot) (settingRecordsKept_refl row)

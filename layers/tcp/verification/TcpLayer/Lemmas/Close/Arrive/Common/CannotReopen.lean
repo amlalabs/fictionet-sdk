@@ -648,6 +648,12 @@ structure TwPreserved (r0 r1 : conn.Conn B E) (now1 : U64) : Prop where
   /-- The `COLD_LIMITED` bit: no TIME-WAIT step writes it. -/
   cold_limited : (r1.cold_mask.val &&& conn.COLD_LIMITED.val) = (r0.cold_mask.val &&& conn.COLD_LIMITED.val)
   next_rtt_config : r1.next_rtt_config = r0.next_rtt_config
+  orphaned : r1.orphaned = r0.orphaned
+
+theorem TwPreserved.with_clock {B E : Type} {row : conn.Conn B E}
+    (now : U64) (owes : Bool) (state : row.state = .TimeWait) :
+    TwPreserved row { row with now := now, owes := owes } now := by
+  constructor <;> first | exact state | exact Iff.rfl | rfl | exact id
 
 theorem reopen_ack_inactive {B E : Type} {row : conn.Conn B E}
     (seg : arrive.Seg) (can : canReopenTw row seg = true) :
@@ -668,7 +674,7 @@ theorem TwPreserved.reopen_scope_eq {r0 r1 : conn.Conn B E} {now1 : U64}
   have state : r1.incarnation.state = r0.incarnation.state := pres.state.trans tw.symm
   have send : r1.incarnation.send = r0.incarnation.send := pres.send
   unfold reopenTwScope TcpLayerTier1.timeWaitSynScope
-  rw [state, quiet, pres.recv_buffer, pres.send_buffer, pres.early, pres.sacked, send]
+  rw [state, pres.orphaned, quiet, pres.recv_buffer, pres.send_buffer, pres.early, pres.sacked, send]
 
 theorem TwPreserved.reopen_freshness_eq {r0 r1 : conn.Conn B E} {now1 : U64}
     (pres : TwPreserved r0 r1 now1) (seg : arrive.Seg) :

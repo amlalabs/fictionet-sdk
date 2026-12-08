@@ -239,7 +239,7 @@ theorem tick_return_core
     hpre.diff hpre.mss hpre.cfg hpre.valid hpre.bounded hpre.rto_lo hpre.rto_hi hpre.idle_exact
   dsimp only at hspec
   rw [hnow'] at hspec
-  obtain ⟨row', htick, _, _, hwake⟩ := hspec
+  obtain ⟨row', htick, _, _, _, hwake⟩ := hspec
   rw [hrun] at htick
   have hr1 : row1 = row' := ok_inj htick
   subst hr1
@@ -247,7 +247,13 @@ theorem tick_return_core
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
        (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) := by
     rw [hdue.syn_received]; exact fun h => by cases h.1
-  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hdue.wake_due, hntw⟩
+  have noOrphan : TcpEffect.isFinWait2Due row now ≠ true := by
+    intro expired
+    have state := TcpEffect.isFinWait2Due_state expired
+    rw [show row.incarnation.state = .SynReceived from hdue.syn_received] at state
+    cases state
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake
+    ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl hdue.wake_due), hntw, noOrphan⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn B E) with owes := true } : conn.Conn B E) now
     hpre.iss hpre.idle_exact hdue.idle_kept

@@ -774,7 +774,7 @@ theorem endpointTraceUntimed_snoc_idleRestart
     · exact timestampOfferOk_snoc (fun x m same => (hne_sent x m same).elim)
         (fun x m same => (hne_recv x m same).elim) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv
-    · exact hIsn.snoc_nonSend hne_sent
+    · exact ⟨hIsn.1.snoc_nonSend hne_sent, hIsn.2.snoc (fun _ same => nomatch same)⟩
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r m' hi hact

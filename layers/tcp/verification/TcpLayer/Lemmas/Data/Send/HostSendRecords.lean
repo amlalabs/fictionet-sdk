@@ -35,7 +35,7 @@ theorem host_send_records
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
-      r₁.state ≠ .Closed → r₁.generation = nm.generation →
+      r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
       data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
       ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
         ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
@@ -130,9 +130,9 @@ theorem host_send_records
   | some row =>
     have hslot : SlotSome mem s nm.row row := slotSome_of_row_some laws hcnt_ex hrow_s
     obtain ⟨hgen_ne, hgen_eq⟩ := h2_some row (by rw [hs1_rows]; exact hrow_s)
-    by_cases hg : row.generation = nm.generation
+    by_cases owned : TcpEffect.ownsName row nm.generation
     · -- Matching generation!
-      obtain ⟨res, row', hsd, hrow'_at, hres_ok, hres_err⟩ := hgen_eq hg
+      obtain ⟨res, row', hsd, hrow'_at, hres_ok, hres_err⟩ := hgen_eq owned
       set now' : U64 := if now1 > row.now then now1 else row.now
       set row0 : conn.Conn Bf Rn := { row with now := now' }
       have hwf0 := hrows.slot_wf nm.row row hslot
@@ -209,7 +209,7 @@ theorem host_send_records
             (fun _ _ => rfl)⟩
       · -- Live non-Closed row (`row.state ≠ .Closed`)!
         have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
-          unfold slotRecordId tcpNameId; rw [hg]
+          unfold slotRecordId tcpNameId; rw [owned.1]
         have hinc_ex : ∃ inc, (cs (tcpNameId nm)).getLast? = some inc ∧
             RowMatchesInc (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row inc ∧
             row.generation.val > 0 := by
@@ -252,16 +252,16 @@ theorem host_send_records
         | Err e =>
           exact host_send_live_refused now nm count urgent data hrel hreads hrows hnb hdue hnow1_val hhost
             h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-            h2_cnt' h2_other' hslot hg hcl hsd0 hrow'_at hrec_id hmatch0 hgen_pos hsplit_c
+            h2_cnt' h2_other' hslot owned.1 hcl hsd0 hrow'_at hrec_id hmatch0 hgen_pos hsplit_c
             hlast_tr hlast_time hnow_mono hres_err e rfl
         | Ok u =>
           cases u
           exact host_send_live_taken now nm count urgent data hrel hreads hrows hnb hdue hnow1_val hhost
             h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
-            h2_cnt' h2_other' hslot hg hcl hsd0 hrow'_at hrec_id hmatch0 hgen_pos hsplit_c
+            h2_cnt' h2_other' hslot owned hcl hsd0 hrow'_at hrec_id hmatch0 hgen_pos hsplit_c
             hlast_tr hlast_time hnow_mono hwrit hrow_s hres_ok rfl
-    · -- Wrong generation -> `.Refused .ConnectionDoesNotExist`, row untouched!
-      have ⟨hans, hrow'_same⟩ := hgen_ne hg
+    · -- Stale name -> `.Refused .ConnectionDoesNotExist`, row untouched!
+      have ⟨hans, hrow'_same⟩ := hgen_ne owned
       subst hans
       have hrows_all : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by

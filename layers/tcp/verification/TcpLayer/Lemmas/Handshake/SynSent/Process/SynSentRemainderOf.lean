@@ -189,7 +189,7 @@ theorem arrive_synSent_zeroMss_full_with
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
   have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row selected (by simp [state])).2
+    (notBefore.time_wait_only slot row selected (by unfold ClosingTimerInactive; rw [state]; simp)).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
   have rowNow : (if eff > row.now then eff else row.now) = eff := by
     split

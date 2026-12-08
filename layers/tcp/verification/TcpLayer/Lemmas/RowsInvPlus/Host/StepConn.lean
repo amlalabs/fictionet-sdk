@@ -18,13 +18,13 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
-import TcpLayer.Lemmas.Handshake.Host.Log.HostReadsSnocExistingConn
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.StatusSet.Observers
 import TcpLayer.Lemmas.Handshake.StatusSet.RowStep
 import TcpLayer.Lemmas.Handshake.StatusSet.Setting
 import TcpLayer.Lemmas.Handshake.StatusSet.StepConn
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Handshake.UserTrace.EndpointTraceUntimedAndNoPendingSnocStatusOrSetting
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.Host.Lists
@@ -66,6 +66,7 @@ theorem step_status_or_setting_conn_plus
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s i row)
     (hne_cl : row.state ≠ .Closed)
+    (owned : row.orphaned = false)
     (hfields :
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
@@ -103,9 +104,15 @@ theorem step_status_or_setting_conn_plus
   let tg : Tagged Msg := ⟨none, none, .entry (.user t uc)⟩
   let he : HostEv Msg := .conn nm tg
   let ev : CallsEv Msg := .host he
-  obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopHandshakeStatusSet.step_status_or_setting_conn
-    now eff i row row' uc H.toRel heff hslot hne_cl hfields hcnt_eq hrow_eq hstep hts hnow_ge hnow_le
-    huc hsettings_new hreads_new hbelow habove hup hdown
+  have notRelease : uc ≠ .release := by intro eq; subst uc; exact huc
+  obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
+  obtain ⟨hRel', hAt, hOT, _⟩ := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn
+    now eff i row row' uc H.toRel hR hRows hNB hDue heff hslot hne_cl owned hfields hcnt_eq
+    (by simpa only [TcpLayerTopHandshakeStatusSet.sameStateUserRow_of_ne_release _ _ notRelease] using hrow_eq)
+    hstep hts hnow_ge hnow_le
+    (Or.inl huc) (fun _ => hsettings_new) (fun _ => hreads_new) hbelow habove hup hdown
+    (fun eq => (notRelease eq).elim)
+  simp only [notRelease, ↓reduceIte] at hRel' hAt hOT
   refine ⟨?_, hAt, hOT⟩
   have hpres := hstep.preserves
   have hnc_uc : uc ≠ .close := TcpLayerTopHandshakeStatusSet.ne_close_of_isStatusOrSetting huc
@@ -113,7 +120,6 @@ theorem step_status_or_setting_conn_plus
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
   have ht_eq_eff : t = eff.val := by rw [heff, H.clock_inv.clock_eq]; exact Nat.max_comm _ _
   have hthl : toHostLog (l ++ [ev]) = toHostLog l ++ [he] := by rw [toHostLog_append]; rfl
-  obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   have hwf_i := hRows.slot_wf i row hslot
   have hinc_ex : ∃ inc, (cs nm).getLast? = some inc ∧
       RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧ row.generation.val > 0 := by
@@ -158,113 +164,24 @@ theorem step_status_or_setting_conn_plus
     cases hst : row.state with
     | Closed => exact absurd hst hne_cl
     | Listen =>
-      have hls := (hrm.listen_sync hst).2.1
-      unfold listening at hls
-      simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at hls
-      have hopen : (entries inc.log).any Entry.openCall = true := by
-        have hlc := hls.1.1.1
-        unfold lastCall at hlc
-        have hx := List.mem_of_head? hlc
-        obtain ⟨e, he, hmap⟩ := List.mem_filterMap.mp hx
-        apply List.any_eq_true.mpr
-        refine ⟨e, List.mem_reverse.mp he, ?_⟩
-        cases e with
-        | user _ c => cases c <;> simp [Entry.openCall] at hmap ⊢
-        | _ => simp at hmap
-      unfold connectionLive
-      simp [hopen, show ended (proj (entries inc.log)) = false from hrm.not_ended]
+      exact TcpLayerTopHandshakeStatusSet.connectionLive_of_listening _ _ _
+        (hrm.listen_sync hst).2.1
     | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       exact (hrm.live_sync (by simp [HasFourTuple, hst])).1
-  obtain ⟨htrace', hno'⟩ := TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_or_setting
+  obtain ⟨htrace', hno'⟩ := TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
     (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-    inc.agreed (entries inc.log) inc.start.isReopened t uc htrace hrm.no_pending_obl hent_le huc hlive_uc
-  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig :=
-    ⟨net, hnet, fun x hx => by
-      rw [List.mem_append, List.mem_singleton] at hx
-      rcases hx with hx | rfl
-      · exact hev_ok x hx
-      · trivial,
-     by show EndpointTraceUntimed _ _ _ _ _ inc.agreed (entries inc'.log) inc.start.isReopened
-        rw [hinc'_entries]; exact htrace'⟩
-  have hres_own_proj : ∀ bs : List (Inc Msg),
-      proj (entries (resumedOwn (List.map Inc.toConn (bs ++ [inc'])))) =
-      proj (entries (resumedOwn (List.map Inc.toConn (bs ++ [inc])))) := by
-    intro bs
-    cases bs with
-    | nil =>
-      simp only [List.nil_append, List.map_singleton, resumedOwn, Inc.toConn, inc']
-      split
-      · rw [TcpLayerTopHandshakeStatusSet.entries_snoc_entry,
-            TcpLayerTopHandshakeUserTrace.proj_snoc_user _ _ _ hnc_uc]
-      · rfl
-    | cons b rest => rfl
-  have hreop' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) := by
-    have h0 := hrec_nm.2.2.2.1; rw [hcs_nm] at h0
-    generalize init = xs at h0 ⊢
-    induction xs with
-    | nil => trivial
-    | cons a rest ih =>
-      cases rest with
-      | nil =>
-        simp only [List.cons_append, List.nil_append, IncReopens] at h0 ⊢
-        refine ⟨fun hst0 net0 hnet0 => ?_, trivial⟩
-        obtain ⟨r1, r2, r3, r4, r5⟩ := h0.1 hst0 net0 hnet0
-        exact ⟨r1, by rw [hinc'_proto]; exact r2, by rw [hinc'_proto]; exact r3,
-          by rw [hinc'_proto]; exact r4, by simpa only [hinc'_proto] using r5⟩
-      | cons b bs =>
-        simp only [List.cons_append, IncReopens] at h0 ⊢
-        refine ⟨fun hst0 net0 hnet0 => ?_, ih h0.2⟩
-        rw [hres_own_proj bs]
-        exact h0.1 hst0 net0 hnet0
-  have hnot_open : ∀ t0 la, tg.ev ≠ .entry (.user t0 (.openPassive la)) := by
-    intro t0 la h0; cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc <;> cases h0
-  have hnot_act : ∀ t0 la b0 r0, tg.ev ≠ .entry (.user t0 (.openActive la b0 r0)) := by
-    intro t0 la b0 r0 h0; cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc <;> cases h0
-  have htot : (subLog nm (toHostLog l)).length = TcpLayerTopHandshakeHostLog.totalOwn (init ++ [inc]) := by
-    have hfl := congrArg List.length hrec_nm.2.2.2.2.2.1; rw [hcs_nm] at hfl
-    simpa [TcpLayerTopHandshakeHostLog.totalOwn] using hfl
-  have hstate_same : stateOf (init ++ [inc']) ((subLog nm (toHostLog l)).length + 1)
-      (awaitsAt nm (toHostLog l ++ [he])) = recordAt cs (toHostLog l) nm := by
-    have haw : awaitsAt nm (toHostLog l ++ [he]) = awaitsAt nm (toHostLog l) :=
-      TcpLayerTopHandshakeHostLog.awaitsAt_snoc_non_open nm (toHostLog l) tg
-        (by cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc <;> rfl)
-    rw [haw]; unfold recordAt stateOf; rw [hcs_nm]
-    have hge_init : TcpLayerTopHandshakeHostLog.totalOwn init ≤ (subLog nm (toHostLog l)).length := by
-      rw [htot, TcpLayerTopHandshakeHostLog.totalOwn_append]; omega
-    rw [TcpLayerTopHandshakeHostLog.current_append_right init [inc'] (by simp) (by omega),
-        TcpLayerTopHandshakeHostLog.current_append_right init [inc] (by simp) hge_init]
-    have hsub_eq : (subLog nm (toHostLog l)).length - TcpLayerTopHandshakeHostLog.totalOwn init = inc.own.length := by
-      rw [htot, TcpLayerTopHandshakeHostLog.totalOwn_append, TcpLayerTopHandshakeHostLog.totalOwn_cons,
-        TcpLayerTopHandshakeHostLog.totalOwn_nil]; omega
-    have hsub1 : (subLog nm (toHostLog l)).length + 1 - TcpLayerTopHandshakeHostLog.totalOwn init = inc.own.length + 1 := by omega
-    simp only [current, hsub_eq, hsub1, inc', List.take_length]
-    rw [List.take_of_length_le (by simp)]
-    have hp1 : proj (entries (inc.carried ++ (inc.own ++ [Ev.entry (.user t uc)]))) = proj (entries (inc.carried ++ inc.own)) := by
-      rw [← List.append_assoc, TcpLayerTopHandshakeStatusSet.proj_entries_snoc_user _ _ _ hnc_uc]
-    have hl1 : listens (inc.carried ++ (inc.own ++ [Ev.entry (.user t uc)])) = listens (inc.carried ++ inc.own) := by
-      rw [← List.append_assoc, TcpLayerTopHandshakeStatusSet.listens_snoc_status_or_setting _ t uc huc]
-    have ha1 : activeOpen (inc.carried ++ (inc.own ++ [Ev.entry (.user t uc)])) = activeOpen (inc.carried ++ inc.own) := by
-      rw [← List.append_assoc, TcpLayerTopHandshakeStatusSet.activeOpen_snoc_status_or_setting _ t uc huc]
-    simp [hp1, hl1, ha1]
+    inc.agreed (entries inc.log) inc.start.isReopened t uc htrace hrm.no_pending_obl hent_le (Or.inl huc) hlive_uc
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' := by
     rw [hthl]
-    exact TcpLayerTopHandshakeHostLog.hostReads_snoc_existing_conn hR nm tg init inc hrm.in_names hcs_nm
-      (fun hend => by rw [hinc'_proto] at hend; exact absurd hend (by rw [hrm.not_ended]; decide))
-      hreop'
-      (by cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc <;>
-        simp [TagOk, Fits, OpensOk, Ev.addressed, Ev.ends, Ev.openCall, tg])
-      hinc'_ok (by simp [EvOk, tg]) hnot_open htime_host
-      (fun nm' p hne hp => by
-        rw [hstate_same] at hp
-        have hu := hR.2.2.2.1 (toHostLog l).length nm nm' p hne.symm
-        simpa using hu (by simpa using hp))
-      (fun t0 la b0 r0 _ hy => False.elim (hnot_act t0 la b0 r0 hy))
+    exact (TcpLayerTopHandshakeStatusSet.hostReads_snoc_status_setting_or_release hR (Or.inl huc)
+      hrm.in_names hcs_nm hrm.not_ended (fun e member time read => htime_host e member time t read rfl)
+      hnet hev_ok htrace').1
   have hsm0 : TcpLayerTopHandshakeStatusSet.SettingsMatch (entries inc.log) row := by
     obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, _⟩ := hrm.settings_sync
     exact ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9⟩
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
-    rmi_snoc_status_or_setting hRows hslot hrm hstep hnow_ge huc hno'
+    rmi_snoc_status_or_setting hRows hslot hrm hstep owned hnow_ge huc hno'
       (hsettings_new (entries inc.log) hsm0)
       (hreads_new (entries inc.log) hrm.settings_reads) hent_le
   have hRec' : RecordsInv laws s' cs' := by
@@ -273,8 +190,12 @@ theorem step_status_or_setting_conn_plus
     intro old
     have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]
     rw [hid_eq]; rw [hcs_nm] at old; simp only [cs', ↓reduceIte]
-    exact LastRecords.of_snoc old (ReopenKept.of_same hpres.state hpres.reopen hnow_ge)
-      (fun hrr => rowRecords_of_rowStepOk hrr hstep hkept hnow_ge huc rfl hinc'_entries)
+    refine old.of_snoc (ReopenKept.of_same hpres.state hpres.reopen hnow_ge)
+      (fun hrr => rowRecords_of_rowStepOk hrr hstep hkept hnow_ge (Or.inl huc) rfl hinc'_entries) ?_
+    intro deadline released waiting
+    have armed := deadline (hpres.orphaned ▸ released) (hpres.state ▸ waiting)
+    exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_user armed hinc'_entries rfl
+      hnc_uc hpres.timer_tw hpres.tw_at_far
   have hnames_iff : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
     intro n; rw [hthl, TcpLayerTopRecoverable.names_append, List.mem_append]
     have hns : names [he] = [nm] := by simp [names, he]
@@ -531,7 +452,9 @@ theorem step_status_or_setting_conn_plus
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
         · rw [hpres.timer_tw]
           change _ ∧ row'.incarnation.tw_at_far = false
-          rw [hpres.tw_at_far]; exact hNB.time_wait_only i row hslot (hpres.state ▸ hne)
+          rw [hpres.tw_at_far]
+          exact hNB.time_wait_only i row hslot (by
+            simpa only [ClosingTimerInactive, hpres.state, hpres.orphaned] using hne)
         · exact hNB.time_wait_only j rj hsj0 hne
       user_timeout_valid := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩

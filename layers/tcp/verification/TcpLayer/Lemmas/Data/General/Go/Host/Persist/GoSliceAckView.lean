@@ -73,12 +73,11 @@ theorem go_ack_persist_wake {B E : Type}
     (clock : U64) (prior : PersistWake clock c) :
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
-    c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
-    c'.state = c2.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config ∧
-    AckIdleFrame c c2 ∧ c2.send_cold.urgent = c.send_cold.urgent ∧
-    c2.has_rx_ack_window = true ∧ c2.last_rx_ack_window = sg.window := by
+    (ClosingTimerInactive c' → c'.timers.time_wait = c.timers.time_wait ∧
+      c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
+    c'.state = c2.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, _, _⟩ := view
+  obtain ⟨_, send, _, _, _, _, _, _, _, config, persistTail, timeWaitTail, farTail, _, _, ownerTail, _⟩ := view
   have flight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -101,24 +100,17 @@ theorem go_ack_persist_wake {B E : Type}
   have next := inRangeFacts.next_after
   have now := inRangeFacts.clock_kept
   have agreed := inRangeFacts.agreed_kept
-  have idle := inRangeFacts.idle_kept
-  have keepAlive := inRangeFacts.keep_alive_ms_kept
-  have timeout := inRangeFacts.user_timeout_ms_kept
-  have heard := inRangeFacts.last_heard_kept
-  have keepClock := inRangeFacts.keep_alive_from_kept
-  have urgent := inRangeFacts.urgent_send_kept
-  have hasAckWindow := inRangeFacts.has_rx_ack_window
-  have lastAckWindow := inRangeFacts.last_rx_ack_window
-  have afterFin := inRangeFacts.fin_transition
   have notClosing : c.state ≠ .Closing := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
   have notLast : c.state ≠ .LastAck := by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h
-  obtain ⟨timeWaitAck, farAck, wake⟩ := timeWait notClosing notLast
-  have keepOwed : c2.keep_alive_owed = c.keep_alive_owed := by
-    exact (TcpLayerTopDataGeneralGoTakesText.takesText_after_ack (ack := ack) hest
-      afterFin).2.2.2.2.2.2
-  refine ⟨by rw [persistTail]; exact persist, ?_, timeWaitTail.trans timeWaitAck,
-    farTail.trans farAck, state, rowNow.trans now, config.trans configAck,
-    ⟨idle, keepAlive, timeout, heard, keepClock, keepOwed, wake⟩, urgent, hasAckWindow, lastAckWindow⟩
+  have closingFrame (inactive : ClosingTimerInactive c') :
+      c'.timers.time_wait = c.timers.time_wait ∧
+      c'.incarnation.tw_at_far = c.incarnation.tw_at_far := by
+    have kept := inactive.2
+    rw [state, ownerTail] at kept
+    obtain ⟨timer, marker⟩ := (timeWait notClosing notLast).1 (Or.inr kept)
+    exact ⟨timeWaitTail.trans timer, farTail.trans marker⟩
+  refine ⟨by rw [persistTail]; exact persist, ?_, closingFrame,
+    state, rowNow.trans now, config.trans configAck⟩
   intro finite
   have kept : c2.timers.persist = c.timers.persist :=
     persist.resolve_right (fun far => finite (persistTail.trans far))
@@ -172,16 +164,15 @@ theorem go_slice_persist_wake {B E : Type}
     (clock : U64) (prior : PersistWake clock c) :
     (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
     PersistWake clock c' ∧
-    c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
+    (ClosingTimerInactive c' → c'.timers.time_wait = c.timers.time_wait ∧
+      c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
     c'.state = c2.state ∧ c'.now = c.now ∧ c'.rtt_config = c.rtt_config := by
   obtain ⟨view, _, rowNow, _, -, _, stamps, -⟩ :=
     go_slice_ack_view_with_retransmit lwB lwE env hm hwf hruns hroom hle hedge
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   have state : c'.state = c2.state := congrArg (fun fields =>
     fields.2.2.2.2.2.2.2.2.2.2.2.2.2.1) view
-  obtain ⟨persist, cursor, timeWait, farFlag, established, now, config, _⟩ :=
-    go_ack_persist_wake lwB lwE env hgo hest state view rowNow stamps clock prior
-  exact ⟨persist, cursor, timeWait, farFlag, established, now, config⟩
+  exact go_ack_persist_wake lwB lwE env hgo hest state view rowNow stamps clock prior
 
 #print axioms go_slice_persist_wake
 
@@ -241,7 +232,7 @@ theorem go_slice_advancing_retransmit_armed_geometry {B E : Type}
     ((established.takesText hest.takesText).ne_closed)
     ((established.takesText hest.takesText).ne_timeWait)
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold, _⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckRtoArmed
   rw [rtt, now, retransmit, sameHold]
   exact actual
@@ -310,7 +301,7 @@ theorem go_slice_hold_source {B E : Type}
     (by rcases established.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (by rcases established.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold, _⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckHoldSource
   rw [rtt, now, retransmit, sameHold]
   exact actual

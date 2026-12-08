@@ -109,7 +109,7 @@ theorem go_slice_advancing_retransmit_armed {B E : Type}
     (by rw [established.eq_of_ne (by rw [hest]; intro h; cases h), hest]; intro h; cases h)
     (by rw [established.eq_of_ne (by rw [hest]; intro h; cases h), hest]; intro h; cases h)
   simp only [ackView, Prod.mk.injEq] at view
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold⟩ := view
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, sameHold, _⟩ := view
   unfold TcpLayerTopCloseArriveAckSpec.AckRtoArmed
   rw [rtt, now, retransmit, sameHold]
   exact actual

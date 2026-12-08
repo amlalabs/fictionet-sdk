@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Fin.AckRfc
+import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -547,40 +548,45 @@ theorem close_fin_flight
 
 #print axioms close_fin_flight
 
-/-- **A FIN-WAIT-2 row has not taken the peer's FIN** (RFC 9293 section 3.10.7.4,
-eighth check, FIN-WAIT-2 STATE: "Enter the TIME-WAIT state"): the matched log
-has this side's FIN acknowledged (`ourFinAcked`) and is neither TIME-WAIT nor
-LAST-ACK (`state_sync`); with the peer's FIN taken (`rcv_sync`), it would be
-TIME-WAIT when this side closed first and LAST-ACK otherwise. -/
+/-- An acknowledged active close with no peer FIN is FIN-WAIT-2 in both the row and the record. -/
+theorem finWait2_record {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
+    {inc : Inc Msg}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (state : c.state = .FinWait2) :
+    finWait2 inc.agreed inc.proto = true ∧ c.recv.fin = false := by
+  have live : HasFourTuple c.state := by rw [state]; trivial
+  have notSynSent : c.state ≠ .SynSent := by rw [state]; exact conn.State.noConfusion
+  obtain ⟨tw, _, lastAckState, acked⟩ := matched.state_sync live
+  rw [state] at tw lastAckState acked
+  have ⟨fin, sent⟩ : ∃ fin, ourFinSeq inc.proto = some fin := by
+    unfold ourFinAcked at acked
+    cases sent : ourFinSeq inc.proto with
+    | none => rw [sent] at acked; cases acked
+    | some fin => exact ⟨fin, rfl⟩
+  obtain ⟨_, _, _, _, _, peer, _⟩ := matched.rcv_sync live notSynSent
+  have noRecv : c.recv.fin = false := by
+    cases took : c.recv.fin with
+    | false => rfl
+    | true =>
+      rw [took] at peer
+      unfold timeWait at tw
+      unfold lastAck at lastAckState
+      rw [acked, peer] at tw
+      rw [sent, peer] at lastAckState
+      cases active : activeClose inc.agreed inc.proto <;> simp [active] at tw lastAckState
+  have noPeer : peerFinSeq inc.agreed inc.proto = none := by
+    rw [noRecv] at peer
+    cases value : peerFinSeq inc.agreed inc.proto <;> simp [value] at peer ⊢
+  have active := TcpLayerTopCloseArriveRfc.activeClose_of_ourFinSeq_some_peerFinSeq_none
+    inc.agreed inc.proto sent noPeer
+  exact ⟨by simp [finWait2, active, acked, noPeer], noRecv⟩
+
+/-- A FIN-WAIT-2 row has yet to receive the peer FIN. -/
 theorem finWait2_recv_fin {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (hfw2 : c.state = .FinWait2) :
-    c.recv.fin = false := by
-  have hft : HasFourTuple c.state := by rw [hfw2]; trivial
-  have hnss : c.state ≠ .SynSent := by rw [hfw2]; intro h; cases h
-  obtain ⟨htw, -, hla, hofa⟩ := hmatch0.state_sync hft
-  have htw' : TcpProtoSpec.timeWait inc.agreed inc.proto = false := by
-    have h0 := htw; rw [hfw2] at h0; exact h0
-  have hla' : TcpProtoSpec.lastAck inc.agreed inc.proto = false := by
-    have h0 := hla; rw [hfw2] at h0; exact h0
-  have hofa' : TcpProtoSpec.ourFinAcked inc.agreed inc.proto = true := by
-    have h0 := hofa; rw [hfw2] at h0; exact h0
-  have hos : (TcpProtoSpec.ourFinSeq inc.proto).isSome = true := by
-    unfold TcpProtoSpec.ourFinAcked at hofa'
-    cases h0 : TcpProtoSpec.ourFinSeq inc.proto with
-    | none => rw [h0] at hofa'; cases hofa'
-    | some _ => rfl
-  obtain ⟨-, -, -, -, -, hp, -⟩ := hmatch0.rcv_sync hft hnss
-  cases hrf : c.recv.fin with
-  | false => rfl
-  | true =>
-    rw [hrf] at hp
-    unfold TcpProtoSpec.timeWait at htw'
-    unfold TcpProtoSpec.lastAck at hla'
-    rw [hofa', hp] at htw'
-    rw [hos, hp] at hla'
-    cases hac : TcpProtoSpec.activeClose inc.agreed inc.proto <;> simp [hac] at htw' hla'
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (state : c.state = .FinWait2) : c.recv.fin = false :=
+  (finWait2_record matched state).2
 
 #print axioms finWait2_recv_fin
 
@@ -616,18 +622,18 @@ theorem takesText_una_ne_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
 /-- On `FinWait2`, `ourFinAcked = true` forces `c.send.una = c.send.max` (hence every incoming
 ACK has `ack.val ≤ c.send.una.val` and `c.send.fin = .Sent at'` with `at'.val < c.send.una.val`
 and `c.send_buffer.len = 0`). -/
-theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
-    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+theorem finWait2_una_eq_max_of_wf {l : List (CallsEv Msg)} {nm : Nat}
+    {c : conn.Conn Bf Rn} {inc : Inc Msg}
+    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
+    {matchSlot : Prop} (slot : RowSlotWfWith laws config matchSlot c)
+    (clauses : RowClauses laws config key c)
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hfw2 : c.state = .FinWait2) :
     c.send.una = c.send.max ∧ c.send_buffer.len = 0#usize ∧
     ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val < c.send.una.val := by
   have ht : TakesText c.state := Or.inr (Or.inr hfw2)
   have hft : HasFourTuple c.state := ht.hasFourTuple
+  have connected := slot.connected hft
   have hofa0 : ourFinAcked inc.agreed inc.proto = true := by
     have hss := (hmatch0.state_sync hft).2.2.2; rw [hfw2] at hss; exact hss
   obtain ⟨fs, hof_eq⟩ : ∃ fs, ourFinSeq inc.proto = some fs := by
@@ -642,22 +648,24 @@ theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     | Sent at' => exact ⟨at', rfl⟩
   have hfs_eq : fs = UInt32.ofNat at'.val := by
     have h0 := (hmatch0.fin_sent_iff hft).1 at' hsent; rw [hof_eq] at h0; exact Option.some.inj h0
-  have w_iss_una := ((hRows.slot_wf at_ c hslot).connected hft).iss_le_una
-  have w_una_next := ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
-  have w_next_max := ((hRows.slot_wf at_ c hslot).connected hft).next_le_max
-  have w_flight := ((hRows.slot_wf at_ c hslot).connected hft).send_room
-  have hfin_wf := ((hRows.slot_wf at_ c hslot).connected hft).fin_sent
-  have hmax_buf := hRows.send_max_le_buf at_ c hslot hft
-  have hne_iss := takesText_una_ne_iss hRows hslot ht (by rw [hfw2]; intro h; cases h)
+  have w_iss_una := connected.iss_le_una
+  have w_una_next := connected.una_le_next
+  have w_next_max := connected.next_le_max
+  have w_flight := connected.send_room
+  have hfin_wf := connected.fin_sent
+  have hmax_buf := clauses.send_max_le_buf hft
+  have hne_iss : c.send.una ≠ c.send.iss := by
+    intro same
+    have state := (clauses.syn_una_iss_sync hft).2 same
+    rw [hfw2] at state
+    rcases state with h | h | h | h <;> cases h
   have hiu : c.send.iss.val < c.send.una.val := by
     have := w_iss_una
     have hnev : c.send.una.val ≠ c.send.iss.val := fun e => hne_iss (UScalar.eq_of_val_eq e)
     omega
   have hsnd_una : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val :=
     (hmatch0.snd_sync hft (by omega)).2.1
-  have hinc_mem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
-  obtain ⟨_, -, -, het0⟩ :=
-    (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
+  obtain ⟨_, -, -, het0⟩ := record
   have hwr_le := TcpLayerTopCloseArriveCommon.written_le_sentNew_of_endpoint het0 hof_eq
   have hwr_eq := hmatch0.written_eq hft
   have htext_le : textStart c + c.send_buffer.len.val ≤ max c.send.max.val (textStart c) := by omega
@@ -678,6 +686,21 @@ theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     simp only [hnotle, ↓reduceIte, hlen0, textStart, Nat.add_zero] at hmax_buf; omega
   exact ⟨UScalar.eq_of_val_eq (by omega),
     UScalar.eq_of_val_eq hlen0, at', hsent, hat_lt_una⟩
+
+theorem finWait2_una_eq_max {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg}
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
+    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hfw2 : c.state = .FinWait2) :
+    c.send.una = c.send.max ∧ c.send_buffer.len = 0#usize ∧
+    ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val < c.send.una.val := by
+  have member : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
+  have history := hR.1 (slotRecordId at_ c) hmatch0.in_names
+  exact finWait2_una_eq_max_of_wf (history.2.2.2.2.2.2.2.2 inc member)
+    (hRows.slot_wf at_ c hslot) (hRows.rows at_ c hslot) hmatch0 hfw2
 
 #print axioms finWait2_una_eq_max
 

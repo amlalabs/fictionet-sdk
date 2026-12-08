@@ -319,6 +319,13 @@ structure AckSackStageFacts (lwE : PoolProofs.Lawful eR eM)
   prepared_seen_window : prepared.has_rx_ack_window = before.has_rx_ack_window
   prepared_window : prepared.last_rx_ack_window = before.last_rx_ack_window
   prepared_agreed : prepared.agreed = before.agreed
+  row_state : row.state = before.state
+  row_now : row.now = before.now
+  row_fin : row.send.fin = before.send.fin
+  row_settings : row.settings = before.settings
+  row_closing_timer : row.timers.time_wait = before.timers.time_wait
+  row_at_far : row.tw_at_far = before.tw_at_far
+  row_owner : row.orphaned = before.orphaned
 
 def AckSackStage (lwE : PoolProofs.Lawful eR eM) (before row : conn.Conn B E)
     (seg : arrive.Seg) (ack : U64)

@@ -172,7 +172,7 @@ theorem ack_stage_spec
     (¬ c.send.una.val < ack.val →
       (duplicateAckTest self2 seg ack = true →
         arrive.Conn.duplicate iR iM eR eM self2 seg.window ece_on newSack = ok self3) ∧
-      (duplicateAckTest self2 seg ack ≠ true → self3 = self2)) := by
+      (duplicateAckTest self2 seg ack ≠ true → self3 = self2)) ∧ self3.orphaned = c.orphaned := by
   intro c0 self1 self2
   by_cases hadv : c.send.una.val < ack.val
   · have hcond : ((self2.send.una < ack) && (ack <= self2.send.max)) = true := by
@@ -200,11 +200,11 @@ theorem ack_stage_spec
         hwf2 hvalid hbound hacked_u
     have hseen : seen = s3 := TcpLayerArrive.ok_inj (seenRun.symm.trans hs3_run)
     rw [hseen] at mssAdv stopped pruned
-    obtain ⟨nrRow, nrRun, h_nrtt⟩ :=
-      advance_una_inner_next_rtt_config iR iM eR eM lwB lwE self2 ack seg.stamps ece_on
+    obtain ⟨nrRow, nrRun, h_nrtt, h_owner⟩ :=
+      advance_una_inner_host_frame iR iM eR eM lwB lwE self2 ack seg.stamps ece_on
         hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hadv hack_le hmax_lim
         hwf2 hvalid hbound hacked_u
-    rw [TcpLayerArrive.ok_inj (nrRun.symm.trans hs3_run)] at h_nrtt
+    rw [TcpLayerArrive.ok_inj (nrRun.symm.trans hs3_run)] at h_nrtt h_owner
     refine ⟨s3, by simp only [hcond, ↓reduceIte, hs3_run], h_cms3, h_def3.trans hdef2,
       h_wf3, h_bd3, ⟨h_rcfg, h_nrtt⟩, h_bwf, h_bcap,
       by rw [h_una, h_max]; exact h_sk3, h_skcap3.trans hsk1_cap,
@@ -223,7 +223,7 @@ theorem ack_stage_spec
           · simp only [conn.Conn.timers, h]; exact h2_wake), h_win, h_wl1, h_wl2,
       fun _ => ⟨h_blen, h_bbytes⟩, fun h => absurd hadv h, fun h => absurd hadv h, fun h => absurd hadv h, ?_,
       h_pa, repair, mssAdv, congrArg conn.EcnState.timer_hold h_ecn3, fun _ => stopped,
-      fun _ => pruned, fun h => absurd hadv h, fun _ => h_ecn3, fun h => absurd hadv h⟩
+      fun _ => pruned, fun h => absurd hadv h, fun _ => h_ecn3, fun h => absurd hadv h, h_owner⟩
     intro _ full hold
     obtain ⟨actual, actualRun, timer⟩ := advance_una_inner_full_ack_timer iR iM eR eM lwB lwE
       self2 ack seg.stamps ece_on hcms2 hsend_buf hsk1_inv hiss_lo hiss_hi huna_ge hadv hack_le hmax_lim
@@ -265,7 +265,7 @@ theorem ack_stage_spec
         rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl,
         fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hua3, he3_hold⟩, ?_, fun advancing => (hadv advancing).elim,
         rfl, repair, mssDup, he3_hold, fun h => absurd h hadv, fun h => absurd h hadv, fun _ => rfl,
-        fun h => absurd h hadv, fun _ => ⟨fun _ => hdup_run, fun h => absurd hdup h⟩⟩
+        fun h => absurd h hadv, fun _ => ⟨fun _ => hdup_run, fun h => absurd hdup h⟩, rfl⟩
       have source : duplicateAckTest self2 seg ack = true := hdup
       intro _
       refine ⟨⟨rfl, rfl, ?_, fun _ guard => fresh guard, fun _ guard capped => cap guard capped⟩, ?_⟩
@@ -283,7 +283,7 @@ theorem ack_stage_spec
         rfl, rfl, rfl, fun h => absurd h hadv, fun _ => rfl,
         fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, fun advancing => (hadv advancing).elim,
         rfl, rfl, rfl, rfl, fun h => absurd h hadv, fun h => absurd h hadv, fun _ => rfl,
-        fun h => absurd h hadv, fun _ => ⟨fun h => absurd h hdup, fun _ => rfl⟩⟩
+        fun h => absurd h hadv, fun _ => ⟨fun h => absurd h hdup, fun _ => rfl⟩, rfl⟩
       have noSource : duplicateAckTest self2 seg ack ≠ true := hdup
       intro _
       exact ⟨⟨rfl, rfl, fun _ => rfl, fun impossible _ => (noSource impossible).elim,

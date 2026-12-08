@@ -184,7 +184,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         show k.st = .On
         rw [F.ts_keep.1]; exact hs
     time_wait_exact := fun h => absurd (show row.state = .TimeWait from h) (by rw [hst]; intro h; cases h)
-    time_wait_only := fun _ => hNB.time_wait_only at_ row hslot (by rw [hst]; intro h; cases h)
+    time_wait_only := fun _ => hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hst])
     user_timeout_valid := hNB.user_timeout_valid at_ row hslot
     idle_positive_and_eligible := fun hne => by
       obtain ⟨h1, t, h2, h3⟩ := hNB.idle_positive_and_eligible at_ row hslot hne

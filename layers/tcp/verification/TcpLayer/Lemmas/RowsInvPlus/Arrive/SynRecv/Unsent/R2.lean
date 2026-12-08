@@ -162,7 +162,7 @@ theorem timeWait_empty_or_rst_taken_plus {s : Tcp M Bf Rn Rw Ow} {l : List (Call
       TakenOver mem config key (TcpTopInvPlus mem laws config key) s l h now b :=
     lift (TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_taken mem laws config key now b rel
       target state notDue notTimeout unicast farRto offerRead reads rowsPlus.1 nb due
-      (fun _ hact => ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
+      (fun _ hact => ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2.1,
         ((rowsPlus.reads hact.1 hact.2.2.1).challenge_sync four).2 config.receive_bytes key⟩)
       stay (fun _ _ _ _ _ hact hstay => twStay_of_plus H hact state hstay))
   rcases emptyOrRst with empty | rst

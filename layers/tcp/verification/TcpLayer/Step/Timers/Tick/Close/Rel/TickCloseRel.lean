@@ -119,8 +119,8 @@ theorem tick_close_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨hRel', hAt, hOwn, cs', hR', hRows', hnb', hdue', hne, _⟩ :=
-    tick_close_rel_with_timing hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
-      hgen hends hbound hreset hst hcr hclose hpend hurg hurgr hicmp habandoned hr1 hcause notHard hslot1 hrfc
+    tick_close_rel_of_cs hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
+      hgen hends hbound hreset hst hcr hclose hpend hurg hurgr hicmp habandoned hr1 hcause notHard hslot1 (hrfc cs)
   exact ⟨hRel', hAt, hOwn, cs', hR', hRows', hnb', hdue', hne⟩
 
 #print axioms tick_close_rel

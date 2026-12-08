@@ -73,21 +73,37 @@ theorem hasFourTuple_of_due {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (h : SlotInv laws config key cs l clk ro ao i row) (hdue : TickDue row now) :
     HasFourTuple row.state := by
-  have hcl := h.slot_wf.closed
-  have hli := h.slot_wf.listener
-  have hFar : row.timers.wake = seq.FAR →
-      ¬ (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) := by
-    intro hw ⟨_, h2⟩; rw [hw] at h2; exact Nat.lt_irrefl _ h2
+  have inactive (timersOff : ClosingTimerInactive row)
+      (wake : row.timers.wake = seq.FAR) : False := by
+    rcases hdue.trigger h.wake_le_time_wait with ⟨_, finite⟩ | ⟨_, bit⟩
+    · exact (Nat.ne_of_lt finite) (congrArg UScalar.val wake)
+    · have unset := (h.time_wait_only timersOff).2
+      rw [unset] at bit
+      cases bit
   cases hst : row.state with
-  | Closed =>
-    rcases hdue with hw | ⟨hs, _⟩
-    · exact absurd hw (hFar (hcl hst).2.1)
-    · rw [hst] at hs; cases hs
-  | Listen =>
-    rcases hdue with hw | ⟨hs, _⟩
-    · exact absurd hw (hFar (hli hst).1)
-    · rw [hst] at hs; cases hs
+  | Closed => exact inactive (by simp [ClosingTimerInactive, hst]) (h.slot_wf.closed hst).2.1
+  | Listen => exact inactive (by simp [ClosingTimerInactive, hst]) (h.slot_wf.listener hst).1
   | _ => trivial
+
+/-- When neither closing timer has expired, a due tick has a finite wake. -/
+theorem finite_wake_before_close {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
+    (slot : SlotInv laws config key cs l clk ro ao i row) (due : TickDue row now)
+    (noTimeWait : ¬ (row.state = .TimeWait ∧
+      ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
+        (now = seq.FAR ∧ row.incarnation.tw_at_far = true))))
+    (noOrphan : TcpEffect.isFinWait2Due row now ≠ true) :
+    row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val := by
+  rcases due.trigger slot.wake_le_time_wait with finite | atFar
+  · exact finite
+  · have inactive : ClosingTimerInactive row := by
+      refine ⟨fun state => noTimeWait ⟨state, Or.inr atFar⟩, ?_⟩
+      by_cases state : row.state = .FinWait2
+      · exact Or.inr (Bool.eq_false_iff.mpr fun orphan =>
+          noOrphan (TcpEffect.isFinWait2Due_iff.mpr ⟨orphan, state, Or.inr atFar⟩))
+      · exact Or.inl state
+    rw [(slot.time_wait_only inactive).2] at atFar
+    cases atFar.2
 
 theorem output_tick_exists
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
@@ -173,25 +189,21 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row0 now = ok row1 :=
     (output_tick_bumped _ _ _ _ row now).trans hrun
-  -- the wake is reached: the tick is due and TIME-WAIT is not
-  have hwake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val := by
-    rcases hdue with hw | htw
-    · exact hw
-    · exact absurd htw hcalm.1
+  have trigger := hdue.trigger hsi.wake_le_time_wait
   have hrunT : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
     unfold TickRun
     dsimp only
-    simp only [hwake, true_or, ↓reduceIte]
+    simp only [trigger, ↓reduceIte]
     exact hrun0
   -- the row facts of the calm tick
   obtain ⟨_, hst, _, _, _⟩ :=
     slotInv_tick_calm _ _ _ _ (slotInv_now_bump hsi hle hclk) hft hnow.symm hcalm hrun0
   have kept := tick_row_calm_rel hRel reads rows notBefore due hnow hslot hmut' hft hcalm hrun0
   have result : TickRowOut mem laws config key s l h at_ row now closed s' := by
-    apply tick_row_out_of_due hslot hmut' (Or.inl hwake) hrunT (Or.inl hst) _ htick
+    apply tick_row_out_of_due hslot hmut' trigger hrunT (Or.inl hst) _ htick
     exact ⟨[], by simpa only [List.append_nil] using kept.1,
       fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil⟩
   rw [tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT] at htick
@@ -237,15 +249,7 @@ theorem tick_row_for_take_due_exists
   obtain ⟨o, back, read, readMut⟩ := laws.rows.1 s.rows at_
   rw [observed] at read
   cases ok_inj read
-  have trigger : (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-      (now = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
-    rcases due with wake | ⟨_, finite | far⟩
-    · exact Or.inl wake
-    · have order : row.timers.wake.val ≤ row.timers.time_wait.val := by
-        rw [inv.timers_wake_eq]
-        exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
-      exact Or.inl ⟨order.trans finite.1, lt_of_le_of_lt order finite.2⟩
-    · exact Or.inr far
+  have trigger := due.trigger inv.wake_le_time_wait
   have run : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by

@@ -18,7 +18,7 @@ import TcpLayer.Effect.Conn.TimersNone
 
 /-! # Phase 3 (close): full `call_close` (`HostQ.Close` in all states)
 
-Combines `TcpLayerTopCloseStale.call_close_stale` (stale name or `Closed` row)
+Combines `TcpLayerTopCloseStale.call_close_stale_records` (stale name or `Closed` row)
 with live-row `CLOSE` (RFC 9293 §3.10.4):
 * Refusals (`r.send.fin ≠ .None` or `ClosingState r.state`): refused with
   `ConnectionClosing` via `TcpLayerTopCloseStale.callObl_refused`.

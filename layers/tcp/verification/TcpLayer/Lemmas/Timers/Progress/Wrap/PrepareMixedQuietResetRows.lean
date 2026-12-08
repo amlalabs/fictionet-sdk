@@ -145,7 +145,6 @@ theorem prepare_mixed_quiet_reset_rows
     | none =>
       refine ⟨none, current, ?_, observed⟩
       simp only [TcpEffect.Tcp.offer_eq]
-      simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
       rw [write, bind_ok, uncurry_apply_pair, laws.rows.2.2.2 current.rows i back write]
     | some row =>
       obtain ⟨future, pending⟩ := rows i row ((observed.2.2 i).symm.trans read)

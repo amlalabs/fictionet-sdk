@@ -37,6 +37,7 @@ namespace TcpLayerTopFrame
 /-- `row'` keeps part `p` of `row`. -/
 def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop
   | .state, r, r' => r'.state = r.state
+  | .orphaned, r, r' => r'.orphaned = r.orphaned
   | .ends, r, r' => r'.ends = r.ends
   | .bound, r, r' => r'.bound = r.bound
   | .now, r, r' => r.now.val ≤ r'.now.val
@@ -117,11 +118,16 @@ def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → 
   | .settingsRead, r, r' =>
     r'.settings.offer_timestamps = r.settings.offer_timestamps ∧
     r'.settings.challenge_limit = r.settings.challenge_limit ∧
-    r'.settings.challenge_interval_ms = r.settings.challenge_interval_ms
+    r'.settings.challenge_interval_ms = r.settings.challenge_interval_ms ∧
+    r'.settings.fin_timeout_ms = r.settings.fin_timeout_ms
   | .crossing, r, r' => r'.send_cold.crossing = r.send_cold.crossing
   | .probeAt, r, r' => r'.retrans.probe_at = r.retrans.probe_at
   | .resend, r, r' => r'.incarnation.resend = r.incarnation.resend
   | .recvColdLast, r, r' => r'.recv_cold.early_last = r.recv_cold.early_last
+
+theorem Part.settingsRead_of_eq {B E : Type} {row next : conn.Conn B E}
+    (same : next.settings = row.settings) : Part.settingsRead.Same row next := by
+  simp [Part.Same, same]
 
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def RowAgree {Bf Rn : Type} (ps : List Part) (row row' : conn.Conn Bf Rn) : Prop :=
@@ -237,6 +243,23 @@ private theorem Fld.row_frame_generic (f : Fld) {lwB : PoolProofs.Lawful bR bM}
       simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
         rowRepairHistory, keptPeerFin, hs, textStart, rowPhase, OfferOpens] using h
 
+theorem orphanRelease_of_row_frame {B E : Type}
+    {row next : conn.Conn B E} {tr : List (Entry Msg)}
+    (old : HasFourTuple row.state → row.state ≠ .TimeWait → row.send.fin ≠ .None →
+      row.orphaned = true → OrphanReleaseRecorded row tr)
+    (four : HasFourTuple next.state → HasFourTuple row.state)
+    (waiting : row.state = .TimeWait → next.state = .TimeWait)
+    (parts : ∀ p ∈ Fld.orphan_release.rowReads, p ≠ .state → p.Same row next) :
+    HasFourTuple next.state → next.state ≠ .TimeWait → next.send.fin ≠ .None →
+      next.orphaned = true → OrphanReleaseRecorded next tr := by
+  have fin : next.send.fin = row.send.fin := parts .sendFin (by decide) (by decide)
+  have owner : next.orphaned = row.orphaned := parts .orphaned (by decide) (by decide)
+  have settings : Part.settingsRead.Same row next := parts .settingsRead (by decide) (by decide)
+  intro live notTw hasFin released
+  simpa only [List.append_nil] using
+    (old (four live) (fun h => notTw (waiting h)) (fin ▸ hasFin) (owner ▸ released)).append
+      (es := []) settings.2.2.2
+
 /-- A field holds for `row'` against the same log when it holds for `row` and
 `row'` keeps every part the field reads. -/
 theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -246,6 +269,9 @@ theorem Fld.row_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
   cases hx : f.rowFrameExplicit
   · exact Fld.row_frame_generic f hx hs h
   cases f
+  case orphan_release =>
+    have state : row'.state = row.state := hs .state (by decide)
+    exact orphanRelease_of_row_frame h (by rw [state]; exact id) (by rw [state]; exact id) (fun p used _ => hs p used)
   case snd_sync =>
     have e1 : row'.state = row.state := hs .state (by decide)
     have e2 : row'.send.iss = row.send.iss := hs .sendIss (by decide)

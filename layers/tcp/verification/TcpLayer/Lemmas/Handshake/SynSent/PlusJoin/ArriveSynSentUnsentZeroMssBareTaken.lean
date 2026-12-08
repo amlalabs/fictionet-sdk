@@ -187,7 +187,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have far : ¬ (nativeClock = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rintro ⟨_, flag⟩
     have twFar : row.incarnation.tw_at_far = false :=
-      (notBefore.time_wait_only at_ row slot (by rw [state]; exact conn.State.noConfusion)).2
+      (notBefore.time_wait_only at_ row slot (by simp [ClosingTimerInactive, state])).2
     rw [twFar] at flag; cases flag
   obtain ⟨baseSeated, rowSeat, sb⟩ :=
     seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := ce)

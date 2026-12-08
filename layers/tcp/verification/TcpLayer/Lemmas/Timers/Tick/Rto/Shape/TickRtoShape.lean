@@ -341,11 +341,12 @@ theorem tick_rto_shape_with_estimate
     (by omega) (span_of_room a6) a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
   dsimp only at hspec
   rw [hnow'] at hspec
-  obtain ⟨row', htick, _, _, hwake⟩ := hspec
+  obtain ⟨row', htick, _, _, _, hwake⟩ := hspec
   rw [hrun] at htick
   have hr1 : row1 = row' := ok_inj htick
   subst hr1
-  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, htw⟩
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake
+    ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl hw), htw, hbr.orphan_not_due⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
     (fun _ => a2) hidle ⟨hno.1, fun hf => hno.2 hf⟩

@@ -179,8 +179,8 @@ theorem call_receive_records
   | some row =>
     have hslot : SlotSome mem s nm.row row := slotSome_of_row_some laws hcnt_ex hrow_s
     obtain ⟨hgen_ne, hgen_eq⟩ := h2_some row (by rw [hs1_rows]; exact hrow_s)
-    by_cases hg : row.generation = nm.generation
-    · obtain ⟨hcl_br, hcl_both, hopen_br⟩ := hgen_eq hg
+    by_cases owned : TcpEffect.ownsName row nm.generation
+    · obtain ⟨hcl_br, hcl_both, hopen_br⟩ := hgen_eq owned
       set now' : U64 := if now1 > row.now then now1 else row.now
       set row0 : conn.Conn Bf Rn := { row with now := now' }
       by_cases hcl : row.state = .Closed
@@ -205,7 +205,7 @@ theorem call_receive_records
       · -- Live non-Closed row (`row.state ≠ .Closed`)!
         have hwf0 := hrows.slot_wf nm.row row hslot
         have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
-          unfold slotRecordId tcpNameId; rw [hg]
+          unfold slotRecordId tcpNameId; rw [owned.1]
         have hinc_ex : ∃ inc, (cs (tcpNameId nm)).getLast? = some inc ∧
             RowMatchesInc (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row inc ∧
             row.generation.val > 0 := by
@@ -245,14 +245,14 @@ theorem call_receive_records
           · have : row.now.val < now1.val := hgt; simp [now', hgt]; omega
           · simp [now', hgt]
         have C : LiveReceive mem laws config key s l h now nm count data cs now1 s2 row init last ans out' :=
-          ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, hg, hcl, hsplit_c, hmatch0, hgen_pos,
+          ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
             hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
             h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen'⟩
         by_cases hclosing : row.recv_buffer.len.val = 0 ∧
             (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)
         · obtain ⟨hans, hrow'_at⟩ := hcl_both hcl hclosing.1 hclosing.2
           have hout_eq : out' = [] := by
-            rw [hout', (hread_some row hrow_s).1 hg hcl]
+            rw [hout', (hread_some row hrow_s).1 owned hcl]
             show ringSlice _ _ row.recv_buffer.len.val = []
             rw [hclosing.1, ringSlice_zero]
           have hrf : row.recv.fin = true := by
@@ -277,9 +277,9 @@ theorem call_receive_records
               exact hpf.symm
           exact receive_closing C hrf hclosing.1 hans hout_eq hrow'_at
         · exact receive_taken C hclosing hopen_br hrow_s hout' hread_some hs1_rows hwf_recv
-    · -- Wrong generation -> `.Refused .ConnectionDoesNotExist`, row untouched!
-      have ⟨hans, hrow'_same⟩ := hgen_ne hg
-      have hout_eq : out' = [] := hout'.trans ((hread_some row hrow_s).2 (Or.inl hg))
+    · -- Stale name -> `.Refused .ConnectionDoesNotExist`, row untouched!
+      have ⟨hans, hrow'_same⟩ := hgen_ne owned
+      have hout_eq : out' = [] := hout'.trans ((hread_some row hrow_s).2 (Or.inl owned))
       subst hans; subst hout_eq
       have hrows_all : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by

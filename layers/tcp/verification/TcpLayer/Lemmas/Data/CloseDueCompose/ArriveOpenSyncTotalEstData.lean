@@ -100,7 +100,7 @@ or any existing Phase 2/3/4 module:
 
 /-! ## Section 1: Shared fixed-tick helpers -/
 
-/-- A row at `now1` with `tw_at_far = false` that is a fixed point of `TickRun`
+/-- A row at `now1` that is a fixed point of `TickRun`
 is also a fixed point of `arrive_row_with`'s internal `rowTick` — even when
 its persist timer is still reached (`wake ≤ now1`). -/
 theorem rowTick_of_tickRun_fixed {B E : Type}
@@ -108,7 +108,6 @@ theorem rowTick_of_tickRun_fixed {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (now1 : U64)
     (hnow : row.now = now1)
-    (_htw : row.incarnation.tw_at_far = false)
     (hfixed : TickRun bR bM eR eM row now1 row) :
     TcpLayerTopDataGeneralRowWith.rowTick bR bM eR eM row now1 = ok row := by
   have hng : ¬ (now1 > row.now) := by rw [hnow]; exact Nat.lt_irrefl _

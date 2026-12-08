@@ -411,7 +411,7 @@ theorem arrive_open_tick_closed
     ArriveObl mem laws config key s l h now b := by
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have four : HasFourTuple row.state := open_four openRow
-  have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
+  have ⟨_, _, _, _, selectedDecode, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
   obtain ⟨_, reads, startRows, notBefore, dueBefore⟩ := startRel.witness
   obtain ⟨_, sameRows, _, _, steppedRel, _, _, _, _, _, _⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRows notBefore dueBefore
@@ -423,19 +423,17 @@ theorem arrive_open_tick_closed
   refine finish_open_after_closing_tick rel prepare offerRead four unicast startRel observed
     startTarget publicRun step tick frame currentSlot closed kept atTime onTime ?_
   intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
-  obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes
-  · rw [dec0] at dec'
-    injection (Result.ok_injective dec') with sameDec
-    subst sameDec
-    exact open_due_controlOnly (h := h) (proto := proto') startRel four
-      (TcpLayerTopCloseArriveClosingDueClose.idle_close_control_guard startRel startSlot idle)
-      addr' net' data' dec0 segOf' startFind startSlot noRst'
-  · rw [dec0] at dec'
-    injection (Result.ok_injective dec') with sameDec
-    subst sameDec
-    exact open_due_controlOnly (h := h) (proto := proto') startRel four (.inl outstanding)
-      addr' net' data' dec0 segOf' startFind startSlot noRst'
-  · exact deferredControl defDue reached full proto' dg' net bytes decoded' seg'
+  have sameDecoded : selectedDecode = decoded' := by
+    injection (Result.ok_injective (dec0.symm.trans dec'))
+  subst decoded'
+  have control := fun guard => open_due_controlOnly (h := h) (proto := proto') startRel four guard
+    addr' net' data' dec0 segOf' startFind startSlot noRst'
+  rcases closes with orphan | ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩
+  · obtain ⟨owner, waiting, _⟩ := TcpEffect.isFinWait2Due_iff.mp orphan
+    exact control (Or.inr ⟨owner, waiting⟩)
+  · exact control (Or.inl (TcpLayerTopCloseArriveClosingDueClose.idle_close_control_guard startRel startSlot idle))
+  · exact control (Or.inl (Or.inl outstanding))
+  · exact deferredControl defDue reached full proto' dg' net bytes selectedDecode seg'
       input' data' dec' segOf' noRst'
 
 #print axioms finish_open_after_closing_tick

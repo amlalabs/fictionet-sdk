@@ -166,6 +166,7 @@ theorem finalRow_parts (row : conn.Conn Bf Rn) (eff : U64) (k : Took) (hnow : ro
     ∀ p, p ∉ crossingChanged → p.Same row (finalRow row eff k) := by
   intro p hp
   cases p
+  case settingsRead => exact Part.settingsRead_of_eq rfl
   all_goals first
     | exact absurd (by decide) hp
     | exact hnow

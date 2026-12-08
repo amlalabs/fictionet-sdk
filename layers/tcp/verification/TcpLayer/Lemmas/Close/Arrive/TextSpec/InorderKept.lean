@@ -155,7 +155,7 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
       incarnation.ack_owed := owed, incarnation.timers := timers,
       incarnation.recv.unacknowledged := core.num.U8.saturating_add changed.recv.unacknowledged 1#u8 }
     refine ⟨decide (count = offered), final, ?_,
-      openTextStep_of_keep ⟨rfl, rfl, rfl, timer, keepAck, sound, ?_, Or.inl state⟩, rfl,
+      openTextStep_of_keep ⟨rfl, rfl, rfl, timer, keepAck, sound, ?_, Or.inl state, fun _ => ⟨timeWait, rfl⟩⟩, rfl,
       fun fresh _ => ⟨fresh, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩,
         ⟨rfl, timer, persist, timeWait, idle, wake⟩, fun _ backing => by
         obtain ⟨held, member, _⟩ := backing
@@ -252,7 +252,7 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
           (CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg position → row.state = c.state) := by
       by_cases here : finHere = true
       · refine ⟨writtenRow, ite_eq_left here,
-          openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun h => h, sound, wnd, Or.inl state⟩, rfl,
+          openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun h => h, sound, wnd, Or.inl state, fun _ => ⟨rfl, rfl⟩⟩, rfl,
           (fun fresh _ => ⟨fresh, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩,
             ⟨rfl, rfl, rfl, rfl, rfl, Or.inr rfl⟩, ?_⟩), fun _ => rfl⟩
         intro noFin _
@@ -268,7 +268,7 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
           join_early_held_readback iR iM eR eM lwB lwE writtenRow c.recv.next.val
             sound extendWf newRuns lo wnd edge
         have writtenKeep : KeepTextStep c writtenRow :=
-          ⟨rfl, rfl, rfl, rfl, fun h => h, sound, wnd, Or.inl state⟩
+          ⟨rfl, rfl, rfl, rfl, fun h => h, sound, wnd, Or.inl state, fun _ => ⟨rfl, rfl⟩⟩
         have joinedStep := join_early_held_open_frame iR iM eR eM lwB lwE
             (c := writtenRow) c.recv.next.val state sound extendWf newRuns lo wnd edge jun
         refine ⟨joined, (ite_eq_right here).trans jun, writtenKeep.then_open joinedStep, ?_, ?_, ?_⟩
@@ -438,7 +438,7 @@ theorem take_text_inorder_kept_open_frame (lwB : PoolProofs.Lawful iR iM)
       ⟨rfl, rfl, rfl, sameTimer, keepAck, selectedStep.sound, by
         change row.recv.next.val ≤ row.recv.edge.val
         rw [selectedEdge]
-        exact selectedStep.next, Or.inr (Nat.le_refl _)⟩
+        exact selectedStep.next, Or.inr (Nat.le_refl _), fun _ => ⟨timeWait, rfl⟩⟩
     refine ⟨decide (capped = offered), final, ?_, selectedStep.keep finalKeep, selectedEdge,
       ?_, selectedGap⟩
     swap

@@ -375,7 +375,7 @@ theorem arrive_synRecv_due_selected_plus
             TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_taken mem laws config key
               (effNow s now) (.Upward (.Transport proto dg)) hRel_after htarg_after htw hnot_tw_if
               hnot_ut_if hunicast_b hrtoFar hoffer_after hR1 rows1.rows hNb1 hDue1 (fun _ hact =>
-                ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
+                ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2.1,
                   ((rows1.reads hact.1 hact.2.2.1).challenge_sync hfour_tw).2 config.receive_bytes key⟩)
               hord hstay_after)).toTaken
       exact arriveObl_of_open_tick_taken hs0_clk hafter_clk heff_clk haddr hnet hunicast hbytes hdec
@@ -554,7 +554,7 @@ theorem arrive_synRecv_due_selected_plus
               returnRoute below pairNet htake_arr_after wr hrw hU env' hsegRel'
               (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
               hopen' hce' general crossing final
-              ⟨hm'.settings_reads.2.1, hm'.settings_reads.2.2,
+              ⟨hm'.settings_reads.2.1, hm'.settings_reads.2.2.1,
                 ((hRowsPlus_after.reads hslot_after hgl').challenge_sync hfour_sr1).2
                   config.receive_bytes key⟩
         ·

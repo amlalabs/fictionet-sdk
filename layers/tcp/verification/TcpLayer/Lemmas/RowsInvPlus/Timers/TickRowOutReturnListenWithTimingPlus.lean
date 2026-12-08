@@ -124,7 +124,7 @@ theorem tick_row_out_close_with_timing_plus
     {cs : Nat → List (Inc Msg)}
     (slot : SlotSome mem s at_ row)
     (H :
-      TickRowOut mem laws config key s l h at_ row now closed s' ∧
+      closed = true ∧ TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key).At now.val es ∧
         (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
@@ -135,8 +135,7 @@ theorem tick_row_out_close_with_timing_plus
         DueInv mem laws (s') cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val)
-    (hrec : RecordsInv laws s cs)
-    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
+    (hrec : RecordsInv laws s cs) :
     TickRowOut mem laws config key s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key).At now.val es ∧
@@ -148,7 +147,15 @@ theorem tick_row_out_close_with_timing_plus
         DueInv mem laws (s') cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val := by
-  obtain ⟨out, es, a0, a1, a2, rest⟩ := H
+  obtain ⟨closedEq, out, es, a0, a1, a2, rest⟩ := H
+  have hgone : ∀ row', SlotSome mem s' at_ row' → ¬ HasFourTuple row'.state := by
+    obtain ⟨_, _, _, _, _, _, current, currentSlot, currentClosed, _⟩ := out
+    intro row' present
+    obtain ⟨_, _, _, read⟩ := currentSlot
+    obtain ⟨_, _, _, read'⟩ := present
+    obtain rfl := Option.some.inj (ok_inj (read.symm.trans read'))
+    rw [currentClosed.mp closedEq]
+    exact id
   exact ⟨out, es, a0, a1, a2, lift_tuple_and (fun cs' off _ => recordsInv_out_gone hrec slot out hgone off) rest⟩
 
 end

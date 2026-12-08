@@ -390,7 +390,8 @@ structure RowMatchesInc {Bf Rn : Type}
   settings_reads :
     row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened ∧
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
-    row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log)
+    row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+    row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs
   retrans_sync      : HasFourTuple row.state → row.send.una.val < row.send.max.val →
     stalledSince inc.agreed (entries inc.log) (UInt32.ofNat row.send.una.val) =
       some row.retrans.una_since.val ∧
@@ -573,6 +574,9 @@ structure RowMatchesInc {Bf Rn : Type}
   did not advance the Acknowledgment Number: `hold_early` names the run it adds or merges the
   segment into (RFC 2018 section 4, the first SACK block). -/
   early_last_newest : EarlyLastNewest lwE row inc
+  /-- A relinquished live name has its release and setting in the incarnation log. -/
+  orphan_release : HasFourTuple row.state → row.state ≠ .TimeWait →
+    row.send.fin ≠ .None → row.orphaned = true → OrphanReleaseRecorded row (entries inc.log)
 
 /-- `syn_ack_ts_offer` for a row with the old row's state, SND.UNA, ISS and Timestamps
 agreement after a step that appends entries and keeps our SYNs and the first accepted peer SYN. -/

@@ -107,6 +107,7 @@ theorem phase_three_close
     Phase3Close mem laws config key where
   arrive_close_fin := fun now b rel phase => arrive_phase_three now b rel phase (receive now b rel phase)
   call_close := TcpLayerTopCloseCall.call_close
+  call_release := TcpLayerTopCloseCall.call_release
   call_abort := TcpLayerTopCloseAbort.call_abort
   pull_step := TcpLayerTopClosePullStep.pull_step
 

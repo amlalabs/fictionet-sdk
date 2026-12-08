@@ -90,7 +90,7 @@ RST whose effective send MSS would be zero is answered with
   record's `.wire (.closed t .abort)` and `.report t .aborted`.
 -/
 
-/-- `TcpLayerTopTimersTickCloseRel.tick_close_rel_with_timing` with the RFC facts
+/-- `TcpLayerTopTimersTickCloseRel.tick_close_rel_of_cs` with the RFC facts
 of the grown log asked only of the record logs `cs` the call names (`hrfc`), so a
 caller that knows that record's last log (here: the log the reset step left)
 can give them. -/
@@ -209,7 +209,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
     hreset hlive (Or.inr hst) (fun h0 => absurd hst h0) hhost
     (closeEvs_no_wire_close_of_close (closeEntries_close now.val adv fresh expired cause r)) (closeEvs_no_rtt_cleared_of_close (closeEntries_close now.val adv fresh expired cause r)) hxopen
-    (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend' hR hRows oldNotBefore oldDue ?_)
+    (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) howed hprs hpend' hR hRows oldNotBefore oldDue ?_)
   intro hold
   have hft4 := hold.slot_wf.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
@@ -226,7 +226,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (hRows.all_syns_ws _ hnm inc hmem) hrmi.not_ended hlat hhost_t hE
     (proj_closeEntries now.val adv fresh expired cause r) hcause notHard hnet htr' hno' hret' hact'
   refine ⟨_, _, hR', fun n hn => by simp [csAppend, hn], fun c hc => ?_, hcar', hls', hws',
-    by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ => hok', fun h0 => absurd hst h0, ?_⟩
+    by rw [hup.clock]; exact hslot1 cs hold _ _, fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hst h0, ?_⟩
   · simp only [csAppend, ↓reduceIte, List.mem_append, List.mem_singleton] at hc
     rcases hc with hc | rfl
     · left; rw [hcs, List.dropLast_concat]; exact hc

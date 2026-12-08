@@ -699,7 +699,8 @@ theorem endpoint_snoc_tw_reset {Secret M : Type}
       · exact timestampOfferOk_snoc (fun s n eq => (hne_r_sent s n eq).elim)
           (fun _ _ eq _ => by simp [er] at eq) hTsOffer1
       · exact hChallenge1.snoc_nonReceive (fun _ _ eq => by simp [er] at eq)
-      · exact hIsn1.snoc_nonSend hne_r_sent
+      · exact ⟨hIsn1.1.snoc_nonSend hne_r_sent,
+          hIsn1.2.snoc (fun t => hne_r_wire (.closed t .orphanExpired))⟩
       intro i ti r hi
       have hi_le : i < tr1.length + 1 := by
         have := (List.getElem?_eq_some_iff.mp hi).1; simp at this; omega

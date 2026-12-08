@@ -502,14 +502,12 @@ theorem adv_tail_iss (H : CTX) (hui : c.send.una = c.send.iss)
         decide (c.send.iss.val < ack.val) := h1
     rw [h2]
     exact decide_eq_true (by have := congrArg UScalar.val hui; omega)
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ends2, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := hi0 hrngInside
+  have kept := hi0 hrngInside
   exact ⟨hkeep, hunaq, hrng.2, by rw [hshape], by rw [hshape], by rw [hshape], hsend', hagr',
     ColdKeep.of_eq (by rw [hshape]), hsaq, hc'una, by rw [hsend', max2], by rw [hsend', iss2],
-    hagr'.trans agr2, (show c'.ends = c2.ends by rw [hshape]).trans ends2,
-    (show c'.has_rx_ack_window = c2.has_rx_ack_window by rw [hshape]).trans has2,
-    (show c'.last_rx_ack_window = c2.last_rx_ack_window by rw [hshape]).trans last2,
+    hagr'.trans kept.agreed_kept, (show c'.ends = c2.ends by rw [hshape]).trans kept.ends_kept,
+    (show c'.has_rx_ack_window = c2.has_rx_ack_window by rw [hshape]).trans kept.has_rx_ack_window,
+    (show c'.last_rx_ack_window = c2.last_rx_ack_window by rw [hshape]).trans kept.last_rx_ack_window,
     by rw [hshape]⟩
 
 theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)

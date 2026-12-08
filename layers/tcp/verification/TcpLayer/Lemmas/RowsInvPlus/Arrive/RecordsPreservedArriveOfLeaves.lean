@@ -1137,7 +1137,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   have hwk_far : row.timers.wake = seq.FAR :=
     ((hrows.slot_wf at_ row hslot).listener hlis).1
   have htw_at_far : row.incarnation.tw_at_far = false :=
-    (hnb.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
+    (hnb.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hlis])).2
   have hrow_now_le : row.now.val ≤ eff.val :=
     Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (by rw [heff]; exact Nat.le_max_left _ _)
   have hwk_rch : seq.reached row.timers.wake eff = ok false := by

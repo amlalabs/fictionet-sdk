@@ -189,7 +189,7 @@ theorem twOrdinary_of_twChallenge
     TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait mem laws config key (effNow s now) _
       H_after.toRel htarg htw hnot_tw hnot_ut hunicast hrtoFar hoffer
       ⟨cs1, hR1, hRowsPlus1.1, hNb1, hDue1, fun _ hact =>
-        ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
+        ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2.1,
           ((hRowsPlus1.reads hact.1 hact.2.2.1).challenge_sync four).2 config.receive_bytes key⟩⟩
       hord hstay
 

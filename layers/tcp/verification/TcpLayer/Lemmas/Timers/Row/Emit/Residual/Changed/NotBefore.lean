@@ -126,15 +126,7 @@ theorem changedNotBefore_after_emit
     f_kaf, _, f_os, f_lh, _, _, _, _, _, _, _, _, _⟩ := w_ft0 hft
   have hfar_val : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   have hu64_max : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
-  have htw_iff : row'.state = .TimeWait ↔ row.state = .TimeWait := by
-    rcases hcore.state_step with e | ⟨e1, e2⟩ | ⟨e1, e2⟩ | ⟨e1, e2⟩
-    · dsimp only [conn.Conn.state]; rw [e]
-    · constructor <;> intro h <;> [change row'.incarnation.state = .TimeWait at h; change row.incarnation.state = .TimeWait at h] <;>
-        [rw [e2] at h; rw [e1] at h] <;> cases h
-    · constructor <;> intro h <;> [change row'.incarnation.state = .TimeWait at h; change row.incarnation.state = .TimeWait at h] <;>
-        [rw [e2] at h; rw [e1] at h] <;> cases h
-    · constructor <;> intro h <;> [change row'.incarnation.state = .TimeWait at h; change row.incarnation.state = .TimeWait at h] <;>
-        [rw [e2] at h; rw [e1] at h] <;> cases h
+  have htw_iff := hcore.closing_state.2
   have hproto' : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag' : inc2.agreed = inc.agreed := TcpLayerTopFrame.appendOwn_agreed _ _
   have hidle_kaf' : row'.keep_alive_from.val ≤ row'.now.val := by
@@ -240,7 +232,10 @@ theorem changedNotBefore_after_emit
   · -- `time_wait_only`
     dsimp only [conn.Conn.timers, conn.Conn.tw_at_far]
     rw [hcore.time_wait_eq, hcore.tw_at_far_eq]
-    exact hNB.time_wait_only at_ row hslot (fun htw => hntw' (htw_iff.mpr htw))
+    exact hNB.time_wait_only at_ row hslot
+      ⟨fun htw => hntw'.1 (htw_iff.mpr htw),
+        hntw'.2.imp (fun no waiting => no (hcore.closing_state.1.mpr waiting))
+          (fun owner => hcore.orphaned_eq ▸ owner)⟩
   · -- `user_timeout_valid`
     dsimp only [conn.Conn.user_timeout_at, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
       conn.Conn.send, conn.Conn.probes_unanswered] at hut ⊢

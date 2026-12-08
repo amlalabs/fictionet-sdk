@@ -79,7 +79,7 @@ theorem crossing_hrow {B E : Type}
   rw [hheard] at hd
   obtain rfl := ok_inj hd
   obtain ⟨fsettings, fsend_cold, furg, -, ffin, fhas, flast, fprobes, fidle, -, -, -, fanswered,
-    foutst, frtt, fretrans, fepoch, fresend⟩ := fr
+    foutst, frtt, fretrans, fepoch, fresend, owner⟩ := fr
   intro p hp
   cases hid : row.incarnation.idle with
   | Off =>
@@ -89,6 +89,7 @@ theorem crossing_hrow {B E : Type}
       | exact absurd (by decide) hp
       | (simp only [Part.Same, conn.Conn.state, conn.Conn.ends, conn.Conn.agreed, conn.Conn.ecn,
           conn.Conn.send, conn.Conn.recv, conn.Conn.send_cold, conn.Conn.recv_cold,
+          conn.Conn.orphaned, conn.Conn.settings,
           conn.Conn.has_rx_ack_window, conn.Conn.last_rx_ack_window, conn.Conn.nagle,
           conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos, conn.Conn.hop_limit,
           conn.Conn.offer_timestamps, TcpLayerUser.connSynTimestampOffer, conn.Conn.congestion, conn.Conn.timers, conn.Conn.idle,
@@ -103,6 +104,7 @@ theorem crossing_hrow {B E : Type}
       | exact absurd (by decide) hp
       | (simp only [Part.Same, conn.Conn.state, conn.Conn.ends, conn.Conn.agreed, conn.Conn.ecn,
           conn.Conn.send, conn.Conn.recv, conn.Conn.send_cold, conn.Conn.recv_cold,
+          conn.Conn.orphaned, conn.Conn.settings,
           conn.Conn.has_rx_ack_window, conn.Conn.last_rx_ack_window, conn.Conn.nagle,
           conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms, conn.Conn.tos, conn.Conn.hop_limit,
           conn.Conn.offer_timestamps, TcpLayerUser.connSynTimestampOffer, conn.Conn.congestion, conn.Conn.timers, conn.Conn.idle,

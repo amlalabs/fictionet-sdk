@@ -466,7 +466,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
       intro h0
       obtain ⟨t, ht, hp⟩ := hNB.persist_floor at_ row inc hactive h0
       exact ⟨t, Nat.le_trans ht hn, hp⟩
-    have old_tw_only := hNB.time_wait_only at_ row hslot (by rw [hsr]; intro h0; cases h0)
+    have old_tw_only := hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hsr])
     have old_armed : TcpLayerTopCloseArriveClosingGoMatch.AckArmed ({ row with now := eff } : conn.Conn Bf Rn) inc.agreed inc.proto l
         (slotRecordId at_ row) s.clock.val :=
       fun idx rx h1 h2 h3 => hDue.ack_deadline_armed at_ row inc idx rx hactive h1 h2 h3

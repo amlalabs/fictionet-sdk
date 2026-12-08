@@ -407,7 +407,7 @@ theorem emit_obs_kept_all
     exact ⟨tsOfferSetting_snoc_other inc.agreed (entries inc.log) inc.start.isReopened _
         (fun _ _ h => by cases h),
       by simp only [challengeLimitNow, settingsNow, hlc],
-      by simp only [challengeIntervalNow, settingsNow, hlc]⟩
+      by simp only [challengeIntervalNow, settingsNow, hlc], by simp only [settingsNow, Settings.read, hlc]⟩
 
 end TouchedFields
 

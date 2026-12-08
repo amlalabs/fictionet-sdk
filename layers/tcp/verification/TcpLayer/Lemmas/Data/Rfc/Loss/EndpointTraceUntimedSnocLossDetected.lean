@@ -669,7 +669,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
   · exact timestampOfferOk_snoc (fun x m h => (ld_ne_sent t y x m h).elim)
       (fun x m h => (ld_ne_received t y x m h).elim) hTsOffer
   · exact hChallenge.snoc_nonReceive (ld_ne_received t y)
-  · exact hIsn.snoc_nonSend (ld_ne_sent t y)
+  · exact ⟨hIsn.1.snoc_nonSend (ld_ne_sent t y), hIsn.2.snoc (fun _ same => nomatch same)⟩
 
 #print axioms endpointTraceUntimed_snoc_lossDetected
 

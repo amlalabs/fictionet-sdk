@@ -233,7 +233,7 @@ theorem kept_join_timers_fw
       (hRows.cold_mask_sound _ _ hslot) hliftL hgo).recv_kept
   -- The ACK stage (`arrive_ack_with`) on the timers, the clock and the idle state.
   obtain ⟨-, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
-      hrto2, hpersF2, hpersW2, htw2, htwf2, -, hwake2, hidleOff2,
+      hrto2, hpersF2, hpersW2, inactiveTimer, -, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo hfw2_um
       (fun h0 => by rcases hfw with h | h <;> rw [h] at h0 <;> cases h0) hclk
@@ -406,6 +406,9 @@ theorem kept_join_timers_fw
     rw [shape6]
     rcases hcase with ⟨-, e⟩ | ⟨-, _, _, e, -⟩ | ⟨_, e, -⟩ <;> rw [e] <;> intro h <;> cases h
   obtain ⟨_w, -, hc'eq⟩ := hncl hnc6
+  have waiting_enters_time_wait (waiting : c2.state = .FinWait2) : c'.state = .TimeWait := by
+    obtain ⟨_, entered, _⟩ := hfw2F (bState.trans (h5c2.trans waiting))
+    rw [hc'eq, shape6, entered]
   -- The fields of `c'` the tail and `arrive_fin` leave as `beforeFin` (so `c5`) had them.
   have hk : c'.now = beforeFin.now ∧
       c'.idle = beforeFin.idle ∧
@@ -618,6 +621,8 @@ theorem kept_join_timers_fw
       have hrt' : c'.timers.retransmit = c2.timers.retransmit := by
         rw [k_tm, tmRt, afT]; exact h5rt
       have hpers' : c'.timers.persist = c2.timers.persist := by rw [k_tm, tmP, afT]; exact h5pers
+      obtain ⟨htw2, htwf2⟩ := inactiveTimer (Or.inl (fun waiting =>
+        hntw' (waiting_enters_time_wait waiting)))
       have htw' : c'.timers.time_wait = seq.FAR := by
         rw [k_tm, tmTw, afT]; exact h5tw.trans htw2
       have htwf' : c'.incarnation.tw_at_far = false := by
@@ -657,6 +662,8 @@ theorem kept_join_timers_fw
       have hrt' : c'.timers.retransmit = c2.timers.retransmit := by
         rw [k_tm, tmRt, afRt]; exact h5rt
       have hpers' : c'.timers.persist = c2.timers.persist := by rw [k_tm, tmP, afP]; exact h5pers
+      obtain ⟨htw2, htwf2⟩ := inactiveTimer (Or.inl (fun waiting =>
+        hntw' (waiting_enters_time_wait waiting)))
       have htw' : c'.timers.time_wait = seq.FAR := by
         rw [k_tm, tmTw, afTw]; exact h5tw.trans htw2
       have htwf' : c'.incarnation.tw_at_far = false := by

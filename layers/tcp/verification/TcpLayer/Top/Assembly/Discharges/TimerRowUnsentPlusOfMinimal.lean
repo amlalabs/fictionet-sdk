@@ -586,7 +586,7 @@ theorem timer_row_unsent_plus_of_minimal :
     · exact ⟨ready0.iss_next.trans (Nat.le_max_right _ _),
         Nat.max_le.mpr ⟨Nat.le_max_left _ _, ready0.next_max.trans (Nat.le_max_right _ _)⟩⟩
   have hRec'' : RecordsInv laws s'' cs' :=
-    recordsInv_after_unsent rfl hStep hRowsP.2 hcore_after hpm_eq hcm_eq
+    recordsInv_after_unsent rfl hStep hrm' hRowsP.2 hcore_after hpm_eq hcm_eq
       hstepP.recovery_after hstepP.reads_after hReopKept
       (by
         show row.incarnation.send.max.val ≤ after.incarnation.send.max.val

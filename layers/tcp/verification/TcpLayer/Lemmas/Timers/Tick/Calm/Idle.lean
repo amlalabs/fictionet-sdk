@@ -132,6 +132,8 @@ structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
   timers_retransmit : row'.timers.retransmit = row.timers.retransmit
   timers_persist : row'.timers.persist = row.timers.persist
   timers_time_wait : row'.timers.time_wait = row.timers.time_wait
+  tw_at_far : row'.tw_at_far = row.tw_at_far
+  orphaned : row'.orphaned = row.orphaned
   congestion : row'.congestion = row.congestion
   rtt : row'.rtt = row.rtt
   rtt_config : row'.rtt_config = row.rtt_config
@@ -150,6 +152,12 @@ structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
   keep_alive_ms : row'.keep_alive_ms = row.keep_alive_ms
   outstanding_since : row'.outstanding_since = row.outstanding_since
   recv_cold : row'.recv_cold = row.recv_cold
+  send_buffer : row'.send_buffer = row.send_buffer
+  early : row'.early = row.early
+  settings : row'.settings = row.settings
+  last_send : row'.last_send = row.last_send
+  probes_unanswered : row'.probes_unanswered = row.probes_unanswered
+  challenge : row'.challenge = row.challenge
 
 theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
     (h : IdleKept row row' now) :
@@ -182,6 +190,8 @@ theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
         timers_retransmit := rfl
         timers_persist := rfl
         timers_time_wait := rfl
+        tw_at_far := rfl
+        orphaned := rfl
         congestion := rfl
         rtt := rfl
         rtt_config := rfl
@@ -199,7 +209,13 @@ theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
         user_timeout_ms := rfl
         keep_alive_ms := rfl
         outstanding_since := rfl
-        recv_cold := rfl }
+        recv_cold := rfl
+        send_buffer := rfl
+        early := rfl
+        settings := rfl
+        last_send := rfl
+        probes_unanswered := rfl
+        challenge := rfl }
 
 /-- `RowMatchesInc` across `idle_due` with `closed = false`. -/
 theorem rmi_idle_kept {Bf Rn : Type}

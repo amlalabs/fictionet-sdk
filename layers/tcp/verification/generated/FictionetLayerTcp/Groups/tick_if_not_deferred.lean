@@ -7,7 +7,6 @@ public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
-public import FictionetLayerTcp.Groups.conn_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.memory_Memory
@@ -191,9 +190,19 @@ def Tcp.offer
   | none => let t := row_mut_back none
             ok (none, { self with rows := t })
   | some row =>
-    let b ←
-      conn.State.Insts.CoreCmpPartialEqState.eq row.incarnation.state
-        conn.State.TimeWait
+    let (s, b) ←
+      match row.incarnation.state with
+      | conn.State.Closed => ok (conn.State.Closed, false)
+      | conn.State.Listen => ok (conn.State.Listen, false)
+      | conn.State.SynSent => ok (conn.State.SynSent, false)
+      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+      | conn.State.Established => ok (conn.State.Established, false)
+      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+      | conn.State.FinWait2 => ok (conn.State.FinWait2, true)
+      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+      | conn.State.Closing => ok (conn.State.Closing, false)
+      | conn.State.LastAck => ok (conn.State.LastAck, false)
+      | conn.State.TimeWait => ok (conn.State.TimeWait, true)
     if (row.incarnation.timers.wake < seq.FAR) || (row.incarnation.tw_at_far &&
       b)
     then
@@ -202,7 +211,9 @@ def Tcp.offer
                   else ok now
       if row.incarnation.timers.wake <= eff
       then
-        let t := row_mut_back o
+        let t :=
+          row_mut_back (some
+            { row with incarnation := { row.incarnation with state := s } })
         Tcp.offer_after_tick memoryMemoryInst { self with rows := t } «at»
           now eff
       else
@@ -223,7 +234,12 @@ def Tcp.offer
                 memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
                 memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
                 memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                { row with reset := r } self.key self.built eff1
+                {
+                  row
+                    with
+                    incarnation := { row.incarnation with state := s },
+                    reset := r
+                } self.key self.built eff1
             let (b3, row2, planned1) ←
               if planned = PLAN_AGAIN
               then
@@ -254,10 +270,20 @@ def Tcp.offer
                     clock := i
                 })
           else
-            let t := row_mut_back (some { row with reset := r })
+            let t :=
+              row_mut_back (some
+                {
+                  row
+                    with
+                    incarnation := { row.incarnation with state := s },
+                    reset := r
+                })
             Tcp.offer_reset memoryMemoryInst { self with rows := t } «at» now
-        else let t := row_mut_back o
-             ok (none, { self with rows := t })
+        else
+          let t :=
+            row_mut_back (some
+              { row with incarnation := { row.incarnation with state := s } })
+          ok (none, { self with rows := t })
     else
       if row.owes
       then
@@ -276,7 +302,12 @@ def Tcp.offer
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with reset := r } self.key self.built eff
+              {
+                row
+                  with
+                  incarnation := { row.incarnation with state := s },
+                  reset := r
+              } self.key self.built eff
           let (b3, row2, planned1) ←
             if planned = PLAN_AGAIN
             then
@@ -307,9 +338,19 @@ def Tcp.offer
                   clock := i
               })
         else
-          let t := row_mut_back (some { row with reset := r })
+          let t :=
+            row_mut_back (some
+              {
+                row
+                  with
+                  incarnation := { row.incarnation with state := s },
+                  reset := r
+              })
           Tcp.offer_reset memoryMemoryInst { self with rows := t } «at» now
-      else let t := row_mut_back o
-           ok (none, { self with rows := t })
+      else
+        let t :=
+          row_mut_back (some
+            { row with incarnation := { row.incarnation with state := s } })
+        ok (none, { self with rows := t })
 
 end fictionet_layer_tcp

@@ -53,7 +53,7 @@ namespace TcpLayerTopTimersTickCloseLog
 negative advice. -/
 def CloseEntry (t : Nat) (e : Entry Msg) : Prop :=
   e = .timerExpired t ∨ (∃ c, e = .wire (.closed t c)) ∨ (∃ r, e = .report t r) ∨
-    e = .negativeAdvice t
+    (e = .negativeAdvice t ∨ e = .orphanTimerExpired t)
 
 /-- The call-layer event for the entry `e` of record `nm` (pair `p`). -/
 def closeEv (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) : Entry Msg → CallsEv Msg
@@ -96,7 +96,7 @@ theorem closeEvs_no_wire_close_of_close {nm t : Nat} {p : Lookup.Pair AddressesR
     (closes : ∀ e ∈ es, CloseEntry t e) : NoWireClose (toHostLog (es.map (closeEv nm p))) := by
   apply closeEvs_no_wire_close
   intro e member _
-  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
+  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
     intro equal <;> cases equal
 
 theorem closeEvs_no_rtt_cleared_of_close {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
@@ -104,7 +104,7 @@ theorem closeEvs_no_rtt_cleared_of_close {nm t : Nat} {p : Lookup.Pair Addresses
     (closes : ∀ e ∈ es, CloseEntry t e) : NoRttClearLog (toHostLog (es.map (closeEv nm p))) := by
   apply closeEvs_no_rtt_cleared
   intro e member _
-  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
+  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
     intro equal <;> cases equal
 
 theorem closeEvs_no_active_open {nm : Nat} {p : Lookup.Pair AddressesRoutes.Address}
@@ -123,17 +123,17 @@ theorem closeEvs_no_active_open_of_close {nm t : Nat} {p : Lookup.Pair Addresses
     (closes : ∀ e ∈ es, CloseEntry t e) : NoActiveOpen (toHostLog (es.map (closeEv nm p))) := by
   apply closeEvs_no_active_open
   intro e member _ _ _ _
-  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;>
+  rcases closes e member with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;>
     intro equal <;> cases equal
 
 theorem closeEntry_quiet {t : Nat} {e : Entry Msg} (h : CloseEntry t e)
     (notHard : ∀ t0 passive, e ≠ .wire (.closed t0 (.hardIcmp passive))) : QuietEntry e := by
-  rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> try trivial
+  rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> try trivial
   cases c <;> try trivial
   exact (notHard _ _ rfl).elim
 
 theorem closeEntry_time {t : Nat} {e : Entry Msg} (h : CloseEntry t e) : e.time = t := by
-  rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> rfl
+  rcases h with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> rfl
 
 /-- What Frame B asks of the events a closing tick logs. -/
 theorem closeEvs_frame {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
@@ -147,20 +147,20 @@ theorem closeEvs_frame {nm t : Nat} {p : Lookup.Pair AddressesRoutes.Address}
   refine ⟨toHostLog_closeEvs nm p E, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
-    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> rfl
+    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> rfl
   · intro x hx
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
-    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> rfl
+    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> rfl
   · intro x hx
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
-    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;>
+    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;>
       exact ⟨rfl, rfl, rfl, rfl⟩
   · intro x hx
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
-    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> rfl
+    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> rfl
   · intro st x hx
     obtain ⟨e, he, rfl⟩ := List.mem_map.1 hx
-    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> rfl
+    rcases hE e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> rfl
 
 /-- The queued reports after a closing tick: a fresh `.excessiveRetransmission` (when
 `fresh`), then the close report `cr`, which coalesces with nothing. -/

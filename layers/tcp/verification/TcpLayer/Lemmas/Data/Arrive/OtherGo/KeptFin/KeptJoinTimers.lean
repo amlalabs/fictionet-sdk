@@ -262,17 +262,23 @@ theorem kept_join_timers
     exact hin
   obtain ⟨ackL, hliftL, hlo, hhi⟩ :=
     TcpLayerTopDataArriveQuietInputs.open_go_ack_lift (mem := mem) (laws := laws) env hgo
-  have hrecv2 := (TcpLayerTopCloseArrivePeerFin.open_data_ack_go_fields hopen
+  have ackStage := TcpLayerTopCloseArrivePeerFin.open_data_ack_go_fields hopen
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot)
-      (hRows.cold_mask_sound _ _ hslot) hliftL hgo).recv_kept
+      (hRows.cold_mask_sound _ _ hslot) hliftL hgo
+  have hrecv2 := ackStage.recv_kept
+  have state2 : c2.state = .Established := by
+    have state := ackStage.state_after
+    rw [hest] at state
+    exact state
   -- The ACK stage (`arrive_ack_with`) on the timers, the clock and the idle state.
   have hclk_le : s.clock.val ≤ s'.clock.val := by
     rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
   obtain ⟨-, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
-      hrto2, hpersF2, hpersW2, htw2, htwf2, -, hwake2, hidleOff2,
+      hrto2, hpersF2, hpersW2, inactiveTimer, -, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo
       (fun h0 => by rw [hest] at h0; cases h0) (fun h0 => by rw [hest] at h0; cases h0) hclk_le
+  obtain ⟨htw2, htwf2⟩ := inactiveTimer (Or.inl (by rw [state2]; exact conn.State.noConfusion))
   have hackfs : c2.generation = c.generation ∧ c2.nagle = c.nagle ∧ c2.opened = c.opened ∧
       c2.tos = c.tos ∧ c2.hop_limit = c.hop_limit := by
     have hfl' : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by

@@ -579,84 +579,17 @@ theorem synSent_crossing_step_records
     hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hrep_eq hadv_eq hs'_dm hs'_da
     hs'_cnt hs'_other hs'_at hgen hends (by rw [hst']; intro h0; cases h0)
     (by rw [hst']; intro h0; cases h0) hnow' hdef' (fun _ => ⟨hpending, hrows_rep⟩)
-    (fun _ h0 => by cases h0) hadv_row hok hrecords hkept
+    (fun _ h0 => by cases h0) hadv_row hok
+    (fun old => ⟨hrecords old, .of_state (by rw [hst']; exact conn.State.noConfusion)⟩) hkept
   · rw [hproto]; exact crossing_syns hnp x hproc hsyn hmatch0.our_syns_ws
   · intro _; rw [hproto]
     exact (fun h0 => ⟨h0.1, fun idx r0 hi hn hle => Or.inl (h0.2 idx r0 hi hn hle)⟩)
       (crossing_acks _ _ _ hnp x _ hxt)
 
-/-- `TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out` upgraded with `RecordsStep`
-via `TcpLayerTopRowsInvPlusProc.arrive_process_step_records`. -/
-theorem arrive_process_step_records_of_out
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    {at_ : Usize} {row row' : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc inc' : Inc Msg}
-    {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (hslot : SlotSome mem s at_ row)
-    (hft : HasFourTuple row.state)
-    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hb : tcpReading.below (downs h) (.record b) =
-      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    (hout : TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
-      ((tcpHostForm config.receive_bytes key).clock l now) at_ row row' init inc x m rest inc' urg)
-    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
-    (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
-    (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key)
-    (hs'_turn : s'.turn = s.turn)
-    (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row'.reports.pending))
-    (hs'_adv : s'.advice_owed = s.advice_owed)
-    (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
-    (hrecords : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc')
-    (hkept : ReopenKept row row')
-    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
-    let t := r.clock l now
-    let es := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest
-    TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
-    r.At t es ∧ OnTime r l es t t ∧
-    RecordsStep mem laws config key s cs s' (l ++ es) := by
-  have hclk_t : (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val := by
-    unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
-      hrel.clock_inv.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
-    rw [hlat]
-  refine arrive_process_step_records
-    (hdtw := TcpLayerTopDataGeneralGo.procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
-      (by
-        have h2 := TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes)
-          (key := key) l now
-        rw [← hrel.clock_inv.clock_eq] at h2
-        exact h2) hss)
-    (cs' := Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
-    hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent
-    (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried hout.syns
-    hout.acks hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da
-    hs'_cnt hs'_other hs'_at hout.gen hout.ends hout.not_closed hout.not_listen
-    (by rw [hs'_clk, ← hclk_t]; exact hout.now_le) hout.deferred hout.reports_none hout.reports_some
-    hout.advice hout.ok hrecords hkept
-  intro hnone e he r0 hr
-  obtain ⟨n, hn, -⟩ := hout.rest_reports e he r0 hr
-  rw [hnone] at hn; cases hn
-
-end
-
 #print axioms tcpTopInvPlus_of_rowsEquiv
 #print axioms connRst_step_records_rstTx
 #print axioms crossing_path_sack
 #print axioms synSent_crossing_step_records
-#print axioms arrive_process_step_records_of_out
+end
+
 end TcpLayerTopRowsInvPlusArriveSynSent

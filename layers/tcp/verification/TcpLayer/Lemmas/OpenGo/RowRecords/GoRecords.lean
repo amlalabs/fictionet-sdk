@@ -87,6 +87,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -103,6 +104,8 @@ open TcpLayerTopDataGeneralGo (ProcOut UrgentSet)
 open TcpLayerTopCloseArriveDuePlus
 open TcpLayerTopRowRecoveryAck TcpLayerTopOpenGoFacts
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
+
+open TcpLayerTopTimersTickCloseRow
 
 set_option autoImplicit false
 
@@ -585,20 +588,8 @@ theorem ack_firstOwed (k : TailKeep c2 c')
   intro four2 hf hmax
   have rfirst : r.incarnation.resend = .First := by rw [← go.resend]; exact hf
   have validLoss : LossDetectedOk inc.agreed (entries inc.log ++ .received x m :: es) := by
-    have named : slotRecordId at_ c ∈ names
-        (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair
-          (openRx c c.now.val bts arv .process ceHon q samp) m :: rest)) := by
-      rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
-      right
-      simp [toHostLog, procEv, names]
-    have records := hout.reads.1 _ named
-    rw [Function.update_self] at records
-    obtain ⟨_, _, _, trace⟩ := records.2.2.2.2.2.2.2.2 inc' (by simp)
     rw [← hagreed, ← hlog]
-    rcases trace with ⟨_, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-      _, _, _, _, _, _, _, _, _, _, hLoss, _, _, _, _, _, _⟩
-    exact hLoss
+    exact go_loss_ok hout
   have lossNamesUna : ∀ t y, Entry.lossDetected t y ∈ es →
       y = (sndState inc.agreed (proj (entries inc.log ++ .received x m :: es))).una := by
     intro t y hy
@@ -798,6 +789,92 @@ theorem ack_firstOwed (k : TailKeep c2 c')
           · omega
           · exact h
 
+omit hrel hR hRows hNB hDue hslot hcs hrec hrun in
+/-- The receive retains a live orphan deadline or arms it at the FIN acknowledgment. -/
+private theorem go_orphan_deadline
+    (tailFrame : c'.state = .FinWait2 → c2.state = .FinWait2 ∧ c'.orphaned = c2.orphaned ∧
+      c'.settings = c2.settings ∧ c'.timers.time_wait = c2.timers.time_wait ∧
+      c'.tw_at_far = c2.tw_at_far) (rttTail : c'.rtt = c2.rtt) :
+    OrphanDeadlineStep c c' inc inc' := by
+  intro prior released waiting
+  obtain ⟨afterState, ownerTail, settingsTail, timerTail, markerTail⟩ := tailFrame waiting
+  have four := go_four hout
+  have wf := hout.ok.slot_wf.connected four
+  have matched := wf.matched.1
+  have waitingLog := (TcpLayerTopDataGeneralGoTakesText.finWait2_record matched waiting).1
+  have agreed := go_agreed henv hout
+  have record := go_inc_ok hout
+  have settled := TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max_of_wf record hout.ok.slot_wf
+    hout.ok.toRowClauses matched waiting
+  have noFlight := settled.1
+  have issBefore : c'.send.iss.val < c'.send.max.val := by
+    have issLe := wf.iss_le_una
+    rw [noFlight] at issLe
+    have different : c'.send.una ≠ c'.send.iss := by
+      intro same
+      have casesState := (hout.ok.syn_una_iss_sync four).2 same
+      rw [waiting] at casesState
+      rcases casesState with h | h | h | h <;> cases h
+    have values : c'.send.una.val ≠ c'.send.iss.val := fun eq => different (UScalar.eq_of_val_eq eq)
+    rw [noFlight] at values
+    omega
+  have sync := (matched.snd_sync four issBefore).2
+  have emptyFlight : (sndState inc'.agreed inc'.proto).una = (sndState inc'.agreed inc'.proto).nxt := by
+    rw [sync.1, sync.2.1, noFlight]
+  have loss := go_loss_ok hout
+  have reactions : ∀ e ∈ es, e.isReaction = true := by
+    intro e member
+    rcases hes e member with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨tLoss, y, rfl⟩
+    all_goals try rfl
+    obtain ⟨before, after, split⟩ := List.append_of_mem member
+    let beforeLoss := entries inc.log ++ .received x m :: before
+    have whole : entries inc'.log = beforeLoss ++ .lossDetected tLoss y :: after := by
+      rw [hlog, split]
+      simp [beforeLoss, List.append_assoc]
+    have atLoss : (entries inc'.log)[beforeLoss.length]? = some (.lossDetected tLoss y) := by
+      rw [whole, List.getElem?_append_right (Nat.le_refl _)]
+      simp
+    have valid := (loss _ (TcpLayerTopCloseCall.mem_prefixes_of_getElem? atLoss)).1
+    rw [whole, List.take_append_of_le_length (Nat.le_refl _), List.take_length] at valid
+    have same : sndState inc'.agreed inc'.proto = sndState inc'.agreed (proj beforeLoss) := by
+      change sndState inc'.agreed (proj (entries inc'.log)) = _
+      rw [whole]
+      exact sndState_append_reaction _ _ _ fun event inTail =>
+        reaction_of_react (hes event (by rw [split]; exact List.mem_append_right _ inTail))
+    rw [← same, TcpLayerTopHandshakeSynSentEstLog.outstanding_of_una_eq_nxt emptyFlight] at valid
+    cases valid
+  obtain ⟨_, _, _, input, stage, run, _⟩ := ack_stage_after henv hack
+  obtain ⟨_, _, _, stage⟩ := stage
+  rcases TcpLayerTopCloseArriveAckSyncSpec.after_ack_finWait2_frame _ _ _ _ input run afterState with
+    kept | ⟨entered, ownerAck, settingsAck, timerAck, markerAck⟩
+  · have oldState : c.state = .FinWait2 := by
+      rw [← stage.row_state, ← kept]
+      exact afterState
+    have oldOwner : c.orphaned = true := by
+      rw [ownerTail, kept, stage.row_owner] at released
+      exact released
+    exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_reaction
+      (prior oldOwner oldState) hlog agreed rfl reactions waitingLog matched.not_ended
+      (timerTail.trans (by rw [kept]; exact stage.row_closing_timer))
+      (markerTail.trans (by rw [kept]; exact stage.row_at_far))
+  · have oldState : c.state = .FinWait1 := stage.row_state.symm.trans entered
+    have notWaiting : finWait2 inc'.agreed (proj (entries inc.log)) = false := by
+      have unacked := (hm.state_sync hst.four).2.2.2
+      rw [oldState] at unacked
+      rw [agreed]
+      change finWait2 inc.agreed inc.proto = false
+      simp [finWait2, unacked]
+    have releasedInput := (ownerTail.trans ownerAck) ▸ released
+    have releaseLog := matched.orphan_release four (by rw [waiting]; exact conn.State.noConfusion)
+      (by obtain ⟨_, sent, _⟩ := settled.2.2; rw [sent]; exact conn.Fin.noConfusion) released
+    rw [hlog] at releaseLog
+    have recorded := releaseLog.before_received reactions
+      (congrArg (·.fin_timeout_ms) (settingsTail.trans settingsAck))
+    obtain ⟨_, -, -, trace⟩ := record
+    exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.after_fin_ack run waiting rttTail
+      (timerTail.trans timerAck) (markerTail.trans markerAck) matched hlog reactions notWaiting
+      releasedInput recorded trace.2.1 (by rw [hx]; exact congrArg UScalar.val stage.row_now.symm) wf.rto_max
+
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/
 theorem go_records
@@ -815,8 +892,8 @@ theorem go_records
     (hrepD : TcpSegmentRfc.Rep ds arv.segment.options)
     (hsackD : (sack = ds.sack ∧ sack_len = ds.sack_len) ∨
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ ds.sack_len = 0#u8))) :
-    RowRecords (runsLaw laws) c' inc' := by
-  obtain ⟨k, hsacked, four2, rec, f', ss', sr', htmr⟩ := tail hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
+    RowRecords (runsLaw laws) c' inc' ∧ OrphanDeadlineStep c c' inc inc' := by
+  obtain ⟨k, hsacked, four2, rec, f', ss', sr', htmr, closingTimer⟩ := tail hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes
   have st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived := ⟨f', ss', sr'⟩
   have hrc : RowRecovery c' inc' := rec inc' (ack_recovery hrel hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes
       k hseg hflags.2.1 hflags.2.2
@@ -835,8 +912,9 @@ theorem go_records
     hverd hact hbytes st' k
   have hcte := go_closingTwEarly hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact
     hbytes
-  refine ⟨hrc, go_rowReads hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes st' k
-    hflags.2.1 gk hrc hrfs hfa hra hcnt hsa hfc hred hres hfsa hcte, ?_, ?_⟩
+  refine ⟨⟨hrc, go_rowReads hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes st' k
+    hflags.2.1 gk hrc hrfs hfa hra hcnt hsa hfc hred hres hfsa hcte, ?_, ?_⟩,
+      go_orphan_deadline hst hm henv hack hout x hx es hlog hes closingTimer k.rtt⟩
   · obtain ⟨pm, cm, ag⟩ := go_path_keep henv hack k
     exact hrec.2.2.1.of_append
       (fun _ _ => ⟨hst.four, fun e => by

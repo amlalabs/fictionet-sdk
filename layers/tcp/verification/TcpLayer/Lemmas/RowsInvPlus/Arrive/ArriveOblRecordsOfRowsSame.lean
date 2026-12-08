@@ -703,6 +703,10 @@ theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
     LastRecords (runsLaw laws) { row with now := eff, owes := ow } (init ++ [inc']) :=
   h.of_snoc (ReopenKept.of_same rfl rfl hle)
     (fun hr => rowRecords_synSent_drop eff ow hr hss hle hact hag hlog)
+    (fun _ _ waiting => by
+      change row.state = .FinWait2 at waiting
+      rw [hss] at waiting
+      cases waiting)
 
 /-! ## General transport target classification and top-level `recordsPreserved_arrive_of_leaves` -/
 

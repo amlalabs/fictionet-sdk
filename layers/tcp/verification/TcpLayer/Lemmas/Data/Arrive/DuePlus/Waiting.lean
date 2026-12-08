@@ -91,91 +91,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ### Unified deferred waiting RTO backoff preserving `TcpTopInvPlus` (`unheld` & `heldExpiry` below R2) -/
 
-structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
-    (rtt' : fictionet_core.rtt.Tcp) (deadline now : U64) : Prop where
-  state : row1.state = row.state
-  send : row1.send = row.send
-  rtt : row1.rtt = rtt'
-  rtt_config : row1.rtt_config = row.rtt_config
-  settings : row1.settings = row.settings
-  reopen : row1.reopen = row.reopen
-  opened : row1.opened = row.opened
-  probe_answered : row1.probe_answered = row.probe_answered
-  idle : row1.idle = row.idle
-  keep_alive_ms : row1.keep_alive_ms = row.keep_alive_ms
-  user_timeout_ms : row1.user_timeout_ms = row.user_timeout_ms
-  keep_alive_owed : row1.keep_alive_owed = conn.KeepAlive.No ∨
-    (row1.keep_alive_owed = conn.KeepAlive.Owed ∧ row1.idle = conn.Idle.On ∧
-      keepAliveDeadline ({ row1 with incarnation.keep_alive_owed := conn.KeepAlive.No } :
-        conn.Conn Bf Rn) ≤ now.val ∧
-      keepAliveDeadline ({ row1 with incarnation.keep_alive_owed := conn.KeepAlive.No } :
-        conn.Conn Bf Rn) < seq.FAR.val)
-  now : row1.now = now
-  generation : row1.generation = row.generation
-  ends : row1.ends = row.ends
-  bound : row1.bound = row.bound
-  reset : row1.reset = row.reset
-  /-- A held expiry is a retransmission timeout: `recover` := SND.UNA (RFC 6582 section 3.2
-  step 4). -/
-  congestion : row1.congestion = { row.congestion with recover := row.send.una }
-  cc : row1.cc = row.cc
-  agreed : row1.agreed = row.agreed
-  send_cold : row1.send_cold = { row.send_cold with
-    limited_sent := marked.send_cold.limited_sent,
-    limited_credit := marked.send_cold.limited_credit }
-  /-- `retransmit_timeout` clears the credit owed with its bit (`clear_limited_transmit`). -/
-  marked_credit_zero : (row.send_cold.limited_credit ≠ 0#u8 →
-      (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0) →
-    marked.send_cold.limited_credit = 0#u8
-  recv : row1.recv = row.recv
-  recv_cold : row1.recv_cold = row.recv_cold
-  send_buffer : row1.send_buffer = row.send_buffer
-  recv_buffer : row1.recv_buffer = row.recv_buffer
-  early : row1.early = row.early
-  sacked : row1.sacked = row.sacked
-  karn : row1.karn = row.karn
-  resend : row1.resend = row.resend
-  ecn : row1.ecn = { row.ecn with
-    timer_hold := false
-    reduced_until := TcpLayerTier1.waitingFirstReducedUntil row.send (decide (row.send.una = row.send.iss)) }
-  probes_unanswered : row1.probes_unanswered = row.probes_unanswered
-  last_heard : row1.last_heard = row.last_heard
-  outstanding_since : row1.outstanding_since = row.outstanding_since
-  tw_at_far : row1.tw_at_far = row.tw_at_far
-  ack_delay_ms : row1.ack_delay_ms = row.ack_delay_ms
-  challenge : row1.challenge = row.challenge
-  tx_base_sum : row1.tx_base_sum = row.tx_base_sum
-  tx_max_len : row1.tx_max_len = row.tx_max_len
-  tos : row1.tos = row.tos
-  hop_limit : row1.hop_limit = row.hop_limit
-  nagle : row1.nagle = row.nagle
-  has_rx_ack_window : row1.has_rx_ack_window = row.has_rx_ack_window
-  last_rx_ack_window : row1.last_rx_ack_window = row.last_rx_ack_window
-  ts_recent : row1.ts_recent = row.ts_recent
-  last_ack_sent : row1.last_ack_sent = row.last_ack_sent
-  timers_retransmit : row1.timers.retransmit = deadline
-  timers_time_wait : row1.timers.time_wait = row.timers.time_wait
-  owes : row1.owes = true
-  reports : row1.reports = marked.reports
-  retrans : row1.retrans = marked.retrans
-  probe_at : row1.retrans.probe_at = row.retrans.probe_at
-  cold_mask : row1.cold_mask = marked.cold_mask
-  /-- `retransmit_timeout` keeps the `COLD_IW` bit (`clear_limited_transmit` clears only
-  `COLD_LIMITED`; the mask refresh keeps both). -/
-  cold_iw : (row1.cold_mask.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)
-  keep_alive_from : row1.keep_alive_from = rowI.keep_alive_from
-  last_keep_alive : row1.last_keep_alive = row.last_keep_alive
-  timers_ack_cases : row1.timers.ack = seq.FAR ∨ row1.timers.ack = row.timers.ack
-  ack_owed_imp : row1.ack_owed = true → row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR
-  ack_owed_mono : row.ack_owed = true → row1.ack_owed = true
-  timers_persist_cases : row1.timers.persist = seq.FAR ∨ row1.timers.persist = row.timers.persist
-  timers_wake_eq : row1.timers.wake.val = min row1.timers.retransmit.val
-    (min row1.timers.ack.val (min row1.timers.time_wait.val
-      (min row1.timers.persist.val row1.timers.idle.val)))
-  isn : row1.isn = row.isn
-  isn_chosen_at : row1.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at
-  next_rtt_config : row1.next_rtt_config = row.next_rtt_config
-
 theorem waiting_idle_bounds
     {row after : conn.Conn Bf Rn} {now : U64}
     (hft : HasFourTuple row.state) (huna : row.send.una = row.send.max)
@@ -386,24 +301,7 @@ theorem waiting_rowMatchesInc
     exact backoff_log_kept nm l inc now.val none false na rep hstarted (by
       simpa only [appendOwn_agreed, appendOwn_start, appendOwn_entries, entries_map_entry,
         hwb_def] using hno')
-  let waitingChangedParts : List Part :=
-    [.keepAliveFrom, .keepAliveOwed, .ecnState, .retransState, .timersRetransmit, .rtt, .ackOwed, .timersAck,
-    .congestion]
-  have hpartsSame : ∀ part, part ∉ waitingChangedParts → part.Same row row1 := by
-    intro part hnot
-    cases part <;>
-      first
-      | exact False.elim (hnot (by decide))
-      | { simp only [Part.Same, TcpLayerUser.connSynTimestampOffer, conn.Conn.offer_timestamps,
-          hwf.state, hwf.send, hwf.rtt_config, hwf.settings, hwf.reopen, hwf.opened,
-          hwf.probe_answered, hwf.idle, hwf.keep_alive_ms, hwf.user_timeout_ms,
-          hwf.generation, hwf.ends, hwf.bound, hwf.reset, hwf.congestion, hwf.cc, hwf.agreed,
-          hwf.send_cold, hwf.recv, hwf.recv_cold, hwf.send_buffer, hwf.recv_buffer,
-          hwf.early, hwf.sacked, hwf.karn, hwf.resend, hwf.ecn, hwf.probes_unanswered, hwf.last_heard,
-          hwf.outstanding_since, hwf.tw_at_far, hwf.ack_delay_ms, hwf.challenge,
-          hwf.tx_base_sum, hwf.tx_max_len, hwf.tos, hwf.hop_limit, hwf.nagle,
-          hwf.has_rx_ack_window, hwf.last_rx_ack_window, hwf.ts_recent, hwf.last_ack_sent,
-          hwf.timers_time_wait, hwf.now, hwf.probe_at, hle, and_self] }
+  have hpartsSame := waiting_parts_same hwf hle
   rw [hpair]
   refine rowMatchesInc_frame hm hbounds waitingChangedParts hpartsSame backoffKept hkept ?_
   frame_rest

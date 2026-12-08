@@ -731,6 +731,7 @@ fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
     assert!(a.incarnation.timers.wake < FAR);
     assert!(bounded(a));
     let entered = w.last_delivery(Dir::BtoA);
+    assert_eq!(a.incarnation.timers.time_wait, entered + 60_000);
     let stop = w.run_observed(entered + 60_000 - 1, &mut never, assert_bounded_wait);
     assert!(matches!(stop, Stop::End), "{stop:?}");
     assert_eq!(w.a.rows[0].incarnation.state, State::FinWait2);
@@ -744,6 +745,7 @@ fn fin_wait_2_silent_peer_is_deleted_after_tcp_fin_timeout() {
         .map(|x| x.0);
     assert_eq!(closed_at, Some(entered + 60_000));
     assert!(w.sent(Dir::AtoB).all(|s| !s.rst()));
+    assert!(w.a.rows[0].take_report().is_none());
 }
 
 /// Closing the send side while an application reader still owns the socket
@@ -889,8 +891,8 @@ fn orphan_fin_wait_deadline_at_the_last_clock_tick() {
     row.release_application(release);
     row.tick(FAR - 1);
     assert_eq!(row.incarnation.state, State::FinWait2);
-    row.tick(FAR);
-    assert_eq!(row.incarnation.state, State::Closed);
+    let _ = w.a.offer(0, FAR);
+    assert_eq!(w.a.rows[0].incarnation.state, State::Closed);
 }
 
 /// `set_fin_timeout(FAR)` no longer waits forever: the timeout is clamped

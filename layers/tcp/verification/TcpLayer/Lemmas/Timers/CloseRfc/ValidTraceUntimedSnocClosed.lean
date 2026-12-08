@@ -204,9 +204,9 @@ theorem lt_of_getElem?_append_ne {α : Type} {xs ys : List α} {k : Nat} {a : α
   rw [List.getElem?_append_right hle] at h
   exact hne a (List.mem_of_getElem? h) rfl
 
-/-! ## 3. The four timer-close bursts -/
+/-! ## 3. Timer-close bursts -/
 
-/-- The four timer-driven closure bursts emitted by `Conn::tick`. -/
+/-- The timer-driven closure bursts emitted by `Conn::tick`. -/
 inductive TimerCloseKind where
   /-- `time_wait_due`: `[.wire (.closed t .timeWaitDone), .report t .closedNormally]`. -/
   | timeWaitDone
@@ -219,6 +219,8 @@ inductive TimerCloseKind where
   /-- `retransmit_timeout` R2 passive/reopened SYN-RECEIVED return:
   `[.timerExpired t, .wire (.closed t .toListenTimeout)]`. -/
   | r2ToListen
+  /-- The orphan FIN-WAIT-2 deadline deletes the row silently. -/
+  | orphanExpired
 deriving DecidableEq
 
 /-- The entry list appended by a `TimerCloseKind` at time `t`. -/
@@ -228,6 +230,7 @@ def timerCloseEntries {M : Type} (t : Nat) : TimerCloseKind → List (Entry M)
   | .idleKeepAlive => [.wire (.closed t .timeout), .report t .aborted]
   | .r2Timeout => [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]
   | .r2ToListen => [.timerExpired t, .wire (.closed t .toListenTimeout)]
+  | .orphanExpired => orphanCloseEntries t
 
 /-- The `CloseCause` carried by the `.wire (.closed t _)` entry of a `TimerCloseKind`. -/
 def timerCloseCause : TimerCloseKind → CloseCause
@@ -236,6 +239,7 @@ def timerCloseCause : TimerCloseKind → CloseCause
   | .idleKeepAlive => .timeout
   | .r2Timeout => .timeout
   | .r2ToListen => .toListenTimeout
+  | .orphanExpired => .orphanExpired
 
 theorem proj_timerCloseEntries {M : Type} (tr : List (Entry M)) (t : Nat) (kind : TimerCloseKind) :
     proj (tr ++ timerCloseEntries t kind) = proj tr ++ [.closed t (timerCloseCause kind)] := by
@@ -281,6 +285,7 @@ def TimerCloseCond {M : Type} (cfg : EndpointConfig) (a : Agreed)
         (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat)
   | .r2Timeout => TimerR2CloseCond cfg a tr t
   | .r2ToListen => TimerR2CloseCond cfg a tr t ∧ relistens a (proj tr) = true
+  | .orphanExpired => OrphanCloseAt cfg a (tr ++ orphanCloseEntries t) (tr.length + 1) t
 
 theorem timerClose_proj_take_r2 {M : Type} (tr : List (Entry M)) (t : Nat) :
     (tr ++ timerCloseEntries t .r2Timeout).take (tr.length + 1) = tr ++ [Entry.timerExpired t] := by

@@ -2604,7 +2604,7 @@ theorem own_ext_no_received {Secret Message : Type}
         exact hb
       | connRstOwe _ _ _ _ _ _ _ =>
         have hb := ho.1; simp [HostCalls.form, CallsEv.below] at hb
-      | abortOwe _ _ _ _ _ =>
+      | abortOwe _ _ _ _ _ | release _ _ _ =>
         have ha := ho.2; simp [HostCalls.form, CallsEv.above] at ha
       | unsentSeg _ _ _ _ _ =>
         have hb := ho.1; simp [HostCalls.form, CallsEv.below] at hb
@@ -3141,7 +3141,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
               exact hce_fr ev.time (by simpa [CallsEv.time, HostEv.time] using hxt)
             | connRstOwe _ _ _ _ _ _ _ =>
               have hb := hce_own.1; simp [HostCalls.form, CallsEv.below] at hb
-            | abortOwe _ _ _ _ _ =>
+            | abortOwe _ _ _ _ _ | release _ _ _ =>
               have ha := hce_own.2; simp [HostCalls.form, CallsEv.above] at ha
             | unsentSeg _ _ _ _ _ =>
               have hb := hce_own.1; simp [HostCalls.form, CallsEv.below] at hb

@@ -671,7 +671,7 @@ def OpenGoRowRecords : Prop :=
     ProcOut mem laws config key s' cs l
       ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
       (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg →
-    RowRecords (runsLaw laws) c' inc'
+    RowRecords (runsLaw laws) c' inc' ∧ OrphanDeadlineStep c c' inc inc'
 
 end UnifiedOpenStep
 

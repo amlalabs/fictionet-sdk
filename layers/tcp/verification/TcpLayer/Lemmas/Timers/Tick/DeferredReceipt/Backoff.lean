@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -92,7 +93,7 @@ open TcpLayerTopTimersTickCalmTail (slotInv_tick_tail tick_ack_cases)
 open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEvs_prs closeEntry_time
   closeEntry_quiet toHostLog_closeEvs)
 open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEntries
-  tick_close_rel_with_timing)
+  tick_close_rel_of_cs)
 open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
 open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldTx_close_row coldRx_close_row
   ringWf_cleared runsInv_cleared)
@@ -322,6 +323,8 @@ theorem deferred_backoff_branch
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact hrc
       have mNextRtt : marked.next_rtt_config = row.next_rtt_config := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;> exact rr.next_rtt_config
+      have mOwner : marked.orphaned = row.orphaned := by
+        by_cases hit : r1Hit <;> simp only [marked, hit, ↓reduceIte] <;> exact rr.orphaned
       have mFh : marked.retrans.first_handoff = row.retrans.first_handoff := by
         by_cases h1 : r1Hit <;> simp only [marked, h1, ↓reduceIte] <;>
           exact congrArg (·.first_handoff) rr.retrans
@@ -396,7 +399,7 @@ theorem deferred_backoff_branch
           ack_owed_mono := hackFacts.2.2,
           timers_persist_cases := hpers.imp id (fun h0 => h0.trans hpersRowRto),
           timers_wake_eq := hw, isn := mIsn, first_handoff := mFh, isn_chosen_at := mChosen,
-          next_rtt_config := mNextRtt }
+          next_rtt_config := mNextRtt, orphaned := mOwner }
     have hcold1 : ColdMaskSound row1 := by
       refine ⟨fun ht => ?_, fun hr => ?_⟩
       · rw [hwf.cold_mask]
@@ -782,9 +785,10 @@ theorem deferred_backoff_branch
         persist_floor := fun _ _ hne => hpersFloor hne
         persist_at_una := fun _ _ => hpersAtUna
         time_wait_exact := fun _ _ htw' => absurd (hwf.state.symm.trans htw') hntw
-        time_wait_only := fun _ => by
+        time_wait_only := fun inactive => by
           change row1.timers.time_wait = seq.FAR ∧ row1.tw_at_far = false
-          rw [hwf.timers_time_wait, hwf.tw_at_far]; exact hS.time_wait_only hntw
+          rw [hwf.timers_time_wait, hwf.tw_at_far]
+          exact hS.time_wait_only (by simpa only [ClosingTimerInactive, hwf.state, hwf.orphaned] using inactive)
         user_timeout_valid := hidleBounds.1
         idle_positive_and_eligible := hidleBounds.2.1
         idle_deadlines_exact := ⟨hidleBounds.2.2.1, hidleBounds.2.2.2.1, hidleBounds.2.2.2.2.1,
@@ -906,7 +910,13 @@ theorem deferred_backoff_branch
               TcpLayerTopRowReads.mem_syncedStates_of_four hft hntw h2 h1) hlast hm)
           hdef horig htr0 hS.slot_wf.sack_board hwf hle hretr.1 hretr.2.1
           hretr.2.2.1 hretr.2.2.2.1 hretr.2.2.2.2.1 hretr.2.2.2.2.2 hest hls hisn1 harmed hadv1 hna1 hrep1)
-        (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle))
+        (ReopenKept.of_same hwf.state hwf.reopen (by rw [hwf.now]; exact hle)) (by
+          have logEq : entries inc'.log = entries inc.log ++
+              rtoBackoffEntries now.val none false na rep := by
+            change entries (Inc.appendOwn inc (entriesB.map Ev.entry)).log = _
+            rw [TcpLayerTopFrame.appendOwn_entries, entries_map_entry, hentriesB]
+          exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned
+            hwf.timers_time_wait hwf.tw_at_far)
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
       (hdtw := fun _ h _ _ => TcpLayerTopInv.DeferredTwLive.frame h hwf.state hwf.timers_time_wait
         hwf.tw_at_far)
@@ -923,7 +933,7 @@ theorem deferred_backoff_branch
           rw [hwf.cold_mask]; exact hcmMarked.2
         rwa [← hbit]⟩)
       hhost (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
-      (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend'
+      (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) howed hprs hpend'
       hR hRows oldNotBefore oldDue (by
         intro _
         refine ⟨cs', inc', hR',
@@ -942,7 +952,7 @@ theorem deferred_backoff_branch
               postRows hstep hup.clock hlive hwf.state hproto'
               (by simpa only [hnow] using hatNow) hownEs (fun e he t0 fb => by
                 obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp he
-                rcases hE e0 he0 with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl <;> intro h0 <;> cases h0)
+                rcases hE e0 he0 with rfl | ⟨_, rfl⟩ | ⟨_, rfl⟩ | rfl | rfl <;> intro h0 <;> cases h0)
             simpa only [hnow] using htimed.2.2, rfl⟩⟩
         · simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm, ↓reduceIte, List.mem_append,
             List.mem_singleton] at hc

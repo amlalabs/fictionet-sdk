@@ -143,6 +143,45 @@ theorem mask_tx_rx_of_clear_close_bits (m : U8) :
   · rw [ha, Nat.and_assoc, htx]
   · rw [ha, Nat.and_assoc, hrx]
 
+/-- An ACK leaving FIN-WAIT-2 keeps the row or arms the deadline on entry. -/
+theorem after_ack_finWait2_frame (c : conn.Conn B E)
+    {step : arrive.Step} {final : conn.Conn B E}
+    (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final))
+    (waiting : final.state = .FinWait2) :
+    final = c ∨
+      let armed := TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 c)
+      c.state = .FinWait1 ∧ final.orphaned = c.orphaned ∧ final.settings = c.settings ∧
+        final.timers.time_wait = armed.timers.time_wait ∧ final.tw_at_far = armed.tw_at_far := by
+  obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM c
+  rw [run] at eq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj eq)
+  by_cases fin : (match c.send.fin with | .Sent at' => c.send.una.val > at'.val | _ => false)
+  · obtain ⟨enter, closing, last, other⟩ := finished fin
+    by_cases wait1 : c.state = .FinWait1
+    · refine Or.inr ⟨wait1, ?_⟩
+      obtain ⟨_, off, on⟩ := enter wait1
+      let armed := TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 c)
+      obtain ⟨timer, marker, arming⟩ := TcpEffect.armedFinWait2_row_shape (TcpEffect.afterAckFinWait2 c)
+      have read : armed.orphaned = c.orphaned ∧ armed.settings = c.settings := by
+        dsimp only [armed]
+        rw [arming]
+        exact ⟨rfl, rfl⟩
+      cases idle : c.idle with
+      | Off => rw [off idle]; exact ⟨read.1, read.2, rfl, rfl⟩
+      | On =>
+        obtain ⟨_, _, same, _, _⟩ := on idle
+        rw [same]
+        exact ⟨read.1, read.2, rfl, rfl⟩
+    · by_cases isClosing : c.state = .Closing
+      · obtain ⟨_, _, same, _⟩ := closing isClosing
+        rw [same] at waiting
+        cases waiting
+      · by_cases isLast : c.state = .LastAck
+        · rw [(last isLast).2] at waiting
+          cases waiting
+        · exact Or.inl (other wait1 isClosing isLast).2
+  · exact Or.inl (normal fin).2
+
 /-- An ACK transition that retains an active state keeps the retransmission clock and RTT. -/
 theorem after_ack_retransmit_frame (c : conn.Conn B E)
     {step : arrive.Step} {final : conn.Conn B E}
@@ -158,10 +197,10 @@ theorem after_ack_retransmit_frame (c : conn.Conn B E)
     by_cases isWait : c.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : c.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl⟩
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]; exact ⟨rfl, rfl, rfl, rfl⟩
+        rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
     · by_cases isClosing : c.state = .Closing
       · obtain ⟨_, tm, same, _⟩ := closing isClosing
         exact False.elim (notWait (by rw [same]))
@@ -186,10 +225,10 @@ theorem after_ack_rtt (c : conn.Conn B E)
     by_cases isWait : c.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : c.idle with
-      | Off => rw [off idle]
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> rfl
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]
+        rw [same]; unfold TcpEffect.armedFinWait2; split <;> rfl
     · by_cases isClosing : c.state = .Closing
       · obtain ⟨_, tm, same, _⟩ := closing isClosing
         rw [same]
@@ -198,6 +237,37 @@ theorem after_ack_rtt (c : conn.Conn B E)
           rw [same]
         · rw [(other isWait isClosing isLast).2]
   · rw [(normal fin).2]
+
+theorem after_ack_congestion_frame (c : conn.Conn B E)
+    {step : arrive.Step} {final : conn.Conn B E}
+    (run : arrive.Conn.after_ack iR iM eR eM c = ok (step, final)) :
+    final.congestion = c.congestion ∧ final.sacked = c.sacked ∧ final.send_cold = c.send_cold ∧
+      final.cc = c.cc ∧ final.ecn = c.ecn ∧ final.recovery_exit = c.recovery_exit ∧
+      final.settings = c.settings ∧ final.orphaned = c.orphaned ∧
+      (step = .Go → final.send.fin = c.send.fin) := by
+  obtain ⟨actualStep, actual, eq, normal, finished⟩ := after_ack_spec iR iM eR eM c
+  rw [run] at eq
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj eq)
+  by_cases fin : (match c.send.fin with | .Sent at' => c.send.una.val > at'.val | _ => false)
+  · obtain ⟨wait, closing, last, other⟩ := finished fin
+    by_cases isWait : c.state = .FinWait1
+    · obtain ⟨_, off, on⟩ := wait isWait
+      cases idle : c.idle with
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+      | On =>
+        obtain ⟨_, _, same, _, _⟩ := on idle
+        rw [same]
+        unfold TcpEffect.armedFinWait2
+        split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+    · by_cases isClosing : c.state = .Closing
+      · obtain ⟨_, _, same, _⟩ := closing isClosing
+        rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+      · by_cases isLast : c.state = .LastAck
+        · obtain ⟨dropped, closed⟩ := last isLast
+          rw [closed]
+          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun go => by rw [dropped] at go; cases go⟩
+        · rw [(other isWait isClosing isLast).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+  · rw [(normal fin).2]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
 
 /-- Fields used by the ACK proofs survive the final state transition. -/
 theorem after_ack_sender_frame (c : conn.Conn B E)
@@ -217,10 +287,10 @@ theorem after_ack_sender_frame (c : conn.Conn B E)
     by_cases isWait : c.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : c.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · by_cases isClosing : c.state = .Closing
       · obtain ⟨_, tm, same, _⟩ := closing isClosing
         rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -243,10 +313,10 @@ theorem after_ack_r1_frame (c : conn.Conn B E)
     by_cases isWait : c.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : c.idle with
-      | Off => rw [off idle]
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> rfl
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]
+        rw [same]; unfold TcpEffect.armedFinWait2; split <;> rfl
     · by_cases isClosing : c.state = .Closing
       · obtain ⟨_, tm, same, _⟩ := closing isClosing
         rw [same]
@@ -271,10 +341,10 @@ theorem after_ack_resend_frame (c : conn.Conn B E)
     by_cases isWait : c.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : c.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl⟩
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl⟩
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]; exact ⟨rfl, rfl, rfl⟩
+        rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, rfl⟩
     · by_cases isClosing : c.state = .Closing
       · obtain ⟨_, tm, same, _⟩ := closing isClosing
         rw [same]; exact ⟨rfl, rfl, rfl⟩

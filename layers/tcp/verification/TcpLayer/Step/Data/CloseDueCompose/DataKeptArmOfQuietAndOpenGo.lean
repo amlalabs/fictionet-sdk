@@ -263,9 +263,9 @@ theorem dataKeptArm_of_quiet_and_open_go
     intro hper hw
     obtain ⟨-, sUt, -, sRet, sAck, -, sWake⟩ := hset1
     obtain ⟨-, -, -, -, -, -, -, -, -, pIdle, -, -⟩ := prem1
-    have hTW := (nb1.time_wait_only at_ cT cSlot1 (open_ne open1).2.1).1
-    have hka' : ¬ (cT.keep_alive_at.val ≤ (effNow base now).val ∧ cT.keep_alive_at.val < seq.FAR.val) := hka1
-    rw [hTW] at sWake
+    have hTW := openClosingTimer_not_reached cT (effNow base now) (open_ne open1).2.1
+      (fun inactive => (nb1.time_wait_only at_ cT cSlot1 inactive).1) hka1.2
+    have hka' := hka1.1
     omega
   obtain ⟨i', A', es', htake1, relA, atA, onA⟩ :=
     if hper : cT.timers.persist.val ≤ (effNow base now).val ∧ cT.timers.persist.val < seq.FAR.val then

@@ -215,7 +215,9 @@ theorem closing_due_unicast_plus
     let now1 : U64 := effNow start now
     let row0 : conn.Conn Bf Rn := { row with now := if now1 > row.now then now1 else row.now }
     have htwA : row.incarnation.tw_at_far = false :=
-      (steppedNb.time_wait_only i row steppedSlot (IsCloseOrOpenState.of_closing state).ne_timeWait).2
+      (steppedNb.time_wait_only i row steppedSlot
+        ⟨(IsCloseOrOpenState.of_closing state).ne_timeWait, Or.inl (by
+          cases hst : row.state <;> simp [IsClosingState, hst] at state ⊢)⟩).2
     have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 row0 := by

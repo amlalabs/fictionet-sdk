@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Data.Arrive.Text.ArriveResetSyncRttSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
@@ -307,11 +308,8 @@ theorem arrive_time_wait_syn_freshness_ne {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg) (hne : c.incarnation.state ≠ .TimeWait) :
     arrive.Conn.time_wait_syn_freshness bR bM eR eM c seg = ok none := by
-  unfold arrive.Conn.time_wait_syn_freshness
-  cases hst : c.incarnation.state with
-  | TimeWait => exact absurd hst hne
-  | Closed | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+  rw [TcpLayerTier1.time_wait_syn_freshness_rfc]
+  cases state : c.incarnation.state <;> simp [TcpLayerTier1.timeWaitSynScope, state] at hne ⊢
 
 /-! ## `arrive.Conn.after_ack` and `arrive.Conn.arrive_reset` -/
 
@@ -328,46 +326,44 @@ theorem arrive_after_ack_spec {B E : Type}
       c'.generation = c.generation ∧
       c'.incarnation.ends = c.incarnation.ends ∧
       c'.now = c.now := by
-  unfold arrive.Conn.after_ack
-  cases hf : c.incarnation.send.fin with
-  | None =>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨.Go, _, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | Queued =>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨.Go, _, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | Sent at_ =>
-    simp only [bind_ok, uncurry_apply_pair]
-    by_cases hgt : c.incarnation.send.una > at_
-    · simp only [hgt, ↓reduceIte]
-      cases hst : c.incarnation.state with
-      | FinWait1 =>
-        rw [alive_idle_on_spec, bind_ok]
-        cases hi : c.incarnation.idle
-        · simp only [decide_false, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨.Go, _, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · simp only [decide_true, ↓reduceIte]
-          obtain ⟨t, ka, ut, harm, -⟩ :=
-            alive_arm_idle_spec bR bM eR eM
-              { c with incarnation.state := .FinWait2, incarnation.idle := .On, incarnation.send := { c.incarnation.send with fin := .Sent at_ } }
-          rw [harm, bind_ok]
-          exact ⟨.Go, _, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | Closing =>
-        obtain ⟨t, htw, -⟩ := conn_enter_time_wait_spec bR bM eR eM
-          { c with incarnation.state := .Closing, incarnation.send := { c.incarnation.send with fin := .Sent at_ } } c.now
-        rw [htw, bind_ok]
-        exact ⟨.Go, _, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      | LastAck =>
-        obtain ⟨c1, hc1, hc1eq, -⟩ := arrive_close_row_spec bR bM eR eM
-          { c with incarnation.state := .LastAck, incarnation.send := { c.incarnation.send with fin := .Sent at_ },
-                   reports := { c.reports with close := .Normal, pending := true } }
-        rw [hc1, bind_ok]
-        exact ⟨.Drop, c1, rfl, Or.inr rfl, by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-          by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]⟩
-      | Closed | Listen | SynSent | SynReceived | Established | FinWait2 | CloseWait | TimeWait =>
-        exact ⟨.Go, _, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    · simp only [hgt, ↓reduceIte]
-      exact ⟨.Go, _, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨step, out, run, quiet, acked⟩ :=
+    TcpLayerTopCloseArriveSpec.after_ack_spec bR bM eR eM c
+  refine ⟨step, out, run, ?_⟩
+  by_cases fin : (match c.incarnation.send.fin with
+      | .Sent at' => c.incarnation.send.una.val > at'.val
+      | _ => false)
+  · obtain ⟨first, closing, last, other⟩ := acked fin
+    cases state : c.incarnation.state with
+    | FinWait1 =>
+      obtain ⟨rfl, off, on⟩ := first state
+      have fields : ∀ armed : conn.Conn B E,
+          armed = TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 c) →
+          armed.send_buffer = c.send_buffer ∧ armed.recv_buffer = c.recv_buffer ∧
+          armed.early = c.early ∧ armed.sacked = c.sacked ∧ armed.generation = c.generation ∧
+          armed.incarnation.ends = c.incarnation.ends ∧ armed.now = c.now := by
+        rintro armed rfl
+        unfold TcpEffect.armedFinWait2
+        split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      have kept := fields _ rfl
+      cases idle : c.incarnation.idle with
+      | Off =>
+        rw [off idle]
+        exact ⟨Or.inl rfl, kept⟩
+      | On =>
+        obtain ⟨_, _, replaced, _, _⟩ := on idle
+        subst out
+        exact ⟨Or.inl rfl, kept⟩
+    | Closing =>
+      obtain ⟨rfl, _, rfl, _⟩ := closing state
+      exact ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | LastAck =>
+      obtain ⟨rfl, rfl⟩ := last state
+      exact ⟨Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | _ =>
+      obtain ⟨rfl, rfl⟩ := other (by simp [state]) (by simp [state]) (by simp [state])
+      exact ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨rfl, rfl⟩ := quiet fin
+    exact ⟨Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem arrive_reset_check_sync_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}

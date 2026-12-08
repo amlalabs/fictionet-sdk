@@ -266,7 +266,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       rfl noWireClose noWireClose_nrc
       (by intro x hx; rw [List.mem_singleton] at hx; subst hx; rfl)
       (by intro x hx; rw [List.mem_singleton] at hx; subst hx; rw [hnow]; rfl)
-      (by intro e he; rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl⟩)
+      (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (by intro e he; rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl⟩))
       he0_time
       (by intro st e he; rw [List.mem_singleton] at he; subst he; rfl)
       ?_ ?_ hR hRows oldNotBefore oldDue ?_)

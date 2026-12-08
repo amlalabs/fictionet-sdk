@@ -62,12 +62,6 @@ namespace TcpLayerTopTimersRowEmit
 
 section WriteSentEmitTotal
 
-local macro "sent_core_rfl" : tactic =>
-  `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl,
-     fun _ => rfl⟩)
-
 /-- Combined totality and `SentCorePreserved` of `output.Conn.sent` on a prepared row. -/
 theorem sent_total_and_core {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

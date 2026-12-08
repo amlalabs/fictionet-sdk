@@ -433,7 +433,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
           time_wait_exact := fun j rj c0 ha => hnb.time_wait_exact j rj c0 (hact_cases j rj c0 ha).2
           time_wait_only := fun j rj hsj hne => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
-            · exact hnb.time_wait_only at_ row hslot (by rw [hcl]; simp)
+            · exact hnb.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hcl])
             · exact hnb.time_wait_only j rj hsj hne
           user_timeout_valid := fun j rj hsj hne => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩

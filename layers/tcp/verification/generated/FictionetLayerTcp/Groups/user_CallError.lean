@@ -521,7 +521,7 @@ def user.Conn.release_application
     let (_, self1) ←
       user.Conn.close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-        { self with orphaned := true, now := i }
+        { self with now := i }
     let (s, b) ←
       match self1.incarnation.state with
       | conn.State.Closed => ok (conn.State.Closed, false)
@@ -540,7 +540,19 @@ def user.Conn.release_application
       alive.Conn.arm_fin_wait_2 coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst
-        { self1 with incarnation := { self1.incarnation with state := s } }
-    else ok { self1 with incarnation := { self1.incarnation with state := s } }
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with state := s },
+            orphaned := true
+        }
+    else
+      ok
+        {
+          self1
+            with
+            incarnation := { self1.incarnation with state := s },
+            orphaned := true
+        }
 
 end fictionet_layer_tcp

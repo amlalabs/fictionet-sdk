@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Return.Rows
@@ -394,9 +395,12 @@ theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
     (hrow1 : row1 = { rowI with
       incarnation.ack_owed := a',
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
-    LastRecords lwE row1 L :=
-  ⟨fun inc hlast => rowRecords_close_open_calm_tick (old.last inc hlast) hco hle_now hk hack_s hrow1,
-    SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived)⟩
+    LastRecords lwE row1 L := by
+  obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+  exact ⟨fun inc hlast => rowRecords_close_open_calm_tick (old.last inc hlast) hco hle_now hk hack_s hrow1,
+    SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived),
+    old.orphan_deadline.of_frame hst1 (by rw [hrow1, idle]) (by rw [hrow1, idle])
+      (by rw [hrow1, idle])⟩
 
 /-- **`RowRecords` across a legacy ECN timer-hold release (`first_handoff = .None`,
 `SND.UNA = SND.MAX`, logging `.timerExpired now`) on any `IsCloseOrOpenState` row.** -/
@@ -707,7 +711,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
     {row rowI r2 row1 : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc : Inc Msg}
     {now : U64} {a' : Bool} {at' pt' wt' : U64} {mask : U8}
     (matched : RowMatchesInc lwB lwE l nm row inc)
-    (old : RowRecords lwE row inc)
+    (old : LastRecords lwE row (pre ++ [inc]))
     (hco : IsCloseOrOpenState row.state)
     (hst1 : row1.state = row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
@@ -731,11 +735,17 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
       incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } })
     (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
-    LastRecords lwE row1 (pre ++ [extendLast inc (.entry (.timerExpired now.val))]) :=
-  LastRecords.snoc
-    (rowRecords_close_open_ecn_release matched old hco hiss huna hsynSent hnoHandoff hsackInv
-      hle_now hk hr2 hack_s hrow1 hmaskLim hmaskIw)
-    (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived))
+    LastRecords lwE row1 (pre ++ [extendLast inc (.entry (.timerExpired now.val))]) := by
+  have last : (pre ++ [inc]).getLast? = some inc := by simp
+  refine LastRecords.snoc
+    (rowRecords_close_open_ecn_release matched (old.last inc last) hco hiss huna hsynSent hnoHandoff
+      hsackInv hle_now hk hr2 hack_s hrow1 hmaskLim hmaskIw)
+    (SavedEst.of_not_synReceived (by rw [hst1]; exact hco.ne_synReceived)) ?_
+  have interval := old.orphan_deadline inc last
+  obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+  exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet
+    (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) rfl rfl rfl hst1
+    (by rw [hrow1, hr2, idle]) (by rw [hrow1, hr2, idle]) (by rw [hrow1, hr2, idle]) interval
 
 /-- **`RowRecovery` across an RTO backoff on any non-`SYN-SENT` row** (covers both
 open-window timeout where `recovery = .Timeout` and zero-window-probe timeout where

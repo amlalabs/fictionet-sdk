@@ -224,7 +224,7 @@ theorem open_fields {P : Fld → Prop} (haor : P .ack_owed_read) (h1 : P .cong_s
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →
       f ≠ .syn_recv_crossing_offer → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
-      f ≠ .early_last_newest →
+      f ≠ .early_last_newest → f ≠ .orphan_release →
       P f := by
   intro f
   cases f <;> intros <;> first | assumption | contradiction

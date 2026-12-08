@@ -1320,9 +1320,10 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return None;
         };
-        // An exact TIME-WAIT deadline at FAR still expires.
+        // An exact closing deadline at FAR still expires.
         if (row.incarnation.timers.wake < FAR)
-            | (row.incarnation.tw_at_far & (row.incarnation.state == State::TimeWait))
+            | (row.incarnation.tw_at_far
+                & matches!(row.incarnation.state, State::TimeWait | State::FinWait2))
         {
             let eff = if now < self.clock { self.clock } else { now };
             if row.incarnation.timers.wake <= eff {

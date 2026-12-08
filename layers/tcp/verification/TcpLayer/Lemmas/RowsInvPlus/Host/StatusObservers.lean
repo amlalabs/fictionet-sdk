@@ -135,7 +135,7 @@ private theorem startPrefix_snoc_user_of_ne_start_local {M : Type} (a : Agreed) 
     | some k => exact Nat.lt_succ_iff.mp (List.mem_range.mp (List.mem_filter.mp (List.mem_of_getLast? hgl)).1)
   rw [List.take_append_of_le_length hk_le]
 
-private theorem listenCarried_snoc_user_of_ne_start_local {M : Type} (a : Agreed) (xs : List (Ev M))
+theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (Ev M))
     (t : Nat) (c : UserCall)
     (hph_snoc : phase a (proj (entries (xs ++ [Ev.entry (Entry.user t c)]))) ≠ .start) :
     listenCarried a (xs ++ [Ev.entry (Entry.user t c)]) =
@@ -194,99 +194,13 @@ private theorem mem_entries_listenCarried_local {M : Type} (a : Agreed) (xs : Li
         · cases y <;> simp only [entries] <;> first | exact List.mem_cons_of_mem _ (ih (Or.inr ⟨t0, s0, er0, rfl, h2'⟩)) | exact ih (Or.inr ⟨t0, s0, er0, rfl, h2'⟩)
   exact hback xs ((hfwd _ he).imp (hmem_ev _) (fun ⟨t0, s0, er0, h1, h2⟩ => ⟨t0, s0, er0, h1, hmem_ev _ h2⟩))
 
-private theorem rmi_snoc_status_or_setting_cong {l : List (CallsEv Msg)} {i : Usize}
-    {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat} {uc : UserCall}
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
-    (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t)
-    (huc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc) :
-    let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.user t uc)] }
-    HasFourTuple row'.state → established inc'.agreed inc'.proto = true →
-    rowCongestionHistory row' inc' := by
-  intro inc' hft hest
-  have hpres := hstep.preserves
-  have hst : row'.state = row.state := hpres.state
-  have hent : entries inc'.log = entries inc.log ++ [.user t uc] := by
-    show entries (inc.carried ++ (inc.own ++ [.entry (.user t uc)])) = _
-    rw [← List.append_assoc, TcpLayerTopHandshakeStatusSet.entries_snoc_entry]; rfl
-  obtain ⟨hp, _, _, _, _, hlep, _, _, _, _, _, _, _, _, _⟩ :=
-    snoc_status_or_setting_observers inc.agreed (entries inc.log) t uc huc
-  have hproto : inc'.proto = inc.proto := by
-    change proj (entries inc'.log) = proj (entries inc.log); rw [hent, hp]
-  have hsc : row'.send_cold =
-      { row.send_cold with
-        active_ts_offer := row'.send_cold.active_ts_offer
-        ts_offset := row'.send_cold.ts_offset } := by
-    have fields := TcpLayerTopHandshakeStatusSet.send_cold_fields hpres
-    exact fields
-  rw [hproto] at hest
-  have before := (hrm.cong_sync (hst ▸ hft) hest).2.2.2.2.2.2.2.2.2.2.2
-  unfold rowCongestionHistory rowPreviousLoss rowAvoidanceHistory at before ⊢
-  obtain ⟨c12, c13, c14⟩ := before
-  have hrep_hist : rowRepairHistory row' inc' :=
-    TcpLayerTopInv.rowRepairHistory_append [Entry.user t uc] c14 hent rfl
-      (le_of_eq (by rw [hpres.congestion])) (le_of_eq (by rw [hpres.congestion]))
-      (Or.inl (by rw [hpres.congestion]))
-      (by rw [hpres.send]) (by rw [hpres.send]) (by rw [hst]; exact id)
-      (fun j x m hj => by cases j <;> simp at hj)
-      (fun j t' cv pc hj => by cases j <;> simp at hj)
-  rw [hent]
-  refine ⟨(by
-    rw [hlep, hpres.send]
-    change match (lossEpisode inc.agreed (entries inc.log)).2 with
-      | none => row'.send_cold.prev_loss_end = 0#u64
-      | some w => _
-    rw [hsc]; exact c12), ?_, hrep_hist⟩
-  intro tr idx s0 n0 hidx hget hss y hy1 hy2 hocc hstay caSum
-  dsimp only [tr] at hidx hget hss hstay
-  have hilt : idx < (entries inc.log).length :=
-    TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hget (by simp)
-  rw [List.getElem?_append_left hilt] at hget
-  rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
-  rw [hpres.send] at hy1 hy2
-  have h13 := c13 idx s0 n0 hilt hget hss y hy1 hy2 hocc (stay_of_prefix (by simp) hstay)
-  have hca_eq : caSum =
-      (((List.range (entries inc.log).length).filter
-          (fun k => idx < k ∧ k ≤ (entries inc.log).length - 1)).map
-        fun k => match (entries inc.log)[k]?, congestionNow ((entries inc.log).take k) with
-          | some (Entry.congestion _ c), some pc =>
-            if cubicOn ((entries inc.log).take k) = false ∧ pc.ssthresh ≤ pc.cwnd ∧
-               caGrowth inc.agreed ((entries inc.log).take k) = true
-            then c.cwnd - pc.cwnd else 0
-          | _, _ => 0).sum := by
-    dsimp only [caSum, tr, inc']
-    rw [List.length_append, List.length_singleton, List.range_succ, List.filter_append,
-        List.map_append, List.sum_append]
-    have hcond_last : decide (idx < (entries inc.log).length ∧
-        (entries inc.log).length ≤ (entries inc.log).length + 1 - 1) = true := by simp; omega
-    have hget_last : (entries inc.log ++ [Entry.user t uc])[(entries inc.log).length]? =
-        some (Entry.user t uc) := by simp
-    simp only [List.filter_cons, hcond_last, ↓reduceIte, List.filter_nil, List.map_cons,
-      List.map_nil, hget_last, List.sum_cons, List.sum_nil, Nat.add_zero]
-    have hfeq : (List.range (entries inc.log).length).filter
-          (fun k => decide (idx < k ∧ k ≤ (entries inc.log).length + 1 - 1)) =
-        (List.range (entries inc.log).length).filter
-          (fun k => decide (idx < k ∧ k ≤ (entries inc.log).length - 1)) := by
-      apply List.filter_congr; intro k hk
-      have hklt := List.mem_range.mp hk
-      simp only [decide_eq_decide]; omega
-    rw [hfeq]
-    congr 1
-    apply List.map_congr_left; intro k hk
-    have hklt := List.mem_range.mp (List.mem_filter.mp hk).1
-    rw [List.getElem?_append_left hklt, List.take_append_of_le_length (Nat.le_of_lt hklt)]
-    cases (entries inc.log)[k]? with
-    | none => rfl
-    | some ek => cases ek <;> rfl
-  rw [hca_eq, show maxSmssInRange tr idx (tr.length - 1) = maxSmssInRange (entries inc.log) idx ((entries inc.log).length - 1) from
-    TcpLayerTopHandshakeStatusSet.maxSmssInRange_snoc_user_pub _ _ _ idx hilt, hpres.congestion]
-  exact h13
-
 theorem rmi_snoc_status_or_setting
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat} {uc : UserCall}
     (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s i row)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t)
+    (owned : row.orphaned = false)
     (hnow_ge : row.now.val ≤ row'.now.val)
     (huc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -305,7 +219,7 @@ theorem rmi_snoc_status_or_setting
   have hent : entries inc'.log = entries inc.log ++ [.user t uc] := by
     show entries (inc.carried ++ (inc.own ++ [.entry (.user t uc)])) = _
     rw [← List.append_assoc, TcpLayerTopHandshakeStatusSet.entries_snoc_entry]; rfl
-  obtain ⟨hp, hrto, hcong, hdup, hinr, hlep, hrrp, hred, hurg, hss, hrs, hwr, hsn, hop, hlis⟩ :=
+  obtain ⟨hp, hrto, _, _, _, _, _, _, hurg, hss, hrs, hwr, hsn, hop, hlis⟩ :=
     snoc_status_or_setting_observers inc.agreed (entries inc.log) t uc huc
   have hproto : inc'.proto = inc.proto := by
     change proj (entries inc'.log) = proj (entries inc.log); rw [hent, hp]
@@ -356,8 +270,13 @@ theorem rmi_snoc_status_or_setting
     (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot) TcpLayerTopStatusSetFrame.statusSetChanged
     (TcpLayerTopStatusSetFrame.statusSet_parts_same hstep hnow_ge)
     TcpLayerTopStatusSetFrame.statusSetKept
-    (TcpLayerTopStatusSetFrame.statusSet_log_kept nm l inc t huc hno') ?_
+    (TcpLayerTopStatusSetFrame.quietUser_log_kept nm l inc t (Or.inl huc) rfl hno') ?_
   frame_rest
+  case orphan_release =>
+    intro _ _ _ released
+    have owner : row'.orphaned = false := hpres.orphaned.trans owned
+    rw [owner] at released
+    cases released
   case listening_eq =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listening_eq
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
@@ -424,7 +343,7 @@ theorem rmi_snoc_status_or_setting
             else listenCarried inc.agreed inc.log := by
           change listenCarried inc.agreed inc'.log = _
           rw [hinc'_log_eq]
-          exact listenCarried_snoc_user_of_ne_start_local inc.agreed inc.log t uc hph_snoc
+          exact listenCarried_snoc_user_of_ne_start inc.agreed inc.log t uc hph_snoc
         cases hls : isListenerSetting uc with
         | false =>
           simp only [hls, Bool.false_eq_true, ↓reduceIte] at hlc_eq
@@ -448,9 +367,9 @@ theorem rmi_snoc_status_or_setting
             fun Secret cfgOf secret net0 a0 timestamps hv0 hloc => by
               obtain ⟨het0, hno0⟩ := b7 Secret cfgOf secret net0 a0 timestamps hv0 (hloc_back net0 hloc)
               rw [TcpLayerTopHandshakeStatusSet.entries_snoc_entry]
-              exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_or_setting
+              exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
                 cfgOf secret net0 0 tcpEndpointConfig a0 (entries (listenCarried inc.agreed inc.log)) false t uc
-                het0 hno0 (fun e he => hinc_time_le e (mem_entries_listenCarried_local inc.agreed inc.log e he)) huc (fun h => absurd h hne_stat)⟩
+                het0 hno0 (fun e he => hinc_time_le e (mem_entries_listenCarried_local inc.agreed inc.log e he)) (Or.inl huc) (fun h => absurd h hne_stat)⟩
   case live_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .live_sync
     exact fun hft => by
@@ -468,30 +387,6 @@ theorem rmi_snoc_status_or_setting
     exact ⟨hset_new.1, hset_new.2.1, hset_new.2.2.1, hset_new.2.2.2.1, hset_new.2.2.2.2.1,
       hset_new.2.2.2.2.2.1, hset_new.2.2.2.2.2.2.1, hset_new.2.2.2.2.2.2.2.1, hset_new.2.2.2.2.2.2.2.2,
       by rw [hop, hpres.opened]; exact hrm.settings_sync.2.2.2.2.2.2.2.2.2⟩
-  case cong_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .cong_sync
-    exact fun hft hest => by
-        have hhist := rmi_snoc_status_or_setting_cong hrm hstep huc hft hest
-        rw [hproto] at hest
-        obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, _⟩ := hrm.cong_sync (hst ▸ hft) hest
-        rw [hent, hproto]
-        refine ⟨by rw [hcong, hpres.congestion]; exact c1,
-          by rw [hpres.agreed, hpres.congestion]; exact c2,
-          by rw [hpres.congestion, hpres.ends, hpres.agreed]; exact c3,
-          by rw [hdup, hpres.congestion]; exact c4,
-          by rw [hdup, hpres.congestion]; exact c5,
-          by rw [hinr, hlep, hpres.congestion]; exact c6,
-          by rw [hinr, hlep]; exact c7,
-          ?_, by rw [hrrp, hpres.send, hpres.congestion]; exact c9,
-          by rw [hstep.has_rx_ack]; exact c10,
-          by rw [hstep.last_rx_ack]; exact c11, hhist⟩
-        intro ep hep
-        rw [hlep] at hep
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7⟩ := c8 ep hep
-        rw [hpres.send, hpres.congestion, hsc]
-        exact ⟨e1, e2, e3, e4, e5, TcpLayerTopInv.round_part_append (es := [Entry.user t uc])
-          (fun e he s n => by rw [List.mem_singleton.mp he]; intro h; cases h)
-          e6 e7 (Nat.le_refl _) rfl rfl (Nat.le_refl _)⟩
   case cubic_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .cubic_sync
     exact fun four notTimeWait active => by
@@ -502,29 +397,6 @@ theorem rmi_snoc_status_or_setting
             (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq),
           epoch, algorithm, hpres.congestion, hpres.send]
         exact hrm.cubic_sync (hst ▸ four) (hst ▸ notTimeWait) active
-  case ecn_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .ecn_sync
-    exact fun hft => by
-        obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync (hst ▸ hft)
-        rw [hproto, hent, hred, hpres.agreed, hstep.ecn_ece, hstep.ecn_cwr, hstep.ecn_red, hstep.ecn_th,
-          hpres.send, hpres.timer_retx]
-        refine ⟨e1, e2, e3, e4, e5, e6, e7,
-          (fun hnt idx x m hget hpr hece helig hred0 c hcn hcw hno => by
-            have hilt : idx < (entries inc.log).length :=
-              TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hget (by simp)
-            rw [List.getElem?_append_left hilt] at hget
-            rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at helig hred0 hcn
-            have hno0 : ∀ j, idx < j → j < (entries inc.log).length → ∀ e', (entries inc.log)[j]? = some e' →
-                (e'.ecnHoldExpiry? = none) := by
-              intro j hij hjl e' hgj
-              exact hno j hij (by simp; omega) e' (by rw [List.getElem?_append_left hjl]; exact hgj)
-            have hres := e9 (hst ▸ hnt) idx x m hget hpr hece helig hred0 c hcn hcw hno0
-            rw [TcpLayerTopHandshakeUserTrace.rtoAtReaction_snoc_user _ _ _ _ _ hilt]
-            exact hres),
-          TcpLayerTopInv.reductionWindow_keep e10
-            (by unfold lastReductionOffset; rw [TcpLayerUser.prefixes_snoc, List.foldl_append]; rfl)
-            hsn rfl rfl rfl rfl rfl
-            (fun g => g.imp (fun h => h) (fun h => by rwa [hst] at h)) rfl⟩
   case alive_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .alive_sync
     exact fun hft => by
@@ -604,39 +476,6 @@ theorem rmi_snoc_status_or_setting
               fun _ _ => nofun⟩) hss0,
           by rw [List.take_append_of_le_length (Nat.le_of_lt hklt)]; exact hreach,
           by rw [List.getElem?_append_left hklt]; exact hget⟩
-  case karn_sync =>
-    change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .karn_sync
-    exact fun hft => by
-        obtain ⟨k1, k2⟩ := hrm.karn_sync (hst ▸ hft)
-        rw [hent]
-        refine ⟨fun hact => ?_, fun hoff hinact idx s0 n0 hidx hget hss honce y hy1 hy2 hocc => ?_⟩
-        · obtain ⟨a1, a2, idx, s0, n0, hidx, hget, hst0, hss, honce, hocc⟩ := k1 (hstep.karn_eq ▸ hact)
-          refine ⟨by rw [hpres.send, hstep.karn_eq]; exact a1, by rw [hpres.send, hstep.karn_eq]; exact a2,
-            idx, s0, n0, by simp; omega, by rw [List.getElem?_append_left hidx]; exact hget,
-            by rw [hstep.karn_eq]; exact hst0, by rw [List.take_append_of_le_length (Nat.le_of_lt hidx)]; exact hss,
-            fun k0 hk0 hne z0 n1 hget0 hss0 y0 hy0 hstand => ?_, by rw [hstep.karn_eq]; exact hocc⟩
-          have hk0_old : k0 < (entries inc.log).length :=
-            TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hget0 (by simp)
-          rw [List.getElem?_append_left hk0_old] at hget0
-          rw [List.take_append_of_le_length (Nat.le_of_lt hk0_old)] at hss0
-          exact honce k0 hk0_old hne z0 n1 hget0 hss0 y0 hy0 (fun l0 hl1 hl2 => by
-            have h0 := hstand l0 hl1 hl2; rwa [List.take_append_of_le_length (by omega)] at h0)
-        · have hlt_old : idx < (entries inc.log).length :=
-            TcpLayerTopHandshakeUserTrace.lt_of_getElem?_snoc_ne hget (by simp)
-          rw [List.getElem?_append_left hlt_old] at hget
-          rw [List.take_append_of_le_length (Nat.le_of_lt hlt_old)] at hss
-          have honce0 : sentOnce inc.agreed (entries inc.log) idx s0 := by
-            intro k0 hk0 hne z0 n1 hget0 hss0 y0 hy0 hstand
-            exact honce k0 (by simp; omega) hne z0 n1 (by rw [List.getElem?_append_left hk0]; exact hget0)
-              (by rw [List.take_append_of_le_length (Nat.le_of_lt hk0)]; exact hss0) y0 hy0
-              (fun l0 hl1 hl2 => by rw [List.take_append_of_le_length (by omega)]; exact hstand l0 hl1 hl2)
-          rw [hpres.send] at hy1 hy2
-          rcases k2 (hpres.agreed ▸ hoff) (hstep.karn_eq ▸ hinact) idx s0 n0 hlt_old hget hss honce0 y hy1 hy2 hocc with
-            ⟨k, tk, r0, hik, hkl, hgk⟩ | ⟨k, ek, hik, hkl, hgk, hmatch⟩
-          · exact Or.inl ⟨k, tk, r0, hik, by simp; omega, by rw [List.getElem?_append_left hkl]; exact hgk⟩
-          · refine Or.inr ⟨k, ek, hik, by simp; omega, by rw [List.getElem?_append_left hkl]; exact hgk, ?_⟩
-            cases ek <;> try exact hmatch
-            simpa [List.take_append_of_le_length (Nat.le_of_lt hkl)] using hmatch
   case syn_recv_crossing_offer =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_recv_crossing_offer
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]

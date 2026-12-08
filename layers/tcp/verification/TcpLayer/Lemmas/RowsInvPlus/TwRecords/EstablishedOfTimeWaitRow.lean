@@ -337,6 +337,7 @@ theorem lastRecords_tw_stay
   old.of_snoc
     (ReopenKept.of_not_synReceived (by rw [stay.state]; exact conn.State.noConfusion))
     (fun r => rowRecords_tw_stay r htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal)
+    (.of_state (by rw [stay.state]; exact conn.State.noConfusion))
 
 /-- `RecordsInv` preserved across a single-slot `TwStayRel` update. -/
 theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -734,6 +735,7 @@ theorem lastRecords_tw_reopen
     obtain rfl := Option.some.inj hlast.symm
     exact rowRecords_tw_reopen facts hhandoff window hc hown usable hnext_rtt
   saved := savedEst_tw_reopen (old.last inc (by simp)) htw hunaMax hnow hls pres facts
+  orphan_deadline := .of_noClosingTimer (Or.inl (by rw [facts.state]; exact conn.State.noConfusion))
 
 /-- `RecordsInv` preserved across `TIME-WAIT` reopen -> `SYN-RECEIVED` (`csReopen`). -/
 theorem recordsInv_tw_reopen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

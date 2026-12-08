@@ -78,7 +78,6 @@ theorem apply_setting_records_fields {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c' : conn.Conn B E) (setting : fictionet_interface_streams.tcp.TcpSetting)
-    (owned : c.orphaned = false)
     (hiss : HasFourTuple c.state → c.send.iss.val ≤ c.send.una.val)
     (hset : conn.Conn.apply_setting bR bM eR eM c setting = ok c') :
     SettingRecordsKept c c' := by
@@ -95,7 +94,7 @@ theorem apply_setting_records_fields {B E : Type}
   | R2Ms _ | R1Ms _ | FinTimeoutMs _ =>
     rw [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
-    try rw [TcpEffect.set_fin_timeout_owned_eq bR bM eR eM c _ owned] at hset
+    try rw [TcpEffect.set_fin_timeout_eq bR bM eR eM c _] at hset
     obtain rfl := ok_inj hset
     exact ⟨rfl, rfl, rfl, rfl, Nat.le_refl _, Or.inl, id, rfl, id⟩
   | UserTimeoutMs ms =>
@@ -243,12 +242,13 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t)
     (hkept : SettingRecordsKept row row')
     (hnow_ge : row.now.val ≤ row'.now.val)
-    (huc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc)
+    (huc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc ∨ uc = .release)
     (hagreed : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.user t uc]) :
     RowRecords lwE row' inc' := by
   have hpres := hstep.preserves
-  have hnc : uc ≠ .close := TcpLayerTopHandshakeStatusSet.ne_close_of_isStatusOrSetting huc
+  have hnc : uc ≠ .close := huc.elim TcpLayerTopHandshakeStatusSet.ne_close_of_isStatusOrSetting
+    (by rintro rfl equal; cases equal)
   have hquiet_e : TcpLayerTopRowRecovery.Quiet (Entry.user (Message := Msg) t uc) :=
     ⟨Or.inl (by cases uc <;> simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc <;> rfl),
      fun _ => nofun, fun _ _ _ => nofun, fun _ _ => nofun⟩

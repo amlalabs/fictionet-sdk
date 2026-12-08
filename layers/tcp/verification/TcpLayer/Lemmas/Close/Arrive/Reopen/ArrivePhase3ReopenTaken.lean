@@ -465,6 +465,7 @@ private theorem rmi_reopen_new
   refine TcpLayerTopFrame.rowMatchesInc_of_states [.SynReceived] (List.mem_singleton.mpr hrf.state) ?_
   fields_rest
   case in_names => rw [hid_eq]; exact hnm_in'
+  case orphan_release => exact fun _ _ hasFin _ => (hasFin hrf.send_fin).elim
   case stream_closed =>
     exact StreamClosed.of_noCongEntries (by
         rw [hent_eq, reopenCarried, TcpLayerTopDataRfc.entries_snoc_entry,
@@ -493,7 +494,6 @@ private theorem rmi_reopen_new
     exact fun _ _ => hrf.probe_answered
   case settings_reads =>
         have same : c'.settings = row.settings := hrf.settings.trans htp02.settings
-        obtain ⟨offer, limit, interval⟩ := hrmi.settings_reads
         have defaultsRead :
             Settings.read {} (entries (reopenCarried inc.log y_syn m)) =
               Settings.read {} (entries inc.log) :=
@@ -502,10 +502,8 @@ private theorem rmi_reopen_new
             settingsNow tcpEndpointConfig (entries (reopenCarried inc.log y_syn m)) =
               settingsNow tcpEndpointConfig (entries inc.log) :=
           reopenCarried_read _ inc.log y_syn m
-        rw [same, hent_eq]
-        exact ⟨offer.trans (congrArg Settings.timestamps defaultsRead).symm,
-          limit.trans (congrArg Settings.challengeLimit configuredRead).symm,
-          interval.trans (congrArg Settings.challengeIntervalMs configuredRead).symm⟩
+        rw [hent_eq]
+        exact RowSettingsRead.of_log_reads hrmi.settings_reads same defaultsRead configuredRead
   case not_ended => rw [hproto_eq]; exact hend_new
   case not_awaiting_rst => rw [hproto_eq]; exact hnrst_new
   case not_pending_abort => rw [hproto_eq]; exact hpab_new

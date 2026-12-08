@@ -73,7 +73,7 @@ theorem take_text_open_frame (lwB : PoolProofs.Lawful iR iM)
         recv_buffer := buffer, early := early, incarnation.recv_cold := cold }
       exact ⟨false, row,
         by unfold arrive.Conn.take_text; simp only [ahead, ↓reduceIte, held, bind_ok, row],
-        openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, newSound, window, Or.inl state⟩, rfl⟩
+        openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, newSound, window, Or.inl state, fun _ => ⟨rfl, rfl⟩⟩, rfl⟩
     · have inOrder : position.val ≤ c.recv.next.val := Nat.le_of_not_gt ahead
       by_cases fresh : c.recv.next.val - position.val < seg.text.val
       · obtain ⟨whole, final, run, step, edge', _⟩ :=
@@ -91,12 +91,12 @@ theorem take_text_open_frame (lwB : PoolProofs.Lawful iR iM)
           omega
         exact ⟨decide (skipped = seg.text), { c with incarnation.ack_owed := true },
           by unfold arrive.Conn.take_text; simp only [ahead, ↓reduceIte, diffRun, bind_ok, lift, exhausted, skipped],
-          openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, sound, window, Or.inl state⟩, rfl⟩
+          openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, sound, window, Or.inl state, fun _ => ⟨rfl, rfl⟩⟩, rfl⟩
   · obtain ⟨whole, _, _, _, _, _, _, _, _, _, run, _, bound, _, _, _, _, _, _, _,
-      newSound, timer, _, _, _, _, _, _, _, mono⟩ :=
+      newSound, timer, timeWait, _, _, _, _, _, _, mono⟩ :=
       take_text_total_spec iR iM eR eM lwB lwE c seg bytes position
         sound ringWf runs window edge fit skip kept
-    exact ⟨whole, _, run, openTextStep_of_keep ⟨rfl, rfl, rfl, timer, mono, newSound, bound, Or.inl state⟩, rfl⟩
+    exact ⟨whole, _, run, openTextStep_of_keep ⟨rfl, rfl, rfl, timer, mono, newSound, bound, Or.inl state, fun _ => ⟨timeWait, rfl⟩⟩, rfl⟩
 
 #print axioms take_text_open_frame
 

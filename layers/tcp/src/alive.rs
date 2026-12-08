@@ -388,6 +388,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     pub(crate) const fn delete_timed_out(&mut self, report: CloseReport) {
         self.reports.close = report;
         self.reports.pending = true;
+        self.discard_and_close();
+    }
+
+    /// Discards the connection's buffered data and closes the row.
+    pub(crate) const fn discard_and_close(&mut self) {
         self.send_buffer.clear();
         self.recv_buffer.clear();
         self.early.clear();
@@ -413,12 +418,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.timers.settle();
     }
 
-    /// Sets the orphan FIN-WAIT-2 timeout, clamped to 120 seconds.
-    /// An orphan already in FIN-WAIT-2 waits that long from now.
+    /// Sets the timeout used if the application later releases this connection
+    /// in or before FIN-WAIT-2.
     pub(crate) const fn set_fin_timeout(&mut self, timeout_ms: u64) {
         self.settings.fin_timeout_ms = min64(timeout_ms, crate::conn::TCP_FIN_TIMEOUT_MAX_MS);
-        if matches!(self.incarnation.state, State::FinWait2) {
-            self.arm_fin_wait_2();
-        }
     }
 }

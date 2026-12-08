@@ -476,7 +476,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
       (fun _ => ⟨hrepEq, by unfold rowPendingReports; rw [hrep']⟩)
       (fun _ h0 => by cases h0)
       (by rw [hretr'])
-      hok hrecords hkept
+      hok (fun old => ⟨hrecords old, .of_state (by rw [hst'']; exact conn.State.noConfusion)⟩) hkept
   exact ⟨_, _, harr, TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2, hAt, hOT⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken

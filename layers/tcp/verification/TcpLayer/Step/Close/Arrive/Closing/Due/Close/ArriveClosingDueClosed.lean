@@ -111,10 +111,14 @@ theorem arrive_closing_due_idle_close
       row.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row (stepped start now).clock := by
     rw [sameClock, effEq]; exact idle
-  obtain ⟨out, tickEvents, kept, atTick, _, _, _, _, _, _, _, onTimeTick⟩ :=
+  have noOrphan : TcpEffect.isFinWait2Due row (stepped start now).clock ≠ true :=
+    TcpEffect.not_fin_wait_2_due_of_state (by
+      change row.state ≠ .FinWait2
+      rcases state with h0 | h0 <;> rw [h0] <;> exact conn.State.noConfusion)
+  obtain ⟨_, out, tickEvents, kept, atTick, _, _, _, _, _, _, _, onTimeTick⟩ :=
     TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
       steppedReads steppedRows steppedNotBefore steppedDue steppedRel rfl steppedSlot
-      (Or.inr ⟨wakeClock, notTw, idleClock⟩) tickAtClock
+      (Or.inr (Or.inr ⟨wakeClock, notTw, noOrphan, idleClock⟩)) tickAtClock
   obtain ⟨_, _, _, _, frame, _, current, currentSlot, closedIff, _⟩ := out
   have currentClosed : current.state = .Closed := closedIff.mp rfl
   rw [sameClock] at atTick onTimeTick

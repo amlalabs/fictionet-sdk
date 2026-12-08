@@ -293,7 +293,6 @@ theorem offer_after_tick_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now eff : 
 theorem offer_queue (s : Tcp M Bf Rn Rw Ow) (at' : Usize) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.offer mem s at' now = ok (o, s')) : HostOk lw s' := by
   simp only [TcpEffect.Tcp.offer_eq] at h
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨⟨o0, back0⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   cases o0 with

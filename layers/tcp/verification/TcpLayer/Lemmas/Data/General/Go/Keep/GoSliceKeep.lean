@@ -303,8 +303,12 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
   have e6 : c6.rtt_config = c5.rtt_config ∧ c6.send = c5.send ∧ c6.now = c5.now := by
     rw [heq]; exact ⟨rfl, rfl, rfl⟩
-  obtain ⟨h2tw, h2twf, h2wake⟩ :=
-    htwk (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh) (by rcases hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh)
+  obtain ⟨timer2, h2wake⟩ := htwk hne2 hne3
+  obtain ⟨h2tw, h2twf⟩ :=
+    timer2 (by
+      by_cases waiting : c.state = .FinWait1
+      · exact Or.inr (Or.inl (by rw [h2st, waiting]; exact conn.State.noConfusion))
+      · exact Or.inl waiting)
   refine ⟨?_, ?_, ?_, ?_, ?_, (by show c6.state = c.state; rw [heq]; exact h52.trans h2st), ?_, ?_, ?_, ?_⟩
   rotate_left 8
   · have v : IdleView c3 { c6 with incarnation.ack_owed := ao, owes := ow } :=

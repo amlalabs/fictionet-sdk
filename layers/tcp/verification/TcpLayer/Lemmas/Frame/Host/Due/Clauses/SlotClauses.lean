@@ -78,7 +78,7 @@ def NBClause.holds (act : Prop) (clock : U64) (row : conn.Conn Bf Rn) (inc : Inc
     row.tw_at_far =
       decide (TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)
   | .time_wait_only =>
-    row.state ≠ .TimeWait →
+    ClosingTimerInactive row →
     row.timers.time_wait = seq.FAR ∧ row.tw_at_far = false
   | .user_timeout_valid =>
     row.user_timeout_at ≠ seq.FAR →
@@ -118,7 +118,8 @@ def NBClause.reads : NBClause → List Part
   | .rto_floor => [.timersRetransmit, .rtt, .now]
   | .persist_floor => [.now]
   | .persist_at_una => [.sendNext, .sendUna, .agreed]
-  | .time_wait_exact | .time_wait_only => [.state]
+  | .time_wait_exact => [.state]
+  | .time_wait_only => [.state, .orphaned]
   | .user_timeout_valid =>
     [.userTimeoutMs, .state, .sendUna, .sendMax, .keepAliveMs, .probesUnanswered]
   | .idle_positive_and_eligible =>
@@ -195,8 +196,10 @@ theorem NBClause.frame (c : NBClause) {act act' : Prop} {clock clock' : U64}
     have e1 : row'.state = row.state := hr .state (by decide)
     obtain ⟨e2, e3⟩ : row'.timers.time_wait = row.timers.time_wait ∧ row'.tw_at_far = row.tw_at_far :=
       ht .timeWait (by decide)
+    have owner : row'.orphaned = row.orphaned := hr .orphaned (by decide)
     intro hs
-    rw [e1] at hs
+    unfold ClosingTimerInactive at hs
+    rw [e1, owner] at hs
     rw [e2, e3]
     exact h hs
   case user_timeout_valid =>

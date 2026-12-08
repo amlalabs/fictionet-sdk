@@ -28,10 +28,11 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Stream.NamedMut
 
 /-! # Phase 3 (close): CLOSE and ABORT on a name that holds no connection
 
-`call_close_stale` and `call_abort_stale` prove the `call_close` and
+`call_close_stale_records` and `call_abort_stale_records` prove the `call_close` and
 `call_abort` fields of `TcpLayerTopAssembly.Phase3Close` for every
 configuration, in every state the invariant allows, for a name whose slot
 holds no row, a row of another generation, or a row in CLOSED: the host
@@ -189,14 +190,9 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     have ho := owedState_neutral hne l []
     have hp := pendingReports_neutral hne l []
     simp only [List.append_nil] at hh ho hp
-    have hlatle : (tcpHostForm config.receive_bytes key).latest l ≤
-        (tcpHostForm config.receive_bytes key).latest
-          (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key).clock l now) (.call nm c) why]) := by
-      rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
-    refine frame_with laws config hrel hreads hrows hnb hdue hstep ⟨hh, ho, hp, fun t nm hx => List.mem_append_left _ hx,
-      hk.allowed.2.2.2.1,
-      fun hrec => recoverable_drop_neutral config.receive_bytes key hne (fun t nm h => nomatch h)
-        hlatle hrec⟩ ?_ (by rw [hclk]; exact hrel.clock_inv.max_call_lt_far now) hk
+    refine frame_with laws config hrel hreads hrows hnb hdue hstep
+      ⟨hh, ho, hp, fun _ _ hx => List.mem_append_left _ hx, hk.allowed.2.2.2.1⟩ ?_
+      (by rw [hclk]; exact hrel.clock_inv.max_call_lt_far now) hk
     rw [TcpLayerTopCloseLog.latest_append, latest_single]
     have h1 := hrel.clock_inv.clock_eq
     show s'.clock.val = max ((tcpHostForm config.receive_bytes key).latest l)
@@ -231,6 +227,51 @@ theorem api_abort (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (hab : Tcp.host_abort mem { s with clock := now1 } now1 nm = ok (ans, s2)) :
     (tcpHostApi mem).call s now (.Abort nm, data) = ok ((ans, []), s2) := by
   simp [tcpHostApi, TcpProtoSpec.HostCalls.inPlaceCall, TcpEffect.Tcp.host_call_eq, hsc, hab]
+
+/-- The public RELEASE call advances the host clock before releasing the named row. -/
+theorem api_release (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8) {now1 : U64}
+    (clock : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
+    {answer : fictionet_interface_streams.tcp.TcpHostAnswer} {after : Tcp M Bf Rn Rw Ow}
+    (release : Tcp.host_release mem { s with clock := now1 } now1 nm = ok (answer, after)) :
+    (tcpHostApi mem).call s now (.Release nm, data) = ok ((answer, []), after) := by
+  simp [tcpHostApi, TcpProtoSpec.HostCalls.inPlaceCall, TcpEffect.Tcp.host_call_eq, clock, release]
+
+/-- Releasing an absent or stale name leaves the rows intact. -/
+theorem call_release_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
+    (hrel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrows : RowsInv mem laws config key s cs l)
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (stale : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
+      ¬ TcpEffect.namesLiveRow nm r) :
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Release nm, data) := by
+  obtain ⟨now1, clock, time, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
+  have later : s.clock.val ≤ now1.val := by omega
+  let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
+  obtain ⟨row, restore, lookup, mutation⟩ := laws.rows.1 s.rows nm.row
+  have named : stream.Tcp.named_mut mem s1 nm =
+      ok (none, fun _ => { s1 with rows := restore row }) := by
+    apply (TcpEffect.named_mut_effect mem s1 nm _ _).mpr
+    cases row with
+    | none => exact .missing mutation
+    | some r => exact .stale mutation (stale r lookup)
+  have step : Step mem s { s1 with rows := restore row } := by
+    cases row with
+    | none =>
+      rw [laws.rows.2.2.2 s1.rows nm.row restore mutation]
+      exact step_same hrel later
+    | some r =>
+      exact step_rowset hrel later lookup (laws.rows.2.1 s.rows nm.row r restore mutation r)
+        (X := r.now) rfl (Nat.le_refl _)
+        (Nat.le_trans (hrel.clock_inv.row_now_le _ r (slot_of_row hrel lookup)) later) rfl
+  have call : (tcpHostApi mem).call s now (.Release nm, data) =
+      ok ((.Refused .ConnectionDoesNotExist, []), { s1 with rows := restore row }) := by
+    apply api_release s now nm data clock
+    simp [TcpEffect.Tcp.host_release_eq, s1, named]
+  exact callObl_refused_records hrel hreads hrows hnb hdue call step time (tcpNameId nm) .release
+    .connectionDoesNotExist (fun _ => rfl) (Or.inr ⟨_, .connectionDoesNotExist, trivial, rfl⟩)
 
 /-- The row's clock after a host call at `now1` moved it: `now1` if later. -/
 theorem now_bump (r : conn.Conn Bf Rn) (now1 : U64) :
@@ -378,27 +419,8 @@ theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   exact (callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hclk nm c why habove
     hup).toCallObl
 
-theorem call_close_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
-      r.generation = nm.generation → r.state = conn.State.Closed) :
-    CallObl mem laws config key s l h now (.Close nm, data) := by
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  exact (call_close_stale_records now nm data hrel hreads hrows hnb hdue hst).toCallObl
-
-theorem call_abort_stale {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
-      r.generation = nm.generation → r.state = conn.State.Closed) :
-    CallObl mem laws config key s l h now (.Abort nm, data) := by
-  obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  exact (call_abort_stale_records now nm data hrel hreads hrows hnb hdue hst).toCallObl
-
 end TcpLayerTopCloseStale
 
-#print axioms TcpLayerTopCloseStale.call_close_stale
-#print axioms TcpLayerTopCloseStale.call_abort_stale
 #print axioms TcpLayerTopCloseStale.call_close_stale_records
 #print axioms TcpLayerTopCloseStale.call_abort_stale_records
+#print axioms TcpLayerTopCloseStale.call_release_stale_records

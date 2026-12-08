@@ -379,7 +379,7 @@ structure NotBeforeInv (mem : memory.Memory M Bf Rn Rw Ow)
     row.tw_at_far =
       decide (TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)
   time_wait_only : ∀ i row, SlotSome mem s i row →
-    row.state ≠ .TimeWait →
+    ClosingTimerInactive row →
     row.timers.time_wait = seq.FAR ∧ row.tw_at_far = false
   user_timeout_valid : ∀ i row, SlotSome mem s i row →
     row.user_timeout_at ≠ seq.FAR →

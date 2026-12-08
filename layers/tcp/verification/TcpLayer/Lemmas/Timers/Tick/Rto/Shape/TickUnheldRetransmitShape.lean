@@ -170,6 +170,7 @@ structure TickRtoBackoff {B E : Type} (row : conn.Conn B E) (now : U64) : Prop w
   retransmit_due : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val
   outstanding : row.send.una.val < row.send.max.val
   r2_not_hit : ¬ RtoR2Hit row now
+  orphan_not_due : TcpEffect.isFinWait2Due row now ≠ true
 
 /-- The parts a retransmission backoff can change, including its idle and
 delayed ACK work. The row clock can advance under `Part.Same`. -/
@@ -239,6 +240,7 @@ theorem tick_unheld_retransmit_shape
     {now : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn}
     (inv : SlotInv laws config key cs l now ro ao i row)
     (noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row now)
+    (noOrphan : TcpEffect.isFinWait2Due row now ≠ true)
     (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (idle : IdleNoClose row now)
     (retransmit : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val)
@@ -290,10 +292,11 @@ theorem tick_unheld_retransmit_shape
     (by omega) (span_of_room flight) cwnd.1 inv.rtt_min_floor.2 cfg bounded floor cap idleWf
   dsimp only at spec
   rw [rowClock] at spec
-  obtain ⟨out, observed, _, _, wakeRun⟩ := spec
+  obtain ⟨out, observed, _, _, _, wakeRun⟩ := spec
   rw [run] at observed
   obtain rfl := ok_inj observed
-  obtain ⟨didClose, idleRow, idleRun, _, finish⟩ := wakeRun ⟨wake, noTw⟩
+  obtain ⟨didClose, idleRow, idleRun, _, finish⟩ := wakeRun
+    ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), noTw, noOrphan⟩
   obtain ⟨keptRow, keptRun⟩ := idle_due_kept_of bR bM eR eM
     ({ row with now := now, owes := true } : conn.Conn Bf Rn) now
     (fun _ => iss) idleWf ⟨idle.1, fun far => idle.2 far⟩

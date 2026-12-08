@@ -74,9 +74,9 @@ theorem receive_taken
     (hrow_s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (hout' : out' = ra.val ++ rb.val)
     (hread_some : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-        (row.generation = nm.generation → row.state ≠ .Closed →
+        (TcpEffect.ownsName row nm.generation → row.state ≠ .Closed →
           ra.val ++ rb.val = ringBytes (bufLaw laws) row.recv_buffer) ∧
-        (row.generation ≠ nm.generation ∨ row.state = .Closed →
+        (¬ TcpEffect.ownsName row nm.generation ∨ row.state = .Closed →
           ra.val ++ rb.val = []))
     (hs1_rows : s1.rows = s.rows)
     (hwf_recv : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
@@ -86,7 +86,7 @@ theorem receive_taken
         row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now
       (.ReceiveRead nm count, data) := by
-  obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, hg, hcl, hsplit_c, hmatch0, hgen_pos,
+  obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
     hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
     h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen'⟩ := C
   set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
@@ -95,7 +95,7 @@ theorem receive_taken
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   have hwf0 := hrows.slot_wf nm.row row hslot
   have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
-    unfold slotRecordId tcpNameId; rw [hg]
+    unfold slotRecordId tcpNameId; rw [owned.1]
   have hgood : 0 < row.recv_buffer.len.val ∨
       (row.recv.fin = false ∧ row.state ≠ .Closing ∧ row.state ≠ .LastAck ∧ row.state ≠ .TimeWait) := by
     by_cases hpos : 0 < row.recv_buffer.len.val
@@ -113,7 +113,7 @@ theorem receive_taken
     hgood.imp_right And.left
   obtain ⟨n, row', hans, hnv, hcons, hrow'_at⟩ := hready_br
   have hout_take : out'.take n.val = (ringBytes (bufLaw laws) row.recv_buffer).take n.val := by
-    rw [hout', (hread_some row hrow_s).1 hg hcl]
+    rw [hout', (hread_some row hrow_s).1 owned hcl]
   subst hans
   have hwin_rx : row0.recv.edge.val - row0.recv.next.val ≤ 1073741824 :=
     (hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.1 hcl
@@ -544,11 +544,11 @@ theorem receive_taken
         · have := original.2 (Bool.eq_false_iff.mpr signaled) offset hasOffset
           omega
   obtain ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hot'⟩ :=
-    live_dataUser_step_invs (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
+    live_dataUser_step_invs (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
       hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
-      now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot hg hcl hsplit_c hmatch0
+      now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
       hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) hr_timers
@@ -760,9 +760,9 @@ theorem receive_taken
     have key : ∀ L, L = init ++ [last'] → TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row1 L := by
       intro L hL
       subst hL
-      exact old.of_snoc (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq])
+      exact old.of_snoc (row' := row1) (inc' := last') (TcpLayerTopRowsInvPlus.ReopenKept.of_same hr_state (by rw [hrow'_eq])
         (by rw [hr_now]; exact hnow_mono))
-        (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser
+        (fun rr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_snoc_dataUser (row' := row1) (inc' := last')
           (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun f => hr_state ▸ f)
             (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send]) (by rw [hr_send])
             (by rw [hr_sbuf]) hiw' (by rw [hsc]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -781,6 +781,8 @@ theorem receive_taken
           (fun old => TcpLayerTopRowReads.closingNoText_of_same old hr_state
             (by rw [hr_send]) (by rw [hr_send]) (by rw [hrow'_eq]))
           (by rw [hr_timers]) (by rw [hrow'_eq]) marker)
+        (TcpLayerTopRowsInvPlusSteps.orphanDeadlineStep_dataUser hent_du hlogE rfl
+          (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]))
     exact key _ (ite_eq_left hid')
   exact ⟨(.Received n, out'), s2, [ev], hcall_ok,
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,

@@ -670,7 +670,8 @@ def ArriveAckOpenPost {B E : Type}
   (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
     (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
   c'.incarnation.timers.ack = c.incarnation.timers.ack ∧
-  c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
+  ((c.state ≠ .FinWait1 ∨ c'.state ≠ .FinWait2 ∨ c'.orphaned = false) →
+    c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait) ∧
   (c'.incarnation.timers.persist = c.incarnation.timers.persist ∨
     (c.incarnation.state ≠ .Established ∧ c'.incarnation.timers.persist = seq.FAR)) ∧
   (c'.incarnation.timers.wake.val =

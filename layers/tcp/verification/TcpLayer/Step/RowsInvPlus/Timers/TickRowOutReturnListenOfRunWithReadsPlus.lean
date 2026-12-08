@@ -164,7 +164,7 @@ open TcpLayerTopRowsInvPlus
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- **Carried** `TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_reads`. -/
+/-- **Carried** idle close with endpoint records. -/
 theorem tick_row_idle_rel_with_reads_plus
     {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
@@ -233,7 +233,7 @@ open TcpLayerTopRowsInvPlus
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- **Carried** `TcpLayerTopTimersTickCloseRel.tick_close_rel_with_timing`. -/
+/-- **Carried** `TcpLayerTopTimersTickCloseRel.tick_close_rel_of_cs`. -/
 theorem tick_close_rel_with_timing_plus
     {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
@@ -756,7 +756,7 @@ open TcpLayerTopRowsInvPlus
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- **Carried** `TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_reads`. -/
+/-- **Carried** closing tick with endpoint records. -/
 theorem tick_row_out_close_with_reads_plus
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}

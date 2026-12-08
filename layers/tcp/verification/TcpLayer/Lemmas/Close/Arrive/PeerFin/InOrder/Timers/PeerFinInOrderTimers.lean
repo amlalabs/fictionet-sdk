@@ -211,7 +211,7 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       | None | Queued => simp only [h0, hsf] at hst2; exact Or.inr (Or.inl hst2)
     · rw [h0] at hst2; exact Or.inr (Or.inr hst2)
   obtain ⟨hcms2, hnow2, hidle2, hkam2, hutm2, hkao2, hkaf2, hlh2, hpr2,
-      hrto2, hpersF2, hpersW2, htw2, htwf2, hack2, hwake2, hidleOff2,
+      hrto2, hpersF2, hpersW2, inactiveTimer, hack2, hwake2, hidleOff2,
       hrlo2, hrhi2, hus2, hos2, hps2, hftw2, hisu2⟩ :=
     peerFin_ack_stage_timers hRows hNB hslot hopen hcs_nm hmatch0 env hgo hfw2_um
       (fun h => by rcases hst with h0 | h0 | h0 <;> rw [h0] at h <;> cases h) hclk
@@ -290,6 +290,9 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       incarnation.recv := { y.incarnation.recv with next := next1, fin := true },
       early := { y.early with len := 0#usize, dropped := 0#u64 } }
   -- Classify `c6` into two cases: (A) stays non-TW (`CloseWait` or `Closing`), or (B) enters `TimeWait`.
+  have waiting_enters_time_wait (waiting : c2.state = .FinWait2) : c'.state = .TimeWait := by
+    obtain ⟨_, entered, _⟩ := hfw2F (hyst.trans (hst5.trans waiting))
+    rw [hc'eq, entered]
   have h6case :
       ((c6.state = .CloseWait ∨ c6.state = .Closing) ∧
         ((y.idle = .Off ∧ c6 = { c1 with incarnation.state := c6.state, incarnation.ack_owed := true, changed := true }) ∨
@@ -548,6 +551,8 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       have hack' : c'.timers.ack = c.timers.ack ∨ 0 < c'.recv.unacknowledged.val := by
         rw [h6ackY hntw', h6u]; exact hyD.1
       have hpers' : c'.timers.persist = c2.timers.persist := by rw [hc'eq, h6eq]; exact hyK.persist.trans h5pers
+      obtain ⟨htw2, htwf2⟩ := inactiveTimer (Or.inl (fun waiting =>
+        hntw' (waiting_enters_time_wait waiting)))
       have htw' : c'.timers.time_wait = seq.FAR := by rw [hc'eq, h6eq]; exact hyK.time_wait.trans (h5tw.trans htw2)
       have htwf' : c'.incarnation.tw_at_far = false := by
         rw [hc'eq, h6eq]; change y.incarnation.tw_at_far = _; rw [hytwf, hc5shape]; exact htwf2
@@ -590,6 +595,8 @@ theorem peerFin_in_order_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       have hack' : c'.timers.ack = c.timers.ack ∨ 0 < c'.recv.unacknowledged.val := by
         rw [h6ackY hntw', h6u]; exact hyD.1
       have hpers' : c'.timers.persist = c2.timers.persist := by rw [hc'eq, h6eq]; exact hyK.persist.trans h5pers
+      obtain ⟨htw2, htwf2⟩ := inactiveTimer (Or.inl (fun waiting =>
+        hntw' (waiting_enters_time_wait waiting)))
       have htw' : c'.timers.time_wait = seq.FAR := by rw [hc'eq, h6eq]; exact hyK.time_wait.trans (h5tw.trans htw2)
       have htwf' : c'.incarnation.tw_at_far = false := by
         rw [hc'eq, h6eq]; change y.incarnation.tw_at_far = _; rw [hytwf, hc5shape]; exact htwf2

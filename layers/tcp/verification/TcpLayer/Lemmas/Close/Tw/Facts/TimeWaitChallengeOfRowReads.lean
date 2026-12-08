@@ -153,7 +153,7 @@ theorem time_wait_challenge_of_rowReads
           row.incarnation.challenge.window_ms.val := by
   intro i row _ _ state cs inc active
   have four : HasFourTuple row.state := by rw [state]; trivial
-  exact ⟨active.2.2.2.settings_reads.2.1, active.2.2.2.settings_reads.2.2,
+  exact ⟨active.2.2.2.settings_reads.2.1, active.2.2.2.settings_reads.2.2.1,
     ((reads i row cs inc active).challenge_sync four).2 config.receive_bytes key⟩
 
 /-! ## Base case (`Tcp.new`) and slot-level framing -/

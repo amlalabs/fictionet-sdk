@@ -110,7 +110,7 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
     c41,
     synRequiresOpenOk_same a a' reopened h h42,
     userTimeoutOk_agreed_same a a' h h43,
-    ⟨reportSoundOk_same cfg a a' h h44.1, ?_, ?_, ?_⟩⟩
+    ⟨reportSoundOk_same cfg a a' h h44.1, ?_, ?_, ?_, ?_⟩⟩
   · constructor
     · intro j x m hj hsa hpass s hs
       simpa only [passiveSynOffer, tsOfferSetting] using h44.2.1.1 j x m hj hsa hpass s hs
@@ -127,9 +127,16 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
   · intro fresh pe member
     obtain ⟨pre, entry⟩ := pe
     have hn := TcpLayerTopAgreedSameRttFns.same_pe1 h member
-    have was := h44.2.2.2 fresh (pre, entry) member
+    have was := h44.2.2.2.1 fresh (pre, entry) member
     cases entry <;> first | trivial |
       simpa only [IsnFormulaOk, sndState_agreed_same a a' _ hn] using was
+  · refine h44.2.2.2.2.of_same_reads (fun n => finWait2_agreed a a'
+      (TcpLayerTopAgreedSameRttFns.same_take h n)) ?_
+    intro k j
+    unfold rtoAtReaction
+    have hp := TcpLayerTopAgreedSameRttFns.same_take h k
+    rw [TcpLayerTopAgreedSameRttFns.rtoAfter_same (a := a) (a' := a') cfg.rto
+      (TcpLayerTopAgreedSameRttFns.same_take hp _)]
 
 theorem noPendingEndpointObligations_agreed_same (cfg : EndpointConfig) (a a' : Agreed)
     {tr : List (Entry Message)} (reopened : Bool) (h : Same a a' (proj tr))

@@ -261,8 +261,8 @@ private theorem append_settings {M Secret : Type} (cfgOf : Secret → LocalConfi
       have hc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting c := by
         cases c <;> simp_all [Entry.setting, UserCall.isSetting,
           TcpLayerTopHandshakeUserTrace.IsStatusOrSetting]
-      exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_or_setting
-        cfgOf secret net tolPpm cfg a (base ++ suffix) reopened t c htr hnp hwhen hc (by
+      exact TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
+        cfgOf secret net tolPpm cfg a (base ++ suffix) reopened t c htr hnp hwhen (Or.inl hc) (by
           intro h
           subst c
           cases hsetting)

@@ -686,7 +686,7 @@ theorem arrive_time_wait_plus
     (active.2.2.2.tw_retransmit_clear state)
     (fun _ _ matched => matched.2.2.2.settings_reads.1)
     prepare reads rows.1 notBefore hDue
-    (fun _ matched => ⟨matched.2.2.2.settings_reads.2.1, matched.2.2.2.settings_reads.2.2,
+    (fun _ matched => ⟨matched.2.2.2.settings_reads.2.1, matched.2.2.2.settings_reads.2.2.1,
       ((rows.reads matched.1 matched.2.2.1).challenge_sync (four_of_timeWait state)).2
         config.receive_bytes key⟩)
     stayed

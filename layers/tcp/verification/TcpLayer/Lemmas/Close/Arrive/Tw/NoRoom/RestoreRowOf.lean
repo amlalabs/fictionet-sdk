@@ -338,7 +338,7 @@ theorem changedNotBefore_restore
     have h0 := hNB.time_wait_exact at_ row inc (active_before H hlive) hst
     rw [tw, twFar, anchor]
     exact h0
-  time_wait_only := fun h => absurd cst h
+  time_wait_only := fun h => absurd cst h.1
   user_timeout_valid := fun h => absurd utAt h
   idle_positive_and_eligible := fun h => absurd idleT h
   idle_deadlines_exact := by

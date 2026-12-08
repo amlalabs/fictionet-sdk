@@ -366,11 +366,6 @@ theorem iw_count_cold_guard (mask : U8) (before after : U64) (text : U64) :
     simp only [old, new, hw, ite_true]
   · simp only [hw, Bool.false_eq_true, ite_false, ite_self]
 
-def sentTupChanged {B E : Type} : SentTup B E → Bool
-  | (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, changedTimer) => changedTimer
-
 /-- The native send continuation after its text and retransmit step. -/
 def sentAfterTuple {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))

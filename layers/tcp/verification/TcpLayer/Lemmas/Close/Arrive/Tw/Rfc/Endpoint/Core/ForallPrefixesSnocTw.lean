@@ -67,14 +67,6 @@ theorem range_filter_snoc_tw {n : Nat} {p : Nat → Bool} (hpn : p n = false) :
     (List.range (n + 1)).filter p = (List.range n).filter p := by
   rw [List.range_succ, List.filter_append]; simp [hpn]
 
-theorem rtoAtReaction_snoc_nonReaction_tw {M : Type} (rto : RtoProfile) (a : Agreed)
-    (tr : List (Entry M)) (e : Entry M) (hnr : e.isReaction = false) {j : Nat} (hj : j < tr.length) :
-    rtoAtReaction rto a (tr ++ [e]) j = rtoAtReaction rto a tr j := by
-  unfold rtoAtReaction
-  rw [reactionEnd_snoc_nonReaction_tw tr e hnr hj]
-  have hre_le := TcpLayerTopDataRfc.reactionEnd_le_length tr j hj
-  rw [take_snoc_le_tw tr e hre_le]
-
 theorem lt_of_inResponse_tw {M : Type} {tr : List (Entry M)} {j i : Nat}
     (hir : inResponse tr j i = true) : j < i := by
   unfold inResponse at hir

@@ -193,70 +193,6 @@ theorem tick_return_tw_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List
     obtain rfl := slotSome_eq_of_row slot at_row
     exact hnew tw pre prev inc hL old saved
 
-/-- **Carried** `TcpLayerTopTimersTickEcnRel.tick_row_out_ecn_release_with_last`: the released
-row keeps its records against the same last log in TIME-WAIT (`hnewTw`), and against that log
-with the expiry appended outside it (`hnewLive`). -/
-theorem tick_row_out_ecn_release_with_last_plus {s s' : Tcp M Bf Rn Rw Ow}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn}
-    {now : U64} {closed : Bool} {cs : Nat → List (Inc Msg)}
-    (slot : SlotSome mem s at_ row)
-    (H : TickRowOut mem laws config key s l h at_ row now closed s' ∧
-      ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
-        (tcpHostForm config.receive_bytes key).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-        OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧
-        TcpLayerTopTimersTickRelOut.TickFrame mem s s' at_ ∧
-        ∃ cs',
-          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (toHostLog (l ++ es)) cs' ∧
-          RowsInv mem laws config key s' cs' (l ++ es) ∧
-          NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
-          (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-          row1.generation = row.generation ∧ SlotSome mem s' at_ row1 ∧
-          (∃ pre inc, cs (slotRecordId at_ row) = pre ++ [inc] ∧
-            ((row.state = .TimeWait ∧ cs' (slotRecordId at_ row) = pre ++ [inc]) ∨
-            (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
-              pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))]))))
-    (hrec : RecordsInv laws s cs)
-    (kept : ReopenKept row row1)
-    (hnewTw : row.state = .TimeWait → ∀ inc, RowRecords (runsLaw laws) row inc →
-      RowRecords (runsLaw laws) row1 inc)
-    (hnewLive : row.state ≠ .TimeWait → ∀ inc, RowRecords (runsLaw laws) row inc →
-      RowRecords (runsLaw laws) row1
-        (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val)))) :
-    TickRowOut mem laws config key s l h at_ row now closed s' ∧
-      ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
-        (tcpHostForm config.receive_bytes key).At now.val es ∧
-        (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-        OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧
-        TcpLayerTopTimersTickRelOut.TickFrame mem s s' at_ ∧
-        ∃ cs',
-          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (toHostLog (l ++ es)) cs' ∧
-          RowsInvPlus mem laws config key s' cs' (l ++ es) ∧
-          NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
-          (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-          row1.generation = row.generation ∧ SlotSome mem s' at_ row1 ∧
-          (∃ pre inc, cs (slotRecordId at_ row) = pre ++ [inc] ∧
-            ((row.state = .TimeWait ∧ cs' (slotRecordId at_ row) = pre ++ [inc]) ∨
-            (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
-              pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))]))) := by
-  obtain ⟨out, es, rel, atNow, own, timed, frame, cs', reads, rows, notBefore, due, off, gen,
-    slot1, lastLog⟩ := H
-  have records : RecordsInv laws s' cs' := by
-    refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_tickFrame hrec frame slot slot1 off ?_
-    intro old
-    rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen]
-    obtain ⟨pre, inc, lastOld, cases⟩ := lastLog
-    rw [lastOld] at old
-    rcases cases with ⟨tw, lastNew⟩ | ⟨live, lastNew⟩
-    · rw [lastNew]
-      exact old.of_snoc kept (hnewTw tw inc)
-    · rw [lastNew]
-      exact old.of_snoc kept (hnewLive live inc)
-  exact ⟨out, es, rel, atNow, own, timed, frame, cs', reads, ⟨rows, records⟩, notBefore, due, off,
-    gen, slot1, lastLog⟩
-
 /-- **Carried** `TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_fit`. Call the plain
 theorem with `recordsFit := fun cs' => fit cs' ∧ LastRecords (runsLaw laws) row' (cs' (slotRecordId at_ row'))`:
 the new row's records against the witness it builds are then part of its `hnew`. -/
@@ -351,6 +287,5 @@ end TcpLayerTopRowsInvPlusReturns
 
 #print axioms TcpLayerTopRowsInvPlusReturns.return_tw_keep_step_plus
 #print axioms TcpLayerTopRowsInvPlusReturns.tick_return_tw_rel_with_timing_plus
-#print axioms TcpLayerTopRowsInvPlusReturns.tick_row_out_ecn_release_with_last_plus
 #print axioms TcpLayerTopRowsInvPlusReturns.rel_of_slot_reincarnate_plus
 #print axioms TcpLayerTopRowsInvPlusReturns.tick_return_listen_rel_with_timing_plus

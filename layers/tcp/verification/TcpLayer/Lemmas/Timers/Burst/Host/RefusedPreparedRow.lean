@@ -57,39 +57,11 @@ theorem tick_preserves_ft_wf {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lwE : PoolProofs.Lawful eR eM) (clk now : U64) (row row' : conn.Conn B E)
-    (hwf : BurstRowWf lwE clk row)
+    (hwf : BurstRowWf lwE clk row) (hft : HasFourTuple row.state)
     (hclk_le : clk.val ≤ now.val)
     (h : output.Conn.tick iR iM eR eM row now = ok row') :
     BurstRowWf lwE now row' ∧ rowMssBudget row' ≤ rowMssBudget row := by
   have hwf_now := burstRowWf_mono hwf hclk_le
-  by_cases hft : HasFourTuple row.state
-  swap
-  · have hcl_or_li : row.state = .Closed ∨ row.state = .Listen := by
-      cases hs : row.state <;> simp [HasFourTuple, hs] at hft ⊢
-    have hwake : row.timers.wake = seq.FAR := by
-      rcases hcl_or_li with h1 | h1
-      · exact hwf_now.closed_wake h1
-      · exact hwf_now.listen_wake h1
-    match TcpEffect.tick_to_run iR iM eR eM h with
-    | .quiet .. =>
-      have hi0_le : (TcpEffect.tickClock row now).val ≤ now.val := by
-        unfold TcpEffect.tickClock
-        split <;> first | exact le_refl _ | exact hwf_now.now_le
-      exact ⟨⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,
-        hwf_now.closed_wake, hwf_now.listen_wake, hwf_now.reopen_tw, hwf_now.idle_exact, hwf_now.ft,
-        hi0_le, hwf_now.rto_cap⟩, le_refl _⟩
-    | .time_wait_close (tw_due_ok := htw) .. =>
-      obtain ⟨b, run, due⟩ := TcpLayerTopTimersTickRow.time_wait_due_spec iR iM eR eM
-        (TcpEffect.tickClocked row now) now
-      rw [run] at htw
-      have tw := (due.1 (ok_inj htw)).1
-      change row.state = .TimeWait at tw
-      rcases hcl_or_li with inactive | inactive <;> rw [inactive] at tw <;> cases tw
-    | .idle_closed (wake_due := hbw) ..
-    | .timers (wake_due := hbw) .. =>
-      change row.incarnation.timers.wake = seq.FAR at hwake
-      rw [hwake, TcpLayerTier1.reached_far] at hbw
-      cases ok_inj hbw
   have hclose_wf : ∀ {c1 c2}, arrive.Conn.close_row iR iM eR eM c1 = ok c2 →
       c1.keep_alive_ms = row.keep_alive_ms → c1.user_timeout_ms = row.user_timeout_ms →
       c1.idle = row.idle → c1.now.val ≤ now.val →
@@ -115,6 +87,10 @@ theorem tick_preserves_ft_wf {B E : Type}
       hi_le, hwf_now.rto_cap⟩, le_refl _⟩
   | .time_wait_close (close_ok := hcl) .. =>
     exact hclose_wf hcl rfl rfl rfl hi_le
+  | .fin_wait_2_deleted (delete_ok := deleted) .. =>
+    obtain ⟨_, _, _, _, _, _, _, _, close⟩ :=
+      (TcpEffect.discard_and_close_effect iR iM eR eM _ _).mp deleted
+    exact hclose_wf close rfl rfl rfl hi_le
   | .idle_closed (idle_due_ok := hidle_due) .. =>
     have hwf_row0 : BurstRowWf lwE now (TcpEffect.tickOwedRow row now) :=
       ⟨hwf_now.ka_ms_ok, hwf_now.ut_ms_ok, hwf_now.idle_off_iff, hwf_now.idle_off_ka,

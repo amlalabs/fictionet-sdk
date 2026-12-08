@@ -1662,7 +1662,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & matches!(self.incarnation.state, State::FinWait2)
             & (reached(self.incarnation.timers.time_wait, now) | closing_at_far)
         {
-            self.delete_timed_out(CloseReport::Aborted);
+            self.discard_and_close();
             return;
         }
         if self.idle_due(now) {

@@ -367,7 +367,6 @@ theorem offer_closed {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ t', Tcp.offer mem s at' now = ok (none, { s with rows := t' }) ∧
       ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by
   simp only [TcpEffect.Tcp.offer_eq]
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
   obtain ⟨o, back, ho, hmut⟩ := hRows.1 s.rows at'
   rw [hmut, bind_ok]
   simp only [uncurry]

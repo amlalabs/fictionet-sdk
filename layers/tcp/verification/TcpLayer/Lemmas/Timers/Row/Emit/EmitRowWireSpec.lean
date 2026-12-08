@@ -325,12 +325,6 @@ end PrepareRowOrigin
 
 section WriteSentEmitTotal
 
-local macro "sent_core_rfl" : tactic =>
-  `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl,
-     fun _ => rfl⟩)
-
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when

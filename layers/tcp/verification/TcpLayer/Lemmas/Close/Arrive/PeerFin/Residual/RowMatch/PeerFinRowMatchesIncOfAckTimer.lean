@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -395,13 +396,14 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
     rw [htk.retrans]
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sackLen hgo
+  have owner := htk.orphaned.trans (TcpLayerTopOpenGoRowRecords.ack_go_release_frame env hgo).1
   have hrow : ∀ p, p ∉ peerFinChanged → p.Same c c' := by
     intro p hp
     cases p
     all_goals first
       | exact (hp (by decide)).elim
       | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hnow', hfin', hiss', hmax', hagr', hends', hnag',
-          hop', htos', hhop', hkam', hutm', hset', Nat.le_refl, and_self]
+          hop', htos', hhop', hkam', hutm', hset', owner, Nat.le_refl, and_self]
   have hlog : ∀ o ∈ peerFinKept, o.Kept (slotRecordId at_ c) l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
@@ -417,6 +419,14 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       f.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
         (procInc inc (Entry.received x m :: es)) := by
     frame_rest
+    case orphan_release =>
+      intro _ _ hasFin released
+      have notTw : c.state ≠ .TimeWait := by
+        rcases env.state with state | state | state | state | state | state <;>
+          rw [state] <;> exact conn.State.noConfusion
+      rw [procInc_entries]
+      exact (hmatch0.orphan_release hft notTw (hfin' ▸ hasFin) (owner ▸ released)).append
+        (congrArg (·.fin_timeout_ms) hset')
     case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
     case early_last_newest =>
       have hwf := hRows.slot_wf at_ c hslot

@@ -1182,18 +1182,20 @@ theorem endpointTraceUntimed_and_noPending_est_rx
             · exact absurd hph hphase_ns) hTsOffer
       have receivedThrottle : ChallengeThrottleOk (cfgOf secret) cfg a (tr ++ [.received x m]) :=
         hThrottle.snoc (fun _ _ found => by cases found; exact hchallenge)
-      have receivedIsn := hIsn.snoc_nonSend (e := Entry.received x m) (fun _ _ h => nomatch h)
+      have receivedIsn := hIsn.1.snoc_nonSend (e := Entry.received x m) (fun _ _ h => nomatch h)
       rw [estBurst_eq_cons, show tr ++ Entry.received x m :: estTail M x.t rtt cg urg =
         (tr ++ [.received x m]) ++ estTail M x.t rtt cg urg by simp]
       exact property_append_of_snoc (P := fun q => TimestampOfferOk a q reopened ∧
-          ChallengeThrottleOk (cfgOf secret) cfg a q ∧ IsnClockDrivenOk net (cfgOf secret) a q reopened)
-        ⟨receivedOffer, receivedThrottle, receivedIsn⟩ (fun _ e member prior => by
+          ChallengeThrottleOk (cfgOf secret) cfg a q ∧ IsnClockDrivenOk net (cfgOf secret) a q reopened ∧
+          OrphanCloseOk cfg a q)
+        ⟨receivedOffer, receivedThrottle, receivedIsn, hIsn.2.snoc (fun _ same => nomatch same)⟩ (fun _ e member prior => by
           have reaction := estTail_all_reaction x.t rtt cg urg e member
           have noSend : ∀ s n, e ≠ .sent s n := by intro s n h; subst e; cases reaction
           have noReceive : ∀ r n, e ≠ .received r n := by intro r n h; subst e; cases reaction
           exact ⟨timestampOfferOk_snoc (fun s n h => (noSend s n h).elim)
               (fun r n h => (noReceive r n h).elim) prior.1,
-            prior.2.1.snoc_nonReceive noReceive, prior.2.2.snoc_nonSend noSend⟩)
+            prior.2.1.snoc_nonReceive noReceive, prior.2.2.1.snoc_nonSend noSend,
+            prior.2.2.2.snoc (fun _ same => by subst e; cases reaction)⟩)
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- 1. reset recv

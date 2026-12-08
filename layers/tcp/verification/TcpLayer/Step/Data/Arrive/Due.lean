@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
@@ -78,7 +79,7 @@ theorem data_due_tick
     (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
     (slot : SlotSome mem s i row) (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
       row.timers.wake.val < seq.FAR.val) :
@@ -102,11 +103,13 @@ theorem data_due_tick
       (tcpHostForm config.receive_bytes key).At eff.val (clockEvents ++ events) ∧
       OnTime (tcpHostForm config.receive_bytes key) l (clockEvents ++ events) eff.val eff.val := by
   dsimp only
-  obtain ⟨cs, reads, rows, notBefore, dueBefore⟩ := rel.witness
+  have rel := inv.toRel
+  obtain ⟨cs, reads, rows, notBefore, dueBefore⟩ := inv.witness
   obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, state,
     kept, keptReads, keptRows, keptNotBefore, keptDue, _, own, atEff, onTime⟩ :=
-    TcpLayerTopTimersTickRtoOk.arrival_due_tick_records now rel reads rows notBefore dueBefore
-      slot (Or.inl due) (timerTickRecordInputs now rel reads slot) timerTickDeferredReceipt
+    TcpLayerTopTimersTickRtoOk.arrival_due_tick_records now rel reads rows.rows notBefore dueBefore
+      slot (Or.inl due) (timerTickRecordInputs now rel reads slot)
+      (rows.2 i row slot).orphan_deadline timerTickDeferredReceipt
   have openState : current.state = row.state ∨ current.state = .Closed := by
     rcases state with same | closedState | ⟨synReceived, _⟩
     · exact Or.inl same

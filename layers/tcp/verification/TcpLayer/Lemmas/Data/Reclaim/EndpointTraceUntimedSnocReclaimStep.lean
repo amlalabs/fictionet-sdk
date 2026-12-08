@@ -932,19 +932,26 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
         (sndState a (proj tr)).nxt t).1]
       rfl
     · exact hChallenge.snoc_nonReceive (rs_ne_received he)
-    · intro fresh pe member
-      rw [prefixes_snoc, List.mem_append] at member
-      rcases member with old | added
-      · exact hIsn fresh pe old
-      · rw [List.mem_singleton] at added
-        subst pe
-        rcases he with rfl | rfl | ⟨_, rfl, _⟩
-        · trivial
-        · exact fun h => by
-            rw [(abortRstTx_seg net p.localSocket.port p.remoteSocket.port
-              (sndState a (proj tr)).nxt t).1] at h
-            cases h
-        · trivial
+    · refine ⟨?_, hIsn.2.snoc ?_⟩
+      · intro fresh pe member
+        rw [prefixes_snoc, List.mem_append] at member
+        rcases member with old | added
+        · exact hIsn.1 fresh pe old
+        · rw [List.mem_singleton] at added
+          subst pe
+          rcases he with rfl | rfl | ⟨_, rfl, _⟩
+          · trivial
+          · exact fun h => by
+              rw [(abortRstTx_seg net p.localSocket.port p.remoteSocket.port
+                (sndState a (proj tr)).nxt t).1] at h
+              cases h
+          · trivial
+      · intro time eq
+        rcases he with rfl | rfl | ⟨_, rfl, cause⟩
+        · cases eq
+        · cases eq
+        · cases eq
+          rcases cause with h | h | h <;> cases h
 
 #print axioms endpointTraceUntimed_snoc_reclaimStep
 end TcpLayerTopDataReclaim

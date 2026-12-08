@@ -3189,11 +3189,18 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       intro p hp
       cases p <;> try exact (hp (by decide)).elim
       case repair => exact k.repair
-      case probeAt => exact hProbeAt) ⟨rfl, rfl⟩
+      case probeAt => exact hProbeAt
+      case orphaned => exact k.orphaned) ⟨rfl, rfl⟩
     [] (fun _ h => absurd h List.not_mem_nil) [] (fun _ h => absurd h List.not_mem_nil)
     true (fun _ => hacked) ?_
   intro f _
   cases f with
+  | orphan_release =>
+    intro _ _ fin released
+    have notTw : c.state ≠ .TimeWait := by rw [hst]; exact conn.State.noConfusion
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+    exact (hm.orphan_release hft notTw (k.fin ▸ fin) (k.orphaned ▸ released)).append
+      (congrArg (·.fin_timeout_ms) k.settings)
   | probe_at_sync =>
     have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr state)
     exact TcpLayerTopFrame.probeAt_far (hProbeAt.trans hfar)

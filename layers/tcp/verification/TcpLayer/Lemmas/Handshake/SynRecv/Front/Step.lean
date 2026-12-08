@@ -232,7 +232,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
   have hs0eta : ({ s0 with clock := eff } : Tcp M Bf Rn Rw Ow) = s0 := by rw [← hclk0_eq]
   -- The tick moves only the row's clock.
   have htw_far : row.incarnation.tw_at_far = false :=
-    (hnb_w.time_wait_only at_ row hslot (by rw [hsr]; intro h0; cases h0)).2
+    (hnb_w.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hsr])).2
   have hrow_now_le : row.now.val ≤ eff.val :=
     Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (by rw [heff]; exact Nat.le_max_left _ _)
   have hwake' : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by

@@ -54,6 +54,13 @@ def armedFinWait2 (row : conn.Conn B E) : conn.Conn B E :=
       tw_at_far := decide (row.now.val + delay.val = seq.FAR.val) } }
   else row
 
+/-- Arming changes only the closing deadline, the wake, and the final-clock flag. -/
+theorem armedFinWait2_row_shape (row : conn.Conn B E) :
+    ∃ timers marker, armedFinWait2 row =
+      { row with incarnation.timers := timers, incarnation.tw_at_far := marker } := by
+  unfold armedFinWait2
+  split <;> exact ⟨_, _, rfl⟩
+
 theorem arm_fin_wait_2_eq (row : conn.Conn B E) :
     alive.Conn.arm_fin_wait_2 iR iM eR eM row = ok (armedFinWait2 row) := by
   unfold alive.Conn.arm_fin_wait_2 armedFinWait2
@@ -99,18 +106,29 @@ theorem arm_fin_wait_2_eq (row : conn.Conn B E) :
     rw [exactAnchor]
     rfl
 
-/-- Setting the orphan wait on an owned row updates only its configured delay. -/
-theorem set_fin_timeout_owned_eq (row : conn.Conn B E) (ms : U64) (owned : row.orphaned = false) :
+theorem finWait2Delay_bounds {timeout rto : U64} (bounded : rto.val ≤ 60000) :
+    timeout.val ≤ (finWait2Delay timeout rto).val ∧
+      7 * rto.val ≤ 2 * (finWait2Delay timeout rto).val := by
+  unfold finWait2Delay
+  rw [greater_val, UScalar.ofNatCore_val_eq, U64.max_eq]
+  omega
+
+/-- Exact readback of the saturated deadline and the final-clock flag. -/
+theorem armedFinWait2_deadline (row : conn.Conn B E) (released : row.orphaned = true) :
+    let deadline := row.now.val + (finWait2Delay row.settings.fin_timeout_ms (rtoMs row)).val
+    (armedFinWait2 row).incarnation.timers.time_wait.val = min deadline seq.FAR.val ∧
+      (armedFinWait2 row).incarnation.tw_at_far = decide (deadline = seq.FAR.val) := by
+  dsimp only
+  simp only [armedFinWait2, released, ↓reduceIte, Library.u64_saturating_add_val]
+  rw [seq.FAR_val_max]
+  exact ⟨Nat.min_comm .., trivial⟩
+
+/-- Setting the orphan wait updates only its configured delay. -/
+theorem set_fin_timeout_eq (row : conn.Conn B E) (ms : U64) :
     alive.Conn.set_fin_timeout iR iM eR eM row ms =
       ok { row with settings.fin_timeout_ms := lesser ms conn.TCP_FIN_TIMEOUT_MAX_MS } := by
   unfold alive.Conn.set_fin_timeout
   rw [min64_eq, bind_ok]
-  apply Library.bind_eq_ok.mpr
-  refine ⟨(_, _), fin_wait_2_state_step_eq row.incarnation.state, ?_⟩
-  simp only [uncurry_apply_pair]
-  cases wait : finWait2State row.incarnation.state with
-  | false => rfl
-  | true => rw [arm_fin_wait_2_eq]; simp [armedFinWait2, owned]
 
 
 end TcpEffect

@@ -368,7 +368,8 @@ theorem arrive_synSent_zeroMss_synAck
     cases impossible
   have far : ¬ (nativeClock = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rintro ⟨_, flag⟩
-    have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only at_ row slot notTimeWait).2
+    have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only at_ row slot
+      ⟨notTimeWait, Or.inl (by rw [state]; exact conn.State.noConfusion)⟩).2
     rw [twFar] at flag
     cases flag
   have room : base.owed_len.val < ((owedLaw laws).view base.owed).length := by

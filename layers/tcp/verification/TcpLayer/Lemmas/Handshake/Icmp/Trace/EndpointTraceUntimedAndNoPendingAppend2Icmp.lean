@@ -884,8 +884,17 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
       exact (hChallenge.snoc_nonReceive (fun x m => (hne_recv x m).1)).snoc_nonReceive
         (fun x m => (hne_recv x m).2)
     · rw [show tr ++ [e1, e2] = (tr ++ [e1]) ++ [e2] by simp]
-      exact (hIsn.snoc_nonSend (fun x m => (hne_sent x m).1)).snoc_nonSend
-        (fun x m => (hne_sent x m).2)
+      refine ⟨(hIsn.1.snoc_nonSend (fun x m => (hne_sent x m).1)).snoc_nonSend
+        (fun x m => (hne_sent x m).2), (hIsn.2.snoc ?_).snoc ?_⟩
+      · dsimp only [e1]
+        intro _ same
+        cases same
+      · intro time same
+        rcases he2_kind with rfl | rfl | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩
+        · cases same
+        · cases closeRole <;> cases same
+        · cases same
+        · cases same
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x m hi hact

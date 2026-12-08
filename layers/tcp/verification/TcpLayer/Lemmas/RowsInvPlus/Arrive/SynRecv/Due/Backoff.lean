@@ -346,7 +346,11 @@ theorem backoff_tick_state {s0 after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hbranch : TickRtoBackoff row s0.clock :=
     { time_wait_not_due := hnotTw, wake_due := ⟨hwake.1, hwake.2⟩,
       idle_kept := ⟨fun x => hidle (Or.inl x), fun x => hidle (Or.inr x)⟩,
-      retransmit_due := hret, outstanding := houtstanding, r2_not_hit := hr2 }
+      retransmit_due := hret, outstanding := houtstanding, r2_not_hit := hr2,
+            orphan_not_due := TcpEffect.not_fin_wait_2_due_of_state (by
+          change row.state ≠ .FinWait2
+          rw [hsr]
+          exact conn.State.noConfusion) }
   obtain ⟨_, _, slot1, _⟩ := slot_step_backoff hinv hslot hmut hcs_last hbranch hrun0 htick
   obtain ⟨_, backoffRun⟩ := tick_rto_shape _ _ _ _ hinv rfl hbranch hrun0
   have unchanged := backoffRun.effects.preserved
@@ -700,7 +704,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
               returnRoute below pairNet htake_arr_after wr hrw hU env' hsegRel'
               (TcpLayerTopDataGeneralGoHost.takeSeg_spec hdec).2
               hopen' hce' general crossing final
-              ⟨hm'.settings_reads.2.1, hm'.settings_reads.2.2,
+              ⟨hm'.settings_reads.2.1, hm'.settings_reads.2.2.1,
                 ((hRowsPlus_after.reads hslot_after hgl').challenge_sync hfour_sr1).2
                   config.receive_bytes key⟩
         ·

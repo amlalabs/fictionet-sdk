@@ -116,14 +116,18 @@ theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     (hgen : row'.generation = row.generation)
     (hnew : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
-    (kept : ReopenKept row row') :
+    (kept : ReopenKept row row')
+    (arming : OrphanDeadlineRead (cs (slotRecordId at_ row)) row →
+      OrphanDeadlineRead (cs (slotRecordId at_ row)) row' := by
+      intro read
+      exact read.of_frame rfl rfl rfl rfl) :
     TcpTopRel mem laws config key s' l h ∧ RowsInvPlus mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   obtain ⟨rel, rows, notBefore, due⟩ := H
   refine ⟨rel, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot (fun _ _ => rfl) ?_⟩, notBefore, due⟩
   intro old
   rw [recordId_of_generation hgen]
-  exact old.of_kept kept hnew
+  exact old.of_kept kept hnew arming
 
 theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -134,10 +138,14 @@ theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row')
     (hgen : row'.generation = row.generation)
     (hnew : ∀ inc, RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
-    (kept : ReopenKept row row') :
+    (kept : ReopenKept row row')
+    (arming : OrphanDeadlineRead (cs (slotRecordId at_ row)) row →
+      OrphanDeadlineRead (cs (slotRecordId at_ row)) row' := by
+      intro read
+      exact read.of_frame rfl rfl rfl rfl) :
     TcpTopRel mem laws config key s' l h ∧ RowsInvPlus mem laws config key s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l :=
-  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) kept
+  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) kept arming
 
 /-! ## One slot rewritten, its record's logs grown -/
 
@@ -273,6 +281,9 @@ theorem endNext_rowsInvPlus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   exact LastRecords.snoc (hnew old) (by
     have e : (init ++ [endInc inc x m]) ++ [d] = init ++ [endInc inc x m, d] := by simp
     rw [e]; exact saved)
+    (fun _ waiting => H.next_state.elim
+      (fun state => by rw [state] at waiting; cases waiting)
+      (fun state => by rw [state] at waiting; cases waiting))
 
 
 end

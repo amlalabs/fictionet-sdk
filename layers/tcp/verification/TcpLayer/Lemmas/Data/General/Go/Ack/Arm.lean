@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.HoldEarly
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -123,77 +124,25 @@ theorem hold_early_ack {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice 
     {pos : U64}
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') :
     AckKeep c c' ∧ c'.ack_owed = true ∧ c'.recv.next = c.recv.next := by
-  unfold arrive.Conn.hold_early at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  iterate 2 (obtain ⟨_, -, h⟩ := bind_ok_inv h)
-  split at h
-  · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  · simp only [lift, bind_ok] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨o, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases o with
-      | none => rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-      | some idx =>
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-        have h1 := record_sack_recent_ack iR iM eR eM hc1
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        have h2 := refresh_ack iR iM eR eM h
-        exact ⟨⟨h2.1.1.trans h1.1.1, h2.1.2.trans h1.1.2, h2.1.3.trans h1.1.3, h2.1.4.trans h1.1.4,
-          h2.1.5.trans h1.1.5⟩, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-      have h1 := write_uncovered_ack iR iM eR eM hc1
-      have hn1 : c1.recv.next = c.recv.next :=
-        (TcpLayerArrive.write_uncovered_frame iR iM eR eM _ c1 _ _ hc1).1
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨incarnation, recoveryExit, settings, nextRttConfig, owes, changed, now, bound, reset, generation, reports,
-          reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have fields : incarnation.timers = c1.timers ∧
-          incarnation.recv.unacknowledged = c1.recv.unacknowledged ∧ now = c1.now ∧
-          settings.ack_delay_ms = c1.ack_delay_ms ∧ incarnation.state = c1.state ∧
-          incarnation.ack_owed = c1.ack_owed ∧ incarnation.recv.next = c1.recv.next := by
-        split at hadded
-        · obtain ⟨evicted, hevicted, hadded⟩ := bind_ok_inv hadded
-          obtain ⟨⟨_, _⟩, -, hadded⟩ := bind_ok_inv hadded
-          simp only [uncurry_apply_pair] at hadded
-          unfold arrive.Conn.evict_highest_run at hevicted
-          iterate 3 (obtain ⟨_, -, hevicted⟩ := bind_ok_inv hevicted)
-          split at hevicted <;> cases ok_inj hevicted <;> cases ok_inj hadded <;>
-            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · cases ok_inj hadded
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := h1
-      obtain ⟨f1, f2, f3, f4, f5, f6, f7⟩ := fields
-      cases added with
-      | none =>
-        rw [← ok_inj h]
-        exact ⟨⟨f1.trans a1, f2.trans a2, f3.trans a3, f4.trans a4, f5.trans a5⟩,
-          f6.trans a6, f7.trans hn1⟩
-      | some idx =>
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6, b7⟩ := record_sack_recent_ack iR iM eR eM hc2
-        obtain ⟨⟨d1, d2, d3, d4, d5⟩, d6, d7⟩ := refresh_ack iR iM eR eM h
-        exact ⟨⟨d1.trans (b1.trans (f1.trans a1)), d2.trans (b2.trans (f2.trans a2)),
-          d3.trans (b3.trans (f3.trans a3)), d4.trans (b4.trans (f4.trans a4)),
-          d5.trans (b5.trans (f5.trans a5))⟩, d6.trans (b6.trans (f6.trans a6)),
-          d7.trans (b7.trans (f7.trans hn1))⟩
+  match TcpEffect.hold_early_to_run iR iM eR eM h with
+  | .at_limit .. | .empty_full .. => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  | .empty_added (record_ok := record) (refresh_ok := refresh) .. =>
+    obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6, a7⟩ := record_sack_recent_ack iR iM eR eM record
+    obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6, b7⟩ := refresh_ack iR iM eR eM refresh
+    exact ⟨⟨b1.trans a1, b2.trans a2, b3.trans a3, b4.trans a4, b5.trans a5⟩, b6.trans a6, b7.trans a7⟩
+  | .nonempty_full (write_uncovered_ok := write) (insert := insert) .. =>
+    obtain ⟨_, _, rfl⟩ := insert.row_eq
+    obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := write_uncovered_ack iR iM eR eM write
+    exact ⟨⟨a1, a2, a3, a4, a5⟩, a6, (TcpLayerArrive.write_uncovered_frame iR iM eR eM _ _ _ _ write).1⟩
+  | .nonempty_added (write_uncovered_ok := write) (insert := insert) (record_ok := record)
+      (refresh_ok := refresh) .. =>
+    obtain ⟨_, _, rfl⟩ := insert.row_eq
+    obtain ⟨⟨a1, a2, a3, a4, a5⟩, a6⟩ := write_uncovered_ack iR iM eR eM write
+    have a7 := (TcpLayerArrive.write_uncovered_frame iR iM eR eM _ _ _ _ write).1
+    obtain ⟨⟨b1, b2, b3, b4, b5⟩, b6, b7⟩ := record_sack_recent_ack iR iM eR eM record
+    obtain ⟨⟨c1, c2, c3, c4, c5⟩, c6, c7⟩ := refresh_ack iR iM eR eM refresh
+    exact ⟨⟨c1.trans (b1.trans a1), c2.trans (b2.trans a2), c3.trans (b3.trans a3),
+      c4.trans (b4.trans a4), c5.trans (b5.trans a5)⟩, c6.trans (b6.trans a6), c7.trans (b7.trans a7)⟩
 
 private theorem reached_loop_nondecrease (rows : Slice assemble.Run) (len : Usize)
     (p out : U64 × Usize) (hrun : TcpEffect.ReachedLoopRun rows len p out) :

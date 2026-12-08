@@ -413,6 +413,7 @@ theorem onTime_snoc_entry_step
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {now : U64}
     {nm0 : Nat} {init : List (Inc Msg)} {last : Inc Msg} {e : Entry Msg}
+    {ev : CallsEv Msg}
     (hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto)
     (ht_e : e.time = (tcpHostForm config.receive_bytes key).clock l now)
     (hnm0 : nm0 ∈ names (toHostLog l))
@@ -422,26 +423,27 @@ theorem onTime_snoc_entry_step
     (hrows : RowsInv mem laws config key s cs l)
     (hlast_live : ended last.proto = false)
     (hclock' : ClockInv mem laws config.receive_bytes key s'
-      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
+      (l ++ [ev]))
     (hqueue' : HostQueueInv mem laws s'
-      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
+      (l ++ [ev]))
     (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
+      (toHostLog (l ++ [ev]))
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n))
     (hrows' : RowsInv mem laws config key s'
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n)
-      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)])) :
+      (l ++ [ev]))
+    (hostLog : toHostLog [ev] = [.conn nm0 ⟨none, none, .entry e⟩])
+    (eventTime : ev.time = some e.time)
+    (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
-    OnTime r l [.host (.conn nm0 ⟨none, none, .entry e⟩)] t t := by
+    OnTime r l [ev] t t := by
   intro r t hrec
-  let ev : CallsEv Msg := .host (.conn nm0 ⟨none, none, .entry e⟩)
   let cs' : Nat → List (Inc Msg) := fun n =>
     if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
   have hsub : ∀ x ∈ l, x ∈ l ++ [ev] := fun x hx => List.mem_append_left _ hx
   have hle_l : r.latest l ≤ t := latest_le_clock l now
-  have hev_time : ev.time = some t := by
-    simp only [ev, CallsEv.time, HostEv.time, Ev.time, ht_e]; rfl
+  have hev_time : ev.time = some t := eventTime.trans (congrArg some ht_e)
   have hle' : r.latest (l ++ [ev]) ≤ t := by
     rw [latest_snoc_at hle_l hev_time]
   have hicmp' := unmatchedIcmpOk_append (TcpLayerTopRecoverable.unmatchedIcmpOk_of_recoverable hrec)
@@ -449,7 +451,7 @@ theorem onTime_snoc_entry_step
       intro e' he' t' ic
       rw [List.mem_singleton] at he'
       subst e'
-      exact fun eq => nomatch eq)
+      exact notIcmp t' ic)
   refine recoverable_of_tcpTopInv_step hrec hclock hreads hrows hclock' hqueue' hreads' hrows'
     hsub hle_l hle' ?_ ?_ hicmp'
   · intro i row' inc' hact
@@ -478,15 +480,15 @@ theorem onTime_snoc_entry_step
     · left
       refine ⟨by simp [cs', hnm_eq], ?_⟩
       have hnm' := hact.2.2.2.in_names
-      rw [toHostLog_append, names_append] at hnm'
-      simp only [ev, toHostLog, names, List.mem_append, List.mem_singleton] at hnm'
+      rw [toHostLog_append, names_append, hostLog] at hnm'
+      simp only [names, List.mem_append, List.mem_singleton] at hnm'
       rcases hnm' with hl | heq
       · exact hl
       · exact absurd heq hnm_eq
   · intro nm hnm inc hinc hno
     have hnm_l : nm ∈ names (toHostLog l) := by
-      rw [toHostLog_append, names_append] at hnm
-      simp only [ev, toHostLog, names, List.mem_append, List.mem_singleton] at hnm
+      rw [toHostLog_append, names_append, hostLog] at hnm
+      simp only [names, List.mem_append, List.mem_singleton] at hnm
       rcases hnm with hl | rfl
       · exact hl
       · exact hnm0
@@ -541,7 +543,7 @@ theorem onTime_snoc_dataUser_step
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
       exact proj_snoc_none _ _ rfl
   exact onTime_snoc_entry_step hproto_last' ht_e hnm0 hcs_nm0 hclock hreads hrows
-    hlast_live hclock' hqueue' hreads' hrows'
+    hlast_live hclock' hqueue' hreads' hrows' rfl rfl
 
 #print axioms recoverable_of_ge
 #print axioms inc_entries_time_le_of_host_le

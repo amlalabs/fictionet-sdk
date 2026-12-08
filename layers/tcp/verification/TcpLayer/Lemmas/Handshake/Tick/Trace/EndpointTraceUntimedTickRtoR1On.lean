@@ -1081,8 +1081,9 @@ private theorem endpointTraceUntimed_and_noPending_tick
           fun x m same => hmisc.2.1 x m (same ▸ member)⟩) hTsOffer
     · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc hChallenge
         (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior ((fun x m eq => hmisc.2.1 x m (eq ▸ member))))
-    · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) hIsn
-        (fun _ e member prior => IsnClockDrivenOk.snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member))))
+    · refine ⟨TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOk net (cfgOf secret) a q reopened) hIsn.1
+        (fun _ e member prior => IsnClockDrivenOk.snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member)))), hIsn.2.append ?_⟩
+      cases kind <;> simp [suf, TickKind.suffix]
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- 1. reset recv

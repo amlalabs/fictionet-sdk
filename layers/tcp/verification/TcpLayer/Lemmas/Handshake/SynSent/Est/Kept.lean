@@ -269,7 +269,7 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
     or_false] at hf
   intro Bf Rn bR bM eR eM lwB lwE row h
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl
   · -- in_names
     simp only [Fld.holds] at h ⊢
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
@@ -337,6 +337,9 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
   · -- sent_le_now
     simpa only [Fld.holds, synAckInc_proto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]
       using h
+  · intro four notTw hasFin released
+    rw [synAckInc_entries]
+    exact (h four notTw hasFin released).append rfl
 
 end TcpLayerTopHandshakeSynSentEstKept
 

@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
+import TcpLayer.Lemmas.Timers.Tick.Return.Rows
 import TcpLayer.Lemmas.Timers.Tick.Calm.Tail.SlotInvTickTail
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Ecn.Rfc.EcnHoldReleasedOk
@@ -236,7 +238,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       rfl noWireClose noWireClose_nrc
       (by intro x hx; obtain rfl := List.mem_singleton.mp hx; rfl)
       (by intro x hx; obtain rfl := List.mem_singleton.mp hx; rw [hnow]; rfl)
-      (by intro e he; obtain rfl := List.mem_singleton.mp he; exact ⟨rfl, rfl, rfl, rfl⟩)
+      (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (by intro e he; obtain rfl := List.mem_singleton.mp he; exact ⟨rfl, rfl, rfl, rfl⟩))
       timeList
       (by intro st e he; obtain rfl := List.mem_singleton.mp he; rfl)
       (fun prs hprs hnd hmem => by
@@ -427,6 +429,14 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           have hlt := held.1.retransmit_due.2
           rw [hfar] at hlt
           exact Nat.lt_irrefl _ hlt) hmaskLim hmaskIw).1)
+      (by
+        intro old released waiting
+        obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk_row
+        have owner : row1.orphaned = row.orphaned := by rw [hrow1, hr2eq, idle]
+        exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_quiet
+          (event := release) (rest := []) (old (owner ▸ released) (g1 ▸ waiting))
+          (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc release) rfl rfl rfl
+          (by rw [hrow1, hr2eq, idle]) (by rw [hrow1, hr2eq, idle]))
   exact ⟨rel', by simpa only [hnow] using atClock, own, timed rel' reads' rows',
     ⟨cs', reads', rows', nb', due', other, hrec_step⟩, g2, g3, g1⟩
 

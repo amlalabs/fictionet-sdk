@@ -272,6 +272,7 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
   generation_eq : c1.generation = c.generation
   ends_eq : c1.incarnation.ends = c.incarnation.ends
   bound_eq : c1.bound = c.bound
+  orphaned_eq : c1.orphaned = c.orphaned
   reset_eq : c1.reset = c.reset
   reports_eq : c1.reports = c.reports
   now_eq : c1.now = c.now
@@ -332,13 +333,24 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
   fresh_back : (c1.incarnation.state = .SynSent ∨ c1.incarnation.state = .SynReceived) →
     c1.reopen.from_tw = c.reopen.from_tw
 
-theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreserved c c :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-   rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl, fun _ => rfl⟩
+macro "sent_core_rfl" : tactic =>
+  `(tactic| constructor <;> first | rfl | exact Or.inl rfl | exact fun _ => rfl)
+
+theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreserved c c := by
+  sent_core_rfl
 
 /-- `output.Conn.sent` keeps `DeferredTwLive`: a row in TIME-WAIT after the send was
 in TIME-WAIT before it, and the send keeps the TIME-WAIT deadline and `tw_at_far`. -/
+theorem SentCorePreserved.closing_state {B E : Type} {c c1 : conn.Conn B E}
+    (h : SentCorePreserved c c1) :
+    (c1.state = .FinWait2 ↔ c.state = .FinWait2) ∧ (c1.state = .TimeWait ↔ c.state = .TimeWait) := by
+  change (c1.incarnation.state = .FinWait2 ↔ c.incarnation.state = .FinWait2) ∧
+    (c1.incarnation.state = .TimeWait ↔ c.incarnation.state = .TimeWait)
+  rcases h.state_step with same | ⟨old, new⟩ | ⟨old, new⟩ | ⟨old, new⟩
+  · rw [same]
+    exact ⟨Iff.rfl, Iff.rfl⟩
+  all_goals rw [old, new]; simp
+
 theorem SentCorePreserved.deferredTwLive {B E : Type} {c c1 : conn.Conn B E} {da : U64}
     (h : SentCorePreserved c c1) (hd : TcpLayerTopInv.DeferredTwLive da c) :
     TcpLayerTopInv.DeferredTwLive da c1 := by
@@ -371,12 +383,6 @@ theorem SentCorePreserved.freshIsnClock {B E : Type} {c c1 : conn.Conn B E}
   have := congrArg UScalar.val hmax
   rw [h.send_iss_eq] at this
   omega
-
-local macro "sent_core_rfl" : tactic =>
-  `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl,
-     fun _ => rfl⟩)
 
 theorem SentCorePreserved.hasFourTuple_iff {B E : Type} {c c1 : conn.Conn B E}
     (h : SentCorePreserved c c1) :

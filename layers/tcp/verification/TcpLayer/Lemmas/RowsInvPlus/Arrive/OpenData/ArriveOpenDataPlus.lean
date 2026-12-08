@@ -378,7 +378,7 @@ theorem openData_classified_step_records
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 hcnt_bound
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow_row] at hchallenge
     have hwf := hRows.slot_wf at_ row0 hslot
@@ -411,7 +411,7 @@ theorem openData_classified_step_records
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row0 (tcpOcts bytes.val) arv act false rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2 hcnt_bound
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => (hthrottle ht).2)
     rw [hnow_row] at hchallenge
     have hon_of : row0.agreed.stamps = conn.Stamps.On → rxTsOn row0 = true := by
@@ -489,7 +489,8 @@ theorem openData_classified_step_records
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address
           ((openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q samp).input m)) := by
       rw [hb]; exact below_of_dgArrival h proto dg ha hn hd rfl rfl hrem_a.symm hloc_a.symm
-    have hrec_go : RowRecords (runsLaw laws) row0 inc → RowRecords (runsLaw laws) final inc' :=
+    have hrec_go : RowRecords (runsLaw laws) row0 inc →
+        RowRecords (runsLaw laws) final inc' ∧ OrphanDeadlineStep row0 final inc inc' :=
       fun oldRec => goRecords (net := netSwap (TcpSegmentRfc.netOf net)) (netR := net)
         (decoded := decoded) hrel hR hRows hNB hDue hslot (.of_open hopen) hcs_eq hmatch oldRec
         (fun hn _ => hrto_far (hnow_row.symm.trans hn)) env hgo hrun
@@ -498,9 +499,11 @@ theorem openData_classified_step_records
           have h1 := TcpLayerArrive.has_ack sg.flags
           rw [TcpLayerHas.has_eq] at h1
           exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout
-    obtain ⟨hRel', hAt', hOT', hStep'⟩ := arrive_process_step_records_of_out hrel hR hRows hNB hDue
-      hslot h4t0 hcs_eq hmatch hb_read hout hrec_go hclk_s' rfl rfl rfl rfl rfl hrep_s'
-      rfl rfl rfl ecount hother' hat' (Or.inl hne0.2.2.2.2)
+    obtain ⟨hRel', hAt', hOT', hStep'⟩ := TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out
+      (hss := Or.inl hne0.2.2.2.2) hrel hR hRows hNB hDue
+      hslot h4t0 hcs_eq hmatch hb_read hout hclk_s' rfl rfl rfl rfl rfl hrep_s'
+      rfl rfl rfl ecount hother' hat' hrec_go
+      (fun _ reopened => by rw [hout.ok.from_tw_clear] at reopened; cases reopened)
     rw [hL] at hAt' hOT'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inr ⟨hout.not_closed, hout.not_listen⟩,
       hRel', hAt', hOT', hStep'⟩
@@ -1508,7 +1511,7 @@ theorem finish_open_due_listener_accept_plus
   obtain ⟨_, back1, hrB1, mut1⟩ := laws.rows.1 base2.rows index
   rw [hrowB] at hrB1; obtain rfl := ok_inj hrB1
   have htwFar : row.incarnation.tw_at_far = false :=
-    (nb0.time_wait_only index row slot (by rw [listens]; intro h0; cases h0)).2
+    (nb0.time_wait_only index row slot (by unfold ClosingTimerInactive; rw [listens]; simp)).2
   have htickRun : TickRun bR bM eR eM row clock row1 := by
     unfold TickRun
     have hnd : ¬ ((row.timers.wake.val ≤ clock.val ∧ row.timers.wake.val < seq.FAR.val) ∨
@@ -1936,16 +1939,18 @@ theorem arrive_open_tick_closed_plus
     startRel clockMatch observed startTarget publicRun step tick frame currentSlot closed kept
     atTime onTime ?_
   intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
-  obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes
-  · rw [dec0] at dec'; injection (ok_inj dec') with sameDec; subst sameDec
-    exact open_due_controlOnly (h := h) (proto := proto') rel four
-      (idle_close_control_guard rel sSlot idle) addr' net' data' dec0 segOf'
-      (sFind proto' dg' src' dst' dec_obs input' addr' net' data' dec0) sSlot noRst'
-  · rw [dec0] at dec'; injection (ok_inj dec') with sameDec; subst sameDec
-    exact open_due_controlOnly (h := h) (proto := proto') rel four (.inl outstanding)
-      addr' net' data' dec0 segOf'
-      (sFind proto' dg' src' dst' dec_obs input' addr' net' data' dec0) sSlot noRst'
-  · exact deferredControl defDue reached full proto' dg' net bytes decoded' seg' input' data' dec' segOf' noRst'
+  have sameDecoded : dec_obs = decoded' := by
+    injection (ok_inj (dec0.symm.trans dec'))
+  subst decoded'
+  have control := fun guard => open_due_controlOnly (h := h) (proto := proto') rel four guard
+    addr' net' data' dec0 segOf'
+    (sFind proto' dg' src' dst' dec_obs input' addr' net' data' dec0) sSlot noRst'
+  rcases closes with orphan | ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩
+  · obtain ⟨owner, waiting, _⟩ := TcpEffect.isFinWait2Due_iff.mp orphan
+    exact control (Or.inr ⟨owner, waiting⟩)
+  · exact control (Or.inl (idle_close_control_guard rel sSlot idle))
+  · exact control (Or.inl (Or.inl outstanding))
+  · exact deferredControl defDue reached full proto' dg' net bytes dec_obs seg' input' data' dec' segOf' noRst'
 
 end ClosingTickSecondLookup
 
@@ -1967,7 +1972,7 @@ theorem openData_quiet_arrive_plus
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (target : TargetsRow mem s b at_ row hasFin)
     (openRow : IsOpenDataState row.state)
-    (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
+    (quiet : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true)
     (quietGo : DataQuietGoPlusStep)
     (peerFinGo : PeerFinGoPlusStep)
     (goRecords : OpenGoRowRecords) :
@@ -2084,8 +2089,10 @@ theorem openData_quiet_arrive_plus
       (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers hRows1b hR1 hslot1b hst6
         hlast0 hmatch0 hco0)
     have hsyn_est := TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows hRows1b hslot1b
-    have hquiet_now1 : ¬ (row.timers.wake ≤ now1 ∧ row.timers.wake < seq.FAR) := by
+    have quietNow : TcpEffect.tickWakeDue row now1 ≠ true := by
       rw [hnow1_eq]; exact quiet
+    have hquiet_now1 : ¬ (row.timers.wake ≤ now1 ∧ row.timers.wake < seq.FAR) :=
+      fun hit => quietNow (TcpEffect.tickWakeDue_iff.mpr (Or.inl hit))
     have htick : TcpLayerTopDataGeneralRowWith.rowTick
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -2133,9 +2140,8 @@ theorem openData_quiet_arrive_plus
         decoded.fields.destination_port = ok (some at_) :=
       TcpLayerTopDataTake.find_for_congr mem base { base with clock := now1 } net _ _
         rfl (fun _ => rfl) _ hfind
-    have htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true) := by
-      rw [(baseNb.time_wait_only at_ row hslot (open_data_state_ne openRow).2.1).2]
-      exact fun h0 => Bool.false_ne_true h0.2
+    have htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true) :=
+      fun far => quietNow (TcpEffect.tickWakeDue_iff.mpr (Or.inr far))
     have hadvice : (row.retrans.negative_advice_owed || base.advice_owed) = base.advice_owed := by
       cases he : base.advice_owed with
       | false => rw [baseRel.host_queue.advice_owed_sound he at_ row hslot]; rfl
@@ -2235,7 +2241,7 @@ theorem openData_due_arrive_plus
     (hslot : SlotSome mem s at_ row)
     (hopen : IsOpenDataState row.state)
     (hfin : hasFin = ((decoded.fields.flags.val &&& arrive.FIN.val) != 0))
-    (hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
+    (hdue : TcpEffect.tickWakeDue row (effNow s now) = true)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key)
@@ -2352,8 +2358,8 @@ theorem openData_due_arrive_plus
         (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded) hunicast,
         obsSf⟩
   -- 2. Tick slot `at_` on `(start, startNow)` via `peerFin_due_tick_plus`.
-  have hwakeStart : row.timers.wake.val ≤ (effNow start startNow).val ∧
-      row.timers.wake.val < seq.FAR.val := by rw [effEq]; exact hdue
+  have hwakeStart : TcpEffect.tickWakeDue row (effNow start startNow) = true := by
+    rw [effEq]; exact hdue
   obtain ⟨closed, after1, cT0, events1, cs1, hstep, htick, frame, curSlot, isClosed, stateOf,
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTick, onTick⟩ :=
     peerFin_due_tick_plus startNow startRel startReads startRowsPlus startNb startDue startSlot hopen
@@ -2457,10 +2463,11 @@ theorem openData_due_arrive_plus
       by_cases hgt : now1 > row.now
       · simp only [hgt, ↓reduceIte]; exact Nat.le_refl _
       · simp only [hgt, ↓reduceIte]; exact hleA
-    have htwA : row.incarnation.tw_at_far = false :=
-      (startNb.time_wait_only at_ row startSlot (open_data_state_ne hopen).2.1).2
-    have htw1 : cT0.incarnation.tw_at_far = false :=
-      (keptNb'.time_wait_only at_ cT0 curSlot (open_data_state_ne hopen1).2.1).2
+    have finiteWake : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val :=
+      (TcpEffect.tickWakeDue_iff.mp hwakeStart).resolve_right (fun far =>
+        Nat.lt_irrefl _ (far.1 ▸ (show now1.val < seq.FAR.val by
+          rw [show now1 = effNow start startNow from rfl, effNow_val]
+          exact startRel.clock_inv.call_max_lt_far startNow)))
     obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
       TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
         ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
@@ -2476,7 +2483,7 @@ theorem openData_due_arrive_plus
           mem.coreconvertAsMutSelf_RunsSliceRunInst row now1 cT := by
         unfold TickRun
         simp only [show ((row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-          (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) from Or.inl hwakeStart, ↓reduceIte]
+          (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) from Or.inl finiteWake, ↓reduceIte]
         exact htc
       have htickC := tick_row_for_take_spec mem (stepped start startNow) at_ now1 row cT backC hmutC hrun
       obtain ⟨-, hafter⟩ := Prod.mk.inj (ok_inj (htick.symm.trans htickC))
@@ -2498,13 +2505,13 @@ theorem openData_due_arrive_plus
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
-        cT now1 premA hopen hstepA hwakeA hwakeStart htc curState
+        cT now1 premA hopen hstepA hwakeA finiteWake htc curState
       have hfixed := TcpLayerTopDataArriveDueKeep.tick_fixed_open
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         cT now1 prem1 hopen1 hnow1' hset1 hka1
       exact ⟨hnow1', hendsT, TcpLayerTopDataCloseDueCompose.rowTick_of_tickRun_fixed
-        _ _ _ _ cT now1 hnow1' htw1 hfixed, fun hn => far_of_not_reached hn hset1.2.2.2.1⟩
+        _ _ _ _ cT now1 hnow1' hfixed, fun hn => far_of_not_reached hn hset1.2.2.2.1⟩
     -- 4. Establish `arrive_row_with` and `arrive_open_general_with` totality on `cT0`.
     obtain ⟨_, hlen_max, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
     obtain ⟨sg, hseg, -, -, hseg_fl, -, -, hseg_at, hseg_text, -⟩ :=
@@ -2632,17 +2639,15 @@ theorem arrive_openData_plus
     (hopen : IsOpenDataState row.state) :
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   let hasFin : Bool := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
-  by_cases hq : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR)
+  by_cases hq : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true
   · have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
         hfind, hslot, rfl⟩
     exact openData_quiet_arrive_plus now (.Upward (.Transport proto dg)) H target hopen hq
       quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key res)
-  · have hdue0 : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR :=
-      Classical.not_not.mp hq
-    have hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val := by
+  · have hdue : TcpEffect.tickWakeDue row (effNow s now) = true := by
       rw [← TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow]
-      exact ⟨hdue0.1, hdue0.2⟩
+      exact Classical.not_not.mp hq
     obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
     have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,

@@ -103,6 +103,7 @@ private theorem tick_outstanding_retransmit_shape
     (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l now ro ao i r)
     (four : HasFourTuple r.state)
     (tw : ¬ TcpLayerTopTimersTickReturnRun.TwDue r now)
+    (noOrphan : TcpEffect.isFinWait2Due r now ≠ true)
     (wake : r.timers.wake.val ≤ now.val ∧ r.timers.wake.val < seq.FAR.val)
     (noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose r now)
     (retransmit : r.timers.retransmit.val ≤ now.val ∧ r.timers.retransmit.val < seq.FAR.val)
@@ -129,9 +130,9 @@ private theorem tick_outstanding_retransmit_shape
     r now p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
   dsimp only at hspec
   rw [hnow'] at hspec
-  obtain ⟨row', htick, _, _, hwake⟩ := hspec
+  obtain ⟨row', htick, _, _, _, hwake⟩ := hspec
   obtain rfl := ok_inj (run.symm.trans htick)
-  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨wake, tw⟩
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), tw, noOrphan⟩
   obtain ⟨rI', hI'⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept_of
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -162,6 +163,7 @@ private theorem tick_r2_post_state
     (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l now ro ao i r)
     (four : HasFourTuple r.state)
     (tw : ¬ TcpLayerTopTimersTickReturnRun.TwDue r now)
+    (noOrphan : TcpEffect.isFinWait2Due r now ≠ true)
     (wake : r.timers.wake.val ≤ now.val ∧ r.timers.wake.val < seq.FAR.val)
     (noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose r now)
     (retransmit : r.timers.retransmit.val ≤ now.val ∧ r.timers.retransmit.val < seq.FAR.val)
@@ -179,7 +181,7 @@ private theorem tick_r2_post_state
   obtain ⟨_, p2, p3, p4, p5, p6, p7, p8, p9, _⟩ :=
     TcpLayerTopTimersTickCloseRow.tick_premises inv four
   obtain ⟨rowI, r2, hk, hrto_r, hrow_st_eq⟩ :=
-    tick_outstanding_retransmit_shape inv four tw wake noIdle retransmit outstanding run
+    tick_outstanding_retransmit_shape inv four tw noOrphan wake noIdle retransmit outstanding run
   have hitI : TcpLayerTopTimersTickRtoShape.RtoR2Hit rowI now :=
     (TcpLayerTopTimersTickRtoShape.rtoR2Hit_idleKept hk).mpr hit
   have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
@@ -229,6 +231,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     (present : SlotSome mem s i r)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (due : TcpLayerTopTimersTickEarly.TickDue r s.clock)
+    (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h i r s.clock closed s' ∧
     TickRowRecordsPlus laws config key s' cs l h (slotRecordId i r) s.clock := by
@@ -262,102 +265,19 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     s.clock inv four
+  have closeOut (closes : TcpLayerTopTimersTickCloseIdle.TickCloseAt cs i r s.clock) :=
+    TcpLayerTopRowsInvPlusTimers.tick_row_out_close_with_timing_plus present
+      (TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
+        reads rows.1 notBefore dueBefore rel rfl present closes tick) rows.2
   by_cases tw : TcpLayerTopTimersTickReturnRun.TwDue r s.clock
-  · have hH := TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
-      reads rows.1 notBefore dueBefore rel rfl present (Or.inl tw) tick
-    have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
-      obtain ⟨_, _, _, _, _, _, r0, slot0, _, stateCases⟩ := hH.1
-      intro r' hslot'
-      obtain ⟨_, _, _, hr0⟩ := slot0
-      obtain ⟨_, _, _, hr'⟩ := hslot'
-      obtain rfl := Option.some.inj (ok_inj (hr0.symm.trans hr'))
-      rcases stateCases with _ | hcl | ⟨hsr, _⟩
-      · obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ :=
-          TcpLayerTopTimersTickCloseRow.tick_premises inv four
-        have hspec := TcpLayerTopTimersTickRto.output_tick_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          r s.clock p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
-        obtain ⟨row', htick_sp, _, htw_cl, _⟩ := hspec
-        obtain rfl := ok_inj (run.symm.trans htick_sp)
-        have hdue_raw : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
-            (s.clock = seq.FAR ∧ r.incarnation.tw_at_far = true) := by
-          rcases due with hw | ⟨_, reached | far⟩
-          · exact Or.inl hw
-          · have leWait : r.timers.wake.val ≤ r.timers.time_wait.val := by
-              rw [inv.timers_wake_eq]
-              exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
-            exact Or.inl ⟨leWait.trans reached.1, Nat.lt_of_le_of_lt leWait reached.2⟩
-          · exact Or.inr far
-        have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-          unfold TcpLayerTickRowForTake.TickRun
-          simp only [hdue_raw, ↓reduceIte]
-          exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
-        have hcl_st : ¬ HasFourTuple row.state :=
-          TcpLayerTopRowsInvPlusTimers.closed_of_close_row (htw_cl tw)
-        have ht_eq := tick
-        rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
-        obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
-        have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
-        rw [← hs'_eq] at hr0
-        obtain rfl := Option.some.inj (ok_inj (hup.at_row.symm.trans hr0))
-        exact hcl_st
-      · rw [hcl]; exact id
-      · rw [tw.1] at hsr; cases hsr
-    exact TcpLayerTopRowsInvPlusTimers.tick_row_out_close_with_timing_plus present hH rows.2 hgone
-  · have wake : r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val :=
-      due.resolve_right tw
+  · exact closeOut (Or.inl tw)
+  by_cases orphan : TcpEffect.isFinWait2Due r s.clock = true
+  · obtain ⟨released, state, _⟩ := TcpEffect.isFinWait2Due_iff.mp orphan
+    exact closeOut (Or.inr (Or.inl ⟨orphan, fun inc last => arming inc last released state⟩))
+  · have wake := TcpLayerTopTimersTickRelCalm.finite_wake_before_close inv due tw orphan
     by_cases idle : (r.user_timeout_at.val ≤ s.clock.val ∧ r.user_timeout_at.val < seq.FAR.val) ∨
         TcpLayerTopTimersTickRow.idleUtAtFar r s.clock
-    · have hH := TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
-        reads rows.1 notBefore dueBefore rel rfl present (Or.inr ⟨wake, tw, idle⟩) tick
-      have hgone : ∀ r', SlotSome mem s' i r' → ¬ HasFourTuple r'.state := by
-        intro r' hslot'
-        obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ :=
-          TcpLayerTopTimersTickCloseRow.tick_premises inv four
-        have hspec := TcpLayerTopTimersTickRto.output_tick_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          r s.clock p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
-        obtain ⟨row', htick_sp, _, _, hwake_sp⟩ := hspec
-        obtain rfl := ok_inj (run.symm.trans htick_sp)
-        obtain ⟨closedI, rowI, hidl, hcl_true, _⟩ := hwake_sp ⟨wake, tw⟩
-        have hnow_eq : (if r.now.val < s.clock.val then s.clock else r.now) = s.clock := by
-          have := inv.row_now_le; split <;> [rfl; exact UScalar.eq_of_val_eq (by omega)]
-        obtain ⟨cl2, rI2, hidl_sp, htrue_sp, hfalse_sp⟩ := TcpLayerTopTimersTickRow.idle_due_spec
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          ({ r with now := if r.now.val < s.clock.val then s.clock else r.now, owes := true } : conn.Conn Bf Rn)
-          s.clock p1
-          (by simpa [hnow_eq, keepAliveDeadline, userTimeoutDeadline] using p10)
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hidl.symm.trans hidl_sp))
-        cases closedI with
-        | false =>
-          obtain ⟨⟨hut, hfar⟩, _⟩ := hfalse_sp rfl
-          rcases idle with h1 | h2
-          · exact (hut h1).elim
-          · exact (hfar (by simpa [TcpLayerTopTimersTickRow.idleUtAtFar, hnow_eq] using h2)).elim
-        | true =>
-          obtain rfl := hcl_true rfl
-          obtain ⟨_, _, hrow_eq⟩ := (htrue_sp rfl).2
-          have hrow_closed : row.state = .Closed := by rw [hrow_eq]
-          have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
-              mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-              mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock row := by
-            unfold TcpLayerTickRowForTake.TickRun
-            simp only [Or.inl wake, ↓reduceIte]
-            exact (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ r s.clock).trans run
-          have ht_eq := tick
-          rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s i s.clock r row back mutable hrunT] at ht_eq
-          obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj ht_eq)
-          have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row) mutable
-          obtain ⟨_, _, _, hr'⟩ := hslot'
-          rw [← hs'_eq] at hr'
-          obtain rfl := Option.some.inj (ok_inj (hup.at_row.symm.trans hr'))
-          rw [hrow_closed]; exact id
-      exact TcpLayerTopRowsInvPlusTimers.tick_row_out_close_with_timing_plus present hH rows.2 hgone
+    · exact closeOut (Or.inr (Or.inr ⟨wake, tw, orphan, idle⟩))
     · have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose r s.clock :=
         ⟨fun x => idle (Or.inl x), fun x => idle (Or.inr x)⟩
       by_cases retransmit : r.timers.retransmit.val ≤ s.clock.val ∧
@@ -365,7 +285,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
       · by_cases outstanding : r.send.una.val < r.send.max.val
         · by_cases hit : TcpLayerTopTimersTickRtoShape.RtoR2Hit r s.clock
           · obtain ⟨hr2_listen_st, hr2_close_st⟩ :=
-              tick_r2_post_state inv four tw wake noIdle retransmit outstanding hit run
+              tick_r2_post_state inv four tw orphan wake noIdle retransmit outstanding hit run
             by_cases synReceived : r.state = .SynReceived
             · have returnDue : TcpLayerTopTimersTickReturnRun.ReturnDue r s.clock :=
                 { syn_received := synReceived, wake_due := wake, idle_kept := noIdle,
@@ -477,7 +397,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
                 present hH rows.2 hgone
           · have branch : TcpLayerTopTimersTickRtoShape.TickRtoBackoff r s.clock :=
               { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
-                retransmit_due := retransmit, outstanding := outstanding, r2_not_hit := hit }
+                retransmit_due := retransmit, outstanding := outstanding, r2_not_hit := hit, orphan_not_due := orphan }
             have wf := inv.slot_wf.connected
             obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
               inc, latest, _, _⟩ := wf four
@@ -491,7 +411,8 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
         · by_cases held : r.ecn.timer_hold = true
           · have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease r s.clock :=
               { time_wait_not_due := tw, wake_due := wake, user_timeout_not_due := noIdle.1,
-                retransmit_due := retransmit, no_outstanding := outstanding, timer_held := held }
+                retransmit_due := retransmit, no_outstanding := outstanding, timer_held := held,
+                  orphan_not_due := orphan }
             cases marker : r.retrans.first_handoff with
             | None =>
               have bumped := (TcpLayerTopTimersTickHost.output_tick_bumped
@@ -514,10 +435,10 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
           · have noHold : r.ecn.timer_hold = false := Bool.eq_false_iff.mpr held
             exact deferred.unheld s s' cs l h i r closed rel reads rows notBefore dueBefore present
               { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
-                retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold } tick
+                retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold, orphan_not_due := orphan } tick
       · apply calmOut
-        change TcpLayerTopTimersTickCalm.TickCalm r s.clock
-        exact ⟨tw, fun _ => ⟨noIdle.1, noIdle.2, retransmit⟩⟩
+        exact TcpLayerTopTimersTickCalm.TickCalm.withNow (row := r)
+          ⟨tw, (fun _ => ⟨noIdle.1, noIdle.2, retransmit⟩), orphan⟩ _
 
 /-- `RowsInvPlus` upgrade of `offer_after_tick_records`. -/
 theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
@@ -530,6 +451,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (present : SlotSome mem s i r)
     (wake : r.timers.wake.val ≤ s.clock.val ∧ TcpLayerTier1.offerWakeActive r = true)
     (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key) :
     ∃ ticked planned back,
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
@@ -542,11 +464,11 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
     rows.1 notBefore dueBefore present
   have wakeCases := TcpLayerTopTimersProgress.offerWakeDue_cases wake.1 wake.2
   have due : TcpLayerTopTimersTickEarly.TickDue r s.clock :=
-    wakeCases.imp id (fun h => ⟨h.1, Or.inr h.2⟩)
+    wakeCases.imp id Or.inr
   obtain ⟨_, _, _, ticked, native, read, tick, _⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present due
   obtain ⟨out, records⟩ :=
-    tick_row_due_records_plus rel reads rows notBefore dueBefore present tick due deferred
+    tick_row_due_records_plus rel reads rows notBefore dueBefore present tick due arming deferred
   obtain ⟨_, _, _, _, tickFrame, _, planned, plannedSlot, _, _⟩ := out
   have ⟨_, _, _, observed⟩ := plannedSlot
   obtain ⟨_, back, again, mutable⟩ := laws.rows.1 ticked.rows i
@@ -554,7 +476,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
   cases ok_inj again
   exact ⟨ticked, planned, back,
     TcpLayerTopTimersProgress.offer_after_tick_of_row_tick mem read
-      (wakeCases.imp id And.right) ready native
+      wakeCases ready native
       tick mutable, plannedSlot, mutable, tickFrame, records⟩
 
 /-- `RowsInvPlus` upgrade of `offer_due_records`. -/
@@ -569,6 +491,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (wake : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (arming : OrphanDeadlineRead (cs (slotRecordId i row)) row)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config key) :
     let eff := effNow s now
     let t := (tcpHostForm config.receive_bytes key).clock l now
@@ -615,7 +538,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     exact ⟨count, counted, inside, selected⟩
   obtain ⟨ticked, planned, planBack, tail, slot, writer, frame, records⟩ :=
     offer_after_tick_records_plus (now := now) clockedRel clockedReads clockedRows clockedNotBefore
-      clockedDue clockedSlot (by rw [clockSame]; exact wake) ready deferred
+      clockedDue clockedSlot (by rw [clockSame]; exact wake) ready arming deferred
   obtain ⟨_, writtenBack, rowRead, rowWrite⟩ := laws.rows.1 written.rows i
   rw [sameRead i, selected] at rowRead
   cases ok_inj rowRead
@@ -675,7 +598,7 @@ theorem dueOfferPlus_of_plus_inputs
   intro s cs l h i row back now rel reads rows notBefore due slot mutable hDue hDef
   obtain ⟨ticked, planned, planBack, hCall, hSlot, hMut, hFrame, hRecords, hAtClk, hOnClk⟩ :=
     offer_due_records_plus now rel reads rows notBefore due slot mutable hDue hDef
-      tickDeferred
+      (rows.2 i row slot).orphan_deadline tickDeferred
   obtain ⟨esTick, hRel, hAtTick, _, cs', hReads', hRows', hNb', hDue', _, hOnTick⟩ := hRecords
   have hClock : ticked.clock = effNow s now := by
     simpa only using hFrame.clock

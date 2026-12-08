@@ -853,7 +853,8 @@ private theorem endpoint_snoc_close_early_core
   · exact timestampOfferOk_snoc (fun _ _ h => absurd h (hne_sent _ _))
       (fun _ _ h => absurd h (hne_recv _ _)) hTsOffer
   · exact hChallenge.snoc_nonReceive hne_recv
-  · exact hIsn.snoc_nonSend hne_sent
+  · exact ⟨hIsn.1.snoc_nonSend hne_sent,
+      hIsn.2.snoc (by rcases he_kind with rfl | rfl | rfl <;> intro _ same <;> cases same)⟩
 
 private theorem noPending_other_snoc {M : Type}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {e : Entry M}

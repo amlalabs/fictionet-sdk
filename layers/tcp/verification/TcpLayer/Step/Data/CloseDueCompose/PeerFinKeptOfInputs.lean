@@ -184,16 +184,12 @@ theorem peerFinKept_of_inputs
     by_cases hgt : now1 > row.now
     · simp only [hgt, ↓reduceIte]; exact Nat.le_refl _
     · simp only [hgt, ↓reduceIte]; exact hleA
-  have htwA : row.incarnation.tw_at_far = false :=
-    (hNbA.time_wait_only i row hslot (open_ne openRow).2.1).2
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
       now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
   have hopen1 : IsOpenDataState cT0.state := by rw [curState]; exact openRow
   have h4t1 : HasFourTuple cT0.state := open_four hopen1
-  have htw1 : cT0.incarnation.tw_at_far = false :=
-    (nb1.time_wait_only i cT0 curSlot (open_ne hopen1).2.1).2
   have ⟨hnow1, hends1, hrowTick1⟩ :
       cT0.now = now1 ∧ cT0.ends = row.ends ∧
       TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -234,7 +230,7 @@ theorem peerFinKept_of_inputs
       have hfixed := tick_fixed_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst cT now1 prem1 hopen1 hnow1' hset1 hka1
-      exact ⟨hnow1', hendsT, rowTick_of_tickRun_fixed _ _ _ _ cT now1 hnow1' htw1 hfixed⟩
+      exact ⟨hnow1', hendsT, rowTick_of_tickRun_fixed _ _ _ _ cT now1 hnow1' hfixed⟩
     · let rowNow : conn.Conn Bf Rn := { row with now := if now1 > row.now then now1 else row.now }
       have hrun : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -242,9 +238,13 @@ theorem peerFinKept_of_inputs
         unfold TickRun
         have hnot : ¬ ((row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val) ∨
             (now1 = seq.FAR ∧ row.incarnation.tw_at_far = true)) := by
-          rintro (h0 | ⟨-, h0⟩)
+          rintro (h0 | ⟨far, _⟩)
           · exact hdue h0
-          · rw [htwA] at h0; cases h0
+          · have bound : now1.val < seq.FAR.val := by
+              change (effNow start now).val < seq.FAR.val
+              rw [effNow_val]
+              exact relS.clock_inv.call_max_lt_far now
+            exact Nat.lt_irrefl _ (far ▸ bound)
         simp only [hnot, ↓reduceIte]; rfl
       have htickC := tick_row_for_take_spec mem (stepped start now) i now1 row rowNow backC hmutC hrun
       obtain ⟨-, hafter⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj (htick.symm.trans htickC))
@@ -474,7 +474,7 @@ theorem peerFinKept_of_inputs
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1
       (challengeCountOk L1 _ cT0 inc hmatch) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow1] at hchallenge
     have hwf := rows1.slot_wf i cT0 curSlot
@@ -523,7 +523,7 @@ theorem peerFinKept_of_inputs
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1
       (challengeCountOk L1 _ cT0 inc hmatch) (fun ht => (hthrottle ht).2.2)
     rw [hnow1] at hchallenge
     have hon_of : cT0.agreed.stamps = conn.Stamps.On →

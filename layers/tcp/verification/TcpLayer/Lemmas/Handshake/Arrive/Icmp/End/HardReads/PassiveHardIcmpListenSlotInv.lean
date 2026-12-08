@@ -785,7 +785,7 @@ theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
   have sack := old.slot_wf.sack_board
   rw [shape] at deferred noReport noAdvice cold ⊢
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed_of_challenge_count
-    old tuple rfl old.row_now_le noReport noAdvice cold rfl rfl rfl rfl
+    old (old.slot_wf.connected tuple).window_limit rfl old.row_now_le noReport noAdvice cold rfl rfl rfl rfl
     (TcpLayerTopTimersTickCloseRow.ringWf_cleared recvWf)
     (TcpLayerTopTimersTickCloseRow.ringWf_cleared sendWf) sack
     (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) rfl rfl rfl (Nat.zero_le _)

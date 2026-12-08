@@ -192,7 +192,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
       first | rfl | assumption)
     (hresend : row'.incarnation.resend = row.incarnation.resend := by first | rfl | assumption)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
+    (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
+    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -544,7 +545,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
           | simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstate, hends,
               hbound, hsend, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrcold, hscold, hagreed,
               hnagle, hretrans, hut_ms, hka_ms, htos, hhop, hopened, hreopen, hcong, hcc, hkarn,
-              htimers, hrtt, hidle, hprobes, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,
+              htimers, hrtt, hidle, hprobes, horphaned, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,
               hout_since, hoffer_ts, hecn_en, hhas_rxw, hlast_rxw, hresend, and_self])
       ⟨hecn_cwr, hecn_red, hecn_hold⟩ hts_sync' hece_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
@@ -843,7 +844,9 @@ theorem arrive_nonProcess_step_rel_of_tcb
       · exact hNB.time_wait_exact i r0 inc0 hact0 htw
     · intro i r0 hs' hne_tw
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩
-      · subst i; subst r0; rw [htimers, htw_at_far]; exact hNB.time_wait_only at_ row hslot hnot_tw
+      · subst i; subst r0
+        rw [htimers, htw_at_far]
+        exact hNB.time_wait_only at_ row hslot (by simpa only [ClosingTimerInactive, hstate, horphaned] using hne_tw)
       · exact hNB.time_wait_only i r0 hs hne_tw
     · intro i r0 hs' hut_ne
       rcases hslot_rel i r0 hs' with ⟨hi_eq, hr_eq⟩ | ⟨_, hs⟩

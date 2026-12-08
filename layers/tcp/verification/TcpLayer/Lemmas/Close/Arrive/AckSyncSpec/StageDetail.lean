@@ -146,19 +146,7 @@ theorem accept_ack_stage_detail_spec
          | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
          | _ => false
        (finAcked = false → step = .Go ∧ c' = r) ∧
-       (finAcked = true → c.state = .FinWait1 → step = .Go ∧
-         (r.idle = .Off → c' = { r with incarnation.state := .FinWait2, changed := true }) ∧
-         (r.idle = .On → ∃ idl w : U64,
-           c' = { r with
-             incarnation.state := .FinWait2, changed := true,
-             incarnation.timers := { r.incarnation.timers with idle := idl, wake := w },
-             incarnation.keep_alive_at := keepAliveVal { r with incarnation.state := .FinWait2 },
-             incarnation.user_timeout_at := userTimeoutVal { r with incarnation.state := .FinWait2 } } ∧
-           idl.val = min (keepAliveVal { r with incarnation.state := .FinWait2 }).val
-             (userTimeoutVal { r with incarnation.state := .FinWait2 }).val ∧
-           w.val = min r.incarnation.timers.retransmit.val
-             (min r.incarnation.timers.ack.val (min r.incarnation.timers.time_wait.val
-               (min r.incarnation.timers.persist.val idl.val))))) ∧
+       (finAcked = true → c.state = .FinWait1 → AfterAckFinWait1 r step c') ∧
        (finAcked = true → c.state = .Closing → step = .Go ∧
          ∃ tm : conn.Timers,
            c' = { r with
@@ -264,19 +252,7 @@ theorem arrive_ack_with_stage_detail_spec
          | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
          | _ => false
        (finAcked = false → step = .Go ∧ c' = r) ∧
-       (finAcked = true → c.state = .FinWait1 → step = .Go ∧
-         (r.idle = .Off → c' = { r with incarnation.state := .FinWait2, changed := true }) ∧
-         (r.idle = .On → ∃ idl w : U64,
-           c' = { r with
-             incarnation.state := .FinWait2, changed := true,
-             incarnation.timers := { r.incarnation.timers with idle := idl, wake := w },
-             incarnation.keep_alive_at := keepAliveVal { r with incarnation.state := .FinWait2 },
-             incarnation.user_timeout_at := userTimeoutVal { r with incarnation.state := .FinWait2 } } ∧
-           idl.val = min (keepAliveVal { r with incarnation.state := .FinWait2 }).val
-             (userTimeoutVal { r with incarnation.state := .FinWait2 }).val ∧
-           w.val = min r.incarnation.timers.retransmit.val
-             (min r.incarnation.timers.ack.val (min r.incarnation.timers.time_wait.val
-               (min r.incarnation.timers.persist.val idl.val))))) ∧
+       (finAcked = true → c.state = .FinWait1 → AfterAckFinWait1 r step c') ∧
        (finAcked = true → c.state = .Closing → step = .Go ∧
          ∃ tm : conn.Timers,
            c' = { r with

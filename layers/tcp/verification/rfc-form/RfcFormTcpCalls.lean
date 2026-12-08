@@ -824,7 +824,9 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
                timeWait c.agreed (proj (entries evs)) = true ∨
                (earliestRtoPosition c.agreed (entries evs)).isSome = true ∨
                ((userTimeoutNow (entries evs)).isSome = true ∧
-                (keepAliveNow cfg (entries evs)).1 = true))))
+                (keepAliveNow cfg (entries evs)).1 = true) ∨
+               (finWait2 c.agreed (proj (entries evs)) = true ∧
+                ∃ t, Entry.user t .release ∈ entries evs))))
     | _ => False
 
 /-! ## Bridge theorems back to `HostForm.form` -/

@@ -203,7 +203,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     hrows.live_no_close_report at_ row hslot (by rw [hlis]; intro hc; cases hc)
   have hftw_f : row.reopen.from_tw = false := listen_from_tw_false hrows hslot hlis
   have htw_at_f : row.incarnation.tw_at_far = false :=
-    (hnb.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
+    (hnb.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hlis])).2
   have idlePolicy : row'.idle = conn.Idle.Off ↔
       row'.keep_alive_ms = seq.FAR ∧ row'.user_timeout_ms = seq.FAR := by
     rw [hid_eq, hka_eq, hut_eq]

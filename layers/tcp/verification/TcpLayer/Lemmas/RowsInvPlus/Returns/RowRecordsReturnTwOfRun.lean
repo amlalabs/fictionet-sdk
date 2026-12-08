@@ -120,7 +120,8 @@ theorem lastRecords_resumed {row row' : conn.Conn Bf Rn} {L L' : List (Inc Msg)}
       SavedEst row L → RowRecords (runsLaw laws) row' (resumedNext prev inc)) :
     LastRecords (runsLaw laws) row L → LastRecords (runsLaw laws) row' L' := by
   intro old
-  refine ⟨fun inc0 last0 => ?_, SavedEst.of_not_synReceived (by rw [tw]; exact fun h => nomatch h)⟩
+  refine ⟨fun inc0 last0 => ?_, SavedEst.of_not_synReceived (by rw [tw]; exact fun h => nomatch h),
+    .of_noClosingTimer (Or.inl (by rw [tw]; exact conn.State.noConfusion))⟩
   obtain ⟨pre, prev, inc, hL, hL'⟩ := last
   rw [hL'] at last0
   obtain rfl := Option.some.inj last0

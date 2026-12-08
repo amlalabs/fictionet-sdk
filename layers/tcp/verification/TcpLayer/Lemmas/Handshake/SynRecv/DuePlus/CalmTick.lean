@@ -200,6 +200,7 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
     · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact hle_now
   exact old.of_kept (ReopenKept.of_same hst hreop (now := nowLe))
     (fun _ _ r => rowRecords_synRecv_calm_tick r hsr hle_now hk hack_s hrow1 hpt)
+    (fun _ => OrphanDeadlineRead.of_noClosingTimer (Or.inl (by rw [hst, hsr]; exact conn.State.noConfusion)))
 
 #print axioms rowRecords_synRecv_calm_tick
 

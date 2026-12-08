@@ -219,7 +219,10 @@ theorem endpointFinished_openActive_reclaimed {M : Type}
     · refine ⟨fun i t0 r hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
         ⟨fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi,
           fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi⟩,
-        fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi, ?_⟩
+        fun i x m hi => by match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi, ?_, ?_⟩
+      swap
+      · intro i t hi
+        match i with | 0 | 1 | 2 | _ + 3 => simp [tr] at hi
       intro _ pe hpe
       simp only [tr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at hpe
       rcases hpe with h | h | h <;> (rw [h]; trivial)

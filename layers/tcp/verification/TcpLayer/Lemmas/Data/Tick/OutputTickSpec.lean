@@ -450,9 +450,9 @@ theorem output_tick_spec {B E : Type}
     · have : ¬ c.now.val < now.val := h
       simp only [h, ↓reduceIte]; omega
   obtain ⟨tw_due, htw_due⟩ := conn_time_wait_due_ok bR bM eR eM (TcpEffect.tickClocked c now) now
-  obtain ⟨wake, hwake⟩ := TcpLayerTier1.reached_ok c.incarnation.timers.wake now
   cases tw_due with
   | true =>
+    obtain ⟨wake, hwake⟩ := TcpLayerTier1.reached_ok c.incarnation.timers.wake now
     obtain ⟨c', hc', hc'eq, -⟩ := arrive_close_row_spec bR bM eR eM (TcpEffect.tickTwCloseRow c now)
     have hrun : output.Conn.tick bR bM eR eM c now = ok c' :=
       TcpEffect.tick_of_run bR bM eR eM (.time_wait_close htw_due hwake hc')
@@ -461,7 +461,7 @@ theorem output_tick_spec {B E : Type}
       by rw [hc'eq]; exact hrtt_cfg, by rw [hc'eq]; exact hrtt_b,
       by rw [hc'eq], by rw [hc'eq], by rw [hc'eq]; exact hnow'v, Or.inl (by rw [hc'eq])⟩
   | false =>
-    cases wake with
+    cases hwake : TcpEffect.tickWakeDue c now with
     | false =>
       have hrun : output.Conn.tick bR bM eR eM c now = ok (TcpEffect.tickClocked c now) :=
         TcpEffect.tick_of_run bR bM eR eM (.quiet htw_due hwake)
@@ -470,105 +470,89 @@ theorem output_tick_spec {B E : Type}
         Or.inr ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun h => h, fun h => h,
           rfl, fun h => h, rfl, rfl⟩⟩
     | true =>
-      obtain ⟨closed, c1, hidle, hcl_t, hcl_f⟩ :=
-        alive_idle_due_spec lwB lwE (TcpEffect.tickOwedRow c now) now hwf_tx hwf_rx
-      cases closed with
+      cases hfw2 : TcpEffect.isFinWait2Due c now with
       | true =>
-        have hrun : output.Conn.tick bR bM eR eM c now = ok c1 :=
-          TcpEffect.tick_of_run bR bM eR eM (.idle_closed htw_due hwake hidle)
-        have hst1 := (hcl_t rfl).state_closed
-        have htx1 := (hcl_t rfl).send_wf
-        have hrx1 := (hcl_t rfl).recv_wf
-        have htxst1 := (hcl_t rfl).send_storage
-        have hrxst1 := (hcl_t rfl).recv_storage
-        have he1 := (hcl_t rfl).early_rows
-        have hs1 := (hcl_t rfl).sacked_rows
-        have hrtt_c1 := (hcl_t rfl).rtt_config
-        have hrtt_b1 := (hcl_t rfl).rtt
-        have hgen1 := (hcl_t rfl).generation
-        have hends1 := (hcl_t rfl).ends
-        have hnow1 := (hcl_t rfl).now
-        exact ⟨c1, hrun, htx1, hrx1, htxst1, hrxst1, he1, hs1,
-          by rw [hrtt_c1]; exact hrtt_cfg, by rw [hrtt_b1]; exact hrtt_b,
-          hgen1, hends1, by rw [hnow1]; exact hnow'v, Or.inl hst1⟩
+        obtain ⟨c', discard, frame, _⟩ := discard_and_close_spec (eR := eR) (eM := eM)
+          lwB (TcpEffect.tickOwedRow c now) hwf_tx hwf_rx
+        exact ⟨c', TcpEffect.tick_of_run bR bM eR eM (.fin_wait_2_deleted htw_due hwake hfw2 discard),
+          frame.send_wf, frame.recv_wf, frame.send_storage, frame.recv_storage, frame.early_rows,
+          frame.sacked_rows, by rw [frame.rtt_config]; exact hrtt_cfg,
+          by rw [frame.rtt]; exact hrtt_b, frame.generation, frame.ends,
+          (congrArg UScalar.val frame.now).trans hnow'v, Or.inl frame.state_closed⟩
       | false =>
-        have hc1eq := (hcl_f rfl).row_eq
-        have hc1_da := (hcl_f rfl).delayed_ack
-        have hc1_tw := (hcl_f rfl).time_wait
-        have retrans_step : ∃ c2, TcpEffect.TickRetransRun bR bM eR eM c1 now c2 ∧
-            RingWf lwB c2.send_buffer ∧ RingWf lwB c2.recv_buffer ∧
-            c2.send_buffer.storage = c.send_buffer.storage ∧
-            c2.recv_buffer.storage = c.recv_buffer.storage ∧
-            c2.early.rows = c.early.rows ∧
-            c2.sacked.rows = c.sacked.rows ∧
-            (RttProofs.config c2.incarnation.rtt_config).Valid ∧
-            (RttProofs.tcp c2.incarnation.rtt).Bounded ∧
-            c2.generation = c.generation ∧ c2.incarnation.ends = c.incarnation.ends ∧
-            c2.now.val = max now.val c.now.val ∧
-            (c2.incarnation.state = .Closed ∨
-              (c2.incarnation.state = c.incarnation.state ∧
-               c2.incarnation.send.iss = c.incarnation.send.iss ∧
-               c2.incarnation.send.una = c.incarnation.send.una ∧
-               c2.incarnation.send.max = c.incarnation.send.max ∧
-               c2.incarnation.send.window = c.incarnation.send.window ∧
-               c2.send_buffer = c.send_buffer ∧ c2.incarnation.send.fin = c.incarnation.send.fin ∧
-               c2.incarnation.recv = c.incarnation.recv ∧
-               c2.recv_buffer = c.recv_buffer ∧ c2.early = c.early ∧
-               c2.incarnation.agreed = c.incarnation.agreed ∧ c2.reset = c.reset ∧
-               c2.owes = true ∧
-               (c.incarnation.ack_owed = true → c2.incarnation.ack_owed = true) ∧
-               (c2.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-                 (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-               (c.reports.pending = true → c2.reports.pending = true) ∧
-               c2.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
-               c2.incarnation.timers.time_wait = c.incarnation.timers.time_wait)) := by
-          obtain ⟨b2, hb2⟩ := TcpLayerTier1.reached_ok c1.incarnation.timers.retransmit now
-          cases b2 with
-          | false =>
-            exact ⟨c1, .not_due hb2, by rw [hc1eq]; exact hwf_tx, by rw [hc1eq]; exact hwf_rx,
-              by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-              by rw [hc1eq]; exact hrtt_cfg, by rw [hc1eq]; exact hrtt_b,
-              by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]; exact hnow'v,
-              Or.inr ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-                by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
-                by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], fun h => hc1_da.owed_mono h,
-                by rw [hc1eq], fun h => by rw [hc1eq]; exact h, by rw [hc1eq], hc1_tw⟩⟩
-          | true =>
-            by_cases hecn :
-                ((c1.incarnation.send.max = c1.incarnation.send.una) &&
-                  c1.incarnation.ecn.timer_hold) = true
-            · cases hfh : c1.incarnation.retrans.first_handoff with
-              | None =>
-                have hde := TcpLayerTier1.eceDataEnd_read c1.incarnation.send
-                obtain ⟨c2, hrefresh, hc2eq, hdef2⟩ := refresh_cold_mask_spec bR bM eR eM
-                  (TcpEffect.tickEcnReleased c1 seq.FAR (TcpLayerTier1.eceDataEnd c1.incarnation.send))
-                exact ⟨c2, .ecn_hold_none hb2 hecn hfh hde hrefresh,
-                  by rw [hc2eq, hc1eq]; exact hwf_tx, by rw [hc2eq, hc1eq]; exact hwf_rx,
-                  by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                  by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hrtt_cfg,
-                  by rw [hc2eq, hc1eq]; exact hrtt_b, by rw [hc2eq, hc1eq],
-                  by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hnow'v,
-                  Or.inr ⟨by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                    by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                    by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                    by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
-                    by rw [hc2eq, hc1eq], fun h => by rw [hc2eq]; exact hc1_da.owed_mono h,
-                    hdef2.trans (by rw [hc1eq]),
-                    fun h => by rw [hc2eq, hc1eq]; exact h, by rw [hc2eq, hc1eq],
-                    by rw [hc2eq]; exact hc1_tw⟩⟩
-              | Deferred =>
-                obtain ⟨rto, hrto⟩ : ∃ rto,
-                    conn.Conn.rto_ms bR bM eR eM (TcpEffect.tickEcnUnhold c1) = ok rto :=
-                  ⟨_, TcpEffect.rto_ms_eq bR bM eR eM _⟩
-                obtain ⟨retryDue, hretry⟩ := TcpLayerTier1.reached_ok
-                  (core.num.U64.saturating_add c1.incarnation.retrans.retry_since rto) now
-                cases retryDue with
-                | false =>
+        obtain ⟨closed, c1, hidle, hcl_t, hcl_f⟩ :=
+          alive_idle_due_spec lwB lwE (TcpEffect.tickOwedRow c now) now hwf_tx hwf_rx
+        cases closed with
+        | true =>
+          have hrun : output.Conn.tick bR bM eR eM c now = ok c1 :=
+            TcpEffect.tick_of_run bR bM eR eM (.idle_closed htw_due hwake hfw2 hidle)
+          have hst1 := (hcl_t rfl).state_closed
+          have htx1 := (hcl_t rfl).send_wf
+          have hrx1 := (hcl_t rfl).recv_wf
+          have htxst1 := (hcl_t rfl).send_storage
+          have hrxst1 := (hcl_t rfl).recv_storage
+          have he1 := (hcl_t rfl).early_rows
+          have hs1 := (hcl_t rfl).sacked_rows
+          have hrtt_c1 := (hcl_t rfl).rtt_config
+          have hrtt_b1 := (hcl_t rfl).rtt
+          have hgen1 := (hcl_t rfl).generation
+          have hends1 := (hcl_t rfl).ends
+          have hnow1 := (hcl_t rfl).now
+          exact ⟨c1, hrun, htx1, hrx1, htxst1, hrxst1, he1, hs1,
+            by rw [hrtt_c1]; exact hrtt_cfg, by rw [hrtt_b1]; exact hrtt_b,
+            hgen1, hends1, by rw [hnow1]; exact hnow'v, Or.inl hst1⟩
+        | false =>
+          have hc1eq := (hcl_f rfl).row_eq
+          have hc1_da := (hcl_f rfl).delayed_ack
+          have hc1_tw := (hcl_f rfl).time_wait
+          have retrans_step : ∃ c2, TcpEffect.TickRetransRun bR bM eR eM c1 now c2 ∧
+              RingWf lwB c2.send_buffer ∧ RingWf lwB c2.recv_buffer ∧
+              c2.send_buffer.storage = c.send_buffer.storage ∧
+              c2.recv_buffer.storage = c.recv_buffer.storage ∧
+              c2.early.rows = c.early.rows ∧
+              c2.sacked.rows = c.sacked.rows ∧
+              (RttProofs.config c2.incarnation.rtt_config).Valid ∧
+              (RttProofs.tcp c2.incarnation.rtt).Bounded ∧
+              c2.generation = c.generation ∧ c2.incarnation.ends = c.incarnation.ends ∧
+              c2.now.val = max now.val c.now.val ∧
+              (c2.incarnation.state = .Closed ∨
+                (c2.incarnation.state = c.incarnation.state ∧
+                 c2.incarnation.send.iss = c.incarnation.send.iss ∧
+                 c2.incarnation.send.una = c.incarnation.send.una ∧
+                 c2.incarnation.send.max = c.incarnation.send.max ∧
+                 c2.incarnation.send.window = c.incarnation.send.window ∧
+                 c2.send_buffer = c.send_buffer ∧ c2.incarnation.send.fin = c.incarnation.send.fin ∧
+                 c2.incarnation.recv = c.incarnation.recv ∧
+                 c2.recv_buffer = c.recv_buffer ∧ c2.early = c.early ∧
+                 c2.incarnation.agreed = c.incarnation.agreed ∧ c2.reset = c.reset ∧
+                 c2.owes = true ∧
+                 (c.incarnation.ack_owed = true → c2.incarnation.ack_owed = true) ∧
+                 (c2.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
+                   (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
+                 (c.reports.pending = true → c2.reports.pending = true) ∧
+                 c2.incarnation.congestion.mss = c.incarnation.congestion.mss ∧
+                 c2.incarnation.timers.time_wait = c.incarnation.timers.time_wait)) := by
+            obtain ⟨b2, hb2⟩ := TcpLayerTier1.reached_ok c1.incarnation.timers.retransmit now
+            cases b2 with
+            | false =>
+              exact ⟨c1, .not_due hb2, by rw [hc1eq]; exact hwf_tx, by rw [hc1eq]; exact hwf_rx,
+                by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
+                by rw [hc1eq]; exact hrtt_cfg, by rw [hc1eq]; exact hrtt_b,
+                by rw [hc1eq], by rw [hc1eq], by rw [hc1eq]; exact hnow'v,
+                Or.inr ⟨by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
+                  by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], by rw [hc1eq],
+                  by rw [hc1eq], by rw [hc1eq], by rw [hc1eq], fun h => hc1_da.owed_mono h,
+                  by rw [hc1eq], fun h => by rw [hc1eq]; exact h, by rw [hc1eq], hc1_tw⟩⟩
+            | true =>
+              by_cases hecn :
+                  ((c1.incarnation.send.max = c1.incarnation.send.una) &&
+                    c1.incarnation.ecn.timer_hold) = true
+              · cases hfh : c1.incarnation.retrans.first_handoff with
+                | None =>
+                  have hde := TcpLayerTier1.eceDataEnd_read c1.incarnation.send
                   obtain ⟨c2, hrefresh, hc2eq, hdef2⟩ := refresh_cold_mask_spec bR bM eR eM
-                    (TcpEffect.tickEcnReleased c1
-                      (core.num.U64.saturating_add c1.incarnation.retrans.retry_since rto)
-                      c1.incarnation.ecn.reduced_until)
-                  exact ⟨c2, .ecn_hold_deferred_wait hb2 hecn hfh hrto hretry hrefresh,
+                    (TcpEffect.tickEcnReleased c1 seq.FAR (TcpLayerTier1.eceDataEnd c1.incarnation.send))
+                  exact ⟨c2, .ecn_hold_none hb2 hecn hfh hde hrefresh,
                     by rw [hc2eq, hc1eq]; exact hwf_tx, by rw [hc2eq, hc1eq]; exact hwf_rx,
                     by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
                     by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hrtt_cfg,
@@ -582,84 +566,110 @@ theorem output_tick_spec {B E : Type}
                       hdef2.trans (by rw [hc1eq]),
                       fun h => by rw [hc2eq, hc1eq]; exact h, by rw [hc2eq, hc1eq],
                       by rw [hc2eq]; exact hc1_tw⟩⟩
-                | true =>
-                  have hde := TcpLayerTier1.eceDataEnd_read c1.incarnation.send
-                  obtain ⟨self3, hrefresh, hs3eq, hdef3⟩ := refresh_cold_mask_spec bR bM eR eM
-                    (TcpEffect.tickEcnReleased c1
-                      (core.num.U64.saturating_add c1.incarnation.retrans.retry_since rto)
-                      (TcpLayerTier1.eceDataEnd c1.incarnation.send))
-                  obtain ⟨c2, hto, htx2, hrx2, htxst, hrxst, hest, hsst, -, -, hrtt_c2, hrtt_b2,
-                    hgen2, hends2, hnow2, hdisj⟩ := output_retransmit_timeout_guarded_spec lwB lwE self3 now
-                      (by rw [hs3eq, hc1eq]; exact hne_synr)
-                      (by rw [hs3eq, hc1eq]; exact hwf_tx) (by rw [hs3eq, hc1eq]; exact hwf_rx)
-                      (by rw [hs3eq, hc1eq]; exact hmss) (by rw [hs3eq, hc1eq]; exact hrtt_cfg)
-                      (by rw [hs3eq, hc1eq]; exact hrtt_b)
-                  refine ⟨c2, .ecn_hold_deferred_due hb2 hecn hfh hrto hretry hde hrefresh hto,
-                    htx2, hrx2, by rw [htxst, hs3eq, hc1eq], by rw [hrxst, hs3eq, hc1eq],
-                    by rw [hest, hs3eq, hc1eq], by rw [hsst, hs3eq, hc1eq], hrtt_c2, hrtt_b2,
-                    by rw [hgen2, hs3eq, hc1eq], by rw [hends2, hs3eq, hc1eq],
-                    by rw [hnow2, hs3eq, hc1eq]; exact hnow'v, ?_⟩
-                  rcases hdisj with ⟨hcl2, -, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, -, hbuf2, hfin2,
-                    hrecv2, hrb2, hear2, hag2, howes2, hack2, hrst2, -, -, -, -, -, -, -, -, hdef2, hrep2,
-                    hm2, -, -, -, -, htw2, -, -⟩
-                  · exact Or.inl hcl2
-                  · exact Or.inr ⟨by rw [hst2, hs3eq, hc1eq], by rw [hiss2, hs3eq, hc1eq],
-                      by rw [huna2, hs3eq, hc1eq], by rw [hmax2, hs3eq, hc1eq],
-                      by rw [hwin2, hs3eq, hc1eq], by rw [hbuf2, hs3eq, hc1eq],
-                      by rw [hfin2, hs3eq, hc1eq], by rw [hrecv2, hs3eq, hc1eq],
-                      by rw [hrb2, hs3eq, hc1eq], by rw [hear2, hs3eq, hc1eq],
-                      by rw [hag2, hs3eq, hc1eq], by rw [hrst2, hs3eq, hc1eq],
-                      by rw [howes2, hs3eq, hc1eq],
-                      fun h => hack2.owed_mono (by rw [hs3eq]; exact hc1_da.owed_mono h),
-                      by rw [hdef2]; exact hdef3.trans (by rw [hc1eq]),
-                      fun h => hrep2 (by rw [hs3eq, hc1eq]; exact h), by rw [hm2, hs3eq, hc1eq],
-                      by rw [htw2, hs3eq]; exact hc1_tw⟩
-            · have hecn_f := Bool.eq_false_iff.mpr hecn
-              obtain ⟨c2, hto, htx2, hrx2, htxst, hrxst, hest, hsst, -, -, hrtt_c2, hrtt_b2,
-                hgen2, hends2, hnow2, hdisj⟩ := output_retransmit_timeout_guarded_spec lwB lwE c1 now
-                  (by rw [hc1eq]; exact hne_synr)
-                  (by rw [hc1eq]; exact hwf_tx) (by rw [hc1eq]; exact hwf_rx)
-                  (by rw [hc1eq]; exact hmss) (by rw [hc1eq]; exact hrtt_cfg)
-                  (by rw [hc1eq]; exact hrtt_b)
-              refine ⟨c2, .timeout hb2 hecn_f hto,
-                htx2, hrx2, by rw [htxst, hc1eq], by rw [hrxst, hc1eq],
-                by rw [hest, hc1eq], by rw [hsst, hc1eq], hrtt_c2, hrtt_b2,
-                by rw [hgen2, hc1eq], by rw [hends2, hc1eq], by rw [hnow2, hc1eq]; exact hnow'v, ?_⟩
-              rcases hdisj with ⟨hcl2, -, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, -, hbuf2, hfin2,
-                hrecv2, hrb2, hear2, hag2, howes2, hack2, hrst2, -, -, -, -, -, -, -, -, hdef2, hrep2,
-                hm2, -, -, -, -, htw2, -, -⟩
-              · exact Or.inl hcl2
-              · exact Or.inr ⟨by rw [hst2, hc1eq], by rw [hiss2, hc1eq], by rw [huna2, hc1eq],
-                  by rw [hmax2, hc1eq], by rw [hwin2, hc1eq], by rw [hbuf2, hc1eq], by rw [hfin2, hc1eq],
-                  by rw [hrecv2, hc1eq], by rw [hrb2, hc1eq], by rw [hear2, hc1eq],
-                  by rw [hag2, hc1eq], by rw [hrst2, hc1eq], by rw [howes2, hc1eq],
-                  fun h => hack2.owed_mono (hc1_da.owed_mono h), by rw [hdef2, hc1eq],
-                  fun h => hrep2 (by rw [hc1eq]; exact h), by rw [hm2, hc1eq], by rw [htw2, hc1_tw]⟩
-        obtain ⟨c2, hretrans, htx2, hrx2, htxst, hrxst, hest, hsst, hrtt_c2, hrtt_b2,
-          hgen2, hends2, hnow2, hdisj⟩ := retrans_step
-        obtain ⟨ackDue, hack⟩ := TcpLayerTier1.reached_ok c2.incarnation.timers.ack now
-        obtain ⟨persistDue, hpersist⟩ := TcpLayerTier1.reached_ok c2.incarnation.timers.persist now
-        obtain ⟨uns2, huns2⟩ := conn_unsent_ok bR bM eR eM (TcpEffect.tickAcked c2 ackDue)
-        obtain ⟨t', ht'⟩ : ∃ t', conn.Timers.settle
-            { c2.incarnation.timers with
-              persist := TcpEffect.tickPersistTimer c2 persistDue uns2,
-              ack := TcpEffect.tickAckTimer c2 ackDue } = ok t' :=
-          ⟨_, TcpEffect.settle_eq _⟩
-        obtain ⟨ht'eq, -⟩ := TcpEffect.settle_wake _ _ ht'
-        have hrun : output.Conn.tick bR bM eR eM c now = ok (TcpEffect.tickTailRow c2 ackDue t') :=
-          TcpEffect.tick_of_run bR bM eR eM
-            (.timers htw_due hwake hidle hretrans (.mk hack hpersist huns2 ht'))
-        have hack_owed : c2.incarnation.ack_owed = true →
-            TcpEffect.tickAckOwed c2 ackDue = true := by
-          unfold TcpEffect.tickAckOwed
-          cases ackDue <;> simp
-        refine ⟨TcpEffect.tickTailRow c2 ackDue t', hrun, htx2, hrx2, htxst, hrxst, hest, hsst,
-          hrtt_c2, hrtt_b2, hgen2, hends2, hnow2, ?_⟩
-        rcases hdisj with hcl2 | ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hrb2, hear2,
-          hag2, hrst2, howes2, hack2, hdef2, hrep2, hm2, htw2⟩
-        · exact Or.inl hcl2
-        · exact Or.inr ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hrb2, hear2, hag2, hrst2,
-            fun _ => howes2, fun h => hack_owed (hack2 h), hdef2, hrep2, hm2, by rw [ht'eq]; exact htw2⟩
+                | Deferred =>
+                  obtain ⟨rto, hrto⟩ : ∃ rto,
+                      conn.Conn.rto_ms bR bM eR eM (TcpEffect.tickEcnUnhold c1) = ok rto :=
+                    ⟨_, TcpEffect.rto_ms_eq bR bM eR eM _⟩
+                  obtain ⟨retryDue, hretry⟩ := TcpLayerTier1.reached_ok
+                    (core.num.U64.saturating_add c1.incarnation.retrans.retry_since rto) now
+                  cases retryDue with
+                  | false =>
+                    obtain ⟨c2, hrefresh, hc2eq, hdef2⟩ := refresh_cold_mask_spec bR bM eR eM
+                      (TcpEffect.tickEcnReleased c1
+                        (core.num.U64.saturating_add c1.incarnation.retrans.retry_since rto)
+                        c1.incarnation.ecn.reduced_until)
+                    exact ⟨c2, .ecn_hold_deferred_wait hb2 hecn hfh hrto hretry hrefresh,
+                      by rw [hc2eq, hc1eq]; exact hwf_tx, by rw [hc2eq, hc1eq]; exact hwf_rx,
+                      by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                      by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hrtt_cfg,
+                      by rw [hc2eq, hc1eq]; exact hrtt_b, by rw [hc2eq, hc1eq],
+                      by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq]; exact hnow'v,
+                      Or.inr ⟨by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                        by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                        by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                        by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq], by rw [hc2eq, hc1eq],
+                        by rw [hc2eq, hc1eq], fun h => by rw [hc2eq]; exact hc1_da.owed_mono h,
+                        hdef2.trans (by rw [hc1eq]),
+                        fun h => by rw [hc2eq, hc1eq]; exact h, by rw [hc2eq, hc1eq],
+                        by rw [hc2eq]; exact hc1_tw⟩⟩
+                  | true =>
+                    have hde := TcpLayerTier1.eceDataEnd_read c1.incarnation.send
+                    obtain ⟨self3, hrefresh, hs3eq, hdef3⟩ := refresh_cold_mask_spec bR bM eR eM
+                      (TcpEffect.tickEcnReleased c1
+                        (core.num.U64.saturating_add c1.incarnation.retrans.retry_since rto)
+                        (TcpLayerTier1.eceDataEnd c1.incarnation.send))
+                    obtain ⟨c2, hto, htx2, hrx2, htxst, hrxst, hest, hsst, -, -, hrtt_c2, hrtt_b2,
+                      hgen2, hends2, hnow2, hdisj⟩ := output_retransmit_timeout_guarded_spec lwB lwE self3 now
+                        (by rw [hs3eq, hc1eq]; exact hne_synr)
+                        (by rw [hs3eq, hc1eq]; exact hwf_tx) (by rw [hs3eq, hc1eq]; exact hwf_rx)
+                        (by rw [hs3eq, hc1eq]; exact hmss) (by rw [hs3eq, hc1eq]; exact hrtt_cfg)
+                        (by rw [hs3eq, hc1eq]; exact hrtt_b)
+                    refine ⟨c2, .ecn_hold_deferred_due hb2 hecn hfh hrto hretry hde hrefresh hto,
+                      htx2, hrx2, by rw [htxst, hs3eq, hc1eq], by rw [hrxst, hs3eq, hc1eq],
+                      by rw [hest, hs3eq, hc1eq], by rw [hsst, hs3eq, hc1eq], hrtt_c2, hrtt_b2,
+                      by rw [hgen2, hs3eq, hc1eq], by rw [hends2, hs3eq, hc1eq],
+                      by rw [hnow2, hs3eq, hc1eq]; exact hnow'v, ?_⟩
+                    rcases hdisj with ⟨hcl2, -, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, -, hbuf2, hfin2,
+                      hrecv2, hrb2, hear2, hag2, howes2, hack2, hrst2, -, -, -, -, -, -, -, -, hdef2, hrep2,
+                      hm2, -, -, -, -, htw2, -, -⟩
+                    · exact Or.inl hcl2
+                    · exact Or.inr ⟨by rw [hst2, hs3eq, hc1eq], by rw [hiss2, hs3eq, hc1eq],
+                        by rw [huna2, hs3eq, hc1eq], by rw [hmax2, hs3eq, hc1eq],
+                        by rw [hwin2, hs3eq, hc1eq], by rw [hbuf2, hs3eq, hc1eq],
+                        by rw [hfin2, hs3eq, hc1eq], by rw [hrecv2, hs3eq, hc1eq],
+                        by rw [hrb2, hs3eq, hc1eq], by rw [hear2, hs3eq, hc1eq],
+                        by rw [hag2, hs3eq, hc1eq], by rw [hrst2, hs3eq, hc1eq],
+                        by rw [howes2, hs3eq, hc1eq],
+                        fun h => hack2.owed_mono (by rw [hs3eq]; exact hc1_da.owed_mono h),
+                        by rw [hdef2]; exact hdef3.trans (by rw [hc1eq]),
+                        fun h => hrep2 (by rw [hs3eq, hc1eq]; exact h), by rw [hm2, hs3eq, hc1eq],
+                        by rw [htw2, hs3eq]; exact hc1_tw⟩
+              · have hecn_f := Bool.eq_false_iff.mpr hecn
+                obtain ⟨c2, hto, htx2, hrx2, htxst, hrxst, hest, hsst, -, -, hrtt_c2, hrtt_b2,
+                  hgen2, hends2, hnow2, hdisj⟩ := output_retransmit_timeout_guarded_spec lwB lwE c1 now
+                    (by rw [hc1eq]; exact hne_synr)
+                    (by rw [hc1eq]; exact hwf_tx) (by rw [hc1eq]; exact hwf_rx)
+                    (by rw [hc1eq]; exact hmss) (by rw [hc1eq]; exact hrtt_cfg)
+                    (by rw [hc1eq]; exact hrtt_b)
+                refine ⟨c2, .timeout hb2 hecn_f hto,
+                  htx2, hrx2, by rw [htxst, hc1eq], by rw [hrxst, hc1eq],
+                  by rw [hest, hc1eq], by rw [hsst, hc1eq], hrtt_c2, hrtt_b2,
+                  by rw [hgen2, hc1eq], by rw [hends2, hc1eq], by rw [hnow2, hc1eq]; exact hnow'v, ?_⟩
+                rcases hdisj with ⟨hcl2, -, -⟩ | ⟨hst2, hiss2, huna2, hmax2, hwin2, -, hbuf2, hfin2,
+                  hrecv2, hrb2, hear2, hag2, howes2, hack2, hrst2, -, -, -, -, -, -, -, -, hdef2, hrep2,
+                  hm2, -, -, -, -, htw2, -, -⟩
+                · exact Or.inl hcl2
+                · exact Or.inr ⟨by rw [hst2, hc1eq], by rw [hiss2, hc1eq], by rw [huna2, hc1eq],
+                    by rw [hmax2, hc1eq], by rw [hwin2, hc1eq], by rw [hbuf2, hc1eq], by rw [hfin2, hc1eq],
+                    by rw [hrecv2, hc1eq], by rw [hrb2, hc1eq], by rw [hear2, hc1eq],
+                    by rw [hag2, hc1eq], by rw [hrst2, hc1eq], by rw [howes2, hc1eq],
+                    fun h => hack2.owed_mono (hc1_da.owed_mono h), by rw [hdef2, hc1eq],
+                    fun h => hrep2 (by rw [hc1eq]; exact h), by rw [hm2, hc1eq], by rw [htw2, hc1_tw]⟩
+          obtain ⟨c2, hretrans, htx2, hrx2, htxst, hrxst, hest, hsst, hrtt_c2, hrtt_b2,
+            hgen2, hends2, hnow2, hdisj⟩ := retrans_step
+          obtain ⟨ackDue, hack⟩ := TcpLayerTier1.reached_ok c2.incarnation.timers.ack now
+          obtain ⟨persistDue, hpersist⟩ := TcpLayerTier1.reached_ok c2.incarnation.timers.persist now
+          obtain ⟨uns2, huns2⟩ := conn_unsent_ok bR bM eR eM (TcpEffect.tickAcked c2 ackDue)
+          obtain ⟨t', ht'⟩ : ∃ t', conn.Timers.settle
+              { c2.incarnation.timers with
+                persist := TcpEffect.tickPersistTimer c2 persistDue uns2,
+                ack := TcpEffect.tickAckTimer c2 ackDue } = ok t' :=
+            ⟨_, TcpEffect.settle_eq _⟩
+          obtain ⟨ht'eq, -⟩ := TcpEffect.settle_wake _ _ ht'
+          have hrun : output.Conn.tick bR bM eR eM c now = ok (TcpEffect.tickTailRow c2 ackDue t') :=
+            TcpEffect.tick_of_run bR bM eR eM
+              (.timers htw_due hwake hfw2 hidle hretrans (.mk hack hpersist huns2 ht'))
+          have hack_owed : c2.incarnation.ack_owed = true →
+              TcpEffect.tickAckOwed c2 ackDue = true := by
+            unfold TcpEffect.tickAckOwed
+            cases ackDue <;> simp
+          refine ⟨TcpEffect.tickTailRow c2 ackDue t', hrun, htx2, hrx2, htxst, hrxst, hest, hsst,
+            hrtt_c2, hrtt_b2, hgen2, hends2, hnow2, ?_⟩
+          rcases hdisj with hcl2 | ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hrb2, hear2,
+            hag2, hrst2, howes2, hack2, hdef2, hrep2, hm2, htw2⟩
+          · exact Or.inl hcl2
+          · exact Or.inr ⟨hst2, hiss2, huna2, hmax2, hwin2, hbuf2, hfin2, hrecv2, hrb2, hear2, hag2, hrst2,
+              fun _ => howes2, fun h => hack_owed (hack2 h), hdef2, hrep2, hm2, by rw [ht'eq]; exact htw2⟩
 
 #print axioms output_retransmit_timeout_guarded_spec
 #print axioms output_tick_spec

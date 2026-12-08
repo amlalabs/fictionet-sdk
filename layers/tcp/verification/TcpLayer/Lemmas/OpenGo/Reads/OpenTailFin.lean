@@ -350,9 +350,9 @@ theorem ack_ackOwed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
   · rcases hst with h | h
     · obtain ⟨-, hoff, hon⟩ := hW hf h
       rcases (show r.idle = .Off ∨ r.idle = .On by cases r.idle <;> simp) with hidle | hidle
-      · rw [hoff hidle]; exact r_owed
+      · rw [hoff hidle]; unfold TcpEffect.armedFinWait2; split <;> exact r_owed
       · obtain ⟨idl, w, e, -⟩ := hon hidle
-        rw [e]; exact r_owed
+        rw [e]; unfold TcpEffect.armedFinWait2; split <;> exact r_owed
     · obtain ⟨-, tm, e, -⟩ := hC hf h
       rw [e]; exact r_owed
 

@@ -896,7 +896,8 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     intro received more same
     cases same
     exact hchallenge
-  · exact hIsn.snoc_nonSend (rx_ne_sent x m)
+  · exact ⟨hIsn.1.snoc_nonSend (rx_ne_sent x m),
+      hIsn.2.snoc (fun _ same => nomatch same)⟩
 
 #print axioms endpointTraceUntimed_snoc_received
 end TcpLayerTopDataRfcRx

@@ -48,9 +48,9 @@ part it reads. Lean checks each `rowReads` list: a part left out of it makes
 `row_frame` fail for that field.
 -/
 
-/-- A part of a row read by some field of `RowMatchesInc`. -/
+/-- A part of a row read by a refinement or slot invariant. -/
 inductive Part where
-  | state | ends | bound | now | opened | reopenFromTw | agreed | offerTs
+  | state | orphaned | ends | bound | now | opened | reopenFromTw | agreed | offerTs
   | ecnEnabled | ecnState
   | sendIss | sendUna | sendNext | sendMax | sendWindow | sendWl | sendMaxWindow | sendFin
   | sendBuffer
@@ -140,6 +140,7 @@ def Fld.rowReads : Fld → List Part
   | .early_above_next => [.state, .recvEarly, .recvNext]
   | .kept_fin_backed => [.state, .recvEarly, .recvNext, .recvFin, .recvEdge, .recvColdFin]
   | .early_last_newest => [.state, .recvNext, .recvEarly, .recvColdLast]
+  | .orphan_release => [.state, .sendFin, .orphaned, .settingsRead]
 
 section
 variable {Bf Rn : Type}
@@ -161,7 +162,7 @@ theorem cubicSync_of_same {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
 def Fld.rowFrameExplicit : Fld → Bool
   | .snd_sync | .unsent_syn_no_syns | .repair_sack_sync | .sent_le_now | .syn_ack_ts_offer
   | .unacked_rx_le | .ts_sync | .ecn_sync | .probe_at_sync | .cubic_sync
-  | .ack_allowance_sync | .ack_owed_read | .owed_sync | .early_last_newest => true
+  | .ack_allowance_sync | .ack_owed_read | .owed_sync | .early_last_newest | .orphan_release => true
   | _ => false
 
 end
@@ -426,7 +427,9 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     challengeLimitNow tcpEndpointConfig (entries inc'.log) =
       challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
     challengeIntervalNow tcpEndpointConfig (entries inc'.log) =
-      challengeIntervalNow tcpEndpointConfig (entries inc.log)
+      challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
+    (settingsNow tcpEndpointConfig (entries inc'.log)).finTimeoutMs =
+      (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs
 
 /-- The step from `l` and `inc` to `l'` and `inc.appendOwn sfx` keeps group `o`. -/
 def Obs.Kept (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
@@ -486,6 +489,7 @@ def Fld.logReads : Fld → List Obs
   | .written_eq | .send_buf_bytes => [.streams]
   | .recv_early_bytes => [.rcv]
   | .early_last_newest => [.newest]
+  | .orphan_release => [.pfx]
 
 /-- One entry, no processed acknowledgment, that keeps the sender's oldest outstanding octet,
 the deferred origin and the stall clock of an outstanding oldest octet, keeps a running R1

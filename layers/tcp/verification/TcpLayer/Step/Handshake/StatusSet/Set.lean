@@ -75,7 +75,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨⟨hgen, owned⟩, hne_cl⟩ := hbad
       obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
       let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-      obtain ⟨cs, _, hrows, hnb, _⟩ := hRel.witness
+      obtain ⟨cs, reads, hrows, hnb, due⟩ := hRel.witness
       obtain ⟨n, hn, _⟩ := hrows.count_ok
       have hlt : nm.row.val < n.val := by
         by_contra hge
@@ -100,7 +100,7 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨row1, happly, hwf1, hreads1⟩ := apply_setting_wf
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row_now setting owned
+        row_now setting
         (hrows.cold_mask_sound nm.row row hslot)
         hwf_i.ack_delay_le
         hwf_i.challenge_le
@@ -162,15 +162,17 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
             SettingsMatch (tr ++ [.user ((tcpHostForm config.receive_bytes key).clock l now) uc]) row1) →
           CallObl mem laws config key s l h now (.Set nm setting, data) := by
         intro uc huc hne_stat htoask hsyn
-        obtain ⟨hRel', hAt, hOT⟩ := step_status_or_setting_conn
+        have notRelease : uc ≠ .release := by intro eq; subst uc; exact huc
+        obtain ⟨hRel', hAt, hOT, _⟩ := step_same_state_user_conn
           (s' := { s1 with rows := back (some row2) })
           (xs := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))])
-          now eff nm.row row row2 uc hRel heff hslot hne_cl
+          now eff nm.row row row2 uc hRel reads hrows hnb due heff hslot hne_cl owned
           ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          hcnt' hrow' (hstep1.stamp stamped) hts2
+          hcnt' (by simpa only [sameStateUserRow_of_ne_release _ _ notRelease] using hrow')
+          (hstep1.stamp stamped) hts2
           (by rw [hrow2_now]; exact hnow_ge) (by rw [hrow2_now]; exact hnow_le)
-          huc (fun tr prior => by obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact hsyn tr prior)
-          (fun tr prior => by
+          (Or.inl huc) (fun _ tr prior => by obtain ⟨_, same⟩ := stamped.rest; rw [same]; exact hsyn tr prior)
+          (fun _ tr prior => by
             obtain ⟨_, same⟩ := stamped.rest; rw [same]
             exact settingsReads_snoc_setting hreads1 htoask prior)
           (by simp [tookBelow])
@@ -185,12 +187,12 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
             rw [hup_uc]
             simp only [ups, tcpReading]
             exact .cons ⟨_, rfl⟩ .nil)
-          (by simp [downs])
+          (by simp [downs]) (fun eq => (notRelease eq).elim)
         exact ⟨(.Taken, []), { s1 with rows := back (some row2) }, _, hcall, hRel', hAt, hOT⟩
       have hdispatch_typed (uc : UserCall)
           (other : match uc with
             | .setTimestampOffer _ | .setEcnOffer _ | .setAckDelay _
-            | .setChallengeLimit _ | .setChallengeInterval _ => True
+            | .setChallengeLimit _ | .setChallengeInterval _ | .setFinTimeout _ => True
             | _ => False)
           (ask : uc.toAsk = tcpSettingAsk setting)
           (preserved : row1.nagle = row.nagle ∧ row1.settings.algorithm = row.settings.algorithm ∧
@@ -396,16 +398,17 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
                 · simp only [reportsOn, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl, hwf1.reports_en_eq]; exact h7
                 · simp only [diffservNow, settingsNow, Settings.read]; rw [lastCall_snoc_none _ _ _ _ rfl, hwf1.tos_eq]; exact h8
                 · simp only [ttlNow, settingsNow, Settings.read]; rw [lastCall_snoc_some _ _ _ _ v.val rfl, hwf1.hop_limit_eq]; simp [hv])
-      | R1Ms _ | FinTimeoutMs _ =>
+      | R1Ms _ =>
         rw [conn.Conn.apply_setting_eq] at happly
         dsimp only at happly
-        try rw [TcpEffect.set_fin_timeout_owned_eq
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row_now _ (show row_now.orphaned = false from owned)] at happly
         obtain rfl := ok_inj happly
         exact hdispatch_local rfl ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      | FinTimeoutMs ms =>
+        exact hdispatch_typed (.setFinTimeout (min ms.val 120000)) trivial rfl
+          ⟨hwf1.nagle_eq, hwf1.cubic_eq, hwf1.r2_eq,
+            hwf1.ut_ms_other (fun _ eq => nomatch eq), hwf1.ka_ms_other (fun _ eq => nomatch eq),
+            hwf1.reports_en_eq, hwf1.tos_eq, hwf1.hop_limit_eq⟩
       | Timestamps on =>
         exact hdispatch_typed (.setTimestampOffer on) trivial rfl
           ⟨hwf1.nagle_eq, hwf1.cubic_eq, hwf1.r2_eq,

@@ -220,7 +220,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
       min (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
     row'.incarnation.tw_at_far =
       decide (TcpProtoSpec.twAnchor d.agreed d.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)
-  time_wait_only : row'.state ≠ .TimeWait →
+  time_wait_only : ClosingTimerInactive row' →
     row'.timers.time_wait = seq.FAR ∧ row'.incarnation.tw_at_far = false
   user_timeout_valid : row'.user_timeout_at ≠ seq.FAR →
     row'.user_timeout_ms ≠ seq.FAR ∧

@@ -187,7 +187,7 @@ private theorem synRecv_unsent_after_quiet_native_tick
   obtain ⟨_, _, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows' occupied four'
   have idle := (synRecv_unsent_idle_far nb' occupied matched state' noFlight).2
   obtain ⟨tw, far⟩ :=
-    nb'.time_wait_only slot row1 occupied (by rw [state']; exact conn.State.noConfusion)
+    nb'.time_wait_only slot row1 occupied (by unfold ClosingTimerInactive; rw [state']; simp)
   have quiet := synRecv_stay_not_due_of_timers (nb'.timers_wake_eq slot row1 occupied)
     (far_or_gt_of_not_due noRto) (far_or_gt_of_not_due noAck) tw
     (far_or_gt_of_not_due noPersist) (Or.inl idle)
@@ -288,15 +288,17 @@ theorem synRecv_unsent_deferred_retry_guard
   have noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row eff := by
     intro tw
     exact conn.State.noConfusion (state.symm.trans tw.1)
+  have noOrphan : TcpEffect.isFinWait2Due row eff ≠ true :=
+    TcpEffect.not_fin_wait_2_due_of_state (fun waiting => conn.State.noConfusion (state.symm.trans waiting))
   have noClose : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
     ⟨noTimeout, fun timeout => noFlight timeout.2.2.2.2.2.1⟩
   rcases expiry with ⟨unheld, reached⟩ | ⟨held, marker, actualDue, reached⟩
   · exact .inl
       { time_wait_not_due := noTw, wake_due := ⟨wake.1, wake.2⟩, idle_kept := noClose,
-        retransmit_due := reached, no_outstanding := noFlight, timer_unheld := unheld }
+        retransmit_due := reached, no_outstanding := noFlight, timer_unheld := unheld, orphan_not_due := noOrphan }
   · have release : TickEcnRelease row eff :=
       { time_wait_not_due := noTw, wake_due := ⟨wake.1, wake.2⟩, user_timeout_not_due := noTimeout,
-        retransmit_due := reached, no_outstanding := noFlight, timer_held := held }
+        retransmit_due := reached, no_outstanding := noFlight, timer_held := held, orphan_not_due := noOrphan }
     exact .inr ⟨⟨release, marker⟩, actualDue⟩
 
 /-- The selected deferred retry receipts cover both expiry branches of an unsent

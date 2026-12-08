@@ -182,9 +182,7 @@ theorem tw_branch_ack_ts
         · rw [hupd] at hcTs_eq
           simp only [↓reduceIte] at hcTs_eq
           subst hcTs_eq
-          refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+          refine ⟨by constructor <;> rfl,
             rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ tc htc => ?_⟩
           have h := (env.hpaws_rxEff .process).2 hst_row tc htc
           rw [hsp] at h

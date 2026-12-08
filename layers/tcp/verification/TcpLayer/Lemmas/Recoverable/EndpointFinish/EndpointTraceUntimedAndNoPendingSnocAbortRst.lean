@@ -618,7 +618,8 @@ theorem endpointTraceUntimed_snoc_closed_normal
           by rwa [take_snoc_le tr e (by omega)]⟩
   · exact timestampOfferOk_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
   · exact hChallenge.snoc_nonReceive (fun _ _ h => by simp [e] at h)
-  · exact hIsn.snoc_nonSend (fun _ _ h => by simp [e] at h)
+  · exact ⟨hIsn.1.snoc_nonSend (fun _ _ h => by simp [e] at h),
+      hIsn.2.snoc (by rcases hc with rfl | rfl <;> simp [e])⟩
 
 private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
@@ -1318,7 +1319,8 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
     -- ListenSynAckTsOk
     · exact timestampOfferOk_snoc (fun _ _ h => by cases h) (fun _ _ h => by cases h) hTsOffer
     · exact hChallenge.snoc_nonReceive (fun _ _ h => by simp [rpt] at h)
-    · exact hIsn.snoc_nonSend (fun _ _ h => by simp [rpt] at h)
+    · exact ⟨hIsn.1.snoc_nonSend (fun _ _ h => by simp [rpt] at h),
+        hIsn.2.snoc (fun _ same => nomatch same)⟩
   -- NoPendingEndpointObligations on `tr2 = tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]`!
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x m hi hact
@@ -2289,10 +2291,11 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       show tx.seg.isSynAck = false
       simp only [Segment.isSynAck, hsyn_false, Bool.false_and]
     · exact hChallenge.snoc_nonReceive hne_recv
-    · intro fresh pe hpe
+    · refine ⟨?_, hIsn.2.snoc (fun _ same => nomatch same)⟩
+      intro fresh pe hpe
       rw [prefixes_snoc, List.mem_append, List.mem_singleton] at hpe
       rcases hpe with old | rfl
-      · exact hIsn fresh pe old
+      · exact hIsn.1 fresh pe old
       · intro hs
         rw [hsyn_false] at hs
         cases hs

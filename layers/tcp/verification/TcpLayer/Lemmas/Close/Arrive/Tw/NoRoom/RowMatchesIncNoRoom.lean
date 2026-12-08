@@ -383,6 +383,7 @@ theorem restore_same {B E : Type}
     show live.incarnation.retrans.probe_at = row.incarnation.retrans.probe_at
     exact congrArg conn.RetransLimits.probe_at pres.retrans
   case resend => exact pres.resend
+  case orphaned => exact facts.orphaned.trans pres.orphaned
   case ends => exact pres.ends
   case bound => exact facts.bound.trans pres.bound
   case now => show row.now.val ≤ tentative.now.val; rw [facts.now_eq]; exact now
@@ -455,10 +456,7 @@ theorem restore_same {B E : Type}
   case outstandingSince => exact pres.outstanding_since
   case rtt => exact pres.rtt
   case karn => exact pres.karn
-  case settingsRead =>
-    exact ⟨congrArg conn.Settings.offer_timestamps eSettings,
-      congrArg conn.Settings.challenge_limit eSettings,
-      congrArg conn.Settings.challenge_interval_ms eSettings⟩
+  case settingsRead => exact Part.settingsRead_of_eq eSettings
 
 end
 
@@ -701,6 +699,7 @@ theorem lastRecords_tw_noRoom
     (ReopenKept.of_not_synReceived (by rw [R.state]; exact conn.State.noConfusion))
     (fun r => rowRecords_tw_noRoom r htw R hest hprobes0 hhandoff hprobe_seen hprobe_ans hece
       hlast_send hchal_win hchal_cnt huna_max hiss_max hu hnxt hx_ne hnc htx_syn htx_data htx_rst hkarn)
+    (.of_state (by rw [R.state]; exact conn.State.noConfusion))
 
 /-- `RecordsInv` preserved across a single-slot `TIME-WAIT` no-room restore step. -/
 theorem recordsInv_tw_noRoom {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

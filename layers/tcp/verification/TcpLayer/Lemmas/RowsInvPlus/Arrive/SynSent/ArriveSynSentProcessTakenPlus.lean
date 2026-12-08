@@ -295,7 +295,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
   have far : ¬ (nativeClock = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rintro ⟨_, flag⟩
     have twFar : row.incarnation.tw_at_far = false :=
-      (notBefore.time_wait_only at_ row slot (by rw [state]; exact conn.State.noConfusion)).2
+      (notBefore.time_wait_only at_ row slot (by simp [ClosingTimerInactive, state])).2
     rw [twFar] at flag; cases flag
   have room : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -655,10 +655,13 @@ theorem arrive_synSent_synAck_bare_taken_plus
       (rowRecords_of_bump nativeClock oldClock oldRec) matchedC state hs maxEq una noProc hf ackVal
       hsmss (roomAll _ hf.send_mss) rfl specAckOn specSynOn hackw hacks hflags oursNe hkarnIdle hfinR rtoEst
   obtain ⟨related, atTime, onTime, recStep⟩ :=
-    arrive_process_step_records_of_out (b := b) (now := effective)
+    TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out (b := b) (now := effective)
       (hss := Or.inr (fun h0 => nomatch hf.state.symm.trans h0)) baseRel
       reads rows notBefore due slot fourTuple list matched reading (out (fun _ => rtoEst)) clockAtMax rfl rfl rfl rfl rfl
-      repEq advEq rfl rfl count other atRow hrecStep hkept
+      repEq advEq rfl rfl count other atRow
+      (fun old => ⟨hrecStep old,
+        .of_state (by rw [show after.state = .Established from hf.state]; exact conn.State.noConfusion)⟩)
+      hkept
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, recStep⟩
 

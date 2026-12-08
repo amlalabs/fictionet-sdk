@@ -1,5 +1,7 @@
 import Library
 import TcpLayer.Effect.Alive.UserTimeoutDeadline
+import TcpLayer.Effect.Assemble.RunsClear
+import TcpLayer.Effect.Ring.Clear
 import FictionetLayerTcp
 
 /-! # `Conn::idle_due`, the one place proofs read it
@@ -37,15 +39,48 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
+/-- The row passed to closing after its queues have been discarded. -/
+def discardedRow (row : conn.Conn B E)
+    (send recv : ring.Ring B) (early sacked : assemble.Runs E) : conn.Conn B E :=
+  { row with send_buffer := send, recv_buffer := recv, early := early, sacked := sacked }
+
 /-- The row passed to closing after a timeout has cleared its queues. -/
 def timedOutRow (row : conn.Conn B E) (report : conn.CloseReport)
     (send recv : ring.Ring B) (early sacked : assemble.Runs E) : conn.Conn B E :=
-  { row with
-    reports := { row.reports with close := report, pending := true }
-    send_buffer := send
-    recv_buffer := recv
-    early := early
-    sacked := sacked }
+  discardedRow { row with reports := { row.reports with close := report, pending := true } }
+    send recv early sacked
+
+theorem discard_and_close_effect (row closed : conn.Conn B E) :
+    alive.Conn.discard_and_close iR iM eR eM row = ok closed ↔
+      ∃ send recv early sacked,
+        ring.Ring.clear iR iM row.send_buffer = ok send ∧
+        ring.Ring.clear iR iM row.recv_buffer = ok recv ∧
+        assemble.Runs.clear eR eM row.early = ok early ∧
+        assemble.Runs.clear eR eM row.sacked = ok sacked ∧
+        arrive.Conn.close_row iR iM eR eM (discardedRow row send recv early sacked) = ok closed := by
+  unfold alive.Conn.discard_and_close
+  constructor
+  · intro run
+    obtain ⟨send, hs, run⟩ := bind_ok_inv run
+    obtain ⟨recv, hr, run⟩ := bind_ok_inv run
+    obtain ⟨early, he, run⟩ := bind_ok_inv run
+    obtain ⟨sacked, hk, run⟩ := bind_ok_inv run
+    exact ⟨send, recv, early, sacked, hs, hr, he, hk, run⟩
+  · rintro ⟨send, recv, early, sacked, hs, hr, he, hk, run⟩
+    rw [hs, bind_ok, hr, bind_ok, he, bind_ok, hk, bind_ok]
+    exact run
+
+/-- Discarding the four queues before close preserves their storage. -/
+theorem discard_and_close_eq (row : conn.Conn B E) :
+    alive.Conn.discard_and_close iR iM eR eM row =
+      arrive.Conn.close_row iR iM eR eM (discardedRow row
+        { row.send_buffer with start := 0#usize, len := 0#usize }
+        { row.recv_buffer with start := 0#usize, len := 0#usize }
+        { row.early with len := 0#usize, dropped := 0#u64 }
+        { row.sacked with len := 0#usize, dropped := 0#u64 }) := by
+  unfold alive.Conn.discard_and_close
+  simp only [ring_clear_eq, runs_clear_eq, bind_ok]
+  rfl
 
 theorem delete_timed_out_effect (row : conn.Conn B E) (report : conn.CloseReport)
     (closed : conn.Conn B E) :
@@ -57,16 +92,7 @@ theorem delete_timed_out_effect (row : conn.Conn B E) (report : conn.CloseReport
         assemble.Runs.clear eR eM row.sacked = ok sacked ∧
         arrive.Conn.close_row iR iM eR eM (timedOutRow row report send recv early sacked) = ok closed := by
   unfold alive.Conn.delete_timed_out
-  constructor
-  · intro run
-    obtain ⟨send, hs, run⟩ := bind_ok_inv run
-    obtain ⟨recv, hr, run⟩ := bind_ok_inv run
-    obtain ⟨early, he, run⟩ := bind_ok_inv run
-    obtain ⟨sacked, hk, run⟩ := bind_ok_inv run
-    exact ⟨send, recv, early, sacked, hs, hr, he, hk, run⟩
-  · rintro ⟨send, recv, early, sacked, hs, hr, he, hk, run⟩
-    rw [hs, bind_ok, hr, bind_ok, he, bind_ok, hk, bind_ok]
-    exact run
+  exact discard_and_close_effect iR iM eR eM _ closed
 
 /-- A zero-window probe was answered on a synchronized row: the peer is alive. -/
 def ProbeAnswered (row : conn.Conn B E) : Prop :=

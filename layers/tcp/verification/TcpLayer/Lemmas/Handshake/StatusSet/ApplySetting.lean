@@ -66,7 +66,6 @@ theorem apply_setting_wf {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (setting : fictionet_interface_streams.tcp.TcpSetting)
-    (owned : c.orphaned = false)
     (hcms : ColdMaskSound c)
     (hack_le : c.ack_delay_ms.val ≤ 200)
     (hchal_le : c.challenge.count.val ≤ c.settings.challenge_limit.val)
@@ -100,7 +99,7 @@ theorem apply_setting_wf {B E : Type}
       conn.Conn.apply_setting bR bM eR eM c setting = ok c' ∧
       SettingWf c c' setting ∧
       SettingReadsStep c c' setting := by
-  obtain ⟨c', hset, hpres, hreads⟩ := apply_setting_spec bR bM eR eM c setting owned hiss_le
+  obtain ⟨c', hset, hpres, hreads⟩ := apply_setting_spec bR bM eR eM c setting hiss_le
   refine ⟨c', hset, ?_, hreads⟩
   have hfar_val : seq.FAR.val = U64.max := by simp [seq.FAR_eq, core.num.U64.MAX, U64.max_eq, U64.rMax]
   have hlis_of_wake : c.state = .Listen →
@@ -206,7 +205,7 @@ theorem apply_setting_wf {B E : Type}
   | R1Ms _ | FinTimeoutMs _ =>
     rewrite [conn.Conn.apply_setting_eq] at hset
     dsimp only at hset
-    try rw [TcpEffect.set_fin_timeout_owned_eq bR bM eR eM _ _ owned] at hset
+    try rw [TcpEffect.set_fin_timeout_eq bR bM eR eM _ _] at hset
     obtain rfl := ok_inj hset
     have hdl := hdl_of_eq_idle _ rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     exact ⟨hpres, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, id,

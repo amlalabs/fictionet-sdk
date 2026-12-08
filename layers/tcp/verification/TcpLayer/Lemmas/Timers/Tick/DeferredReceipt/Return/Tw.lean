@@ -109,7 +109,7 @@ open TcpLayerTopTimersTickCalmTail (slotInv_tick_tail tick_ack_cases)
 open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEvs_prs closeEntry_time
   closeEntry_quiet toHostLog_closeEvs)
 open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEntries
-  tick_close_rel_with_timing)
+  tick_close_rel_of_cs)
 open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
 open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldTx_close_row coldRx_close_row
   ringWf_cleared runsInv_cleared)

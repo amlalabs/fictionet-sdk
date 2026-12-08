@@ -207,17 +207,11 @@ theorem keptPeerFin_fresh {Bf Rn : Type} (row : conn.Conn Bf Rn)
 /-- The settings reads of a row with the same settings after entries without
 a successful SET call. -/
 theorem settingsReads_of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {M : Type}
-    {a a' : Agreed} {r r' : Bool} {tr es : List (Entry M)}
+    {tr es : List (Entry M)}
     (h : ∀ e ∈ es, e.setting = false) (same : row'.settings = row.settings)
-    (old : row.settings.offer_timestamps = tsOfferSetting a tr r ∧
-      row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig tr ∧
-      row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig tr) :
-    row'.settings.offer_timestamps = tsOfferSetting a' (tr ++ es) r' ∧
-      row'.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (tr ++ es) ∧
-      row'.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (tr ++ es) := by
-  obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings a a' r r' tr es h
-  rw [e1, e2, e3, same]
-  exact old
+    (old : RowSettingsRead row tr) : RowSettingsRead row' (tr ++ es) :=
+  old.of_log_reads same (by rw [Settings.read_append, Settings.read_of_noSettings _ _ h])
+    (settingsNow_append_noSettings tr es h)
 
 /-- The window the row would announce now (`window_offered` scaled for the window field)
 lies beyond the one it keeps: an ACK sent now is a window update (RFC 5681 section 4.2). -/

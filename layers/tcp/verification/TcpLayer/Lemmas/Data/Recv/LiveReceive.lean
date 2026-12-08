@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.MatchesName
 import RfcFormTcpReading
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -41,7 +42,7 @@ structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
   hdue : DueInv mem laws s cs l
   hnow1_val : now1.val = max (callTime now) s.clock.val
   hslot : SlotSome mem s nm.row row
-  hg : row.generation = nm.generation
+  owned : TcpEffect.ownsName row nm.generation
   hcl : ¬ row.state = .Closed
   hsplit_c : cs (tcpNameId nm) = init ++ [last]
   hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last

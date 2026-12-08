@@ -58,10 +58,11 @@ variable
   {lwE : PoolProofs.Lawful eR eM}
 
 theorem LastRecords.of_eq_snoc {row : conn.Conn Bf Rn} {L init : List (Inc Msg)} {inc : Inc Msg}
-    (hL : L = init ++ [inc]) (h : RowRecords lwE row inc) (saved : SavedEst row L) :
+    (hL : L = init ++ [inc]) (h : RowRecords lwE row inc) (saved : SavedEst row L)
+    (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc) :
     LastRecords lwE row L := by
   subst hL
-  exact LastRecords.snoc h saved
+  exact LastRecords.snoc h saved arming
 
 end
 
@@ -109,10 +110,11 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ evs))
     (C : TcpLayerTopFrameHostRows.ChangedRows mem laws config key s' cs' (l ++ evs) at_ row' inc2)
     (P : TcpLayerTopFrameHost.ChangedPairs mem s' at_ row')
-    (hnew : RowRecords (runsLaw laws) row' inc2) (kept : ReopenKept row row') :
+    (hnew : RowRecords (runsLaw laws) row' inc2) (kept : ReopenKept row row')
+    (arming : OrphanDeadlineStep row row' inc inc2) :
     RowsInvPlus mem laws config key s' cs' (l ++ evs) :=
   ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P,
-    recordsInv_after H hRows.2 hnew kept⟩
+    recordsInv_after H hRows.2 hnew kept arming⟩
 
 /-- **One slot changed.** The rows of the other slots and the logs of their
 records are kept, and slot `at_` (same generation) now holds `row'` whose
@@ -129,7 +131,8 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     (cs'_at : (cs' (slotRecordId at_ row)).getLast? = some inc2)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hnew : RowRecords (runsLaw laws) row' inc2)
-    (saved : SavedEst row' (cs' (slotRecordId at_ row))) : RecordsInv laws s' cs' := by
+    (saved : SavedEst row' (cs' (slotRecordId at_ row)))
+    (arming : OrphanDeadlineRead (cs' (slotRecordId at_ row)) row') : RecordsInv laws s' cs' := by
   intro i r0 slot
   obtain ⟨n, hn, hlt, hr⟩ := slot
   by_cases hi : i = at_
@@ -139,7 +142,7 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     have hid : slotRecordId i row' = slotRecordId i row := by
       unfold slotRecordId; rw [generation]
     rw [hid]
-    refine ⟨fun inc0 last => ?_, saved⟩
+    refine ⟨fun inc0 last => ?_, saved, arming⟩
     rw [cs'_at] at last
     cases last
     exact hnew
@@ -168,7 +171,10 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
         have old := (hRows.2 at_ row H.slot).saved
         rw [H.cs_nm] at old
         rw [H.cs'_nm]
-        exact old.of_snoc (ReopenKept.of_same rfl rfl))⟩
+        exact old.of_snoc (ReopenKept.of_same rfl rfl))
+      (.of_noClosingTimer (Or.inl (by
+        change row.state ≠ .FinWait2
+        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion)))⟩
 
 end
 

@@ -384,6 +384,7 @@ structure FinTailKeep (c2 c' : conn.Conn B E) : Prop where
   reopen : c'.reopen = c2.reopen
   isn : c'.incarnation.isn = c2.incarnation.isn
   resend : c'.incarnation.resend = c2.incarnation.resend
+  orphaned : c'.orphaned = c2.orphaned
 
 /-- `FinTailKeep` composes along consecutive stages of the receive tail. -/
 theorem FinTailKeep.trans {c1 c2 c3 : conn.Conn B E} (h12 : FinTailKeep c1 c2)
@@ -395,7 +396,8 @@ theorem FinTailKeep.trans {c1 c2 c3 : conn.Conn B E} (h12 : FinTailKeep c1 c2)
     h23.rtt_config.trans h12.rtt_config, h23.next_rtt_config.trans h12.next_rtt_config, h23.cc.trans h12.cc, h23.retrans.trans h12.retrans,
     h23.karn.trans h12.karn, h23.reset.trans h12.reset, h23.settings.trans h12.settings,
     h23.sacked.trans h12.sacked, h23.send_buffer.trans h12.send_buffer,
-    h23.reopen.trans h12.reopen, h23.isn.trans h12.isn, h23.resend.trans h12.resend⟩
+    h23.reopen.trans h12.reopen, h23.isn.trans h12.isn, h23.resend.trans h12.resend,
+    h23.orphaned.trans h12.orphaned⟩
 
 variable {M Bf Rn Rw Ow : Type}
 

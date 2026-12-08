@@ -375,6 +375,9 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     refine TcpLayerTopFrame.rowMatchesInc_of_states [.SynSent] (List.mem_singleton.mpr hr'_st) ?_
     intro f off
     cases f <;> try exact absurd off (by decide)
+    case orphan_release =>
+      intro _ _ hasFin _
+      exact (hasFin hr'_sfin).elim
     case in_names =>
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hnames_eq]; exact List.mem_append_right _ (List.mem_singleton_self _)
@@ -509,7 +512,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       rw [hinc_log]
       simp [uc, tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
         lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT_eq, conn.DEFAULT_CHALLENGE_LIMIT_eq,
-        conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq]
+        conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS]
     case retrans_sync =>
       exact fun _ hlt => by rw [hr'_una, hr'_max] at hlt; omega
     case probe_at_sync =>

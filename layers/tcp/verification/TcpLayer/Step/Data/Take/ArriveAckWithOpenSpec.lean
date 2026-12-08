@@ -81,9 +81,18 @@ theorem output_tick_open_spec {B E : Type}
     rewrite [conn.Conn.time_wait_due_eq]
     have hos := hwf.open_state
     cases hst : c.incarnation.state <;> simp [IsOpenDataState, hst] at hos ⊢
-  by_cases hw : ((c.incarnation.timers.wake <= now) && (c.incarnation.timers.wake < seq.FAR)) = true
-  · have hwake_true : seq.reached c.incarnation.timers.wake now = ok true := by
-      rw [TcpLayerTier1.reached_eq_le_lt, hw]
+  by_cases hw : TcpEffect.tickWakeDue c now = true
+  · by_cases orphan : TcpEffect.isFinWait2Due c now = true
+    · obtain ⟨closed, discard, frame, reports⟩ :=
+        discard_and_close_spec lwB (TcpEffect.tickOwedRow c now) hwf.wf_tx hwf.wf_rx
+      exact ⟨closed, (TcpEffect.tick_effect bR bM eR eM c now closed).mpr
+        (.fin_wait_2_deleted htw_due hw orphan discard),
+        ⟨frame.send_wf, frame.recv_wf, by rw [frame.send_storage], by rw [frame.recv_storage],
+          by rw [frame.early_rows], by rw [frame.sacked_rows], fun _ => frame.sacked_len,
+          by rw [frame.rtt_config]; exact hwf.rtt_cfg, by rw [frame.rtt]; exact hwf.rtt_b,
+          frame.generation, frame.ends, by rw [reports]; exact id, Or.inl frame.state_closed⟩,
+        by rw [frame.now]; exact hnow'v⟩
+    have notOrphan : TcpEffect.isFinWait2Due c now = false := Bool.eq_false_iff.mpr orphan
     obtain ⟨closed, c1, hidle, hcl_t, hcl_f⟩ :=
       alive_idle_due_spec lwB lwE (TcpEffect.tickOwedRow c now) now hwf.wf_tx hwf.wf_rx
     cases closed with
@@ -103,7 +112,7 @@ theorem output_tick_open_spec {B E : Type}
       have hends1 := (hcl_t rfl).ends
       have hnow1 := (hcl_t rfl).now
       exact ⟨c1, (TcpEffect.tick_effect bR bM eR eM c now c1).mpr
-        (.idle_closed htw_due hwake_true hidle),
+        (.idle_closed htw_due hw notOrphan hidle),
         ⟨htx1, hrx1, by rw [htxst1], by rw [hrxst1], by rw [he1], by rw [hs1],
           fun _ => hslen1, by rw [hrtt_c1]; exact hwf.rtt_cfg, by rw [hrtt_b1]; exact hwf.rtt_b,
           hgen1, hends1, fun _ => hrep1, Or.inl hst1⟩,
@@ -466,7 +475,7 @@ theorem output_tick_open_spec {B E : Type}
         .mk hack_due_ok hpers_due_ok huns2 ht'
       refine ⟨{ c2 with incarnation.ack_owed := b5, incarnation.timers := t' },
         (TcpEffect.tick_effect bR bM eR eM c now _).mpr
-          (.timers htw_due hwake_true hidle hretrans_run htail_run),
+          (.timers htw_due hw notOrphan hidle hretrans_run htail_run),
         ⟨htx2, hrx2, htxc, hrxc, hec, hsc, hsync2, hrttc2, hrttb2, hgen2, hends2, hrep2, ?_⟩, hnow2⟩
       rcases hdisj2 with hcl2 | ⟨hwf2, hdef2, hack2⟩
       · exact Or.inl hcl2
@@ -474,8 +483,7 @@ theorem output_tick_open_spec {B E : Type}
           hdef2, fun h => by dsimp only [b5]; unfold TcpEffect.tickAckOwed; split <;> [rfl; exact hack2 h], Or.inl ?_⟩
         show t'.wake.val = min t'.retransmit.val (min t'.ack.val (min t'.time_wait.val (min t'.persist.val t'.idle.val)))
         rw [ht'eq]; exact hwake'
-  · have hwake_false : seq.reached c.incarnation.timers.wake now = ok false := by
-      rw [TcpLayerTier1.reached_eq_le_lt]; exact congrArg ok (Bool.eq_false_iff.mpr hw)
+  · have hwake_false : TcpEffect.tickWakeDue c now = false := Bool.eq_false_iff.mpr hw
     exact ⟨{ c with now := now' },
       (TcpEffect.tick_effect bR bM eR eM c now (TcpEffect.tickClocked c now)).mpr
         (.quiet htw_due hwake_false),
@@ -644,7 +652,8 @@ theorem arrive_ack_with_open_spec {B E : Type}
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       c'.incarnation.timers.ack = c.incarnation.timers.ack ∧
-      c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait ∧
+      ((c.state ≠ .FinWait1 ∨ c'.state ≠ .FinWait2 ∨ c'.orphaned = false) →
+        c'.incarnation.timers.time_wait = c.incarnation.timers.time_wait) ∧
       (c'.incarnation.timers.persist = c.incarnation.timers.persist ∨
         (c.incarnation.state ≠ .Established ∧ c'.incarnation.timers.persist = seq.FAR)) ∧
       (c'.incarnation.timers.wake.val =
@@ -681,13 +690,14 @@ theorem arrive_ack_with_open_spec {B E : Type}
     by_cases hest : c.incarnation.state = .Established
     · exact Or.inl (hpers_est hest)
     · exact hpers0.imp_right (fun h => ⟨hest, h⟩)
-  obtain ⟨htw_eq, -, hwake⟩ := htw hnot_closing hnot_lastack
+  obtain ⟨closingTimer, hwake⟩ := htw hnot_closing hnot_lastack
+  have htw_eq := fun quiet => (closingTimer quiet).1
   by_cases hout : ¬ TcpEffect.AckInside c ack
   · obtain ⟨rfl, rfl⟩ := outside hout
     exact ⟨Or.inr rfl,
       openRowWf_with_meta hwf rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl,
-      fun _ => rfl, rfl, rfl, rfl, Or.inl rfl, Or.inr rfl⟩
+      fun _ => rfl, rfl, rfl, fun _ => rfl, Or.inl rfl, Or.inr rfl⟩
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hout
     have inRangeFacts := inside hin
     have i1 := inRangeFacts.cold_mask_sound

@@ -168,6 +168,99 @@ theorem room_span_mono {m u u' r : Nat} (hu : u ≤ u') (h : m - u + r ≤ 10737
     m - u' + r ≤ 1073741826 := by
   omega
 
+/-- A released row retains the FIN-WAIT-2 setting read at its release entry. -/
+def OrphanReleaseRecorded {Message B E : Type} (row : conn.Conn B E)
+    (tr : List (Entry Message)) : Prop :=
+  ∃ j t, tr[j]? = some (.user t .release) ∧
+    (settingsNow tcpEndpointConfig (tr.take j)).finTimeoutMs = row.settings.fin_timeout_ms.val
+
+theorem OrphanReleaseRecorded.append {Message B E : Type} {row next : conn.Conn B E}
+    {tr es : List (Entry Message)} (release : OrphanReleaseRecorded row tr)
+    (setting : next.settings.fin_timeout_ms = row.settings.fin_timeout_ms) :
+    OrphanReleaseRecorded next (tr ++ es) := by
+  obtain ⟨j, t, entry, read⟩ := release
+  have inLog := (List.getElem?_eq_some_iff.1 entry).1
+  exact ⟨j, t, by rwa [List.getElem?_append_left inLog],
+    by rw [List.take_append_of_le_length (Nat.le_of_lt inLog), setting]; exact read⟩
+
+theorem OrphanReleaseRecorded.before_received {Message B E : Type}
+    {row next : conn.Conn B E} {tr es : List (Entry Message)} {x : Rx} {m : RecvMore}
+    (release : OrphanReleaseRecorded next (tr ++ .received x m :: es))
+    (reactions : ∀ e ∈ es, e.isReaction = true)
+    (setting : next.settings.fin_timeout_ms = row.settings.fin_timeout_ms) :
+    OrphanReleaseRecorded row tr := by
+  obtain ⟨j, t, entry, read⟩ := release
+  have before : j < tr.length := by
+    by_contra outside
+    rw [List.getElem?_append_right (Nat.le_of_not_gt outside)] at entry
+    rcases List.mem_cons.1 (List.mem_of_getElem? entry) with impossible | reaction
+    · cases impossible
+    · cases reactions _ reaction
+  rw [List.getElem?_append_left before] at entry
+  rw [List.take_append_of_le_length (Nat.le_of_lt before), setting] at read
+  exact ⟨j, t, entry, read⟩
+
+theorem OrphanReleaseRecorded.snoc_release {Message B E : Type} {row : conn.Conn B E}
+    {tr : List (Entry Message)} {t : Nat}
+    (setting : row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig tr).finTimeoutMs) :
+    OrphanReleaseRecorded row (tr ++ [.user t .release]) := by
+  refine ⟨tr.length, t, ?_, ?_⟩
+  · simp [List.getElem?_append_right (Nat.le_refl tr.length)]
+  · rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+    exact setting.symm
+
+/-- The row and its incarnation agree on the exact programmed deadline,
+including whether the deadline lands on the final clock. -/
+def OrphanDeadlineMatches {Message B E : Type} (row : conn.Conn B E) (inc : Inc Message) : Prop :=
+  let tr := entries inc.log
+  ∃ j n releaseTime entry deadline,
+    OrphanDeadlineAt tcpEndpointConfig inc.agreed tr tr.length j n releaseTime entry deadline ∧
+    row.timers.time_wait.val = min deadline seq.FAR.val ∧
+    row.tw_at_far = decide (deadline = seq.FAR.val)
+
+/-- A record update carries the deadline forward or establishes it as the timer arms. -/
+abbrev OrphanDeadlineStep {Message B E : Type}
+    (before after : conn.Conn B E) (old new : Inc Message) : Prop :=
+  (before.orphaned = true → before.state = .FinWait2 → OrphanDeadlineMatches before old) →
+  after.orphaned = true → after.state = .FinWait2 → OrphanDeadlineMatches after new
+
+theorem OrphanDeadlineStep.of_state {Message B E : Type}
+    {before after : conn.Conn B E} {old new : Inc Message}
+    (state : after.state ≠ .FinWait2) : OrphanDeadlineStep before after old new :=
+  fun _ _ waiting => (state waiting).elim
+
+/-- An orphan FIN-WAIT-2 row reads its deadline from its own latest incarnation. -/
+def OrphanDeadlineRead {Message B E : Type} (history : List (Inc Message)) (row : conn.Conn B E) : Prop :=
+  ∀ inc, history.getLast? = some inc →
+    row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc
+
+theorem OrphanDeadlineMatches.of_timer_frame {Message B E : Type} {row next : conn.Conn B E} {inc : Inc Message}
+    (matched : OrphanDeadlineMatches row inc)
+    (timer : next.incarnation.timers.time_wait = row.incarnation.timers.time_wait)
+    (marker : next.incarnation.tw_at_far = row.incarnation.tw_at_far) :
+    OrphanDeadlineMatches next inc := by
+  obtain ⟨j, n, releaseAt, entry, deadline, history, stored, atFar⟩ := matched
+  exact ⟨j, n, releaseAt, entry, deadline, history, (congrArg UScalar.val timer).trans stored,
+    marker.trans atFar⟩
+
+theorem OrphanDeadlineRead.of_frame {Message B E : Type} {row next : conn.Conn B E}
+    {history : List (Inc Message)} (read : OrphanDeadlineRead history row)
+    (state : next.state = row.state) (owner : next.orphaned = row.orphaned)
+    (timer : next.incarnation.timers.time_wait = row.incarnation.timers.time_wait)
+    (marker : next.incarnation.tw_at_far = row.incarnation.tw_at_far) :
+    OrphanDeadlineRead history next := by
+  intro inc last released waiting
+  exact (read inc last (owner ▸ released) (state ▸ waiting)).of_timer_frame timer marker
+
+theorem OrphanDeadlineRead.of_noClosingTimer {Message B E : Type} {row : conn.Conn B E} {history : List (Inc Message)}
+    (none : row.state ≠ .FinWait2 ∨ row.orphaned = false) : OrphanDeadlineRead history row := by
+  intro _ _ released state
+  exact False.elim (none.elim (fun notWait => notWait state) (fun owned => by rw [owned] at released; cases released))
+
+/-- The shared closing timer has no reason to be armed on this row. -/
+abbrev ClosingTimerInactive {B E : Type} (row : conn.Conn B E) : Prop :=
+  row.state ≠ .TimeWait ∧ (row.state ≠ .FinWait2 ∨ row.orphaned = false)
+
 /-- Whether `row`'s `State` has a full 4-tuple (`Ends`). -/
 def HasFourTuple : conn.State → Prop
   | .Closed | .Listen => False
@@ -340,22 +433,47 @@ theorem keptPeerFin_none_iff {Bf Rn : Type} (row : conn.Conn Bf Rn) :
   unfold keptPeerFin
   split <;> simp_all
 
-/-- Entries without a successful SET call keep the future Timestamps offer and
-the challenge ACK limit and interval. -/
+/-- A suffix that records no successful SET leaves every setting unchanged. -/
+theorem settingsNow_append_noSettings {M : Type} (tr es : List (Entry M))
+    (h : ∀ e ∈ es, e.setting = false) :
+    settingsNow tcpEndpointConfig (tr ++ es) = settingsNow tcpEndpointConfig tr := by
+  show Settings.read _ (tr ++ es) = Settings.read _ tr
+  rw [Settings.read_append, Settings.read_of_noSettings _ _ h]
+
+/-- The setting reads of a row against its connection log. -/
+abbrev RowSettingsRead {M B E : Type} (row : conn.Conn B E) (tr : List (Entry M)) : Prop :=
+  row.settings.offer_timestamps = (Settings.read {} tr).timestamps ∧
+  row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig tr ∧
+  row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig tr ∧
+  row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig tr).finTimeoutMs
+
+theorem RowSettingsRead.of_log_reads {M B E : Type} {row next : conn.Conn B E}
+    {tr es : List (Entry M)} (old : RowSettingsRead row tr)
+    (same : next.settings = row.settings)
+    (defaults : Settings.read {} es = Settings.read {} tr)
+    (configured : settingsNow tcpEndpointConfig es = settingsNow tcpEndpointConfig tr) :
+    RowSettingsRead next es := by
+  unfold RowSettingsRead
+  rw [same, defaults]
+  unfold challengeLimitNow challengeIntervalNow
+  rw [configured]
+  exact old
+
+/-- Entries without a successful SET call keep the future Timestamps offer,
+challenge ACK settings and the FIN-WAIT-2 interval. -/
 theorem settingsReads_append_noSettings {M : Type} (a a' : Agreed) (r r' : Bool)
     (tr es : List (Entry M)) (h : ∀ e ∈ es, e.setting = false) :
     tsOfferSetting a' (tr ++ es) r' = tsOfferSetting a tr r ∧
     challengeLimitNow tcpEndpointConfig (tr ++ es) = challengeLimitNow tcpEndpointConfig tr ∧
     challengeIntervalNow tcpEndpointConfig (tr ++ es) =
-      challengeIntervalNow tcpEndpointConfig tr := by
+      challengeIntervalNow tcpEndpointConfig tr ∧
+    (settingsNow tcpEndpointConfig (tr ++ es)).finTimeoutMs =
+      (settingsNow tcpEndpointConfig tr).finTimeoutMs := by
   have defaults : Settings.read {} (tr ++ es) = Settings.read {} tr := by
     rw [Settings.read_append, Settings.read_of_noSettings _ _ h]
-  have configured :
-      settingsNow tcpEndpointConfig (tr ++ es) = settingsNow tcpEndpointConfig tr := by
-    show Settings.read _ (tr ++ es) = Settings.read _ tr
-    rw [Settings.read_append, Settings.read_of_noSettings _ _ h]
+  have configured := settingsNow_append_noSettings tr es h
   exact ⟨congrArg Settings.timestamps defaults, congrArg Settings.challengeLimit configured,
-    congrArg Settings.challengeIntervalMs configured⟩
+    congrArg Settings.challengeIntervalMs configured, congrArg Settings.finTimeoutMs configured⟩
 
 /-- An ACK owed for RCV.NXT itself: its serial window is the offered window. -/
 theorem owedWindow_self (x e : Nat) (h : e - x ≤ 1073741824) :

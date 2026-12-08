@@ -155,7 +155,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     rcases List.mem_append.1 he with h1 | h1
     · exact hown0 e h1
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1
-      rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> trivial
+      rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> trivial
   have hR' := hostReads_append_tick_reopens hR hnm hcs hp E ht hEt hEq hEl (fun _ => hfresh) hok
   have hL : toHostLog (l ++ E.map (closeEv nm p)) =
       toHostLog l ++ (E.map (tickTag p)).map (HostEv.conn nm) := by

@@ -492,7 +492,8 @@ theorem lastRecords_tw_preserved
     (huna_max : row.send.una = row.send.max) :
     LastRecords lwE r1 L :=
   ⟨fun inc hlast => rowRecords_tw_preserved (old.last inc hlast) htw keeps hle huna_max,
-    SavedEst.of_not_synReceived (by rw [keeps.state]; exact conn.State.noConfusion)⟩
+    SavedEst.of_not_synReceived (by rw [keeps.state]; exact conn.State.noConfusion),
+    .of_noClosingTimer (Or.inl (by rw [keeps.state]; exact conn.State.noConfusion))⟩
 
 /-- `RecordsInv` across a single-slot TIME-WAIT tick that keeps `TwPreserved`; the records
 `cs` are unchanged. -/

@@ -256,6 +256,7 @@ structure ReadyRowFields (ready row : conn.Conn Bf Rn) (now : U64) : Prop where
   timers_persist : ready.timers.persist = row.timers.persist
   delayed_ack : TcpEffect.DelayedAck row ready
   owes : ready.owes = true
+  orphaned : ready.orphaned = row.orphaned
 
 theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
     (h : DeferredReady row rowI ready now) : ReadyRowFields ready row now := by
@@ -283,7 +284,7 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
         | .kept (ack_owed := a) (timer := t) => .kept a t
         | .owedNow (eligible := e) (flight_empty := f) (delayed_ack := d)
             (ack_owed := a) (timer := t) => .owedNow e f d a t,
-      owes := by rw [hrI] }
+      owes := by rw [hrI], orphaned := by rw [hrI] }
   · exact {
       state := by rw [hrI], send := by rw [hrI], retrans := by rw [hrI], rtt := by rw [hrI],
       rtt_config := by rw [hrI], next_rtt_config := by rw [hrI], settings := by rw [hrI], reports := by rw [hrI],
@@ -306,7 +307,7 @@ theorem readyRowFields_of {row rowI ready : conn.Conn Bf Rn} {now : U64}
         | .kept (ack_owed := a) (timer := t) => .kept a t
         | .owedNow (eligible := e) (flight_empty := f) (delayed_ack := d)
             (ack_owed := a) (timer := t) => .owedNow e f d a t,
-      owes := by rw [hrI] }
+      owes := by rw [hrI], orphaned := by rw [hrI] }
 
 /-- The ready row keeps the ISS choice. -/
 theorem ready_isn {row rowI ready : conn.Conn Bf Rn} {now : U64}
@@ -373,9 +374,10 @@ theorem tick_deferred_unheld_shape_exact
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row now p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
   dsimp only at hspec
-  obtain ⟨row', htick, _, _, hwk⟩ := hspec
+  obtain ⟨row', htick, _, _, _, hwk⟩ := hspec
   obtain rfl : after = row' := ok_inj (run.symm.trans htick)
-  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwk ⟨hwake, htw⟩
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwk
+    ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl hwake), htw, branch.orphan_not_due⟩
   obtain ⟨closed', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

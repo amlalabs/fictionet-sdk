@@ -109,7 +109,7 @@ theorem challengeTriple_of_rowReads
     row.incarnation.challenge.count.val ≤
       challengeCountSince (tcpLocalConfigOf rb key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val :=
-  ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+  ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
     challengeCount_of_rowReads rb key reads four⟩
 
 /-- Moving a row's clock forward preserves `RowReads` against the same incarnation. -/

@@ -84,7 +84,7 @@ open TcpLayerTopTimersTickCalmTail (slotInv_tick_tail tick_ack_cases)
 open TcpLayerTopTimersTickCloseLog (closeEv closeEvs_frame closeEvs_prs closeEntry_time
   closeEntry_quiet toHostLog_closeEvs)
 open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEntries
-  tick_close_rel_with_timing)
+  tick_close_rel_of_cs)
 open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
 open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldTx_close_row coldRx_close_row
   ringWf_cleared runsInv_cleared)
@@ -396,7 +396,7 @@ theorem deferred_r2_abort_branch
     (by rw [hrowF]; exact rr.reset) hlive (Or.inr hstClosed)
     (fun h0 => absurd hstClosed h0) hhost
     (TcpLayerTopTimersTickCloseLog.closeEvs_no_wire_close_of_close hE) (TcpLayerTopTimersTickCloseLog.closeEvs_no_rtt_cleared_of_close hE) hxopen
-    (by rw [hnow]; exact hxtime) hsilent (by rw [hnow]; exact htime) howed hprs hpend'
+    (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) howed hprs hpend'
     hR hRows oldNotBefore oldDue (by
       intro hold
       have hft4 := hold.slot_wf.connected
@@ -462,7 +462,7 @@ theorem deferred_r2_abort_branch
         (fun h0 => by cases h0) (fun _ h0 => by cases h0) hnet htr' hno' hret' hact'
       refine ⟨_, _, hR', fun n hn => by simp [TcpLayerTopTimersTickReads.csAppend, hn],
         fun c hc => ?_, hcar', hls', hws', by rw [hup.clock]; exact hslot1 _ _,
-        fun _ => hok', fun h0 => absurd hstClosed h0, ?_⟩
+        fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hstClosed h0, ?_⟩
       · simp only [TcpLayerTopTimersTickReads.csAppend, ↓reduceIte, List.mem_append,
           List.mem_singleton] at hc
         rcases hc with hc | rfl

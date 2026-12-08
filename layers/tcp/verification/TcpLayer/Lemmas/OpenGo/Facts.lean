@@ -101,6 +101,29 @@ theorem go_matched
   obtain ⟨hmm, -⟩ := (hout.ok.slot_wf.connected (go_four hout)).matched
   exact ⟨_, _, hmm⟩
 
+/-- The processed arrival reads the updated incarnation from the actual host log. -/
+theorem go_inc_ok
+    (hout : ProcOut mem laws config key s' cs l t at_ c c' init inc x m rest inc' urg) :
+    inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+  have named : slotRecordId at_ c ∈ names
+      (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)) := by
+    rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
+    right
+    simp [toHostLog, procEv, names]
+  have records := hout.reads.1 _ named
+  rw [Function.update_self] at records
+  exact records.2.2.2.2.2.2.2.2 inc' (by simp)
+
+/-- Loss detection in the updated incarnation is backed by its endpoint trace. -/
+theorem go_loss_ok
+    (hout : ProcOut mem laws config key s' cs l t at_ c c' init inc x m rest inc' urg) :
+    LossDetectedOk inc'.agreed (entries inc'.log) := by
+  obtain ⟨_, -, -, trace⟩ := go_inc_ok hout
+  rcases trace with ⟨_, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, loss, _, _, _, _, _, _, _⟩
+  exact loss
+
 /-- The congestion records of the new last log (`congestionRecords_of_hostReads`
 on `hout.reads`: the record is named in the new host log and `inc'` is its last
 log under `Function.update`). -/

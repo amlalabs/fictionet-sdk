@@ -204,7 +204,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
   have hwk_far : row.timers.wake = seq.FAR := (hrows_w.slot_wf at_ row hslot).listener hlis |>.1
   have htw_at_far : row.incarnation.tw_at_far = false :=
-    (hnb_w.time_wait_only at_ row hslot (by rw [hlis]; intro h; cases h)).2
+    (hnb_w.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hlis])).2
   have hrow_now_le : row.now.val ≤ eff.val :=
     Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (by rw [heff]; exact Nat.le_max_left _ _)
   have hi_eq : (if eff > row.now then ok eff else ok row.now) = ok eff := by

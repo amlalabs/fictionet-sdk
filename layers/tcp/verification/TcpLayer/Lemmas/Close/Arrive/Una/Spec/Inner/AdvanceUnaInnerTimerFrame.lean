@@ -151,7 +151,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         c'.incarnation.timers.retransmit = seq.FAR) ∧
       (assemble.Runs.prune_below eR eM c.sacked ack = ok c'.sacked ∨
         (c'.sacked = c.sacked ∧ c.sacked.len.val = 0)) ∧
-      c'.next_rtt_config = c.next_rtt_config := by
+      c'.next_rtt_config = c.next_rtt_config ∧ c'.orphaned = c.orphaned := by
   intro finAt ackedNat
   unfold arrive.Conn.advance_una_inner
   set fin_at : U64 := match c.incarnation.send.fin with | .None => seq.FAR | .Queued => seq.FAR | .Sent at' => at'
@@ -316,7 +316,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
       self1.incarnation.tx_base_sum = c.incarnation.tx_base_sum ∧ self1.incarnation.tx_max_len = c.incarnation.tx_max_len ∧ self1.incarnation.agreed = c.incarnation.agreed ∧
       self1.incarnation.timers = c.incarnation.timers ∧ self1.incarnation.send = c1.incarnation.send ∧ self1.incarnation.recv = c.incarnation.recv ∧
       CongestionWf self1.incarnation.congestion self1.incarnation.cc.cubic ∧
-      (RttProofs.tcp self1.incarnation.rtt).Bounded ∧ (self1.incarnation.rtt_config = c.incarnation.rtt_config ∧ self1.next_rtt_config = c.next_rtt_config) ∧
+      (RttProofs.tcp self1.incarnation.rtt).Bounded ∧ (self1.incarnation.rtt_config = c.incarnation.rtt_config ∧ self1.next_rtt_config = c.next_rtt_config ∧ self1.orphaned = c.orphaned) ∧
       self1.incarnation.opened = c.incarnation.opened ∧ self1.incarnation.isn = c.incarnation.isn ∧
       self1.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧ self1.incarnation.probe_answered = c.incarnation.probe_answered ∧
       self1.bound = c.bound ∧ self1.reset = c.reset ∧
@@ -368,7 +368,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           incarnation.cc := { c1.incarnation.cc with cubic := cb } },
         (fun _ => hrun), (fun hf => by rw [hcold] at hf; cases hf),
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, hdef'.trans hcm0_def, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, hwf', hbd', ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, hwf', hbd', ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         hftw, htwf, hact, hsk', hcap', hu, hrxt, hpm, htba, htb, hto, rfl, rfl, keepsActive, observed,
         rfl, rfl, rfl, hua, rfl, repair, recover, mss, Or.inl pruned⟩
@@ -438,7 +438,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
           (fun ht => absurd ht hcold),
           (fun _ => ⟨rtt', minRtt, ka, cgS, cg, hsamp, hrecovS.trans hrec, (by intro h; cases h), (by rw [← hrec]; exact hcg), rfl⟩),
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcm0_def, hsound, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, hwf', hbd', ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, hwf', hbd', ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           hftw0, rfl, (by dsimp only [s2, c1]; simp [hftw0]), hsk_inv, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, keepsActive, observed,
           rfl, rfl, rfl, (by dsimp only [s2, c1]; simp [hua0]), rfl, repair.trans hrepS, hrec_eq.trans hrecoverS, hm_eq.trans hmssS,
@@ -446,7 +446,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
   obtain ⟨self1, hs1_t, hs1_f,
     h_st, h_ow, h_ao, h_na, h_id, h_kao, h_tsr, h_def, h_cms1,
     h_hrx, h_lrx, h_now, h_las, h_ls, h_ad, h_en, h_tbs, h_tml, h_ag,
-    h_tm, h_snd, h_rcv, h_wf1, h_bd1, ⟨h_rcfg, h_nrtt⟩, h_op, h_isn, h_pu, h_pa,
+    h_tm, h_snd, h_rcv, h_wf1, h_bd1, ⟨h_rcfg, h_nrtt, h_owner⟩, h_op, h_isn, h_pu, h_pa,
     h_bnd, h_rst, h_kam, h_utm, h_lh, h_kaf, h_kaa, h_uta, h_se, h_gen,
     h_settings, h_r2m, h_r2sm, h_ps, h_nao, h_tos, h_hl, h_rep, h_ch, h_ecn, h_rcold,
     h_alg, h_ots, h_ftw, h_twf, h_sact, h_sk1, h_skcap1,
@@ -812,7 +812,7 @@ private theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR i
         exact ⟨c1, hvalid, rfl, synRtt synEdge, observed, rfl, rfl, rfl, rfl⟩
       · intro full free
         exact t_far (by rw [hs1_max]; exact full) (by rw [h_ecn]; exact free)
-      · exact ⟨sackRun, h_nrtt⟩
+      · exact ⟨sackRun, h_nrtt, h_owner⟩
 
 /-- Advancing SND.UNA keeps the recovery point and resets the stall clock
 and retransmission count when data remains outstanding. A full ACK without the
@@ -849,7 +849,7 @@ theorem advance_una_inner_keeps_recovery_point (lwB : PoolProofs.Lawful iR iM) (
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize
   exact ⟨row, facts.1, recover, stall, mss, stopped, pruned⟩
 
-theorem advance_una_inner_next_rtt_config (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+theorem advance_una_inner_host_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (ack : U64) (stamps : Option (U32 × U32)) (ece_block : Bool)
     (hcms : ColdMaskSound c)
     (hsend_buf : RingWf lwB c.send_buffer)
@@ -866,7 +866,7 @@ theorem advance_una_inner_next_rtt_config (lwB : PoolProofs.Lawful iR iM) (lwE :
         max c.incarnation.send.una.val (c.incarnation.send.iss.val + 1) < 2 ^ UScalarTy.Usize.numBits) :
     ∃ row : conn.Conn B E,
       arrive.Conn.advance_una_inner iR iM eR eM c ack stamps ece_block = ok row ∧
-      row.next_rtt_config = c.next_rtt_config := by
+      row.next_rtt_config = c.next_rtt_config ∧ row.orphaned = c.orphaned := by
   obtain ⟨row, -, facts, _, _, _, _, _, _, _, _, _, _, hnrtt⟩ :=
     advance_una_inner_total_with_timer iR iM eR eM lwB lwE c ack stamps ece_block
       hcms hsend_buf hsacked _hiss_lo hiss_hi huna_ge huna_lt hack_le hmax_lim hwf hvalid hbound hacked_usize

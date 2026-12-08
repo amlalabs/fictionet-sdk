@@ -420,6 +420,7 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (wake : r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val)
     (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (inputs : TickRecordInputsCs laws config key cs i r s.clock)
+    (deadline : OrphanDeadlineRead (cs (slotRecordId i r)) r)
     (deferred : TickDeferredReceipt laws config key) :
     ∃ ticked planned back,
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
@@ -433,7 +434,7 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present (Or.inl wake)
   obtain ⟨out, records⟩ :=
     tick_row_due_records_cs rel reads rows notBefore dueBefore present tick (Or.inl wake) inputs
-      deferred
+      deadline deferred
   obtain ⟨_, _, _, _, tickFrame, _, planned, plannedSlot, _, _⟩ := out
   have ⟨_, _, _, observed⟩ := plannedSlot
   obtain ⟨_, back, again, mutable⟩ := laws.rows.1 ticked.rows i
@@ -456,6 +457,7 @@ theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (wake : r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val)
     (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (inputs : TickRecordInputs laws config key cs i r s.clock)
+    (deadline : OrphanDeadlineRead (cs (slotRecordId i r)) r)
     (deferred : TickDeferredReceipt laws config key) :
     ∃ ticked planned back,
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
@@ -465,7 +467,7 @@ theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
       TickRowRecords laws config key ticked cs l h (slotRecordId i r) s.clock :=
   offer_after_tick_records_cs rel reads rows notBefore dueBefore present wake ready
-    (inputs.toCs l rows present) deferred
+    (inputs.toCs l rows present) deadline deferred
 
 /-- The due branch of the public offer (`cs`-scoped `TickRecordInputsCs`) first
 writes back the observed row, then advances the clock and hands the actual tick
@@ -483,6 +485,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
       row.timers.wake.val < seq.FAR.val)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (inputs : TickRecordInputsCs laws config key cs i row (TcpLayerStepClock.effNow s now))
+    (deadline : OrphanDeadlineRead (cs (slotRecordId i row)) row)
     (deferred : TickDeferredReceipt laws config key) :
     let eff := TcpLayerStepClock.effNow s now
     let t := (tcpHostForm config.receive_bytes key).clock l now
@@ -525,7 +528,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
   obtain ⟨ticked, planned, planBack, tail, slot, writer, frame, records⟩ :=
     offer_after_tick_records_cs (now := now) clockedRel clockedReads clockedRows clockedNotBefore
       clockedDue clockedSlot (by rw [clockSame]; exact wake) ready
-      (by rw [clockSame]; exact inputs) deferred
+      (by rw [clockSame]; exact inputs) deadline deferred
   obtain ⟨selectedRow, writtenBack, rowRead, rowWrite⟩ := laws.rows.1 written.rows i
   rw [sameRead i, selected] at rowRead
   cases TcpLayerScoreboard.ok_inj rowRead
@@ -561,6 +564,7 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
       row.timers.wake.val < seq.FAR.val)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (inputs : TickRecordInputs laws config key cs i row (TcpLayerStepClock.effNow s now))
+    (deadline : OrphanDeadlineRead (cs (slotRecordId i row)) row)
     (deferred : TickDeferredReceipt laws config key) :
     let eff := TcpLayerStepClock.effNow s now
     let t := (tcpHostForm config.receive_bytes key).clock l now
@@ -574,7 +578,7 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
       (tcpHostForm config.receive_bytes key).At t clockEvents ∧
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l clockEvents t t :=
   offer_due_records_cs now rel reads rows notBefore dueBefore present mutable wake ready
-    (inputs.toCs l rows present) deferred
+    (inputs.toCs l rows present) deadline deferred
 
 #print axioms offer_after_tick_records_cs
 #print axioms offer_after_tick_records

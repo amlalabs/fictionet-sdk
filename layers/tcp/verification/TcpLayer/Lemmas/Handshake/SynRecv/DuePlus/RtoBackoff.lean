@@ -165,7 +165,7 @@ private theorem rto_backoff_extra_fields
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
       row1.retrans.probe_at = row.retrans.probe_at ∧
       row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
-  have ⟨_, hwk, _, _, hlt, noR2⟩ := hbr
+  have ⟨_, hwk, _, _, hlt, noR2, _⟩ := hbr
   have hcl := hinv.slot_wf.closed
   have hli := hinv.slot_wf.listener
   have hfr := hinv.slot_wf.connected

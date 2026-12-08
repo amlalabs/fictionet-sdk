@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.RecordInputs
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
@@ -1977,6 +1978,38 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
             constructor
             · intro hs; simp only [rowPhase, hs] at hph; split at hph <;> cases hph
             · intro hs; simp only [rowPhase, hs] at hph; cases hph)
+    have retainedDeadline : OrphanDeadlineStep row row1 incPath next := by
+      intro before released waiting
+      have prior := before (by rwa [rowShape] at released) (by rwa [rowShape] at waiting)
+      have oldWaiting := (TcpLayerTopDataGeneralGoTakesText.finWait2_record matchedPath
+        (by rwa [rowShape] at waiting)).1
+      have suffixEq : suffix = .icmp t (tcpErroredOf e) :: .wire pathEvent :: congestionTail current := rfl
+      have logEq := entriesRead.trans (congrArg (entries incPath.log ++ ·) suffixEq)
+      refine TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_input_live prior logEq agreementRead rfl ?_ postMatch.not_ended
+        (by rw [rowShape]) (by rw [rowShape])
+      intro count later _
+      rw [logEq, agreementRead, List.take_append, List.take_of_length_le (Nat.le_of_lt later),
+        TcpLayerTopHandshakeListenSynTrace.proj_append_entry]
+      have positive : 0 < count - (entries incPath.log).length := by omega
+      cases size : count - (entries incPath.log).length with
+      | zero => rw [size] at positive; exact (Nat.lt_irrefl 0 positive).elim
+      | succ n =>
+        cases n with
+        | zero =>
+          change finWait2 incPath.agreed (incPath.proto ++ proj [.icmp t (tcpErroredOf e)]) = true
+          have quiet : proj ([.icmp t (tcpErroredOf e)] : List (Entry Msg)) = [] := rfl
+          rw [quiet, List.append_nil]
+          exact oldWaiting
+        | succ n =>
+          have quietTail : proj ((congestionTail current).take n) = [] :=
+            TcpLayerTopHandshakeListenSynTrace.proj_take_nil (tr := congestionTail current)
+              (by cases current <;> rfl) n
+          change finWait2 incPath.agreed
+            (incPath.proto ++ pathEvent :: proj ((congestionTail current).take n)) = true
+          rw [quietTail]
+          simpa only [finWait2, TcpProtoSpec.Progress.activeClose_quiet pathQuiet,
+            TcpProtoSpec.Progress.ourFinAcked_quiet pathQuiet, TcpProtoSpec.Progress.peerFinSeq_quiet pathQuiet]
+            using oldWaiting
     have cutStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final
         (l ++ reductionTailCalls reported current) :=
       ⟨csNext, nextReads, postRows, postBefore, postDue, fun hold =>
@@ -1984,7 +2017,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold clockRows)
           (tailRecords current establishedTail.mpr ((hold at_ row hslot).last incPath lastPath))
           (TcpLayerTopRowsInvPlus.ReopenKept.of_same (by rw [rowShape])
-            (by rw [rowShape]) (by rw [rowShape]))⟩
+            (by rw [rowShape]) (by rw [rowShape])) retainedDeadline⟩
     refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
       ⟨reductionTailCalls reported current, ⟨postRel, cutStep⟩, atCalls, ?_,
         (fun impossible => by cases impossible),

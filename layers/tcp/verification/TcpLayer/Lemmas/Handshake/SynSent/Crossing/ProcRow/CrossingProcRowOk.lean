@@ -389,7 +389,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     persist_at_una := fun _ => Or.inl (by rw [hA_next, hA_una, huna0])
     time_wait_exact := fun h => by rw [hA_st] at h; cases h
     time_wait_only := fun _ => by
-      obtain ⟨t1, t2⟩ := hNB.time_wait_only at_ row hslot (by rw [hst]; intro h; cases h)
+      obtain ⟨t1, t2⟩ := hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hst])
       exact ⟨hA_ttw.trans t1, n_twf.trans t2⟩
     user_timeout_valid := hidle.2.1
     idle_positive_and_eligible := hidle.2.2.1

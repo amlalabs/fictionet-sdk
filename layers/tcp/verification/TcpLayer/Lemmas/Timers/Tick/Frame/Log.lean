@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.RelOnTime
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -90,10 +91,26 @@ theorem slotRecordId_eq_iff {i j : Usize} {r r' : conn.Conn Bf Rn}
   simp only [fictionet_interface_streams.tcp.TcpName.mk.injEq] at this
   exact this.1
 
-/-- **Frame B.** One slot changes (live in the same state, or closed); the log grows
-by own events of that slot's record. -/
+/-- How the call-layer suffix is read by the native layer trace. -/
+structure SlotLogObservation (rb : Usize) (key : Std.Array U8 32#usize)
+    (l es : List (CallsEv Msg)) (h : List LayerEv) : Prop where
+  kept : (tcpHostForm rb key).Allowed (l ++ es) →
+    Kept (tcpHostForm rb key) tcpReading (l ++ es) h
+  noIcmp : ∀ e ∈ es, ∀ t feedback, e ≠ .unmatchedIcmp t feedback
+
+theorem SlotLogObservation.silent {rb : Usize} {key : Std.Array U8 32#usize}
+    {l es : List (CallsEv Msg)} {h : List LayerEv}
+    (before : Kept (tcpHostForm rb key) tcpReading l h)
+    (silent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = []) :
+    SlotLogObservation rb key l es h := by
+  refine ⟨TcpLayerTopTimersTickShared.kept_append_silent_list before silent, ?_⟩
+  intro e member t feedback eq
+  subst e
+  cases (silent _ member).1
+
+/-- Update a live slot and extend the selected record with the observed host events. -/
 theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {h h' : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key s l h)
     (hslot : SlotSome mem s at_ row)
@@ -113,7 +130,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hwire_nrc : NoRttClearLog (toHostLog es))
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hxtime : ∀ x ∈ xs, x.ev.time = some s.clock.val)
-    (hsilent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
+    (observed : SlotLogObservation config.receive_bytes key l es h')
     (htime : ∀ e ∈ es, e.time = some s.clock.val)
     (howed : ∀ st, ∀ e ∈ es, owedStep st e = some st)
     (hprs : ∀ prs, pendingReports l = some prs → prs.Nodup →
@@ -146,14 +163,20 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (∀ s1 ∈ TcpProtoSpec.peerSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc'.proto,
             s1.wsValues.isEmpty = s2.wsValues.isEmpty)) ∧
         SlotInv laws config key cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row' ∧
-        (row'.state = .Closed → ClosedIncOk config key (l ++ es) (slotRecordId at_ row) inc') ∧
+        (row'.state = .Closed →
+          (ended inc'.proto = true →
+            (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
+              ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
+            AckDeadlinesOkCalls (l ++ es) (slotRecordId at_ row) inc'.agreed inc'.proto ∧
+              FinishedAckOkCalls (l ++ es) (slotRecordId at_ row) inc'.agreed inc'.proto) →
+          ClosedIncOk config key (l ++ es) (slotRecordId at_ row) inc') ∧
         (row'.state ≠ .Closed →
           RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row' inc') ∧
         recordsFit cs')
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
-    TcpTopRel mem laws config key s' (l ++ es) h ∧
+    TcpTopRel mem laws config key s' (l ++ es) h' ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' ∧
@@ -180,13 +203,6 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     · exact Or.inr (names_conns hn)
   have hlatest : (tcpHostForm config.receive_bytes key).latest l ≤ s.clock.val := by
     rw [hci.clock_eq]
-  have hown : ∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e :=
-    fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
-  have hback : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-        ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l) :=
-    recoverable_back_list es l hown htime hlatest
   -- Slot correspondence.
   have hother_slot : ∀ j r, j ≠ at_ → SlotSome mem s j r → slotRecordId j r ≠ nm := by
     intro j r hj _ heq
@@ -368,6 +384,17 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       rcases hnames n hn with h1 | h1
       · exact Or.inl ⟨h1, hc, fun h => absurd h hnn⟩
       · exact absurd h1 hnn
+  have timed (n : Nat) (hn : n ∈ names (toHostLog (l ++ es))) (c : Inc Msg)
+      (hc : c ∈ cs' n) (hend : ended c.proto = true) := by
+    exact TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hClk' hR'
+      (fun n hn c hc => by
+        rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩
+        · exact hRows.reopen_no_syn_data n h1 c h2
+        · exact hnsd)
+      (fun n hn c hc => by
+        rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩
+        · exact hRows.listen_start_clean n h1 c h2
+        · exact hlsc) hn hc hend
   have hRows' : RowsInv mem laws config key s' cs' (l ++ es) :=
     hRows.keep (gen := hup.generation) (fun j g hg => by
         rcases hnames _ hg with hg' | hg'
@@ -394,9 +421,11 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
             by_cases hnn : n = nm
             · exact hnot_owned_ended n c (h3 hnn)
             · exact hnot_owned_old n c hnn hno
-          exact closedIncOk_append hback (hRows.closed_inc_ended n h1 c h2 hold_no)
+          obtain ⟨ended, facts, _⟩ := hRows.closed_inc_ended n h1 c h2 hold_no
+          refine ⟨ended, facts, ?_⟩
+          exact timed n hn c hc ended
         · by_cases hc' : row'.state = .Closed
-          · exact hclosed' hc'
+          · exact hclosed' hc' (timed nm hn c hc)
           · exact absurd ⟨at_, row', (hcases at_ row').2 (Or.inl ⟨rfl, rfl⟩), hc', hid,
               hrmi' hc'⟩ hno
       unique_tcb := fun i j r1 r2 hij hs1 hs2 hf1 hf2 => by
@@ -439,14 +468,10 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
-  have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h := by
-    apply TcpLayerTopTimersTickShared.kept_append_silent_list hRel.kept hsilent
-    refine ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd', ?_,
+  have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es) h' :=
+    observed.kept ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd',
+      unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 observed.noIcmp,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
-    apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
-    intro event member t feedback equal
-    subst event
-    cases (hsilent _ member).1
   exact ⟨⟨hKept', hClk', hQ', ⟨cs', hR', hRows', hnb', hdue'⟩,
     hRel.no_wire_close.appendCalls hwire, hRel.no_rtt_cleared.appendCalls hwire_nrc,
     hRel.open_first.appendCalls (by rw [hhost]; exact NoActiveOpen.notOpen hxopen)⟩,

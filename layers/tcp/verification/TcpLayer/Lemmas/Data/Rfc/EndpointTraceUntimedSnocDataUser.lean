@@ -780,10 +780,10 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
           by rw [take_snoc_of_le (by omega)]; exact hleq⟩
   -- Timestamp offers, challenge limits and the opening ISN
   · refine ⟨?_, hTsOffer.2.1.snoc_nonReceive (isDataUserEntry_not_received he),
-      hTsOffer.2.2.snoc_nonSend (isDataUserEntry_not_sent he)⟩
-    refine timestampOfferOk_snoc (fun x m hx => ?_) (fun x m hx => ?_) hTsOffer.1
-    all_goals
-      rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> cases hx
+      hTsOffer.2.2.1.snoc_nonSend (isDataUserEntry_not_sent he),
+      hTsOffer.2.2.2.snoc (fun t => isDataUserEntry_not_wire he (.closed t .orphanExpired))⟩
+    exact timestampOfferOk_snoc (fun x m sent => (isDataUserEntry_not_sent he x m sent).elim)
+      (fun x m received => (isDataUserEntry_not_received he x m received).elim) hTsOffer.1
 
 #print axioms endpointTraceUntimed_snoc_dataUser
 end TcpLayerTopDataRfc

@@ -757,7 +757,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
     · exact timestampOfferOk_snoc (fun x m same => (hne_sent x m same).elim)
         (fun x m same => (hne_recv x m same).elim) hTsOffer
     · exact hChallenge.snoc_nonReceive hne_recv
-    · exact hIsn.snoc_nonSend hne_sent
+    · exact ⟨hIsn.1.snoc_nonSend hne_sent,
+        hIsn.2.snoc (by cases kind <;> simp [e, TimerAuxEntry.toEntry])⟩
   -- Part 2: NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r m' hi hact

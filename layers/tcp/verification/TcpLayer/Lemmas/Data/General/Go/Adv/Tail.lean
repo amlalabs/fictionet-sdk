@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -447,6 +448,37 @@ theorem go_tail_keep {B E : Type}
       (c2 := c2) (c3 := c3) hka hut hon hnb hiss hos hc3
     exact ⟨v.keep_alive_owed.trans k1, v.keep_alive_from.trans k2, v.last_heard.trans k3,
       hcl.congr v⟩
+
+/-- A normal ACK and its receive tail keep the release recorded before the arrival. -/
+theorem orphan_release_after_open_ack {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 final : conn.Conn Bf Rn}
+    {inc inc' : Inc Msg} {rs : ReceiveState} {sg : arrive.Seg}
+    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
+    {es : List (Entry Msg)}
+    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (four : HasFourTuple c.state)
+    (run : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
+    (tail : ackView final = ackView c2) (log : entries inc'.log = entries inc.log ++ es) :
+    final.orphaned = c.orphaned ∧
+      TcpLayerTopFrame.Fld.orphan_release.holds (bufLaw laws) (runsLaw laws) l' nm' final inc' := by
+  obtain ⟨ownerAck, settingsAck, finAck⟩ := TcpLayerTopOpenGoRowRecords.ack_go_release_frame env run
+  simp only [ackView, Prod.mk.injEq] at tail
+  obtain ⟨_, send, _, _, _, _, _, _, _, _, _, _, _, _, _, ownerTail, settingTail⟩ := tail
+  have notTw : c.state ≠ .TimeWait := by
+    rcases env.state with state | state | state | state | state | state <;>
+      rw [state] <;> exact conn.State.noConfusion
+  have fin : final.send.fin = c.send.fin := by rw [send, finAck]
+  have setting := settingTail.trans (congrArg conn.Settings.fin_timeout_ms settingsAck)
+  have owner := ownerTail.trans ownerAck
+  refine ⟨owner, ?_⟩
+  intro _ _ hasFin released
+  rw [log]
+  exact (matched.orphan_release four notTw (fin ▸ hasFin) (owner ▸ released)).append
+    setting
 
 #print axioms go_tail_keep
 

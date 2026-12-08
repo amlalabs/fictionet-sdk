@@ -372,4 +372,9 @@ theorem ackAllowance_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
   have h1 := noProc_append_left hpe
   simp only [bareAck_agreed a a' h1, sndState_agreed_noProc a a' pe.1 h1]
 
+theorem finWait2_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
+    finWait2 a p = finWait2 a' p := by
+  unfold finWait2
+  rw [activeClose_agreed a a' h, ourFinAcked_agreed a a' h, peerFinSeq_none a h, peerFinSeq_none a' h]
+
 end TcpLayerTopHandshakeSynSentAgreedEventCommon

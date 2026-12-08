@@ -42,14 +42,14 @@ private theorem forall_prefixes_snoc {α : Type} {P : List α × α → Prop} {x
 
 /-! ## Main theorem: `EndpointTraceUntimed` and `NoPendingEndpointObligations` on snoc `.user t c` -/
 
-theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
+theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (c : UserCall)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (ht : ∀ e ∈ tr, e.time ≤ t)
-    (hc : IsStatusOrSetting c)
+    (hc : IsStatusOrSetting c ∨ c = .release)
     (hlive : c = .status → connectionLive a tr reopened = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.user t c]) reopened ∧
     NoPendingEndpointObligations cfg a (tr ++ [Entry.user t c]) reopened := by
@@ -69,14 +69,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
      hOpen, hPush, hIcmp, hIpFields, hLossRec,
      hLocAddr, hRetRoute, hSendData, hSendAfter, hFinAfter,
      hAbortCall, hRecvData, hAbortClose, hRefused, hCloseCall,
-     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn⟩
+     hLossDet, hSynReq, hUserTim, hRepSound, hTsOffer, hChallenge, hIsn, hOrphan⟩
   rcases hno with
     ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
      hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
   constructor
   · refine ⟨?_, ?_, hCfgV, hTsEq, by rw [hproj']; exact hValidU,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- ShapeOk
     · intro x hx
       rw [List.mem_append, List.mem_singleton] at hx
@@ -672,6 +672,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_or_setting
         (fun _ _ h => absurd h (by simp [e])) hTsOffer
     · exact hChallenge.snoc_nonReceive (fun _ _ h => nomatch h)
     · exact hIsn.snoc_nonSend (fun _ _ h => nomatch h)
+    · exact hOrphan.snoc (fun _ same => nomatch same)
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x m hi hact

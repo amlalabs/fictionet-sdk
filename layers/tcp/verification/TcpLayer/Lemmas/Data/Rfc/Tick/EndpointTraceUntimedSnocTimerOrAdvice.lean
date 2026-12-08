@@ -684,7 +684,8 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
   · refine ⟨?_, timestampOfferOk_snoc (fun s n hs => ta_ne_sent he s n hs |>.elim)
       (fun x m hr _ => ta_ne_received he x m hr |>.elim) hTsOffer,
       hChallenge.snoc_nonReceive (ta_ne_received he),
-      hIsn.snoc_nonSend (ta_ne_sent he)⟩
+      ⟨hIsn.1.snoc_nonSend (ta_ne_sent he),
+        hIsn.2.snoc (fun t => ta_ne_wire he (.closed t .orphanExpired))⟩⟩
     intro i t0 r hi
     obtain ⟨hlti, hi'⟩ := lt_length_of_getElem?_snoc_ne hi (ta_ne_report he t0 r)
     have hsound := hRepSound i t0 r hi'

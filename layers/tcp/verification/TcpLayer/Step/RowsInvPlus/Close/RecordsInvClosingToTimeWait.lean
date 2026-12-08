@@ -371,6 +371,7 @@ theorem lastRecords_closing_to_timeWait
     (hrecords : RowRecords lwE row inc → RowRecords lwE c' inc') :
     LastRecords lwE c' (init ++ [inc']) :=
   old.of_snoc (reopenKept_closing_to_timeWait htw) hrecords
+    (OrphanDeadlineStep.of_state (by rw [htw]; exact conn.State.noConfusion))
 
 /-- `RecordsInv` preserved across a single-slot `CLOSING -> TIME-WAIT` step. -/
 theorem recordsInv_closing_to_timeWait {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}

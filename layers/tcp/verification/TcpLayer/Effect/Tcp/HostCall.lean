@@ -1,4 +1,6 @@
 import FictionetLayerTcp.Groups.user_invalid_remote
+import TcpLayer.Effect.Stream.NamedMut
+import TcpLayer.Effect.User.Release
 
 /-! # `Tcp::host_call`, the one place proofs read it
 
@@ -65,5 +67,23 @@ theorem Tcp.host_release_eq
           mem.coreconvertAsMutSelf_RunsSliceRunInst row now
         let next := restore (some closed)
         ok (.Taken, { next with reports_owed := next.reports_owed || closed.reports.pending })) := rfl
+
+/-- The accepted release uses the row and result of the ordinary CLOSE. -/
+theorem Tcp.host_release_of_close
+    {M B E R O : Type} {mem : memory.Memory M B E R O} {tcp : Tcp M B E R O}
+    {now : U64} {slot : fictionet_interface_streams.tcp.TcpName}
+    {row closed : conn.Conn B E} {back : Option (conn.Conn B E) → Tcp M B E R O} {answer}
+    (named : stream.Tcp.named_mut mem tcp slot = ok (some row, back))
+    (close : user.Conn.close mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := if now > row.now then now else row.now } = ok (answer, closed)) :
+    fictionet_layer_tcp.Tcp.host_release mem tcp now slot =
+      let released := releasedRow closed
+      let next := back (some released)
+      ok (.Taken, { next with reports_owed := next.reports_owed || released.reports.pending }) := by
+  have owned := (named_mut_live named).2.2
+  rw [Tcp.host_release_eq, named, bind_ok, uncurry_apply_pair]
+  simp only [release_application_of_close _ _ _ _ owned close, bind_ok]
 
 end TcpEffect

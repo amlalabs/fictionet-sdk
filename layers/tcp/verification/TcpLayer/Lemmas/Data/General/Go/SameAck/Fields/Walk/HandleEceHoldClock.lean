@@ -435,10 +435,11 @@ theorem after_ack_go_ecn {x d : conn.Conn B E}
     by_cases isFinWait : x.state = .FinWait1
     · obtain ⟨_, off, on⟩ := finWait isFinWait
       cases idle : x.incarnation.idle with
-      | Off => rw [off idle]; exact Or.inl ⟨rfl, rfl, rfl⟩
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact Or.inl ⟨rfl, rfl, rfl⟩
       | On =>
         obtain ⟨_, _, rfl, _, _⟩ := on idle
-        exact Or.inl ⟨rfl, rfl, rfl⟩
+        unfold TcpEffect.armedFinWait2
+        split <;> exact Or.inl ⟨rfl, rfl, rfl⟩
     · by_cases isClosing : x.state = .Closing
       · obtain ⟨_, _, rfl, _⟩ := closing isClosing
         exact Or.inr ⟨isClosing, rfl⟩

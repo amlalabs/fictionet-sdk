@@ -22,7 +22,7 @@ import TcpLayer.Effect.Conn.TimersNone
 
 /-! # Phase 3 (close): full `call_abort` (`HostQ.Abort` in all states)
 
-Combines `TcpLayerTopCloseStale.call_abort_stale` (stale name or `Closed` row)
+Combines `TcpLayerTopCloseStale.call_abort_stale_records` (stale name or `Closed` row)
 with live-row `ABORT` (RFC 9293 §3.10.5):
 * `¬ AbortSends` (`Listen`, `SynSent`, `Closing`, `LastAck`, `TimeWait`):
   logs `.user t .abort` + `.wire (.closed t .abort)` with no wire `<RST>`.

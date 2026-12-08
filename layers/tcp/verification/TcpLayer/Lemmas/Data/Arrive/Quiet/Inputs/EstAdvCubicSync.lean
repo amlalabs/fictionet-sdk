@@ -60,7 +60,8 @@ import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Recovery.Frame
 import TcpLayer.Lemmas.Row.Sack
-import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
+import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
@@ -149,48 +150,6 @@ theorem rowPathCong_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
     RowPathCong { row with now := now' } inc :=
   ⟨h.path_sync, h.mss_path, h.path_floor⟩
 
-/-- Moving a row's clock forward preserves `RowSackCong` against the same incarnation. -/
-theorem rowSackCong_of_now_bump {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
-    (h : RowSackCong lwE row inc) :
-    RowSackCong lwE { row with now := now' } inc :=
-  ⟨h.sack_board, h.sack_right, h.sack_above, h.sack_hist, h.sack_crossed, h.first_owed⟩
-
-/-- Moving a row's clock forward preserves `SavedEst` against the same record list. -/
-theorem savedEst_of_now_bump {Bf Rn : Type} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    {now' : U64} (h : SavedEst row L) (hle : row.now.val ≤ now'.val) :
-    SavedEst { row with now := now' } L :=
-  fun st ftw sv pre prev inc hsv hL =>
-    let h0 := h st ftw sv pre prev inc hsv hL
-    ⟨h0.1, h0.2.mono hle⟩
-
-/-- Moving a row's clock forward preserves `RowRecords` against the same incarnation. -/
-theorem rowRecords_of_now_bump {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
-    (h : RowRecords lwE row inc) (hle : row.now.val ≤ now'.val) :
-    RowRecords lwE { row with now := now' } inc :=
-  ⟨rowRecovery_of_now_bump h.1,
-    TcpLayerTopChallengeWire.rowReads_of_now_bump h.2.1 hle,
-    rowPathCong_of_now_bump h.2.2.1,
-    rowSackCong_of_now_bump h.2.2.2⟩
-
-/-- Moving a row's clock forward preserves `LastRecords` against the same record list. -/
-theorem lastRecords_of_now_bump {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)}
-    {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    {row : conn.Conn Bf Rn} {L : List (Inc Msg)} {now' : U64}
-    (h : LastRecords lwE row L) (hle : row.now.val ≤ now'.val) :
-    LastRecords lwE { row with now := now' } L :=
-  ⟨fun inc hlast => rowRecords_of_now_bump (h.last inc hlast) hle,
-    savedEst_of_now_bump h.saved hle⟩
-
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Bumping slot `at_`'s row clock to `now'` while keeping all other slots and
@@ -210,7 +169,7 @@ theorem recordsInv_of_now_bump
       ok (some { row with now := now' })) :
     RecordsInv laws s' cs :=
   TcpLayerTopRowsInvPlus.recordsInv_step hold count other (fun _ _ => rfl) hslot at_row
-    (fun hlast => lastRecords_of_now_bump hlast hle)
+    (fun hlast => TcpLayerTopRowsInvPlusSteps.lastRecords_of_bump _ hle hlast)
 
 /-- Observational row-table equality (`TcpObsEq`) preserves `RecordsInv`. -/
 theorem recordsInv_of_obsEq
@@ -583,7 +542,7 @@ theorem adv_open_fields {P : Fld → Prop} (haor : P .ack_owed_read)
     (h1 : P .cong_sync) (h2 : P .ecn_sync) (h3 : P .owed_sync) (h4 : P .alive_sync)
     (h5 : P .tw_retransmit_clear) (h6 : P .settings_reads) (h7 : P .crossing_offers)
     (h8 : P .kept_fin_backed) (h9 : P .syn_recv_crossing_offer) (cubic : P .cubic_sync)
-    (h10 : P .early_fin_below_edge) (hsc : P .stream_closed) (hsato : P .syn_ack_ts_offer) :
+    (h10 : P .early_fin_below_edge) (hsc : P .stream_closed) (hsato : P .syn_ack_ts_offer) (orphan : P .orphan_release) :
     ∀ f : Fld, f ≠ .snd_sync → f ≠ .written_eq → f ≠ .send_buf_bytes →
       f ≠ .karn_sync → f ≠ .in_names → f ≠ .pair_eq → f ≠ .early_above_next →
       f ≠ .receive_mss_ok → f ≠ .listen_sync → f ≠ .syn_sent_syns → f ≠ .syn_recv_passive →
@@ -700,10 +659,6 @@ end Producers
 #print axioms ce_and_ecnOn_eq
 #print axioms rowRecovery_of_now_bump
 #print axioms rowPathCong_of_now_bump
-#print axioms rowSackCong_of_now_bump
-#print axioms savedEst_of_now_bump
-#print axioms rowRecords_of_now_bump
-#print axioms lastRecords_of_now_bump
 #print axioms recordsInv_of_now_bump
 #print axioms recordsInv_of_obsEq
 #print axioms tcpTopInvPlus_of_obsEq

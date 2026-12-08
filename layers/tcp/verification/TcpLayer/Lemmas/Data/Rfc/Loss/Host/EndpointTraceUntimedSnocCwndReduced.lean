@@ -815,7 +815,8 @@ theorem endpointTraceUntimed_snoc_cwndReduced {Secret : Type}
   · exact timestampOfferOk_snoc (fun x m h => (cwr_ne_sent t x m h).elim)
       (fun x m h => (cwr_ne_received t x m h).elim) hTsOffer
   · exact hChallenge.snoc_nonReceive (cwr_ne_received t)
-  · exact hIsn.snoc_nonSend (cwr_ne_sent t)
+  · exact ⟨hIsn.1.snoc_nonSend (cwr_ne_sent t),
+      hIsn.2.snoc (fun _ same => nomatch same)⟩
 
 #print axioms endpointTraceUntimed_snoc_cwndReduced
 end TcpLayerTopDataRfcLossHost

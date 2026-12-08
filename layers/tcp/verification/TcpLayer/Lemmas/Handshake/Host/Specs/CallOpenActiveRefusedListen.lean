@@ -432,7 +432,7 @@ theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize
     | unsentSeg _ _ _ _ _ => exact False.elim (by cases he_own.1)
     | unmatchedIcmp _ _ => exact False.elim (by cases he_own.1)
     | unmatchedPath _ _ _ _ _ => exact False.elim (by cases he_own.1)
-    | abortOwe _ _ _ _ _ => exact False.elim (by cases he_own.2)
+    | abortOwe _ _ _ _ _ | release _ _ _ => exact False.elim (by cases he_own.2)
     | hostRefused _ _ _ => exact False.elim (by cases he_own.2)
     | localSetting _ _ => exact False.elim (by cases he_own.2)
     | upperRefusal _ => exact False.elim (by cases he_own.2)

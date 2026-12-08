@@ -302,7 +302,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hinc_log]
       simp [tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow, Settings.read,
         lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT_eq, conn.DEFAULT_CHALLENGE_LIMIT_eq,
-        conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq]
+        conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS]
     case probe_at_sync =>
       exact TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))
     case stream_closed =>

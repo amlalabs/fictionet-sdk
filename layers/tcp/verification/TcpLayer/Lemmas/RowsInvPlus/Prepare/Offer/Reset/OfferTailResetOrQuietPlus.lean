@@ -522,7 +522,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩
         · exact hnb.time_wait_only j r0 hs0 hne
-        · exact hnb.time_wait_only j r0 hs0 (by rw [hclosed]; intro h0; cases h0)
+        · exact hnb.time_wait_only j r0 hs0 (by simp [ClosingTimerInactive, hclosed])
       user_timeout_valid := fun j r' hs' hne => by
         obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
         rcases hr0 with rfl | ⟨_, rfl, rfl⟩

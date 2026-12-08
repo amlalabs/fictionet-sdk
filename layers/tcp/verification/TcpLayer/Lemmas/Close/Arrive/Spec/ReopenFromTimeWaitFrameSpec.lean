@@ -509,6 +509,7 @@ structure ReopenNativeFacts
   reset : c'.reset = c.reset
   timers : c'.timers = conn.Timers.NONE
   settings : c'.settings = c.settings
+  orphaned : c'.orphaned = c.orphaned
   idle : c'.idle = TcpLayerSettleIdle.idleOf c.settings
   keep_alive_at : c'.keep_alive_at = seq.FAR
   user_timeout_at : c'.user_timeout_at = seq.FAR
@@ -713,6 +714,7 @@ theorem reopen_from_time_wait_frame_spec (lwB : PoolProofs.Lawful iR iM)
     reset := rfl
     timers := rfl
     settings := rfl
+    orphaned := rfl
     idle := rfl
     keep_alive_at := rfl
     user_timeout_at := rfl

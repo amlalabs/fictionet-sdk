@@ -61,7 +61,7 @@ structure QuietRowWf {Bf Rn : Type}
     (lwE : PoolProofs.Lawful eR eM) (clk : U64) (row : conn.Conn Bf Rn) : Prop where
   burst : BurstRowWf lwE clk row
   live_no_reset : row.incarnation.state ≠ .Closed → row.reset = conn.Reset.None
-  tw_only : row.incarnation.state ≠ .TimeWait → row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = false
+  tw_only : ClosingTimerInactive row → row.incarnation.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = false
   wake_eq : row.incarnation.timers.wake.val =
     min row.incarnation.timers.retransmit.val
       (min row.incarnation.timers.ack.val

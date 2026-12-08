@@ -11,6 +11,26 @@ open fictionet_layer_tcp
 
 set_option autoImplicit false
 
+namespace TcpLayerTier1
+
+/-- A finite wake or an exact closing deadline can trigger a tick in offer. -/
+def offerWakeActive {B E : Type} (row : conn.Conn B E) : Bool :=
+  decide (row.incarnation.timers.wake < seq.FAR) ||
+    (row.incarnation.tw_at_far &&
+      (match row.incarnation.state with | .TimeWait | .FinWait2 => true | _ => false))
+
+theorem offerWakeActive_of_finite {B E : Type} {row : conn.Conn B E}
+    (finite : row.incarnation.timers.wake < seq.FAR) : offerWakeActive row = true := by
+  simp [offerWakeActive, finite]
+
+theorem offerWakeActive_iff {B E : Type} {row : conn.Conn B E} :
+    offerWakeActive row = true ↔ row.incarnation.timers.wake < seq.FAR ∨
+      ((row.incarnation.state = .TimeWait ∨ row.incarnation.state = .FinWait2) ∧
+        row.incarnation.tw_at_far = true) := by
+  cases state : row.incarnation.state <;> simp [offerWakeActive, state]
+
+end TcpLayerTier1
+
 namespace TcpEffect
 
 /-- `Tcp::offer` as the translation writes it. -/
@@ -25,11 +45,7 @@ theorem Tcp.offer_eq
       | none => let t := row_mut_back none
                 ok (none, { self with rows := t })
       | some row =>
-        let b ←
-          conn.State.Insts.CoreCmpPartialEqState.eq row.incarnation.state
-            conn.State.TimeWait
-        if (row.incarnation.timers.wake < seq.FAR) || (row.incarnation.tw_at_far &&
-          b)
+        if TcpLayerTier1.offerWakeActive row
         then
           let eff ← if now < self.clock
                       then ok self.clock
@@ -145,6 +161,16 @@ theorem Tcp.offer_eq
               Tcp.offer_reset memoryMemoryInst { self with rows := t } «at» now
           else let t := row_mut_back o
                ok (none, { self with rows := t })
-      ) : Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
+      ) : Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
+  unfold fictionet_layer_tcp.Tcp.offer
+  congr 1
+  funext ⟨row, back⟩
+  cases row with
+  | none => rfl
+  | some row =>
+    dsimp only
+    cases state : row.incarnation.state <;>
+      simp only [state, bind_ok, uncurry_apply_pair, TcpLayerTier1.offerWakeActive]
+    all_goals (rw [← state]; rfl)
 
 end TcpEffect

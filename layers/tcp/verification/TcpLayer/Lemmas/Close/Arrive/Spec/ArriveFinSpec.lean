@@ -57,25 +57,28 @@ private theorem idle_on_spec (x : conn.Conn B E) :
 
 /-! ## `after_ack_spec` -/
 
+/-- The row written when an ACK advances an active close into FIN-WAIT-2. -/
+abbrev AfterAckFinWait1 (c : conn.Conn B E) (step : arrive.Step) (c' : conn.Conn B E) : Prop :=
+  let armed := TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 c)
+  step = .Go ∧
+  (c.incarnation.idle = .Off → c' = { armed with changed := true }) ∧
+  (c.incarnation.idle = .On → ∃ idl w : U64,
+    c' = { armed with
+      changed := true,
+      incarnation.timers := { armed.incarnation.timers with idle := idl, wake := w },
+      incarnation.keep_alive_at := keepAliveVal armed,
+      incarnation.user_timeout_at := userTimeoutVal armed } ∧
+    idl.val = min (keepAliveVal armed).val (userTimeoutVal armed).val ∧
+    w.val = min armed.incarnation.timers.retransmit.val
+      (min armed.incarnation.timers.ack.val
+        (min armed.incarnation.timers.time_wait.val (min armed.incarnation.timers.persist.val idl.val))))
+
 theorem after_ack_spec (c : conn.Conn B E) :
     ∃ step c', arrive.Conn.after_ack iR iM eR eM c = ok (step, c') ∧
       let finAcked := match c.incarnation.send.fin with | .Sent at' => c.incarnation.send.una.val > at'.val | _ => false
       (¬ finAcked → step = .Go ∧ c' = c) ∧
       (finAcked →
-        (c.incarnation.state = .FinWait1 →
-          let armed := TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 c)
-          step = .Go ∧
-          (c.incarnation.idle = .Off → c' = { armed with changed := true }) ∧
-          (c.incarnation.idle = .On → ∃ idl w : U64,
-            c' = { armed with
-              changed := true,
-              incarnation.timers := { armed.incarnation.timers with idle := idl, wake := w },
-              incarnation.keep_alive_at := keepAliveVal armed,
-              incarnation.user_timeout_at := userTimeoutVal armed } ∧
-            idl.val = min (keepAliveVal armed).val (userTimeoutVal armed).val ∧
-            w.val = min armed.incarnation.timers.retransmit.val
-              (min armed.incarnation.timers.ack.val
-                (min armed.incarnation.timers.time_wait.val (min armed.incarnation.timers.persist.val idl.val))))) ∧
+        (c.incarnation.state = .FinWait1 → AfterAckFinWait1 c step c') ∧
         (c.incarnation.state = .Closing → step = .Go ∧
           ∃ tm : conn.Timers,
             c' = { c with
@@ -128,7 +131,10 @@ theorem after_ack_spec (c : conn.Conn B E) :
           exact ⟨.Go, { armed with changed := true },
             TcpEffect.after_ack_fin_wait_1_idle_off_eq iR iM eR eM hack hst fin_arm hidle,
             (fun h => absurd hgtv (by simpa [hfin] using h)),
-            (fun _ => ⟨(fun _ => ⟨rfl, (fun _ => rfl), (fun h => by cases h)⟩),
+            (fun _ => ⟨(fun _ => ⟨rfl, (fun _ => rfl), (fun h => by
+                change c.incarnation.idle = .On at h
+                rw [hid] at h
+                cases h)⟩),
               (fun h => by cases h), (fun h => by cases h),
               (fun h _ _ => (h rfl).elim)⟩)⟩
         · have hidle : alive.Conn.idle_on iR iM eR eM armed = ok true := by
@@ -138,7 +144,10 @@ theorem after_ack_spec (c : conn.Conn B E) :
           exact ⟨.Go, _,
             TcpEffect.after_ack_fin_wait_1_idle_on_eq iR iM eR eM hack hst fin_arm hidle harm,
             (fun h => absurd hgtv (by simpa [hfin] using h)),
-            (fun _ => ⟨(fun _ => ⟨rfl, (fun h => by cases h), (fun _ => ⟨idl, w, rfl, hidlv, hwv⟩)⟩),
+            (fun _ => ⟨(fun _ => ⟨rfl, (fun h => by
+                change c.incarnation.idle = .Off at h
+                rw [hid] at h
+                cases h), (fun _ => ⟨idl, w, rfl, hidlv, hwv⟩)⟩),
               (fun h => by cases h), (fun h => by cases h),
               (fun h _ _ => (h rfl).elim)⟩)⟩
       | Closing =>

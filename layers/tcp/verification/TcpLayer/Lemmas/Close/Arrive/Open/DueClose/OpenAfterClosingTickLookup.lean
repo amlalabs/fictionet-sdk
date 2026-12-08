@@ -192,8 +192,8 @@ theorem open_next_listener
   · exact listen.1.1
 
 /-- A non-reset segment targeting a connection row is `controlOnly`
-on the pre-arrival log whenever `SND.UNA < SND.MAX` or both user-timeout and
-keep-alive are configured. -/
+on the pre-arrival log when outstanding data, idle settings, or a released
+FIN-WAIT-2 row allow a timeout to close the connection. -/
 theorem open_due_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -201,8 +201,9 @@ theorem open_due_controlOnly
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (four : HasFourTuple row.state)
-    (guard : row.send.una.val < row.send.max.val ∨
-      (row.user_timeout_ms ≠ seq.FAR ∧ row.keep_alive_ms ≠ seq.FAR))
+    (guard : (row.send.una.val < row.send.max.val ∨
+      (row.user_timeout_ms ≠ seq.FAR ∧ row.keep_alive_ms ≠ seq.FAR)) ∨
+      (row.orphaned = true ∧ row.state = .FinWait2))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -279,8 +280,10 @@ theorem open_due_controlOnly
        timeWait inc.agreed (proj (entries inc.log)) = true ∨
        (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
        ((userTimeoutNow (entries inc.log)).isSome = true ∧
-        (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true)) := by
-    rcases guard with hlt | ⟨hut, hka⟩
+        (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true) ∨
+       (finWait2 inc.agreed (proj (entries inc.log)) = true ∧
+        ∃ t, Entry.user t .release ∈ entries inc.log)) := by
+    rcases guard with (hlt | ⟨hut, hka⟩) | ⟨owner, waiting⟩
     · have heo := TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four
         hiss_le_una (Nat.le_trans huna_le_nxt hnxt_le_max) (span_of_room hflight)
       change earliestOutstanding inc.agreed (proj (entries inc.log)) =
@@ -293,7 +296,13 @@ theorem open_due_controlOnly
       have hka_true : (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true := by
         rw [matched.settings_sync.2.2.2.2.1]
         exact bne_iff_ne.mpr hka
-      exact Or.inr (Or.inr (Or.inr ⟨hut_some, hka_true⟩))
+      exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hut_some, hka_true⟩)))
+    · have notTw : row.state ≠ .TimeWait := by rw [waiting]; intro impossible; cases impossible
+      obtain ⟨_, t, released, _⟩ := matched.orphan_release four notTw
+        (matched.fin_in_closing (Or.inr (Or.inl waiting))) owner
+      exact Or.inr (Or.inr (Or.inr (Or.inr
+        ⟨(TcpLayerTopDataGeneralGoTakesText.finWait2_record matched waiting).1,
+          t, List.mem_of_getElem? released⟩)))
   rw [belowEq]
   exact ⟨cs, reads, Or.inr (Or.inr ⟨by rw [headerEq]; exact rstFalse,
     nm, matched.in_names, inc, inc.log, currentRow, matched.not_ended,
@@ -430,8 +439,8 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
     rw [afterEq]
     exact ite_incarnation_state rfl rfl
 
-/-- A closing `Tcp.tick_row_for_take` on a related open data row has one of the
-`ClosingTickCloses` causes. -/
+/-- A closing tick on an open data row found an orphan deadline or a close from
+the idle or retransmit clocks. -/
 theorem open_tick_closes
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
@@ -441,19 +450,26 @@ theorem open_tick_closes
     (slot : SlotSome mem s i row)
     (openRow : IsOpenDataState row.state)
     (tick : Tcp.tick_row_for_take mem s i eff = ok (closed, after)) :
-    closed = true → ClosingTickCloses row eff := by
+    closed = true → (TcpEffect.isFinWait2Due row eff = true ∨ ClosingTickCloses row eff) := by
   obtain ⟨_, _, rows, notBefore, dueBefore⟩ := rel.witness
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore slot
   have four : HasFourTuple row.state := open_four openRow
   have notClosed : row.state ≠ .Closed := (open_ne openRow).1
   have notTw : row.state ≠ .TimeWait := (open_ne openRow).2.1
   have notSynRecv : row.state ≠ .SynReceived := (open_ne openRow).2.2
-  have twFarFalse : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only i row slot notTw).2
+  intro isClosed
+  by_cases orphanDue : TcpEffect.isFinWait2Due row eff = true
+  · exact Or.inl orphanDue
+  apply Or.inr
   have notFar : ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
-    rintro ⟨_, hfar⟩
-    rw [twFarFalse] at hfar
-    cases hfar
+    intro reached
+    by_cases waiting : row.state = .FinWait2
+    · cases owner : row.orphaned
+      · exact Bool.noConfusion
+          ((notBefore.time_wait_only i row slot ⟨notTw, Or.inr owner⟩).2.symm.trans reached.2)
+      · exact orphanDue (TcpEffect.isFinWait2Due_iff.mpr ⟨owner, waiting, Or.inr reached⟩)
+    · exact Bool.noConfusion
+        ((notBefore.time_wait_only i row slot ⟨notTw, Or.inl waiting⟩).2.symm.trans reached.2)
   have notTwDue : ¬ TcpLayerTopTimersTickReturnRun.TwDue row eff := fun tw => notTw tw.1
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
   have ⟨_, _, _, slotRead⟩ := slot
@@ -461,7 +477,7 @@ theorem open_tick_closes
   obtain rfl := ok_inj read
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ :=
     TcpLayerTopTimersTickCloseRow.tick_premises inv four
-  obtain ⟨row', htick, _, _, hwk⟩ := TcpLayerTopTimersTickRto.output_tick_spec
+  obtain ⟨row', htick, _, _, _, hwk⟩ := TcpLayerTopTimersTickRto.output_tick_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row eff p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
@@ -469,7 +485,6 @@ theorem open_tick_closes
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row eff).trans htick
-  intro isClosed
   have wake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val := by
     by_contra notWake
     let row0 : conn.Conn Bf Rn := { row with now := if eff > row.now then eff else row.now }
@@ -498,7 +513,7 @@ theorem open_tick_closes
   · right
     have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
       ⟨fun x => idle (.inl x), fun x => idle (.inr x)⟩
-    obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨wake, notTwDue⟩
+    obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), notTwDue, orphanDue⟩
     obtain ⟨closedIdle', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -605,7 +620,8 @@ theorem open_tick_closes
           omega
         have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
           { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
-            retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow }
+            retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow,
+            orphan_not_due := orphanDue }
         exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
     · rw [ite_eq_right hold] at hrow2_spec
       have hr2I : R2Hit rowI eff := by
@@ -631,7 +647,7 @@ theorem open_tick_closes
             change (decide (row.send.max = row.send.una) && row.ecn.timer_hold) = true
             simp [unaEq, hhold]
         have unheld : TcpLayerTopTimersTickRtoOk.TickDeferredDue row eff :=
-          { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle,
+          { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle, orphan_not_due := orphanDue,
             retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold }
         exact .inr ⟨.inl unheld, hr2⟩
 

@@ -103,7 +103,7 @@ def SClause.holds {Bf Rn : Type} (config : memory.Config) (row : conn.Conn Bf Rn
   | .sendMaxLeBuf => HasFourTuple row.state →
     row.send.max.val ≤ textStart row + row.send_buffer.len.val +
       (match row.send.fin with | .Sent at' => if row.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
-  | .timeWaitOnly => row.state ≠ .TimeWait →
+  | .timeWaitOnly => ClosingTimerInactive row →
     row.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = false
   | .userTimeoutValid => row.user_timeout_at ≠ seq.FAR →
     row.user_timeout_ms ≠ seq.FAR ∧
@@ -135,7 +135,7 @@ def SClause.reads : SClause → List SPart
     [.p .state, .p .recvEdge, .p .recvNext, .p .sendFin, .p .recvFin, .p .recvBuffer,
       .p .sendMax, .p .sendIss, .p .agreed, .p .recvEarly]
   | .sendMaxLeBuf => [.p .state, .p .sendMax, .p .sendUna, .p .sendIss, .p .sendBuffer, .p .sendFin]
-  | .timeWaitOnly => [.p .state, .t .timeWait]
+  | .timeWaitOnly => [.p .state, .p .orphaned, .t .timeWait]
   | .userTimeoutValid =>
     [.t .userTimeoutAt, .p .userTimeoutMs, .p .state, .p .sendUna, .p .sendMax, .p .keepAliveMs,
       .p .probesUnanswered]
@@ -232,10 +232,13 @@ theorem SClause.frame {Bf Rn : Type} {config : memory.Config} {row row' : conn.C
     have e1 : row'.state = row.state := hs (.p .state) (by decide)
     have e2 : row'.timers.time_wait = row.timers.time_wait ∧ row'.tw_at_far = row.tw_at_far :=
       hs (.t .timeWait) (by decide)
-    show row'.state ≠ .TimeWait →
-      row'.timers.time_wait = seq.FAR ∧ row'.incarnation.tw_at_far = false
     have e3 : row'.incarnation.tw_at_far = row.incarnation.tw_at_far := e2.2
-    rw [e1, e2.1, e3]; exact h
+    have owner : row'.orphaned = row.orphaned := hs (.p .orphaned) (by decide)
+    show ClosingTimerInactive row' →
+      row'.timers.time_wait = seq.FAR ∧ row'.incarnation.tw_at_far = false
+    unfold ClosingTimerInactive
+    rw [e1, owner, e2.1, e3]
+    exact h
   case userTimeoutValid =>
     have e1 : row'.user_timeout_at = row.user_timeout_at := hs (.t .userTimeoutAt) (by decide)
     have e2 : row'.user_timeout_ms = row.user_timeout_ms := hs (.p .userTimeoutMs) (by decide)

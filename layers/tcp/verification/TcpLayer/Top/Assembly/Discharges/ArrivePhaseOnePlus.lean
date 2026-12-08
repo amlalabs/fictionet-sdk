@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Call.Records.CallClose
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -353,7 +354,7 @@ theorem connected_synRecv_crossing_plus_joined
     (fun _ => TcpLayerTopHandshakeSynRecvCrossingStep.synRecvCrossingArm)
     (fun _ _ hgl _ => hRowsPlus.reads selected hgl)
     (fun inc hgl hm =>
-      ⟨hm.settings_reads.2.1, hm.settings_reads.2.2,
+      ⟨hm.settings_reads.2.1, hm.settings_reads.2.2.1,
         ((hRowsPlus.reads selected hgl).challenge_sync four).2
           config.receive_bytes key⟩)
 
@@ -441,7 +442,6 @@ theorem prepareStepPlus_of_minimal
           | none =>
             have offerNone : Tcp.offer mem current i asked = ok (none, current) := by
               simp only [TcpEffect.Tcp.offer_eq]
-              simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
               rw [write, bind_ok]
               have hback := laws.rows.2.2.2 current.rows i back write
               simp [hback]
@@ -807,6 +807,9 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
           exact TcpLayerTopDataRecv.call_receive_plus now nm count data hRel
         | Close nm =>
           exact TcpLayerTopCloseCall.call_close_plus now nm data hRel
+        | Release nm =>
+          exact TcpLayerTopRowsInvPlus.callOblPlus_of_records hRel (fun _ reads rows nb due =>
+            TcpLayerTopCloseCall.call_release_records now nm data hRel.toRel reads rows nb due)
         | Abort nm =>
           exact TcpLayerTopCloseAbort.call_abort_plus now nm data hRel
         | Status nm =>

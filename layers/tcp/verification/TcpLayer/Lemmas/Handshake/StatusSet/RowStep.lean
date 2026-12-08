@@ -82,7 +82,7 @@ theorem setting_observations_snoc {M : Type} (cfg : EndpointConfig)
     (tr : List (Entry M)) (t : Nat) (call : UserCall)
     (other : match call with
       | .setTimestampOffer _ | .setEcnOffer _ | .setAckDelay _
-      | .setChallengeLimit _ | .setChallengeInterval _ => True
+      | .setChallengeLimit _ | .setChallengeInterval _ | .setFinTimeout _ => True
       | _ => False) :
     let next := tr ++ [.user t call]
     nagleOn cfg next = nagleOn cfg tr ∧ cubicOn next = cubicOn tr ∧

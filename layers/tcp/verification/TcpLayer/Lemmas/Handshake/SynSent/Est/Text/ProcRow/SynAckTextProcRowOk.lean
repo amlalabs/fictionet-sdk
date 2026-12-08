@@ -708,7 +708,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     persist_at_una := fun _ => Or.inl (UScalar.eq_of_val_eq (by rw [hA_next, hA_una]))
     time_wait_exact := fun h => absurd h hA_ne.2.2.2.2
     time_wait_only := fun _ => by
-      obtain ⟨t1, t2⟩ := hNB.time_wait_only at_ row hslot (by rw [hst]; intro h; cases h)
+      obtain ⟨t1, t2⟩ := hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hst])
       exact ⟨(keep.time_wait.trans
           (show offered.timers.time_wait = row.timers.time_wait from hf.time_wait)).trans t1,
         (show after.incarnation.tw_at_far = row.incarnation.tw_at_far from

@@ -353,6 +353,9 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       user_timeout_ms := kUtm.trans hutm2
       generation := hgen'
       tos := kTos.trans htos2, hop_limit := kHop.trans hhop2, settings := kSet.trans hset2
+      orphaned := by
+        rw [show c'.orphaned = c2.orphaned by rw [hc', frame, hc5s]]
+        exact inRangeFacts.orphaned_kept
       has_rx_ack_window := kHas.trans hhas2, last_rx_ack_window := kLast.trans hlast2
       negative_advice_owed := kNao.trans hnao2
       repair := by rw [hc', frame, hc5s]; exact ackRepair

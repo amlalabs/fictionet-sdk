@@ -75,7 +75,7 @@ theorem retAll_close (t : Nat) (fresh : Bool) : ∀ e ∈ retAll t fresh, CloseE
   unfold retAll retEntries at he
   simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
   rcases he with ((h | h) | h) | h
-  · subst h; exact Or.inr (Or.inr (Or.inr rfl))
+  · subst h; exact Or.inr (Or.inr (Or.inr (Or.inl rfl)))
   · cases fresh <;> simp at h; subst h; exact Or.inr (Or.inr (Or.inl ⟨_, rfl⟩))
   · subst h; exact Or.inl rfl
   · subst h; exact Or.inr (Or.inl ⟨_, rfl⟩)
@@ -189,7 +189,7 @@ theorem ended_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     rcases List.mem_append.1 he with h1 | h1
     · exact hown0 e h1
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1
-      rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> trivial
+      rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> trivial
   have hframe := closeEvs_frame (nm := nm) (p := p) hE
   refine ⟨hok, ⟨hended, ⟨net0, hnet, by rw [hent]; exact htr,
       by rw [hproto]; exact owedReplies_snoc_closed _ _ _ _,
@@ -263,7 +263,7 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     rcases List.mem_append.1 he with h1 | h1
     · exact hown0 e h1
     · obtain ⟨x, hx, rfl⟩ := List.mem_map.1 h1
-      rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> trivial
+      rcases hE x hx with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> trivial
   have hframe := closeEvs_frame (nm := nm) (p := p) hE
   refine ⟨hok, ⟨hended, ⟨net0, hnet, by rw [hent]; exact htr,
       by rw [hproto]; exact owedReplies_snoc_closed _ _ _ _,

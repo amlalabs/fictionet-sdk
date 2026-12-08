@@ -111,9 +111,9 @@ theorem retAll_quiet (t : Nat) (fresh : Bool) :
   constructor
   · intro e he t' c h
     subst h
-    rcases retAll_close t fresh _ he with h | ⟨_, h⟩ | ⟨_, h⟩ | h <;> cases h
+    rcases retAll_close t fresh _ he with h | ⟨_, h⟩ | ⟨_, h⟩ | h | h <;> cases h
   · intro e he ev hev
-    rcases retAll_close t fresh e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;>
+    rcases retAll_close t fresh e he with rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;>
       simp [Entry.event?] at hev
     subst hev
     exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩
@@ -176,10 +176,10 @@ theorem retListenAll_quiet (t : Nat) (fresh : Bool) (abandoned : Option Nat) :
   · intro e he t' c h
     subst h
     rcases TcpLayerTopTimersTickReturnEnded.retListenAll_close t fresh abandoned _ he with
-      h | ⟨_, h⟩ | ⟨_, h⟩ | h <;> cases h
+      h | ⟨_, h⟩ | ⟨_, h⟩ | h | h <;> cases h
   · intro e he ev hev
     rcases TcpLayerTopTimersTickReturnEnded.retListenAll_close t fresh abandoned e he with
-      rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl <;> simp [Entry.event?] at hev
+      rfl | ⟨c, rfl⟩ | ⟨r, rfl⟩ | rfl | rfl <;> simp [Entry.event?] at hev
     subst hev
     exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩
 

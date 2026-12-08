@@ -89,6 +89,7 @@ theorem rowRecords_tick_calm
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1) :
     row1.state = row.state ∧ row1.reopen = row.reopen ∧ row.now.val ≤ row1.now.val ∧
+    (∀ history : List (Inc Msg), OrphanDeadlineRead history row → OrphanDeadlineRead history row1) ∧
     ∀ inc, RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row1 inc := by
   have hle : row.now.val ≤ now.val := hsi.row_now_le
   have hnow_bump : (if now > row.now then now else row.now) = now := by
@@ -122,13 +123,13 @@ theorem rowRecords_tick_calm
     a17 a18 a19 a20 (by simpa [keepAliveDeadline, userTimeoutDeadline] using hidle)
   dsimp only at hspec
   rw [ite_eq_right (Nat.lt_irrefl _)] at hspec
-  obtain ⟨row', htick, hearly, _, hwake⟩ := hspec
+  obtain ⟨row', htick, hearly, _, _, hwake⟩ := hspec
   obtain rfl := ok_inj (hrun.symm.trans htick)
-  have hcalm' : TcpLayerTopTimersTickCalm.TickCalm { row with now := now } now := by
-    simpa only [hnow_bump] using hcalm
-  by_cases hw : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val
-  · obtain ⟨hut, hfar, hret⟩ := hcalm'.2 hw
-    obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm'.1⟩
+  have hcalm' : TcpLayerTopTimersTickCalm.TickCalm { row with now := now } now :=
+    hcalm.withNow now
+  by_cases hw : TcpEffect.tickWakeDue row now = true
+  · obtain ⟨hut, hfar, hret⟩ := hcalm'.timers hw
+    obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, hcalm'.timeWait, hcalm'.orphan⟩
     obtain ⟨rI', hI'⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept_of
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -201,7 +202,11 @@ theorem rowRecords_tick_calm
       rw [i_tret]; exact hret
     rw [ite_eq_right noRto] at hstep
     subst row2
-    refine ⟨i_st, i_reop, by rw [i_now]; exact hle, fun inc hr0 => ?_⟩
+    refine ⟨i_st, i_reop, by rw [i_now]; exact hle, ?_, fun inc hr0 => ?_⟩
+    · intro history read
+      obtain ⟨_, _, _, _, _, _, idleShape⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
+      subst rowI
+      exact read.of_frame rfl rfl rfl rfl
     refine rowRecords_of_same_fields
       (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask) (hearly := i_early)
       (hhold := fun h => by rw [i_ecn]; exact h)
@@ -261,9 +266,9 @@ theorem rowRecords_tick_calm
       exact hack_s.2.trans hfar0
     · have hss0 : row.state = .SynSent := i_st ▸ hss
       exact (congrArg (·.timer_hold) i_ecn).trans (hr0.2.1.syn_sent hss0).hold_clear
-  · have heq := hearly ⟨hw, hcalm'.1⟩
+  · have heq := hearly ⟨hw, hcalm'.timeWait⟩
     subst heq
-    refine ⟨rfl, rfl, hle, fun inc hr0 => ?_⟩
+    refine ⟨rfl, rfl, hle, fun _ read => read.of_frame rfl rfl rfl rfl, fun inc hr0 => ?_⟩
     exact rowRecords_of_same_fields hr0 rfl hle rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl
       (fun hss => (hr0.2.1.syn_sent hss).ack_far)
@@ -309,17 +314,14 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row now).trans hrun
-  have hwake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val := by
-    rcases hdue with hw | htw
-    · exact hw
-    · exact absurd htw hcalm.1
+  have trigger := hdue.trigger hsi_now.wake_le_time_wait
   have hrunT : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
     unfold TcpLayerTickRowForTake.TickRun
-    simp only [hwake, true_or, ↓reduceIte]
+    simp only [trigger, ↓reduceIte]
     exact hrun0
-  obtain ⟨hst, hreop, hrowNow, hrec_tr⟩ := rowRecords_tick_calm hsi_now hft hcalm hrun0
+  obtain ⟨hst, hreop, hrowNow, deadline, hrec_tr⟩ := rowRecords_tick_calm hsi_now hft hcalm hrun0
   have htick' := htick
   rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT] at htick'
   obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj htick')
@@ -335,9 +337,9 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   obtain ⟨_, _, hgen, _⟩ := TcpLayerTopTimersTickCalm.slotInv_tick_calm
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    hsi_now hft rfl hcalm hrun
+    hsi_now hft rfl (hcalm.withNow row.now) hrun
   rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
-  exact hold.of_kept (ReopenKept.of_same hst hreop hrowNow) (fun inc _ => hrec_tr inc)
+  exact hold.of_kept (ReopenKept.of_same hst hreop hrowNow) (fun inc _ => hrec_tr inc) (deadline _)
 
 end RowTickOfferAndPreparePlus
 

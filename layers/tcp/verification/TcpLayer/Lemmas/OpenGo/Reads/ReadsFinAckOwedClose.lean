@@ -401,12 +401,12 @@ theorem ack_rtoArmed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
       exact viaR rfl rfl
     · by_cases h1 : c.state = .FinWait1
       · obtain ⟨-, off, on⟩ := hW1 hf h1
-        cases hid : r.idle
-        · rw [off hid] at viaR ⊢
-          exact viaR rfl rfl
-        · obtain ⟨idl, w, e, -⟩ := on hid
-          rw [e] at viaR ⊢
-          exact viaR rfl rfl
+        cases hid : r.idle <;>
+          first | rw [off hid] at viaR ⊢ | (obtain ⟨_, _, e, -⟩ := on hid; rw [e] at viaR ⊢)
+        all_goals
+          unfold TcpEffect.armedFinWait2 at viaR ⊢
+          by_cases armed : r.orphaned = true <;>
+            simp only [armed, ↓reduceIte] at viaR ⊢ <;> exact viaR (by trivial) (by trivial)
       by_cases h2 : c.state = .Closing
       · obtain ⟨-, tm, e, -⟩ := hC hf h2
         exact absurd (show c2.state = .TimeWait by rw [e]) h2tw

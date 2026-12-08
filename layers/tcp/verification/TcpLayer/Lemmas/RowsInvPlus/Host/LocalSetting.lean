@@ -90,7 +90,7 @@ theorem step_local_setting_bump_plus
   obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopHandshakeStatusSet.step_local_setting
     now eff nm setting data row { row with now := i_now } H.toRel heff hslot hgen hne_cl
     hfields hcnt_eq hrow_eq hwf hts hnow_ge hnow_le hask
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl ⟨rfl, rfl, rfl⟩ hhost_gen
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl ⟨rfl, rfl, rfl, rfl⟩ hhost_gen
   refine ⟨?_, hAt, hOT⟩
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_rep, hf_adv, hf_dm, hf_da, hf_clk⟩ := hfields

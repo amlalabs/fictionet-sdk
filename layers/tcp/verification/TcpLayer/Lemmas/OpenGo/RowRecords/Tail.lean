@@ -150,7 +150,10 @@ theorem tail
       (∀ i : Inc Msg, RowRecovery c2 i → RowRecovery c' i) ∧
       HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived ∧
       (c'.state ≠ .TimeWait →
-        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) := by
+        c'.timers.retransmit = c2.timers.retransmit ∧ c2.state ≠ .TimeWait) ∧
+      (c'.state = .FinWait2 → c2.state = .FinWait2 ∧ c'.orphaned = c2.orphaned ∧
+        c'.settings = c2.settings ∧ c'.timers.time_wait = c2.timers.time_wait ∧
+        c'.tw_at_far = c2.tw_at_far) := by
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
     hflags.2.1 hflags.2.2 hverd hact
   rcases tail_out hRows hslot hst hm hrec henv hack hrun hseg hflags hverd hact hbytes with ⟨hcl, hrfin⟩ | ⟨h2st', -, out⟩

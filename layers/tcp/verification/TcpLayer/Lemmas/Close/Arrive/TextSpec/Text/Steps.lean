@@ -347,6 +347,11 @@ theorem OpenTailState.left_takes {a b : conn.Conn B E} (h : OpenTailState a b)
   · exact absurd e ne
   all_goals (rw [e]; intro t; rcases t with t | t | t <;> cases t)
 
+theorem OpenTailState.finWait2_state {a b : conn.Conn B E} (h : OpenTailState a b)
+    (waiting : b.state = .FinWait2) : b.state = a.state := by
+  by_contra different
+  exact h.left_takes different (Or.inr (Or.inr waiting))
+
 /-- **One step of the text stage on a row that takes text** (`arrive_text`
 and its parts on ESTABLISHED, FIN-WAIT-1 and FIN-WAIT-2 rows, RFC 9293
 section 3.10.7.4, seventh and eighth checks): only `TailFrame`'s fields
@@ -369,6 +374,8 @@ structure OpenTextStep (c d : conn.Conn B E) : Prop where
   early : TakesText c.state ∨ d.early.len.val ≤ c.early.len.val
   /-- A step that leaves the state took the peer's FIN, which empties the held runs. -/
   cleared : d.state ≠ c.state → d.early.len = 0#usize
+  finWait2_timer : d.state = .FinWait2 →
+    d.timers.time_wait = c.timers.time_wait ∧ d.tw_at_far = c.tw_at_far
 
 /-- **A step of the text stage that keeps the state** (`note_urgent`,
 `hold_early`, in-order text before a held FIN, `text_taken`, `hold_fin`): an
@@ -384,12 +391,18 @@ structure KeepTextStep (c d : conn.Conn B E) : Prop where
   next : d.recv.next.val ≤ c.recv.edge.val
   /-- The held runs grow only on a row that takes text (`hold_early`). -/
   early : TakesText c.state ∨ d.early.len.val ≤ c.early.len.val
+  closing_timer : d.state = .FinWait2 →
+    d.timers.time_wait = c.timers.time_wait ∧ d.tw_at_far = c.tw_at_far
 
 theorem KeepTextStep.trans {a b c : conn.Conn B E} (h1 : KeepTextStep a b)
     (h2 : KeepTextStep b c) : KeepTextStep a c := by
   refine ⟨tailFrame_trans h1.frame h2.frame, h2.state.trans h1.state, h2.fin.trans h1.fin,
     h2.timer.trans h1.timer, fun h => h2.owed (h1.owed h), h2.sound,
-    by rw [← (tailFrame_facts h1.frame).1]; exact h2.next, ?_⟩
+    by rw [← (tailFrame_facts h1.frame).1]; exact h2.next, ?_,
+    fun waiting =>
+      let first := h1.closing_timer (h2.state.symm.trans waiting)
+      let second := h2.closing_timer waiting
+      ⟨second.1.trans first.1, second.2.trans first.2⟩⟩
   rcases h1.early with s | le1
   · exact Or.inl s
   · rcases h2.early with s | le2
@@ -398,14 +411,14 @@ theorem KeepTextStep.trans {a b c : conn.Conn B E} (h1 : KeepTextStep a b)
 
 theorem openTextStep_of_keep {c d : conn.Conn B E} (h : KeepTextStep c d) : OpenTextStep c d :=
   ⟨h.frame, Or.inl h.state, Or.inl h.timer, Or.inl ⟨h.state, h.fin⟩, h.owed, h.sound, h.next,
-    h.early, fun ne => absurd h.state ne⟩
+    h.early, fun ne => absurd h.state ne, h.closing_timer⟩
 
 /-- An `OpenTextStep` that kept the state and the receive FIN bit from an
 ESTABLISHED / FIN-WAIT row kept its timer too. -/
 theorem OpenTextStep.toKeep {c d : conn.Conn B E} (h : OpenTextStep c d)
     (hs : d.state = c.state) (hf : d.recv.fin = c.recv.fin) (hc : c.state ≠ .TimeWait) :
     KeepTextStep c d := by
-  refine ⟨h.frame, hs, hf, ?_, h.owed, h.sound, h.next, h.early⟩
+  refine ⟨h.frame, hs, hf, ?_, h.owed, h.sound, h.next, h.early, h.finWait2_timer⟩
   rcases h.timer with t | ⟨tw, -⟩
   · exact t
   · exact absurd (hs.symm.trans tw) hc
@@ -414,7 +427,10 @@ theorem OpenTextStep.keep {a b c : conn.Conn B E} (h1 : OpenTextStep a b)
     (h2 : KeepTextStep b c) : OpenTextStep a c := by
   refine ⟨tailFrame_trans h1.frame h2.frame, openTailState_restate h1.state h2.state, ?_, ?_,
     fun h => h2.owed (h1.owed h), h2.sound, by rw [← (tailFrame_facts h1.frame).1]; exact h2.next,
-    ?_, ?_⟩
+    ?_, ?_, fun waiting =>
+      let first := h1.finWait2_timer (h2.state.symm.trans waiting)
+      let second := h2.closing_timer waiting
+      ⟨second.1.trans first.1, second.2.trans first.2⟩⟩
   · rw [h2.timer, h2.state]
     exact h1.timer
   · rw [h2.state, h2.fin]
@@ -439,7 +455,10 @@ theorem KeepTextStep.then_open {a b c : conn.Conn B E} (h1 : KeepTextStep a b)
   refine ⟨tailFrame_trans h1.frame h2.frame,
     openTailState_of_same h2.state h1.state (tailFrame_facts h1.frame).2.1, ?_, ?_,
     fun h => h2.owed (h1.owed h), h2.sound, by rw [← (tailFrame_facts h1.frame).1]; exact h2.next,
-    ?_, fun ne => h2.cleared (by rw [h1.state]; exact ne)⟩
+    ?_, (fun ne => h2.cleared (by rw [h1.state]; exact ne)), fun waiting =>
+      let first := h1.closing_timer ((h2.state.finWait2_state waiting).symm.trans waiting)
+      let second := h2.finWait2_timer waiting
+      ⟨second.1.trans first.1, second.2.trans first.2⟩⟩
   · rw [← h1.timer]
     exact h2.timer
   · rw [← h1.state, ← h1.fin]
@@ -567,10 +586,11 @@ theorem arrive_fin_open_step {x y : conn.Conn B E}
     have timer := (arrive_fin_open_timer_frame iR iM eR eM x y hst hf hlim run).2.2.2.2
     have next := (TcpLayerArrive.arrive_fin_next iR iM eR eM x y run).1
     have early := arrive_fin_fresh_early iR iM eR eM hst hf hlim run
+    have state := arrive_fin_open_state iR iM eR eM hst hlim run
     refine ⟨arrive_fin_tailFrame iR iM eR eM hst hlim run,
-      arrive_fin_open_state iR iM eR eM hst hlim run, timer, Or.inr ⟨r6, o6, s6⟩, fun _ => o6,
+      state, timer, Or.inr ⟨r6, o6, s6⟩, fun _ => o6,
       arrive_fin_open_sound iR iM eR eM hst hf hlim run, ?_, Or.inl hst,
-      fun _ => by rw [early]⟩
+      (fun _ => by rw [early]), fun waiting => (s6 (state.finWait2_state waiting)).elim⟩
     have lt := hlt hf
     change y.incarnation.recv.next.val ≤ x.recv.edge.val
     rw [next]
@@ -583,7 +603,7 @@ theorem arrive_fin_open_step {x y : conn.Conn B E}
     have hntw : x.incarnation.state ≠ .TimeWait := by
       rcases hst with h | h | h <;> (change x.incarnation.state = _ at h; rw [h]; intro h'; cases h')
     rw [hy, (again hf).2 hntw]
-    exact openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, mask, hle, Or.inl hst⟩
+    exact openTextStep_of_keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, mask, hle, Or.inl hst, fun _ => ⟨rfl, rfl⟩⟩
 
 /-- **`arrive_fin` again after the peer's FIN was taken** (the segment's own
 FIN after held text reached a kept FIN): in TIME-WAIT the 2 MSL timer
@@ -605,7 +625,8 @@ theorem OpenTextStep.repeat_fin {c x y : conn.Conn B E} (h : OpenTextStep c x)
     have ye : y.early = x.early := by rw [e]
     refine ⟨tailFrame_trans h.frame (by rw [e]; rfl), openTailState_restate h.state ys,
       Or.inr ⟨ystw, by rw [e]; exact far⟩, ?_, fun _ => yo, ?_, ?_, by rw [ye]; exact h.early,
-      fun ne => by rw [ye]; exact h.cleared (by rw [← ys]; exact ne)⟩
+      (fun ne => by rw [ye]; exact h.cleared (by rw [← ys]; exact ne)),
+      fun waiting => by rw [ystw] at waiting; cases waiting⟩
     · rcases h.fin with ⟨s, f⟩ | ⟨f, -, ne⟩
       · exact Or.inl ⟨ys.trans s, yf.trans f⟩
       · exact Or.inr ⟨yf.trans f, yo, by rw [ys]; exact ne⟩
@@ -615,7 +636,7 @@ theorem OpenTextStep.repeat_fin {c x y : conn.Conn B E} (h : OpenTextStep c x)
       exact h.next
   · rw [hy, (again hf).2 htw]
     exact h.keep ⟨rfl, rfl, rfl, rfl, fun _ => rfl, h.sound, by rw [hxe]; exact h.next,
-      Or.inr (Nat.le_refl _)⟩
+      Or.inr (Nat.le_refl _), fun _ => ⟨rfl, rfl⟩⟩
 
 /-- **Joining held text as a text-stage step** from ESTABLISHED, FIN-WAIT-1 or
 FIN-WAIT-2: the join keeps the state (`join_early_held_before_fin_spec`); if
@@ -637,7 +658,7 @@ theorem join_early_held_open_frame (lwB : PoolProofs.Lawful iR iM)
     incarnation.ack_owed := true, incarnation.cold_mask := mask,
     incarnation.recv.next := next, recv_buffer := buffer, early := early }
   have keep : KeepTextStep c beforeFin :=
-    ⟨rfl, rfl, rfl, rfl, fun _ => rfl, assembled, (Nat.le_min.mp upper).1, Or.inl state⟩
+    ⟨rfl, rfl, rfl, rfl, fun _ => rfl, assembled, (Nat.le_min.mp upper).1, Or.inl state, fun _ => ⟨rfl, rfl⟩⟩
   change arrive.Conn.join_early_held iR iM eR eM c =
     (if next = c.recv_cold.early_fin ∧ next < c.recv.edge
       then arrive.Conn.arrive_fin iR iM eR eM beforeFin else ok beforeFin) at joined

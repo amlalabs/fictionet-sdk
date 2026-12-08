@@ -358,7 +358,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
   have wake := ((rows.slot_wf slot row selected).listener state).1
   have twFar : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only slot row selected (by simp [state])).2
+    (notBefore.time_wait_only slot row selected (by simp [ClosingTimerInactive, state])).2
   have clockBound := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
   have rowNow : (if eff > row.now then eff else row.now) = eff := by
     split

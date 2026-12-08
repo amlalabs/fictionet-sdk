@@ -141,7 +141,7 @@ theorem rmi_tw_stay
         | exact absurd (by decide) hp
         | (show row.now.val ≤ c'.now.val; rw [hstay.now]; exact hnow_le)
         | (simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstay.state, htw,
-            hstay.ends, hstay.bound, hstay.agreed, hstay.recv, hstay.early, hstay.opened,
+            hstay.ends, hstay.bound, hstay.orphaned, hstay.agreed, hstay.recv, hstay.early, hstay.opened,
             hstay.reopen_from_tw, hstay.send_iss, hstay.send_una, hstay.send_next, hstay.send_max,
             hstay.send_fin, hstay.send_wl1, hstay.send_wl2, hstay.send_window, hstay.nagle,
             hstay.retrans, hstay.user_timeout_ms, hstay.keep_alive_ms, hstay.tos, hstay.hop_limit,
@@ -580,11 +580,8 @@ theorem rmi_tw_stay
   case settings_reads =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .settings_reads
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings inc.agreed inc'.agreed
-      inc.start.isReopened inc'.start.isReopened (entries inc.log) [.received x m]
-      (by simp [Entry.setting])
-    rw [hent', e1, e2, e3, hstay.settings]
-    exact hrmi.settings_reads
+    rw [hent']
+    exact settingsReads_of_append (by simp [Entry.setting]) (hstay.settings) hrmi.settings_reads
   case retrans_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .retrans_sync
     exact fun _ hlt => by

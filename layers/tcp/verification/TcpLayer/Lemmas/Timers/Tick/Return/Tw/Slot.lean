@@ -224,7 +224,7 @@ theorem slotInv_restored {s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Ms
       time_wait_exact := fun inc' ha _ => by
         obtain rfl := hact inc' ha
         exact htwe
-      time_wait_only := fun h => (rTW h).elim
+      time_wait_only := fun h => (rTW h.1).elim
       user_timeout_valid := fun h => absurd hutR h
       idle_positive_and_eligible := fun h => absurd hid0 h
       idle_deadlines_exact := hidle

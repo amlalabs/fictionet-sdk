@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -1133,6 +1134,8 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
           hwindow hcm hcm_pos
           (by have := hf_i.una_le_next; have := hf_i.next_le_max; omega) hcm_est
       exact LastRecords.snoc hrec_new (old.saved.of_snoc (ReopenKept.of_same rfl rfl))
+        (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet hinc'_ent rfl rfl rfl rfl rfl rfl rfl
+          (old.orphan_deadline inc (by simp)))
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
       exact hrec j rj hsj

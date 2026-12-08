@@ -657,7 +657,7 @@ theorem endNextStep_restore {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hproto, hs] at h
         simp [hact] at h,
       time_wait_exact := fun _ => htwe,
-      time_wait_only := fun h => (rTW h).elim,
+      time_wait_only := fun h => (rTW h.1).elim,
       user_timeout_valid := fun h => absurd hutR h, idle_positive := fun h => absurd hid h,
       idle_exact := hidle,
       wake_eq := hwake,

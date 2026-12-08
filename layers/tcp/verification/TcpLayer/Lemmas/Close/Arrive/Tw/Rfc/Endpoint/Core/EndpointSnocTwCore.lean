@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpProtoSpec.Progress
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -256,7 +257,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
       obtain ⟨k, tk, hik, hkj, hk, hle⟩ :=
         hEceTim.1 i xr mr hi hact hece hmay hred cv hcv hcwnd j s n hij hj hnew
       exact ⟨k, tk, hik, hkj, by rwa [getElem?_snoc_lt_tw (by omega)],
-        by rwa [rtoAtReaction_snoc_nonReaction_tw cfg.rto a tr e hnr hilt]⟩
+        by rwa [TcpLayerTopHandshakeReclaim.rtoAtReaction_snoc_nonReaction cfg.rto a tr e hnr hilt]⟩
     · have hklt := ecnHoldExpiry_snoc_lt hk rfl
       have hilt : i < tr.length := by omega
       rw [getElem?_snoc_lt_tw hilt] at hi; rw [getElem?_snoc_lt_tw hklt] at hk
@@ -264,7 +265,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
       have hmid' : ∀ j, i < j → j < k → ∀ e', tr[j]? = some e' →
           (e'.ecnHoldExpiry? = none) :=
         fun j hij hjk e' hj => hmid j hij hjk e' (by rwa [getElem?_snoc_lt_tw (by omega)])
-      rw [rtoAtReaction_snoc_nonReaction_tw cfg.rto a tr e hnr hilt]
+      rw [TcpLayerTopHandshakeReclaim.rtoAtReaction_snoc_nonReaction cfg.rto a tr e hnr hilt]
       exact hEceTim.2 i xr mr hi hact hece hmay hred cv hcv hcwnd k tk hik hk hmid'
   · -- EcnResponseOk
     intro i xr mr pc hi hact hece hest hmay hcv hred j s n hij hj hss hdata
@@ -614,7 +615,8 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
     · exact timestampOfferOk_snoc (fun s n eq => (entry_not_sent_of_received x m s n eq).elim)
         (fun _ _ eq _ => by dsimp only [e] at eq; cases eq; exact offer) hTsOffer
     · exact hChallenge.snoc (fun _ _ eq => by dsimp only [e] at eq; cases eq; exact challenge)
-    · exact hIsn.snoc_nonSend (entry_not_sent_of_received x m)
+    · exact ⟨hIsn.1.snoc_nonSend (entry_not_sent_of_received x m),
+      hIsn.2.snoc (fun _ same => nomatch same)⟩
     intro i ti r hi
     have hilt := lt_of_getElem?_snoc_ne_tw hi (entry_not_rep_of_received x m ti r).symm
     rw [getElem?_snoc_lt_tw hilt] at hi

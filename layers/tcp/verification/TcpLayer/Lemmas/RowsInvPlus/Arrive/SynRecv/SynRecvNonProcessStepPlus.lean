@@ -454,11 +454,12 @@ theorem synRecv_nonProcess_step_plus
         change LastRecords (runsLaw laws) row' (cs' nm)
         rw [show cs' nm = init ++ [inc'] from ite_eq_left rfl]
         rw [hcs_nm] at old
-        exact old.of_snoc (ReopenKept.of_same rfl rfl hle) (fun hold =>
+        exact old.of_snoc (row' := row') (inc' := inc') (ReopenKept.of_same rfl rfl hle) (fun hold =>
           rowRecords_synRecv_nonProc eff ak ow ch ece cm hold hsr hle hne hnc
             rfl hent_inc' hextra.1 hpeer hack_mono hextra.2 hlim'
             (established_false_of_synReceived inc.agreed inc.proto (by
-              rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr]))))
+              rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr])))
+          (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion)))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
     ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 

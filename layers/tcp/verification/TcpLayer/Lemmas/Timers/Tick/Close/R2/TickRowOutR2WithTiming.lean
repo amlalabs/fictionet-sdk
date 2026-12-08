@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -259,6 +260,14 @@ theorem tick_row_r2_rel_with_timing_cs
       _, _, hrm0, _⟩ := hft4 hft
     rw [hrm0.tw_una_max htw] at hmax
     exact lt_irrefl _ hmax
+  have noOrphan : TcpEffect.isFinWait2Due row now ≠ true :=
+    TcpEffect.not_fin_wait_2_due_of_state (by
+      intro state
+      obtain ⟨inc, last, matched, _⟩ := (hft4 hft).matched
+      obtain ⟨init, logEq⟩ := List.getLast?_eq_some_iff.mp last
+      have same := (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max
+        hR hRows hslot logEq matched state).1
+      exact lt_irrefl _ (same ▸ hmax))
   have hr2sv := hS.retrans_limits_wf
   -- `Conn::tick`: the wake reached, TIME-WAIT not due, `idle_due` not closing.
   rw [output_tick_bumped] at hrun
@@ -268,11 +277,11 @@ theorem tick_row_r2_rel_with_timing_cs
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row now p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
   dsimp only at hspec
-  obtain ⟨row', htick, _, _, hwk⟩ := hspec
+  obtain ⟨row', htick, _, _, _, hwk⟩ := hspec
   rw [hrun] at htick
   have h1 : row1 = row' := ok_inj htick
   subst h1
-  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwk ⟨hwake, fun h0 => hnot_tw h0.1⟩
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwk ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl hwake), fun h0 => hnot_tw h0.1, noOrphan⟩
   obtain ⟨closed', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

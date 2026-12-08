@@ -335,6 +335,11 @@ theorem tick_burst_le {B E : Type}
   | .time_wait_close (tw_due_ok := htw) (close_ok := hclose) .. =>
     exact tick_body_burst_le iR iM eR eM now (TcpEffect.tickClock row now) row row' true
       hnodef hka_le hidle hcfg hbnd hmin hcap (mk_tw_iff htw) (by simp only [↓reduceIte]; exact hclose)
+  | .fin_wait_2_deleted (delete_ok := deleted) .. =>
+    obtain ⟨send, recv, early, sacked, _, _, _, _, close⟩ :=
+      (TcpEffect.discard_and_close_effect iR iM eR eM _ _).mp deleted
+    exact close_row_burst_le iR iM eR eM now
+      (TcpEffect.discardedRow (TcpEffect.tickOwedRow row now) send recv early sacked) row' close
   | .idle_closed (tw_due_ok := htw) (idle_due_ok := hidle_due) .. =>
     exact tick_body_burst_le iR iM eR eM now (TcpEffect.tickClock row now) row row' false
       hnodef hka_le hidle hcfg hbnd hmin hcap (mk_tw_iff htw)

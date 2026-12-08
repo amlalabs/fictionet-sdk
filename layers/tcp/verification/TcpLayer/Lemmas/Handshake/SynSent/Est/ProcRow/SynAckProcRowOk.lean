@@ -572,7 +572,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     persist_at_una := fun _ => Or.inl (UScalar.eq_of_val_eq (by rw [hA_next, hA_una]))
     time_wait_exact := fun h => by rw [hA_st] at h; cases h
     time_wait_only := fun _ => by
-      obtain ⟨t1, t2⟩ := hNB.time_wait_only at_ row hslot (by rw [hst]; intro h; cases h)
+      obtain ⟨t1, t2⟩ := hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hst])
       exact ⟨(show after.timers.time_wait = row.timers.time_wait from hf.time_wait).trans t1,
         (show after.tw_at_far = row.tw_at_far from hf.tw_at_far).trans t2⟩
     user_timeout_valid := hidle.2.1

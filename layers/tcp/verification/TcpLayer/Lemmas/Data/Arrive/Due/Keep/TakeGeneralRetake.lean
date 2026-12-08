@@ -269,13 +269,15 @@ theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
     (p1 : HasFourTuple X.state → X.send.iss.val ≤ X.send.una.val)
     (p9 : X.rtt.rto.val ≤ 60000)
     (p10 : X.idle = conn.Idle.On → X.user_timeout_at.val = userTimeoutDeadline X)
-    (_p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X) :
+    (_p10ka : X.idle = conn.Idle.On → X.keep_alive_at.val = keepAliveDeadline X)
+    (closingTimer : TcpEffect.isFinWait2Due marked now = TcpEffect.isFinWait2Due X now) :
     row2.owes = X.owes ∧ row2.now = X.now ∧
     ¬ (row2.timers.retransmit.val ≤ now.val ∧ row2.timers.retransmit.val < seq.FAR.val) ∧
     (¬ (X.user_timeout_at.val ≤ now.val ∧ X.user_timeout_at.val < seq.FAR.val) →
       ¬ (row2.user_timeout_at.val ≤ now.val ∧ row2.user_timeout_at.val < seq.FAR.val)) ∧
     (idleUtAtFar row2 now → idleUtAtFar X now) ∧
-    (KaQuiet X now → KaQuiet row2 now) := by
+    (KaQuiet X now → KaQuiet row2 now) ∧
+    TcpEffect.isFinWait2Due row2 now = TcpEffect.isFinWait2Due X now := by
   obtain ⟨rtt, deadline, -, hrto, hlo, -, -, hdl, hidle⟩ := hwait
   have hfar : idleUtAtFar (backed marked deadline rtt) now → idleUtAtFar X now := by
     intro h
@@ -293,7 +295,7 @@ theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
     rw [e5', e6', e7, e8', e9'] at h
     exact h
   rcases hidle with ⟨-, rfl⟩ | ⟨hon, ko, _, _, ka, ut, idl, wk, hko, -, harm, hrow⟩
-  · refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_⟩
+  · refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_, closingTimer⟩
     · intro h; rw [← e3] at h; exact h
     · intro h hh
       apply h
@@ -334,7 +336,7 @@ theorem waiting_settles_open (marked X row2 : conn.Conn B E) (now : U64)
       · exact hrtoX
     have hXon : X.idle = conn.Idle.On := e4 ▸ hon
     subst hrow
-    refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_⟩
+    refine ⟨e1, e2, not_reached_backoff hlo hdl, ?_, hfar, ?_, closingTimer⟩
     · intro hX hh
       apply hX
       have hXv := p10 hXon

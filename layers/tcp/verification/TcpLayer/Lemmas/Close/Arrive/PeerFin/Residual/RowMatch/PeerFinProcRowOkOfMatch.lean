@@ -631,7 +631,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       persist_floor := hpers_fl
       persist_at_una := hpers_w
       time_wait_exact := htw_ex
-      time_wait_only := htw_only
+      time_wait_only := fun inactive => htw_only inactive.1
       user_timeout_valid := hut_v
       idle_positive_and_eligible := hidle_pos
       idle_deadlines_exact := hidle_ex

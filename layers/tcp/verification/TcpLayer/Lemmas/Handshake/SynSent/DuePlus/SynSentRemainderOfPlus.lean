@@ -280,7 +280,11 @@ private theorem rto_backoff_extra_fields
       row1.retrans.first_handoff = row.retrans.first_handoff ∧
       row1.retrans.probe_at = row.retrans.probe_at ∧
       row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
-  have ⟨_, hwk, noIdle, hrt, hlt, noR2⟩ := hbr
+  have hwk := hbr.wake_due
+  have noIdle := hbr.idle_kept
+  have hrt := hbr.retransmit_due
+  have hlt := hbr.outstanding
+  have noR2 := hbr.r2_not_hit
   have hcl := hinv.slot_wf.closed
   have hli := hinv.slot_wf.listener
   have hfr := hinv.slot_wf.connected
@@ -662,6 +666,8 @@ theorem synSent_due_tick_plus
   have houtstanding : row.send.una.val < row.send.max.val := by rw [hunaEq]; exact hsent
   have hnotTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row s0.clock := by
     intro htw; have := htw.1; rw [hss] at this; cases this
+  have noOrphan : TcpEffect.isFinWait2Due row s0.clock ≠ true :=
+    TcpEffect.not_fin_wait_2_due_of_state (fun waiting => conn.State.noConfusion (hss.symm.trans waiting))
   obtain ⟨row1, back, closed, after, hrun0, hmut, htick, hdirect⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock hinv hslot hdue
   have hrun_bumped : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -674,15 +680,14 @@ theorem synSent_due_tick_plus
   by_cases hidle : (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock
   · -- Branch 1: idle / user-timeout close (`closed = true`).
-    obtain ⟨out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
+    obtain ⟨hcl_true, out, events, kept, atNow, _, cs', reads', rows', nb', due', off, onTime'⟩ :=
       TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing
-        hR hRows hNB hDue hRel rfl hslot (Or.inr ⟨⟨hwake.1, hwake.2⟩, hnotTw, hidle⟩) htick
+        hR hRows hNB hDue hRel rfl hslot (Or.inr (Or.inr ⟨⟨hwake.1, hwake.2⟩, hnotTw,
+          TcpEffect.not_fin_wait_2_due_of_state (by
+            change row.state ≠ .FinWait2
+            rw [hss]
+            exact conn.State.noConfusion), hidle⟩)) htick
     obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
-    obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
-      TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_timing
-        hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnotTw hidle
-    have hcl_true : closed = true := by
-      rw [hdirect.1, hrow1Cl]; rfl
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
     have hrec' : RecordsInv laws after cs' :=
@@ -727,7 +732,11 @@ theorem synSent_due_tick_plus
       · -- Branch 3: RTO backoff (stays `.SynSent`).
         have hbranch : TickRtoBackoff row s0.clock :=
           { time_wait_not_due := hnotTw, wake_due := ⟨hwake.1, hwake.2⟩, idle_kept := hnoIdle,
-            retransmit_due := hret, outstanding := houtstanding, r2_not_hit := hr2 }
+            retransmit_due := hret, outstanding := houtstanding, r2_not_hit := hr2,
+            orphan_not_due := TcpEffect.not_fin_wait_2_due_of_state (by
+          change row.state ≠ .FinWait2
+          rw [hss]
+          exact conn.State.noConfusion) }
         obtain ⟨inc, hlast, matched, _⟩ :=
           TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
         obtain ⟨init, hcs_last⟩ := List.getLast?_eq_some_iff.mp hlast
@@ -835,6 +844,7 @@ theorem synSent_due_tick_plus
           rw [recordId_of_generation fields.generation_eq, hrec_nm]
           exact LastRecords.snoc hnewRec
             (SavedEst.of_not_synReceived (by rw [hstSs]; exact fun h => nomatch h))
+            (fun _ waiting => by rw [hstSs] at waiting; cases waiting)
         have framed : TcpTopRel mem laws config key installed (l ++ evs) h ∧
             ∃ cs',
               HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -860,13 +870,13 @@ theorem synSent_due_tick_plus
               rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
                 intro equal <;> cases equal))
             (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
-            (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩)
+            (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
             (fun x found => (quiet x found).2.2.2.2.1)
             (fun owed x found => (quiet x found).2.2.2.2.2 owed)
             reportsAfter pendingAfter hR hRows hNB hDue ?_
           intro _
           refine ⟨records, afterInc, hhostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,
-            (fun impossible => (hlive (hstate.symm.trans impossible)).elim),
+            (fun impossible _ => (hlive (hstate.symm.trans impossible)).elim),
             (fun _ => matchAfter), rfl⟩
           · intro c found
             have installedLast : records (slotRecordId slot row) = init ++ [afterInc] := step.cs'_nm
@@ -922,7 +932,7 @@ theorem synSent_due_tick_plus
             rw [hack_s.2]
             exact far_or_gt_of_not_due hna
         have htwFar : row1.timers.time_wait = seq.FAR :=
-          (nb'.time_wait_only slot row1 currentSlot (by rw [hstSs]; exact conn.State.noConfusion)).1
+          (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSs]; simp)).1
         have hpersGt : row1.timers.persist = seq.FAR ∨ s0.clock.val < row1.timers.persist.val := by
           have h1 : row1.timers.persist = backoffValues.persist_at := by rw [hrow1_tail]
           have hr2st : backoffValues.retransmit_row.state = .SynSent := by
@@ -948,7 +958,7 @@ theorem synSent_due_tick_plus
         have hnotFar : ¬ (s0.clock = seq.FAR ∧ row1.incarnation.tw_at_far = true) := by
           intro hf
           have htf : row1.incarnation.tw_at_far = false :=
-            (nb'.time_wait_only slot row1 currentSlot (by rw [hstSs]; exact conn.State.noConfusion)).2
+            (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSs]; simp)).2
           rw [htf] at hf; cases hf.2
         have hplus' : TcpTopInvPlus mem laws config key installed (l ++ evs) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
@@ -959,8 +969,7 @@ theorem synSent_due_tick_plus
     · -- Branch 4: Calm tick (stays `.SynSent`, logs `[]`).
       have hcalm : TcpLayerTopTimersTickCalm.TickCalm
           { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock := by
-        change TcpLayerTopTimersTickCalm.TickCalm row s0.clock
-        exact ⟨hnotTw, fun _ => ⟨hnoIdle.1, hnoIdle.2, hret⟩⟩
+        exact ⟨hnotTw, (fun _ => ⟨hnoIdle.1, hnoIdle.2, hret⟩), noOrphan⟩
       obtain ⟨out, kept, rows', nb', due'⟩ :=
         TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records
           hRel hR hRows hNB hDue rfl hslot hdue hcalm htick
@@ -1004,7 +1013,8 @@ theorem synSent_due_tick_plus
       obtain ⟨row', htick', _, _, hwakeS⟩ := hspec
       have hr1eq : row1 = row' := ok_inj (hrun0.symm.trans htick')
       subst hr1eq
-      obtain ⟨clI, rowI, hidl, _, hcf⟩ := hwakeS ⟨⟨hwake.1, hwake.2⟩, hnotTw⟩
+      obtain ⟨clI, rowI, hidl, _, hcf⟩ := hwakeS.2
+        ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl ⟨hwake.1, hwake.2⟩), hnotTw, noOrphan⟩
       obtain ⟨rI', hI'⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept_of
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -1047,7 +1057,7 @@ theorem synSent_due_tick_plus
         · exact Or.inl hack_s.2
         · rename_i hna; rw [hack_s.2]; exact far_or_gt_of_not_due hna
       have htwFar : row1.timers.time_wait = seq.FAR :=
-        (nb'.time_wait_only slot row1 currentSlot (by rw [hstSs]; exact conn.State.noConfusion)).1
+        (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSs]; simp)).1
       have hpersGt : row1.timers.persist = seq.FAR ∨ s0.clock.val < row1.timers.persist.val := by
         have h1 : row1.timers.persist = pt' := by rw [hrow1_tail]
         have hrIst : rowI.state = .SynSent := keptIdleFields.state.trans hss
@@ -1068,7 +1078,7 @@ theorem synSent_due_tick_plus
       have hnotFar : ¬ (s0.clock = seq.FAR ∧ row1.incarnation.tw_at_far = true) := by
         intro hf
         have htf : row1.incarnation.tw_at_far = false :=
-          (nb'.time_wait_only slot row1 currentSlot (by rw [hstSs]; exact conn.State.noConfusion)).2
+          (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSs]; simp)).2
         rw [htf] at hf; cases hf.2
       have hplus' : TcpTopInvPlus mem laws config key after (l ++ []) h := by
         simpa only [List.append_nil] using

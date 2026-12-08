@@ -317,6 +317,7 @@ structure WaitingRowFields (row rowI row1 marked : conn.Conn Bf Rn)
   first_handoff : row1.retrans.first_handoff = row.retrans.first_handoff
   isn_chosen_at : row1.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at
   next_rtt_config : row1.next_rtt_config = row.next_rtt_config
+  orphaned : row1.orphaned = row.orphaned
 
 /-- The row parts a waiting row's deferred RTO receipt changes. -/
 def waitingChangedParts : List Part :=
@@ -341,7 +342,7 @@ theorem waiting_parts_same {row rowI row1 marked : conn.Conn Bf Rn}
         hwf.outstanding_since, hwf.tw_at_far, hwf.ack_delay_ms, hwf.challenge,
         hwf.tx_base_sum, hwf.tx_max_len, hwf.tos, hwf.hop_limit, hwf.nagle,
         hwf.has_rx_ack_window, hwf.last_rx_ack_window, hwf.ts_recent, hwf.last_ack_sent,
-        hwf.timers_time_wait, hwf.now, hwf.probe_at, hle, and_self] }
+        hwf.timers_time_wait, hwf.now, hwf.probe_at, hwf.orphaned, hle, and_self] }
 
 /-- Observations kept by a waiting deferred backoff (identical to `backoffKept` without
 `.listenCarried`, so `.SynSent` where `phase = .start` is covered directly and

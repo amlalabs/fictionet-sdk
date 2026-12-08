@@ -185,7 +185,7 @@ theorem arrive_listen_reset_full_of_guard_with
   have rows := hrows
   have notBefore := hnb
   have wake := ((rows.slot_wf slot row selected).listener state).1
-  have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only slot row selected (by simp [state])).2
+  have twFar : row.incarnation.tw_at_far = false := (notBefore.time_wait_only slot row selected (by simp [ClosingTimerInactive, state])).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
   have rowNow : (if eff > row.now then eff else row.now) = eff := by
     split

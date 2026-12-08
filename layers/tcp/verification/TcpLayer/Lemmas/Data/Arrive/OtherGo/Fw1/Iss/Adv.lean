@@ -333,9 +333,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       left
       simp only [hf] at hmb
       omega
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ends2, agr2,
-    -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
-    -, -, -, -, -, -, -, -, -, has2, last2, -⟩ := hi0 ackInside
+  have ackKept := hi0 ackInside
   have n_rec : c2.congestion.recover = c.congestion.recover :=
     (TcpLayerTopCloseArrivePeerFinResidual.peerFin_fw1_iss_ack hRows hslot hmatch0 hrec env hfw1 hui
       hgo hlift hpos hlo hhi hadv).2.2.2.2.2.1
@@ -362,7 +360,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
   have hwkarn : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.karn.seq.val ≤ ack.val := by
     intro off cleared wasActive
-    have offBefore : c.agreed.stamps = .Off := by rw [← agr2, ← t_agr]; exact off
+    have offBefore : c.agreed.stamps = .Off := by rw [← ackKept.agreed_kept, ← t_agr]; exact off
     have kept := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_karn_kept_syn _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack pos env.send_buf env.sacked
       env.iss_lo
@@ -466,7 +464,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
             env hiss_some hseg hack hgo hlift]
           exact decide_eq_true hadv
         have hlastw : c'.last_rx_ack_window.val = (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv)).seg.header.window.toNat := by
-          rw [t_last, last2]
+          rw [t_last, ackKept.last_rx_ack_window]
           change sg.window.val = arv.segment.header.window.toNat
           rw [hseg.window, UInt16.toNat_ofNat']
           have hb : sg.window.val < 65536 := sg.window.hBounds
@@ -474,11 +472,11 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
         exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0 hrec.1 hft hnss
           hcong0.mss_eq hcong0.prev_loss_zero noLoss noCong hui
           (by have := env.flight_le; omega) rfl hack hnew (by rw [k_una]; exact huna')
-          (by rw [k_una]; exact hadv) (by rw [k_una, k_max]; exact hhi) k_max (t_agr.trans agr2)
-          (t_view.2.2.2.2.2.2.1.trans ends2) (by rw [tailCong]; exact n_mss)
+          (by rw [k_una]; exact hadv) (by rw [k_una, k_max]; exact hhi) k_max (t_agr.trans ackKept.agreed_kept)
+          (t_view.2.2.2.2.2.2.1.trans ackKept.ends_kept) (by rw [tailCong]; exact n_mss)
           (by rw [tailCong]; exact n_dup) (by rw [tailCong]; exact n_nf)
           (by rw [t_cold, n_prev, hcong0.prev_loss_zero])
-          (fun _ => by rw [tailCong]; exact n_rec) (t_has.trans has2) hlastw
+          (fun _ => by rw [tailCong]; exact n_rec) (t_has.trans ackKept.has_rx_ack_window) hlastw
       · -- `ecn_sync` (`peerFin_adv_ecn_sync`): the old log holds no congestion record
         obtain ⟨-, tecn, -, -, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail
           (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'

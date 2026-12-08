@@ -518,10 +518,7 @@ theorem restoredRow_match {mem : memory.Memory M Bf Rn Rw Ow}
       show conn.Timers.NONE.retransmit = seq.FAR; rewrite [conn.Timers.NONE_eq]; rfl
   case settings_reads =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
-    obtain ⟨offer, limit, interval⟩ := hm.settings_reads
-    exact ⟨offer.trans (congrArg Settings.timestamps (hSettings {})).symm,
-      limit.trans (congrArg Settings.challengeLimit hCurrent).symm,
-      interval.trans (congrArg Settings.challengeIntervalMs hCurrent).symm⟩
+    exact RowSettingsRead.of_log_reads hm.settings_reads rfl (hSettings {}) hCurrent
   case retrans_sync =>
     dsimp only [TcpLayerTopFrame.Fld.holds]
     exact fun _ h => absurd h (by change ¬ sv.send.una.val < sv.send.max.val; rw [savedUna]; omega)

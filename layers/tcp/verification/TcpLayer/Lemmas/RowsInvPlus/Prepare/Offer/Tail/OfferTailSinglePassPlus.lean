@@ -295,7 +295,11 @@ theorem offer_tail_single_pass_plus
         unfold after stepped; split <;> rfl
       have hao : after.advice_owed = (stepped s now).advice_owed := by
         unfold after stepped; split <;> rfl
-      have plus' := rel_of_slot_update_in_cs_plus (hdtw := fun _ h _ _ => by rw [hSeatNowEq]; exact h)
+      have plus' := rel_of_slot_update_in_cs_plus
+        (arming := fun read => by
+          rw [hSeatNowEq]
+          exact read.of_frame rfl rfl rfl rfl)
+        (hdtw := fun _ h _ _ => by rw [hSeatNowEq]; exact h)
         nextRel nextReads nextRows
         nextNotBefore nextDue nextSlot update hro hao
         (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
@@ -349,7 +353,11 @@ theorem offer_tail_single_pass_plus
         unfold after stepped; split <;> rfl
       have hao : after.advice_owed = (stepped s now).advice_owed := by
         unfold after stepped; split <;> rfl
-      have plus' := rel_of_slot_update_in_cs_plus (hdtw := fun _ h _ _ => by rw [hSeatNowEq]; exact h)
+      have plus' := rel_of_slot_update_in_cs_plus
+        (arming := fun read => by
+          rw [hSeatNowEq]
+          exact read.of_frame rfl rfl rfl rfl)
+        (hdtw := fun _ h _ _ => by rw [hSeatNowEq]; exact h)
         nextRel nextReads nextRows
         nextNotBefore nextDue nextSlot update hro hao
         (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (by rw [hSeatNowEq])

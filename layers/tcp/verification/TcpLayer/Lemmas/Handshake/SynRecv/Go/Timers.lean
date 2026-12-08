@@ -183,7 +183,7 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       ∃ t_arm, t_arm ≤ c'.now.val ∧
         min (t_arm + 1) seq.FAR.val ≤ c'.timers.persist.val) ∧
     PersistWake clk' c' ∧
-    (c'.state ≠ .TimeWait →
+    (ClosingTimerInactive c' →
       c'.timers.time_wait = seq.FAR ∧ c'.incarnation.tw_at_far = false) ∧
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧
@@ -305,16 +305,17 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     subst hs3 hs4
     obtain ⟨⟨r_us, r_ps, r_os, r_rt, -, -⟩, r_off, r_ftw, -⟩ := r_adv advancing
     -- `c2` is `r`, or `r` in FIN-WAIT-2 (our FIN acknowledged in FIN-WAIT-1).
-    have hcase : c2 = r ∨ c2 = { r with incarnation.state := .FinWait2, changed := true } ∨
+    let armed := TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 r)
+    have hcase : c2 = r ∨ c2 = { armed with changed := true } ∨
         (r.idle = .On ∧ ∃ idl w : U64,
-          c2 = { r with
-            incarnation.state := .FinWait2, changed := true,
-            incarnation.timers := { r.incarnation.timers with idle := idl, wake := w },
-            incarnation.keep_alive_at := keepAliveVal { r with incarnation.state := .FinWait2 },
-            incarnation.user_timeout_at := userTimeoutVal { r with incarnation.state := .FinWait2 } } ∧
-          w.val = min r.incarnation.timers.retransmit.val
-            (min r.incarnation.timers.ack.val (min r.incarnation.timers.time_wait.val
-              (min r.incarnation.timers.persist.val idl.val)))) := by
+          c2 = { armed with
+            changed := true,
+            incarnation.timers := { armed.timers with idle := idl, wake := w },
+            incarnation.keep_alive_at := keepAliveVal armed,
+            incarnation.user_timeout_at := userTimeoutVal armed } ∧
+          w.val = min armed.timers.retransmit.val
+            (min armed.timers.ack.val (min armed.timers.time_wait.val
+              (min armed.timers.persist.val idl.val)))) := by
       refine bool_cases (b := match opened.send.fin with
         | .Sent at' => decide ((if opened.send.una.val < ack.val then ack.val else opened.send.una.val) > at'.val)
         | _ => false) (fun h => Or.inl (r_after.1 h).2) (fun h => ?_)
@@ -337,10 +338,19 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
     have hcr : c2.rtt = r.rtt ∧ c2.retrans = r.retrans ∧ c2.outstanding_since = r.outstanding_since ∧
         c2.reopen = r.reopen ∧ c2.keep_alive_owed = r.keep_alive_owed ∧
         c2.timers.retransmit = r.timers.retransmit ∧ c2.timers.persist = r.timers.persist ∧
-        c2.timers.time_wait = r.timers.time_wait ∧
-        c2.incarnation.tw_at_far = r.incarnation.tw_at_far ∧ c2.idle = r.idle := by
+        c2.idle = r.idle := by
       rcases hcase with h | h | ⟨-, idl, w', h, -⟩ <;> rw [h] <;>
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        first
+        | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        | simp only [armed, TcpEffect.armedFinWait2]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have closingKept (inactive : c2.state ≠ .FinWait2 ∨ c2.orphaned = false) :
+        c2.timers.time_wait = r.timers.time_wait ∧ c2.tw_at_far = r.tw_at_far := by
+      rcases hcase with h | h | ⟨-, _, _, h, -⟩
+      · rw [h]; exact ⟨rfl, rfl⟩
+      · rw [h] at inactive ⊢
+        cases owner : r.orphaned <;> simp [armed, TcpEffect.armedFinWait2, owner] at inactive ⊢
+      · rw [h] at inactive ⊢
+        cases owner : r.orphaned <;> simp [armed, TcpEffect.armedFinWait2, owner] at inactive ⊢
     -- The RTO after the ACK of our SYN (RFC 6298 sections 2.1 to 2.5 and 5.7).
     have synRange : 1000 ≤ c2.rtt.rto.val ∧ c2.rtt.rto.val ≤ 60000 := by
       by_cases hsa : opened.send.iss.val < opened.send.una.val
@@ -372,8 +382,8 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         rcases openedState with e | f
         · exact Or.inl e
         · exact Or.inr (Or.inl f)
-      · rw [h]; exact Or.inr (Or.inr rfl)
-      · rw [h]; exact Or.inr (Or.inr rfl)
+      · rw [h]; exact Or.inr (Or.inr (by simp only [armed, TcpEffect.armedFinWait2]; split <;> rfl))
+      · rw [h]; exact Or.inr (Or.inr (by simp only [armed, TcpEffect.armedFinWait2]; split <;> rfl))
     -- The receive tail, with or without <FIN>.
     obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, -, -, -, -, keep, -, hst6, -, -, hfinal⟩ :=
       TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot hseg
@@ -464,8 +474,6 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       rw [kTm, t_rt', h5rt]; exact hcr.2.2.2.2.2.1
     have kPer : c'.timers.persist = r.timers.persist := by
       rw [kTm, t_per', h5per]; exact hcr.2.2.2.2.2.2.1
-    have kTw : c'.timers.time_wait = r.timers.time_wait := by
-      rw [kTm, t_tw', h5tw]; exact hcr.2.2.2.2.2.2.2.1
     -- The idle clauses.
     have c2IdleOff : c.idle = .Off →
         c2.timers.idle = seq.FAR ∧ c2.keep_alive_at = seq.FAR ∧ c2.user_timeout_at = seq.FAR := by
@@ -476,10 +484,12 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
       have cFar : c.timers.idle = seq.FAR := by
         apply UScalar.eq_of_val_eq
         rw [d_min, f_ka, f_ut, Nat.min_self]
-      have rIdle : r.idle = .Off := hcr.2.2.2.2.2.2.2.2.2.symm.trans (hidle2.trans hoff0)
+      have rIdle : r.idle = .Off := hcr.2.2.2.2.2.2.2.symm.trans (hidle2.trans hoff0)
       rcases hcase with h | h | ⟨hon, -⟩
       · rw [h]; exact ⟨i1.trans cFar, i2.trans f_ka, i3.trans f_ut⟩
-      · rw [h]; exact ⟨i1.trans cFar, i2.trans f_ka, i3.trans f_ut⟩
+      · rw [h]
+        simp only [armed, TcpEffect.armedFinWait2]
+        split <;> exact ⟨i1.trans cFar, i2.trans f_ka, i3.trans f_ut⟩
       · rw [rIdle] at hon; cases hon
     have hidle_cl : (c'.user_timeout_at ≠ seq.FAR →
           c'.user_timeout_ms ≠ seq.FAR ∧ HasFourTuple c'.state ∧
@@ -617,9 +627,20 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
         rw [kPer, r_pers]
         exact bound.trans (Nat.add_le_add_right hclk 1)
     case twOnly =>
-      intro _
-      rw [kTw, r_tw.1, show c'.incarnation.tw_at_far = r.incarnation.tw_at_far from
-        kTwf5.trans (twf52.trans hcr.2.2.2.2.2.2.2.2.1), r_tw.2.1]
+      intro inactive
+      have before : c2.state ≠ .FinWait2 ∨ c2.orphaned = false := by
+        by_cases waiting : c2.state = .FinWait2
+        · right
+          have finalWaiting : c'.state = .FinWait2 := by
+            rcases hst6 with ⟨same, _⟩ | ⟨_, ⟨hs, _⟩ | ⟨hs, _⟩, _⟩
+            · exact kSt6.trans (same.trans (h5st.trans waiting))
+            all_goals rw [h5st, waiting] at hs; cases hs
+          have owner : c'.orphaned = c2.orphaned := by rw [hc', frame6, hc5s]
+          exact owner ▸ inactive.2.resolve_left (fun other => other finalWaiting)
+        · exact Or.inl waiting
+      obtain ⟨keptTimer, keptMarker⟩ := closingKept before
+      rw [kTm, t_tw', h5tw, keptTimer, r_tw.1,
+        show c'.incarnation.tw_at_far = r.incarnation.tw_at_far from kTwf5.trans (twf52.trans keptMarker), r_tw.2.1]
       exact old_tw_only
     case wake =>
       rcases keep.deadlines with ⟨-, -, -, -, t_wake'⟩ | ⟨-, -, -, -, hw6⟩
@@ -636,11 +657,14 @@ theorem synRecv_go_timer_clauses {M B E Rw Ow : Type}
               rcases r_tw.2.2 with h3 | h3
               · exact h3
               · rw [h3]; exact old_wake
-            · have e : c2.timers = r.timers := by rw [h2]
-              rw [e]
-              rcases r_tw.2.2 with h3 | h3
-              · exact h3
-              · rw [h3]; exact old_wake
+            · rw [h2]
+              cases owner : r.orphaned
+              · simp only [armed, TcpEffect.armedFinWait2, owner, Bool.false_eq_true, ↓reduceIte]
+                rcases r_tw.2.2 with h3 | h3
+                · exact h3
+                · rw [h3]; exact old_wake
+              · simp only [armed, TcpEffect.armedFinWait2, owner, ↓reduceIte]
+                exact TcpEffect.wakeOf_val _
             · rw [h2]
               exact hw
     case us =>

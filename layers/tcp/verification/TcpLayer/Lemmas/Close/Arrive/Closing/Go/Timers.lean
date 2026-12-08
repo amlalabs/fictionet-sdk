@@ -167,7 +167,7 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
     (c'.state = .TimeWait →
       c'.timers.time_wait.val = min (c.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
       c'.incarnation.tw_at_far = decide (c.now.val + 2 * TcpProtoSpec.mslMs = seq.FAR.val)) ∧
-    (c'.state ≠ .TimeWait →
+    (ClosingTimerInactive c' →
       c'.timers.time_wait = seq.FAR ∧ c'.incarnation.tw_at_far = false) ∧
     (c'.user_timeout_at ≠ seq.FAR →
       c'.user_timeout_ms ≠ seq.FAR ∧
@@ -554,12 +554,12 @@ theorem close_go_timer_clauses {mem : memory.Memory M Bf Rn Rw Ow}
   case twOnly =>
     intro ntw
     rcases hcase with h | ⟨tm, h, -⟩
-    · obtain ⟨old_tw, old_far⟩ := hNB.time_wait_only at_ c hslot hntw
+    · obtain ⟨old_tw, old_far⟩ := hNB.time_wait_only at_ c hslot ⟨hntw, Or.inl (by
+        rcases hst with state | state | state <;> rw [state] <;> exact conn.State.noConfusion)⟩
       rw [htwT, k_twf, h]
       exact ⟨r_tw.1.trans old_tw, r_tw.2.1.trans old_far⟩
     · exfalso
-      rw [k_st, h] at ntw
-      exact ntw rfl
+      exact ntw.1 (k_st.trans (by rw [h]))
   case wake =>
     rcases hwake with h | h
     · exact h

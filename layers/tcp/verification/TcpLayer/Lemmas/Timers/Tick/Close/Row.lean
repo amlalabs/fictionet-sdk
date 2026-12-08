@@ -19,8 +19,16 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Output.Tick
+import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Frames
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
+import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
+import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
+import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
+import TcpLayer.Step.Close.Arrive.Open.FinRfc.StalledSinceSnocReaction
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseRow`): row facts for the closing ticks
 
@@ -82,6 +90,277 @@ theorem tick_premises {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     e1, fun hoff => ⟨(e3 hoff).1, (e3 hoff).2.1⟩, e4⟩
 
 end
+
+/-- The shared closing timer can expire at the last clock only when
+its programmed deadline lands there exactly. -/
+theorem closing_deadline_reached {deadline : Nat} {stored now : U64} {atFar : Bool}
+    (exactTime : stored.val = min deadline seq.FAR.val)
+    (exactEnd : atFar = decide (deadline = seq.FAR.val))
+    (due : (stored.val ≤ now.val ∧ stored.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ atFar = true)) : deadline ≤ now.val := by
+  rcases due with ⟨reached, finite⟩ | ⟨lastClock, armed⟩
+  · omega
+  · rw [exactEnd] at armed
+    rw [lastClock]
+    exact le_of_eq (of_decide_eq_true armed)
+
+private theorem ended_take_of_live {M : Type} (tr : List (Entry M)) (m : Nat)
+    (live : ended (proj tr) = false) : ended (proj (tr.take m)) = false := by
+  have logEq : proj (tr.take m) ++ proj (tr.drop m) = proj tr := by
+    unfold proj
+    rw [← List.filterMap_append, List.take_append_drop]
+  exact TcpLayerTopTimersTickReads.ended_of_ended_append_false (logEq ▸ live)
+
+/-- Read the entry that began the current uninterrupted FIN-WAIT-2 interval. -/
+theorem finWait2_current_entry {M : Type} (a : Agreed) (tr : List (Entry M))
+    (current : finWait2 a (proj tr) = true) (live : ended (proj tr) = false) :
+    ∃ n entry, tr[n]? = some entry ∧
+      finWait2 a (proj (tr.take n)) = false ∧
+      ∀ m, n < m → m ≤ tr.length →
+        finWait2 a (proj (tr.take m)) = true ∧ ended (proj (tr.take m)) = false := by
+  let before i := finWait2 a (proj (tr.take i)) = false
+  let n := Nat.findGreatest before tr.length
+  obtain ⟨bounded, atStart, after⟩ := Nat.findGreatest_eq_iff.mp (show Nat.findGreatest before tr.length = n from rfl)
+  have found : before n := by
+    by_cases zero : n = 0
+    · simp only [before, zero, List.take_zero]; rfl
+    · exact atStart zero
+  have inside : n < tr.length := by
+    by_contra outside
+    have endEq : n = tr.length := by omega
+    have atEnd : finWait2 a (proj (tr.take n)) = false := found
+    rw [endEq, List.take_length, current] at atEnd
+    cases atEnd
+  refine ⟨n, tr[n], List.getElem?_eq_getElem inside, found, fun m entered prefixBound => ?_⟩
+  exact ⟨Bool.eq_true_of_ne_false (after entered prefixBound), ended_take_of_live tr m live⟩
+
+/-- The native arm uses the retained setting and the RTO from the arming reaction. -/
+theorem OrphanDeadlineMatches.arm {B E : Type} (row : conn.Conn B E) (inc : Inc Msg)
+    {j n releaseTime : Nat} {entry : Entry Msg}
+    (released : row.orphaned = true)
+    (hj : j < (entries inc.log).length)
+    (release : (entries inc.log)[j]? = some (.user releaseTime .release))
+    (hn : n < (entries inc.log).length) (enter : (entries inc.log)[n]? = some entry)
+    (before : finWait2 inc.agreed (proj ((entries inc.log).take n)) = false)
+    (stays : ∀ m, n < m → m ≤ (entries inc.log).length →
+      finWait2 inc.agreed (proj ((entries inc.log).take m)) = true ∧
+      ended (proj ((entries inc.log).take m)) = false)
+    (clock : max releaseTime entry.time = row.now.val)
+    (setting : (settingsNow tcpEndpointConfig ((entries inc.log).take j)).finTimeoutMs =
+      row.settings.fin_timeout_ms.val)
+    (rto : rtoAtReaction tcpEndpointConfig.rto inc.agreed (entries inc.log) (max j n) ≤
+      ((TcpEffect.rtoMs row).val : Rat))
+    (bounded : (TcpEffect.rtoMs row).val ≤ 60000) : OrphanDeadlineMatches (TcpEffect.armedFinWait2 row) inc := by
+  let delay := TcpEffect.finWait2Delay row.settings.fin_timeout_ms (TcpEffect.rtoMs row)
+  obtain ⟨settingBound, rtoBound⟩ := TcpEffect.finWait2Delay_bounds
+    (timeout := row.settings.fin_timeout_ms) bounded
+  have rtoCast : 7 * ((TcpEffect.rtoMs row).val : Rat) ≤ 2 * (delay.val : Rat) := by
+    exact_mod_cast rtoBound
+  refine ⟨j, n, releaseTime, entry, row.now.val + delay.val,
+    ⟨hj, release, hn, enter, before, stays, ?_, ?_⟩,
+    TcpEffect.armedFinWait2_deadline row released⟩
+  · rw [clock, setting]
+    exact Nat.add_le_add_left settingBound _
+  · rw [clock, List.take_length]
+    push_cast
+    linarith only [rtoCast, rto]
+
+/-- A release followed by FIN acknowledgment uses the RTO after the acknowledgment's reaction. -/
+theorem OrphanDeadlineMatches.arm_at_received {B E : Type}
+    (row : conn.Conn B E) (inc : Inc Msg)
+    {tr rs : List (Entry Msg)} {x : Rx} {more : RecvMore} {j releaseTime : Nat}
+    (logEq : entries inc.log = tr ++ .received x more :: rs)
+    (reactions : ∀ e ∈ rs, e.isReaction = true)
+    (before : finWait2 inc.agreed (proj tr) = false)
+    (waiting : finWait2 inc.agreed inc.proto = true) (live : ended inc.proto = false)
+    (released : row.orphaned = true) (earlier : j < tr.length)
+    (release : tr[j]? = some (.user releaseTime .release))
+    (releaseClock : releaseTime ≤ x.t) (clock : x.t = row.now.val)
+    (setting : (settingsNow tcpEndpointConfig (tr.take j)).finTimeoutMs =
+      row.settings.fin_timeout_ms.val)
+    (rto : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
+      ((TcpEffect.rtoMs row).val : Rat))
+    (bounded : (TcpEffect.rtoMs row).val ≤ 60000) :
+    OrphanDeadlineMatches (TcpEffect.armedFinWait2 row) inc := by
+  have inside : tr.length < (entries inc.log).length := by simp [logEq]
+  have armClock : max releaseTime (Entry.received (Message := Msg) x more).time = row.now.val :=
+    (max_eq_right releaseClock).trans clock
+  refine OrphanDeadlineMatches.arm row inc (j := j) (n := tr.length) released
+    (earlier.trans inside) ?_ inside ?_ ?_ ?_ armClock ?_ ?_ bounded
+  · rwa [logEq, List.getElem?_append_left earlier]
+  · rw [logEq, List.getElem?_append_right (Nat.le_refl _)]
+    simp
+  · rwa [logEq, List.take_append_of_le_length (Nat.le_refl _), List.take_length]
+  · intro m entered _
+    constructor
+    · rw [logEq, TcpLayerTopCloseArriveOpenFinRfc.finWait2_take_reactions _ _ _ _ reactions entered]
+      rw [← logEq]
+      exact waiting
+    · exact ended_take_of_live (entries inc.log) m live
+  · rwa [logEq, List.take_append_of_le_length (Nat.le_of_lt earlier)]
+  · rw [max_eq_right (Nat.le_of_lt earlier), rtoAtReaction, logEq,
+      TcpLayerTopDataProcBurst.reactionEnd_append_head_all_react reactions]
+    rw [List.take_of_length_le (by simp; omega)]
+    exact logEq ▸ rto
+
+/-- The live row carries the FIN ACK deadline through the idle timer update. -/
+theorem OrphanDeadlineMatches.after_fin_ack
+    {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {l : List (CallsEv Msg)} {nm : Nat}
+    {input acked final : conn.Conn Bf Rn} {inc : Inc Msg} {step : arrive.Step}
+    {tr rs : List (Entry Msg)} {x : Rx} {more : RecvMore}
+    (run : arrive.Conn.after_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst input = ok (step, acked))
+    (finalState : final.state = .FinWait2)
+    (rttTail : final.rtt = acked.rtt)
+    (timer : final.timers.time_wait =
+      (TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 input)).timers.time_wait)
+    (marker : final.tw_at_far = (TcpEffect.armedFinWait2 (TcpEffect.afterAckFinWait2 input)).tw_at_far)
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm final inc)
+    (logEq : entries inc.log = tr ++ .received x more :: rs)
+    (reactions : ∀ e ∈ rs, e.isReaction = true)
+    (before : finWait2 inc.agreed (proj tr) = false)
+    (released : input.orphaned = true) (recorded : OrphanReleaseRecorded input tr)
+    (times : EntryTimesOk (entries inc.log)) (clock : x.t = input.now.val)
+    (bounded : final.rtt.rto.val ≤ 60000) :
+    OrphanDeadlineMatches final inc := by
+  obtain ⟨j, releaseTime, release, setting⟩ := recorded
+  have earlier := (List.getElem?_eq_some_iff.1 release).1
+  have releaseClock : releaseTime ≤ x.t := by
+    exact times j tr.length earlier (.user releaseTime .release) (.received x more)
+      (by rwa [logEq, List.getElem?_append_left earlier])
+      (by rw [logEq, List.getElem?_append_right (Nat.le_refl _)]; simp)
+  let entered := TcpEffect.afterAckFinWait2 input
+  have live : HasFourTuple final.state := by rw [finalState]; trivial
+  have waiting := (TcpLayerTopDataGeneralGoTakesText.finWait2_record matched finalState).1
+  have rtt : final.rtt.rto.val = input.rtt.rto.val :=
+    congrArg (fun r => r.rto.val) (rttTail.trans
+      (TcpLayerTopCloseArriveAckSyncSpec.after_ack_rtt _ _ _ _ input run))
+  have rto : (TcpEffect.rtoMs entered).val = final.rtt.rto.val :=
+    (TcpEffect.rtoMs_val_of_bounded entered (rtt ▸ bounded)).trans rtt.symm
+  have bound : (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
+      ((TcpEffect.rtoMs entered).val : Rat) := by
+    rw [rto]
+    exact (matched.rto_sync live).1
+  obtain ⟨releaseIndex, entryIndex, releaseAt, entry, deadline, history, exactTime, exactMarker⟩ :=
+    OrphanDeadlineMatches.arm_at_received entered inc logEq reactions before waiting matched.not_ended
+      released earlier release releaseClock clock setting bound (rto.symm ▸ bounded)
+  exact ⟨releaseIndex, entryIndex, releaseAt, entry, deadline, history,
+    (congrArg UScalar.val timer).trans exactTime, marker.trans exactMarker⟩
+
+/-- A later input that stays in FIN-WAIT-2 preserves the already armed deadline. -/
+theorem OrphanDeadlineMatches.append_input {B E : Type}
+    {row next : conn.Conn B E} {inc extended : Inc Msg} {e : Entry Msg} {rest : List (Entry Msg)}
+    (matched : OrphanDeadlineMatches row inc)
+    (logEq : entries extended.log = entries inc.log ++ e :: rest)
+    (agreed : extended.agreed = inc.agreed) (input : e.isReaction = false)
+    (waiting : ∀ m, (entries inc.log).length < m → m ≤ (entries extended.log).length →
+      finWait2 extended.agreed (proj ((entries extended.log).take m)) = true ∧
+      ended (proj ((entries extended.log).take m)) = false)
+    (timer : next.timers.time_wait = row.timers.time_wait) (marker : next.tw_at_far = row.tw_at_far) :
+    OrphanDeadlineMatches next extended := by
+  obtain ⟨j, n, releaseAt, entry, deadline, history, oldTimer, oldMarker⟩ := matched
+  have inHistory : max j n < (entries inc.log).length := max_lt history.1 history.2.2.1
+  refine ⟨j, n, releaseAt, entry, deadline, ?_,
+    (congrArg UScalar.val timer).trans oldTimer, marker.trans oldMarker⟩
+  rw [logEq, agreed] at waiting ⊢
+  exact history.extend waiting (le_of_eq
+    (TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction _ _ _ _ _ input inHistory))
+
+/-- A live final record rules out a terminal close at every prefix of the appended input. -/
+theorem OrphanDeadlineMatches.append_input_live {B E : Type}
+    {row next : conn.Conn B E} {inc extended : Inc Msg} {event : Entry Msg}
+    {rest : List (Entry Msg)}
+    (matched : OrphanDeadlineMatches row inc)
+    (logEq : entries extended.log = entries inc.log ++ event :: rest)
+    (agreed : extended.agreed = inc.agreed) (input : event.isReaction = false)
+    (waiting : ∀ m, (entries inc.log).length < m → m ≤ (entries extended.log).length →
+      finWait2 extended.agreed (proj ((entries extended.log).take m)) = true)
+    (live : ended extended.proto = false)
+    (timer : next.timers.time_wait = row.timers.time_wait) (marker : next.tw_at_far = row.tw_at_far) :
+    OrphanDeadlineMatches next extended :=
+  OrphanDeadlineMatches.append_input matched logEq agreed input (fun m later bound =>
+    ⟨waiting m later bound, ended_take_of_live _ _ live⟩) timer marker
+
+theorem OrphanDeadlineMatches.append_reaction {B E : Type}
+    {row next : conn.Conn B E} {inc extended : Inc Msg}
+    {event : Entry Msg} {rest : List (Entry Msg)}
+    (matched : OrphanDeadlineMatches row inc)
+    (logEq : entries extended.log = entries inc.log ++ event :: rest)
+    (agreed : extended.agreed = inc.agreed) (input : event.isReaction = false)
+    (reactions : ∀ e ∈ rest, e.isReaction = true)
+    (waiting : finWait2 extended.agreed extended.proto = true) (live : ended extended.proto = false)
+    (timer : next.timers.time_wait = row.timers.time_wait) (marker : next.tw_at_far = row.tw_at_far) :
+    OrphanDeadlineMatches next extended := by
+  refine OrphanDeadlineMatches.append_input_live matched logEq agreed input ?_ live timer marker
+  intro m later _
+  rw [logEq, TcpLayerTopCloseArriveOpenFinRfc.finWait2_take_reactions _ _ _ _ reactions later]
+  rw [← logEq]
+  exact waiting
+
+theorem OrphanDeadlineMatches.append_quiet {B E : Type}
+    {row next : conn.Conn B E} {inc extended : Inc Msg}
+    {event : Entry Msg} {rest : List (Entry Msg)}
+    (matched : OrphanDeadlineMatches row inc)
+    (logEq : entries extended.log = entries inc.log ++ event :: rest)
+    (agreed : extended.agreed = inc.agreed) (input : event.isReaction = false)
+    (quiet : proj (event :: rest) = [])
+    (timer : next.timers.time_wait = row.timers.time_wait) (marker : next.tw_at_far = row.tw_at_far) :
+    OrphanDeadlineMatches next extended := by
+  refine OrphanDeadlineMatches.append_input matched logEq agreed input ?_ timer marker
+  intro m later _
+  rw [logEq, agreed, List.take_append, List.take_of_length_le (Nat.le_of_lt later),
+    TcpLayerTopHandshakeListenSynTrace.proj_append_entry,
+    TcpLayerTopHandshakeListenSynTrace.proj_take_nil quiet, List.append_nil]
+  obtain ⟨_, _, _, _, _, history, _, _⟩ := matched
+  simpa only [List.take_length] using history.2.2.2.2.2.1 _ history.2.2.1 (Nat.le_refl _)
+
+/-- A quiet entry preserves the interval when the row keeps its closing timer. -/
+theorem orphanDeadlineStep_quiet {B E : Type}
+    {row next : conn.Conn B E} {inc extended : Inc Msg} {event : Entry Msg}
+    (logEq : entries extended.log = entries inc.log ++ [event])
+    (agreed : extended.agreed = inc.agreed)
+    (input : event.isReaction = false) (quiet : event.event? = none)
+    (state : next.state = row.state) (owner : next.orphaned = row.orphaned)
+    (timer : next.timers.time_wait = row.timers.time_wait) (marker : next.tw_at_far = row.tw_at_far) :
+    OrphanDeadlineStep row next inc extended :=
+  fun old released waiting => OrphanDeadlineMatches.append_quiet (old (owner ▸ released) (state ▸ waiting))
+    logEq agreed input (by simp [proj, quiet]) timer marker
+
+/-- A single entry preserves the interval when both its native row and its record stay live. -/
+theorem orphanDeadlineStep_snoc_match {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {l : List (CallsEv Msg)} {nm : Nat} {row next : conn.Conn Bf Rn}
+    {inc extended : Inc Msg} {event : Entry Msg}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm next extended)
+    (logEq : entries extended.log = entries inc.log ++ [event])
+    (agreed : extended.agreed = inc.agreed) (input : event.isReaction = false)
+    (state : next.state = .FinWait2 → row.state = .FinWait2) (owner : next.orphaned = row.orphaned)
+    (timer : next.timers.time_wait = row.timers.time_wait) (marker : next.tw_at_far = row.tw_at_far) :
+    OrphanDeadlineStep row next inc extended := by
+  intro prior released waiting
+  exact OrphanDeadlineMatches.append_reaction (rest := []) (prior (owner ▸ released) (state waiting))
+    logEq agreed input (by simp)
+    (TcpLayerTopDataGeneralGoTakesText.finWait2_record matched waiting).1 matched.not_ended timer marker
+
+theorem OrphanDeadlineMatches.append_user {B E : Type}
+    {row next : conn.Conn B E} {inc extended : Inc Msg} {t : Nat} {call : UserCall}
+    (matched : OrphanDeadlineMatches row inc)
+    (logEq : entries extended.log = entries inc.log ++ [.user t call])
+    (agreed : extended.agreed = inc.agreed) (ordinary : call ≠ .close)
+    (timer : next.timers.time_wait = row.timers.time_wait) (marker : next.tw_at_far = row.tw_at_far) :
+    OrphanDeadlineMatches next extended :=
+  OrphanDeadlineMatches.append_quiet matched logEq agreed rfl
+    (TcpLayerTopHandshakeUserTrace.proj_snoc_user [] _ _ ordinary) timer marker
+
+theorem OrphanDeadlineMatches.expiry {B E : Type} {row : conn.Conn B E} {inc : Inc Msg} {now : U64}
+    (matched : OrphanDeadlineMatches row inc) (due : TcpEffect.isFinWait2Due row now = true) :
+    let tr := entries inc.log
+    OrphanCloseAt tcpEndpointConfig inc.agreed (tr ++ orphanCloseEntries now.val) (tr.length + 1) now.val := by
+  obtain ⟨_, _, _, _, _, armed, exactTime, exactEnd⟩ := matched
+  exact OrphanCloseAt.of_deadline armed
+    (closing_deadline_reached exactTime exactEnd (TcpEffect.isFinWait2Due_iff.mp due).2.2)
 
 /-- The bumped row clock is at most the host clock. -/
 theorem bumped_le {Bf Rn : Type} {row : conn.Conn Bf Rn} {now clk : U64} (hnow : clk = now)

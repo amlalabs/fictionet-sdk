@@ -545,7 +545,7 @@ theorem synRecv_due_r2_time_wait_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
               (effNow s now) (.Upward (.Transport proto dg)) hPlus_after.toRel htarg_after htw
               hnot_tw_if hnot_ut_if hunicast_b hrtoFar hoffer_after hR1 rowsPlus1.1 hNb1 hDue1
               (fun _ hact =>
-                ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2,
+                ⟨hact.2.2.2.settings_reads.2.1, hact.2.2.2.settings_reads.2.2.1,
                   ((rowsPlus1.reads hact.1 hact.2.2.1).challenge_sync hfour_tw).2
                     config.receive_bytes key⟩)
               hord hstay_after)

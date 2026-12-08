@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.HoldEarly
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -110,65 +111,23 @@ private theorem hold_early_sa {c c' : conn.Conn B E} {at_ text : Usize} {bytes :
     {pos : U64}
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') :
     saFull c' = saFull c ∧ c'.reopen = c.reopen := by
-  unfold arrive.Conn.hold_early at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  iterate 2 (obtain ⟨_, -, h⟩ := bind_ok_inv h)
-  split at h
-  · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-  · simp only [lift, bind_ok] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨o, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases o with
-      | none => rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-      | some idx =>
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-        have h1 := record_sack_recent_sa iR iM eR eM hc1
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        have h2 := refresh_sa iR iM eR eM h
-        exact ⟨h2.1.trans (by rw [h1.1]), h2.2.trans (by rw [h1.2])⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-      have h1 := write_uncovered_sa iR iM eR eM hc1
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨incarnation, recoveryExit, settings, nextRttConfig, owes, changed, now, bound, reset, generation, reports,
-          reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have fields : (incarnation.send, incarnation.agreed, incarnation.state) = saFull c1 ∧ reopen = c1.reopen := by
-        split at hadded
-        · obtain ⟨evicted, hevicted, hadded⟩ := bind_ok_inv hadded
-          obtain ⟨⟨_, _⟩, -, hadded⟩ := bind_ok_inv hadded
-          simp only [uncurry_apply_pair] at hadded
-          unfold arrive.Conn.evict_highest_run at hevicted
-          iterate 3 (obtain ⟨_, -, hevicted⟩ := bind_ok_inv hevicted)
-          split at hevicted <;> cases ok_inj hevicted <;> cases ok_inj hadded <;> exact ⟨rfl, rfl⟩
-        · cases ok_inj hadded
-          exact ⟨rfl, rfl⟩
-      cases added with
-      | none =>
-        rw [← ok_inj h]
-        exact ⟨fields.1.trans h1.1, fields.2.trans h1.2⟩
-      | some idx =>
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        have h2 := record_sack_recent_sa iR iM eR eM hc2
-        have h3 := refresh_sa iR iM eR eM h
-        exact ⟨h3.1.trans (h2.1.trans (fields.1.trans h1.1)),
-          h3.2.trans (h2.2.trans (fields.2.trans h1.2))⟩
+  match TcpEffect.hold_early_to_run iR iM eR eM h with
+  | .at_limit .. | .empty_full .. => exact ⟨rfl, rfl⟩
+  | .empty_added (record_ok := record) (refresh_ok := refresh) .. =>
+    have logged := record_sack_recent_sa iR iM eR eM record
+    have refreshed := refresh_sa iR iM eR eM refresh
+    exact ⟨refreshed.1.trans logged.1, refreshed.2.trans logged.2⟩
+  | .nonempty_full (write_uncovered_ok := write) (insert := insert) .. =>
+    obtain ⟨_, _, rfl⟩ := insert.row_eq
+    have wrote := write_uncovered_sa iR iM eR eM write
+    exact ⟨wrote.1, wrote.2⟩
+  | .nonempty_added (write_uncovered_ok := write) (insert := insert) (record_ok := record)
+      (refresh_ok := refresh) .. =>
+    obtain ⟨_, _, rfl⟩ := insert.row_eq
+    have wrote := write_uncovered_sa iR iM eR eM write
+    have logged := record_sack_recent_sa iR iM eR eM record
+    have refreshed := refresh_sa iR iM eR eM refresh
+    exact ⟨refreshed.1.trans (logged.1.trans wrote.1), refreshed.2.trans (logged.2.trans wrote.2)⟩
 
 private theorem text_taken_sa {c c' : conn.Conn B E}
     (h : arrive.Conn.text_taken iR iM eR eM c = ok c') :

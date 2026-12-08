@@ -100,6 +100,7 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
     now := hcore.now.trans hc1_pres.now,
     generation := hcore.generation.trans hc1_pres.generation,
     bound := hcore.bound.trans hc1_pres.bound,
+    orphaned := hcore.orphaned.trans hc1_pres.orphaned,
     ends := hcore.ends.trans hc1_pres.ends,
     reports := hcore.reports.trans hc1_pres.reports,
     reset := hcore.reset.trans hc1_reset,

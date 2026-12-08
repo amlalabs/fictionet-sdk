@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Frames
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -99,32 +100,10 @@ theorem TailKeep.trans {x y z : conn.Conn B E} (h1 : TailKeep x y) (h2 : TailKee
 
 theorem TailKeep.refl (x : conn.Conn B E) : TailKeep x x := ⟨rfl, rfl, rfl⟩
 
-/-- Outside CLOSING and LAST-ACK, `after_ack` keeps the ECN state, the retransmission timer and
-the RTT state: it returns the row, or on FIN-WAIT-1 moves it to FIN-WAIT-2, re-arming only the
-idle timer. -/
-theorem after_ack_tailKeep {x d : conn.Conn B E} {st : arrive.Step}
+private theorem after_ack_tailKeep_of_no_close {x d : conn.Conn B E} {st : arrive.Step}
     (run : arrive.Conn.after_ack iR iM eR eM x = ok (st, d))
-    (hnc : x.state ≠ .Closing) (hnl : x.state ≠ .LastAck) : TailKeep x d := by
-  obtain ⟨step, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
-  rw [run] at eqRun
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj eqRun)
-  by_cases acked : (match x.send.fin with | .Sent at' => x.send.una.val > at'.val | _ => false)
-  · obtain ⟨finWait, -, -, other⟩ := fin acked
-    by_cases isFinWait : x.state = .FinWait1
-    · obtain ⟨_, off, on⟩ := finWait isFinWait
-      cases idle : x.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl⟩
-      | On =>
-        obtain ⟨idl, w, same, -⟩ := on idle
-        rw [same]; exact ⟨rfl, rfl, rfl⟩
-    · rw [(other isFinWait hnc hnl).2]; exact TailKeep.refl _
-  · rw [(noFin acked).2]; exact TailKeep.refl _
-
-/-- The ACK tail preserves ECN even when it enters TIME-WAIT. That
-transition may replace the retransmission timer. -/
-theorem after_ack_go_ecn {x d : conn.Conn B E}
-    (run : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
-    d.ecn = x.ecn ∧ (d.state ≠ .TimeWait → TailKeep x d) := by
+    (live : x.state = .Closing → d.state ≠ .TimeWait)
+    (go : x.state = .LastAck → st = .Go) : TailKeep x d := by
   obtain ⟨step, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
   rw [run] at eqRun
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj eqRun)
@@ -132,21 +111,30 @@ theorem after_ack_go_ecn {x d : conn.Conn B E}
   · obtain ⟨finWait, closing, lastAck, other⟩ := fin acked
     by_cases isFinWait : x.state = .FinWait1
     · obtain ⟨_, off, on⟩ := finWait isFinWait
-      cases idle : x.incarnation.idle with
-      | Off => rw [off idle]; exact ⟨rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
-      | On =>
-        obtain ⟨idleAt, wake, rfl, _, _⟩ := on idle
-        exact ⟨rfl, fun _ => ⟨rfl, rfl, rfl⟩⟩
+      cases idle : x.idle <;>
+        (first | rw [off idle] | obtain ⟨_, _, same, _, _⟩ := on idle; rw [same]) <;>
+        unfold TcpEffect.armedFinWait2 <;> split <;> exact ⟨rfl, rfl, rfl⟩
     · by_cases isClosing : x.state = .Closing
-      · obtain ⟨_, timers, eq, _⟩ := closing isClosing
-        rw [eq]
-        exact ⟨rfl, fun notTimeWait => (notTimeWait rfl).elim⟩
+      · obtain ⟨_, _, eq, _⟩ := closing isClosing
+        exact (live isClosing (by rw [eq])).elim
       · by_cases isLastAck : x.state = .LastAck
-        · exact False.elim (by cases (lastAck isLastAck).1)
-        · rw [(other isFinWait isClosing isLastAck).2]
-          exact ⟨rfl, fun _ => TailKeep.refl x⟩
-  · rw [(noFin acked).2]
-    exact ⟨rfl, fun _ => TailKeep.refl x⟩
+        · cases (lastAck isLastAck).1.symm.trans (go isLastAck)
+        · rw [(other isFinWait isClosing isLastAck).2]; exact TailKeep.refl _
+  · rw [(noFin acked).2]; exact TailKeep.refl _
+
+/-- Outside CLOSING and LAST-ACK, an ACK keeps ECN, retransmit and RTT. -/
+theorem after_ack_tailKeep {x d : conn.Conn B E} {st : arrive.Step}
+    (run : arrive.Conn.after_ack iR iM eR eM x = ok (st, d))
+    (hnc : x.state ≠ .Closing) (hnl : x.state ≠ .LastAck) : TailKeep x d :=
+  after_ack_tailKeep_of_no_close run (fun h => (hnc h).elim) (fun h => (hnl h).elim)
+
+/-- The ACK tail preserves ECN even when it enters TIME-WAIT. That
+transition may replace the retransmission timer. -/
+theorem after_ack_go_ecn {x d : conn.Conn B E}
+    (run : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
+    d.ecn = x.ecn ∧ (d.state ≠ .TimeWait → TailKeep x d) :=
+  ⟨(TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame iR iM eR eM x run).2.2.2.2.1,
+    fun live => after_ack_tailKeep_of_no_close run (fun _ => live) (fun _ => rfl)⟩
 
 theorem refresh_cold_mask_tk {x d : conn.Conn B E}
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) : TailKeep x d := by

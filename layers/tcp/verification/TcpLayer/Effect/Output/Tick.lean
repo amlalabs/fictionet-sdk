@@ -81,11 +81,36 @@ def tickWakeDue (self : conn.Conn B E) (now : U64) : Bool :=
   decide (self.incarnation.timers.wake.val < seq.FAR.val ∧
     self.incarnation.timers.wake.val ≤ now.val) || closingAtFar self now
 
+theorem tickWakeDue_iff {self : conn.Conn B E} {now : U64} :
+    tickWakeDue self now = true ↔
+      (self.incarnation.timers.wake.val ≤ now.val ∧
+        self.incarnation.timers.wake.val < seq.FAR.val) ∨
+      (now = seq.FAR ∧ self.incarnation.tw_at_far = true) := by
+  simp only [tickWakeDue, closingAtFar, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq]
+  constructor <;> intro h <;> exact h.imp And.symm id
+
 /-- Whether a released FIN-WAIT-2 row's deadline is due at `now`. -/
 def isFinWait2Due (self : conn.Conn B E) (now : U64) : Bool :=
   (self.orphaned && finWait2State self.incarnation.state) &&
     (decide (self.incarnation.timers.time_wait.val < seq.FAR.val ∧
       self.incarnation.timers.time_wait.val ≤ now.val) || closingAtFar self now)
+
+theorem isFinWait2Due_iff {self : conn.Conn B E} {now : U64} :
+    isFinWait2Due self now = true ↔
+      self.orphaned = true ∧ self.incarnation.state = .FinWait2 ∧
+      ((self.incarnation.timers.time_wait.val ≤ now.val ∧
+        self.incarnation.timers.time_wait.val < seq.FAR.val) ∨
+        (now = seq.FAR ∧ self.incarnation.tw_at_far = true)) := by
+  cases state : self.incarnation.state <;>
+    simp [isFinWait2Due, finWait2State, closingAtFar, state, and_comm]
+
+theorem isFinWait2Due_state {self : conn.Conn B E} {now : U64}
+    (due : isFinWait2Due self now = true) : self.incarnation.state = .FinWait2 :=
+  (isFinWait2Due_iff.mp due).2.1
+
+theorem not_fin_wait_2_due_of_state {self : conn.Conn B E} {now : U64}
+    (other : self.incarnation.state ≠ .FinWait2) : isFinWait2Due self now ≠ true :=
+  fun due => other (isFinWait2Due_state due)
 
 /-- Whether a connection state is a SYN handshake state (`SynSent` or `SynReceived`). -/
 def tickSynState : conn.State → Bool
@@ -195,7 +220,7 @@ inductive TickRun (self : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
       (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
       (wake_due : tickWakeDue self now = true)
       (fw2_due : isFinWait2Due self now = true)
-      (delete_ok : alive.Conn.delete_timed_out iR iM eR eM (tickOwedRow self now) .Aborted = ok out) :
+      (delete_ok : alive.Conn.discard_and_close iR iM eR eM (tickOwedRow self now) = ok out) :
       TickRun self now out
   | idle_closed {self1 : conn.Conn B E}
       (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
@@ -538,7 +563,7 @@ theorem tick_to_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
         Result.ok_injective (stateRun.symm.trans (fin_wait_2_state_step_eq self.incarnation.state))
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
       rw [TcpLayerTier1.reached_eq_set_first, bind_ok] at h
-      change (if isFinWait2Due self now then alive.Conn.delete_timed_out iR iM eR eM (tickOwedRow self now) .Aborted
+      change (if isFinWait2Due self now then alive.Conn.discard_and_close iR iM eR eM (tickOwedRow self now)
         else _) = ok out at h
       cases hfw : isFinWait2Due self now with
       | true =>

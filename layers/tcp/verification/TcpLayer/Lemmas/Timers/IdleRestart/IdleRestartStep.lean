@@ -249,7 +249,8 @@ theorem slotInv_after_idleRestart
       time_wait_only := fun hntw => by
         have htw_far : restarted.incarnation.tw_at_far = row.incarnation.tw_at_far := hframe.tw_at_far
         rw [hframe.timers, htw_far]
-        exact hold.time_wait_only (by rw [← hframe.state]; exact hntw)
+        have owner : restarted.orphaned = row.orphaned := by rw [hframe.eq]
+        exact hold.time_wait_only (by simpa only [ClosingTimerInactive, hframe.state, owner] using hntw)
       user_timeout_valid := fun hne => by
         rw [hframe.user_timeout_ms, hframe.state, hframe.send, hframe.keep_alive_ms, hframe.probes_unanswered]
         exact hold.user_timeout_valid (by rw [← hframe.user_timeout_at]; exact hne)
@@ -496,7 +497,7 @@ theorem idleRestart_step
         obtain rfl := List.mem_singleton.mp he; dsimp only [eIdle]; intro h; cases h))
       (fun x hx => by obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx; obtain rfl := List.mem_singleton.mp he; rfl)
       (fun x hx => by obtain ⟨e, he, rfl⟩ := List.mem_map.mp hx; obtain rfl := List.mem_singleton.mp he; rfl)
-      (fun e he => by obtain rfl := List.mem_singleton.mp he; exact ⟨rfl, rfl, rfl, rfl⟩)
+      (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept (fun e he => by obtain rfl := List.mem_singleton.mp he; exact ⟨rfl, rfl, rfl, rfl⟩))
       (fun e he => by obtain rfl := List.mem_singleton.mp he; rfl)
       (fun st e he => by obtain rfl := List.mem_singleton.mp he; rfl)
       (fun prs hprs hnd hmem => ⟨prs, by

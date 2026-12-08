@@ -37,9 +37,9 @@ theorem tcp_readable_spec
       (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none →
         a.val ++ b.val = []) ∧
       ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-        (row.generation = nm.generation → row.incarnation.state ≠ .Closed →
+        (TcpEffect.ownsName row nm.generation → row.incarnation.state ≠ .Closed →
           a.val ++ b.val = ringBytes (bufLaw laws) row.recv_buffer) ∧
-        (row.generation ≠ nm.generation ∨ row.incarnation.state = .Closed →
+        (¬ TcpEffect.ownsName row nm.generation ∨ row.incarnation.state = .Closed →
           a.val ++ b.val = []) := by
   obtain ⟨o, _, hrow, _⟩ := laws.rows.1 s.rows nm.row
   have hempty : stream.Tcp.named mem s nm = ok none →
@@ -59,7 +59,7 @@ theorem tcp_readable_spec
     have hrow_eq : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
         r = row := by
       intro r hr; rw [hrow] at hr; exact (Option.some.inj (Library.ok_inj hr)).symm
-    by_cases hlive : row.generation = nm.generation ∧ row.incarnation.state ≠ .Closed
+    by_cases hlive : TcpEffect.ownsName row nm.generation ∧ row.incarnation.state ≠ .Closed
     · have hn : stream.Tcp.named mem s nm = ok (some row) := by
         exact (TcpEffect.named_effect mem s nm (some row)).mpr (.live (lookup := hrow) (current := ⟨hlive.right, hlive.left⟩))
       obtain ⟨a, b, hfront, hab⟩ := ring_front_spec (bufLaw laws) row.recv_buffer (hwf row hrow)

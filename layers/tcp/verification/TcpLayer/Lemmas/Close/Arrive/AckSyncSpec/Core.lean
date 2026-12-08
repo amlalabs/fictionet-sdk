@@ -146,19 +146,7 @@ theorem accept_ack_stage_core
          | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
          | _ => false
        (finAcked = false → step = .Go ∧ c' = r) ∧
-       (finAcked = true → c.state = .FinWait1 → step = .Go ∧
-         (r.idle = .Off → c' = { r with incarnation.state := .FinWait2, changed := true }) ∧
-         (r.idle = .On → ∃ idl w : U64,
-           c' = { r with
-             incarnation.state := .FinWait2, changed := true,
-             incarnation.timers := { r.incarnation.timers with idle := idl, wake := w },
-             incarnation.keep_alive_at := keepAliveVal { r with incarnation.state := .FinWait2 },
-             incarnation.user_timeout_at := userTimeoutVal { r with incarnation.state := .FinWait2 } } ∧
-           idl.val = min (keepAliveVal { r with incarnation.state := .FinWait2 }).val
-             (userTimeoutVal { r with incarnation.state := .FinWait2 }).val ∧
-           w.val = min r.incarnation.timers.retransmit.val
-             (min r.incarnation.timers.ack.val (min r.incarnation.timers.time_wait.val
-               (min r.incarnation.timers.persist.val idl.val))))) ∧
+       (finAcked = true → c.state = .FinWait1 → AfterAckFinWait1 r step c') ∧
        (finAcked = true → c.state = .Closing → step = .Go ∧
          ∃ tm : conn.Timers,
            c' = { r with
@@ -382,7 +370,7 @@ theorem accept_ack_stage_core
       ackedUrgent, ackedPath, ackedBytesAt, ackedBytes, ackedOffset, h3_e1, h3_e2, h3_persist, h3_ack,
       h3_tw, h3_twf, h3_wake,
       h3_win, h3_wl1, h3_wl2, h3_buf_adv, h3_buf_keep, h3_same, ackedDuplicate, h3_deadline, h3_pa, ackedRepair, ackedMss,
-      h3_hold, h3_stop, h3_prune, h3_skkeep, h3_ecnAdv, h3_dupRun⟩ :=
+      h3_hold, h3_stop, h3_prune, h3_skkeep, h3_ecnAdv, h3_dupRun, h3_owner⟩ :=
       ack_stage_spec iR iM eR eM lwB lwE c seg ack mw' ece_on learned sk1 segments cm1 cm2 tm2 cg2 ecn2 cb2
         hir.2 hcms2 hsend_buf hsk1_inv hsk1_cap hiss_lo hiss_hi huna_ge hmax_lim hflight_usize hwf2
         hvalid hbound hdef2 he2_1 he2_2 h2_persist h2_ack h2_tw h2_wake
@@ -1064,7 +1052,9 @@ theorem accept_ack_stage_core
         prepared_limited := fun hl => hl.of_eq rfl (gateEce.1.trans gateIngest.2.1),
         row_repair := repair, prepared_iss := rfl, row_initial_bit := initialBit,
         prepared_initial_bit := gateEce.2.trans gateIngest.2.2,
-        prepared_seen_window := rfl, prepared_window := rfl, prepared_agreed := rfl }⟩
+        prepared_seen_window := rfl, prepared_window := rfl, prepared_agreed := rfl
+        row_state := h3_st, row_now := h3_now, row_fin := h3_fin, row_settings := h3_r1m
+        row_closing_timer := baseTw, row_at_far := h3_twf, row_owner := h3_owner }⟩
       have source : duplicateAckTest self2 seg ack = duplicateAckTest c seg ack := rfl
       have windowSeen : self2.incarnation.has_rx_ack_window = c.incarnation.has_rx_ack_window := rfl
       have window : self2.incarnation.last_rx_ack_window = c.incarnation.last_rx_ack_window := rfl

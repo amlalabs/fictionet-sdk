@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoKeep
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Fields
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Host
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
@@ -57,7 +58,7 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopHandshakeSynRecvClassifyRfc
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus arrive_process_step_records_of_out)
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
 
 set_option autoImplicit false
 
@@ -326,31 +327,28 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     change seq.CYCLE.val ≤ row.recv.irs.val at hc
     change row.recv.irs.val ≤ row.recv.next.val at hi
     omega
-  obtain ⟨ack', -, -, -, -, hiss', -, huna', hadv', -⟩ :=
-    TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send
-      (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
-      env.recv_win hwfR.early_runs hroomR
-      (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))
-      hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen
+  have kept := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep
+    (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
+    env.recv_win hwfR.early_runs hroomR
+    (TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm1.early_above_next hft))
+    hseg hflags.1 hsyn hflags.2 (fun _ => env.fin) hgv hrfin hnoKept F.text_fit hgoA hgen
   have hnotSr : c'.state ≠ .SynReceived := by
-    intro hsr'
-    have hft' : HasFourTuple c'.state := by rw [hsr']; trivial
-    have hui' := (hout.ok.syn_una_iss_sync hft').1 (Or.inr hsr')
-    have hui : row.send.una = row.send.iss := env.una_iss
-    have e1 := congrArg UScalar.val hui'
-    have e2 := congrArg UScalar.val hui
-    have e3 := congrArg UScalar.val huna'
-    have e4 := congrArg UScalar.val hiss'
-    change row.send.una.val < ack'.val at hadv'
-    change c'.send.iss.val = row.send.iss.val at e4
-    omega
+    intro before
+    rcases kept.state with (state | state | state) | ⟨_, state | state⟩ <;>
+      exact conn.State.noConfusion (state.symm.trans before)
+  have notWaiting : c'.state ≠ .FinWait2 := by
+    intro waiting
+    obtain ⟨_, sent⟩ := kept.fw2_sent waiting
+    rcases env.fin with none | queued
+    · exact conn.Fin.noConfusion (none.symm.trans sent)
+    · exact conn.Fin.noConfusion (queued.symm.trans sent)
   have harr := htake_arr _ _
     (TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen)
   obtain ⟨_, hb, _, _, _, _⟩ :=
     TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
       hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
-    arrive_process_step_records_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation)
+    TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out (b := .Upward (.Transport proto dg)) (hs'_gen := F.generation)
       hRel hR hRows hNB hDue hslot hft hcs_nm hm hb hout
       (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn
@@ -367,10 +365,10 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
             have := hRel.host_queue.reports_owed_sound hro at_ row hslot
             rw [hp] at this; cases this)
       F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
-      (fun _ => goRecords F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq
+      (fun _ => ⟨goRecords F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq
         hbelow_eq hnet_pair htake_arr wr hrw hnot env hnc hopen hce' hceOn hgen hverd hflags hact
         ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl hseg
-        ceHon q samp rest inc' urg hout)
+        ceHon q samp rest inc' urg hout, fun _ _ waiting => (notWaiting waiting).elim⟩)
       (ReopenKept.of_not_synReceived hnotSr)
   exact ⟨_, _, harr, TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2, hAt, hOT⟩
 

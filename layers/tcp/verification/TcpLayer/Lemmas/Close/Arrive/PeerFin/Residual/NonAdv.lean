@@ -249,9 +249,24 @@ theorem peerFin_nonAdv_c2_kept {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : R
         | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
         | _ => false) (fun h => by rw [(r_after.1 h).2]; exact ⟨rfl, rfl, rfl, rfl⟩) (fun h => ?_)
       obtain ⟨-, hfw_off, hfw_on⟩ := r_after.2.1 h hfw1
+      have armed (src : conn.Conn Bf Rn)
+          (fields : src.rtt = r.rtt ∧ src.send_cold.urgent = r.send_cold.urgent ∧
+            src.send_cold.urgent_active = r.send_cold.urgent_active ∧ src.karn = r.karn) :
+          let after := TcpEffect.armedFinWait2 src
+          after.rtt = r.rtt ∧ after.send_cold.urgent = r.send_cold.urgent ∧
+            after.send_cold.urgent_active = r.send_cold.urgent_active ∧ after.karn = r.karn := by
+        obtain ⟨_, _, shape⟩ := TcpEffect.armedFinWait2_row_shape src
+        dsimp only
+        rw [shape]
+        exact fields
       cases hid : r.idle with
-      | Off => rw [hfw_off hid]; exact ⟨rfl, rfl, rfl, rfl⟩
-      | On => obtain ⟨_, _, e, _, _⟩ := hfw_on hid; rw [e]; exact ⟨rfl, rfl, rfl, rfl⟩
+      | Off =>
+        rw [hfw_off hid]
+        exact armed _ ⟨rfl, rfl, rfl, rfl⟩
+      | On =>
+        obtain ⟨_, _, e, _, _⟩ := hfw_on hid
+        rw [e]
+        exact armed _ ⟨rfl, rfl, rfl, rfl⟩
     obtain ⟨_, before, -, -, -, -, -, hbkarn, -, -, -, hdup⟩ := r_dup hnadv
     obtain ⟨hkseq, hksent, hkact, -⟩ := hdup
     have hnodup : (((((ack = before.send.una) && (sg.text = 0#usize)) &&

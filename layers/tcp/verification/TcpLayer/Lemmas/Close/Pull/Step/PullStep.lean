@@ -546,10 +546,6 @@ theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
   have ho := owedState_neutral hne (l ++ es) []
   have hp' := pendingReports_neutral hne (l ++ es) []
   simp only [List.append_nil] at hh ho hp'
-  have hlatle : (tcpHostForm config.receive_bytes key).latest (l ++ es) ≤
-      (tcpHostForm config.receive_bytes key).latest (l ++ es ++ [.upperRefusal t']) := by
-    rw [TcpLayerTopCloseLog.latest_append _ _ (l ++ es) [.upperRefusal t']]
-    exact Nat.le_max_left _ _
   have hclk_eq : s'.clock.val =
       (tcpHostForm config.receive_bytes key).latest (l ++ es ++ [.upperRefusal t']) := by
     have hnow_le : callTime now ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es) := by
@@ -594,9 +590,7 @@ theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
     simpa [pulled, List.append_assoc] using h1
   refine ⟨s', [.upperRefusal t'], rfl, ?_, ?_, ?_⟩
   · exact frame laws config hrel' (step_refl hrel')
-      ⟨hh, ho, hp', fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1,
-        fun hrec => recoverable_drop_neutral config.receive_bytes key hne
-          (fun _ _ h => nomatch h) hlatle hrec⟩
+      ⟨hh, ho, hp', fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1⟩
       hclk_eq hrel'.clock_inv.clock_lt_far hk'
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl

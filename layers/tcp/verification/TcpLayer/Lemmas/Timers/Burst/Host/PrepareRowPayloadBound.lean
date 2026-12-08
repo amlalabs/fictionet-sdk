@@ -991,7 +991,18 @@ private theorem offer_after_tick_burst_le
       rowMssBudget row1 ≤ rowMssBudget row := by
     by_cases hnd : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
     · have hto := (tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnd htk).1
-      obtain ⟨tickWf, mss⟩ := tick_preserves_ft_wf _ _ _ _ lwE s0.clock eff row row1 hwf heff hto
+      have hft : HasFourTuple row.state := by
+        rcases TcpLayerTier1.offerWakeActive_iff.mp hwake with finite | ⟨state, _⟩
+        · by_contra absent
+          have far : row.timers.wake = seq.FAR := by
+            cases hs : row.state <;> simp [HasFourTuple, hs] at absent
+            · exact hwf.closed_wake hs
+            · exact hwf.listen_wake hs
+          exact (lt_irrefl seq.FAR) (far ▸ finite)
+        · rcases state with timeWait | finWait2
+          · rw [show row.state = .TimeWait from timeWait]; trivial
+          · rw [show row.state = .FinWait2 from finWait2]; trivial
+      obtain ⟨tickWf, mss⟩ := tick_preserves_ft_wf _ _ _ _ lwE s0.clock eff row row1 hwf hft heff hto
       refine ⟨tickWf, (fun hce => ?_), mss⟩
       by_cases hft : HasFourTuple row.state
       · obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
@@ -1005,7 +1016,10 @@ private theorem offer_after_tick_burst_le
             · exact hwf.listen_wake hs
           rw [far] at finite
           exact lt_irrefl _ finite
-        · exact hft (by rw [show row.state = .TimeWait from state]; trivial)
+        · apply hft
+          rcases state with timeWait | finWait2
+          · rw [show row.state = .TimeWait from timeWait]; trivial
+          · rw [show row.state = .FinWait2 from finWait2]; trivial
     · obtain ⟨_, rfl⟩ := tick_if_not_deferred_deferred _ _ _ _ eff row row1 _ hnd htk
       exact ⟨burstRowWf_mono hwf heff, (fun _ => rowBurstLe_refl _ _), le_refl _⟩
   obtain ⟨hcnt_t, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
@@ -1065,7 +1079,6 @@ private theorem offer_burst_le
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst c s1.built len)) := by
   simp only [TcpEffect.Tcp.offer_eq] at h
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   cases o0 with

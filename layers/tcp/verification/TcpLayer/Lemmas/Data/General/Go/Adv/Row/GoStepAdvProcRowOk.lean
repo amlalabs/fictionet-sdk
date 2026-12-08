@@ -327,7 +327,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [h]
   -- The receive tail.
   obtain ⟨t_rt, -, -, t_wake, t_send, t_now, t_st, t_rtt, t_cfg, t_retrans, t_os, t_reopen,
-    t_idle, t_kam, t_utm, -, t_cold, -, -, -, storageFrame, t_off, t_on, -, -⟩ :=
+    t_idle, t_kam, t_utm, -, t_cold, ackTail, -, -, storageFrame, t_off, t_on, -, -⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry hfin hverd hbytes
@@ -385,7 +385,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [conn.Conn.rtt] at *
       omega
     · exact w_rto_hold full hold kept finite
-  obtain ⟨persist, persistWake, timeWait, farFlag, -, -, configEq⟩ :=
+  obtain ⟨persist, persistWake, closingFrame, -, -, configEq⟩ :=
     go_slice_persist_wake (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
       hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes s.clock (hNB.persist_at_una at_ c inc hact)
@@ -760,6 +760,9 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
     rw [t_retrans]
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
+  obtain ⟨owner, release⟩ :=
+    TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack (l' := l') (nm' := slotRecordId at_ c')
+      env hmatch0 hft hgo ackTail (by rw [hentries, List.append_assoc])
   have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hb := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot
     have hrow' : ∀ p, p ∉ advRowChanged → p ≠ .state → p.Same c c' := by
@@ -770,7 +773,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         | exact (hps rfl).elim
         | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
             k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2,
-            hReports, hTos, hHop, hOpened, hProbeAt, Nat.le_refl]
+            hReports, hTos, hHop, hOpened, hProbeAt, owner, Nat.le_refl]
     have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
@@ -786,6 +789,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     have hrest : ∀ f : Fld, f.Touched advRowChanged advRowKept = true →
         f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
       frame_rest
+      case orphan_release => exact release
       case snd_sync =>
         exact hsnd
       case probe_at_sync =>
@@ -1344,9 +1348,11 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨t, by rw [k_now]; exact before, by rw [kept]; exact floor⟩
     persist_at_una := persistWake.clock_mono hclk
     time_wait_exact := fun tw => absurd tw ht'.ne_timeWait
-    time_wait_only := fun _ => by
-      obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro hh <;> cases hh)
-      exact ⟨timeWait.trans a, farFlag.trans b⟩
+    time_wait_only := fun inactive => by
+      obtain ⟨a, b⟩ := hNB.time_wait_only at_ c hslot (by
+        rcases hest.1 with he | he <;> simp [ClosingTimerInactive, he])
+      obtain ⟨timer, marker⟩ := closingFrame inactive
+      exact ⟨timer.trans a, marker.trans b⟩
     user_timeout_valid := hidle_cl.1
     idle_positive_and_eligible := hidle_cl.2.1
     idle_deadlines_exact := hidle_cl.2.2.1
@@ -1355,7 +1361,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       rcases t_wake with h | h
       · exact h
       · rw [h]
-        rcases (htwk hest.ne_closing hest.ne_lastAck).2.2 with h2 | h2
+        rcases (htwk hest.ne_closing hest.ne_lastAck).2 with h2 | h2
         · exact h2
         · rw [h2]; exact hNB.timers_wake_eq at_ c hslot
     owed_conn_replies := fun hne => by

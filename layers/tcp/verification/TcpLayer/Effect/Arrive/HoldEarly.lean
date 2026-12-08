@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
+import TcpLayer.Effect.Arrive.EvictHighestRun
 import TcpLayer.Effect.Seq.Min64
 import Library
 
@@ -101,6 +102,16 @@ inductive HoldEarlyInsert (self1 : conn.Conn B E) (position endPos : U64) :
       (evict_ok : arrive.Conn.evict_highest_run iR iM eR eM { self1 with early := r1 } = ok self2)
       (add2_ok : assemble.Runs.add_at eR eM self2.early position endPos = ok (added, r2)) :
       HoldEarlyInsert self1 position endPos self2 added r2
+
+/-- Insertion only changes the early queue and its retained FIN. -/
+theorem HoldEarlyInsert.row_eq {self out : conn.Conn B E} {position endPos : U64}
+    {added : Option Usize} {runs : assemble.Runs E}
+    (run : HoldEarlyInsert iR iM eR eM self position endPos out added runs) :
+    ∃ queue fin, out = { self with early := queue, incarnation.recv_cold.early_fin := fin } := by
+  cases run with
+  | direct => exact ⟨_, _, rfl⟩
+  | evicted _ evict _ =>
+    cases evict_highest_run_to_run iR iM eR eM evict <;> exact ⟨_, _, rfl⟩
 
 /-- Every run of `HoldEarlyInsert` produces the same connection, optional index,
 and early queue. -/

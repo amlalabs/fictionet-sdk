@@ -135,7 +135,8 @@ theorem finish_timeWait_full_reset_queue
         cases atFar.2)
   have calm : TcpLayerTopTimersTickCalm.TickCalm
       { row with now := if eff > row.now then eff else row.now } eff := by
-    refine ⟨fun due => timeWaitNotDue due.2, fun _ => ⟨?_, ?_, ?_⟩⟩
+    refine ⟨fun due => timeWaitNotDue due.2, fun _ => ⟨?_, ?_, ?_⟩,
+      TcpEffect.not_fin_wait_2_due_of_state (by change row.state ≠ .FinWait2; rw [state]; exact conn.State.noConfusion)⟩
     · exact fun due => notIdle ⟨due.2, due.1⟩
     · intro due
       exact due.2.2.2.1 state

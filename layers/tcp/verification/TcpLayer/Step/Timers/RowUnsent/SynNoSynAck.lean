@@ -492,7 +492,6 @@ private theorem prepare_syn_no_syn_ack
       ¬ ((s1.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s1.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
     intro sx s1 ridx len eff0 ho hp1 c hc hcs
     simp only [TcpEffect.Tcp.offer_eq] at ho
-    simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at ho
     obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 sx.rows ridx
     rw [hmut0, bind_ok] at ho; simp only [uncurry_apply_pair] at ho
     cases o0 with

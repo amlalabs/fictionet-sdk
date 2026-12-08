@@ -825,9 +825,10 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
             · exact hts_start hph hinit hrst) hTsOffer
       have receivedThrottle : ChallengeThrottleOk (cfgOf secret) cfg a (tr ++ [.received x m]) :=
         hThrottle.snoc (fun _ _ found => by cases found; exact hchallenge)
-      have receivedIsn := hIsn.snoc_nonSend (e := Entry.received x m) (fun _ _ h => nomatch h)
+      have receivedIsn := hIsn.1.snoc_nonSend (e := Entry.received x m) (fun _ _ h => nomatch h)
+      have receivedOrphan := hIsn.2.snoc (e := Entry.received x m) (fun _ same => nomatch same)
       cases kind with
-      | stayLive | toListen => exact ⟨receivedOffer, receivedThrottle, receivedIsn⟩
+      | stayLive | toListen => exact ⟨receivedOffer, receivedThrottle, receivedIsn, receivedOrphan⟩
       | resetClose =>
         simp only [PreEstRxKind.suffix]
         rw [show tr ++ [.received x m, .report x.t (resetReport a (proj tr))] =
@@ -836,7 +837,8 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
         exact ⟨timestampOfferOk_snoc (fun _ _ h => nomatch h)
             (fun _ _ h => nomatch h) receivedOffer,
           receivedThrottle.snoc_nonReceive (fun _ _ h => nomatch h),
-          receivedIsn.snoc_nonSend (fun _ _ h => nomatch h)⟩
+          receivedIsn.snoc_nonSend (fun _ _ h => nomatch h),
+          receivedOrphan.snoc (fun _ same => nomatch same)⟩
   -- NoPendingEndpointObligations
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     -- 1. reset recv

@@ -1244,7 +1244,8 @@ private theorem endpointTraceUntimed_snoc_nonWireReact_full {Secret : Type}
   · exact timestampOfferOk_snoc (fun x m h => (nwr_ne_sent he x m h).elim)
       (fun x m h => (nwr_ne_received he x m h).elim) hTsOffer
   · exact hChallenge.snoc_nonReceive (nwr_ne_received he)
-  · exact hIsn.snoc_nonSend (nwr_ne_sent he)
+  · exact ⟨hIsn.1.snoc_nonSend (nwr_ne_sent he),
+      hIsn.2.snoc (fun t => nwr_ne_wire he (.closed t .orphanExpired))⟩
 
 end ZeroCongTrace
 

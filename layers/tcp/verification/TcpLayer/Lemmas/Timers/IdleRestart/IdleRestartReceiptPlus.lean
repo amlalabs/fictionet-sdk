@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Row.Reads.Frame.Frame
 import TcpLayer.Lemmas.Row.Reads.Frame.OfStates
 import TcpLayer.Lemmas.Row.Reads.Log
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
+import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Row.Reads.SynUnseenOfSame
 import TcpLayer.Lemmas.Row.Recovery.Base.DeferredOriginRowInv
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
@@ -161,7 +162,18 @@ theorem idleRestartReceipt_plus
       rw [hcs_eq] at hOldLast
       have hkept : TcpLayerTopRowsInvPlus.ReopenKept row restarted :=
         TcpLayerTopRowsInvPlus.ReopenKept.of_same hframe.state hframe.reopen (by rw [hframe.now])
-      refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc hOldLast hkept (fun hOldRec => ?_)
+      refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc (inc' := inc') hOldLast hkept
+        (fun hOldRec => ?_) ?_
+      swap
+      · intro _ _ waiting
+        have oldWaiting := hframe.state.symm.trans waiting
+        have empty := (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max hR hRows hslot
+          hcs_eq hrm oldWaiting).2.1
+        have planOpen := hplan
+        rw [TcpEffect.plan_of_opened _ _ _ _ (Or.inr (Or.inr (Or.inl oldWaiting)))] at planOpen
+        have noText := plan_open_zero_of_empty _ _ _ _ row plan empty planOpen
+        rw [noText] at hpos
+        exact absurd hpos (by decide)
       have hquiet_rec : ∀ e ∈ [Entry.idleRestart s.clock.val cv], TcpLayerTopRowRecovery.Quiet e := fun e hm => by
         obtain rfl := List.mem_singleton.mp hm
         exact ⟨Or.inl rfl, (fun _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ _ h => by cases h)⟩

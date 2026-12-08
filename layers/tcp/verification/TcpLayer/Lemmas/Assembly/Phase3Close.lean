@@ -154,8 +154,8 @@ structure Phase2Data (mem : memory.Memory M Bf Rn Rw Ow)
     CallObl mem laws config key s l h now (.ReceiveRead nm count, data)
 
 /-- **Phase 3 (`Close`):**
-Closing-state & incoming-`<FIN>` arrivals (`IsPhase3Arrival`), `Close` and
-`Abort` in `host_call`, and `Takes.pull` draining pending upward reports. -/
+Closing-state & incoming-`<FIN>` arrivals (`IsPhase3Arrival`), `Close`,
+`Release` and `Abort` in `host_call`, and `Takes.pull` draining pending upward reports. -/
 structure Phase3Close (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) : Prop where
@@ -167,6 +167,10 @@ structure Phase3Close (mem : memory.Memory M Bf Rn Rw Ow)
       (data : Slice U8),
     TcpTopRel mem laws config key s l h →
     CallObl mem laws config key s l h now (.Close nm, data)
+  call_release : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
+      (data : Slice U8),
+    TcpTopRel mem laws config key s l h →
+    CallObl mem laws config key s l h now (.Release nm, data)
   call_abort : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
       (data : Slice U8),
     TcpTopRel mem laws config key s l h →

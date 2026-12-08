@@ -202,12 +202,10 @@ theorem dataStillDue_of_open_go
       · have hnotlt : ¬ (row.now.val < effective.val) := hgt
         simp only [hgt, ↓reduceIte]; omega
     rw [hnow_cT, hstep_v]; exact Nat.max_self _
-  have htw : row.incarnation.tw_at_far = false :=
-    (hNb.time_wait_only at_ row hslot (open_ne openRow).2.1).2
   have hrowTick : TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row effective = ok row :=
-    rowTick_of_tickRun_fixed _ _ _ _ row effective hnow_eq htw hfixed
+    rowTick_of_tickRun_fixed _ _ _ _ row effective hnow_eq hfixed
   have heff_t : effective.val = t := by
     rw [← clockP]
     unfold Machines.Rfc.clock
@@ -393,7 +391,7 @@ theorem dataStillDue_of_open_go
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row (tcpOcts bytes.val) arv .reset false rs.queued false
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1
       (challengeCountOk L1 _ row inc hmatch) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow_eq] at hchallenge
     have hwf' := hRows.slot_wf at_ row hslot
@@ -447,7 +445,7 @@ theorem dataStillDue_of_open_go
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row (tcpOcts bytes.val) arv act ceHon rs.queued throttled
       (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
-      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2
+      hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1
       (challengeCountOk L1 _ row inc hmatch) (fun ht => (hthrottle ht).2.2)
     rw [hnow_eq] at hchallenge
     have hon_of : row.agreed.stamps = conn.Stamps.On →

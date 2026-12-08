@@ -366,7 +366,6 @@ theorem offer_tw_live
   have hasked : (TcpLayerStepClock.clockAt asked).val ≤ eff.val := by rw [← heff, effNow_val]; omega
   have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   simp only [TcpEffect.Tcp.offer_eq] at h
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
@@ -538,7 +537,6 @@ theorem choose_len_loop0_tw
       | none =>
         exfalso
         simp only [TcpEffect.Tcp.offer_eq] at hoff
-        simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
         rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
         cases (Prod.mk.inj (ok_inj hoff)).1
       | some r =>
@@ -625,7 +623,6 @@ theorem choose_rows_cold_loop_tw
         | none =>
           exfalso
           simp only [TcpEffect.Tcp.offer_eq] at hoff
-          simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at hoff
           rw [hmut0, bind_ok] at hoff; simp only [uncurry_apply_pair] at hoff
           cases (Prod.mk.inj (ok_inj hoff)).1
         | some r =>
@@ -696,19 +693,8 @@ theorem rowTw_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
     rw [hda hm] at hd
     exact hd htw
   · have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows nb due hslot
-    have due' : TcpLayerTopTimersTickEarly.TickDue r eff := by
-      by_cases hw : r.incarnation.timers.wake.val < seq.FAR.val
-      · exact Or.inl ⟨hle, hw⟩
-      · simp only [TcpLayerTier1.offerWakeActive, Bool.or_eq_true, decide_eq_true_eq,
-          Bool.and_eq_true] at hwf
-        rcases hwf with hw' | ⟨hf, htw⟩
-        · exact absurd hw' hw
-        · right
-          have hst : r.incarnation.state = .TimeWait := by
-            revert htw; cases r.incarnation.state <;> simp
-          refine ⟨hst, Or.inr ⟨?_, hf⟩⟩
-          have hev : eff.val ≤ 18446744073709551615 := by scalar_tac
-          apply UScalar.eq_of_val_eq; omega
+    have due' : TcpLayerTopTimersTickEarly.TickDue r eff :=
+      (TcpLayerTopTimersProgress.offerWakeDue_cases hle hwf).imp id Or.inr
     have hft := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv due'
     have prem := TcpLayerTopTimersTickCloseRow.tick_premises inv hft
     refine ⟨TcpLayerTopTimersTickRelCalm.output_tick_exists _ _ _ _ eff inv hft, fun r1 ht => ?_⟩

@@ -108,10 +108,10 @@ private theorem arrive_ack_with_sync_take_spec
         AckRtoArmed c c') ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
-      -- The TIME-WAIT timer and its far flag kept, and the wake time exact or the timers as
-      -- they were, except where CLOSING and LAST-ACK set them above.
+      -- A retained closing timer keeps its flag and exact wake time.
       (c.state ≠ .Closing → c.state ≠ .LastAck →
-        c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
+        ((c.state ≠ .FinWait1 ∨ c'.state ≠ .FinWait2 ∨ c'.orphaned = false) →
+          c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
         (c'.timers.wake.val = min c'.timers.retransmit.val
           (min c'.timers.ack.val (min c'.timers.time_wait.val
             (min c'.timers.persist.val c'.timers.idle.val))) ∨
@@ -264,6 +264,7 @@ private theorem arrive_ack_with_sync_take_spec
       algorithm_kept := hin'.algorithm_kept
       offer_timestamps_kept := hin'.offer_timestamps_kept
       settings_kept := hin'.settings_kept
+      orphaned_kept := hin'.orphaned_kept
       r2_ms_kept := hin'.r2_ms_kept
       r2_syn_ms_kept := hin'.r2_syn_ms_kept
       probe_seen_kept := hin'.probe_seen_kept
@@ -317,10 +318,10 @@ theorem arrive_ack_with_sync_total_detail_spec
         AckRtoArmed c c') ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       (c.state ≠ .Closing → c.state ≠ .LastAck → c'.timers.ack = c.timers.ack) ∧
-      -- The TIME-WAIT timer and its far flag kept, and the wake time exact or the timers as
-      -- they were, except where CLOSING and LAST-ACK set them above.
+      -- A retained closing timer keeps its flag and exact wake time.
       (c.state ≠ .Closing → c.state ≠ .LastAck →
-        c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far ∧
+        ((c.state ≠ .FinWait1 ∨ c'.state ≠ .FinWait2 ∨ c'.orphaned = false) →
+          c'.timers.time_wait = c.timers.time_wait ∧ c'.incarnation.tw_at_far = c.incarnation.tw_at_far) ∧
         (c'.timers.wake.val = min c'.timers.retransmit.val
           (min c'.timers.ack.val (min c'.timers.time_wait.val
             (min c'.timers.persist.val c'.timers.idle.val))) ∨
@@ -422,7 +423,7 @@ theorem arrive_ack_with_sync_total_detail_spec
       by_contra hn; exact hoor ⟨by omega, (by omega : ack.val ≤ c.send.max.val)⟩
     refine ⟨ack, .Drop, { c with incarnation.ack_owed := true }, ?_, hack,
       fun _ => ⟨rfl, rfl⟩, (fun h => absurd h hoor), (by intro ha hb; omega), Or.inl rfl, (fun _ _ => rfl),
-      (fun _ _ => ⟨rfl, rfl, Or.inr rfl⟩), (fun h => absurd h hoor),
+      (fun _ _ => ⟨fun _ => ⟨rfl, rfl⟩, Or.inr rfl⟩), (fun h => absurd h hoor),
       (fun _ _ _ h _ => absurd h hoor), (fun _ _ _ h _ => absurd h hoor), (fun _ _ _ go => by cases go), (fun _ => rfl), rfl⟩
     exact (TcpEffect.arrive_ack_with_effect iR iM eR eM c seg sack sack_len _).mpr (.drop hack hoor)
   · have hin : TcpEffect.AckInside c ack := Classical.not_not.mp hoor

@@ -687,11 +687,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if self.orphaned {
             return;
         }
-        self.orphaned = true;
         if now > self.now {
             self.now = now;
         }
         let _ = self.close();
+        self.orphaned = true;
         if matches!(self.incarnation.state, State::FinWait2) {
             self.arm_fin_wait_2();
         }

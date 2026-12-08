@@ -196,7 +196,7 @@ theorem step_flush_row_reset_owed_plus
         time_wait_exact := fun j rj c0 ha => hNB.time_wait_exact j rj c0 (hact_back j rj c0 ha).2
         time_wait_only := fun j rj hsj hne => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
-          · exact hNB.time_wait_only at_ row hslot (by rw [hcl]; simp)
+          · exact hNB.time_wait_only at_ row hslot (by simp [ClosingTimerInactive, hcl])
           · exact hNB.time_wait_only j rj hsj0 hne
         user_timeout_valid := fun j rj hsj hne => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩

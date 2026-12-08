@@ -28,6 +28,8 @@ import TcpLayer.Effect.Tcp.HostReceive
 import TcpLayer.Effect.Tcp.HostSend
 import TcpLayer.Effect.User.Consume
 
+import TcpLayer.Effect.Conn.MatchesName
+
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopDataRing
@@ -261,10 +263,10 @@ theorem tcp_host_receive_spec
       (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none →
         ans = .Refused .ConnectionDoesNotExist ∧ s' = s) ∧
       (∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-        (row.generation ≠ nm.generation →
+        (¬ TcpEffect.ownsName row nm.generation →
           ans = .Refused .ConnectionDoesNotExist ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row)) ∧
-        (row.generation = nm.generation →
+        (TcpEffect.ownsName row nm.generation →
           let now' := if now > row.now then now else row.now
           (row.incarnation.state = .Closed →
             ans = .Refused .ConnectionDoesNotExist ∧
@@ -302,9 +304,10 @@ theorem tcp_host_receive_spec
   | some row =>
     have hrow_inj : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) → r = row := by
       intro r hr; rw [hrow] at hr; exact (Option.some.inj (ok_inj hr)).symm
-    by_cases hgen : row.generation ≠ nm.generation
-    · have hne_b : (row.generation != nm.generation) = true := by simp [hgen]
-      simp only [hne_b, ↓reduceIte]
+    simp only [conn.Conn.matches_name_eq, bind_ok]
+    by_cases hgen : ¬ TcpEffect.ownsName row nm.generation
+    · have stale := Bool.eq_false_of_not_eq_true (hgen ∘ (TcpEffect.matchesName_iff row nm.generation).mp)
+      simp only [stale, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row
       refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some row) }, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
@@ -313,9 +316,9 @@ theorem tcp_host_receive_spec
         fun r hr => by
           obtain rfl := hrow_inj r hr
           exact ⟨fun _ => ⟨rfl, by rw [hread nm.row]; simp⟩, fun heq => absurd heq hgen⟩⟩
-    · have hgen_eq : row.generation = nm.generation := Classical.not_not.mp hgen
-      have hne_b : (row.generation != nm.generation) = false := by simp [hgen_eq]
-      simp only [hne_b, Bool.false_eq_true, ↓reduceIte]
+    · have hgen_eq : TcpEffect.ownsName row nm.generation := Classical.not_not.mp hgen
+      have current := (TcpEffect.matchesName_iff row nm.generation).mpr hgen_eq
+      simp only [current, ↓reduceIte]
       let now' : U64 := if now > row.now then now else row.now
       have hnow_eq : (if now > row.now then ok now else ok row.now) = ok now' := by
         by_cases h : now > row.now <;> simp [now', h]
@@ -447,10 +450,10 @@ theorem tcp_host_send_spec
       (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none →
         ans = .Refused .ConnectionDoesNotExist ∧ s' = s) ∧
       (∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-        (row.generation ≠ nm.generation →
+        (¬ TcpEffect.ownsName row nm.generation →
           ans = .Refused .ConnectionDoesNotExist ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row)) ∧
-        (row.generation = nm.generation →
+        (TcpEffect.ownsName row nm.generation →
           let now' := if now > row.now then now else row.now
           ∃ res row',
             user.Conn.send_written_urgent
@@ -476,9 +479,10 @@ theorem tcp_host_send_spec
   | some row =>
     have hrow_inj : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) → r = row := by
       intro r hr; rw [hrow] at hr; exact (Option.some.inj (ok_inj hr)).symm
-    by_cases hgen : row.generation ≠ nm.generation
-    · have hne_b : (row.generation != nm.generation) = true := by simp [hgen]
-      simp only [hne_b, ↓reduceIte]
+    simp only [conn.Conn.matches_name_eq, bind_ok]
+    by_cases hgen : ¬ TcpEffect.ownsName row nm.generation
+    · have stale := Bool.eq_false_of_not_eq_true (hgen ∘ (TcpEffect.matchesName_iff row nm.generation).mp)
+      simp only [stale, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row
       refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some row) }, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
@@ -487,9 +491,9 @@ theorem tcp_host_send_spec
         fun r hr => by
           obtain rfl := hrow_inj r hr
           exact ⟨fun _ => ⟨rfl, by rw [hread nm.row]; simp⟩, fun heq => absurd heq hgen⟩⟩
-    · have hgen_eq : row.generation = nm.generation := Classical.not_not.mp hgen
-      have hne_b : (row.generation != nm.generation) = false := by simp [hgen_eq]
-      simp only [hne_b, Bool.false_eq_true, ↓reduceIte]
+    · have hgen_eq : TcpEffect.ownsName row nm.generation := Classical.not_not.mp hgen
+      have current := (TcpEffect.matchesName_iff row nm.generation).mpr hgen_eq
+      simp only [current, ↓reduceIte]
       let now' : U64 := if now > row.now then now else row.now
       have hnow_eq : (if now > row.now then ok now else ok row.now) = ok now' := by
         by_cases h : now > row.now <;> simp [now', h]

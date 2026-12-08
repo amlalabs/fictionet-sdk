@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.TickIfNotDeferred
@@ -51,8 +52,9 @@ namespace TcpLayerTopTimersTickRto
 /-- Exact branch decomposition of `output.Conn.tick`:
 1. Early return (neither `timers.wake` reached nor `time_wait_due`): only `now := max row.now now`.
 2. `time_wait_due = true`: closes row via `close_row` with `CloseReport.Normal`, `pending = true`.
-3. `idle_due` closes (`closed = true`): returns the closed row from `idle_due`.
-4. Non-closing tick: runs `idle_due` (`closed = false`), optional `retransmit_timeout` (when
+3. A due released FIN-WAIT-2 row drops its queues and closes silently.
+4. `idle_due` closes (`closed = true`): returns the closed row from `idle_due`.
+5. Non-closing tick: runs `idle_due` (`closed = false`), optional `retransmit_timeout` (when
    `una < max`) or ECN-hold clear (when `una = max`), optional `incarnation.ack_owed := true` (`timers.ack := FAR`),
    optional `timers.persist := FAR`, and `Timers.settle`. -/
 
@@ -260,7 +262,8 @@ theorem output_tick_spec {B E : Type}
     let twDue : Prop := row.incarnation.state = conn.State.TimeWait ∧
       ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
        (now = seq.FAR ∧ row.incarnation.tw_at_far = true))
-    let wakeDue : Prop := row.incarnation.timers.wake.val ≤ now.val ∧ row.incarnation.timers.wake.val < seq.FAR.val
+    let wakeDue : Prop := TcpEffect.tickWakeDue row now = true
+    let orphanDue : Prop := TcpEffect.isFinWait2Due row now = true
     ∃ row',
       output.Conn.tick bR bM eR eM row now = ok row' ∧
       (¬ wakeDue ∧ ¬ twDue → row' = row0) ∧
@@ -269,7 +272,9 @@ theorem output_tick_spec {B E : Type}
           { row0 with
             owes := true,
             reports := { row0.reports with close := conn.CloseReport.Normal, pending := true } } = ok row') ∧
-      ((wakeDue ∧ ¬ twDue) →
+      ((wakeDue ∧ ¬ twDue ∧ orphanDue) →
+        alive.Conn.discard_and_close bR bM eR eM { row0 with owes := true } = ok row') ∧
+      ((wakeDue ∧ ¬ twDue ∧ ¬ orphanDue) →
         ∃ closed row1,
           alive.Conn.idle_due bR bM eR eM { row0 with owes := true } now = ok (closed, row1) ∧
           (closed = true → row' = row1) ∧
@@ -325,11 +330,10 @@ theorem output_tick_spec {B E : Type}
     ((row.incarnation.timers.time_wait.val ≤ now.val ∧ row.incarnation.timers.time_wait.val < seq.FAR.val) ∨
      (now = seq.FAR ∧ row.incarnation.tw_at_far = true))
   have htw_iff' : tw_b = true ↔ twDue := htw_iff
-  set wakeDue : Prop := row.incarnation.timers.wake.val ≤ now.val ∧ row.incarnation.timers.wake.val < seq.FAR.val
-  have hwake_read : seq.reached row.incarnation.timers.wake now =
-      ok (decide (row.incarnation.timers.wake.val ≤ now.val ∧
-        row.incarnation.timers.wake.val < seq.FAR.val)) :=
-    TcpLayerTier1.seq_reached_eq _ _
+  set wakeDue : Prop := TcpEffect.tickWakeDue row now = true
+  set orphanDue : Prop := TcpEffect.isFinWait2Due row now = true
+  have ⟨wake, wakeRead⟩ : ∃ wake, seq.reached row.incarnation.timers.wake now = ok wake :=
+    ⟨_, TcpLayerTier1.seq_reached_eq _ _⟩
   -- Helper for the active body when `wakeDue ∨ twDue`.
   have hbody_tw : twDue →
       ∃ row', arrive.Conn.close_row bR bM eR eM
@@ -489,34 +493,39 @@ theorem output_tick_spec {B E : Type}
     · have hret_nd : seq.reached row1.incarnation.timers.retransmit now = ok false := by
         rw [TcpLayerTier1.seq_reached_eq]; simp [hret]
       exact ⟨row1, by simp [hret], .not_due hret_nd⟩
-  -- Dispatch the 4 cases of `(wakeDue, twDue)`.
+  by_cases htw : twDue
+  · have htwt : conn.Conn.time_wait_due bR bM eR eM (TcpEffect.tickClocked row now) now = ok true := by
+      rw [htw_eq', htw_iff'.mpr htw]
+    obtain ⟨row', hcl⟩ := hbody_tw htw
+    have hcl' : arrive.Conn.close_row bR bM eR eM (TcpEffect.tickTwCloseRow row now) = ok row' := by
+      rw [htwclose_eq]; exact hcl
+    exact ⟨row', (TcpEffect.tick_effect bR bM eR eM row now row').mpr
+      (.time_wait_close htwt wakeRead hcl'), fun h => (h.2 htw).elim, fun _ => hcl,
+      fun h => (h.2.1 htw).elim, fun h => (h.2.1 htw).elim⟩
+  have htw_f : conn.Conn.time_wait_due bR bM eR eM (TcpEffect.tickClocked row now) now = ok false := by
+    rw [htw_eq', Bool.eq_false_iff.mpr (fun h => htw (htw_iff'.mp h))]
   by_cases hw : wakeDue
-  · have hwake_due : seq.reached row.incarnation.timers.wake now = ok true := by
-      rw [hwake_read]
-      exact congrArg ok (by simp only [Bool.and_eq_true, decide_eq_true_eq]; exact hw)
-    by_cases htw : twDue
-    · have htwt : conn.Conn.time_wait_due bR bM eR eM (TcpEffect.tickClocked row now) now = ok true := by
-        rw [htw_eq', htw_iff'.mpr htw]
-      obtain ⟨row', hcl⟩ := hbody_tw htw
-      have hcl' : arrive.Conn.close_row bR bM eR eM (TcpEffect.tickTwCloseRow row now) = ok row' := by
-        rw [htwclose_eq]; exact hcl
-      exact ⟨row', (TcpEffect.tick_effect bR bM eR eM row now row').mpr
-        (.time_wait_close htwt hwake_due hcl'),
-        fun h => absurd hw h.1, fun _ => hcl, fun h => absurd htw h.2⟩
-    · have htwf : tw_b = false := by
-        cases h : tw_b with
-        | false => rfl
-        | true => exact absurd (htw_iff'.mp h) htw
-      have htw_f : conn.Conn.time_wait_due bR bM eR eM (TcpEffect.tickClocked row now) now = ok false := by
-        rw [htw_eq', htwf]
+  · by_cases orphan : orphanDue
+    · let owed := TcpEffect.tickOwedRow row now
+      let send := { owed.send_buffer with start := 0#usize, len := 0#usize }
+      let recv := { owed.recv_buffer with start := 0#usize, len := 0#usize }
+      let early := { owed.early with len := 0#usize, dropped := 0#u64 }
+      let sacked := { owed.sacked with len := 0#usize, dropped := 0#u64 }
+      obtain ⟨_, row', _, close, _, _, _, _, _⟩ := close_row_spec bR bM eR eM
+        (TcpEffect.discardedRow owed send recv early sacked)
+      have deleted := (TcpEffect.discard_and_close_eq bR bM eR eM owed).trans close
+      exact ⟨row', TcpEffect.tick_of_run bR bM eR eM (.fin_wait_2_deleted htw_f hw orphan deleted),
+        fun h => (h.1 hw).elim, fun h => (htw h).elim,
+        fun _ => howed_eq ▸ deleted, fun h => (h.2.2 orphan).elim⟩
+    · have not_orphan : TcpEffect.isFinWait2Due row now = false := Bool.eq_false_iff.mpr orphan
       obtain ⟨closed, row1, hidle_eq, hcont⟩ := hbody_not_tw
       have hidle_eq' : alive.Conn.idle_due bR bM eR eM (TcpEffect.tickOwedRow row now) now = ok (closed, row1) := by
         rw [howed_eq]; exact hidle_eq
       cases closed with
       | true =>
         exact ⟨row1, (TcpEffect.tick_effect bR bM eR eM row now row1).mpr
-          (.idle_closed htw_f hwake_due hidle_eq'),
-          fun h => absurd hw h.1, fun h => absurd h htw,
+          (.idle_closed htw_f hw not_orphan hidle_eq'),
+          fun h => absurd hw h.1, fun h => absurd h htw, fun h => (orphan h.2.2).elim,
           fun _ => ⟨true, row1, hidle_eq, fun _ => rfl, fun h => by cases h⟩⟩
       | false =>
         obtain ⟨row2, hrow2_spec, hretrans_run⟩ := hcont rfl
@@ -637,33 +646,14 @@ theorem output_tick_spec {B E : Type}
             incarnation.ack_owed := ack_owed',
             incarnation.timers := { row2.incarnation.timers with ack := ack_t', persist := persist_t', wake := wake_t' } },
           (TcpEffect.tick_effect bR bM eR eM row now _).mpr
-            (.timers htw_f hwake_due hidle_eq' hretrans_run htail_run),
-          fun h => absurd hw h.1, fun h => absurd h htw,
+            (.timers htw_f hw not_orphan hidle_eq' hretrans_run htail_run),
+          fun h => absurd hw h.1, fun h => absurd h htw, fun h => (orphan h.2.2).elim,
           fun _ => ⟨false, row1, hidle_eq, (fun h => by cases h),
             (fun _ => ⟨row2, hrow2_spec, ack_owed', ack_t', persist_t', wake_t',
               hack_s, hpers_s, hwakev, rfl⟩)⟩⟩
-  · have hwake_due : seq.reached row.incarnation.timers.wake now = ok false := by
-      rw [hwake_read]
-      exact congrArg ok (Bool.eq_false_iff.mpr (fun h =>
-        hw (by simp only [Bool.and_eq_true, decide_eq_true_eq] at h; exact h)))
-    by_cases htw : twDue
-    · have htwt : conn.Conn.time_wait_due bR bM eR eM (TcpEffect.tickClocked row now) now = ok true := by
-        rw [htw_eq', htw_iff'.mpr htw]
-      obtain ⟨row', hcl⟩ := hbody_tw htw
-      have hcl' : arrive.Conn.close_row bR bM eR eM (TcpEffect.tickTwCloseRow row now) = ok row' := by
-        rw [htwclose_eq]; exact hcl
-      exact ⟨row', (TcpEffect.tick_effect bR bM eR eM row now row').mpr
-        (.time_wait_close htwt hwake_due hcl'),
-        fun h => absurd htw h.2, fun _ => hcl, fun h => absurd h.1 hw⟩
-    · have htwf : tw_b = false := by
-        cases h : tw_b with
-        | false => rfl
-        | true => exact absurd (htw_iff'.mp h) htw
-      have htw_f : conn.Conn.time_wait_due bR bM eR eM (TcpEffect.tickClocked row now) now = ok false := by
-        rw [htw_eq', htwf]
-      exact ⟨row0, (TcpEffect.tick_effect bR bM eR eM row now row0).mpr
-        (hclocked_eq ▸ .quiet htw_f hwake_due),
-        fun _ => rfl, fun h => absurd h htw, fun h => absurd h.1 hw⟩
+  · have wakeFalse : TcpEffect.tickWakeDue row now = false := Bool.eq_false_iff.mpr hw
+    exact ⟨row0, TcpEffect.tick_of_run bR bM eR eM (hclocked_eq ▸ .quiet htw_f wakeFalse),
+      fun _ => rfl, fun h => (htw h).elim, fun h => (hw h.1).elim, fun h => (hw h.1).elim⟩
 
 /-- The normal tick tail cannot retain a reached persist timer with data in flight (SND.MAX away from UNA).
 The premises are the exact persist branch and returned row of `output_tick_spec`. -/

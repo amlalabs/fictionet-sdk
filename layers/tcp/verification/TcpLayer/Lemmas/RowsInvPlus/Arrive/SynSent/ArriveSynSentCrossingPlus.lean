@@ -236,7 +236,7 @@ theorem arrive_synSent_crossing_taken_plus
   have far : ¬ (nativeClock = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rintro ⟨_, flag⟩
     have twFar : row.incarnation.tw_at_far = false :=
-      (notBefore.time_wait_only at_ row slot (by rw [state]; exact conn.State.noConfusion)).2
+      (notBefore.time_wait_only at_ row slot (by simp [ClosingTimerInactive, state])).2
     rw [twFar] at flag; cases flag
   have room : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

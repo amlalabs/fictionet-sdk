@@ -300,12 +300,19 @@ theorem tick_syn_spec {B E : Type}
   have htw : conn.Conn.time_wait_due bR bM eR eM (TcpEffect.tickClocked c now) now = ok false := by
     rewrite [conn.Conn.time_wait_due_eq]
     rcases hsyn' with h | h <;> simp [h, bind_ok]
+  have noOrphan : TcpEffect.isFinWait2Due c now = false := Bool.eq_false_iff.mpr
+    (TcpEffect.not_fin_wait_2_due_of_state (by
+      intro fin
+      rcases hsyn' with syn | syn <;> rw [fin] at syn <;> cases syn))
   by_cases hw : ((c.incarnation.timers.wake != seq.FAR) && (c.incarnation.timers.wake <= now)) = true
   · have hw_p : c.timers.wake ≠ seq.FAR ∧ c.timers.wake.val ≤ now.val := by
       simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hw
       exact ⟨hw.1, hw.2⟩
-    have hwake_t : seq.reached c.incarnation.timers.wake now = ok true := by
-      rw [TcpLayerTier1.reached_eq_ne_far]; exact congrArg ok hw
+    have finite : c.timers.wake.val < seq.FAR.val :=
+      lt_of_le_of_ne (TcpLayerTopTimersTickRow.u64_val_le_far _) (fun eq =>
+        hw_p.1 (UScalar.eq_of_val_eq eq))
+    have hwake_t : TcpEffect.tickWakeDue c now = true :=
+      TcpEffect.tickWakeDue_iff.mpr (Or.inl ⟨hw_p.2, finite⟩)
     let c0 : conn.Conn B E := { c with owes := true, now := now }
     obtain ⟨b1, s1, hid_call, hid_ut, hid_not_ut⟩ := idle_due_syn_spec bR bM eR eM c0 now hsyn huna_eq hrst
     have hid_call' : alive.Conn.idle_due bR bM eR eM (TcpEffect.tickOwedRow c now) now = ok (b1, s1) := by
@@ -314,7 +321,7 @@ theorem tick_syn_spec {B E : Type}
     · obtain ⟨hb1, rs, hrs_ft, hrs_act, hs1_eq⟩ := hid_ut hi_due
       subst hb1; subst hs1_eq
       exact ⟨_, .idleClosed hw_p hi_due,
-        (TcpEffect.tick_effect bR bM eR eM c now _).mpr (.idle_closed htw hwake_t hid_call'),
+        (TcpEffect.tick_effect bR bM eR eM c now _).mpr (.idle_closed htw hwake_t noOrphan hid_call'),
         ⟨rs, hrs_ft, hrs_act, rfl⟩⟩
     · obtain ⟨hid_not, hid_yes⟩ := hid_not_ut hi_due
       have hs1_facts : b1 = false ∧ s1.incarnation.state = c.incarnation.state ∧ s1.owes = true ∧
@@ -473,7 +480,7 @@ theorem tick_syn_spec {B E : Type}
             have htail := htail_noop s2 (by rw [hs2t]; exact htimers_none.1)
               (by rw [hs2t]; exact htimers_none.2.1) (hnone_tail s2 hs2t)
             refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2,
-              (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t hid_call' hret_run htail),
+              (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail),
               (fun hc => by have h := hss.symm.trans hc; cases h),
               (fun hc => by have h := hss.symm.trans hc; cases h), fun _ => ?_⟩
             rw [hs2_eq]
@@ -499,7 +506,7 @@ theorem tick_syn_spec {B E : Type}
               have htail := htail_noop s2 hs2_timers.1 hs2_timers.2.1 hs2_timers.2.2
               obtain ⟨mS, lsS, lcS, hLS, -, -, -⟩ := limitedCleared_facts s1
               refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2,
-                (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t hid_call' hret_run htail),
+                (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail),
                 (fun _ _ _ => ⟨synR1Row s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, c_tw, hrtw, hpost_tw⟩),
                 (fun _ h _ => absurd htw_re h),
                 (fun h => h.elim (fun hc => by have h := hsr.symm.trans hc; cases h)
@@ -532,7 +539,7 @@ theorem tick_syn_spec {B E : Type}
                   (by rw [hs2t]; exact htimers_none.2.1) (hnone_tail s2 hs2t)
                 obtain ⟨mS, lsS, lcS, hLS, -, -, -⟩ := limitedCleared_facts s1
                 refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2,
-                  (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t hid_call' hret_run htail),
+                  (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail),
                   (fun _ h1 h2 => absurd ⟨h1, h2⟩ htw_re), (fun _ _ _ => ?_),
                   (fun h => h.elim (fun hc => by have h := hsr.symm.trans hc; cases h)
                     (fun h1 => absurd hop h1.2))⟩
@@ -554,7 +561,7 @@ theorem tick_syn_spec {B E : Type}
                 have htail := htail_noop s2 (by rw [hs2t]; exact htimers_none.1)
                   (by rw [hs2t]; exact htimers_none.2.1) (hnone_tail s2 hs2t)
                 refine ⟨s2, .r2Expired ⟨hret_due.1, hret_due.2.1⟩ hret_due.2.2 hr2,
-                  (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t hid_call' hret_run htail),
+                  (TcpEffect.tick_effect bR bM eR eM c now s2).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail),
                   (fun _ h1 h2 => absurd ⟨h1, h2⟩ htw_re),
                   (fun _ _ hc => absurd hc hop), fun _ => ?_⟩
                 rw [hs2_eq]
@@ -594,7 +601,7 @@ theorem tick_syn_spec {B E : Type}
               (hsyn'.elim (fun h => Or.inl (hst2.trans h)) (fun h => Or.inr (hst2.trans h)))
               u w_out hu hw_out
             refine ⟨c_out, .stayedLive hw_p true ⟨fun _ => hret_due, fun _ => rfl⟩ (fun _ => hr2),
-              (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t hid_call' hret_run htail_out), ?_⟩
+              (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail_out), ?_⟩
             subst hs2x
             have hdef_nf : (c_out.cold_mask &&& conn.COLD_DEFERRED) = (c.cold_mask &&& conn.COLD_DEFERRED) := by
               apply UScalar.eq_of_val_eq
@@ -691,7 +698,7 @@ theorem tick_syn_spec {B E : Type}
               (hsyn'.elim (fun h => Or.inl (hst2.trans h)) (fun h => Or.inr (hst2.trans h)))
               u w_out hu hw_out
             refine ⟨c_out, .stayedLive hw_p true ⟨fun _ => hret_due, fun _ => rfl⟩ (fun _ => hr2),
-              (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t hid_call' hret_run htail_out), ?_⟩
+              (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hret_run htail_out), ?_⟩
             obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out (f24.trans hs1_ack)
               (f3.trans hs1_ao) (Or.inr f22)
             have hag_on : c.agreed.ecn = .On → s1.agreed.ecn = .On := fun h => by
@@ -848,7 +855,7 @@ theorem tick_syn_spec {B E : Type}
                   (TcpLayerTier1.eceDataEnd_read s1.send) hm3T hr2
               obtain ⟨c', htail, t1, t2, t3, t4, t5, t6⟩ := tick_tail_exists bR bM eR eM r2 now
               refine ⟨c', .heldDeferredRelease hw_p hr_p hhold hpend,
-                (TcpEffect.tick_effect bR bM eR eM c now c').mpr (.timers htw hwake_t hid_call' hretrans htail),
+                (TcpEffect.tick_effect bR bM eR eM c now c').mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail),
                 ready, r2, rState, rSend, rRetrans, rRtt, rHold, rDeadline, ?_, t1, t2, t3, t4, t5, t6⟩
               simp only [hdueP, and_self, ↓reduceIte]; exact hr2
             · have hdf : due = false := by
@@ -872,7 +879,7 @@ theorem tick_syn_spec {B E : Type}
                 .ecn_hold_deferred_wait hret_t hhold_t hmark hrto deadlineDueF hm3F
               obtain ⟨c', htail, t1, t2, t3, t4, t5, t6⟩ := tick_tail_exists bR bM eR eM ready now
               refine ⟨c', .heldDeferredRelease hw_p hr_p hhold hpend,
-                (TcpEffect.tick_effect bR bM eR eM c now c').mpr (.timers htw hwake_t hid_call' hretrans htail),
+                (TcpEffect.tick_effect bR bM eR eM c now c').mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail),
                 ready, ready, rState, rSend, rRetrans, rRtt, rHold, rDeadline, ?_, t1, t2, t3, t4, t5, t6⟩
               simp only [hdueP, ↓reduceIte]
           obtain ⟨m2, hm2, hm2_def⟩ := refresh_cold_mask_spec bR bM eR eM
@@ -911,7 +918,7 @@ theorem tick_syn_spec {B E : Type}
             (hsyn'.elim (fun h => Or.inl (hst2.trans h)) (fun h => Or.inr (hst2.trans h)))
             u w_out hu hw_out
           refine ⟨c_out, .stayedLive hw_p false hiff (fun h => by cases h),
-            (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t hid_call' hretrans htail_out), ?_⟩
+            (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail_out), ?_⟩
           obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
             hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hs1_id,
@@ -979,7 +986,7 @@ theorem tick_syn_spec {B E : Type}
             (hsyn'.elim (fun h => Or.inl (hst2.trans h)) (fun h => Or.inr (hst2.trans h)))
             u w_out hu hw_out
           refine ⟨c_out, .stayedLive hw_p false hiff (fun h => by cases h),
-            (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t hid_call' hretrans htail_out), ?_⟩
+            (TcpEffect.tick_effect bR bM eR eM c now c_out).mpr (.timers htw hwake_t noOrphan hid_call' hretrans htail_out), ?_⟩
           obtain ⟨ta1, ta2, tp1, tp2⟩ := tail_ack_persist c s2 now w_out hs1_ack hs1_ao (Or.inl hs1_per)
           exact ⟨hs1_st, hs1_owes, hs1_now, hs1_gen, hs1_ends, hs1_bnd, hs1_tbs, hs1_tml, hs1_ag, hs1_rst,
             hdef2, hcms2, hs1_tw, hs1_twf.trans htw_far.2, (hw_out_v.trans (TcpLayerTopTimersRowEmitResidual.min5_perm _ _ _ _ _)), hs1_id,
@@ -1016,8 +1023,12 @@ theorem tick_syn_spec {B E : Type}
       by_cases h1 : c.timers.wake = seq.FAR
       · exact Or.inl h1
       · right; have hle : ¬ (c.timers.wake.val ≤ now.val) := hw h1; omega
-    have hwake_f : seq.reached c.incarnation.timers.wake now = ok false := by
-      rw [TcpLayerTier1.reached_eq_ne_far]; exact congrArg ok (Bool.eq_false_iff.mpr hw)
+    have hwake_f : TcpEffect.tickWakeDue c now = false := by
+      by_contra due
+      rcases TcpEffect.tickWakeDue_iff.mp (Bool.eq_true_of_ne_false due) with finite | far
+      · exact hw_f.elim (fun eq => by rw [eq] at finite; exact (lt_irrefl _ finite.2).elim)
+          (fun future => (Nat.not_le_of_lt future finite.1).elim)
+      · exact Bool.false_ne_true ((show c.incarnation.tw_at_far = false from htw_far.2).symm.trans far.2)
     exact ⟨{ c with now := now }, .noTimerDue hw_f,
       (TcpEffect.tick_effect bR bM eR eM c now _).mpr (by
         show TcpEffect.TickRun bR bM eR eM c now { c with now := now }

@@ -39,7 +39,25 @@ abbrev SentTup (B E : Type) : Type :=
     Bool × Bool × Bool × U64 × conn.Bound × conn.Reset × U64 × conn.Reports × conn.ReopenState ×
     assemble.Runs E × ring.Ring B × ring.Ring B × assemble.Runs E × Bool
 
-def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
+abbrev sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) : SentTup B E :=
+  (c.incarnation.state, c.incarnation.ack_owed, c.incarnation.idle, c.incarnation.resend,
+   c.incarnation.keep_alive_owed, c.incarnation.ts_recent, c.incarnation.cold_mask,
+   c.incarnation.has_rx_ack_window, c.incarnation.last_rx_ack_window, c.incarnation.last_ack_sent,
+   c.incarnation.last_send, c.incarnation.ends, c.incarnation.tx_base_sum, c.incarnation.tx_max_len,
+   c.incarnation.agreed, c.incarnation.timers.retransmit, c.incarnation.timers.persist,
+   c.incarnation.timers.time_wait, c.incarnation.timers.ack, c.incarnation.timers.idle,
+   c.incarnation.timers.wake, c.incarnation.send, c.incarnation.recv, c.incarnation.congestion,
+   c.incarnation.rtt, c.incarnation.min_rtt_sample, c.incarnation.rtt_config, c.incarnation.opened,
+   c.incarnation.isn, c.incarnation.probes_unanswered, c.incarnation.probe_answered,
+   c.incarnation.tw_at_far, c.incarnation.last_heard, c.incarnation.keep_alive_from,
+   c.incarnation.last_keep_alive, c.incarnation.outstanding_since, c.incarnation.keep_alive_at,
+   c.incarnation.user_timeout_at, c.incarnation.soft_error, c.incarnation.retrans,
+   c.incarnation.karn, c.incarnation.challenge, c.incarnation.ecn, c.incarnation.send_cold,
+   c.incarnation.recv_cold, c.incarnation.cc, c.incarnation.isn_chosen_at, c.recovery_exit,
+   c.settings, c.next_rtt_config, c.orphaned, c.owes, c.changed, c.now, c.bound, c.reset, c.generation, c.reports, c.reopen,
+   c.sacked, c.send_buffer, c.recv_buffer, c.early, tc)
+
+private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × Bool
   | (state, ackOwed, idle, resend, keepAliveOwed, tsRecent, coldMask, hasRxAckWindow,
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
@@ -47,22 +65,30 @@ def tupToConn {B E : Type} : SentTup B E → conn.Conn B E
     lastHeard, keepAliveFrom, lastKeepAlive, outstandingSince, keepAliveAt, userTimeoutAt, softError,
     retrans, karn, challenge, ecn, sendCold, recvCold, cc, isnChosenAt, recoveryExit, settings,
     nextRttConfig, orphaned, owes, changed, now, bound, reset, generation, reports, reopen, sacked, sendBuffer,
-    recvBuffer, early, _) =>
-    { incarnation := {
-        state, ack_owed := ackOwed, idle, resend, keep_alive_owed := keepAliveOwed,
-        ts_recent := tsRecent, cold_mask := coldMask, has_rx_ack_window := hasRxAckWindow,
-        last_rx_ack_window := lastRxAckWindow, last_ack_sent := lastAckSent, last_send := lastSend,
-        ends, tx_base_sum := txBaseSum, tx_max_len := txMaxLen, agreed,
-        timers := { retransmit, persist, time_wait := timeWait, ack, idle := idleTimer, wake },
-        send, recv, congestion, rtt, min_rtt_sample := minRtt, rtt_config := rttConfig, opened, isn,
-        probes_unanswered := probesUnanswered, probe_answered := probeAnswered,
-        last_heard := lastHeard, keep_alive_from := keepAliveFrom, last_keep_alive := lastKeepAlive,
-        outstanding_since := outstandingSince,
-        keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
-        retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar,
-        isn_chosen_at := isnChosenAt },
-      recovery_exit := recoveryExit, settings, next_rtt_config := nextRttConfig, orphaned, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
-      send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
+    recvBuffer, early, timerChanged) =>
+    let row : conn.Conn B E :=
+        { incarnation := {
+            state, ack_owed := ackOwed, idle, resend, keep_alive_owed := keepAliveOwed,
+            ts_recent := tsRecent, cold_mask := coldMask, has_rx_ack_window := hasRxAckWindow,
+            last_rx_ack_window := lastRxAckWindow, last_ack_sent := lastAckSent, last_send := lastSend,
+            ends, tx_base_sum := txBaseSum, tx_max_len := txMaxLen, agreed,
+            timers := { retransmit, persist, time_wait := timeWait, ack, idle := idleTimer, wake },
+            send, recv, congestion, rtt, min_rtt_sample := minRtt, rtt_config := rttConfig, opened, isn,
+            probes_unanswered := probesUnanswered, probe_answered := probeAnswered,
+            last_heard := lastHeard, keep_alive_from := keepAliveFrom, last_keep_alive := lastKeepAlive,
+            outstanding_since := outstandingSince,
+            keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
+            retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar,
+            isn_chosen_at := isnChosenAt },
+          recovery_exit := recoveryExit, settings, next_rtt_config := nextRttConfig, orphaned, owes, changed, now, bound, reset, generation, reports, reopen, sacked,
+          send_buffer := sendBuffer, recv_buffer := recvBuffer, early }
+    (row, timerChanged)
+
+def tupToConn {B E : Type} (tuple : SentTup B E) : conn.Conn B E :=
+  (sentRowAndTimer tuple).1
+
+def sentTupChanged {B E : Type} (tuple : SentTup B E) : Bool :=
+  (sentRowAndTimer tuple).2
 
 /-- The retry-timer block of `output.Conn.sent` returns the send state it was given (both
 arms end in `ok (_, s5, _, _, _)`): from its result equation `h`, the returned send equals

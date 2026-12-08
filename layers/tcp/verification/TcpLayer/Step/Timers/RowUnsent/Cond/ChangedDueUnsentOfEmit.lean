@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -539,6 +540,8 @@ theorem recordsInv_after_unsent {occ : Bool}
     (hrow' : row' = unsentAfterSent occ after)
     (H : SlotStep mem laws s' s'' cs cs' l evs tq at_ row row' init inc
       (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) row'
+      (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hold : RecordsInv laws s' cs)
     (hcore : SentCorePreserved row after)
     (hpm : after.send_cold.path_mss = row.send_cold.path_mss)
@@ -570,6 +573,9 @@ theorem recordsInv_after_unsent {occ : Bool}
   exact recordsInv_after H hold
     (rowRecords_unsentAfterSent after _ hrec_after nextBounds hto)
     hkept
+    (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
+      rfl rfl hcore.closing_state.1.mp
+      hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
 
 end UnsentEmitEquiv
 

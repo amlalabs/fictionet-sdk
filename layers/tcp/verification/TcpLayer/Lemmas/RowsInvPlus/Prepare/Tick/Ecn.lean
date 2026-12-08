@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -328,7 +329,11 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       rw [rmi0.tw_retransmit_clear htw] at hfinite
       exact (Nat.lt_irrefl _ hfinite).elim
     · rw [lastNew]
-      refine old.of_snoc (ReopenKept.of_same g_st g_reop (by rw [g_now]; exact hnow_le)) (fun _ => ?_)
+      refine old.of_snoc (ReopenKept.of_same g_st g_reop (by rw [g_now]; exact hnow_le)) (fun _ => ?_) ?_
+      rotate_left
+      · exact TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet
+          (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)) rfl rfl rfl g_st
+          (by rw [hrow1, hr2eq, hrI]) (by rw [hrow1, hr2eq, hrI]) (by rw [hrow1, hr2eq, hrI])
       set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))
       have hinc'_ag : inc'.agreed = inc.agreed := rfl
       have hinc'_ent : entries inc'.log = entries inc.log ++ [.timerExpired now.val] := by

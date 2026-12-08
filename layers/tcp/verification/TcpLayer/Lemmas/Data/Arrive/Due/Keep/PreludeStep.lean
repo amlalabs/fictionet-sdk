@@ -80,7 +80,7 @@ theorem idle_kept_cases (R X : conn.Conn B E) (now : U64)
     ((TickPremises R → TickPremises X) ∧ X.owes = R.owes ∧ X.now = R.now ∧
       X.incarnation.state = R.incarnation.state ∧ KaQuiet X now ∧
       ¬ (X.user_timeout_at.val ≤ now.val ∧ X.user_timeout_at.val < seq.FAR.val) ∧
-      ¬ idleUtAtFar X now) := by
+      ¬ idleUtAtFar X now ∧ TcpEffect.isFinWait2Due X now = TcpEffect.isFinWait2Due R now) := by
   obtain ⟨hkept, hut0, hfar0⟩ :=
     TcpLayerTopTimersTickCalmIdle.idle_due_kept bR bM eR eM R X now hiss hidle_exact hidle
   by_cases hka : R.keep_alive_at.val ≤ now.val ∧ R.keep_alive_at.val < seq.FAR.val
@@ -100,7 +100,7 @@ theorem idle_kept_cases (R X : conn.Conn B E) (now : U64)
     obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hidle.symm.trans hrun))
     have hkaF : ka.val = seq.FAR.val := hka1.trans (keepAliveDeadline_owed R)
     have hutR : ut.val = R.user_timeout_at.val := hut1.trans (hidle_exact.2.2 hon).2.symm
-    refine ⟨?_, rfl, rfl, rfl, ?_, ?_, hfar0⟩
+    refine ⟨?_, rfl, rfl, rfl, ?_, ?_, hfar0, rfl⟩
     · rintro ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, -⟩
       exact ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, hit1,
         fun h => absurd (hon.symm.trans h) (by intro h'; cases h'), fun _ => ⟨hka1, hut1⟩⟩
@@ -153,7 +153,8 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
     (¬ (X.user_timeout_at.val ≤ now.val ∧ X.user_timeout_at.val < seq.FAR.val) →
       ¬ (row2.user_timeout_at.val ≤ now.val ∧ row2.user_timeout_at.val < seq.FAR.val)) ∧
     (idleUtAtFar row2 now → idleUtAtFar X now) ∧
-    (KaQuiet X now → KaQuiet row2 now) := by
+    (KaQuiet X now → KaQuiet row2 now) ∧
+    TcpEffect.isFinWait2Due row2 now = TcpEffect.isFinWait2Due X now := by
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ := prem
   have spec := TcpLayerTopTimersTickRto.retransmit_timeout_spec bR bM eR eM X now p2 p3 p4 p5 p6
     p7 p8 p9
@@ -177,7 +178,7 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
     · rcases ite_cases (fun m => TcpLayerTopTimersTickRto.WaitingBackoff bR bM eR eM m row2 now) hwait
         with hw | hw <;>
         exact waiting_settles_open bR bM eR eM _ X row2 now hw rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-          rfl rfl rfl rfl rfl p1 p9 p10' p10ka
+          rfl rfl rfl rfl rfl p1 p9 p10' p10ka rfl
     · rcases ite_cases (fun R : conn.Conn B E => row2 = ({ R with
             incarnation.cold_mask := mask,
             incarnation.resend := resend',
@@ -194,7 +195,7 @@ theorem rto_settles_open (X row2 : conn.Conn B E) (now : U64) (prem : TickPremis
             sacked := { R.sacked with len := 0#usize, dropped := 0#u64 },
             incarnation.cc := { R.cc with cubic := cb' } } : conn.Conn B E)) hrow with hr | hr <;>
         (clear hrow; subst row2
-         exact ⟨rfl, rfl, not_reached_backoff hlo hret, fun h => h, fun h => h, fun h => h⟩)
+         exact ⟨rfl, rfl, not_reached_backoff hlo hret, fun h => h, fun h => h, fun h => h, rfl⟩)
 
 #print axioms rto_settles_open
 
@@ -208,6 +209,7 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
     (hut0 : ¬ (X.incarnation.user_timeout_at.val ≤ now.val ∧
       X.incarnation.user_timeout_at.val < seq.FAR.val))
     (hfar0 : ¬ idleUtAtFar X now) (kaX : KaQuiet X now)
+    (noOrphan : TcpEffect.isFinWait2Due X now ≠ true)
     (row2 : conn.Conn B E)
     (hrow2 : if X.incarnation.timers.retransmit.val ≤ now.val ∧
         X.incarnation.timers.retransmit.val < seq.FAR.val then
@@ -234,14 +236,16 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
       incarnation.timers := { row2.incarnation.timers with
         ack := ack_t', persist := persist_t', wake := wake_t' } })
     (kept : row1.state = X.state) :
-    row1.now = now ∧ Settled row1 now ∧ KaQuiet row1 now := by
+    row1.now = now ∧ Settled row1 now ∧
+      (KaQuiet row1 now ∧ TcpEffect.isFinWait2Due row1 now ≠ true) := by
   have kept2 : row2.incarnation.state = X.incarnation.state := by
     have k : row1.incarnation.state = X.incarnation.state := kept
     rw [hrow1] at k; exact k
   have h2 : row2.owes = true ∧ row2.now = now ∧
       ¬ (row2.timers.retransmit.val ≤ now.val ∧ row2.timers.retransmit.val < seq.FAR.val) ∧
       ¬ (row2.user_timeout_at.val ≤ now.val ∧ row2.user_timeout_at.val < seq.FAR.val) ∧
-      ¬ idleUtAtFar row2 now ∧ KaQuiet row2 now := by
+      ¬ idleUtAtFar row2 now ∧ KaQuiet row2 now ∧
+      TcpEffect.isFinWait2Due row2 now ≠ true := by
     split at hrow2
     · split at hrow2
       · cases hfh : X.incarnation.retrans.first_handoff with
@@ -253,30 +257,30 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
               incarnation.timers.retransmit := seq.FAR,
               incarnation.ecn := TcpLayerTier1.releasedEcn X } : conn.Conn B E)
           obtain rfl := TcpLayerArrive.ok_inj (hm.symm.trans h3)
-          exact ⟨owesX, nowX, not_reached_of_far rfl, hut0, hfar0, kaX⟩
+          exact ⟨owesX, nowX, not_reached_of_far rfl, hut0, hfar0, kaX, noOrphan⟩
         | Deferred =>
           obtain ⟨mask, deadline, -, hrun⟩ :=
             TcpLayerTopTimersTickRto.tickEcnRelease_deferred bR bM eR eM X now hfh
           have h3 := hrun.symm.trans hrow2
           split at h3
-          · obtain ⟨o, n, r, u, f, k⟩ := rto_settles_open bR bM eR eM
+          · obtain ⟨o, n, r, u, f, k, timer⟩ := rto_settles_open bR bM eR eM
               ({ X with
                 incarnation.ecn := TcpLayerTopTimersTickRto.deferredReleaseEcn X deadline now,
                 incarnation.timers.retransmit := deadline,
                 incarnation.cold_mask := mask } : conn.Conn B E) row2 now premX hns hcl h3 kept2
-            exact ⟨o.trans owesX, n.trans nowX, r, u hut0, fun h => hfar0 (f h), k kaX⟩
+            exact ⟨o.trans owesX, n.trans nowX, r, u hut0, (fun h => hfar0 (f h)), k kaX, fun due => noOrphan (timer.symm.trans due)⟩
           · obtain rfl := TcpLayerArrive.ok_inj h3
             rename_i hnr
-            exact ⟨owesX, nowX, hnr, hut0, hfar0, kaX⟩
-      · obtain ⟨o, n, r, u, f, k⟩ := rto_settles_open bR bM eR eM X row2 now premX hns hcl
+            exact ⟨owesX, nowX, hnr, hut0, hfar0, kaX, noOrphan⟩
+      · obtain ⟨o, n, r, u, f, k, timer⟩ := rto_settles_open bR bM eR eM X row2 now premX hns hcl
           hrow2 kept2
-        exact ⟨o.trans owesX, n.trans nowX, r, u hut0, fun h => hfar0 (f h), k kaX⟩
+        exact ⟨o.trans owesX, n.trans nowX, r, u hut0, (fun h => hfar0 (f h)), k kaX, fun due => noOrphan (timer.symm.trans due)⟩
     · subst hrow2
       rename_i hnr
-      exact ⟨owesX, nowX, hnr, hut0, hfar0, kaX⟩
-  obtain ⟨o2, n2, r2, u2, f2, k2⟩ := h2
+      exact ⟨owesX, nowX, hnr, hut0, hfar0, kaX, noOrphan⟩
+  obtain ⟨o2, n2, r2, u2, f2, k2, noOrphan2⟩ := h2
   subst hrow1
-  refine ⟨n2, ⟨o2, u2, f2, r2, ?_, ?_, hwt⟩, k2⟩
+  refine ⟨n2, ⟨o2, u2, f2, r2, ?_, ?_, hwt⟩, ⟨k2, noOrphan2⟩⟩
   · split at hack
     · obtain ⟨-, rfl⟩ := hack
       exact not_reached_of_far rfl
@@ -294,6 +298,21 @@ theorem settles_after_idle (X row1 : conn.Conn B E) (now : U64) (premX : TickPre
 
 #print axioms settles_after_idle
 
+/-- An open row's closing timer has no finite expiry when its orphan timeout is quiet. -/
+theorem openClosingTimer_not_reached (row : conn.Conn B E) (now : U64)
+    (notTw : row.state ≠ .TimeWait)
+    (inactive : ClosingTimerInactive row → row.timers.time_wait = seq.FAR)
+    (quiet : TcpEffect.isFinWait2Due row now ≠ true) :
+    ¬ (row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) := by
+  intro reached
+  by_cases waiting : row.state = .FinWait2
+  · cases released : row.orphaned
+    · rw [inactive ⟨notTw, Or.inr released⟩] at reached
+      exact Nat.lt_irrefl _ reached.2
+    · exact quiet (TcpEffect.isFinWait2Due_iff.mpr ⟨released, waiting, Or.inl reached⟩)
+  · rw [inactive ⟨notTw, Or.inl waiting⟩] at reached
+    exact Nat.lt_irrefl _ reached.2
+
 /-- **The due tick of an open row that keeps its state leaves it settled at
 `now`, with its keep-alive deadline not reached.** -/
 theorem tick_settles_open (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises row)
@@ -304,7 +323,8 @@ theorem tick_settles_open (row row1 : conn.Conn B E) (now : U64) (prem : TickPre
     (due : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)
     (htick : output.Conn.tick bR bM eR eM row now = ok row1)
     (kept : row1.state = row.state) :
-    row1.now = now ∧ Settled row1 now ∧ KaQuiet row1 now := by
+    row1.now = now ∧ Settled row1 now ∧
+      (KaQuiet row1 now ∧ TcpEffect.isFinWait2Due row1 now ≠ true) := by
   have premX := prem
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ := prem
   have spec := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now p1 p2 p3 p4 p5 p6 p7
@@ -315,7 +335,7 @@ theorem tick_settles_open (row row1 : conn.Conn B E) (now : U64) (prem : TickPre
     · rfl
     · rename_i hn; exact UScalar.eq_of_val_eq (by omega)
   rw [hn'] at spec
-  obtain ⟨row', htick', -, -, hdue⟩ := spec
+  obtain ⟨row', htick', -, -, orphanCloses, hdue⟩ := spec
   obtain rfl := TcpLayerArrive.ok_inj (htick.symm.trans htick')
   obtain ⟨hcl, htw, hsr, -, -⟩ := open_ne state
   have hnotw : ¬ (row.incarnation.state = conn.State.TimeWait ∧
@@ -324,7 +344,17 @@ theorem tick_settles_open (row row1 : conn.Conn B E) (now : U64) (prem : TickPre
        (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) := by
     rintro ⟨h, -⟩
     exact htw h
-  obtain ⟨closed, rowI, hidle, hc, hnc⟩ := hdue ⟨due, hnotw⟩
+  have wake := TcpEffect.tickWakeDue_iff.mpr (Or.inl due)
+  have noOrphan : TcpEffect.isFinWait2Due row now ≠ true := by
+    intro orphan
+    have run := orphanCloses ⟨wake, hnotw, orphan⟩
+    obtain ⟨send, recv, early, sack, _, _, _, _, close⟩ :=
+      (TcpEffect.discard_and_close_effect bR bM eR eM (owed row now) row1).mp run
+    obtain ⟨actual, result, shape, _, _⟩ := TcpLayerTopDataArriveText.arrive_close_row_spec
+      bR bM eR eM (TcpEffect.discardedRow (owed row now) send recv early sack)
+    obtain rfl := TcpLayerArrive.ok_inj (close.symm.trans result)
+    exact hcl (kept.symm.trans (by rw [shape]))
+  obtain ⟨closed, rowI, hidle, hc, hnc⟩ := hdue ⟨wake, hnotw, noOrphan⟩
   obtain ⟨closed', rowI', hidle', hct, hcf⟩ := idle_due_spec bR bM eR eM (owed row now) now p1 p10
   obtain ⟨e1, e2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hidle'.symm.trans hidle))
   subst closed' rowI'
@@ -339,12 +369,13 @@ theorem tick_settles_open (row row1 : conn.Conn B E) (now : U64) (prem : TickPre
     obtain ⟨⟨hut0, hfar0⟩, -⟩ := hcf rfl
     obtain ⟨row2, hrow2, a', at', pt', wt', hack, hper, hwt, hrow1⟩ := hnc rfl
     rcases idle_kept_cases bR bM eR eM (owed row now) rowI now p1 p10 hwake hidle with
-      ⟨rfl, kaq⟩ | ⟨hprem, howes, hnowI, hstI, kaq, hutI, hfarI⟩
+      ⟨rfl, kaq⟩ | ⟨hprem, howes, hnowI, hstI, kaq, hutI, hfarI, timerI⟩
     · exact settles_after_idle bR bM eR eM (owed row now) row1 now premX hsr hcl rfl rfl hut0 hfar0
-        kaq row2 hrow2 a' at' pt' wt' hack hper hwt hrow1 kept
+        kaq noOrphan row2 hrow2 a' at' pt' wt' hack hper hwt hrow1 kept
     · exact settles_after_idle bR bM eR eM rowI row1 now (hprem premX)
         (fun h => hsr (hstI.symm.trans h)) (fun h => hcl (hstI.symm.trans h)) howes hnowI hutI hfarI
-        kaq row2 hrow2 a' at' pt' wt' hack hper hwt hrow1 (kept.trans hstI.symm)
+        kaq (fun due => noOrphan (timerI.symm.trans due))
+        row2 hrow2 a' at' pt' wt' hack hper hwt hrow1 (kept.trans hstI.symm)
 
 #print axioms tick_settles_open
 
@@ -352,7 +383,8 @@ theorem tick_settles_open (row row1 : conn.Conn B E) (now : U64) (prem : TickPre
 reached, is a fixed point of `Conn::tick`.** -/
 theorem tick_settled_open (row : conn.Conn B E) (now : U64) (prem : TickPremises row)
     (state : IsOpenDataState row.state) (hnow : row.now = now)
-    (settled : Settled row now) (kaq : KaQuiet row now) :
+    (settled : Settled row now)
+    (quiet : KaQuiet row now ∧ TcpEffect.isFinWait2Due row now ≠ true) :
     output.Conn.tick bR bM eR eM row now = ok row := by
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ := prem
   obtain ⟨sOwes, sUt, sFar, sRet, sAck, sPer, sWake⟩ := settled
@@ -362,7 +394,7 @@ theorem tick_settled_open (row : conn.Conn B E) (now : U64) (prem : TickPremises
   have hn' : (if row.now.val < now.val then now else row.now) = row.now := by
     subst hnow; simp
   rw [hn'] at spec
-  obtain ⟨row', htick, hearly, -, hdue⟩ := spec
+  obtain ⟨row', htick, hearly, -, _, hdue⟩ := spec
   rw [htick]
   obtain ⟨-, htw, -, -, -⟩ := open_ne state
   have hnotw : ¬ (row.incarnation.state = conn.State.TimeWait ∧
@@ -371,9 +403,8 @@ theorem tick_settled_open (row : conn.Conn B E) (now : U64) (prem : TickPremises
        (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) := by
     rintro ⟨h, -⟩
     exact htw h
-  by_cases hw : row.incarnation.timers.wake.val ≤ now.val ∧
-      row.incarnation.timers.wake.val < seq.FAR.val
-  · obtain ⟨closed, rowI, hidle, hc, hnc⟩ := hdue ⟨hw, hnotw⟩
+  by_cases hw : TcpEffect.tickWakeDue row now = true
+  · obtain ⟨closed, rowI, hidle, hc, hnc⟩ := hdue ⟨hw, hnotw, quiet.2⟩
     have hX : owed row row.now = row := by
       obtain ⟨⟩ := row
       cases sOwes
@@ -397,7 +428,7 @@ theorem tick_settled_open (row : conn.Conn B E) (now : U64) (prem : TickPremises
         · have hr1' : r1 = row := by
             rcases rearmed.row_change with h | ⟨hle, hlt, -⟩
             · exact h
-            · exact absurd ⟨hle, hlt⟩ kaq
+            · exact absurd ⟨hle, hlt⟩ quiet.1
           subst hr1'
           have eka : ka = r1.incarnation.keep_alive_at :=
             UScalar.eq_of_val_eq (rearmed.keep_alive_val.trans (p10.2.2 rearmed.idle_on).1.symm)
@@ -429,7 +460,8 @@ theorem tick_settled_open (row : conn.Conn B E) (now : U64) (prem : TickPremises
 /-- **The take's tick of a settled open row at its own clock is a no-op.** -/
 theorem tick_fixed_open (row : conn.Conn B E) (now : U64) (prem : TickPremises row)
     (state : IsOpenDataState row.state) (hnow : row.now = now)
-    (settled : Settled row now) (kaq : KaQuiet row now) :
+    (settled : Settled row now)
+    (quiet : KaQuiet row now ∧ TcpEffect.isFinWait2Due row now ≠ true) :
     TickRun bR bM eR eM row now row := by
   unfold TickRun
   have hng : ¬ (now > row.now) := by rw [hnow]; exact Nat.lt_irrefl _
@@ -438,7 +470,7 @@ theorem tick_fixed_open (row : conn.Conn B E) (now : U64) (prem : TickPremises r
   dsimp only
   rw [h0]
   split
-  · exact tick_settled_open bR bM eR eM row now prem state hnow settled kaq
+  · exact tick_settled_open bR bM eR eM row now prem state hnow settled quiet
   · rfl
 
 #print axioms tick_fixed_open

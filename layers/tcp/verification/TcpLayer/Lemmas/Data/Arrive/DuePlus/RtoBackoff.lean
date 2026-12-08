@@ -127,7 +127,8 @@ private theorem open_rto_backoff_extra_fields
       row1.send_cold.largest_flight_segment = row.send_cold.largest_flight_segment ∧
       row1.retrans.probe_at = row.retrans.probe_at ∧
       row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
-  have ⟨_, _, _, _, hlt, noR2⟩ := hbr
+  have hlt := hbr.outstanding
+  have noR2 := hbr.r2_not_hit
   have hft : HasFourTuple row.state := open_four openRow
   have a6 := (hinv.slot_wf.connected hft).send_room
   have a17 := (hinv.slot_wf.connected hft).config_valid

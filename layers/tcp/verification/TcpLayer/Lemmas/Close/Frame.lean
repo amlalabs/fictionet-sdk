@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.RelOnTime
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -79,15 +80,13 @@ structure Step (mem : memory.Memory M Bf Rn Rw Ow)
       Bumped s'.clock.val r r'
 
 /-- A log step that adds nothing any host reading sees. -/
-structure LogStep (rb : Usize) (key : Std.Array U8 32#usize) (l l' : List (CallsEv Msg)) :
+structure LogStep (l l' : List (CallsEv Msg)) :
     Prop where
   host : toHostLog l' = toHostLog l
   owed : owedState l' = owedState l
   reports : pendingReports l' = pendingReports l
   sub : ∀ t nm, CallsEv.deferred t nm ∈ l → CallsEv.deferred t nm ∈ l'
   nd : NonDecreasing l'
-  rec_back : (tcpHostForm rb key).Recoverable l' ((tcpHostForm rb key).latest l') →
-    (tcpHostForm rb key).Recoverable l ((tcpHostForm rb key).latest l)
 
 section rows
 
@@ -198,7 +197,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hrows : RowsInv mem laws config key s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hs : Step mem s s')
-    (hl : LogStep config.receive_bytes key l l')
+    (hl : LogStep l l')
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
     (hk : Kept (tcpHostForm config.receive_bytes key) tcpReading l' h') :
@@ -208,12 +207,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       DueInv mem laws s' cs l' := by
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  refine
-    ⟨{ kept := hk, clock_inv := ?_, host_queue := ?_, witness := ⟨cs, ?w1, ?w2, ?w3, ?w4⟩,
-       no_wire_close := hl.host.symm ▸ hrel.no_wire_close
-       no_rtt_cleared := hl.host.symm ▸ hrel.no_rtt_cleared
-       open_first := hl.host.symm ▸ hrel.open_first }, ?w1, ?w2, ?w3, ?w4⟩
-  · -- ClockInv
+  have postClock : ClockInv mem laws config.receive_bytes key s' l' := by
     refine hc.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
       case key => exact hs.key
@@ -247,6 +241,13 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
         rw [stepped.1]
         exact (hc.row_fresh_isn i row previous).clock_mono hs.clock_le
+  have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog l') cs := hl.host.symm ▸ hreads
+  refine
+    ⟨{ kept := hk, clock_inv := postClock, host_queue := ?_, witness := ⟨cs, postReads, ?w2, ?w3, ?w4⟩,
+       no_wire_close := hl.host.symm ▸ hrel.no_wire_close
+       no_rtt_cleared := hl.host.symm ▸ hrel.no_rtt_cleared
+       open_first := hl.host.symm ▸ hrel.open_first }, postReads, ?w2, ?w3, ?w4⟩
   · -- HostQueueInv
     obtain ⟨ost, ho, hlen, hk1, hnd, hab1, hab2⟩ := hq.owed_match
     obtain ⟨prs, hp, hpnd, hp1, hp2⟩ := hq.pending_reports_match
@@ -310,7 +311,6 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
         obtain ⟨x, rfl, -, -⟩ := bumped_cases hb
         exact ⟨i, r, hsl0, hid, hin⟩
-  · rw [hl.host]; exact hreads
   · -- RowsInv
     refine hrows.keep (gen := hs.generation) (fun _ _ hnm => by rwa [hl.host] at hnm)
       { count_ok := ?_
@@ -334,16 +334,18 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
       have h0 : SlotWf laws config cs l i r := hrows.slot_wf i r hsl0
       exact slotWf_now laws config h0 hl.host hx
     · intro nm hnm inc hinc hnot
-      rw [hl.host] at hnm
-      obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, hack⟩ :=
-        hrows.closed_inc_ended nm hnm inc hinc (by
+      have before : nm ∈ names (toHostLog l) := hl.host ▸ hnm
+      obtain ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, _⟩ :=
+        hrows.closed_inc_ended nm before inc hinc (by
           rintro ⟨i, r, hsl, hst, hid, hm⟩
           obtain ⟨r', hsl', hb⟩ := slot_fwd hs hsl
           obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
           exact hnot ⟨i, _, hsl', hst, hid, rmi_now hm hl.host x hx⟩)
-      refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, fun hrec => ?_⟩
-      obtain ⟨ha, hf⟩ := hack (hl.rec_back hrec)
-      exact ⟨ackDeadlinesOkCalls_mono hl.sub ha, finishedAckOkCalls_mono hl.sub hf⟩
+      refine ⟨hend, ⟨net, hnet, h1, h2, h3, h5, h6, h7, h8, h9, h10⟩, ?_⟩
+      exact TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv postClock postReads
+        (by rw [hl.host]; exact hrows.reopen_no_syn_data)
+        (fun n member inc memberInc => hrows.listen_start_clean n (hl.host ▸ member) inc memberInc)
+        hnm hinc hend
     · intro i j r1' r2' hij hs1 hs2 hf1 hf2
       obtain ⟨r1, hs10, hb1⟩ := slot_back hs hs1
       obtain ⟨x1, rfl, -, -⟩ := bumped_cases hb1
@@ -490,7 +492,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
 no host reading sees. -/
 theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hrel : TcpTopRel mem laws config key s l h) (hs : Step mem s s')
-    (hl : LogStep config.receive_bytes key l l')
+    (hl : LogStep l l')
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
     (hk : Kept (tcpHostForm config.receive_bytes key) tcpReading l' h') :

@@ -324,6 +324,7 @@ theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
       recovery_exit := c.recovery_exit,
       settings := c.settings,
       next_rtt_config := c.next_rtt_config,
+      orphaned := c.orphaned,
       owes := c.owes,
       changed := c.changed,
       now := c.now,

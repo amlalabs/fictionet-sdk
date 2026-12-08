@@ -109,10 +109,10 @@ private theorem ack_timers_of_stage {c r c' : conn.Conn B E} {step : arrive.Step
     by_cases isWait : r.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : r.idle with
-      | Off => rw [off idle]; exact ⟨since, stage⟩
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨since, stage⟩
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]; exact ⟨since, stage⟩
+        rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨since, stage⟩
     · by_cases isClosing : r.state = .Closing
       · obtain ⟨_, tm, same, retransmit, _⟩ := closing isClosing
         rw [same]; exact ⟨since, fun _ => Or.inl retransmit⟩

@@ -219,7 +219,7 @@ theorem closeOk_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (t : N
   cases c <;> simp only [CloseOk, abortMayRst_agreed a a' h,
     pendingAbort_agreed a a' h, timeWait_agreed a a' h,
     lastAck_agreed a a' h, ourFinAcked_agreed a a' h,
-    twAnchor_agreed a a' h, phase_agreed a a' h,
+    twAnchor_agreed a a' h, phase_agreed a a' h, finWait2_agreed a a' h,
     TcpLayerTopDataAgreedIndep.relistens_agreed_indep a a' p]
 
 /-- One entry's rules, read with `a'`, when `a` and `a'` read the log up to and

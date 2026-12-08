@@ -320,7 +320,7 @@ private theorem owedStep_own_card_le {rb : Usize} {key : Std.Array U8 32#usize}
     exfalso; have := hown.1; simp [tcpHostForm, HostCalls.form, CallsEv.below] at this
   | deferred _ _ | queueReport _ _ _ | negativeAdvice _ _ _ | pullReport _ _ _
   | unmatchedIcmp _ _ | unmatchedPath _ _ _ _ _ | hostRefused _ _ _ | localSetting _ _
-  | clockTick _ | upperRefusal _ =>
+  | clockTick _ | upperRefusal _ | release _ _ _ =>
     simp only [HostCalls.owedStep, Option.some.injEq] at hstep
     subst hstep
     exact Nat.le_refl _

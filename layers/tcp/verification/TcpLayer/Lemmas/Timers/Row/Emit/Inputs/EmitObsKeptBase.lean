@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -411,6 +412,8 @@ theorem recordsInv_after_emit
     {tx : Tx} {more : SendMore}
     (H : SlotStep mem laws s' s'' cs cs' l evs tq at_ row row' init inc
       (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) row'
+      (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hold : RecordsInv laws s' cs)
     (hcore : SentCorePreserved row row')
     (hmax : row.send.max.val ≤ row'.send.max.val)
@@ -436,6 +439,9 @@ theorem recordsInv_after_emit
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore hmax hfirst⟩
     hkept
+    (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
+      rfl rfl hcore.closing_state.1.mp
+      hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
 
 end ResidualAndAssembly
 

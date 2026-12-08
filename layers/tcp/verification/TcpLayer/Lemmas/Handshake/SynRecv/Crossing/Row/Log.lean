@@ -407,7 +407,7 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     · rcases hen with h1 | h1 <;> cases h1
   · -- settingsRead
     simp only [Obs.KeptTo, keptOf]
-    refine ⟨?_, ?_, ?_⟩ <;>
+    refine ⟨?_, ?_, ?_, ?_⟩ <;>
       simp only [hent, tsOfferSetting, challengeLimitNow, challengeIntervalNow, settingsNow,
         Settings.read, TcpLayerTopHandshakePreEstRxTrace.lastCall_snoc_rx]
   · -- newest

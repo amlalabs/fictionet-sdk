@@ -1142,6 +1142,22 @@ theorem rowMatchesInc_after_emit_of_minimal
     have hlive := (hobs' .live (by decide)).2.2.2.2
     have hcalls := (hobs' .calls (by decide)).2.1
     exact ⟨hlive (hrm0.live_sync hft).1, fun hss' => hcalls.trans ((hrm0.live_sync hft).2 (hss_iff.mp hss'))⟩
+  case orphan_release =>
+    intro _ notTw hasFin released
+    have hadFin : row.send.fin ≠ .None := by
+      intro noFin
+      have noNew : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8) = false := by
+        cases present : (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8)
+        · rfl
+        · exact ((hfinOk (by rw [hbit0_iff]; exact present)).1 noFin).elim
+      apply hasFin
+      change row'.incarnation.send.fin = .None
+      rw [hpost.fin_eq, noNew]
+      exact noFin
+    rw [hentries']
+    exact (hrm0.orphan_release hft
+      (fun oldTw => notTw (hcore.closing_state.2.mpr oldTw)) hadFin
+      (hcore.orphaned_eq ▸ released)).append (congrArg (·.fin_timeout_ms) hcore.settings_eq)
   case fin_called_iff =>
     intro _
     have hcl := (hobs' .calls (by decide)).2.2.1

@@ -749,13 +749,13 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
         rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>
           intro equal <;> cases equal))
       (fun x found => (tagQuiet x found).1) (fun x found => (tagQuiet x found).2)
-      (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩)
+      (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent rel.kept (fun x found => by obtain ⟨a, b, c, d, _⟩ := quiet x found; exact ⟨a, b, c, d⟩))
       (fun x found => (quiet x found).2.2.2.2.1)
       (fun owed x found => (quiet x found).2.2.2.2.2 owed)
       reportsAfter pendingAfter reads rows notBefore dueBefore ?_
     · intro _
       refine ⟨records, after, hostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,
-        (fun impossible => (live (state.symm.trans impossible)).elim), (fun _ => matchAfter), rfl⟩
+        (fun impossible _ => (live (state.symm.trans impossible)).elim), (fun _ => matchAfter), rfl⟩
       · intro c found
         have installedLast : records (slotRecordId i r) = init ++ [after] := step.cs'_nm
         rw [installedLast] at found

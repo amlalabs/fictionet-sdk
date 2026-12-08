@@ -424,7 +424,7 @@ theorem fastRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
       tx_wf := htx
       sacked := hsack
       cold := hRows.cold_mask_sound i row hslot
-      tw_far := (hNB.time_wait_only i row hslot (by rw [hest]; intro h; cases h)).2
+      tw_far := (hNB.time_wait_only i row hslot (by simp [ClosingTimerInactive, hest])).2
       iss_lo := hiss_lo
       iss_una := hiss_una
       una_max := by omega

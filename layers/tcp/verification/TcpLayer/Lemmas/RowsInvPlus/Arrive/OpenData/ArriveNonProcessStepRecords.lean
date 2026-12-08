@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Proc
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
@@ -100,71 +101,6 @@ section CoreSteps
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- **`ProcOut` + `RowRecords` gives a carried `RecordsStep`.**
-Discharges `ReopenKept` unconditionally from `ProcRowOk.from_tw_clear`. -/
-theorem arrive_process_step_records_of_out
-    {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    {at_ : Usize} {row row' : conn.Conn Bf Rn}
-    {init : List (Inc Msg)} {inc inc' : Inc Msg}
-    {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (hslot : SlotSome mem s at_ row)
-    (hft : HasFourTuple row.state)
-    (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hb : tcpReading.below (downs h) (.record b) =
-      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    (hout : ProcOut mem laws config key s' cs l
-      ((tcpHostForm config.receive_bytes key).clock l now) at_ row row' init inc x m rest inc' urg)
-    (hrecords : RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc')
-    (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
-    (hs'_owed : s'.owed = s.owed) (hs'_start : s'.owed_start = s.owed_start)
-    (hs'_len : s'.owed_len = s.owed_len) (hs'_key : s'.key = s.key) (hs'_turn : s'.turn = s.turn)
-    (hs'_rep : s'.reports_owed = (s.reports_owed || row.reports.pending || row'.reports.pending))
-    (hs'_adv : s'.advice_owed = s.advice_owed)
-    (hs'_dm : s'.deferred_mask = s.deferred_mask) (hs'_da : s'.deferred_at = s.deferred_at)
-    (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
-    (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss)
-    (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
-    let t := r.clock l now
-    let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
-    TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
-    r.At t es ∧
-    OnTime r l es t t ∧
-    RecordsStep mem laws config key s cs s' (l ++ es) := by
-  have ht_eq : (tcpHostForm config.receive_bytes key).clock l now = s'.clock.val := by
-    rw [hs'_clk, hrel.clock_inv.clock_eq]
-    rfl
-  refine arrive_process_step_records (cs' := Function.update cs (slotRecordId at_ row) (init ++ [inc']))
-    (hdtw := TcpLayerTopDataGeneralGo.procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
-      (by
-        have h2 := TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes)
-          (key := key) l now
-        rw [← hrel.clock_inv.clock_eq] at h2
-        exact h2) hss)
-    hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal
-    (fun hnone e he r hqr => by
-      obtain ⟨n, hsome, _⟩ := hout.rest_reports e he r hqr
-      rw [hnone] at hsome; cases hsome)
-    hout.rest_urgent
-    (by simp) (fun n hne => by simp [hne])
-    hout.reads hout.carried hout.syns hout.acks
-    hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da
-    hs'_cnt hs'_other hs'_at
-    hout.gen hout.ends hout.not_closed hout.not_listen (by rw [← ht_eq]; exact hout.now_le)
-    hout.deferred hout.reports_none hout.reports_some hout.advice hout.ok hrecords
-    (fun _ hftw => by rw [hout.ok.from_tw_clear] at hftw; cases hftw)
 
 /-- **Carried non-`.process` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
 Uses `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` with `rest := []`, `urg := none`
@@ -624,8 +560,12 @@ theorem arrive_nonProcess_step_records
     hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da
     hs'_cnt hs'_other hs'_at rfl rfl hne_st.1 hne_st.2.2.1 hnow' hdef'
     (fun _ => ⟨rfl, rfl⟩) (fun _ h0 => by cases h0) rfl hok
-    (fun oldRec => rowRecords_nonProcess_open (mem := mem)
-      oldRec hopen hpeer hne hnc hrow_now hece_eq hack_mono hchal_sync rfl hent_inc' hlim' hiw')
+    (fun oldRec => ⟨rowRecords_nonProcess_open (mem := mem)
+      oldRec hopen hpeer hne hnc hrow_now hece_eq hack_mono hchal_sync rfl hent_inc' hlim' hiw', by
+        intro deadline released waiting
+        exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_reaction
+          (deadline released waiting) hent_inc' rfl rfl (fun _ member => by cases member)
+          (TcpLayerTopDataGeneralGoTakesText.finWait2_record hmatch' waiting).1 hmatch'.not_ended rfl rfl⟩)
     (ReopenKept.of_not_synReceived hne_st.2.2.2.1)
 
 /-- **Carried accepted-`<RST>` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
@@ -732,7 +672,6 @@ theorem arrive_reset_step_records
 
 end CoreSteps
 
-#print axioms arrive_process_step_records_of_out
 #print axioms arrive_nonProcess_step_records
 #print axioms arrive_reset_step_records
 end TcpLayerTopRowsInvPlusArriveOpenData

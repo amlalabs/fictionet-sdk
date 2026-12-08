@@ -134,6 +134,7 @@ structure CloseGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
   /-- Entering TIME-WAIT stops the retransmission timer. -/
   tw_retransmit : c'.state = .TimeWait → c'.timers.retransmit = seq.FAR
   repair : c'.congestion.repair = c.congestion.repair
+  orphaned : c'.orphaned = c.orphaned
 
 /-- **What the processed CLOSING or LAST-ACK row keeps** (see `CloseGoKeep`),
 for any segment the ACK check takes: acceptable, or outside the window with
@@ -259,7 +260,7 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     hutm.trans a_utm, hgen, htos.trans a_tos, hhop.trans a_hop, hsettings.trans a_settings,
     hhas.trans a_has, hlast.trans a_last, hrb.trans storage.1, hea.trans storage.2,
     by rw [hrc, a_rc], fun hne => ?_, fun htw => ?_, fun at' hf => ?_, fun htw => ?_, fun htw => ?_,
-    by rw [hshape]; exact ackRepair⟩
+    by rw [hshape]; exact ackRepair, by rw [hshape]; exact inRangeFacts.orphaned_kept⟩
   · rw [hstate] at hne ⊢; exact a_fin.2.1 hne
   · rw [hstate] at htw; exact a_fin.2.2.1 htw
   · have hu : c'.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by

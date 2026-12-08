@@ -103,7 +103,7 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
     c41,
     synRequiresOpenOk_noProc a a' reopened h h42,
     userTimeoutOk_agreed_noProc a a' h h43,
-    ⟨reportSoundOk_noProc cfg a a' h h44.1, ?_, ?_, ?_⟩⟩
+    ⟨reportSoundOk_noProc cfg a a' h h44.1, ?_, ?_, ?_, ?_⟩⟩
   · constructor
     · intro j x m _ _ _ s hs
       have hp := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h j
@@ -132,9 +132,16 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
   · intro fresh pe member
     obtain ⟨pre, entry⟩ := pe
     have hn := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_pe1 h member
-    have was := h44.2.2.2 fresh (pre, entry) member
+    have was := h44.2.2.2.1 fresh (pre, entry) member
     cases entry <;> first | trivial |
       simpa only [IsnFormulaOk, sndState_agreed_noProc a a' _ hn] using was
+  · refine h44.2.2.2.2.of_same_reads (fun n => finWait2_agreed a a'
+      (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h n)) ?_
+    intro k j
+    unfold rtoAtReaction
+    have hp := TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take h k
+    rw [TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc a a' cfg.rto
+      (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take hp _)]
 
 theorem noPendingEndpointObligations_agreed_noProc (cfg : EndpointConfig) (a a' : Agreed)
     {tr : List (Entry Message)} (reopened : Bool) (h : NoProc (proj tr))

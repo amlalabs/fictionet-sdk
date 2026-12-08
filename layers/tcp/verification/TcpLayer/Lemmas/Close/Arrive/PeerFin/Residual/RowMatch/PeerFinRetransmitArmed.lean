@@ -208,10 +208,10 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
             | _ => false) (fun h => by rw [(r_after.1 h).2]; exact ⟨rfl, rfl⟩) (fun h => ?_)
           obtain ⟨-, hfw_off, hfw_on⟩ := r_after.2.1 h hfw1
           cases hri : r.idle with
-          | Off => rw [hfw_off hri]; exact ⟨rfl, rfl⟩
+          | Off => rw [hfw_off hri]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl⟩
           | On =>
             obtain ⟨idl, w, e, -, -⟩ := hfw_on hri
-            rw [e]; exact ⟨rfl, rfl⟩
+            rw [e]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl⟩
         exact ⟨hcr.1.trans hrtt, by rw [hcr.2]; exact hrt⟩
       · obtain ⟨hrtt, -, -, ⟨hrt, -⟩, -⟩ := hsame hfw1 hcl hla hrangeInside hadv
         exact ⟨hrtt, hrt⟩

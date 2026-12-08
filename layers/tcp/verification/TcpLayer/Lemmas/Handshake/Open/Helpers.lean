@@ -240,7 +240,7 @@ theorem open_passive_cold_mask_sound {B E : Type}
   simp only [TcpEffect.open_passive_eq, TcpEffect.passiveRow, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal] at h
   rw [show row.incarnation.state = .Closed from hcl] at h
   simp only [lift, bind_ok] at h
-  obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM row
+  obtain ⟨m, hm, -⟩ := reset_settings_spec bR bM eR eM { row with orphaned := false }
   have hsound := refresh_cold_mask_sound bR bM eR eM _ m hm
   rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok] at h
   have hftw := reopenState_none_spec
@@ -312,7 +312,7 @@ theorem open_active_extra_spec {B E : Type}
   cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
   | @opened _ s1 _ _ _ _ _ rMss sMss cgRun _ resetSettings _ _ _ _ hs1 mssFor congestionOpened
       refreshColdMask =>
-    obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
+    obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM { c with orphaned := false }
     rw [hres] at resetSettings
     obtain rfl := ok_inj resetSettings
     have hs1_facts :
@@ -412,7 +412,7 @@ theorem open_active_next_rtt_config {B E : Type}
     c'.next_rtt_config = c.next_rtt_config := by
   cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
   | @opened _ s1 _ _ _ _ _ _ _ _ _ resetSettings _ _ _ _ hs1 _ _ refreshColdMask =>
-    obtain ⟨_, hres, -⟩ := reset_settings_spec bR bM eR eM c
+    obtain ⟨_, hres, -⟩ := reset_settings_spec bR bM eR eM { c with orphaned := false }
     rw [hres] at resetSettings
     obtain rfl := ok_inj resetSettings
     obtain ⟨_, hrcm0, -⟩ := refresh_cold_mask_spec bR bM eR eM _
@@ -445,7 +445,7 @@ theorem open_passive_next_rtt_config {B E : Type}
   simp only [TcpEffect.open_passive_eq, TcpEffect.passiveRow, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal] at h
   rw [show c.incarnation.state = .Closed from hcl] at h
   simp only [lift, bind_ok] at h
-  obtain ⟨_, hm, -⟩ := reset_settings_spec bR bM eR eM c
+  obtain ⟨_, hm, -⟩ := reset_settings_spec bR bM eR eM { c with orphaned := false }
   rw [hm, bind_ok] at h
   unfold arrive.Conn.listen_again at h
   simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, lift, bind_ok] at h

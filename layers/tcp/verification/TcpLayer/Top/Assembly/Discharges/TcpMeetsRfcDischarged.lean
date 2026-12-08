@@ -165,7 +165,7 @@ theorem closeInputs_plus_of_duePlus
         obtain ⟨cs, hR, hRowsPlus, hNb, hDue⟩ := hRelPlus.witness
         have four : HasFourTuple row.state := by rw [htw]; trivial
         exact ⟨cs, hR, hRowsPlus.1, hNb, hDue, fun _ act =>
-          ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2,
+          ⟨act.2.2.2.settings_reads.2.1, act.2.2.2.settings_reads.2.2.1,
             ((hRowsPlus.reads act.1 act.2.2.1).challenge_sync four).2 config.receive_bytes key⟩⟩
       prepare_owed := hprep
       time_wait_no_room :=

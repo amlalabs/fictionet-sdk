@@ -214,7 +214,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
     have dueValue : row.timers.wake.val ≤ eff.val := dueT
     exact quiet ⟨time ▸ dueValue, finite⟩
   have twFar : row.incarnation.tw_at_far = false :=
-    (hnb.time_wait_only slot row selected (by simp [state])).2
+    (hnb.time_wait_only slot row selected (by simp [ClosingTimerInactive, state])).2
   have rowLe := Nat.le_trans (rel.clock_inv.row_now_le slot row selected) clockLe
   have rowNow : (if eff > row.now then eff else row.now) = eff := by
     split
@@ -543,11 +543,13 @@ private theorem arrive_synSent_unsent_due_plus
       fun ⟨_, _, _, _, _, hlt, _⟩ => by rw [unaMax] at hlt; exact (Nat.lt_irrefl _) hlt⟩
   have noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row s0.clock :=
     fun tw => conn.State.noConfusion (hss.symm.trans tw.1)
+  have noOrphan : TcpEffect.isFinWait2Due row s0.clock ≠ true :=
+    TcpEffect.not_fin_wait_2_due_of_state (fun waiting => conn.State.noConfusion (hss.symm.trans waiting))
   by_cases retry : row.timers.retransmit.val ≤ s0.clock.val ∧
       row.timers.retransmit.val < seq.FAR.val
   · -- Deferred RTO expiry (`TickDeferredDue`).
     have defDue : TcpLayerTopTimersTickRtoOk.TickDeferredDue row s0.clock :=
-      { time_wait_not_due := noTw, wake_due := wakeS0, idle_kept := noIdle,
+      { time_wait_not_due := noTw, orphan_not_due := noOrphan, wake_due := wakeS0, idle_kept := noIdle,
         retransmit_due := retry,
         no_outstanding := by rw [unaMax]; exact Nat.lt_irrefl _,
         timer_unheld := fresh_s.hold_clear }
@@ -694,7 +696,7 @@ private theorem arrive_synSent_unsent_due_plus
   · -- Calm tick (`¬ retry`): stays `.SynSent` with `[]` tick events.
     have hcalm : TcpLayerTopTimersTickCalm.TickCalm
         { row with now := if s0.clock > row.now then s0.clock else row.now } s0.clock :=
-      ⟨noTw, fun _ => ⟨noIdle.1, noIdle.2, retry⟩⟩
+      ⟨noTw, noOrphan, fun _ => ⟨noIdle.1, noIdle.2, retry⟩⟩
     obtain ⟨out, kept, rowsPlusAfter, nbAfter, dueAfter⟩ :=
       TcpLayerTopRowsInvPlusPrepare.tick_row_out_calm_plus s0Rel steppedReads s0RowsPlus s0NB
         s0Due rfl hslot_s0 (Or.inl wakeS0) hcalm htick_ex
@@ -722,7 +724,8 @@ private theorem arrive_synSent_unsent_due_plus
       dsimp only at hspecT; rw [hnowB] at hspecT
       obtain ⟨row', htickT, _, _, hwakeS⟩ := hspecT
       obtain rfl := ok_inj (runCur.symm.trans htickT)
-      obtain ⟨clI, rowI, hidl, _, hcf⟩ := hwakeS ⟨wakeS0, noTw⟩
+      obtain ⟨clI, rowI, hidl, _, hcf⟩ := hwakeS.2
+        ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wakeS0), noTw, noOrphan⟩
       obtain ⟨rI', hI'⟩ := TcpLayerTopTimersTickCalmIdle.idle_due_kept_of
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

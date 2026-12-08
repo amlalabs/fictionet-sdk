@@ -605,7 +605,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
     · exact timestampOfferOk_snoc (fun _ _ h => absurd h (by simp [e]))
         (fun _ _ h => absurd h (by simp [e])) hTsOffer
     · exact hChallenge.snoc_nonReceive (fun _ _ h => nomatch h)
-    · exact hIsn.snoc_nonSend (fun _ _ h => nomatch h)
+    · exact ⟨hIsn.1.snoc_nonSend (fun _ _ h => nomatch h),
+        hIsn.2.snoc (fun _ same => nomatch same)⟩
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i x m hi hact
       have hilt := lt_of_getElem?_snoc_ne hi (by simp [e])

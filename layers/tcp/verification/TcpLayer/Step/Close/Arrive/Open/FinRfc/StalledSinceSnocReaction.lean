@@ -102,6 +102,50 @@ theorem activeClose_snoc_cwndReduced (a : Agreed) (p : List Event) (t : Nat) :
   cases List.find? (fun pe => match pe.2 with | .sent t => t.seg.header.flags.fin && !t.seg.header.flags.rst | _ => false) (withPrefix p) <;>
     simp
 
+theorem finWait2_snoc_reaction {M : Type} (a : Agreed) (tr : List (Entry M))
+    {e : Entry M} (reaction : e.isReaction = true) :
+    finWait2 a (proj (tr ++ [e])) = finWait2 a (proj tr) := by
+  cases e with
+  | wire ev =>
+    cases ev <;> simp only [Entry.isReaction, Bool.false_eq_true] at reaction
+    rename_i t
+    rw [proj_snoc_cwndReduced]
+    have recv : receiveState a (proj tr ++ [.cwndReduced t]) = receiveState a (proj tr) := by
+      unfold receiveState
+      rw [withPrefix_snoc_of, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      rfl
+    simp only [finWait2, activeClose_snoc_cwndReduced, ourFinAcked,
+      ourFinSeq_snoc_cwndReduced, sndState_snoc_cwndReduced, peerFinSeq, recv]
+  | rtt t r => rw [proj_snoc_rtt]
+  | congestion t c => rw [proj_snoc_congestion]
+  | idleRestart t cw => rw [proj_snoc_none tr (.idleRestart t cw) rfl]
+  | report t r => rw [proj_snoc_report]
+  | _ => simp [Entry.isReaction] at reaction
+
+theorem finWait2_append_reactions {M : Type} (a : Agreed) (tr rs : List (Entry M))
+    (reactions : ∀ e ∈ rs, e.isReaction = true) :
+    finWait2 a (proj (tr ++ rs)) = finWait2 a (proj tr) := by
+  induction rs using List.reverseRecOn with
+  | nil => simp
+  | append_singleton rs e ih =>
+    rw [← List.append_assoc, finWait2_snoc_reaction a (tr ++ rs)
+      (reactions e (by simp))]
+    exact ih (fun x hx => reactions x (List.mem_append_left _ hx))
+
+theorem finWait2_take_reactions {M : Type} (a : Agreed) (tr : List (Entry M))
+    (e : Entry M) (rs : List (Entry M)) (reactions : ∀ r ∈ rs, r.isReaction = true)
+    {m : Nat} (entered : tr.length < m) :
+    finWait2 a (proj ((tr ++ e :: rs).take m)) = finWait2 a (proj (tr ++ e :: rs)) := by
+  have pos : m - tr.length ≠ 0 := by omega
+  have cut : (tr ++ e :: rs).take m = (tr ++ [e]) ++ rs.take (m - tr.length - 1) := by
+    rw [List.take_append, List.take_of_length_le (Nat.le_of_lt entered)]
+    cases eq : m - tr.length with
+    | zero => exact (pos eq).elim
+    | succ k => simp [List.append_assoc]
+  rw [cut, finWait2_append_reactions a _ _ (fun r hr => reactions r (List.mem_of_mem_take hr))]
+  rw [show tr ++ e :: rs = (tr ++ [e]) ++ rs by simp [List.append_assoc]]
+  exact (finWait2_append_reactions a _ _ reactions).symm
+
 theorem stalledSince_snoc_reaction {M : Type} (a : Agreed) (tr : List (Entry M))
     (e : Entry M) (y : UInt32)
     (he : (∃ t r, e = .rtt t r) ∨ (∃ t c, e = .congestion t c) ∨

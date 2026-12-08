@@ -96,7 +96,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     row.incarnation.tw_at_far =
       decide (TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)
   time_wait_only :
-    row.state ≠ .TimeWait →
+    ClosingTimerInactive row →
     row.timers.time_wait = seq.FAR ∧ row.incarnation.tw_at_far = false
   user_timeout_valid :
     row.user_timeout_at ≠ seq.FAR →
@@ -198,6 +198,14 @@ section
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- Settling includes the shared closing deadline. -/
+theorem SlotInv.wake_le_time_wait {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
+    (slot : SlotInv laws config key cs l clk ro ao i row) :
+    row.timers.wake.val ≤ row.timers.time_wait.val := by
+  rw [slot.timers_wake_eq]
+  exact (Nat.min_le_right ..).trans ((Nat.min_le_right ..).trans (Nat.min_le_left ..))
 
 /-- The connected-row facts of a four-tuple slot. -/
 theorem SlotInv.connected {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

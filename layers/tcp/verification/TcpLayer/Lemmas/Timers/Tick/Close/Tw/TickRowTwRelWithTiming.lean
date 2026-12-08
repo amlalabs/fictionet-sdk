@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.CloseRfc.EndpointTraceUntimedAndNoPendingAppendTim
 import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.Tick.Close.Log
 import TcpLayer.Lemmas.Timers.Tick.Close.Rel.TickCloseRelWithTiming
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.Close.Slot
 import TcpLayer.Lemmas.Timers.Tick.Host.TickLoopDone
 import TcpLayer.Lemmas.Timers.Tick.Slot
@@ -147,7 +148,7 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     · rw [hnow]
     · exact hRel.clock_inv.row_now_le at_ row hslot
   have hcause : CloseCause.timeWaitDone ≠ .toListenTimeout := fun h0 => by cases h0
-  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_with_timing (row := row) (row1 := row1)
+  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (row := row) (row1 := row1)
     (adv := false) (fresh := false) (expired := false)
     (cause := .timeWaitDone) (r := .closedNormally) (crRow := .Normal)
     hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
@@ -161,7 +162,7 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (fun _ hold _ _ => by
       rw [actual]
       exact time_wait_closed_slot hold hft bumpedLe)
-    (fun _ inc net hold hlast hrmi _ htr0 htimes => by
+    (fun inc net hold hlast hrmi _ htr0 htimes => by
       have hrfc := endpointTraceUntimed_and_noPending_append_timer_close
         (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log) inc.start.isReopened now.val .timeWaitDone htr0 hrmi.no_pending_obl
@@ -170,14 +171,7 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       · obtain ⟨hstw, _, hsla, _⟩ := hrmi.state_sync hft
         rw [htw.1] at hstw hsla
         obtain ⟨hexact, hfar⟩ := hold.time_wait_exact inc ⟨hlive, hlast, hrmi⟩ htw.1
-        have hanchor : TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs ≤
-            now.val := by
-          rcases htw.2 with ⟨hle, hlt⟩ | ⟨hfn, htf⟩
-          · generalize seq.FAR.val = F at hexact hlt
-            omega
-          · rw [hfar] at htf
-            rw [hfn]
-            exact le_of_eq (of_decide_eq_true htf)
+        have hanchor := TcpLayerTopTimersTickCloseRow.closing_deadline_reached hexact hfar htw.2
         rw [proj_timerCloseEntries]
         exact validTraceUntimed_snoc_closed _ _ net 0 inc.agreed inc.proto now.val .timeWaitDone
           htr0.2.2.2.2.1 (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj htimes)

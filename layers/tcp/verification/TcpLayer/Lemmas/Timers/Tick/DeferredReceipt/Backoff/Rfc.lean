@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.Retransmit.RetransmitTimeoutBackoffEstimate
 import TcpLayer.Lemmas.Timers.Rto.Rfc.SynRetryHistoryAfterBackoff
 import TcpLayer.Lemmas.Timers.Rto.Specs
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Facts
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.R2
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
@@ -66,6 +67,23 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
+
+/-- A deferred backoff with no congestion event keeps an already armed closing deadline. -/
+theorem orphanDeadlineStep_backoff {B E : Type} {row next : conn.Conn B E}
+    {inc extended : Inc Msg} {t : Nat} {advice report : Bool}
+    (logEq : entries extended.log = entries inc.log ++ rtoBackoffEntries t none false advice report)
+    (agreed : extended.agreed = inc.agreed) (state : next.state = row.state)
+    (owner : next.orphaned = row.orphaned) (timer : next.timers.time_wait = row.timers.time_wait)
+    (marker : next.tw_at_far = row.tw_at_far) : OrphanDeadlineStep row next inc extended := by
+  intro old released waiting
+  have quiet : proj (rtoBackoffEntries t none false advice report : List (Entry Msg)) = [] := by
+    change _ = proj ([] : List (Entry Msg))
+    simpa only [List.nil_append, Bool.false_eq_true, ↓reduceIte] using
+      TcpLayerTopTimersRtoRfc.proj_rtoBackoffEntries ([] : List (Entry Msg)) t none false advice report
+  rw [rtoBackoffEntries_eq] at logEq quiet
+  exact TcpLayerTopTimersTickCloseRow.OrphanDeadlineMatches.append_quiet
+    (old (owner ▸ released) (state ▸ waiting)) logEq agreed rfl quiet timer marker
+
 
 section DeferredRfc
 variable {Bf Rn : Type}

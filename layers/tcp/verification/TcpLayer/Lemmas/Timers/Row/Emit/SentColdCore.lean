@@ -468,12 +468,6 @@ theorem write_total_of_ready {B E : Type}
         (.written hi1 hol_eq hhdr_run (tail_of_finish s2 back sum out' hfin))
       exact ⟨out', hwrite, hout'_len.trans hout⟩
 
-local macro "sent_core_rfl" : tactic =>
-  `(tactic| refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, rfl, rfl, rfl, rfl,
-     fun _ => rfl⟩)
-
 theorem sent_cold_core {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

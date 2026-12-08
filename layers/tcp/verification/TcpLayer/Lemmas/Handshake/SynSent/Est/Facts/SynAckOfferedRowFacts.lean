@@ -470,6 +470,7 @@ structure SynAckRowFacts {B E : Type}
   tw_at_far : row.incarnation.tw_at_far = c.incarnation.tw_at_far
   rtt_config : row.incarnation.rtt_config = c.incarnation.rtt_config
   next_rtt_config : row.next_rtt_config = c.next_rtt_config
+  orphaned : row.orphaned = c.orphaned
   resend : row.incarnation.resend = c.incarnation.resend
   last_send : row.incarnation.last_send = c.incarnation.last_send
   idle : row.incarnation.idle = c.incarnation.idle
@@ -794,6 +795,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         tw_at_far := rfl
         rtt_config := rfl
         next_rtt_config := rfl
+        orphaned := rfl
         resend := rfl
         last_send := rfl
         idle := hi.symm
@@ -873,6 +875,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         tw_at_far := rfl
         rtt_config := rfl
         next_rtt_config := rfl
+        orphaned := rfl
         resend := rfl
         last_send := rfl
         idle := hi.symm

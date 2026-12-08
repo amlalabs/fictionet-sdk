@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Frames
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -244,29 +245,9 @@ the LAST-ACK close (`.Drop`) rewrites more. -/
 theorem after_ack_cong_with_epoch {x d : conn.Conn B E}
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :
     d.congestion = x.congestion ∧ d.sacked = x.sacked ∧ d.send_cold = x.send_cold ∧ d.cc = x.cc := by
-  obtain ⟨nextStep, out, eqRun, noFin, fin⟩ := TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
-  rw [h] at eqRun
-  obtain ⟨hstep, rfl⟩ := Prod.mk.inj (ok_inj eqRun)
-  by_cases acked : (match x.send.fin with | .Sent at' => x.send.una.val > at'.val | _ => false)
-  · obtain ⟨finWait, closing, lastAck, other⟩ := fin acked
-    by_cases isFinWait : x.state = .FinWait1
-    · obtain ⟨_, off, on⟩ := finWait isFinWait
-      cases idle : x.incarnation.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, rfl, rfl⟩
-      | On =>
-        obtain ⟨_, _, rfl, _, _⟩ := on idle
-        exact ⟨rfl, rfl, rfl, rfl⟩
-    · by_cases isClosing : x.state = .Closing
-      · obtain ⟨_, _, rfl, _⟩ := closing isClosing
-        exact ⟨rfl, rfl, rfl, rfl⟩
-      · by_cases isLastAck : x.state = .LastAck
-        · have hdrop := (lastAck isLastAck).1
-          rw [← hstep] at hdrop
-          cases hdrop
-        · rw [(other isFinWait isClosing isLastAck).2]
-          exact ⟨rfl, rfl, rfl, rfl⟩
-  · rw [(noFin acked).2]
-    exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨congestion, sacked, cold, cubic, _⟩ :=
+    TcpLayerTopCloseArriveAckSyncSpec.after_ack_congestion_frame iR iM eR eM x h
+  exact ⟨congestion, sacked, cold, cubic⟩
 
 theorem after_ack_cong {x d : conn.Conn B E}
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (.Go, d)) :

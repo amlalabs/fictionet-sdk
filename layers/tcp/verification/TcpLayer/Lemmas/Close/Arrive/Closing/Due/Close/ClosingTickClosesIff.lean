@@ -229,8 +229,12 @@ theorem closing_due_controlOnly_of_log
        timeWait inc.agreed (proj (entries inc.log)) = true ∨
        (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true ∨
        ((userTimeoutNow (entries inc.log)).isSome = true ∧
-        (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true)) :=
-    Or.inr (Or.inr (guard cs reads rows inc last matched))
+        (keepAliveNow tcpEndpointConfig (entries inc.log)).1 = true) ∨
+       (finWait2 inc.agreed (proj (entries inc.log)) = true ∧
+        ∃ t, Entry.user t .release ∈ entries inc.log)) := by
+    rcases guard cs reads rows inc last matched with rto | idle
+    · exact Or.inr (Or.inr (Or.inl rto))
+    · exact Or.inr (Or.inr (Or.inr (Or.inl idle)))
   rw [belowEq]
   exact ⟨cs, reads, Or.inr (Or.inr ⟨by rw [headerEq]; exact rstFalse,
     nm, matched.in_names, inc, inc.log, currentRow, matched.not_ended,
@@ -343,8 +347,12 @@ theorem closing_tick_closes_iff
     rcases state with h0 | h0 <;> rw [h0] <;> exact conn.State.noConfusion
   have notSynRecv : row.state ≠ .SynReceived := by
     rcases state with h0 | h0 <;> rw [h0] <;> exact conn.State.noConfusion
+  have notFinWait2 : row.state ≠ .FinWait2 := by
+    rcases state with h0 | h0 <;> rw [h0] <;> exact conn.State.noConfusion
+  have noOrphan : TcpEffect.isFinWait2Due row eff ≠ true :=
+    TcpEffect.not_fin_wait_2_due_of_state notFinWait2
   have twFarFalse : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only i row slot notTw).2
+    (notBefore.time_wait_only i row slot ⟨notTw, Or.inl notFinWait2⟩).2
   have notFar : ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rintro ⟨_, hfar⟩
     rw [twFarFalse] at hfar
@@ -356,7 +364,7 @@ theorem closing_tick_closes_iff
   obtain rfl := ok_inj read
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ :=
     TcpLayerTopTimersTickCloseRow.tick_premises inv four
-  obtain ⟨row', htick, _, _, hwk⟩ := TcpLayerTopTimersTickRto.output_tick_spec
+  obtain ⟨row', htick, _, _, _, hwk⟩ := TcpLayerTopTimersTickRto.output_tick_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row eff p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
@@ -394,7 +402,7 @@ theorem closing_tick_closes_iff
     · right
       have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
         ⟨fun x => idle (.inl x), fun x => idle (.inr x)⟩
-      obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨wake, notTwDue⟩
+      obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), notTwDue, noOrphan⟩
       obtain ⟨closedIdle', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -501,7 +509,7 @@ theorem closing_tick_closes_iff
             omega
           have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
             { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
-              retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow }
+              retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow, orphan_not_due := noOrphan }
           exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
       · rw [ite_eq_right hold] at hrow2_spec
         have hr2I : R2Hit rowI eff := by
@@ -528,7 +536,7 @@ theorem closing_tick_closes_iff
               simp [unaEq, hhold]
           have unheld : TcpLayerTopTimersTickRtoOk.TickDeferredDue row eff :=
             { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle,
-              retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold }
+              retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold, orphan_not_due := noOrphan }
           exact .inr ⟨.inl unheld, hr2⟩
   · rintro ⟨wake, reason⟩
     have run1 : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -540,7 +548,7 @@ theorem closing_tick_closes_iff
     have spec1 := tick_row_for_take_spec mem s i eff row row' back readMut run1
     have closedEq := (Prod.mk.inj (ok_inj (tick.symm.trans spec1))).1
     rw [closedEq, stateClosed_iff]
-    obtain ⟨closedIdle, rowI, hidl, hct, hcf⟩ := hwk ⟨wake, notTwDue⟩
+    obtain ⟨closedIdle, rowI, hidl, hct, hcf⟩ := hwk ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), notTwDue, noOrphan⟩
     obtain ⟨closedIdle', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

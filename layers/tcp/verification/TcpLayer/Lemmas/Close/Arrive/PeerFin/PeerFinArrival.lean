@@ -327,9 +327,8 @@ theorem peerFin_arrival_quiet
   have hfind1 : Tcp.find_for mem { s1 with clock := now1 } net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     TcpLayerTopDataTake.find_for_congr mem s { s1 with clock := now1 } net _ _ hsame.1 hsame.2 _ hfind
-  have htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true) := by
-    rw [(hNb0.time_wait_only i row hslot (open_data_state_ne openRow).2.1).2]
-    exact fun h => Bool.false_ne_true h.2
+  have htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true) :=
+    fun far => Nat.lt_irrefl _ (far.1 ▸ (show now1.val < seq.FAR.val from rel1.clock_inv.clock_lt_far))
   have hadvice : (row.retrans.negative_advice_owed || s.advice_owed) = s.advice_owed := by
     cases he : s.advice_owed with
     | false => rw [rel.host_queue.advice_owed_sound he i row hslot]; rfl

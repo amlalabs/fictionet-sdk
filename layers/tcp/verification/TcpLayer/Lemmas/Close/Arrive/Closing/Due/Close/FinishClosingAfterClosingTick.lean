@@ -682,7 +682,7 @@ theorem closing_tick_for_take_exists
     {i : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key s l h)
     (slot : SlotSome mem s i row)
-    (state : row.state = .Closing ∨ row.state = .LastAck)
+    (_state : row.state = .Closing ∨ row.state = .LastAck)
     (eff : U64) :
     ∃ closed after, Tcp.tick_row_for_take mem s i eff = ok (closed, after) := by
   obtain ⟨_, _, rows, notBefore, dueBefore⟩ := rel.witness
@@ -697,14 +697,8 @@ theorem closing_tick_for_take_exists
     obtain rfl := ok_inj slotRead
     have notWake : ¬ (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) :=
       fun w => due (.inl w)
-    have notTw : row.state ≠ .TimeWait := by
-      rcases state with h0 | h0 <;> rw [h0] <;> exact conn.State.noConfusion
-    have twFarFalse : row.incarnation.tw_at_far = false :=
-      (notBefore.time_wait_only i row slot notTw).2
-    have notFar : ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
-      rintro ⟨_, hfar⟩
-      rw [twFarFalse] at hfar
-      cases hfar
+    have notFar : ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true) :=
+      fun far => due (.inr (.inr far))
     let row0 : conn.Conn Bf Rn := { row with now := if eff > row.now then eff else row.now }
     have run : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

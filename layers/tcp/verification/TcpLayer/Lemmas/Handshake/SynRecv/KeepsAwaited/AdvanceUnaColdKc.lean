@@ -16,6 +16,7 @@ import TcpLayer.Lemmas.Arrive.AdvanceUnaColdAckStorage
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.RecoveryAckedFrame
+import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Alive.Heard
@@ -390,37 +391,36 @@ theorem close_row_closed (x d : conn.Conn B E) (h : arrive.Conn.close_row iR iM 
 FIN states (FIN-WAIT-1 to FIN-WAIT-2, CLOSING to TIME-WAIT, LAST-ACK to CLOSED). -/
 theorem after_ack_keeps (x d : conn.Conn B E) (st : arrive.Step)
     (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) : Keeps x d := by
-  unfold arrive.Conn.after_ack at h
-  obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · cases hs : x.incarnation.state <;> simp only [hs] at h
-    case FinWait1 =>
-      obtain ⟨b, _, h⟩ := bind_ok_inv h
-      split at h
-      · obtain ⟨d1, run, h⟩ := bind_ok_inv h
-        obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-        have k := arm_idle_kc iR iM eR eM _ _ run
-        refine ⟨congrArg Prod.fst k, fun _ he => ?_⟩
-        have k2 := (congrArg Prod.snd k).symm.trans he
-        cases k2
-      · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-        exact ⟨rfl, fun _ he => by simp at he⟩
-    case Closing =>
-      obtain ⟨d1, run, h⟩ := bind_ok_inv h
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-      obtain ⟨k1, k2⟩ := enter_time_wait_tw iR iM eR eM _ _ _ run
-      exact ⟨k1, fun _ he => by rw [k2] at he; cases he⟩
-    case LastAck =>
-      obtain ⟨d1, run, h⟩ := bind_ok_inv h
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-      obtain ⟨k1, k2⟩ := close_row_closed iR iM eR eM _ _ run
-      exact ⟨k1, fun _ he => by rw [k2] at he; cases he⟩
-    all_goals
-      obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-      exact ⟨rfl, fun hne => by simp_all⟩
-  · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨rfl, fun hne => hne⟩
+  obtain ⟨step, row, run, unchanged, acknowledged⟩ :=
+    TcpLayerTopCloseArriveSpec.after_ack_spec iR iM eR eM x
+  rw [h] at run
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj run)
+  by_cases fin : (match x.send.fin with | .Sent at' => x.send.una.val > at'.val | _ => false)
+  · obtain ⟨waiting, closing, last, other⟩ := acknowledged fin
+    cases state : x.incarnation.state with
+    | FinWait1 =>
+      obtain ⟨_, off, on⟩ := waiting state
+      obtain ⟨timers, marker, arming⟩ :=
+        TcpEffect.armedFinWait2_row_shape (TcpEffect.afterAckFinWait2 x)
+      cases idle : x.idle with
+      | Off => rw [off idle, arming]; exact ⟨rfl, fun _ h => by cases h⟩
+      | On =>
+        obtain ⟨_, _, after, _, _⟩ := on idle
+        rw [after, arming]
+        exact ⟨rfl, fun _ h => by cases h⟩
+    | Closing =>
+      obtain ⟨_, _, after, _⟩ := closing state
+      rw [after]
+      exact ⟨rfl, fun _ h => by cases h⟩
+    | LastAck =>
+      rw [(last state).2]
+      exact ⟨rfl, fun _ h => by cases h⟩
+    | _ =>
+      rw [(other (by rw [state]; exact conn.State.noConfusion) (by rw [state]; exact conn.State.noConfusion) (by rw [state]; exact conn.State.noConfusion)).2]
+      exact ⟨rfl, id⟩
+  · rw [(unchanged fin).2]
+    exact ⟨rfl, id⟩
+
 
 /-- `ack_of_syn` keeps the marker; it moves SYN-RECEIVED to ESTABLISHED or FIN-WAIT-1 and
 keeps any other state. -/

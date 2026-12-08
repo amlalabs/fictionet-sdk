@@ -93,14 +93,14 @@ def arrive.Conn.close_row
         reopen := { saved := none, from_tw := false, prev_max := seq.CYCLE }
     }
 
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::delete_timed_out]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::discard_and_close]:
     Source: 'layers/tcp/src/alive.rs' -/
-def alive.Conn.delete_timed_out
+def alive.Conn.discard_and_close
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
-  assemble.Run)) (self : conn.Conn B E) (report : conn.CloseReport) :
+  assemble.Run)) (self : conn.Conn B E) :
   Result (conn.Conn B E)
   := do
   let r ←
@@ -118,14 +118,26 @@ def alive.Conn.delete_timed_out
   arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
+    { self with sacked := r3, send_buffer := r, recv_buffer := r1, early := r2
+    }
+
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::delete_timed_out]:
+    Source: 'layers/tcp/src/alive.rs' -/
+def alive.Conn.delete_timed_out
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E) (report : conn.CloseReport) :
+  Result (conn.Conn B E)
+  := do
+  alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
     {
       self
         with
-        reports := { self.reports with close := report, pending := true },
-        sacked := r3,
-        send_buffer := r,
-        recv_buffer := r1,
-        early := r2
+        reports := { self.reports with close := report, pending := true }
     }
 
 end fictionet_layer_tcp

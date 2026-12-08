@@ -355,10 +355,10 @@ theorem rmi_snoc_lowerDeferred
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact id
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']
     · dsimp only [Obs.Kept, keptOf]
-      obtain ⟨e1, e2, e3⟩ := settingsReads_append_noSettings
-        inc.agreed inc.agreed inc.start.isReopened inc.start.isReopened (entries inc.log) [entry]
+      rw [htr']
+      exact settingsReads_append_noSettings inc.agreed inc.agreed
+        inc.start.isReopened inc.start.isReopened (entries inc.log) [entry]
         (by simp [Entry.setting, entry])
-      exact ⟨by rw [htr', e1], by rw [htr', e2], by rw [htr', e3]⟩
     · dsimp only [Obs.Kept, keptOf]
       rw [htr']
       exact readSinceAck_append (by simp [AckSend, entry])

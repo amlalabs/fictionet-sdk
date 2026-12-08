@@ -588,9 +588,10 @@ theorem open_active_ecn_spec {B E : Type}
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none ∧ c'.agreed.ecn = .Off ∧ c'.congestion.repair = .Partial := by
-  obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM c
+  obtain ⟨m0, hres, -⟩ := reset_settings_spec bR bM eR eM { c with orphaned := false }
   let c0 : conn.Conn B E :=
     { c with
+      orphaned := false,
       incarnation.idle := .Off,
       incarnation.keep_alive_owed := .No,
       incarnation.keep_alive_at := seq.FAR,
@@ -611,10 +612,7 @@ theorem open_active_ecn_spec {B E : Type}
     (UScalar.add_spec (x := i2) (y := core.convert.num.FromU64U16.from ends.remote_port) (by scalar_tac))
   obtain ⟨ml, hml, -⟩ := max_segment_len_spec ends.network
   obtain ⟨s1, h1facts, h1empty⟩ := start_sending_full_spec bR bM eR eM lw
-      { c0 with
-        owes := true, now := now, incarnation.ends := ends, incarnation.tx_base_sum := i4, incarnation.tx_max_len := ml,
-        incarnation.opened := .Active, recovery_exit := none,
-        generation := generation }
+    (TcpEffect.activeRow c0 ends i4 ml now generation)
   obtain ⟨hs1, -, h1_gen, h1_ends, -, h1_op, -, h1_now, h1_owes, h1_txb, h1_txm,
       h1_ack, h1_isn, h1_rst, -, h1_iss, h1_una, h1_nxt, h1_max, h1_wnd, h1_mwnd,
       h1_fin, h1_sbs, h1_sbst, h1_sbl, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, h1_rf,
@@ -695,7 +693,8 @@ theorem open_active_ecn_spec {B E : Type}
     | V6 _ _ => exact ⟨conn.MSS_V6, conn.DEFAULT_MSS_V6, rfl, by simp [conn.DEFAULT_MSS_V6_eq], by simp [conn.DEFAULT_MSS_V6_eq]⟩
   obtain ⟨r_mss, s_mss, hmss, hsm_pos, hsm_le⟩ := hmss
   obtain ⟨cg, hcg, hcg_mss, hcg_cwnd, -, -, -, repair, -⟩ := congestion_opened_spec s_mss s1.send.iss .Partial hsm_le
-  obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM _
+  obtain ⟨m, hm, hcd⟩ := refresh_cold_mask_spec bR bM eR eM
+    (TcpEffect.synSentRow s1 r_mss s_mss cg)
   refine ⟨_, ⟨(TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mpr
       (.opened href hres hpc hi2 hi4 hml hs1 hmss hcg hm), rfl, h1_gen, h1_ends, h1_op, h1_now, h1_owes, rfl,
     ⟨⟨pc, by rw [h1_ends]; exact hpc, by rw [h1_txb, h1_ends, hi4v, hi2v, hlp, hrp]⟩,

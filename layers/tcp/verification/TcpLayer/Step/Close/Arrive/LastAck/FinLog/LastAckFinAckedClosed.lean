@@ -512,7 +512,7 @@ theorem lastAck_fin_acked_closed
     (hRows.all_syns_ws (slotRecordId i row) hrmi.in_names inc hinc_mem)
   have hwake : ¬ (row.timers.wake ≤ now1 ∧ row.timers.wake < seq.FAR) := quiet
   have htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true) := by
-    rw [(hNb.time_wait_only i row hslot (by rw [state]; exact conn.State.noConfusion)).2]
+    rw [(hNb.time_wait_only i row hslot (by simp [ClosingTimerInactive, state])).2]
     exact fun h => Bool.false_ne_true h.2
   obtain ⟨rows_final, es, htake, hrel', hat, htime⟩ :=
     lastAck_close_take_general_ticked mem laws config key now now1 b rel hR hRows hNb hDue hact

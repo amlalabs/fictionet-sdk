@@ -72,6 +72,7 @@ structure TickEcnRelease {B E : Type} (row : conn.Conn B E) (now : U64) : Prop w
   retransmit_due : row.timers.retransmit.val ≤ now.val ∧ row.timers.retransmit.val < seq.FAR.val
   no_outstanding : ¬ row.send.una.val < row.send.max.val
   timer_held : row.ecn.timer_hold = true
+  orphan_not_due : TcpEffect.isFinWait2Due row now ≠ true
 
 /-- Updating the stored clock preserves the release conditions at the same tick time. -/
 theorem TickEcnRelease.with_now {B E : Type} {row : conn.Conn B E} {now : U64}
@@ -82,7 +83,8 @@ theorem TickEcnRelease.with_now {B E : Type} {row : conn.Conn B E} {now : U64}
     user_timeout_not_due := release.user_timeout_not_due
     retransmit_due := release.retransmit_due
     no_outstanding := release.no_outstanding
-    timer_held := release.timer_held }
+    timer_held := release.timer_held
+    orphan_not_due := release.orphan_not_due }
 
 /-- A connection log whose next log starts in LISTEN has ended: its last protocol
 event returned it to LISTEN or closed it. -/
@@ -221,14 +223,15 @@ theorem tick_ecn_shape_native_exact
     (by omega) (span_of_room a6) a26.1 h.rtt_min_floor.2 a17 a18 a19 a20 hidle
   dsimp only at hspec
   rw [hnow'] at hspec
-  obtain ⟨row', htick, _, _, hwake⟩ := hspec
+  obtain ⟨row', htick, _, _, _, hwake⟩ := hspec
   rw [hrun] at htick
   have hr1 : row1 = row' := ok_inj htick
   subst hr1
   have hfar : ¬ idleUtAtFar
       ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now :=
     fun hf => hnlt hf.2.2.2.2.2.1
-  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake ⟨hw, htw⟩
+  obtain ⟨closed, rowI, hidl, _, hcf⟩ := hwake
+    ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl hw), htw, hbr.orphan_not_due⟩
   obtain ⟨rI', hI'⟩ := idle_due_kept_of bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) now
     (fun _ => a2) hidle ⟨hut, hfar⟩

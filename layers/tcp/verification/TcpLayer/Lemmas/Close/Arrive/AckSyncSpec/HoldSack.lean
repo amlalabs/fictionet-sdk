@@ -71,10 +71,10 @@ private theorem after_ack_hold_sack {r c' : conn.Conn B E} {step : arrive.Step}
     by_cases isWait : r.state = .FinWait1
     · obtain ⟨_, off, on⟩ := wait isWait
       cases idle : r.idle with
-      | Off => rw [off idle]; exact ⟨rfl, rfl, Or.inl rfl, rfl, rfl, rfl, Or.inr sent⟩
+      | Off => rw [off idle]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, Or.inl rfl, rfl, rfl, rfl, Or.inr sent⟩
       | On =>
         obtain ⟨idl, w, same, _, _⟩ := on idle
-        rw [same]; exact ⟨rfl, rfl, Or.inl rfl, rfl, rfl, rfl, Or.inr sent⟩
+        rw [same]; unfold TcpEffect.armedFinWait2; split <;> exact ⟨rfl, rfl, Or.inl rfl, rfl, rfl, rfl, Or.inr sent⟩
     · by_cases isClosing : r.state = .Closing
       · obtain ⟨_, tm, same, retransmit, _⟩ := closing isClosing
         rw [same]; exact ⟨rfl, rfl, Or.inr retransmit, rfl, rfl, rfl, Or.inr sent⟩

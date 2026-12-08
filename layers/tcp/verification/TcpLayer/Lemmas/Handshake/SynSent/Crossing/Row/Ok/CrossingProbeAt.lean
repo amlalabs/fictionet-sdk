@@ -93,7 +93,7 @@ theorem agree_crossing_frame {B E : Type}
     c'.incarnation.outstanding_since = c.incarnation.outstanding_since ∧
     c'.incarnation.rtt = c.incarnation.rtt ∧
     c'.incarnation.retrans = c.incarnation.retrans ∧ c'.cc.cubic = c.cc.cubic ∧
-    c'.incarnation.resend = c.incarnation.resend := by
+    c'.incarnation.resend = c.incarnation.resend ∧ c'.orphaned = c.orphaned := by
   match (TcpEffect.agree_effect bR bM eR eM c mss ws stamps sack shift c').mp h with
   | .agreed (ts_offer := ts_offer) (refresh_ok := refresh_ok) .. =>
     obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ c' refresh_ok
@@ -102,7 +102,7 @@ theorem agree_crossing_frame {B E : Type}
         (TcpEffect.agreeRecvCold c ts_offer stamps).early_fin = c.incarnation.recv_cold.early_fin := by
       unfold TcpEffect.agreeRecvCold
       cases ts_offer <;> cases stamps <;> exact ⟨rfl, rfl, rfl⟩
-    exact ⟨rfl, rfl, hrc.1, hrc.2.1, hrc.2.2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, hrc.1, hrc.2.1, hrc.2.2, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 #print axioms agree_crossing_frame
 
@@ -120,7 +120,7 @@ def crossingChanged : List Part :=
 def crossingKept : List Fld :=
   [.in_names, .not_ended, .not_awaiting_rst, .not_pending_abort, .no_abort_call, .path_room,
     .our_syns_ws, .settings_sync, .settings_reads, .pair_eq, .listening_eq, .state_sync,
-    .fin_called_iff, .fin_sent_iff, .urgent_sync, .sent_le_now]
+    .fin_called_iff, .fin_sent_iff, .urgent_sync, .sent_le_now, .orphan_release]
 
 /-- What the case proves itself. -/
 def crossingNeeds : List Fld :=
@@ -230,7 +230,7 @@ theorem crossing_probe_at {B E : Type}
   rw [hheard] at hd
   obtain rfl := ok_inj hd
   obtain ⟨fsettings, fsend_cold, furg, -, ffin, fhas, flast, fprobes, fidle, -, -, -, fanswered,
-    foutst, frtt, fretrans, fepoch, fresend⟩ := fr
+    foutst, frtt, fretrans, fepoch, fresend, -⟩ := fr
   cases hid : row.incarnation.idle with
   | Off =>
     have e := hoff hid
@@ -532,7 +532,7 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
   simp only [crossingKept, List.mem_cons, List.not_mem_nil, or_false] at hf
   intro Bf Rn bR bM eR eM lwB lwE row h
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl
+    rfl | rfl | rfl | rfl
   · -- in_names
     simp only [Fld.holds] at h ⊢
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
@@ -605,6 +605,9 @@ theorem crossing_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg
   · -- sent_le_now
     simpa only [Fld.holds, crossingInc_proto, TcpLayerTopHandshakePreEstRxTrace.bytesSent_snoc_rx]
       using h
+  · intro four notTw hasFin released
+    rw [crossingInc_entries]
+    exact (h four notTw hasFin released).append rfl
 
 #print axioms crossing_fieldKept
 

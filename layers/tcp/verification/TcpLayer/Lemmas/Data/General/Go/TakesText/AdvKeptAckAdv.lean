@@ -230,14 +230,18 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       cases hid : r.idle with
       | Off =>
         rw [hoff hid]
-        exact ⟨obs, held, advT, persist⟩
+        unfold TcpEffect.armedFinWait2
+        split <;> exact ⟨obs, held, advT, persist⟩
       | On =>
         obtain ⟨idl, w, hc, -, -⟩ := hon hid
-        rw [hc]
-        refine ⟨obs, held, fun hadv => ⟨(advT hadv).1, fun hcoff => ?_, (advT hadv).2.2.1,
-          (advT hadv).2.2.2⟩, persist⟩
-        rw [hc] at a_idle
-        exact absurd (a_idle.trans hcoff) (by simp [hid])
+        rw [hc] at a_idle ⊢
+        unfold TcpEffect.armedFinWait2 at a_idle ⊢
+        by_cases armed : r.orphaned = true
+        all_goals
+          simp only [armed, ↓reduceIte] at a_idle ⊢
+          exact ⟨obs, held, fun hadv =>
+            ⟨(advT hadv).1, fun hcoff => absurd (a_idle.trans hcoff) (by simp [hid]),
+              (advT hadv).2.2.1, (advT hadv).2.2.2⟩, persist⟩
 
 #print axioms advKept_ack_adv
 

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.HoldEarly
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -160,84 +161,24 @@ theorem record_sack_recent_host {c c' : conn.Conn B E} {s e : U64}
 theorem hold_early_host {c c' : conn.Conn B E} {at_ text : Usize} {bytes : Slice U8}
     {pos : U64}
     (h : arrive.Conn.hold_early iR iM eR eM c at_ text bytes pos = ok c') : HostStep c c' := by
-  unfold arrive.Conn.hold_early at h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  obtain ⟨_, -, h⟩ := bind_ok_inv h
-  iterate 2 (obtain ⟨_, -, h⟩ := bind_ok_inv h)
-  split at h
-  · rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
-  · simp only [lift, bind_ok] at h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    obtain ⟨_, -, h⟩ := bind_ok_inv h
-    split at h
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨o, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      cases o with
-      | none => rw [← ok_inj h]; exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, fun g => g, rfl⟩
-      | some idx =>
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-        have h1 := record_sack_recent_host iR iM eR eM hc1
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        have h2 := refresh_host iR iM eR eM h
-        have h1' : HostStep c c1 := by
-          refine HostStep.back h1 ?_ ?_
-          · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-          · exact fun g => g
-        refine h1'.trans (HostStep.back h2 ?_ ?_)
-        · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-        · exact fun g => g
-    · obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨c1, hc1, h⟩ := bind_ok_inv h
-      have h1 := write_uncovered_host iR iM eR eM hc1
-      have h1' : HostStep c c1 := by
-        refine HostStep.back h1 ?_ ?_
-        · exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-        · exact fun g => g
-      obtain ⟨_, -, h⟩ := bind_ok_inv h
-      obtain ⟨⟨_, _⟩, -, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨⟨incarnation, recoveryExit, settings, nextRttConfig, owes, changed, now, bound, reset, generation, reports,
-          reopen, sacked, sendBuffer, recvBuffer, early, added⟩, hadded, h⟩ := bind_ok_inv h
-      simp only [uncurry_apply_pair] at h
-      have fields : generation = c1.generation ∧ incarnation.ends = c1.ends ∧ now = c1.now ∧
-          incarnation.retrans.negative_advice_owed = c1.retrans.negative_advice_owed ∧
-          (incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
-            (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
-          incarnation.state = c1.state ∧ reports = c1.reports := by
-        split at hadded
-        · obtain ⟨evicted, hevicted, hadded⟩ := bind_ok_inv hadded
-          obtain ⟨⟨_, _⟩, -, hadded⟩ := bind_ok_inv hadded
-          simp only [uncurry_apply_pair] at hadded
-          unfold arrive.Conn.evict_highest_run at hevicted
-          iterate 3 (obtain ⟨_, -, hevicted⟩ := bind_ok_inv hevicted)
-          split at hevicted <;> cases ok_inj hevicted <;> cases ok_inj hadded <;>
-            exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        · cases ok_inj hadded
-          exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      obtain ⟨fGen, fEnds, fNow, fAdvice, fDeferred, fState, fReports⟩ := fields
-      cases added with
-      | none =>
-        rw [← ok_inj h]
-        refine h1'.trans ⟨⟨fGen, fEnds, fNow, fAdvice, fDeferred⟩, ?_, fReports⟩
-        exact fun g => (congrArg Synced fState).trans g
-      | some idx =>
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨_, -, h⟩ := bind_ok_inv h
-        obtain ⟨c2, hc2, h⟩ := bind_ok_inv h
-        have h2 := record_sack_recent_host iR iM eR eM hc2
-        have h3 := refresh_host iR iM eR eM h
-        refine h1'.trans (HostStep.back (h2.trans h3) ?_ ?_ ?_)
-        · exact ⟨fGen, fEnds, fNow, fAdvice, fDeferred⟩
-        · exact fun g => (congrArg Synced fState).trans g
-        · exact fReports
+  match TcpEffect.hold_early_to_run iR iM eR eM h with
+  | .at_limit .. | .empty_full .. => exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, id, rfl⟩
+  | .empty_added (record_ok := record) (refresh_ok := refresh) .. =>
+    have logged : HostStep c _ :=
+      (record_sack_recent_host iR iM eR eM record).back ⟨rfl, rfl, rfl, rfl, rfl⟩ id
+    exact logged.trans ((refresh_host iR iM eR eM refresh).back ⟨rfl, rfl, rfl, rfl, rfl⟩ id)
+  | .nonempty_full (write_uncovered_ok := write) (insert := insert) .. =>
+    obtain ⟨_, _, rfl⟩ := insert.row_eq
+    obtain ⟨⟨g, ends, clock, advice, deferred⟩, live, reports⟩ := write_uncovered_host iR iM eR eM write
+    exact ⟨⟨g, ends, clock, advice, deferred⟩, live, reports⟩
+  | .nonempty_added (write_uncovered_ok := write) (insert := insert) (record_ok := record)
+      (refresh_ok := refresh) .. =>
+    obtain ⟨_, _, rfl⟩ := insert.row_eq
+    have wrote : HostStep c _ :=
+      (write_uncovered_host iR iM eR eM write).back ⟨rfl, rfl, rfl, rfl, rfl⟩ id
+    have logged := record_sack_recent_host iR iM eR eM record
+    have refreshed := refresh_host iR iM eR eM refresh
+    exact wrote.trans ((logged.trans refreshed).back ⟨rfl, rfl, rfl, rfl, rfl⟩ id)
 
 theorem text_taken_host {c c' : conn.Conn B E}
     (h : arrive.Conn.text_taken iR iM eR eM c = ok c') : HostStep c c' := by

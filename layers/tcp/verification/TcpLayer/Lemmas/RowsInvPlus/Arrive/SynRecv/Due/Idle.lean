@@ -140,7 +140,11 @@ theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (TcpLayerTopTimersTickHost.output_tick_bumped _ _ _ _ row s0.clock).trans hrun0
   obtain ⟨_, _, _, _, _, _, hrow1Cl, _, _⟩ :=
     TcpLayerTopTimersTickCloseIdle.tick_row_idle_rel_with_timing
-      hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnotTw hidle
+      hRel hR hRows hNB hDue rfl hslot hmut hrun_bumped ⟨hwake.1, hwake.2⟩ hnotTw
+          (TcpEffect.not_fin_wait_2_due_of_state (by
+          change row.state ≠ .FinWait2
+          rw [hsr]
+          exact conn.State.noConfusion)) hidle
   have hcl1 : closed1 = true := by
     rw [hdirect.1, hrow1Cl]; rfl
   rw [htick] at htick1

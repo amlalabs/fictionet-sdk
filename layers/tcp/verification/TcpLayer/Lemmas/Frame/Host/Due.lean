@@ -75,7 +75,7 @@ structure ChangedNotBefore (mem : memory.Memory M Bf Rn Rw Ow)
     row'.tw_at_far =
       decide (TcpProtoSpec.twAnchor inc2.agreed inc2.proto + 2 * TcpProtoSpec.mslMs = seq.FAR.val)
   time_wait_only :
-    row'.state ≠ .TimeWait →
+    ClosingTimerInactive row' →
     row'.timers.time_wait = seq.FAR ∧ row'.tw_at_far = false
   user_timeout_valid :
     row'.user_timeout_at ≠ seq.FAR →

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -605,6 +606,17 @@ theorem not_path_of_dataUser {e : Entry Msg} (he : TcpLayerTopDataRfc.IsDataUser
 /-- **The kit for a SEND or RECEIVE call** (answered or refused) that keeps the fields the
 records read: the log gains the call, which is no protocol event, and the row keeps its
 records. The SYN-SENT clause is the caller's (`synSent`), from the old row's. -/
+theorem orphanDeadlineStep_dataUser {B E : Type}
+    {row next : conn.Conn B E} {inc extended : Inc Msg} {event : Entry Msg}
+    (kind : TcpLayerTopDataRfc.IsDataUserEntry event)
+    (log : entries extended.log = entries inc.log ++ [event]) (agreed : extended.agreed = inc.agreed)
+    (state : next.state = row.state) (owner : next.orphaned = row.orphaned)
+    (timer : next.timers.time_wait = row.timers.time_wait) (marker : next.tw_at_far = row.tw_at_far) :
+    OrphanDeadlineStep row next inc extended :=
+  TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet log agreed
+    (TcpLayerTopDataRfc.isDataUserEntry_isReaction_false kind)
+    (TcpLayerTopDataRfc.isDataUserEntry_event?_none kind) state owner timer marker
+
 theorem rowRecords_of_snoc_dataUser {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}

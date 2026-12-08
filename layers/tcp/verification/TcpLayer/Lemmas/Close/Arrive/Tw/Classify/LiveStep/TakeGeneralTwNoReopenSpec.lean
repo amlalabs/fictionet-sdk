@@ -169,10 +169,14 @@ private theorem tick_timeWait_live_step {B E : Type}
       (TcpEffect.tickClocked { c with now := now1 } now1) now1 = ok false := by
     rw [hclocked, time_wait_due_spec]
     exact congrArg ok (by simpa [isTimeWaitDue, conn.Conn.state, conn.Conn.timers, conn.Conn.tw_at_far] using hnot_tw)
-  by_cases hwake : c.incarnation.timers.wake.val < seq.FAR.val ∧ c.incarnation.timers.wake.val ≤ now1.val
-  · have hwake_due : seq.reached ({ c with now := now1 } : conn.Conn B E).incarnation.timers.wake now1 = ok true := by
-      rw [TcpLayerTier1.reached_eq_set_first, decide_eq_true hwake]
-    let s2 : conn.Conn B E := { c with owes := true, now := now1 }
+  have noOrphan : TcpEffect.isFinWait2Due { c with now := now1 } now1 = false := by
+    apply Bool.eq_false_of_not_eq_true (TcpEffect.not_fin_wait_2_due_of_state ?_)
+    change c.incarnation.state ≠ .FinWait2
+    rw [htw]
+    intro impossible
+    cases impossible
+  by_cases hwake : TcpEffect.tickWakeDue { c with now := now1 } now1 = true
+  · let s2 : conn.Conn B E := { c with owes := true, now := now1 }
     have howed : TcpEffect.tickOwedRow { c with now := now1 } now1 = s2 := by
       simp [TcpEffect.tickOwedRow, hclock, s2]
     have hnot_ut : ¬ (c.incarnation.user_timeout_at.val < seq.FAR.val ∧ c.incarnation.user_timeout_at.val ≤ now1.val) := by
@@ -193,10 +197,7 @@ private theorem tick_timeWait_live_step {B E : Type}
           s2.incarnation.timers.retransmit.val ≤ now1.val) = false
         dsimp only [s2]
         rw [farRto]; simp)
-    have htp2 : TwPreserved c s2 now1 :=
-      ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl⟩
+    have htp2 : TwPreserved c s2 now1 := TwPreserved.with_clock now1 true htw
     set ackDue := decide (c.incarnation.timers.ack.val < seq.FAR.val ∧ c.incarnation.timers.ack.val ≤ now1.val)
     have hack_due : seq.reached s2.incarnation.timers.ack now1 = ok ackDue := by
       rw [TcpLayerTier1.reached_eq_set_first]
@@ -218,7 +219,7 @@ private theorem tick_timeWait_live_step {B E : Type}
             ack := TcpEffect.tickAckTimer s2 ackDue,
             wake := w }) :=
       (TcpEffect.tick_effect iR iM eR eM { c with now := now1 } now1 _).mpr
-        (.timers htw_due hwake_due hidle_due (.not_due hNotRto)
+        (.timers htw_due hwake noOrphan hidle_due (.not_due hNotRto)
           (.mk hack_due hpersist_due hu hw))
     refine ⟨_, htick,
       { pres := ⟨htw, htp2.now, htp2.reports, htp2.generation, htp2.bound, htp2.ends, htp2.send, htp2.recv,
@@ -229,7 +230,7 @@ private theorem tick_timeWait_live_step {B E : Type}
           htp2.tx_base_sum, htp2.tx_max_len, htp2.reset, htp2.ecn_enabled, htp2.ecn_ece,
           htp2.ecn_cwr, htp2.ecn_red, htp2.has_rx_ack_window, htp2.last_rx_ack_window,
           htp2.probe_answered, (tickAck_inactive s2.incarnation.ack_owed s2.incarnation.timers.ack now1).trans htp2.ack_inactive,
-          htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early, htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send, htp2.isn, htp2.resend, htp2.cold_limited, htp2.next_rtt_config⟩
+          htp2.settings, htp2.send_buffer, htp2.recv_buffer, htp2.early, htp2.tw_at_far, htp2.probes_le, htp2.outstanding_since, htp2.probe_clear, htp2.last_send, htp2.isn, htp2.resend, htp2.cold_limited, htp2.next_rtt_config, htp2.orphaned⟩
         owes_mono := fun _ => rfl
         ack_owed_mono := fun h => by
           show TcpEffect.tickAckOwed s2 ackDue = true
@@ -254,16 +255,13 @@ private theorem tick_timeWait_live_step {B E : Type}
       hka_far, rfl, rfl, ?_, hnot_idle⟩
     dsimp only [isTimeWaitDue, TcpEffect.tickTailRow, conn.Conn.state, conn.Conn.timers, conn.Conn.tw_at_far]
     simpa only [isTimeWaitDue, s2, conn.Conn.state, conn.Conn.timers, conn.Conn.tw_at_far] using hnot_tw
-  · have hwake_not_due : seq.reached ({ c with now := now1 } : conn.Conn B E).incarnation.timers.wake now1 = ok false := by
-      rw [TcpLayerTier1.reached_eq_set_first, decide_eq_false hwake]
+  · have hwake_not_due := Bool.eq_false_of_not_eq_true hwake
     have htick : output.Conn.tick iR iM eR eM { c with now := now1 } now1 = ok { c with now := now1 } := by
       conv_rhs => rw [← hclocked]
       exact (TcpEffect.tick_effect iR iM eR eM { c with now := now1 } now1 _).mpr
         (.quiet htw_due hwake_not_due)
     exact ⟨{ c with now := now1 }, htick,
-      { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl⟩
+      { pres := TwPreserved.with_clock now1 c.owes htw
         owes_mono := id
         ack_owed_mono := id
         retx_eq_or_far := Or.inl rfl
@@ -404,9 +402,7 @@ private theorem tick_row_for_take_timeWait_live_step
         row now1 hw notFar
       rw [clock] at quiet
       exact ⟨{ row with now := now1 }, quiet,
-        { pres := ⟨htw, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl⟩
+        { pres := TwPreserved.with_clock now1 row.owes htw
           owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hwake0,
@@ -530,9 +526,7 @@ theorem take_general_tw_no_reopen_spec
       exact ⟨r1b, hr1b, hst1b, hntw1b⟩
     · simp only [hw, decide_false, Bool.false_eq_true, ↓reduceIte]
       exact ⟨{ row1 with now := now1 }, rfl,
-        { pres := ⟨hst1.pres.state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Iff.rfl, rfl, rfl, rfl, rfl, rfl, Nat.le_refl _, rfl, id, rfl, rfl, rfl, rfl, rfl⟩
+        { pres := TwPreserved.with_clock now1 row1.owes hst1.pres.state
           owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hst1.wake_eq,

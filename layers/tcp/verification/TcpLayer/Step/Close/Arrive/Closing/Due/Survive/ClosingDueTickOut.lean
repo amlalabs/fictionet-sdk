@@ -72,66 +72,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## 3. Discharges of `tickOut`, `kept`, `closingDueSurvive`, and `lastAckDueSurvive` -/
 
-/-- Discharges `tickOut` of `close_arrival_due_full` from the shared Phase 4
-tick record inputs (`timerTickRecordInputs`) and deferred receipt
-(`timerTickDeferredReceipt`). -/
-theorem closingDue_tickOut
-    {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv} {now : U64} {i : Usize} {row : conn.Conn Bf Rn}
-    (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      SlotSome mem s i row →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
-        (TcpLayerStepClock.effNow s now))
-    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
-    (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val) :
-    ∀ (s1 : Tcp M Bf Rn Rw Ow) (L : List (CallsEv Msg)) (closed : Bool)
-      (s' : Tcp M Bf Rn Rw Ow),
-      TcpTopRel mem laws config key s1 L h → SlotSome mem s1 i row → s1.clock = arrivalClock s now →
-      Tcp.tick_row_for_take mem s1 i (arrivalClock s now) = ok (closed, s') →
-      TickRowOut mem laws config key s1 L h i row (arrivalClock s now) closed s' ∧
-      TickTimed mem laws config key L h (arrivalClock s now) s' := by
-  intro s1 L closed s' rel1 hslot1 hclk1 htk
-  obtain ⟨cs1, reads1, rows1, notBefore1, due1⟩ := rel1.witness
-  have hreached : Machines.callTime (arrivalClock s now) ≤ s1.clock.val := by
-    rw [hclk1]; exact TcpLayerStepClock.callTime_le _
-  have heff1 : TcpLayerStepClock.effNow s1 (arrivalClock s now) = arrivalClock s now :=
-    (TcpLayerStepClock.effNow_of_le s1 _ hreached).trans hclk1
-  have hstep1 : TcpLayerStepClock.stepped s1 (arrivalClock s now) = s1 :=
-    TcpLayerStepClock.stepped_of_le s1 _ hreached
-  have hinputs1 : TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs1 i row
-      (TcpLayerStepClock.effNow s1 (arrivalClock s now)) :=
-    timerTickRecordInputs (arrivalClock s now) rel1 reads1 hslot1
-  have hdue1 : TcpLayerTopTimersTickEarly.TickDue row
-      (TcpLayerStepClock.effNow s1 (arrivalClock s now)) := by
-    rw [heff1]
-    exact Or.inl due
-  have htk_clk : Tcp.tick_row_for_take mem s1 i s1.clock = ok (closed, s') := by
-    rwa [hclk1]
-  have hinputs_clk : TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs1 i row s1.clock := by
-    rw [hclk1, ← heff1]
-    exact hinputs1
-  have hout : TickRowOut mem laws config key s1 L h i row (arrivalClock s now) closed s' := by
-    rw [← hclk1]
-    exact TcpLayerTopTimersTickRtoOk.tick_row_out_dispatch rel1 reads1 rows1 notBefore1 due1
-      hslot1 htk_clk hinputs_clk timerTickDeferredReceipt
-  obtain ⟨closed2, after2, _, events2, _, _, htk2, _, _, _, _, rel2, _, _, _, _, _, hown2, hat2, hon2⟩ :=
-    TcpLayerTopTimersTickRtoOk.arrival_due_tick_records (arrivalClock s now) rel1 reads1 rows1
-      notBefore1 due1 hslot1 hdue1 hinputs1 timerTickDeferredReceipt
-  rw [heff1, hstep1] at htk2
-  rw [heff1] at hat2 hon2
-  have hng1 : ¬ (TcpLayerStepClock.clockAt (arrivalClock s now) > s1.clock) := by
-    intro hc
-    have hv : s1.clock.val < (TcpLayerStepClock.clockAt (arrivalClock s now)).val := hc
-    rw [TcpLayerStepClock.clockAt_val] at hv
-    exact absurd hreached (by omega)
-  simp only [hng1, ↓reduceIte, List.nil_append] at rel2 hat2 hon2
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective (htk2.symm.trans htk))
-  exact ⟨hout, events2, rel2, hat2, hown2, hon2⟩
-
-#print axioms closingDue_tickOut
-
 /-- The waiting-deferred-first-send conditions under which `output.Conn.tick`
 enters `output.Conn.retransmit_timeout` with `SND.UNA = SND.MAX`: either the
 retransmission timer fires with no ECN hold (`TickDeferredDue`), or an ECN
@@ -208,8 +148,12 @@ theorem closing_tick_closes_of_closed
     rcases state with h0 | h0 <;> rw [h0] <;> exact conn.State.noConfusion
   have notTw : row.state ≠ .TimeWait := by
     rcases state with h0 | h0 <;> rw [h0] <;> exact conn.State.noConfusion
+  have notFinWait2 : row.state ≠ .FinWait2 := by
+    rcases state with h0 | h0 <;> rw [h0] <;> exact conn.State.noConfusion
+  have noOrphan : TcpEffect.isFinWait2Due row eff ≠ true :=
+    TcpEffect.not_fin_wait_2_due_of_state notFinWait2
   have twFarFalse : row.incarnation.tw_at_far = false :=
-    (notBefore.time_wait_only i row slot notTw).2
+    (notBefore.time_wait_only i row slot ⟨notTw, Or.inl notFinWait2⟩).2
   have notFar : ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
     rintro ⟨_, hfar⟩
     rw [twFarFalse] at hfar
@@ -221,7 +165,7 @@ theorem closing_tick_closes_of_closed
   obtain rfl := TcpLayerScoreboard.ok_inj read
   obtain ⟨p1, p2, p3, p4, p5, p6, p7, p8, p9, p10⟩ :=
     TcpLayerTopTimersTickCloseRow.tick_premises inv four
-  obtain ⟨row', htick, _, _, hwk⟩ := TcpLayerTopTimersTickRto.output_tick_spec
+  obtain ⟨row', htick, _, _, _, hwk⟩ := TcpLayerTopTimersTickRto.output_tick_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row eff p1 p2 p3 p4 p5 p6 p7 p8 p9 p10
@@ -257,7 +201,7 @@ theorem closing_tick_closes_of_closed
   · right
     have noIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff :=
       ⟨fun x => idle (.inl x), fun x => idle (.inr x)⟩
-    obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨wake, notTwDue⟩
+    obtain ⟨closedIdle, rowI, hidl, _, hcf⟩ := hwk ⟨TcpEffect.tickWakeDue_iff.mpr (Or.inl wake), notTwDue, noOrphan⟩
     obtain ⟨closedIdle', rowI', hI, hct', hcf'⟩ := TcpLayerTopTimersTickRow.idle_due_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -364,7 +308,7 @@ theorem closing_tick_closes_of_closed
           omega
         have release : TcpLayerTopTimersTickEcnShape.TickEcnRelease row eff :=
           { time_wait_not_due := notTwDue, wake_due := wake, user_timeout_not_due := noIdle.1,
-            retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow }
+            retransmit_due := retransmit, no_outstanding := notOut, timer_held := holdRow, orphan_not_due := noOrphan }
         exact .inr ⟨.inr ⟨⟨release, hfh⟩, defDead⟩, hr2⟩
     · rw [ite_eq_right hold] at hrow2_spec
       have hr2I : TcpLayerTopTimersTickReturnRun.R2Hit rowI eff := by
@@ -391,7 +335,7 @@ theorem closing_tick_closes_of_closed
             simp [unaEq, hhold]
         have unheld : TcpLayerTopTimersTickRtoOk.TickDeferredDue row eff :=
           { time_wait_not_due := notTwDue, wake_due := wake, idle_kept := noIdle,
-            retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold }
+            retransmit_due := retransmit, no_outstanding := outstanding, timer_unheld := noHold, orphan_not_due := noOrphan }
         exact .inr ⟨.inl unheld, hr2⟩
 
 #print axioms closing_tick_closes_of_closed

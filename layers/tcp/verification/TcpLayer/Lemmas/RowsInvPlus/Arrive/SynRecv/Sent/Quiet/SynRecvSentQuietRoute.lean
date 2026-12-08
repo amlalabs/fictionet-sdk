@@ -74,7 +74,7 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopHandshak
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopHandshakeSynRecvDispatchProc
 open TcpLayerTopRowsInvPlus
-open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus arrive_process_step_records_of_out)
+open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
 
 set_option autoImplicit false
 

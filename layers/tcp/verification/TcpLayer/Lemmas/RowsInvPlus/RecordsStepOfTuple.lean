@@ -194,6 +194,7 @@ structure LastRecords {Bf Rn : Type}
     (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn) (L : List (Inc Msg)) : Prop where
   last : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc
   saved : SavedEst row L
+  orphan_deadline : OrphanDeadlineRead L row
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -494,7 +495,8 @@ theorem SavedEst.twRecords {row : conn.Conn Bf Rn} {L pre : List (Inc Msg)} {pre
 
 theorem LastRecords.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : ¬ HasFourTuple row.state) : LastRecords lwE row L :=
-  ⟨fun _ _ => rowRecords_of_not_four h, SavedEst.of_not_four h⟩
+  ⟨fun _ _ => rowRecords_of_not_four h, SavedEst.of_not_four h,
+    OrphanDeadlineRead.of_noClosingTimer (Or.inl (fun state => h (by rw [state]; trivial)))⟩
 
 theorem LastRecords.of_closed {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : row.state = .Closed) : LastRecords lwE row L :=
@@ -510,28 +512,32 @@ theorem LastRecords.snoc_last {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {i
   h.last inc (by simp)
 
 theorem LastRecords.snoc {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (h : RowRecords lwE row inc) (saved : SavedEst row (init ++ [inc])) :
+    (h : RowRecords lwE row inc) (saved : SavedEst row (init ++ [inc]))
+    (arming : row.orphaned = true → row.state = .FinWait2 → OrphanDeadlineMatches row inc) :
     LastRecords lwE row (init ++ [inc]) := by
-  refine ⟨fun inc0 last => ?_, saved⟩
-  simp at last
-  subst last
-  exact h
+  have same (inc0 : Inc Msg) (last : (init ++ [inc]).getLast? = some inc0) : inc = inc0 :=
+    Option.some.inj (by simpa using last)
+  exact ⟨fun inc0 last => same inc0 last ▸ h, saved, fun inc0 last => same inc0 last ▸ arming⟩
 
 /-- **The kit for a step that replaces the record's last log.** The row records
 against the new last log come from the old ones (`hnew`); the saved estimator
 carries over when the step keeps what it reads (`kept`). -/
 theorem LastRecords.of_snoc {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)}
     {inc inc' : Inc Msg} (h : LastRecords lwE row (init ++ [inc])) (kept : ReopenKept row row')
-    (hnew : RowRecords lwE row inc → RowRecords lwE row' inc') :
+    (hnew : RowRecords lwE row inc → RowRecords lwE row' inc')
+    (arming : OrphanDeadlineStep row row' inc inc') :
     LastRecords lwE row' (init ++ [inc']) :=
-  LastRecords.snoc (hnew h.snoc_last) (h.saved.of_snoc kept)
+  LastRecords.snoc (hnew h.snoc_last) (h.saved.of_snoc kept) (arming (h.orphan_deadline inc (by simp)))
 
 /-- **The kit for a step that keeps the record.** -/
 theorem LastRecords.of_kept {row row' : conn.Conn Bf Rn} {L : List (Inc Msg)}
     (h : LastRecords lwE row L) (kept : ReopenKept row row')
-    (hnew : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc → RowRecords lwE row' inc) :
+    (hnew : ∀ inc, L.getLast? = some inc → RowRecords lwE row inc → RowRecords lwE row' inc)
+    (arming : OrphanDeadlineRead L row → OrphanDeadlineRead L row' := by
+      intro read
+      exact read.of_frame rfl rfl rfl rfl) :
     LastRecords lwE row' L :=
-  ⟨fun inc last => hnew inc last (h.last inc last), h.saved.of_kept kept⟩
+  ⟨fun inc last => hnew inc last (h.last inc last), h.saved.of_kept kept, arming h.orphan_deadline⟩
 
 end
 
@@ -542,13 +548,15 @@ theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hold : RecordsInv laws s cs) (hnew : RowRecords (runsLaw laws) row' inc2)
-    (kept : ReopenKept row row') : RecordsInv laws s' cs' := by
+    (kept : ReopenKept row row')
+    (arming : OrphanDeadlineStep row row' inc inc2) :
+    RecordsInv laws s' cs' := by
   intro i r0 slot
   rcases TcpLayerTopFrameHost.slot_after H i r0 slot with ⟨rfl, rfl⟩ | ⟨hi, before⟩
   · have old := hold _ row H.slot
     rw [H.cs_nm] at old
     rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm]
-    exact LastRecords.snoc hnew (old.saved.of_snoc kept)
+    exact old.of_snoc kept (fun _ => hnew) arming
   · rw [H.cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
     exact hold i r0 before
 

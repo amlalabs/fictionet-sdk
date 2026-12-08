@@ -87,6 +87,7 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   tos : c'.tos = c.tos
   hop_limit : c'.hop_limit = c.hop_limit
   settings : c'.settings = c.settings
+  orphaned : c'.orphaned = c.orphaned
   has_rx_ack_window : c'.has_rx_ack_window = true
   last_rx_ack_window : c'.last_rx_ack_window = sg.window
   /-- No negative-advice reply is raised or cleared by the ACK. -/

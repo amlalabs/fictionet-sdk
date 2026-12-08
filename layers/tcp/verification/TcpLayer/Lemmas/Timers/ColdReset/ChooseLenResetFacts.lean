@@ -252,7 +252,6 @@ private theorem offer_some_reset_readback
       Slice.index_usize ((owedLaw laws).view s1.owed) s1.owed_start = ok head ∧
       len = owedHdrLen head := by
   simp only [TcpEffect.Tcp.offer_eq] at h
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read] at h
   obtain ⟨o0, back0, _, hmut0⟩ := laws.rows.1 s.rows at_
   rw [hmut0, bind_ok] at h
   simp only [uncurry_apply_pair] at h

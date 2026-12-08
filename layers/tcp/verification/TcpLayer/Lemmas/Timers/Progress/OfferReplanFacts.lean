@@ -321,7 +321,6 @@ theorem offer_of_active_wake
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) =
       Tcp.offer_after_tick mem { s with rows := back (some row) } i (TcpLayerStepClock.clockAt now) (effNow s now) := by
   simp only [TcpEffect.Tcp.offer_eq]
-  simp only [TcpLayerTier1.offer_time_wait_read, bind_ok, TcpLayerTier1.offer_wake_active_read]
   rw [read, bind_ok]
   simp only [uncurry_apply_pair, active, ↓reduceIte,
     offer_effective_clock, bind_ok, reached]
@@ -336,17 +335,17 @@ theorem offer_of_due
       Tcp.offer_after_tick mem { s with rows := back (some row) } i (TcpLayerStepClock.clockAt now) (effNow s now) :=
   offer_of_active_wake mem now read due.1 (TcpLayerTier1.offerWakeActive_of_finite due.2)
 
-/-- A reached offer wake is finite or the exact TIME-WAIT deadline. -/
+/-- A reached offer wake is finite or an exact closing deadline. -/
 theorem offerWakeDue_cases {B E : Type} {row : conn.Conn B E} {now : U64}
     (reached : row.timers.wake.val ≤ now.val) (active : TcpLayerTier1.offerWakeActive row = true) :
     (row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val) ∨
-      (row.state = .TimeWait ∧ now = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
+      (now = seq.FAR ∧ row.incarnation.tw_at_far = true) := by
   by_cases finite : row.timers.wake.val < seq.FAR.val
   · exact Or.inl ⟨reached, finite⟩
-  · rcases TcpLayerTier1.offerWakeActive_iff.mp active with finite' | ⟨state, atFar⟩
+  · rcases TcpLayerTier1.offerWakeActive_iff.mp active with finite' | ⟨_, atFar⟩
     · exact (finite finite').elim
     · have bound := TcpLayerTopTimersTickRow.u64_val_le_far now
-      exact Or.inr ⟨state, UScalar.eq_of_val_eq (by omega), atFar⟩
+      exact Or.inr ⟨UScalar.eq_of_val_eq (by omega), atFar⟩
 
 /-- With a present row, the tick path replaces the input clock by its actual effective clock. -/
 theorem offer_after_tick_clock_update

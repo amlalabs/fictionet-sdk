@@ -59,6 +59,7 @@ def swapCallsEv {M : Type} (a b : Nat) : CallsEv M → CallsEv M
   | .queueReport nm t r => .queueReport (swapId a b nm) t r
   | .negativeAdvice nm pair t => .negativeAdvice (swapId a b nm) pair t
   | .pullReport t nm r => .pullReport t (swapId a b nm) r
+  | .release t nm startsClose => .release t (swapId a b nm) startsClose
   | .localSetting t nm => .localSetting t (swapId a b nm)
   | .clockTick t => .clockTick t
   | .upperRefusal t => .upperRefusal t
@@ -82,6 +83,7 @@ theorem toHostLog_map_swapCallsEv {M : Type} (a b : Nat) (l : List (CallsEv M)) 
   | nil => rfl
   | cons e rest ih =>
     cases e <;> simp [swapCallsEv, toHostLog, swapHostEv, ih]
+    case release _ _ startsClose => cases startsClose <;> simp [swapHostEv]
 
 theorem noDeferredReply_swapHostEv {M : Type} (a b : Nat) (e : HostEv M) :
     noDeferredReply (swapHostEv a b e) = noDeferredReply e := by
@@ -312,7 +314,7 @@ theorem swapCallsEv_own {Secret M : Type}
   | unmatchedPath _ _ _ _ _ => cases hb
   | abortOwe _ _ _ _ _ => cases ha
   | hostRefused _ _ _ => cases ha
-  | localSetting _ _ => cases ha
+  | localSetting _ _ | release _ _ _ => cases ha
   | clockTick _ => exact ⟨rfl, rfl⟩
   | upperRefusal _ => cases ha
 
@@ -405,7 +407,7 @@ theorem own_hostEv_of_own_tail {Secret M : Type}
     | unmatchedPath _ _ _ _ _ => cases he_own.1
     | abortOwe _ _ _ _ _ => cases he_own.2
     | hostRefused _ _ _ => cases he_own.2
-    | localSetting _ _ => cases he_own.2
+    | localSetting _ _ | release _ _ _ => cases he_own.2
     | upperRefusal _ => cases he_own.2
 
 theorem own_hostEv_no_user {M : Type} {nm : Nat} {x : Tagged M} {t : Nat} {c : UserCall}

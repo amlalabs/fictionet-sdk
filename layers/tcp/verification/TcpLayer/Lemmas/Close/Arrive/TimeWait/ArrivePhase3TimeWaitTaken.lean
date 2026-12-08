@@ -615,7 +615,7 @@ private theorem finish_tw_stay
         · exact hNb.time_wait_exact j r' c0 hact0 htw'
       time_wait_only := fun j r' hsl' hne_tw => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
-        · exact absurd hstay.state hne_tw
+        · exact absurd hstay.state hne_tw.1
         · exact hNb.time_wait_only j r' hsl0 hne_tw
       user_timeout_valid := fun j r' hsl' hne_ut => by
         rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨_, hsl0⟩
