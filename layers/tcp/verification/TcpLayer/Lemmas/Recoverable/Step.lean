@@ -42,6 +42,65 @@ def csSnoc (cs : Nat → List (Inc Message)) (nm : Nat) (pre : List (Inc Message
     (e : Ev Message) : Nat → List (Inc Message) :=
   fun n => if n = nm then pre ++ [extendLast c e] else cs n
 
+theorem current_key_csSnoc_prefix {L : List (HostEv Message)}
+    {cs : Nat → List (Inc Message)} {nm : Nat} {pre : List (Inc Message)} {c : Inc Message}
+    (records : cs nm = pre ++ [c])
+    (length : (subLog nm L).length = total pre + c.own.length)
+    (ev : Ev Message) (i n : Nat) :
+    (current (csSnoc cs nm pre c ev n) (subLog n (L.take i)).length).map key =
+      (current (cs n) (subLog n (L.take i)).length).map key := by
+  by_cases named : n = nm
+  · subst n
+    rw [records]
+    simp only [csSnoc, ↓reduceIte]
+    apply current_key_extend
+    rw [← length]
+    exact subLog_take_length_le nm L i
+  · simp only [csSnoc, ite_eq_right named]
+
+/-- Attach a log extended without an arrival to the updated host readings. -/
+theorem incOk_snoc_no_receive {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (reads : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (named : nm ∈ names L)
+    {pre : List (Inc Message)} {c : Inc Message} (records : cs nm = pre ++ [c])
+    (x : Tagged Message) (noReceive : ∀ r m, Entry.received r m ∉ entries [x.ev])
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
+    (ordinary : ∀ t, x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (before : (extendLast c x.ev).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
+    (extendLast c x.ev).Ok cfgOf secret tolPpm cfg
+      (hostStaleOffer (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev))
+      (hostHandedOff (L ++ [.conn nm x]) (csSnoc cs nm pre c x.ev) nm (extendLast c x.ev)) := by
+  let cs' := csSnoc cs nm pre c x.ev
+  have recordReads := reads.1 nm named
+  have length : (subLog nm L).length = total pre + c.own.length := by
+    have flattened := congrArg List.length recordReads.ownEvents
+    rw [records] at flattened
+    simpa [total] using flattened
+  have currentFrame := current_key_csSnoc_prefix records length x.ev
+  have recordFrame (i n : Nat) : recordAt cs' (L.take i) n = recordAt cs (L.take i) n :=
+    stateOf_congr (currentFrame i n)
+  have records' : cs' nm = pre ++ [extendLast c x.ev] := by simp [cs', csSnoc]
+  have ordinarySuffix : ∀ n y t, HostEv.conn n y ∈ [HostEv.conn nm x] →
+      y.ev ≠ .entry (.wire (.closed t .handOff)) := by
+    intro n y t member
+    obtain rfl := (HostEv.conn.inj (List.mem_singleton.mp member)).2
+    exact ordinary t
+  have handed := incOk_replace_handedOff_extendLast (suf := [HostEv.conn nm x])
+    (tail := [x.ev]) (tail' := []) records records' (by simp) recordReads.ownEvents
+    rfl rfl rfl rfl recordReads.incOk before complete ordinarySuffix
+    (fun i n _ _ _ _ _ => handoffRead_eq_of_current_key (currentFrame i n))
+    (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
+  obtain ⟨net, networkRead, events, trace⟩ := handed
+  have timestamp := timestampOfferOkWith_extendLast_no_recv (suf := [HostEv.conn nm x])
+    records records' recordReads.ownEvents rfl rfl rfl rfl noReceive
+    (fun d member => by
+      obtain ⟨_, _, _, oldTrace⟩ := recordReads.incOk d member
+      exact oldTrace.timestampOfferOk)
+    (fun i _ n _ => ⟨congrArg (·.listening) (recordFrame i n),
+      tsForNewAt_eq_of_current_key (currentFrame i n)⟩)
+    trace.timestampOfferOk
+  exact ⟨net, networkRead, events, trace.replace_timestampOfferOk timestamp⟩
+
 theorem tagOk_close (p : Pair Address) (t : Nat) (cause : CloseCause) :
     TagOk p (closeTag (Message := Message) t cause) := by
   unfold TagOk Fits
@@ -97,28 +156,9 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
     simp only [List.length_map] at this
     rw [this]
     simp [total]
-  -- records held at prefixes of `L` are the same under `cs'`
-  have hrecAt : ∀ i n, recordAt cs' (L.take i) n = recordAt cs (L.take i) n := by
-    intro i n
-    unfold recordAt
-    by_cases hn : n = nm
-    · subst hn
-      rw [hcs'nm, hcs]
-      apply stateOf_congr
-      apply current_key_extend
-      have := subLog_take_length_le n L i
-      omega
-    · rw [hcs'ne n hn]
-  have hcurr : ∀ i n, (current (cs' n) (subLog n (L.take i)).length).map key =
-      (current (cs n) (subLog n (L.take i)).length).map key := by
-    intro i n
-    by_cases hn : n = nm
-    · subst hn
-      rw [hcs'nm, hcs]
-      apply current_key_extend
-      have := subLog_take_length_le n L i
-      omega
-    · rw [hcs'ne n hn]
+  have hcurr := current_key_csSnoc_prefix hcs hlen x.ev
+  have hrecAt (i n : Nat) : recordAt cs' (L.take i) n = recordAt cs (L.take i) n :=
+    stateOf_congr (hcurr i n)
   have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
     fun i n => tsForNewAt_eq_of_current_key (hcurr i n)
   have ordinarySuffix : ∀ n y u, HostEv.conn n y ∈ [HostEv.conn nm x] →

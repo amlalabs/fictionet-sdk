@@ -411,6 +411,21 @@ def RecReads {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) 
   (∀ k x, log[k]? = some x → ∃ c, incAt cs k = some c ∧ TagOk c.pair x) ∧
   ∀ c ∈ cs, c.Ok cfgOf secret tolPpm cfg (staleOffer c) (handedOff c)
 
+theorem RecReads.ownEvents {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)} {cs : List (Inc Message)}
+    {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff) :
+    log.map Tagged.ev = (cs.map fun c => c.own).flatten :=
+  reads.2.2.2.2.2.1
+
+theorem RecReads.incOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {log : List (Tagged Message)} {cs : List (Inc Message)}
+    {staleOffer : Inc Message → Nat → List (Option Bool)} {handedOff : Inc Message → Bool}
+    (reads : RecReads cfgOf secret tolPpm cfg log cs staleOffer handedOff)
+    (c : Inc Message) (member : c ∈ cs) :
+    c.Ok cfgOf secret tolPpm cfg (staleOffer c) (handedOff c) :=
+  reads.2.2.2.2.2.2.2.2 c member
+
 /-- `P` holds of every log not superseded, as `AllLive`. -/
 def IncLive (P : Inc Message → Prop) : List (Inc Message) → Prop
   | [] => True
