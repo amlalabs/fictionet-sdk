@@ -78,7 +78,7 @@ theorem incOk_snoc_no_receive {L : List (HostEv Message)} {cs : Nat → List (In
     simpa [total] using flattened
   have currentFrame := current_key_csSnoc_prefix records length x.ev
   have recordFrame (i n : Nat) : recordAt cs' (L.take i) n = recordAt cs (L.take i) n :=
-    stateOf_congr (currentFrame i n)
+    stateOf_congr (awaitsAt n (L.take i)) (currentFrame i n)
   have records' : cs' nm = pre ++ [extendLast c x.ev] := by simp [cs', csSnoc]
   have ordinarySuffix : ∀ n y t, HostEv.conn n y ∈ [HostEv.conn nm x] →
       y.ev ≠ .entry (.wire (.closed t .handOff)) := by
@@ -158,7 +158,7 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
     simp [total]
   have hcurr := current_key_csSnoc_prefix hcs hlen x.ev
   have hrecAt (i n : Nat) : recordAt cs' (L.take i) n = recordAt cs (L.take i) n :=
-    stateOf_congr (hcurr i n)
+    stateOf_congr (awaitsAt n (L.take i)) (hcurr i n)
   have htsAt : ∀ i n, tsForNewAt cs' (L.take i) n = tsForNewAt cs (L.take i) n :=
     fun i n => tsForNewAt_eq_of_current_key (hcurr i n)
   have ordinarySuffix : ∀ n y u, HostEv.conn n y ∈ [HostEv.conn nm x] →
