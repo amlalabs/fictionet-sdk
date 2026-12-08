@@ -1186,7 +1186,8 @@ theorem endpointTraceUntimed_and_noPending_est_rx
       rw [estBurst_eq_cons, show tr ++ Entry.received x m :: estTail M x.t rtt cg urg =
         (tr ++ [.received x m]) ++ estTail M x.t rtt cg urg by simp]
       exact property_append_of_snoc (P := fun q => TimestampOfferOk a q reopened ∧
-          ChallengeThrottleOk (cfgOf secret) cfg a q ∧ IsnClockDrivenOk net (cfgOf secret) a q reopened ∧
+          ChallengeThrottleOk (cfgOf secret) cfg a q ∧
+          IsnClockDrivenOkWith false net (cfgOf secret) a q reopened ∧
           OrphanCloseOk cfg a q)
         ⟨receivedOffer, receivedThrottle, receivedIsn, hIsn.2.snoc (fun _ same => nomatch same)⟩ (fun _ e member prior => by
           have reaction := estTail_all_reaction x.t rtt cg urg e member

@@ -2404,7 +2404,7 @@ theorem witness_arrive_open_with :
   have htwf : arrive.Conn.time_wait_syn_freshness asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR true =
       ok none := by
     rw [TcpLayerTier1.time_wait_syn_freshness_rfc]
-    decide +kernel
+    simp [TcpLayerTier1.timeWaitSynScope, ecnAgreedRow, row]
   have hpaws : arrive.Conn.paws_rejects asRef asMut asRefRuns asMutRuns ecnAgreedRow noAckSegR = ok false := by
     rw [TcpEffect.paws_rejects_eq, TcpLayerArrive.paws_rejects_fields_eq]; simp [ecnAgreedRow, row]
   obtain ⟨L, hL, hLv⟩ := TcpLayerAcceptable.ok_of_spec
