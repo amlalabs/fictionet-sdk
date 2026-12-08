@@ -490,7 +490,7 @@ theorem rowsInv_after
       apply TcpLayerTopRecoverable.hostHandedOff_append_extend_last
         H.cs_nm H.cs'_nm oldLast newLast H.carried_eq H.agreed_eq H.pair_eq ownAppend currentFrame recordFrame
       exact hRows.handoff_recipient at_ row inc (active_before H live) ((stillReopen rowLive) ▸ reopen)
-    · have same := H.cs'_other _ (other_id_ne _ _ different)
+    · have same := H.cs'_other (slotRecordId j r) (other_id_ne j r different)
       rw [hostHandedOff_append_same same hRows.handOffs_complete ordinary
         (fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n))
         (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
@@ -528,7 +528,7 @@ theorem rowsInv_after
         intro missing
         rw [← List.append_assoc] at missing
         exact ih (TcpProtoSpec.SendStream.iss_none_before missing)
-    · rw [H.cs'_other _ (other_id_ne _ _ different)] at chosen
+    · rw [H.cs'_other (slotRecordId j r) (other_id_ne j r different)] at chosen
       exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
   refine hRows.keep (gen := H.host_generation) (complete := complete) (recipient := recipient) (floor := floor) (fun _ _ hnm => (names_after H _).mp hnm)
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := hreop_clean',
