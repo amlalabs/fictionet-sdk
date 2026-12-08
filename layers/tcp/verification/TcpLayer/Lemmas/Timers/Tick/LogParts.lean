@@ -126,8 +126,8 @@ theorem rmi_append_conns
         have hsub : subLog n (toHostLog (l ++ es)) = subLog n (toHostLog l) := by
           rw [hL]; exact subLog_append_conns_ne (hlisten hlis) _ _
         exact ⟨h1, h2, h3, by rw [haw]; exact h4, h5, by rw [hsub]; exact h6⟩
-      syn_recv_listen_carried := fun h1 h2 h3 => by
-        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2 h3
+      syn_recv_listen_carried := fun h1 h2 => by
+        obtain ⟨c1, c2, c3, c4, c5, c6⟩ := hm.syn_recv_listen_carried h1 h2
         exact ⟨c1, c2, c3, c4, by rw [haw]; exact c5, c6⟩ }
 
 /-- Back from the grown log: own events at a time no earlier than the log's latest

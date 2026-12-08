@@ -293,9 +293,9 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnft : ¬ HasFourTuple ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }).state := id
-  have hproto := listenNext_proto hm hst hop htw x m
+  have hproto := listenNext_proto hm hst hop x m
   have hnres : inc.start.isResumed = false := hm.syn_recv_not_resumed hst
-  have hf := hm.syn_recv_listen_carried hst hop htw
+  have hf := hm.syn_recv_listen_carried hst hop
   dsimp only at hf
   obtain ⟨hnreop, _, _, hprojlc, haw_l, hall, _⟩ := hf
   have hawait : awaitsAt nm (toHostLog (l ++ [endEv nm inc.pair x m])) =
@@ -336,9 +336,9 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     { slot := hslot, syn_recv := hst, cs_nm := hcs_nm, match0 := hm, act := hact, xt := hxt,
       fits := hfits, dispatch := hdispatch, inc1_ok := hinc1_ok,
       inc1_closed := hinc1_closed, inc1_syns_ws := hinc1_syns,
-      d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop htw x m,
+      d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop x m,
       follows := follows_listenNext _ x m hact,
-      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop htw hnet x m rfl hv0
+      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop hnet x m rfl hv0
         hloc,
       reopens := ?_, d_clean := ?_, d_syns_ws := ?_, to_end := fun _ => rfl,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,

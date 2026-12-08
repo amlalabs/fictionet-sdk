@@ -306,7 +306,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
       obtain ⟨_, _, saved, _, _, found, _, _⟩ := hold.reopen_saved_sync inc
         ⟨(by rw [hst]; exact fun h0 => by cases h0), hlast, hm⟩ hf
       exact absurd ⟨hf, by rw [found]; rfl⟩ hnotw
-  have hlc := hm.syn_recv_listen_carried hst hop htw
+  have hlc := hm.syn_recv_listen_carried hst hop
   dsimp only at hlc
   obtain ⟨hnreop, hlistens, _, hprojlc, haw_l, _, _⟩ := hlc
   have huna_iss : row.send.una = row.send.iss := (hold.syn_una_iss_sync hft).1 (Or.inr hst)

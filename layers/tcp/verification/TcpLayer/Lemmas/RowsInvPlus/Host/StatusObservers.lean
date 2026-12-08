@@ -252,9 +252,9 @@ theorem rmi_snoc_status_or_setting
         exact hrm.syn_sent_syns (hst ▸ hss) s0 hs0
   case syn_recv_listen_carried =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_recv_listen_carried
-    exact fun hsr hop' hftw => by
+    exact fun hsr hop' => by
         have hsr0 : row.state = .SynReceived := hst ▸ hsr
-        obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hrm.syn_recv_listen_carried hsr0 (hpres.opened ▸ hop') (hpres.reopen ▸ hftw)
+        obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hrm.syn_recv_listen_carried hsr0 (hpres.opened ▸ hop')
         have haw' : awaitsAt nm (toHostLog (l ++ [ev])) =
             some ⟨boundToAddr row'.bound, UInt16.ofNat row'.ends.local_port.val, none⟩ := by
           rw [haw, hpres.bound, hpres.ends]; exact b5

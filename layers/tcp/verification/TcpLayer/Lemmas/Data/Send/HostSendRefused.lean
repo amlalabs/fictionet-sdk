@@ -263,7 +263,7 @@ theorem host_send_live_refused
           · rfl
     case syn_recv_listen_carried =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .syn_recv_listen_carried
-      exact fun hsr hop hftw => by
+      exact fun hsr hop => by
         have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
           rw [entries_snoc_entry, proj_snoc_dataUser _ hent_du]
           show phase last.agreed last.proto ≠ .start
@@ -274,7 +274,7 @@ theorem host_send_live_refused
         rw [show last'.agreed = last.agreed from rfl, hlc, hto_snoc,
           awaitsAt_snoc_nonOpen (tcpNameId nm) (tcpNameId nm) (toHostLog l)
             ⟨none, none, .entry ent⟩ rfl]
-        exact hmatch0.syn_recv_listen_carried hsr hop hftw
+        exact hmatch0.syn_recv_listen_carried hsr hop
     case rx_urgent_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .rx_urgent_sync
       exact fun hft hne hnf => by

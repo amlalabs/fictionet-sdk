@@ -151,7 +151,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     intro hs; exact absurd (hstate ▸ hs) hnot_lis
   case syn_recv_listen_carried =>
     dsimp only [Fld.holds, appendOwn_agreed, appendOwn_start]
-    intro hsr hop hftw
+    intro hsr hop
     have hsr0 : row.state = .SynReceived := hstate ▸ hsr
     have hph_snoc : phase inc.agreed (proj (entries (inc.log ++ [.entry (.received x m)]))) ≠ .start := by
       rw [entries_snoc_entry, proj_snoc_received, phase_snoc_nonProcess _ _ _ hne]

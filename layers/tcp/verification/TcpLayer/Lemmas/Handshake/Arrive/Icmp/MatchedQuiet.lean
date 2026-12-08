@@ -372,7 +372,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       exact fun hlis => by rw [hlis] at hft; exact False.elim hft
     case syn_recv_listen_carried =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_recv_listen_carried
-      exact fun hsr hop hftw => by
+      exact fun hsr hop => by
         have hph_ne : phase inc.agreed (proj (entries inc.log)) ≠ .start := by
           show phase inc.agreed inc.proto ≠ .start
           have hsr0 : row.state = .SynReceived := hsr
@@ -382,7 +382,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
           rw [← List.append_assoc]
           exact listenCarried_snoc_icmp_of_ne_start inc.agreed inc.log t ie hph_ne
         dsimp only; rw [hlc_eq, haw_eq]
-        exact hrm.syn_recv_listen_carried hsr hop hftw
+        exact hrm.syn_recv_listen_carried hsr hop
     case cong_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .cong_sync
       exact fun hft0 hest => by
@@ -492,9 +492,9 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq]; exact a4, a5, by rw [hsub_ne n hne]; exact a6⟩
-      syn_recv_listen_carried := fun received passive restored => by
+      syn_recv_listen_carried := fun received passive => by
         rw [haw_eq]
-        exact hm.syn_recv_listen_carried received passive restored }
+        exact hm.syn_recv_listen_carried received passive }
   have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
@@ -502,8 +502,8 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq] at a4; exact a4, a5, by rw [hsub_ne n hne] at a6; exact a6⟩
-      syn_recv_listen_carried := fun received passive restored => by
-        have carried := hm.syn_recv_listen_carried received passive restored
+      syn_recv_listen_carried := fun received passive => by
+        have carried := hm.syn_recv_listen_carried received passive
         rw [haw_eq] at carried
         exact carried }
   have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by

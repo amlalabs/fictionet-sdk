@@ -599,9 +599,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           exact h4
         · rw [hthl, subLog_snoc_non_conn nm (toHostLog l) he hnc]
           exact h6
-      syn_recv_listen_carried := fun h1 h2 h3 => by
+      syn_recv_listen_carried := fun h1 h2 => by
         rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc]
-        exact hrm.syn_recv_listen_carried h1 h2 h3 }
+        exact hrm.syn_recv_listen_carried h1 h2 }
   have hrow_match_mpr : ∀ nm row inc,
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := fun nm row inc hrm =>
@@ -614,8 +614,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           exact h4
         · rw [hthl, subLog_snoc_non_conn nm (toHostLog l) he hnc] at h6
           exact h6
-      syn_recv_listen_carried := fun h1 h2 h3 => by
-        have h := hrm.syn_recv_listen_carried h1 h2 h3
+      syn_recv_listen_carried := fun h1 h2 => by
+        have h := hrm.syn_recv_listen_carried h1 h2
         rw [hthl, awaitsAt_snoc_non_conn nm (toHostLog l) he hnc] at h
         exact h }
   have hact_mp : ∀ i row inc, ActiveRowInc mem laws s' cs (l ++ [.host he]) i row inc →

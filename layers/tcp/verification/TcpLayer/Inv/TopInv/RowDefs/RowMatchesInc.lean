@@ -68,7 +68,6 @@ structure RowMatchesInc {Bf Rn : Type}
   syn_recv_reopen_log : row.state = .SynReceived → reopenedLog inc.proto = false
   syn_recv_not_resumed : row.state = .SynReceived → inc.start.isResumed = false
   syn_recv_listen_carried : row.state = .SynReceived → row.opened = conn.Opened.Passive →
-    row.reopen.from_tw = false →
     let lc := listenCarried inc.agreed inc.log
     inc.start ≠ .reopened ∧
     listens lc = true ∧

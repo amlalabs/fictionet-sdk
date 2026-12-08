@@ -216,15 +216,15 @@ theorem tcpTopRel_snoc_hostRefused_with
         in_names := by have h1 := hm.in_names; rw [hto_eq] at h1; exact h1
         listen_sync := fun hst => by
           have h1 := hm.listen_sync hst; rw [hto_eq] at h1; exact h1
-        syn_recv_listen_carried := fun hst hop htw => by
-          simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop htw }
+        syn_recv_listen_carried := fun hst hop => by
+          simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop }
     · intro hm
       exact { hm with
         in_names := by rw [hto_eq]; exact hm.in_names
         listen_sync := fun hst => by
           have h1 := hm.listen_sync hst; rw [hto_eq]; exact h1
-        syn_recv_listen_carried := fun hst hop htw => by
-          simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop htw }
+        syn_recv_listen_carried := fun hst hop => by
+          simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop }
   have hact_iff : ∀ i row' inc, ActiveRowInc mem laws s' cs (l ++ [ev]) i row' inc ↔
       ActiveRowInc mem laws s cs l i row' inc := by
     intro i row' inc
@@ -247,8 +247,8 @@ theorem tcpTopRel_snoc_hostRefused_with
           { hm with
             in_names := by have h1 := hm.in_names; rw [hto_eq] at h1; exact h1
             listen_sync := fun hst => by have h1 := hm.listen_sync hst; rw [hto_eq] at h1; exact h1
-            syn_recv_listen_carried := fun hst hop htw => by
-              simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop htw }⟩
+            syn_recv_listen_carried := fun hst hop => by
+              simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop }⟩
       · exact absurd hcl0 hne
     · rintro ⟨i, row, hs, hne, hnm, hm⟩
       rcases hslot_fwd i row hs with hs' | ⟨hcl0, _⟩
@@ -256,8 +256,8 @@ theorem tcpTopRel_snoc_hostRefused_with
           { hm with
             in_names := by rw [hto_eq]; exact hm.in_names
             listen_sync := fun hst => by have h1 := hm.listen_sync hst; rw [hto_eq]; exact h1
-            syn_recv_listen_carried := fun hst hop htw => by
-              simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop htw }⟩
+            syn_recv_listen_carried := fun hst hop => by
+              simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop }⟩
       · exact absurd hcl0 hne
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs := by

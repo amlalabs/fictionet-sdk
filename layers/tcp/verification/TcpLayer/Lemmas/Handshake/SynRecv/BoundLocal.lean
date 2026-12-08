@@ -105,7 +105,7 @@ theorem bound_local {Bf Rn : Type}
     (hopen : OpenOk net tr) :
     ∀ a, boundToAddr row.bound = some a → net.localAddress = a := by
   intro a ha
-  have hf := hm.syn_recv_listen_carried hst hop htw
+  have hf := hm.syn_recv_listen_carried hst hop
   dsimp only at hf
   obtain ⟨-, hlis, -, -, -, hall, -⟩ := hf
   have hls := hlis

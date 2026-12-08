@@ -352,7 +352,7 @@ theorem receive_taken
         exact hmatch0.syn_sent_syns (hr_state ▸ hs)
     case syn_recv_listen_carried =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row1 last' .syn_recv_listen_carried
-      exact fun hs passive fromTw => by
+      exact fun hs passive => by
         have phaseNotStart : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
           rw [entries_snoc_entry, proj_snoc_dataUser _ hent_du]
           show phase last.agreed last.proto ≠ .start
@@ -365,7 +365,6 @@ theorem receive_taken
           awaitsAt_snoc_nonOpen (tcpNameId nm) (tcpNameId nm) (toHostLog l) _ rfl]
         exact hmatch0.syn_recv_listen_carried (hr_state ▸ hs)
           (by rw [← show row1.opened = row.opened from by rw [hrow'_eq]]; exact passive)
-          (by rw [← show row1.reopen = row.reopen from by rw [hrow'_eq]]; exact fromTw)
     case rx_urgent_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row1 last' .rx_urgent_sync
       exact fun hft hne hfin => by

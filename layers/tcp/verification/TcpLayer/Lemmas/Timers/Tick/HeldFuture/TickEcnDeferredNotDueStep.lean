@@ -317,7 +317,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
     change row.state = .Listen at listens
     simp [listens, HasFourTuple] at four
   case syn_recv_listen_carried =>
-    intro sr hs hr
+    intro sr hs
     change row.state = .SynReceived at sr
     have started : phase inc.agreed inc.proto ≠ .start := by
       rw [hrm.phase_eq]
@@ -333,7 +333,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
       exact TcpLayerTopRecoverable.awaitsAt_snoc nm nm
         ⟨some inc.pair, none, .entry release⟩ (toHostLog l) rfl
     rw [carried, awaits]
-    exact hrm.syn_recv_listen_carried sr hs hr
+    exact hrm.syn_recv_listen_carried sr hs
   case cubic_sync =>
     intro _ _ active
     have old := hrm.cubic_sync four notTimeWait active

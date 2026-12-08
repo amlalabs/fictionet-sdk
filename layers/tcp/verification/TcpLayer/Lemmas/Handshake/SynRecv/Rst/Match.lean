@@ -210,7 +210,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     cases h
   case syn_recv_listen_carried =>
     dsimp only [Fld.holds, appendOwn_agreed, appendOwn_start]
-    intro hsr hop hftw
+    intro hsr hop
     have hph1 : phase inc.agreed (proj (entries (inc.log ++ [.entry (.received x m)]))) ≠ .start := by
       rw [entries_snoc_entry, proj_snoc_received, phase_snoc_nonProcess _ _ _ hne]
       show phase inc.agreed inc.proto ≠ .start
@@ -230,7 +230,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     have hawait := hk .awaits (by simp)
     simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf] at hawait
     rw [hlc, hawait]
-    exact hm.syn_recv_listen_carried hsr hop hftw
+    exact hm.syn_recv_listen_carried hsr hop
   case cubic_sync =>
     intro _ _ active
     have established := (hm.cubic_sync hft hntw active).1

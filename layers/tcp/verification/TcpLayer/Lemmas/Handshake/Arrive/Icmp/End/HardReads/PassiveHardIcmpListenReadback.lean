@@ -279,7 +279,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
   have ⟨_, _, last, matched⟩ := active
   obtain ⟨init, oldRecords⟩ := List.getLast?_eq_some_iff.mp last
   obtain ⟨noReopen, listens, _, projListen, awaits, _, _⟩ :=
-    matched.syn_recv_listen_carried state opened noRestore
+    matched.syn_recv_listen_carried state opened
   have phaseOpen : phase inc.agreed inc.proto = .synReceived := by
     rw [matched.phase_eq]
     unfold rowPhase
@@ -590,8 +590,7 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
       exact ⟨ack, TcpLayerTopHandshakeArriveIcmp.finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls
         closedTrace.1.2.2.2.2.1 terminal ack⟩
   · refine ⟨fun y m h => clean inc oldMember y m h, fun _ => ?_, fun h => closedConsistent h⟩
-    have previous := (matched.syn_recv_listen_carried state opened
-      (passive_hard_icmp_not_reopened reads rows active opened)).2.2.2.1
+    have previous := (matched.syn_recv_listen_carried state opened).2.2.2.1
     have preserved : listenCarried cE.agreed cE.log = listenCarried inc.agreed inc.log := by
       rw [show cE.log = inc.log ++ es.map Ev.entry from TcpLayerTopTimersTickReads.extendMany_log _ _]
       apply TcpLayerTopTimersTickReturnListenLog.listenCarried_append_entries _ _ _ phaseOpen
@@ -804,7 +803,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       TcpLayerTopDataRfc.proj_append]
     change inc.proto ++ proj (passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)) = _
     cases reported <;> cases passiveHardIcmpAbandon row <;> rfl
-  obtain ⟨_, _, _, listenProto, _, _, _⟩ := matched.syn_recv_listen_carried state opened noRestore
+  obtain ⟨_, _, _, listenProto, _, _, _⟩ := matched.syn_recv_listen_carried state opened
   have emptyProto : d.proto = [] := by
     show proj (entries (listenCarried inc.agreed inc.log ++ [])) = []
     rw [List.append_nil]
@@ -895,7 +894,7 @@ theorem passive_hard_icmp_listen_readback {M B E W O : Type}
   intro nm reported logs noted listener
   have matched := active.2.2.2
   have noRestore := passive_hard_icmp_not_reopened reads rows active opened
-  obtain ⟨_, _, _, _, oldAwait, _, _⟩ := matched.syn_recv_listen_carried state opened noRestore
+  obtain ⟨_, _, _, _, oldAwait, _, _⟩ := matched.syn_recv_listen_carried state opened
   obtain ⟨host, _, _, noOpen, _, _, _, _⟩ :=
     passive_hard_icmp_call_frame nm s.clock.val inc.pair ie reported (passiveHardIcmpAbandon row)
   have named : nm ∈ names (toHostLog (l ++ logs)) := by

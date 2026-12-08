@@ -227,8 +227,8 @@ theorem step_status_or_setting_conn_plus
       listen_sync := fun hl => by
         obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hm.listen_sync hl
         exact ⟨h1, h2, h3, by rw [haw_eq]; exact h4, h5, by rw [hthl, TcpLayerTopHandshakeHostLog.subLog_snoc_ne (Ne.symm hne)]; exact h6⟩
-      syn_recv_listen_carried := fun hsr hop hftw => by
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hm.syn_recv_listen_carried hsr hop hftw
+      syn_recv_listen_carried := fun hsr hop => by
+        obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨h1, h2, h3, h4, by rw [haw_eq]; exact h5, h6, h7⟩ }
   have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
@@ -237,8 +237,8 @@ theorem step_status_or_setting_conn_plus
       listen_sync := fun hl => by
         obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hm.listen_sync hl
         exact ⟨h1, h2, h3, by rw [haw_eq] at h4; exact h4, h5, by rw [hthl, TcpLayerTopHandshakeHostLog.subLog_snoc_ne (Ne.symm hne)] at h6; exact h6⟩
-      syn_recv_listen_carried := fun hsr hop hftw => by
-        obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hm.syn_recv_listen_carried hsr hop hftw
+      syn_recv_listen_carried := fun hsr hop => by
+        obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨h1, h2, h3, h4, by rw [haw_eq] at h5; exact h5, h6, h7⟩ }
   have hslot_ne_nm : ∀ j rj, j ≠ i → slotRecordId j rj ≠ nm := fun j rj hji heq =>
     hji (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff heq)

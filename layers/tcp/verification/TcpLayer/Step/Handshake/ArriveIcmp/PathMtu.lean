@@ -753,8 +753,8 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq]; exact a4, a5, by rw [hsub_ne n hne]; exact a6⟩
-      syn_recv_listen_carried := fun hs hp ht => by
-        obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hm.syn_recv_listen_carried hs hp ht
+      syn_recv_listen_carried := fun hs hp => by
+        obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hm.syn_recv_listen_carried hs hp
         exact ⟨a1, a2, a3, a4, by rw [haw_eq]; exact a5, a6, a7⟩ }
   have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) n r0 c0 →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
@@ -763,8 +763,8 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq] at a4; exact a4, a5, by rw [hsub_ne n hne] at a6; exact a6⟩
-      syn_recv_listen_carried := fun hs hp ht => by
-        obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hm.syn_recv_listen_carried hs hp ht
+      syn_recv_listen_carried := fun hs hp => by
+        obtain ⟨a1, a2, a3, a4, a5, a6, a7⟩ := hm.syn_recv_listen_carried hs hp
         exact ⟨a1, a2, a3, a4, by rw [haw_eq] at a5; exact a5, a6, a7⟩ }
   have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_

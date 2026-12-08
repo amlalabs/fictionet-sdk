@@ -406,12 +406,12 @@ theorem live_dataUser_step_invs
           ⟨none, none, .entry e⟩
           (by rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl)]
         exact h4
-      syn_recv_listen_carried := fun hst hop htw => by
+      syn_recv_listen_carried := fun hst hop => by
         have hno : (Ev.entry e).isOpen = false := by
           rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> rfl
         simpa only [hto_snoc, hev,
           awaitsAt_snoc_nonOpen (slotRecordId i r0) (tcpNameId nm) (toHostLog l)
-            ⟨none, none, .entry e⟩ hno] using hm.syn_recv_listen_carried hst hop htw }
+            ⟨none, none, .entry e⟩ hno] using hm.syn_recv_listen_carried hst hop }
   have hreop_clean' : ∀ nm' ∈ names (toHostLog (l ++ [ev])), ∀ inc ∈ cs' nm',
       ∀ y m, (inc.start = .reopened ∧
         inc.carried.getLast? = some (.entry (.received y m))) →

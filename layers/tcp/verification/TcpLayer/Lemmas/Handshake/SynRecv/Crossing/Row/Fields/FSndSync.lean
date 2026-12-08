@@ -248,7 +248,7 @@ theorem f_syn_recv_listen_carried (hm : RowMatchesInc lwB lwE l nm row inc)
     Fld.syn_recv_listen_carried.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds]
-  intro _ hop _
+  intro _ hop
   have h := (hm.syn_recv_passive hst).mpr hop
   rw [hpass] at h
   cases h

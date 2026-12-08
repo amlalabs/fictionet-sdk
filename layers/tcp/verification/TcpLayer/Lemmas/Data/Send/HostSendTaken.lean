@@ -218,7 +218,7 @@ theorem host_send_live_taken
       exact fun hst => by rw [hr_state] at hst; exact False.elim (by rcases hst_ok with h | h | h | h <;> rw [show row.state = _ from h] at hst <;> cases hst)
     case syn_recv_listen_carried =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .syn_recv_listen_carried
-      exact fun hsr hop hftw => by
+      exact fun hsr hop => by
         have hsr0 : row.state = .SynReceived := hr_state ▸ hsr
         have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
           rw [entries_snoc_entry, proj_snoc_dataUser _ hent_du]
@@ -232,7 +232,6 @@ theorem host_send_live_taken
             ⟨none, none, .entry ent⟩ rfl]
         exact hmatch0.syn_recv_listen_carried hsr0
           (by rw [← show row0'.opened = row.opened from by rw [hrow'_eq]]; exact hop)
-          (by rw [← show row0'.reopen = row.reopen from by rw [hrow'_eq]]; exact hftw)
     case rx_urgent_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row0' last' .rx_urgent_sync
       exact fun _ hne hnf => by

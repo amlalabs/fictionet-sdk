@@ -460,7 +460,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           rw [listen]
           rfl
   case syn_recv_listen_carried =>
-    exact fun _ _ _ => by
+    exact fun _ _ => by
         have incarnationLog : inc'.log = inc.log ++ [.entry (.received rx more)] := by
           exact (List.append_assoc inc.carried inc.own [.entry (.received rx more)]).symm
         have incarnationAgreed : inc'.agreed = agreed' := rfl
@@ -947,5 +947,20 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
             phase_ne_synchronized_of_no_fin hest_f rfl]
         rw [hru]
         exact ⟨by rw [h2_rurg, h1_rnxt, h1_irs], fun _ _ h => by cases h⟩
+
+/-- Recording the donor's send maximum and refreshing the cold mask preserves
+the accepted listener's incarnation match. -/
+theorem rowMatchesInc_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat}
+    {accepted recipient : conn.Conn Bf Rn} {inc : Inc Msg} {previousMax : U64}
+    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm accepted inc)
+    (refreshed : conn.Conn.refresh_cold_mask
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { accepted with reopen := { from_tw := true, prev_max := previousMax } } = ok recipient) :
+    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm recipient inc := by
+  obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ refreshed
+  rw [shape]
+  exact { matched with syn_recv_reopened := fun _ _ => rfl }
 
 end TcpLayerTopHandshakeArriveListenSyn

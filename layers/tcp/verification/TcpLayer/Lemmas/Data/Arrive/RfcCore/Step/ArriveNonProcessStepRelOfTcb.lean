@@ -584,9 +584,9 @@ theorem arrive_nonProcess_step_rel_of_tcb
         refine ⟨h1, h2, h3, ?_, h5, by rw [hsub_eq]; exact h6⟩
         simp only [toHostLog_append, ev, toHostLog]
         rw [awaitsAt_snoc_nonOpen (slotRecordId i r0) nm (toHostLog l) _ rfl]; exact h4
-      syn_recv_listen_carried := fun h1 h2 h3 => by
+      syn_recv_listen_carried := fun h1 h2 => by
         obtain ⟨hstart, hlistens, hlisten, hproj, hbound, hentries, htrace⟩ :=
-          hm0.syn_recv_listen_carried h1 h2 h3
+          hm0.syn_recv_listen_carried h1 h2
         refine ⟨hstart, hlistens, hlisten, hproj, ?_, hentries, htrace⟩
         simp only [toHostLog_append, ev, toHostLog]
         rw [awaitsAt_snoc_nonOpen (slotRecordId i r0) nm (toHostLog l) _ rfl]

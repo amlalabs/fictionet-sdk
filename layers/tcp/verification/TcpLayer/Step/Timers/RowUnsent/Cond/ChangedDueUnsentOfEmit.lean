@@ -95,8 +95,8 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
   { hm with
     in_names := by rw [hlog]; exact hm.in_names
     listen_sync := fun hlis => by rw [hlog]; exact hm.listen_sync hlis
-    syn_recv_listen_carried := fun a b c => by
-      rw [hlog]; exact hm.syn_recv_listen_carried a b c }
+    syn_recv_listen_carried := fun a b => by
+      rw [hlog]; exact hm.syn_recv_listen_carried a b }
 
 /-- Transfer `RowMatchesInc` from `Layer.emit`'s `(after, emitCallsEvs .. emitAuxNil)`
 to `Layer.unsent`'s `(row', [CallsEv.unsentSeg ..])`. -/

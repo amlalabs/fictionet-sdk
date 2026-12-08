@@ -172,7 +172,7 @@ theorem release_same_state_match
       exact fun listening => (notListen listening).elim
     case syn_recv_listen_carried =>
       rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
-      intro received passive restored
+      intro received passive
       have phaseRead : phase inc.agreed inc.proto ≠ .start := by
         rw [matched.phase_eq, rowPhase, (show row.state = .SynReceived from received)]
         simp
@@ -191,7 +191,7 @@ theorem release_same_state_match
         exact TcpLayerTopRecoverable.awaitsAt_snoc nm nm
           ⟨none, none, .entry (.user t .release)⟩ (toHostLog l) rfl
       rw [carried, awaits]
-      exact matched.syn_recv_listen_carried received passive restored
+      exact matched.syn_recv_listen_carried received passive
 
 /-- When CLOSE leaves the live row in place, RELEASE only stamps it and transfers ownership. -/
 private theorem release_same_state_native

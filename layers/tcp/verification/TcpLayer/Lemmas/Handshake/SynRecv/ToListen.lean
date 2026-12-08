@@ -390,10 +390,10 @@ theorem listenNext_proto {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (hop : row.opened = conn.Opened.Passive)
     (x : Rx) (m : RecvMore) :
     (listenNext inc x m).proto = [] := by
-  have hf := hm.syn_recv_listen_carried hst hop htw
+  have hf := hm.syn_recv_listen_carried hst hop
   dsimp only at hf
   obtain ⟨-, -, -, hproj, -⟩ := hf
   unfold Conn.proto Conn.log
@@ -408,10 +408,10 @@ theorem listenNext_not_ended {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (hop : row.opened = conn.Opened.Passive)
     (x : Rx) (m : RecvMore) :
     ended (listenNext inc x m).proto = false := by
-  rw [listenNext_proto hm hst hop htw x m]
+  rw [listenNext_proto hm hst hop x m]
   rfl
 
 /-- The empty log meets the untimed rules for the agreed values of any log that does. -/
@@ -436,13 +436,13 @@ theorem incOk_listenNext {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
-    (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false)
+    (hop : row.opened = conn.Opened.Passive)
     (hnet : network inc.pair = some net) (x : Rx) (m : RecvMore)
     (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     (listenNext inc x m).Ok cfgOf secret 0 tcpEndpointConfig := by
-  have hf := hm.syn_recv_listen_carried hst hop htw
+  have hf := hm.syn_recv_listen_carried hst hop
   dsimp only at hf
   obtain ⟨-, -, -, -, -, -, hetu⟩ := hf
   refine ⟨net, hnet, fun e he => by simp [listenNext] at he, ?_⟩

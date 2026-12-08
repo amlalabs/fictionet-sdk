@@ -388,10 +388,10 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
     { hm with
       in_names := (hnames_iff n).mpr hm.in_names
       syn_recv_listen_carried := by
-        intro hs hp ht
+        intro hs hp
         dsimp only
         rw [haw_eq]
-        exact hm.syn_recv_listen_carried hs hp ht
+        exact hm.syn_recv_listen_carried hs hp
       listen_sync := fun hl =>
         let ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
         ⟨a1, a2, a3, by rw [haw_eq]; exact a4, a5, by rw [hsub_ne n hne]; exact a6⟩ }
@@ -400,8 +400,8 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
     { hm with
       in_names := (hnames_iff n).mp hm.in_names
       syn_recv_listen_carried := by
-        intro hs hp ht
-        have carried := hm.syn_recv_listen_carried hs hp ht
+        intro hs hp
+        have carried := hm.syn_recv_listen_carried hs hp
         dsimp only at carried ⊢
         rw [haw_eq] at carried
         exact carried

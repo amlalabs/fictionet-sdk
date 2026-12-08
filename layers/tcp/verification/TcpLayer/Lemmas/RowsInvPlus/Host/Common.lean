@@ -120,8 +120,8 @@ theorem rmi_same_host_eq {l l' : List (CallsEv Msg)} {nm : Nat}
     listen_sync := fun hl => by
       obtain ⟨a1, a2, a3, a4, a5, a6⟩ := hm.listen_sync hl
       exact ⟨a1, a2, a3, by rw [hsame]; exact a4, a5, by rw [hsame]; exact a6⟩
-    syn_recv_listen_carried := fun hsr hop hftw => by
-      obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop hftw
+    syn_recv_listen_carried := fun hsr hop => by
+      obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
       exact ⟨b1, b2, b3, b4, by rw [hsame]; exact b5, b6, b7⟩ }
 
 theorem ackDeferredBelow_mono_local {l l' : List (CallsEv Msg)} {nm : Nat} {rx : Rx}

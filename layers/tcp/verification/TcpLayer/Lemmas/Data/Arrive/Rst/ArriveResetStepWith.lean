@@ -606,8 +606,8 @@ theorem arrive_reset_step_with
           awaitsAt_snoc_nonOpen (slotRecordId i r0) nm _ _ rfl,
           awaitsAt_snoc_nonOpen (slotRecordId i r0) nm (toHostLog l) _ rfl]
         exact h4
-      syn_recv_listen_carried := fun hsr hop htw => by
-        have carried := hm0.syn_recv_listen_carried hsr hop htw
+      syn_recv_listen_carried := fun hsr hop => by
+        have carried := hm0.syn_recv_listen_carried hsr hop
         rw [hto,
           awaitsAt_snoc_nonOpen (slotRecordId i r0) nm _ _ rfl,
           awaitsAt_snoc_nonOpen (slotRecordId i r0) nm (toHostLog l) _ rfl]

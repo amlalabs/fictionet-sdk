@@ -138,7 +138,7 @@ theorem listenRow_match_of {Bf Rn : Type}
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     RowMatchesInc lwB lwE l' nm (listenRow row rs) d := by
-  have hf := hm.syn_recv_listen_carried hst hop htw
+  have hf := hm.syn_recv_listen_carried hst hop
   dsimp only at hf
   obtain ⟨hnreop, hlistens, hlistening, hproj, -, hall, hboth⟩ := hf
   have hnp := (hboth Secret cfgOf secret net inc.agreed timestamps hv0 hloc).2

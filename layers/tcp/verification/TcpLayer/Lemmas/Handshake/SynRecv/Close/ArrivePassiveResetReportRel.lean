@@ -156,7 +156,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
       (e := reportEntry) receivePending rfl
     rw [oldEntries, List.append_assoc] at after
     exact after
-  obtain ⟨notReopened, _, _, listenerProto, awaits, _, _⟩ := matched.syn_recv_listen_carried state passive noRestore
+  obtain ⟨notReopened, _, _, listenerProto, awaits, _, _⟩ := matched.syn_recv_listen_carried state passive
   obtain ⟨net, network, _, trace⟩ := receive
   have localAddress := TcpLayerTopHandshakeSynRecvBoundLocal.bound_local matched state passive noRestore net
     (entries (endInc inc x m).log)
@@ -164,7 +164,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     (TcpLayerTopHandshakeSynRecvBoundLocal.openOk_of_trace trace)
   have valid := validTraceUntimed_nil _ _ _ _ _ trace.2.2.2.2.1
   have nextOk := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net
-    matched state passive noRestore network x m rfl valid localAddress
+    matched state passive network x m rfl valid localAddress
   have oldReopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc]) := by
     rw [← oldRecord]
     exact (reads.1 nm matched.in_names).2.2.2.1
@@ -191,7 +191,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     · change Uniq.SynsWsConsistent ending.proto
       rw [projected]
       exact syns
-  have nextProto : next.proto = [] := listenNext_proto matched state passive noRestore x m
+  have nextProto : next.proto = [] := listenNext_proto matched state passive x m
   have nextFacts : IncFacts next := by
     refine ⟨?_, ?_, ?_⟩
     · intro _ _ bad
@@ -386,7 +386,7 @@ theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
   have H := endNextStep_listen_cm rs hR hRows hslot hst hop htw hcs_nm hm hact hxt hfits
     hdispatch h1 h2 h3 hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother n' hn hn' cm ch hcm hcold hat hrs
   obtain ⟨rel', at', on'⟩ := endNext_step_rel H hrel hR hRows hNB hDue hb
-    (fun _ => listenNext_ack inc x m (listenNext_proto hm hst hop htw x m))
+    (fun _ => listenNext_ack inc x m (listenNext_proto hm hst hop x m))
   -- The slot is LISTEN after the step: no records to carry.
   have gone : ¬ HasFourTuple
       ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch } :

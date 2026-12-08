@@ -307,7 +307,7 @@ theorem deferred_return_listen_branch
       obtain ⟨_, _, saved, _, _, found, _, _⟩ := hS.reopen_saved_sync inc
         ⟨ne_closed_of_ft hft, hlast, hm⟩ hf
       exact absurd ⟨hf, by rw [found]; rfl⟩ hnotw
-  have hlc := hm.syn_recv_listen_carried hst hop htwFalse
+  have hlc := hm.syn_recv_listen_carried hst hop
   dsimp only at hlc
   obtain ⟨hnreop, hlistens, _, hprojlc, haw_l, _, _⟩ := hlc
   have hph : phase inc.agreed inc.proto ≠ .start := by rw [hm.phase_eq]; simp [rowPhase, hst]

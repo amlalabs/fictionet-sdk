@@ -175,13 +175,13 @@ theorem tcpTopRel_clock_step_core_with
         in_names := by have h := hm.in_names; rwa [hto] at h
         listen_sync := fun hst => by
           have := hm.listen_sync hst; rwa [hto] at this
-        syn_recv_listen_carried := fun h1 h2 h3 => by
+        syn_recv_listen_carried := fun h1 h2 => by
           have := hm.syn_recv_listen_carried h1 h2 h3; rwa [hto] at this }
     · exact { hm with
         in_names := by rw [hto]; exact hm.in_names
         listen_sync := fun hst => by
           have := hm.listen_sync hst; rwa [hto]
-        syn_recv_listen_carried := fun h1 h2 h3 => by
+        syn_recv_listen_carried := fun h1 h2 => by
           have := hm.syn_recv_listen_carried h1 h2 h3; rwa [hto] }
   have hact_iff : ∀ i row inc,
       ActiveRowInc mem laws sClk cs (l ++ [.clockTick t]) i row inc ↔

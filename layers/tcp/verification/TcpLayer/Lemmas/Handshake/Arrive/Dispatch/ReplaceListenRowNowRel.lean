@@ -69,8 +69,8 @@ private theorem rowMatchesInc_of_log_agree {Bf Rn : Type}
   { h with
     in_names := by rw [hn]; exact h.in_names
     listen_sync := fun hst => by rw [ha, hs]; exact h.listen_sync hst
-    syn_recv_listen_carried := fun h1 h2 h3 => by
-      rw [ha]; exact h.syn_recv_listen_carried h1 h2 h3 }
+    syn_recv_listen_carried := fun h1 h2 => by
+      rw [ha]; exact h.syn_recv_listen_carried h1 h2 }
 
 /-- `RowMatchesInc` is unchanged by appending an event whose host image is one non-`.conn` event. -/
 theorem rowMatchesInc_snoc_non_conn {Bf Rn : Type}

@@ -170,7 +170,7 @@ theorem incOk_listenAfter {Secret : Type} (cfgOf : Secret → LocalConfig) (secr
     (hv0 : ValidTraceUntimed cfgOf secret net 0 inc.agreed [])
     (hloc : ∀ a, boundToAddr row.bound = some a → net.localAddress = a) :
     (listenAfter inc).Ok cfgOf secret 0 tcpEndpointConfig := by
-  have hf := hm.syn_recv_listen_carried hst hop htw
+  have hf := hm.syn_recv_listen_carried hst hop
   dsimp only at hf
   obtain ⟨-, -, -, -, -, -, hetu⟩ := hf
   refine ⟨net, hnet, fun e he => by simp [listenAfter] at he, ?_⟩
@@ -184,7 +184,7 @@ theorem incFacts_listenAfter
     (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive) (htw : row.reopen.from_tw = false) :
     IncFacts (listenAfter inc) := by
-  have hf := hm.syn_recv_listen_carried hst hop htw
+  have hf := hm.syn_recv_listen_carried hst hop
   dsimp only at hf
   obtain ⟨_, _, _, hproj, _, hall, _⟩ := hf
   have hproto : (listenAfter inc).proto = [] := by

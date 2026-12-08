@@ -380,7 +380,7 @@ theorem rmi_snoc_lowerDeferred
           (fun _ _ h => by dsimp only [entry] at h; cases h)
           (fun _ h => by simp [Entry.event?, entry] at h)
       rw [hst2, hlc, haw]
-      exact hm.syn_recv_listen_carried hsr hp hrp
+      exact hm.syn_recv_listen_carried hsr hp
     · exact cong_sync_snoc_lowerDeferred hm unaMax (mid ++ [ev])
     · exact cubic_sync_snoc_lowerDeferred hm.cubic_sync t y syn
     · exact ecn_sync_snoc_lowerDeferred hm (mid ++ [ev])

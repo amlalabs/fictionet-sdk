@@ -1112,11 +1112,10 @@ theorem rowMatchesInc_after_emit_of_minimal
     intro hsr'
     exact hrm0.syn_recv_not_resumed (hsr_imp hsr').1
   case syn_recv_listen_carried =>
-    intro hsr' hop' hftw'
-    obtain ⟨hsr, hre⟩ := hsr_imp hsr'
+    intro hsr' hop'
+    obtain ⟨hsr, _⟩ := hsr_imp hsr'
     dsimp only [conn.Conn.opened] at hop'
     rw [hcore.opened_eq] at hop'
-    rw [hre] at hftw'
     have hns : phase inc.agreed inc.proto ≠ .start := by
       have hp := hrm0.phase_eq
       rw [hp]; unfold rowPhase; rw [hsr]; intro h; cases h
@@ -1131,7 +1130,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     simp only [Obs.Kept, TcpLayerTopFrame.keptOf] at hawaits
     dsimp only [Fld.holds, conn.Conn.ends, TcpLayerTopFrame.appendOwn_start]
     rw [hlc_eq, hawaits, hcore.bound_eq, hcore.ends_eq]
-    exact hrm0.syn_recv_listen_carried hsr hop' hftw'
+    exact hrm0.syn_recv_listen_carried hsr hop'
   case agreed_scaling_sync =>
     intro _ hnss'
     dsimp only [conn.Conn.agreed]

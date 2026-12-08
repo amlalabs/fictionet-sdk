@@ -520,7 +520,7 @@ theorem close_sync_transition
         exact hm.syn_recv_not_resumed hsr0
     case syn_recv_listen_carried =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_listen_carried
-      exact fun hsr1 hop hftw => by
+      exact fun hsr1 hop => by
         have hsr0 : r.state = .SynReceived := by
           rw [hr1_eq'] at hsr1
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
@@ -547,7 +547,7 @@ theorem close_sync_transition
         have hawl : awaitsAt nmId (toHostLog (l ++ es)) = awaitsAt nmId (toHostLog l) := by
           rw [hhost_eq]; exact TcpLayerTopRecoverable.awaitsAt_snoc nmId nmId x1 (toHostLog l) rfl
         rw [hawl]
-        exact hm.syn_recv_listen_carried hsr0 hop hftw
+        exact hm.syn_recv_listen_carried hsr0 hop
     case agreed_scaling_sync =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .agreed_scaling_sync
       exact fun _ _ => by

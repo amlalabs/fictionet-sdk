@@ -200,12 +200,12 @@ theorem hostReads_passive_reset_listen {B E : Type}
       simp [after, endIncWith, extendMany, extendLast, List.append_assoc]
     rw [extendMany_own_length, List.length_singleton, afterEq] at new
     simpa only [Nat.add_assoc] using new
-  obtain ⟨_, listens, _, _, waits, _, _⟩ := matched.syn_recv_listen_carried state passive notReopened
+  obtain ⟨_, listens, _, _, waits, _, _⟩ := matched.syn_recv_listen_carried state passive
   have nextListen : TcpProtoSpec.HostForm.listens next.carried = true := by
     rw [show next.carried = _ from listenNext_carried matched state x m]
     exact listens
   have nextProto : proj (entries next.carried) = [] := by
-    have same := listenNext_proto matched state passive notReopened x m
+    have same := listenNext_proto matched state passive x m
     change proj (entries (next.carried ++ [])) = [] at same
     simpa only [List.append_nil] using same
   have built := TcpLayerTopTimersTickReturnReads.hostReads_append_reincarnate_entries_of_mid_tcbs
@@ -226,7 +226,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
     (by intro e he; simp only [List.singleton_append, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he;
         rcases he with rfl | rfl <;> rfl)
     (passive_reset_prefix_tcbs init inc (awaitsAt nm (toHostLog l)) x m action)
-    rfl rfl (listenNext_not_ended matched state passive notReopened x m) follows
+    rfl rfl (listenNext_not_ended matched state passive x m) follows
     (fun _ => rfl)
     (by
       intro j tag atTag

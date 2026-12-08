@@ -583,7 +583,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     rw [huna_eq] at hlt
     exact (Nat.lt_irrefl _ hlt).elim
   case syn_recv_listen_carried =>
-    intro hsr hp hftw
+    intro hsr hp
     change row.state = .SynReceived at hsr
     have hph : phase inc.agreed inc.proto ≠ .start := by
       rw [hrm.phase_eq]
@@ -603,7 +603,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
       exact TcpLayerTopRecoverable.awaitsAt_snoc nm nm
         ⟨some inc.pair, none, .entry (.timerExpired now.val)⟩ (toHostLog l) rfl
     rw [hlc, haw]
-    exact hrm.syn_recv_listen_carried hsr hp hftw
+    exact hrm.syn_recv_listen_carried hsr hp
   case cubic_sync =>
     intro four notTimeWait active
     have bound : cubicCaBounds inc.agreed (entries inc'.log) =
